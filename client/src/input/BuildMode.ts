@@ -597,16 +597,28 @@ export class BuildMode {
     return this.preferredOrientation;
   }
 
+  private getRailBuildingAt(state: CityState, x: number, z: number): PlacedBuilding | undefined {
+    const cell = state.grid[x]?.[z];
+    if (!cell) return undefined;
+    if (cell.railId) {
+      return state.buildings.find(item => item.id === cell.railId);
+    }
+    if (cell.buildingId) {
+      const b = state.buildings.find(item => item.id === cell.buildingId);
+      if (b && isRailTrack(b.type)) return b;
+    }
+    return undefined;
+  }
+
   private detectRailAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
-    const railId = state.grid[x]?.[z]?.railId;
-    if (!railId) return null;
-    const hasRail = (nx: number, nz: number) => Boolean(state.grid[nx]?.[nz]?.railId);
+    const railBuilding = this.getRailBuildingAt(state, x, z);
+    if (!railBuilding) return null;
+    const hasRail = (nx: number, nz: number) => Boolean(this.getRailBuildingAt(state, nx, nz));
     const ew = hasRail(x + 1, z) || hasRail(x - 1, z);
     const ns = hasRail(x, z + 1) || hasRail(x, z - 1);
     if (ew && !ns) return 'EW';
     if (ns && !ew) return 'NS';
-    const b = state.buildings.find(item => item.id === railId);
-    return b?.orientation ?? 'EW';
+    return railBuilding.orientation ?? 'EW';
   }
 
   private detectRoadAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
@@ -677,7 +689,7 @@ export class BuildMode {
       if (getWaterfrontFacing(state.grid, pos, type, alt)) return alt;
     }
     if (type === BuildingType.RAIL_CROSSING) {
-      const hasRail = (nx: number, nz: number) => Boolean(state.grid[nx]?.[nz]?.railId);
+      const hasRail = (nx: number, nz: number) => Boolean(this.getRailBuildingAt(state, nx, nz));
       const railEW = hasRail(pos.x + 1, pos.z) || hasRail(pos.x - 1, pos.z);
       const railNS = hasRail(pos.x, pos.z + 1) || hasRail(pos.x, pos.z - 1);
       if (railEW && !railNS) return 'EW';

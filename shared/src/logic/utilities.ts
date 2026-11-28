@@ -663,9 +663,11 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
       }
     }
 
-    // All zoned lots (even empty newly-zoned cells) and non-road/non-conduit buildings
-    // pass low-voltage electricity continuously across contiguous city districts.
+    // All zoned lots (even empty newly-zoned cells), electrified rail tracks (which carry
+    // overhead catenary power along the line), and non-road/non-conduit buildings
+    // pass electricity continuously across contiguous city districts.
     const conductsDistrict = isZone(b.type)
+      || b.type === BuildingType.RAIL_ELECTRIFIED
       || (!isRoad(b.type) && !isRailTrack(b.type) && !isUtilityConduit(b.type) && !isPowerConductorBuilding(b.type));
     if (conductsDistrict) {
       for (let dx = 0; dx < w; dx++) {

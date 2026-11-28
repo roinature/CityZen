@@ -48,7 +48,8 @@ export function isWideRoadType(type: BuildingType): boolean {
 }
 
 function getSurfaceBuildingAt(state: CityState, x: number, z: number): PlacedBuilding | undefined {
-  const id = state.grid[x]?.[z]?.buildingId;
+  const cell = state.grid[x]?.[z];
+  const id = cell?.buildingId ?? cell?.railId;
   if (!id) return undefined;
   return state.buildings.find(b => b.id === id);
 }

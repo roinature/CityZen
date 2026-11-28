@@ -12,6 +12,7 @@ import {
   getBuildingUtilityLayer,
   hasOperationalResponder,
   levelRoadTerrain,
+  normalizeGridSlots,
   setGridBuilding,
   findAdjacentCity,
   getOppositeDirection,
@@ -635,6 +636,7 @@ connect({
       cityRenderer.setSelectedBuilding(null);
       cameraController.frameCity(city);
     }
+    normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid);
     cityState = city;
     buildMode.setCityState(city);

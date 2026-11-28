@@ -311,6 +311,38 @@ export function findGridBuildingToDemolish(
   return byId(cell.railId) ?? byId(cell.buildingId) ?? byId(cell.powerLineId);
 }
 
+/**
+ * Reconciles `grid` layer slots (`buildingId`, `railId`, `powerLineId`, `waterPipeId`, `sewagePipeId`)
+ * from `buildings`, migrating any legacy saves where rail tracks were stored in `cell.buildingId`
+ * so roads and rail tracks can intersect cleanly in existing cities.
+ */
+export function normalizeGridSlots(grid: Grid, buildings: readonly PlacedBuilding[]): void {
+  const byId = new Map(buildings.map(b => [b.id, b]));
+  for (let x = 0; x < grid.length; x++) {
+    const col = grid[x];
+    if (!col) continue;
+    for (let z = 0; z < col.length; z++) {
+      const cell = col[z];
+      if (!cell) continue;
+      if (cell.buildingId) {
+        const b = byId.get(cell.buildingId);
+        if (!b) {
+          cell.buildingId = null;
+        } else if (isRailTrack(b.type)) {
+          cell.railId = b.id;
+          cell.buildingId = null;
+        }
+      }
+      if (cell.railId && !byId.has(cell.railId)) {
+        cell.railId = null;
+      }
+    }
+  }
+  for (const b of buildings) {
+    setGridBuilding(grid, b);
+  }
+}
+
 export interface PlacementResult {
   valid: boolean;
   reason?: string;
@@ -527,8 +559,10 @@ export function canPlaceBuilding(
       if (terrain === 'steep' && !roadOrRail) return { valid: false, reason: 'Slope too steep' };
 
       const cell = grid[cx][cz];
-      const occupantId = cell.buildingId;
-      const railOccupantId = cell.railId ?? null;
+      const rawSurface = cell.buildingId ? buildings?.find(b => b.id === cell.buildingId) : undefined;
+      const legacyRailInSurface = rawSurface && isRailTrack(rawSurface.type) ? rawSurface : undefined;
+      const occupantId = legacyRailInSurface ? null : cell.buildingId;
+      const railOccupantId = cell.railId ?? (legacyRailInSurface ? legacyRailInSurface.id : null);
 
       if (isZone(type)) {
         if (occupantId !== null || railOccupantId !== null) {
@@ -536,7 +570,7 @@ export function canPlaceBuilding(
         }
       } else if (isRailTrack(type)) {
         if (railOccupantId !== null) {
-          const railOccupant = buildings?.find(b => b.id === railOccupantId);
+          const railOccupant = legacyRailInSurface ?? buildings?.find(b => b.id === railOccupantId);
           const canUpgradeCrossing = type === BuildingType.RAIL_ELECTRIFIED
             && railOccupant?.type === BuildingType.RAIL_CROSSING
             && occupantId !== null;
@@ -545,7 +579,7 @@ export function canPlaceBuilding(
           }
         }
         if (occupantId !== null) {
-          const occupant = buildings?.find(b => b.id === occupantId);
+          const occupant = rawSurface;
           if (!occupant || (!canCrossRail(occupant.type) && !canReplace(type, occupant.type))) {
             if (occupant?.type === BuildingType.ROAD_ROUNDABOUT) {
               return { valid: false, reason: 'Cannot cross a roundabout' };
@@ -561,7 +595,7 @@ export function canPlaceBuilding(
           return { valid: false, reason: 'Cell occupied' };
         }
         if (occupantId !== null) {
-          const occupant = buildings?.find(b => b.id === occupantId);
+          const occupant = rawSurface;
           if (!occupant || !canReplace(type, occupant.type)) {
             return { valid: false, reason: 'Cell occupied' };
           }

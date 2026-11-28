@@ -21,6 +21,7 @@ import {
   getPlacementCost,
   getReplacedBuildings,
   levelRoadTerrain,
+  normalizeGridSlots,
   resolveWaterfrontOrientation,
   setGridBuilding,
 } from '../logic/placement.js';
@@ -103,12 +104,82 @@ export class CityRoom {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
-    // Ensure existing states have clock and ownerId
+    // Ensure existing states have clock, ownerId, and normalized grid layer slots (e.g. railId)
     if (!this.state.clock) {
       this.state.clock = createInitialClock();
     }
     if (!this.state.ownerId) {
       this.state.ownerId = ownerId;
+    }
+    if (existingState) {
+      this.migrateLegacyRailGridSlots();
+    }
+  }
+
+  /**
+   * Migrates pre-coexistence saves where rail tracks were stored in `cell.buildingId`
+   * into `cell.railId`, and heals any 1-tile road gaps where a pre-fix road drag skipped
+   * across a railroad track.
+   */
+  private migrateLegacyRailGridSlots(): void {
+    const { grid, buildings } = this.state;
+    const byId = new Map(buildings.map(b => [b.id, b]));
+    const legacyRailCells: Array<{ x: number; z: number }> = [];
+
+    for (let x = 0; x < grid.length; x++) {
+      const col = grid[x];
+      if (!col) continue;
+      for (let z = 0; z < col.length; z++) {
+        const cell = col[z];
+        if (!cell?.buildingId) continue;
+        const b = byId.get(cell.buildingId);
+        if (b && isRailTrack(b.type) && b.type !== BuildingType.RAIL_CROSSING) {
+          legacyRailCells.push({ x, z });
+        }
+      }
+    }
+
+    normalizeGridSlots(grid, buildings);
+    if (legacyRailCells.length === 0) return;
+
+    const roadAt = (x: number, z: number): PlacedBuilding | undefined => {
+      const id = grid[x]?.[z]?.buildingId;
+      if (!id) return undefined;
+      const b = byId.get(id);
+      return b && (b.type === BuildingType.ROAD_STREET || b.type === BuildingType.ROAD_DIRT) ? b : undefined;
+    };
+    const hasRailAt = (x: number, z: number): boolean => Boolean(grid[x]?.[z]?.railId);
+
+    for (const { x, z } of legacyRailCells) {
+      if (grid[x]?.[z]?.buildingId !== null) continue;
+      const west = roadAt(x - 1, z);
+      const east = roadAt(x + 1, z);
+      const north = roadAt(x, z - 1);
+      const south = roadAt(x, z + 1);
+
+      let healRoad: PlacedBuilding | undefined;
+      let orientation: RoadOrientation | undefined;
+      if (west && east && west.type === east.type && (hasRailAt(x, z - 1) || hasRailAt(x, z + 1))) {
+        healRoad = west;
+        orientation = 'EW';
+      } else if (north && south && north.type === south.type && (hasRailAt(x - 1, z) || hasRailAt(x + 1, z))) {
+        healRoad = north;
+        orientation = 'NS';
+      }
+
+      if (healRoad) {
+        const bridged: PlacedBuilding = {
+          id: newId(),
+          type: healRoad.type,
+          position: { x, z },
+          placedBy: healRoad.placedBy,
+          placedAt: this.state.tick,
+          orientation,
+        };
+        this.state.buildings.push(bridged);
+        byId.set(bridged.id, bridged);
+        setGridBuilding(grid, bridged);
+      }
     }
   }
 

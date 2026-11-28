@@ -147,7 +147,7 @@ export type { BuildingUpgradeTier } from './constants/upgrades.js';
 export {
   canPlaceBuilding, canReplace, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getReplacedBuildings, getReplacedRoads, getRoadGradingCells,
-  getWaterfrontFacing, levelRoadTerrain, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
+  getWaterfrontFacing, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';
 export type { PlacementCostQuote, PlacementResult, WaterfrontFacing } from './logic/placement.js';
 export {

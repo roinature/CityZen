@@ -8,6 +8,7 @@ import {
   canPlaceBuilding,
   createEmptyGrid,
   evaluateRailNetwork,
+  evaluateCityUtilities,
   getRailStationTrackCells,
   isRailStation,
   isRailTrack,
@@ -148,4 +149,71 @@ test('evaluateRailNetwork links stations, detects inter-city edge portals & elec
 
   const maslowAfter = calculateCityMaslowCapacity(room.state)[MaslowNeed.LOVE_BELONGING].totalCapacity;
   assert.ok(maslowAfter > maslowBefore, `expected connected rail station to boost Maslow capacity (${maslowAfter} > ${maslowBefore})`);
+});
+
+test('electrified rail carries electricity along the line to power distant stations without power lines', () => {
+  const room = createRoom();
+
+  // Place a power plant near the west station, and a distant east station 20 tiles away with NO power lines
+  assert.equal(room.placeBuilding('p1', { x: 2, z: 12 }, BuildingType.ENERGY_SOLAR_FARM).success, true);
+  assert.equal(room.placeBuilding('p1', { x: 2, z: 10 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
+  assert.equal(room.placeBuilding('p1', { x: 24, z: 10 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
+
+  const distantStation = room.state.buildings.find(
+    b => b.type === BuildingType.TRANS_TRAIN_STATION && b.position.x === 24,
+  )!;
+
+  // Before connecting electrified rail, the distant station has no power
+  const before = evaluateCityUtilities(room.state);
+  assert.equal(before.buildings.get(distantStation.id)?.powered, false);
+
+  // Lay electrified rail between the two stations (x = 5..23, z = 10) with a level crossing in the middle
+  for (let x = 5; x <= 23; x++) {
+    const type = x === 14 ? BuildingType.RAIL_CROSSING : BuildingType.RAIL_ELECTRIFIED;
+    assert.equal(room.placeBuilding('p1', { x, z: 10 }, type, undefined, 'EW').success, true);
+  }
+
+  // Electrified rail conducts electricity all the way to the distant station with zero power lines
+  const after = evaluateCityUtilities(room.state);
+  assert.equal(after.buildings.get(distantStation.id)?.powered, true);
+});
+
+test('loading a legacy saved city with rail tracks in cell.buildingId migrates to railId, heals split road gaps, and allows new crossings', () => {
+  const base = createRoom();
+  // Simulate a pre-coexistence IndexedDB snapshot where rail tracks were saved in grid[x][z].buildingId
+  const legacyGrid = createEmptyGrid();
+  const legacyBuildings = [
+    { id: 'rt1', type: BuildingType.RAIL_TRACK, position: { x: 10, z: 9 }, placedBy: 'p1', placedAt: 0, orientation: 'NS' as const },
+    { id: 'rt2', type: BuildingType.RAIL_TRACK, position: { x: 10, z: 10 }, placedBy: 'p1', placedAt: 0, orientation: 'NS' as const },
+    { id: 'rt3', type: BuildingType.RAIL_TRACK, position: { x: 10, z: 11 }, placedBy: 'p1', placedAt: 0, orientation: 'NS' as const },
+    // Previously dragged EW street that skipped (10,10) because rt2 was in buildingId
+    { id: 'rs-w', type: BuildingType.ROAD_STREET, position: { x: 9, z: 10 }, placedBy: 'p1', placedAt: 0, orientation: 'EW' as const },
+    { id: 'rs-e', type: BuildingType.ROAD_STREET, position: { x: 11, z: 10 }, placedBy: 'p1', placedAt: 0, orientation: 'EW' as const },
+  ];
+  for (const b of legacyBuildings) {
+    legacyGrid[b.position.x][b.position.z].buildingId = b.id;
+  }
+
+  const loaded = new CityRoom('legacy-city', 'Legacy City', 'p1', 'Player', {
+    ...base.state,
+    grid: legacyGrid,
+    buildings: legacyBuildings,
+  });
+  loaded.setUnlimitedMoney(true);
+
+  // 1. All legacy rail tracks migrated to railId, and the split street across (10,10) healed into a crossing
+  assert.equal(loaded.state.grid[10][9].railId, 'rt1');
+  assert.equal(loaded.state.grid[10][9].buildingId, null);
+  assert.equal(loaded.state.grid[10][10].railId, 'rt2');
+  assert.ok(loaded.state.grid[10][10].buildingId, 'skipped street gap at (10,10) should be healed into a crossing');
+
+  // 2. Dragging a new street across another migrated rail cell (10,11) succeeds cleanly
+  const newStroke = loaded.placeBuildings('p1', {
+    positions: [{ x: 9, z: 11 }, { x: 10, z: 11 }, { x: 11, z: 11 }],
+    type: BuildingType.ROAD_STREET,
+    orientation: 'EW',
+  });
+  assert.equal(newStroke.success, true);
+  assert.equal(newStroke.buildings.length, 3);
+  assert.equal(evaluateRailNetwork(loaded.state).crossingCount, 2);
 });
