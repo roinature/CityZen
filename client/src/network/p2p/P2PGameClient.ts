@@ -2,6 +2,7 @@ import { joinRoom, type Room, type RequestAction, type MessageAction } from 'try
 import {
   S2C,
   clearGridBuilding,
+  isRailTrack,
   isRoad,
   levelRoadTerrain,
   setGridBuilding,
@@ -549,7 +550,7 @@ export class P2PGameClient implements CityConnection {
     for (const building of buildings) {
       if (existingIds.has(building.id)) continue;
       this.activeRemoteCity.buildings.push(clone(building));
-      if (isRoad(building.type)) {
+      if (isRoad(building.type) || isRailTrack(building.type)) {
         levelRoadTerrain(this.activeRemoteCity.grid, building.position, building.type, building.orientation);
       }
       setGridBuilding(this.activeRemoteCity.grid, building);

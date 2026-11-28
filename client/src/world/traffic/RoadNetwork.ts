@@ -3,6 +3,7 @@ import {
   BuildingType,
   getEffectiveSize,
   isRoad,
+  isRoadDrivable,
   type PlacedBuilding,
 } from '@cityzen/shared';
 
@@ -211,7 +212,7 @@ export class RoadNetwork {
     const byBuilding = new Map<string, Tile[]>();
 
     for (const b of buildings) {
-      if (!isRoad(b.type)) continue;
+      if (!isRoadDrivable(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const roundabout = b.type === BuildingType.ROAD_ROUNDABOUT;
       const wide = !roundabout && (w > 1 || d > 1);

@@ -83,6 +83,70 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     speedMultiplier: 0.8,
   },
 
+  // === RAILROADS ===
+  [BuildingType.RAIL_TRACK]: {
+    type: BuildingType.RAIL_TRACK,
+    label: 'Railroad Track',
+    cost: 25,
+    size: { w: 1, d: 1 },
+    effects: { maintenance: 0.15 },
+    color: '#6D655E',
+    height: 0.12,
+    speedMultiplier: 1.5,
+  },
+  [BuildingType.RAIL_ELECTRIFIED]: {
+    type: BuildingType.RAIL_ELECTRIFIED,
+    label: 'Electrified Rail',
+    cost: 50,
+    size: { w: 1, d: 1 },
+    effects: { maintenance: 0.3, powerDemandMW: 0.04 },
+    color: '#546E7A',
+    height: 0.9,
+    speedMultiplier: 2.4,
+  },
+  [BuildingType.RAIL_CROSSING]: {
+    type: BuildingType.RAIL_CROSSING,
+    label: 'Level Crossing',
+    cost: 60,
+    size: { w: 1, d: 1 },
+    effects: { maintenance: 0.25, powerDemandMW: 0.02 },
+    color: '#D84315',
+    height: 0.4,
+    speedMultiplier: 1.0,
+  },
+  [BuildingType.RAIL_DEPOT]: {
+    type: BuildingType.RAIL_DEPOT,
+    label: 'Train Depot',
+    cost: 1800,
+    size: { w: 2, d: 2 },
+    effects: {
+      maintenance: 12,
+      jobs: 16,
+      happiness: 3,
+      maslowContributions: [
+        { need: MaslowNeed.LOVE_BELONGING, value: 8, capacityServed: 250 },
+      ],
+    },
+    color: '#8D4E3B',
+    height: 3.2,
+  },
+  [BuildingType.RAIL_FREIGHT_YARD]: {
+    type: BuildingType.RAIL_FREIGHT_YARD,
+    label: 'Freight Yard',
+    cost: 2500,
+    size: { w: 3, d: 2 },
+    effects: {
+      maintenance: 15,
+      jobs: 32,
+      happiness: -1,
+      maslowContributions: [
+        { need: MaslowNeed.ESTEEM, value: 10, capacityServed: 400 },
+      ],
+    },
+    color: '#E65100',
+    height: 3.5,
+  },
+
   // === STANDALONE ===
   [BuildingType.PARK]: {
     type: BuildingType.PARK,

@@ -3,7 +3,9 @@ import { BUILDING_DEFS } from '../constants/buildings.js';
 import {
   BuildingType,
   getEffectiveFleetSize,
+  isRailTrack,
   isRoad,
+  isRoadDrivable,
   isUtilityConduit,
   isZone,
   type PlacedBuilding,
@@ -59,7 +61,7 @@ export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
     const bid = state.grid[x]?.[z]?.buildingId;
     if (!bid) return false;
     const rb = state.buildings.find(item => item.id === bid);
-    return !!rb && isRoad(rb.type) && rb.type !== BuildingType.ROAD_ROUNDABOUT;
+    return !!rb && isRoadDrivable(rb.type) && rb.type !== BuildingType.ROAD_ROUNDABOUT;
   };
 
   for (let dx = 0; dx < w; dx++) {
@@ -102,7 +104,7 @@ function getTargetCandidates(
   const candidates: PlacedBuilding[] = [];
   for (const b of state.buildings) {
     if (activeBuildingIds.has(b.id)) continue;
-    if (isRoad(b.type) || isUtilityConduit(b.type)) continue;
+    if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
     if (isZone(b.type) && (b.developmentLevel ?? 0) <= 0) continue;
     if (!hasRoadFrontage(state, b)) continue;
 

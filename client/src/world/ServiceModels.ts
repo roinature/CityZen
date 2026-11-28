@@ -298,23 +298,28 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     });
   },
   [BuildingType.TRANS_TRAIN_STATION]: (kit, w, d) => {
-    // Trackbed, twin rails, island platform canopy & passenger train along -z
-    kit.box(w * 0.96, 0.025, d * 0.34, 0x6e6a63, 0, 0.03, -d * 0.3);
-    for (const z of [-0.38, -0.33, -0.25, -0.20]) kit.box(w * 0.96, 0.015, 0.018, METAL, 0, 0.055, z * d);
-    kit.box(w * 0.9, 0.06, d * 0.12, kit.style.walk, 0, 0.03, -d * 0.08);
-    kit.box(w * 0.86, 0.04, d * 0.16, kit.accent, 0, 0.38, -d * 0.08);
-    for (const x of [-0.34, 0, 0.34]) kit.cylinder(0.022, 0.022, 0.32, METAL, x * w, 0.08, -d * 0.08);
-    for (const x of [-0.27, 0, 0.27]) {
-      kit.box(w * 0.24, 0.15, 0.16, WHITE, x * w, 0.07, -d * 0.3);
-      kit.box(w * 0.242, 0.04, 0.165, kit.accent, x * w, 0.13, -d * 0.3);
+    // Trackbed, sleepers & twin steel rails centered along dz = 0 (z = -0.5) so incoming tracks join seamlessly
+    const trackZ = -d * 0.5 + 0.5;
+    kit.box(w, 0.025, 0.5, 0x6f695f, 0, 0.02, trackZ);
+    for (let x = -w * 0.5 + 0.1; x <= w * 0.5 - 0.1; x += 0.17) {
+      kit.box(0.042, 0.014, 0.38, 0x5d432c, x, 0.032, trackZ);
+    }
+    for (const rz of [-0.11, 0.11]) {
+      kit.box(w, 0.018, 0.032, 0x9aa4ae, 0, 0.04, trackZ + rz);
+    }
+    // Boarding platform & glass/metal canopy along the track
+    kit.box(w * 0.92, 0.07, 0.24, kit.style.walk, 0, 0.03, trackZ + 0.38);
+    kit.box(w * 0.88, 0.035, 0.28, kit.accent, 0, 0.42, trackZ + 0.38);
+    for (const x of [-0.34, 0, 0.34]) {
+      kit.cylinder(0.022, 0.022, 0.34, METAL, x * w, 0.08, trackZ + 0.38);
     }
     // Concourse station wings flanking the shuttle bus bay (+z) & clock tower
     for (const side of [-1, 1]) {
-      kit.box(w * 0.28, 0.56, d * 0.38, kit.style.downtown[0], side * w * 0.3, 0.03, d * 0.22);
-      kit.box(w * 0.3, 0.06, d * 0.4, kit.accent, side * w * 0.3, 0.59, d * 0.22);
+      kit.box(w * 0.28, 0.56, d * 0.36, kit.style.downtown[0], side * w * 0.3, 0.03, d * 0.24);
+      kit.box(w * 0.3, 0.06, d * 0.38, kit.accent, side * w * 0.3, 0.59, d * 0.24);
     }
-    kit.box(0.28, 0.42, 0.28, kit.style.downtown[0], -w * 0.3, 0.65, d * 0.22);
-    kit.add(new THREE.ConeGeometry(0.22, 0.2, 4).rotateY(Math.PI / 4), kit.accent, -w * 0.3, 1.17, d * 0.22);
+    kit.box(0.28, 0.44, 0.28, kit.style.downtown[0], -w * 0.3, 0.65, d * 0.24);
+    kit.add(new THREE.ConeGeometry(0.22, 0.2, 4).rotateY(Math.PI / 4), kit.accent, -w * 0.3, 1.19, d * 0.24);
     // Shuttle bus bay & driveway opening onto +z
     addGarageBayToGroup(kit.group, {
       axisDepth: d,
@@ -325,6 +330,69 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
       bayWidth: 0.78,
       hazardStripe: false,
     });
+  },
+  [BuildingType.RAIL_DEPOT]: (kit, w, d) => {
+    // Through-track aligned on dz = 0 (z = -0.5)
+    const trackZ = -d * 0.5 + 0.5;
+    kit.box(w, 0.025, 0.5, 0x6f695f, 0, 0.02, trackZ);
+    for (let x = -w * 0.5 + 0.1; x <= w * 0.5 - 0.1; x += 0.17) {
+      kit.box(0.042, 0.014, 0.38, 0x5d432c, x, 0.032, trackZ);
+    }
+    for (const rz of [-0.11, 0.11]) {
+      kit.box(w, 0.018, 0.032, 0x9aa4ae, 0, 0.04, trackZ + rz);
+    }
+    // Open-ended locomotive engine shed straddling the track (side walls + pitched roof so trains drive right through)
+    const brick = 0x8d4e3b;
+    const roof = 0x37474f;
+    kit.box(w * 0.72, 0.52, 0.12, brick, 0, 0.03, trackZ - 0.36);
+    kit.box(w * 0.72, 0.52, 0.12, brick, 0, 0.03, trackZ + 0.36);
+    kit.box(w * 0.76, 0.08, 0.88, roof, 0, 0.55, trackZ);
+    // Clerestory roof monitor
+    kit.box(w * 0.64, 0.12, 0.28, 0x546e7a, 0, 0.63, trackZ);
+    kit.box(w * 0.68, 0.04, 0.32, roof, 0, 0.75, trackZ);
+    // Maintenance workshop & dispatch office on +z side
+    kit.box(w * 0.44, 0.42, d * 0.34, brick, -w * 0.2, 0.03, d * 0.26);
+    kit.box(w * 0.48, 0.05, d * 0.38, roof, -w * 0.2, 0.45, d * 0.26);
+    // Classic railway water tower on +x, +z corner
+    for (const [lx, lz] of [[-0.08, -0.08], [0.08, -0.08], [-0.08, 0.08], [0.08, 0.08]]) {
+      kit.cylinder(0.02, 0.024, 0.44, 0x4e342e, w * 0.28 + lx, 0.03, d * 0.26 + lz);
+    }
+    kit.cylinder(0.18, 0.18, 0.24, 0x795548, w * 0.28, 0.46, d * 0.26);
+    kit.add(new THREE.ConeGeometry(0.21, 0.14, 10), roof, w * 0.28, 0.77, d * 0.26);
+  },
+  [BuildingType.RAIL_FREIGHT_YARD]: (kit, w, d) => {
+    // Through-siding track aligned on dz = 0 (z = -0.5)
+    const trackZ = -d * 0.5 + 0.5;
+    kit.box(w, 0.025, 0.5, 0x6f695f, 0, 0.02, trackZ);
+    for (let x = -w * 0.5 + 0.1; x <= w * 0.5 - 0.1; x += 0.17) {
+      kit.box(0.042, 0.014, 0.38, 0x5d432c, x, 0.032, trackZ);
+    }
+    for (const rz of [-0.11, 0.11]) {
+      kit.box(w, 0.018, 0.032, 0x9aa4ae, 0, 0.04, trackZ + rz);
+    }
+    // Tall yellow/orange intermodal rail gantry crane straddling the siding track
+    const crane = 0xe65100;
+    for (const cx of [-0.22, 0.16]) {
+      for (const lz of [-0.38, 0.38]) {
+        kit.box(0.055, 0.74, 0.055, crane, cx * w, 0.03, trackZ + lz);
+      }
+      kit.box(0.12, 0.06, 0.92, crane, cx * w, 0.76, trackZ);
+    }
+    kit.box(w * 0.46, 0.06, 0.14, 0xfb8c00, -0.03 * w, 0.8, trackZ);
+    kit.box(0.22, 0.09, 0.22, 0xf5f5f5, -0.03 * w, 0.7, trackZ);
+    // Stacked intermodal containers on the concrete yard (+z side)
+    const palette = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x00838f];
+    for (let i = 0; i < 6; i++) {
+      const cx = (-0.34 + (i % 3) * 0.2) * w;
+      const cz = (0.14 + Math.floor(i / 3) * 0.2) * d;
+      kit.box(0.46, 0.14, 0.2, palette[i % palette.length], cx, 0.03, cz);
+      if (i % 2 === 0) {
+        kit.box(0.46, 0.14, 0.2, palette[(i + 2) % palette.length], cx, 0.17, cz);
+      }
+    }
+    // Freight logistics warehouse on east end (+x, +z)
+    kit.box(w * 0.3, 0.46, d * 0.42, kit.style.industry[0], w * 0.32, 0.03, d * 0.22);
+    kit.box(w * 0.32, 0.05, d * 0.44, kit.accent, w * 0.32, 0.49, d * 0.22);
   },
   [BuildingType.TRANS_AIRPORT]: (kit, w, d) => {
     kit.box(w * 0.92, 0.02, d * 0.2, kit.style.asphalt, 0, 0.04, -d * 0.28);
@@ -495,44 +563,26 @@ export function buildServiceModelMesh(
   const resolvedFacing: WaterfrontFacing | undefined = facing
     ?? (waterfront ? (orientation === 'NS' ? 'W' : 'N') : undefined);
 
+  const railStation = type === BuildingType.TRANS_TRAIN_STATION
+    || type === BuildingType.RAIL_DEPOT
+    || type === BuildingType.RAIL_FREIGHT_YARD;
   const def = BUILDING_DEFS[type];
-  const { w, d } = resolvedFacing ? def.size : getEffectiveSize(type, orientation);
+  const { w, d } = (resolvedFacing || railStation) ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
   if (!waterfront) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  if (type === BuildingType.TRANS_TRAIN_STATION && (drivewayFacing === 'E' || drivewayFacing === 'W')) {
-    // Rectangular 3x2 train station with road on its short E/W end: keep 3x2 footprint and place bus bay on that end.
-    kit.box(w * 0.96, 0.025, d * 0.32, 0x6e6a63, 0, 0.03, -d * 0.31);
-    for (const z of [-0.39, -0.34, -0.26, -0.21]) kit.box(w * 0.96, 0.015, 0.018, METAL, 0, 0.055, z * d);
-    kit.box(w * 0.86, 0.06, d * 0.12, kit.style.walk, 0, 0.03, -d * 0.1);
-    for (const x of [-0.27, 0, 0.27]) {
-      kit.box(w * 0.24, 0.15, 0.16, WHITE, x * w, 0.07, -d * 0.31);
-      kit.box(w * 0.242, 0.04, 0.165, kit.accent, x * w, 0.13, -d * 0.31);
+  if (railStation) {
+    MODELS[type]?.(kit, w, d);
+    if (orientation === 'NS') {
+      kit.group.rotation.y = Math.PI / 2;
     }
-    const hallSign = drivewayFacing === 'E' ? -1 : 1;
-    kit.box(w * 0.36, 0.56, d * 0.42, kit.style.downtown[0], hallSign * w * 0.28, 0.03, d * 0.2);
-    kit.box(w * 0.38, 0.06, d * 0.44, kit.accent, hallSign * w * 0.28, 0.59, d * 0.2);
-    kit.box(0.28, 0.42, 0.28, kit.style.downtown[0], hallSign * w * 0.28, 0.65, d * 0.2);
-    kit.add(new THREE.ConeGeometry(0.22, 0.2, 4).rotateY(Math.PI / 4), kit.accent, hallSign * w * 0.28, 1.17, d * 0.2);
-
-    const bayGroup = new THREE.Group();
-    addGarageBayToGroup(bayGroup, {
-      axisDepth: w,
-      wallColor: kit.style.downtown[0],
-      accentColor: kit.accent,
-      style: kit.style,
-      bayHeight: 0.58,
-      bayWidth: 0.78,
-    });
-    bayGroup.rotation.y = drivewayFacingToYaw(drivewayFacing);
-    kit.group.add(bayGroup);
   } else {
     MODELS[type]?.(kit, w, d);
     if (resolvedFacing) {
       kit.group.rotation.y = facingToYaw(resolvedFacing);
     } else if (drivewayFacing && isFleetBuilding(type)) {
-      // Square fleet buildings rotate freely; 3x2 train station rotates 0 or PI for S/N.
+      // Square fleet buildings rotate freely
       kit.group.rotation.y = drivewayFacingToYaw(drivewayFacing);
     }
   }

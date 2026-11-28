@@ -6,6 +6,7 @@ import {
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { createRoadSurface, indexRoads, type RoadMap } from './RoadSurface.js';
+import { RailSurface } from './RailSurface.js';
 import { createServiceModel, hasServiceModel } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
@@ -25,6 +26,7 @@ export interface CityLook {
 
 export class CityRenderer {
   private buildings = new CityBuildings();
+  private railSurface = new RailSurface();
   private furniture = new StreetFurniture();
   private utilities = new UtilityOverlay();
   private emergencies = new EmergencyEffects();
@@ -45,6 +47,7 @@ export class CityRenderer {
   constructor(private scene: THREE.Scene, private entranceRoad: THREE.Group) {
     scene.add(
       this.buildings.group,
+      this.railSurface.group,
       this.furniture.group,
       this.utilities.powerLinesGroup,
       this.utilities.layerGroup,
@@ -167,6 +170,10 @@ export class CityRenderer {
     this.selectionGroup = null;
   }
 
+  updateRailCrossings(closedKeys: ReadonlySet<string>, dt: number): void {
+    this.railSurface.updateCrossings(closedKeys, dt);
+  }
+
   /** Apply pending changes and advance animations. Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
     if (this.needsSync && this.state) this.rebuild(this.state);
@@ -236,6 +243,7 @@ export class CityRenderer {
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
       this.surface = createRoadSurface(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
       this.scene.add(this.surface);
+      this.railSurface.rebuild(state.buildings, state.grid.length, style);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater);
     }
     this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline });
@@ -305,6 +313,7 @@ export class CityRenderer {
     this.surfaceKey = '';
     this.entranceRoad.visible = false;
     this.clearSurface();
+    this.railSurface.clear();
     this.buildings.clear();
     this.furniture.clear();
     this.utilities.clear();

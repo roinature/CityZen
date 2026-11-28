@@ -6,6 +6,7 @@ import {
   type RoadOrientation,
   type ZoneDensity,
   getBuildingUtilityLayer,
+  isRailTrack,
   isRoad,
   isUtilityConduit,
   isWaterfront,
@@ -39,7 +40,7 @@ export function getRoadGradingCells(
   type: BuildingType,
   orientation?: RoadOrientation,
 ): Position[] {
-  if (!isRoad(type)) return [];
+  if (!isRoad(type) && !isRailTrack(type)) return [];
   const { w, d } = getEffectiveSize(type, orientation);
   const cells: Position[] = [];
   const sizeX = grid.length;
@@ -124,6 +125,15 @@ export function replacesRoads(type: BuildingType): boolean {
 export function canReplace(type: BuildingType, occupant: BuildingType): boolean {
   if (isZone(occupant) && !isZone(type)) return true;
   if (replacesRoads(type)) return isRoad(occupant) && !replacesRoads(occupant);
+  if (type === BuildingType.RAIL_CROSSING) {
+    return occupant === BuildingType.ROAD_DIRT
+      || occupant === BuildingType.ROAD_STREET
+      || occupant === BuildingType.RAIL_TRACK
+      || occupant === BuildingType.RAIL_ELECTRIFIED;
+  }
+  if (type === BuildingType.RAIL_ELECTRIFIED && occupant === BuildingType.RAIL_TRACK) {
+    return true;
+  }
   return false;
 }
 
@@ -437,7 +447,7 @@ export function canPlaceBuilding(
     ? (getWaterfrontFacing(grid, pos, type, 'EW') ? 'EW' : getWaterfrontFacing(grid, pos, type, 'NS') ? 'NS' : undefined)
     : orientation;
   const { w, d } = getEffectiveSize(type, resolvedOrientation);
-  const road = isRoad(type);
+  const roadOrRail = isRoad(type) || isRailTrack(type);
   const canStraddleShore = waterfront || type === BuildingType.TRANS_HARBOR;
   let hasWaterInFootprint = false;
 
@@ -455,12 +465,19 @@ export function canPlaceBuilding(
         if (!canStraddleShore) return { valid: false, reason: 'Open water' };
         hasWaterInFootprint = true;
       }
-      if (terrain === 'steep' && !road) return { valid: false, reason: 'Slope too steep' };
+      if (terrain === 'steep' && !roadOrRail) return { valid: false, reason: 'Slope too steep' };
 
       const occupantId = grid[cx][cz].buildingId;
       if (occupantId !== null) {
         const occupant = !isZone(type) ? buildings?.find(b => b.id === occupantId) : undefined;
         if (!occupant || !canReplace(type, occupant.type)) {
+          if (
+            occupant
+            && (type === BuildingType.RAIL_TRACK || type === BuildingType.RAIL_ELECTRIFIED)
+            && (occupant.type === BuildingType.ROAD_DIRT || occupant.type === BuildingType.ROAD_STREET)
+          ) {
+            return { valid: false, reason: 'Use Level Crossing to cross roads' };
+          }
           return { valid: false, reason: 'Cell occupied' };
         }
       }

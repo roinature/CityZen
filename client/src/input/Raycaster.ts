@@ -8,6 +8,7 @@ import {
   clamp,
   getEffectiveSize,
   getZoneLevelDef,
+  isRailTrack,
   isRoad,
   isUtilityConduit,
   isZone,
@@ -68,7 +69,7 @@ export class GridRaycaster {
     let bestDistSq = Infinity;
 
     for (const b of state.buildings) {
-      if (isRoad(b.type) || isUtilityConduit(b.type)) continue;
+      if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const x0 = b.position.x * CELL_SIZE;
       const z0 = b.position.z * CELL_SIZE;
@@ -94,7 +95,7 @@ export class GridRaycaster {
     const bid = state.grid[pos.x]?.[pos.z]?.buildingId;
     if (!bid) return null;
     const b = state.buildings.find(item => item.id === bid);
-    if (!b || isRoad(b.type) || isUtilityConduit(b.type)) return null;
+    if (!b || isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) return null;
     return b;
   }
 

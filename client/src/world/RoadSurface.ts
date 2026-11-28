@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRoad, isStarterEntranceRoad, isUtilityConduit, isZone,
+  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
   type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -57,7 +57,7 @@ export type RoadMap = ReadonlyMap<string, RoadTile>;
 export function indexRoads(buildings: readonly PlacedBuilding[]): Map<string, RoadTile> {
   const roads = new Map<string, RoadTile>();
   for (const building of buildings) {
-    if (!isRoad(building.type)) continue;
+    if (!isRoadDrivable(building.type)) continue;
     const { w, d } = getEffectiveSize(building.type, building.orientation);
     for (let dx = 0; dx < w; dx++) {
       for (let dz = 0; dz < d; dz++) {
@@ -72,7 +72,10 @@ export function indexRoads(buildings: readonly PlacedBuilding[]): Map<string, Ro
 
 /** Roads with a kerb and a sidewalk beside them. */
 export function isPaved(type: BuildingType | undefined): boolean {
-  return type === BuildingType.ROAD_STREET || type === BuildingType.ROAD_AVENUE || type === BuildingType.ROAD_ROUNDABOUT;
+  return type === BuildingType.ROAD_STREET
+    || type === BuildingType.ROAD_AVENUE
+    || type === BuildingType.ROAD_ROUNDABOUT
+    || type === BuildingType.RAIL_CROSSING;
 }
 
 const isWide = (type: BuildingType) => type === BuildingType.ROAD_AVENUE || type === BuildingType.ROAD_HIGHWAY;
@@ -124,7 +127,10 @@ class RoadSurfaceBuilder {
   build(buildings: readonly PlacedBuilding[]): void {
     const driveways: DepotDriveway[] = [];
     for (const building of buildings) {
-      if (isRoad(building.type)) {
+      if (building.type === BuildingType.RAIL_CROSSING) {
+        const { x, z } = building.position;
+        this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, this.o.style.asphalt);
+      } else if (isRoad(building.type)) {
         if (building.type === BuildingType.ROAD_ROUNDABOUT) this.roundabout(building);
         else if (isWide(building.type)) this.wideRoad(building);
         else this.street(this.at(building.position.x, building.position.z)!);
@@ -517,8 +523,8 @@ class RoadSurfaceBuilder {
 function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads: RoadMap, style: CityStyle): void {
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
   for (const b of buildings) {
-    // Pipes and cables run underground (often beneath a street): no slab for them.
-    if (isUtilityConduit(b.type)) continue;
+    // Pipes, cables, and rail tracks sit on their own surface layer: no concrete lot slab.
+    if (isUtilityConduit(b.type) || isRailTrack(b.type)) continue;
     const { x, z } = b.position;
     const built = (b.developmentLevel ?? 0) > 0;
     const urban = b.type === BuildingType.ZONE_COMMERCIAL

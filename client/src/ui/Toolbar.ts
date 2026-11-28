@@ -1,6 +1,6 @@
 import {
-  BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, ROAD_TYPES,
-  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, isUtilityConduit, isZone,
+  BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
+  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, isRailTrack, isUtilityConduit, isZone,
   type InfraCategory,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
@@ -18,6 +18,7 @@ interface MainCategory {
 
 const CATEGORIES: readonly MainCategory[] = [
   { label: 'Roads', types: ROAD_TYPES },
+  { label: 'Rail', types: RAIL_CATALOG_TYPES },
   { label: 'Zones', types: ZONE_TYPES },
   { label: 'Parks', types: [BuildingType.PARK, BuildingType.PARKING] },
   { label: 'Waterfront', types: INFRA_WATERFRONT_TYPES },
@@ -39,7 +40,9 @@ function formatBuildingTooltipSub(type: BuildingType): string {
   const price = isZone(type)
     ? `$${ZONE_DENSITY_COSTS[ZoneDensity.LOW]}–$${ZONE_DENSITY_COSTS[ZoneDensity.HIGH]}`
     : `$${def.cost.toLocaleString()}`;
-  const sizeText = isUtilityConduit(type) ? 'drag' : `${def.size.w}×${def.size.d}`;
+  const sizeText = isUtilityConduit(type) || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
+    ? 'drag'
+    : `${def.size.w}×${def.size.d}`;
   const spec = def.effects.powerGenerationMW
     ? ` · ${def.effects.powerGenerationMW} MW`
     : def.effects.waterSupplyM3

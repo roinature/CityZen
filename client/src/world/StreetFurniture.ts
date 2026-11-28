@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, ZoneDensity, isRoad, type PlacedBuilding } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, ZoneDensity, isRailTrack, isRoad, type PlacedBuilding } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
@@ -139,7 +139,7 @@ export class StreetFurniture {
     const lots = new Map<string, PlacedBuilding>();
     const driveways: DepotDriveway[] = [];
     for (const b of buildings) {
-      if (!isRoad(b.type)) {
+      if (!isRoad(b.type) && !isRailTrack(b.type)) {
         lots.set(`${b.position.x},${b.position.z}`, b);
         if (isFleetBuilding(b.type)) {
           const dw = findDepotDriveway(b, roads);
@@ -159,7 +159,7 @@ export class StreetFurniture {
     const road = (x: number, z: number) => roads.get(`${x},${z}`);
 
     for (const { x, z, type, building } of roads.values()) {
-      if (!isPaved(type)) continue;
+      if (!isPaved(type) || type === BuildingType.RAIL_CROSSING) continue;
       if (type === BuildingType.ROAD_ROUNDABOUT) {
         if (building.position.x + 1 === x && building.position.z + 1 === z) trees.push({ x: x + 0.5, z: z + 0.5, scale: 1.1, roll: roll(x, z, 1) });
         continue;

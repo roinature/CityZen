@@ -11,6 +11,7 @@ import {
   getEffectivePumpLevel,
   getPumpCapacityMultiplier,
   getPumpPowerMultiplier,
+  isRailTrack,
   isRoad,
   isUtilityConduit,
   isZone,
@@ -323,6 +324,13 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
       : type === BuildingType.ROAD_AVENUE ? 0.03
       : 0.015;
     return { powerDemandMW: streetMW, waterDemandM3: 0, sewageOutputM3: 0, priority: 4, countedConsumer: false };
+  }
+
+  if (isRailTrack(type)) {
+    const railMW = type === BuildingType.RAIL_ELECTRIFIED ? 0.04
+      : type === BuildingType.RAIL_CROSSING ? 0.02
+      : 0;
+    return { powerDemandMW: railMW, waterDemandM3: 0, sewageOutputM3: 0, priority: 4, countedConsumer: false };
   }
 
   if (isZone(type)) {
@@ -658,7 +666,7 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
     // All zoned lots (even empty newly-zoned cells) and non-road/non-conduit buildings
     // pass low-voltage electricity continuously across contiguous city districts.
     const conductsDistrict = isZone(b.type)
-      || (!isRoad(b.type) && !isUtilityConduit(b.type) && !isPowerConductorBuilding(b.type));
+      || (!isRoad(b.type) && !isRailTrack(b.type) && !isUtilityConduit(b.type) && !isPowerConductorBuilding(b.type));
     if (conductsDistrict) {
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {

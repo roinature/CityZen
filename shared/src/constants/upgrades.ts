@@ -262,6 +262,16 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'High-Speed Rail Concourse', description: 'Express tracks and concourses expand daily ridership.' },
     { name: 'Grand Intermodal Terminal', description: 'Multi-level rail hub maximizes metropolitan throughput.' },
   ]),
+  [BuildingType.RAIL_DEPOT]: makeTiers([
+    { name: 'Double-Track Servicing Pit', description: 'Faster locomotive inspections increase active train availability.' },
+    { name: 'Automated Signal Dispatch Center', description: 'Centralized rail control improves headway and line capacity.' },
+    { name: 'High-Speed Rolling Stock Works', description: 'Full-service rail yard supports express electric fleets.' },
+  ]),
+  [BuildingType.RAIL_FREIGHT_YARD]: makeTiers([
+    { name: 'Twin Intermodal Gantries', description: 'Additional rail cranes accelerate container transfers and freight jobs.' },
+    { name: 'Automated Classification Sidings', description: 'Dedicated sorting tracks expand regional cargo volume.' },
+    { name: 'Continental Logistics Rail Hub', description: 'Full-scale intermodal freight terminal maximizes industrial reach.' },
+  ]),
   [BuildingType.TRANS_AIRPORT]: makeTiers([
     { name: 'International Concourse B', description: 'Additional jet bridges expand daily passenger volume.' },
     { name: 'Parallel Heavy Runway', description: 'Dual runways boost flight frequency and capacity.' },

@@ -68,6 +68,10 @@ export const CATEGORY_ICONS: Record<string, string> = {
     '<path d="M8 3L5 21M16 3l3 18"/>' +
     '<path d="M12 5v2.5M12 10.5v3M12 16.5V19"/>',
   ),
+  Rail: svg(
+    '<path d="M8.5 3 6 21M15.5 3 18 21"/>' +
+    '<path d="M7.5 6.5h9M7 10.5h10M6.5 14.5h11M6 18.5h12"/>',
+  ),
   Zones: svg(
     '<rect x="3" y="3" width="8" height="8" rx="1.5" fill="#66BB6A" fill-opacity="0.35" stroke="#66BB6A"/>' +
     '<rect x="13" y="3" width="8" height="8" rx="1.5" fill="#42A5F5" fill-opacity="0.35" stroke="#42A5F5"/>' +
@@ -185,6 +189,30 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<circle cx="12" cy="12" r="5.5"/>' +
     '<circle cx="12" cy="12" r="2" fill="currentColor" fill-opacity="0.25"/>' +
     '<path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+  ),
+
+  // Railroads
+  [BuildingType.RAIL_TRACK]: svg(
+    '<path d="M8.5 3v18M15.5 3v18"/>' +
+    '<path d="M6.5 6h11M6.5 10h11M6.5 14h11M6.5 18h11"/>',
+  ),
+  [BuildingType.RAIL_ELECTRIFIED]: svg(
+    '<path d="M8 4v17M16 4v17"/>' +
+    '<path d="M6 8h12M6 13h12M6 18h12"/>' +
+    '<path d="M13 2l-2.5 4.5h2.5L11 11" stroke-width="2"/>',
+  ),
+  [BuildingType.RAIL_CROSSING]: svg(
+    '<path d="M3 12h18M9 4v16M15 4v16"/>' +
+    '<path d="M5 5l4 4M9 5L5 9" stroke-width="2"/>',
+  ),
+  [BuildingType.RAIL_DEPOT]: svg(
+    '<path d="M4 19V10l8-5 8 5v9H4Z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M8 19v-6h8v6M10 19v-3M14 19v-3"/>',
+  ),
+  [BuildingType.RAIL_FREIGHT_YARD]: svg(
+    '<path d="M4 19V7h16v12"/>' +
+    '<path d="M7 7V5h10v2M12 7v4"/>' +
+    '<rect x="6.5" y="13" width="11" height="5" rx="0.8" fill="currentColor" fill-opacity="0.25"/>',
   ),
 
   // Parks & Parking

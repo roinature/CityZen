@@ -37,6 +37,7 @@ import {
   isSewageFacilityBuilding,
   isUpgradableBuilding,
   isUtilityConduit,
+  isRailStation,
   isWaterFacilityBuilding,
   isZone,
   type BuildingUpgradeTier,
@@ -49,16 +50,19 @@ import {
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { DepotFleetStatus, DepotVehicleStatus } from '../world/CarManager.js';
 import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatManager.js';
+import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
 
 export interface BuildingCardCallbacks {
   getDepotStatus: (buildingId: string) => DepotFleetStatus;
   getMaritimeStatus: (buildingId: string) => BuildingMaritimeStatus;
+  getRailStatus?: (buildingId: string) => BuildingRailStatus;
   onSetFleetSize: (buildingId: string, fleetSize: number) => Promise<{ success: boolean; error?: string }>;
   onSetPumpLevel: (buildingId: string, pumpLevel: number) => Promise<{ success: boolean; error?: string }>;
   onUpgradeBuilding: (buildingId: string) => Promise<{ success: boolean; error?: string }>;
   onDispatchVehicle: (buildingId: string) => boolean;
   onRecallVehicles: (buildingId: string) => number;
   onDispatchVessel: (buildingId: string) => boolean;
+  onDispatchTrain?: (buildingId: string) => boolean;
   onFocusPosition: (cellX: number, cellZ: number) => void;
   onOpenUtilityLayer: (layer: UtilityLayer) => void;
   onDemolish: (building: PlacedBuilding) => void;
@@ -773,9 +777,94 @@ export class BuildingCard {
     this.upgradesEl.appendChild(list);
   }
 
+  private renderRailSection(building: PlacedBuilding, state: CityState): void {
+    const rStatus = this.callbacks.getRailStatus?.(building.id);
+    if (!rStatus) return;
+    const info = rStatus.networkInfo;
+
+    const summary = document.createElement('div');
+    summary.className = 'fleet-control-row';
+    const badges: string[] = [];
+    if (info?.connected) {
+      badges.push(`${info.connectedTrackCount} track tiles`);
+      if (info.reachableStations > 0) badges.push(`${info.reachableStations} station${info.reachableStations === 1 ? '' : 's'} linked`);
+      if (info.hasEdgeConnection) badges.push('Inter-City Line');
+      if (info.electrified) badges.push('⚡ Electrified');
+    } else {
+      badges.push('No track connected');
+    }
+    summary.innerHTML = `
+      <div class="fleet-control-meta">
+        <strong>🚆 Rail Line (${rStatus.trains.length} active train${rStatus.trains.length === 1 ? '' : 's'})</strong>
+        <small>${badges.join(' · ')}</small>
+      </div>
+    `;
+    if (rStatus.canDispatch && this.callbacks.onDispatchTrain && !this.readOnly) {
+      const dispatchBtn = document.createElement('button');
+      dispatchBtn.type = 'button';
+      dispatchBtn.className = 'hud-button fleet-action-btn';
+      dispatchBtn.textContent = 'Dispatch Train';
+      dispatchBtn.addEventListener('click', () => {
+        const ok = this.callbacks.onDispatchTrain?.(building.id) ?? false;
+        this.setFeedback(ok ? 'Train dispatched onto rail line.' : 'No reachable destination on this rail line.');
+        this.refresh(state);
+      });
+      summary.appendChild(dispatchBtn);
+    }
+    this.fleetEl.appendChild(summary);
+
+    if (!info?.connected) {
+      const warn = document.createElement('div');
+      warn.className = 'building-card-note warn';
+      warn.textContent = 'Lay Railroad Track or Electrified Rail from the Rail toolbar into either end of this facility’s track row.';
+      this.fleetEl.appendChild(warn);
+      return;
+    }
+
+    if (info.reachableStations === 0 && !info.hasEdgeConnection) {
+      const note = document.createElement('div');
+      note.className = 'building-card-note';
+      note.textContent = 'Connect this line to another Train Station, Depot, Freight Yard, or the map edge to start train service.';
+      this.fleetEl.appendChild(note);
+      return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'fleet-unit-list';
+    if (rStatus.trains.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'fleet-unit-standby';
+      empty.textContent = 'Track clear — awaiting next scheduled train.';
+      list.appendChild(empty);
+    } else {
+      const phaseLabel = (p: TrainPhase) => (p === 'boarding' ? 'Boarding' : p === 'departing' ? 'Departing' : 'In Transit');
+      for (const train of rStatus.trains) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'fleet-unit-row';
+        row.dataset.tone = train.phase === 'boarding' ? 'ok' : 'muted';
+        row.title = 'Click to locate train on tracks';
+        const icon = train.kind === 'freight' ? '🚂' : train.kind === 'express' ? '🚄' : '🚆';
+        row.innerHTML = `
+          <span class="fleet-unit-id">${icon} ${TRAIN_KIND_LABELS[train.kind]} #${train.id}</span>
+          <span class="fleet-unit-state">${phaseLabel(train.phase)}</span>
+        `;
+        row.addEventListener('click', () => this.callbacks.onFocusPosition(train.x, train.z));
+        list.appendChild(row);
+      }
+    }
+    this.fleetEl.appendChild(list);
+  }
+
   private renderFleet(building: PlacedBuilding, state: CityState): void {
     this.fleetEl.replaceChildren();
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
+
+    // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
+    if (isRailStation(building.type)) {
+      this.renderRailSection(building, state);
+      if (!fleetCfg) return;
+    }
 
     // 1. Road Service Fleet Depot (Police, Fire, Health, Sanitation, Transit)
     if (fleetCfg) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BUILDING_DEFS, CELL_SIZE, BuildingType, isRoad, isUtilityConduit, isZone, getEffectiveSize,
+  BUILDING_DEFS, CELL_SIZE, BuildingType, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
   type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
@@ -98,6 +98,52 @@ function buildRoundaboutPreview(style: CityStyle): THREE.Group {
   add(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 24), style.lawn, 0, 0.04, 0);
   add(new THREE.CylinderGeometry(0.03, 0.045, 0.32, 6), 0x6b4f35, 0, 0.22, 0);
   add(new THREE.IcosahedronGeometry(0.28, 1), style.leaves[0], 0, 0.54, 0);
+  group.scale.setScalar(CELL_SIZE);
+  return group;
+}
+
+function buildRailTrackPreview(
+  type: BuildingType,
+  orientation?: RoadOrientation,
+): THREE.Group {
+  const group = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25 }));
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+  const isElec = type === BuildingType.RAIL_ELECTRIFIED;
+  const isCrossing = type === BuildingType.RAIL_CROSSING;
+
+  if (isCrossing) {
+    add(new THREE.BoxGeometry(0.96, 0.025, 0.96), 0x45494f, 0, 0.015, 0);
+    add(new THREE.BoxGeometry(0.98, 0.028, 0.34), 0x6d5843, 0, 0.02, 0);
+    for (const rz of [-0.11, 0.11]) {
+      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.04, rz);
+    }
+    for (const side of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.022, 0.026, 0.48, 8), 0x455a64, side * 0.34, 0.24, side * 0.34);
+      add(new THREE.BoxGeometry(0.14, 0.04, 0.03), 0xd32f2f, side * 0.34, 0.36, side * 0.34);
+    }
+  } else {
+    add(new THREE.BoxGeometry(1.0, 0.028, 0.5), isElec ? 0x7b7872 : 0x6f695f, 0, 0.018, 0);
+    const tieColor = isElec ? 0xa2a7ad : 0x5d432c;
+    for (const tx of [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4]) {
+      add(new THREE.BoxGeometry(0.044, 0.016, 0.38), tieColor, tx, 0.034, 0);
+    }
+    for (const rz of [-0.11, 0.11]) {
+      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.046, rz);
+    }
+    if (isElec) {
+      add(new THREE.BoxGeometry(0.036, 0.78, 0.036), 0x78909c, 0, 0.39, 0.36);
+      add(new THREE.BoxGeometry(0.024, 0.024, 0.42), 0x78909c, 0, 0.73, 0.16);
+      add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, 0);
+    }
+  }
+
+  if (orientation === 'NS') {
+    group.rotation.y = Math.PI / 2;
+  }
   group.scale.setScalar(CELL_SIZE);
   return group;
 }
@@ -392,6 +438,10 @@ export class BuildingFactory {
       return group;
     }
 
+    if (isRailTrack(type)) {
+      return styleAsGhostPreview(buildRailTrackPreview(type, orientation), valid, w, d);
+    }
+
     if (isUtilityConduit(type)) {
       return styleAsGhostPreview(buildConduitPreview(type, orientation, conduitConnections), valid, w, d);
     }
@@ -418,7 +468,7 @@ export class BuildingFactory {
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
     const w = effW * CELL_SIZE;
     const d = effD * CELL_SIZE;
-    const flat = isZone(type) || isRoad(type) || isUtilityConduit(type)
+    const flat = isZone(type) || isRoad(type) || isRailTrack(type) || isUtilityConduit(type)
       || type === BuildingType.PARK || type === BuildingType.PARKING;
     const h = flat ? 0.18 : 0.55 + (def.height || 1) * 0.24;
 
@@ -449,6 +499,16 @@ export class BuildingFactory {
       const { w: effW, d: effD } = getEffectiveSize(type, orientation);
       return styleAsGhostPreview(
         buildConduitPreview(type, orientation, conduitConnections),
+        valid,
+        effW * CELL_SIZE,
+        effD * CELL_SIZE,
+      );
+    }
+
+    if (isRailTrack(type)) {
+      const { w: effW, d: effD } = getEffectiveSize(type, orientation);
+      return styleAsGhostPreview(
+        buildRailTrackPreview(type, orientation),
         valid,
         effW * CELL_SIZE,
         effD * CELL_SIZE,

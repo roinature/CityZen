@@ -4,7 +4,7 @@ import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/resources.js';
-import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRoad, isUpgradableBuilding, isWaterfront, isZone } from '../types/building.js';
+import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailTrack, isRoad, isUpgradableBuilding, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -448,9 +448,9 @@ export class CityRoom {
       ...(effOrientation ? { orientation: effOrientation } : {}),
     };
 
-    // Grade steep terrain under and 1 tile alongside roads so the road never breaks
+    // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break
     // and adjacent lots become buildable.
-    if (isRoad(type)) {
+    if (isRoad(type) || isRailTrack(type)) {
       levelRoadTerrain(this.state.grid, position, type, effOrientation);
     }
 

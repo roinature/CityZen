@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BuildingType,
   type CityEmergency,
   type CityState,
   type PlacedBuilding,
@@ -7,7 +8,7 @@ import {
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize,
   getEffectiveSize,
-  isRoad,
+  isRoadDrivable,
 } from '@cityzen/shared';
 import {
   DX,
@@ -239,7 +240,7 @@ function angleDelta(a: number, b: number): number {
 function roadSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
-    if (isRoad(b.type)) sig += `${b.id}@${b.position.x},${b.position.z}${b.orientation ?? ''};`;
+    if (isRoadDrivable(b.type)) sig += `${b.id}@${b.position.x},${b.position.z}${b.orientation ?? ''};`;
   }
   return sig;
 }
@@ -279,10 +280,16 @@ export class CarManager {
   onEmergencyArrived?: (emergencyId: string) => void;
   /** Fired once when a service vehicle finishes working on an emergency and resolves it. */
   onEmergencyResolved?: (emergencyId: string) => void;
+  private crossingClosed: ((x: number, z: number) => boolean) | null = null;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.lights = new TrafficLights(scene);
+  }
+
+  /** Connects rail level-crossing signals so cars stop cleanly before lowered gates. */
+  setCrossingClosedChecker(checker: ((x: number, z: number) => boolean) | null): void {
+    this.crossingClosed = checker;
   }
 
   setEnabled(enabled: boolean): void {
@@ -1353,8 +1360,27 @@ export class CarManager {
   }
 
   private control(car: Car): void {
+    if (car.leaving >= 0) return;
+
+    // Stop cleanly before any closed rail level crossing ahead on our route
+    if (this.crossingClosed) {
+      const step = this.currentStep(car);
+      const front = car.s + HALF;
+      for (let k = step + 1; k <= Math.min(car.tiles.length - 1, step + 3); k++) {
+        const t = car.tiles[k];
+        if (!t || t.type !== BuildingType.RAIL_CROSSING) continue;
+        if (!this.crossingClosed(t.x, t.z)) continue;
+        const stopS = car.path.stepS[k] - 0.14;
+        const dist = stopS - front;
+        if (dist >= -0.05 && dist <= APPROACH + 0.5) {
+          this.stopAt(car, Math.max(0, dist));
+          break;
+        }
+      }
+    }
+
     const e = car.path.events[car.ev];
-    if (!e || car.permitted || car.leaving >= 0) return;
+    if (!e || car.permitted) return;
     const front = car.s + HALF;
     if (front >= e.sEntry) {
       car.permitted = true;

@@ -14,6 +14,13 @@ export enum BuildingType {
   ROAD_HIGHWAY = 'road_highway',
   ROAD_ROUNDABOUT = 'road_roundabout',
 
+  // Railroads & Rail Infrastructure
+  RAIL_TRACK = 'rail_track',
+  RAIL_ELECTRIFIED = 'rail_electrified',
+  RAIL_CROSSING = 'rail_crossing',
+  RAIL_DEPOT = 'rail_depot',
+  RAIL_FREIGHT_YARD = 'rail_freight_yard',
+
   // Standalone
   PARK = 'park',
   PARKING = 'parking',
@@ -105,6 +112,27 @@ export const ROAD_TYPES = [
   BuildingType.ROAD_AVENUE,
   BuildingType.ROAD_HIGHWAY,
   BuildingType.ROAD_ROUNDABOUT,
+] as const;
+
+export const RAIL_TRACK_TYPES = [
+  BuildingType.RAIL_TRACK,
+  BuildingType.RAIL_ELECTRIFIED,
+  BuildingType.RAIL_CROSSING,
+] as const;
+
+export const RAIL_STATION_TYPES = [
+  BuildingType.TRANS_TRAIN_STATION,
+  BuildingType.RAIL_DEPOT,
+  BuildingType.RAIL_FREIGHT_YARD,
+] as const;
+
+export const RAIL_CATALOG_TYPES = [
+  BuildingType.RAIL_TRACK,
+  BuildingType.RAIL_ELECTRIFIED,
+  BuildingType.RAIL_CROSSING,
+  BuildingType.TRANS_TRAIN_STATION,
+  BuildingType.RAIL_DEPOT,
+  BuildingType.RAIL_FREIGHT_YARD,
 ] as const;
 
 export const UTILITY_CONDUIT_TYPES = [
@@ -208,6 +236,8 @@ export enum ZoneDensity {
   HIGH = 'high',
 }
 export type RoadType = (typeof ROAD_TYPES)[number];
+export type RailTrackType = (typeof RAIL_TRACK_TYPES)[number];
+export type RailStationType = (typeof RAIL_STATION_TYPES)[number];
 
 export type RoadOrientation = 'EW' | 'NS';
 
@@ -219,15 +249,32 @@ export function isRoad(type: BuildingType): type is RoadType {
   return (ROAD_TYPES as readonly BuildingType[]).includes(type);
 }
 
+export function isRailTrack(type: BuildingType): type is RailTrackType {
+  return (RAIL_TRACK_TYPES as readonly BuildingType[]).includes(type);
+}
+
+export function isRailStation(type: BuildingType): type is RailStationType {
+  return (RAIL_STATION_TYPES as readonly BuildingType[]).includes(type);
+}
+
+export function isRailBuilding(type: BuildingType): boolean {
+  return isRailTrack(type) || isRailStation(type);
+}
+
+/** Whether road vehicles can drive across this tile (roads + rail level crossings). */
+export function isRoadDrivable(type: BuildingType): boolean {
+  return isRoad(type) || type === BuildingType.RAIL_CROSSING;
+}
+
 export function isUtilityConduit(type: BuildingType): type is UtilityConduitType {
   return (UTILITY_CONDUIT_TYPES as readonly BuildingType[]).includes(type);
 }
 
 export const MAX_BUILDING_UPGRADE_LEVEL = 3;
 
-/** Whether a building supports player-purchased facility upgrades (excludes zones, roads, and utility conduits). */
+/** Whether a building supports player-purchased facility upgrades (excludes zones, roads, rail tracks, and utility conduits). */
 export function isUpgradableBuilding(type: BuildingType): boolean {
-  return !isZone(type) && !isRoad(type) && !isUtilityConduit(type);
+  return !isZone(type) && !isRoad(type) && !isRailTrack(type) && !isUtilityConduit(type);
 }
 
 export function getBuildingUtilityLayer(type: BuildingType): UtilityLayer {

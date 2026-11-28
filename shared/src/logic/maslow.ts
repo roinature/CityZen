@@ -6,7 +6,7 @@ import {
   getUpgradeOutputMultiplier,
   getUpgradeQualityMultiplier,
 } from '../constants/upgrades.js';
-import { getPumpCapacityMultiplier, isUtilityConduit, isZone } from '../types/building.js';
+import { getPumpCapacityMultiplier, isRailStation, isRailTrack, isUtilityConduit, isZone } from '../types/building.js';
 import {
   SERVICE_BASE_SATISFACTION, SERVICE_QUALITY_FACTOR,
   SMALL_TOWN_SATISFACTION, SMALL_TOWN_POPULATION, SMALL_TOWN_FADE_POPULATION,
@@ -18,6 +18,7 @@ import {
   isWaterFacilityBuilding,
   type UtilityGridReport,
 } from './utilities.js';
+import { evaluateRailNetwork } from './rail.js';
 
 // ── City Maslow Capacity ────────────────────────────────────
 
@@ -39,12 +40,13 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
   }
 
   const utilities = utilityReport ?? evaluateCityUtilities(state);
+  const railReport = evaluateRailNetwork(state);
   const { summary } = utilities;
   const totalConsumers = summary.poweredBuildings + summary.unpoweredBuildings;
 
   for (const building of state.buildings) {
-    // Skip zones and utility conduits — only active buildings contribute
-    if (isZone(building.type) || isUtilityConduit(building.type)) continue;
+    // Skip zones, rail tracks, and utility conduits — only active buildings contribute
+    if (isZone(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) continue;
 
     const def = BUILDING_DEFS[building.type];
     const contributions = def?.effects?.maslowContributions;
@@ -95,11 +97,20 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
       : 1;
     const upgradeCapMult = getUpgradeOutputMultiplier(building);
     const upgradeQualityMult = getUpgradeQualityMultiplier(building);
+    let railCapMult = 1;
+    let railQualityMult = 1;
+    if (isRailStation(building.type)) {
+      const info = railReport.stations.get(building.id);
+      if (info?.connected && (info.reachableStations > 0 || info.hasEdgeConnection)) {
+        railCapMult = info.electrified ? 1.35 : 1.25;
+        railQualityMult = info.electrified ? 1.2 : 1.12;
+      }
+    }
 
     for (const mc of contributions) {
-      const effectiveCap = Math.round(mc.capacityServed * pumpMult * upgradeCapMult * operationalFactor);
+      const effectiveCap = Math.round(mc.capacityServed * pumpMult * upgradeCapMult * railCapMult * operationalFactor);
       if (effectiveCap <= 0) continue;
-      const effectiveValue = mc.value * upgradeQualityMult;
+      const effectiveValue = mc.value * upgradeQualityMult * railQualityMult;
       profile[mc.need].totalValue += effectiveValue * operationalFactor;
       profile[mc.need].totalCapacity += effectiveCap;
       profile[mc.need].providers.push({ value: effectiveValue, capacity: effectiveCap });

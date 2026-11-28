@@ -17,6 +17,7 @@ import {
   calculateEdgeConnections,
   findGridBuildingToDemolish,
   getSite,
+  isRailTrack,
   isRoad,
   isUtilityConduit,
   isZone,
@@ -562,7 +563,7 @@ export class LocalCityHost {
 }
 
 function isValidStroke({ positions, type, density, orientation }: PlaceBuildingsPayload): boolean {
-  return (isRoad(type) || isZone(type) || isUtilityConduit(type))
+  return (isRoad(type) || isRailTrack(type) || isZone(type) || isUtilityConduit(type))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')
     && Array.isArray(positions) && positions.length > 0 && positions.length <= DEFAULT_GRID_SIZE ** 2

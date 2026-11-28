@@ -1,11 +1,12 @@
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
-  BuildingType, ZoneDensity, isZone, isRoad, isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
+  BuildingType, ZoneDensity, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable,
+  isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
-  ZONE_TYPES, ROAD_TYPES, UTILITY_CONDUIT_TYPES,
+  ZONE_TYPES, ROAD_TYPES, RAIL_TRACK_TYPES, RAIL_STATION_TYPES, RAIL_CATALOG_TYPES, UTILITY_CONDUIT_TYPES,
   INFRA_CATEGORIES, INFRA_ART_TYPES, INFRA_WATERFRONT_TYPES,
   INFRA_ENERGY_TYPES, INFRA_WATER_TYPES, INFRA_SEWAGE_TYPES,
   INFRA_POLICE_TYPES, INFRA_FIRE_TYPES,
@@ -16,7 +17,7 @@ export {
 export type {
   BuildingDef, BuildingEffects, MaslowContribution, PlacedBuilding,
   ServiceFleetKind, ServiceFleetConfig, UtilityPumpConfig,
-  ZoneType, RoadType, UtilityConduitType, WaterfrontType, RoadOrientation, InfraCategory,
+  ZoneType, RoadType, RailTrackType, RailStationType, UtilityConduitType, WaterfrontType, RoadOrientation, InfraCategory,
 } from './types/building.js';
 export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
@@ -209,6 +210,16 @@ export {
 export type { CityMaslowCapacity, CityMaslowProfile } from './logic/maslow.js';
 export { findConnectedCities, evaluateMigration } from './logic/migration.js';
 export type { MigrationCandidate } from './logic/migration.js';
+export {
+  getRailStationTrackCells,
+  evaluateRailNetwork,
+  hasAdjacentRailTrack,
+} from './logic/rail.js';
+export type {
+  StationTrackCell,
+  RailStationNetworkInfo,
+  RailNetworkReport,
+} from './logic/rail.js';
 export {
   calculateEdgeConnections,
   getOppositeDirection,

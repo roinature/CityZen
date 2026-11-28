@@ -12,6 +12,8 @@ import {
   findGridBuildingToDemolish,
   isGeneratorBuilding,
   isPowerConductorBuilding,
+  isRailStation,
+  isRailTrack,
   isRoad,
   isSewageFacilityBuilding,
   isUtilityConduit,
@@ -59,7 +61,9 @@ function disposePreviewGroup(group: THREE.Group): void {
 }
 
 function isLineDragType(type: BuildingType): boolean {
-  return (isRoad(type) && !replacesRoads(type)) || isUtilityConduit(type);
+  return (isRoad(type) && !replacesRoads(type))
+    || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
+    || isUtilityConduit(type);
 }
 
 function isRectDragType(type: BuildingType): boolean {
@@ -607,6 +611,18 @@ export class BuildMode {
       if (facingPref) return this.preferredOrientation;
       const alt: RoadOrientation = this.preferredOrientation === 'EW' ? 'NS' : 'EW';
       if (getWaterfrontFacing(state.grid, pos, type, alt)) return alt;
+    }
+    if (type === BuildingType.RAIL_CROSSING) {
+      // Auto-orient rail perpendicular to an underlying road if hovering over one
+      const surfaceId = state.grid[pos.x]?.[pos.z]?.buildingId;
+      if (surfaceId) {
+        const road = state.buildings.find(b => b.id === surfaceId && isRoad(b.type));
+        if (road?.orientation) return road.orientation === 'EW' ? 'NS' : 'EW';
+      }
+      return this.preferredOrientation;
+    }
+    if (isRailTrack(type) || isRailStation(type)) {
+      return this.preferredOrientation;
     }
     const def = BUILDING_DEFS[type];
     if (!isZone(type) && !isRoad(type) && def.size.w !== def.size.d) {

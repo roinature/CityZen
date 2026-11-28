@@ -17,6 +17,7 @@ import {
   getOppositeDirection,
   isZone,
   isRoad,
+  isRailTrack,
   calculateNetIncome,
   calculateLaborStats,
   calculateDemandTargets,
@@ -47,6 +48,7 @@ import { GameMenu } from './ui/GameMenu.js';
 import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
 import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
+import { TrainManager } from './world/TrainManager.js';
 import { EXPLORE_MODES, ExploreMode, type ExploreKind } from './world/explore/ExploreMode.js';
 import { GridRaycaster } from './input/Raycaster.js';
 import { BuildTools, type ToolMode } from './ui/BuildTools.js';
@@ -163,6 +165,8 @@ const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 const carManager = new CarManager(sceneManager.scene);
 const boatManager = new BoatManager(sceneManager.scene);
+const trainManager = new TrainManager(sceneManager.scene);
+carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z));
 const exploreMode = new ExploreMode(
   sceneManager.scene, sceneManager, cameraController, carManager, boatManager,
   () => cityRenderer.getObstacles(), uiRoot, canvas,
@@ -196,6 +200,7 @@ function beginCityLoad(label: string): void {
   edgeRoadIndicator.clear();
   carManager.clear();
   boatManager.clear();
+  trainManager.clear();
   setInCity(true);
   cityLoading.show(label, () => abortCityLoad('The city took too long to load. Please try again.'));
 }
@@ -343,12 +348,14 @@ const maslowPanel = new MaslowPanel(uiRoot);
 const buildingCard = new BuildingCard(uiRoot, {
   getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityState),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
+  getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
   onSetPumpLevel: (buildingId, pumpLevel) => gameClient.setBuildingPumpLevel(buildingId, pumpLevel, playerId),
   onUpgradeBuilding: (buildingId) => gameClient.upgradeBuilding(buildingId, playerId),
   onDispatchVehicle: (buildingId) => carManager.dispatchDepotVehicle(buildingId, cityState),
   onRecallVehicles: (buildingId) => carManager.recallDepotVehicles(buildingId),
   onDispatchVessel: (buildingId) => boatManager.dispatchVesselToBuilding(buildingId, cityState),
+  onDispatchTrain: (buildingId) => trainManager.dispatchTrain(buildingId, cityState),
   onFocusPosition: (cellX, cellZ) => {
     if (!exploreMode.isActive()) {
       cameraController.lookAt(cellX * CELL_SIZE, cellZ * CELL_SIZE);
@@ -544,6 +551,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     lighting.setNight(isNight);
     sceneManager.setDayNight(isNight);
     boatManager.setNight(isNight);
+    trainManager.setNight(isNight);
     secondaryToolbar.setNight(isNight);
   },
   onMenu: () => {
@@ -656,7 +664,7 @@ connect({
     let terrainLeveled = false;
     for (const building of additions) {
       cityState.buildings.push(building);
-      if (isRoad(building.type) && levelRoadTerrain(cityState.grid, building.position, building.type, building.orientation) > 0) {
+      if ((isRoad(building.type) || isRailTrack(building.type)) && levelRoadTerrain(cityState.grid, building.position, building.type, building.orientation) > 0) {
         terrainLeveled = true;
       }
       setGridBuilding(cityState.grid, building);
@@ -1162,6 +1170,7 @@ function applyOptions(options: GameOptions): void {
   carManager.setMaxCars(options.maxCars);
   boatManager.setEnabled(options.showCars);
   boatManager.setMaxBoats(Math.max(0, Math.round(options.maxCars * 0.7)));
+  trainManager.setEnabled(options.showCars);
 
   // Looks
   cityRenderer.setLook({
@@ -1315,6 +1324,8 @@ function gameLoop(): void {
   if (!paused) {
     carManager.update(deltaTime, cityState);
     boatManager.update(deltaTime, cityState);
+    trainManager.update(deltaTime, cityState);
+    cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
   }
   if (cityState && buildingCard.isVisible()) {
     cardRefreshTimer += deltaTime;

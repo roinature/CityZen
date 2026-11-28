@@ -7,7 +7,7 @@ import {
 } from '../constants/upgrades.js';
 import {
   BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity,
-  getEffectiveFleetSize, getEffectivePumpLevel, isRoad, isUtilityConduit, isZone,
+  getEffectiveFleetSize, getEffectivePumpLevel, isRailStation, isRailTrack, isRoad, isUtilityConduit, isZone,
   INFRA_ENERGY_TYPES, INFRA_WATER_TYPES, INFRA_SEWAGE_TYPES,
   INFRA_POLICE_TYPES, INFRA_FIRE_TYPES, INFRA_TRANS_TYPES,
   type PlacedBuilding, type ZoneType,
@@ -319,7 +319,7 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
 
     if (isZone(b.type)) {
       zones += maint;
-    } else if (isRoad(b.type) || TRANSIT_BUILDING_SET.has(b.type)) {
+    } else if (isRoad(b.type) || isRailTrack(b.type) || isRailStation(b.type) || TRANSIT_BUILDING_SET.has(b.type)) {
       roads += maint;
     } else if (isUtilityConduit(b.type) || UTILITY_BUILDING_SET.has(b.type)) {
       utilities += maint;

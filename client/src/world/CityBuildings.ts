@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, getEffectiveSize, getZoneLevelDef,
-  isRoad, isUtilityConduit, isZone,
+  isRailTrack, isRoad, isUtilityConduit, isZone,
   type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -484,7 +484,7 @@ export class CityBuildings {
       units.push(this.unit(lot, w, d, density, roll, roads, style, skyline));
     }
     for (const b of buildings) {
-      if (isRoad(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
+      if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
         || b.type === BuildingType.PARK || b.type === BuildingType.PARKING) continue;
       const facing = isFleetBuilding(b.type) ? findDepotDriveway(b, roads).facing : 'S';
       units.push(...CityBuildings.layoutServiceUnits(b.type, b.position.x, b.position.z, b.id, b.orientation, facing));
