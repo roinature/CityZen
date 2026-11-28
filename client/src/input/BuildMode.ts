@@ -34,6 +34,7 @@ import {
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
+  getSubstationUpgradeRadiusBonus,
   getWaterfrontFacing,
   replacesRoads,
   resolveWaterfrontOrientation,
@@ -125,11 +126,11 @@ function getPowerRangeForType(type: BuildingType): number {
   return 0;
 }
 
-function hasConductorOnCell(state: CityState, x: number, z: number): boolean {
+function hasConductorOnCell(state: CityState, x: number, z: number, ignoreBuildingId?: string): boolean {
   const cell = state.grid[x]?.[z];
   if (!cell) return false;
-  if (cell.powerLineId) return true;
-  if (cell.buildingId) {
+  if (cell.powerLineId && cell.powerLineId !== ignoreBuildingId) return true;
+  if (cell.buildingId && cell.buildingId !== ignoreBuildingId) {
     const b = state.buildings.find(item => item.id === cell.buildingId);
     return Boolean(b && isPowerConductorBuilding(b.type));
   }
@@ -219,6 +220,7 @@ function buildPowerPreviewOverlay(
   ghostBuildings: PlacedBuilding[],
   radiusTiles: number,
   showCables: boolean,
+  ignoreBuildingId?: string,
 ): THREE.Group {
   const group = new THREE.Group();
   const rWorld = (radiusTiles + 0.35) * CELL_SIZE;
@@ -262,9 +264,11 @@ function buildPowerPreviewOverlay(
 
   if (showCables && ghostBuildings.length > 0) {
     const ghostIds = new Set(ghostBuildings.map(g => g.id));
-    const existingConductors = state.buildings.filter(b => isPowerConductorBuilding(b.type));
+    const existingConductors = state.buildings.filter(
+      b => b.id !== ignoreBuildingId && isPowerConductorBuilding(b.type),
+    );
     const activeGhosts = ghostBuildings.filter(
-      g => !hasConductorOnCell(state, g.position.x, g.position.z),
+      g => !hasConductorOnCell(state, g.position.x, g.position.z, ignoreBuildingId),
     );
     if (activeGhosts.length > 0) {
       const spans = computePowerCableSpans([...existingConductors, ...activeGhosts], POWER_MAX_SPAN)
@@ -338,6 +342,7 @@ export class BuildMode {
 
   private selectedType: BuildingType | null = null;
   private selectedDensity: ZoneDensity | null = null;
+  private movingBuilding: PlacedBuilding | null = null;
   private preferredOrientation: RoadOrientation = 'EW';
   private manualOrientationOverride: RoadOrientation | null = null;
   private styleId: CityStyleId = 'classic';
@@ -374,6 +379,9 @@ export class BuildMode {
 
   onPaint: ((stroke: PlaceBuildingsPayload) => void) | null = null;
   onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation) => void) | null = null;
+  onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation) => void) | null = null;
+  onCancelMove: ((building: PlacedBuilding) => void) | null = null;
+  onMoveStatusUpdate: ((building: PlacedBuilding | null, valid?: boolean, invalidReason?: string, rotatable?: boolean) => void) | null = null;
   onDemolish: ((pos: Position, layer: UtilityLayer) => void) | null = null;
   onEdgeRoadClick: ((direction: EdgeDirection, position: number) => boolean) | null = null;
   onSelectBuilding: ((building: PlacedBuilding | null) => void) | null = null;
@@ -390,11 +398,55 @@ export class BuildMode {
   }
 
   select(type: BuildingType): void {
+    if (this.movingBuilding) {
+      this.movingBuilding = null;
+      this.onMoveStatusUpdate?.(null);
+    }
     this.selectedType = type;
     this.manualOrientationOverride = null;
     this.lastPreviewKey = null;
     this.clearPreview();
     this.clearRectPreview();
+  }
+
+  startMove(building: PlacedBuilding): void {
+    this.selectedType = null;
+    this.selectedDensity = null;
+    this.movingBuilding = building;
+    this.preferredOrientation = building.orientation ?? 'EW';
+    this.manualOrientationOverride = building.orientation ?? null;
+    this.cancelInteraction();
+    this.clearPreview();
+    this.clearBulldozePreview();
+    this.lastPreviewKey = null;
+    this.onDragCostUpdate?.(null);
+    this.onMoveStatusUpdate?.(building, true, undefined, this.isRotatableType(building.type));
+  }
+
+  cancelMove(notify = false): void {
+    const prev = this.movingBuilding;
+    if (!prev) return;
+    this.movingBuilding = null;
+    this.manualOrientationOverride = null;
+    this.clearPreview();
+    this.lastPreviewKey = null;
+    this.onMoveStatusUpdate?.(null);
+    if (notify) this.onCancelMove?.(prev);
+  }
+
+  isMoving(): boolean {
+    return this.movingBuilding !== null;
+  }
+
+  getMovingBuilding(): PlacedBuilding | null {
+    return this.movingBuilding;
+  }
+
+  isRotatableType(type: BuildingType): boolean {
+    return isWaterfront(type)
+      || type === BuildingType.TRANS_HARBOR
+      || isRailStation(type)
+      || (!isZone(type) && !isRoad(type) && BUILDING_DEFS[type].size.w !== BUILDING_DEFS[type].size.d);
   }
 
   setDensity(density: ZoneDensity | null): void {
@@ -412,6 +464,10 @@ export class BuildMode {
   deselect(): void {
     this.selectedType = null;
     this.selectedDensity = null;
+    if (this.movingBuilding) {
+      this.movingBuilding = null;
+      this.onMoveStatusUpdate?.(null);
+    }
     this.manualOrientationOverride = null;
     this.cancelInteraction();
     this.clearHover();
@@ -475,6 +531,7 @@ export class BuildMode {
       : '';
     return [
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity,
+      this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
       pos(this.currentHoverPos), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
@@ -663,7 +720,12 @@ export class BuildMode {
     return undefined;
   }
 
-  private resolveHoverOrientation(state: CityState, pos: Position, type: BuildingType): RoadOrientation | undefined {
+  private resolveHoverOrientation(
+    state: CityState,
+    pos: Position,
+    type: BuildingType,
+    ignoreBuildingId?: string,
+  ): RoadOrientation | undefined {
     if (isUtilityConduit(type)) {
       const n = this.hasMatchingUtilityNeighbor(state, pos.x, pos.z - 1, type);
       const s = this.hasMatchingUtilityNeighbor(state, pos.x, pos.z + 1, type);
@@ -680,7 +742,7 @@ export class BuildMode {
       return this.preferredOrientation;
     }
     if (isWaterfront(type)) {
-      return resolveWaterfrontOrientation(state.grid, pos, type, state.buildings, this.preferredOrientation);
+      return resolveWaterfrontOrientation(state.grid, pos, type, state.buildings, this.preferredOrientation, ignoreBuildingId);
     }
     if (type === BuildingType.TRANS_HARBOR) {
       const facingPref = getWaterfrontFacing(state.grid, pos, type, this.preferredOrientation);
@@ -742,37 +804,44 @@ export class BuildMode {
     }
     this.clearBulldozePreview();
 
-    if (!this.selectedType || !this.currentHoverPos || !state) {
+    const activeType = this.movingBuilding?.type ?? this.selectedType;
+    const ignoreBuildingId = this.movingBuilding?.id;
+
+    if (!activeType || !this.currentHoverPos || !state) {
       this.clearPreview();
       this.clearLineDragPreview();
       this.clearRectPreview();
-      this.onDragCostUpdate?.(null);
+      if (this.movingBuilding) {
+        this.onMoveStatusUpdate?.(this.movingBuilding, true, undefined, this.isRotatableType(this.movingBuilding.type));
+      } else {
+        this.onDragCostUpdate?.(null);
+      }
       return;
     }
 
     // Line drag preview for roads
-    if (this.isDragging && this.lineDragStart && isLineDragType(this.selectedType)) {
+    if (!this.movingBuilding && this.isDragging && this.lineDragStart && isLineDragType(activeType)) {
       this.clearPreview();
       this.updateLineDragPreview(state);
       return;
     }
 
     // Rectangle drag preview for zones
-    if (this.isDragging && this.rectDragStart && isRectDragType(this.selectedType)) {
+    if (!this.movingBuilding && this.isDragging && this.rectDragStart && isRectDragType(activeType)) {
       this.clearPreview();
       this.updateRectPreview(state);
       return;
     }
 
-    // Normal single-cell preview
+    // Normal single-cell preview (both build and move modes)
     this.clearRectPreview();
     this.clearLineDragPreview();
 
-    const widePlacement = isWideRoadType(this.selectedType)
+    const widePlacement = !this.movingBuilding && isWideRoadType(activeType)
       ? resolveWideRoadPlacement(
           state,
           this.currentHoverPos,
-          this.selectedType,
+          activeType,
           this.preferredOrientation,
           this.manualOrientationOverride ?? undefined,
         )
@@ -780,43 +849,49 @@ export class BuildMode {
     const hoverPos = widePlacement ? widePlacement.pos : this.currentHoverPos;
     const orientation = widePlacement
       ? widePlacement.orientation
-      : this.resolveHoverOrientation(state, hoverPos, this.selectedType);
-    const facing = (isWaterfront(this.selectedType) || this.selectedType === BuildingType.TRANS_HARBOR)
-      ? getWaterfrontFacing(state.grid, hoverPos, this.selectedType, orientation) ?? undefined
+      : this.resolveHoverOrientation(state, hoverPos, activeType, ignoreBuildingId);
+    const facing = (isWaterfront(activeType) || activeType === BuildingType.TRANS_HARBOR)
+      ? getWaterfrontFacing(state.grid, hoverPos, activeType, orientation) ?? undefined
       : undefined;
-    const conduitConnections = isUtilityConduit(this.selectedType)
-      ? this.computeHoverConduitConnections(state, hoverPos, this.selectedType, orientation ?? 'EW')
+    const conduitConnections = isUtilityConduit(activeType)
+      ? this.computeHoverConduitConnections(state, hoverPos, activeType, orientation ?? 'EW')
       : undefined;
     const connKey = conduitConnections
       ? `${Number(conduitConnections.n)}${Number(conduitConnections.s)}${Number(conduitConnections.e)}${Number(conduitConnections.w)}${conduitConnections.flowDir ?? ''}`
       : '';
+    const activeDensity = this.movingBuilding ? this.movingBuilding.density : (this.selectedDensity ?? undefined);
+    const zoneInfo = this.movingBuilding && isZone(activeType)
+      ? { density: this.movingBuilding.density, developmentLevel: this.movingBuilding.developmentLevel }
+      : undefined;
+    const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}` : '';
 
     const result = canPlaceBuilding(
-      state.grid, hoverPos, this.selectedType,
-      state.resources, this.unlimitedMoney, state.buildings,
-      this.selectedDensity ?? undefined, orientation,
+      state.grid, hoverPos, activeType,
+      state.resources, this.movingBuilding ? true : this.unlimitedMoney, state.buildings,
+      activeDensity, orientation, ignoreBuildingId,
     );
     const crossingAxis = result.valid
-      ? this.detectCrossingPreviewAxis(state, hoverPos, this.selectedType, orientation)
+      ? this.detectCrossingPreviewAxis(state, hoverPos, activeType, orientation)
       : undefined;
 
-    const meshKey = `${this.selectedType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}`;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
-        this.selectedType,
+        activeType,
         result.valid,
         CITY_STYLES[this.styleId],
         orientation,
         facing,
         conduitConnections,
         crossingAxis,
+        zoneInfo,
       );
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
     }
 
-    const { w: effW, d: effD } = getEffectiveSize(this.selectedType, orientation);
+    const { w: effW, d: effD } = getEffectiveSize(activeType, orientation);
     const w = effW * CELL_SIZE;
     const d = effD * CELL_SIZE;
     this.previewMesh.position.set(
@@ -826,27 +901,32 @@ export class BuildMode {
     );
 
     // Show circular power range & live stretched snap cables when hovering power infrastructure
-    const powerRange = getPowerRangeForType(this.selectedType);
+    const basePowerRange = getPowerRangeForType(activeType);
+    const powerRange = basePowerRange > 0 && this.movingBuilding
+      ? basePowerRange + getSubstationUpgradeRadiusBonus(this.movingBuilding)
+      : basePowerRange;
     if (powerRange > 0) {
       this.clearLineDragPreview();
       const ghostEntry: PlacedBuilding = {
         id: '__hover_power__',
-        type: this.selectedType,
+        type: activeType,
         position: hoverPos,
         placedBy: '',
         placedAt: 0,
         orientation,
+        ...(this.movingBuilding?.upgradeLevel ? { upgradeLevel: this.movingBuilding.upgradeLevel } : {}),
       };
       this.lineDragPreviewGroup = buildPowerPreviewOverlay(
         state,
         [ghostEntry],
         powerRange,
-        this.selectedType === BuildingType.UTILITY_POWER_LINE && result.valid,
+        (activeType === BuildingType.UTILITY_POWER_LINE || Boolean(this.movingBuilding)) && result.valid,
+        ignoreBuildingId,
       );
       this.scene.add(this.lineDragPreviewGroup);
     }
 
-    if (result.valid && !isZone(this.selectedType) && !isUtilityConduit(this.selectedType)) {
+    if (result.valid && !isZone(activeType) && !isUtilityConduit(activeType)) {
       this.onPreviewClearance?.({
         x: hoverPos.x,
         z: hoverPos.z,
@@ -857,10 +937,21 @@ export class BuildMode {
       this.onPreviewClearance?.(null);
     }
 
+    if (this.movingBuilding) {
+      this.onDragCostUpdate?.(null);
+      this.onMoveStatusUpdate?.(
+        this.movingBuilding,
+        result.valid,
+        !result.valid ? result.reason : undefined,
+        this.isRotatableType(activeType),
+      );
+      return;
+    }
+
     const { totalCost, gradingCost } = getPlacementCost(
       state.grid,
       hoverPos,
-      this.selectedType,
+      activeType,
       this.selectedDensity ?? undefined,
       orientation,
     );
@@ -924,7 +1015,7 @@ export class BuildMode {
   }
 
   canDraw(): boolean {
-    return this.toolMode === 'build' && this.selectedType !== null &&
+    return !this.movingBuilding && this.toolMode === 'build' && this.selectedType !== null &&
       (isLineDragType(this.selectedType) || isRectDragType(this.selectedType));
   }
 
@@ -932,7 +1023,7 @@ export class BuildMode {
     const cam = this.getCamera();
     const world = this.raycaster.getWorldPosition(x, y, cam);
     this.currentHoverWorld = world;
-    if (world && !this.isDragging) {
+    if (world && !this.isDragging && !this.movingBuilding) {
       if (!this.lastMoveAnchorWorld) {
         this.lastMoveAnchorWorld = world;
       } else {
@@ -954,6 +1045,7 @@ export class BuildMode {
     const pos = this.raycaster.getGridPosition(x, y, cam, this.isDragging);
     if (
       !this.isDragging
+      && !this.movingBuilding
       && pos
       && (!this.currentHoverPos || pos.x !== this.currentHoverPos.x || pos.z !== this.currentHoverPos.z)
     ) {
@@ -967,11 +1059,17 @@ export class BuildMode {
     this.currentHoverPos = null;
     this.currentHoverWorld = null;
     this.lastMoveAnchorWorld = null;
-    this.manualOrientationOverride = null;
+    if (!this.movingBuilding) {
+      this.manualOrientationOverride = null;
+    }
     this.clearPreview();
     this.clearBulldozePreview();
     this.lastPreviewKey = null;
-    this.onDragCostUpdate?.(null);
+    if (this.movingBuilding) {
+      this.onMoveStatusUpdate?.(this.movingBuilding, true, undefined, this.isRotatableType(this.movingBuilding.type));
+    } else {
+      this.onDragCostUpdate?.(null);
+    }
   }
 
   /** Returns false when no stroke could start (no cell under the pointer). */
@@ -1033,6 +1131,15 @@ export class BuildMode {
   tap(x: number, y: number): void {
     const cam = this.getCamera();
     const pos = this.raycaster.getGridPosition(x, y, cam);
+    if (this.movingBuilding) {
+      if (!pos) return;
+      const moving = this.movingBuilding;
+      const orientation = this.currentCityState
+        ? this.resolveHoverOrientation(this.currentCityState, pos, moving.type, moving.id)
+        : moving.orientation;
+      this.onMoveBuilding?.(moving, pos, orientation);
+      return;
+    }
     if (this.toolMode === 'pointer') {
       if (pos && this.checkEdgeRoadClick(pos)) return;
       const picked = this.currentCityState

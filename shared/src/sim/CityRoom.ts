@@ -4,7 +4,7 @@ import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/resources.js';
-import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailTrack, isRoad, isUpgradableBuilding, isWaterfront, isZone } from '../types/building.js';
+import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -662,6 +662,117 @@ export class CityRoom {
     });
     this.onMutated();
     return { success: true, building: updated };
+  }
+
+  /**
+   * Relocates an existing non-road, non-conduit building to `position` (and optional `orientation`),
+   * preserving its ID, upgrades, fleet size, pump level, zone development level, and resident assignments.
+   */
+  moveBuilding(
+    buildingId: string,
+    position: Position,
+    orientation?: RoadOrientation,
+  ): { success: boolean; building?: PlacedBuilding; error?: string } {
+    if (!position || !Number.isInteger(position.x) || !Number.isInteger(position.z)) {
+      return { success: false, error: 'Invalid target position' };
+    }
+    if (orientation !== undefined && orientation !== 'EW' && orientation !== 'NS') {
+      return { success: false, error: 'Invalid orientation' };
+    }
+
+    const idx = this.state.buildings.findIndex(b => b.id === buildingId);
+    if (idx === -1) {
+      return { success: false, error: 'Building not found' };
+    }
+    const building = this.state.buildings[idx];
+    if (isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
+      return { success: false, error: 'This structure cannot be moved' };
+    }
+
+    const effOrientation: RoadOrientation | undefined = isWaterfront(building.type)
+      ? resolveWaterfrontOrientation(
+          this.state.grid,
+          position,
+          building.type,
+          this.state.buildings,
+          orientation ?? building.orientation ?? 'EW',
+          building.id,
+        )
+      : (orientation ?? building.orientation);
+
+    if (
+      position.x === building.position.x
+      && position.z === building.position.z
+      && (effOrientation ?? undefined) === (building.orientation ?? undefined)
+    ) {
+      return { success: true, building };
+    }
+
+    const check = canPlaceBuilding(
+      this.state.grid,
+      position,
+      building.type,
+      this.state.resources,
+      true,
+      this.state.buildings,
+      building.density,
+      effOrientation,
+      building.id,
+    );
+    if (!check.valid) {
+      return { success: false, error: check.reason };
+    }
+
+    // Clear old grid cells first so partial overlaps with the previous footprint stay clean
+    clearGridBuilding(this.state.grid, building);
+
+    // Demolish any replaceable zoned tiles underneath the new footprint
+    for (const replaced of getReplacedBuildings(
+      this.state.grid,
+      position,
+      building.type,
+      this.state.buildings,
+      effOrientation,
+      building.id,
+    )) {
+      this.demolishBuildingByEntity(replaced);
+    }
+
+    const moved: PlacedBuilding = {
+      ...building,
+      position: { x: position.x, z: position.z },
+      ...(effOrientation ? { orientation: effOrientation } : {}),
+    };
+    if (!effOrientation) {
+      delete moved.orientation;
+    }
+
+    const currentIdx = this.state.buildings.findIndex(b => b.id === building.id);
+    if (currentIdx === -1) {
+      this.state.buildings.push(moved);
+    } else {
+      this.state.buildings[currentIdx] = moved;
+    }
+    setGridBuilding(this.state.grid, moved);
+
+    // Keep any active emergency marker pinned to the building's new coordinates
+    if (this.state.emergencies) {
+      for (const em of this.state.emergencies) {
+        if (em.buildingId === moved.id) {
+          em.position = { x: moved.position.x, z: moved.position.z };
+        }
+      }
+    }
+
+    this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+    this.state.updatedAt = Date.now();
+
+    this.broadcast(S2C.BUILDING_UPDATED, {
+      building: moved,
+      resources: this.state.resources,
+    });
+    this.onMutated();
+    return { success: true, building: moved };
   }
 
   setTaxRate(rate: number): { success: boolean; error?: string } {

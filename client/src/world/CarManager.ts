@@ -223,7 +223,7 @@ function fleetSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
     if (SERVICE_BUILDING_FLEETS[b.type]) {
-      sig += `${b.id}:${getEffectiveFleetSize(b)};`;
+      sig += `${b.id}@${b.position.x},${b.position.z}:${b.orientation ?? ''}:${getEffectiveFleetSize(b)};`;
     }
   }
   return sig;

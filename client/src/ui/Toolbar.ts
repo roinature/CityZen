@@ -75,6 +75,7 @@ export class Toolbar {
     parent: HTMLElement,
     demand: HTMLElement,
     private onSelect: (type: BuildingType, density?: ZoneDensity) => void,
+    private onOpen?: () => void,
   ) {
     this.dock = document.createElement('div');
     this.dock.className = 'build-dock';
@@ -203,6 +204,7 @@ export class Toolbar {
   }
 
   private showCategory(category: MainCategory): void {
+    this.onOpen?.();
     this.openCategory = category.label;
     this.openServiceId = null;
     this.openZoneType = null;

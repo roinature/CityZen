@@ -6,8 +6,10 @@ import {
   type WorldState,
   type EdgeDirection,
   type PlacedBuilding,
+  BUILDING_DEFS,
   CELL_SIZE,
   EMERGENCY_LABELS,
+  canPlaceBuilding,
   clearGridBuilding,
   getBuildingUtilityLayer,
   hasOperationalResponder,
@@ -254,34 +256,48 @@ const messageManager = new MessageManager(cityHud, {
     }
   }
 });
-const toolbar = new Toolbar(uiRoot, resourceBar.demand, (type: BuildingType, density?: ZoneDensity) => {
-  if (isReadOnlyCity) {
-    footerIndicator.toast('Read-only view — owner is offline', 2500);
-    return;
-  }
-  if (buildMode.getSelectedType() === type && !density) {
-    setToolMode('pointer');
-    return;
-  }
+const toolbar = new Toolbar(
+  uiRoot,
+  resourceBar.demand,
+  (type: BuildingType, density?: ZoneDensity) => {
+    if (isReadOnlyCity) {
+      footerIndicator.toast('Read-only view — owner is offline', 2500);
+      return;
+    }
+    if (buildMode.getSelectedType() === type && !density) {
+      setToolMode('pointer');
+      return;
+    }
 
-  const targetLayer = getBuildingUtilityLayer(type);
-  if (targetLayer !== 'surface') {
-    setActiveLayer(targetLayer);
-  }
-  setToolMode('build');
-  buildMode.select(type);
-  buildMode.setDensity(density ?? null);
-  toolbar.setActive(type);
-  utilityLayerEditor.setActiveTool('build', type);
-  cityRenderer.highlightZones(isZone(type));
-});
+    const targetLayer = getBuildingUtilityLayer(type);
+    if (targetLayer !== 'surface') {
+      setActiveLayer(targetLayer);
+    }
+    setToolMode('build');
+    buildMode.select(type);
+    buildMode.setDensity(density ?? null);
+    toolbar.setActive(type);
+    utilityLayerEditor.setActiveTool('build', type);
+    cityRenderer.highlightZones(isZone(type));
+  },
+  () => {
+    if (cityRenderer.getActiveLayer() !== 'surface') {
+      const selected = buildMode.getSelectedType();
+      if ((selected && getBuildingUtilityLayer(selected) !== 'surface') || buildMode.getToolMode() === 'bulldoze') {
+        setToolMode('pointer');
+      }
+      setActiveLayer('surface');
+    }
+  },
+);
 const buildTools = new BuildTools(toolbar.controls, setToolMode, (size) => buildMode.setBrushSize(size));
 const mapInput = new MapInput(canvas, cameraController, buildMode, () => toolbar.dismissPicker());
 
 const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
     setActiveLayer(layer);
-    if (layer === 'surface' && buildMode.getSelectedType() && getBuildingUtilityLayer(buildMode.getSelectedType()!) !== 'surface') {
+    const selected = buildMode.getSelectedType();
+    if (selected && getBuildingUtilityLayer(selected) !== layer) {
       setToolMode('pointer');
     }
   },
@@ -311,16 +327,67 @@ const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   },
 });
 
+let moveAutoSwitchedLayer = false;
+
 function setActiveLayer(layer: UtilityLayer): void {
+  if (layer !== 'surface') {
+    toolbar.close();
+  }
   buildMode.setActiveLayer(layer);
+  buildTools.setActiveMode(buildMode.getToolMode(), layer === 'surface');
   const report = cityRenderer.setActiveLayer(layer);
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
   if (cityState && buildingCard.isVisible()) buildingCard.refresh(cityState, report);
-  setGridEditing(gridHelper, layer !== 'surface' || buildMode.getToolMode() !== 'pointer');
+  setGridEditing(gridHelper, layer !== 'surface' || buildMode.getToolMode() !== 'pointer' || buildMode.isMoving());
+}
+
+function finishMoveMode(restoreSelection?: PlacedBuilding | null): void {
+  const wasMoving = buildMode.isMoving();
+  buildMode.cancelMove(false);
+  if (moveAutoSwitchedLayer) {
+    moveAutoSwitchedLayer = false;
+    setActiveLayer('surface');
+  }
+  if (wasMoving && buildMode.getToolMode() !== 'build') {
+    cityRenderer.highlightZones(false);
+  }
+  setGridEditing(gridHelper, buildMode.getToolMode() !== 'pointer' || cityRenderer.getActiveLayer() !== 'surface');
+  footerIndicator.hide();
+  if (restoreSelection && cityState) {
+    const current = cityState.buildings.find(b => b.id === restoreSelection.id);
+    if (current) {
+      cityRenderer.setSelectedBuilding(current);
+      buildingCard.show(current, cityState, cityRenderer.getUtilityReport());
+      return;
+    }
+  }
+  if (wasMoving) {
+    cityRenderer.setSelectedBuilding(null);
+  }
+}
+
+function beginMoveBuilding(building: PlacedBuilding): void {
+  if (isReadOnlyCity || !cityState) return;
+  setToolMode('pointer');
+  const targetLayer = getBuildingUtilityLayer(building.type);
+  if (targetLayer !== 'surface' && cityRenderer.getActiveLayer() === 'surface') {
+    moveAutoSwitchedLayer = true;
+    setActiveLayer(targetLayer);
+  } else {
+    moveAutoSwitchedLayer = false;
+  }
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(building);
+  cityRenderer.highlightZones(isZone(building.type));
+  setGridEditing(gridHelper, true);
+  buildMode.startMove(building);
 }
 
 function setToolMode(mode: ToolMode): void {
+  if (buildMode.isMoving()) {
+    finishMoveMode(null);
+  }
   if (mode !== 'pointer') {
     setExplorePicking(null);
     buildingCard.hide();
@@ -328,7 +395,7 @@ function setToolMode(mode: ToolMode): void {
   }
   mapInput.cancel();
   buildMode.setToolMode(mode);
-  buildTools.setActiveMode(mode);
+  buildTools.setActiveMode(mode, cityRenderer.getActiveLayer() === 'surface');
   setGridEditing(gridHelper, mode !== 'pointer' || cityRenderer.getActiveLayer() !== 'surface');
   if (mode !== 'build') {
     toolbar.setActive(null);
@@ -363,6 +430,9 @@ const buildingCard = new BuildingCard(uiRoot, {
     }
   },
   onOpenUtilityLayer: (layer) => setActiveLayer(layer),
+  onMove: (building) => {
+    beginMoveBuilding(building);
+  },
   onDemolish: (building) => {
     if (isReadOnlyCity) return;
     cityRenderer.setSelectedBuilding(null);
@@ -690,13 +760,34 @@ connect({
     if (!cityState) return;
     const idx = cityState.buildings.findIndex((b: PlacedBuilding) => b.id === payload.building.id);
     if (idx >= 0) {
+      const prev = cityState.buildings[idx];
+      if (
+        prev.position.x !== payload.building.position.x
+        || prev.position.z !== payload.building.position.z
+        || prev.orientation !== payload.building.orientation
+      ) {
+        clearGridBuilding(cityState.grid, prev);
+        setGridBuilding(cityState.grid, payload.building);
+        if (cityState.emergencies) {
+          for (const em of cityState.emergencies) {
+            if (em.buildingId === payload.building.id) {
+              em.position = { x: payload.building.position.x, z: payload.building.position.z };
+            }
+          }
+        }
+      }
       cityState.buildings[idx] = payload.building;
     }
     cityState.resources = payload.resources;
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
+    edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     resourceBar.update(cityState.resources, cityState);
+    refreshCityAdvisor(cityState);
     if (financePanel.isVisible()) financePanel.update(cityState);
+    if (buildingCard.getBuildingId() === payload.building.id) {
+      cityRenderer.setSelectedBuilding(payload.building);
+    }
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
   },
 
@@ -713,6 +804,9 @@ connect({
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
+    if (buildMode.getMovingBuilding()?.id === payload.buildingId) {
+      finishMoveMode(null);
+    }
     if (buildingCard.getBuildingId() === payload.buildingId) {
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
@@ -963,6 +1057,72 @@ resourceBar.onGameSpeedChange = (speed) => {
 buildMode.onPlace = (pos, type, density, orientation) => {
   if (isReadOnlyCity) return;
   gameClient.placeBuilding(pos, type, playerId, density, orientation);
+};
+
+buildMode.onMoveBuilding = (building, pos, orientation) => {
+  if (isReadOnlyCity || !cityState) return;
+  if (
+    pos.x === building.position.x
+    && pos.z === building.position.z
+    && (orientation ?? undefined) === (building.orientation ?? undefined)
+  ) {
+    finishMoveMode(building);
+    return;
+  }
+  const check = canPlaceBuilding(
+    cityState.grid,
+    pos,
+    building.type,
+    cityState.resources,
+    true,
+    cityState.buildings,
+    building.density,
+    orientation,
+    building.id,
+  );
+  if (!check.valid) {
+    footerIndicator.toast(check.reason || 'Cannot move building here');
+    return;
+  }
+  finishMoveMode(null);
+  void gameClient.moveBuilding(building.id, pos, playerId, orientation).then((res) => {
+    if (!cityState) return;
+    if (!res.success) {
+      footerIndicator.toast(res.error || 'Could not move building');
+      const existing = cityState.buildings.find(b => b.id === building.id);
+      if (existing) {
+        cityRenderer.setSelectedBuilding(existing);
+        buildingCard.show(existing, cityState, cityRenderer.getUtilityReport());
+      }
+      return;
+    }
+    soundManager.triggerConstruction();
+    const updated = cityState.buildings.find(b => b.id === building.id) ?? res.building;
+    if (updated) {
+      cityRenderer.setSelectedBuilding(updated);
+      buildingCard.show(updated, cityState, cityRenderer.getUtilityReport());
+    }
+  });
+};
+
+buildMode.onCancelMove = (building) => {
+  finishMoveMode(building);
+};
+
+buildMode.onMoveStatusUpdate = (building, valid = true, invalidReason, rotatable = false) => {
+  if (!building) {
+    footerIndicator.hide();
+    return;
+  }
+  const label = BUILDING_DEFS[building.type].label;
+  if (!valid && invalidReason) {
+    footerIndicator.show(`Cannot move ${label} here — ${invalidReason.toLowerCase()} (Esc to cancel)`, 'warn');
+  } else {
+    footerIndicator.show(
+      `Moving ${label} — click new location (${rotatable ? 'R to rotate · ' : ''}Esc to cancel)`,
+      'info',
+    );
+  }
 };
 
 buildMode.onPaint = (stroke) => {
@@ -1235,6 +1395,8 @@ window.addEventListener('keydown', (e) => {
     secondaryToolbar.setExploreOpen(false);
   } else if (exploreMode.isActive() || explorePicking) {
     stopExploring();
+  } else if (buildMode.isMoving()) {
+    finishMoveMode(buildMode.getMovingBuilding());
   } else if (buildingCard.isVisible()) {
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
@@ -1286,8 +1448,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyL') {
     const next = utilityLayerEditor.cycleLayer();
     footerIndicator.toast(`${next === 'surface' ? 'Surface' : next[0].toUpperCase() + next.slice(1)} layer`);
-  } else if (e.code === 'KeyR' && buildMode.getToolMode() === 'build') {
+  } else if (e.code === 'KeyR' && (buildMode.getToolMode() === 'build' || buildMode.isMoving())) {
     buildMode.rotateSelection();
+  } else if (e.code === 'KeyM' && buildingCard.isVisible() && !isReadOnlyCity) {
+    const id = buildingCard.getBuildingId();
+    const target = id ? cityState.buildings.find(b => b.id === id) : undefined;
+    if (target) beginMoveBuilding(target);
   }
 });
 

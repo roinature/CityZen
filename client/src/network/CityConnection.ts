@@ -1,5 +1,5 @@
 import type {
-  BuildingType, CityListItem, PlaceBuildingsPayload, Position, RoadOrientation, TaxRates, TownSettings, UtilityLayer, ZoneDensity,
+  BuildingType, CityListItem, PlaceBuildingsPayload, PlacedBuilding, Position, RoadOrientation, TaxRates, TownSettings, UtilityLayer, ZoneDensity,
 } from '@cityzen/shared';
 
 /**
@@ -18,6 +18,7 @@ export interface CityConnection {
   setBuildingFleet(buildingId: string, fleetSize: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setBuildingPumpLevel(buildingId: string, pumpLevel: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   upgradeBuilding(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  moveBuilding(buildingId: string, position: Position, playerId?: string, orientation?: RoadOrientation): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }>;
   save(playerId?: string): Promise<void>;
   restart(playerId?: string): Promise<void>;
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;

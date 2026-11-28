@@ -120,6 +120,25 @@ export const SERVICE_CATEGORY_ICONS: Record<string, string> = {
   ),
 };
 
+/** Horizontal utility layer bar & inspector icons */
+export const LAYER_ICONS = {
+  surface: svg(
+    '<path d="M3 19.5h18"/>' +
+    '<rect x="4.5" y="11" width="5" height="8.5" rx="0.8" fill="currentColor" fill-opacity="0.16"/>' +
+    '<rect x="9.5" y="5.5" width="5.5" height="14" rx="0.8" fill="currentColor" fill-opacity="0.24"/>' +
+    '<path d="M15 9.5l4.5 2.5v7.5H15"/>' +
+    '<path d="M11.8 8.5h1M11.8 11.5h1M11.8 14.5h1"/>',
+  ),
+  power: SERVICE_CATEGORY_ICONS.energy,
+  water: SERVICE_CATEGORY_ICONS.water,
+  sewage: SERVICE_CATEGORY_ICONS.sewage,
+  inspector: svg(
+    '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M8.5 15.5v-3M12 15.5V8.5M15.5 15.5v-5"/>',
+  ),
+  close: svg('<path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/>'),
+} as const;
+
 /** Zone density level icons (Level 3 for Zones) */
 export function getDensityIcon(density: ZoneDensity): string {
   switch (density) {

@@ -40,6 +40,7 @@ registerHooks({
 const { CarManager } = await import('../src/world/CarManager.ts');
 const { BoatManager } = await import('../src/world/BoatManager.ts');
 const { GridRaycaster } = await import('../src/input/Raycaster.ts');
+const { BuildMode } = await import('../src/input/BuildMode.ts');
 const { computeBuildingServiceReach } = await import('../src/ui/BuildingCard.ts');
 
 function createTestRoom() {
@@ -211,4 +212,69 @@ test('computeBuildingServiceReach allocates citizens by quality and utility effi
   const expectedHsServed = Math.min(250, hsReach[0].effectiveCapacity);
   assert.equal(hsReach[0].served, expectedHsServed);
   assert.equal(elReach[0].served, Math.min(elReach[0].effectiveCapacity, Math.max(0, 250 - expectedHsServed)));
+});
+
+test('BuildMode.startMove previews relocation over own footprint, rotates, commits tap, and refreshes CarManager depot access', () => {
+  const { room } = createTestRoom();
+  for (let x = 8; x <= 25; x++) {
+    room.placeBuilding('p1', { x, z: 10 }, BuildingType.ROAD_STREET);
+  }
+  // Place Police Station away from road first at (14, 15) -> no road access yet
+  room.placeBuilding('p1', { x: 14, z: 15 }, BuildingType.POLICE_STATION);
+  const station = room.state.buildings.find(b => b.type === BuildingType.POLICE_STATION)!;
+
+  const scene = new THREE.Scene();
+  const cars = new CarManager(scene);
+  cars.setMaxCars(0);
+  assert.equal(cars.getDepotFleetStatus(station.id, room.state).hasRoadAccess, false);
+
+  const fakeCanvas = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+  } as unknown as HTMLCanvasElement;
+  const cx = 15 * CELL_SIZE;
+  const cz = 14 * CELL_SIZE;
+  const cam = new THREE.OrthographicCamera(-20 * CELL_SIZE, 20 * CELL_SIZE, 15 * CELL_SIZE, -15 * CELL_SIZE, 0.1, 500);
+  cam.position.set(cx, 100, cz);
+  cam.up.set(0, 0, -1);
+  cam.lookAt(cx, 0, cz);
+  cam.updateMatrixWorld(true);
+  cam.updateProjectionMatrix();
+
+  const toScreen = (cellX: number, cellZ: number) => {
+    const v = new THREE.Vector3((cellX + 0.5) * CELL_SIZE, 0, (cellZ + 0.5) * CELL_SIZE).project(cam);
+    return {
+      sx: ((v.x + 1) / 2) * 800,
+      sy: ((-v.y + 1) / 2) * 600,
+    };
+  };
+
+  const buildMode = new BuildMode(scene, () => cam, fakeCanvas);
+  buildMode.setCityState(room.state);
+
+  let statusValid: boolean | undefined;
+  let movedArgs: { id: string; x: number; z: number } | null = null;
+  buildMode.onMoveStatusUpdate = (_b, valid) => {
+    statusValid = valid;
+  };
+  buildMode.onMoveBuilding = (b, pos, orientation) => {
+    movedArgs = { id: b.id, x: pos.x, z: pos.z };
+    room.moveBuilding(b.id, pos, orientation);
+  };
+
+  buildMode.startMove(station);
+  assert.equal(buildMode.isMoving(), true);
+
+  // Hovering overlapping its own 2x2 footprint at (15, 15) is valid (not blocked by self)
+  const overlapPt = toScreen(15, 15);
+  buildMode.hover(overlapPt.sx, overlapPt.sy);
+  buildMode.updatePreview(room.state);
+  assert.equal(statusValid, true);
+
+  // Tap adjacent to the street at (14, 11) to relocate the Police Station onto the road
+  const roadSidePt = toScreen(14, 11);
+  buildMode.tap(roadSidePt.sx, roadSidePt.sy);
+  buildMode.cancelMove();
+
+  assert.deepEqual(movedArgs, { id: station.id, x: 14, z: 11 });
+  assert.equal(cars.getDepotFleetStatus(station.id, room.state).hasRoadAccess, true);
 });

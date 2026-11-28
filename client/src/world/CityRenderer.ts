@@ -44,6 +44,7 @@ export class CityRenderer {
   private obstacles: ObstacleMap | null = null;
   private selectionGroup: THREE.Group | null = null;
   private selectionId: string | null = null;
+  private selectionVariant = '';
   private selectionPulse = 0;
 
   constructor(private scene: THREE.Scene, private entranceRoad: THREE.Group) {
@@ -116,6 +117,7 @@ export class CityRenderer {
     this.clearSelectionHighlight();
     if (!building) return;
     this.selectionId = building.id;
+    this.selectionVariant = `${building.id}:${building.position.x},${building.position.z}:${building.orientation ?? ''}`;
     this.selectionPulse = 0;
     const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation);
     const w = effW * CELL_SIZE;
@@ -167,6 +169,7 @@ export class CityRenderer {
 
   private clearSelectionHighlight(): void {
     this.selectionId = null;
+    this.selectionVariant = '';
     if (!this.selectionGroup) return;
     this.scene.remove(this.selectionGroup);
     disposeModel(this.selectionGroup);
@@ -257,8 +260,16 @@ export class CityRenderer {
       this.applyModelsOpacity(opacity);
     }
     this.utilities.rebuild(state);
-    if (this.selectionId && !state.buildings.some(b => b.id === this.selectionId)) {
-      this.clearSelectionHighlight();
+    if (this.selectionId) {
+      const selected = state.buildings.find(b => b.id === this.selectionId);
+      if (!selected) {
+        this.clearSelectionHighlight();
+      } else {
+        const nextVariant = `${selected.id}:${selected.position.x},${selected.position.z}:${selected.orientation ?? ''}`;
+        if (nextVariant !== this.selectionVariant) {
+          this.setSelectedBuilding(selected);
+        }
+      }
     }
   }
 
@@ -273,7 +284,7 @@ export class CityRenderer {
       const drivewayFacing = roads && isFleetBuilding(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
-      const variant = `${building.type}:${building.orientation ?? ''}:${drivewayFacing}`;
+      const variant = `${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {

@@ -18,6 +18,7 @@ import {
   type EmergencyRespondingPayload,
   type EmergencyOutcomePayload,
   type Position,
+  type PlacedBuilding,
   type BuildingType,
   type ZoneDensity,
   type RoadOrientation,
@@ -281,6 +282,19 @@ export class GameClient implements CityConnection {
 
   async upgradeBuilding(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }> {
     return this.post('/api/building/upgrade', { buildingId, playerId });
+  }
+
+  async moveBuilding(
+    buildingId: string,
+    position: Position,
+    playerId?: string,
+    orientation?: RoadOrientation,
+  ): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }> {
+    const result = await this.post('/api/building/move', { buildingId, position, orientation, playerId });
+    if (result.success && result.building && result.resources) {
+      this.callbacks.onBuildingUpdated?.({ building: result.building, resources: result.resources });
+    }
+    return result;
   }
 
   async save(playerId?: string): Promise<void> {

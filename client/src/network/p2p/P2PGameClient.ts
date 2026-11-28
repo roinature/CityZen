@@ -482,7 +482,25 @@ export class P2PGameClient implements CityConnection {
       case S2C.BUILDING_UPDATED: {
         const { building, resources } = data as BuildingUpdatedPayload;
         const idx = this.activeRemoteCity.buildings.findIndex(b => b.id === building.id);
-        if (idx >= 0) this.activeRemoteCity.buildings[idx] = clone(building);
+        if (idx >= 0) {
+          const prev = this.activeRemoteCity.buildings[idx];
+          if (
+            prev.position.x !== building.position.x
+            || prev.position.z !== building.position.z
+            || prev.orientation !== building.orientation
+          ) {
+            clearGridBuilding(this.activeRemoteCity.grid, prev);
+            setGridBuilding(this.activeRemoteCity.grid, building);
+            if (this.activeRemoteCity.emergencies) {
+              for (const em of this.activeRemoteCity.emergencies) {
+                if (em.buildingId === building.id) {
+                  em.position = { x: building.position.x, z: building.position.z };
+                }
+              }
+            }
+          }
+          this.activeRemoteCity.buildings[idx] = clone(building);
+        }
         this.activeRemoteCity.resources = clone(resources);
         this.persistActiveRemoteCache(false);
         break;
@@ -858,6 +876,20 @@ export class P2PGameClient implements CityConnection {
 
   async upgradeBuilding(buildingId: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
     return this.sendCityCommand('buildingUpgrade', { buildingId }, playerId);
+  }
+
+  async moveBuilding(
+    buildingId: string,
+    position: Position,
+    playerId = this.playerId,
+    orientation?: RoadOrientation,
+  ): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }> {
+    const res = await this.sendCityCommand('buildingMove', { buildingId, position, orientation }, playerId);
+    return {
+      success: res.success,
+      building: res.building as PlacedBuilding | undefined,
+      error: res.error,
+    };
   }
 
   async save(playerId = this.playerId): Promise<void> {

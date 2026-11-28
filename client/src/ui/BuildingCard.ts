@@ -65,6 +65,7 @@ export interface BuildingCardCallbacks {
   onDispatchTrain?: (buildingId: string) => boolean;
   onFocusPosition: (cellX: number, cellZ: number) => void;
   onOpenUtilityLayer: (layer: UtilityLayer) => void;
+  onMove: (building: PlacedBuilding) => void;
   onDemolish: (building: PlacedBuilding) => void;
   onClose?: () => void;
 }
@@ -272,6 +273,7 @@ export class BuildingCard {
   private readonly occupancyEl: HTMLDivElement;
   private readonly usageEl: HTMLDivElement;
   private readonly statusMsgEl: HTMLDivElement;
+  private readonly moveBtn: HTMLButtonElement;
   private readonly demolishBtn: HTMLButtonElement;
 
   private buildingId: string | null = null;
@@ -357,6 +359,7 @@ export class BuildingCard {
     locateBtn.type = 'button';
     locateBtn.className = 'hud-button building-card-action';
     locateBtn.textContent = 'Center View';
+    locateBtn.title = 'Center camera on building';
     locateBtn.addEventListener('click', () => {
       const b = this.getSelectedBuilding();
       if (!b) return;
@@ -364,12 +367,25 @@ export class BuildingCard {
       this.callbacks.onFocusPosition(b.position.x + w / 2, b.position.z + d / 2);
     });
 
+    this.moveBtn = document.createElement('button');
+    this.moveBtn.type = 'button';
+    this.moveBtn.className = 'hud-button building-card-move';
+    this.moveBtn.textContent = 'Move';
+    this.moveBtn.title = 'Move building to a new location (M)';
+    this.moveBtn.addEventListener('click', () => {
+      const b = this.getSelectedBuilding();
+      if (!b || this.readOnly) return;
+      this.resetDemolishConfirm();
+      this.hide();
+      this.callbacks.onMove(b);
+    });
+
     this.demolishBtn = document.createElement('button');
     this.demolishBtn.type = 'button';
     this.demolishBtn.className = 'hud-button building-card-demolish';
     this.demolishBtn.addEventListener('click', () => this.handleDemolishClick());
 
-    footer.append(locateBtn, this.demolishBtn);
+    footer.append(locateBtn, this.moveBtn, this.demolishBtn);
 
     this.root.append(header, this.alertEl, body, this.statusMsgEl, footer);
     parent.appendChild(this.root);
@@ -1456,9 +1472,10 @@ export class BuildingCard {
   private renderFooter(building: PlacedBuilding): void {
     const paid = getBuildingTotalInvestedCost(building);
     const refund = Math.floor(paid / 2);
+    this.moveBtn.hidden = this.readOnly;
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
-      this.demolishBtn.textContent = `Confirm Bulldoze (+$${refund.toLocaleString()})`;
+      this.demolishBtn.textContent = `Confirm (+$${refund.toLocaleString()})`;
       this.demolishBtn.classList.add('confirm');
     } else {
       this.demolishBtn.textContent = `Demolish (+$${refund.toLocaleString()})`;

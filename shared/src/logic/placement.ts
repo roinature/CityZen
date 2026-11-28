@@ -178,6 +178,7 @@ export function getReplacedBuildings(
   type: BuildingType,
   buildings: PlacedBuilding[],
   orientation?: RoadOrientation,
+  ignoreBuildingId?: string,
 ): PlacedBuilding[] {
   if (isZone(type) || isUtilityConduit(type)) return [];
   const { w, d } = getEffectiveSize(type, orientation);
@@ -186,11 +187,12 @@ export function getReplacedBuildings(
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
       const cell = grid[pos.x + dx]?.[pos.z + dz];
-      if (cell?.buildingId) surfaceIds.add(cell.buildingId);
-      if (isRailTrack(type) && cell?.railId) railIds.add(cell.railId);
+      if (cell?.buildingId && cell.buildingId !== ignoreBuildingId) surfaceIds.add(cell.buildingId);
+      if (isRailTrack(type) && cell?.railId && cell.railId !== ignoreBuildingId) railIds.add(cell.railId);
     }
   }
   return buildings.filter(b => {
+    if (b.id === ignoreBuildingId) return false;
     if (surfaceIds.has(b.id) && canReplace(type, b.type)) return true;
     if (railIds.has(b.id)) {
       if (canReplace(type, b.type)) return true;
@@ -461,17 +463,18 @@ export function resolveWaterfrontOrientation(
   type: BuildingType,
   buildings?: PlacedBuilding[],
   preferred: RoadOrientation = 'EW',
+  ignoreBuildingId?: string,
 ): RoadOrientation {
   const alt: RoadOrientation = preferred === 'EW' ? 'NS' : 'EW';
   const dummyRes: ResourceState = {
     money: 1e9, population: 0, happiness: 50, taxRate: 10,
     demand: { residential: 0, commercial: 0, industrial: 0 },
   };
-  if (canPlaceBuilding(grid, pos, type, dummyRes, true, buildings, undefined, preferred).valid
+  if (canPlaceBuilding(grid, pos, type, dummyRes, true, buildings, undefined, preferred, ignoreBuildingId).valid
     && getWaterfrontFacing(grid, pos, type, preferred)) {
     return preferred;
   }
-  if (canPlaceBuilding(grid, pos, type, dummyRes, true, buildings, undefined, alt).valid
+  if (canPlaceBuilding(grid, pos, type, dummyRes, true, buildings, undefined, alt, ignoreBuildingId).valid
     && getWaterfrontFacing(grid, pos, type, alt)) {
     return alt;
   }
@@ -510,6 +513,7 @@ export function canPlaceBuilding(
   buildings?: PlacedBuilding[],
   density?: ZoneDensity,
   orientation?: RoadOrientation,
+  ignoreBuildingId?: string,
 ): PlacementResult {
   const conduit = isUtilityConduit(type);
   if (conduit) {
@@ -522,7 +526,8 @@ export function canPlaceBuilding(
     if (cell.terrain === 'water') {
       return { valid: false, reason: 'Open water' };
     }
-    if (getConduitCellId(cell, type) !== null) {
+    const conduitOccupant = getConduitCellId(cell, type);
+    if (conduitOccupant !== null && conduitOccupant !== ignoreBuildingId) {
       return { valid: false, reason: 'Cell occupied' };
     }
     const { totalCost } = getPlacementCost(grid, pos, type, density, orientation);
@@ -559,10 +564,12 @@ export function canPlaceBuilding(
       if (terrain === 'steep' && !roadOrRail) return { valid: false, reason: 'Slope too steep' };
 
       const cell = grid[cx][cz];
-      const rawSurface = cell.buildingId ? buildings?.find(b => b.id === cell.buildingId) : undefined;
+      const cellSurfaceId = cell.buildingId === ignoreBuildingId ? null : cell.buildingId;
+      const cellRailId = cell.railId === ignoreBuildingId ? null : (cell.railId ?? null);
+      const rawSurface = cellSurfaceId ? buildings?.find(b => b.id === cellSurfaceId) : undefined;
       const legacyRailInSurface = rawSurface && isRailTrack(rawSurface.type) ? rawSurface : undefined;
-      const occupantId = legacyRailInSurface ? null : cell.buildingId;
-      const railOccupantId = cell.railId ?? (legacyRailInSurface ? legacyRailInSurface.id : null);
+      const occupantId = legacyRailInSurface ? null : cellSurfaceId;
+      const railOccupantId = cellRailId ?? (legacyRailInSurface ? legacyRailInSurface.id : null);
 
       if (isZone(type)) {
         if (occupantId !== null || railOccupantId !== null) {

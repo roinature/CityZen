@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  BUILDING_DEFS, CELL_SIZE, BuildingType, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
-  type RoadOrientation, type WaterfrontFacing,
+  BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
+  type RoadOrientation, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
@@ -401,6 +401,7 @@ export class BuildingFactory {
     facing?: WaterfrontFacing,
     conduitConnections?: ConduitConnections,
     crossingRailOrientation?: RoadOrientation,
+    zoneInfo?: { density?: ZoneDensity; developmentLevel?: number },
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -420,6 +421,23 @@ export class BuildingFactory {
       );
       mesh.position.y = 0.05;
       group.add(mesh);
+      const devLevel = zoneInfo?.developmentLevel ?? 0;
+      if (devLevel > 0) {
+        const baseH = getZoneLevelDef(type as ZoneType, zoneInfo?.density, devLevel).height;
+        const massH = Math.max(0.45, Math.min(2.6, baseH * 0.34)) * CELL_SIZE;
+        const tower = new THREE.Mesh(
+          new THREE.BoxGeometry(w * 0.68, massH, d * 0.68),
+          new THREE.MeshLambertMaterial({
+            color: valid ? new THREE.Color(def.color).lerp(new THREE.Color(0xffffff), 0.35).getHex() : INVALID_PAD,
+            transparent: true,
+            opacity: valid ? 0.62 : 0.48,
+            depthWrite: false,
+          }),
+        );
+        tower.position.y = 0.09 + massH / 2;
+        tower.renderOrder = 11;
+        group.add(tower);
+      }
       addFootprintFrame(group, w, d, valid);
       return group;
     }

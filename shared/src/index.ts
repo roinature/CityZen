@@ -68,6 +68,7 @@ export {
   type SetBuildingFleetPayload,
   type SetBuildingPumpLevelPayload,
   type UpgradeBuildingPayload,
+  type MoveBuildingPayload,
   type PopulationUpdatePayload,
   type MigrationEventPayload,
   type WorldTickPayload,

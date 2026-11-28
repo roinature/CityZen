@@ -532,7 +532,7 @@ export class CityBuildings {
         }
       }
       return {
-        key: `${id}:${partId}`,
+        key: `${id}@${x},${z}:${partId}`,
         kind: opts?.kind ?? SHOP,
         wall: opts?.wall ?? defaultWall,
         seed: (seed + (opts?.seedOffset ?? 0)) % 1,

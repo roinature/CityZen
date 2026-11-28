@@ -72,9 +72,9 @@ export class BuildTools {
     }
   }
 
-  setActiveMode(mode: ToolMode): void {
+  setActiveMode(mode: ToolMode, showBrush = true): void {
     this.pointer.setAttribute('aria-pressed', String(mode === 'pointer'));
     this.bulldoze.setAttribute('aria-pressed', String(mode === 'bulldoze'));
-    this.brush.hidden = mode !== 'bulldoze';
+    this.brush.hidden = mode !== 'bulldoze' || !showBrush;
   }
 }

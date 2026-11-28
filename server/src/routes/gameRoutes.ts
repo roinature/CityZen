@@ -39,6 +39,8 @@ interface CityActionResult {
   code?: string;
   roadsChanged?: boolean;
   placement?: BuildingsPlacedPayload;
+  building?: PlacedBuilding;
+  resources?: CityState['resources'];
   city?: CityState;
   players?: Player[];
 }
@@ -292,6 +294,11 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
 
   router.post('/building/upgrade', cityAction((room, body: { buildingId?: string }) => {
     return room.upgradeBuilding(String(body.buildingId || ''));
+  }));
+
+  router.post('/building/move', cityAction((room, body: { buildingId?: string; position?: { x: number; z: number }; orientation?: 'EW' | 'NS' }) => {
+    const res = room.moveBuilding(String(body.buildingId || ''), body.position as { x: number; z: number }, body.orientation);
+    return res.success ? { ...res, resources: room.state.resources } : res;
   }));
 
   router.post('/city/tax-rate', cityAction((room, body: SetTaxRatePayload) =>

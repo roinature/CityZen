@@ -137,7 +137,7 @@ export class MapInput {
       this.build.clearHover();
       this.camera.orbit((from.clientX - event.clientX) * scale, (event.clientY - from.clientY) * scale * 0.6);
     } else if (this.cameraOnly || (this.moved && (
-      event.pointerType === 'touch' || this.build.getToolMode() === 'pointer'
+      event.pointerType === 'touch' || this.build.getToolMode() === 'pointer' || this.build.isMoving()
     ))) {
       const from = wasMoving ? previous : this.start;
       this.moveCamera(from.clientX, from.clientY, event.clientX, event.clientY);
@@ -157,7 +157,10 @@ export class MapInput {
     } else if (onMap && !this.cameraOnly && !this.moved && !this.exceedsTapSlop(event)) {
       if (event.button === 0 && this.onTap) this.onTap(event.clientX, event.clientY);
       else if (event.button === 0) this.build.tap(event.clientX, event.clientY);
-      if (event.button === 2) this.build.demolishAt(event.clientX, event.clientY);
+      if (event.button === 2) {
+        if (this.build.isMoving()) this.build.cancelMove(true);
+        else this.build.demolishAt(event.clientX, event.clientY);
+      }
     }
     this.reset();
     if (onMap && event.pointerType !== 'touch') this.build.hover(event.clientX, event.clientY);

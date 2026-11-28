@@ -195,3 +195,86 @@ test('waterfront buildings require shoreline, auto-orient to face open water, an
   }
   assert.ok(validSpots > 5, `Expected multiple valid port spots on San Gregorio coast, found ${validSpots}`);
 });
+
+test('CityRoom.moveBuilding relocates buildings cleanly, supports self-overlap & rotation, and preserves upgrades, fleet, zones & emergencies', () => {
+  const room = new CityRoom('c-move', 'Move City', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.state.resources.money = 100_000;
+
+  // Place a 3x3 Police HQ at (10, 10), upgrade it twice, customize fleet size, and attach an active emergency
+  assert.equal(room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.POLICE_HQ).success, true);
+  let hq = room.state.buildings.find(b => b.type === BuildingType.POLICE_HQ)!;
+  const originalId = hq.id;
+  assert.equal(room.upgradeBuilding(originalId).success, true);
+  assert.equal(room.upgradeBuilding(originalId).success, true);
+  assert.equal(room.setBuildingFleetSize(originalId, 5).success, true);
+  const emergency = room.spawnEmergency('robbery', originalId)!;
+  assert.ok(emergency);
+
+  // Moving works even with $0 treasury and when overlapping the building's own 3x3 footprint (shift 1 tile east to (11, 10))
+  room.state.resources.money = 0;
+  const shifted = room.moveBuilding(originalId, { x: 11, z: 10 });
+  assert.equal(shifted.success, true);
+  hq = room.state.buildings.find(b => b.id === originalId)!;
+  assert.deepEqual(hq.position, { x: 11, z: 10 });
+  assert.equal(hq.upgradeLevel, 2);
+  assert.equal(hq.fleetSize, 5);
+  assert.equal(room.state.resources.money, 0);
+  assert.deepEqual(room.state.emergencies?.[0].position, { x: 11, z: 10 });
+
+  // Old west column (x = 10) is cleared; new 3x3 footprint (11..13, 10..12) is registered
+  for (let z = 10; z < 13; z++) {
+    assert.equal(room.state.grid[10][z].buildingId, null);
+  }
+  for (let x = 11; x < 14; x++) {
+    for (let z = 10; z < 13; z++) {
+      assert.equal(room.state.grid[x][z].buildingId, originalId);
+    }
+  }
+
+  // Moving onto zoned tiles replaces the overlapped zones while preserving the moved building
+  room.unlimitedMoney = true;
+  room.placeBuilding('p1', { x: 25, z: 25 }, BuildingType.ZONE_COMMERCIAL, ZoneDensity.HIGH);
+  room.unlimitedMoney = false;
+  const overZone = room.moveBuilding(originalId, { x: 24, z: 24 });
+  assert.equal(overZone.success, true);
+  assert.equal(room.state.buildings.some(b => b.type === BuildingType.ZONE_COMMERCIAL), false);
+  assert.equal(room.state.grid[25][25].buildingId, originalId);
+  assert.equal(room.state.grid[11][10].buildingId, null);
+
+  // Moving a rectangular building (3x2 Train Station) with rotation ('NS' -> 2x3) updates footprint dimensions
+  room.unlimitedMoney = true;
+  room.placeBuilding('p1', { x: 32, z: 32 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW');
+  const station = room.state.buildings.find(b => b.type === BuildingType.TRANS_TRAIN_STATION)!;
+  const rotated = room.moveBuilding(station.id, { x: 40, z: 40 }, 'NS');
+  assert.equal(rotated.success, true);
+  assert.equal(rotated.building?.orientation, 'NS');
+  assert.equal(room.state.grid[32][32].buildingId, null);
+  for (let dx = 0; dx < 2; dx++) {
+    for (let dz = 0; dz < 3; dz++) {
+      assert.equal(room.state.grid[40 + dx][40 + dz].buildingId, station.id);
+    }
+  }
+
+  // Moving a developed residential zone preserves its ID, density, and developmentLevel
+  room.placeBuilding('p1', { x: 5, z: 5 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.HIGH);
+  const resZone = room.state.buildings.find(b => b.type === BuildingType.ZONE_RESIDENTIAL)!;
+  resZone.developmentLevel = 3;
+  resZone.developedAt = 42;
+  const movedZone = room.moveBuilding(resZone.id, { x: 6, z: 5 });
+  assert.equal(movedZone.success, true);
+  assert.equal(movedZone.building?.id, resZone.id);
+  assert.equal(movedZone.building?.density, ZoneDensity.HIGH);
+  assert.equal(movedZone.building?.developmentLevel, 3);
+  assert.equal(movedZone.building?.developedAt, 42);
+  assert.equal(room.state.grid[5][5].buildingId, null);
+  assert.equal(room.state.grid[6][5].buildingId, resZone.id);
+
+  // Rejects moving roads and rejects moving onto an occupied road/building while keeping original footprint intact
+  room.placeBuilding('p1', { x: 50, z: 50 }, BuildingType.ROAD_STREET);
+  const road = room.state.buildings.find(b => b.type === BuildingType.ROAD_STREET)!;
+  assert.equal(room.moveBuilding(road.id, { x: 51, z: 50 }).success, false);
+  assert.equal(room.moveBuilding(originalId, { x: 49, z: 49 }).success, false);
+  assert.equal(room.state.grid[24][24].buildingId, originalId);
+});

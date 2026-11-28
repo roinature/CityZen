@@ -14,6 +14,7 @@ export const C2S = {
   CREATE_CITY: 'city:create',
   CLAIM_PLOT: 'world:claimPlot',
   PLACE_BUILDING: 'building:place',
+  MOVE_BUILDING: 'building:move',
   DEMOLISH: 'building:demolish',
   LEAVE: 'city:leave',
   SAVE: 'city:save',
@@ -121,6 +122,12 @@ export interface SetBuildingPumpLevelPayload {
 
 export interface UpgradeBuildingPayload {
   buildingId: string;
+}
+
+export interface MoveBuildingPayload {
+  buildingId: string;
+  position: Position;
+  orientation?: RoadOrientation;
 }
 
 // Server -> Client payloads
