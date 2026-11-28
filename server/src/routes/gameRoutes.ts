@@ -4,6 +4,7 @@ import {
   S2C,
   DEFAULT_GRID_SIZE,
   ZoneDensity,
+  isRailTrack,
   isRoad,
   isUtilityConduit,
   isZone,
@@ -255,7 +256,7 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
   router.post('/building/place-batch', cityAction((room, body: PlaceBuildingsPayload & { playerId: string }) => {
     const { positions, type, density, orientation, playerId } = body;
     if (
-      (!isRoad(type) && !isZone(type) && !isUtilityConduit(type)) ||
+      (!isRoad(type) && !isRailTrack(type) && !isZone(type) && !isUtilityConduit(type)) ||
       (density !== undefined && !Object.values(ZoneDensity).includes(density)) ||
       (orientation !== undefined && orientation !== 'NS' && orientation !== 'EW') ||
       !Array.isArray(positions) || positions.length === 0 || positions.length > DEFAULT_GRID_SIZE ** 2 ||

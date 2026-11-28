@@ -20,7 +20,7 @@ function addFootprintFrame(group: THREE.Group, w: number, d: number, valid: bool
     depthWrite: false,
   });
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.98, d * 0.98).rotateX(-Math.PI / 2), padMat);
-  pad.position.y = 0.045;
+  pad.position.y = 0.066;
   pad.renderOrder = 12;
   group.add(pad);
 
@@ -33,7 +33,7 @@ function addFootprintFrame(group: THREE.Group, w: number, d: number, valid: bool
   });
   const addBar = (bw: number, bd: number, x: number, z: number) => {
     const bar = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), borderMat.clone());
-    bar.position.set(x, 0.05, z);
+    bar.position.set(x, 0.07, z);
     bar.renderOrder = 13;
     group.add(bar);
   };
@@ -105,6 +105,7 @@ function buildRoundaboutPreview(style: CityStyle): THREE.Group {
 function buildRailTrackPreview(
   type: BuildingType,
   orientation?: RoadOrientation,
+  electrifiedCrossing = false,
 ): THREE.Group {
   const group = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
@@ -112,18 +113,21 @@ function buildRailTrackPreview(
     mesh.position.set(x, y, z);
     group.add(mesh);
   };
-  const isElec = type === BuildingType.RAIL_ELECTRIFIED;
+  const isElec = type === BuildingType.RAIL_ELECTRIFIED || electrifiedCrossing;
   const isCrossing = type === BuildingType.RAIL_CROSSING;
 
   if (isCrossing) {
     add(new THREE.BoxGeometry(0.96, 0.025, 0.96), 0x45494f, 0, 0.015, 0);
-    add(new THREE.BoxGeometry(0.98, 0.028, 0.34), 0x6d5843, 0, 0.02, 0);
+    add(new THREE.BoxGeometry(0.98, 0.028, 0.48), 0x585e66, 0, 0.022, 0);
     for (const rz of [-0.11, 0.11]) {
-      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.04, rz);
+      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.042, rz);
     }
     for (const side of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.022, 0.026, 0.48, 8), 0x455a64, side * 0.34, 0.24, side * 0.34);
-      add(new THREE.BoxGeometry(0.14, 0.04, 0.03), 0xd32f2f, side * 0.34, 0.36, side * 0.34);
+      add(new THREE.CylinderGeometry(0.022, 0.026, 0.5, 8), 0x455a64, side * 0.46, 0.25, side * 0.36);
+      add(new THREE.BoxGeometry(0.15, 0.04, 0.03), 0xd32f2f, side * 0.46, 0.36, side * 0.36);
+    }
+    if (isElec) {
+      add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, 0);
     }
   } else {
     add(new THREE.BoxGeometry(1.0, 0.028, 0.5), isElec ? 0x7b7872 : 0x6f695f, 0, 0.018, 0);
@@ -396,6 +400,7 @@ export class BuildingFactory {
     orientation?: RoadOrientation,
     facing?: WaterfrontFacing,
     conduitConnections?: ConduitConnections,
+    crossingRailOrientation?: RoadOrientation,
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -431,15 +436,32 @@ export class BuildingFactory {
         new THREE.BoxGeometry(w * 0.96, 0.04, d * 0.96),
         new THREE.MeshLambertMaterial({ color: roadColor, transparent: true, opacity: 0.72, depthWrite: false }),
       );
-      slab.position.y = 0.03;
+      slab.position.y = 0.045;
       slab.renderOrder = 11;
       group.add(slab);
+      if (valid && crossingRailOrientation) {
+        const railEW = crossingRailOrientation === 'EW';
+        const span = (railEW ? effW : effD) * CELL_SIZE;
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(railEW ? span * 0.98 : 0.48 * CELL_SIZE, 0.03, railEW ? 0.48 * CELL_SIZE : span * 0.98),
+          new THREE.MeshLambertMaterial({ color: dirt ? 0x6d5843 : 0x585e66, transparent: true, opacity: 0.85, depthWrite: false }),
+        );
+        deck.position.y = 0.054;
+        deck.renderOrder = 12;
+        group.add(deck);
+      }
       addFootprintFrame(group, w, d, valid);
       return group;
     }
 
     if (isRailTrack(type)) {
-      return styleAsGhostPreview(buildRailTrackPreview(type, orientation), valid, w, d);
+      const previewType = crossingRailOrientation ? BuildingType.RAIL_CROSSING : type;
+      return styleAsGhostPreview(
+        buildRailTrackPreview(previewType, crossingRailOrientation ?? orientation, type === BuildingType.RAIL_ELECTRIFIED),
+        valid,
+        w,
+        d,
+      );
     }
 
     if (isUtilityConduit(type)) {
@@ -494,6 +516,7 @@ export class BuildingFactory {
     style: CityStyle = CITY_STYLES.classic,
     valid = true,
     conduitConnections?: ConduitConnections,
+    crossingRailOrientation?: RoadOrientation,
   ): THREE.Group {
     if (isUtilityConduit(type)) {
       const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -507,8 +530,9 @@ export class BuildingFactory {
 
     if (isRailTrack(type)) {
       const { w: effW, d: effD } = getEffectiveSize(type, orientation);
+      const previewType = crossingRailOrientation ? BuildingType.RAIL_CROSSING : type;
       return styleAsGhostPreview(
-        buildRailTrackPreview(type, orientation),
+        buildRailTrackPreview(previewType, crossingRailOrientation ?? orientation, type === BuildingType.RAIL_ELECTRIFIED),
         valid,
         effW * CELL_SIZE,
         effD * CELL_SIZE,
@@ -522,7 +546,7 @@ export class BuildingFactory {
     const d = effD * CELL_SIZE;
     const dirt = type === BuildingType.ROAD_DIRT;
 
-    const geometry = new THREE.BoxGeometry(w * 0.96, 0.05, d * 0.96);
+    const geometry = new THREE.BoxGeometry(w * 0.96, 0.045, d * 0.96);
     const material = new THREE.MeshLambertMaterial({
       color: valid ? (dirt ? style.dirt : style.asphalt) : INVALID_PAD,
       transparent: true,
@@ -530,9 +554,22 @@ export class BuildingFactory {
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = 0.035;
+    mesh.position.y = 0.046;
     mesh.renderOrder = 11;
     group.add(mesh);
+
+    if (valid && crossingRailOrientation) {
+      const railEW = crossingRailOrientation === 'EW';
+      const span = (railEW ? effW : effD) * CELL_SIZE;
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(railEW ? span * 0.98 : 0.48 * CELL_SIZE, 0.03, railEW ? 0.48 * CELL_SIZE : span * 0.98),
+        new THREE.MeshLambertMaterial({ color: dirt ? 0x6d5843 : 0x585e66, transparent: true, opacity: 0.88, depthWrite: false }),
+      );
+      deck.position.y = 0.056;
+      deck.renderOrder = 12;
+      group.add(deck);
+      addFootprintFrame(group, w, d, true);
+    }
 
     return group;
   }

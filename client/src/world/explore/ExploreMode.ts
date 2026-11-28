@@ -403,10 +403,10 @@ export class ExploreMode {
         const cell = state.grid[x][z];
         let color: string | null = null;
         if (cell.terrain) color = MAP_COLORS[cell.terrain];
-        else if (cell.buildingId) {
-          const type = this.world.typeOf(cell.buildingId);
+        else if (cell.buildingId || cell.railId) {
+          const type = this.world.typeOf((cell.buildingId ?? cell.railId)!);
           if (!type) continue;
-          if (isRoad(type)) color = MAP_COLORS.road;
+          if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
           else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
           else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
           else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;

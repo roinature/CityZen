@@ -63,7 +63,10 @@ export function indexRoads(buildings: readonly PlacedBuilding[]): Map<string, Ro
       for (let dz = 0; dz < d; dz++) {
         const x = building.position.x + dx;
         const z = building.position.z + dz;
-        roads.set(`${x},${z}`, { building, type: building.type, x, z });
+        const key = `${x},${z}`;
+        // Explicit road buildings (Street, Dirt, Avenue, Highway) take precedence over standalone RAIL_CROSSING
+        if (building.type === BuildingType.RAIL_CROSSING && roads.has(key)) continue;
+        roads.set(key, { building, type: building.type, x, z });
       }
     }
   }
@@ -99,6 +102,7 @@ export interface RoadSurfaceOptions {
 class RoadSurfaceBuilder {
   readonly mesh = new MeshBuilder();
   private roads: RoadMap;
+  private railCells = new Set<string>();
   private gridSize: number;
   private o: RoadSurfaceOptions;
 
@@ -125,11 +129,20 @@ class RoadSurfaceBuilder {
   }
 
   build(buildings: readonly PlacedBuilding[]): void {
+    this.railCells.clear();
+    for (const b of buildings) {
+      if (isRailTrack(b.type)) {
+        this.railCells.add(`${b.position.x},${b.position.z}`);
+      }
+    }
+
     const driveways: DepotDriveway[] = [];
     for (const building of buildings) {
       if (building.type === BuildingType.RAIL_CROSSING) {
-        const { x, z } = building.position;
-        this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, this.o.style.asphalt);
+        const tile = this.at(building.position.x, building.position.z);
+        if (tile?.building.id === building.id) {
+          this.street(tile);
+        }
       } else if (isRoad(building.type)) {
         if (building.type === BuildingType.ROAD_ROUNDABOUT) this.roundabout(building);
         else if (isWide(building.type)) this.wideRoad(building);
@@ -149,9 +162,16 @@ class RoadSurfaceBuilder {
     const { x, z } = tile;
     const dirt = tile.type === BuildingType.ROAD_DIRT;
     const surface = dirt ? style.dirt : style.asphalt;
+    const onRail = this.railCells.has(`${x},${z}`);
     const links = this.links(tile);
     const count = links.filter(Boolean).length;
     const cx = x + 0.5, cz = z + 0.5;
+
+    if (onRail) {
+      // Grade crossing cell: flat roadbed without cul-de-sac curbs or manholes across the rails
+      this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, dirt ? surface : shade(surface, 0.98));
+      return;
+    }
 
     if (count <= 1) {
       const radius = dirt ? 0.5 : BULB;
@@ -178,19 +198,23 @@ class RoadSurfaceBuilder {
     this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, dirt ? surface : shade(surface, 0.97 + hash(x, z, 1) * 0.06));
     if (dirt || count > 2) return;
 
-    // Straight: a dashed centre line, held back from junctions.
+    // Straight: a dashed centre line, held back from junctions and rail crossings.
     const d = links[0] ? 0 : 1;
     const axis = this.axis(cx, cz, d);
     this.wear(axis, -0.5, 0.5, [-0.25, 0.25]);
     this.roadDetails(axis, x, z, 0.5);
     const starts = [-0.375, -0.125, 0.125, 0.375];
     const ahead = this.isJunction(tile, d), behind = this.isJunction(tile, d + 2);
+    const aheadRail = !ahead && this.isRailCrossingAhead(tile, d);
+    const behindRail = !behind && this.isRailCrossingAhead(tile, d + 2);
     starts.forEach((s, i) => {
-      if ((i > 1 && ahead) || (i < 2 && behind) || i % 2) return;
+      if ((i > 1 && (ahead || aheadRail)) || (i < 2 && (behind || behindRail)) || i % 2) return;
       this.paint(axis, s - 0.07, s + 0.18, -0.012, 0.012, style.centreLine);
     });
     if (ahead) this.approach(axis, 0.5, 0.5, 1);
+    else if (aheadRail) this.railApproach(axis, 0.5, 1);
     if (behind) this.approach(this.axis(cx, cz, d + 2), 0.5, 0.5, 1);
+    else if (behindRail) this.railApproach(this.axis(cx, cz, d + 2), 0.5, 1);
   }
 
   /** A quarter-circle carriageway about the tile's inner corner. */
@@ -230,6 +254,17 @@ class RoadSurfaceBuilder {
     const { w, d } = getEffectiveSize(building.type, building.orientation);
     const highway = building.type === BuildingType.ROAD_HIGHWAY;
     this.mesh.rect(x, z, x + w, z + d, ROAD_Y, style.asphalt);
+
+    let onRail = false;
+    for (let dx = 0; dx < w && !onRail; dx++) {
+      for (let dz = 0; dz < d; dz++) {
+        if (this.railCells.has(`${x + dx},${z + dz}`)) {
+          onRail = true;
+          break;
+        }
+      }
+    }
+
     if (this.isWideJunction(building)) return;
 
     const ew = (building.orientation ?? 'EW') === 'EW';
@@ -238,23 +273,44 @@ class RoadSurfaceBuilder {
     const lanes: number[] = [];
     for (let lane = 0.25; lane < half - 0.1; lane += 0.5) lanes.push(lane, -lane);
     this.wear(axis, -0.5, 0.5, lanes);
-    if (!highway) this.roadDetails(axis, x, z, half);
-    for (const side of [-1, 1]) {
-      this.paint(axis, -0.5, 0.5, side * 0.035 - 0.012, side * 0.035 + 0.012, style.centreLine);
-      const edge = side * (half - 0.07);
-      this.paint(axis, -0.5, 0.5, edge - 0.012, edge + 0.012, style.paint);
-      for (let lane = 0.5; lane < half - 0.1; lane += 0.5) {
-        this.paint(axis, -0.2, 0.2, side * lane - 0.012, side * lane + 0.012, style.paint);
+    if (!highway && !onRail) this.roadDetails(axis, x, z, half);
+
+    const spans: readonly [number, number][] = onRail ? [[-0.5, -0.31], [0.31, 0.5]] : [[-0.5, 0.5]];
+    for (const [s0, s1] of spans) {
+      for (const side of [-1, 1]) {
+        this.paint(axis, s0, s1, side * 0.035 - 0.012, side * 0.035 + 0.012, style.centreLine);
+        const edge = side * (half - 0.07);
+        this.paint(axis, s0, s1, edge - 0.012, edge + 0.012, style.paint);
+      }
+    }
+    if (!onRail) {
+      for (const side of [-1, 1]) {
+        for (let lane = 0.5; lane < half - 0.1; lane += 0.5) {
+          this.paint(axis, -0.2, 0.2, side * lane - 0.012, side * lane + 0.012, style.paint);
+        }
       }
     }
 
+    if (onRail) return;
+
     for (const dir of ew ? [0, 2] : [1, 3]) {
       const [dx, dz] = SIDES[dir];
-      const next = this.at(dir === 0 ? x + w : dir === 2 ? x - 1 : x, dir === 1 ? z + d : dir === 3 ? z - 1 : z);
+      const nx = dir === 0 ? x + w : dir === 2 ? x - 1 : x;
+      const nz = dir === 1 ? z + d : dir === 3 ? z - 1 : z;
+      const next = this.at(nx, nz);
       if (!next || !isWide(next.type)) continue;
       const out = this.axis(x + w / 2, z + d / 2, dir);
+      let nextHasRail = false;
+      for (let k = 0; k < (ew ? d : w); k++) {
+        if (this.railCells.has(`${ew ? nx : x + k},${ew ? z + k : nz}`)) {
+          nextHasRail = true;
+          break;
+        }
+      }
       if (this.isWideJunction(next.building)) {
         if (!highway) this.approach(out, 0.5, half, Math.round(half / 0.5));
+      } else if (nextHasRail) {
+        this.railApproach(out, half, Math.round(half / 0.5));
       } else if (!highway) {
         // One segment back from the junction, lane arrows point the way.
         const beyond = this.at(next.x + dx, next.z + dz);
@@ -288,6 +344,13 @@ class RoadSurfaceBuilder {
     if (!next || next.type === BuildingType.ROAD_DIRT) return false;
     if (isWide(next.type) || next.type === BuildingType.ROAD_ROUNDABOUT) return true;
     return this.links(next).filter(Boolean).length > 2;
+  }
+
+  /** Whether leaving a street tile on heading `d` enters a rail level crossing. */
+  private isRailCrossingAhead(tile: RoadTile, d: number): boolean {
+    const nx = tile.x + SIDES[d & 3][0];
+    const nz = tile.z + SIDES[d & 3][1];
+    return Boolean(this.at(nx, nz)) && this.railCells.has(`${nx},${nz}`);
   }
 
   private roundabout(building: PlacedBuilding): void {
@@ -388,6 +451,40 @@ class RoadSurfaceBuilder {
     this.paint(axis, bar - 0.035, bar, 0.05, half - 0.06, style.paint);
   }
 
+  /** Stop bar and advance railroad crossbuck ('X') pavement markings before a level crossing. */
+  private railApproach(axis: Axis, half: number, lanes: number): void {
+    const { paint } = this.o.style;
+    // Heavy white stop line where cars halt before the crossing gate
+    this.paint(axis, 0.32, 0.365, 0.05, half - 0.06, paint);
+    for (let l = 0; l < lanes; l++) {
+      const lc = 0.25 + l * 0.5;
+      // Twin transverse bars framing the RXR 'X' symbol in each approaching lane
+      this.paint(axis, -0.16, -0.135, lc - 0.12, lc + 0.12, paint);
+      this.paint(axis, 0.145, 0.17, lc - 0.12, lc + 0.12, paint);
+      const t = 0.015;
+      this.mesh.polygon(
+        [
+          axis.point(-0.1, lc - 0.1 - t),
+          axis.point(0.11, lc + 0.1 - t),
+          axis.point(0.11, lc + 0.1 + t),
+          axis.point(-0.1, lc - 0.1 + t),
+        ],
+        PAINT_Y,
+        paint,
+      );
+      this.mesh.polygon(
+        [
+          axis.point(-0.1, lc + 0.1 - t),
+          axis.point(0.11, lc - 0.1 - t),
+          axis.point(0.11, lc - 0.1 + t),
+          axis.point(-0.1, lc + 0.1 + t),
+        ],
+        PAINT_Y,
+        paint,
+      );
+    }
+  }
+
   private arrow(axis: Axis, across: number, kind: 'straight' | 'left'): void {
     const { paint } = this.o.style;
     this.paint(axis, -0.2, 0.08, across - 0.018, across + 0.018, paint);
@@ -417,9 +514,13 @@ class RoadSurfaceBuilder {
     }
     const W = SIDEWALK;
 
-    /** Returns the driveway curb-cut interval [c0, c1] in cell-edge `across` coords, or null. */
-    const cutOnSide = (cx: number, cz: number, d: number): [number, number] | null => {
+    /** Returns the driveway or rail curb-cut interval [c0, c1] in cell-edge `across` coords, or null. */
+    const cutOnSide = (x: number, z: number, d: number): { range: [number, number]; kind: 'driveway' | 'rail' } | null => {
       const [dx, dz] = SIDES[d];
+      if (this.railCells.has(`${x},${z}`) && this.railCells.has(`${x + dx},${z + dz}`)) {
+        return { range: [-0.29, 0.29], kind: 'rail' };
+      }
+      const cx = x + 0.5, cz = z + 0.5;
       const [rx, rz] = SIDES[(d + 1) & 3];
       for (const dw of driveways) {
         if (((dw.side + 2) & 3) !== d) continue;
@@ -428,7 +529,7 @@ class RoadSurfaceBuilder {
         const across = (dw.mouthX - cx) * rx + (dw.mouthZ - cz) * rz;
         const c0 = across - DRIVEWAY_CUT_HALF;
         const c1 = across + DRIVEWAY_CUT_HALF;
-        if (c1 > -0.5 + 1e-3 && c0 < 0.5 - 1e-3) return [c0, c1];
+        if (c1 > -0.5 + 1e-3 && c0 < 0.5 - 1e-3) return { range: [c0, c1], kind: 'driveway' };
       }
       return null;
     };
@@ -446,22 +547,36 @@ class RoadSurfaceBuilder {
       if (x < 0 || z < 0 || x >= this.gridSize || z >= this.gridSize || this.roads.has(key) || this.o.isWater?.(x, z)) continue;
       // Bends bring their own sidewalk; a lot only ever touches the outside of one.
       const side = SIDES.map(([dx, dz]) => paved(x + dx, z + dz) && !bends.has(`${x + dx},${z + dz}`));
-      const cuts = [0, 1, 2, 3].map(d => (side[d] ? cutOnSide(x + 0.5, z + 0.5, d) : null));
+      const cutInfos = [0, 1, 2, 3].map(d => (side[d] ? cutOnSide(x, z, d) : null));
+      const cuts = cutInfos.map(info => info?.range ?? null);
       const cx = x + 0.5, cz = z + 0.5;
       const top = WALK_Y;
 
       for (let d = 0; d < 4; d++) {
         if (!side[d]) continue;
         const axis = this.axis(cx, cz, d);
+        const cutInfo = cutInfos[d];
         const cut = cuts[d];
-        if (cut) {
-          // Flush asphalt apron across the curb cut so vehicles enter the driveway smoothly.
-          const a0 = Math.max(-0.5, cut[0]);
-          const a1 = Math.min(0.5, cut[1]);
-          this.mesh.polygon(
-            [axis.point(0.5 - W, a0), axis.point(0.5, a0), axis.point(0.5, a1), axis.point(0.5 - W, a1)],
-            ROAD_Y + 0.002, style.asphalt,
-          );
+        if (cut && cutInfo) {
+          if (cutInfo.kind === 'driveway') {
+            // Flush asphalt apron across the curb cut so vehicles enter the driveway smoothly.
+            const a0 = Math.max(-0.5, cut[0]);
+            const a1 = Math.min(0.5, cut[1]);
+            this.mesh.polygon(
+              [axis.point(0.5 - W, a0), axis.point(0.5, a0), axis.point(0.5, a1), axis.point(0.5 - W, a1)],
+              ROAD_Y + 0.002, style.asphalt,
+            );
+          } else {
+            // Tactile yellow pedestrian warning strips where sidewalks stop at railroad tracks.
+            for (const [t0, t1] of [[cut[0] - 0.032, cut[0] - 0.004], [cut[1] + 0.004, cut[1] + 0.032]] as const) {
+              if (t0 >= -0.5 && t1 <= 0.5) {
+                this.mesh.polygon(
+                  [axis.point(0.5 - W, t0), axis.point(0.5, t0), axis.point(0.5, t1), axis.point(0.5 - W, t1)],
+                  WALK_DETAIL_Y + 0.001, 0xfbc02d,
+                );
+              }
+            }
+          }
           if (cut[0] > -0.5 + 1e-4 && cut[0] < 0.5 - 1e-4) {
             this.mesh.wall(axis.point(0.5 - W, cut[0]), axis.point(0.5, cut[0]), 0, top, style.kerb);
           }

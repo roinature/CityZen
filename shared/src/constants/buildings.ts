@@ -964,8 +964,11 @@ export const ZONE_DENSITY_COSTS: Record<ZoneDensity, number> = {
   [ZoneDensity.HIGH]: 100,
 };
 
-/** Extra earthwork cost per steep-slope cell leveled when building a road. */
+/** Extra earthwork cost per steep-slope cell leveled when building a road or rail track. */
 export const ROAD_GRADING_COST = 10;
+
+/** Extra bridge construction cost per water cell spanned by a road or rail track. */
+export const BRIDGE_COST_PER_CELL = 45;
 
 /** Extra cells graded on each side of a road so fronting zones/buildings can be placed. */
 export const ROAD_GRADING_MARGIN = 1;

@@ -433,9 +433,9 @@ export class CityRoom {
       this.state.grid, position, type, density, effOrientation,
     );
 
-    // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles.
+    // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; electrified rail upgrades standard rail in-place.
     for (const replaced of getReplacedBuildings(this.state.grid, position, type, this.state.buildings, effOrientation)) {
-      this.demolishBuilding(replaced.position, 'surface');
+      this.demolishBuildingByEntity(replaced);
     }
 
     const building: PlacedBuilding = {
@@ -472,9 +472,11 @@ export class CityRoom {
     if (!building) {
       return { success: false, error: 'No building here' };
     }
+    return this.demolishBuildingByEntity(building, position);
+  }
 
+  protected demolishBuildingByEntity(building: PlacedBuilding, position: Position = building.position): { success: boolean; error?: string } {
     const buildingId = building.id;
-    const def = BUILDING_DEFS[building.type];
 
     // Clear grid layer slot(s)
     clearGridBuilding(this.state.grid, building);

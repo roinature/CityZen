@@ -1,8 +1,10 @@
 import {
   BuildingType,
+  getEffectiveSize,
   getRailStationTrackCells,
   isRailStation,
   isRailTrack,
+  isRoad,
   type PlacedBuilding,
   type RoadOrientation,
 } from '@cityzen/shared';
@@ -71,9 +73,21 @@ export class RailNetwork {
   readonly stopByBuildingId = new Map<string, RailStop>();
   readonly edgePortals: RailEdgePortal[] = [];
   readonly crossings = new Map<string, RailTile>();
+  readonly crossingClusters = new Map<string, string[]>();
 
   constructor(buildings: readonly PlacedBuilding[], size: number) {
     this.size = size;
+    const roadCells = new Set<string>();
+    for (const b of buildings) {
+      if (!isRoad(b.type)) continue;
+      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dz = 0; dz < d; dz++) {
+          roadCells.add(`${b.position.x + dx},${b.position.z + dz}`);
+        }
+      }
+    }
+
     // 1. Index all rail track tiles & station track rows
     for (const b of buildings) {
       if (isRailTrack(b.type)) {
@@ -86,7 +100,7 @@ export class RailNetwork {
           buildingId: b.id,
           isStation: false,
           isElectrified: b.type === BuildingType.RAIL_ELECTRIFIED,
-          isCrossing: b.type === BuildingType.RAIL_CROSSING,
+          isCrossing: b.type === BuildingType.RAIL_CROSSING || roadCells.has(key),
           links: 0,
         };
         this.tiles.set(key, tile);
@@ -141,7 +155,32 @@ export class RailNetwork {
       }
     }
 
-    // 3. Identify map-edge rail portals where inter-city trains enter & exit
+    // 3. Group contiguous crossing tiles (multi-lane roads & parallel tracks) so gates close together
+    const visitedCrossings = new Set<string>();
+    for (const [key, seed] of this.crossings) {
+      if (visitedCrossings.has(key)) continue;
+      visitedCrossings.add(key);
+      const queue = [seed];
+      const clusterKeys = [key];
+      let head = 0;
+      while (head < queue.length) {
+        const cur = queue[head++];
+        for (let dir = 0; dir < 4; dir++) {
+          const nk = `${cur.x + RAIL_DX[dir]},${cur.z + RAIL_DZ[dir]}`;
+          if (visitedCrossings.has(nk)) continue;
+          const next = this.crossings.get(nk);
+          if (!next) continue;
+          visitedCrossings.add(nk);
+          queue.push(next);
+          clusterKeys.push(nk);
+        }
+      }
+      for (const ck of clusterKeys) {
+        this.crossingClusters.set(ck, clusterKeys);
+      }
+    }
+
+    // 4. Identify map-edge rail portals where inter-city trains enter & exit
     for (const tile of this.tiles.values()) {
       if (tile.isStation) continue;
       for (let outDir = 0; outDir < 4; outDir++) {

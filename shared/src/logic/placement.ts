@@ -5,6 +5,7 @@ import {
   BuildingType,
   type RoadOrientation,
   type ZoneDensity,
+  canCrossRail,
   getBuildingUtilityLayer,
   isRailTrack,
   isRoad,
@@ -12,7 +13,7 @@ import {
   isWaterfront,
   isZone,
 } from '../types/building.js';
-import { BUILDING_DEFS, ROAD_GRADING_COST, ROAD_GRADING_MARGIN, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
+import { BRIDGE_COST_PER_CELL, BUILDING_DEFS, ROAD_GRADING_COST, ROAD_GRADING_MARGIN, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { hasWaterSourceInFootprint } from './utilities.js';
 
@@ -77,17 +78,49 @@ export function levelRoadTerrain(
   return cells.length;
 }
 
+/**
+ * Water cells inside a road or rail track's footprint that will be spanned by a bridge.
+ * Water terrain itself is preserved beneath the bridge.
+ */
+export function getBridgeCells(
+  grid: Grid,
+  pos: Position,
+  type: BuildingType,
+  orientation?: RoadOrientation,
+): Position[] {
+  if (!isRoad(type) && !isRailTrack(type)) return [];
+  const { w, d } = getEffectiveSize(type, orientation);
+  const cells: Position[] = [];
+  const sizeX = grid.length;
+  for (let dx = 0; dx < w; dx++) {
+    const cx = pos.x + dx;
+    if (cx < 0 || cx >= sizeX) continue;
+    const col = grid[cx];
+    const sizeZ = col.length;
+    for (let dz = 0; dz < d; dz++) {
+      const cz = pos.z + dz;
+      if (cz < 0 || cz >= sizeZ) continue;
+      if (col[cz]?.terrain === 'water') {
+        cells.push({ x: cx, z: cz });
+      }
+    }
+  }
+  return cells;
+}
+
 export interface PlacementCostQuote {
   baseCost: number;
   gradingCost: number;
+  bridgeCost: number;
   totalCost: number;
   gradedCells: Position[];
+  bridgeCells: Position[];
 }
 
 /**
  * Computes the cost of placing one building/segment, including earthwork fees
- * for any steep cells leveled by a road (excluding cells in `alreadyLeveled`
- * when quoting a multi-segment drag stroke).
+ * for any steep cells leveled by a road/rail (excluding cells in `alreadyLeveled`
+ * when quoting a multi-segment drag stroke) and bridge fees over water cells.
  */
 export function getPlacementCost(
   grid: Grid,
@@ -103,11 +136,15 @@ export function getPlacementCost(
     c => !alreadyLeveled?.has(`${c.x},${c.z}`),
   );
   const gradingCost = gradedCells.length * ROAD_GRADING_COST;
+  const bridgeCells = getBridgeCells(grid, pos, type, orientation);
+  const bridgeCost = bridgeCells.length * BRIDGE_COST_PER_CELL;
   return {
     baseCost,
     gradingCost,
-    totalCost: baseCost + gradingCost,
+    bridgeCost,
+    totalCost: baseCost + gradingCost + bridgeCost,
     gradedCells,
+    bridgeCells,
   };
 }
 
@@ -125,11 +162,8 @@ export function replacesRoads(type: BuildingType): boolean {
 export function canReplace(type: BuildingType, occupant: BuildingType): boolean {
   if (isZone(occupant) && !isZone(type)) return true;
   if (replacesRoads(type)) return isRoad(occupant) && !replacesRoads(occupant);
-  if (type === BuildingType.RAIL_CROSSING) {
-    return occupant === BuildingType.ROAD_DIRT
-      || occupant === BuildingType.ROAD_STREET
-      || occupant === BuildingType.RAIL_TRACK
-      || occupant === BuildingType.RAIL_ELECTRIFIED;
+  if (type === BuildingType.RAIL_CROSSING && occupant === BuildingType.RAIL_TRACK) {
+    return true;
   }
   if (type === BuildingType.RAIL_ELECTRIFIED && occupant === BuildingType.RAIL_TRACK) {
     return true;
@@ -137,7 +171,7 @@ export function canReplace(type: BuildingType, occupant: BuildingType): boolean 
   return false;
 }
 
-/** Existing buildings (roads under a roundabout, zones under a road or service building) a placement would replace. */
+/** Existing buildings (roads under a roundabout, zones under a road or service building, or standard rail upgraded in-place) a placement would replace. */
 export function getReplacedBuildings(
   grid: Grid,
   pos: Position,
@@ -147,14 +181,29 @@ export function getReplacedBuildings(
 ): PlacedBuilding[] {
   if (isZone(type) || isUtilityConduit(type)) return [];
   const { w, d } = getEffectiveSize(type, orientation);
-  const ids = new Set<string>();
+  const surfaceIds = new Set<string>();
+  const railIds = new Set<string>();
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
-      const id = grid[pos.x + dx]?.[pos.z + dz]?.buildingId;
-      if (id) ids.add(id);
+      const cell = grid[pos.x + dx]?.[pos.z + dz];
+      if (cell?.buildingId) surfaceIds.add(cell.buildingId);
+      if (isRailTrack(type) && cell?.railId) railIds.add(cell.railId);
     }
   }
-  return buildings.filter(b => ids.has(b.id) && canReplace(type, b.type));
+  return buildings.filter(b => {
+    if (surfaceIds.has(b.id) && canReplace(type, b.type)) return true;
+    if (railIds.has(b.id)) {
+      if (canReplace(type, b.type)) return true;
+      if (
+        type === BuildingType.RAIL_ELECTRIFIED
+        && b.type === BuildingType.RAIL_CROSSING
+        && Boolean(grid[b.position.x]?.[b.position.z]?.buildingId)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
 }
 
 export const getReplacedRoads = getReplacedBuildings;
@@ -166,7 +215,7 @@ function getConduitCellId(cell: GridCell, type: BuildingType): string | null {
   return cell.buildingId;
 }
 
-/** Registers a placed building or utility conduit onto the appropriate layer slot(s) of `grid`. */
+/** Registers a placed building, rail track, or utility conduit onto the appropriate layer slot(s) of `grid`. */
 export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
   const { x, z } = building.position;
   if (building.type === BuildingType.UTILITY_POWER_LINE) {
@@ -181,6 +230,10 @@ export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
     if (grid[x]?.[z]) grid[x][z].sewagePipeId = building.id;
     return;
   }
+  if (isRailTrack(building.type)) {
+    if (grid[x]?.[z]) grid[x][z].railId = building.id;
+    return;
+  }
   const { w, d } = getEffectiveSize(building.type, building.orientation);
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
@@ -190,7 +243,7 @@ export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
   }
 }
 
-/** Clears a building or utility conduit from its layer slot(s) in `grid`. */
+/** Clears a building, rail track, or utility conduit from its layer slot(s) in `grid`. */
 export function clearGridBuilding(grid: Grid, building: PlacedBuilding): void {
   const { x, z } = building.position;
   if (building.type === BuildingType.UTILITY_POWER_LINE) {
@@ -203,6 +256,11 @@ export function clearGridBuilding(grid: Grid, building: PlacedBuilding): void {
   }
   if (building.type === BuildingType.UTILITY_SEWAGE_PIPE) {
     if (grid[x]?.[z]?.sewagePipeId === building.id) grid[x][z].sewagePipeId = null;
+    return;
+  }
+  if (isRailTrack(building.type)) {
+    if (grid[x]?.[z]?.railId === building.id) grid[x][z].railId = null;
+    if (grid[x]?.[z]?.buildingId === building.id) grid[x][z].buildingId = null;
     return;
   }
   const { w, d } = getEffectiveSize(building.type, building.orientation);
@@ -249,8 +307,8 @@ export function findGridBuildingToDemolish(
     return surface && getBuildingUtilityLayer(surface.type) === 'power' ? surface : undefined;
   }
 
-  // Surface mode: surface building first, or exposed overhead power line on empty ground
-  return byId(cell.buildingId) ?? byId(cell.powerLineId);
+  // Surface mode: rail track/crossing first (so a 1x1 crossing can be removed without tearing up a multi-lane road), then surface building, then overhead power line
+  return byId(cell.railId) ?? byId(cell.buildingId) ?? byId(cell.powerLineId);
 }
 
 export interface PlacementResult {
@@ -335,7 +393,7 @@ export function getWaterfrontFacing(
       if (outsideWater?.terrain === 'water') {
         waterEdge++;
         frontWater++;
-        if (ignoreWaterOccupants || outsideWater.buildingId === null) openWater++;
+        if (ignoreWaterOccupants || (outsideWater.buildingId === null && !outsideWater.railId)) openWater++;
       }
       if (frontInner?.terrain === 'water') frontWater++;
       if (backInner?.terrain === 'water') backWater++;
@@ -449,6 +507,7 @@ export function canPlaceBuilding(
   const { w, d } = getEffectiveSize(type, resolvedOrientation);
   const roadOrRail = isRoad(type) || isRailTrack(type);
   const canStraddleShore = waterfront || type === BuildingType.TRANS_HARBOR;
+  const canSpanWater = canStraddleShore || roadOrRail;
   let hasWaterInFootprint = false;
 
   for (let dx = 0; dx < w; dx++) {
@@ -462,23 +521,50 @@ export function canPlaceBuilding(
 
       const terrain = grid[cx][cz].terrain;
       if (terrain === 'water') {
-        if (!canStraddleShore) return { valid: false, reason: 'Open water' };
+        if (!canSpanWater) return { valid: false, reason: 'Open water' };
         hasWaterInFootprint = true;
       }
       if (terrain === 'steep' && !roadOrRail) return { valid: false, reason: 'Slope too steep' };
 
-      const occupantId = grid[cx][cz].buildingId;
-      if (occupantId !== null) {
-        const occupant = !isZone(type) ? buildings?.find(b => b.id === occupantId) : undefined;
-        if (!occupant || !canReplace(type, occupant.type)) {
-          if (
-            occupant
-            && (type === BuildingType.RAIL_TRACK || type === BuildingType.RAIL_ELECTRIFIED)
-            && (occupant.type === BuildingType.ROAD_DIRT || occupant.type === BuildingType.ROAD_STREET)
-          ) {
-            return { valid: false, reason: 'Use Level Crossing to cross roads' };
+      const cell = grid[cx][cz];
+      const occupantId = cell.buildingId;
+      const railOccupantId = cell.railId ?? null;
+
+      if (isZone(type)) {
+        if (occupantId !== null || railOccupantId !== null) {
+          return { valid: false, reason: 'Cell occupied' };
+        }
+      } else if (isRailTrack(type)) {
+        if (railOccupantId !== null) {
+          const railOccupant = buildings?.find(b => b.id === railOccupantId);
+          const canUpgradeCrossing = type === BuildingType.RAIL_ELECTRIFIED
+            && railOccupant?.type === BuildingType.RAIL_CROSSING
+            && occupantId !== null;
+          if (!railOccupant || (!canReplace(type, railOccupant.type) && !canUpgradeCrossing)) {
+            return { valid: false, reason: 'Cell occupied' };
+          }
+        }
+        if (occupantId !== null) {
+          const occupant = buildings?.find(b => b.id === occupantId);
+          if (!occupant || (!canCrossRail(occupant.type) && !canReplace(type, occupant.type))) {
+            if (occupant?.type === BuildingType.ROAD_ROUNDABOUT) {
+              return { valid: false, reason: 'Cannot cross a roundabout' };
+            }
+            return { valid: false, reason: 'Cell occupied' };
+          }
+        }
+      } else {
+        if (railOccupantId !== null && !canCrossRail(type)) {
+          if (type === BuildingType.ROAD_ROUNDABOUT) {
+            return { valid: false, reason: 'Cannot place roundabout on railroad' };
           }
           return { valid: false, reason: 'Cell occupied' };
+        }
+        if (occupantId !== null) {
+          const occupant = buildings?.find(b => b.id === occupantId);
+          if (!occupant || !canReplace(type, occupant.type)) {
+            return { valid: false, reason: 'Cell occupied' };
+          }
         }
       }
     }

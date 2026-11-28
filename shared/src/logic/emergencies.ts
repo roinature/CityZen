@@ -58,7 +58,8 @@ export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
   const size = state.grid.length;
   const isReachableRoad = (x: number, z: number): boolean => {
     if (x < 0 || z < 0 || x >= size || z >= size) return false;
-    const bid = state.grid[x]?.[z]?.buildingId;
+    const cell = state.grid[x]?.[z];
+    const bid = cell?.buildingId ?? cell?.railId;
     if (!bid) return false;
     const rb = state.buildings.find(item => item.id === bid);
     return !!rb && isRoadDrivable(rb.type) && rb.type !== BuildingType.ROAD_ROUNDABOUT;

@@ -9,6 +9,7 @@ import {
   type RoadOrientation,
   type UtilityLayer,
   type ZoneDensity,
+  canCrossRail,
   findGridBuildingToDemolish,
   isGeneratorBuilding,
   isPowerConductorBuilding,
@@ -45,6 +46,11 @@ import {
 import type { GridRect } from '../world/CityBuildings.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { GridRaycaster } from './Raycaster.js';
+import {
+  computeWideRoadStroke,
+  isWideRoadType,
+  resolveWideRoadPlacement,
+} from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
 
 function disposePreviewGroup(group: THREE.Group): void {
@@ -333,6 +339,7 @@ export class BuildMode {
   private selectedType: BuildingType | null = null;
   private selectedDensity: ZoneDensity | null = null;
   private preferredOrientation: RoadOrientation = 'EW';
+  private manualOrientationOverride: RoadOrientation | null = null;
   private styleId: CityStyleId = 'classic';
   private previewMesh: THREE.Group | null = null;
   private previewMeshKey: string | null = null;
@@ -384,6 +391,7 @@ export class BuildMode {
 
   select(type: BuildingType): void {
     this.selectedType = type;
+    this.manualOrientationOverride = null;
     this.lastPreviewKey = null;
     this.clearPreview();
     this.clearRectPreview();
@@ -396,6 +404,7 @@ export class BuildMode {
 
   rotateSelection(): void {
     this.preferredOrientation = this.preferredOrientation === 'EW' ? 'NS' : 'EW';
+    this.manualOrientationOverride = this.preferredOrientation;
     this.hoverFlowDir = this.preferredOrientation === 'NS' ? 'S' : 'E';
     this.lastPreviewKey = null;
   }
@@ -403,6 +412,7 @@ export class BuildMode {
   deselect(): void {
     this.selectedType = null;
     this.selectedDensity = null;
+    this.manualOrientationOverride = null;
     this.cancelInteraction();
     this.clearHover();
   }
@@ -465,7 +475,7 @@ export class BuildMode {
       : '';
     return [
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity,
-      this.preferredOrientation, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
+      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
       pos(this.currentHoverPos), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
     ].join('|');
@@ -587,6 +597,60 @@ export class BuildMode {
     return this.preferredOrientation;
   }
 
+  private detectRailAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
+    const railId = state.grid[x]?.[z]?.railId;
+    if (!railId) return null;
+    const hasRail = (nx: number, nz: number) => Boolean(state.grid[nx]?.[nz]?.railId);
+    const ew = hasRail(x + 1, z) || hasRail(x - 1, z);
+    const ns = hasRail(x, z + 1) || hasRail(x, z - 1);
+    if (ew && !ns) return 'EW';
+    if (ns && !ew) return 'NS';
+    const b = state.buildings.find(item => item.id === railId);
+    return b?.orientation ?? 'EW';
+  }
+
+  private detectRoadAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
+    const surfaceId = state.grid[x]?.[z]?.buildingId;
+    if (!surfaceId) return null;
+    const road = state.buildings.find(item => item.id === surfaceId && isRoad(item.type));
+    if (!road) return null;
+    if (road.type === BuildingType.ROAD_AVENUE || road.type === BuildingType.ROAD_HIGHWAY) {
+      return road.orientation ?? 'EW';
+    }
+    const hasRoad = (nx: number, nz: number) => {
+      const id = state.grid[nx]?.[nz]?.buildingId;
+      return Boolean(id && state.buildings.some(item => item.id === id && isRoad(item.type)));
+    };
+    const ew = hasRoad(x + 1, z) || hasRoad(x - 1, z);
+    const ns = hasRoad(x, z + 1) || hasRoad(x, z - 1);
+    if (ew && !ns) return 'EW';
+    if (ns && !ew) return 'NS';
+    return road.orientation ?? 'EW';
+  }
+
+  private detectCrossingPreviewAxis(
+    state: CityState,
+    pos: Position,
+    type: BuildingType,
+    orientation?: RoadOrientation,
+  ): RoadOrientation | undefined {
+    if (canCrossRail(type)) {
+      const { w, d } = getEffectiveSize(type, orientation);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dz = 0; dz < d; dz++) {
+          const railAxis = this.detectRailAxisAt(state, pos.x + dx, pos.z + dz);
+          if (railAxis) return railAxis;
+        }
+      }
+      return undefined;
+    }
+    if (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING) {
+      const roadAxis = this.detectRoadAxisAt(state, pos.x, pos.z);
+      if (roadAxis) return orientation ?? (roadAxis === 'EW' ? 'NS' : 'EW');
+    }
+    return undefined;
+  }
+
   private resolveHoverOrientation(state: CityState, pos: Position, type: BuildingType): RoadOrientation | undefined {
     if (isUtilityConduit(type)) {
       const n = this.hasMatchingUtilityNeighbor(state, pos.x, pos.z - 1, type);
@@ -613,16 +677,30 @@ export class BuildMode {
       if (getWaterfrontFacing(state.grid, pos, type, alt)) return alt;
     }
     if (type === BuildingType.RAIL_CROSSING) {
-      // Auto-orient rail perpendicular to an underlying road if hovering over one
-      const surfaceId = state.grid[pos.x]?.[pos.z]?.buildingId;
-      if (surfaceId) {
-        const road = state.buildings.find(b => b.id === surfaceId && isRoad(b.type));
-        if (road?.orientation) return road.orientation === 'EW' ? 'NS' : 'EW';
-      }
+      const hasRail = (nx: number, nz: number) => Boolean(state.grid[nx]?.[nz]?.railId);
+      const railEW = hasRail(pos.x + 1, pos.z) || hasRail(pos.x - 1, pos.z);
+      const railNS = hasRail(pos.x, pos.z + 1) || hasRail(pos.x, pos.z - 1);
+      if (railEW && !railNS) return 'EW';
+      if (railNS && !railEW) return 'NS';
+      const roadAxis = this.detectRoadAxisAt(state, pos.x, pos.z);
+      if (roadAxis) return roadAxis === 'EW' ? 'NS' : 'EW';
       return this.preferredOrientation;
     }
     if (isRailTrack(type) || isRailStation(type)) {
+      if (isRailTrack(type)) {
+        const roadAxis = this.detectRoadAxisAt(state, pos.x, pos.z);
+        if (roadAxis) return roadAxis === 'EW' ? 'NS' : 'EW';
+      }
       return this.preferredOrientation;
+    }
+    if (isWideRoadType(type)) {
+      return resolveWideRoadPlacement(
+        state,
+        pos,
+        type,
+        this.preferredOrientation,
+        this.manualOrientationOverride ?? undefined,
+      ).orientation;
     }
     const def = BUILDING_DEFS[type];
     if (!isZone(type) && !isRoad(type) && def.size.w !== def.size.d) {
@@ -678,24 +756,39 @@ export class BuildMode {
     this.clearRectPreview();
     this.clearLineDragPreview();
 
-    const orientation = this.resolveHoverOrientation(state, this.currentHoverPos, this.selectedType);
+    const widePlacement = isWideRoadType(this.selectedType)
+      ? resolveWideRoadPlacement(
+          state,
+          this.currentHoverPos,
+          this.selectedType,
+          this.preferredOrientation,
+          this.manualOrientationOverride ?? undefined,
+        )
+      : null;
+    const hoverPos = widePlacement ? widePlacement.pos : this.currentHoverPos;
+    const orientation = widePlacement
+      ? widePlacement.orientation
+      : this.resolveHoverOrientation(state, hoverPos, this.selectedType);
     const facing = (isWaterfront(this.selectedType) || this.selectedType === BuildingType.TRANS_HARBOR)
-      ? getWaterfrontFacing(state.grid, this.currentHoverPos, this.selectedType, orientation) ?? undefined
+      ? getWaterfrontFacing(state.grid, hoverPos, this.selectedType, orientation) ?? undefined
       : undefined;
     const conduitConnections = isUtilityConduit(this.selectedType)
-      ? this.computeHoverConduitConnections(state, this.currentHoverPos, this.selectedType, orientation ?? 'EW')
+      ? this.computeHoverConduitConnections(state, hoverPos, this.selectedType, orientation ?? 'EW')
       : undefined;
     const connKey = conduitConnections
       ? `${Number(conduitConnections.n)}${Number(conduitConnections.s)}${Number(conduitConnections.e)}${Number(conduitConnections.w)}${conduitConnections.flowDir ?? ''}`
       : '';
 
     const result = canPlaceBuilding(
-      state.grid, this.currentHoverPos, this.selectedType,
+      state.grid, hoverPos, this.selectedType,
       state.resources, this.unlimitedMoney, state.buildings,
       this.selectedDensity ?? undefined, orientation,
     );
+    const crossingAxis = result.valid
+      ? this.detectCrossingPreviewAxis(state, hoverPos, this.selectedType, orientation)
+      : undefined;
 
-    const meshKey = `${this.selectedType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}`;
+    const meshKey = `${this.selectedType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
@@ -705,6 +798,7 @@ export class BuildMode {
         orientation,
         facing,
         conduitConnections,
+        crossingAxis,
       );
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
@@ -714,9 +808,9 @@ export class BuildMode {
     const w = effW * CELL_SIZE;
     const d = effD * CELL_SIZE;
     this.previewMesh.position.set(
-      this.currentHoverPos.x * CELL_SIZE + w / 2,
+      hoverPos.x * CELL_SIZE + w / 2,
       0,
-      this.currentHoverPos.z * CELL_SIZE + d / 2,
+      hoverPos.z * CELL_SIZE + d / 2,
     );
 
     // Show circular power range & live stretched snap cables when hovering power infrastructure
@@ -726,7 +820,7 @@ export class BuildMode {
       const ghostEntry: PlacedBuilding = {
         id: '__hover_power__',
         type: this.selectedType,
-        position: this.currentHoverPos,
+        position: hoverPos,
         placedBy: '',
         placedAt: 0,
         orientation,
@@ -742,8 +836,8 @@ export class BuildMode {
 
     if (result.valid && !isZone(this.selectedType) && !isUtilityConduit(this.selectedType)) {
       this.onPreviewClearance?.({
-        x: this.currentHoverPos.x,
-        z: this.currentHoverPos.z,
+        x: hoverPos.x,
+        z: hoverPos.z,
         w: effW,
         d: effD,
       });
@@ -753,7 +847,7 @@ export class BuildMode {
 
     const { totalCost, gradingCost } = getPlacementCost(
       state.grid,
-      this.currentHoverPos,
+      hoverPos,
       this.selectedType,
       this.selectedDensity ?? undefined,
       orientation,
@@ -846,6 +940,13 @@ export class BuildMode {
       }
     }
     const pos = this.raycaster.getGridPosition(x, y, cam, this.isDragging);
+    if (
+      !this.isDragging
+      && pos
+      && (!this.currentHoverPos || pos.x !== this.currentHoverPos.x || pos.z !== this.currentHoverPos.z)
+    ) {
+      this.manualOrientationOverride = null;
+    }
     // While drawing, a missed raycast must not wipe the stroke's endpoint: keep the last good cell.
     if (pos || !this.isDragging) this.currentHoverPos = pos;
   }
@@ -854,6 +955,7 @@ export class BuildMode {
     this.currentHoverPos = null;
     this.currentHoverWorld = null;
     this.lastMoveAnchorWorld = null;
+    this.manualOrientationOverride = null;
     this.clearPreview();
     this.clearBulldozePreview();
     this.lastPreviewKey = null;
@@ -879,12 +981,24 @@ export class BuildMode {
     if (this.isDragging && this.selectedType && this.currentHoverPos) {
       const type = this.selectedType;
       if (this.lineDragStart && isLineDragType(type)) {
-        const orientation = this.computeActiveLineDragOrientation(this.currentCityState);
-        const { w, d } = getEffectiveSize(type, orientation);
-        const positions = type === BuildingType.UTILITY_POWER_LINE
-          ? computeSpacedPowerLinePositions(this.currentCityState, this.lineDragStart, this.currentHoverPos)
-          : computeStraightLine(this.lineDragStart, this.currentHoverPos, w, d);
-        this.onPaint?.({ positions, type, orientation });
+        if (isWideRoadType(type) && this.currentCityState) {
+          const stroke = computeWideRoadStroke(
+            this.currentCityState,
+            this.lineDragStart,
+            this.currentHoverPos,
+            type,
+            this.preferredOrientation,
+            this.manualOrientationOverride,
+          );
+          this.onPaint?.({ positions: stroke.positions, type, orientation: stroke.orientation });
+        } else {
+          const orientation = this.computeActiveLineDragOrientation(this.currentCityState);
+          const { w, d } = getEffectiveSize(type, orientation);
+          const positions = type === BuildingType.UTILITY_POWER_LINE
+            ? computeSpacedPowerLinePositions(this.currentCityState, this.lineDragStart, this.currentHoverPos)
+            : computeStraightLine(this.lineDragStart, this.currentHoverPos, w, d);
+          this.onPaint?.({ positions, type, orientation });
+        }
       } else if (this.rectDragStart && isRectDragType(type)) {
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
         this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined });
@@ -919,10 +1033,21 @@ export class BuildMode {
     if (this.toolMode === 'bulldoze') {
       this.demolishArea(pos);
     } else if (this.selectedType && !this.canDraw()) {
-      const orientation = this.currentCityState
-        ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
-        : undefined;
-      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation);
+      if (this.currentCityState && isWideRoadType(this.selectedType)) {
+        const aligned = resolveWideRoadPlacement(
+          this.currentCityState,
+          pos,
+          this.selectedType,
+          this.preferredOrientation,
+          this.manualOrientationOverride ?? undefined,
+        );
+        this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
+      } else {
+        const orientation = this.currentCityState
+          ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
+          : undefined;
+        this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation);
+      }
     }
   }
 
@@ -991,12 +1116,26 @@ export class BuildMode {
 
     const type = this.selectedType;
     const isPowerLine = type === BuildingType.UTILITY_POWER_LINE;
-    const orientation = this.computeActiveLineDragOrientation(state);
+    const wideStroke = isWideRoadType(type)
+      ? computeWideRoadStroke(
+          state,
+          this.lineDragStart,
+          this.currentHoverPos,
+          type,
+          this.preferredOrientation,
+          this.manualOrientationOverride,
+        )
+      : null;
+    const orientation = wideStroke
+      ? wideStroke.orientation
+      : this.computeActiveLineDragOrientation(state);
     const flowDir = this.computeActiveDragFlowDir();
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
-    const positions = isPowerLine
-      ? computeSpacedPowerLinePositions(state, this.lineDragStart, this.currentHoverPos)
-      : computeStraightLine(this.lineDragStart, this.currentHoverPos, effW, effD);
+    const positions = wideStroke
+      ? wideStroke.positions
+      : isPowerLine
+        ? computeSpacedPowerLinePositions(state, this.lineDragStart, this.currentHoverPos)
+        : computeStraightLine(this.lineDragStart, this.currentHoverPos, effW, effD);
     const strokeCells = new Set(positions.map(p => `${p.x},${p.z}`));
     const conduit = isUtilityConduit(type);
 
@@ -1058,8 +1197,11 @@ export class BuildMode {
         }
       }
 
+      const crossingAxis = segValid
+        ? this.detectCrossingPreviewAxis(state, pos, type, orientation)
+        : undefined;
       const ghost = this.factory.createGhostPreview(
-        type, orientation, CITY_STYLES[this.styleId], segValid, conduitConnections,
+        type, orientation, CITY_STYLES[this.styleId], segValid, conduitConnections, crossingAxis,
       );
       // Orient power pylon crossarm perpendicular to the free-angle drag vector
       if (isPowerLine && this.lineDragStart) {

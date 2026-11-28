@@ -1,7 +1,7 @@
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
-  BuildingType, ZoneDensity, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable,
+  BuildingType, ZoneDensity, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail,
   isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
@@ -124,7 +124,7 @@ export {
   quoteLoan, validateLoanRequest, createLoan, applyLoanPayments,
 } from './logic/loans.js';
 export type { LoanQuote, CreditAssessment } from './logic/loans.js';
-export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ROAD_GRADING_COST, ROAD_GRADING_MARGIN, getZoneLevelDef } from './constants/buildings.js';
+export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneLevelDef } from './constants/buildings.js';
 export type { ZoneLevelDef } from './constants/buildings.js';
 export {
   BUILDING_UPGRADES,
@@ -145,7 +145,7 @@ export type { BuildingUpgradeTier } from './constants/upgrades.js';
 
 // Logic
 export {
-  canPlaceBuilding, canReplace, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getEffectiveSize,
+  canPlaceBuilding, canReplace, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getReplacedBuildings, getReplacedRoads, getRoadGradingCells,
   getWaterfrontFacing, levelRoadTerrain, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';

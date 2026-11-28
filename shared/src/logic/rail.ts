@@ -4,6 +4,7 @@ import {
   BuildingType,
   isRailStation,
   isRailTrack,
+  isRoad,
   type PlacedBuilding,
   type RoadOrientation,
 } from '../types/building.js';
@@ -76,16 +77,28 @@ export function evaluateRailNetwork(
   const trackCells = new Map<string, { x: number; z: number; type: BuildingType; buildingId: string; stationAxis?: RoadOrientation }>();
   const stationIds: string[] = [];
 
+  const roadCells = new Set<string>();
+  for (const b of state.buildings) {
+    if (!isRoad(b.type)) continue;
+    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    for (let dx = 0; dx < w; dx++) {
+      for (let dz = 0; dz < d; dz++) {
+        roadCells.add(`${b.position.x + dx},${b.position.z + dz}`);
+      }
+    }
+  }
+
   let totalTracks = 0;
   let electrifiedTracks = 0;
   let crossingCount = 0;
 
   for (const b of state.buildings) {
     if (isRailTrack(b.type)) {
+      const key = `${b.position.x},${b.position.z}`;
       totalTracks++;
       if (b.type === BuildingType.RAIL_ELECTRIFIED) electrifiedTracks++;
-      if (b.type === BuildingType.RAIL_CROSSING) crossingCount++;
-      trackCells.set(`${b.position.x},${b.position.z}`, {
+      if (b.type === BuildingType.RAIL_CROSSING || roadCells.has(key)) crossingCount++;
+      trackCells.set(key, {
         x: b.position.x,
         z: b.position.z,
         type: b.type,

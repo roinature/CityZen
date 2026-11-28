@@ -161,7 +161,7 @@ export class WaterNetwork {
       for (let z = 0; z < n; z++) {
         const idx = x * n + z;
         const cell = grid[x]?.[z];
-        if (cell?.terrain === 'water' && cell.buildingId === null) {
+        if (cell?.terrain === 'water' && cell.buildingId === null && !cell.railId) {
           this.navigable[idx] = 1;
           this.clearance[idx] = 255;
           water++;

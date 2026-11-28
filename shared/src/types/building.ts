@@ -266,6 +266,14 @@ export function isRoadDrivable(type: BuildingType): boolean {
   return isRoad(type) || type === BuildingType.RAIL_CROSSING;
 }
 
+/** Linear roads that can intersect railroad tracks at a level crossing. */
+export function canCrossRail(type: BuildingType): boolean {
+  return type === BuildingType.ROAD_DIRT
+    || type === BuildingType.ROAD_STREET
+    || type === BuildingType.ROAD_AVENUE
+    || type === BuildingType.ROAD_HIGHWAY;
+}
+
 export function isUtilityConduit(type: BuildingType): type is UtilityConduitType {
   return (UTILITY_CONDUIT_TYPES as readonly BuildingType[]).includes(type);
 }

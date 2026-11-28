@@ -652,7 +652,7 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
       }
     }
 
-    if (isRoad(b.type) && b.type !== BuildingType.ROAD_DIRT) {
+    if ((isRoad(b.type) && b.type !== BuildingType.ROAD_DIRT) || b.type === BuildingType.RAIL_CROSSING) {
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           const cx = b.position.x + dx, cz = b.position.z + dz;

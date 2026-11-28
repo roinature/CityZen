@@ -643,6 +643,7 @@ connect({
     edgeRoadIndicator.update(city.buildings, worldState, city.id);
     carManager.clear();
     boatManager.clear();
+    trainManager.clear();
     resourceBar.update(city.resources, cityState);
     refreshCityAdvisor(cityState);
     lobby.hide();
@@ -1103,6 +1104,7 @@ const gameMenu = new GameMenu(uiRoot, {
     edgeRoadIndicator.clear();
     carManager.clear();
     boatManager.clear();
+    trainManager.clear();
     gameClient.restart(playerId);
   },
   onEndGame: async () => {
@@ -1114,6 +1116,7 @@ const gameMenu = new GameMenu(uiRoot, {
     edgeRoadIndicator.clear();
     carManager.clear();
     boatManager.clear();
+    trainManager.clear();
     clearSession();
     showWorldMap();
   },

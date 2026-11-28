@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BRIDGE_COST_PER_CELL,
   BUILDING_DEFS,
   BuildingType,
   CityRoom,
@@ -96,10 +97,11 @@ test('dragging an avenue across steep slope patches builds a continuous unbroken
   assert.equal(eastLot.success, true);
 });
 
-test('roads still cannot cross open water and never level adjacent water tiles', () => {
+test('roads and rail tracks can cross open water as bridges while preserving water terrain', () => {
   const grid = createEmptyGrid();
   grid[10][10].terrain = 'water';
   grid[11][10].terrain = 'steep';
+  grid[12][10].terrain = 'water';
 
   const resources = {
     money: 1000,
@@ -109,18 +111,38 @@ test('roads still cannot cross open water and never level adjacent water tiles',
     demand: { residential: 0, commercial: 0, industrial: 0 },
   };
 
-  // Road directly on water is rejected
+  // Road directly on water is allowed as a bridge and quotes the bridge construction fee
   const onWater = canPlaceBuilding(grid, { x: 10, z: 10 }, BuildingType.ROAD_STREET, resources);
-  assert.equal(onWater.valid, false);
-  assert.equal(onWater.reason, 'Open water');
+  assert.equal(onWater.valid, true);
+  const quote = getPlacementCost(grid, { x: 10, z: 10 }, BuildingType.ROAD_STREET);
+  assert.equal(quote.bridgeCost, BRIDGE_COST_PER_CELL);
+  assert.equal(quote.gradingCost, ROAD_GRADING_COST);
+  assert.equal(quote.totalCost, BUILDING_DEFS[BuildingType.ROAD_STREET].cost + BRIDGE_COST_PER_CELL + ROAD_GRADING_COST);
 
-  // Road next to water is allowed, levels steep cell, and leaves water untouched
+  // Rail track directly on water is also allowed as a bridge
+  const railOnWater = canPlaceBuilding(grid, { x: 12, z: 10 }, BuildingType.RAIL_TRACK, resources);
+  assert.equal(railOnWater.valid, true);
+
+  // Non-bridge buildings (like zones) remain blocked on open water
+  const zoneOnWater = canPlaceBuilding(grid, { x: 10, z: 10 }, BuildingType.ZONE_RESIDENTIAL, resources);
+  assert.equal(zoneOnWater.valid, false);
+  assert.equal(zoneOnWater.reason, 'Open water');
+
+  // Building a road bridge preserves water terrain underneath; adjacent land road levels steep cell
   const room = new CityRoom('coast-city', 'Coast', 'player-1', 'Builder');
   room.state.grid = grid;
   room.state.resources = { ...resources };
 
-  const res = room.placeBuilding('player-1', { x: 11, z: 10 }, BuildingType.ROAD_STREET, undefined, 'NS');
-  assert.equal(res.success, true);
+  const bridgeRes = room.placeBuilding('player-1', { x: 10, z: 10 }, BuildingType.ROAD_STREET, undefined, 'EW');
+  assert.equal(bridgeRes.success, true);
+  assert.equal(room.state.grid[10][10].terrain, 'water', 'water beneath a bridge must remain water');
+
+  const railBridgeRes = room.placeBuilding('player-1', { x: 12, z: 10 }, BuildingType.RAIL_TRACK, undefined, 'EW');
+  assert.equal(railBridgeRes.success, true);
+  assert.equal(room.state.grid[12][10].terrain, 'water', 'water beneath a rail bridge must remain water');
+
+  const landRes = room.placeBuilding('player-1', { x: 11, z: 10 }, BuildingType.ROAD_STREET, undefined, 'NS');
+  assert.equal(landRes.success, true);
   assert.equal(room.state.grid[10][10].terrain, 'water', 'adjacent water must remain water');
   assert.equal(room.state.grid[11][10].terrain, undefined, 'steep footprint must be leveled');
 });

@@ -7,6 +7,7 @@ import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { createRoadSurface, indexRoads, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
+import { BridgeStructures } from './BridgeStructures.js';
 import { createServiceModel, hasServiceModel } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
@@ -27,6 +28,7 @@ export interface CityLook {
 export class CityRenderer {
   private buildings = new CityBuildings();
   private railSurface = new RailSurface();
+  private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
   private utilities = new UtilityOverlay();
   private emergencies = new EmergencyEffects();
@@ -48,6 +50,7 @@ export class CityRenderer {
     scene.add(
       this.buildings.group,
       this.railSurface.group,
+      this.bridges.group,
       this.furniture.group,
       this.utilities.powerLinesGroup,
       this.utilities.layerGroup,
@@ -244,6 +247,7 @@ export class CityRenderer {
       this.surface = createRoadSurface(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
       this.scene.add(this.surface);
       this.railSurface.rebuild(state.buildings, state.grid.length, style);
+      this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater);
     }
     this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline });
@@ -314,6 +318,7 @@ export class CityRenderer {
     this.entranceRoad.visible = false;
     this.clearSurface();
     this.railSurface.clear();
+    this.bridges.clear();
     this.buildings.clear();
     this.furniture.clear();
     this.utilities.clear();

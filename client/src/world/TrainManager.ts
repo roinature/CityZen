@@ -4,6 +4,7 @@ import {
   CELL_SIZE,
   evaluateRailNetwork,
   isRailBuilding,
+  isRoad,
   type CityState,
   type PlacedBuilding,
   type RailStationNetworkInfo,
@@ -98,7 +99,7 @@ function pick<T>(arr: readonly T[]): T {
 function railSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
-    if (isRailBuilding(b.type)) {
+    if (isRailBuilding(b.type) || isRoad(b.type)) {
       sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''};`;
     }
   }
@@ -319,6 +320,10 @@ export class TrainManager {
     if (sig === this.railSig && this.network) return;
     this.railSig = sig;
     this.network = new RailNetwork(state.buildings, state.grid.length);
+    if (this.network.tiles.size < 3) {
+      this.clearTrains();
+      return;
+    }
     // Gracefully fade out trains whose tracks were demolished
     for (const train of this.trains) {
       const head = sampleRailPath(train.path, train.s);
@@ -337,6 +342,7 @@ export class TrainManager {
     this.syncNetwork(state);
     const net = this.network;
     if (!net || net.tiles.size < 3) {
+      if (this.trains.length > 0) this.clearTrains();
       this.closedCrossings.clear();
       return;
     }
@@ -386,7 +392,12 @@ export class TrainManager {
         if (ss[i] > aheadS) break;
         const key = cellKeys[i];
         if (net.crossings.has(key)) {
-          this.closedCrossings.add(key);
+          const cluster = net.crossingClusters.get(key);
+          if (cluster) {
+            for (const ck of cluster) this.closedCrossings.add(ck);
+          } else {
+            this.closedCrossings.add(key);
+          }
         }
       }
     }

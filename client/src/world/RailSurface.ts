@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   BuildingType,
   CELL_SIZE,
+  getEffectiveSize,
   getRailStationTrackCells,
   isRailStation,
   isRailTrack,
@@ -40,7 +41,7 @@ interface RailCell {
 }
 
 interface CrossingRig {
-  key: string;
+  keys: string[];
   gates: THREE.Object3D[];
   lampsA: THREE.MeshStandardMaterial[];
   lampsB: THREE.MeshStandardMaterial[];
@@ -96,12 +97,21 @@ export class RailSurface {
     this.clear();
 
     const cells = new Map<string, RailCell>();
-    const roadCells = new Set<string>();
+    const roadTileMap = new Map<string, { type: BuildingType; orientation?: RoadOrientation }>();
 
     for (const b of buildings) {
       if (isRoad(b.type)) {
-        roadCells.add(`${b.position.x},${b.position.z}`);
-      } else if (isRailTrack(b.type)) {
+        const { w, d } = getEffectiveSize(b.type, b.orientation);
+        for (let dx = 0; dx < w; dx++) {
+          for (let dz = 0; dz < d; dz++) {
+            roadTileMap.set(`${b.position.x + dx},${b.position.z + dz}`, {
+              type: b.type,
+              orientation: b.orientation,
+            });
+          }
+        }
+      }
+      if (isRailTrack(b.type)) {
         cells.set(`${b.position.x},${b.position.z}`, {
           x: b.position.x,
           z: b.position.z,
@@ -126,6 +136,7 @@ export class RailSurface {
     const mesh = new MeshBuilder();
     const propsGroup = new THREE.Group();
     propsGroup.name = 'rail-props';
+    const crossingCells = new Map<string, { x: number; z: number; ew: boolean }>();
 
     const canConnect = (cell: RailCell, dir: number): boolean => {
       const [dx, dz] = SIDES[dir];
@@ -156,32 +167,59 @@ export class RailSurface {
       const cz = z + 0.5;
       const links = [0, 1, 2, 3].map(d => canConnect(cell, d));
       const count = links.filter(Boolean).length;
+      const key = `${x},${z}`;
+      const roadInfo = roadTileMap.get(key);
       const isElec = type === BuildingType.RAIL_ELECTRIFIED;
-      const isCrossing = type === BuildingType.RAIL_CROSSING;
+      const isCrossing = type === BuildingType.RAIL_CROSSING || Boolean(roadInfo);
       const ballastColor = isElec ? BALLAST_ELEC_COLOR : BALLAST_COLOR;
       const tieColor = isElec ? TIE_CONCRETE_COLOR : TIE_WOOD_COLOR;
 
-      // Determine crossing rail axis (perpendicular to adjacent roads, or following adjacent rail)
+      // Determine crossing rail axis (following connected rail, or perpendicular to underlying/adjacent road)
       if (isCrossing) {
         const railEW = links[0] || links[2];
         const railNS = links[1] || links[3];
-        const roadEW = roadCells.has(`${x + 1},${z}`) || roadCells.has(`${x - 1},${z}`);
-        const roadNS = roadCells.has(`${x},${z + 1}`) || roadCells.has(`${x},${z - 1}`);
+        const roadEW = roadTileMap.has(`${x + 1},${z}`) || roadTileMap.has(`${x - 1},${z}`);
+        const roadNS = roadTileMap.has(`${x},${z + 1}`) || roadTileMap.has(`${x},${z - 1}`);
         let ew: boolean;
         if (railEW && !railNS) ew = true;
         else if (railNS && !railEW) ew = false;
+        else if (roadInfo?.orientation) ew = roadInfo.orientation !== 'EW';
         else if (roadNS && !roadEW) ew = true;
         else if (roadEW && !roadNS) ew = false;
         else ew = (cell.building.orientation ?? 'EW') === 'EW';
 
         const dir = ew ? 0 : 1;
-        // Crossing deck planks flush with asphalt road
-        addQuad(mesh, cx, cz, dir, -0.5, 0.5, -RAIL_GAUGE + RAIL_HALF, RAIL_GAUGE - RAIL_HALF, 0.028, PLANK_COLOR);
+        const isDirt = roadInfo?.type === BuildingType.ROAD_DIRT;
+        const panelColor = isDirt ? PLANK_COLOR : 0x585e66;
+
+        // Grade-crossing deck panels, dark flangeway grooves, hazard edge strips, and flush twin steel rails
+        addQuad(mesh, cx, cz, dir, -0.5, 0.5, -RAIL_GAUGE + RAIL_HALF + 0.015, RAIL_GAUGE - RAIL_HALF - 0.015, 0.031, panelColor);
         for (const side of [-1, 1]) {
-          addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * (RAIL_GAUGE + 0.02), side * (RAIL_GAUGE + 0.075), 0.027, PLANK_COLOR);
-          addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * RAIL_GAUGE - RAIL_HALF, side * RAIL_GAUGE + RAIL_HALF, RAIL_Y - 0.006, RAIL_STEEL_COLOR);
+          addQuad(
+            mesh, cx, cz, dir, -0.5, 0.5,
+            side * (RAIL_GAUGE - RAIL_HALF - 0.015), side * (RAIL_GAUGE - RAIL_HALF),
+            0.0285, 0x1b1f24,
+          );
+          addQuad(
+            mesh, cx, cz, dir, -0.5, 0.5,
+            side * (RAIL_GAUGE + RAIL_HALF), side * 0.255,
+            0.0305, panelColor,
+          );
+          if (!isDirt) {
+            addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * 0.255, side * 0.275, 0.0315, 0xd4a017);
+          }
+          addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * RAIL_GAUGE - RAIL_HALF, side * RAIL_GAUGE + RAIL_HALF, RAIL_Y, RAIL_STEEL_COLOR);
         }
-        this.buildCrossingProps(propsGroup, x, z, ew);
+        if (railEW && railNS) {
+          const crossDir = ew ? 1 : 0;
+          for (const side of [-1, 1]) {
+            addQuad(mesh, cx, cz, crossDir, -0.5, 0.5, side * RAIL_GAUGE - RAIL_HALF, side * RAIL_GAUGE + RAIL_HALF, RAIL_Y - 0.001, RAIL_STEEL_COLOR);
+          }
+        }
+        if (isElec) {
+          this.addCrossingCatenary(propsGroup, cx, cz, ew, roadTileMap, x, z);
+        }
+        crossingCells.set(key, { x, z, ew });
         continue;
       }
 
@@ -283,6 +321,10 @@ export class RailSurface {
         }
       }
       if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, links[0] && links[2]);
+    }
+
+    if (crossingCells.size > 0) {
+      this.buildAllCrossingClusters(propsGroup, crossingCells);
     }
 
     const geometry = mesh.build();
@@ -401,9 +443,95 @@ export class RailSurface {
     parent.add(arm);
   }
 
-  private buildCrossingProps(parent: THREE.Group, x: number, z: number, railEW: boolean): void {
+  private addCrossingCatenary(
+    parent: THREE.Group,
+    cx: number,
+    cz: number,
+    ew: boolean,
+    roadTileMap: ReadonlyMap<string, unknown>,
+    x: number,
+    z: number,
+  ): void {
+    const g = new THREE.Group();
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.45, metalness: 0.55 });
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.7 });
+
+    // Continuous overhead contact wire across the road crossing
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.012), wireMat);
+    wire.position.set(0, 0.68, 0);
+    g.add(wire);
+
+    // Only place a support mast if one of the perpendicular shoulders is outside the roadway
+    const sidePosClear = ew ? !roadTileMap.has(`${x},${z + 1}`) : !roadTileMap.has(`${x + 1},${z}`);
+    const sideNegClear = ew ? !roadTileMap.has(`${x},${z - 1}`) : !roadTileMap.has(`${x - 1},${z}`);
+    const mastSide = sidePosClear ? 1 : sideNegClear ? -1 : 0;
+    if (mastSide !== 0 && (x + z) % 2 === 0) {
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.78, 0.036), steelMat);
+      mast.position.set(-0.44, 0.39, mastSide * 0.44);
+      g.add(mast);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.48), steelMat);
+      arm.position.set(-0.44, 0.73, mastSide * 0.21);
+      g.add(arm);
+    }
+
+    g.position.set(cx, 0, cz);
+    if (!ew) g.rotation.y = Math.PI / 2;
+    parent.add(g);
+  }
+
+  /**
+   * Groups contiguous crossing cells (e.g. multi-lane Avenues/Highways or parallel double tracks)
+   * into unified intersections so signal posts & gates stand cleanly on the outer road curbs
+   * rather than between lanes or between parallel tracks.
+   */
+  private buildAllCrossingClusters(
+    parent: THREE.Group,
+    crossingCells: ReadonlyMap<string, { x: number; z: number; ew: boolean }>,
+  ): void {
+    const visited = new Set<string>();
+    for (const [key, seed] of crossingCells) {
+      if (visited.has(key)) continue;
+      visited.add(key);
+      const cluster = [seed];
+      const keys = [key];
+      let head = 0;
+      while (head < cluster.length) {
+        const cur = cluster[head++];
+        for (const [dx, dz] of SIDES) {
+          const nk = `${cur.x + dx},${cur.z + dz}`;
+          if (visited.has(nk)) continue;
+          const next = crossingCells.get(nk);
+          if (!next || next.ew !== seed.ew) continue;
+          visited.add(nk);
+          cluster.push(next);
+          keys.push(nk);
+        }
+      }
+      this.buildCrossingClusterProps(parent, cluster, keys);
+    }
+  }
+
+  private buildCrossingClusterProps(
+    parent: THREE.Group,
+    cluster: ReadonlyArray<{ x: number; z: number; ew: boolean }>,
+    keys: string[],
+  ): void {
+    const railEW = cluster[0].ew;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const c of cluster) {
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.z < minZ) minZ = c.z;
+      if (c.z > maxZ) maxZ = c.z;
+    }
+
+    const midX = (minX + maxX + 1) * 0.5;
+    const midZ = (minZ + maxZ + 1) * 0.5;
+    const halfRoad = (railEW ? maxX - minX + 1 : maxZ - minZ + 1) * 0.5;
+    const halfTrack = (railEW ? maxZ - minZ + 1 : maxX - minX + 1) * 0.5;
+
     const root = new THREE.Group();
-    root.position.set(x + 0.5, 0, z + 0.5);
+    root.position.set(midX, 0, midZ);
     if (!railEW) root.rotation.y = Math.PI / 2;
 
     const postMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.5, metalness: 0.4 });
@@ -425,46 +553,74 @@ export class RailSurface {
     });
 
     const gates: THREE.Object3D[] = [];
+    const wideCrossing = halfRoad >= 0.95;
+    const postHeight = wideCrossing ? 0.86 : 0.54;
+    const segLen = 0.155;
+    const segCount = Math.max(4, Math.ceil((halfRoad + 0.02) / segLen));
 
-    // Two opposing signal posts + animated barrier arms guarding the road approaches (+z and -z in railEW frame)
-    for (const side of [-1, 1]) {
-      const px = side * 0.34;
-      const pz = side * 0.34;
+    // Two opposing right-hand curb signal posts + counterweighted barrier arms guarding the outer road approaches
+    for (const side of [-1, 1] as const) {
+      const px = side * (halfRoad + 0.055);
+      const pz = side * (halfTrack - 0.11);
+      const dir = -side; // points inward across the approaching lanes toward the road centerline
 
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.52, 8), postMat);
-      post.position.set(px, 0.26, pz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, postHeight, 8), postMat);
+      post.position.set(px, postHeight * 0.5, pz);
       root.add(post);
 
       // White St. Andrew's crossbuck X
       for (const tilt of [0.65, -0.65]) {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.014), whiteMat);
-        bar.position.set(px, 0.44, pz);
+        bar.position.set(px, 0.45, pz);
         bar.rotation.z = tilt;
         root.add(bar);
       }
 
-      // Twin red flashing warning lights
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.03), housingMat);
-      bar.position.set(px, 0.33, pz);
-      root.add(bar);
+      // Twin red flashing warning lights on the curb post
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.042, 0.032), housingMat);
+      housing.position.set(px, 0.34, pz);
+      root.add(housing);
 
       const lamp1 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lampMatA);
-      lamp1.position.set(px - 0.045, 0.33, pz);
+      lamp1.position.set(px - 0.045, 0.34, pz);
       root.add(lamp1);
       const lamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), lampMatB);
-      lamp2.position.set(px + 0.045, 0.33, pz);
+      lamp2.position.set(px + 0.045, 0.34, pz);
       root.add(lamp2);
 
-      // Pivoting barrier arm reaching across the road lane toward x = 0
+      // Multi-lane Avenue / Highway overhead cantilever warning signal arm
+      if (wideCrossing) {
+        const reach = Math.min(1.15, halfRoad * 0.72);
+        const cantArm = new THREE.Mesh(new THREE.BoxGeometry(reach, 0.026, 0.026), postMat);
+        cantArm.position.set(px + dir * reach * 0.5, postHeight - 0.04, pz);
+        root.add(cantArm);
+
+        const ohX = px + dir * reach * 0.82;
+        const ohBox = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.046, 0.034), housingMat);
+        ohBox.position.set(ohX, postHeight - 0.09, pz);
+        root.add(ohBox);
+
+        const ohLamp1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), lampMatB);
+        ohLamp1.position.set(ohX - 0.048, postHeight - 0.09, pz);
+        root.add(ohLamp1);
+        const ohLamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), lampMatA);
+        ohLamp2.position.set(ohX + 0.048, postHeight - 0.09, pz);
+        root.add(ohLamp2);
+      }
+
+      // Pivoting red-and-white barrier arm spanning across the approaching lane(s)
       const pivot = new THREE.Group();
-      pivot.position.set(px, 0.18, pz);
-      const dir = -side; // points inward across the roadway
-      for (let seg = 0; seg < 4; seg++) {
+      pivot.position.set(px, 0.19, pz);
+      const counterweight = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.042, 0.036), housingMat);
+      counterweight.position.set(-dir * 0.055, 0, 0);
+      pivot.add(counterweight);
+
+      for (let seg = 0; seg < segCount; seg++) {
         const piece = new THREE.Mesh(
-          new THREE.BoxGeometry(0.145, 0.024, 0.02),
+          new THREE.BoxGeometry(segLen, 0.024, 0.02),
           seg % 2 === 0 ? redMat : whiteMat,
         );
-        piece.position.set(dir * (0.09 + seg * 0.145), 0, 0);
+        piece.position.set(dir * (0.08 + seg * segLen), 0, 0);
         pivot.add(piece);
       }
       // Open position: angled up ~78 degrees
@@ -476,7 +632,7 @@ export class RailSurface {
 
     parent.add(root);
     this.crossings.push({
-      key: `${x},${z}`,
+      keys,
       gates,
       lampsA: [lampMatA],
       lampsB: [lampMatB],
@@ -491,7 +647,8 @@ export class RailSurface {
     const blinkA = Math.floor(this.flashClock * 4.5) % 2 === 0;
 
     for (const rig of this.crossings) {
-      const target = closedKeys.has(rig.key) ? 1 : 0;
+      const isClosed = rig.keys.some(k => closedKeys.has(k));
+      const target = isClosed ? 1 : 0;
       const speed = 2.4;
       if (rig.closedAmount < target) {
         rig.closedAmount = Math.min(1, rig.closedAmount + dt * speed);

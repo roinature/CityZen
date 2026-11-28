@@ -19,8 +19,27 @@ registerHooks({
   },
 });
 
+// Contact shadows draw onto a canvas; a stub is enough off-screen.
+(globalThis as { document?: unknown }).document ??= {
+  createElement: () => ({
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+      fillRect: () => {},
+      fillStyle: '',
+    }),
+  }),
+};
+
 const { RailNetwork, sampleRailPath } = await import('../src/world/RailNetwork.ts');
 const { TrainManager } = await import('../src/world/TrainManager.ts');
+const { BridgeStructures } = await import('../src/world/BridgeStructures.ts');
+const { RailSurface } = await import('../src/world/RailSurface.ts');
+const { createRoadSurface, indexRoads } = await import('../src/world/RoadSurface.ts');
+const { RoadNetwork } = await import('../src/world/traffic/RoadNetwork.ts');
+const { CarManager } = await import('../src/world/CarManager.ts');
+const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 
 function makeBuilding(
   id: string,
@@ -118,5 +137,119 @@ test('TrainManager dispatches articulated trains and closes level crossings as t
     }
   }
   assert.equal(crossingClosed, true, 'level crossing at (7,10) should close as the train approaches');
+
+  // Clearing all buildings (e.g. restarting the city) immediately removes all trains from the scene
+  const resetState: CityState = { ...state, buildings: [], grid: createEmptyGrid(32) };
+  manager.update(0.05, resetState);
+  assert.equal(scene.children.length, 0, 'all train meshes must be removed when tracks are cleared');
+  assert.equal(manager.getClosedCrossings().size, 0);
   manager.clear();
+});
+
+test('BridgeStructures builds 3D bridge supports for road and railroad spans over water', () => {
+  const bridges = new BridgeStructures();
+  const buildings: PlacedBuilding[] = [
+    makeBuilding('r-land', BuildingType.ROAD_HIGHWAY, 4, 8, 'EW'),
+    makeBuilding('r-water1', BuildingType.ROAD_HIGHWAY, 5, 8, 'EW'),
+    makeBuilding('r-water2', BuildingType.ROAD_HIGHWAY, 6, 8, 'EW'),
+    makeBuilding('t-land', BuildingType.RAIL_TRACK, 4, 12, 'EW'),
+    makeBuilding('t-water1', BuildingType.RAIL_TRACK, 5, 12, 'EW'),
+    makeBuilding('t-water2', BuildingType.RAIL_ELECTRIFIED, 6, 12, 'EW'),
+  ];
+  const isWater = (x: number, _z: number) => x >= 5 && x <= 6;
+
+  bridges.rebuild(buildings, 32, CITY_STYLES.classic, isWater);
+  let meshCount = 0;
+  bridges.group.traverse(child => {
+    if (child instanceof THREE.Mesh) meshCount++;
+  });
+  assert.ok(meshCount > 40, `expected piers, parapets, abutments, and rail trusses (got ${meshCount} meshes)`);
+  bridges.clear();
+});
+
+test('coexisting road-rail intersections render unified multi-lane crossings, close all lanes together, and halt car traffic', () => {
+  const scene = new THREE.Scene();
+  const trainManager = new TrainManager(scene);
+  const carManager = new CarManager(scene);
+  carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z));
+
+  const grid = createEmptyGrid(32);
+  const buildings: PlacedBuilding[] = [
+    // EW rail corridor from station (2,10) to station (12,10)
+    makeBuilding('st1', BuildingType.TRANS_TRAIN_STATION, 2, 10, 'EW'),
+    makeBuilding('t5', BuildingType.RAIL_ELECTRIFIED, 5, 10, 'EW'),
+    makeBuilding('t6', BuildingType.RAIL_ELECTRIFIED, 6, 10, 'EW'),
+    makeBuilding('t7', BuildingType.RAIL_ELECTRIFIED, 7, 10, 'EW'),
+    makeBuilding('t8', BuildingType.RAIL_ELECTRIFIED, 8, 10, 'EW'),
+    makeBuilding('t9', BuildingType.RAIL_ELECTRIFIED, 9, 10, 'EW'),
+    makeBuilding('t10', BuildingType.RAIL_ELECTRIFIED, 10, 10, 'EW'),
+    makeBuilding('t11', BuildingType.RAIL_ELECTRIFIED, 11, 10, 'EW'),
+    makeBuilding('st2', BuildingType.TRANS_TRAIN_STATION, 12, 10, 'EW'),
+  ];
+
+  // NS 2-lane Avenue crossing the electrified rail line at (7,10) & (8,10), from z=6 to z=14
+  for (let z = 6; z <= 14; z++) {
+    buildings.push(makeBuilding(`ave-${z}`, BuildingType.ROAD_AVENUE, 7, z, 'NS'));
+  }
+  // Lots at both ends of the Avenue so traffic cars travel across the railroad crossing
+  buildings.push(makeBuilding('res-n', BuildingType.ZONE_RESIDENTIAL, 6, 6));
+  buildings.push(makeBuilding('com-s', BuildingType.ZONE_COMMERCIAL, 9, 14));
+
+  for (const b of buildings) setGridBuilding(grid, b);
+
+  // 1. RoadNetwork preserves wide multi-lane Avenue geometry across the tracks and excludes crossings from parking endpoints
+  const roadNet = new RoadNetwork(buildings, 32);
+  const crossWest = roadNet.tileAt(7, 10);
+  const crossEast = roadNet.tileAt(8, 10);
+  assert.ok(crossWest && crossEast);
+  assert.equal(crossWest.wide, true);
+  assert.equal(crossWest.railCrossing, true);
+  assert.equal(crossEast.railCrossing, true);
+  assert.equal(roadNet.endpoints.some(ep => ep.railCrossing), false, 'crossing cells must not be used as parking endpoints');
+
+  // 2. RoadSurface & RailSurface build unified crossing geometry without throwing and animate gates cleanly
+  const roadMap = indexRoads(buildings);
+  const roadMesh = createRoadSurface(buildings, roadMap, 32, { style: CITY_STYLES.classic, crossings: true });
+  assert.ok(roadMesh.geometry.attributes.position.count > 0);
+  roadMesh.geometry.dispose();
+  (roadMesh.material as THREE.Material).dispose();
+
+  const railSurface = new RailSurface();
+  railSurface.rebuild(buildings, 32, CITY_STYLES.classic);
+  assert.ok(railSurface.group.children.length >= 2, 'expected rail surface mesh and crossing props');
+
+  // 3. TrainManager closes BOTH lanes of the 2-lane Avenue simultaneously when a train approaches
+  const state: CityState = {
+    id: 'c2',
+    name: 'Crossing City',
+    grid,
+    buildings,
+    resources: {
+      money: 10000,
+      population: 200,
+      happiness: 80,
+      taxRate: 10,
+      demand: { residential: 0, commercial: 0, industrial: 0 },
+    },
+    tick: 1,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+
+  assert.equal(trainManager.dispatchTrain('st1', state), true);
+  let bothLanesClosed = false;
+  for (let i = 0; i < 90; i++) {
+    trainManager.update(0.05, state);
+    carManager.update(0.05, state);
+    railSurface.updateCrossings(trainManager.getClosedCrossings(), 0.05);
+    if (trainManager.isCrossingClosed(7, 10) && trainManager.isCrossingClosed(8, 10)) {
+      bothLanesClosed = true;
+      break;
+    }
+  }
+  assert.equal(bothLanesClosed, true, 'both lanes (7,10) and (8,10) of the Avenue crossing should close together');
+
+  railSurface.clear();
+  carManager.clear();
+  trainManager.clear();
 });

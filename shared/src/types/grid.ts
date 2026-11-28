@@ -8,6 +8,7 @@ export interface Position {
 export interface GridCell {
   terrain?: 'water' | 'steep';
   buildingId: string | null;
+  railId?: string | null;
   powerLineId?: string | null;
   waterPipeId?: string | null;
   sewagePipeId?: string | null;

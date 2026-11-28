@@ -22,7 +22,7 @@ function createRoom(): CityRoom {
   return room;
 }
 
-test('rail tracks grade steep terrain, upgrade to electrified, and allow level crossings over roads', () => {
+test('rail tracks grade steep terrain, upgrade to electrified, and form bidirectional road-rail intersections', () => {
   const room = createRoom();
   // Mark a steep cell
   room.state.grid[10][10].terrain = 'steep';
@@ -31,6 +31,7 @@ test('rail tracks grade steep terrain, upgrade to electrified, and allow level c
   const trackRes = room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.RAIL_TRACK, undefined, 'EW');
   assert.equal(trackRes.success, true);
   assert.equal(room.state.grid[10][10].terrain, undefined, 'rail track should grade steep terrain flat');
+  assert.ok(room.state.grid[10][10].railId, 'rail track should occupy grid cell railId slot');
 
   // Upgrade standard track in-place to electrified rail
   const elecRes = room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.RAIL_ELECTRIFIED, undefined, 'EW');
@@ -42,18 +43,63 @@ test('rail tracks grade steep terrain, upgrade to electrified, and allow level c
   );
   assert.equal(room.state.buildings[0].type, BuildingType.RAIL_ELECTRIFIED);
 
-  // Place a street and verify plain rail gives a helpful hint, while RAIL_CROSSING replaces it cleanly
-  assert.equal(room.placeBuilding('p1', { x: 12, z: 10 }, BuildingType.ROAD_STREET).success, true);
-  const blocked = canPlaceBuilding(
-    room.state.grid, { x: 12, z: 10 }, BuildingType.RAIL_TRACK, room.state.resources, true, room.state.buildings,
-  );
-  assert.equal(blocked.valid, false);
-  assert.match(blocked.reason ?? '', /Level Crossing/i);
+  // Direction 1: Dragging a Street across an existing Rail Track forms a continuous road-rail intersection
+  const roadStroke = room.placeBuildings('p1', {
+    positions: [{ x: 10, z: 9 }, { x: 10, z: 10 }, { x: 10, z: 11 }],
+    type: BuildingType.ROAD_STREET,
+    orientation: 'NS',
+  });
+  assert.equal(roadStroke.success, true);
+  assert.equal(roadStroke.buildings.length, 3, 'all 3 street segments should place cleanly across the rail line');
+  assert.ok(room.state.grid[10][10].buildingId, 'street occupies buildingId at intersection');
+  assert.ok(room.state.grid[10][10].railId, 'electrified rail remains intact in railId at intersection');
 
-  const crossingRes = room.placeBuilding('p1', { x: 12, z: 10 }, BuildingType.RAIL_CROSSING, undefined, 'EW');
-  assert.equal(crossingRes.success, true);
+  // Direction 2: Dragging a Rail Track across an existing multi-lane Avenue (2x1 NS) forms a 2-lane crossing
+  assert.equal(room.placeBuilding('p1', { x: 14, z: 10 }, BuildingType.ROAD_AVENUE, undefined, 'NS').success, true);
+  const railStroke = room.placeBuildings('p1', {
+    positions: [{ x: 13, z: 10 }, { x: 14, z: 10 }, { x: 15, z: 10 }, { x: 16, z: 10 }],
+    type: BuildingType.RAIL_TRACK,
+    orientation: 'EW',
+  });
+  assert.equal(railStroke.success, true);
+  assert.equal(railStroke.buildings.length, 4, 'rail drag should cross both lanes of the Avenue without breaking');
+  assert.equal(
+    room.state.buildings.filter(b => b.type === BuildingType.ROAD_AVENUE).length,
+    1,
+    'underlying Avenue building remains completely intact',
+  );
+
+  // Upgrading a crossing track in-place to Electrified Rail preserves the Avenue
+  assert.equal(room.placeBuilding('p1', { x: 14, z: 10 }, BuildingType.RAIL_ELECTRIFIED, undefined, 'EW').success, true);
+  assert.ok(room.state.grid[14][10].buildingId, 'Avenue still occupies buildingId after rail electrification');
+
+  // Explicit Level Crossing tool also works over existing roads
+  assert.equal(room.placeBuilding('p1', { x: 18, z: 10 }, BuildingType.ROAD_HIGHWAY, undefined, 'NS').success, true);
+  assert.equal(room.placeBuilding('p1', { x: 18, z: 10 }, BuildingType.RAIL_CROSSING, undefined, 'EW').success, true);
   assert.equal(isRailTrack(BuildingType.RAIL_CROSSING), true);
   assert.equal(isRoadDrivable(BuildingType.RAIL_CROSSING), true);
+
+  // Zones and roundabouts cannot be placed over railroad tracks
+  assert.equal(
+    canPlaceBuilding(room.state.grid, { x: 13, z: 10 }, BuildingType.ZONE_RESIDENTIAL, room.state.resources, true, room.state.buildings).valid,
+    false,
+  );
+  const roundBlocked = canPlaceBuilding(
+    room.state.grid, { x: 9, z: 9 }, BuildingType.ROAD_ROUNDABOUT, room.state.resources, true, room.state.buildings,
+  );
+  assert.equal(roundBlocked.valid, false);
+  assert.match(roundBlocked.reason ?? '', /railroad/i);
+
+  // Rail network report counts all road-rail intersections
+  const report = evaluateRailNetwork(room.state);
+  assert.equal(report.crossingCount, 4, 'should count 1 street crossing + 2 avenue lane crossings + 1 highway crossing');
+
+  // Bulldozing an intersection removes the rail crossing first while preserving the road, then removes the road
+  assert.equal(room.demolishBuilding({ x: 10, z: 10 }, 'surface').success, true);
+  assert.equal(room.state.grid[10][10].railId, null, 'first bulldoze removes rail crossing');
+  assert.ok(room.state.grid[10][10].buildingId, 'road remains intact after removing rail crossing');
+  assert.equal(room.demolishBuilding({ x: 10, z: 10 }, 'surface').success, true);
+  assert.equal(room.state.grid[10][10].buildingId, null, 'second bulldoze removes the road');
 });
 
 test('evaluateRailNetwork links stations, detects inter-city edge portals & electrification, and boosts Maslow capacity', () => {

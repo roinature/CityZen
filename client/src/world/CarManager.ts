@@ -8,6 +8,7 @@ import {
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize,
   getEffectiveSize,
+  isRailTrack,
   isRoadDrivable,
 } from '@cityzen/shared';
 import {
@@ -240,7 +241,9 @@ function angleDelta(a: number, b: number): number {
 function roadSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
-    if (isRoadDrivable(b.type)) sig += `${b.id}@${b.position.x},${b.position.z}${b.orientation ?? ''};`;
+    if (isRoadDrivable(b.type) || isRailTrack(b.type)) {
+      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''};`;
+    }
   }
   return sig;
 }
@@ -615,7 +618,7 @@ export class CarManager {
   private refreshDepots(net: RoadNetwork, buildings: readonly PlacedBuilding[]): void {
     const isUsableRoad = (x: number, z: number): boolean => {
       const t = net.tileAt(x, z);
-      return Boolean(t && !t.roundabout && !t.junction && t.links);
+      return Boolean(t && !t.roundabout && !t.junction && !t.railCrossing && t.links);
     };
     const next = new Map<string, Depot>();
     for (const b of buildings) {
@@ -790,7 +793,7 @@ export class CarManager {
     let bestScore = Infinity;
     const visit = (x: number, z: number, side: number) => {
       const t = net.tileAt(x, z);
-      if (!t || t.roundabout || t.junction || !t.links) return;
+      if (!t || t.roundabout || t.junction || t.railCrossing || !t.links) return;
       const score = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
       if (score < bestScore) {
         bestScore = score;
@@ -1365,16 +1368,19 @@ export class CarManager {
     // Stop cleanly before any closed rail level crossing ahead on our route
     if (this.crossingClosed) {
       const step = this.currentStep(car);
-      const front = car.s + HALF;
-      for (let k = step + 1; k <= Math.min(car.tiles.length - 1, step + 3); k++) {
-        const t = car.tiles[k];
-        if (!t || t.type !== BuildingType.RAIL_CROSSING) continue;
-        if (!this.crossingClosed(t.x, t.z)) continue;
-        const stopS = car.path.stepS[k] - 0.14;
-        const dist = stopS - front;
-        if (dist >= -0.05 && dist <= APPROACH + 0.5) {
-          this.stopAt(car, Math.max(0, dist));
-          break;
+      const curTile = car.tiles[step];
+      const alreadyOnCrossing = Boolean(curTile && (curTile.railCrossing || this.crossingClosed(curTile.x, curTile.z)));
+      if (!alreadyOnCrossing) {
+        const front = car.s + HALF;
+        for (let k = step + 1; k <= Math.min(car.tiles.length - 1, step + 4); k++) {
+          const t = car.tiles[k];
+          if (!t || !this.crossingClosed(t.x, t.z)) continue;
+          const stopS = car.path.stepS[k] - 0.16;
+          const dist = stopS - front;
+          if (dist >= -0.05 && dist <= APPROACH + 0.8) {
+            this.stopAt(car, Math.max(0, dist));
+            break;
+          }
         }
       }
     }

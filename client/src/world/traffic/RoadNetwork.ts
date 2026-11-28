@@ -2,6 +2,7 @@ import {
   BUILDING_DEFS,
   BuildingType,
   getEffectiveSize,
+  isRailTrack,
   isRoad,
   isRoadDrivable,
   type PlacedBuilding,
@@ -56,6 +57,8 @@ export interface Tile {
   /** Wide roads only: index of this cell across the road. */
   row: number;
   roundabout: boolean;
+  /** True when a railroad track crosses this road cell at grade. */
+  railCrossing: boolean;
   /** Bitmask of directions a car may move from this cell. */
   links: number;
   /** Bitmask of directions connected (either way) to a different road. */
@@ -210,9 +213,20 @@ export class RoadNetwork {
   constructor(buildings: readonly PlacedBuilding[], readonly size: number) {
     this.grid = new Int32Array(size * size).fill(-1);
     const byBuilding = new Map<string, Tile[]>();
-
+    const railCells = new Set<string>();
     for (const b of buildings) {
-      if (!isRoadDrivable(b.type)) continue;
+      if (isRailTrack(b.type)) {
+        railCells.add(`${b.position.x},${b.position.z}`);
+      }
+    }
+
+    // Index explicit road buildings first so multi-lane roads take precedence over standalone RAIL_CROSSING
+    const drivableBuildings = [
+      ...buildings.filter(b => isRoad(b.type)),
+      ...buildings.filter(b => !isRoad(b.type) && isRoadDrivable(b.type)),
+    ];
+
+    for (const b of drivableBuildings) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const roundabout = b.type === BuildingType.ROAD_ROUNDABOUT;
       const wide = !roundabout && (w > 1 || d > 1);
@@ -223,6 +237,7 @@ export class RoadNetwork {
           const x = b.position.x + dx;
           const z = b.position.z + dz;
           if (x < 0 || z < 0 || x >= size || z >= size) continue;
+          if (this.grid[x * size + z] >= 0) continue;
           const tile: Tile = {
             idx: this.tiles.length, x, z,
             building: b.id, type: b.type,
@@ -232,6 +247,7 @@ export class RoadNetwork {
             width: axisX ? d : w,
             row: axisX ? dz : dx,
             roundabout,
+            railCrossing: b.type === BuildingType.RAIL_CROSSING || railCells.has(`${x},${z}`),
             links: 0, adj: 0, junction: null,
           };
           this.grid[x * size + z] = tile.idx;
@@ -239,7 +255,7 @@ export class RoadNetwork {
           cells.push(tile);
         }
       }
-      byBuilding.set(b.id, cells);
+      if (cells.length) byBuilding.set(b.id, cells);
       if (roundabout) {
         this.roundabouts.set(b.id, { building: b.id, cx: b.position.x + w / 2, cz: b.position.z + d / 2 });
       }
@@ -446,7 +462,7 @@ export class RoadNetwork {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const visit = (x: number, z: number) => {
         const t = this.tileAt(x, z);
-        if (t && !t.roundabout && !t.junction && t.links) found.add(t);
+        if (t && !t.roundabout && !t.junction && !t.railCrossing && t.links) found.add(t);
       };
       for (let dx = 0; dx < w; dx++) {
         visit(b.position.x + dx, b.position.z - 1);
@@ -459,7 +475,7 @@ export class RoadNetwork {
     }
     this.endpoints = found.size
       ? [...found]
-      : this.tiles.filter(t => !t.roundabout && !t.junction && t.links);
+      : this.tiles.filter(t => !t.roundabout && !t.junction && !t.railCrossing && t.links);
   }
 
   // ── Routing ───────────────────────────────────────────────

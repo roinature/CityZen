@@ -51,7 +51,8 @@ export class ExploreWorld {
   }
 
   typeAt(x: number, z: number): BuildingType | undefined {
-    const id = this.state.grid[Math.floor(x)]?.[Math.floor(z)]?.buildingId;
+    const cell = this.state.grid[Math.floor(x)]?.[Math.floor(z)];
+    const id = cell?.buildingId ?? cell?.railId;
     return id ? this.typeById.get(id) : undefined;
   }
 
@@ -63,9 +64,10 @@ export class ExploreWorld {
     const cx = Math.floor(x), cz = Math.floor(z);
     if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) return 'outside';
     const cell = this.state.grid[cx][cz];
+    const bid = cell.buildingId ?? cell.railId;
+    const type = bid ? this.typeById.get(bid) : undefined;
+    if (type && (isRoad(type) || type === BuildingType.RAIL_CROSSING)) return 'road';
     if (cell.terrain === 'water') return 'water';
-    const type = cell.buildingId ? this.typeById.get(cell.buildingId) : undefined;
-    if (type && isRoad(type)) return 'road';
     if (cell.terrain === 'steep') return 'steep';
     return type ? 'lot' : 'ground';
   }
