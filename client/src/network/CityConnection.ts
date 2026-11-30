@@ -1,6 +1,34 @@
 import type {
-  BuildingType, CityListItem, PlaceBuildingsPayload, PlacedBuilding, Position, RoadOrientation, TaxRates, TownSettings, UtilityLayer, ZoneDensity,
+  BuildingDemolishedPayload, BuildingType, BuildingUpdatedPayload, BuildingsPlacedPayload, CityListItem, CityState,
+  EmergencyOutcomePayload, EmergencyRespondingPayload, EmergencyStartedPayload, ErrorPayload, GameClock,
+  MigrationEventPayload, PlaceBuildingsPayload, PlacedBuilding, Player, PopulationSummary, Position, ResourceState,
+  RoadOrientation, TaxRates, TownSettings, UtilityLayer, WorldState, WorldTickPayload, ZoneDensity, ZoneGrowthPayload,
 } from '@cityzen/shared';
+
+/** Events a city connection pushes to the game UI. */
+export interface GameCallbacks {
+  onWorldState: (world: WorldState) => void;
+  onCityState: (city: CityState, players: Player[]) => void;
+  onBuildingsPlaced: (payload: BuildingsPlacedPayload) => void;
+  onBuildingUpdated?: (payload: BuildingUpdatedPayload) => void;
+  onBuildingDemolished: (payload: BuildingDemolishedPayload) => void;
+  onResourcesUpdate: (resources: ResourceState, tick: number, clock: GameClock) => void;
+  onZoneGrowth: (payload: ZoneGrowthPayload) => void;
+  onPlayerJoined: (player: Player) => void;
+  onPlayerLeft: (playerId: string) => void;
+  onError: (error: ErrorPayload) => void;
+  onSaved?: () => void;
+  onPopulationUpdate?: (summary: PopulationSummary) => void;
+  onMigrationEvent?: (payload: MigrationEventPayload) => void;
+  onWorldTick?: (payload: WorldTickPayload) => void;
+  onEmergencyStarted?: (payload: EmergencyStartedPayload) => void;
+  onEmergencyResponding?: (payload: EmergencyRespondingPayload) => void;
+  onEmergencyOutcome?: (payload: EmergencyOutcomePayload) => void;
+  /** Fired when viewing an offline peer's cached city (read-only) or returning to live editing. */
+  onReadOnlyChange?: (readOnly: boolean, reason?: string) => void;
+  /** Fired when connected WebRTC peer count changes (P2P mode). */
+  onPeerStatusChange?: (peerCount: number) => void;
+}
 
 /**
  * What the game UI needs from its connection to a city. GameClient talks to the
@@ -32,6 +60,8 @@ export interface CityConnection {
   reportEmergencyResolved(emergencyId: string, playerId?: string): Promise<void>;
   leave(playerId?: string): Promise<void>;
   disconnect(): void;
+  /** Optional: write unsaved local state to storage now (P2P mode). */
+  flush?(): Promise<void>;
   /** Optional local backup export (P2P mode). */
   exportBackup?(): Promise<string>;
   /** Optional local backup import (P2P mode). Returns true if applied. */

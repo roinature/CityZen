@@ -34,8 +34,7 @@ import {
   type ZoneDensity,
   type ZoneGrowthPayload,
 } from '@cityzen/shared';
-import type { GameCallbacks } from '../GameClient.js';
-import type { CityConnection } from '../CityConnection.js';
+import type { CityConnection, GameCallbacks } from '../CityConnection.js';
 import { LocalStore } from './LocalStore.js';
 import { LocalCityHost, type CommandResult } from './LocalCityHost.js';
 import { buildIceConfig } from './rtcConfig.js';
@@ -195,6 +194,10 @@ export class P2PGameClient implements CityConnection {
       {
         appId: APP_ID,
         password: this.worldId,
+        // On macOS, saving trystero's signing key makes WebKit ask for the keychain
+        // password after every app update. Players are identified by playerId, so
+        // the desktop app keeps that key in memory only.
+        ...(__DESKTOP_BUILD__ ? { identity: 'none' as const } : {}),
         rtcConfig: ice.rtcConfig,
         ...(ice.hasTurn ? { turnConfig: ice.turnConfig } : {}),
       },
@@ -577,7 +580,7 @@ export class P2PGameClient implements CityConnection {
     this.persistActiveRemoteCache(false);
   }
 
-  private persistActiveRemoteCache(force: boolean): void {
+  private async persistActiveRemoteCache(force: boolean): Promise<void> {
     if (!this.activeVisit || this.activeVisit.mode === 'owned' || !this.activeRemoteCity) return;
     const now = Date.now();
     if (!force && now - this.lastRemoteCacheAt < REMOTE_CACHE_SAVE_MS) return;
@@ -586,7 +589,7 @@ export class P2PGameClient implements CityConnection {
     const record = this.peerCities.get(this.activeVisit.cityId);
     if (!record) return;
     record.entry = { ...record.entry, hasCachedSnapshot: true };
-    void this.store.savePeerCity(this.worldId, record.entry, clone(this.activeRemoteCity));
+    await this.store.savePeerCity(this.worldId, record.entry, clone(this.activeRemoteCity));
   }
 
   // ── Cross-city peer migration ───────────────────────────────
@@ -980,9 +983,13 @@ export class P2PGameClient implements CityConnection {
     this.callbacks.onReadOnlyChange?.(false);
   }
 
-  async exportBackup(): Promise<string> {
+  async flush(): Promise<void> {
     await this.host.flushSave();
-    this.persistActiveRemoteCache(true);
+    await this.persistActiveRemoteCache(true);
+  }
+
+  async exportBackup(): Promise<string> {
+    await this.flush();
     return this.store.exportBackup(this.worldId);
   }
 

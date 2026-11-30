@@ -12,6 +12,8 @@ export interface GameMenuCallbacks {
   onResume: () => void;
   onExportBackup?: () => void | Promise<void>;
   onImportBackup?: (rawJson: string) => void | Promise<void>;
+  /** A native file picker, if there is one. Resolves null on cancel; returns null to use the browser's. */
+  pickNativeBackup?: () => Promise<string | null> | null;
   fetchCities: () => Promise<CityListItem[]>;
 }
 
@@ -174,6 +176,15 @@ export class GameMenu {
   }
 
   private promptImportBackup(): void {
+    const picked = this.callbacks.pickNativeBackup?.();
+    if (picked) {
+      picked
+        .then(async (text) => {
+          if (text !== null) await this.callbacks.onImportBackup?.(text);
+        })
+        .catch(() => this.showStatus('Could not read backup file'));
+      return;
+    }
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';

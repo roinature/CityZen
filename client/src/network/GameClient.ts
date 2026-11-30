@@ -10,7 +10,6 @@ import {
   type BuildingDemolishedPayload,
   type ResourcesUpdatePayload,
   type ZoneGrowthPayload,
-  type ErrorPayload,
   type PopulationUpdatePayload,
   type MigrationEventPayload,
   type WorldTickPayload,
@@ -22,40 +21,12 @@ import {
   type BuildingType,
   type ZoneDensity,
   type RoadOrientation,
-  type ResourceState,
-  type GameClock,
   type Player,
-  type WorldState,
-  type PopulationSummary,
   type TownSettings,
   type UtilityLayer,
   type CityListItem,
 } from '@cityzen/shared';
-import type { CityConnection } from './CityConnection.js';
-
-export interface GameCallbacks {
-  onWorldState: (world: WorldState) => void;
-  onCityState: (city: import('@cityzen/shared').CityState, players: Player[]) => void;
-  onBuildingsPlaced: (payload: BuildingsPlacedPayload) => void;
-  onBuildingUpdated?: (payload: BuildingUpdatedPayload) => void;
-  onBuildingDemolished: (payload: BuildingDemolishedPayload) => void;
-  onResourcesUpdate: (resources: ResourceState, tick: number, clock: GameClock) => void;
-  onZoneGrowth: (payload: ZoneGrowthPayload) => void;
-  onPlayerJoined: (player: Player) => void;
-  onPlayerLeft: (playerId: string) => void;
-  onError: (error: ErrorPayload) => void;
-  onSaved?: () => void;
-  onPopulationUpdate?: (summary: PopulationSummary) => void;
-  onMigrationEvent?: (payload: MigrationEventPayload) => void;
-  onWorldTick?: (payload: WorldTickPayload) => void;
-  onEmergencyStarted?: (payload: EmergencyStartedPayload) => void;
-  onEmergencyResponding?: (payload: EmergencyRespondingPayload) => void;
-  onEmergencyOutcome?: (payload: EmergencyOutcomePayload) => void;
-  /** Fired when viewing an offline peer's cached city (read-only) or returning to live editing. */
-  onReadOnlyChange?: (readOnly: boolean, reason?: string) => void;
-  /** Fired when connected WebRTC peer count changes (P2P mode). */
-  onPeerStatusChange?: (peerCount: number) => void;
-}
+import type { CityConnection, GameCallbacks } from './CityConnection.js';
 
 export class GameClient implements CityConnection {
   private serverUrl: string;

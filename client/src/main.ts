@@ -62,29 +62,29 @@ import { FooterIndicator } from './ui/FooterIndicator.js';
 import { CompassIndicator } from './ui/CompassIndicator.js';
 import { ZoomControl } from './ui/ZoomControl.js';
 import { MessageManager } from './ui/MessageManager.js';
-import { GameClient, type GameCallbacks } from './network/GameClient.js';
-import type { CityConnection } from './network/CityConnection.js';
+import type { CityConnection, GameCallbacks } from './network/CityConnection.js';
 import { P2PGameClient } from './network/p2p/P2PGameClient.js';
+import { buildInviteLink, inviteBaseUrl, isWorldId, parseInvite, type Invite } from './network/p2p/invite.js';
+import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { UtilityLayerEditor } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
 
-const SERVER_URL = window.location.origin;
 const LAST_WORLD_KEY = 'cityzen_last_p2p_world';
 
 /**
  * Distributed peer-to-peer mode is the default: each player owns and stores
  * their own city locally in IndexedDB and connects to friends in the same
- * `?world=<id>` over WebRTC. Pass `?server` to use the legacy central server.
+ * `?world=<id>` over WebRTC. Pass `?server` to use the legacy central server
+ * (web only: the desktop app ships without it).
  */
 function resolveP2PWorld(): string | null {
   const params = new URLSearchParams(window.location.search);
-  if (params.has('server')) return null;
+  if (!__DESKTOP_BUILD__ && params.has('server')) return null;
 
-  const valid = (value: string | null): string | null =>
-    value && /^[\w-]{4,64}$/.test(value) ? value : null;
+  const valid = (value: string | null): string | null => (isWorldId(value) ? value : null);
 
   let world = valid(params.get('world')) ?? valid(params.get('room'));
   const hadLegacyRoom = !params.get('world') && Boolean(params.get('room'));
@@ -105,10 +105,13 @@ function resolveP2PWorld(): string | null {
 }
 const P2P_WORLD = resolveP2PWorld();
 
-function connect(callbacks: GameCallbacks): Promise<CityConnection> {
-  return P2P_WORLD
-    ? P2PGameClient.create(P2P_WORLD, playerId, callbacks)
-    : GameClient.create(SERVER_URL, callbacks);
+async function connect(callbacks: GameCallbacks): Promise<CityConnection> {
+  // Loaded on demand so the desktop bundle leaves out the server client and Supabase.
+  if (!__DESKTOP_BUILD__ && !P2P_WORLD) {
+    const { GameClient } = await import('./network/GameClient.js');
+    return GameClient.create(window.location.origin, callbacks);
+  }
+  return P2PGameClient.create(P2P_WORLD!, playerId, callbacks);
 }
 // Each P2P world remembers its own last visited city separately.
 const SESSION_KEY = P2P_WORLD ? `cityzen_session_p2p_${P2P_WORLD}` : 'cityzen_session';
@@ -665,14 +668,31 @@ function setReadOnlyCity(readOnly: boolean, reason?: string): void {
 const shareModal = new ShareModal(uiRoot, {
   onCopySuccess: () => footerIndicator.toast('World invite link copied. Friends who open it share this Earth.', 4000),
   onCopyFallback: (link) => footerIndicator.toast(`Share this link: ${link}`, 8000),
+  onJoin: (input) => {
+    const invite = parseInvite(input);
+    if (!invite) return 'Paste an invite link or a World ID.';
+    if (invite.worldId === P2P_WORLD && !invite.cityId) return 'You are already in that world.';
+    void joinWorld(invite);
+    return null;
+  },
 });
+
+/** Reload into another world (or a city in this one), saving local progress first. */
+async function joinWorld({ worldId, cityId }: Invite): Promise<void> {
+  try {
+    await gameClient?.flush?.();
+  } catch (err) {
+    console.error('Save before switching worlds failed:', err);
+  }
+  localStorage.setItem(LAST_WORLD_KEY, worldId);
+  const params = new URLSearchParams(cityId ? { world: worldId, cityId } : { world: worldId });
+  window.location.replace(`${window.location.pathname}?${params}`);
+}
 
 function shareWorldInvite(): void {
   if (!P2P_WORLD) return;
-  const params = new URLSearchParams({ world: P2P_WORLD });
-  if (cityState) params.set('cityId', cityState.id);
-  const link = `${window.location.origin}${window.location.pathname}?${params}`;
-  shareModal.show(link);
+  const base = inviteBaseUrl(window.location, __DESKTOP_BUILD__, import.meta.env.VITE_PUBLIC_WEB_URL);
+  shareModal.show(buildInviteLink(base, { worldId: P2P_WORLD, cityId: cityState?.id }));
 }
 
 if (P2P_WORLD) {
@@ -1296,11 +1316,20 @@ const gameMenu = new GameMenu(uiRoot, {
   onExportBackup: P2P_WORLD ? async () => {
     if (!gameClient.exportBackup) return;
     const json = await gameClient.exportBackup();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+    const filename = `cityzen-${P2P_WORLD}-${new Date().toISOString().slice(0, 10)}.json`;
+    if (desktop) {
+      try {
+        if (await desktop.saveBackup(filename, json)) gameMenu.showStatus('Backup saved!');
+      } catch (err) {
+        console.error('Save backup failed:', err);
+        gameMenu.showStatus('Could not save backup');
+      }
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cityzen-${P2P_WORLD}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
     gameMenu.showStatus('Backup downloaded!');
@@ -1323,7 +1352,28 @@ const gameMenu = new GameMenu(uiRoot, {
   onResume: () => {
     // Menu closes itself
   },
+  pickNativeBackup: () => desktop?.openBackup() ?? null,
 });
+
+// --- Desktop app ---
+let desktop: DesktopBridge | null = null;
+if (__DESKTOP_BUILD__) {
+  void connectDesktop({
+    onOpenUrl: (url) => {
+      const invite = parseInvite(url);
+      if (!invite) {
+        footerIndicator.toast('That CityZen link is not valid', 4000);
+      } else if (invite.worldId !== P2P_WORLD || invite.cityId) {
+        void joinWorld(invite);
+      }
+    },
+    onBeforeQuit: async () => {
+      await gameClient?.flush?.();
+    },
+  }).then((bridge) => {
+    desktop = bridge;
+  });
+}
 
 // --- Options Panel ---
 function applyOptions(options: GameOptions): void {

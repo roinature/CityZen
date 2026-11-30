@@ -3467,6 +3467,41 @@ body.driving .compass-indicator {
   background: #2d6256;
 }
 
+.share-join {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hud-edge);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.share-join-row {
+  display: flex;
+  gap: 10px;
+}
+
+.share-join-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hud-edge);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--hud-text);
+  font-size: 13px;
+}
+
+.share-join-btn {
+  flex: 0 0 auto;
+}
+
+.share-join-error {
+  color: #ff8a80;
+  font-size: 12px;
+  font-weight: 400;
+}
+
 
 /* --- Dedicated Utility Layer Switcher & Editor (horizontal rail) --- */
 .utility-layer-dock {

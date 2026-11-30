@@ -3,15 +3,19 @@ import { renderQrSvg } from './qrCode.js';
 export interface ShareModalCallbacks {
   onCopySuccess: () => void;
   onCopyFallback: (link: string) => void;
+  /** Join the world named by a pasted link or ID. Returns why it could not, or null. */
+  onJoin: (input: string) => string | null;
 }
 
-/** Modal displaying a world invite QR code alongside copy and native share options. */
+/** Modal for inviting friends (QR code, copy, native share) and for joining a friend's world. */
 export class ShareModal {
   private overlay: HTMLDivElement;
   private qrContainer: HTMLDivElement;
   private linkInput: HTMLInputElement;
   private copyBtn: HTMLButtonElement;
   private nativeShareBtn: HTMLButtonElement;
+  private joinInput: HTMLInputElement;
+  private joinError: HTMLElement;
   private currentLink = '';
 
   constructor(parent: HTMLElement, private callbacks: ShareModalCallbacks) {
@@ -33,6 +37,15 @@ export class ShareModal {
           <button type="button" class="share-option-btn share-copy-btn">Copy Link</button>
           <button type="button" class="share-option-btn share-native-btn" hidden>Share…</button>
         </div>
+        <form class="share-join">
+          <label for="share-join-input">Join a Friend's World</label>
+          <div class="share-join-row">
+            <input type="text" id="share-join-input" class="share-join-input" placeholder="Invite link or World ID"
+              autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <button type="submit" class="share-option-btn share-join-btn">Join</button>
+          </div>
+          <p class="share-join-error" role="alert" hidden></p>
+        </form>
       </section>
     `;
     parent.appendChild(this.overlay);
@@ -41,6 +54,14 @@ export class ShareModal {
     this.linkInput = this.overlay.querySelector('.share-link-input')!;
     this.copyBtn = this.overlay.querySelector('.share-copy-btn')!;
     this.nativeShareBtn = this.overlay.querySelector('.share-native-btn')!;
+    this.joinInput = this.overlay.querySelector('.share-join-input')!;
+    this.joinError = this.overlay.querySelector('.share-join-error')!;
+
+    this.overlay.querySelector('.share-join')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.showJoinError(this.callbacks.onJoin(this.joinInput.value));
+    });
+    this.joinInput.addEventListener('input', () => this.showJoinError(null));
 
     this.overlay.querySelector('.share-close-btn')!.addEventListener('click', () => this.hide());
     this.overlay.addEventListener('click', (e) => {
@@ -89,6 +110,8 @@ export class ShareModal {
     this.currentLink = link;
     this.linkInput.value = link;
     this.copyBtn.textContent = 'Copy Link';
+    this.joinInput.value = '';
+    this.showJoinError(null);
     try {
       this.qrContainer.innerHTML = renderQrSvg(link);
     } catch {
@@ -103,5 +126,10 @@ export class ShareModal {
 
   isVisible(): boolean {
     return this.overlay.style.display !== 'none';
+  }
+
+  private showJoinError(message: string | null): void {
+    this.joinError.textContent = message ?? '';
+    this.joinError.hidden = !message;
   }
 }

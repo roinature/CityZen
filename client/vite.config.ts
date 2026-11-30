@@ -15,6 +15,8 @@ function getCommitId(): string {
 }
 
 const commitId = getCommitId();
+/** Set for the Wails desktop app: peer-to-peer only, and no service worker. */
+const isDesktop = process.env.VITE_DESKTOP === '1' || process.env.VITE_DESKTOP === 'true';
 
 export default defineConfig(({ mode }) => {
   const rawBase = process.env.VITE_BASE || '/';
@@ -24,6 +26,7 @@ export default defineConfig(({ mode }) => {
     base,
     define: {
       __APP_VERSION__: JSON.stringify(`v${rootPackage.version} · ${commitId}${mode === 'development' ? ' · dev' : ''}`),
+      __DESKTOP_BUILD__: JSON.stringify(isDesktop),
     },
     server: {
       port: 5173,
@@ -42,7 +45,7 @@ export default defineConfig(({ mode }) => {
       conditions: ['source', 'import'],
     },
     plugins: [
-      VitePWA({
+      !isDesktop && VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg'],
         manifest: {

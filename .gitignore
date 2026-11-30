@@ -7,3 +7,9 @@ dist/
 server/data/*.json
 !server/data/.gitkeep
 .playwright-cli/
+
+# Desktop app (Wails)
+bin/
+.task/
+*.syso
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe

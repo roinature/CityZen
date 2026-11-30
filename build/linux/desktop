@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=CityZen
+Comment=A peer-to-peer city-building game
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/CityZen %u
+Terminal=false
+Type=Application
+Icon=CityZen
+Categories=Utility;
+StartupWMClass=CityZen
+
+MimeType=x-scheme-handler/cityzen; 

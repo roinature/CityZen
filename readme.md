@@ -49,10 +49,33 @@ To build just the static client for GitHub Pages:
 npm run clean && npm run build -w shared && VITE_BASE=/CityZen/ npm run build -w client
 ```
 
+## Desktop App (Wails v3)
+
+The desktop app is the peer-to-peer web client in the system webview (`WKWebView`, `WebView2`, `WebKitGTK`), wrapped by a small Go program. It has no game server and no Supabase dependency, and it plays in the same worlds as the web build. macOS is the only platform it has been run on.
+
+**Prerequisites** (besides Node): Go 1.26+, the Wails CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`, with `$HOME/go/bin` on your `PATH`), and on macOS the Xcode Command Line Tools.
+
+```bash
+npm run desktop:dev     # run with Vite hot reload
+npm run desktop:build   # package; on macOS this writes bin/CityZen.app
+go test .               # Go tests (client/dist must exist, so build first)
+```
+
+- **Build flag**: `VITE_DESKTOP=1` leaves out the service worker and the legacy server client. The build tasks set it, and always rebuild `client/dist`.
+- **Invites**: desktop invite links point at the public web build; override it with `VITE_PUBLIC_WEB_URL`. To join a world, paste a link or World ID under **Invite Friends → Join a Friend's World**.
+- **Links**: a packaged app also opens `cityzen://?world=<id>&cityId=<id>`.
+- **Saves** are separate from the browser's. Use **Export / Import Backup** to move a world between them.
+- **Signing**: the macOS bundle is ad-hoc signed, which is fine on the machine that built it. To distribute it, sign and notarize with a Developer ID (`wails3 task darwin:sign:notarize`).
+- **macOS version**: the bundle declares macOS 13 or later. `wails3 task common:update:build-assets` regenerates the `Info.plist` files with an older minimum, so restore `LSMinimumSystemVersion` afterwards.
+
 ## Project Structure
 
 ```
 CityZen/
+├── main.go                         # Desktop app: window, menu, cityzen:// links
+├── desktop_service.go              # Desktop app: dialogs and browser, callable from the page
+├── quit_gate.go                    # Desktop app: save before quitting
+├── Taskfile.yml, build/            # Wails build and packaging config
 ├── shared/                         # Types, constants, terrain, and simulation runtime
 │   └── src/
 │       ├── types/                  # Grid, Building, Resources, City, World, Events
@@ -66,6 +89,7 @@ CityZen/
 │   │   ├── scene/                  # SceneManager, CameraController, Lighting, Grid
 │   │   ├── world/                  # Terrain, BuildingFactory, CityRenderer, CarManager, DriveMode
 │   │   ├── input/                  # BuildMode (placement, demolish, drag-draw)
+│   │   ├── desktop/                # Page side of the desktop app (nativeBridge.ts)
 │   │   ├── ui/                     # Toolbar, ResourceBar, Lobby, WorldMap, GameMenu, OptionsPanel
 │   │   └── network/
 │   │       ├── CityConnection.ts   # Shared transport interface
@@ -75,6 +99,7 @@ CityZen/
 │   │           ├── LocalCityHost.ts
 │   │           ├── LocalStore.ts   # IndexedDB saves + JSON backup/restore
 │   │           ├── rtcConfig.ts    # STUN + optional TURN configuration
+│   │           ├── invite.ts       # Invite link building and parsing
 │   │           └── siteConflict.ts # Deterministic offline site-claim tie-breaker
 │   └── tests/                      # P2P unit tests (node --test)
 └── server/                         # Optional legacy authoritative server (?server)
@@ -163,7 +188,7 @@ Options are persisted in `localStorage`.
 
 ## Persistence
 
-- Owned cities, local population, and cached snapshots of friends' cities are stored in **IndexedDB** (`LocalStore`), auto-saving on changes and immediately on mobile background/screen-lock (`visibilitychange` / `pagehide`)
+- Owned cities, local population, and cached snapshots of friends' cities are stored in **IndexedDB** (`LocalStore`), auto-saving on changes and immediately on mobile background/screen-lock (`visibilitychange` / `pagehide`); the desktop app also saves before it quits
 - Manual **Export / Import Backup (.json)** is available in the Game Menu
 - Installing the PWA (**Add to Home Screen** on mobile) helps protect local saves from browser storage eviction
 

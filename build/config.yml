@@ -1,0 +1,51 @@
+# This file contains the configuration for this project.
+# When you update `info` or `fileAssociations`, run `wails3 task common:update:build-assets` to update the assets.
+# Note that this will overwrite any changes you have made to the assets.
+version: '3'
+
+# This information is used to generate the build assets.
+info:
+  companyName: "roinature" # The name of the company
+  productName: "CityZen" # The name of the application
+  productIdentifier: "com.roinature.cityzen" # The unique product identifier
+  description: "A peer-to-peer city-building game" # The application description
+  copyright: "© 2026 roinature" # Copyright text
+  comments: "CityZen desktop" # Comments
+  version: "0.1.1" # The application version (keep in step with package.json)
+
+# Dev mode configuration
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      # Vite reloads client/ and shared/ itself; only Go changes need a rebuild.
+      - client
+      - shared
+      - server
+      - api
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    - cmd: wails3 build DEV=true
+      type: blocking
+    - cmd: wails3 task common:dev:frontend
+      type: background
+    - cmd: wails3 task run
+      type: primary
+      exit_policy: shutdown
+
+# Links that open the app, e.g. cityzen://?world=<id>
+protocols:
+  - scheme: cityzen
+    description: CityZen world invite

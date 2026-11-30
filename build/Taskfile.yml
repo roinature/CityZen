@@ -1,0 +1,65 @@
+version: '3'
+
+tasks:
+  go:mod:tidy:
+    summary: Runs `go mod tidy`
+    internal: true
+    # Universal/multi-arch builds invoke this concurrently from parallel deps;
+    # two `go mod tidy` processes racing on go.mod can corrupt it (#4637).
+    run: once
+    cmds:
+      - go mod tidy
+
+  install:frontend:deps:
+    summary: Install the npm workspace dependencies
+    run: once
+    sources:
+      - package.json
+      - package-lock.json
+      - client/package.json
+      - shared/package.json
+    generates:
+      - node_modules/.package-lock.json
+    preconditions:
+      - sh: npm --version
+        msg: "Looks like npm isn't installed. Npm is part of the Node installer: https://nodejs.org/en/download/"
+    cmds:
+      - npm install
+
+  build:frontend:
+    summary: Build the desktop (peer-to-peer only) web client into client/dist
+    # Always rebuilt: client/dist is shared with the web build, which must never
+    # be packed into the app by mistake. run:once keeps universal builds from
+    # building it twice at the same time.
+    run: once
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - npm run build -w shared
+      - VITE_DESKTOP=1 VITE_BASE=/ npm run build -w client
+
+  generate:icons:
+    summary: Generates the Windows `.ico` and Mac `.icns` from build/appicon.png
+    run: once
+    dir: build
+    sources:
+      - "appicon.png"
+    generates:
+      - "darwin/icons.icns"
+      - "windows/icon.ico"
+    cmds:
+      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
+
+  dev:frontend:
+    summary: Runs the frontend in development mode
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - npm run build -w shared
+      - VITE_DESKTOP=1 VITE_BASE=/ npm run dev -w client -- --host 127.0.0.1 --port {{.VITE_PORT}} --strictPort
+
+  update:build-assets:
+    summary: Updates the build assets
+    dir: build
+    cmds:
+      - wails3 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .

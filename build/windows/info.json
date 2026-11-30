@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.1",
+		"product_version": "0.1.1"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.1",
+			"ProductVersion": "0.1.1",
+			"CompanyName": "roinature",
+			"FileDescription": "A peer-to-peer city-building game",
+			"LegalCopyright": "© 2026 roinature",
+			"ProductName": "CityZen",
+			"Comments": "CityZen desktop"
+		}
+	}
+}
