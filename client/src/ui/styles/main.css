@@ -4358,3 +4358,48 @@ body.driving .building-card {
     max-height: min(56dvh, 420px);
   }
 }
+
+/* --- Touch placement confirm (✕ ⟳ ✓) --- */
+.touch-confirm-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--ui-bottom) + 16px);
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  gap: 14px;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-edge);
+  box-shadow: 0 6px 22px rgb(11 23 16 / 30%);
+  pointer-events: auto;
+}
+
+.touch-confirm-bar[hidden],
+.touch-confirm-btn[hidden] {
+  display: none;
+}
+
+.touch-confirm-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1px solid var(--hud-edge);
+  background: rgb(255 255 255 / 6%);
+  color: var(--hud-text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.touch-confirm-btn.confirm {
+  background: #2f8f55;
+  border-color: #48b170;
+  color: #fff;
+}
+
+.touch-confirm-btn.cancel {
+  color: #ff9a8f;
+}

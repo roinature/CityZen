@@ -377,6 +377,12 @@ export class BuildMode {
   // Previews are only rebuilt when something relevant changes (see previewKey)
   private lastPreviewKey: string | null = null;
 
+  // Touch placement: a tap puts a stroke start or a building ghost on the map, a one-finger drag
+  // adjusts it, and nothing is built until confirmTouch().
+  private touchPending = false;
+  /** Ground point under the finger and the target's world point when an adjusting drag began. */
+  private touchDragAnchor: { finger: { x: number; z: number }; target: { x: number; z: number } } | null = null;
+
   onPaint: ((stroke: PlaceBuildingsPayload) => void) | null = null;
   onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation) => void) | null = null;
   onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation) => void) | null = null;
@@ -389,6 +395,8 @@ export class BuildMode {
   onDragCostUpdate: ((cost: number | null, affordable?: boolean, gradingCost?: number, invalidReason?: string) => void) | null = null;
   /** Footprint whose existing zoned buildings should step aside for a valid hover preview. */
   onPreviewClearance: ((rect: GridRect | null) => void) | null = null;
+  /** A touch placement started (with whether it can rotate) or ended (null). */
+  onTouchPendingChange: ((pending: { rotatable: boolean } | null) => void) | null = null;
 
   constructor(scene: THREE.Scene, getCamera: () => THREE.Camera, canvas: HTMLCanvasElement) {
     this.scene = scene;
@@ -398,6 +406,7 @@ export class BuildMode {
   }
 
   select(type: BuildingType): void {
+    this.endTouch();
     if (this.movingBuilding) {
       this.movingBuilding = null;
       this.onMoveStatusUpdate?.(null);
@@ -412,6 +421,7 @@ export class BuildMode {
   startMove(building: PlacedBuilding): void {
     this.selectedType = null;
     this.selectedDensity = null;
+    this.endTouch();
     this.movingBuilding = building;
     this.preferredOrientation = building.orientation ?? 'EW';
     this.manualOrientationOverride = building.orientation ?? null;
@@ -426,6 +436,7 @@ export class BuildMode {
   cancelMove(notify = false): void {
     const prev = this.movingBuilding;
     if (!prev) return;
+    this.endTouch();
     this.movingBuilding = null;
     this.manualOrientationOverride = null;
     this.clearPreview();
@@ -462,6 +473,7 @@ export class BuildMode {
   }
 
   deselect(): void {
+    this.endTouch();
     this.selectedType = null;
     this.selectedDensity = null;
     if (this.movingBuilding) {
@@ -1020,6 +1032,8 @@ export class BuildMode {
   }
 
   hover(x: number, y: number): void {
+    // A pending touch placement only moves through touchTap/touchDragMove.
+    if (this.touchPending) return;
     const cam = this.getCamera();
     const world = this.raycaster.getWorldPosition(x, y, cam);
     this.currentHoverWorld = world;
@@ -1056,6 +1070,7 @@ export class BuildMode {
   }
 
   clearHover(): void {
+    if (this.touchPending) return;
     this.currentHoverPos = null;
     this.currentHoverWorld = null;
     this.lastMoveAnchorWorld = null;
@@ -1088,6 +1103,12 @@ export class BuildMode {
 
   finishDraw(x: number, y: number): void {
     this.hover(x, y);
+    this.commitStroke();
+    this.cancelInteraction();
+  }
+
+  /** Paints the stroke from the drag start to the current end cell. */
+  private commitStroke(): void {
     if (this.isDragging && this.selectedType && this.currentHoverPos) {
       const type = this.selectedType;
       if (this.lineDragStart && isLineDragType(type)) {
@@ -1114,11 +1135,11 @@ export class BuildMode {
         this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined });
       }
     }
-
-    this.cancelInteraction();
   }
 
   cancelInteraction(): void {
+    // A pending touch stroke survives gesture resets; endTouch/cancelTouch end it.
+    if (this.touchPending) return;
     this.isDragging = false;
     this.lineDragStart = null;
     this.dragStartWorld = null;
@@ -1132,12 +1153,7 @@ export class BuildMode {
     const cam = this.getCamera();
     const pos = this.raycaster.getGridPosition(x, y, cam);
     if (this.movingBuilding) {
-      if (!pos) return;
-      const moving = this.movingBuilding;
-      const orientation = this.currentCityState
-        ? this.resolveHoverOrientation(this.currentCityState, pos, moving.type, moving.id)
-        : moving.orientation;
-      this.onMoveBuilding?.(moving, pos, orientation);
+      if (pos) this.moveTo(pos);
       return;
     }
     if (this.toolMode === 'pointer') {
@@ -1152,22 +1168,142 @@ export class BuildMode {
     if (this.toolMode === 'bulldoze') {
       this.demolishArea(pos);
     } else if (this.selectedType && !this.canDraw()) {
-      if (this.currentCityState && isWideRoadType(this.selectedType)) {
-        const aligned = resolveWideRoadPlacement(
-          this.currentCityState,
-          pos,
-          this.selectedType,
-          this.preferredOrientation,
-          this.manualOrientationOverride ?? undefined,
-        );
-        this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
-      } else {
-        const orientation = this.currentCityState
-          ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
-          : undefined;
-        this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation);
-      }
+      this.placeAt(pos);
     }
+  }
+
+  private moveTo(pos: Position): void {
+    const moving = this.movingBuilding;
+    if (!moving) return;
+    const orientation = this.currentCityState
+      ? this.resolveHoverOrientation(this.currentCityState, pos, moving.type, moving.id)
+      : moving.orientation;
+    this.onMoveBuilding?.(moving, pos, orientation);
+  }
+
+  private placeAt(pos: Position): void {
+    if (!this.selectedType) return;
+    if (this.currentCityState && isWideRoadType(this.selectedType)) {
+      const aligned = resolveWideRoadPlacement(
+        this.currentCityState,
+        pos,
+        this.selectedType,
+        this.preferredOrientation,
+        this.manualOrientationOverride ?? undefined,
+      );
+      this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
+    } else {
+      const orientation = this.currentCityState
+        ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
+        : undefined;
+      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation);
+    }
+  }
+
+  // --- Touch placement -------------------------------------------------------
+
+  hasTouchPending(): boolean {
+    return this.touchPending;
+  }
+
+  /**
+   * A touch tap with a build tool, or while moving a building. The first tap puts the stroke start
+   * (roads, zones) or the building ghost on the tapped cell; later taps move the stroke end or the
+   * ghost there. Returns false when the tap is not a placement (pointer and bulldoze tools).
+   */
+  touchTap(x: number, y: number): boolean {
+    if (!this.movingBuilding && (this.toolMode !== 'build' || !this.selectedType)) return false;
+    const world = this.raycaster.getWorldPosition(x, y, this.getCamera());
+    const pos = world ? this.worldToCell(world) : null;
+    if (!world || !pos) return true;
+    if (!this.touchPending) {
+      if (this.canDraw() && this.selectedType) {
+        this.isDragging = true;
+        this.dragStartWorld = { ...world };
+        if (isRectDragType(this.selectedType)) this.rectDragStart = pos;
+        else this.lineDragStart = pos;
+      }
+      this.touchPending = true;
+      this.notifyTouchPending();
+    }
+    this.setTouchTarget(world, pos);
+    return true;
+  }
+
+  /** Starts a one-finger drag that slides the stroke end or the ghost by the finger's movement. */
+  touchDragBegin(x: number, y: number): void {
+    if (!this.touchPending || !this.currentHoverPos) return;
+    const finger = this.raycaster.getWorldPosition(x, y, this.getCamera());
+    if (!finger) return;
+    const target = this.currentHoverWorld ?? {
+      x: (this.currentHoverPos.x + 0.5) * CELL_SIZE,
+      z: (this.currentHoverPos.z + 0.5) * CELL_SIZE,
+    };
+    this.touchDragAnchor = { finger, target: { ...target } };
+  }
+
+  touchDragMove(x: number, y: number): void {
+    const anchor = this.touchDragAnchor;
+    if (!this.touchPending || !anchor) return;
+    const finger = this.raycaster.getWorldPosition(x, y, this.getCamera());
+    if (!finger) return;
+    const world = {
+      x: anchor.target.x + finger.x - anchor.finger.x,
+      z: anchor.target.z + finger.z - anchor.finger.z,
+    };
+    this.setTouchTarget(world, this.worldToCell(world));
+  }
+
+  touchDragEnd(): void {
+    this.touchDragAnchor = null;
+  }
+
+  /** Builds the pending stroke or building, or moves the building being moved. */
+  confirmTouch(): void {
+    if (!this.touchPending) return;
+    const pos = this.currentHoverPos;
+    if (pos) {
+      if (this.isDragging) this.commitStroke();
+      else if (this.movingBuilding) this.moveTo(pos);
+      else this.placeAt(pos);
+    }
+    this.endTouch();
+  }
+
+  /** Drops the pending placement; while moving a building it also cancels the move. */
+  cancelTouch(): void {
+    if (!this.touchPending) return;
+    this.endTouch();
+    if (this.movingBuilding) this.cancelMove(true);
+  }
+
+  private endTouch(): void {
+    if (!this.touchPending) return;
+    this.touchPending = false;
+    this.touchDragAnchor = null;
+    this.cancelInteraction();
+    this.clearHover();
+    this.notifyTouchPending();
+  }
+
+  private notifyTouchPending(): void {
+    const type = this.movingBuilding?.type ?? this.selectedType;
+    this.onTouchPendingChange?.(this.touchPending
+      ? { rotatable: !this.isDragging && !!type && this.isRotatableType(type) }
+      : null);
+  }
+
+  private setTouchTarget(world: { x: number; z: number }, pos: Position): void {
+    this.currentHoverWorld = world;
+    this.currentHoverPos = pos;
+  }
+
+  private worldToCell(world: { x: number; z: number }): Position {
+    const size = this.currentCityState?.grid.length || DEFAULT_GRID_SIZE;
+    return {
+      x: Math.min(size - 1, Math.max(0, Math.floor(world.x / CELL_SIZE))),
+      z: Math.min(size - 1, Math.max(0, Math.floor(world.z / CELL_SIZE))),
+    };
   }
 
   private demolishArea(center: Position): void {

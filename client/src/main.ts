@@ -59,6 +59,7 @@ import { FinancePanel } from './ui/FinancePanel.js';
 import { MaslowPanel } from './ui/MaslowPanel.js';
 import { ShareModal } from './ui/ShareModal.js';
 import { FooterIndicator } from './ui/FooterIndicator.js';
+import { TouchConfirmBar } from './ui/TouchConfirmBar.js';
 import { CompassIndicator } from './ui/CompassIndicator.js';
 import { ZoomControl } from './ui/ZoomControl.js';
 import { MessageManager } from './ui/MessageManager.js';
@@ -295,6 +296,16 @@ const toolbar = new Toolbar(
 );
 const buildTools = new BuildTools(toolbar.controls, setToolMode, (size) => buildMode.setBrushSize(size));
 const mapInput = new MapInput(canvas, cameraController, buildMode, () => toolbar.dismissPicker());
+const touchConfirmBar = new TouchConfirmBar(uiRoot, {
+  onConfirm: () => buildMode.confirmTouch(),
+  onCancel: () => buildMode.cancelTouch(),
+  onRotate: () => buildMode.rotateSelection(),
+});
+buildMode.onTouchPendingChange = (pending) => {
+  if (pending) touchConfirmBar.show(pending.rotatable);
+  else touchConfirmBar.hide();
+};
+const isTouchScreen = window.matchMedia('(pointer: coarse)').matches;
 
 const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
@@ -1139,7 +1150,9 @@ buildMode.onMoveStatusUpdate = (building, valid = true, invalidReason, rotatable
     footerIndicator.show(`Cannot move ${label} here — ${invalidReason.toLowerCase()} (Esc to cancel)`, 'warn');
   } else {
     footerIndicator.show(
-      `Moving ${label} — click new location (${rotatable ? 'R to rotate · ' : ''}Esc to cancel)`,
+      isTouchScreen
+        ? `Moving ${label} — tap the new location, drag to adjust, then ✓`
+        : `Moving ${label} — click new location (${rotatable ? 'R to rotate · ' : ''}Esc to cancel)`,
       'info',
     );
   }

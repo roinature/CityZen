@@ -12,6 +12,8 @@ export class MapInput {
   private cameraOnly = false;
   private drawing = false;
   private orbiting = false;
+  /** A one-finger touch drag is sliding a pending placement instead of panning. */
+  private adjusting = false;
   /** When set, a left-click tap on the map goes here instead of the build tools. */
   onTap: ((clientX: number, clientY: number) => void) | null = null;
   /** Off while the player is exploring the city: the map is not being edited or panned. */
@@ -29,7 +31,7 @@ export class MapInput {
     canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('lostpointercapture', this.onCancel);
     canvas.addEventListener('pointerleave', () => {
-      if (!this.start) this.build.clearHover();
+      if (!this.start) this.build.clearHover();  // keeps a pending touch placement
     });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('wheel', (event) => {
@@ -53,6 +55,8 @@ export class MapInput {
     this.start = null;
     this.orbiting = false;
     this.drawing = false;
+    if (this.adjusting) this.build.touchDragEnd();
+    this.adjusting = false;
     this.canvas.classList.remove('panning');
     this.build.cancelInteraction();
     this.build.clearHover();
@@ -67,12 +71,18 @@ export class MapInput {
     this.canvas.setPointerCapture(event.pointerId);
 
     if (this.start) {
+      // A second finger: pan/zoom/twist only. A pending touch placement stays put.
       this.cameraOnly = true;
       this.drawing = false;
+      if (this.adjusting) this.build.touchDragEnd();
+      this.adjusting = false;
       this.build.cancelInteraction();
       this.build.clearHover();
       return;
     }
+
+    // A mouse or pen takes over from an unconfirmed touch placement.
+    if (event.pointerType !== 'touch') this.build.cancelTouch();
 
     this.start = event;
     this.cameraOnly = false;
@@ -85,7 +95,8 @@ export class MapInput {
     // Right or middle drag orbits; so does a left drag with a modifier, for trackpads.
     this.orbiting = event.pointerType !== 'touch'
       && (event.button !== 0 || event.shiftKey || event.altKey || event.ctrlKey);
-    this.drawing = !this.orbiting && event.button === 0 && this.build.canDraw();
+    // Touch draws in two steps (tap, then drag and confirm), driven from onUp/onMove.
+    this.drawing = !this.orbiting && event.button === 0 && event.pointerType !== 'touch' && this.build.canDraw();
     if (this.drawing) {
       // No cell under the pointer: fall back to normal handling instead of a dead drag.
       this.drawing = this.build.startDraw(event.clientX, event.clientY);
@@ -129,6 +140,15 @@ export class MapInput {
 
     const wasMoving = this.moved || this.cameraOnly;
     this.moved ||= this.exceedsTapSlop(event);
+    if (!this.adjusting && this.moved && !this.cameraOnly && event.pointerType === 'touch'
+      && this.build.hasTouchPending()) {
+      this.adjusting = true;
+      this.build.touchDragBegin(this.start.clientX, this.start.clientY);
+    }
+    if (this.adjusting) {
+      this.build.touchDragMove(event.clientX, event.clientY);
+      return;
+    }
     if (this.orbiting) {
       if (!this.moved) return;
       const from = wasMoving ? previous : this.start;
@@ -156,7 +176,9 @@ export class MapInput {
       this.build.finishDraw(event.clientX, event.clientY);
     } else if (onMap && !this.cameraOnly && !this.moved && !this.exceedsTapSlop(event)) {
       if (event.button === 0 && this.onTap) this.onTap(event.clientX, event.clientY);
-      else if (event.button === 0) this.build.tap(event.clientX, event.clientY);
+      else if (event.button === 0 && event.pointerType === 'touch' && this.build.touchTap(event.clientX, event.clientY)) {
+        // Placed or moved the pending stroke/ghost; it waits for confirmation.
+      } else if (event.button === 0) this.build.tap(event.clientX, event.clientY);
       if (event.button === 2) {
         if (this.build.isMoving()) this.build.cancelMove(true);
         else this.build.demolishAt(event.clientX, event.clientY);
