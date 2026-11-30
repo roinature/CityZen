@@ -195,14 +195,22 @@ export class ResourceBar {
   }
 
   private updateDemandBar(el: HTMLDivElement, value: number, color: string, label: string): void {
-    // Only positive demand (0 to 1) triggers zone development; map it directly to 0-100% width.
-    const positive = Math.max(0, Math.min(1, value));
-    const pct = Math.round(positive * 100);
-    el.style.width = `${pct}%`;
-    el.style.backgroundColor = positive > 0 ? color : '#666';
+    // Two-sided meter centred on 0: positive demand fills right in the zone colour
+    // (zones develop), negative demand fills left in red (zones are held back).
+    const v = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
+    const half = Math.abs(v) * 50;
+    el.style.left = `${v >= 0 ? 50 : 50 - half}%`;
+    el.style.width = `${half}%`;
+    el.style.backgroundColor = v >= 0 ? color : '#E53935';
     const item = el.closest<HTMLElement>('.demand-item');
     if (item) {
-      item.title = positive > 0 ? `${label} demand: ${pct}%` : `${label} demand: none`;
+      const pct = Math.round(v * 100);
+      item.title = pct > 0
+        ? `${label} demand: +${pct}%`
+        : pct < 0
+          ? `${label} demand: ${pct}% (zones won't grow)`
+          : `${label} demand: none`;
     }
   }
+
 }

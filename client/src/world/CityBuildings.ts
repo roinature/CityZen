@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, getEffectiveSize, getZoneLevelDef,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isUtilityConduit, isZone,
   type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
@@ -965,13 +965,8 @@ export class CityBuildings {
     }
   }
 
-  /** Zone colours: faint on empty lots, and over every lot while zoning. */
+  /** Zone colours (shaded light → dark by density): faint on empty lots, and over every lot while zoning. */
   private addZoneTints(buildings: readonly PlacedBuilding[]): void {
-    const colors = {
-      [BuildingType.ZONE_RESIDENTIAL]: 0x66bb6a,
-      [BuildingType.ZONE_COMMERCIAL]: 0x42a5f5,
-      [BuildingType.ZONE_INDUSTRIAL]: 0xffa726,
-    } as Record<BuildingType, number>;
     const zones = buildings.filter(b => isZone(b.type));
     const add = (list: PlacedBuilding[], opacity: number, y: number, size: number, name: string) => {
       if (!list.length) return;
@@ -985,7 +980,7 @@ export class CityBuildings {
       list.forEach((b, i) => {
         this.transform.makeTranslation((b.position.x + 0.5) * CELL_SIZE, y, (b.position.z + 0.5) * CELL_SIZE);
         mesh.setMatrixAt(i, this.transform);
-        mesh.setColorAt(i, color.setHex(colors[b.type]));
+        mesh.setColorAt(i, color.set(getZoneColor(b.type as ZoneType, b.density)));
       });
       mesh.computeBoundingSphere();
       mesh.receiveShadow = true;

@@ -1,9 +1,9 @@
 import {
   BUILDING_DEFS, BuildingType, INFRA_CATEGORIES, MASLOW_NEEDS_ORDERED, MaslowNeed, TAX_COMFORT_RATE,
-  calculateBaseMaslowTargets, calculateBudgetPenalty, calculateCityMaslowCapacity, calculateLoanPayments,
+  calculateLocalMaslowTargets, calculateBudgetPenalty, calculateCityMaslowCapacity, calculateLoanPayments,
   calculateNetIncome, calculateTaxPenalty, canPlaceBuilding, evaluateCityUtilities, getEffectiveTaxRates,
   getZoneLevelHappinessRequirement, isUtilityConduit, isZone,
-  type CityState, type UtilityLayer,
+  type CityMaslowProfile, type CityState, type ResidentCluster, type UtilityLayer,
 } from '@cityzen/shared';
 
 export const LOW_HAPPINESS = 40;
@@ -113,7 +113,17 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
   }
 
   const profile = calculateCityMaslowCapacity(city, utilities);
-  const baseline = calculateBaseMaslowTargets(profile, population);
+  // Same neighbourhood-coverage model as the simulation: radius-limited
+  // services only count for the homes inside their reach.
+  const zones = new Map(city.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL).map(b => [b.id, b] as const));
+  const clusters: ResidentCluster[] = (city.resources.zonePopulations ?? []).flatMap(entry => {
+    const zone = zones.get(entry.buildingId);
+    return zone && entry.population > 0
+      ? [{ zoneId: zone.id, x: zone.position.x, z: zone.position.z, population: entry.population }]
+      : [];
+  });
+  const targetsFor = (p: CityMaslowProfile) => calculateLocalMaslowTargets(p, clusters, population).cityAverage;
+  const baseline = targetsFor(profile);
   const penalty = calculateBudgetPenalty(money) * calculateTaxPenalty(city.resources);
   const recommended = new Set<BuildingType>();
   let unaffordableImprovement = false;
@@ -132,13 +142,14 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
       // Ask the same service model the simulation uses whether this building
       // improves coverage or quality for this need.
       const provision = profile[need];
-      const after = calculateBaseMaslowTargets({
+      // A new building is assumed to be placed where it can reach the residents who need it.
+      const after = targetsFor({
         ...profile,
         [need]: {
           ...provision,
           providers: [...provision.providers, { value: contribution.value, capacity: contribution.capacityServed }],
         },
-      }, population)[need];
+      })[need];
       const benefit = (after - baseline[need]) * penalty;
       if (benefit < 1) return [];
       if (def.cost > money) {

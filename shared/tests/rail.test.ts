@@ -112,6 +112,10 @@ test('evaluateRailNetwork links stations, detects inter-city edge portals & elec
   assert.equal(room.placeBuilding('p1', { x: 20, z: 10 }, BuildingType.WATER_SEWAGE_PLANT).success, true);
 
   // Place two stations on row z = 10: Train Station at (5,10) [3x2 -> track at x=5,6,7 z=10] and Freight Yard at (12,10) [3x2 -> track at x=12,13,14 z=10]
+  // Stations are built over track: lay their platform rows first
+  for (const x of [5, 6, 7, 12, 13, 14]) {
+    assert.equal(room.placeBuilding('p1', { x, z: 10 }, BuildingType.RAIL_TRACK, undefined, 'EW').success, true);
+  }
   assert.equal(room.placeBuilding('p1', { x: 5, z: 10 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
   assert.equal(room.placeBuilding('p1', { x: 12, z: 10 }, BuildingType.RAIL_FREIGHT_YARD, undefined, 'EW').success, true);
 
@@ -156,6 +160,9 @@ test('electrified rail carries electricity along the line to power distant stati
 
   // Place a power plant near the west station, and a distant east station 20 tiles away with NO power lines
   assert.equal(room.placeBuilding('p1', { x: 2, z: 12 }, BuildingType.ENERGY_SOLAR_FARM).success, true);
+  for (const x of [2, 3, 4, 24, 25, 26]) {
+    assert.equal(room.placeBuilding('p1', { x, z: 10 }, BuildingType.RAIL_TRACK, undefined, 'EW').success, true);
+  }
   assert.equal(room.placeBuilding('p1', { x: 2, z: 10 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
   assert.equal(room.placeBuilding('p1', { x: 24, z: 10 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
 
@@ -216,4 +223,61 @@ test('loading a legacy saved city with rail tracks in cell.buildingId migrates t
   assert.equal(newStroke.success, true);
   assert.equal(newStroke.buildings.length, 3);
   assert.equal(evaluateRailNetwork(loaded.state).crossingCount, 2);
+});
+
+test('rail stations are built over a straight run of existing track, which they absorb and give back when removed', () => {
+  const room = createRoom();
+  const ok = (x: number, z: number, type: BuildingType, o: 'EW' | 'NS' = 'EW') =>
+    room.placeBuilding('p1', { x, z }, type, undefined, o).success;
+  const check = (x: number, z: number, type: BuildingType, o: 'EW' | 'NS' = 'EW') =>
+    canPlaceBuilding(room.state.grid, { x, z }, type, room.state.resources, true, room.state.buildings, undefined, o);
+
+  // Bare ground: refused with a hint to lay track first
+  const bare = check(10, 10, BuildingType.TRANS_TRAIN_STATION);
+  assert.equal(bare.valid, false);
+  assert.match(bare.reason ?? '', /railway/);
+
+  // A line along z = 10 from x = 5 to 15 (electrified)
+  for (let x = 5; x <= 15; x++) assert.equal(ok(x, 10, BuildingType.RAIL_ELECTRIFIED), true);
+
+  // Track row must lie on the line: one row off (track inside the station body) is refused
+  assert.equal(check(8, 9, BuildingType.TRANS_TRAIN_STATION).valid, false);
+  // Running across the line instead of along it is refused
+  assert.equal(check(8, 10, BuildingType.TRANS_TRAIN_STATION, 'NS').valid, false);
+  // Overhanging the end of the line is refused
+  assert.equal(check(14, 10, BuildingType.TRANS_TRAIN_STATION).valid, false);
+
+  // A branch leaving the platform sideways is refused
+  assert.equal(ok(9, 9, BuildingType.RAIL_TRACK), true);
+  assert.equal(check(8, 10, BuildingType.TRANS_TRAIN_STATION).valid, false);
+  assert.equal(room.demolishBuilding({ x: 9, z: 9 }).success, true);
+
+  // On the line: the rails under the platform become the station's own track
+  assert.equal(ok(8, 10, BuildingType.TRANS_TRAIN_STATION), true);
+  const station = room.state.buildings.find(b => b.type === BuildingType.TRANS_TRAIN_STATION)!;
+  for (const x of [8, 9, 10]) {
+    assert.equal(room.state.grid[x][10].railId ?? null, null);
+    assert.equal(room.state.grid[x][10].buildingId, station.id);
+  }
+  const info = evaluateRailNetwork(room.state).stations.get(station.id);
+  assert.equal(info?.connected, true);
+
+  // Moving it along the line by one keeps it on track and re-lays the vacated cell
+  const moved = room.moveBuilding(station.id, { x: 9, z: 10 });
+  assert.equal(moved.success, true);
+  assert.ok(room.state.grid[8][10].railId, 'vacated platform cell gets its track back');
+  assert.equal(room.state.grid[11][10].buildingId, station.id);
+
+  // Demolishing it leaves an unbroken, still-electrified line
+  assert.equal(room.demolishBuilding({ x: 10, z: 11 }).success, true);
+  for (let x = 5; x <= 15; x++) {
+    const id = room.state.grid[x][10].railId;
+    const rail = room.state.buildings.find(b => b.id === id);
+    assert.equal(rail?.type, BuildingType.RAIL_ELECTRIFIED, `track at x=${x}`);
+  }
+
+  // NS stations sit on their west column
+  for (let z = 20; z <= 24; z++) assert.equal(ok(30, z, BuildingType.RAIL_TRACK, 'NS'), true);
+  assert.equal(ok(30, 21, BuildingType.RAIL_DEPOT, 'NS'), true);
+  assert.equal(check(29, 20, BuildingType.RAIL_FREIGHT_YARD, 'NS').valid, false);
 });

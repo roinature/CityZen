@@ -4,7 +4,7 @@ import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/resources.js';
-import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
+import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -19,6 +19,7 @@ import {
   createEmptyGrid,
   findGridBuildingToDemolish,
   getPlacementCost,
+  getRailStationTrackRow,
   getReplacedBuildings,
   levelRoadTerrain,
   normalizeGridSlots,
@@ -326,6 +327,9 @@ export class CityRoom {
               buildingId: outcome.destroyedBuildingId,
               resources: this.state.resources,
             });
+            if (outcome.destroyedBuildingId === targetBuilding.id && isRailStation(targetBuilding.type)) {
+              this.restoreStationTrack(targetBuilding);
+            }
           }
           this.broadcast(S2C.EMERGENCY_OUTCOME, { outcome, resources: this.state.resources });
         }
@@ -504,8 +508,11 @@ export class CityRoom {
       this.state.grid, position, type, density, effOrientation,
     );
 
-    // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; electrified rail upgrades standard rail in-place.
-    for (const replaced of getReplacedBuildings(this.state.grid, position, type, this.state.buildings, effOrientation)) {
+    // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; a different zone
+    // type/density rezones a tile; electrified rail upgrades standard rail in-place.
+    for (const replaced of getReplacedBuildings(
+      this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density,
+    )) {
       this.demolishBuildingByEntity(replaced);
     }
 
@@ -567,8 +574,50 @@ export class CityRoom {
       resources: this.state.resources,
     });
 
+    // Stations are built over the railway; taking one down leaves the line itself intact.
+    if (isRailStation(building.type)) this.restoreStationTrack(building);
+
     this.onMutated();
     return { success: true };
+  }
+
+  /**
+   * Lays plain track back along a removed or moved station's old track row, wherever
+   * nothing else now stands, so the railway it was built over stays joined up.
+   * Electrified if the line either side of the platform was.
+   */
+  protected restoreStationTrack(station: PlacedBuilding): void {
+    const row = getRailStationTrackRow(station.type, station.position, station.orientation);
+    if (row.length === 0) return;
+    const railAt = (x: number, z: number) => {
+      const id = this.state.grid[x]?.[z]?.railId;
+      return id ? this.state.buildings.find(b => b.id === id) : undefined;
+    };
+    const [ax, az] = station.orientation === 'NS' ? [0, 1] : [1, 0];
+    const first = row[0];
+    const last = row[row.length - 1];
+    const electrified = [railAt(first.x - ax, first.z - az), railAt(last.x + ax, last.z + az)]
+      .some(b => b?.type === BuildingType.RAIL_ELECTRIFIED);
+    const type = electrified ? BuildingType.RAIL_ELECTRIFIED : BuildingType.RAIL_TRACK;
+    const laid: PlacedBuilding[] = [];
+    for (const c of row) {
+      const cell = this.state.grid[c.x]?.[c.z];
+      if (!cell || cell.buildingId || cell.railId) continue;
+      const rail: PlacedBuilding = {
+        id: newId(),
+        type,
+        position: { x: c.x, z: c.z },
+        placedBy: station.placedBy,
+        placedAt: this.state.tick,
+        orientation: station.orientation === 'NS' ? 'NS' : 'EW',
+      };
+      setGridBuilding(this.state.grid, rail);
+      this.state.buildings.push(rail);
+      laid.push(rail);
+    }
+    if (laid.length === 0) return;
+    this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+    this.broadcast(S2C.BUILDINGS_PLACED, { buildings: laid, resources: this.state.resources });
   }
 
   setBuildingFleetSize(buildingId: string, fleetSize: number): { success: boolean; building?: PlacedBuilding; error?: string } {
@@ -754,6 +803,7 @@ export class CityRoom {
       this.state.buildings[currentIdx] = moved;
     }
     setGridBuilding(this.state.grid, moved);
+    if (isRailStation(building.type)) this.restoreStationTrack(building);
 
     // Keep any active emergency marker pinned to the building's new coordinates
     if (this.state.emergencies) {

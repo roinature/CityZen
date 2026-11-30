@@ -10,11 +10,15 @@ import {
   type RailStationNetworkInfo,
 } from '@cityzen/shared';
 import {
-  RAIL_DX,
-  RAIL_DZ,
+  LANE_OFFSET,
   RailNetwork,
+  joinRailPaths,
   sampleRailPath,
+  sliceRailPath,
   type RailPath,
+  type RailPoints,
+  type RailSample,
+  type RailStep,
   type RailStop,
   type RailTile,
 } from './RailNetwork.js';
@@ -35,12 +39,62 @@ export interface BuildingRailStatus {
   networkInfo: RailStationNetworkInfo | null;
   trains: ActiveTrainInfo[];
   canDispatch: boolean;
+  /** Friendly name of the station, e.g. "North Station". */
+  stationName: string | null;
+  /** Train services that call at this station. */
+  servedBy: TrainKind[];
+}
+
+/** What a passenger riding a train needs to know. */
+export interface TrainRideInfo {
+  id: number;
+  kind: TrainKind;
+  phase: TrainPhase;
+  x: number;
+  z: number;
+  yaw: number;
+  v: number;
+  /** Seconds left at the platform while boarding. */
+  dwell: number;
+  carCount: number;
+  /** Station the train is standing at, if boarding. */
+  atStation: string | null;
+  nextStop: string | null;
+  /** Distance to the next stop, in cells. */
+  nextStopDistance: number;
+  finalDestination: string;
+  /** The train is fading away (track demolished, or it left the map). */
+  gone: boolean;
+}
+
+export interface TrainMarker {
+  x: number;
+  z: number;
+  yaw: number;
+  length: number;
+  kind: TrainKind;
 }
 
 interface TrainCar {
   mesh: THREE.Group;
   windowMats: THREE.MeshStandardMaterial[];
-  headlightMats: THREE.MeshStandardMaterial[];
+  /** Cab-end lamp: white headlight when leading, red tail light when trailing. */
+  lampMat: THREE.MeshStandardMaterial | null;
+}
+
+interface PlannedStop {
+  s: number;
+  buildingId: string;
+}
+
+interface Point {
+  x: number;
+  z: number;
+}
+
+interface AheadPoint extends Point {
+  /** Distance ahead of the train's nose. */
+  d: number;
 }
 
 interface Train {
@@ -55,33 +109,109 @@ interface Train {
   dwell: number;
   age: number;
   leaving: number;
-  /** Building IDs of origin/destination stations (if any). */
   originBuildingId: string | null;
   destBuildingId: string | null;
   destTile: RailTile;
   destIsEdge: boolean;
   lastHeadingDir: number;
+  /** Station calls still ahead on this leg (the final destination is the path end). */
+  stops: PlannedStop[];
+  /** Building being served while boarding. */
+  dwellAt: string | null;
   x: number;
   z: number;
+  yaw: number;
+  /** Seconds spent held at a standstill by other trains. */
+  stalled: number;
+  /** Seconds left ignoring other trains, to break a rare gridlock. */
+  ghost: number;
+  /** Sampled outline of the whole train, refreshed every frame. */
+  body: Point[];
+  /** Sampled track ahead of the nose, as far as the train needs to see to stop. */
+  ahead: AheadPoint[];
+  /**
+   * Opposite-track stretch a train has claimed to run into a platform it will reverse at.
+   * Others keep out until it has turned round and left.
+   */
+  reserve: Point[];
+  /** This leg ends at a platform the train reverses at, approached on the opposite track. */
+  wrongWay: boolean;
+  /** The opposite-track stretch has been checked clear and claimed. */
+  committed: boolean;
+  /** Distance the train may run while waiting to claim its stretch (Infinity when not waiting). */
+  commitHold: number;
+  /** Where the nose waits for the claim: on plain track, clear of junctions and road crossings. */
+  claimS: number;
+  /** Where the train plans to head after this leg. */
+  nextTarget: Endpoint | null;
+  /** It will leave this leg's destination the way it came in. */
+  reverseAtEnd: boolean;
+  /** Seconds spent waiting to claim the opposite track. */
+  claimWait: number;
+  /**
+   * For a train reversing the plain way: the stretch of the opposite track its departure
+   * crossover will use, claimed before it leaves (null until claimed).
+   */
+  departClaim: Point[] | null;
+  /** The crossover stretch a train is waiting to claim; nobody else may newly claim over it. */
+  pendingDepart: Point[] | null;
+  /** How the current leg was built, so it can be rebuilt without its end crossover. */
+  leg: LegRecipe;
+  /** Closest distance ahead the train must stop short of, this frame. */
+  limit: number;
+  /** The train holding this one up, this frame. */
+  blocker: Train | null;
 }
 
 const ACCEL = 0.72;
 const BRAKE = 1.05;
 const DWELL_SECONDS = 4.6;
+const SHORT_DWELL_SECONDS = 3.2;
 const FADE_SECONDS = 0.65;
 const CROSSING_WARN_AHEAD = 3.6;
 const CROSSING_CLEAR_BEHIND = 0.8;
+/** Half the length of one car body. */
+const CAR_HALF = 0.3;
+/** Two points closer than this are on the same track (parallel tracks are 0.4 apart). */
+const CONFLICT_RADIUS = 0.3;
+/** Gap kept to the train or junction ahead. */
+const SAFETY_GAP = 0.32;
+const AHEAD_STEP = 0.2;
+/** How far short of the end a train reversing there is wholly on the opposite track. */
+const WRONG_TRACK_MARGIN = CAR_HALF + 0.3;
+/** Seconds a train waits to claim the opposite track before reversing the plain way instead. */
+const CLAIM_PATIENCE = 6;
+/** Gap kept clear behind a train that will reverse by crossing over from its tail. */
+const TRAIL_GAP = 2.6;
+/** How close to the end of its leg a train starts keeping that gap. */
+const TRAIL_WINDOW = 9;
+/** Seconds a train reversing the plain way waits to claim its crossover before going anyway. */
+const DEPART_PATIENCE = 15;
+/** A train held up this long checks whether it is caught in a circular wait. */
+const STALL_SECONDS = 2.5;
+/** Last-resort limit on waiting, whatever the cause. */
+const STALL_GIVE_UP = 60;
+/** Trains that may be headed for one station at a time (one per track). */
+const PLATFORM_CAPACITY = 2;
+const GHOST_SECONDS = 4;
 
 const CAR_SPACING: Record<TrainKind, number> = {
-  commuter: 0.74,
-  express: 0.78,
-  freight: 0.72,
+  commuter: 0.72,
+  express: 0.76,
+  freight: 0.7,
 };
 
 const CAR_COUNTS: Record<TrainKind, number> = {
-  commuter: 4,
-  express: 4,
-  freight: 5,
+  commuter: 3,
+  express: 5,
+  freight: 6,
+};
+
+/** Top-speed multipliers on straight track, and through curves & crossings. */
+const SPEED_MUL: Record<TrainKind, { straight: number; electrified: number; curve: number }> = {
+  commuter: { straight: 1, electrified: 1, curve: 1 },
+  express: { straight: 1.15, electrified: 1.45, curve: 1.08 },
+  freight: { straight: 0.78, electrified: 0.82, curve: 0.85 },
 };
 
 const TRAIN_LABELS: Record<TrainKind, string> = {
@@ -92,8 +222,60 @@ const TRAIN_LABELS: Record<TrainKind, string> = {
 
 export const TRAIN_KIND_LABELS = TRAIN_LABELS;
 
+/** Where each service may start and end a trip. */
+const TERMINI: Record<TrainKind, ReadonlySet<BuildingType>> = {
+  commuter: new Set([BuildingType.TRANS_TRAIN_STATION, BuildingType.RAIL_DEPOT]),
+  express: new Set([BuildingType.TRANS_TRAIN_STATION]),
+  freight: new Set([BuildingType.RAIL_FREIGHT_YARD]),
+};
+
+/** Stations a service calls at on the way. Express and freight run straight through. */
+const CALLS_AT: Record<TrainKind, ReadonlySet<BuildingType>> = {
+  commuter: new Set([BuildingType.TRANS_TRAIN_STATION]),
+  express: new Set(),
+  freight: new Set(),
+};
+
+const KIND_WEIGHT: Record<TrainKind, number> = {
+  commuter: 1,
+  express: 0.7,
+  freight: 0.8,
+};
+
+const STATION_NOUN: Partial<Record<BuildingType, string>> = {
+  [BuildingType.TRANS_TRAIN_STATION]: 'Station',
+  [BuildingType.RAIL_DEPOT]: 'Depot',
+  [BuildingType.RAIL_FREIGHT_YARD]: 'Freight Yard',
+};
+
+const COMPASS = ['East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest', 'North', 'Northeast'];
+
+interface LegRecipe {
+  steps: readonly RailStep[];
+  target: Endpoint;
+  prefix: RailPoints | null;
+  base: { enterFromEdge?: boolean; crossover?: boolean };
+}
+
+interface Endpoint {
+  tile: RailTile;
+  buildingId: string | null;
+  type: BuildingType | null;
+  /** Heading when entering the city from off-map (edge portals only). */
+  inDir: number | null;
+}
+
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function shuffled<T>(arr: readonly T[]): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 function railSignature(buildings: readonly PlacedBuilding[]): string {
@@ -106,13 +288,25 @@ function railSignature(buildings: readonly PlacedBuilding[]): string {
   return sig;
 }
 
+function trainLength(train: Pick<Train, 'cars' | 'carSpacing'>): number {
+  return (train.cars.length - 1) * train.carSpacing;
+}
+
+/**
+ * One car. End cars carry a driving cab facing +x; the rear one is turned around,
+ * so a train can reverse out of a terminus without running its locomotive round.
+ */
 function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, isNight: boolean): TrainCar {
   const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
   const windowMats: THREE.MeshStandardMaterial[] = [];
-  const headlightMats: THREE.MeshStandardMaterial[] = [];
 
   const isLead = carIdx === 0;
   const isTail = carIdx === totalCars - 1;
+  const isCab = isLead || isTail;
+  if (isTail && !isLead) body.rotation.y = Math.PI;
+
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e2227, roughness: 0.75 });
   const bogieMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.7 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.55, metalness: 0.25 });
@@ -126,34 +320,23 @@ function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, 
   });
   windowMats.push(winMat);
 
-  const headMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e1,
-    emissive: 0xfff3c4,
-    emissiveIntensity: isNight ? 2.4 : 0.6,
-    roughness: 0.2,
-  });
-  headlightMats.push(headMat);
-
-  const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xb71c1c,
-    emissive: 0xff1744,
-    emissiveIntensity: isNight ? 1.8 : 0.5,
-    roughness: 0.25,
-  });
+  const lampMat = isCab
+    ? new THREE.MeshStandardMaterial({ color: 0xfff8e1, emissive: 0xfff3c4, emissiveIntensity: 0.6, roughness: 0.2 })
+    : null;
 
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
     m.receiveShadow = true;
-    group.add(m);
+    body.add(m);
     return m;
   };
 
-  // Undercarriage & twin bogies sitting cleanly on top of the rails (RAIL_Y = 0.045)
-  add(new THREE.BoxGeometry(0.58, 0.045, 0.21), bogieMat, 0, 0.075, 0);
+  // Undercarriage & twin bogies sitting on the rails
+  add(new THREE.BoxGeometry(0.58, 0.045, 0.19), bogieMat, 0, 0.075, 0);
   for (const bx of [-0.19, 0.19]) {
-    add(new THREE.BoxGeometry(0.14, 0.036, 0.23), wheelMat, bx, 0.06, 0);
+    add(new THREE.BoxGeometry(0.14, 0.036, 0.19), wheelMat, bx, 0.06, 0);
   }
 
   if (kind === 'express') {
@@ -161,23 +344,18 @@ function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, 
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.35 });
     const noseMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.35 });
 
-    // Sleek streamlined body
-    add(new THREE.BoxGeometry(0.62, 0.165, 0.24), bodyMat, 0, 0.175, 0);
-    add(new THREE.BoxGeometry(0.625, 0.035, 0.246), stripeMat, 0, 0.14, 0);
-    add(new THREE.BoxGeometry(0.58, 0.03, 0.2), roofMat, 0, 0.268, 0);
-    // Continuous dark tinted window band
-    add(new THREE.BoxGeometry(0.54, 0.055, 0.248), winMat, 0, 0.2, 0);
+    add(new THREE.BoxGeometry(0.62, 0.165, 0.22), bodyMat, 0, 0.175, 0);
+    add(new THREE.BoxGeometry(0.625, 0.035, 0.226), stripeMat, 0, 0.14, 0);
+    add(new THREE.BoxGeometry(0.58, 0.03, 0.18), roofMat, 0, 0.268, 0);
+    add(new THREE.BoxGeometry(0.54, 0.055, 0.228), winMat, 0, 0.2, 0);
 
-    if (isLead || isTail) {
-      const sign = isLead ? 1 : -1;
-      // Aerodynamic sloped nose cone
-      const nose = add(new THREE.BoxGeometry(0.15, 0.11, 0.22), bodyMat, sign * 0.34, 0.145, 0);
-      nose.rotation.z = sign * -0.35;
-      add(new THREE.BoxGeometry(0.1, 0.025, 0.225), noseMat, sign * 0.36, 0.125, 0);
-      add(new THREE.BoxGeometry(0.03, 0.03, 0.14), isLead ? headMat : tailMat, sign * 0.4, 0.125, 0);
+    if (isCab) {
+      const nose = add(new THREE.BoxGeometry(0.15, 0.11, 0.2), bodyMat, 0.34, 0.145, 0);
+      nose.rotation.z = -0.35;
+      add(new THREE.BoxGeometry(0.1, 0.025, 0.205), noseMat, 0.36, 0.125, 0);
+      add(new THREE.BoxGeometry(0.03, 0.03, 0.13), lampMat!, 0.4, 0.125, 0);
     }
-    // Roof pantograph on car 1
-    if (carIdx === 1) {
+    if (carIdx === 1 || carIdx === totalCars - 2) {
       const pantoMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.4, metalness: 0.6 });
       add(new THREE.BoxGeometry(0.18, 0.014, 0.08), pantoMat, 0, 0.36, 0);
       const arm1 = add(new THREE.BoxGeometry(0.16, 0.012, 0.012), pantoMat, -0.04, 0.315, 0);
@@ -186,59 +364,57 @@ function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, 
       arm2.rotation.z = -0.55;
     }
   } else if (kind === 'commuter') {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: isLead ? 0x00695c : 0xeceff1, roughness: 0.45 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeceff1, roughness: 0.45 });
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0x00695c, roughness: 0.45 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x00897b, roughness: 0.45 });
 
-    add(new THREE.BoxGeometry(0.62, 0.17, 0.24), bodyMat, 0, 0.18, 0);
-    add(new THREE.BoxGeometry(0.625, 0.032, 0.245), accentMat, 0, 0.12, 0);
-    add(new THREE.BoxGeometry(0.6, 0.026, 0.22), roofMat, 0, 0.275, 0);
-    // Passenger windows
+    add(new THREE.BoxGeometry(0.62, 0.17, 0.22), bodyMat, 0, 0.18, 0);
+    add(new THREE.BoxGeometry(0.625, 0.032, 0.225), accentMat, 0, 0.12, 0);
+    add(new THREE.BoxGeometry(0.6, 0.026, 0.2), roofMat, 0, 0.275, 0);
     for (const wx of [-0.21, -0.07, 0.07, 0.21]) {
-      add(new THREE.BoxGeometry(0.095, 0.06, 0.246), winMat, wx, 0.195, 0);
+      add(new THREE.BoxGeometry(0.095, 0.06, 0.226), winMat, wx, 0.195, 0);
     }
-    if (isLead) {
-      add(new THREE.BoxGeometry(0.04, 0.055, 0.18), winMat, 0.305, 0.2, 0);
-      for (const lz of [-0.07, 0.07]) {
-        add(new THREE.BoxGeometry(0.02, 0.026, 0.032), headMat, 0.315, 0.135, lz);
+    // Doors
+    for (const dx of [-0.14, 0.14]) {
+      add(new THREE.BoxGeometry(0.05, 0.13, 0.228), accentMat, dx, 0.17, 0);
+    }
+    if (isCab) {
+      add(new THREE.BoxGeometry(0.08, 0.17, 0.224), cabMat, 0.275, 0.18, 0);
+      add(new THREE.BoxGeometry(0.03, 0.055, 0.17), winMat, 0.305, 0.205, 0);
+      for (const lz of [-0.065, 0.065]) {
+        add(new THREE.BoxGeometry(0.02, 0.026, 0.032), lampMat!, 0.315, 0.135, lz);
       }
     }
-    if (isTail) {
-      for (const lz of [-0.07, 0.07]) {
-        add(new THREE.BoxGeometry(0.02, 0.026, 0.032), tailMat, -0.315, 0.135, lz);
-      }
-    }
+  } else if (isCab) {
+    // Freight: diesel locomotives at both ends (distributed power)
+    const locoMat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.5 });
+    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.55 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.4 });
+    add(new THREE.BoxGeometry(0.42, 0.14, 0.19), hoodMat, -0.1, 0.165, 0);
+    add(new THREE.BoxGeometry(0.22, 0.2, 0.22), locoMat, 0.19, 0.195, 0);
+    add(new THREE.BoxGeometry(0.62, 0.025, 0.226), stripeMat, 0, 0.105, 0);
+    add(new THREE.BoxGeometry(0.04, 0.06, 0.18), winMat, 0.295, 0.23, 0);
+    add(new THREE.BoxGeometry(0.02, 0.032, 0.06), lampMat!, 0.315, 0.15, 0);
+    add(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 8), wheelMat, -0.05, 0.26, 0);
   } else {
-    // Freight train: heavy diesel locomotive + container flatcars / boxcars
-    if (isLead) {
-      const locoMat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.5 });
-      const hoodMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.55 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.4 });
-      // Long hood + high cab
-      add(new THREE.BoxGeometry(0.42, 0.14, 0.21), hoodMat, -0.1, 0.165, 0);
-      add(new THREE.BoxGeometry(0.22, 0.2, 0.24), locoMat, 0.19, 0.195, 0);
-      add(new THREE.BoxGeometry(0.62, 0.025, 0.246), stripeMat, 0, 0.105, 0);
-      add(new THREE.BoxGeometry(0.04, 0.06, 0.19), winMat, 0.295, 0.23, 0);
-      add(new THREE.BoxGeometry(0.02, 0.032, 0.06), headMat, 0.315, 0.15, 0);
-      // Exhaust stack
-      add(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 8), wheelMat, -0.05, 0.26, 0);
+    const palette = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x455a64];
+    const cargoMat = new THREE.MeshStandardMaterial({
+      color: palette[(carIdx * 2 + 1) % palette.length],
+      roughness: 0.6,
+    });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x3e3a36, roughness: 0.8 });
+    add(new THREE.BoxGeometry(0.62, 0.03, 0.22), deckMat, 0, 0.11, 0);
+    if (carIdx % 3 === 2) {
+      // Tank wagon
+      const tank = add(new THREE.CylinderGeometry(0.085, 0.085, 0.54, 12), cargoMat, 0, 0.2, 0);
+      tank.rotation.z = Math.PI / 2;
     } else {
-      const palette = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x455a64];
-      const cargoMat = new THREE.MeshStandardMaterial({
-        color: palette[(carIdx * 2 + 1) % palette.length],
-        roughness: 0.6,
-      });
-      const deckMat = new THREE.MeshStandardMaterial({ color: 0x3e3a36, roughness: 0.8 });
-      // Flatcar deck + stacked shipping container
-      add(new THREE.BoxGeometry(0.62, 0.03, 0.24), deckMat, 0, 0.11, 0);
-      add(new THREE.BoxGeometry(0.54, 0.155, 0.22), cargoMat, 0, 0.2, 0);
-      if (isTail) {
-        add(new THREE.BoxGeometry(0.02, 0.025, 0.05), tailMat, -0.315, 0.12, 0);
-      }
+      add(new THREE.BoxGeometry(0.54, 0.155, 0.2), cargoMat, 0, 0.2, 0);
     }
   }
 
   group.scale.setScalar(CELL_SIZE);
-  return { mesh: group, windowMats, headlightMats };
+  return { mesh: group, windowMats, lampMat };
 }
 
 function disposeTrainCar(car: TrainCar): void {
@@ -251,8 +427,10 @@ function disposeTrainCar(car: TrainCar): void {
 }
 
 /**
- * Simulates articulated multi-car passenger, high-speed express, and freight trains
- * operating across the city's railroad network, driving level-crossing signals & gates.
+ * Runs commuter, high-speed express, and freight trains over the city's double-track
+ * railway. Each service calls at its own kind of station; trains keep to the right-hand
+ * track, look ahead along their route for other trains and give way at junctions, so
+ * they never run into or lock up against each other. Also drives level-crossing gates.
  */
 export class TrainManager {
   private scene: THREE.Scene;
@@ -265,6 +443,8 @@ export class TrainManager {
   private maxTrains = 6;
   private nextId = 1;
   private spawnCooldown = 0;
+  private stationNames = new Map<string, string>();
+  private ridingId: number | null = null;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -285,8 +465,8 @@ export class TrainManager {
     for (const train of this.trains) {
       for (const car of train.cars) {
         for (const m of car.windowMats) m.emissiveIntensity = night ? 1.35 : 0.05;
-        for (const m of car.headlightMats) m.emissiveIntensity = night ? 2.4 : 0.6;
       }
+      this.setCabLamps(train);
     }
   }
 
@@ -303,16 +483,20 @@ export class TrainManager {
     this.network = null;
     this.railSig = '';
     this.closedCrossings.clear();
+    this.stationNames.clear();
   }
 
   private clearTrains(): void {
-    for (const t of this.trains) {
-      for (const car of t.cars) {
-        this.scene.remove(car.mesh);
-        disposeTrainCar(car);
-      }
-    }
+    for (const t of this.trains) this.removeMeshes(t);
     this.trains = [];
+    this.ridingId = null;
+  }
+
+  private removeMeshes(train: Train): void {
+    for (const car of train.cars) {
+      this.scene.remove(car.mesh);
+      disposeTrainCar(car);
+    }
   }
 
   private syncNetwork(state: CityState): void {
@@ -320,17 +504,46 @@ export class TrainManager {
     if (sig === this.railSig && this.network) return;
     this.railSig = sig;
     this.network = new RailNetwork(state.buildings, state.grid.length);
+    this.nameStations(this.network);
     if (this.network.tiles.size < 3) {
       this.clearTrains();
       return;
     }
     // Gracefully fade out trains whose tracks were demolished
     for (const train of this.trains) {
+      if (train.leaving >= 0) continue;
       const head = sampleRailPath(train.path, train.s);
-      if (!this.network.tiles.has(head.cellKey) && train.leaving < 0) {
+      const dest = this.network.tiles.get(train.destTile.key);
+      if (!this.network.tiles.has(head.cellKey) || !dest || dest.buildingId !== train.destTile.buildingId) {
         train.leaving = 0;
+        continue;
       }
+      // Re-bind to the new tile objects so route-finding from them works
+      train.destTile = dest;
     }
+  }
+
+  /** "Central Station", "North Freight Yard", … from where each stop sits in the city. */
+  private nameStations(net: RailNetwork): void {
+    this.stationNames.clear();
+    const centre = net.size / 2;
+    const used = new Map<string, number>();
+    for (const stop of net.stops) {
+      const dx = stop.centerTile.x + 0.5 - centre;
+      const dz = stop.centerTile.z + 0.5 - centre;
+      const area = Math.hypot(dx, dz) < net.size * 0.16
+        ? 'Central'
+        : COMPASS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8];
+      const base = `${area} ${STATION_NOUN[stop.type] ?? 'Station'}`;
+      const n = (used.get(base) ?? 0) + 1;
+      used.set(base, n);
+      this.stationNames.set(stop.buildingId, n === 1 ? base : `${base} ${n}`);
+    }
+  }
+
+  stationName(buildingId: string | null): string {
+    if (!buildingId) return 'Inter-City Line';
+    return this.stationNames.get(buildingId) ?? 'Station';
   }
 
   update(deltaTime: number, state: CityState | null): void {
@@ -352,7 +565,7 @@ export class TrainManager {
     const stations = net.stops.length;
     const hasEndpoints = stations + net.edgePortals.length >= 2;
     const desired = hasEndpoints
-      ? Math.min(this.maxTrains, Math.max(1, Math.min(stations + depots, Math.floor(net.tiles.size / 10) + 1)))
+      ? Math.min(this.maxTrains, Math.max(1, Math.min(stations + depots + (net.edgePortals.length > 0 ? 1 : 0), Math.floor(net.tiles.size / 10) + 1)))
       : 0;
 
     const active = this.trains.filter(t => t.leaving < 0).length;
@@ -363,18 +576,18 @@ export class TrainManager {
       if (train) this.trains.push(train);
     }
 
-    // Advance trains
+    this.resolveConflicts(dt);
+    this.breakGridlock();
+
     for (let i = this.trains.length - 1; i >= 0; i--) {
-      if (!this.stepTrain(this.trains[i], net, dt)) {
-        for (const car of this.trains[i].cars) {
-          this.scene.remove(car.mesh);
-          disposeTrainCar(car);
-        }
+      const train = this.trains[i];
+      if (!this.stepTrain(train, net, dt)) {
+        this.removeMeshes(train);
+        if (train.id === this.ridingId) this.ridingId = null;
         this.trains.splice(i, 1);
       }
     }
 
-    // Compute which level crossings are currently closed by approaching/passing trains
     this.updateClosedCrossings(net);
   }
 
@@ -384,125 +597,600 @@ export class TrainManager {
 
     for (const train of this.trains) {
       if (train.leaving >= 0) continue;
-      const tailS = Math.max(0, train.s - (train.cars.length - 1) * train.carSpacing - CROSSING_CLEAR_BEHIND);
+      const tailS = train.s - trainLength(train) - CROSSING_CLEAR_BEHIND;
       const aheadS = Math.min(train.path.length, train.s + CROSSING_WARN_AHEAD);
       const { ss, cellKeys } = train.path;
+      const mark = (key: string) => {
+        if (!net.crossings.has(key)) return;
+        for (const ck of net.crossingClusters.get(key) ?? [key]) this.closedCrossings.add(ck);
+      };
+      // The tail may still hang back past the start of the path
+      if (tailS < 0) mark(cellKeys[0]);
       for (let i = 0; i < ss.length; i++) {
         if (ss[i] < tailS) continue;
         if (ss[i] > aheadS) break;
-        const key = cellKeys[i];
-        if (net.crossings.has(key)) {
-          const cluster = net.crossingClusters.get(key);
-          if (cluster) {
-            for (const ck of cluster) this.closedCrossings.add(ck);
-          } else {
-            this.closedCrossings.add(key);
-          }
-        }
+        mark(cellKeys[i]);
       }
     }
   }
 
-  private isTrackHeadClear(x: number, z: number, excludeId = -1): boolean {
-    for (const other of this.trains) {
-      if (other.id === excludeId) continue;
-      if (Math.hypot(other.x - x, other.z - z) < 3.2) return false;
+  // ── Keeping trains apart ────────────────────────────────────────────
+
+  /** Samples each train's outline and the track it is about to cover. */
+  private measureTrain(train: Train): void {
+    const body: Point[] = [];
+    for (let i = 0; i < train.cars.length; i++) {
+      const cs = train.s - i * train.carSpacing;
+      for (const off of [CAR_HALF, 0, -CAR_HALF]) {
+        const p = sampleRailPath(train.path, cs + off);
+        body.push({ x: p.x, z: p.z });
+      }
     }
-    return true;
+    train.body = body;
+
+    const ahead: AheadPoint[] = [];
+    if (train.leaving < 0) {
+      const reach = Math.min(5, Math.max(train.v, 0.6) ** 2 / (2 * BRAKE) + 1.4);
+      const nose = train.s + CAR_HALF;
+      // Up to where the nose will stand once the train has drawn up at the end of its leg
+      let end = Math.min(train.path.length + CAR_HALF + SAFETY_GAP, nose + reach);
+      // Not going past the crossover until the opposite track is claimed
+      if (train.wrongWay && !train.committed) {
+        end = Math.min(end, train.claimS + AHEAD_STEP);
+      }
+      for (let s = nose + AHEAD_STEP; s <= end + 1e-6; s += AHEAD_STEP) {
+        const p = sampleRailPath(train.path, s);
+        ahead.push({ x: p.x, z: p.z, d: s - nose });
+      }
+    }
+    train.ahead = ahead;
+
+    if (train.leaving >= 0) {
+      train.reserve = [];
+    } else if (!train.wrongWay) {
+      // Reversing the plain way (crossing over from the tail): keep followers back far
+      // enough to leave room for that crossover.
+      const reserve: Point[] = [];
+      if (this.reversesPlainly(train) && train.path.length - train.s < TRAIL_WINDOW) {
+        const rear = train.s - trainLength(train) - CAR_HALF;
+        // Along the track the train is on now, even where its path came across from the other one
+        for (let s = rear - TRAIL_GAP; s < rear; s += AHEAD_STEP) {
+          reserve.push(TrainManager.onTrack(sampleRailPath(train.path, s), 1));
+        }
+      }
+      if (train.departClaim) reserve.push(...train.departClaim);
+      train.reserve = reserve;
+    }
   }
 
-  private chooseTrainKind(originType: BuildingType | null, destType: BuildingType | null, electrifiedShare: number): TrainKind {
-    if (originType === BuildingType.RAIL_FREIGHT_YARD || destType === BuildingType.RAIL_FREIGHT_YARD) {
-      return 'freight';
+  /** Whether a train standing at the end of its leg will cross over from its tail to leave. */
+  private reversesPlainly(train: Train): boolean {
+    if (train.wrongWay || train.stops.length > 0) return false;
+    return train.destIsEdge ? train.id === this.ridingId : train.reverseAtEnd;
+  }
+
+  /**
+   * The opposite-track stretch beside and behind a standing train's tail: where its
+   * crossover will take it when it reverses.
+   */
+  private departureStretch(train: Train): Point[] {
+    const pts: Point[] = [];
+    const tailS = train.s - trainLength(train);
+    for (let s = tailS - TRAIL_GAP; s <= tailS + CAR_HALF; s += AHEAD_STEP) {
+      pts.push(TrainManager.onTrack(sampleRailPath(train.path, s), -1));
     }
-    if (electrifiedShare >= 0.5) return 'express';
-    return 'commuter';
+    return pts;
+  }
+
+  /** A path sample moved across onto the given track (+1 right-hand for its heading, -1 the other). */
+  private static onTrack(p: RailSample, lane: number): Point {
+    const shift = (lane - p.lane) * LANE_OFFSET;
+    // Right-hand normal of the heading
+    return { x: p.x + Math.sin(p.yaw) * shift, z: p.z + Math.cos(p.yaw) * shift };
+  }
+
+  /** Distance along `ahead` to the first point that touches `points`, or Infinity. */
+  private static firstHit(ahead: readonly AheadPoint[], points: readonly Point[]): number {
+    const r2 = CONFLICT_RADIUS * CONFLICT_RADIUS;
+    for (const a of ahead) {
+      for (const p of points) {
+        const dx = a.x - p.x;
+        const dz = a.z - p.z;
+        if (dx * dx + dz * dz < r2) return a.d;
+      }
+    }
+    return Infinity;
+  }
+
+  /** Where two look-ahead paths first meet: distances along each, or null. */
+  private static pathMeet(a: readonly AheadPoint[], b: readonly AheadPoint[]): { da: number; db: number } | null {
+    const r2 = CONFLICT_RADIUS * CONFLICT_RADIUS;
+    for (const p of a) {
+      for (const q of b) {
+        const dx = p.x - q.x;
+        const dz = p.z - q.z;
+        if (dx * dx + dz * dz < r2) return { da: p.d, db: q.d };
+      }
+    }
+    return null;
+  }
+
+  /** Whether `a` keeps going when it and `b` are in each other's way. */
+  private outranks(a: Train, b: Train): boolean {
+    if (a.id === this.ridingId) return true;
+    if (b.id === this.ridingId) return false;
+    if (a.ghost > 0 !== b.ghost > 0) return a.ghost > 0;
+    return a.id < b.id;
+  }
+
+  /**
+   * Works out how far each train may run this frame:
+   * 1. Never run into another train (same-track following, or one standing on a junction).
+   * 2. Keep out of the track a terminating train has reserved to cross over on, unless
+   *    that train is itself waiting for us to move.
+   * 3. When two trains are heading for the same piece of track, the one further away gives way.
+   * 4. If two trains end up nose to nose, the higher-ranked one goes.
+   * Each train remembers who holds it up, so a rare circular wait can be spotted and broken.
+   */
+  private resolveConflicts(dt: number): void {
+    const live = this.trains.filter(t => t.leaving < 0);
+    for (const t of this.trains) {
+      this.measureTrain(t);
+      t.limit = Infinity;
+      t.blocker = null;
+    }
+    if (live.length < 2) return;
+
+    const bodyHits = new Map<Train, Map<Train, number>>();
+    const reserveHits = new Map<Train, Map<Train, number>>();
+    for (const t of live) {
+      const bh = new Map<Train, number>();
+      const rh = new Map<Train, number>();
+      for (const o of live) {
+        if (o === t) continue;
+        const d = TrainManager.firstHit(t.ahead, o.body);
+        if (d < Infinity) bh.set(o, d);
+        const r = TrainManager.firstHit(t.ahead, o.reserve);
+        if (r < Infinity) rh.set(o, r);
+      }
+      bodyHits.set(t, bh);
+      reserveHits.set(t, rh);
+    }
+
+    const hold = (t: Train, o: Train, d: number) => {
+      if (d < t.limit) {
+        t.limit = d;
+        t.blocker = o;
+      }
+    };
+
+    for (const t of live) {
+      if (t.ghost > 0) continue;
+      const bh = bodyHits.get(t)!;
+      for (const [o, d] of bh) {
+        if (bodyHits.get(o)!.has(t) && this.outranks(t, o)) continue;
+        hold(t, o, d);
+      }
+      for (const [o, d] of reserveHits.get(t)!) {
+        // o's claim only gives way if o is itself waiting for t to move
+        if (bodyHits.get(o)!.has(t)) continue;
+        hold(t, o, d);
+      }
+    }
+
+    // Paths about to cross: decided once per pair, so both trains agree on who gives way
+    for (let i = 0; i < live.length; i++) {
+      for (let j = i + 1; j < live.length; j++) {
+        const a = live[i];
+        const b = live[j];
+        // Already held by the other's body or claimed track: nothing more to settle
+        if (bodyHits.get(a)!.has(b) || bodyHits.get(b)!.has(a)) continue;
+        if (reserveHits.get(a)!.has(b) || reserveHits.get(b)!.has(a)) continue;
+        const meet = TrainManager.pathMeet(a.ahead, b.ahead);
+        if (!meet) continue;
+        const aYields = meet.da > meet.db + 0.05 || (Math.abs(meet.da - meet.db) <= 0.05 && this.outranks(b, a));
+        const [yielder, other] = aYields ? [a, b] : [b, a];
+        if (yielder.ghost > 0) continue;
+        // The first point on the yielder's own path that touches the other's path
+        const d = TrainManager.firstHit(yielder.ahead, other.ahead);
+        hold(yielder, other, d);
+      }
+    }
+    this.claimWrongTrackRuns(live, dt);
+  }
+
+  /**
+   * A train about to cross to the opposite track for a platform it will reverse at
+   * first makes sure that stretch is empty and nobody is about to enter it, then claims
+   * it. Until then it waits on its own track, short of the crossover.
+   */
+  private claimWrongTrackRuns(live: readonly Train[], dt: number): void {
+    // Plain reversals claim their crossover while standing at the platform
+    for (const t of live) {
+      if (t.departClaim || t.phase !== 'boarding' || t.s < t.path.length - 0.05 || !this.reversesPlainly(t)) continue;
+      const pts = this.departureStretch(t);
+      let obstacle: Train | null = null;
+      for (const o of live) {
+        if (o === t) continue;
+        const probe = pts.map(p => ({ ...p, d: 0 }));
+        if (TrainManager.firstHit(probe, o.body) < Infinity || TrainManager.firstHit(probe, o.reserve) < Infinity) {
+          obstacle = o;
+          break;
+        }
+      }
+      if (obstacle) {
+        if (t.limit === Infinity) t.blocker = obstacle;
+        t.pendingDepart = pts;
+      } else {
+        t.departClaim = pts;
+        t.pendingDepart = null;
+        t.reserve = [...t.reserve, ...pts];
+      }
+    }
+    for (const t of live) {
+      t.commitHold = Infinity;
+      const startS = t.path.endCrossoverS;
+      if (!t.wrongWay || t.committed || startS === null) continue;
+      const toStart = t.claimS - (t.s + CAR_HALF);
+      if (toStart > (t.v * t.v) / (2 * BRAKE) + 1.5) continue;
+      const from = t.path.endReserveS ?? startS;
+      const to = t.path.length + CAR_HALF;
+      const obstacle = this.stretchObstacle(t.path, from, to, t, true)
+        ?? this.reserveOnApproach(t, from);
+      if (obstacle && t.claimWait > CLAIM_PATIENCE) {
+        this.abandonWrongWay(t);
+        continue;
+      }
+      if (!obstacle) {
+        t.committed = true;
+        const reserve: Point[] = [];
+        for (let s = from; s <= to; s += AHEAD_STEP) {
+          const p = sampleRailPath(t.path, s);
+          reserve.push({ x: p.x, z: p.z });
+        }
+        t.reserve = reserve;
+      } else {
+        t.commitHold = Math.max(0, toStart) + SAFETY_GAP;
+        if (t.v < 0.05) t.claimWait += dt;
+        // Recorded so a circular wait through this train can be spotted
+        if (t.limit === Infinity) t.blocker = obstacle;
+      }
+    }
+  }
+
+  /**
+   * Gives up running into the platform on the opposite track: rebuilds the leg exactly
+   * as planned but staying on the train's own track, to reverse the plain way there.
+   */
+  private abandonWrongWay(t: Train): void {
+    const net = this.network;
+    if (!net) return;
+    const { steps, target, prefix, base } = t.leg;
+    const leg = this.buildLeg(t.kind, net, steps, { ...base, exitToEdge: !target.buildingId });
+    t.path = prefix ? joinRailPaths(prefix, leg).path : leg;
+    t.wrongWay = false;
+    t.committed = false;
+    t.reserve = [];
+    t.claimWait = 0;
+    t.commitHold = Infinity;
+    const skip = new Set(t.originBuildingId ? [t.originBuildingId] : []);
+    t.stops = this.plannedStops(t.kind, steps, t.path, t.s, net, skip);
+  }
+
+  /**
+   * Spots trains stuck waiting on each other in a circle (A waits for B waits for A)
+   * and lets the highest-ranked one squeeze through, so the line never locks up.
+   */
+  private breakGridlock(): void {
+    for (const t of this.trains) {
+      if (t.ghost > 0 || t.leaving >= 0) continue;
+      if (t.stalled > STALL_GIVE_UP) {
+        t.ghost = GHOST_SECONDS;
+        t.stalled = 0;
+        continue;
+      }
+      if (t.stalled < STALL_SECONDS) continue;
+      const cycle: Train[] = [t];
+      let cur = t.blocker;
+      while (cur && cur !== t && cycle.length < 12 && !cycle.includes(cur)) {
+        cycle.push(cur);
+        cur = cur.blocker;
+      }
+      if (cur !== t) continue;
+      // Prefer undoing plans nobody has acted on yet over letting a train squeeze through
+      const claimer = cycle.find(c => c.commitHold < Infinity);
+      if (claimer) {
+        this.abandonWrongWay(claimer);
+        for (const c of cycle) c.stalled = 0;
+        continue;
+      }
+      const unstarted = cycle.find(c => c.wrongWay && c.committed && c.path.endCrossoverS !== null
+        && c.s + CAR_HALF < c.path.endCrossoverS);
+      if (unstarted) {
+        unstarted.committed = false;
+        unstarted.reserve = [];
+        for (const c of cycle) c.stalled = 0;
+        continue;
+      }
+      let lead = cycle[0];
+      for (const c of cycle) if (this.outranks(c, lead)) lead = c;
+      lead.ghost = GHOST_SECONDS;
+      for (const c of cycle) c.stalled = 0;
+    }
+  }
+
+  // ── Services & routes ───────────────────────────────────────────────
+
+  private endpointsFor(kind: TrainKind, net: RailNetwork): Endpoint[] {
+    const out: Endpoint[] = [];
+    for (const stop of net.stops) {
+      if (TERMINI[kind].has(stop.type)) {
+        out.push({ tile: stop.centerTile, buildingId: stop.buildingId, type: stop.type, inDir: null });
+      }
+    }
+    for (const p of net.edgePortals) {
+      out.push({ tile: p.tile, buildingId: null, type: null, inDir: p.inDir });
+    }
+    return out;
+  }
+
+  /** Whether enough trains are already bound for this station to fill its platforms. */
+  private isFull(endpoint: Endpoint, except: Train | null = null): boolean {
+    if (!endpoint.buildingId) return false;
+    let n = 0;
+    for (const t of this.trains) {
+      if (t !== except && t.leaving < 0 && t.destBuildingId === endpoint.buildingId) n++;
+    }
+    return n >= PLATFORM_CAPACITY;
+  }
+
+  /** Which services can run at all, weighted towards ones there are fewer of. */
+  private pickKind(net: RailNetwork): TrainKind | null {
+    const edges = net.edgePortals.length;
+    const counts: Record<TrainKind, number> = { commuter: 0, express: 0, freight: 0 };
+    for (const t of this.trains) if (t.leaving < 0) counts[t.kind]++;
+    const options: Array<[TrainKind, number]> = [];
+    for (const kind of ['commuter', 'express', 'freight'] as const) {
+      const stations = net.stops.filter(s => TERMINI[kind].has(s.type)).length;
+      // Needs two ends, at least one of them in the city (express & freight may also pass straight through)
+      const viable = stations >= 2 || (stations >= 1 && edges >= 1) || (kind !== 'commuter' && edges >= 2);
+      if (!viable) continue;
+      let w = KIND_WEIGHT[kind] / (1 + counts[kind]);
+      if (stations === 0) w *= 0.35;
+      options.push([kind, w]);
+    }
+    if (options.length === 0) return null;
+    let r = Math.random() * options.reduce((sum, [, w]) => sum + w, 0);
+    for (const [kind, w] of options) {
+      r -= w;
+      if (r <= 0) return kind;
+    }
+    return options[options.length - 1][0];
+  }
+
+  private buildLeg(
+    kind: TrainKind,
+    net: RailNetwork,
+    steps: readonly RailStep[],
+    opts: { enterFromEdge?: boolean; exitToEdge?: boolean; crossover?: boolean; endCrossover?: number },
+  ): RailPath {
+    const mul = SPEED_MUL[kind];
+    const elec = steps.filter(s => s.tile.isElectrified).length / Math.max(1, steps.length);
+    return net.buildPath(steps, {
+      ...opts,
+      speedMul: elec >= 0.5 ? mul.electrified : mul.straight,
+      curveMul: mul.curve,
+    });
+  }
+
+  /**
+   * Decides, when a leg is planned, what the train does at its destination: carry on
+   * straight through if some next destination lies ahead, or turn back. Knowing early
+   * lets a train that will turn back run into the platform on the opposite track.
+   */
+  private chooseEnd(kind: TrainKind, net: RailNetwork, finalDir: number, target: Endpoint): { reverseAtEnd: boolean; nextTarget: Endpoint | null } {
+    if (!target.buildingId) return { reverseAtEnd: false, nextTarget: null };
+    const options = shuffled(this.endpointsFor(kind, net).filter(e => e.tile !== target.tile));
+    options.sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
+    for (const c of options.slice(0, 4)) {
+      const steps = net.findRoute(target.tile, [finalDir], c.tile);
+      if (steps && steps.length >= 3) return { reverseAtEnd: false, nextTarget: c };
+    }
+    return { reverseAtEnd: true, nextTarget: options[0] ?? null };
+  }
+
+  /**
+   * Builds a leg along `steps`, stitched onto `prefix` (where the train stands now).
+   * If the train will turn back at the end and there is room, the leg finishes on the
+   * opposite track.
+   */
+  private composeLeg(
+    kind: TrainKind,
+    len: number,
+    net: RailNetwork,
+    steps: readonly RailStep[],
+    target: Endpoint,
+    prefix: RailPoints | null,
+    base: { enterFromEdge?: boolean; crossover?: boolean },
+    startS: (path: RailPath) => number,
+  ): { path: RailPath; s: number; wrongWay: boolean; reverseAtEnd: boolean; nextTarget: Endpoint | null; recipe: LegRecipe; claimS: number } {
+    const end = this.chooseEnd(kind, net, steps[steps.length - 1].dir, target);
+    const recipe: LegRecipe = { steps, target, prefix, base };
+    const build = (endCrossover?: number) => {
+      const leg = this.buildLeg(kind, net, steps, { ...base, exitToEdge: !target.buildingId, endCrossover });
+      if (!prefix) return { path: leg, s: startS(leg) };
+      const joined = joinRailPaths(prefix, leg);
+      return { path: joined.path, s: joined.joinS };
+    };
+    if (end.reverseAtEnd && !base.crossover) {
+      const wrong = build(len + WRONG_TRACK_MARGIN);
+      if (wrong.path.endCrossoverS !== null && wrong.path.endCrossoverS > wrong.s + CAR_HALF + 0.6) {
+        const claimS = this.waitingSpot(net, wrong.path, wrong.path.endCrossoverS, wrong.s + CAR_HALF);
+        return { ...wrong, wrongWay: true, ...end, recipe, claimS };
+      }
+    }
+    return { ...build(), wrongWay: false, ...end, recipe, claimS: Infinity };
+  }
+
+  /**
+   * Backs a waiting point off from `s` until the nose stands clear of any junction or
+   * road crossing, so a train held there never blocks crossing traffic.
+   */
+  private waitingSpot(net: RailNetwork, path: RailPath, s: number, min: number): number {
+    const busy = (at: number) => {
+      for (const ahead of [0, CONFLICT_RADIUS + 0.1, CONFLICT_RADIUS + 0.4]) {
+        const p = sampleRailPath(path, at + ahead);
+        const tile = net.tileAt(Math.floor(p.x), Math.floor(p.z));
+        if (!tile) continue;
+        let links = 0;
+        for (let d = 0; d < 4; d++) if (tile.links & (1 << d)) links++;
+        if (links >= 3 || tile.isCrossing) return true;
+      }
+      return false;
+    };
+    let spot = s;
+    while (spot > min && busy(spot)) spot -= AHEAD_STEP;
+    return Math.max(min, spot);
+  }
+
+  /** Station calls along a leg, after `fromS`, excluding the final destination. */
+  private plannedStops(kind: TrainKind, steps: readonly RailStep[], path: RailPath, fromS: number, net: RailNetwork, skip: ReadonlySet<string>): PlannedStop[] {
+    const stops: PlannedStop[] = [];
+    const calls = CALLS_AT[kind];
+    if (calls.size === 0) return stops;
+    for (let i = 1; i < steps.length - 1; i++) {
+      const tile = steps[i].tile;
+      if (!tile.isStation || skip.has(tile.buildingId) || !calls.has(tile.type)) continue;
+      const stop = net.stopByBuildingId.get(tile.buildingId);
+      if (!stop || stop.centerTile !== tile) continue;
+      const s = path.stepS[i];
+      if (s > fromS + 0.5 && s < path.length - 0.5) stops.push({ s, buildingId: tile.buildingId });
+    }
+    return stops;
+  }
+
+  /** A train whose claimed track lies on the way from `t`'s nose to `until`. */
+  private reserveOnApproach(t: Train, until: number): Train | null {
+    const pts: AheadPoint[] = [];
+    for (let s = t.s + CAR_HALF + AHEAD_STEP; s < until; s += AHEAD_STEP) {
+      const p = sampleRailPath(t.path, s);
+      pts.push({ x: p.x, z: p.z, d: 0 });
+    }
+    for (const o of this.trains) {
+      if (o !== t && TrainManager.firstHit(pts, o.reserve) < Infinity) return o;
+    }
+    return null;
+  }
+
+  /** Whether a stretch of track is free of trains, now and about to be. */
+  private isStretchClear(path: RailPath, from: number, to: number, except: Train | null = null): boolean {
+    return this.stretchObstacle(path, from, to, except) === null;
+  }
+
+  /** The first train on, claiming, or about to enter a stretch of track; null if it is free. */
+  private stretchObstacle(path: RailPath, from: number, to: number, except: Train | null, claiming = false): Train | null {
+    const pts: AheadPoint[] = [];
+    for (let s = from; s <= to; s += AHEAD_STEP) {
+      const p = sampleRailPath(path, s);
+      pts.push({ x: p.x, z: p.z, d: s - from });
+    }
+    for (const o of this.trains) {
+      if (o === except) continue;
+      if (TrainManager.firstHit(pts, o.body) < Infinity || TrainManager.firstHit(pts, o.reserve) < Infinity) return o;
+      // First come, first served: don't claim over a train already waiting to claim
+      if (claiming && o.pendingDepart && TrainManager.firstHit(pts, o.pendingDepart) < Infinity) return o;
+      if (o.leaving < 0 && TrainManager.pathMeet(pts, o.ahead)) return o;
+    }
+    return null;
   }
 
   private spawnAmbientTrain(net: RailNetwork): Train | null {
-    // Candidate origins: stations, depots, freight yards, and map-edge portals
-    type Endpoint =
-      | { kind: 'stop'; stop: RailStop }
-      | { kind: 'edge'; tile: RailTile; inDir: number; outDir: number };
-
-    const endpoints: Endpoint[] = [
-      ...net.stops.map(stop => ({ kind: 'stop' as const, stop })),
-      ...net.edgePortals.map(p => ({ kind: 'edge' as const, tile: p.tile, inDir: p.inDir, outDir: p.outDir })),
-    ];
+    const kind = this.pickKind(net);
+    if (!kind) return null;
+    const endpoints = this.endpointsFor(kind, net);
     if (endpoints.length < 2) return null;
 
     for (let attempt = 0; attempt < 8; attempt++) {
       const a = pick(endpoints);
       const b = pick(endpoints);
-      if (a.kind === 'stop' && b.kind === 'stop' && a.stop.buildingId === b.stop.buildingId) continue;
-      if (a.kind === 'edge' && b.kind === 'edge' && a.tile === b.tile) continue;
-
-      const startTile = a.kind === 'stop' ? a.stop.centerTile : a.tile;
-      const startDirs = a.kind === 'stop'
-        ? (a.stop.axis === 'EW' ? [0, 2] : [1, 3])
-        : [a.inDir];
-      const goalTile = b.kind === 'stop' ? b.stop.centerTile : b.tile;
-
-      const steps = net.findRoute(startTile, startDirs, goalTile);
-      if (!steps || steps.length < 3) continue;
-
-      const enterFromEdge = a.kind === 'edge';
-      const exitToEdge = b.kind === 'edge';
-      const path = net.buildPath(steps, enterFromEdge, exitToEdge);
-      const startSample = sampleRailPath(path, enterFromEdge ? 0 : 1.0);
-      if (!this.isTrackHeadClear(startSample.x, startSample.z)) continue;
-
-      const kind = this.chooseTrainKind(
-        a.kind === 'stop' ? a.stop.type : null,
-        b.kind === 'stop' ? b.stop.type : null,
-        path.electrifiedShare,
-      );
-      return this.createTrain({
-        kind,
-        path,
-        originBuildingId: a.kind === 'stop' ? a.stop.buildingId : null,
-        destBuildingId: b.kind === 'stop' ? b.stop.buildingId : null,
-        destTile: goalTile,
-        destIsEdge: exitToEdge,
-        lastHeadingDir: steps[steps.length - 1].dir,
-        startFromEdge: enterFromEdge,
-      });
+      if (a.tile === b.tile || this.isFull(b) || this.isFull(a)) continue;
+      if (!a.buildingId && !b.buildingId && kind === 'commuter') continue;
+      const train = this.launch(kind, net, a, b);
+      if (train) return train;
     }
     return null;
+  }
+
+  /** Puts a new train on the line from `a` to `b`, if the route exists and the track is clear. */
+  private launch(kind: TrainKind, net: RailNetwork, a: Endpoint, b: Endpoint): Train | null {
+    const stop = a.buildingId ? net.stopByBuildingId.get(a.buildingId) : undefined;
+    const startDirs = stop ? (stop.axis === 'EW' ? [0, 2] : [1, 3]) : [a.inDir ?? 0];
+    const steps = net.findRoute(a.tile, startDirs, b.tile);
+    if (!steps || steps.length < 3) return null;
+
+    const enterFromEdge = !a.buildingId;
+    const len = (CAR_COUNTS[kind] - 1) * CAR_SPACING[kind];
+    // Stand the train centred on the platform, or just off the map edge
+    const leg = this.composeLeg(kind, len, net, steps, b, null, { enterFromEdge },
+      path => (enterFromEdge ? 0 : Math.min(path.length * 0.3, len * 0.5)));
+    const { path, s: s0 } = leg;
+    if (!this.isStretchClear(path, s0 - len - 0.6, s0 + 1.6)) return null;
+
+    return this.createTrain({
+      kind,
+      path,
+      s0,
+      originBuildingId: a.buildingId,
+      destBuildingId: b.buildingId,
+      destTile: b.tile,
+      destIsEdge: !b.buildingId,
+      lastHeadingDir: steps[steps.length - 1].dir,
+      startFromEdge: enterFromEdge,
+      stops: this.plannedStops(kind, steps, path, s0, net, new Set(a.buildingId ? [a.buildingId] : [])),
+      wrongWay: leg.wrongWay,
+      reverseAtEnd: leg.reverseAtEnd,
+      nextTarget: leg.nextTarget,
+      recipe: leg.recipe,
+      claimS: leg.claimS,
+    });
   }
 
   private createTrain(opts: {
     kind: TrainKind;
     path: RailPath;
+    s0: number;
     originBuildingId: string | null;
     destBuildingId: string | null;
     destTile: RailTile;
     destIsEdge: boolean;
     lastHeadingDir: number;
     startFromEdge: boolean;
+    stops: PlannedStop[];
+    wrongWay: boolean;
+    reverseAtEnd: boolean;
+    nextTarget: Endpoint | null;
+    recipe: LegRecipe;
+    claimS: number;
   }): Train {
     const count = CAR_COUNTS[opts.kind];
-    const spacing = CAR_SPACING[opts.kind];
     const cars: TrainCar[] = [];
     for (let i = 0; i < count; i++) {
       const car = createTrainCarMesh(opts.kind, i, count, this.isNight);
       this.scene.add(car.mesh);
       cars.push(car);
     }
-
-    const initialS = opts.startFromEdge ? 0 : Math.min(opts.path.length * 0.25, (count - 1) * spacing * 0.5);
-    const head = sampleRailPath(opts.path, initialS);
+    const head = sampleRailPath(opts.path, opts.s0);
 
     const train: Train = {
       id: this.nextId++,
       kind: opts.kind,
       cars,
-      carSpacing: spacing,
+      carSpacing: CAR_SPACING[opts.kind],
       path: opts.path,
-      s: initialS,
+      s: opts.s0,
       v: opts.startFromEdge ? head.speed * 0.8 : 0,
-      phase: 'running',
-      dwell: 0,
+      phase: opts.startFromEdge ? 'running' : 'boarding',
+      dwell: opts.startFromEdge ? 0 : SHORT_DWELL_SECONDS,
       age: 0,
       leaving: -1,
       originBuildingId: opts.originBuildingId,
@@ -510,15 +1198,37 @@ export class TrainManager {
       destTile: opts.destTile,
       destIsEdge: opts.destIsEdge,
       lastHeadingDir: opts.lastHeadingDir,
+      stops: opts.stops,
+      dwellAt: opts.startFromEdge ? null : opts.originBuildingId,
       x: head.x,
       z: head.z,
+      yaw: head.yaw,
+      stalled: 0,
+      ghost: 0,
+      body: [],
+      ahead: [],
+      reserve: [],
+      wrongWay: opts.wrongWay,
+      committed: false,
+      commitHold: Infinity,
+      nextTarget: opts.nextTarget,
+      reverseAtEnd: opts.reverseAtEnd,
+      claimWait: 0,
+      claimS: opts.claimS,
+      departClaim: null,
+      pendingDepart: null,
+      leg: opts.recipe,
+      limit: Infinity,
+      blocker: null,
     };
+    this.setCabLamps(train);
     this.positionCars(train);
     return train;
   }
 
   private stepTrain(train: Train, net: RailNetwork, dt: number): boolean {
     train.age += dt;
+    if (train.ghost > 0) train.ghost -= dt;
     if (train.leaving >= 0) {
       train.leaving += dt;
       this.positionCars(train);
@@ -528,9 +1238,18 @@ export class TrainManager {
     if (train.phase === 'boarding') {
       train.v = 0;
       train.dwell -= dt;
-      if (train.dwell <= 0) {
-        if (!this.planNextLeg(train, net)) {
-          train.leaving = 0;
+      const atEnd = train.s >= train.path.length - 0.05;
+      const awaitingClaim = atEnd && !train.departClaim && this.reversesPlainly(train);
+      if (train.dwell <= 0 && awaitingClaim && train.claimWait < DEPART_PATIENCE) {
+        // Platform work done, but the crossover out isn't clear yet
+        train.claimWait += dt;
+        if (train.blocker) train.stalled += dt;
+      } else if (train.dwell <= 0) {
+        train.dwellAt = null;
+        if (atEnd) {
+          if (!this.planNextLeg(train, net)) train.leaving = 0;
+        } else {
+          train.phase = 'departing';
         }
       }
       this.positionCars(train);
@@ -540,48 +1259,69 @@ export class TrainManager {
     const head = sampleRailPath(train.path, train.s);
     let vmax = head.speed;
 
-    // Look ahead for curves or upcoming slower segments
-    const lookStep = 0.5;
-    for (let ahead = lookStep; ahead <= 2.5; ahead += lookStep) {
-      const sample = sampleRailPath(train.path, train.s + ahead);
+    // Look ahead for curves or slower stretches
+    for (let ahead = 0.5; ahead <= 2.5; ahead += 0.5) {
+      const sample = sampleRailPath(train.path, Math.min(train.path.length, train.s + ahead));
       if (sample.speed < vmax) {
         vmax = Math.min(vmax, Math.sqrt(sample.speed * sample.speed + 2 * BRAKE * ahead));
       }
     }
 
-    // Brake smoothly into station stops (non-edge destinations)
-    const distToEnd = Math.max(0, train.path.length - train.s);
-    if (!train.destIsEdge) {
-      vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * distToEnd) + 0.08);
+    // Brake smoothly into the next station call, or the terminus
+    const nextStop = train.stops[0];
+    if (nextStop) {
+      vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, nextStop.s - train.s)) + 0.08);
+    } else if (!train.destIsEdge) {
+      vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, train.path.length - train.s)) + 0.08);
     }
 
-    // Simple block-signal headway: slow down if another train is right ahead
-    const dirX = Math.cos(head.yaw);
-    const dirZ = -Math.sin(head.yaw);
-    for (const other of this.trains) {
-      if (other === train || other.leaving >= 0) continue;
-      const dx = other.x - train.x;
-      const dz = other.z - train.z;
-      const along = dx * dirX + dz * dirZ;
-      const perp = Math.abs(-dx * dirZ + dz * dirX);
-      if (along > 0.3 && along < 3.6 && perp < 0.75) {
-        const safeGap = Math.max(0, along - 2.2);
-        vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * safeGap));
-      }
+    // Hold back for whatever lies ahead on the track. A train waiting to claim the
+    // opposite track always holds, even when squeezing through a gridlock.
+    const blocked = train.limit < Infinity && train.ghost <= 0;
+    const limit = Math.min(blocked ? train.limit : Infinity, train.commitHold);
+    if (limit < Infinity) {
+      vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, limit - SAFETY_GAP)));
+      if (limit <= SAFETY_GAP + 0.05) vmax = 0;
     }
 
     train.v = vmax > train.v
       ? Math.min(vmax, train.v + ACCEL * dt)
-      : Math.max(vmax, train.v - BRAKE * dt);
+      : Math.max(vmax, train.v - BRAKE * 1.6 * dt);
+    if (train.v > 0.15 && train.phase === 'departing') train.phase = 'running';
 
-    train.s = Math.min(train.path.length, train.s + train.v * dt);
+    // Time spent held at a standstill by another train (see breakGridlock)
+    if (train.blocker && train.v < 0.03 && (blocked || train.commitHold < Infinity)) train.stalled += dt;
+    else train.stalled = 0;
+
+    let nextS = Math.min(train.path.length, train.s + train.v * dt);
+    if (nextStop && nextS >= nextStop.s - 0.02) {
+      nextS = nextStop.s;
+      train.stops.shift();
+      train.s = nextS;
+      train.phase = 'boarding';
+      train.dwell = SHORT_DWELL_SECONDS;
+      train.dwellAt = nextStop.buildingId;
+      train.v = 0;
+      this.positionCars(train);
+      return true;
+    }
+    train.s = nextS;
 
     if (train.s >= train.path.length - 0.02) {
       if (train.destIsEdge) {
-        train.leaving = 0;
+        if (train.id === this.ridingId) {
+          // Carrying a passenger: wait past the city limits, then come back in
+          train.phase = 'boarding';
+          train.dwell = 1.6;
+          train.dwellAt = null;
+          train.v = 0;
+        } else {
+          train.leaving = 0;
+        }
       } else {
         train.phase = 'boarding';
         train.dwell = DWELL_SECONDS;
+        train.dwellAt = train.destBuildingId;
         train.v = 0;
       }
     }
@@ -590,48 +1330,107 @@ export class TrainManager {
     return true;
   }
 
+  /**
+   * Sends a train that has finished its leg somewhere new: straight on through the
+   * station, or back out the way it came. A train that planned to turn back has run in
+   * on the opposite track, so it now leaves on its own track without cutting across
+   * anyone. The new route is stitched onto where the train stands, so it never jumps.
+   */
   private planNextLeg(train: Train, net: RailNetwork): boolean {
-    const startTile = train.destTile;
-    if (!net.tiles.has(startTile.key)) return false;
-
-    const currentStop = train.destBuildingId ? net.stopByBuildingId.get(train.destBuildingId) : undefined;
-    const allowedDirs = currentStop
-      ? (currentStop.axis === 'EW' ? [0, 2] : [1, 3])
-      : [0, 1, 2, 3];
-
-    // Prefer continuing forward, but allow reversing out of a terminus
-    const forwardFirst = allowedDirs.sort((a, b) =>
-      (a === train.lastHeadingDir ? -1 : b === train.lastHeadingDir ? 1 : 0),
-    );
-
-    const candidates: Array<{ tile: RailTile; buildingId: string | null; isEdge: boolean }> = [];
-    for (const stop of net.stops) {
-      if (stop.buildingId === train.destBuildingId) continue;
-      candidates.push({ tile: stop.centerTile, buildingId: stop.buildingId, isEdge: false });
-    }
-    for (const portal of net.edgePortals) {
-      candidates.push({ tile: portal.tile, buildingId: null, isEdge: true });
-    }
+    const riding = train.id === this.ridingId;
+    let candidates = this.endpointsFor(train.kind, net).filter(e =>
+      e.buildingId ? e.buildingId !== train.destBuildingId : e.tile !== train.destTile);
+    // A passenger is shown round the city's stations rather than taken off the map
+    if (riding && candidates.some(c => c.buildingId)) candidates = candidates.filter(c => c.buildingId);
     if (candidates.length === 0) return false;
 
-    // Try a few random reachable destinations
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const target = pick(candidates);
-      const steps = net.findRoute(startTile, forwardFirst, target.tile);
-      if (!steps || steps.length < 3) continue;
-      const path = net.buildPath(steps, false, target.isEdge);
-      train.originBuildingId = train.destBuildingId;
-      train.destBuildingId = target.buildingId;
-      train.destTile = target.tile;
-      train.destIsEdge = target.isEdge;
-      train.lastHeadingDir = steps[steps.length - 1].dir;
-      train.path = path;
-      train.s = 0;
-      train.v = 0;
-      train.phase = 'running';
+    // The planned next destination first, then stations with room, then full ones
+    const planned = candidates.find(c => train.nextTarget && c.tile === train.nextTarget.tile);
+    const rest = shuffled(candidates.filter(c => c !== planned));
+    rest.sort((a, b) => Number(this.isFull(a, train)) - Number(this.isFull(b, train)));
+    const targets = (planned && !this.isFull(planned, train) ? [planned, ...rest] : [...rest, ...(planned ? [planned] : [])]).slice(0, 8);
+
+    const len = trainLength(train);
+    const onWrongTrack = train.wrongWay;
+    const here = net.tiles.get(train.destTile.key);
+    const tail = sampleRailPath(train.path, train.s - len);
+    const tailTile = net.tileAt(Math.floor(tail.x), Math.floor(tail.z)) ?? here;
+
+    const forward = (target: Endpoint): boolean => {
+      if (!here || train.destIsEdge) return false;
+      const steps = net.findRoute(here, [train.lastHeadingDir], target.tile);
+      if (!steps || steps.length < 3) return false;
+      const prefix = sliceRailPath(train.path, train.s - len - 0.6, train.s, false);
+      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: onWrongTrack }, () => 0);
+      this.startLeg(train, net, steps, leg, target);
       return true;
-    }
+    };
+    const reverse = (target: Endpoint): boolean => {
+      if (!tailTile) return false;
+      const steps = net.findRoute(tailTile, [tail.entryDir ^ 2], target.tile);
+      if (!steps || steps.length < 3) return false;
+      const prefix = sliceRailPath(train.path, train.s - len, train.s, true);
+      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: !onWrongTrack }, () => 0);
+      train.cars.reverse();
+      this.startLeg(train, net, steps, leg, target);
+      this.setCabLamps(train);
+      return true;
+    };
+
+    // Stick to the way out that was planned (and protected) on the way in; the other is a
+    // last resort for when the track has changed since.
+    const [first, second] = train.reverseAtEnd ? [reverse, forward] : [forward, reverse];
+    for (const target of targets) if (first(target)) return true;
+    for (const target of targets) if (second(target)) return true;
     return false;
+  }
+
+  private startLeg(
+    train: Train,
+    net: RailNetwork,
+    steps: readonly RailStep[],
+    leg: { path: RailPath; s: number; wrongWay: boolean; reverseAtEnd: boolean; nextTarget: Endpoint | null; recipe: LegRecipe; claimS: number },
+    target: Endpoint,
+  ): void {
+    if (train.destBuildingId) train.originBuildingId = train.destBuildingId;
+    train.destBuildingId = target.buildingId;
+    train.destTile = target.tile;
+    train.destIsEdge = !target.buildingId;
+    train.lastHeadingDir = steps[steps.length - 1].dir;
+    train.path = leg.path;
+    train.s = leg.s;
+    train.v = 0;
+    train.phase = 'departing';
+    train.wrongWay = leg.wrongWay;
+    train.committed = false;
+    train.reserve = [];
+    train.reverseAtEnd = leg.reverseAtEnd;
+    train.nextTarget = leg.nextTarget;
+    train.leg = leg.recipe;
+    train.claimS = leg.claimS;
+    train.claimWait = 0;
+    train.departClaim = null;
+    train.pendingDepart = null;
+    train.stops = this.plannedStops(train.kind, steps, leg.path, leg.s, net, new Set(train.originBuildingId ? [train.originBuildingId] : []));
+  }
+
+  private setCabLamps(train: Train): void {
+    const last = train.cars.length - 1;
+    train.cars.forEach((car, i) => {
+      const m = car.lampMat;
+      if (!m) return;
+      if (i === 0) {
+        m.color.setHex(0xfff8e1);
+        m.emissive.setHex(0xfff3c4);
+        m.emissiveIntensity = this.isNight ? 2.4 : 0.6;
+      } else if (i === last) {
+        m.color.setHex(0xb71c1c);
+        m.emissive.setHex(0xff1744);
+        m.emissiveIntensity = this.isNight ? 1.8 : 0.5;
+      } else {
+        m.emissiveIntensity = 0;
+      }
+    });
   }
 
   private positionCars(train: Train): void {
@@ -640,101 +1439,166 @@ export class TrainManager {
     const scaleY = Math.max(0.01, Math.min(fadeIn, fadeOut));
 
     for (let i = 0; i < train.cars.length; i++) {
-      const carS = train.s - i * train.carSpacing;
-      const sample = sampleRailPath(train.path, carS);
+      const sample = sampleRailPath(train.path, train.s - i * train.carSpacing);
       const car = train.cars[i];
-      // If car hasn't entered the path yet (emerging from station/edge), extrapolate smoothly backward
-      let cx = sample.x;
-      let cz = sample.z;
-      if (carS < 0) {
-        const dx = Math.cos(sample.yaw);
-        const dz = -Math.sin(sample.yaw);
-        cx += dx * carS;
-        cz += dz * carS;
-      }
-      car.mesh.position.set(cx * CELL_SIZE, 0, cz * CELL_SIZE);
+      car.mesh.position.set(sample.x * CELL_SIZE, 0, sample.z * CELL_SIZE);
       car.mesh.rotation.y = sample.yaw;
       car.mesh.scale.set(CELL_SIZE, CELL_SIZE * scaleY, CELL_SIZE);
       if (i === 0) {
-        train.x = cx;
-        train.z = cz;
+        train.x = sample.x;
+        train.z = sample.z;
+        train.yaw = sample.yaw;
       }
     }
   }
+
+  // ── Station cards ───────────────────────────────────────────────────
 
   /** Live telemetry for a Train Station, Train Depot, or Freight Yard card. */
   getStationRailStatus(buildingId: string, state?: CityState | null): BuildingRailStatus {
     if (state) this.syncNetwork(state);
     const report = state ? evaluateRailNetwork(state) : null;
     const networkInfo = report?.stations.get(buildingId) ?? null;
+    const stop = this.network?.stopByBuildingId.get(buildingId);
 
     const trains: ActiveTrainInfo[] = [];
     for (const t of this.trains) {
       if (t.leaving >= 0) continue;
-      if (t.destBuildingId === buildingId || t.originBuildingId === buildingId) {
-        const destName = t.destIsEdge
-          ? 'Inter-City Line'
-          : t.destBuildingId === buildingId
-            ? 'This Station'
-            : 'City Station';
+      const calling = t.dwellAt === buildingId || t.stops.some(s => s.buildingId === buildingId);
+      if (t.destBuildingId === buildingId || t.originBuildingId === buildingId || calling) {
         trains.push({
           id: t.id,
           kind: t.kind,
           phase: t.phase,
           x: t.x,
           z: t.z,
-          destinationName: destName,
+          destinationName: t.destBuildingId === buildingId ? 'This Station' : this.stationName(t.destBuildingId),
         });
       }
     }
 
+    const servedBy = stop
+      ? (['commuter', 'express', 'freight'] as const).filter(k => TERMINI[k].has(stop.type) || CALLS_AT[k].has(stop.type))
+      : [];
     const canDispatch = Boolean(
       networkInfo?.connected
       && (networkInfo.reachableStations > 0 || networkInfo.hasEdgeConnection),
     );
-    return { networkInfo, trains, canDispatch };
+    return { networkInfo, trains, canDispatch, stationName: stop ? this.stationName(buildingId) : null, servedBy };
   }
 
   /** Manually dispatches a train from `buildingId` right away. */
   dispatchTrain(buildingId: string, state?: CityState | null): boolean {
+    return this.dispatchFrom(buildingId, state) !== null;
+  }
+
+  /** Dispatches a train from a station, returning its id (or null if none could leave). */
+  dispatchFrom(buildingId: string, state?: CityState | null): number | null {
     if (state) this.syncNetwork(state);
     const net = this.network;
-    if (!net) return false;
+    if (!net) return null;
     const stop = net.stopByBuildingId.get(buildingId);
-    if (!stop) return false;
+    if (!stop) return null;
 
-    const startDirs = stop.axis === 'EW' ? [0, 2] : [1, 3];
-    const targets: Array<{ tile: RailTile; buildingId: string | null; type: BuildingType | null; isEdge: boolean }> = [];
-    for (const other of net.stops) {
-      if (other.buildingId === buildingId) continue;
-      targets.push({ tile: other.centerTile, buildingId: other.buildingId, type: other.type, isEdge: false });
+    const kind: TrainKind = stop.type === BuildingType.RAIL_FREIGHT_YARD
+      ? 'freight'
+      : stop.type === BuildingType.RAIL_DEPOT || Math.random() < 0.65 ? 'commuter' : 'express';
+    const origin: Endpoint = { tile: stop.centerTile, buildingId, type: stop.type, inDir: null };
+    for (const tryKind of [kind, 'commuter', 'express', 'freight'] as const) {
+      if (!TERMINI[tryKind].has(stop.type)) continue;
+      const targets = shuffled(this.endpointsFor(tryKind, net)).filter(e => e.buildingId !== buildingId && !this.isFull(e));
+      // Prefer real stations over the map edge
+      targets.sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
+      for (const target of targets) {
+        const train = this.launch(tryKind, net, origin, target);
+        if (!train) continue;
+        this.trains.push(train);
+        return train.id;
+      }
     }
-    for (const portal of net.edgePortals) {
-      targets.push({ tile: portal.tile, buildingId: null, type: null, isEdge: true });
-    }
-    if (targets.length === 0) return false;
+    return null;
+  }
 
-    for (const target of targets) {
-      const steps = net.findRoute(stop.centerTile, startDirs, target.tile);
-      if (!steps || steps.length < 3) continue;
-      const path = net.buildPath(steps, false, target.isEdge);
-      const kind = this.chooseTrainKind(stop.type, target.type, path.electrifiedShare);
-      const train = this.createTrain({
-        kind,
-        path,
-        originBuildingId: buildingId,
-        destBuildingId: target.buildingId,
-        destTile: target.tile,
-        destIsEdge: target.isEdge,
-        lastHeadingDir: steps[steps.length - 1].dir,
-        startFromEdge: false,
-      });
-      this.trains.push(train);
-      return true;
+  // ── Riding ──────────────────────────────────────────────────────────
+
+  /** The nearest running train within `radius` cells of a point. */
+  nearestTrain(x: number, z: number, radius: number, except: number | null = null): number | null {
+    let best: number | null = null;
+    let bestD = radius;
+    for (const t of this.trains) {
+      if (t.leaving >= 0 || t.id === except || t.age < FADE_SECONDS) continue;
+      for (const p of t.body) {
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < bestD) {
+          bestD = d;
+          best = t.id;
+        }
+      }
     }
-    return false;
+    return best;
+  }
+
+  /** The nearest station stop within `radius` cells. */
+  nearestStation(x: number, z: number, radius: number): RailStop | null {
+    let best: RailStop | null = null;
+    let bestD = radius;
+    for (const stop of this.network?.stops ?? []) {
+      for (const c of stop.cells) {
+        const d = Math.hypot(c.x + 0.5 - x, c.z + 0.5 - z);
+        if (d < bestD) {
+          bestD = d;
+          best = stop;
+        }
+      }
+    }
+    return best;
+  }
+
+  hasNetwork(state: CityState): boolean {
+    this.syncNetwork(state);
+    return (this.network?.stops.length ?? 0) > 0 || this.trains.length > 0;
+  }
+
+  setRiding(id: number | null): void {
+    this.ridingId = id;
+  }
+
+  getRide(id: number): TrainRideInfo | null {
+    const t = this.trains.find(tr => tr.id === id);
+    if (!t) return null;
+    const next = t.stops[0];
+    const nextStop = next ? this.stationName(next.buildingId) : this.stationName(t.destBuildingId);
+    return {
+      id: t.id,
+      kind: t.kind,
+      phase: t.phase,
+      x: t.x,
+      z: t.z,
+      yaw: t.yaw,
+      v: t.v,
+      dwell: Math.max(0, t.dwell),
+      carCount: t.cars.length,
+      atStation: t.phase === 'boarding' && t.dwellAt ? this.stationName(t.dwellAt) : null,
+      nextStop,
+      nextStopDistance: Math.max(0, (next ? next.s : t.path.length) - t.s),
+      finalDestination: this.stationName(t.destBuildingId),
+      gone: t.leaving >= 0,
+    };
+  }
+
+  /** Where car `index` (0 = leading) of a train is, in cells. */
+  carPose(id: number, index: number): { x: number; z: number; yaw: number } | null {
+    const t = this.trains.find(tr => tr.id === id);
+    if (!t) return null;
+    const i = Math.max(0, Math.min(t.cars.length - 1, index));
+    const p = sampleRailPath(t.path, t.s - i * t.carSpacing);
+    return { x: p.x, z: p.z, yaw: p.yaw };
+  }
+
+  /** Positions of the trains, for maps. */
+  getTrainMarkers(): TrainMarker[] {
+    return this.trains
+      .filter(t => t.leaving < 0)
+      .map(t => ({ x: t.x, z: t.z, yaw: t.yaw, length: trainLength(t) + CAR_HALF * 2, kind: t.kind }));
   }
 }
-
-void RAIL_DX;
-void RAIL_DZ;

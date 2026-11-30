@@ -964,6 +964,30 @@ export const ZONE_DENSITY_COSTS: Record<ZoneDensity, number> = {
   [ZoneDensity.HIGH]: 100,
 };
 
+/** Zone tint per density: light for low, the zone's base colour for medium, dark for high. */
+export const ZONE_DENSITY_COLORS: Record<ZoneType, Record<ZoneDensity, string>> = {
+  [BuildingType.ZONE_RESIDENTIAL]: {
+    [ZoneDensity.LOW]: '#A5D6A7',
+    [ZoneDensity.MEDIUM]: '#66BB6A',
+    [ZoneDensity.HIGH]: '#2E7D32',
+  },
+  [BuildingType.ZONE_COMMERCIAL]: {
+    [ZoneDensity.LOW]: '#90CAF9',
+    [ZoneDensity.MEDIUM]: '#42A5F5',
+    [ZoneDensity.HIGH]: '#1565C0',
+  },
+  [BuildingType.ZONE_INDUSTRIAL]: {
+    [ZoneDensity.LOW]: '#FFCC80',
+    [ZoneDensity.MEDIUM]: '#FFA726',
+    [ZoneDensity.HIGH]: '#E65100',
+  },
+};
+
+/** Tint for a zone at `density` (missing density means medium, matching placement defaults). */
+export function getZoneColor(type: ZoneType, density?: ZoneDensity): string {
+  return ZONE_DENSITY_COLORS[type][density ?? ZoneDensity.MEDIUM];
+}
+
 /** Extra earthwork cost per steep-slope cell leveled when building a road or rail track. */
 export const ROAD_GRADING_COST = 10;
 

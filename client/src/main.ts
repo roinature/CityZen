@@ -70,7 +70,7 @@ import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
 import { CityLoading } from './ui/CityLoading.js';
-import { UtilityLayerEditor } from './ui/UtilityLayerEditor.js';
+import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
 
 const LAST_WORLD_KEY = 'cityzen_last_p2p_world';
@@ -175,7 +175,7 @@ const boatManager = new BoatManager(sceneManager.scene);
 const trainManager = new TrainManager(sceneManager.scene);
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z));
 const exploreMode = new ExploreMode(
-  sceneManager.scene, sceneManager, cameraController, carManager, boatManager,
+  sceneManager.scene, sceneManager, cameraController, carManager, boatManager, trainManager,
   () => cityRenderer.getObstacles(), uiRoot, canvas,
 );
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
@@ -311,9 +311,13 @@ const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
     setActiveLayer(layer);
     const selected = buildMode.getSelectedType();
-    if (selected && getBuildingUtilityLayer(selected) !== layer) {
+    const placementLayer = layer === 'services' ? 'surface' : layer;
+    if (selected && getBuildingUtilityLayer(selected) !== placementLayer) {
       setToolMode('pointer');
     }
+  },
+  onServiceFilter: (filter) => {
+    cityRenderer.setServiceView(true, filter);
   },
   onSelectBuilding: (type, layer) => {
     if (isReadOnlyCity) {
@@ -339,21 +343,36 @@ const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
     setActiveLayer(layer);
     setToolMode(buildMode.getToolMode() === 'bulldoze' ? 'pointer' : 'bulldoze');
   },
+  onFocusBuilding: (building, center) => {
+    if (!exploreMode.isActive()) {
+      cameraController.lookAt(center.x * CELL_SIZE, center.z * CELL_SIZE);
+    }
+    if (!cityState) return;
+    cityRenderer.setSelectedBuilding(building);
+    buildingCard.show(building, cityState, cityRenderer.getUtilityReport());
+  },
 });
 
 let moveAutoSwitchedLayer = false;
 
-function setActiveLayer(layer: UtilityLayer): void {
+/**
+ * Switch the map layer. The Services layer is a view on top of the surface:
+ * placement stays on the surface (service buildings are surface buildings),
+ * but every service building's radius of effect is drawn.
+ */
+function setActiveLayer(layer: MapLayer): void {
   if (layer !== 'surface') {
     toolbar.close();
   }
-  buildMode.setActiveLayer(layer);
-  buildTools.setActiveMode(buildMode.getToolMode(), layer === 'surface');
-  const report = cityRenderer.setActiveLayer(layer);
+  const utilityLayer: UtilityLayer = layer === 'services' ? 'surface' : layer;
+  buildMode.setActiveLayer(utilityLayer);
+  buildTools.setActiveMode(buildMode.getToolMode(), utilityLayer === 'surface');
+  const report = cityRenderer.setActiveLayer(utilityLayer);
+  cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
   if (cityState && buildingCard.isVisible()) buildingCard.refresh(cityState, report);
-  setGridEditing(gridHelper, layer !== 'surface' || buildMode.getToolMode() !== 'pointer' || buildMode.isMoving());
+  setGridEditing(gridHelper, utilityLayer !== 'surface' || buildMode.getToolMode() !== 'pointer' || buildMode.isMoving());
 }
 
 function finishMoveMode(restoreSelection?: PlacedBuilding | null): void {
@@ -603,7 +622,8 @@ function toggleExplore(kind: ExploreKind): void {
   if (!exploreMode.canStart(kind, cityState)) {
     footerIndicator.toast(kind === 'drive' ? 'Build a road first, then take it for a drive'
       : kind === 'ride' ? 'No cars or boats about yet. Build roads and zones to bring in traffic'
-        : 'This city has no water to sail on');
+        : kind === 'train' ? 'No railway yet. Lay track and build a Train Station to ride the train'
+          : 'This city has no water to sail on');
     return;
   }
   toolbar.close();
@@ -767,6 +787,15 @@ connect({
     if (!additions.length) return;
     let terrainLeveled = false;
     for (const building of additions) {
+      // A rezoned tile replaces the old zone; drop it now in case its demolish broadcast lags.
+      if (isZone(building.type)) {
+        const oldId = cityState.grid[building.position.x]?.[building.position.z]?.buildingId;
+        const old = oldId ? cityState.buildings.find(b => b.id === oldId) : undefined;
+        if (old && isZone(old.type)) {
+          clearGridBuilding(cityState.grid, old);
+          cityState.buildings = cityState.buildings.filter(b => b.id !== old.id);
+        }
+      }
       cityState.buildings.push(building);
       if ((isRoad(building.type) || isRailTrack(building.type)) && levelRoadTerrain(cityState.grid, building.position, building.type, building.orientation) > 0) {
         terrainLeveled = true;
@@ -1466,7 +1495,7 @@ window.addEventListener('keydown', (e) => {
   } else if (cityState) {
     if (buildMode.getSelectedType() || buildMode.getToolMode() === 'bulldoze') {
       setToolMode('pointer');
-    } else if (cityRenderer.getActiveLayer() !== 'surface') {
+    } else if (cityRenderer.getActiveLayer() !== 'surface' || cityRenderer.isServiceViewActive()) {
       setActiveLayer('surface');
     } else if (!toolbar.close()) {
       gameMenu.show();
@@ -1482,7 +1511,7 @@ window.addEventListener('keydown', (e) => {
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   if (!cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible()) return;
 
-  const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride' } as const)[e.code as 'KeyC'];
+  const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
     toggleExplore(exploreKey);
     return;
@@ -1540,6 +1569,18 @@ let roadCount = 0;
 let roadCountSource: PlacedBuilding[] | null = null;
 let roadCountLength = -1;
 
+let placementFocusKey = '';
+
+/** While placing or moving a service building, show its whole series' radii. */
+function syncPlacementFocus(): void {
+  const moving = buildMode.getMovingBuilding();
+  const type = moving?.type ?? (buildMode.getToolMode() === 'build' ? buildMode.getSelectedType() : null);
+  const key = `${type ?? ''}:${moving?.id ?? ''}`;
+  if (key === placementFocusKey) return;
+  placementFocusKey = key;
+  cityRenderer.setPlacementFocus(type, moving?.id ?? null);
+}
+
 function gameLoop(): void {
   requestAnimationFrame(gameLoop);
 
@@ -1571,6 +1612,7 @@ function gameLoop(): void {
     cardRefreshTimer = 0;
   }
   buildMode.updatePreview(cityState);
+  syncPlacementFocus();
   compassIndicator.update(cameraController.getRotationAngle());
   zoomControl.update();
 
@@ -1747,3 +1789,5 @@ if (import.meta.env.DEV) {
     },
   });
 }
+// TEMP-STATION-TEST
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cz = { get state() { return cityState; }, sceneManager, cameraController, buildMode };

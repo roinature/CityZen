@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  CELL_SIZE, DEFAULT_GRID_SIZE, getEffectiveSize, isStarterEntranceRoad,
-  type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  CELL_SIZE, DEFAULT_GRID_SIZE, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
+  type BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
@@ -12,10 +12,15 @@ import { createServiceModel, hasServiceModel } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
+import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { ObstacleMap, STEP_HEIGHT, type Obstacle } from './explore/ObstacleMap.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
+
+function selectionVariantKey(b: PlacedBuilding): string {
+  return `${b.id}:${b.position.x},${b.position.z}:${b.orientation ?? ''}:${b.upgradeLevel ?? 0}`;
+}
 
 export interface CityLook {
   style: CityStyleId;
@@ -31,10 +36,13 @@ export class CityRenderer {
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
   private utilities = new UtilityOverlay();
+  private serviceCoverage = new ServiceCoverageOverlay();
+  private seriesFocus = new ServiceSeriesFocus();
+  private placementFocus: { type: BuildingType; excludeId: string | null } | null = null;
   private emergencies = new EmergencyEffects();
   private surface: THREE.Mesh | null = null;
   private rotors: THREE.Object3D[] = [];
-  private models = new Map<string, { group: THREE.Group; variant: string }>();
+  private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
   private state: CityState | null = null;
   private needsSync = false;
   private surfaceKey = '';
@@ -55,16 +63,70 @@ export class CityRenderer {
       this.furniture.group,
       this.utilities.powerLinesGroup,
       this.utilities.layerGroup,
+      this.serviceCoverage.group,
+      this.seriesFocus.group,
       this.emergencies.group,
     );
   }
 
   setActiveLayer(layer: UtilityLayer): UtilityGridReport | null {
     this.activeLayer = layer;
-    const opacity = layer === 'water' || layer === 'sewage' ? 0.24 : layer === 'power' ? 0.65 : 1.0;
+    const opacity = this.layerOpacity();
     this.buildings.setLayerOpacity(opacity);
     this.applyModelsOpacity(opacity);
     return this.utilities.setActiveLayer(layer, this.state);
+  }
+
+  /** Show/hide the Services map layer: one service's radius of effect, or resident happiness. */
+  setServiceView(active: boolean, filter: ServiceFilter = 'happiness'): void {
+    const wasActive = this.serviceCoverage.isActive();
+    this.serviceCoverage.setView(active, filter, this.state);
+    this.refreshSeriesFocus();
+    if (wasActive !== active) {
+      const opacity = this.layerOpacity();
+      this.buildings.setLayerOpacity(opacity);
+      this.applyModelsOpacity(opacity);
+    }
+  }
+
+  /**
+   * The building type being placed (or moved, with its id excluded). For a
+   * service building, every placed building in its series shows its radius.
+   */
+  setPlacementFocus(type: BuildingType | null, excludeId: string | null = null): void {
+    this.placementFocus = type ? { type, excludeId } : null;
+    this.refreshSeriesFocus();
+  }
+
+  /** Series rings follow the placement tool first, then the selected building. */
+  private refreshSeriesFocus(): void {
+    // The Services layer already draws every radius.
+    if (this.serviceCoverage.isActive()) {
+      this.seriesFocus.update(null, null);
+      return;
+    }
+    const placementSeries = this.placementFocus ? getServiceSeries(this.placementFocus.type) : null;
+    if (placementSeries) {
+      this.seriesFocus.update(this.state, placementSeries, null, this.placementFocus!.excludeId);
+      return;
+    }
+    const selected = this.selectionId ? this.state?.buildings.find(b => b.id === this.selectionId) : undefined;
+    this.seriesFocus.update(this.state, selected ? getServiceSeries(selected.type) : null, selected?.id ?? null);
+  }
+
+  isServiceViewActive(): boolean {
+    return this.serviceCoverage.isActive();
+  }
+
+  getServiceCoverageReport() {
+    return this.serviceCoverage.getLastReport();
+  }
+
+  private layerOpacity(): number {
+    const layer = this.activeLayer;
+    if (layer === 'water' || layer === 'sewage') return 0.24;
+    if (layer === 'power') return 0.65;
+    return this.serviceCoverage.isActive() ? 0.6 : 1.0;
   }
 
   getActiveLayer(): UtilityLayer {
@@ -75,9 +137,12 @@ export class CityRenderer {
     return this.utilities.getLastReport();
   }
 
-  private applyModelsOpacity(opacity: number): void {
-    const translucent = opacity < 0.99;
-    for (const { group: model } of this.models.values()) {
+  /** Fades models for the active layer view; buildings that belong to the open utility layer stay solid. */
+  private applyModelsOpacity(layerOpacity: number): void {
+    for (const { group: model, type } of this.models.values()) {
+      const ownLayer = this.activeLayer !== 'surface' && getBuildingUtilityLayer(type) === this.activeLayer;
+      const opacity = ownLayer ? 1 : layerOpacity;
+      const translucent = opacity < 0.99;
       model.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
         const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -115,9 +180,12 @@ export class CityRenderer {
   /** Highlights the footprint of the currently inspected building in 3D. */
   setSelectedBuilding(building: PlacedBuilding | null): void {
     this.clearSelectionHighlight();
-    if (!building) return;
+    if (!building) {
+      this.refreshSeriesFocus();
+      return;
+    }
     this.selectionId = building.id;
-    this.selectionVariant = `${building.id}:${building.position.x},${building.position.z}:${building.orientation ?? ''}`;
+    this.selectionVariant = selectionVariantKey(building);
     this.selectionPulse = 0;
     const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation);
     const w = effW * CELL_SIZE;
@@ -165,6 +233,8 @@ export class CityRenderer {
     );
     this.selectionGroup = group;
     this.scene.add(group);
+    // Neighbourhood services: the selection and the rest of its series show their radius.
+    this.refreshSeriesFocus();
   }
 
   private clearSelectionHighlight(): void {
@@ -255,22 +325,22 @@ export class CityRenderer {
     }
     this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline });
     this.syncModels(state.buildings, style, state.grid, roads);
-    if (this.activeLayer !== 'surface') {
-      const opacity = this.activeLayer === 'water' || this.activeLayer === 'sewage' ? 0.24 : 0.65;
-      this.applyModelsOpacity(opacity);
-    }
+    const opacity = this.layerOpacity();
+    if (opacity < 1) this.applyModelsOpacity(opacity);
     this.utilities.rebuild(state);
+    if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(state);
     if (this.selectionId) {
       const selected = state.buildings.find(b => b.id === this.selectionId);
       if (!selected) {
         this.clearSelectionHighlight();
       } else {
-        const nextVariant = `${selected.id}:${selected.position.x},${selected.position.z}:${selected.orientation ?? ''}`;
+        const nextVariant = selectionVariantKey(selected);
         if (nextVariant !== this.selectionVariant) {
           this.setSelectedBuilding(selected);
         }
       }
     }
+    this.refreshSeriesFocus();
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
@@ -284,7 +354,7 @@ export class CityRenderer {
       const drivewayFacing = roads && isFleetBuilding(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
-      const variant = `${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}`;
+      const variant = `${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
@@ -301,7 +371,7 @@ export class CityRenderer {
         model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
-      this.models.set(building.id, { group: model, variant });
+      this.models.set(building.id, { group: model, variant, type: building.type });
       this.scene.add(model);
     }
     for (const [id, { group: model }] of this.models) {
@@ -335,6 +405,7 @@ export class CityRenderer {
     this.utilities.clear();
     this.emergencies.clear();
     this.clearSelectionHighlight();
+    this.seriesFocus.clear();
     this.syncModels([], CITY_STYLES[this.look.style]);
   }
 }

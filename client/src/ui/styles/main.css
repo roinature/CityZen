@@ -358,6 +358,7 @@ body.in-city {
 }
 
 .demand-meter-track {
+  position: relative;
   width: 30px;
   height: 4px;
   background: #ffffff24;
@@ -365,10 +366,25 @@ body.in-city {
   overflow: hidden;
 }
 
+/* Zero line: positive demand fills to the right of it, negative to the left. */
+.demand-meter-track::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: #ffffff80;
+}
+
 .demand-meter-fill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
   height: 100%;
-  border-radius: 3px;
-  transition: width 0.3s ease, background-color 0.3s ease;
+  transition: left 0.3s ease, width 0.3s ease, background-color 0.3s ease;
 }
 
 /* Density Picker */
@@ -3562,6 +3578,55 @@ body.driving .compass-indicator {
   flex: 0 0 auto;
 }
 
+/* Services layer: one ring per service series, matching its radius colour on the map */
+.service-view-group {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+/* One view at a time: dim the others so the selected one clearly stands out. */
+.service-view-group .service-filter-btn[aria-checked="false"] {
+  opacity: 0.5;
+  filter: saturate(0.6);
+}
+
+.service-view-group .service-filter-btn[aria-checked="false"]:hover,
+.service-view-group .service-filter-btn[aria-checked="false"]:focus-visible {
+  opacity: 0.85;
+  filter: none;
+}
+
+.service-view-group .service-filter-btn[aria-checked="true"] {
+  opacity: 1;
+  border-width: 3px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--btn-accent) 35%, transparent),
+    0 0 14px color-mix(in srgb, var(--btn-accent) 45%, transparent);
+}
+
+.service-view-label {
+  flex: none;
+  align-self: center;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--btn-accent, var(--hud-text));
+  background: color-mix(in srgb, var(--btn-accent, #ffffff) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--btn-accent, #ffffff) 45%, transparent);
+  border-radius: 999px;
+}
+
+.service-filter-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  pointer-events: none;
+}
+
 .utility-layer-tab[data-status="warn"]:not([aria-pressed="true"]):not([aria-expanded="true"]) {
   border-color: rgba(255, 167, 38, 0.5);
 }
@@ -3693,6 +3758,90 @@ body.driving .compass-indicator {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+}
+
+.utility-facilities {
+  display: grid;
+  gap: 5px;
+}
+
+.utility-facilities-heading {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-muted);
+}
+
+.utility-facilities-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--hud-muted);
+}
+
+.utility-facilities-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  max-height: 188px;
+  overflow-y: auto;
+}
+
+.utility-facility-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  font: inherit;
+  color: var(--hud-text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.utility-facility-item:hover,
+.utility-facility-item:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  outline: none;
+}
+
+.utility-facility-item i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.utility-facility-item[data-status='warn'] i {
+  box-shadow: 0 0 0 2px #ffab40;
+}
+
+.utility-facility-text {
+  display: grid;
+  min-width: 0;
+}
+
+.utility-facility-text strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.utility-facility-text small {
+  font-size: 10.5px;
+  color: var(--hud-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.utility-facility-item[data-status='warn'] small {
+  color: #ffab40;
 }
 
 @media (max-width: 800px), (pointer: coarse) {

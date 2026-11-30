@@ -8,9 +8,10 @@ import {
   WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
+import { BuildingType } from '../types/building.js';
 import { calculateHousingCapacity, calculateBudgetPenalty, calculateTaxPenalty } from '../logic/resources.js';
 import { calculateBirthCount } from '../logic/birth.js';
-import { calculateCityMaslowCapacity, calculateBaseMaslowTargets } from '../logic/maslow.js';
+import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type ResidentCluster } from '../logic/maslow.js';
 import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/immigration.js';
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
 import type { PopulationManager } from './PopulationManager.js';
@@ -121,7 +122,21 @@ export class WorldTickEngine {
       if (clock.speed > 0) {
         const maslowProfile = calculateCityMaslowCapacity(room.state);
         const popCount = this.populationManager.getCityPopulationCount(room.id);
-        const baseTargets = calculateBaseMaslowTargets(maslowProfile, popCount);
+        // Neighbourhood services (police, fire, health, schools, culture, parks)
+        // only reach residents whose zone lies inside their radius.
+        const residentialById = new Map(
+          room.state.buildings
+            .filter(b => b.type === BuildingType.ZONE_RESIDENTIAL)
+            .map(b => [b.id, b] as const),
+        );
+        const clusters: ResidentCluster[] = [];
+        for (const entry of this.populationManager.getZonePopulations(room.id, room.state.buildings)) {
+          const zone = residentialById.get(entry.buildingId);
+          if (zone && entry.population > 0) {
+            clusters.push({ zoneId: zone.id, x: zone.position.x, z: zone.position.z, population: entry.population });
+          }
+        }
+        const local = calculateLocalMaslowTargets(maslowProfile, clusters, popCount);
 
         // Apply budget penalty: deficit reduces Maslow targets (cascading failure)
         // Tax penalty: rates above the comfort rate make everyone less satisfied
@@ -129,12 +144,14 @@ export class WorldTickEngine {
           calculateBudgetPenalty(room.state.resources.money) *
           calculateTaxPenalty(room.state.resources);
         if (budgetMultiplier < 1.0) {
-          for (const need of Object.keys(baseTargets) as Array<keyof typeof baseTargets>) {
-            baseTargets[need] *= budgetMultiplier;
+          for (const targets of [local.unhoused, ...local.byZone.values()]) {
+            for (const need of Object.keys(targets) as Array<keyof typeof targets>) {
+              targets[need] *= budgetMultiplier;
+            }
           }
         }
 
-        this.populationManager.updateCityMaslow(room.id, baseTargets);
+        this.populationManager.updateCityMaslow(room.id, local.unhoused, local.byZone);
 
         // Immigration: vacant housing attracts people from the unassigned world pool
         const arrivals = calculateImmigrationCount(

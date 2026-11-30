@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 
-export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride';
+export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
 
 /** Held controls, merged from keyboard and touch. */
 export interface ExploreInput {

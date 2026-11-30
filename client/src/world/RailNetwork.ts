@@ -50,6 +50,14 @@ export interface RailStep {
   dir: number;
 }
 
+/**
+ * Every rail tile carries two parallel tracks. Trains keep to the right-hand track for
+ * their direction of travel, so opposing trains never share a track.
+ */
+export const LANE_OFFSET = 0.2;
+/** Half the distance between the two rails of one track. */
+export const TRACK_GAUGE = 0.075;
+
 export interface RailPath {
   xs: number[];
   zs: number[];
@@ -57,8 +65,47 @@ export interface RailPath {
   speeds: number[];
   /** Grid key `"x,z"` for each polyline vertex (for crossing & headway checks). */
   cellKeys: string[];
+  /** Heading (0..3) the train had when it entered the vertex's tile. */
+  entryDirs: number[];
+  /** Which track each vertex is on: +1 the right-hand one for the direction of travel, -1 the other. */
+  lanes: number[];
+  /** Arc length at the centre of each route step's tile, aligned with the steps it was built from. */
+  stepS: number[];
+  /**
+   * For a train that will reverse at the end: where it starts crossing to the opposite
+   * track, and from where it is clear of its own track (so the rest must be reserved).
+   */
+  endCrossoverS: number | null;
+  endReserveS: number | null;
   length: number;
   electrifiedShare: number;
+}
+
+export interface BuildPathOptions {
+  enterFromEdge?: boolean;
+  exitToEdge?: boolean;
+  /** Start on the opposite track and cross over to the right-hand one (when a train reverses). */
+  crossover?: boolean;
+  /**
+   * Cross to the opposite track before the end, so the train is wholly on it this far
+   * (in cells) before the end. A train reversing at a platform then leaves on its own
+   * track without cutting across anyone.
+   */
+  endCrossover?: number;
+  /** Top-speed multiplier on straight track. */
+  speedMul?: number;
+  /** Top-speed multiplier through curves, crossings and crossovers. */
+  curveMul?: number;
+}
+
+/** Bare polyline points, used to stitch a train's current position onto a new route. */
+export interface RailPoints {
+  xs: number[];
+  zs: number[];
+  speeds: number[];
+  cellKeys: string[];
+  entryDirs: number[];
+  lanes: number[];
 }
 
 const SPEED_STANDARD = 1.6;
@@ -282,116 +329,186 @@ export class RailNetwork {
 
   /**
    * Builds a smooth arc-length-parameterized polyline along `steps`, tracing
-   * quarter-circle arcs through 90-degree bends so multi-car trains articulate cleanly.
+   * quarter-circle arcs through 90-degree bends, then shifts it onto the right-hand
+   * track for the direction of travel.
    */
-  buildPath(steps: readonly RailStep[], enterFromEdge = false, exitToEdge = false): RailPath {
+  buildPath(steps: readonly RailStep[], opts: BuildPathOptions = {}): RailPath {
+    const { enterFromEdge = false, exitToEdge = false, crossover = false } = opts;
+    const speedMul = opts.speedMul ?? 1;
+    const curveMul = opts.curveMul ?? 1;
     const xs: number[] = [];
     const zs: number[] = [];
     const speeds: number[] = [];
     const cellKeys: string[] = [];
+    const entryDirs: number[] = [];
+    const stepVertex: number[] = [];
 
-    const pushPt = (x: number, z: number, speed: number, key: string) => {
+    const pushPt = (x: number, z: number, speed: number, key: string, entryDir: number) => {
       const n = xs.length;
       if (n > 0 && Math.hypot(x - xs[n - 1], z - zs[n - 1]) < 1e-4) return;
       xs.push(x);
       zs.push(z);
       speeds.push(speed);
       cellKeys.push(key);
+      entryDirs.push(entryDir);
     };
+    const markCentre = () => stepVertex.push(xs.length - 1);
 
     let electrifiedCount = 0;
     for (let i = 0; i < steps.length; i++) {
-      const step = steps[i];
-      const { tile, dir } = step;
+      const { tile, dir } = steps[i];
       if (tile.isElectrified) electrifiedCount++;
       const cx = tile.x + 0.5;
       const cz = tile.z + 0.5;
       const baseSpeed = tile.isCrossing
-        ? SPEED_CROSSING
-        : tile.isElectrified
-          ? SPEED_ELECTRIFIED
-          : SPEED_STANDARD;
-
+        ? SPEED_CROSSING * curveMul
+        : (tile.isElectrified ? SPEED_ELECTRIFIED : SPEED_STANDARD) * speedMul;
+      const curveSpeed = SPEED_CURVE * curveMul;
       const prevDir = i > 0 ? steps[i - 1].dir : dir;
-      const nextDir = i + 1 < steps.length ? steps[i + 1].dir : dir;
 
       if (i === 0) {
         if (enterFromEdge) {
-          // Start 1.5 tiles outside the map border so the full train glides in smoothly
-          pushPt(cx - RAIL_DX[dir] * 2.0, cz - RAIL_DZ[dir] * 2.0, baseSpeed, tile.key);
-          pushPt(cx - RAIL_DX[dir] * 0.5, cz - RAIL_DZ[dir] * 0.5, baseSpeed, tile.key);
+          // Start two tiles outside the map border so the full train glides in smoothly
+          pushPt(cx - RAIL_DX[dir] * 2.0, cz - RAIL_DZ[dir] * 2.0, baseSpeed, tile.key, dir);
+          pushPt(cx - RAIL_DX[dir] * 0.5, cz - RAIL_DZ[dir] * 0.5, baseSpeed, tile.key, dir);
         }
-        pushPt(cx, cz, baseSpeed, tile.key);
+        pushPt(cx, cz, baseSpeed, tile.key, dir);
+        markCentre();
         if (steps.length > 1) {
-          pushPt(cx + RAIL_DX[dir] * 0.5, cz + RAIL_DZ[dir] * 0.5, baseSpeed, tile.key);
+          pushPt(cx + RAIL_DX[dir] * 0.5, cz + RAIL_DZ[dir] * 0.5, baseSpeed, tile.key, dir);
         }
         continue;
       }
 
       if (i === steps.length - 1) {
-        pushPt(cx - RAIL_DX[prevDir] * 0.5, cz - RAIL_DZ[prevDir] * 0.5, baseSpeed, tile.key);
-        pushPt(cx, cz, baseSpeed, tile.key);
+        pushPt(cx - RAIL_DX[prevDir] * 0.5, cz - RAIL_DZ[prevDir] * 0.5, baseSpeed, tile.key, prevDir);
+        pushPt(cx, cz, baseSpeed, tile.key, prevDir);
+        markCentre();
         if (exitToEdge) {
-          pushPt(cx + RAIL_DX[prevDir] * 0.5, cz + RAIL_DZ[prevDir] * 0.5, baseSpeed, tile.key);
-          pushPt(cx + RAIL_DX[prevDir] * 2.6, cz + RAIL_DZ[prevDir] * 2.6, baseSpeed, tile.key);
+          pushPt(cx + RAIL_DX[prevDir] * 0.5, cz + RAIL_DZ[prevDir] * 0.5, baseSpeed, tile.key, prevDir);
+          pushPt(cx + RAIL_DX[prevDir] * 2.6, cz + RAIL_DZ[prevDir] * 2.6, baseSpeed, tile.key, prevDir);
         }
         continue;
       }
 
-      // Intermediate tile: straight or 90-degree curve
       if (prevDir === dir) {
-        pushPt(cx - RAIL_DX[dir] * 0.5, cz - RAIL_DZ[dir] * 0.5, baseSpeed, tile.key);
-        pushPt(cx, cz, baseSpeed, tile.key);
-        pushPt(cx + RAIL_DX[dir] * 0.5, cz + RAIL_DZ[dir] * 0.5, baseSpeed, tile.key);
+        pushPt(cx - RAIL_DX[dir] * 0.5, cz - RAIL_DZ[dir] * 0.5, baseSpeed, tile.key, dir);
+        pushPt(cx, cz, baseSpeed, tile.key, dir);
+        markCentre();
+        pushPt(cx + RAIL_DX[dir] * 0.5, cz + RAIL_DZ[dir] * 0.5, baseSpeed, tile.key, dir);
       } else {
-        // 90-degree bend: entry midpoint to exit midpoint along circular arc of radius 0.5
+        // 90-degree bend: entry midpoint to exit midpoint along a circular arc of radius 0.5
         const inX = cx - RAIL_DX[prevDir] * 0.5;
         const inZ = cz - RAIL_DZ[prevDir] * 0.5;
         const outX = cx + RAIL_DX[dir] * 0.5;
         const outZ = cz + RAIL_DZ[dir] * 0.5;
-        // Inner corner pivot
         const pivotX = inX + RAIL_DX[dir] * 0.5;
         const pivotZ = inZ + RAIL_DZ[dir] * 0.5;
         const a0 = Math.atan2(inZ - pivotZ, inX - pivotX);
-        let a1 = Math.atan2(outZ - pivotZ, outX - pivotX);
+        const a1 = Math.atan2(outZ - pivotZ, outX - pivotX);
         let da = a1 - a0;
         if (da > Math.PI) da -= Math.PI * 2;
         if (da < -Math.PI) da += Math.PI * 2;
         const segs = 8;
         for (let k = 0; k <= segs; k++) {
           const a = a0 + (da * k) / segs;
-          pushPt(pivotX + Math.cos(a) * 0.5, pivotZ + Math.sin(a) * 0.5, SPEED_CURVE, tile.key);
+          pushPt(pivotX + Math.cos(a) * 0.5, pivotZ + Math.sin(a) * 0.5, curveSpeed, tile.key, prevDir);
+          if (k === segs / 2) markCentre();
         }
       }
-      void nextDir;
+    }
+
+    // Shift the centreline onto the right-hand track. A crossover eases across from the
+    // other track over the first couple of tiles.
+    const n = xs.length;
+    const centre: number[] = [0];
+    for (let i = 1; i < n; i++) centre.push(centre[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+    const crossLen = CROSSOVER_END - CROSSOVER_START;
+    const endTo = opts.endCrossover !== undefined && !crossover ? centre[n - 1] - opts.endCrossover : null;
+    const endFrom = endTo !== null ? endTo - crossLen : null;
+    let endCrossoverVertex = -1;
+    let endReserveVertex = -1;
+    const ox: number[] = new Array(n);
+    const oz: number[] = new Array(n);
+    const lanes: number[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const centreS = centre[i];
+      const a = Math.max(0, i - 1);
+      const b = Math.min(n - 1, i + 1);
+      let tx = xs[b] - xs[a];
+      let tz = zs[b] - zs[a];
+      const len = Math.hypot(tx, tz) || 1;
+      tx /= len;
+      tz /= len;
+      let lane = 1;
+      if (crossover && centreS < CROSSOVER_END) {
+        const t = Math.max(0, (centreS - CROSSOVER_START) / (CROSSOVER_END - CROSSOVER_START));
+        lane = -1 + 2 * t * t * (3 - 2 * t);
+        speeds[i] = Math.min(speeds[i], SPEED_CURVE * curveMul);
+      } else if (endFrom !== null && endTo !== null && centreS > endFrom) {
+        const t = Math.min(1, (centreS - endFrom) / crossLen);
+        lane = 1 - 2 * t * t * (3 - 2 * t);
+        speeds[i] = Math.min(speeds[i], SPEED_CURVE * curveMul);
+        if (endCrossoverVertex < 0) endCrossoverVertex = Math.max(0, i - 1);
+        if (endReserveVertex < 0 && lane <= -0.4) endReserveVertex = i;
+      }
+      lanes[i] = lane;
+      ox[i] = xs[i] - tz * LANE_OFFSET * lane;
+      oz[i] = zs[i] + tx * LANE_OFFSET * lane;
     }
 
     const ss: number[] = [0];
     let total = 0;
-    for (let i = 1; i < xs.length; i++) {
-      total += Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+    for (let i = 1; i < n; i++) {
+      total += Math.hypot(ox[i] - ox[i - 1], oz[i] - oz[i - 1]);
       ss.push(total);
     }
 
     return {
-      xs,
-      zs,
+      xs: ox,
+      zs: oz,
       ss,
       speeds,
       cellKeys,
+      entryDirs,
+      lanes,
+      stepS: stepVertex.map(v => ss[Math.max(0, v)]),
+      endCrossoverS: endCrossoverVertex >= 0 ? ss[endCrossoverVertex] : null,
+      endReserveS: endReserveVertex >= 0 ? ss[endReserveVertex] : null,
       length: total,
       electrifiedShare: steps.length > 0 ? electrifiedCount / steps.length : 0,
     };
   }
 }
 
-export function sampleRailPath(
-  path: RailPath,
-  s: number,
-): { x: number; z: number; yaw: number; speed: number; cellKey: string } {
+/** Where a crossover starts and finishes easing across, in cells along the new route. */
+const CROSSOVER_START = 0.2;
+const CROSSOVER_END = 2.1;
+
+export interface RailSample {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  cellKey: string;
+  entryDir: number;
+  /** Track at this point: +1 right-hand for the direction of travel, -1 the other. */
+  lane: number;
+}
+
+/** Position at arc length `s`, continuing in a straight line past either end of the path. */
+export function sampleRailPath(path: RailPath, s: number): RailSample {
   const n = path.ss.length;
   if (n < 2) {
-    return { x: path.xs[0] ?? 0, z: path.zs[0] ?? 0, yaw: 0, speed: SPEED_STANDARD, cellKey: path.cellKeys[0] ?? '' };
+    return {
+      x: path.xs[0] ?? 0,
+      z: path.zs[0] ?? 0,
+      yaw: 0,
+      speed: SPEED_STANDARD,
+      cellKey: path.cellKeys[0] ?? '',
+      entryDir: path.entryDirs[0] ?? 0,
+      lane: path.lanes[0] ?? 1,
+    };
   }
   const clamped = Math.max(0, Math.min(path.length, s));
   let lo = 0;
@@ -403,10 +520,102 @@ export function sampleRailPath(
   }
   const segLen = path.ss[lo + 1] - path.ss[lo];
   const t = segLen > 1e-6 ? (clamped - path.ss[lo]) / segLen : 0;
-  const x = path.xs[lo] + (path.xs[lo + 1] - path.xs[lo]) * t;
-  const z = path.zs[lo] + (path.zs[lo + 1] - path.zs[lo]) * t;
   const dx = path.xs[lo + 1] - path.xs[lo];
   const dz = path.zs[lo + 1] - path.zs[lo];
-  const yaw = Math.atan2(-dz, dx);
-  return { x, z, yaw, speed: path.speeds[lo], cellKey: path.cellKeys[lo] };
+  const over = s - clamped;
+  const len = Math.hypot(dx, dz) || 1;
+  const x = path.xs[lo] + dx * t + (dx / len) * over;
+  const z = path.zs[lo] + dz * t + (dz / len) * over;
+  const idx = t < 0.5 ? lo : lo + 1;
+  return {
+    x,
+    z,
+    yaw: Math.atan2(-dz, dx),
+    speed: path.speeds[lo],
+    cellKey: path.cellKeys[idx],
+    entryDir: path.entryDirs[idx],
+    lane: path.lanes[lo] + (path.lanes[lo + 1] - path.lanes[lo]) * t,
+  };
+}
+
+/**
+ * The stretch of `path` between arc lengths `a < b`, as polyline points. Reversed, it runs
+ * from `b` back to `a` (for a train about to back out the way it came).
+ */
+export function sliceRailPath(path: RailPath, a: number, b: number, reverse: boolean): RailPoints {
+  const out: RailPoints = { xs: [], zs: [], speeds: [], cellKeys: [], entryDirs: [], lanes: [] };
+  const push = (smp: RailSample) => {
+    out.xs.push(smp.x);
+    out.zs.push(smp.z);
+    out.speeds.push(smp.speed);
+    out.cellKeys.push(smp.cellKey);
+    out.entryDirs.push(reverse ? smp.entryDir ^ 2 : smp.entryDir);
+    // The right-hand track one way is the other track the other way
+    out.lanes.push(reverse ? -smp.lane : smp.lane);
+  };
+  const pts: RailSample[] = [sampleRailPath(path, a)];
+  for (let i = 0; i < path.ss.length; i++) {
+    if (path.ss[i] > a + 1e-4 && path.ss[i] < b - 1e-4) pts.push(sampleRailPath(path, path.ss[i]));
+  }
+  pts.push(sampleRailPath(path, b));
+  if (reverse) pts.reverse();
+  for (const p of pts) push(p);
+  return out;
+}
+
+/**
+ * Stitches `prefix` (where the train is standing now) onto the start of `route`,
+ * dropping any of the route's first points that lie behind the end of the prefix.
+ * Returns the joined path and the arc length where the prefix ends.
+ */
+export function joinRailPaths(prefix: RailPoints, route: RailPath): { path: RailPath; joinS: number } {
+  const xs = [...prefix.xs];
+  const zs = [...prefix.zs];
+  const speeds = [...prefix.speeds];
+  const cellKeys = [...prefix.cellKeys];
+  const entryDirs = [...prefix.entryDirs];
+  const lanes = [...prefix.lanes];
+  const ss: number[] = [0];
+  for (let i = 1; i < xs.length; i++) ss.push(ss[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+  const joinS = ss[ss.length - 1] ?? 0;
+  const px = xs[xs.length - 1];
+  const pz = zs[zs.length - 1];
+  const d0 = route.entryDirs[0] ?? 0;
+  const fx = RAIL_DX[d0];
+  const fz = RAIL_DZ[d0];
+
+  let first = 0;
+  while (first < route.xs.length - 1 && (route.xs[first] - px) * fx + (route.zs[first] - pz) * fz <= 0.02) first++;
+  const shift = joinS + Math.hypot(route.xs[first] - px, route.zs[first] - pz) - route.ss[first];
+
+  for (let i = first; i < route.xs.length; i++) {
+    const n = xs.length;
+    const step = Math.hypot(route.xs[i] - xs[n - 1], route.zs[i] - zs[n - 1]);
+    if (step < 1e-4) continue;
+    xs.push(route.xs[i]);
+    zs.push(route.zs[i]);
+    speeds.push(route.speeds[i]);
+    cellKeys.push(route.cellKeys[i]);
+    entryDirs.push(route.entryDirs[i]);
+    lanes.push(route.lanes[i]);
+    ss.push(ss[n - 1] + step);
+  }
+
+  return {
+    path: {
+      xs,
+      zs,
+      ss,
+      speeds,
+      cellKeys,
+      entryDirs,
+      lanes,
+      stepS: route.stepS.map(v => v + shift),
+      endCrossoverS: route.endCrossoverS !== null ? route.endCrossoverS + shift : null,
+      endReserveS: route.endReserveS !== null ? route.endReserveS + shift : null,
+      length: ss[ss.length - 1],
+      electrifiedShare: route.electrifiedShare,
+    },
+    joinS,
+  };
 }

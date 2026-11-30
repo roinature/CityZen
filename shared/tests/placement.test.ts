@@ -13,7 +13,9 @@ import {
   createEmptyGrid,
   getReplacedBuildings,
   getWaterfrontFacing,
+  isRailStation,
   isWaterfront,
+  STATION_NEEDS_TRACK,
 } from '@cityzen/shared';
 
 test('service buildings, parks, and roundabouts can be placed on zoned areas and replace underlying zones', () => {
@@ -123,6 +125,9 @@ test('service buildings, parks, and roundabouts can be placed on zoned areas and
       if (isWaterfront(type)) {
         assert.equal(res.valid, false, `Expected ${type} to reject inland placement`);
         assert.equal(res.reason, 'Must be placed on waterfront');
+      } else if (isRailStation(type)) {
+        assert.equal(res.valid, false, `Expected ${type} to need track under its platform`);
+        assert.equal(res.reason, STATION_NEEDS_TRACK);
       } else {
         assert.equal(res.valid, true, `Expected ${type} to be placeable`);
       }
@@ -245,12 +250,16 @@ test('CityRoom.moveBuilding relocates buildings cleanly, supports self-overlap &
 
   // Moving a rectangular building (3x2 Train Station) with rotation ('NS' -> 2x3) updates footprint dimensions
   room.unlimitedMoney = true;
-  room.placeBuilding('p1', { x: 32, z: 32 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW');
+  // Stations sit on track: an EW line for the first spot, an NS line for the second
+  for (let x = 32; x <= 34; x++) room.placeBuilding('p1', { x, z: 32 }, BuildingType.RAIL_TRACK, undefined, 'EW');
+  for (let z = 40; z <= 42; z++) room.placeBuilding('p1', { x: 40, z }, BuildingType.RAIL_TRACK, undefined, 'NS');
+  assert.equal(room.placeBuilding('p1', { x: 32, z: 32 }, BuildingType.TRANS_TRAIN_STATION, undefined, 'EW').success, true);
   const station = room.state.buildings.find(b => b.type === BuildingType.TRANS_TRAIN_STATION)!;
   const rotated = room.moveBuilding(station.id, { x: 40, z: 40 }, 'NS');
   assert.equal(rotated.success, true);
   assert.equal(rotated.building?.orientation, 'NS');
   assert.equal(room.state.grid[32][32].buildingId, null);
+  assert.ok(room.state.grid[32][32].railId, 'the old platform track is laid back');
   for (let dx = 0; dx < 2; dx++) {
     for (let dz = 0; dz < 3; dz++) {
       assert.equal(room.state.grid[40 + dx][40 + dz].buildingId, station.id);
@@ -277,4 +286,54 @@ test('CityRoom.moveBuilding relocates buildings cleanly, supports self-overlap &
   assert.equal(room.moveBuilding(road.id, { x: 51, z: 50 }).success, false);
   assert.equal(room.moveBuilding(originalId, { x: 49, z: 49 }).success, false);
   assert.equal(room.state.grid[24][24].buildingId, originalId);
+});
+
+test('painting a different zone type or density over existing zones rezones them', () => {
+  const room = new CityRoom('c-rezone', 'Rezone City', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.state.resources.money = 50_000;
+
+  const positions = [{ x: 10, z: 10 }, { x: 11, z: 10 }, { x: 12, z: 10 }];
+  assert.equal(room.placeBuildings('p1', {
+    positions, type: BuildingType.ZONE_RESIDENTIAL, density: ZoneDensity.MEDIUM,
+  }).success, true);
+  for (const b of room.state.buildings) b.developmentLevel = 2;
+  const originalIds = room.state.buildings.map(b => b.id);
+
+  // Same type and density is a no-op (cell stays occupied)
+  const same = room.placeBuildings('p1', {
+    positions, type: BuildingType.ZONE_RESIDENTIAL, density: ZoneDensity.MEDIUM,
+  });
+  assert.equal(same.success, false);
+  assert.equal(same.error, 'Cell occupied');
+
+  // Changing type replaces the zone (development resets)
+  const commercial = room.placeBuildings('p1', {
+    positions: positions.slice(0, 2), type: BuildingType.ZONE_COMMERCIAL, density: ZoneDensity.MEDIUM,
+  });
+  assert.equal(commercial.success, true);
+  assert.equal(room.state.buildings.length, 3);
+  for (const id of originalIds.slice(0, 2)) {
+    assert.equal(room.state.buildings.some(b => b.id === id), false);
+  }
+  const rezonedCell = room.state.buildings.find(b => b.id === room.state.grid[10][10].buildingId)!;
+  assert.equal(rezonedCell.type, BuildingType.ZONE_COMMERCIAL);
+  assert.equal(rezonedCell.developmentLevel, 0);
+
+  // Changing only density also rezones
+  assert.equal(room.placeBuildings('p1', {
+    positions: [{ x: 12, z: 10 }], type: BuildingType.ZONE_RESIDENTIAL, density: ZoneDensity.HIGH,
+  }).success, true);
+  const dense = room.state.buildings.find(b => b.id === room.state.grid[12][10].buildingId)!;
+  assert.equal(dense.type, BuildingType.ZONE_RESIDENTIAL);
+  assert.equal(dense.density, ZoneDensity.HIGH);
+  assert.equal(room.state.buildings.length, 3);
+
+  // Zones still cannot be painted over roads or services
+  room.placeBuilding('p1', { x: 20, z: 20 }, BuildingType.ROAD_STREET);
+  assert.equal(canPlaceBuilding(
+    room.state.grid, { x: 20, z: 20 }, BuildingType.ZONE_INDUSTRIAL, room.state.resources, false,
+    room.state.buildings, ZoneDensity.LOW,
+  ).valid, false);
 });

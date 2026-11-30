@@ -19,6 +19,7 @@ import {
   type UtilityGridReport,
 } from './utilities.js';
 import { evaluateRailNetwork } from './rail.js';
+import { getServiceCenter, getServiceRadius } from './serviceCoverage.js';
 
 // ── City Maslow Capacity ────────────────────────────────────
 
@@ -27,7 +28,15 @@ export interface CityMaslowCapacity {
   totalValue: number;      // Sum of all building values for this need
   totalCapacity: number;   // Sum of all capacityServed for this need
   /** Every building serving this need: how good it is and how many people it reaches. */
-  providers: Array<{ value: number; capacity: number }>;
+  providers: MaslowProvider[];
+}
+
+export interface MaslowProvider {
+  value: number;
+  capacity: number;
+  /** Neighbourhood services only reach homes within `radius` tiles of `center`; omitted = citywide. */
+  center?: { x: number; z: number };
+  radius?: number;
 }
 
 export type CityMaslowProfile = Record<MaslowNeed, CityMaslowCapacity>;
@@ -107,17 +116,123 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
       }
     }
 
+    const radius = getServiceRadius(building);
+    const reach = radius > 0 ? { center: getServiceCenter(building), radius } : {};
+
     for (const mc of contributions) {
       const effectiveCap = Math.round(mc.capacityServed * pumpMult * upgradeCapMult * railCapMult * operationalFactor);
       if (effectiveCap <= 0) continue;
       const effectiveValue = mc.value * upgradeQualityMult * railQualityMult;
       profile[mc.need].totalValue += effectiveValue * operationalFactor;
       profile[mc.need].totalCapacity += effectiveCap;
-      profile[mc.need].providers.push({ value: effectiveValue, capacity: effectiveCap });
+      profile[mc.need].providers.push({ value: effectiveValue, capacity: effectiveCap, ...reach });
     }
   }
 
   return profile;
+}
+
+// ── Neighbourhood (radius-limited) Targets ───────────────────
+
+/** A residential zone and how many residents live in it. */
+export interface ResidentCluster {
+  zoneId: string;
+  /** Tile coordinates of the zone cell (its top-left corner). */
+  x: number;
+  z: number;
+  population: number;
+}
+
+export interface LocalMaslowTargets {
+  /** Per residential zone: the targets its residents move toward. */
+  byZone: Map<string, Record<MaslowNeed, number>>;
+  /** For residents not (yet) housed in a zone — only citywide services reach them. */
+  unhoused: Record<MaslowNeed, number>;
+  /** Population-weighted average across the whole city. */
+  cityAverage: Record<MaslowNeed, number>;
+}
+
+function providerReaches(p: MaslowProvider, x: number, z: number): boolean {
+  if (!p.center || !p.radius) return true;
+  const dx = x + 0.5 - p.center.x;
+  const dz = z + 0.5 - p.center.z;
+  return dx * dx + dz * dz <= p.radius * p.radius;
+}
+
+/**
+ * Like calculateBaseMaslowTargets, but neighbourhood services (those with a
+ * radius) only serve residents whose zone lies inside their radius.
+ *
+ * Per need, the best providers are served first. Each provider spreads its
+ * capacity over the still-unserved residents it can reach, in proportion to
+ * how many are left in each zone. Citywide providers reach every zone and the
+ * unhoused. A zone's target is the average satisfaction of its residents.
+ */
+export function calculateLocalMaslowTargets(
+  profile: CityMaslowProfile,
+  clusters: ResidentCluster[],
+  population: number,
+): LocalMaslowTargets {
+  const floor = getSmallTownSatisfaction(population);
+  const housed = clusters.filter(c => c.population > 0);
+  const housedTotal = housed.reduce((sum, c) => sum + c.population, 0);
+  const unhousedPop = Math.max(0, population - housedTotal);
+
+  const byZone = new Map<string, Record<MaslowNeed, number>>();
+  for (const c of housed) byZone.set(c.zoneId, {} as Record<MaslowNeed, number>);
+  const unhoused = {} as Record<MaslowNeed, number>;
+  const cityAverage = {} as Record<MaslowNeed, number>;
+
+  // Index n = housed zone n; index housed.length = the unhoused bucket.
+  const bucketCount = housed.length + 1;
+  const remaining = new Float64Array(bucketCount);
+  const score = new Float64Array(bucketCount);
+
+  for (const need of MASLOW_NEEDS_ORDERED) {
+    for (let i = 0; i < housed.length; i++) remaining[i] = housed[i].population;
+    remaining[housed.length] = unhousedPop;
+    score.fill(0);
+
+    const providers = [...profile[need].providers].sort((a, b) => b.value - a.value);
+    for (const provider of providers) {
+      const satisfaction = getServiceSatisfaction(provider.value);
+      const citywide = !provider.center || !provider.radius;
+      const reached: number[] = [];
+      let reachable = 0;
+      for (let i = 0; i < housed.length; i++) {
+        if (remaining[i] <= 0) continue;
+        if (!citywide && !providerReaches(provider, housed[i].x, housed[i].z)) continue;
+        reached.push(i);
+        reachable += remaining[i];
+      }
+      if (citywide && remaining[housed.length] > 0) {
+        reached.push(housed.length);
+        reachable += remaining[housed.length];
+      }
+      if (reachable <= 0) continue;
+
+      const share = Math.min(1, provider.capacity / reachable);
+      for (const i of reached) {
+        const served = remaining[i] * share;
+        score[i] += served * satisfaction;
+        remaining[i] -= served;
+      }
+    }
+
+    let total = 0;
+    for (let i = 0; i < housed.length; i++) {
+      const pop = housed[i].population;
+      byZone.get(housed[i].zoneId)![need] = Math.max(floor, score[i] / pop);
+      total += score[i];
+    }
+    unhoused[need] = Math.max(floor, unhousedPop > 0 ? score[housed.length] / unhousedPop : 0);
+    total += score[housed.length];
+    cityAverage[need] = population > 0
+      ? Math.max(floor, total / Math.max(population, housedTotal))
+      : floor;
+  }
+
+  return { byZone, unhoused, cityAverage };
 }
 
 // ── Life Stage Maslow Weights ───────────────────────────────

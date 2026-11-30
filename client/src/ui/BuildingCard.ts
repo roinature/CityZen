@@ -24,6 +24,12 @@ import {
   getPumpCapacityMultiplier,
   getPumpPowerMultiplier,
   getSubstationUpgradeRadiusBonus,
+  getServiceRadius,
+  getServiceRadiusAtLevel,
+  getServiceCenter,
+  getServiceSeries,
+  isCellInServiceRadius,
+  SERVICE_SERIES_META,
   getUpgradeHappinessBonus,
   getUpgradeOutputMultiplier,
   getUpgradeQualityMultiplier,
@@ -64,7 +70,7 @@ export interface BuildingCardCallbacks {
   onDispatchVessel: (buildingId: string) => boolean;
   onDispatchTrain?: (buildingId: string) => boolean;
   onFocusPosition: (cellX: number, cellZ: number) => void;
-  onOpenUtilityLayer: (layer: UtilityLayer) => void;
+  onOpenUtilityLayer: (layer: UtilityLayer | 'services') => void;
   onMove: (building: PlacedBuilding) => void;
   onDemolish: (building: PlacedBuilding) => void;
   onClose?: () => void;
@@ -144,6 +150,17 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
  * Computes how many citizens this specific building actively serves for its primary
  * Maslow contribution, using the same quality-ordered provider allocation as the simulation.
  */
+/** Residents whose home zone lies inside a building's service radius. */
+export function residentsInServiceRadius(state: CityState, building: PlacedBuilding): number {
+  const pops = new Map((state.resources.zonePopulations ?? []).map(z => [z.buildingId, z.population] as const));
+  let total = 0;
+  for (const b of state.buildings) {
+    if (b.type !== BuildingType.ZONE_RESIDENTIAL) continue;
+    if (isCellInServiceRadius(building, b.position.x, b.position.z)) total += pops.get(b.id) ?? 0;
+  }
+  return total;
+}
+
 export function computeBuildingServiceReach(
   state: CityState,
   targetBuilding: PlacedBuilding,
@@ -198,7 +215,16 @@ export function computeBuildingServiceReach(
     : 1;
   const targetUpgradeCapMult = getUpgradeOutputMultiplier(targetBuilding);
   const targetUpgradeQualityMult = getUpgradeQualityMultiplier(targetBuilding);
-  const population = Math.max(0, state.resources.population);
+  // Neighbourhood services only serve residents living inside their radius.
+  const hasRadius = getServiceRadius(targetBuilding) > 0;
+  const targetCenter = getServiceCenter(targetBuilding);
+  const population = hasRadius
+    ? residentsInServiceRadius(state, targetBuilding)
+    : Math.max(0, state.resources.population);
+  const competes = (b: PlacedBuilding): boolean => {
+    if (!hasRadius || getServiceRadius(b) <= 0) return true;
+    return isCellInServiceRadius(b, Math.floor(targetCenter.x), Math.floor(targetCenter.z));
+  };
 
   return contributions.map(mc => {
     const scaledRawCap = Math.round(mc.capacityServed * targetPumpMult * targetUpgradeCapMult);
@@ -218,7 +244,7 @@ export function computeBuildingServiceReach(
     // Collect all active providers for this need in quality-descending order
     const providers: Array<{ id: string; value: number; cap: number }> = [];
     for (const b of state.buildings) {
-      if (isZone(b.type) || isUtilityConduit(b.type)) continue;
+      if (isZone(b.type) || isUtilityConduit(b.type) || !competes(b)) continue;
       const bContribs = BUILDING_DEFS[b.type]?.effects?.maslowContributions;
       const match = bContribs?.find(c => c.need === mc.need);
       if (!match) continue;
@@ -655,6 +681,11 @@ export class BuildingCard {
     if (building.type === BuildingType.ENERGY_SUBSTATION) {
       deltas.push('+2 tiles reach');
     }
+    const tierLevel = getBuildingUpgradeTiers(building.type).indexOf(tier) + 1;
+    if (tierLevel > 0) {
+      const radiusDiff = getServiceRadiusAtLevel(building.type, tierLevel) - getServiceRadiusAtLevel(building.type, tierLevel - 1);
+      if (radiusDiff > 0) deltas.push(`+${radiusDiff} tiles radius`);
+    }
     if (def.effects.waterSupplyM3) {
       const pumpMult = getPumpCapacityMultiplier(building);
       const diff = Math.round(def.effects.waterSupplyM3 * pumpMult * (tier.outputMultiplier - prevMult));
@@ -809,10 +840,12 @@ export class BuildingCard {
     } else {
       badges.push('No track connected');
     }
+    const served = rStatus.servedBy.map(k => TRAIN_KIND_LABELS[k].replace(' Train', '')).join(', ');
     summary.innerHTML = `
       <div class="fleet-control-meta">
-        <strong>🚆 Rail Line (${rStatus.trains.length} active train${rStatus.trains.length === 1 ? '' : 's'})</strong>
+        <strong>🚆 ${rStatus.stationName ?? 'Rail Line'} (${rStatus.trains.length} train${rStatus.trains.length === 1 ? '' : 's'})</strong>
         <small>${badges.join(' · ')}</small>
+        ${served ? `<small>Served by: ${served}</small>` : ''}
       </div>
     `;
     if (rStatus.canDispatch && this.callbacks.onDispatchTrain && !this.readOnly) {
@@ -863,7 +896,7 @@ export class BuildingCard {
         const icon = train.kind === 'freight' ? '🚂' : train.kind === 'express' ? '🚄' : '🚆';
         row.innerHTML = `
           <span class="fleet-unit-id">${icon} ${TRAIN_KIND_LABELS[train.kind]} #${train.id}</span>
-          <span class="fleet-unit-state">${phaseLabel(train.phase)}</span>
+          <span class="fleet-unit-state">${phaseLabel(train.phase)} · ${train.destinationName}</span>
         `;
         row.addEventListener('click', () => this.callbacks.onFocusPosition(train.x, train.z));
         list.appendChild(row);
@@ -1212,6 +1245,7 @@ export class BuildingCard {
       addOccupancyMeter('Citizens Served', primary.served, primary.effectiveCapacity, noun, '#a7dfb8', detail);
       renderedAny = true;
     }
+    this.appendServiceRadius(building, state);
 
     // 5. Parking Lot & unmanned utility structures
     if (!renderedAny) {
@@ -1401,6 +1435,27 @@ export class BuildingCard {
     }
   }
 
+  /** Radius of effect for neighbourhood services, with a shortcut to the Services layer. */
+  private appendServiceRadius(building: PlacedBuilding, state: CityState): void {
+    const radius = getServiceRadius(building);
+    const series = getServiceSeries(building.type);
+    if (radius <= 0 || !series) return;
+    const level = getEffectiveUpgradeLevel(building);
+    const next = level < MAX_BUILDING_UPGRADE_LEVEL && isUpgradableBuilding(building.type) ? getServiceRadiusAtLevel(building.type, level + 1) : null;
+    const residents = residentsInServiceRadius(state, building);
+    this.appendKvRows([
+      ['◎ Service Radius', `${radius} tiles${next ? ` · ${next} at Tier ${level + 1}` : ' · max'}`],
+      ['Residents in Reach', `${residents.toLocaleString()} of ${Math.max(0, state.resources.population).toLocaleString()}`,
+        residents > 0 ? 'positive' : 'warn-soft'],
+    ], this.occupancyEl);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hud-button building-layer-link';
+    btn.textContent = `◎ Show ${SERVICE_SERIES_META[series].label} Coverage`;
+    btn.addEventListener('click', () => this.callbacks.onOpenUtilityLayer('services'));
+    this.occupancyEl.appendChild(btn);
+  }
+
   private appendPumpPowerControl(building: PlacedBuilding): void {
     const cfg = UTILITY_PUMP_LEVELS[building.type];
     if (!cfg) return;
@@ -1448,7 +1503,7 @@ export class BuildingCard {
     this.usageEl.appendChild(controlRow);
   }
 
-  private appendKvRows(rows: Array<[string, string, string?]>): void {
+  private appendKvRows(rows: Array<[string, string, string?]>, target: HTMLElement = this.usageEl): void {
     const list = document.createElement('div');
     list.className = 'building-kv-list';
     for (const [k, v, cls] of rows) {
@@ -1457,7 +1512,7 @@ export class BuildingCard {
       row.innerHTML = `<span>${k}</span><strong class="${cls ?? ''}">${v}</strong>`;
       list.appendChild(row);
     }
-    this.usageEl.appendChild(list);
+    target.appendChild(list);
   }
 
   private appendLoadBar(loadPct: number, color: string): void {

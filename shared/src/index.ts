@@ -125,7 +125,7 @@ export {
   quoteLoan, validateLoanRequest, createLoan, applyLoanPayments,
 } from './logic/loans.js';
 export type { LoanQuote, CreditAssessment } from './logic/loans.js';
-export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneLevelDef } from './constants/buildings.js';
+export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ZONE_DENSITY_COLORS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneColor, getZoneLevelDef } from './constants/buildings.js';
 export type { ZoneLevelDef } from './constants/buildings.js';
 export {
   BUILDING_UPGRADES,
@@ -146,8 +146,8 @@ export type { BuildingUpgradeTier } from './constants/upgrades.js';
 
 // Logic
 export {
-  canPlaceBuilding, canReplace, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
-  getPlacementCost, getReplacedBuildings, getReplacedRoads, getRoadGradingCells,
+  canPlaceBuilding, canReplace, canRezone, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
+  getPlacementCost, getRailStationTrackRow, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
   getWaterfrontFacing, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';
 export type { PlacementCostQuote, PlacementResult, WaterfrontFacing } from './logic/placement.js';
@@ -203,12 +203,23 @@ export { getDeathProbability } from './logic/death.js';
 export {
   calculateCityMaslowCapacity,
   calculateBaseMaslowTargets,
+  calculateLocalMaslowTargets,
   adjustTargetsForLifeStage,
   getServiceSatisfaction,
   getSmallTownSatisfaction,
   LIFE_STAGE_MASLOW_WEIGHTS,
 } from './logic/maslow.js';
-export type { CityMaslowCapacity, CityMaslowProfile } from './logic/maslow.js';
+export type {
+  CityMaslowCapacity, CityMaslowProfile, MaslowProvider, ResidentCluster, LocalMaslowTargets,
+} from './logic/maslow.js';
+export {
+  SERVICE_RADIUS_DEFS, SERVICE_RADIUS_UPGRADE_STEP, SERVICE_SERIES_META, SERVICE_SERIES_ORDER,
+  hasServiceRadius, getServiceSeries, getBaseServiceRadius, getServiceRadiusAtLevel,
+  getServiceRadius, getServiceCenter, isCellInServiceRadius, evaluateServiceCoverage,
+} from './logic/serviceCoverage.js';
+export type {
+  ServiceSeries, ServiceCoverageReport, ServiceCoverageZone, ServiceSeriesCoverage,
+} from './logic/serviceCoverage.js';
 export { findConnectedCities, evaluateMigration } from './logic/migration.js';
 export type { MigrationCandidate } from './logic/migration.js';
 export {

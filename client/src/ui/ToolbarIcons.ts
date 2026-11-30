@@ -60,6 +60,12 @@ export const EXPLORE_ICONS: Record<string, string> = {
     '<path d="M4 11.5h16M8 17v2M16 17v2"/>' +
     '<circle cx="8" cy="14.2" r="1" fill="currentColor"/><circle cx="16" cy="14.2" r="1" fill="currentColor"/>',
   ),
+  train: svg(
+    '<rect x="6" y="3.5" width="12" height="13" rx="3" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M6 10h12M9.5 6.5h5"/>' +
+    '<circle cx="9" cy="13.3" r="1" fill="currentColor"/><circle cx="15" cy="13.3" r="1" fill="currentColor"/>' +
+    '<path d="M8.5 16.5 6.5 20.5M15.5 16.5l2 4M7.6 18.6h8.8"/>',
+  ),
 };
 
 /** Level-1 build category icons */
@@ -132,6 +138,17 @@ export const LAYER_ICONS = {
   power: SERVICE_CATEGORY_ICONS.energy,
   water: SERVICE_CATEGORY_ICONS.water,
   sewage: SERVICE_CATEGORY_ICONS.sewage,
+  happiness: svg(
+    '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.16"/>' +
+    '<circle cx="9" cy="10" r="1.1" fill="currentColor"/>' +
+    '<circle cx="15" cy="10" r="1.1" fill="currentColor"/>' +
+    '<path d="M8 14.2c1 1.5 2.4 2.3 4 2.3s3-.8 4-2.3"/>',
+  ),
+  services: svg(
+    '<circle cx="12" cy="12" r="9" stroke-dasharray="2.4 2.2"/>' +
+    '<circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.16"/>' +
+    '<circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+  ),
   inspector: svg(
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M8.5 15.5v-3M12 15.5V8.5M15.5 15.5v-5"/>',

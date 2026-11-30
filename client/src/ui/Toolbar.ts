@@ -1,7 +1,7 @@
 import {
   BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
-  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, isRailTrack, isUtilityConduit, isZone,
-  type InfraCategory,
+  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
+  type InfraCategory, type ZoneType,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import {
@@ -278,7 +278,7 @@ export class Toolbar {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn tool-round-btn-tinted';
-      btn.style.setProperty('--btn-accent', def.color);
+      btn.style.setProperty('--btn-accent', getZoneColor(zoneType as ZoneType, density));
       btn.innerHTML = getDensityIcon(density);
       const cost = `$${ZONE_DENSITY_COSTS[density]}`;
       btn.setAttribute('aria-label', `${def.label} — ${label} (${cost})`);

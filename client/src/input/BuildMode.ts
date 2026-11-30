@@ -9,6 +9,8 @@ import {
   type RoadOrientation,
   type UtilityLayer,
   type ZoneDensity,
+  type ZoneType,
+  getZoneColor,
   canCrossRail,
   findGridBuildingToDemolish,
   isGeneratorBuilding,
@@ -31,14 +33,17 @@ import {
   POWER_PYLON_STEP,
   POWER_SUBSTATION_RADIUS,
   canPlaceBuilding,
+  getRailStationTrackRow,
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
   getSubstationUpgradeRadiusBonus,
+  getBaseServiceRadius,
   getWaterfrontFacing,
   replacesRoads,
   resolveWaterfrontOrientation,
 } from '@cityzen/shared';
+import { buildServiceRadiusMesh } from '../world/ServiceCoverageOverlay.js';
 import {
   BuildingFactory,
   type ConduitConnections,
@@ -690,6 +695,72 @@ export class BuildMode {
     return railBuilding.orientation ?? 'EW';
   }
 
+  /**
+   * Where a rail station would go for a hovered cell: its track row snapped onto the
+   * straight track under (or just above / left of) the cursor, centred along the line and
+   * turned to match it, so the model's platform tracks join the rails either side.
+   */
+  private resolveStationPlacement(
+    state: CityState,
+    cursor: Position,
+    type: BuildingType,
+    ignoreBuildingId?: string,
+  ): { pos: Position; orientation: RoadOrientation } {
+    const railAt = (x: number, z: number) => {
+      const b = this.getRailBuildingAt(state, x, z);
+      return b && b.id !== ignoreBuildingId ? b : undefined;
+    };
+    const cursorAxis = railAt(cursor.x, cursor.z) ? this.detectRailAxisAt(state, cursor.x, cursor.z) : null;
+    const manual = this.manualOrientationOverride;
+    const axes: RoadOrientation[] = manual
+      ? [manual]
+      : cursorAxis
+        ? [cursorAxis, cursorAxis === 'EW' ? 'NS' : 'EW']
+        : [this.preferredOrientation, this.preferredOrientation === 'EW' ? 'NS' : 'EW'];
+
+    let fallback: { pos: Position; orientation: RoadOrientation } | null = null;
+    for (const axis of axes) {
+      const { w, d } = getEffectiveSize(type, axis);
+      // Along the line: centred on the cursor first, then nudged either way.
+      const length = axis === 'EW' ? w : d;
+      const centre = Math.floor((length - 1) / 2);
+      const along = [centre];
+      for (let k = 1; k < length; k++) {
+        if (centre - k >= 0) along.push(centre - k);
+        if (centre + k < length) along.push(centre + k);
+      }
+      // Across the line: the track row on the cursor, or the cursor on the station body behind it.
+      const depth = axis === 'EW' ? d : w;
+      for (let back = 0; back < depth; back++) {
+        const rowX = axis === 'EW' ? null : cursor.x - back;
+        const rowZ = axis === 'EW' ? cursor.z - back : null;
+        const lineX = rowX ?? cursor.x;
+        const lineZ = rowZ ?? cursor.z;
+        if (!railAt(lineX, lineZ) && !this.isOwnStationRow(state, ignoreBuildingId, lineX, lineZ)) continue;
+        for (const offset of along) {
+          const pos = axis === 'EW'
+            ? { x: cursor.x - offset, z: lineZ }
+            : { x: lineX, z: cursor.z - offset };
+          const ok = canPlaceBuilding(
+            state.grid, pos, type, state.resources, true, state.buildings, undefined, axis, ignoreBuildingId,
+          ).valid;
+          if (ok) return { pos, orientation: axis };
+          fallback ??= { pos: axis === 'EW' ? { x: cursor.x - centre, z: lineZ } : { x: lineX, z: cursor.z - centre }, orientation: axis };
+        }
+      }
+    }
+    return fallback ?? { pos: cursor, orientation: axes[0] };
+  }
+
+  /** Whether a cell is on the track row of the station being moved (track it already stands on). */
+  private isOwnStationRow(state: CityState, stationId: string | undefined, x: number, z: number): boolean {
+    if (!stationId) return false;
+    const station = state.buildings.find(b => b.id === stationId);
+    if (!station) return false;
+    return getRailStationTrackRow(station.type, station.position, station.orientation)
+      .some(c => c.x === x && c.z === z);
+  }
+
   private detectRoadAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
     const surfaceId = state.grid[x]?.[z]?.buildingId;
     if (!surfaceId) return null;
@@ -858,9 +929,13 @@ export class BuildMode {
           this.manualOrientationOverride ?? undefined,
         )
       : null;
-    const hoverPos = widePlacement ? widePlacement.pos : this.currentHoverPos;
-    const orientation = widePlacement
-      ? widePlacement.orientation
+    const stationPlacement = !widePlacement && isRailStation(activeType)
+      ? this.resolveStationPlacement(state, this.currentHoverPos, activeType, ignoreBuildingId)
+      : null;
+    const snapped = widePlacement ?? stationPlacement;
+    const hoverPos = snapped ? snapped.pos : this.currentHoverPos;
+    const orientation = snapped
+      ? snapped.orientation
       : this.resolveHoverOrientation(state, hoverPos, activeType, ignoreBuildingId);
     const facing = (isWaterfront(activeType) || activeType === BuildingType.TRANS_HARBOR)
       ? getWaterfrontFacing(state.grid, hoverPos, activeType, orientation) ?? undefined
@@ -872,9 +947,11 @@ export class BuildMode {
       ? `${Number(conduitConnections.n)}${Number(conduitConnections.s)}${Number(conduitConnections.e)}${Number(conduitConnections.w)}${conduitConnections.flowDir ?? ''}`
       : '';
     const activeDensity = this.movingBuilding ? this.movingBuilding.density : (this.selectedDensity ?? undefined);
-    const zoneInfo = this.movingBuilding && isZone(activeType)
-      ? { density: this.movingBuilding.density, developmentLevel: this.movingBuilding.developmentLevel }
-      : undefined;
+    const zoneInfo = !isZone(activeType)
+      ? undefined
+      : this.movingBuilding
+        ? { density: this.movingBuilding.density, developmentLevel: this.movingBuilding.developmentLevel }
+        : { density: activeDensity };
     const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}` : '';
 
     const result = canPlaceBuilding(
@@ -936,6 +1013,21 @@ export class BuildMode {
         ignoreBuildingId,
       );
       this.scene.add(this.lineDragPreviewGroup);
+    } else if (getBaseServiceRadius(activeType) > 0) {
+      // Neighbourhood services: show the radius of effect at the hovered spot.
+      this.clearLineDragPreview();
+      const ring = buildServiceRadiusMesh({
+        type: activeType,
+        position: hoverPos,
+        orientation,
+        upgradeLevel: this.movingBuilding?.upgradeLevel,
+      }, { fillOpacity: 0.1, ringOpacity: result.valid ? 0.9 : 0.4 });
+      if (ring) {
+        const group = new THREE.Group();
+        group.add(ring);
+        this.lineDragPreviewGroup = group;
+        this.scene.add(group);
+      }
     }
 
     if (result.valid && !isZone(activeType) && !isUtilityConduit(activeType)) {
@@ -988,14 +1080,19 @@ export class BuildMode {
     if (!this.rectDragStart || !this.currentHoverPos || !this.selectedType) return;
 
     const placeable: Position[] = [];
+    const rezoned: Position[] = [];
     const blocked: Position[] = [];
     const unitCost = this.getUnitCost();
     let cost = 0;
     let outOfMoney = false;
     for (const position of this.getRectanglePositions(this.rectDragStart, this.currentHoverPos)) {
-      const free = canPlaceBuilding(state.grid, position, this.selectedType, state.resources, true).valid;
+      const free = canPlaceBuilding(
+        state.grid, position, this.selectedType, state.resources, true, state.buildings,
+        this.selectedDensity ?? undefined,
+      ).valid;
       if (free && this.canAfford(state, cost + unitCost)) {
-        placeable.push(position);
+        // Valid on an occupied tile means it rezones an existing zone.
+        (state.grid[position.x]?.[position.z]?.buildingId ? rezoned : placeable).push(position);
         cost += unitCost;
       } else {
         blocked.push(position);
@@ -1003,13 +1100,23 @@ export class BuildMode {
       }
     }
     this.rectPreviewGroup = new THREE.Group();
-    for (const [positions, valid] of [[placeable, true], [blocked, false]] as const) {
+    // Valid tiles show the colour (density shade) they will become; rezoned tiles are more opaque
+    // so the change stands out over the existing zone tint.
+    const zoneColor = isZone(this.selectedType)
+      ? new THREE.Color(getZoneColor(this.selectedType as ZoneType, this.selectedDensity ?? undefined)).getHex()
+      : 0x00ff00;
+    const groups = [
+      [placeable, zoneColor, 0.5],
+      [rezoned, zoneColor, 0.85],
+      [blocked, 0xff0000, 0.5],
+    ] as const;
+    for (const [positions, color, opacity] of groups) {
       if (!positions.length) continue;
       const geometry = new THREE.BoxGeometry(CELL_SIZE * 0.85, 0.3, CELL_SIZE * 0.85);
       const material = new THREE.MeshLambertMaterial({
-        color: valid ? 0x00ff00 : 0xff0000,
+        color,
         transparent: true,
-        opacity: 0.5,
+        opacity,
       });
       const tiles = new THREE.InstancedMesh(geometry, material, positions.length);
       const transform = new THREE.Matrix4();
@@ -1175,6 +1282,11 @@ export class BuildMode {
   private moveTo(pos: Position): void {
     const moving = this.movingBuilding;
     if (!moving) return;
+    if (this.currentCityState && isRailStation(moving.type)) {
+      const aligned = this.resolveStationPlacement(this.currentCityState, pos, moving.type, moving.id);
+      this.onMoveBuilding?.(moving, aligned.pos, aligned.orientation);
+      return;
+    }
     const orientation = this.currentCityState
       ? this.resolveHoverOrientation(this.currentCityState, pos, moving.type, moving.id)
       : moving.orientation;
@@ -1192,6 +1304,9 @@ export class BuildMode {
         this.manualOrientationOverride ?? undefined,
       );
       this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
+    } else if (this.currentCityState && isRailStation(this.selectedType)) {
+      const aligned = this.resolveStationPlacement(this.currentCityState, pos, this.selectedType);
+      this.onPlace?.(aligned.pos, this.selectedType, undefined, aligned.orientation);
     } else {
       const orientation = this.currentCityState
         ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)

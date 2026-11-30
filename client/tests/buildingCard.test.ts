@@ -41,7 +41,7 @@ const { CarManager } = await import('../src/world/CarManager.ts');
 const { BoatManager } = await import('../src/world/BoatManager.ts');
 const { GridRaycaster } = await import('../src/input/Raycaster.ts');
 const { BuildMode } = await import('../src/input/BuildMode.ts');
-const { computeBuildingServiceReach } = await import('../src/ui/BuildingCard.ts');
+const { computeBuildingServiceReach, residentsInServiceRadius } = await import('../src/ui/BuildingCard.ts');
 
 function createTestRoom() {
   const events: Array<{ event: string; data: unknown }> = [];
@@ -56,6 +56,22 @@ function createTestRoom() {
   room.unlimitedMoney = true;
   room.addPlayer('p1', 'Mayor');
   return { room, events };
+}
+
+/** Add developed residential zones with the given residents (bypassing growth). */
+function housePopulation(
+  state: ReturnType<typeof createTestRoom>['room']['state'],
+  homes: Array<{ x: number; z: number; population: number }>,
+): void {
+  state.resources.zonePopulations = [];
+  for (const [i, h] of homes.entries()) {
+    const id = `test-home-${i}`;
+    state.buildings.push({
+      id, type: BuildingType.ZONE_RESIDENTIAL, position: { x: h.x, z: h.z },
+      placedBy: 'p1', placedAt: 0, developmentLevel: 1, density: ZoneDensity.LOW,
+    });
+    state.resources.zonePopulations.push({ buildingId: id, population: h.population, capacity: h.population });
+  }
 }
 
 test('fleet size customization updates upkeep, broadcasts BUILDING_UPDATED, and suspends responder at 0', () => {
@@ -202,6 +218,9 @@ test('computeBuildingServiceReach allocates citizens by quality and utility effi
   const highSchool = room.state.buildings.find(b => b.type === BuildingType.EDU_HIGH_SCHOOL)!;
   const elementary = room.state.buildings.find(b => b.type === BuildingType.EDU_ELEMENTARY)!;
 
+  // Schools only serve residents inside their radius: house everyone next door.
+  housePopulation(room.state, [{ x: 11, z: 9, population: 125 }, { x: 11, z: 10, population: 125 }]);
+
   const utilities = evaluateCityUtilities(room.state);
   const hsReach = computeBuildingServiceReach(room.state, highSchool, utilities);
   const elReach = computeBuildingServiceReach(room.state, elementary, utilities);
@@ -212,6 +231,18 @@ test('computeBuildingServiceReach allocates citizens by quality and utility effi
   const expectedHsServed = Math.min(250, hsReach[0].effectiveCapacity);
   assert.equal(hsReach[0].served, expectedHsServed);
   assert.equal(elReach[0].served, Math.min(elReach[0].effectiveCapacity, Math.max(0, 250 - expectedHsServed)));
+});
+
+test('computeBuildingServiceReach only counts residents inside the service radius', () => {
+  const { room } = createTestRoom();
+  room.state.resources.population = 200;
+  room.placeBuilding('p1', { x: 8, z: 8 }, BuildingType.EDU_ELEMENTARY); // radius 8 from (9, 9)
+  const elementary = room.state.buildings.find(b => b.type === BuildingType.EDU_ELEMENTARY)!;
+  housePopulation(room.state, [{ x: 12, z: 9, population: 60 }, { x: 40, z: 40, population: 140 }]);
+
+  assert.equal(residentsInServiceRadius(room.state, elementary), 60);
+  const reach = computeBuildingServiceReach(room.state, elementary, evaluateCityUtilities(room.state));
+  assert.equal(reach[0].served, Math.min(60, reach[0].effectiveCapacity));
 });
 
 test('BuildMode.startMove previews relocation over own footprint, rotates, commits tap, and refreshes CarManager depot access', () => {

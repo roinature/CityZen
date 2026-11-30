@@ -4,9 +4,10 @@ import type { PlacedBuilding } from '../types/building.js';
 import {
   BuildingType,
   type RoadOrientation,
-  type ZoneDensity,
+  ZoneDensity,
   canCrossRail,
   getBuildingUtilityLayer,
+  isRailStation,
   isRailTrack,
   isRoad,
   isUtilityConduit,
@@ -171,7 +172,101 @@ export function canReplace(type: BuildingType, occupant: BuildingType): boolean 
   return false;
 }
 
-/** Existing buildings (roads under a roundabout, zones under a road or service building, or standard rail upgraded in-place) a placement would replace. */
+/**
+ * Whether painting zone `type` at `density` over an existing zone rezones it:
+ * true when the zone type or density differs (repainting an identical zone is a no-op).
+ */
+export function canRezone(type: BuildingType, density: ZoneDensity | undefined, occupant: PlacedBuilding): boolean {
+  if (!isZone(type) || !isZone(occupant.type)) return false;
+  const newDensity = density ?? ZoneDensity.MEDIUM;
+  const oldDensity = occupant.density ?? ZoneDensity.MEDIUM;
+  return occupant.type !== type || oldDensity !== newDensity;
+}
+
+/**
+ * Cells of a rail station's built-in track row: the north row when laid out EW, the west
+ * column when NS. The station is built over existing track there, and its model's tracks
+ * line up with the rails either side.
+ */
+export function getRailStationTrackRow(type: BuildingType, pos: Position, orientation?: RoadOrientation): Position[] {
+  if (!isRailStation(type)) return [];
+  const { w, d } = getEffectiveSize(type, orientation);
+  const cells: Position[] = [];
+  if (orientation === 'NS') {
+    for (let dz = 0; dz < d; dz++) cells.push({ x: pos.x, z: pos.z + dz });
+  } else {
+    for (let dx = 0; dx < w; dx++) cells.push({ x: pos.x + dx, z: pos.z });
+  }
+  return cells;
+}
+
+/** The rail track tile on a cell (its rail slot, or a legacy save's surface slot). */
+function railTrackAt(
+  grid: Grid,
+  buildings: readonly PlacedBuilding[] | undefined,
+  x: number,
+  z: number,
+  ignoreBuildingId?: string,
+): PlacedBuilding | undefined {
+  const cell = grid[x]?.[z];
+  if (!cell || !buildings) return undefined;
+  for (const id of [cell.railId, cell.buildingId]) {
+    if (!id || id === ignoreBuildingId) continue;
+    const b = buildings.find(item => item.id === id);
+    if (b && isRailTrack(b.type)) return b;
+  }
+  return undefined;
+}
+
+export const STATION_NEEDS_TRACK = 'Build stations on a railway: lay a straight track, then place the station over it';
+
+/**
+ * Why a rail station can't go here, or null when its track row sits on a straight run of
+ * existing track (no level crossings, no branches leaving the platform sideways). A station
+ * being moved counts its own current track row as track.
+ */
+function railStationTrackProblem(
+  grid: Grid,
+  pos: Position,
+  type: BuildingType,
+  orientation: RoadOrientation | undefined,
+  buildings: readonly PlacedBuilding[] | undefined,
+  ignoreBuildingId?: string,
+): string | null {
+  const key = (x: number, z: number) => `${x},${z}`;
+  const own = ignoreBuildingId ? buildings?.find(b => b.id === ignoreBuildingId) : undefined;
+  const ownRow = new Set(
+    own ? getRailStationTrackRow(own.type, own.position, own.orientation).map(c => key(c.x, c.z)) : [],
+  );
+  const { w, d } = getEffectiveSize(type, orientation);
+  const inside = (x: number, z: number) => x >= pos.x && x < pos.x + w && z >= pos.z && z < pos.z + d;
+  const [px, pz] = orientation === 'NS' ? [1, 0] : [0, 1];
+  for (const c of getRailStationTrackRow(type, pos, orientation)) {
+    const rail = railTrackAt(grid, buildings, c.x, c.z, ignoreBuildingId);
+    if (!rail && !ownRow.has(key(c.x, c.z))) return STATION_NEEDS_TRACK;
+    if (rail && (rail.type === BuildingType.RAIL_CROSSING || isLevelCrossingCell(grid, buildings, c.x, c.z))) {
+      return 'A station platform cannot sit on a level crossing';
+    }
+    for (const side of [-1, 1]) {
+      const nx = c.x + px * side;
+      const nz = c.z + pz * side;
+      if (inside(nx, nz) || ownRow.has(key(nx, nz))) continue;
+      if (railTrackAt(grid, buildings, nx, nz, ignoreBuildingId)) {
+        return 'Stations need a straight run of track: move it clear of the junction';
+      }
+    }
+  }
+  return null;
+}
+
+function isLevelCrossingCell(grid: Grid, buildings: readonly PlacedBuilding[] | undefined, x: number, z: number): boolean {
+  const id = grid[x]?.[z]?.buildingId;
+  if (!id || !buildings) return false;
+  const surface = buildings.find(b => b.id === id);
+  return Boolean(surface && isRoad(surface.type));
+}
+
+/** Existing buildings (roads under a roundabout, zones under a road, service building or rezoned tile, or standard rail upgraded in-place) a placement would replace. */
 export function getReplacedBuildings(
   grid: Grid,
   pos: Position,
@@ -179,8 +274,16 @@ export function getReplacedBuildings(
   buildings: PlacedBuilding[],
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
+  density?: ZoneDensity,
 ): PlacedBuilding[] {
-  if (isZone(type) || isUtilityConduit(type)) return [];
+  if (isUtilityConduit(type)) return [];
+  if (isZone(type)) {
+    // Moving a zone never rezones what it lands on.
+    if (ignoreBuildingId) return [];
+    const id = grid[pos.x]?.[pos.z]?.buildingId;
+    const occupant = id ? buildings.find(b => b.id === id) : undefined;
+    return occupant && canRezone(type, density, occupant) ? [occupant] : [];
+  }
   const { w, d } = getEffectiveSize(type, orientation);
   const surfaceIds = new Set<string>();
   const railIds = new Set<string>();
@@ -191,8 +294,15 @@ export function getReplacedBuildings(
       if (isRailTrack(type) && cell?.railId && cell.railId !== ignoreBuildingId) railIds.add(cell.railId);
     }
   }
+  // A station is built over the track on its track row; those rails become its platform track.
+  const stationRails = new Set<string>();
+  for (const c of getRailStationTrackRow(type, pos, orientation)) {
+    const rail = railTrackAt(grid, buildings, c.x, c.z, ignoreBuildingId);
+    if (rail) stationRails.add(rail.id);
+  }
   return buildings.filter(b => {
     if (b.id === ignoreBuildingId) return false;
+    if (stationRails.has(b.id)) return true;
     if (surfaceIds.has(b.id) && canReplace(type, b.type)) return true;
     if (railIds.has(b.id)) {
       if (canReplace(type, b.type)) return true;
@@ -546,6 +656,9 @@ export function canPlaceBuilding(
   const canStraddleShore = waterfront || type === BuildingType.TRANS_HARBOR;
   const canSpanWater = canStraddleShore || roadOrRail;
   let hasWaterInFootprint = false;
+  const stationTrackCells = isRailStation(type)
+    ? new Set(getRailStationTrackRow(type, pos, resolvedOrientation).map(c => `${c.x},${c.z}`))
+    : null;
 
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
@@ -572,8 +685,12 @@ export function canPlaceBuilding(
       const railOccupantId = cellRailId ?? (legacyRailInSurface ? legacyRailInSurface.id : null);
 
       if (isZone(type)) {
-        if (occupantId !== null || railOccupantId !== null) {
+        if (railOccupantId !== null) {
           return { valid: false, reason: 'Cell occupied' };
+        }
+        if (occupantId !== null) {
+          const rezonable = !ignoreBuildingId && rawSurface && canRezone(type, density, rawSurface);
+          if (!rezonable) return { valid: false, reason: 'Cell occupied' };
         }
       } else if (isRailTrack(type)) {
         if (railOccupantId !== null) {
@@ -595,7 +712,8 @@ export function canPlaceBuilding(
           }
         }
       } else {
-        if (railOccupantId !== null && !canCrossRail(type)) {
+        const onStationTrack = stationTrackCells?.has(`${cx},${cz}`) ?? false;
+        if (railOccupantId !== null && !canCrossRail(type) && !onStationTrack) {
           if (type === BuildingType.ROAD_ROUNDABOUT) {
             return { valid: false, reason: 'Cannot place roundabout on railroad' };
           }
@@ -604,11 +722,19 @@ export function canPlaceBuilding(
         if (occupantId !== null) {
           const occupant = rawSurface;
           if (!occupant || !canReplace(type, occupant.type)) {
+            if (onStationTrack && railOccupantId !== null && occupant && isRoad(occupant.type)) {
+              return { valid: false, reason: 'A station platform cannot sit on a level crossing' };
+            }
             return { valid: false, reason: 'Cell occupied' };
           }
         }
       }
     }
+  }
+
+  if (stationTrackCells) {
+    const problem = railStationTrackProblem(grid, pos, type, resolvedOrientation, buildings, ignoreBuildingId);
+    if (problem) return { valid: false, reason: problem };
   }
 
   if (waterfront || (type === BuildingType.TRANS_HARBOR && hasWaterInFootprint)) {

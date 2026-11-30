@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, isRoad, type CityState } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
+import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { ExploreWorld } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
@@ -11,6 +12,7 @@ import { WalkTraveller } from './WalkTraveller.js';
 import { FlyTraveller } from './FlyTraveller.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
+import { TrainTraveller } from './TrainTraveller.js';
 import type { CameraShot, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 
 export type { ExploreKind } from './types.js';
@@ -22,6 +24,7 @@ const MAP_COLORS = {
   outside: '#2b3a30',
   ground: '#b9cc98',
   road: '#4d5157',
+  rail: '#7d6f5f',
   residential: '#79b46a',
   commercial: '#5b8fd4',
   industrial: '#d4ae4a',
@@ -62,6 +65,11 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
     label: 'Ride along', key: 'J', pick: 'Click a car, bus, truck or boat to ride along', none: 'No vehicle there. Click right on one',
     hint: 'Drag to look · Space jump to the next vehicle · E get out · V camera · Esc exit',
     exit: 'Stop riding', touch: [['Jump', 'action'], ['Get out', 'use']],
+  },
+  train: {
+    label: 'Ride the train', key: 'T', pick: 'Click a train or a station to climb aboard', none: 'No train or station there. Click closer to the railway',
+    hint: 'Drag to look · Space hop to a passing train · E get off · V camera · Esc exit',
+    exit: 'Leave the train', touch: [['Hop', 'action'], ['Get off', 'use']],
   },
 };
 
@@ -112,11 +120,12 @@ export class ExploreMode {
     private cameraController: CameraController,
     carManager: CarManager,
     boatManager: BoatManager,
+    trainManager: TrainManager,
     loadObstacles: () => ObstacleMap,
     parent: HTMLElement,
     private canvas: HTMLCanvasElement,
   ) {
-    this.world = new ExploreWorld(carManager, boatManager, loadObstacles);
+    this.world = new ExploreWorld(carManager, boatManager, trainManager, loadObstacles);
     this.hud = document.createElement('div');
     this.hud.className = 'drive-hud';
     this.hud.hidden = true;
@@ -209,6 +218,7 @@ export class ExploreMode {
     if (kind === 'drive') return state.buildings.some(b => isRoad(b.type));
     if (kind === 'boat') return state.grid.some(column => column.some(cell => cell.terrain === 'water'));
     if (kind === 'ride') return this.world.traffic.getCars().length > 0 || this.world.boats.getBoats().length > 0;
+    if (kind === 'train') return this.world.trains.hasNetwork(state);
     return true;
   }
 
@@ -244,6 +254,7 @@ export class ExploreMode {
       case 'fly': return new FlyTraveller();
       case 'boat': return new BoatTraveller();
       case 'ride': return new RideTraveller();
+      case 'train': return new TrainTraveller();
     }
   }
 
@@ -407,6 +418,7 @@ export class ExploreMode {
           const type = this.world.typeOf((cell.buildingId ?? cell.railId)!);
           if (!type) continue;
           if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
+          else if (isRailTrack(type)) color = MAP_COLORS.rail;
           else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
           else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
           else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
@@ -433,7 +445,7 @@ export class ExploreMode {
 
     const r = css / 2;
     // Zoom out with altitude when flying.
-    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.y / 8) : me.kind === 'walk' ? 0.6 : 1);
+    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.y / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
     const scale = r / radius;
     // Turn the map so the nose, (cos yaw, -sin yaw) on the canvas, points up.
     const turn = me.yaw - Math.PI / 2;
@@ -462,6 +474,18 @@ export class ExploreMode {
       ctx.beginPath();
       ctx.arc(car.x, car.z, 0.28, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // Trains: a short bar along the track
+    ctx.strokeStyle = '#ffd54f';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 0.5;
+    for (const train of this.world.trains.getTrainMarkers()) {
+      if (!near(train.x, train.z)) continue;
+      const hx = Math.cos(train.yaw), hz = -Math.sin(train.yaw);
+      ctx.beginPath();
+      ctx.moveTo(train.x, train.z);
+      ctx.lineTo(train.x - hx * train.length, train.z - hz * train.length);
+      ctx.stroke();
     }
     ctx.fillStyle = '#ffffff';
     for (const boat of this.world.boats.getBoats()) {

@@ -12,6 +12,7 @@ import {
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { MeshBuilder, type Point } from './MeshBuilder.js';
+import { LANE_OFFSET, TRACK_GAUGE } from './RailNetwork.js';
 
 /** East, south, west, north, as [dx, dz] matching RoadSurface. */
 const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
@@ -19,11 +20,15 @@ const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 const BALLAST_Y = 0.025;
 const TIE_Y = 0.033;
 const RAIL_Y = 0.045;
-const BALLAST_HALF = 0.25;
-const TIE_HALF = 0.19;
-const TIE_THICK = 0.042;
-const RAIL_GAUGE = 0.11;
-const RAIL_HALF = 0.017;
+/** Ballast bed wide enough for both tracks. */
+const BALLAST_HALF = 0.43;
+/** Half the length of one track's sleepers. */
+const TIE_HALF = 0.125;
+const TIE_THICK = 0.04;
+const RAIL_GAUGE = TRACK_GAUGE;
+const RAIL_HALF = 0.014;
+/** Lateral offsets of the two track centrelines. */
+const TRACKS = [-LANE_OFFSET, LANE_OFFSET] as const;
 
 const BALLAST_COLOR = 0x6f695f;
 const BALLAST_ELEC_COLOR = 0x7b7872;
@@ -80,8 +85,8 @@ function addQuad(
 }
 
 /**
- * Renders the city's railroad track network: crushed-stone ballast, timber/concrete sleepers,
- * twin steel rails with smooth curves & switches, dead-end buffer stops, electrified overhead
+ * Renders the city's double-track railroad network: crushed-stone ballast, timber/concrete sleepers,
+ * two parallel tracks (one per direction) with smooth curves & switches, dead-end buffer stops, electrified overhead
  * catenary gantries, and animated level crossings with flashing signals & barrier gates.
  */
 export class RailSurface {
@@ -192,28 +197,27 @@ export class RailSurface {
         const isDirt = roadInfo?.type === BuildingType.ROAD_DIRT;
         const panelColor = isDirt ? PLANK_COLOR : 0x585e66;
 
-        // Grade-crossing deck panels, dark flangeway grooves, hazard edge strips, and flush twin steel rails
-        addQuad(mesh, cx, cz, dir, -0.5, 0.5, -RAIL_GAUGE + RAIL_HALF + 0.015, RAIL_GAUGE - RAIL_HALF - 0.015, 0.031, panelColor);
-        for (const side of [-1, 1]) {
-          addQuad(
-            mesh, cx, cz, dir, -0.5, 0.5,
-            side * (RAIL_GAUGE - RAIL_HALF - 0.015), side * (RAIL_GAUGE - RAIL_HALF),
-            0.0285, 0x1b1f24,
-          );
-          addQuad(
-            mesh, cx, cz, dir, -0.5, 0.5,
-            side * (RAIL_GAUGE + RAIL_HALF), side * 0.255,
-            0.0305, panelColor,
-          );
-          if (!isDirt) {
-            addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * 0.255, side * 0.275, 0.0315, 0xd4a017);
+        // Grade-crossing deck panel across both tracks, dark flangeway grooves, hazard edge strips, flush steel rails
+        addQuad(mesh, cx, cz, dir, -0.5, 0.5, -0.45, 0.45, 0.0305, panelColor);
+        if (!isDirt) {
+          for (const side of [-1, 1]) {
+            addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * 0.45, side * 0.47, 0.0315, 0xd4a017);
           }
-          addQuad(mesh, cx, cz, dir, -0.5, 0.5, side * RAIL_GAUGE - RAIL_HALF, side * RAIL_GAUGE + RAIL_HALF, RAIL_Y, RAIL_STEEL_COLOR);
+        }
+        for (const track of TRACKS) {
+          for (const side of [-1, 1]) {
+            const c = track + side * RAIL_GAUGE;
+            addQuad(mesh, cx, cz, dir, -0.5, 0.5, c - side * (RAIL_HALF + 0.014), c - side * RAIL_HALF, 0.0312, 0x1b1f24);
+            addQuad(mesh, cx, cz, dir, -0.5, 0.5, c - RAIL_HALF, c + RAIL_HALF, RAIL_Y, RAIL_STEEL_COLOR);
+          }
         }
         if (railEW && railNS) {
           const crossDir = ew ? 1 : 0;
-          for (const side of [-1, 1]) {
-            addQuad(mesh, cx, cz, crossDir, -0.5, 0.5, side * RAIL_GAUGE - RAIL_HALF, side * RAIL_GAUGE + RAIL_HALF, RAIL_Y - 0.001, RAIL_STEEL_COLOR);
+          for (const track of TRACKS) {
+            for (const side of [-1, 1]) {
+              const c = track + side * RAIL_GAUGE;
+              addQuad(mesh, cx, cz, crossDir, -0.5, 0.5, c - RAIL_HALF, c + RAIL_HALF, RAIL_Y - 0.001, RAIL_STEEL_COLOR);
+            }
           }
         }
         if (isElec) {
@@ -234,37 +238,39 @@ export class RailSurface {
         const to = mid + Math.PI / 4;
 
         mesh.ring(px, pz, 0.5 - BALLAST_HALF, 0.5 + BALLAST_HALF, from, to, BALLAST_Y, ballastColor);
-        // Radial sleepers around the bend
-        const tieCount = 5;
-        for (let i = 0; i < tieCount; i++) {
-          const ang = from + ((to - from) * (i + 0.5)) / tieCount;
-          const ca = Math.cos(ang), sa = Math.sin(ang);
-          const tx = -sa, tz = ca;
-          const r0 = 0.5 - TIE_HALF;
-          const r1 = 0.5 + TIE_HALF;
-          const ht = TIE_THICK * 0.5;
-          mesh.polygon(
-            [
-              [px + ca * r0 - tx * ht, pz + sa * r0 - tz * ht],
-              [px + ca * r1 - tx * ht, pz + sa * r1 - tz * ht],
-              [px + ca * r1 + tx * ht, pz + sa * r1 + tz * ht],
-              [px + ca * r0 + tx * ht, pz + sa * r0 + tz * ht],
-            ],
-            TIE_Y,
-            tieColor,
-          );
-        }
-        // Curved twin steel rails
-        for (const side of [-1, 1]) {
-          const r = 0.5 + side * RAIL_GAUGE;
-          mesh.ring(px, pz, r - RAIL_HALF, r + RAIL_HALF, from, to, RAIL_Y, RAIL_STEEL_COLOR);
+        // Two concentric tracks: radial sleepers and curved twin steel rails
+        for (const track of TRACKS) {
+          const rc = 0.5 + track;
+          const tieCount = Math.max(3, Math.round(rc * 9));
+          for (let i = 0; i < tieCount; i++) {
+            const ang = from + ((to - from) * (i + 0.5)) / tieCount;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            const tx = -sa, tz = ca;
+            const r0 = rc - TIE_HALF;
+            const r1 = rc + TIE_HALF;
+            const ht = TIE_THICK * 0.5;
+            mesh.polygon(
+              [
+                [px + ca * r0 - tx * ht, pz + sa * r0 - tz * ht],
+                [px + ca * r1 - tx * ht, pz + sa * r1 - tz * ht],
+                [px + ca * r1 + tx * ht, pz + sa * r1 + tz * ht],
+                [px + ca * r0 + tx * ht, pz + sa * r0 + tz * ht],
+              ],
+              TIE_Y,
+              tieColor,
+            );
+          }
+          for (const side of [-1, 1]) {
+            const r = rc + side * RAIL_GAUGE;
+            mesh.ring(px, pz, r - RAIL_HALF, r + RAIL_HALF, from, to, RAIL_Y, RAIL_STEEL_COLOR);
+          }
         }
         if (isElec) {
           const mastAng = (from + to) * 0.5;
-          const mx = px + Math.cos(mastAng) * 0.82;
-          const mz = pz + Math.sin(mastAng) * 0.82;
-          const bx = px + Math.cos(mastAng) * 0.5;
-          const bz = pz + Math.sin(mastAng) * 0.5;
+          const mx = px + Math.cos(mastAng) * 0.96;
+          const mz = pz + Math.sin(mastAng) * 0.96;
+          const bx = px + Math.cos(mastAng) * (0.5 - LANE_OFFSET);
+          const bz = pz + Math.sin(mastAng) * (0.5 - LANE_OFFSET);
           this.addCurvedCatenaryMast(propsGroup, mx, mz, bx, bz);
         }
         continue;
@@ -282,7 +288,7 @@ export class RailSurface {
         const d = links.indexOf(true);
         // Extend from connected side (+0.5) to center-ish (-0.28) with a buffer stop at the end
         this.addStraightSegment(mesh, cx, cz, d, -0.28, 0.5, ballastColor, tieColor);
-        this.addBufferStop(propsGroup, cx, cz, d);
+        for (const track of TRACKS) this.addBufferStop(propsGroup, cx, cz, d, track);
         if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, d === 0 || d === 2);
         continue;
       }
@@ -315,9 +321,11 @@ export class RailSurface {
         const mid = Math.atan2(-b, -a);
         const from = mid - Math.PI / 4;
         const to = mid + Math.PI / 4;
-        for (const side of [-1, 1]) {
-          const r = 0.5 + side * RAIL_GAUGE;
-          mesh.ring(px, pz, r - RAIL_HALF * 0.85, r + RAIL_HALF * 0.85, from, to, RAIL_Y - 0.001, RAIL_STEEL_COLOR);
+        for (const track of TRACKS) {
+          for (const side of [-1, 1]) {
+            const r = 0.5 + track + side * RAIL_GAUGE;
+            mesh.ring(px, pz, r - RAIL_HALF * 0.85, r + RAIL_HALF * 0.85, from, to, RAIL_Y - 0.001, RAIL_STEEL_COLOR);
+          }
         }
       }
       if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, links[0] && links[2]);
@@ -358,37 +366,39 @@ export class RailSurface {
   ): void {
     addQuad(mesh, cx, cz, dir, a0, a1, -BALLAST_HALF, BALLAST_HALF, BALLAST_Y, ballastColor);
     const span = a1 - a0;
-    const step = 0.165;
+    const step = 0.125;
     const n = Math.max(1, Math.floor(span / step));
     const offset = (span - (n - 1) * step) * 0.5;
-    for (let i = 0; i < n; i++) {
-      const a = a0 + offset + i * step;
-      addQuad(mesh, cx, cz, dir, a - TIE_THICK * 0.5, a + TIE_THICK * 0.5, -TIE_HALF, TIE_HALF, TIE_Y, tieColor);
-    }
-    for (const side of [-1, 1]) {
-      const c = side * RAIL_GAUGE;
-      addQuad(mesh, cx, cz, dir, a0, a1, c - RAIL_HALF, c + RAIL_HALF, RAIL_Y, RAIL_STEEL_COLOR);
+    for (const track of TRACKS) {
+      for (let i = 0; i < n; i++) {
+        const a = a0 + offset + i * step;
+        addQuad(mesh, cx, cz, dir, a - TIE_THICK * 0.5, a + TIE_THICK * 0.5, track - TIE_HALF, track + TIE_HALF, TIE_Y, tieColor);
+      }
+      for (const side of [-1, 1]) {
+        const c = track + side * RAIL_GAUGE;
+        addQuad(mesh, cx, cz, dir, a0, a1, c - RAIL_HALF, c + RAIL_HALF, RAIL_Y, RAIL_STEEL_COLOR);
+      }
     }
   }
 
-  private addBufferStop(parent: THREE.Group, cx: number, cz: number, connectedDir: number): void {
+  private addBufferStop(parent: THREE.Group, cx: number, cz: number, connectedDir: number, track: number): void {
     const g = new THREE.Group();
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.6, metalness: 0.4 });
     const beamMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 });
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.5 });
 
     // Crossbeam
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.34), beamMat);
-    beam.position.set(-0.26, 0.1, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.24), beamMat);
+    beam.position.set(-0.26, 0.1, track);
     g.add(beam);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.024, 0.14), stripeMat);
-    stripe.position.set(-0.26, 0.1, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.024, 0.1), stripeMat);
+    stripe.position.set(-0.26, 0.1, track);
     g.add(stripe);
 
     // Twin angled struts anchored to the rails
     for (const side of [-1, 1]) {
       const strut = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.025), metalMat);
-      strut.position.set(-0.2, 0.075, side * RAIL_GAUGE);
+      strut.position.set(-0.2, 0.075, track + side * RAIL_GAUGE);
       strut.rotation.z = -0.45;
       g.add(strut);
     }
@@ -404,24 +414,29 @@ export class RailSurface {
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.45, metalness: 0.55 });
     const wireMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.7 });
 
-    // Overhead contact wire spanning the full tile
-    const wire = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.012), wireMat);
-    wire.position.set(0, 0.68, 0);
-    g.add(wire);
+    // Overhead contact wire above each track, spanning the full tile
+    for (const track of TRACKS) {
+      const wire = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.012), wireMat);
+      wire.position.set(0, 0.68, track);
+      g.add(wire);
+    }
 
-    // Single sleek steel mast & cantilever arm on one side (alternating tiles feel spacious)
-    const side = (Math.floor(cx) + Math.floor(cz)) % 2 === 0 ? 1 : -1;
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.78, 0.036), steelMat);
-    mast.position.set(0, 0.39, side * 0.36);
-    g.add(mast);
-
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.42), steelMat);
-    arm.position.set(0, 0.73, side * 0.16);
-    g.add(arm);
-
-    const dropper = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.06, 0.014), steelMat);
-    dropper.position.set(0, 0.7, 0);
-    g.add(dropper);
+    // Steel portal on every other tile: masts either side, a headspan beam & droppers
+    if ((Math.floor(cx) + Math.floor(cz)) % 2 === 0) {
+      for (const side of [-1, 1]) {
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.78, 0.036), steelMat);
+        mast.position.set(0, 0.39, side * 0.47);
+        g.add(mast);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.026, 0.98), steelMat);
+      beam.position.set(0, 0.76, 0);
+      g.add(beam);
+      for (const track of TRACKS) {
+        const dropper = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.08, 0.014), steelMat);
+        dropper.position.set(0, 0.71, track);
+        g.add(dropper);
+      }
+    }
 
     g.position.set(cx, 0, cz);
     if (!ew) g.rotation.y = Math.PI / 2;
@@ -456,10 +471,12 @@ export class RailSurface {
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.45, metalness: 0.55 });
     const wireMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.7 });
 
-    // Continuous overhead contact wire across the road crossing
-    const wire = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.012), wireMat);
-    wire.position.set(0, 0.68, 0);
-    g.add(wire);
+    // Continuous overhead contact wires across the road crossing
+    for (const track of TRACKS) {
+      const wire = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.012), wireMat);
+      wire.position.set(0, 0.68, track);
+      g.add(wire);
+    }
 
     // Only place a support mast if one of the perpendicular shoulders is outside the roadway
     const sidePosClear = ew ? !roadTileMap.has(`${x},${z + 1}`) : !roadTileMap.has(`${x + 1},${z}`);
@@ -467,10 +484,10 @@ export class RailSurface {
     const mastSide = sidePosClear ? 1 : sideNegClear ? -1 : 0;
     if (mastSide !== 0 && (x + z) % 2 === 0) {
       const mast = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.78, 0.036), steelMat);
-      mast.position.set(-0.44, 0.39, mastSide * 0.44);
+      mast.position.set(-0.44, 0.39, mastSide * 0.48);
       g.add(mast);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.48), steelMat);
-      arm.position.set(-0.44, 0.73, mastSide * 0.21);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.72), steelMat);
+      arm.position.set(-0.44, 0.73, mastSide * 0.13);
       g.add(arm);
     }
 
@@ -561,7 +578,7 @@ export class RailSurface {
     // Two opposing right-hand curb signal posts + counterweighted barrier arms guarding the outer road approaches
     for (const side of [-1, 1] as const) {
       const px = side * (halfRoad + 0.055);
-      const pz = side * (halfTrack - 0.11);
+      const pz = side * (halfTrack - 0.03);
       const dir = -side; // points inward across the approaching lanes toward the road centerline
 
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, postHeight, 8), postMat);

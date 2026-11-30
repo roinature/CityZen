@@ -362,14 +362,24 @@ export class PopulationManager {
    * Lerp each person's Maslow satisfaction toward the city-provided targets.
    * Call once per tick — the lerp rate ensures gradual convergence.
    */
-  updateCityMaslow(cityId: string, baseTargets: Record<MaslowNeed, number>): void {
+  /**
+   * Move each resident's Maslow levels toward their targets. `zoneTargets`
+   * gives per-residential-zone targets (neighbourhood service coverage);
+   * residents without a zone, or in a zone not listed, use `baseTargets`.
+   */
+  updateCityMaslow(
+    cityId: string,
+    baseTargets: Record<MaslowNeed, number>,
+    zoneTargets?: ReadonlyMap<string, Record<MaslowNeed, number>>,
+  ): void {
     const personIds = this.cityIndex.get(cityId);
     if (!personIds) return;
 
     for (const pid of personIds) {
       const person = this.persons.get(pid)!;
       const lifeStage = getLifeStage(person.age);
-      const targets = adjustTargetsForLifeStage(baseTargets, lifeStage);
+      const zoneBase = person.residenceZoneId ? zoneTargets?.get(person.residenceZoneId) : undefined;
+      const targets = adjustTargetsForLifeStage(zoneBase ?? baseTargets, lifeStage);
 
       for (const need of MASLOW_NEEDS_ORDERED) {
         const current = person.maslow[need];

@@ -1,6 +1,7 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CityState, type Grid } from '@cityzen/shared';
 import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
+import type { TrainManager } from '../TrainManager.js';
 import { SIDEWALK, WALK_Y, isPaved } from '../RoadSurface.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 
@@ -23,6 +24,7 @@ export class ExploreWorld {
   constructor(
     readonly traffic: CarManager,
     readonly boats: BoatManager,
+    readonly trains: TrainManager,
     private loadObstacles: () => ObstacleMap,
   ) {}
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
+  BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
   type RoadOrientation, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
@@ -118,30 +118,32 @@ function buildRailTrackPreview(
 
   if (isCrossing) {
     add(new THREE.BoxGeometry(0.96, 0.025, 0.96), 0x45494f, 0, 0.015, 0);
-    add(new THREE.BoxGeometry(0.98, 0.028, 0.48), 0x585e66, 0, 0.022, 0);
-    for (const rz of [-0.11, 0.11]) {
-      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.042, rz);
+    add(new THREE.BoxGeometry(0.98, 0.028, 0.9), 0x585e66, 0, 0.022, 0);
+    for (const track of [-0.2, 0.2]) {
+      for (const rz of [-0.075, 0.075]) {
+        add(new THREE.BoxGeometry(1.0, 0.02, 0.028), 0x9aa4ae, 0, 0.042, track + rz);
+      }
+      if (isElec) add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, track);
     }
     for (const side of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.022, 0.026, 0.5, 8), 0x455a64, side * 0.46, 0.25, side * 0.36);
-      add(new THREE.BoxGeometry(0.15, 0.04, 0.03), 0xd32f2f, side * 0.46, 0.36, side * 0.36);
-    }
-    if (isElec) {
-      add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, 0);
+      add(new THREE.CylinderGeometry(0.022, 0.026, 0.5, 8), 0x455a64, side * 0.46, 0.25, side * 0.47);
+      add(new THREE.BoxGeometry(0.15, 0.04, 0.03), 0xd32f2f, side * 0.46, 0.36, side * 0.47);
     }
   } else {
-    add(new THREE.BoxGeometry(1.0, 0.028, 0.5), isElec ? 0x7b7872 : 0x6f695f, 0, 0.018, 0);
+    add(new THREE.BoxGeometry(1.0, 0.028, 0.86), isElec ? 0x7b7872 : 0x6f695f, 0, 0.018, 0);
     const tieColor = isElec ? 0xa2a7ad : 0x5d432c;
-    for (const tx of [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4]) {
-      add(new THREE.BoxGeometry(0.044, 0.016, 0.38), tieColor, tx, 0.034, 0);
-    }
-    for (const rz of [-0.11, 0.11]) {
-      add(new THREE.BoxGeometry(1.0, 0.02, 0.032), 0x9aa4ae, 0, 0.046, rz);
+    for (const track of [-0.2, 0.2]) {
+      for (const tx of [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42]) {
+        add(new THREE.BoxGeometry(0.04, 0.016, 0.25), tieColor, tx, 0.034, track);
+      }
+      for (const rz of [-0.075, 0.075]) {
+        add(new THREE.BoxGeometry(1.0, 0.02, 0.028), 0x9aa4ae, 0, 0.046, track + rz);
+      }
+      if (isElec) add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, track);
     }
     if (isElec) {
-      add(new THREE.BoxGeometry(0.036, 0.78, 0.036), 0x78909c, 0, 0.39, 0.36);
-      add(new THREE.BoxGeometry(0.024, 0.024, 0.42), 0x78909c, 0, 0.73, 0.16);
-      add(new THREE.BoxGeometry(1.0, 0.014, 0.014), 0x37474f, 0, 0.68, 0);
+      for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.036, 0.78, 0.036), 0x78909c, 0, 0.39, side * 0.47);
+      add(new THREE.BoxGeometry(0.026, 0.026, 0.98), 0x78909c, 0, 0.76, 0);
     }
   }
 
@@ -410,10 +412,11 @@ export class BuildingFactory {
 
     if (isZone(type)) {
       const group = new THREE.Group();
+      const zoneColor = getZoneColor(type as ZoneType, zoneInfo?.density);
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w * 0.9, 0.08, d * 0.9),
         new THREE.MeshLambertMaterial({
-          color: valid ? new THREE.Color(def.color).getHex() : INVALID_PAD,
+          color: valid ? new THREE.Color(zoneColor).getHex() : INVALID_PAD,
           transparent: true,
           opacity: 0.45,
           depthWrite: false,
@@ -428,7 +431,7 @@ export class BuildingFactory {
         const tower = new THREE.Mesh(
           new THREE.BoxGeometry(w * 0.68, massH, d * 0.68),
           new THREE.MeshLambertMaterial({
-            color: valid ? new THREE.Color(def.color).lerp(new THREE.Color(0xffffff), 0.35).getHex() : INVALID_PAD,
+            color: valid ? new THREE.Color(zoneColor).lerp(new THREE.Color(0xffffff), 0.35).getHex() : INVALID_PAD,
             transparent: true,
             opacity: valid ? 0.62 : 0.48,
             depthWrite: false,

@@ -4,25 +4,42 @@ import {
   INFRA_ENERGY_TYPES,
   INFRA_SEWAGE_TYPES,
   INFRA_WATER_TYPES,
+  SERVICE_SERIES_META,
+  SERVICE_SERIES_ORDER,
   evaluateCityUtilities,
+  evaluateServiceCoverage,
+  getEffectiveSize,
+  getServiceRadius,
+  getServiceSeries,
+  hasServiceRadius,
   isUtilityConduit,
   isZone,
   type CityState,
+  type PlacedBuilding,
+  type ServiceCoverageReport,
   type UtilityGridReport,
   type UtilityLayer,
 } from '@cityzen/shared';
+import type { ServiceFilter } from '../world/ServiceCoverageOverlay.js';
+import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHappiness } from '../world/zoneHappiness.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
 
+/** Map layers in the switcher: the utility layers plus the view-only Services layer. */
+export type MapLayer = UtilityLayer | 'services';
+
 export interface UtilityLayerCallbacks {
-  onSelectLayer: (layer: UtilityLayer) => void;
+  onSelectLayer: (layer: MapLayer) => void;
+  onServiceFilter: (filter: ServiceFilter) => void;
   onSelectBuilding: (type: BuildingType, layer: UtilityLayer) => void;
   onSelectBulldoze: (layer: UtilityLayer) => void;
+  /** Pan the camera to a facility listed in the inspector and select it. */
+  onFocusBuilding: (building: PlacedBuilding, center: { x: number; z: number }) => void;
 }
 
 const LAYER_META: ReadonlyArray<{
-  id: UtilityLayer;
+  id: MapLayer;
   label: string;
   title: string;
   accent: string;
@@ -61,7 +78,30 @@ const LAYER_META: ReadonlyArray<{
     icon: LAYER_ICONS.sewage,
     types: INFRA_SEWAGE_TYPES,
   },
+  {
+    id: 'services',
+    label: 'Services',
+    title: 'Service Coverage',
+    accent: '#b39ddb',
+    icon: LAYER_ICONS.services,
+    types: [],
+  },
 ];
+
+function serviceViewLabel(filter: ServiceFilter): string {
+  return filter === 'happiness' ? 'Happiness' : SERVICE_SERIES_META[filter].label;
+}
+
+function serviceViewColor(filter: ServiceFilter): string {
+  return filter === 'happiness' ? '#ffd166' : SERVICE_SERIES_META[filter].color;
+}
+
+/** Share (0–100) of homes / residents a series reaches. */
+function seriesCoveragePct(report: ServiceCoverageReport, series: (typeof SERVICE_SERIES_ORDER)[number]): number {
+  const s = report.series[series];
+  if (report.totalResidents > 0) return Math.round((s.coveredResidents / report.totalResidents) * 100);
+  return report.totalZones > 0 ? Math.round((s.coveredZones / report.totalZones) * 100) : 0;
+}
 
 function formatBuildingSpec(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
@@ -126,16 +166,23 @@ export class UtilityLayerEditor {
   private readonly meterFillEl: HTMLDivElement;
   private readonly hintEl: HTMLParagraphElement;
   private readonly legendEl: HTMLDivElement;
+  private readonly facilitiesEl: HTMLDivElement;
+  private facilitiesSignature = '';
 
-  private readonly tabButtons = new Map<UtilityLayer, HTMLButtonElement>();
-  private readonly tabDots = new Map<UtilityLayer, HTMLSpanElement>();
-  private readonly tabStatuses = new Map<UtilityLayer, 'ok' | 'warn' | 'alert' | 'idle'>();
+  private readonly tabButtons = new Map<MapLayer, HTMLButtonElement>();
+  private readonly tabDots = new Map<MapLayer, HTMLSpanElement>();
+  private readonly tabStatuses = new Map<MapLayer, 'ok' | 'warn' | 'alert' | 'idle'>();
+  private readonly filterButtons = new Map<ServiceFilter, HTMLButtonElement>();
+  private serviceFilter: ServiceFilter = 'happiness';
+  private serviceViewLabel: HTMLSpanElement | null = null;
+  private lastServiceReport: ServiceCoverageReport | null = null;
+  private lastHappiness: ZoneHappiness[] = [];
   private toolButtons = new Map<BuildingType, HTMLButtonElement>();
   private bulldozeBtn: HTMLButtonElement | null = null;
   private inspectorBtn: HTMLButtonElement | null = null;
   private inspectorDot: HTMLSpanElement | null = null;
 
-  private activeLayer: UtilityLayer = 'surface';
+  private activeLayer: MapLayer = 'surface';
   private activeBuilding: BuildingType | null = null;
   private activeToolMode: ToolMode = 'pointer';
   private inspectorOpen = false;
@@ -153,7 +200,7 @@ export class UtilityLayerEditor {
     this.switcher.setAttribute('aria-label', 'City utility layers (press L to cycle)');
 
     for (const meta of LAYER_META) {
-      if (meta.id === 'power') {
+      if (meta.id === 'power' || meta.id === 'services') {
         const sep = document.createElement('div');
         sep.className = 'utility-rail-sep';
         this.switcher.appendChild(sep);
@@ -228,15 +275,21 @@ export class UtilityLayerEditor {
     this.legendEl = document.createElement('div');
     this.legendEl.className = 'utility-layer-legend';
 
-    this.panel.append(header, this.statsEl, meterTrack, this.hintEl, this.legendEl);
+    this.facilitiesEl = document.createElement('div');
+    this.facilitiesEl.className = 'utility-facilities';
+
+    this.panel.append(header, this.statsEl, meterTrack, this.hintEl, this.facilitiesEl, this.legendEl);
 
     this.tooltip = document.createElement('div');
     this.tooltip.className = 'build-tooltip';
     this.tooltip.setAttribute('role', 'tooltip');
     this.tooltip.hidden = true;
 
-    this.root.append(this.switcher, this.toolsRail, this.panel, this.tooltip);
+    this.root.append(this.switcher, this.toolsRail, this.panel);
     parent.appendChild(this.root);
+    // The HUD is its own stacking context (z-index 28), which would keep the tooltip under the
+    // build rail; hang it off #ui-root instead, where the HUD colour variables still apply.
+    (parent.closest('#ui-root') ?? document.body).appendChild(this.tooltip);
 
     this.bindTooltips();
   }
@@ -301,18 +354,22 @@ export class UtilityLayerEditor {
     this.toolsRail.addEventListener('scroll', hide, { passive: true });
   }
 
-  getLayer(): UtilityLayer {
+  getLayer(): MapLayer {
     return this.activeLayer;
   }
 
-  cycleLayer(): UtilityLayer {
-    const order: UtilityLayer[] = ['surface', 'power', 'water', 'sewage'];
+  getServiceFilter(): ServiceFilter {
+    return this.serviceFilter;
+  }
+
+  cycleLayer(): MapLayer {
+    const order: MapLayer[] = ['surface', 'power', 'water', 'sewage', 'services'];
     const next = order[(order.indexOf(this.activeLayer) + 1) % order.length];
     this.callbacks.onSelectLayer(next);
     return next;
   }
 
-  setLayer(layer: UtilityLayer): void {
+  setLayer(layer: MapLayer): void {
     const changed = this.activeLayer !== layer;
     this.activeLayer = layer;
     for (const [id, btn] of this.tabButtons) {
@@ -331,8 +388,13 @@ export class UtilityLayerEditor {
     this.toolsRail.hidden = false;
     this.panel.dataset.layer = layer;
     if (changed) {
-      this.renderLayerTools(layer);
-      this.renderLegend(layer);
+      if (layer === 'services') {
+        this.renderServiceTools();
+        this.renderServiceLegend();
+      } else {
+        this.renderLayerTools(layer);
+        this.renderLegend(layer);
+      }
     }
     this.syncPanelVisibility();
     this.refreshStats();
@@ -366,10 +428,146 @@ export class UtilityLayerEditor {
   update(state: CityState | null, precomputedReport?: UtilityGridReport | null): void {
     this.lastState = state;
     this.lastReport = state ? (precomputedReport ?? evaluateCityUtilities(state)) : null;
+    this.lastServiceReport = state ? evaluateServiceCoverage(state) : null;
+    this.lastHappiness = state ? computeZoneHappiness(state) : [];
     this.updateStatusDots();
     if (!this.panel.hidden) {
       this.refreshStats();
     }
+  }
+
+  private renderServiceTools(): void {
+    const meta = LAYER_META.find(m => m.id === 'services')!;
+    this.titleEl.textContent = meta.title;
+    this.titleEl.style.color = meta.accent;
+
+    this.toolsRail.replaceChildren();
+    this.toolButtons.clear();
+    this.filterButtons.clear();
+    this.bulldozeBtn = null;
+
+    // A radio group: exactly one view is shown, and clicking the active one keeps it.
+    const group = document.createElement('div');
+    group.className = 'service-view-group';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', 'Services map view');
+
+    const filters: ServiceFilter[] = ['happiness', ...SERVICE_SERIES_ORDER];
+    for (const filter of filters) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tool-round-btn tool-round-btn-tinted service-filter-btn';
+      btn.setAttribute('role', 'radio');
+      const label = serviceViewLabel(filter);
+      const color = serviceViewColor(filter);
+      btn.style.setProperty('--btn-accent', color);
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tooltipTitle = label;
+      btn.dataset.tooltipSub = filter === 'happiness'
+        ? 'Homes coloured by how happy their residents are'
+        : `${label} reach only · red homes are outside it`;
+      btn.innerHTML = filter === 'happiness'
+        ? LAYER_ICONS.happiness
+        : `<span class="service-filter-swatch" style="color:${color}"></span>`;
+      btn.addEventListener('click', () => {
+        if (this.serviceFilter === filter) return;
+        this.setServiceFilter(filter);
+        this.callbacks.onServiceFilter(filter);
+      });
+      group.appendChild(btn);
+      this.filterButtons.set(filter, btn);
+
+      if (filter === 'happiness') {
+        const sep = document.createElement('div');
+        sep.className = 'utility-rail-sep';
+        group.appendChild(sep);
+      }
+    }
+    this.toolsRail.appendChild(group);
+
+    this.serviceViewLabel = document.createElement('span');
+    this.serviceViewLabel.className = 'service-view-label';
+    this.serviceViewLabel.setAttribute('aria-live', 'polite');
+    this.toolsRail.appendChild(this.serviceViewLabel);
+
+    const sep = document.createElement('div');
+    sep.className = 'utility-rail-sep';
+    this.toolsRail.appendChild(sep);
+
+    this.appendInspectorButton('services', meta.title);
+    this.syncFilterSelection();
+  }
+
+  private setServiceFilter(filter: ServiceFilter): void {
+    this.serviceFilter = filter;
+    this.syncFilterSelection();
+    this.renderServiceLegend();
+    this.refreshStats();
+  }
+
+  private syncFilterSelection(): void {
+    for (const [f, btn] of this.filterButtons) {
+      const active = f === this.serviceFilter;
+      btn.setAttribute('aria-checked', String(active));
+      btn.setAttribute('aria-pressed', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    }
+    if (this.serviceViewLabel) {
+      this.serviceViewLabel.textContent = serviceViewLabel(this.serviceFilter);
+      this.serviceViewLabel.style.setProperty('--btn-accent', serviceViewColor(this.serviceFilter));
+    }
+    if (this.activeLayer === 'services') {
+      this.titleEl.textContent = this.serviceFilter === 'happiness'
+        ? 'Resident Happiness'
+        : `${serviceViewLabel(this.serviceFilter)} Coverage`;
+      this.titleEl.style.color = serviceViewColor(this.serviceFilter);
+    }
+  }
+
+  private renderServiceLegend(): void {
+    this.legendEl.replaceChildren();
+    const f = this.serviceFilter;
+    const items: Array<[string, string]> = f === 'happiness'
+      ? [
+          ...HAPPINESS_BANDS.map(b => [b.color, b.label] as [string, string]),
+          ['#90a4ae', 'No residents yet'],
+        ]
+      : [
+          [SERVICE_SERIES_META[f].color, `${SERVICE_SERIES_META[f].label} radius`],
+          ['#69f0ae', 'Home inside reach'],
+          ['#ff5252', 'Home outside reach'],
+        ];
+    for (const [hex, text] of items) {
+      const chip = document.createElement('span');
+      chip.className = 'utility-legend-item';
+      chip.innerHTML = `<i style="background:${hex}"></i>${text}`;
+      this.legendEl.appendChild(chip);
+    }
+  }
+
+  private appendInspectorButton(layer: MapLayer, title: string): void {
+    this.inspectorBtn = document.createElement('button');
+    this.inspectorBtn.type = 'button';
+    this.inspectorBtn.className = 'tool-round-btn utility-layer-tab';
+    this.inspectorBtn.innerHTML = LAYER_ICONS.inspector;
+    this.inspectorBtn.setAttribute('aria-label', `${title} stats & legend`);
+    this.inspectorBtn.setAttribute('aria-controls', this.panel.id);
+    this.inspectorBtn.setAttribute('aria-expanded', String(this.inspectorOpen));
+    this.inspectorBtn.setAttribute('aria-pressed', String(this.inspectorOpen));
+
+    this.inspectorDot = document.createElement('span');
+    this.inspectorDot.className = 'utility-layer-dot';
+    const currentStatus = this.tabStatuses.get(layer) ?? 'idle';
+    this.inspectorDot.dataset.status = currentStatus;
+    this.inspectorBtn.dataset.status = currentStatus;
+    this.inspectorBtn.appendChild(this.inspectorDot);
+
+    this.inspectorBtn.addEventListener('click', () => this.setInspectorOpen(!this.inspectorOpen));
+    this.toolsRail.appendChild(this.inspectorBtn);
+
+    this.toolsRail.scrollLeft = 0;
+    this.syncInspectorTooltip();
+    this.syncToolSelection();
   }
 
   private renderLayerTools(layer: Exclude<UtilityLayer, 'surface'>): void {
@@ -379,6 +577,7 @@ export class UtilityLayerEditor {
 
     this.toolsRail.replaceChildren();
     this.toolButtons.clear();
+    this.filterButtons.clear();
 
     for (const type of meta.types) {
       const def = BUILDING_DEFS[type];
@@ -413,28 +612,7 @@ export class UtilityLayerEditor {
     this.bulldozeBtn.addEventListener('click', () => this.callbacks.onSelectBulldoze(layer));
     this.toolsRail.appendChild(this.bulldozeBtn);
 
-    this.inspectorBtn = document.createElement('button');
-    this.inspectorBtn.type = 'button';
-    this.inspectorBtn.className = 'tool-round-btn utility-layer-tab';
-    this.inspectorBtn.innerHTML = LAYER_ICONS.inspector;
-    this.inspectorBtn.setAttribute('aria-label', `${meta.title} stats & legend`);
-    this.inspectorBtn.setAttribute('aria-controls', this.panel.id);
-    this.inspectorBtn.setAttribute('aria-expanded', String(this.inspectorOpen));
-    this.inspectorBtn.setAttribute('aria-pressed', String(this.inspectorOpen));
-
-    this.inspectorDot = document.createElement('span');
-    this.inspectorDot.className = 'utility-layer-dot';
-    const currentStatus = this.tabStatuses.get(layer) ?? 'idle';
-    this.inspectorDot.dataset.status = currentStatus;
-    this.inspectorBtn.dataset.status = currentStatus;
-    this.inspectorBtn.appendChild(this.inspectorDot);
-
-    this.inspectorBtn.addEventListener('click', () => this.setInspectorOpen(!this.inspectorOpen));
-    this.toolsRail.appendChild(this.inspectorBtn);
-
-    this.toolsRail.scrollLeft = 0;
-    this.syncInspectorTooltip();
-    this.syncToolSelection();
+    this.appendInspectorButton(layer, meta.title);
   }
 
   private syncInspectorTooltip(): void {
@@ -490,7 +668,7 @@ export class UtilityLayerEditor {
 
   private updateStatusDots(): void {
     const s = this.lastReport?.summary;
-    const setTabStatus = (layer: UtilityLayer, status: 'ok' | 'warn' | 'alert' | 'idle', sub?: string) => {
+    const setTabStatus = (layer: MapLayer, status: 'ok' | 'warn' | 'alert' | 'idle', sub?: string) => {
       this.tabStatuses.set(layer, status);
       const dot = this.tabDots.get(layer);
       const btn = this.tabButtons.get(layer);
@@ -504,6 +682,22 @@ export class UtilityLayerEditor {
         this.inspectorBtn.dataset.status = status;
       }
     };
+    const sr = this.lastServiceReport;
+    if (!sr || sr.totalZones === 0) {
+      setTabStatus('services', 'idle', 'Radius of effect for police, fire, health… (L)');
+    } else {
+      const built = SERVICE_SERIES_ORDER.filter(k => sr.series[k].buildings > 0);
+      const core = (['police', 'fire', 'health'] as const).map(k => seriesCoveragePct(sr, k));
+      const worst = Math.min(...core);
+      const gaps = built.filter(k => seriesCoveragePct(sr, k) < 100).length;
+      setTabStatus(
+        'services',
+        worst < 50 ? 'alert' : worst < 90 ? 'warn' : 'ok',
+        `Police ${core[0]}% · Fire ${core[1]}% · Health ${core[2]}%` +
+          (gaps > 0 ? ` (${gaps} with gaps)` : '') + ' · Press L',
+      );
+    }
+
     if (!s) {
       setTabStatus('power', 'idle', 'Click to edit (L)');
       setTabStatus('water', 'idle', 'Click to edit (L)');
@@ -545,6 +739,11 @@ export class UtilityLayerEditor {
 
   private refreshStats(): void {
     if (this.activeLayer === 'surface') return;
+    this.renderFacilities();
+    if (this.activeLayer === 'services') {
+      this.refreshServiceStats();
+      return;
+    }
     const report = this.lastReport;
     if (!report || !this.lastState) {
       this.statsEl.textContent = '';
@@ -615,6 +814,215 @@ export class UtilityLayerEditor {
         this.hintEl.textContent = 'Sewer network draining cleanly. Zones require Sewage drainage to reach Level 3 high-rises.';
       }
     }
+  }
+
+  private refreshServiceStats(): void {
+    const report = this.lastServiceReport;
+    if (!report) {
+      this.statsEl.textContent = '';
+      this.hintEl.textContent = '';
+      return;
+    }
+
+    if (this.serviceFilter === 'happiness') {
+      const homes = this.lastHappiness;
+      const residents = homes.reduce((sum, h) => sum + h.population, 0);
+      const avg = residents > 0 ? homes.reduce((sum, h) => sum + h.happiness * h.population, 0) / residents : 0;
+      const unhappy = homes.filter(h => h.happiness < 50);
+      const unhappyResidents = unhappy.reduce((sum, h) => sum + h.population, 0);
+      this.renderStatRows([
+        ['Average Happiness', residents > 0 ? `${Math.round(avg)}%` : '—'],
+        ['Occupied Homes', `${homes.length}`],
+        ['Unhappy Homes (<50%)', `${unhappy.length}`],
+        ['Unhappy Residents', `${unhappyResidents.toLocaleString()}`],
+      ]);
+      this.setMeter(avg, happinessColorHex(avg));
+      this.meterFillEl.style.backgroundColor = happinessColorHex(avg);
+      this.hintEl.textContent = homes.length === 0
+        ? 'Happiness appears once residents move into homes.'
+        : unhappy.length > 0
+          ? 'Red and orange homes lack nearby services or utilities. Switch to a service view to see whose reach they fall outside.'
+          : 'Residents are content across the city. Keep services within reach as neighbourhoods grow.';
+      return;
+    }
+
+    const focus = this.serviceFilter;
+    const unit = report.totalResidents > 0 ? 'residents' : 'homes';
+    const s = report.series[focus];
+    const pct = seriesCoveragePct(report, focus);
+    const totalHomes = report.totalZones;
+    this.renderStatRows([
+      [`${SERVICE_SERIES_META[focus].label} Buildings`, `${s.buildings}`],
+      ['Coverage', s.buildings > 0 ? `${pct}% of ${unit}` : 'none built'],
+      ['Homes Inside Reach', `${s.coveredZones} / ${totalHomes}`],
+    ]);
+    this.setMeter(pct, SERVICE_SERIES_META[focus].color);
+    // Meter shows coverage (higher is better), so don't paint it as overloaded.
+    this.meterFillEl.style.backgroundColor = pct < 50 ? '#ef5350' : pct < 90 ? '#ffa726' : SERVICE_SERIES_META[focus].color;
+
+    if (report.totalZones === 0) {
+      this.hintEl.textContent = 'Zone some residential land — each home only benefits from services whose radius reaches it.';
+    } else if (s.buildings === 0) {
+      this.hintEl.textContent = `No ${SERVICE_SERIES_META[focus].label.toLowerCase()} buildings yet. Larger buildings in a series reach further.`;
+    } else if (pct < 100) {
+      this.hintEl.textContent = 'Red homes are outside this service\'s reach. Build nearby, choose a larger building, or upgrade one to widen its reach.';
+    } else {
+      this.hintEl.textContent = 'Every home is inside this service\'s reach. Upgrades widen a radius by 20% per tier.';
+    }
+  }
+
+  /** Facilities (non-conduit buildings) belonging to the active layer / service filter. */
+  private getLayerFacilities(): PlacedBuilding[] {
+    const state = this.lastState;
+    if (!state || this.activeLayer === 'surface') return [];
+    let list: PlacedBuilding[];
+    if (this.activeLayer === 'services') {
+      const filter = this.serviceFilter;
+      if (filter === 'happiness') return [];
+      list = state.buildings.filter(b => hasServiceRadius(b.type) && getServiceSeries(b.type) === filter);
+    } else {
+      const types = new Set(LAYER_META.find(m => m.id === this.activeLayer)!.types);
+      list = state.buildings.filter(b => types.has(b.type) && !isUtilityConduit(b.type));
+    }
+    return list.sort((a, b) =>
+      BUILDING_DEFS[a.type].label.localeCompare(BUILDING_DEFS[b.type].label)
+      || a.position.z - b.position.z
+      || a.position.x - b.position.x);
+  }
+
+  private describeFacility(b: PlacedBuilding): string {
+    const def = BUILDING_DEFS[b.type];
+    const e = def.effects;
+    const parts: string[] = [`(${b.position.x}, ${b.position.z})`];
+    if (this.activeLayer === 'services') {
+      parts.push(`radius ${Math.round(getServiceRadius(b) * 10) / 10}`);
+    } else if (this.activeLayer === 'power' && e.powerGenerationMW) {
+      parts.push(`+${e.powerGenerationMW} MW`);
+    } else if (this.activeLayer === 'water' && e.waterSupplyM3) {
+      parts.push(`${e.waterSupplyM3} m³/h`);
+    } else if (this.activeLayer === 'sewage' && e.sewageCapacityM3) {
+      parts.push(`${e.sewageCapacityM3} m³/h`);
+    }
+    if (b.upgradeLevel) parts.push(`tier ${b.upgradeLevel}`);
+    if (b.pumpLevel && b.pumpLevel > 1) parts.push(`power lv ${b.pumpLevel}`);
+    return parts.join(' · ');
+  }
+
+  private renderFacilities(): void {
+    if (this.activeLayer === 'services' && this.serviceFilter === 'happiness') {
+      this.renderUnhappiestHomes();
+      return;
+    }
+    const facilities = this.getLayerFacilities();
+    const notes = this.activeLayer === 'services' ? null : this.lastReport?.facilityNotes;
+    const signature = `${this.activeLayer}|${this.serviceFilter}|` + facilities
+      .map(b => `${b.id}:${b.position.x},${b.position.z}:${b.upgradeLevel ?? 0}:${b.pumpLevel ?? 0}:${notes?.get(b.id) ?? ''}`)
+      .join(';');
+    if (signature === this.facilitiesSignature) return;
+    this.facilitiesSignature = signature;
+
+    this.facilitiesEl.replaceChildren();
+    const heading = document.createElement('div');
+    heading.className = 'utility-facilities-heading';
+    heading.textContent = `Facilities (${facilities.length})`;
+    this.facilitiesEl.appendChild(heading);
+
+    if (facilities.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'utility-facilities-empty';
+      empty.textContent = 'None built on this layer yet.';
+      this.facilitiesEl.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement('ul');
+    list.className = 'utility-facilities-list';
+    for (const b of facilities) {
+      const def = BUILDING_DEFS[b.type];
+      const note = notes?.get(b.id);
+      const item = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'utility-facility-item';
+      btn.dataset.buildingId = b.id;
+      if (note) btn.dataset.status = 'warn';
+
+      const swatch = document.createElement('i');
+      swatch.style.background = this.activeLayer === 'services'
+        ? SERVICE_SERIES_META[getServiceSeries(b.type)!].color
+        : def.color;
+      const text = document.createElement('span');
+      text.className = 'utility-facility-text';
+      const name = document.createElement('strong');
+      name.textContent = def.label;
+      const sub = document.createElement('small');
+      sub.textContent = note ?? this.describeFacility(b);
+      text.append(name, sub);
+      btn.append(swatch, text);
+      btn.setAttribute('aria-label', `Focus ${def.label} at ${b.position.x}, ${b.position.z}`);
+      btn.title = note ? `${note}\nClick to focus on map` : 'Click to focus on map';
+
+      btn.addEventListener('click', () => {
+        const { w, d } = getEffectiveSize(b.type, b.orientation);
+        this.callbacks.onFocusBuilding(b, { x: b.position.x + w / 2, z: b.position.z + d / 2 });
+      });
+      item.appendChild(btn);
+      list.appendChild(item);
+    }
+    this.facilitiesEl.appendChild(list);
+  }
+
+  /** In the Happiness view, list the least happy homes so the player can jump to trouble spots. */
+  private renderUnhappiestHomes(): void {
+    const state = this.lastState;
+    const homes = [...this.lastHappiness].sort((a, b) => a.happiness - b.happiness).slice(0, 25);
+    const signature = 'happiness|' + homes.map(h => `${h.zoneId}:${Math.round(h.happiness)}:${h.population}`).join(';');
+    if (signature === this.facilitiesSignature) return;
+    this.facilitiesSignature = signature;
+
+    this.facilitiesEl.replaceChildren();
+    const heading = document.createElement('div');
+    heading.className = 'utility-facilities-heading';
+    heading.textContent = 'Least happy homes';
+    this.facilitiesEl.appendChild(heading);
+
+    if (homes.length === 0 || !state) {
+      const empty = document.createElement('p');
+      empty.className = 'utility-facilities-empty';
+      empty.textContent = 'No occupied homes yet.';
+      this.facilitiesEl.appendChild(empty);
+      return;
+    }
+
+    const byId = new Map(state.buildings.map(b => [b.id, b] as const));
+    const list = document.createElement('ul');
+    list.className = 'utility-facilities-list';
+    for (const home of homes) {
+      const building = byId.get(home.zoneId);
+      if (!building) continue;
+      const item = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'utility-facility-item';
+      const swatch = document.createElement('i');
+      swatch.style.background = happinessColorHex(home.happiness);
+      const text = document.createElement('span');
+      text.className = 'utility-facility-text';
+      const name = document.createElement('strong');
+      name.textContent = `${Math.round(home.happiness)}% happy`;
+      const sub = document.createElement('small');
+      sub.textContent = `Home (${home.x}, ${home.z}) · ${home.population} resident${home.population === 1 ? '' : 's'}`;
+      text.append(name, sub);
+      btn.append(swatch, text);
+      btn.setAttribute('aria-label', `Focus home at ${home.x}, ${home.z}, ${Math.round(home.happiness)}% happy`);
+      btn.title = 'Click to focus on map';
+      btn.addEventListener('click', () => {
+        this.callbacks.onFocusBuilding(building, { x: home.x + 0.5, z: home.z + 0.5 });
+      });
+      item.appendChild(btn);
+      list.appendChild(item);
+    }
+    this.facilitiesEl.appendChild(list);
   }
 
   private renderStatRows(rows: Array<[string, string]>): void {

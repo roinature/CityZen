@@ -241,7 +241,7 @@ export class BridgeStructures {
           if (hasNS || singleNS) truss.rotation.y = Math.PI / 2;
 
           const trussH = 0.58;
-          const halfSpan = 0.34;
+          const halfSpan = 0.47; // outside both tracks
 
           for (const side of [-1, 1]) {
             const sz = side * halfSpan;
