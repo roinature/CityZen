@@ -1,0 +1,102 @@
+{
+  "measurements": [
+    {
+      "baseline": true,
+      "calls": 50,
+      "triangles": 442076,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272,
+      "meshes": [],
+      "memory": {
+        "geometries": 41,
+        "textures": 13
+      }
+    },
+    {
+      "baseline": false,
+      "calls": 51,
+      "triangles": 623139,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272,
+      "meshes": [
+        {
+          "name": "nvidia-litter-bin",
+          "count": 37,
+          "triangles": 1197
+        },
+        {
+          "name": "nvidia-storage-crate",
+          "count": 18,
+          "triangles": 6832
+        },
+        {
+          "name": "nvidia-wood-pallet",
+          "count": 42,
+          "triangles": 399
+        }
+      ],
+      "memory": {
+        "geometries": 39,
+        "textures": 13
+      }
+    },
+    {
+      "baseline": true,
+      "calls": 50,
+      "triangles": 442076,
+      "medianFrameMs": 16.700000000000728,
+      "p95FrameMs": 16.799999999999272,
+      "meshes": [],
+      "memory": {
+        "geometries": 41,
+        "textures": 13
+      }
+    },
+    {
+      "baseline": false,
+      "calls": 51,
+      "triangles": 623139,
+      "medianFrameMs": 16.700000000000728,
+      "p95FrameMs": 16.700000000000728,
+      "meshes": [
+        {
+          "name": "nvidia-litter-bin",
+          "count": 37,
+          "triangles": 1197
+        },
+        {
+          "name": "nvidia-storage-crate",
+          "count": 18,
+          "triangles": 6832
+        },
+        {
+          "name": "nvidia-wood-pallet",
+          "count": 42,
+          "triangles": 399
+        }
+      ],
+      "memory": {
+        "geometries": 39,
+        "textures": 13
+      }
+    }
+  ],
+  "lifecycle": {
+    "clearDuringLoad": true,
+    "rebuilds": 12,
+    "before": {
+      "geometries": 39,
+      "textures": 13
+    },
+    "after": {
+      "geometries": 39,
+      "textures": 13
+    }
+  },
+  "fallback": {
+    "models": 0,
+    "proceduralBins": 2,
+    "retryRecovered": true
+  },
+  "errors": []
+}

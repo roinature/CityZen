@@ -1,0 +1,11 @@
+NVIDIA SimReady Assets — NVIDIA
+https://huggingface.co/datasets/nvidia/simready-assets
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Assets: bin_waste_a01, crate_black_a02, pallet_wood_recycled_a05.
+Source revision: 99bb6c7c1247ff3a1f63e484996336e9e35b9cf8.
+Modified for CityZen: simplified geometry; removed simulation metadata, physics,
+UVs and textures; replaced materials with vertex colors (including green bins);
+normalized scale and ground pivots; converted USD to GLB.
+NVIDIA does not endorse CityZen.

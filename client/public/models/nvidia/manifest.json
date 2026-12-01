@@ -1,0 +1,29 @@
+{
+  "source": "https://huggingface.co/datasets/nvidia/simready-assets",
+  "revision": "99bb6c7c1247ff3a1f63e484996336e9e35b9cf8",
+  "license": "CC-BY-4.0",
+  "modifications": "Decimated geometry; removed physics, textures and UVs; recolored vertex materials; normalized ground pivots; converted USD to GLB.",
+  "assets": [
+    {
+      "id": "litter-bin",
+      "source": "bin_waste_a01",
+      "originalTriangles": 44723,
+      "optimizedTriangles": 1197,
+      "bytes": 35976
+    },
+    {
+      "id": "storage-crate",
+      "source": "crate_black_a02",
+      "originalTriangles": 58612,
+      "optimizedTriangles": 6832,
+      "bytes": 146968
+    },
+    {
+      "id": "wood-pallet",
+      "source": "pallet_wood_recycled_a05",
+      "originalTriangles": 9173,
+      "optimizedTriangles": 399,
+      "bytes": 15372
+    }
+  ]
+}

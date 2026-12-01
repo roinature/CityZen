@@ -163,10 +163,18 @@ export class RailSurface {
       return true;
     };
 
+    // A station's platform track carries on the style of the line it was built over.
+    const electrifiedStations = new Set<string>();
     for (const cell of cells.values()) {
-      // Stations render their own integrated trackbed in ServiceModels
-      if (cell.stationAxis) continue;
+      if (!cell.stationAxis || electrifiedStations.has(cell.building.id)) continue;
+      const [dx, dz] = cell.stationAxis === 'EW' ? [1, 0] : [0, 1];
+      for (const side of [-1, 1]) {
+        const n = cells.get(`${cell.x + dx * side},${cell.z + dz * side}`);
+        if (n && !n.stationAxis && n.type === BuildingType.RAIL_ELECTRIFIED) electrifiedStations.add(cell.building.id);
+      }
+    }
 
+    for (const cell of cells.values()) {
       const { x, z, type } = cell;
       const cx = x + 0.5;
       const cz = z + 0.5;
@@ -174,7 +182,9 @@ export class RailSurface {
       const count = links.filter(Boolean).length;
       const key = `${x},${z}`;
       const roadInfo = roadTileMap.get(key);
-      const isElec = type === BuildingType.RAIL_ELECTRIFIED;
+      const isElec = type === BuildingType.RAIL_ELECTRIFIED || electrifiedStations.has(cell.building.id);
+      // Under a platform canopy, depot shed or yard crane: contact wires only, no portal masts.
+      const masts = !cell.stationAxis;
       const isCrossing = type === BuildingType.RAIL_CROSSING || Boolean(roadInfo);
       const ballastColor = isElec ? BALLAST_ELEC_COLOR : BALLAST_COLOR;
       const tieColor = isElec ? TIE_CONCRETE_COLOR : TIE_WOOD_COLOR;
@@ -280,7 +290,7 @@ export class RailSurface {
       if (count === 0) {
         const dir = (cell.building.orientation ?? 'EW') === 'EW' ? 0 : 1;
         this.addStraightSegment(mesh, cx, cz, dir, -0.5, 0.5, ballastColor, tieColor);
-        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, dir === 0);
+        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, dir === 0, masts);
         continue;
       }
 
@@ -289,14 +299,14 @@ export class RailSurface {
         // Extend from connected side (+0.5) to center-ish (-0.28) with a buffer stop at the end
         this.addStraightSegment(mesh, cx, cz, d, -0.28, 0.5, ballastColor, tieColor);
         for (const track of TRACKS) this.addBufferStop(propsGroup, cx, cz, d, track);
-        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, d === 0 || d === 2);
+        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, d === 0 || d === 2, masts);
         continue;
       }
 
       if (count === 2 && links[0] === links[2]) {
         const dir = links[0] ? 0 : 1;
         this.addStraightSegment(mesh, cx, cz, dir, -0.5, 0.5, ballastColor, tieColor);
-        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, dir === 0);
+        if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, dir === 0, masts);
         continue;
       }
 
@@ -328,7 +338,7 @@ export class RailSurface {
           }
         }
       }
-      if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, links[0] && links[2]);
+      if (isElec) this.addCatenaryGantry(propsGroup, cx, cz, links[0] && links[2], masts);
     }
 
     if (crossingCells.size > 0) {
@@ -409,7 +419,7 @@ export class RailSurface {
     parent.add(g);
   }
 
-  private addCatenaryGantry(parent: THREE.Group, cx: number, cz: number, ew: boolean): void {
+  private addCatenaryGantry(parent: THREE.Group, cx: number, cz: number, ew: boolean, masts = true): void {
     const g = new THREE.Group();
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.45, metalness: 0.55 });
     const wireMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.7 });
@@ -422,7 +432,7 @@ export class RailSurface {
     }
 
     // Steel portal on every other tile: masts either side, a headspan beam & droppers
-    if ((Math.floor(cx) + Math.floor(cz)) % 2 === 0) {
+    if (masts && (Math.floor(cx) + Math.floor(cz)) % 2 === 0) {
       for (const side of [-1, 1]) {
         const mast = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.78, 0.036), steelMat);
         mast.position.set(0, 0.39, side * 0.47);

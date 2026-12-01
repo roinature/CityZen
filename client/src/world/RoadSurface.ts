@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
+  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
   type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -661,6 +661,11 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
           mesh.rect(px - 0.009, z + row - 0.13, px + 0.009, z + row + 0.13, 0.034, style.paint);
         }
       }
+    } else if (isRailStation(b.type)) {
+      // Forecourt only: the station's track row is railway, drawn by the rail surface.
+      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      if (b.orientation === 'NS') mesh.rect(x + 1, z, x + w, z + d, 0.028, style.concrete);
+      else mesh.rect(x, z + 1, x + w, z + d, 0.028, style.concrete);
     } else if (!isRoad(b.type) && !isZone(b.type)) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       mesh.rect(x, z, x + w, z + d, 0.028, style.concrete);

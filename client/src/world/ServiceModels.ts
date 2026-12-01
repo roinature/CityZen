@@ -4,7 +4,6 @@ import {
   type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
-import { LANE_OFFSET, TRACK_GAUGE } from './RailNetwork.js';
 import type { RoadMap } from './RoadSurface.js';
 import {
   addGarageBayToGroup,
@@ -62,19 +61,6 @@ class Kit {
 
 const WHITE = 0xe9eaea;
 const METAL = 0x8d949b;
-
-/** Ballast, sleepers & rails for both tracks of a station's track row, so incoming lines join seamlessly. */
-function doubleTrackbed(kit: Kit, w: number, trackZ: number): void {
-  kit.box(w, 0.025, 0.86, 0x6f695f, 0, 0.02, trackZ);
-  for (const track of [-LANE_OFFSET, LANE_OFFSET]) {
-    for (let x = -w * 0.5 + 0.07; x <= w * 0.5 - 0.06; x += 0.125) {
-      kit.box(0.04, 0.014, 0.25, 0x5d432c, x, 0.032, trackZ + track);
-    }
-    for (const rz of [-TRACK_GAUGE, TRACK_GAUGE]) {
-      kit.box(w, 0.018, 0.028, 0x9aa4ae, 0, 0.04, trackZ + track + rz);
-    }
-  }
-}
 
 const plant: Build = (kit, w, d) => {
   kit.box(w * 0.5, 0.75, d * 0.42, kit.style.industry[0], -w * 0.18, 0.04, d * 0.2);
@@ -326,7 +312,6 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   [BuildingType.TRANS_TRAIN_STATION]: (kit, w, d) => {
     // Trackbed, sleepers & twin steel rails centered along dz = 0 (z = -0.5) so incoming tracks join seamlessly
     const trackZ = -d * 0.5 + 0.5;
-    doubleTrackbed(kit, w, trackZ);
     // Boarding platform & glass/metal canopy alongside the double track
     kit.box(w * 0.92, 0.07, 0.2, kit.style.walk, 0, 0.03, trackZ + 0.56);
     kit.box(w * 0.92, 0.008, 0.02, 0xf2c200, 0, 0.1, trackZ + 0.47);
@@ -362,7 +347,6 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   [BuildingType.RAIL_DEPOT]: (kit, w, d) => {
     // Through-track aligned on dz = 0 (z = -0.5)
     const trackZ = -d * 0.5 + 0.5;
-    doubleTrackbed(kit, w, trackZ);
     // Open-ended locomotive engine shed straddling the track (side walls + pitched roof so trains drive right through)
     const brick = 0x8d4e3b;
     const roof = 0x37474f;
@@ -385,7 +369,6 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   [BuildingType.RAIL_FREIGHT_YARD]: (kit, w, d) => {
     // Through-siding track aligned on dz = 0 (z = -0.5)
     const trackZ = -d * 0.5 + 0.5;
-    doubleTrackbed(kit, w, trackZ);
     // Tall yellow/orange intermodal rail gantry crane straddling the siding track
     const crane = 0xe65100;
     for (const cx of [-0.22, 0.16]) {
@@ -795,7 +778,11 @@ export function buildServiceModelMesh(
   const def = BUILDING_DEFS[type];
   const { w, d } = (resolvedFacing || railStation) ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
-  if (!waterfront) {
+  if (railStation) {
+    // Forecourt only: the track row itself is drawn by the railway, so the platform
+    // track is the very same track as the line either side of the station.
+    kit.box(w, 0.03, d - 1, style.concrete, 0, 0, 0.5);
+  } else if (!waterfront) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
   if (railStation) {

@@ -4,6 +4,7 @@ import {
   INFRA_ENERGY_TYPES,
   INFRA_SEWAGE_TYPES,
   INFRA_WATER_TYPES,
+  SERVICE_RADIUS_DEFS,
   SERVICE_SERIES_META,
   SERVICE_SERIES_ORDER,
   evaluateCityUtilities,
@@ -32,7 +33,7 @@ export type MapLayer = UtilityLayer | 'services';
 export interface UtilityLayerCallbacks {
   onSelectLayer: (layer: MapLayer) => void;
   onServiceFilter: (filter: ServiceFilter) => void;
-  onSelectBuilding: (type: BuildingType, layer: UtilityLayer) => void;
+  onSelectBuilding: (type: BuildingType, layer: MapLayer) => void;
   onSelectBulldoze: (layer: UtilityLayer) => void;
   /** Pan the camera to a facility listed in the inspector and select it. */
   onFocusBuilding: (building: PlacedBuilding, center: { x: number; z: number }) => void;
@@ -175,6 +176,7 @@ export class UtilityLayerEditor {
   private readonly filterButtons = new Map<ServiceFilter, HTMLButtonElement>();
   private serviceFilter: ServiceFilter = 'happiness';
   private serviceViewLabel: HTMLSpanElement | null = null;
+  private serviceBuildings: HTMLDivElement | null = null;
   private lastServiceReport: ServiceCoverageReport | null = null;
   private lastHappiness: ZoneHappiness[] = [];
   private toolButtons = new Map<BuildingType, HTMLButtonElement>();
@@ -292,6 +294,7 @@ export class UtilityLayerEditor {
     (parent.closest('#ui-root') ?? document.body).appendChild(this.tooltip);
 
     this.bindTooltips();
+    window.addEventListener('resize', () => this.alignToolsToActiveTab());
   }
 
   private bindTooltips(): void {
@@ -398,6 +401,30 @@ export class UtilityLayerEditor {
     }
     this.syncPanelVisibility();
     this.refreshStats();
+    this.alignToolsToActiveTab();
+  }
+
+  /**
+   * Slides the tools rail so its first button sits right under the selected layer tab, and the
+   * details panel under the rail, each pulled back left as far as needed to stay on screen.
+   */
+  private alignToolsToActiveTab(): void {
+    const tab = this.tabButtons.get(this.activeLayer);
+    const first = this.toolsRail.firstElementChild as HTMLElement | null;
+    if (this.toolsRail.hidden || !tab || !first) return;
+    const railLeft = this.shiftUnder(this.toolsRail, first, tab.getBoundingClientRect().left);
+    if (!this.panel.hidden) this.shiftUnder(this.panel, this.panel, railLeft);
+  }
+
+  /** Moves `el` right (by margin) until `anchor` starts at `targetLeft`, clamped to the viewport. Returns el's new left. */
+  private shiftUnder(el: HTMLElement, anchor: HTMLElement, targetLeft: number): number {
+    el.style.marginLeft = '0px';
+    const rect = el.getBoundingClientRect();
+    const wanted = targetLeft - anchor.getBoundingClientRect().left;
+    const room = window.innerWidth - 12 - rect.right;
+    const shift = Math.round(Math.max(0, Math.min(wanted, room)));
+    el.style.marginLeft = `${shift}px`;
+    return rect.left + shift;
   }
 
   private setInspectorOpen(open: boolean): void {
@@ -412,6 +439,7 @@ export class UtilityLayerEditor {
   private syncPanelVisibility(): void {
     const visible = this.activeLayer !== 'surface' && this.inspectorOpen;
     this.panel.hidden = !visible;
+    if (visible) this.alignToolsToActiveTab();
     if (this.inspectorBtn) {
       this.inspectorBtn.setAttribute('aria-expanded', String(visible));
       this.inspectorBtn.setAttribute('aria-pressed', String(visible));
@@ -490,19 +518,58 @@ export class UtilityLayerEditor {
     this.serviceViewLabel.setAttribute('aria-live', 'polite');
     this.toolsRail.appendChild(this.serviceViewLabel);
 
+    // The picked filter's buildings, so they can be placed straight from the coverage view.
+    this.serviceBuildings = document.createElement('div');
+    this.serviceBuildings.className = 'service-building-group';
+    this.toolsRail.appendChild(this.serviceBuildings);
+
     const sep = document.createElement('div');
     sep.className = 'utility-rail-sep';
     this.toolsRail.appendChild(sep);
 
     this.appendInspectorButton('services', meta.title);
     this.syncFilterSelection();
+    this.renderServiceBuildings();
+  }
+
+  private renderServiceBuildings(): void {
+    const group = this.serviceBuildings;
+    if (!group) return;
+    group.replaceChildren();
+    this.toolButtons.clear();
+    const filter = this.serviceFilter;
+    const types = filter === 'happiness'
+      ? []
+      : (Object.keys(SERVICE_RADIUS_DEFS) as BuildingType[]).filter(t => SERVICE_RADIUS_DEFS[t]?.series === filter);
+    group.hidden = types.length === 0;
+    if (types.length === 0) return;
+
+    const sep = document.createElement('div');
+    sep.className = 'utility-rail-sep';
+    group.appendChild(sep);
+    for (const type of types) {
+      const def = BUILDING_DEFS[type];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tool-round-btn';
+      btn.setAttribute('aria-label', def.label);
+      btn.dataset.tooltipTitle = def.label;
+      btn.dataset.tooltipSub = `${formatBuildingSpec(type)} · reach ${SERVICE_RADIUS_DEFS[type]!.radius}`;
+      applyBuildingRoundIcon(btn, type);
+      btn.addEventListener('click', () => this.callbacks.onSelectBuilding(type, 'services'));
+      group.appendChild(btn);
+      this.toolButtons.set(type, btn);
+    }
+    this.syncToolSelection();
   }
 
   private setServiceFilter(filter: ServiceFilter): void {
     this.serviceFilter = filter;
     this.syncFilterSelection();
+    this.renderServiceBuildings();
     this.renderServiceLegend();
     this.refreshStats();
+    this.alignToolsToActiveTab();
   }
 
   private syncFilterSelection(): void {
@@ -578,6 +645,7 @@ export class UtilityLayerEditor {
     this.toolsRail.replaceChildren();
     this.toolButtons.clear();
     this.filterButtons.clear();
+    this.serviceBuildings = null;
 
     for (const type of meta.types) {
       const def = BUILDING_DEFS[type];

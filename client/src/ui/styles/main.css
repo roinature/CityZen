@@ -3585,6 +3585,16 @@ body.driving .compass-indicator {
   gap: inherit;
 }
 
+.service-building-group {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.service-building-group[hidden] {
+  display: none;
+}
+
 /* One view at a time: dim the others so the selected one clearly stands out. */
 .service-view-group .service-filter-btn[aria-checked="false"] {
   opacity: 0.5;

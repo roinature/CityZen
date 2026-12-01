@@ -1789,5 +1789,3 @@ if (import.meta.env.DEV) {
     },
   });
 }
-// TEMP-STATION-TEST
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cz = { get state() { return cityState; }, sceneManager, cameraController, buildMode };

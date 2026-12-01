@@ -187,6 +187,18 @@ export class RailNetwork {
       }
     }
 
+    // A station's platform track is electrified when the line it was built over is.
+    for (const stop of this.stops) {
+      const [dx, dz] = stop.axis === 'EW' ? [1, 0] : [0, 1];
+      const ends = [stop.cells[0], stop.cells[stop.cells.length - 1]];
+      const live = ends.some((c, i) => {
+        const side = i === 0 ? -1 : 1;
+        const n = this.tiles.get(`${c.x + dx * side},${c.z + dz * side}`);
+        return Boolean(n && !n.isStation && n.isElectrified);
+      });
+      if (live) for (const c of stop.cells) c.isElectrified = true;
+    }
+
     // 2. Compute directional connectivity
     for (const tile of this.tiles.values()) {
       for (let dir = 0; dir < 4; dir++) {

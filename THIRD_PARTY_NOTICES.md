@@ -54,3 +54,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## NVIDIA SimReady Assets
+
+CityZen includes modified `bin_waste_a01`, `crate_black_a02`,
+and `pallet_wood_recycled_a05` models by NVIDIA from
+[NVIDIA SimReady Assets](https://huggingface.co/datasets/nvidia/simready-assets),
+revision `99bb6c7c1247ff3a1f63e484996336e9e35b9cf8`, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Geometry was simplified, physics/UVs/textures removed, materials replaced with
+vertex colors, pivots/scales normalized, and USD converted to GLB.
+The attribution and full license ship in `client/public/models/nvidia/`.

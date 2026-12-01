@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, ZoneDensity, isRailTrack, isRoad, type PlacedBuilding } from '@cityzen/shared';
+import { NvidiaProps } from './NvidiaProps.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
@@ -119,9 +120,15 @@ export class StreetFurniture {
   private glow: THREE.MeshBasicMaterial | null = null;
   private glowTexture = createGlowTexture();
   private nightAmount = 0;
+  private nvidia = new NvidiaProps(() => {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-litter-bin') child.visible = false;
+    }
+  });
 
-  constructor() {
+  constructor(private useNvidiaProps = true) {
     this.group.name = 'street-furniture';
+    this.group.add(this.nvidia.group);
   }
 
   setNight(amount: number): void {
@@ -153,6 +160,8 @@ export class StreetFurniture {
     const cars: Array<{ x: number; z: number; roll: number }> = [];
     const hydrants: Item[] = [];
     const bins: Item[] = [];
+    const crates: Item[] = [];
+    const pallets: Item[] = [];
     const benches: Item[] = [];
     const signs: Item[] = [];
     const pedestrians: Array<Item & { roll: number }> = [];
@@ -206,6 +215,9 @@ export class StreetFurniture {
           const shops = lot === BuildingType.ZONE_COMMERCIAL;
           const bp = at(SIDEWALK * 0.62, 0.05);
           if ((shops || lot === BuildingType.PARK) && roll(x, z, d + 40) < 0.55 && clear(bp)) benches.push({ ...bp, ...facing });
+          if (lot === BuildingType.ZONE_INDUSTRIAL && clear(bp)) {
+            (along % 2 ? crates : pallets).push({ ...bp, ...facing });
+          }
           const binp = at(0.06, -0.26);
           if ((shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) bins.push({ ...binp, ...facing });
         }
@@ -258,6 +270,11 @@ export class StreetFurniture {
     this.addCars(cars);
     this.addPedestrians(pedestrians);
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, bins, benches, signs);
+    if (this.useNvidiaProps && this.nvidia.rebuild(bins, crates, pallets)) {
+      for (const child of this.group.children) {
+        if (child.name === 'procedural-litter-bin') child.visible = false;
+      }
+    }
     this.setNight(this.nightAmount);
   }
 
@@ -412,6 +429,7 @@ export class StreetFurniture {
     const each = <T>(list: T[], geometry: THREE.BufferGeometry, material: THREE.Material, place: (mesh: THREE.InstancedMesh, item: T, i: number) => void, shadows = true) => {
       if (!list.length) return;
       const mesh = this.batch(geometry, material, list.length, shadows);
+      if (list === bins) mesh.name = 'procedural-litter-bin';
       list.forEach((item, i) => place(mesh, item, i));
     };
 
@@ -437,8 +455,10 @@ export class StreetFurniture {
   }
 
   clear(): void {
+    this.nvidia.clear();
     this.glow = null;
     for (const child of [...this.group.children]) {
+      if (child === this.nvidia.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();
