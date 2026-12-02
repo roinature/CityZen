@@ -1,0 +1,12 @@
+{
+  "author": "Artie61",
+  "source": "https://blendswap.com/blends/view/92893",
+  "license": "CC-BY-3.0 (license accompanying supplied download)",
+  "file": "pickup.glb",
+  "bytes": 395316,
+  "triangles": 17975,
+  "ambientShare": 0.2,
+  "forwardAxis": "+X",
+  "gameLength": 0.495,
+  "modifications": "Simplified geometry; baked modifiers; rebuilt legacy shaders as PBR; removed ground and texture dependencies; repaired mesh and normals; normalized axes/pivot; converted Blender to GLB; varied paint and fitted traffic scale at runtime."
+}

@@ -1,0 +1,8 @@
+Chevrolet Pickup Truck by Artie61
+Source: https://blendswap.com/blends/view/92893
+License accompanying the supplied download: Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Modified for Three.js / CityZen: applied modeling modifiers, removed presentation ground, simplified geometry, rebuilt legacy shaders as seven PBR materials, removed external texture dependencies, repaired mesh data and weighted normals, normalized scale and ground pivot, rotated forward direction to +X, and exported GLB.
+
+In-game adaptation: scaled to the traffic footprint and varied the paint color.

@@ -1,0 +1,20 @@
+{
+  "author": "JoTrain",
+  "source": "https://sketchfab.com/3d-models/transperth-a-series-90s-electric-passenger-train-2be42ce40ccd4fc0bfcf1eee2fa0ce43",
+  "license": "CC-BY-4.0",
+  "originalTriangles": 132976,
+  "coordinates": "Y-up; cab nose +X; length 1; wheel bottoms Y=0; centered X/Z",
+  "modifications": "Removed interiors, source animation and credit plane; relinked and resized diffuse atlas to 1024px JPEG; rebuilt opaque PBR passenger windows, dark cab glass and cab lamps; decimated bogies, wheels and pantograph base; merged by material; baked transforms; separated cab cars; exported GLB.",
+  "cars": [
+    {
+      "file": "motor-cab.glb",
+      "triangles": 14722,
+      "bytes": 900160
+    },
+    {
+      "file": "trailer-cab.glb",
+      "triangles": 12877,
+      "bytes": 821756
+    }
+  ]
+}

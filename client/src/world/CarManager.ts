@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import {
   BuildingType,
   type CityEmergency,
@@ -68,6 +69,8 @@ const GHOST_SECONDS = 1.2;
 const GIVE_UP_SECONDS = 30;
 
 interface Car {
+  /** Ambient pickup selection survives asynchronous model loading. */
+  pickupColor?: number;
   id: number;
   mesh: THREE.Group;
   tiles: (Tile | null)[];
@@ -266,6 +269,8 @@ export class CarManager {
   private enabled = true;
   private maxCarLimit = 20;
   private nextId = 1;
+  private ambientSpawnCount = 0;
+  private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -357,6 +362,8 @@ export class CarManager {
   }
 
   clear(): void {
+    this.ambientSpawnCount = 0;
+    if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.cars = [];
     this.riding = null;
@@ -527,6 +534,26 @@ export class CarManager {
     if (car) this.cars.push(car);
   }
 
+  private ensurePickupModel(): void {
+    if (this.pickupStatus !== 'idle') return;
+    this.pickupStatus = 'loading';
+    void loadPickupTruck().then(() => {
+      this.pickupStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.pickupColor === undefined || car.mesh.name === 'chevrolet-pickup') continue;
+        const mesh = createPickupTruck(car.pickupColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.pickupStatus = 'failed';
+      console.warn('Pickup model unavailable; keeping procedural traffic.', error);
+    });
+  }
+
   private spawnCar(net: RoadNetwork): Car | null {
     if (!net.endpoints.length && !net.entries.length) return null;
 
@@ -566,9 +593,14 @@ export class CarManager {
       if (path.xs.length < 2) continue;
       if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) return null;
 
-      const mesh = createCarMesh(pick(CAR_COLORS));
+      const color = pick(CAR_COLORS);
+      // One pickup per five ambient vehicles, with sedans filling the remaining slots.
+      const pickup = this.ambientSpawnCount++ % 5 === 0;
+      if (pickup) this.ensurePickupModel();
+      const mesh = (pickup ? createPickupTruck(color, createContactShadow) : null) ?? createCarMesh(color);
       this.scene.add(mesh);
       const car: Car = {
+        pickupColor: pickup ? color : undefined,
         id: this.nextId++,
         mesh,
         tiles: steps.map(st => st.tile),
@@ -1951,6 +1983,7 @@ export function createCarMesh(color: number, options?: { hero?: boolean }): THRE
 }
 
 export function disposeCarMesh(group: THREE.Group): void {
+  if (typeof group.userData.disposePickup === 'function') { group.userData.disposePickup(); return; }
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.geometry.dispose();

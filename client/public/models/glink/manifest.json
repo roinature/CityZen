@@ -1,0 +1,47 @@
+{
+  "author": "JoTrain",
+  "source": "https://sketchfab.com/3d-models/none-a6299a7c02564329891de44e837dbf6d",
+  "license": "CC-BY-4.0 (included creator credit)",
+  "originalTriangles": 60618,
+  "optimizedTriangles": 23516,
+  "bytes": 1651360,
+  "coordinates": "Y-up, game-sized sections, centered on each articulation section; rear cab normalized to +X",
+  "sections": [
+    {
+      "section": 0,
+      "triangles": 2790,
+      "offset": 0.0
+    },
+    {
+      "section": 1,
+      "triangles": 3212,
+      "offset": 0.285723
+    },
+    {
+      "section": 2,
+      "triangles": 3250,
+      "offset": 0.519551
+    },
+    {
+      "section": 3,
+      "triangles": 3688,
+      "offset": 0.754328
+    },
+    {
+      "section": 4,
+      "triangles": 4098,
+      "offset": 0.989019
+    },
+    {
+      "section": 5,
+      "triangles": 3688,
+      "offset": 1.222931
+    },
+    {
+      "section": 6,
+      "triangles": 2790,
+      "offset": 1.508656
+    }
+  ],
+  "modifications": "Removed interiors and credit plane; omitted source animations; relinked and resized three exterior atlases to 1024px JPEG; separated seven articulated sections; rebuilt PBR passenger windows, dark cab glass and lamps; merged by material; fitted miniature rail gauge; baked transforms; converted FBX to GLB."
+}

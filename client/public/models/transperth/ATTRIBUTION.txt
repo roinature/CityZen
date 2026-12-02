@@ -1,0 +1,12 @@
+Transperth A-series Electric Passenger Train
+Created by JoTrain — https://www.jotrain.com.au/
+Source: https://sketchfab.com/3d-models/transperth-a-series-90s-electric-passenger-train-2be42ce40ccd4fc0bfcf1eee2fa0ce43
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Modified for CityZen: removed interiors, source animation and credit plane;
+relinked and resized exterior diffuse atlas to 1024px JPEG; simplified bogies,
+wheels and pantograph base; rebuilt PBR windows and cab lamps; merged by material;
+baked transforms; separated carriages; normalized pivots and axes; converted FBX
+to GLB. In-game dimensions are adjusted to CityZen's miniature railway gauge.
+No endorsement by the creator or Transperth is implied.

@@ -1,0 +1,118 @@
+{
+  "initial": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 1,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "transperth-commuter-car",
+            "windowIntensity": 0.05,
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "transperth-commuter-car",
+            "windowIntensity": 0.05,
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 255,
+      "textures": 14
+    }
+  },
+  "curve": [
+    {
+      "x": 36.25073517805781,
+      "z": 20.835750384540987,
+      "yaw": -1.0799224746713778
+    },
+    {
+      "x": 35.57678480650534,
+      "z": 20.699996005251492,
+      "yaw": 0.00005202524670744278
+    }
+  ],
+  "night": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 1,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "transperth-commuter-car",
+            "windowIntensity": 0.35,
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "transperth-commuter-car",
+            "windowIntensity": 0.35,
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 255,
+      "textures": 15
+    }
+  },
+  "reversal": {
+    "reversed": true,
+    "head": 0,
+    "tail": 3.141592653589793,
+    "headLamp": 16774084,
+    "tailLamp": 16717636
+  },
+  "resources": {
+    "before": {
+      "geometries": 255,
+      "textures": 15
+    },
+    "after": {
+      "geometries": 255,
+      "textures": 15
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 95,
+      "triangles": 38670,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.799999999999272
+    },
+    {
+      "baseline": false,
+      "draws": 71,
+      "triangles": 65885,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": true,
+      "draws": 95,
+      "triangles": 38670,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 71,
+      "triangles": 65885,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    }
+  ],
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

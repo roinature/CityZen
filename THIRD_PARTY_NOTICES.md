@@ -65,3 +65,25 @@ revision `99bb6c7c1247ff3a1f63e484996336e9e35b9cf8`, under
 Geometry was simplified, physics/UVs/textures removed, materials replaced with
 vertex colors, pivots/scales normalized, and USD converted to GLB.
 The attribution and full license ship in `client/public/models/nvidia/`.
+
+## Transperth A-series train
+
+The commuter train is adapted from **Transperth A-series Electric Passenger
+Train**, created by [JoTrain](https://www.jotrain.com.au/), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Original model](https://sketchfab.com/3d-models/transperth-a-series-90s-electric-passenger-train-2be42ce40ccd4fc0bfcf1eee2fa0ce43).
+Interiors and source animation were removed, geometry simplified, the exterior
+atlas resized, materials rebuilt, carriages separated, transforms/pivots/axes
+normalized, and FBX converted to GLB. Runtime proportions fit the game's railway.
+Attribution and the full license ship in `client/public/models/transperth/`.
+
+## Chevrolet pickup truck
+
+Some ambient traffic uses a modified **Chevrolet Pickup Truck** by **Artie61**,
+[Blend Swap #92893](https://blendswap.com/blends/view/92893), under the
+[CC BY 3.0 license](https://creativecommons.org/licenses/by/3.0/) accompanying
+the supplied download. Geometry was simplified, modeling modifiers baked,
+legacy shaders replaced with PBR materials, ground geometry removed, mesh data
+and normals repaired, pivots/axes normalized, and Blender converted to GLB.
+CityZen fits the model to its traffic footprint and varies the paint color.
+Attribution and the supplied license ship in `client/public/models/chevrolet-pickup/`.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTransperthCar, loadTransperthModels } from './TransperthTrain.js';
 import {
   BuildingType,
   CELL_SIZE,
@@ -76,6 +77,10 @@ export interface TrainMarker {
 }
 
 interface TrainCar {
+  /** Imported cars own only dynamic materials; geometry and atlas stay cached. */
+  dispose?: () => void;
+  setCabFacing?: (forward: boolean) => void;
+  nightWindowIntensity?: number;
   mesh: THREE.Group;
   windowMats: THREE.MeshStandardMaterial[];
   /** Cab-end lamp: white headlight when leading, red tail light when trailing. */
@@ -202,7 +207,7 @@ const CAR_SPACING: Record<TrainKind, number> = {
 };
 
 const CAR_COUNTS: Record<TrainKind, number> = {
-  commuter: 3,
+  commuter: 2,
   express: 5,
   freight: 6,
 };
@@ -297,6 +302,10 @@ function trainLength(train: Pick<Train, 'cars' | 'carSpacing'>): number {
  * so a train can reverse out of a terminus without running its locomotive round.
  */
 function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, isNight: boolean): TrainCar {
+  if (kind === 'commuter') {
+    const imported = createTransperthCar(carIdx === 0, carIdx === totalCars - 1, isNight);
+    if (imported) return imported;
+  }
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
@@ -418,6 +427,7 @@ function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, 
 }
 
 function disposeTrainCar(car: TrainCar): void {
+  if (car.dispose) { car.dispose(); return; }
   car.mesh.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     child.geometry.dispose();
@@ -445,6 +455,7 @@ export class TrainManager {
   private spawnCooldown = 0;
   private stationNames = new Map<string, string>();
   private ridingId: number | null = null;
+  private modelStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -464,7 +475,7 @@ export class TrainManager {
     this.isNight = night;
     for (const train of this.trains) {
       for (const car of train.cars) {
-        for (const m of car.windowMats) m.emissiveIntensity = night ? 1.35 : 0.05;
+        for (const m of car.windowMats) m.emissiveIntensity = night ? (car.nightWindowIntensity ?? 1.35) : 0.05;
       }
       this.setCabLamps(train);
     }
@@ -479,11 +490,36 @@ export class TrainManager {
   }
 
   clear(): void {
+    if (this.modelStatus === 'failed') this.modelStatus = 'idle';
     this.clearTrains();
     this.network = null;
     this.railSig = '';
     this.closedCrossings.clear();
     this.stationNames.clear();
+  }
+
+  private ensureCommuterModels(): void {
+    if (this.modelStatus !== 'idle') return;
+    this.modelStatus = 'loading';
+    void loadTransperthModels().then(() => {
+      this.modelStatus = 'ready';
+      // Upgrade only the current trains. Clearing/switching cities during loading is safe.
+      for (const train of this.trains) {
+        if (train.kind !== 'commuter') continue;
+        train.cars = train.cars.map((old, i) => {
+          const car = createTransperthCar(i === 0, i === train.cars.length - 1, this.isNight)!;
+          car.mesh.position.copy(old.mesh.position);
+          car.mesh.quaternion.copy(old.mesh.quaternion);
+          car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh);
+          return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.modelStatus = 'failed';
+      console.warn('Transperth models unavailable; keeping procedural commuter trains.', error);
+    });
   }
 
   private clearTrains(): void {
@@ -567,6 +603,8 @@ export class TrainManager {
     const desired = hasEndpoints
       ? Math.min(this.maxTrains, Math.max(1, Math.min(stations + depots + (net.edgePortals.length > 0 ? 1 : 0), Math.floor(net.tiles.size / 10) + 1)))
       : 0;
+
+    if (desired > 0) this.ensureCommuterModels();
 
     const active = this.trains.filter(t => t.leaving < 0).length;
     this.spawnCooldown -= dt;
@@ -1417,6 +1455,7 @@ export class TrainManager {
   private setCabLamps(train: Train): void {
     const last = train.cars.length - 1;
     train.cars.forEach((car, i) => {
+      car.setCabFacing?.(i === 0);
       const m = car.lampMat;
       if (!m) return;
       if (i === 0) {
