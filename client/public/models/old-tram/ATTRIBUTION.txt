@@ -1,0 +1,10 @@
+Old Tram — FOXYSCA
+Model: https://sketchfab.com/3d-models/old-tram-9d8bdac6310a46ef9cc2aaf0f9c9768a
+Creator: https://sketchfab.com/FOXYSCA
+Source listing license: Sketchfab Free Standard
+License terms: https://sketchfab.com/licenses
+
+Modified for CityZen: simplified geometry, rebuilt PBR materials and lighting,
+relinked/resized textures and alpha decals, repaired mesh data and normals,
+fitted miniature railway dimensions, baked transforms, converted OBJ to GLB.
+The game supplies electric-only routing, movement, night lighting and reversal.

@@ -262,8 +262,9 @@ export class RailNetwork {
    * Finds a rail route from `startTile` (with allowed initial headings `startDirs`)
    * to `goalTile`, disallowing mid-track 180-degree U-turns.
    */
-  findRoute(startTile: RailTile, startDirs: readonly number[], goalTile: RailTile): RailStep[] | null {
+  findRoute(startTile: RailTile, startDirs: readonly number[], goalTile: RailTile, options: { electrifiedOnly?: boolean } = {}): RailStep[] | null {
     if (startTile === goalTile) return null;
+    if (options.electrifiedOnly && (!startTile.isElectrified || !goalTile.isElectrified)) return null;
 
     interface Node {
       tile: RailTile;
@@ -302,7 +303,7 @@ export class RailNetwork {
       const nx = cur.tile.x + RAIL_DX[cur.dir];
       const nz = cur.tile.z + RAIL_DZ[cur.dir];
       const nextTile = this.tiles.get(`${nx},${nz}`);
-      if (!nextTile) continue;
+      if (!nextTile || (options.electrifiedOnly && !nextTile.isElectrified)) continue;
 
       if (nextTile === goalTile) {
         goalNode = { tile: nextTile, dir: cur.dir, g: cur.g + 1, f: cur.g + 1, parent: cur };

@@ -1,5 +1,7 @@
+import { PIPE_HEIGHT, PIPE_RADIUS } from './PipeLayout.js';
 import * as THREE from 'three';
 import {
+  isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
   type RoadOrientation, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
@@ -86,16 +88,26 @@ function buildParkingPreview(style: CityStyle): THREE.Group {
   return group;
 }
 
-function buildRoundaboutPreview(style: CityStyle): THREE.Group {
+function buildRoundaboutPreview(style: CityStyle, type: BuildingType): THREE.Group {
   const group = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true }));
     mesh.position.set(x, y, z);
     group.add(mesh);
   };
-  add(new THREE.CylinderGeometry(1.46, 1.46, 0.04, 32), style.asphalt, 0, 0.02, 0);
-  add(new THREE.CylinderGeometry(0.68, 0.68, 0.07, 24), style.walk, 0, 0.035, 0);
-  add(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 24), style.lawn, 0, 0.04, 0);
+  const { radius, islandRadius, lanes } = getRoundaboutGeometry(type);
+  const dirt = type === BuildingType.ROAD_ROUNDABOUT_DIRT;
+  add(new THREE.CylinderGeometry(radius, radius, 0.04, 48), dirt ? style.dirt : style.asphalt, 0, 0.02, 0);
+  add(new THREE.CylinderGeometry(islandRadius, islandRadius, 0.07, 32), dirt ? style.dirt : style.walk, 0, 0.035, 0);
+  add(new THREE.CylinderGeometry(islandRadius - 0.06, islandRadius - 0.06, 0.08, 32), style.lawn, 0, 0.04, 0);
+  if (!dirt) {
+    for (let lane = 1; lane < lanes; lane++) {
+      const r = islandRadius + (radius * 0.95 - islandRadius) * lane / lanes;
+      for (let dash = 0; dash < 32; dash++) {
+        add(new THREE.RingGeometry(r, r + 0.025, 3, 1, dash * Math.PI / 16, Math.PI / 32).rotateX(-Math.PI / 2), style.paint, 0, 0.045, 0);
+      }
+    }
+  }
   add(new THREE.CylinderGeometry(0.03, 0.045, 0.32, 6), 0x6b4f35, 0, 0.22, 0);
   add(new THREE.IcosahedronGeometry(0.28, 1), style.leaves[0], 0, 0.54, 0);
   group.scale.setScalar(CELL_SIZE);
@@ -218,12 +230,12 @@ function buildConduitPreview(
     const pipeColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x29b6f6 : 0x26a69a;
     const collarColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x0288d1 : 0x00796b;
     const arrowColor = type === BuildingType.UTILITY_WATER_PIPE ? 0xb3e5fc : 0xa7ffeb;
-    const y = 0.14;
-    const r = 0.11;
+    const y = PIPE_HEIGHT;
+    const r = PIPE_RADIUS;
 
     // Rounded central weld joint + vertical inspection hub so elbows & tees join cleanly
     add(new THREE.SphereGeometry(r * 1.18, 14, 10), collarColor, 0, y, 0);
-    add(new THREE.CylinderGeometry(r * 1.28, r * 1.28, 0.11, 14), collarColor, 0, y + 0.02, 0);
+    add(new THREE.CylinderGeometry(r * 1.28, r * 1.28, r * 1.6, 14), collarColor, 0, y + r * 0.18, 0);
 
     const addArm = (dir: ConduitDirection) => {
       const ns = dir === 'N' || dir === 'S';
@@ -234,8 +246,8 @@ function buildConduitPreview(
       add(armGeo, pipeColor, ns ? 0 : sign * 0.25, y, ns ? sign * 0.25 : 0);
 
       const flangeGeo = ns
-        ? new THREE.CylinderGeometry(r * 1.24, r * 1.24, 0.045, 12).rotateX(Math.PI / 2)
-        : new THREE.CylinderGeometry(r * 1.24, r * 1.24, 0.045, 12).rotateZ(Math.PI / 2);
+        ? new THREE.CylinderGeometry(r * 1.24, r * 1.24, r * 0.4, 12).rotateX(Math.PI / 2)
+        : new THREE.CylinderGeometry(r * 1.24, r * 1.24, r * 0.4, 12).rotateZ(Math.PI / 2);
       add(flangeGeo, collarColor, ns ? 0 : sign * 0.43, y, ns ? sign * 0.43 : 0);
     };
 
@@ -247,7 +259,7 @@ function buildConduitPreview(
     // Directional chevron cone on top of the pipe pointing along the active build direction
     if (conn.flowDir) {
       const d = conn.flowDir;
-      const cone = new THREE.ConeGeometry(0.085, 0.18, 10);
+      const cone = new THREE.ConeGeometry(r * 0.77, r * 1.64, 10);
       if (d === 'E') cone.rotateZ(-Math.PI / 2);
       else if (d === 'W') cone.rotateZ(Math.PI / 2);
       else if (d === 'S') cone.rotateX(Math.PI / 2);
@@ -332,50 +344,50 @@ function styleAsGhostPreview(model: THREE.Group, valid: boolean, w: number, d: n
 export class BuildingFactory {
   // Catalogue icons for infrastructure buildings
   public static readonly INFRASTRUCTURE_TEXTURES: Partial<Record<BuildingType, string>> = {
-    [BuildingType.ENERGY_WIND_TURBINE]: 'wind_turbine_facade.png',
-    [BuildingType.ENERGY_SOLAR_FARM]: 'solar_farm_facade.png',
-    [BuildingType.ENERGY_COAL_PLANT]: 'coal_plant_facade.png',
-    [BuildingType.ENERGY_NUCLEAR_PLANT]: 'nuclear_plant_facade.png',
-    [BuildingType.POLICE_STATION]: 'police_station_facade.png',
-    [BuildingType.POLICE_HQ]: 'police_hq_facade.png',
-    [BuildingType.POLICE_JAIL]: 'police_jail_facade.png',
-    [BuildingType.POLICE_ACADEMY]: 'police_academy_facade.png',
-    [BuildingType.HEALTH_CLINIC]: 'clinic_facade.png',
-    [BuildingType.HEALTH_HOSPITAL]: 'hospital_facade.png',
-    [BuildingType.HEALTH_RESEARCH_CENTER]: 'research_center_facade.png',
-    [BuildingType.FIRE_STATION]: 'fire_station_facade.png',
-    [BuildingType.FIRE_HQ]: 'fire_hq_facade.png',
-    [BuildingType.FIRE_HELICOPTER]: 'fire_helicopter_facade.png',
-    [BuildingType.FIRE_TRAINING]: 'fire_training_facade.png',
-    [BuildingType.WATER_TOWER]: 'water_tower_facade.png',
-    [BuildingType.WATER_PUMP_STATION]: 'water_pump_facade.png',
-    [BuildingType.WATER_TREATMENT]: 'water_treatment_facade.png',
-    [BuildingType.WATER_SEWAGE_PLANT]: 'sewage_plant_facade.png',
-    [BuildingType.EDU_ELEMENTARY]: 'elementary_facade.png',
-    [BuildingType.EDU_HIGH_SCHOOL]: 'high_school_facade.png',
-    [BuildingType.EDU_UNIVERSITY]: 'university_facade.png',
-    [BuildingType.EDU_LIBRARY]: 'library_facade.png',
-    [BuildingType.GOV_CITY_HALL]: 'city_hall_facade.png',
-    [BuildingType.GOV_COURTHOUSE]: 'courthouse_facade.png',
-    [BuildingType.GOV_PARLIAMENT]: 'parliament_facade.png',
-    [BuildingType.GOV_MONUMENT]: 'monument_facade.png',
-    [BuildingType.TOUR_LANDMARK]: 'landmark_facade.png',
-    [BuildingType.TOUR_MUSEUM]: 'museum_facade.png',
-    [BuildingType.TOUR_STADIUM]: 'stadium_facade.png',
-    [BuildingType.TOUR_AMUSEMENT]: 'amusement_park_facade.png',
-    [BuildingType.TRANS_BUS_DEPOT]: 'bus_depot_facade.png',
-    [BuildingType.TRANS_TRAIN_STATION]: 'train_station_facade.png',
-    [BuildingType.TRANS_AIRPORT]: 'airport_facade.png',
-    [BuildingType.TRANS_HARBOR]: 'harbor_facade.png',
-    [BuildingType.HEALTH_CEMETERY]: 'cemetery_facade.png',
-    [BuildingType.ART_GALLERY]: 'art_gallery_facade.png',
-    [BuildingType.ART_THEATER]: 'theater_facade.png',
-    [BuildingType.ART_CONCERT_HALL]: 'concert_hall_facade.png',
-    [BuildingType.ART_SCULPTURE_PARK]: 'sculpture_park_facade.png',
-    [BuildingType.WATERFRONT_DOCK]: 'dock_facade.png',
-    [BuildingType.WATERFRONT_MARINA]: 'marina_facade.png',
-    [BuildingType.WATERFRONT_FERRY]: 'ferry_terminal_facade.png',
-    [BuildingType.WATERFRONT_PORT]: 'cargo_port_facade.png',
+    [BuildingType.ENERGY_WIND_TURBINE]: 'wind_turbine_facade.webp',
+    [BuildingType.ENERGY_SOLAR_FARM]: 'solar_farm_facade.webp',
+    [BuildingType.ENERGY_COAL_PLANT]: 'coal_plant_facade.webp',
+    [BuildingType.ENERGY_NUCLEAR_PLANT]: 'nuclear_plant_facade.webp',
+    [BuildingType.POLICE_STATION]: 'police_station_facade.webp',
+    [BuildingType.POLICE_HQ]: 'police_hq_facade.webp',
+    [BuildingType.POLICE_JAIL]: 'police_jail_facade.webp',
+    [BuildingType.POLICE_ACADEMY]: 'police_academy_facade.webp',
+    [BuildingType.HEALTH_CLINIC]: 'clinic_facade.webp',
+    [BuildingType.HEALTH_HOSPITAL]: 'hospital_facade.webp',
+    [BuildingType.HEALTH_RESEARCH_CENTER]: 'research_center_facade.webp',
+    [BuildingType.FIRE_STATION]: 'fire_station_facade.webp',
+    [BuildingType.FIRE_HQ]: 'fire_hq_roof.webp',
+    [BuildingType.FIRE_HELICOPTER]: 'fire_helicopter_roof.webp',
+    [BuildingType.FIRE_TRAINING]: 'fire_training_roof.webp',
+    [BuildingType.WATER_TOWER]: 'water_tower_facade.webp',
+    [BuildingType.WATER_PUMP_STATION]: 'water_pump_facade.webp',
+    [BuildingType.WATER_TREATMENT]: 'water_treatment_facade.webp',
+    [BuildingType.WATER_SEWAGE_PLANT]: 'sewage_plant_facade.webp',
+    [BuildingType.EDU_ELEMENTARY]: 'elementary_facade.webp',
+    [BuildingType.EDU_HIGH_SCHOOL]: 'high_school_facade.webp',
+    [BuildingType.EDU_UNIVERSITY]: 'university_facade.webp',
+    [BuildingType.EDU_LIBRARY]: 'library_facade.webp',
+    [BuildingType.GOV_CITY_HALL]: 'city_hall_facade.webp',
+    [BuildingType.GOV_COURTHOUSE]: 'courthouse_facade.webp',
+    [BuildingType.GOV_PARLIAMENT]: 'parliament_facade.webp',
+    [BuildingType.GOV_MONUMENT]: 'monument_facade.webp',
+    [BuildingType.TOUR_LANDMARK]: 'landmark_facade.webp',
+    [BuildingType.TOUR_MUSEUM]: 'museum_facade.webp',
+    [BuildingType.TOUR_STADIUM]: 'stadium_facade.webp',
+    [BuildingType.TOUR_AMUSEMENT]: 'amusement_park_facade.webp',
+    [BuildingType.TRANS_BUS_DEPOT]: 'bus_depot_facade.webp',
+    [BuildingType.TRANS_TRAIN_STATION]: 'train_station_facade.webp',
+    [BuildingType.TRANS_AIRPORT]: 'airport_facade.webp',
+    [BuildingType.TRANS_HARBOR]: 'harbor_facade.webp',
+    [BuildingType.HEALTH_CEMETERY]: 'cemetery_facade.webp',
+    [BuildingType.ART_GALLERY]: 'art_gallery_facade.webp',
+    [BuildingType.ART_THEATER]: 'theater_facade.webp',
+    [BuildingType.ART_CONCERT_HALL]: 'concert_hall_facade.webp',
+    [BuildingType.ART_SCULPTURE_PARK]: 'sculpture_park_facade.webp',
+    [BuildingType.WATERFRONT_DOCK]: 'dock_facade.webp',
+    [BuildingType.WATERFRONT_MARINA]: 'marina_facade.webp',
+    [BuildingType.WATERFRONT_FERRY]: 'ferry_terminal_facade.webp',
+    [BuildingType.WATERFRONT_PORT]: 'cargo_port_facade.webp',
   };
 
   /**
@@ -388,11 +400,41 @@ export class BuildingFactory {
       return `${base}textures/buildings/${this.INFRASTRUCTURE_TEXTURES[type]}`;
     }
 
-    if (type === BuildingType.ZONE_RESIDENTIAL) return `${base}textures/buildings/residential_facade.png`;
-    if (type === BuildingType.ZONE_COMMERCIAL) return `${base}textures/buildings/commercial_facade.png`;
-    if (type === BuildingType.ZONE_INDUSTRIAL) return `${base}textures/buildings/industrial_facade.png`;
+    if (type === BuildingType.ZONE_RESIDENTIAL) return `${base}textures/buildings/residential_facade.webp`;
+    if (type === BuildingType.ZONE_COMMERCIAL) return `${base}textures/buildings/commercial_facade.webp`;
+    if (type === BuildingType.ZONE_INDUSTRIAL) return `${base}textures/buildings/industrial_facade.webp`;
 
     return null;
+  }
+
+  /** Opaque standalone geometry for the collection viewer, without placement overlays. */
+  createGalleryModel(type: BuildingType, style: CityStyle = CITY_STYLES.classic): THREE.Group {
+    if (type === BuildingType.PARK) return buildParkPreview(style);
+    if (type === BuildingType.PARKING) return buildParkingPreview(style);
+    if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
+    if (isRailTrack(type)) return buildRailTrackPreview(type);
+    if (isUtilityConduit(type)) return buildConduitPreview(type);
+    if (isRoad(type)) {
+      const preview = this.createPreview(type, true, style);
+      // The final five children are the placement pad and its four borders.
+      for (const child of preview.children.slice(-5)) {
+        preview.remove(child);
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        }
+      }
+      preview.traverse(child => {
+        if (child instanceof THREE.Mesh) {
+          const material = child.material as THREE.Material;
+          material.opacity = 1; material.transparent = false; material.depthWrite = true;
+        }
+      });
+      return preview;
+    }
+    return hasServiceModel(type)
+      ? buildServiceModelMesh(type, style)
+      : CityBuildings.createServiceModelMesh(type, style);
   }
 
   createPreview(
@@ -445,8 +487,8 @@ export class BuildingFactory {
       return group;
     }
 
-    if (type === BuildingType.ROAD_ROUNDABOUT) {
-      return styleAsGhostPreview(buildRoundaboutPreview(style), valid, w, d);
+    if (isRoundabout(type)) {
+      return styleAsGhostPreview(buildRoundaboutPreview(style, type), valid, w, d);
     }
 
     if (isRoad(type)) {

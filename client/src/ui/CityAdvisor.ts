@@ -3,13 +3,16 @@ import {
   LOW_HAPPINESS, getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice, type AdvisorAction,
 } from './happinessAdvice.js';
 
+import { DEMAND_NAMES, getDemandAdvice, type DemandKind } from './demandAdvice.js';
+
 export class CityAdvisor {
   private dialog: HTMLDialogElement;
   private status: HTMLParagraphElement;
   private pauseNote: HTMLParagraphElement;
   private recommendations: HTMLOListElement;
+  private zone: DemandKind | undefined;
   private adviceKey = '';
-  private actions: AdvisorAction[] = [];
+  private actions: (AdvisorAction | undefined)[] = [];
 
   constructor(parent: HTMLElement, onAction: (action: AdvisorAction) => void) {
     this.dialog = document.createElement('dialog');
@@ -39,7 +42,8 @@ export class CityAdvisor {
     parent.appendChild(this.dialog);
   }
 
-  show(city: CityState): void {
+  show(city: CityState, zone?: DemandKind): void {
+    this.zone = zone;
     this.update(city);
     if (!this.dialog.open) this.dialog.showModal();
   }
@@ -54,13 +58,15 @@ export class CityAdvisor {
 
   update(city: CityState): void {
     const low = needsHappinessAdvice(city);
-    const advice = getHappinessAdvice(city);
+    const report = this.zone ? getDemandAdvice(city, this.zone) : undefined;
+    const advice = report?.advice ?? getHappinessAdvice(city);
+    this.dialog.querySelector('h2')!.textContent = this.zone ? `${DEMAND_NAMES[this.zone]} Demand Advisor` : 'City Advisor';
     const blockedLevel = getBlockedZoneLevel(city);
     const happiness = Math.floor(city.resources.happiness);
     const migration = happiness < EMIGRATION_HAPPINESS_THRESHOLD
       ? ` Residents can start leaving below ${EMIGRATION_HAPPINESS_THRESHOLD}%.`
       : '';
-    const status = city.resources.population === 0
+    const status = report?.status ?? (city.resources.population === 0
       ? 'Advice will appear when residents move in.'
       : low
         ? `Happiness is at ${happiness}%, below the ${LOW_HAPPINESS}% alert threshold.${migration}`
@@ -68,8 +74,11 @@ export class CityAdvisor {
           ? `Happiness is at ${happiness}%. Zones need ${getZoneLevelHappinessRequirement(blockedLevel)}% happiness to develop to level ${blockedLevel}.`
           : advice.length > 0
             ? `Happiness is at ${happiness}%. Ways to improve citizen satisfaction:`
-            : `Happiness is at ${happiness}%. Citizens are satisfied and no urgent improvements are needed.`;
+            : `Happiness is at ${happiness}%. Citizens are satisfied and no urgent improvements are needed.`);
     if (this.status.textContent !== status) this.status.textContent = status;
+    this.pauseNote.textContent = this.zone
+      ? 'The simulation is paused. Resume it to see demand and development respond to changes.'
+      : 'The simulation is paused. Resume it to see how changes affect happiness.';
     this.pauseNote.hidden = advice.length === 0 || city.clock?.speed !== 0;
     const key = JSON.stringify(advice);
     if (key === this.adviceKey) return;
@@ -89,10 +98,11 @@ export class CityAdvisor {
       button.type = 'button';
       button.className = 'hud-button';
       button.dataset.action = String(index);
-      button.textContent = item.action.kind === 'build' ? 'Find in build menu'
-        : item.action.kind === 'layer' ? `Open ${item.action.layer[0].toUpperCase()}${item.action.layer.slice(1)} Layer`
-        : item.action.kind === 'finance' ? 'Open Finance' : 'Open City Needs';
-      row.append(title, summary, button);
+      button.textContent = item.action?.kind === 'build' ? 'Find in build menu'
+        : item.action?.kind === 'layer' ? `Open ${item.action.layer[0].toUpperCase()}${item.action.layer.slice(1)} Layer`
+        : item.action?.kind === 'finance' ? 'Open Finance' : 'Open City Needs';
+      row.append(title, summary);
+      if (item.action) row.append(button);
       this.recommendations.appendChild(row);
     }
     if (focusedAction) {

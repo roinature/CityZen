@@ -30,6 +30,9 @@ export class MapInput {
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('lostpointercapture', this.onCancel);
+    // Webviews can deliver release outside the canvas even after capture was requested.
+    window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('pointerleave', () => {
       if (!this.start) this.build.clearHover();  // keeps a pending touch placement
     });
@@ -65,6 +68,8 @@ export class MapInput {
   private onDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
     if (event.button < 0 || event.button > 2) return;
+    // A fresh mouse/pen press cannot belong to an unfinished previous gesture.
+    if (this.start && event.pointerType !== 'touch' && this.start.pointerId === event.pointerId) this.cancel();
     if (this.start && (event.pointerType !== 'touch' || this.start.pointerType !== 'touch')) return;
     if (event.button === 1) event.preventDefault();
     this.pointers.set(event.pointerId, event);
@@ -105,6 +110,10 @@ export class MapInput {
 
   private onMove = (event: PointerEvent): void => {
     if (!this.enabled) return;
+    // Recover from a release lost outside the webview. Hover must never keep drawing
+    // or moving the camera, and an interrupted stroke must not be built by accident.
+    if (this.start && event.pointerType !== 'touch' && event.buttons === 0
+      && this.pointers.has(event.pointerId)) this.cancel();
     if (!this.start) {
       if (event.pointerType !== 'touch') this.build.hover(event.clientX, event.clientY);
       return;

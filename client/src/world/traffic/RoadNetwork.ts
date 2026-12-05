@@ -1,4 +1,5 @@
 import {
+  isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS,
   BuildingType,
   getEffectiveSize,
@@ -33,7 +34,6 @@ const ROUNDABOUT_SPEED = 1.6;
 export const BASE_SPEED = 2.2;
 /** How far beyond the map edge cars appear and disappear. */
 const OFFMAP = 1.5;
-const RING_RADIUS = 1.0;
 const RING_MERGE = 0.45;
 
 export type Control = 'signal' | 'yield';
@@ -95,6 +95,7 @@ export interface Junction {
 }
 
 export interface Roundabout {
+  radius: number;
   building: string;
   cx: number;
   cz: number;
@@ -228,7 +229,7 @@ export class RoadNetwork {
 
     for (const b of drivableBuildings) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
-      const roundabout = b.type === BuildingType.ROAD_ROUNDABOUT;
+      const roundabout = isRoundabout(b.type);
       const wide = !roundabout && (w > 1 || d > 1);
       const axisX = (b.orientation ?? 'EW') === 'EW';
       const cells: Tile[] = [];
@@ -257,7 +258,7 @@ export class RoadNetwork {
       }
       if (cells.length) byBuilding.set(b.id, cells);
       if (roundabout) {
-        this.roundabouts.set(b.id, { building: b.id, cx: b.position.x + w / 2, cz: b.position.z + d / 2 });
+        this.roundabouts.set(b.id, { radius: getRoundaboutGeometry(b.type).laneRadius, building: b.id, cx: b.position.x + w / 2, cz: b.position.z + d / 2 });
       }
     }
 
@@ -280,8 +281,8 @@ export class RoadNetwork {
   // ── Topology ──────────────────────────────────────────────
 
   private static isRoundaboutCenter(t: Tile): boolean {
-    return t.roundabout && t.bw >= 3 && t.bd >= 3
-      && t.x === t.bx + (t.bw >> 1) && t.z === t.bz + (t.bd >> 1);
+    return t.roundabout && Math.hypot(t.x + 0.5 - (t.bx + t.bw / 2), t.z + 0.5 - (t.bz + t.bd / 2))
+      < getRoundaboutGeometry(t.type).islandRadius;
   }
 
   /** Lateral sign of a heading's right-hand side, on the axis across the road. */
@@ -488,6 +489,7 @@ export class RoadNetwork {
     start: Tile,
     startDirs: readonly number[],
     goal: { tile: Tile; exitDir: number },
+    startAt?: { x: number; z: number; yaw: number },
   ): RouteStep[] | null {
     const n = this.tiles.length * 4;
     const dist = new Float64Array(n).fill(Infinity);
@@ -515,6 +517,7 @@ export class RoadNetwork {
         if (!(t.links & (1 << d))) continue;
         if (d === opposite(h) && !t.roundabout) continue;
         const nt = this.neighbor(t, d)!;
+        if (cost === 0 && startAt && !this.canStartTowards(t, h, d, startAt)) continue;
         moved = true;
         let c = 1 / nt.speed;
         if (d !== h) c += 0.35;
@@ -533,6 +536,23 @@ export class RoadNetwork {
     for (let s = found; s >= 0; s = prev[s]) steps.push({ tile: this.tiles[s >> 2], dir: s & 3 });
     steps.reverse();
     return steps;
+  }
+
+  /** A moving car cannot take a turn whose lane exit is already behind it. */
+  canStartTowards(tile: Tile, heading: number, dir: number, pose: { x: number; z: number; yaw: number }): boolean {
+    // Dead-end turnarounds have their own U-shaped geometry. Roundabouts
+    // follow the ring rather than connecting directly to the next tile.
+    if (dir === opposite(heading) || tile.roundabout) return true;
+    const next = this.neighbor(tile, dir);
+    if (!next) return false;
+    const pref = this.lanePreference(tile, heading, pose.x, pose.z);
+    const lat = RoadNetwork.laneLat(next, dir, pref)
+      ?? RoadNetwork.laneLat(tile, dir, pref) ?? RoadNetwork.streetLat(next, dir);
+    const [x, z] = RoadNetwork.entryPoint(next, dir, lat);
+    const dx = x - pose.x, dz = z - pose.z;
+    return dx * Math.cos(pose.yaw) - dz * Math.sin(pose.yaw) >= -1e-4
+      && dx * DX[heading] + dz * DZ[heading] >= -1e-4
+      && dx * DX[dir] + dz * DZ[dir] >= -1e-4;
   }
 
   private relax(dist: Float64Array, prev: Int32Array, heap: MinHeap, from: number, to: number, cost: number): void {
@@ -584,7 +604,15 @@ export class RoadNetwork {
     return isXAxis(d) ? [t.x + 0.5, lat] : [lat, t.z + 0.5];
   }
 
-  buildPath(route: Route, pref: number): Path {
+  /** Keep an existing car in its current wide-road lane when replanning. */
+  lanePreference(tile: Tile, dir: number, x: number, z: number): number {
+    const lateral = isXAxis(dir) ? z : x;
+    const a = RoadNetwork.laneLat(tile, dir, 0) ?? RoadNetwork.streetLat(tile, dir);
+    const b = RoadNetwork.laneLat(tile, dir, 1) ?? RoadNetwork.streetLat(tile, dir);
+    return Math.abs(b - lateral) < Math.abs(a - lateral) ? 1 : 0;
+  }
+
+  buildPath(route: Route, pref: number, startAt?: { x: number; z: number; yaw: number }): Path {
     const { steps } = route;
     const n = steps.length;
     const path: Path = { xs: [], zs: [], ss: [], speed: [], stepS: [], length: 0, events: [] };
@@ -637,6 +665,21 @@ export class RoadNetwork {
       if (path.xs.length === 0) push(from[0], from[1], speed);
       const vx = to[0] - from[0];
       const vz = to[1] - from[1];
+      if (startAt && path.xs.length === 1) {
+        const fx = Math.cos(startAt.yaw), fz = -Math.sin(startAt.yaw);
+        const forward = vx * fx + vz * fz;
+        const sideways = Math.abs(vx * fz - vz * fx);
+        if (hIn === hOut && forward > 0 && sideways < 1e-3) {
+          push(to[0], to[1], speed);
+          return;
+        }
+        // Join with a forward tangent, including a real curved turn at a dead
+        // end. Never prepend a straight segment back to the tile midpoint.
+        const k = Math.min(0.7, Math.hypot(vx, vz) * 0.55);
+        cubic(from, [from[0] + fx * k, from[1] + fz * k],
+          [to[0] - DX[hOut] * k, to[1] - DZ[hOut] * k], to, 12, Math.min(speed, TURN_SPEED));
+        return;
+      }
       if (hIn === hOut) {
         const lateral = Math.abs(isXAxis(hIn) ? vz : vx);
         if (lateral < 1e-3) {
@@ -665,9 +708,9 @@ export class RoadNetwork {
       const aOut = Math.atan2(to[1] - ra.cz, to[0] - ra.cx) + RING_MERGE;
       let sweep = ((aIn - aOut) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       if (sweep < 0.5) sweep += Math.PI * 2;
-      const pin: [number, number] = [ra.cx + Math.cos(aIn) * RING_RADIUS, ra.cz + Math.sin(aIn) * RING_RADIUS];
+      const pin: [number, number] = [ra.cx + Math.cos(aIn) * ra.radius, ra.cz + Math.sin(aIn) * ra.radius];
       const tin: [number, number] = [Math.sin(aIn), -Math.cos(aIn)];
-      const pout: [number, number] = [ra.cx + Math.cos(aIn - sweep) * RING_RADIUS, ra.cz + Math.sin(aIn - sweep) * RING_RADIUS];
+      const pout: [number, number] = [ra.cx + Math.cos(aIn - sweep) * ra.radius, ra.cz + Math.sin(aIn - sweep) * ra.radius];
       const tout: [number, number] = [Math.sin(aIn - sweep), -Math.cos(aIn - sweep)];
       if (path.xs.length === 0) push(from[0], from[1], ROUNDABOUT_SPEED);
       const k = 0.3;
@@ -675,7 +718,7 @@ export class RoadNetwork {
       const samples = Math.max(4, Math.ceil(sweep / 0.2));
       for (let s = 1; s <= samples; s++) {
         const a = aIn - (sweep * s) / samples;
-        push(ra.cx + Math.cos(a) * RING_RADIUS, ra.cz + Math.sin(a) * RING_RADIUS, ROUNDABOUT_SPEED);
+        push(ra.cx + Math.cos(a) * ra.radius, ra.cz + Math.sin(a) * ra.radius, ROUNDABOUT_SPEED);
       }
       cubic(pout, [pout[0] + tout[0] * k, pout[1] + tout[1] * k], [to[0] - DX[hOut] * k, to[1] - DZ[hOut] * k], to, 5, ROUNDABOUT_SPEED);
       return aIn;
@@ -693,7 +736,7 @@ export class RoadNetwork {
       push(edge[0], edge[1], roadSpeed(first.tile));
       cursor = edge;
     } else {
-      cursor = RoadNetwork.midPoint(first.tile, first.dir, lat[0]);
+      cursor = startAt ? [startAt.x, startAt.z] : RoadNetwork.midPoint(first.tile, first.dir, lat[0]);
       push(cursor[0], cursor[1], roadSpeed(first.tile));
     }
 

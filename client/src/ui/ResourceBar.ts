@@ -4,6 +4,7 @@ import {
   type GameClock,
   type ResourceState,
 } from '@cityzen/shared';
+import { LOW_DEMAND, type DemandKind } from './demandAdvice.js';
 import { LOW_HAPPINESS } from './happinessAdvice.js';
 
 const SPEED_LABELS = ['Ⅱ', '1×', '2×', '3×'];
@@ -28,6 +29,7 @@ export class ResourceBar {
   private requestedSpeed: { speed: number; expiresAt: number } | null = null;
 
   onGameSpeedChange: ((speed: number) => void) | null = null;
+  onOpenDemandAdvisor: ((kind: DemandKind) => void) | null = null;
   onOpenAdvisor: (() => void) | null = null;
   onOpenFinance: (() => void) | null = null;
   private unlimited = false;
@@ -72,19 +74,23 @@ export class ResourceBar {
     this.demand.setAttribute('role', 'group');
     this.demand.setAttribute('aria-label', 'Zone demand');
     this.demand.innerHTML = `
-        <div class="demand-item" title="Residential demand">
+        <button type="button" class="demand-item" data-zone="residential" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Residential demand advice">
           <span class="demand-label" style="color:#66BB6A">R</span>
           <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-res"></div></div>
-        </div>
-        <div class="demand-item" title="Commercial demand">
+        </button>
+        <button type="button" class="demand-item" data-zone="commercial" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Commercial demand advice">
           <span class="demand-label" style="color:#42A5F5">C</span>
           <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-com"></div></div>
-        </div>
-        <div class="demand-item" title="Industrial demand">
+        </button>
+        <button type="button" class="demand-item" data-zone="industrial" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Industrial demand advice">
           <span class="demand-label" style="color:#FFA726">I</span>
           <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-ind"></div></div>
-        </div>
+        </button>
     `;
+
+    for (const button of this.demand.querySelectorAll<HTMLButtonElement>('[data-zone]')) {
+      button.addEventListener('click', () => this.onOpenDemandAdvisor?.(button.dataset.zone as DemandKind));
+    }
 
     this.cityNameEl = this.container.querySelector('#res-city-name')!;
     this.clockEl = this.container.querySelector('#res-clock')!;
@@ -205,11 +211,13 @@ export class ResourceBar {
     const item = el.closest<HTMLElement>('.demand-item');
     if (item) {
       const pct = Math.round(v * 100);
-      item.title = pct > 0
+      item.classList.toggle('demand-low', v <= LOW_DEMAND);
+      item.title = (pct > 0
         ? `${label} demand: +${pct}%`
         : pct < 0
           ? `${label} demand: ${pct}% (zones won't grow)`
-          : `${label} demand: none`;
+          : `${label} demand: none`) + ' — Click for reasons and advice';
+      item.setAttribute('aria-label', item.title);
     }
   }
 

@@ -1,0 +1,7 @@
+2009 Ford Fiesta Zetec S
+Source: user-supplied 2009-ford-fiesta-zetec-s/source/FIESTA.zip (FIESTA.fbx and textures).
+Author, source listing, and license were not included in the supplied files and have not been verified.
+No license or redistribution permission is asserted by this integration.
+Modifications: ASCII FBX converted to GLB; unit length, Y-up, +X forward;
+embedded textures resized to at most 512px; opaque PBR glass;
+simplified alloy wheels; recolorable paint; static wheels and doors.

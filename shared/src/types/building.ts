@@ -13,6 +13,9 @@ export enum BuildingType {
   ROAD_AVENUE = 'road_avenue',
   ROAD_HIGHWAY = 'road_highway',
   ROAD_ROUNDABOUT = 'road_roundabout',
+  ROAD_ROUNDABOUT_DIRT = 'road_roundabout_dirt',
+  ROAD_ROUNDABOUT_AVENUE = 'road_roundabout_avenue',
+  ROAD_ROUNDABOUT_HIGHWAY = 'road_roundabout_highway',
 
   // Railroads & Rail Infrastructure
   RAIL_TRACK = 'rail_track',
@@ -106,6 +109,7 @@ export const ZONE_TYPES = [
   BuildingType.ZONE_INDUSTRIAL,
 ] as const;
 
+/** Selectable road tools; roundabout variants are chosen automatically on placement. */
 export const ROAD_TYPES = [
   BuildingType.ROAD_DIRT,
   BuildingType.ROAD_STREET,
@@ -235,7 +239,15 @@ export enum ZoneDensity {
   MEDIUM = 'medium',
   HIGH = 'high',
 }
-export type RoadType = (typeof ROAD_TYPES)[number];
+export const ROUNDABOUT_TYPES = [
+  BuildingType.ROAD_ROUNDABOUT, BuildingType.ROAD_ROUNDABOUT_DIRT,
+  BuildingType.ROAD_ROUNDABOUT_AVENUE, BuildingType.ROAD_ROUNDABOUT_HIGHWAY,
+] as const;
+export type RoundaboutType = (typeof ROUNDABOUT_TYPES)[number];
+export function isRoundabout(type: BuildingType): type is RoundaboutType {
+  return (ROUNDABOUT_TYPES as readonly BuildingType[]).includes(type);
+}
+export type RoadType = (typeof ROAD_TYPES)[number] | RoundaboutType;
 export type RailTrackType = (typeof RAIL_TRACK_TYPES)[number];
 export type RailStationType = (typeof RAIL_STATION_TYPES)[number];
 
@@ -246,7 +258,7 @@ export function isZone(type: BuildingType): type is ZoneType {
 }
 
 export function isRoad(type: BuildingType): type is RoadType {
-  return (ROAD_TYPES as readonly BuildingType[]).includes(type);
+  return (ROAD_TYPES as readonly BuildingType[]).includes(type) || isRoundabout(type);
 }
 
 export function isRailTrack(type: BuildingType): type is RailTrackType {

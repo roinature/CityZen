@@ -1,0 +1,24 @@
+units("m")
+width = 1.8
+seat_height = 0.445
+frame_x = 0.68
+
+def slat(y) = box(width, 0.088, 0.045) | bevel(all, 0.006, segs=1) | move(0, y, seat_height)
+def back(y, z) = box(width, 0.04, 0.10) | bevel(all, 0.006, segs=1) | rot(-9, 0, 0) | move(0, y, z)
+def metal(sx, sy, sz) = box(sx, sy, sz) | bevel(all, 0.004, segs=1)
+
+seat_front = slat(-0.202) | mat("honey_wood", color=(0.57, 0.29, 0.10), metallic=0, roughness=0.82)
+seat_second = slat(-0.101) | mat("warm_wood", color=(0.65, 0.35, 0.14), metallic=0, roughness=0.82)
+seat_middle = slat(0) | mat("honey_wood", color=(0.57, 0.29, 0.10), metallic=0, roughness=0.82)
+seat_fourth = slat(0.101) | mat("warm_wood", color=(0.65, 0.35, 0.14), metallic=0, roughness=0.82)
+seat_rear = slat(0.202) | mat("honey_wood", color=(0.57, 0.29, 0.10), metallic=0, roughness=0.82)
+back_lower = back(0.21, 0.57) | mat("warm_wood", color=(0.65, 0.35, 0.14), metallic=0, roughness=0.82)
+back_middle = back(0.23, 0.70) | mat("honey_wood", color=(0.57, 0.29, 0.10), metallic=0, roughness=0.82)
+back_upper = back(0.25, 0.83) | mat("warm_wood", color=(0.65, 0.35, 0.14), metallic=0, roughness=0.82)
+
+feet = metal(0.105, 0.60, 0.05) | move(-frame_x, 0, 0.025) | array(2, step=(2 * frame_x, 0, 0)) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+front_legs = metal(0.055, 0.055, 0.38) | move(-frame_x, -0.20, 0.23) | array(2, step=(2 * frame_x, 0, 0)) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+rear_legs = metal(0.055, 0.055, 0.38) | move(-frame_x, 0.20, 0.23) | array(2, step=(2 * frame_x, 0, 0)) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+seat_rails = metal(0.055, 0.50, 0.06) | move(-frame_x, 0, 0.405) | array(2, step=(2 * frame_x, 0, 0)) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+back_supports = metal(0.045, 0.04, 0.44) | rot(-9, 0, 0) | move(-frame_x, 0.242, 0.64) | array(2, step=(2 * frame_x, 0, 0)) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+cross_brace = metal(1.36, 0.04, 0.045) | move(0, 0.18, 0.24) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)

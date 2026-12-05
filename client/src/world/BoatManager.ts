@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { maritimeSlots } from './MaritimeLayout.js';
+import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import type { Rideable } from './CarManager.js';
 import {
   BuildingType,
@@ -23,12 +25,13 @@ interface VesselSpec {
   rollAmp: number;
 }
 
+// Water traffic moves at a measured pace relative to road vehicles.
 const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
-  cargo: { length: 1.32, beam: 0.34, speed: 1.0, bobAmp: 0.008, bobFreq: 1.4, rollAmp: 0.02 },
-  ferry: { length: 0.96, beam: 0.28, speed: 1.4, bobAmp: 0.011, bobFreq: 1.8, rollAmp: 0.03 },
-  sailboat: { length: 0.66, beam: 0.2, speed: 0.95, bobAmp: 0.016, bobFreq: 2.3, rollAmp: 0.065 },
-  yacht: { length: 0.72, beam: 0.22, speed: 1.6, bobAmp: 0.014, bobFreq: 2.2, rollAmp: 0.045 },
-  fishing: { length: 0.7, beam: 0.24, speed: 1.15, bobAmp: 0.015, bobFreq: 2.1, rollAmp: 0.055 },
+  cargo: { length: 1.32, beam: 0.34, speed: 0.55, bobAmp: 0.008, bobFreq: 1.4, rollAmp: 0.02 },
+  ferry: { length: 0.96, beam: 0.28, speed: 0.8, bobAmp: 0.011, bobFreq: 1.8, rollAmp: 0.03 },
+  sailboat: { length: 0.66, beam: 0.2, speed: 0.45, bobAmp: 0.016, bobFreq: 2.3, rollAmp: 0.065 },
+  yacht: { length: 0.72, beam: 0.22, speed: 0.9, bobAmp: 0.014, bobFreq: 2.2, rollAmp: 0.045 },
+  fishing: { length: 0.7, beam: 0.24, speed: 0.6, bobAmp: 0.015, bobFreq: 2.1, rollAmp: 0.055 },
 };
 
 const WATER_Y = 0.012;
@@ -287,24 +290,7 @@ export class WaterNetwork {
       const centerZ = b.position.z + d / 2;
       const halfOut = (facing === 'N' || facing === 'S' ? d : w) / 2;
 
-      const slots: Array<{
-        suffix: string;
-        alongOffset: number;
-        outDist: number;
-        bowIn: boolean;
-        kinds: readonly BoatKind[];
-      }> = b.type === BuildingType.WATERFRONT_MARINA
-        ? [
-            { suffix: 'a', alongOffset: -0.65, outDist: 0.72, bowIn: true, kinds: ['sailboat', 'yacht'] },
-            { suffix: 'b', alongOffset: 0.65, outDist: 0.72, bowIn: true, kinds: ['yacht', 'sailboat'] },
-          ]
-        : b.type === BuildingType.WATERFRONT_FERRY
-          ? [{ suffix: 'slip', alongOffset: 0, outDist: 0.78, bowIn: true, kinds: ['ferry'] }]
-          : b.type === BuildingType.WATERFRONT_DOCK
-            ? [{ suffix: 'pier', alongOffset: 0.05, outDist: 0.68, bowIn: false, kinds: ['fishing', 'yacht', 'sailboat'] }]
-            : [
-                { suffix: 'quay', alongOffset: -0.15, outDist: 0.85, bowIn: false, kinds: ['cargo', 'cargo', 'fishing'] },
-              ];
+      const slots = maritimeSlots(b.type);
 
       for (const slot of slots) {
         const bx = centerX + nx * (halfOut + slot.outDist) + tx * slot.alongOffset;
@@ -510,6 +496,7 @@ export class BoatManager {
   private nextId = 1;
   private time = 0;
   private spawnCooldown = 0;
+  private cargoStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private nightMaterial = new THREE.MeshStandardMaterial({
     color: 0x263238,
     emissive: 0xffcc77,
@@ -760,6 +747,7 @@ export class BoatManager {
   }
 
   private instantiateBoat(kind: BoatKind, path: PolyPath, targetBerth: Berth | null): Boat {
+    if (kind === 'cargo') this.ensureCargoShip();
     const spec = VESSEL_SPECS[kind];
     const { group, wake } = createBoatMesh(kind, this.nightMaterial);
     this.scene.add(group);
@@ -788,6 +776,29 @@ export class BoatManager {
     return boat;
   }
 
+  private ensureCargoShip(): void {
+    if (this.cargoStatus !== 'idle' || typeof document === 'undefined') return;
+    this.cargoStatus = 'loading';
+    void loadCargoShip().then(() => {
+      this.cargoStatus = 'ready';
+      // Upgrade only current vessels, preserving navigation and docking state.
+      for (const boat of this.boats) {
+        if (boat.kind !== 'cargo') continue;
+        const { group, wake } = createBoatMesh('cargo', this.nightMaterial);
+        group.position.copy(boat.mesh.position);
+        group.rotation.copy(boat.mesh.rotation);
+        group.scale.copy(boat.mesh.scale);
+        this.removeBoatMesh(boat);
+        boat.mesh = group;
+        boat.wake = wake;
+        this.scene.add(group);
+      }
+    }).catch(error => {
+      this.cargoStatus = 'failed';
+      console.warn('Cargo ship model unavailable; using the procedural vessel.', error);
+    });
+  }
+
   private isCrowded(x: number, z: number, radius: number): boolean {
     const r2 = radius * radius;
     for (const b of this.boats) {
@@ -796,22 +807,36 @@ export class BoatManager {
     return false;
   }
 
-  /** Speed cap from boats directly ahead along current heading. */
+  /** Travel follows the route even while the hull is still turning or backing out. */
+  private travelDirection(boat: Boat): [number, number] {
+    const k = Math.min(boat.seg, boat.path.xs.length - 2);
+    const dx = boat.path.xs[k + 1] - boat.path.xs[k];
+    const dz = boat.path.zs[k + 1] - boat.path.zs[k];
+    const length = Math.hypot(dx, dz);
+    return length > 1e-6 ? [dx / length, dz / length] : [Math.cos(boat.yaw), -Math.sin(boat.yaw)];
+  }
+
+  /** Speed cap from vessels ahead, with stable right of way at channel crossings. */
   private forwardClearSpeed(boat: Boat): number {
     if (boat.phase === 'docked') return 0;
-    const hx = Math.cos(boat.yaw), hz = -Math.sin(boat.yaw);
+    const [hx, hz] = this.travelDirection(boat);
     const look = boat.spec.length * 2.4 + 0.9;
     let limit = boat.spec.speed;
     for (const other of this.boats) {
       if (other === boat || other.leaving >= 0) continue;
       if (boat.phase === 'docking' && other.phase === 'docked' && other.targetBerth !== boat.targetBerth) continue;
-      // Oncoming boats would each wait on the other forever; they slip past instead.
-      if (Math.cos(other.yaw) * hx - Math.sin(other.yaw) * hz < -0.5 && other.phase !== 'docked') continue;
+      if (other.phase !== 'docked') {
+        const [ox, oz] = this.travelDirection(other);
+        const alignment = ox * hx + oz * hz;
+        // Oncoming traffic passes; crossing traffic yields to the older vessel.
+        // Following traffic still brakes for its leader regardless of spawn order.
+        if (alignment < -0.5 || (alignment < 0.85 && boat.id < other.id)) continue;
+      }
       const dx = other.x - boat.x, dz = other.z - boat.z;
       const ahead = dx * hx + dz * hz;
       if (ahead <= 0 || ahead > look) continue;
       const lateral = Math.abs(-dx * hz + dz * hx);
-      const minBeam = (boat.spec.beam + other.spec.beam) * 1.15 + 0.18;
+      const minBeam = (boat.spec.beam + other.spec.beam) * 0.5 + 0.18;
       if (lateral > minBeam) continue;
       const free = Math.max(0, ahead - (boat.spec.length + other.spec.length) * 0.55 - 0.15);
       limit = Math.min(limit, Math.sqrt(2 * BRAKE * free));
@@ -1094,9 +1119,11 @@ export function createBoatMesh(
   nightMaterial?: THREE.MeshStandardMaterial,
 ): { group: THREE.Group; wake: THREE.Mesh } {
   const spec = VESSEL_SPECS[kind];
-  const group = new THREE.Group();
+  const imported = kind === 'cargo' ? createCargoShip(spec.length) : null;
+  const group = imported ?? new THREE.Group();
   const wake = createWakeMesh(spec.length, spec.beam);
   group.add(wake);
+  if (imported) return { group, wake };
 
   const winMat = nightMaterial ?? new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.3 });
   const whiteMat = () => new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.6, flatShading: true });

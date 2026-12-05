@@ -1,0 +1,12 @@
+{
+  "sourceTriangles": 1251508,
+  "triangles": 16658,
+  "bytes": 776804,
+  "dimensionsXYZ": [
+    1,
+    0.3896348682385786,
+    0.46457341832975296
+  ],
+  "axis": "Y-up, +X nose, grounded",
+  "notes": "Overlapping tires and cabin interior removed; exterior decimated, tire tread rebuilt as smooth rings, PBR rebuilt, diffuse textures reduced to 128\u2013512px, transforms baked; static wheels/doors."
+}

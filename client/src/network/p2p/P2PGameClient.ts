@@ -895,6 +895,10 @@ export class P2PGameClient implements CityConnection {
     };
   }
 
+  async setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    return this.sendCityCommand('streetNames', { naming }, playerId);
+  }
+
   async save(playerId = this.playerId): Promise<void> {
     if (this.activeVisit?.mode === 'owned') {
       await this.host.flushSave();

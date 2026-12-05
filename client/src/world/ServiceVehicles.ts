@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWheelPivot } from './VehicleWheels.js';
 import {
   BuildingType,
   SERVICE_BUILDING_FLEETS,
@@ -6,6 +7,8 @@ import {
   type ServiceFleetKind,
 } from '@cityzen/shared';
 import { createContactShadow } from './CarManager.js';
+import { createPoliceCar, loadPoliceCar } from './PoliceCar.js';
+import { createFireTruck, loadFireTruck } from './FireTruck.js';
 
 /**
  * City service vehicles: what each service building sends out, how many,
@@ -69,14 +72,14 @@ function wheels(group: THREE.Group, xs: number[], halfWidth: number, r = 0.05): 
   const hub = mat(0xbdbdbd, 0.8, 0.3);
   for (const x of xs) {
     for (const side of [1, -1]) {
+      const pivot = createWheelPivot(group, x, r, side * halfWidth, r, x === Math.max(...xs));
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 12), tyre);
       wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(x, r, side * halfWidth);
-      group.add(wheel);
+      pivot.spinner.add(wheel);
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.01, 8), hub);
       cap.rotation.x = Math.PI / 2;
-      cap.position.set(x, r, side * (halfWidth + 0.02));
-      group.add(cap);
+      cap.position.z = side * 0.02;
+      pivot.spinner.add(cap);
     }
   }
 }
@@ -212,6 +215,7 @@ const BUILDERS: Record<ServiceKind, (g: THREE.Group) => THREE.MeshStandardMateri
 
 export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh {
   const group = new THREE.Group();
+  group.userData.vehicleModel = kind === 'police' ? 'police' : kind === 'fire' ? 'fire' : 'default';
   const shadow = createContactShadow();
   // Longer vehicles get a longer shadow.
   if (kind === 'bus' || kind === 'fire') shadow.scale.x = 1.3;
@@ -219,5 +223,43 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
   group.add(shadow);
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);
+  if (kind === 'police' || kind === 'fire') {
+    let disposed = false;
+    let imported: THREE.Group | undefined;
+    const disposeBody = () => {
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      for (const child of [...group.children]) {
+        if (child === shadow) continue;
+        group.remove(child);
+        child.traverse(node => {
+          if (!(node instanceof THREE.Mesh)) return;
+          geometries.add(node.geometry);
+          for (const material of Array.isArray(node.material) ? node.material : [node.material]) materials.add(material);
+        });
+      }
+      geometries.forEach(geometry => geometry.dispose());
+      materials.forEach(material => material.dispose());
+    };
+    group.userData.disposeVehicle = () => {
+      if (disposed) return;
+      disposed = true;
+      if (imported) imported.userData.disposeVehicle();
+      else disposeBody();
+      shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
+    };
+    if (typeof window !== 'undefined') void (kind === 'police'
+      ? loadPoliceCar().then(createPoliceCar)
+      : loadFireTruck().then(createFireTruck)).then(replacement => {
+      if (disposed) { replacement.group.userData.disposeVehicle(); return; }
+      disposeBody();
+      group.userData.vehicleWheels = [];
+      imported = replacement.group;
+      group.add(imported);
+      group.name = kind === 'police' ? 'police-car' : 'fire-truck';
+      // The traffic system retains this array while the GLB is loading.
+      flashers.splice(0, flashers.length, ...replacement.flashers);
+    }).catch(error => console.warn(`${kind} model unavailable; keeping procedural service vehicle.`, error));
+  }
   return { group, flashers };
 }

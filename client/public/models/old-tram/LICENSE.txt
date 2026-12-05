@@ -1,0 +1,10 @@
+Old Tram by FOXYSCA
+https://sketchfab.com/3d-models/old-tram-9d8bdac6310a46ef9cc2aaf0f9c9768a
+
+The matching source listing identifies this asset as Sketchfab Free Standard.
+License terms: https://sketchfab.com/licenses
+Source metadata checked December 2, 2026; the listing has 334,600 triangles,
+matching the supplied OBJ archive. This file records provenance and points to
+the source terms; it does not replace or grant a separate license.
+
+See ATTRIBUTION.txt and manifest.json for the creator and CityZen modifications.

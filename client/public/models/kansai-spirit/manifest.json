@@ -1,0 +1,13 @@
+{
+  "sourceTriangles": 477193,
+  "triangles": 23597,
+  "bytes": 1278472,
+  "dimensionsXYZ": [
+    1,
+    0.5310274001507821,
+    0.5055779221563501
+  ],
+  "axis": "Y-up, +X nose, grounded",
+  "license": "Not included in supplied folder; author and redistribution terms unverified",
+  "notes": "Interior faces removed, geometry simplified, embedded diffuse textures capped at 512px; opaque glass; static wheels and doors."
+}

@@ -42,6 +42,7 @@ async function loadCityLoans(cityId: string, db: Prisma.TransactionClient, persi
 }
 
 interface StoredFinances {
+  streetNaming?: CityState['streetNaming'];
   taxRates?: TaxRates;
   claimedMilestones?: string[];
 }
@@ -155,6 +156,7 @@ async function writeCityState(
 
   if (persistFinances) {
     const financesJson = JSON.stringify({
+      streetNaming: state.streetNaming,
       taxRates: state.resources.taxRates,
       claimedMilestones: state.resources.claimedMilestones ?? [],
     });
@@ -264,6 +266,7 @@ async function readCityState(
   }
 
   return {
+    streetNaming: finances.streetNaming,
     siteId: city.siteId ?? undefined,
     id: city.id,
     name: city.name,

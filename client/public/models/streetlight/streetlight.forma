@@ -1,0 +1,14 @@
+units("m")
+height = 4.1
+
+def edged(sx, sy, sz) = box(sx, sy, sz) | bevel(all, 0.012, segs=1)
+
+base_plate = edged(0.32, 0.32, 0.06) | move(0, 0, 0.03) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+base_shoe = cyl(0.12, 0.22, segs=8, z0=0.05) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+column = cone(0.075, 0.052, height - 0.20) | move(0, 0, (height - 0.20) / 2 + 0.10) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+wood_collar = cyl(0.09, 0.48, segs=8, z0=0.28) | mat("honey_wood", color=(0.57, 0.29, 0.10), metallic=0, roughness=0.82)
+lower_band = cyl(0.098, 0.055, segs=8, z0=0.25) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+upper_band = cyl(0.098, 0.055, segs=8, z0=0.74) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+arm = edged(0.075, 0.66, 0.075) | move(0, -0.29, height - 0.11) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+head = edged(0.27, 0.58, 0.12) | move(0, -0.71, height - 0.06) | mat("charcoal_metal", color=(0.035, 0.045, 0.05), metallic=0.65, roughness=0.55)
+lamp_diffuser = box(0.21, 0.48, 0.025) | bevel(all, 0.005, segs=1) | move(0, -0.71, height - 0.128) | mat("warm_diffuser", color=(1.0, 0.78, 0.44), metallic=0, roughness=0.65)

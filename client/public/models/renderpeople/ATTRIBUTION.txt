@@ -1,0 +1,13 @@
+Renderpeople animated people — Nathan, Sophia and Manuel
+Creator: Renderpeople
+Source: user-supplied renderpeople_free_animated_people_FBX download.
+Original archives:
+  rp_nathan_animated_003_walking_FBX.zip
+  rp_sophia_animated_003_idling_FBX.zip
+  rp_manuel_animated_001_dancing_FBX.zip
+
+Converted from FBX to animated GLB for CityZen. Geometry reduced to about
+2,400 triangles per person; diffuse textures resized to 1024px and embedded;
+reference T-pose excluded. Original skeletons and performances preserved.
+The download contains no license text. No redistribution license is asserted;
+consult the original Renderpeople download terms for permitted use.

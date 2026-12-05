@@ -14,7 +14,7 @@ export interface ExploreInput {
   action: boolean;
   /** Shift: run, or descend when flying. */
   shift: boolean;
-  /** E pressed this frame: get into or out of a vehicle. */
+  /** E pressed this frame: enter a building or get into or out of a vehicle. */
   use: boolean;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
@@ -27,7 +27,7 @@ export interface Handoff {
   x: number;
   z: number;
   yaw: number;
-  /** For a ride: the vehicle to climb into. */
+  /** The existing vehicle to drive or ride. */
   target?: Rideable;
   vessel?: boolean;
   /** Tried when `kind` finds nowhere to start. */
@@ -45,6 +45,8 @@ export interface CameraShot {
 export interface Traveller {
   readonly kind: ExploreKind;
   readonly object: THREE.Object3D;
+  /** An optional stationary environment mounted alongside the traveller. */
+  readonly environment?: THREE.Object3D;
   /** Camera views V cycles through. */
   readonly views: readonly string[];
   x: number;

@@ -1,0 +1,9 @@
+# Pumping station
+
+Original CityZen asset modeled with Forma 0.4.4 from the user's industrial pump-hall reference. Three parallel pump trains feature cream split-case housings, finned blue motors, yellow mains, bolted flanges, red valve wheels, concrete pipe supports and an elevated steel maintenance bridge with stairs. The open-sided hall keeps machinery visible from the city camera; the rear control room has an adult-sized entrance.
+
+The editable source uses metres and Z-up; the GLB uses metres and Y-up. The compound is 22 × 22 m, centered and grounded. Runtime uses `HUMAN_HEIGHT / 1.75` world units per metre (0.081142857), so it occupies 1.785 × 1.785 cells inside its existing 2 × 2 lot. Doors are 2.1 m tall, guards 1.1 m, and stair risers 0.18 m. Scale is uniform, including height.
+
+Upgrade geometry is named `tier1_*` (screened intakes), `tier2_*` (variable-speed drive cabinets), and `tier3_*` (roof booster skid). The runtime batches each tier by material and includes only purchased tiers. The full export has 9,544 triangles; the city uses at most 15 mesh batches. Existing buildings switch to the model after the shared lazy load succeeds, preserving a visible procedural fallback on failure. Each placed building owns its cloned geometry and materials for safe removal and upgrades. The gallery's Pump Station entry shows the complete source assembly.
+
+Regenerate with `npm run models:pumping-station`. This writes the editable `.forma`, GLB, four-view preview and strict geometry/export validation. Run `node scripts/check-pumping-station.mjs` with the client dev server running for browser integration checks and an actual service-model render with an adult-height scale marker. `PLAYWRIGHT_MODULE`, `CHROME_PATH` and `QA_URL` can override local defaults. The browser check uses an isolated context and does not touch city saves.

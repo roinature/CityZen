@@ -1,3 +1,4 @@
+import { resolveRoundaboutPlacement } from './roundabouts.js';
 import type { Grid, GridCell, Position, UtilityLayer } from '../types/grid.js';
 import type { ResourceState } from '../types/resources.js';
 import type { PlacedBuilding } from '../types/building.js';
@@ -10,6 +11,7 @@ import {
   isRailStation,
   isRailTrack,
   isRoad,
+  isRoundabout,
   isUtilityConduit,
   isWaterfront,
   isZone,
@@ -151,7 +153,7 @@ export function getPlacementCost(
 
 /** Types that may be dropped onto existing roads, replacing them (e.g. a roundabout on a crossing). */
 export function replacesRoads(type: BuildingType): boolean {
-  return type === BuildingType.ROAD_ROUNDABOUT;
+  return isRoundabout(type);
 }
 
 /**
@@ -276,6 +278,11 @@ export function getReplacedBuildings(
   ignoreBuildingId?: string,
   density?: ZoneDensity,
 ): PlacedBuilding[] {
+  if (type === BuildingType.ROAD_ROUNDABOUT && !ignoreBuildingId) {
+    const resolved = resolveRoundaboutPlacement(pos, buildings);
+    type = resolved.type;
+    pos = resolved.pos;
+  }
   if (isUtilityConduit(type)) return [];
   if (isZone(type)) {
     // Moving a zone never rezones what it lands on.
@@ -625,6 +632,11 @@ export function canPlaceBuilding(
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
 ): PlacementResult {
+  if (type === BuildingType.ROAD_ROUNDABOUT && buildings && !ignoreBuildingId) {
+    const resolved = resolveRoundaboutPlacement(pos, buildings);
+    type = resolved.type;
+    pos = resolved.pos;
+  }
   const conduit = isUtilityConduit(type);
   if (conduit) {
     const sizeX = grid.length;
@@ -705,7 +717,7 @@ export function canPlaceBuilding(
         if (occupantId !== null) {
           const occupant = rawSurface;
           if (!occupant || (!canCrossRail(occupant.type) && !canReplace(type, occupant.type))) {
-            if (occupant?.type === BuildingType.ROAD_ROUNDABOUT) {
+            if (occupant && isRoundabout(occupant.type)) {
               return { valid: false, reason: 'Cannot cross a roundabout' };
             }
             return { valid: false, reason: 'Cell occupied' };
@@ -714,7 +726,7 @@ export function canPlaceBuilding(
       } else {
         const onStationTrack = stationTrackCells?.has(`${cx},${cz}`) ?? false;
         if (railOccupantId !== null && !canCrossRail(type) && !onStationTrack) {
-          if (type === BuildingType.ROAD_ROUNDABOUT) {
+          if (isRoundabout(type)) {
             return { valid: false, reason: 'Cannot place roundabout on railroad' };
           }
           return { valid: false, reason: 'Cell occupied' };

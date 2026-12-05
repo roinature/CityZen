@@ -1,0 +1,21 @@
+{
+  "generator": "forma-3d@0.4.4",
+  "triangles": 9544,
+  "meshes": 265,
+  "bytes": 837312,
+  "dimensionsMetres": [
+    22,
+    7.400000095367432,
+    22
+  ],
+  "strictGeometry": true,
+  "allPartsExported": true,
+  "metresToWorld": 0.08114285714285714,
+  "lotCells": [
+    2,
+    2
+  ],
+  "doorMetres": 2.1,
+  "railingMetres": 1.1,
+  "stairRiserMetres": 0.18
+}

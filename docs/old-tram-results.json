@@ -1,0 +1,111 @@
+{
+  "initial": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 3,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "old-electric-tram",
+            "windowIntensity": 0.03,
+            "lamp": 16774084,
+            "cabRotation": 0
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 260,
+      "textures": 21
+    }
+  },
+  "curve": [
+    {
+      "x": 36.25073517805781,
+      "z": 20.835750384540987,
+      "yaw": -1.0799224746713778
+    }
+  ],
+  "night": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 3,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "old-electric-tram",
+            "windowIntensity": 0.24,
+            "lamp": 16774084,
+            "cabRotation": 0
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 260,
+      "textures": 22
+    }
+  },
+  "reversal": {
+    "reversed": true,
+    "bodyRotation": 3.141592653589793,
+    "headLamp": 16774084,
+    "model": "old-tram"
+  },
+  "resources": {
+    "before": {
+      "geometries": 260,
+      "textures": 22
+    },
+    "after": {
+      "geometries": 260,
+      "textures": 22
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 79,
+      "triangles": 38478,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 80,
+      "triangles": 79111,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    },
+    {
+      "baseline": true,
+      "draws": 79,
+      "triangles": 38478,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 80,
+      "triangles": 79111,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    }
+  ],
+  "restrictions": {
+    "unwiredGapRejected": true,
+    "electricDetour": true,
+    "unwiredCrossingRejected": true,
+    "wiredCrossingAccepted": true,
+    "wiredPlatforms": true,
+    "electricReturnLegs": 6,
+    "mixedRailUsesRegularTrain": true,
+    "bothTramsRestricted": true,
+    "wireRemovalStopsTram": true
+  },
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

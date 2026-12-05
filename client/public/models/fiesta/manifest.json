@@ -1,0 +1,13 @@
+{
+  "sourceTriangles": 32321,
+  "triangles": 27442,
+  "bytes": 1732888,
+  "dimensionsXYZ": [
+    1,
+    0.42519840290639,
+    0.4989450367805408
+  ],
+  "axis": "Y-up, +X nose, grounded",
+  "license": "Not included in supplied download; author and redistribution terms unverified",
+  "notes": "Embedded textures capped at 512px; opaque glass; simplified alloy wheels; static wheels and doors."
+}

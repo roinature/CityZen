@@ -1,7 +1,12 @@
+import type { PascalBuilding } from './explore/PascalInterior.js';
 import * as THREE from 'three';
+import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
+import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
+import { hasAirport, loadAirport } from './Airport.js';
+import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
-  type BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
@@ -14,6 +19,7 @@ import { StreetFurniture } from './StreetFurniture.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
+import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, STEP_HEIGHT, type Obstacle } from './explore/ObstacleMap.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
@@ -40,7 +46,12 @@ export class CityRenderer {
   private seriesFocus = new ServiceSeriesFocus();
   private placementFocus: { type: BuildingType; excludeId: string | null } | null = null;
   private emergencies = new EmergencyEffects();
+  private serviceReactions = new ServiceReactionEffects();
   private surface: THREE.Mesh | null = null;
+  private helipadLoading = false;
+  private pumpLoading = false;
+  private airportLoading = false;
+  private nuclearLoading = false;
   private rotors: THREE.Object3D[] = [];
   private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
   private state: CityState | null = null;
@@ -50,6 +61,7 @@ export class CityRenderer {
   private activeLayer: UtilityLayer = 'surface';
   private look: CityLook = { style: 'classic', skyline: 1, crossings: true, trees: true };
   private obstacles: ObstacleMap | null = null;
+  private obstacleFootprints: readonly Obstacle[] | null = null;
   private selectionGroup: THREE.Group | null = null;
   private selectionId: string | null = null;
   private selectionVariant = '';
@@ -66,6 +78,7 @@ export class CityRenderer {
       this.serviceCoverage.group,
       this.seriesFocus.group,
       this.emergencies.group,
+      this.serviceReactions.group,
     );
   }
 
@@ -169,12 +182,43 @@ export class CityRenderer {
     this.needsSync = true;
   }
 
+  /** Only confirmed new placements react; loading, moving and upgrading do not. */
+  reactToServicePlacements(buildings: readonly PlacedBuilding[]): void {
+    if (!this.state) return;
+    for (const building of buildings) this.serviceReactions.emit(building, this.state.grid.length);
+  }
+
   highlightZones(highlight: boolean): void {
     this.buildings.highlightZones(highlight);
   }
 
   setPreviewClearance(rect: GridRect | null): void {
     this.buildings.setPreviewClearance(rect);
+  }
+
+  /** Includes every zoning tile belonging to a developed building. */
+  getPascalBuilding(building: PlacedBuilding) {
+    return this.buildings.getPascalBuilding(building);
+  }
+
+  setPascalDesign(lotId: string, interior: PascalBuilding): void {
+    this.buildings.setPascalDesign(lotId, interior);
+    this.needsSync = true;
+  }
+
+  clearPascalDesigns(): void {
+    this.buildings.clearPascalDesigns();
+    this.needsSync = true;
+  }
+
+  getBuildingFootprint(building: PlacedBuilding): GridRect {
+    return this.buildings.getDevelopedLot(building)
+      ?? { ...building.position, ...getEffectiveSize(building.type, building.orientation) };
+  }
+
+  private selectedVariant(building: PlacedBuilding): string {
+    const { x, z, w, d } = this.getBuildingFootprint(building);
+    return `${selectionVariantKey(building)}:${x},${z},${w},${d}`;
   }
 
   /** Highlights the footprint of the currently inspected building in 3D. */
@@ -185,9 +229,9 @@ export class CityRenderer {
       return;
     }
     this.selectionId = building.id;
-    this.selectionVariant = selectionVariantKey(building);
+    this.selectionVariant = this.selectedVariant(building);
     this.selectionPulse = 0;
-    const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation);
+    const { x, z, w: effW, d: effD } = this.getBuildingFootprint(building);
     const w = effW * CELL_SIZE;
     const d = effD * CELL_SIZE;
     const group = new THREE.Group();
@@ -227,9 +271,9 @@ export class CityRenderer {
     borderMat.dispose();
 
     group.position.set(
-      building.position.x * CELL_SIZE + w / 2,
+      x * CELL_SIZE + w / 2,
       0,
-      building.position.z * CELL_SIZE + d / 2,
+      z * CELL_SIZE + d / 2,
     );
     this.selectionGroup = group;
     this.scene.add(group);
@@ -252,10 +296,15 @@ export class CityRenderer {
 
   /** Apply pending changes and advance animations. Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
+    // Imported models can finish loading between state updates and regroup their lots.
+    const selected = this.selectionId && this.state?.buildings.find(b => b.id === this.selectionId);
+    if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
     if (this.needsSync && this.state) this.rebuild(this.state);
     this.needsSync = false;
     this.buildings.update(deltaTime);
+    this.furniture.update(deltaTime);
     this.emergencies.update(deltaTime, this.state);
+    this.serviceReactions.update(deltaTime);
     for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
     if (this.selectionGroup) {
       this.selectionPulse += deltaTime * 3.2;
@@ -280,8 +329,11 @@ export class CityRenderer {
   getObstacles(): ObstacleMap {
     if (this.needsSync && this.state) this.rebuild(this.state);
     this.needsSync = false;
-    if (this.obstacles) return this.obstacles;
-    const boxes: Obstacle[] = [...this.buildings.getFootprints()];
+    const footprints = this.buildings.getFootprints();
+    if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
+    // Imported assets can replace procedural footprints after loading, without a city edit.
+    this.obstacleFootprints = footprints;
+    const boxes: Obstacle[] = [...footprints];
     const box = new THREE.Box3();
     for (const { group: model } of this.models.values()) {
       model.updateMatrixWorld(true);
@@ -309,7 +361,7 @@ export class CityRenderer {
     const roads = indexRoads(state.buildings);
 
     // The ground only changes with the layout, or when a lot gets its first building.
-    let key = `${state.grid.length}`;
+    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}`;
     for (const b of state.buildings) {
       key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}`;
     }
@@ -321,9 +373,9 @@ export class CityRenderer {
       this.scene.add(this.surface);
       this.railSurface.rebuild(state.buildings, state.grid.length, style);
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
-      this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater);
+      this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming);
     }
-    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline });
+    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true });
     this.syncModels(state.buildings, style, state.grid, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
@@ -334,7 +386,7 @@ export class CityRenderer {
       if (!selected) {
         this.clearSelectionHighlight();
       } else {
-        const nextVariant = selectionVariantKey(selected);
+        const nextVariant = this.selectedVariant(selected);
         if (nextVariant !== this.selectionVariant) {
           this.setSelectedBuilding(selected);
         }
@@ -344,6 +396,30 @@ export class CityRenderer {
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
+    if (!hasPubgHelipad() && !this.helipadLoading && buildings.some(b => b.type === BuildingType.FIRE_HELICOPTER)) {
+      this.helipadLoading = true;
+      void loadPubgHelipad().then(() => { this.needsSync = true; })
+        .catch(error => console.warn('Helipad unavailable; keeping the original pad.', error))
+        .finally(() => { this.helipadLoading = false; });
+    }
+    if (!hasNuclearPlant() && !this.nuclearLoading && buildings.some(b => b.type === BuildingType.ENERGY_NUCLEAR_PLANT)) {
+      this.nuclearLoading = true;
+      void loadNuclearPlant().then(() => { this.needsSync = true; })
+        .catch(error => console.warn('Nuclear plant unavailable; keeping the original model.', error))
+        .finally(() => { this.nuclearLoading = false; });
+    }
+    if (!hasPumpingStation() && !this.pumpLoading && buildings.some(b => b.type === BuildingType.WATER_PUMP_STATION)) {
+      this.pumpLoading = true;
+      void loadPumpingStation().then(() => { this.needsSync = true; })
+        .catch(error => console.warn('Pumping station unavailable; keeping the original model.', error))
+        .finally(() => { this.pumpLoading = false; });
+    }
+    if (!hasAirport() && !this.airportLoading && buildings.some(b => b.type === BuildingType.TRANS_AIRPORT)) {
+      this.airportLoading = true;
+      void loadAirport().then(() => { this.needsSync = true; })
+        .catch(error => console.warn('Airport asset unavailable; keeping the original model.', error))
+        .finally(() => { this.airportLoading = false; });
+    }
     const current = new Set<string>();
     for (const building of buildings) {
       const custom = hasServiceModel(building.type);
@@ -354,7 +430,7 @@ export class CityRenderer {
       const drivewayFacing = roads && isFleetBuilding(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
-      const variant = `${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
+      const variant = `${building.type === BuildingType.ENERGY_NUCLEAR_PLANT && hasNuclearPlant() ? 'forma:' : ''}${building.type === BuildingType.WATER_PUMP_STATION && hasPumpingStation() ? 'forma:' : ''}${building.type === BuildingType.TRANS_AIRPORT && hasAirport() ? 'forma:' : ''}${building.type === BuildingType.FIRE_HELICOPTER && hasPubgHelipad() ? 'imported:' : ''}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
@@ -404,6 +480,7 @@ export class CityRenderer {
     this.furniture.clear();
     this.utilities.clear();
     this.emergencies.clear();
+    this.serviceReactions.clear();
     this.clearSelectionHighlight();
     this.seriesFocus.clear();
     this.syncModels([], CITY_STYLES[this.look.style]);
@@ -414,6 +491,6 @@ function disposeModel(group: THREE.Group): void {
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     child.geometry.dispose();
-    child.material.dispose();
+    for (const material of Array.isArray(child.material) ? child.material : [child.material]) material.dispose();
   });
 }

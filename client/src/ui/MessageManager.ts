@@ -1,5 +1,5 @@
 import type { GameMessage, MessageState, MessagePriority } from '@cityzen/shared';
-import { MessageBanner } from './MessageBanner.js';
+import { MessageHistory } from './MessageHistory.js';
 import { MessageNotifications } from './MessageNotifications.js';
 
 export interface MessageManagerCallbacks {
@@ -8,7 +8,7 @@ export interface MessageManagerCallbacks {
 }
 
 export class MessageManager {
-  private banner: MessageBanner;
+  private history: MessageHistory;
   private notifications: MessageNotifications;
   private state: MessageState;
   private callbacks: MessageManagerCallbacks;
@@ -23,45 +23,41 @@ export class MessageManager {
     };
 
     // Create UI components
-    this.banner = new MessageBanner(parent);
     this.notifications = new MessageNotifications(parent, (msg) => {
       this.markAsRead(msg.id);
       this.callbacks.onMessageClick?.(msg);
+    });
+    this.history = new MessageHistory(parent, (msg) => {
+      this.markAsRead(msg.id);
+      this.callbacks.onMessageClick?.(msg);
+    }, () => {
+      const unread = this.state.messages.filter(message => !message.isRead);
+      unread.forEach(message => { message.isRead = true; });
+      this.syncHistory();
+      unread.forEach(message => this.callbacks.onMessageRead?.(message.id));
     });
   }
 
   // Add a new message to the system
   addMessage(message: GameMessage): void {
-    // Add to state
+    if (this.state.messages.some(existing => existing.id === message.id)) return;
     this.state.messages.push(message);
-    
-    // Update unread count
-    if (!message.isRead) {
-      this.state.unreadCount++;
-    }
+    // Keep a bounded session history, including alerts whose toast has expired.
+    this.state.messages = this.state.messages.slice(-100);
+    this.syncHistory();
+    this.showNotification(message);
+  }
 
-    // Route to appropriate display
-    switch (message.displayType) {
-      case 'banner':
-        this.showBannerMessage(message);
-        break;
-      case 'notification':
-        this.showNotification(message);
-        break;
-      case 'both':
-        // Show as notification, and banner if no banner is currently active
-        this.showNotification(message);
-        if (!this.banner.isActiveBanner()) {
-          this.showBannerMessage(message);
-        }
-        break;
-    }
+  private syncHistory(): void {
+    this.state.unreadCount = this.state.messages.filter(message => !message.isRead).length;
+    this.state.notifications = [...this.state.messages];
+    this.history.update(this.state.messages);
   }
 
   // Add multiple messages at once
   addMessages(messages: GameMessage[]): void {
     // Sort by priority so most important messages are handled first
-    const sortedMessages = messages.sort((a, b) => {
+    const sortedMessages = [...messages].sort((a, b) => {
       const priorityOrder = { critical: 4, high: 3, medium: 2, low: 1 };
       return priorityOrder[b.priority] - priorityOrder[a.priority];
     });
@@ -69,13 +65,7 @@ export class MessageManager {
     sortedMessages.forEach(message => this.addMessage(message));
   }
 
-  private showBannerMessage(message: GameMessage): void {
-    this.state.activeBanner = message;
-    this.banner.showMessage(message);
-  }
-
   private showNotification(message: GameMessage): void {
-    this.state.notifications.push(message);
     this.notifications.addNotification(message);
   }
 
@@ -84,7 +74,7 @@ export class MessageManager {
     const message = this.state.messages.find(m => m.id === messageId);
     if (message && !message.isRead) {
       message.isRead = true;
-      this.state.unreadCount = Math.max(0, this.state.unreadCount - 1);
+      this.syncHistory();
       this.callbacks.onMessageRead?.(messageId);
     }
   }
@@ -117,31 +107,24 @@ export class MessageManager {
     this.state.unreadCount = 0;
     
     this.notifications.clearAllNotifications();
-    this.banner.hide();
+    this.syncHistory();
   }
 
   // Clear messages by category
   clearMessagesByCategory(category: string): void {
-    const toRemove = this.state.messages.filter(m => m.category === category);
-    toRemove.forEach(message => {
-      const index = this.state.messages.indexOf(message);
-      if (index > -1) {
-        this.state.messages.splice(index, 1);
-      }
-    });
+    this.removeMessages(message => message.category === category);
   }
 
-  // Expire old messages
+  // Expire old messages without leaving stale unread counts or toasts.
   expireOldMessages(): void {
     const now = Date.now();
-    const validMessages = this.state.messages.filter(m => {
-      if (!m.expiresAt) return true; // No expiration date
-      return m.expiresAt > now;
-    });
+    this.removeMessages(message => message.expiresAt !== undefined && message.expiresAt <= now);
+  }
 
-    const removedCount = this.state.messages.length - validMessages.length;
-    this.state.messages = validMessages;
-    this.state.unreadCount = Math.max(0, this.state.unreadCount - removedCount);
+  private removeMessages(predicate: (message: GameMessage) => boolean): void {
+    this.state.messages.filter(predicate).forEach(message => this.notifications.removeNotification(message.id));
+    this.state.messages = this.state.messages.filter(message => !predicate(message));
+    this.syncHistory();
   }
 
   // Configure notification settings
@@ -153,20 +136,7 @@ export class MessageManager {
     this.notifications.setNotificationLifetime(lifetime);
   }
 
-  // Handle window focus/blur for message behavior
-  handleWindowFocus(): void {
-    // When user returns to game, show any pending important messages
-    const importantMessages = this.state.messages.filter(
-      m => !m.isRead && ['high', 'critical'].includes(m.priority)
-    );
-    
-    if (importantMessages.length > 0 && !this.banner.isActiveBanner()) {
-      this.showBannerMessage(importantMessages[0]);
-    }
-  }
-
-  handleWindowBlur(): void {
-    // When user leaves game, pause auto-hiding banners
-    // (Implementation depends on specific requirements)
-  }
+  // Alerts remain in the inbox; returning to the game does not replay old toasts.
+  handleWindowFocus(): void {}
+  handleWindowBlur(): void {}
 }

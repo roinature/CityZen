@@ -28,6 +28,15 @@ export default defineConfig(({ mode }) => {
       __APP_VERSION__: JSON.stringify(`v${rootPackage.version} · ${commitId}${mode === 'development' ? ' · dev' : ''}`),
       __DESKTOP_BUILD__: JSON.stringify(isDesktop),
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.endsWith('/explore/plans/juniper-court.json')) return 'juniper-court-plan';
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       proxy: {

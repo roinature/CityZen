@@ -1,10 +1,10 @@
 # Transperth commuter train
 
-CityZen now uses a two-car Transperth A-series unit for commuter services. The
+CityZen includes a two-car Transperth A-series unit in its mixed commuter fleet. The
 motor cab and trailer cab remain separate so the existing path sampler can turn
 each carriage independently. The cab at each end faces outward, including after
-terminus reversals. Express and freight models continue to use their existing
-factories. Trains are transient simulation objects; no save migration is needed.
+terminus reversals. Express and freight services now use imported Class 47
+formations. Trains are transient simulation objects; no save migration is needed.
 
 The assets come from **JoTrain's Transperth A-series Electric Passenger Train**,
 licensed under **CC BY 4.0**. Attribution, source link, modifications and the full
@@ -37,8 +37,8 @@ Geometry and the exterior atlas are shared across train instances. Only window
 and lamp materials are cloned per carriage. Disposal releases those materials;
 the session cache retains reusable geometry and textures. Moving models receive
 shadows but do not invalidate the static shadow cache every frame. Loading is
-lazy when an active railway needs trains. Existing procedural cars remain
-available during loading or failures, and loading can retry after a city reload.
+lazy when an active railway needs trains. Pending services wait without drawing
+substitute stock; failed downloads cancel the service and can retry after a city reload.
 Clearing/disabling trains while a request is pending cannot resurrect old trains.
 
 ## Regeneration
@@ -80,8 +80,10 @@ Both GLBs passed Khronos glTF Validator with **zero errors and zero warnings**.
 The validator reports unused UV information for untextured lamp/window meshes;
 this is informational and does not affect rendering. The browser check had zero
 uncaught errors, and geometry/texture counts stayed stable across respawns.
-The local Chrome run held near 60 FPS at 1440 × 1000, pixel ratio 1, for both
+The original conversion benchmark held near 60 FPS at 1440 × 1000, pixel ratio 1, for both
 procedural and imported train models. Frame intervals are display-paced; mobile
 hardware, maximum train counts and large-city combinations were not benchmarked.
 
-Across all rendering passes, the baseline used 95 draw calls and 38,670 triangles; the imported unit used 71 draw calls and 65,885 triangles. Fewer batches reduce draw calls, while the detailed train adds geometry.
+Historical measurements, before procedural stock was removed: across all rendering passes, the baseline used 95 draw calls and 38,670 triangles; the imported unit used 71 draw calls and 65,885 triangles. Fewer batches reduce draw calls, while the detailed train adds geometry.
+
+Current fleet selection and loading behavior are documented in [Imported train fleet](imported-train-fleet.md).

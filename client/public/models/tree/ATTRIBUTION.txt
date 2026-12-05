@@ -1,0 +1,3 @@
+Sources: user-supplied /Users/roibenhaim/Downloads/Tree.fbx and the six OBJ/MTL variants in OC56_MelaleucaAlternifolia_OBJ.
+The OBJ variants were simplified into GLB files. Their high-poly bark and branches are replaced by CityZen's instanced trunk; leaf and blossom cutout textures are resized to 512 px and leaf diffuse color is desaturated for runtime tinting.
+The supplied FBX leaf materials use the active CityZen city-style foliage palette.

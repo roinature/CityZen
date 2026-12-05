@@ -1,0 +1,14 @@
+{
+  "sourceTriangles": 63968,
+  "triangles": 21520,
+  "bytes": 1183580,
+  "bodyDimensionsXYZ": [
+    1,
+    0.2699438740571525,
+    0.27761447321564386
+  ],
+  "axis": "Y-up, +X nose, wheels grounded",
+  "mainRotorAxis": "Y",
+  "tailRotorAxis": "Z",
+  "notes": "Detailed cabin removed, geometry simplified, diffuse atlas 1024px JPEG, opaque glass, independent centered rotor pivots; original source unmodified."
+}

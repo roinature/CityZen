@@ -1,10 +1,12 @@
+import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
+import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { newId } from './id.js';
 import type { CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/resources.js';
-import { type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
+import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -492,6 +494,11 @@ export class CityRoom {
   protected addBuilding(
     playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation,
   ): { success: true; building: PlacedBuilding } | { success: false; error?: string } {
+    if (isRoundabout(type)) {
+      const resolved = resolveRoundaboutPlacement(position, this.state.buildings);
+      type = resolved.type;
+      position = resolved.pos;
+    }
     const effOrientation = !orientation && isWaterfront(type)
       ? resolveWaterfrontOrientation(this.state.grid, position, type, this.state.buildings)
       : orientation;
@@ -823,6 +830,24 @@ export class CityRoom {
     });
     this.onMutated();
     return { success: true, building: moved };
+  }
+
+  setStreetNames(input: unknown): { success: boolean; error?: string } {
+    const value = input as StreetNaming | null;
+    if (!value || !Object.hasOwn(STREET_THEMES, value.theme) || !Number.isSafeInteger(value.seed)
+      || !value.names || typeof value.names !== 'object' || Array.isArray(value.names)) return { success: false, error: 'Invalid street collection' };
+    const allowed = new Set(collectStreets(this.state.buildings).flatMap(street => street.cells));
+    const names: Record<string, string> = {};
+    if (Object.keys(value.names).length > allowed.size) return { success: false, error: 'Too many street names' };
+    for (const [key, name] of Object.entries(value.names)) {
+      if (!allowed.has(key) || typeof name !== 'string' || !name.trim() || name.trim().length > 32 || /[\x00-\x1f\x7f]/.test(name)) return { success: false, error: 'Street names must be 1–32 characters' };
+      names[key] = name.trim();
+    }
+    this.state.streetNaming = { theme: value.theme, seed: value.seed, names };
+    this.state.updatedAt = Date.now();
+    this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
+    this.onMutated();
+    return { success: true };
   }
 
   setTaxRate(rate: number): { success: boolean; error?: string } {

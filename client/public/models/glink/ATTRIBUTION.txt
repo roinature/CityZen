@@ -1,0 +1,11 @@
+Gold Coast G:Link Light Rail Tram | Flexity 2
+Created by JoTrain — https://www.jotrain.com.au/
+Model: https://sketchfab.com/3d-models/none-a6299a7c02564329891de44e837dbf6d
+License included by the creator: Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+Modified for CityZen: removed interiors and the credit plane; omitted source
+animations; relinked/resized three exterior atlases to 1024px JPEG; separated
+seven articulated sections; rebuilt PBR passenger windows, dark cab glass and
+lamps; merged by material; fitted the miniature railway; baked transforms;
+converted FBX to GLB. No endorsement by the creator or G:link is implied.

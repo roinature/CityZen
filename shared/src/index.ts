@@ -1,7 +1,7 @@
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
-  BuildingType, ZoneDensity, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail,
+  BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail,
   isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
@@ -17,7 +17,7 @@ export {
 export type {
   BuildingDef, BuildingEffects, MaslowContribution, PlacedBuilding,
   ServiceFleetKind, ServiceFleetConfig, UtilityPumpConfig,
-  ZoneType, RoadType, RailTrackType, RailStationType, UtilityConduitType, WaterfrontType, RoadOrientation, InfraCategory,
+  ZoneType, RoadType, RoundaboutType, RailTrackType, RailStationType, UtilityConduitType, WaterfrontType, RoadOrientation, InfraCategory,
 } from './types/building.js';
 export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
@@ -76,6 +76,8 @@ export {
   type EmergencyRespondingPayload,
   type EmergencyOutcomePayload,
 } from './types/events.js';
+
+export { resolveRoundaboutType, resolveRoundaboutPlacement, getRoundaboutGeometry } from './logic/roundabouts.js';
 
 // Constants
 export { DEFAULT_GRID_SIZE, CELL_SIZE } from './constants/grid.js';
@@ -249,3 +251,5 @@ export { CityRoom } from './sim/CityRoom.js';
 export type { CityMessageSink } from './sim/CityRoom.js';
 export { WorldTickEngine } from './sim/WorldTickEngine.js';
 export type { TickRoom, WorldBroadcaster, WorldTickEngineOptions } from './sim/WorldTickEngine.js';
+
+export * from './logic/streetNames.js';

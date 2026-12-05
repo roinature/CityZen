@@ -1,0 +1,4 @@
+CityZen pumping station — original procedural geometry authored using Forma 0.4.4.
+Visual reference: industrial pumping-station photograph supplied by the user.
+The reference photograph is not bundled or used as a model texture.
+Materials and geometry are generated locally; no third-party model assets are included.

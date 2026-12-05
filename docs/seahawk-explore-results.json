@@ -1,0 +1,111 @@
+{
+  "initial": {
+    "kind": "fly",
+    "aircraft": "seahawk",
+    "status": "ready",
+    "imported": true,
+    "x": 32.5,
+    "y": 1.2,
+    "z": 32.5,
+    "yaw": 0,
+    "floor": 0.02,
+    "rotor": 3.457800001621246,
+    "tailRotor": 5.085000002384185,
+    "view": 0,
+    "bodyVisible": true,
+    "memory": {
+      "geometries": 145,
+      "textures": 20
+    }
+  },
+  "flown": {
+    "kind": "fly",
+    "aircraft": "seahawk",
+    "status": "ready",
+    "imported": true,
+    "x": 33.38108662993865,
+    "y": 2.4063711501334666,
+    "z": 32.22487383645507,
+    "yaw": 0.9635492198408891,
+    "floor": 0.62,
+    "rotor": 47.54560000324249,
+    "tailRotor": 69.9200000047684,
+    "view": 0,
+    "bodyVisible": true,
+    "memory": {
+      "geometries": 145,
+      "textures": 20
+    }
+  },
+  "cockpit": {
+    "kind": "fly",
+    "aircraft": "seahawk",
+    "status": "ready",
+    "imported": true,
+    "x": 33.38108662993865,
+    "y": 2.4063711501334666,
+    "z": 32.22487383645507,
+    "yaw": 0.9635492198408891,
+    "floor": 0.62,
+    "rotor": 47.54560000324249,
+    "tailRotor": 69.9200000047684,
+    "view": 1,
+    "bodyVisible": false,
+    "memory": {
+      "geometries": 145,
+      "textures": 20
+    }
+  },
+  "switching": {
+    "before": [
+      34.29884832436321,
+      3.0607371501426455,
+      31.24930128846177,
+      1.1901946998414994,
+      0.7231922873948411
+    ],
+    "after": [
+      34.29884832436321,
+      3.0607371501426455,
+      31.24930128846177,
+      1.1901946998414994,
+      0.7231922873948411
+    ],
+    "status": "ready",
+    "imported": false
+  },
+  "landing": {
+    "y": 0.62,
+    "floor": 0.62
+  },
+  "resources": {
+    "before": {
+      "geometries": 145,
+      "textures": 20
+    },
+    "after": {
+      "geometries": 145,
+      "textures": 20
+    }
+  },
+  "measurements": [
+    {
+      "aircraft": "scout",
+      "draws": 147,
+      "triangles": 710140,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "aircraft": "seahawk",
+      "draws": 135,
+      "triangles": 730982,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.799999999999272
+    }
+  ],
+  "downloadRetry": true,
+  "stopDuringLoad": true,
+  "selectorFitsMobile": true,
+  "errors": []
+}

@@ -17,8 +17,6 @@ export class ExploreWorld {
   private typeById = new Map<string, BuildingType>();
   private indexed: CityState['buildings'] | null = null;
   private indexedCount = -1;
-  private obstaclesFor: CityState['buildings'] | null = null;
-  private obstacleCount = -1;
   obstacles!: ObstacleMap;
 
   constructor(
@@ -31,11 +29,8 @@ export class ExploreWorld {
   /** Returns true when the layout changed since the last call. */
   sync(state: CityState): boolean {
     this.state = state;
-    if (state.buildings !== this.obstaclesFor || state.buildings.length !== this.obstacleCount) {
-      this.obstaclesFor = state.buildings;
-      this.obstacleCount = state.buildings.length;
-      this.obstacles = this.loadObstacles();
-    }
+    // The renderer caches this map and refreshes it when an imported asset finishes loading.
+    this.obstacles = this.loadObstacles();
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;

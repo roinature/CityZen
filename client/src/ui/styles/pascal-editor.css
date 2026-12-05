@@ -1,0 +1,55 @@
+.building-card-design[hidden] { display: none; }
+
+.pascal-editor {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(78vw, 1600px);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  background: #192320;
+  color: #f1f4ee;
+}
+
+.pascal-editor[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.pascal-editor::backdrop {
+  background: rgb(10 24 22 / 20%);
+}
+
+.pascal-editor header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #52645b;
+}
+
+.pascal-editor h2,
+.pascal-editor p {
+  margin: 0;
+}
+
+.pascal-editor h2 { font-size: 1rem; }
+.pascal-editor p { font-size: 0.85rem; color: #c6d4ca; }
+.pascal-editor header button { margin-inline-start: auto; }
+
+.pascal-editor iframe {
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #222927;
+}
+
+.pascal-editor-retry { padding: 1rem; }
+
+@media (max-width: 950px) {
+  .pascal-editor { width: 100vw; }
+}

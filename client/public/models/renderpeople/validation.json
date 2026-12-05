@@ -1,0 +1,38 @@
+[
+  {
+    "name": "nathan",
+    "motion": "walking",
+    "source": "rp_nathan_animated_003_walking.fbx",
+    "originalTriangles": 21506,
+    "triangles": 2400,
+    "frames": [
+      2,
+      69
+    ],
+    "bytes": 455752
+  },
+  {
+    "name": "sophia",
+    "motion": "idling",
+    "source": "rp_sophia_animated_003_idling.fbx",
+    "originalTriangles": 16475,
+    "triangles": 2399,
+    "frames": [
+      2,
+      613
+    ],
+    "bytes": 713832
+  },
+  {
+    "name": "manuel",
+    "motion": "dancing",
+    "source": "rp_manuel_animated_001_dancing.fbx",
+    "originalTriangles": 23406,
+    "triangles": 2400,
+    "frames": [
+      2,
+      1342
+    ],
+    "bytes": 1228480
+  }
+]

@@ -1,0 +1,9 @@
+SH-60B Seahawk Helicopter by Muhamad Mirza Arrafi
+https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Modified for CityZen: detailed cabin removed, exterior geometry simplified,
+body atlas resized/recompressed, missing OBJ materials rebuilt, glass made
+opaque, axes/scale normalized, rotor pivots separated for runtime animation,
+OBJ converted to GLB. Source download remains untouched.
+Source listing/license verified via Sketchfab API, 2026-12-02.

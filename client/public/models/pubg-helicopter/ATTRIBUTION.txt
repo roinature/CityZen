@@ -1,0 +1,9 @@
+PUBG Mobile helicopter and helipad
+Imported from the user-supplied pubg-mobile-helicopter/source/Helicopter.fbx
+and its accompanying textures. The download did not include author or license
+metadata; no license or authorship is inferred here.
+
+Changes: split helicopter and helipad into separate GLBs; rebuilt materials;
+resized diffuse textures to 1024px JPEG; normalized axes, scale and grounding;
+converted weighted rotor parts into rigid meshes with independent pivots.
+Original files are unchanged.

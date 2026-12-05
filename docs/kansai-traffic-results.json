@@ -1,0 +1,62 @@
+{
+  "initial": {
+    "status": "ready",
+    "total": 28,
+    "kansais": 4,
+    "minis": 4,
+    "cheetahs": 4,
+    "pickups": 4,
+    "selected": 4,
+    "memory": {
+      "geometries": 176,
+      "textures": 32
+    }
+  },
+  "movement": {
+    "distance": 67.03797678544419,
+    "turning": true
+  },
+  "resources": {
+    "before": {
+      "geometries": 175,
+      "textures": 32
+    },
+    "after": {
+      "geometries": 175,
+      "textures": 32
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 464,
+      "triangles": 1048439,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    },
+    {
+      "baseline": false,
+      "draws": 391,
+      "triangles": 1139432,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": true,
+      "draws": 464,
+      "triangles": 1048439,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 391,
+      "triangles": 1139432,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    }
+  ],
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

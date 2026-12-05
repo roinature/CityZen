@@ -301,6 +301,8 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
     return res.success ? { ...res, resources: room.state.resources } : res;
   }));
 
+  router.post('/city/street-names', cityAction((room, body) => room.setStreetNames(body.naming)));
+
   router.post('/city/tax-rate', cityAction((room, body: SetTaxRatePayload) =>
     body.taxRates ? room.setTaxRates(body.taxRates) : room.setTaxRate(Number(body.taxRate)),
   ));

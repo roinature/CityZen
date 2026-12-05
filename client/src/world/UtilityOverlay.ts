@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { PIPE_HEIGHT, PIPE_RADIUS, pumpingStationConnection } from './PipeLayout.js';
+import { hasPumpingStation } from './PumpingStation.js';
 import {
   BuildingType,
   CELL_FLAG_POWER,
@@ -15,6 +17,7 @@ import {
   isSewageFacilityBuilding,
   isWaterFacilityBuilding,
   type CityState,
+  type PlacedBuilding,
   type UtilityGridReport,
   type UtilityLayer,
 } from '@cityzen/shared';
@@ -415,6 +418,7 @@ export class UtilityOverlay {
 
     const hasNetworkAt = new Uint8Array(size * size);
     const pipeAt = new Map<number, string>();
+    const stationAt = new Map<number, PlacedBuilding>();
 
     for (const b of state.buildings) {
       const inLayer = b.type === pipeType
@@ -426,6 +430,9 @@ export class UtilityOverlay {
           const cx = b.position.x + dx, cz = b.position.z + dz;
           if (cx >= 0 && cx < size && cz >= 0 && cz < size) {
             hasNetworkAt[cx * size + cz] = 1;
+            if (isWater && b.type === BuildingType.WATER_PUMP_STATION && hasPumpingStation()) {
+              stationAt.set(cx * size + cz, b);
+            }
           }
         }
       }
@@ -443,8 +450,8 @@ export class UtilityOverlay {
       return st === 'draining' ? 0x26a69a : st === 'backed_up' ? 0xff7043 : 0x8d6e63;
     };
 
-    const pipeY = 0.14 * CELL_SIZE;
-    const radius = 0.105 * CELL_SIZE;
+    const pipeY = PIPE_HEIGHT * CELL_SIZE;
+    const radius = PIPE_RADIUS * CELL_SIZE;
     const transform = new THREE.Matrix4();
     const color = new THREE.Color();
 
@@ -453,6 +460,7 @@ export class UtilityOverlay {
     const hubMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 });
     const hubs = new THREE.InstancedMesh(hubGeo, hubMat, pipes.length);
     hubs.renderOrder = 9;
+    hubs.name = 'pipe-junctions';
 
     pipes.forEach((p, i) => {
       transform.makeTranslation((p.position.x + 0.5) * CELL_SIZE, pipeY, (p.position.z + 0.5) * CELL_SIZE);
@@ -464,6 +472,23 @@ export class UtilityOverlay {
 
     // Cylindrical pipe segments connecting adjacent pipe/facility cells (plus directional barrel for isolated single tiles)
     const segs: Array<{ mx: number; mz: number; ew: boolean; len: number; hex: number }> = [];
+    const stationJoints = new Map<string, { x: number; z: number; hex: number }>();
+    const addStationConnection = (p: PlacedBuilding, dx: number, dz: number, hex: number): boolean => {
+      const station = stationAt.get((p.position.x + dx) * size + p.position.z + dz);
+      if (!station) return false;
+      const cx = station.position.x + 1, cz = station.position.z + 1;
+      const points = pumpingStationConnection({ x: p.position.x + 0.5 - cx, z: p.position.z + 0.5 - cz });
+      for (const point of points.slice(1)) {
+        const x = (cx + point.x) * CELL_SIZE, z = (cz + point.z) * CELL_SIZE;
+        stationJoints.set(`${x}:${z}`, { x, z, hex });
+      }
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        segs.push({ mx: (cx + (a.x + b.x) / 2) * CELL_SIZE, mz: (cz + (a.z + b.z) / 2) * CELL_SIZE,
+          ew: Math.abs(a.x - b.x) > 1e-6, len: Math.hypot(a.x - b.x, a.z - b.z) * CELL_SIZE, hex });
+      }
+      return true;
+    };
     for (const p of pipes) {
       const { x, z } = p.position;
       const hex = colorForPipe(p.id);
@@ -484,18 +509,35 @@ export class UtilityOverlay {
         continue;
       }
 
-      if (hasE) {
+      if (hasE && !addStationConnection(p, 1, 0, hex)) {
         segs.push({ mx: (x + 1) * CELL_SIZE, mz: (z + 0.5) * CELL_SIZE, ew: true, len: CELL_SIZE, hex });
       }
-      if (hasS) {
+      if (hasS && !addStationConnection(p, 0, 1, hex)) {
         segs.push({ mx: (x + 0.5) * CELL_SIZE, mz: (z + 1) * CELL_SIZE, ew: false, len: CELL_SIZE, hex });
       }
-      if (hasW && !pipeAt.has((x - 1) * size + z)) {
+      if (hasW && !pipeAt.has((x - 1) * size + z) && !addStationConnection(p, -1, 0, hex)) {
         segs.push({ mx: x * CELL_SIZE, mz: (z + 0.5) * CELL_SIZE, ew: true, len: CELL_SIZE, hex });
       }
-      if (hasN && !pipeAt.has(x * size + (z - 1))) {
+      if (hasN && !pipeAt.has(x * size + (z - 1)) && !addStationConnection(p, 0, -1, hex)) {
         segs.push({ mx: (x + 0.5) * CELL_SIZE, mz: z * CELL_SIZE, ew: false, len: CELL_SIZE, hex });
       }
+    }
+
+    if (stationJoints.size) {
+      const elbows = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(radius, 12, 8),
+        new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.15 }),
+        stationJoints.size,
+      );
+      elbows.name = 'pipe-station-elbows';
+      elbows.renderOrder = 9;
+      [...stationJoints.values()].forEach((joint, i) => {
+        transform.makeTranslation(joint.x, pipeY, joint.z);
+        elbows.setMatrixAt(i, transform);
+        elbows.setColorAt(i, color.setHex(joint.hex));
+      });
+      elbows.computeBoundingSphere();
+      this.layerGroup.add(elbows);
     }
 
     if (segs.length > 0) {
@@ -503,6 +545,7 @@ export class UtilityOverlay {
       const cylMat = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.15 });
       const tubes = new THREE.InstancedMesh(cylGeo, cylMat, segs.length);
       tubes.renderOrder = 9;
+      tubes.name = 'pipe-segments';
       const rotY = new THREE.Matrix4().makeRotationY(Math.PI / 2);
       const scaleMat = new THREE.Matrix4();
 

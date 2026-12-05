@@ -1,0 +1,24 @@
+{
+  "name": "cargo-ship-09-variant-b",
+  "size": [
+    1.3200000524520874,
+    0.4507800489664078,
+    0.2689973711967468
+  ],
+  "boundsY": [
+    -0.14738373458385468,
+    0.3033963143825531
+  ],
+  "phases": [
+    "cruising",
+    "docking",
+    "docked",
+    "undocking",
+    "departing"
+  ],
+  "triangles": 115616,
+  "cleared": true,
+  "loadFailureFallback": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BuildingType,
+  BuildingType, resolveRoundaboutPlacement,
   type Position,
   type CityState,
   type EdgeDirection,
@@ -887,7 +887,10 @@ export class BuildMode {
     }
     this.clearBulldozePreview();
 
-    const activeType = this.movingBuilding?.type ?? this.selectedType;
+    let activeType = this.movingBuilding?.type ?? this.selectedType;
+    const roundaboutPlacement = !this.movingBuilding && activeType === BuildingType.ROAD_ROUNDABOUT && state && this.currentHoverPos
+      ? resolveRoundaboutPlacement(this.currentHoverPos, state.buildings) : null;
+    if (roundaboutPlacement) activeType = roundaboutPlacement.type;
     const ignoreBuildingId = this.movingBuilding?.id;
 
     if (!activeType || !this.currentHoverPos || !state) {
@@ -933,7 +936,7 @@ export class BuildMode {
       ? this.resolveStationPlacement(state, this.currentHoverPos, activeType, ignoreBuildingId)
       : null;
     const snapped = widePlacement ?? stationPlacement;
-    const hoverPos = snapped ? snapped.pos : this.currentHoverPos;
+    const hoverPos = roundaboutPlacement?.pos ?? (snapped ? snapped.pos : this.currentHoverPos);
     const orientation = snapped
       ? snapped.orientation
       : this.resolveHoverOrientation(state, hoverPos, activeType, ignoreBuildingId);

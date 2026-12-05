@@ -59,6 +59,7 @@ import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatM
 import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
 
 export interface BuildingCardCallbacks {
+  getBuildingFootprint?: (building: PlacedBuilding) => { x: number; z: number; w: number; d: number };
   getDepotStatus: (buildingId: string) => DepotFleetStatus;
   getMaritimeStatus: (buildingId: string) => BuildingMaritimeStatus;
   getRailStatus?: (buildingId: string) => BuildingRailStatus;
@@ -71,6 +72,9 @@ export interface BuildingCardCallbacks {
   onDispatchTrain?: (buildingId: string) => boolean;
   onFocusPosition: (cellX: number, cellZ: number) => void;
   onOpenUtilityLayer: (layer: UtilityLayer | 'services') => void;
+  getDesignName?: (building: PlacedBuilding) => string | undefined;
+  canEditDesign?: (building: PlacedBuilding) => boolean;
+  onEditDesign?: (building: PlacedBuilding) => void;
   onMove: (building: PlacedBuilding) => void;
   onDemolish: (building: PlacedBuilding) => void;
   onClose?: () => void;
@@ -299,6 +303,7 @@ export class BuildingCard {
   private readonly occupancyEl: HTMLDivElement;
   private readonly usageEl: HTMLDivElement;
   private readonly statusMsgEl: HTMLDivElement;
+  private readonly designBtn: HTMLButtonElement;
   private readonly moveBtn: HTMLButtonElement;
   private readonly demolishBtn: HTMLButtonElement;
 
@@ -389,8 +394,9 @@ export class BuildingCard {
     locateBtn.addEventListener('click', () => {
       const b = this.getSelectedBuilding();
       if (!b) return;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
-      this.callbacks.onFocusPosition(b.position.x + w / 2, b.position.z + d / 2);
+      const { x, z, w, d } = this.callbacks.getBuildingFootprint?.(b)
+        ?? { ...b.position, ...getEffectiveSize(b.type, b.orientation) };
+      this.callbacks.onFocusPosition(x + w / 2, z + d / 2);
     });
 
     this.moveBtn = document.createElement('button');
@@ -411,7 +417,15 @@ export class BuildingCard {
     this.demolishBtn.className = 'hud-button building-card-demolish';
     this.demolishBtn.addEventListener('click', () => this.handleDemolishClick());
 
-    footer.append(locateBtn, this.moveBtn, this.demolishBtn);
+    this.designBtn = document.createElement('button');
+    this.designBtn.type = 'button';
+    this.designBtn.className = 'hud-button building-card-action building-card-design';
+    this.designBtn.textContent = 'Edit Design';
+    this.designBtn.addEventListener('click', () => {
+      const building = this.getSelectedBuilding();
+      if (building && !this.readOnly) this.callbacks.onEditDesign?.(building);
+    });
+    footer.append(locateBtn, this.designBtn, this.moveBtn, this.demolishBtn);
 
     this.root.append(header, this.alertEl, body, this.statusMsgEl, footer);
     parent.appendChild(this.root);
@@ -504,7 +518,7 @@ export class BuildingCard {
       this.iconEl.textContent = cat.icon;
     }
 
-    this.titleEl.textContent = def.label;
+    this.titleEl.textContent = this.callbacks.getDesignName?.(building) ?? def.label;
 
     const subParts = [cat.label];
     if (isZone(building.type)) {
@@ -599,7 +613,8 @@ export class BuildingCard {
       happiness += getZoneLevelDef(building.type as ZoneType, building.density, building.developmentLevel!).happiness;
     }
 
-    const { w, d } = getEffectiveSize(building.type, building.orientation);
+    const { w, d } = this.callbacks.getBuildingFootprint?.(building)
+      ?? getEffectiveSize(building.type, building.orientation);
     const pumpCfg = UTILITY_PUMP_LEVELS[building.type];
     const pumpMaintDelta = pumpCfg
       ? (getEffectivePumpLevel(building) - pumpCfg.defaultLevel) * pumpCfg.upkeepPerLevel
@@ -1527,6 +1542,7 @@ export class BuildingCard {
   private renderFooter(building: PlacedBuilding): void {
     const paid = getBuildingTotalInvestedCost(building);
     const refund = Math.floor(paid / 2);
+    this.designBtn.hidden = this.readOnly || !this.callbacks.canEditDesign?.(building);
     this.moveBtn.hidden = this.readOnly;
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {

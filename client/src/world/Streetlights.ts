@@ -1,0 +1,108 @@
+import * as THREE from 'three';
+import { CELL_SIZE } from '@cityzen/shared';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { WALK_Y } from './RoadSurface.js';
+
+export interface LampPlacement { x: number; z: number; dx: number; dz: number }
+export const STREETLIGHT_HEIGHT = 0.82;
+export const STREETLIGHT_SCALE = STREETLIGHT_HEIGHT / 4.1;
+export const STREETLIGHT_HEAD_OFFSET = 0.71 * STREETLIGHT_SCALE;
+
+type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
+let pending: Promise<Part[]> | undefined;
+
+function loadParts(): Promise<Part[]> {
+  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/streetlight/streetlight.glb`);
+    const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    scene.updateMatrixWorld(true);
+    scene.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (Array.isArray(child.material)) throw new Error('Streetlight expects one material per mesh');
+      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+      const geometries = byMaterial.get(child.material) ?? [];
+      geometries.push(geometry);
+      byMaterial.set(child.material, geometries);
+      child.geometry.dispose();
+    });
+    if (!byMaterial.size) throw new Error('Streetlight contains no geometry');
+    return [...byMaterial].map(([material, geometries]) => {
+      const geometry = mergeGeometries(geometries);
+      geometries.forEach(part => part.dispose());
+      if (!geometry) throw new Error('Could not merge streetlight geometry');
+      return { geometry, material };
+    });
+  }).catch(error => { pending = undefined; throw error; });
+}
+
+/** Real-metre Forma asset, instanced at the existing streetlight height. */
+export class Streetlights {
+  readonly group = new THREE.Group();
+  private parts: Part[] | undefined;
+  private loading = false;
+  private nightAmount = 0;
+  private diffusers: THREE.MeshStandardMaterial[] = [];
+  private placements: readonly LampPlacement[] = [];
+
+  constructor(private onReady: () => void) { this.group.name = 'forma-streetlights'; }
+
+  rebuild(placements: readonly LampPlacement[]): boolean {
+    this.clear();
+    this.placements = placements;
+    if (this.parts) this.build();
+    else if (!this.loading && placements.length) {
+      this.loading = true;
+      void loadParts().then(parts => {
+        this.parts = parts;
+        this.build(); // The city may have changed while the shared GLB was loading.
+        this.onReady();
+      }).catch(error => console.warn('Streetlight unavailable; keeping procedural streetlights.', error))
+        .finally(() => { this.loading = false; });
+    }
+    return Boolean(this.parts);
+  }
+
+  setNight(amount: number): void {
+    this.nightAmount = THREE.MathUtils.clamp(amount, 0, 1);
+    for (const material of this.diffusers) material.emissiveIntensity = this.nightAmount * 1.5;
+  }
+
+  private build(): void {
+    if (!this.placements.length) return;
+    const transform = new THREE.Object3D();
+    for (const { geometry, material } of this.parts!) {
+      // Each city owns its night state; never mutate the shared GLB material.
+      let instanceMaterial = material;
+      if (material.name === 'warm_diffuser') {
+        const diffuser = (material as THREE.MeshStandardMaterial).clone();
+        diffuser.emissive.setHex(0xffc77a);
+        diffuser.emissiveIntensity = this.nightAmount * 1.5;
+        this.diffusers.push(diffuser);
+        instanceMaterial = diffuser;
+      }
+      const mesh = new THREE.InstancedMesh(geometry, instanceMaterial, this.placements.length);
+      mesh.name = `streetlight-${material.name}`;
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.placements.forEach((p, i) => {
+        transform.position.set(p.x * CELL_SIZE, WALK_Y, p.z * CELL_SIZE);
+        transform.rotation.set(0, Math.atan2(p.dx, p.dz), 0);
+        transform.scale.setScalar(STREETLIGHT_SCALE * CELL_SIZE);
+        transform.updateMatrix();
+        mesh.setMatrixAt(i, transform.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
+    }
+  }
+
+  clear(): void {
+    for (const child of [...this.group.children]) {
+      this.group.remove(child);
+      (child as THREE.InstancedMesh).dispose(); // Geometry and materials belong to the shared cache.
+    }
+    this.placements = [];
+    this.diffusers.forEach(material => material.dispose());
+    this.diffusers = [];
+  }
+}

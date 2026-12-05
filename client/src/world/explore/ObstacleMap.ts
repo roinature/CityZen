@@ -1,3 +1,20 @@
+import type { PascalBuilding } from './PascalInterior.js';
+import type { InteriorPlanId } from './InteriorPlans.js';
+
+/** A generated residential door, in city cell coordinates. */
+export interface BuildingEntrance {
+  key: string;
+  x: number;
+  z: number;
+  /** Outward normal of the front facade. */
+  fx: number;
+  fz: number;
+  label: string;
+  name?: string;
+  interiorPlanId?: InteriorPlanId;
+  liveBuilding?: PascalBuilding;
+}
+
 /** A box standing on the ground, in cells. */
 export interface Obstacle {
   x0: number;
@@ -6,6 +23,7 @@ export interface Obstacle {
   z1: number;
   /** Height of the top, in cells. */
   top: number;
+  entrance?: BuildingEntrance;
 }
 
 /** Below this, a box is something you step over rather than walk into. */
@@ -17,8 +35,10 @@ export const STEP_HEIGHT = 0.08;
  */
 export class ObstacleMap {
   private buckets: Obstacle[][];
+  readonly entrances: readonly BuildingEntrance[];
 
   constructor(private size: number, obstacles: readonly Obstacle[]) {
+    this.entrances = obstacles.flatMap(o => o.entrance ? [o.entrance] : []);
     this.buckets = Array.from({ length: size * size }, () => []);
     for (const o of obstacles) {
       if (o.top < STEP_HEIGHT) continue;
@@ -26,6 +46,20 @@ export class ObstacleMap {
       const cz0 = Math.max(0, Math.floor(o.z0)), cz1 = Math.min(size - 1, Math.floor(o.z1 - 1e-6));
       for (let x = cx0; x <= cx1; x++) for (let z = cz0; z <= cz1; z++) this.buckets[x * size + z].push(o);
     }
+  }
+
+  /** Only the front of a door can be used, never the wall behind it. */
+  entranceNear(x: number, z: number): BuildingEntrance | null {
+    let best: BuildingEntrance | null = null;
+    let distance = 0.32;
+    for (const e of this.entrances) {
+      const dx = x - e.x, dz = z - e.z;
+      const d = Math.hypot(dx, dz);
+      if (dx * e.fx + dz * e.fz < 0 || d >= distance) continue;
+      best = e;
+      distance = d;
+    }
+    return best;
   }
 
   private bucket(x: number, z: number): readonly Obstacle[] {

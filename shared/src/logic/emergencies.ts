@@ -1,6 +1,7 @@
 import { newId } from '../sim/id.js';
 import { BUILDING_DEFS } from '../constants/buildings.js';
 import {
+  isRoundabout,
   BuildingType,
   getEffectiveFleetSize,
   isRailTrack,
@@ -62,7 +63,7 @@ export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
     const bid = cell?.buildingId ?? cell?.railId;
     if (!bid) return false;
     const rb = state.buildings.find(item => item.id === bid);
-    return !!rb && isRoadDrivable(rb.type) && rb.type !== BuildingType.ROAD_ROUNDABOUT;
+    return !!rb && isRoadDrivable(rb.type) && !isRoundabout(rb.type);
   };
 
   for (let dx = 0; dx < w; dx++) {

@@ -1,0 +1,46 @@
+{
+  "lifecycle": {
+    "initial": 20,
+    "present": 20,
+    "originalsRetained": true,
+    "removed": [],
+    "routeChanges": 96,
+    "maxJump": 0.0366666666666724,
+    "backwardSteps": 0,
+    "minForwardAlignment": 0.8338947629163131,
+    "models": [
+      "chevrolet-pickup",
+      "generic-supercar-cheetah",
+      "mini-countryman-jcw",
+      "honda-civic-dx",
+      "ford-fiesta-zetec-s",
+      "",
+      "chevrolet-pickup",
+      "generic-supercar-cheetah",
+      "mini-countryman-jcw",
+      "honda-civic-dx",
+      "ford-fiesta-zetec-s",
+      "",
+      "chevrolet-pickup",
+      "generic-supercar-cheetah",
+      "mini-countryman-jcw",
+      "honda-civic-dx",
+      "ford-fiesta-zetec-s",
+      "",
+      "chevrolet-pickup",
+      "generic-supercar-cheetah"
+    ]
+  },
+  "reduced": {
+    "before": 20,
+    "after": 20,
+    "fullSize": true,
+    "retiring": 20
+  },
+  "disconnected": {
+    "total": 20,
+    "visible": true,
+    "stationary": true
+  },
+  "errors": []
+}

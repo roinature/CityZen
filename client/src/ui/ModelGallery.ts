@@ -1,0 +1,329 @@
+import { StreetSigns } from '../world/StreetSigns.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createGalleryCatalog, disposeGalleryObject, type GalleryModel } from './ModelGalleryCatalog.js';
+import './styles/model-gallery.css';
+
+/** One lazy WebGL stage for the whole collection. No city templates are mutated. */
+export class ModelGallery {
+  private readonly overlay = document.createElement('div');
+  private readonly models = createGalleryCatalog();
+  private filtered = this.models;
+  private selected = this.models[0];
+  private renderer?: THREE.WebGLRenderer;
+  private scene?: THREE.Scene;
+  private camera?: THREE.PerspectiveCamera;
+  private controls?: OrbitControls;
+  private observer?: ResizeObserver;
+  private model?: THREE.Object3D;
+  private mixer?: THREE.AnimationMixer;
+  private releaseModel?: () => void;
+  private revision = 0;
+  private visible = false;
+  private autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private previousFocus: HTMLElement | null = null;
+  private readonly viewport: HTMLDivElement;
+  private readonly status: HTMLDivElement;
+  private readonly list: HTMLDivElement;
+  private readonly search: HTMLInputElement;
+  private readonly category: HTMLSelectElement;
+
+  constructor(parent: HTMLElement, private readonly onClose: () => void, private readonly streetNames?: () => [string, string]) {
+    this.overlay.className = 'model-gallery';
+    this.overlay.hidden = true;
+    this.overlay.setAttribute('role', 'dialog');
+    this.overlay.setAttribute('aria-modal', 'true');
+    this.overlay.setAttribute('aria-labelledby', 'gallery-title');
+    this.overlay.innerHTML = `
+      <header class="gallery-header">
+        <div><span class="gallery-eyebrow">CITYZEN COLLECTION</span><h2 id="gallery-title">Model gallery</h2></div>
+        <button type="button" class="gallery-button" data-action="close" aria-label="Close model gallery">Back to menu <span aria-hidden="true">×</span></button>
+      </header>
+      <div class="gallery-body">
+        <aside class="gallery-browser" aria-label="Model collection">
+          <label class="gallery-search-label" for="gallery-search">Find a model</label>
+          <input id="gallery-search" type="search" placeholder="Search the collection…" autocomplete="off">
+          <select aria-label="Filter model category"><option value="All">All categories</option>${[...new Set(this.models.map(model => model.category))].map(category => `<option>${category}</option>`).join('')}</select>
+          <div class="gallery-count" aria-live="polite"></div>
+          <div class="gallery-list"></div>
+        </aside>
+        <main class="gallery-exhibit">
+          <div class="gallery-viewport" aria-label="Interactive 3D model stage">
+            <div class="gallery-stage-label"><span class="gallery-eyebrow">ON THE STAGE</span><span class="gallery-stage-category"></span></div>
+            <div class="gallery-status" role="status" aria-live="polite"></div>
+            <div class="gallery-controls" aria-label="Stage controls">
+              <button type="button" class="gallery-button" data-action="zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" class="gallery-button" data-action="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" class="gallery-button" data-action="reset">Reset view</button>
+              <button type="button" class="gallery-button" data-action="rotate" aria-pressed="true">Auto-rotate</button>
+            </div>
+          </div>
+          <section class="gallery-details" aria-labelledby="gallery-model-name">
+            <div class="gallery-detail-heading"><h3 id="gallery-model-name"></h3><div class="gallery-navigation"><button type="button" class="gallery-button" data-action="previous" aria-label="Previous model">←</button><button type="button" class="gallery-button" data-action="next" aria-label="Next model">→</button></div></div>
+            <p class="gallery-description"></p>
+            <div class="gallery-credit"></div>
+            <p class="gallery-hint">Drag to orbit · Scroll or pinch to zoom · Arrow keys to browse · Esc to close</p>
+          </section>
+        </main>
+      </div>`;
+    parent.appendChild(this.overlay);
+    this.viewport = this.overlay.querySelector('.gallery-viewport')!;
+    this.overlay.querySelector('[data-action="rotate"]')!.setAttribute('aria-pressed', String(this.autoRotate));
+    this.status = this.overlay.querySelector('.gallery-status')!;
+    this.list = this.overlay.querySelector('.gallery-list')!;
+    this.search = this.overlay.querySelector('input')!;
+    this.category = this.overlay.querySelector('select')!;
+    this.search.addEventListener('input', () => this.filter());
+    this.category.addEventListener('change', () => this.filter());
+    this.overlay.addEventListener('click', event => {
+      const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
+      if (action === 'close') this.hide();
+      if (action === 'reset') this.resetView();
+      if (action === 'zoom-in') this.zoom(0.8);
+      if (action === 'zoom-out') this.zoom(1.25);
+      if (action === 'next') this.browse(1);
+      if (action === 'previous') this.browse(-1);
+      if (action === 'rotate') {
+        this.autoRotate = !this.autoRotate;
+        this.overlay.querySelector('[data-action="rotate"]')!.setAttribute('aria-pressed', String(this.autoRotate));
+      }
+    });
+    // Capture before city movement and gameplay shortcuts see gallery input.
+    window.addEventListener('keydown', event => {
+      if (!this.visible) return;
+      event.stopImmediatePropagation();
+      if (event.code === 'Escape') { event.preventDefault(); this.hide(); return; }
+      if (event.key === 'Tab') {
+        const focusable = [...this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], canvas')];
+        const index = focusable.indexOf(document.activeElement as HTMLElement);
+        if (event.shiftKey && index <= 0) { event.preventDefault(); focusable.at(-1)?.focus(); }
+        else if (!event.shiftKey && (index < 0 || index === focusable.length - 1)) { event.preventDefault(); focusable[0]?.focus(); }
+        return;
+      }
+      if ((event.target as Element).closest('input, select')) return;
+      if (event.code === 'ArrowRight') { event.preventDefault(); this.browse(1); }
+      if (event.code === 'ArrowLeft') { event.preventDefault(); this.browse(-1); }
+      if (event.key === '+' || event.key === '=') { event.preventDefault(); this.zoom(0.8); }
+      if (event.key === '-') { event.preventDefault(); this.zoom(1.25); }
+    }, true);
+    this.renderList();
+  }
+
+  isVisible(): boolean { return this.visible; }
+
+  show(): void {
+    if (this.visible) return;
+    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.visible = true;
+    this.overlay.hidden = false;
+    try {
+      this.createStage();
+      void this.select(this.selected);
+    } catch (error) {
+      console.error('Gallery renderer unavailable', error);
+      this.status.textContent = 'The 3D stage could not start. Close the gallery and try again.';
+    }
+    this.search.focus();
+  }
+
+  hide(): void {
+    if (!this.visible) return;
+    this.visible = false;
+    this.overlay.hidden = true;
+    this.revision++;
+    this.clearModel();
+    this.observer?.disconnect();
+    this.controls?.dispose();
+    if (this.scene) disposeGalleryObject(this.scene);
+    this.scene = undefined;
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
+    this.renderer?.domElement.remove();
+    this.renderer = undefined;
+    this.controls = undefined;
+    this.camera = undefined;
+    this.onClose();
+    this.previousFocus?.focus();
+  }
+
+  /** Called by the existing game loop, so closed galleries never render. */
+  update(deltaTime: number): void {
+    if (!this.visible || !this.renderer || !this.scene || !this.camera) return;
+    if (this.controls) {
+      this.controls.autoRotate = this.autoRotate && !!this.model;
+      this.controls.update(deltaTime);
+    }
+    this.mixer?.update(deltaTime);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private createStage(): void {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
+    const canvas = this.renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', '3D stage. Drag to rotate, scroll or pinch to zoom.');
+    this.viewport.prepend(canvas);
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x101c2b);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.enablePan = false;
+    this.controls.autoRotateSpeed = 0.65;
+    this.controls.minPolarAngle = 0.08;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    this.scene.add(new THREE.HemisphereLight(0xdcefff, 0x64717e, 2.6));
+    const key = new THREE.DirectionalLight(0xffeddb, 4.2); key.position.set(4, 7, 5); this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x78bdff, 3); rim.position.set(-4, 3, -4); this.scene.add(rim);
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.95, 0.22, 96), new THREE.MeshStandardMaterial({ color: 0x293e50, metalness: 0.4, roughness: 0.48 }));
+    stage.position.y = -0.11;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.012, 8, 96), new THREE.MeshBasicMaterial({ color: 0x86dfd0 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.006;
+    this.scene.add(stage, ring);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(this.viewport);
+    this.resize();
+  }
+
+  private resize(): void {
+    if (!this.renderer || !this.camera) return;
+    const { width, height } = this.viewport.getBoundingClientRect();
+    if (!width || !height) return;
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.resetView();
+  }
+
+  private resetView(): void {
+    if (!this.camera || !this.controls) return;
+    const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const horizontal = Math.atan(Math.tan(vertical) * this.camera.aspect);
+    const distance = 3.5 / Math.sin(Math.min(vertical, horizontal));
+    this.controls.target.set(0, 1, 0);
+    this.camera.position.set(distance * 0.62, 1 + distance * 0.42, distance * 0.66);
+    this.controls.minDistance = 1.5;
+    this.controls.maxDistance = distance * 2.2;
+    this.controls.update();
+  }
+
+  private zoom(factor: number): void {
+    if (!this.camera || !this.controls) return;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance));
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
+  private filter(): void {
+    const query = this.search.value.trim().toLowerCase();
+    this.filtered = this.models.filter(model => (this.category.value === 'All' || this.category.value === model.category)
+      && `${model.name} ${model.category} ${model.description}`.toLowerCase().includes(query));
+    this.renderList();
+    if (this.filtered.length && !this.filtered.includes(this.selected)) void this.select(this.filtered[0]);
+  }
+
+  private renderList(): void {
+    this.list.replaceChildren();
+    this.overlay.querySelector('.gallery-count')!.textContent = `${this.filtered.length} of ${this.models.length} models`;
+    if (!this.filtered.length) {
+      const empty = document.createElement('p'); empty.className = 'gallery-empty';
+      empty.textContent = 'No models found. Try another name or category.'; this.list.append(empty);
+    }
+    for (const [index, model] of this.filtered.entries()) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'gallery-model-card';
+      button.dataset.modelId = model.id;
+      button.setAttribute('aria-pressed', String(model === this.selected));
+      const number = document.createElement('span'); number.className = 'gallery-model-number'; number.textContent = String(index + 1).padStart(2, '0');
+      const label = document.createElement('span');
+      const name = document.createElement('strong'); name.textContent = model.name;
+      const category = document.createElement('small'); category.textContent = model.category;
+      label.append(name, category); button.append(number, label);
+      button.addEventListener('click', () => void this.select(model)); this.list.append(button);
+    }
+    this.overlay.querySelectorAll<HTMLButtonElement>('.gallery-navigation button').forEach(button => { button.disabled = !this.filtered.length; });
+  }
+
+  private browse(direction: number): void {
+    if (!this.filtered.length) return;
+    const index = this.filtered.indexOf(this.selected);
+    void this.select(this.filtered[(index + direction + this.filtered.length) % this.filtered.length]);
+    this.list.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private clearModel(): void {
+    this.mixer?.stopAllAction();
+    this.mixer = undefined;
+    if (this.model) {
+      this.model.removeFromParent();
+      if (this.releaseModel) this.releaseModel();
+      else disposeGalleryObject(this.model);
+    }
+    this.model = undefined; this.releaseModel = undefined;
+  }
+
+  private async select(entry: GalleryModel): Promise<void> {
+    this.selected = entry;
+    const revision = ++this.revision;
+    this.clearModel();
+    for (const button of this.list.querySelectorAll<HTMLButtonElement>('[data-model-id]')) button.setAttribute('aria-pressed', String(button.dataset.modelId === entry.id));
+    this.overlay.querySelector('#gallery-model-name')!.textContent = entry.name;
+    this.overlay.querySelector('.gallery-description')!.textContent = entry.description;
+    this.overlay.querySelector('.gallery-stage-category')!.textContent = entry.category;
+    const credit = this.overlay.querySelector('.gallery-credit')!;
+    credit.replaceChildren();
+    if (entry.file) {
+      const link = document.createElement('a');
+      link.href = `${import.meta.env.BASE_URL}${entry.file.slice(0, entry.file.lastIndexOf('/'))}/ATTRIBUTION.txt`;
+      link.textContent = 'Model credits & license'; link.target = '_blank'; link.rel = 'noopener'; credit.append(link);
+    }
+    this.status.textContent = 'Preparing the stage…';
+    this.status.classList.remove('gallery-error');
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+      const gltf = entry.file ? await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
+      const result = gltf ? { object: gltf.scene, dispose: undefined } : entry.create!();
+      if (revision !== this.revision || !this.visible || !this.scene) {
+        if (result.dispose) result.dispose(); else disposeGalleryObject(result.object);
+        return;
+      }
+      const object = result.object;
+      if (entry.category === 'People' && gltf?.animations.length) {
+        this.mixer = new THREE.AnimationMixer(object);
+        this.mixer.clipAction(gltf.animations[0]).play();
+        this.mixer.update(0);
+      }
+      if (entry.id === 'street-sign/street-sign') {
+        const [upper, lower] = this.streetNames?.() ?? ['Your street', 'Your avenue'];
+        const labels = StreetSigns.previewLabels(upper, lower); object.add(labels.group);
+      }
+      object.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(object);
+      if (bounds.isEmpty()) throw new Error('Model has no geometry');
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const scale = 4.4 / Math.max(size.x, size.y, size.z);
+      // A wrapper preserves instanced meshes and each source model's authored transforms.
+      const wrapper = new THREE.Group();
+      wrapper.add(object); wrapper.scale.setScalar(scale);
+      wrapper.position.set(-center.x * scale, -bounds.min.y * scale + 0.012, -center.z * scale);
+      this.model = wrapper; this.releaseModel = result.dispose;
+      this.scene.add(wrapper);
+      this.status.textContent = '';
+      this.resetView();
+    } catch (error) {
+      if (revision !== this.revision || !this.visible) return;
+      console.error('Gallery model unavailable', entry.id, error);
+      this.status.classList.add('gallery-error');
+      this.status.replaceChildren(document.createTextNode('This model could not load. '));
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'gallery-button'; retry.textContent = 'Retry';
+      retry.addEventListener('click', () => void this.select(entry)); this.status.append(retry);
+    }
+  }
+}

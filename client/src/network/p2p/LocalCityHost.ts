@@ -459,6 +459,11 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'streetNames': {
+        const res = room.setStreetNames(args.naming);
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'tax': {
         const res = args.taxRates ? room.setTaxRates(args.taxRates) : room.setTaxRate(args.taxRate);
         if (res.success) this.markDirty();

@@ -1,0 +1,207 @@
+{
+  "initial": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 2,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.03,
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 269,
+      "textures": 16
+    }
+  },
+  "curve": [
+    {
+      "x": 36.25073517805781,
+      "z": 20.835750384540987,
+      "yaw": -1.0799224746713778
+    },
+    {
+      "x": 36.01099943466446,
+      "z": 20.70130721846437,
+      "yaw": -0.09350763091521189
+    },
+    {
+      "x": 35.77723380623407,
+      "z": 20.69998557684282,
+      "yaw": 0.00005202524670744278
+    },
+    {
+      "x": 35.5424568065518,
+      "z": 20.699997791174162,
+      "yaw": 0.00005202524670744278
+    },
+    {
+      "x": 35.307765806609254,
+      "z": 20.7,
+      "yaw": 0
+    },
+    {
+      "x": 35.07385380660925,
+      "z": 20.7,
+      "yaw": 0
+    },
+    {
+      "x": 34.78812880660925,
+      "z": 20.7,
+      "yaw": 0
+    }
+  ],
+  "night": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 2,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "cabRotation": 0
+          },
+          {
+            "name": "glink-articulated-section",
+            "windowIntensity": 0.28,
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 269,
+      "textures": 17
+    }
+  },
+  "reversal": {
+    "reversed": true,
+    "head": 0,
+    "tail": 3.141592653589793,
+    "headLamp": 16774084,
+    "tailLamp": 16717636
+  },
+  "resources": {
+    "before": {
+      "geometries": 269,
+      "textures": 17
+    },
+    "after": {
+      "geometries": 269,
+      "textures": 17
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 155,
+      "triangles": 39390,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 85,
+      "triangles": 61802,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": true,
+      "draws": 155,
+      "triangles": 39390,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    },
+    {
+      "baseline": false,
+      "draws": 85,
+      "triangles": 61802,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    }
+  ],
+  "coexistence": {
+    "ids": [
+      1,
+      2
+    ],
+    "models": [
+      "transperth",
+      "glink"
+    ],
+    "counts": [
+      2,
+      7
+    ]
+  },
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

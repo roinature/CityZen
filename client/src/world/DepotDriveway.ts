@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  isRoundabout,
   BUILDING_DEFS,
   BuildingType,
   CELL_SIZE,
@@ -174,7 +175,7 @@ export function computeDepotDriveway(
 export function findDepotDriveway(b: PlacedBuilding, roads: RoadMap): DepotDriveway {
   const isStraight = (x: number, z: number) => {
     const t = roads.get(`${x},${z}`);
-    if (!t || t.type === BuildingType.ROAD_ROUNDABOUT) return false;
+    if (!t || isRoundabout(t.type)) return false;
     let links = 0;
     for (let d = 0; d < 4; d++) {
       if (roads.has(`${x + SIDE_DX[d]},${z + SIDE_DZ[d]}`)) links++;
@@ -185,7 +186,7 @@ export function findDepotDriveway(b: PlacedBuilding, roads: RoadMap): DepotDrive
   if (primary.hasRoad) return primary;
   return computeDepotDriveway(b, (x, z) => {
     const t = roads.get(`${x},${z}`);
-    return Boolean(t && t.type !== BuildingType.ROAD_ROUNDABOUT);
+    return Boolean(t && !isRoundabout(t.type));
   });
 }
 

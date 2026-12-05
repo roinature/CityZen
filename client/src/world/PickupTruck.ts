@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { rigVehicleWheels } from './VehicleWheels.js';
+import { CAR_SCALE } from './CarScale.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 let parts: Part[] | undefined;
@@ -38,10 +40,11 @@ export function createPickupTruck(color: number, createShadow: () => THREE.Mesh)
     group.add(mesh);
   }
   const shadow = createShadow(); group.add(shadow);
-  group.scale.setScalar(0.9);
+  group.scale.setScalar(CAR_SCALE);
   group.userData.disposePickup = () => {
     for (const material of owned) material.dispose();
     shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
   };
+  rigVehicleWheels(group, 'pickup');
   return group;
 }

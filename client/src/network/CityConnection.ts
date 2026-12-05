@@ -47,6 +47,7 @@ export interface CityConnection {
   setBuildingPumpLevel(buildingId: string, pumpLevel: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   upgradeBuilding(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   moveBuilding(buildingId: string, position: Position, playerId?: string, orientation?: RoadOrientation): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }>;
+  setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId?: string): Promise<{ success: boolean; error?: string }>;
   save(playerId?: string): Promise<void>;
   restart(playerId?: string): Promise<void>;
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;

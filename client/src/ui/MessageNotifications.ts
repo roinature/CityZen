@@ -1,16 +1,19 @@
-import type { GameMessage, MessageState, MessagePriority } from '@cityzen/shared';
+import type { GameMessage } from '@cityzen/shared';
 
 export class MessageNotifications {
   private container: HTMLDivElement;
   private notifications: Map<string, HTMLDivElement> = new Map();
-  private maxNotifications: number = 5;
-  private notificationLifetime: number = 10000; // 10 seconds
+  private maxNotifications: number = 3;
+  private notificationLifetime: number = 4000;
+  private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private onClick?: (message: GameMessage) => void;
 
   constructor(parent: HTMLElement, onClick?: (message: GameMessage) => void) {
     this.onClick = onClick;
     this.container = document.createElement('div');
     this.container.className = 'message-notifications';
+    this.container.setAttribute('role', 'status');
+    this.container.setAttribute('aria-live', 'polite');
     parent.appendChild(this.container);
   }
 
@@ -24,11 +27,11 @@ export class MessageNotifications {
     this.notifications.set(message.id, notification);
     
     // Add to container
-    this.container.appendChild(notification);
+    this.container.prepend(notification);
     
     // Trigger enter animation
     requestAnimationFrame(() => {
-      notification.classList.add('enter');
+      if (this.notifications.get(message.id) === notification) notification.classList.add('enter');
     });
 
     // Auto-remove after lifetime
@@ -44,11 +47,23 @@ export class MessageNotifications {
     notification.innerHTML = `
       <div class="notification-icon">${this.getIconForCategory(message.category)}</div>
       <div class="notification-content">
-        <div class="notification-title">${message.title}</div>
-        <div class="notification-message">${message.content}</div>
+        <div class="notification-title"></div>
+        <div class="notification-message"></div>
       </div>
-      <button class="notification-close">×</button>
+      <button type="button" class="notification-close" aria-label="Dismiss notification">×</button>
     `;
+
+    notification.querySelector('.notification-title')!.textContent = message.title;
+    notification.querySelector('.notification-message')!.textContent = message.content;
+    notification.tabIndex = 0;
+    notification.setAttribute('role', 'group');
+    notification.setAttribute('aria-label', message.title);
+    notification.addEventListener('keydown', (event) => {
+      if (event.target === notification && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        notification.click();
+      }
+    });
 
     // Add event listeners
     const closeBtn = notification.querySelector('.notification-close')!;
@@ -64,21 +79,19 @@ export class MessageNotifications {
     });
 
     // Hover to pause auto-removal
-    let removeTimeout: number;
     const pauseAutoRemoval = () => {
-      if (removeTimeout) {
-        clearTimeout(removeTimeout);
+      clearTimeout(this.timers.get(message.id));
+      this.timers.delete(message.id);
+    };
+    const resumeAutoRemoval = () => {
+      if (!notification.matches(':hover') && !notification.contains(document.activeElement)) {
+        this.scheduleRemoval(message.id, 2000);
       }
     };
-
-    const resumeAutoRemoval = () => {
-      removeTimeout = window.setTimeout(() => {
-        this.removeNotification(message.id);
-      }, 2000); // 2 seconds after mouse leaves
-    };
-
     notification.addEventListener('mouseenter', pauseAutoRemoval);
     notification.addEventListener('mouseleave', resumeAutoRemoval);
+    notification.addEventListener('focusin', pauseAutoRemoval);
+    notification.addEventListener('focusout', resumeAutoRemoval);
 
     return notification;
   }
@@ -96,14 +109,19 @@ export class MessageNotifications {
   }
 
   private scheduleRemoval(messageId: string, delay: number): void {
-    setTimeout(() => {
+    clearTimeout(this.timers.get(messageId));
+    this.timers.set(messageId, setTimeout(() => {
       this.removeNotification(messageId);
-    }, delay);
+    }, delay));
   }
 
   removeNotification(messageId: string): void {
     const notification = this.notifications.get(messageId);
     if (!notification) return;
+
+    clearTimeout(this.timers.get(messageId));
+    this.timers.delete(messageId);
+    this.notifications.delete(messageId);
 
     // Add exit animation
     notification.classList.add('exit');
@@ -113,7 +131,6 @@ export class MessageNotifications {
       if (notification.parentNode) {
         notification.parentNode.removeChild(notification);
       }
-      this.notifications.delete(messageId);
     }, 300);
   }
 
@@ -140,7 +157,7 @@ export class MessageNotifications {
   }
 
   setMaxNotifications(max: number): void {
-    this.maxNotifications = max;
+    this.maxNotifications = Math.max(1, max);
     this.enforceNotificationLimit();
   }
 

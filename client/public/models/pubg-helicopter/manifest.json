@@ -1,0 +1,12 @@
+{
+  "helicopter": {
+    "triangles": 10786,
+    "bytes": 843500
+  },
+  "helipad": {
+    "triangles": 1858,
+    "bytes": 329764
+  },
+  "axis": "Y-up, +X nose; grounded; helicopter fuselage length 1, helipad maximum width/depth 1",
+  "padDeckHeight": 0.0955454858382269
+}

@@ -1,0 +1,13 @@
+{
+  "sourceTriangles": 29243,
+  "triangles": 10414,
+  "bytes": 637932,
+  "dimensionsXYZ": [
+    1,
+    0.24610343916653754,
+    0.4835479097970415
+  ],
+  "axis": "Y-up, +X nose, grounded",
+  "texture": "1024px embedded JPEG diffuse",
+  "notes": "Geometry simplified, source shadow plane removed, PBR materials rebuilt; static wheels/doors."
+}

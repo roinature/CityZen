@@ -58,8 +58,8 @@ test('WaterNetwork discovers berths and BoatManager navigates boats to dock at p
   let sawDocked = false;
   let sawDeparting = false;
 
-  // Advance simulation ~45 seconds in 50ms steps
-  for (let step = 0; step < 900; step++) {
+  // Allow slower water traffic time to arrive and complete a port visit.
+  for (let step = 0; step < 2400; step++) {
     manager.update(0.05, room.state);
     for (const boat of manager.getBoats()) {
       if (boat.phase === 'docking') sawDocking = true;
@@ -90,4 +90,106 @@ test('createServiceModel rotates waterfront buildings to face open water', () =>
   const inner = model.children[0] ?? model;
   // Facing West ('W') rotates by +PI/2
   assert.ok(Math.abs(model.rotation.y - Math.PI / 2) < 1e-6 || Math.abs(inner.rotation.y - Math.PI / 2) < 1e-6);
+});
+
+// Build controlled routes to reproduce channel conflicts independently of random spawning.
+function route(points: [number, number][]) {
+  let length = 0;
+  const ss = points.map((p, i) => {
+    if (i) length += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
+    return length;
+  });
+  return { xs: points.map(p => p[0]), zs: points.map(p => p[1]), ss, length };
+}
+
+test('crossing ships resolve right of way instead of waiting on each other forever', () => {
+  const room = buildCoastalCity();
+  const manager = new BoatManager(new THREE.Scene());
+  const sim = manager as any;
+  sim.syncNetwork(room.state);
+  const eastbound = sim.instantiateBoat('cargo', route([[10, 10], [18, 10]]), null);
+  const northbound = sim.instantiateBoat('ferry', route([[10.3, 10.3], [10.3, 3]]), null);
+  eastbound.v = northbound.v = 0;
+  sim.boats.push(eastbound, northbound);
+  for (let i = 0; i < 400; i++) {
+    sim.stepBoat(eastbound, sim.network, .05);
+    sim.stepBoat(northbound, sim.network, .05);
+  }
+  assert.ok(eastbound.x > 15, 'cargo ship must clear the crossing');
+  assert.ok(northbound.z < 5, 'ferry must resume after yielding');
+  manager.clear();
+});
+
+test('clearance follows the route while the hull turns into a berth', () => {
+  const manager = new BoatManager(new THREE.Scene());
+  const sim = manager as any;
+  const turning = sim.instantiateBoat('cargo', route([[10, 10], [10, 16]]), null);
+  const neighbor = sim.instantiateBoat('cargo', route([[11, 10], [16, 10]]), null);
+  turning.yaw = 0; // Hull has not yet caught up with its southbound route.
+  neighbor.phase = 'docked';
+  sim.boats.push(turning, neighbor);
+  assert.ok(sim.forwardClearSpeed(turning) > 0, 'a boat beside the route must not block the turn');
+  manager.clear();
+});
+
+test('each waterfront fleet reaches its own building and sails away after docking', () => {
+  const room = buildCoastalCity();
+  for (const [type, x, z] of [
+    [BuildingType.WATERFRONT_PORT, 20, 14],
+    [BuildingType.WATERFRONT_FERRY, 21, 24],
+    [BuildingType.WATERFRONT_MARINA, 21, 32],
+    [BuildingType.WATERFRONT_DOCK, 21, 40],
+  ] as const) assert.ok(room.placeBuilding('p1', { x, z }, type).success);
+  const manager = new BoatManager(new THREE.Scene());
+  manager.setMaxBoats(5);
+  const random = Math.random;
+  let seed = 12345;
+  Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  try {
+    for (const building of room.state.buildings) {
+      assert.ok(manager.dispatchVesselToBuilding(building.id, room.state));
+    }
+    const assigned = manager.getBoats();
+    const docked = new Set<number>();
+    const departed = new Set<number>();
+    for (let i = 0; i < 3600; i++) {
+      manager.update(.05, room.state);
+      for (const boat of manager.getBoats()) {
+        const original = assigned.find(b => b.id === boat.id);
+        if (!original) continue;
+        if (boat.phase === 'docked' && boat.berthId === original.berthId) docked.add(boat.id);
+        if (docked.has(boat.id) && (boat.phase === 'undocking' || boat.phase === 'departing')) departed.add(boat.id);
+      }
+    }
+    for (const boat of assigned) {
+      assert.ok(docked.has(boat.id), `${boat.kind} must dock at its assigned building`);
+      assert.ok(departed.has(boat.id), `${boat.kind} must leave after its stay`);
+    }
+  } finally {
+    Math.random = random;
+    manager.clear();
+  }
+});
+
+test('visible berth markers match navigation for every waterfront building on a west-facing coast', () => {
+  const room = buildCoastalCity();
+  for (const [type, x, z] of [
+    [BuildingType.WATERFRONT_PORT, 20, 14],
+    [BuildingType.WATERFRONT_FERRY, 21, 24],
+    [BuildingType.WATERFRONT_MARINA, 21, 32],
+    [BuildingType.WATERFRONT_DOCK, 21, 40],
+  ] as const) assert.ok(room.placeBuilding('p1', { x, z }, type).success);
+  const net = new WaterNetwork(room.state.grid, room.state.buildings);
+  for (const building of room.state.buildings) {
+    const model = createServiceModel(building, CITY_STYLES.classic, room.state.grid);
+    model.updateMatrixWorld(true);
+    for (const berth of net.berths.filter(b => b.buildingId === building.id)) {
+      const marker = model.getObjectByName(`berth-${berth.id.split(':').pop()}`);
+      assert.ok(marker, 'each navigable berth needs visible matching dock infrastructure');
+      const position = marker.getWorldPosition(new THREE.Vector3());
+      // Use the model scale to convert cell-space navigation into rendered world units.
+      assert.ok(Math.abs(position.x - berth.x * model.scale.x) < 1e-6);
+      assert.ok(Math.abs(position.z - berth.z * model.scale.z) < 1e-6);
+    }
+  }
 });

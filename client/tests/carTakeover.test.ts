@@ -1,0 +1,133 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BuildingType as BT, CityRoom, createEmptyGrid } from '@cityzen/shared';
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) return nextResolve(specifier.slice(0, -3) + '.ts', context);
+  return nextResolve(specifier, context);
+} });
+(globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
+const { CarManager } = await import('../src/world/CarManager.ts');
+const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
+const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+function fixture() {
+  const scene = new THREE.Scene(), manager = new CarManager(scene), m = manager as any;
+  const state = new CityRoom('takeover', 'Takeover', 'qa', 'QA').state;
+  state.grid = createEmptyGrid(); state.buildings = [];
+  for (let x = 4; x <= 30; x++) state.buildings.push({ id: `road-${x}`, type: BT.ROAD_STREET, position: { x, z: 10 }, placedBy: 'qa', placedAt: 0 });
+  m.createAmbientMesh = () => {
+    const mesh = new THREE.Group(); mesh.name = 'selected-detailed-car'; mesh.scale.setScalar(.65);
+    mesh.add(new THREE.Mesh(new THREE.BoxGeometry(.52, .2, .23), new THREE.MeshStandardMaterial()));
+    return mesh;
+  };
+  manager.setMaxCars(1);
+  for (let i = 0; i < 100 && !m.cars.length; i++) manager.update(1 / 60, state);
+  const car = m.cars[0]; assert.ok(car); car.age = 2;
+  const world = { traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1 } as any;
+  return { scene, manager, m, state, car, world };
+}
+
+test('taking over retains the actual model, pose and speed while traffic AI relinquishes it', () => {
+  const f = fixture(), driver = new CarTraveller(false), mesh = f.car.mesh;
+  f.car.v = .6;
+  const start = { x: f.car.x, z: f.car.z, yaw: f.car.yaw };
+  assert.equal(driver.board(f.world, f.car), true);
+  assert.equal(driver.object.children[0].children[0], mesh);
+  assert.equal(driver.x, start.x); assert.equal(driver.z, start.z); assert.equal(driver.yaw, start.yaw); assert.equal(driver.v, .6);
+  for (let i = 0; i < 120; i++) f.manager.update(1 / 60, f.state);
+  assert.equal(f.car.x, start.x); assert.equal(f.car.z, start.z);
+  assert.equal(f.m.cars.length, 1);
+  for (let i = 0; i < 120; i++) {
+    driver.update(1 / 60, { ...idle, forward: true, left: true }, f.world);
+    f.manager.update(1 / 60, f.state);
+  }
+  assert.ok(Math.hypot(driver.x - start.x, driver.z - start.z) > .3);
+  assert.ok(Math.abs(driver.yaw - start.yaw) > .1);
+  assert.equal(f.car.x, driver.x); assert.equal(f.car.z, driver.z);
+  assert.equal(f.car.mesh, mesh);
+  driver.dispose();
+});
+
+test('getting out parks the original vehicle, retains shared geometry and permits re-entry', () => {
+  const f = fixture(), driver = new CarTraveller(false), mesh = f.car.mesh;
+  let disposed = 0;
+  mesh.children[0].geometry.addEventListener('dispose', () => disposed++);
+  driver.board(f.world, f.car);
+  driver.update(.05, { ...idle, forward: true }, f.world);
+  driver.update(.05, { ...idle, use: true }, f.world);
+  assert.equal(driver.handoff?.kind, 'walk');
+  assert.ok(Math.hypot(driver.handoff!.x - driver.x, driver.handoff!.z - driver.z) > .15);
+  const pose = { x: driver.x, z: driver.z, yaw: driver.yaw };
+  driver.dispose();
+  assert.equal(disposed, 0);
+  assert.equal(mesh.parent, f.scene);
+  assert.equal(f.car.v, 0);
+  f.manager.setMaxCars(0); f.manager.setEnabled(false);
+  f.state.buildings = [];
+  for (let i = 0; i < 600; i++) f.manager.update(1 / 60, f.state);
+  assert.equal(f.car.x, pose.x); assert.equal(f.car.z, pose.z); assert.equal(f.car.yaw, pose.yaw);
+  assert.equal(f.manager.nearestRideable(pose.x, pose.z, 1), f.car);
+  const next = new CarTraveller(false);
+  assert.equal(next.board(f.world, f.car), true);
+  assert.equal(next.object.children[0].children[0], mesh);
+  next.dispose();
+});
+
+test('service vehicles can be driven without emergency AI diverting them', () => {
+  const f = fixture(), driver = new CarTraveller(false);
+  f.car.service = { kind: 'police', home: 'depot', emergencyId: 'incident', stopsLeft: 2, returning: false, dwell: 0, flashers: [] };
+  assert.equal(driver.board(f.world, f.car), true);
+  assert.equal(f.car.service.emergencyId, undefined);
+  assert.equal(f.m.sendVehicleHome(f.car), false);
+  const competitor = new CarTraveller(false);
+  assert.equal(competitor.board(f.world, f.car), false, 'two controllers cannot own the same car');
+  competitor.dispose(); driver.dispose();
+});
+
+test('clearing the city during a drive cannot resurrect or double-dispose the vehicle', () => {
+  const f = fixture(), driver = new CarTraveller(false), mesh = f.car.mesh;
+  let disposed = 0;
+  mesh.children[0].geometry.addEventListener('dispose', () => disposed++);
+  driver.board(f.world, f.car);
+  f.manager.clear();
+  driver.update(.05, idle, f.world);
+  assert.equal(driver.handoff?.kind, 'walk');
+  driver.dispose();
+  assert.equal(f.m.cars.length, 0);
+  assert.equal(mesh.parent, null);
+  assert.equal(disposed, 1);
+});
+
+const { createWheelPivot } = await import('../src/world/VehicleWheels.ts');
+test('traffic wheels roll with path travel and freeze when a leader blocks movement', () => {
+  const f = fixture();
+  const wheel = createWheelPivot(f.car.mesh, .16, .04, .1, .04, true);
+  f.car.v = .5; f.car.leaderGap = f.car.controlGap = Infinity;
+  f.m.move(f.car, .05);
+  assert.ok(wheel.spinner.rotation.z < 0);
+  const angle = wheel.spinner.rotation.z;
+  f.car.leaderGap = 0;
+  f.m.move(f.car, .05);
+  assert.equal(wheel.spinner.rotation.z, angle, 'braking against a blocked gap must not spin tyres');
+});
+
+test('the player spins wheels forward and backward, steers the front axle, and stops against walls', () => {
+  const f = fixture(), driver = new CarTraveller(false);
+  const front = createWheelPivot(f.car.mesh, .16, .04, .1, .04, true);
+  const rear = createWheelPivot(f.car.mesh, -.16, .04, .1, .04, false);
+  driver.board(f.world, f.car);
+  driver.update(.1, { ...idle, forward: true, left: true }, f.world);
+  assert.ok(front.spinner.rotation.z < 0);
+  assert.ok(front.steering.rotation.y > 0);
+  assert.equal(rear.steering.rotation.y, 0);
+  front.spinner.rotation.z = 0;
+  driver.v = -.2;
+  driver.update(.05, { ...idle, back: true }, f.world);
+  assert.ok(front.spinner.rotation.z > 0, 'reverse rolls the wheels in the opposite direction');
+  const angle = front.spinner.rotation.z;
+  f.world.surfaceAt = () => 'lot';
+  driver.update(.05, { ...idle, forward: true }, f.world);
+  assert.equal(front.spinner.rotation.z, angle, 'a wall stops both the car and wheels');
+  driver.dispose();
+});

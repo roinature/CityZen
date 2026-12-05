@@ -4,6 +4,8 @@
  * `desktop_service.go`.
  */
 
+import type { PascalConnection } from './pascalConnection.js';
+
 /** Served by the Wails asset server at run time, so it is never bundled. */
 const RUNTIME_URL = '/wails/runtime.js';
 const SERVICE = 'main.DesktopService';
@@ -15,6 +17,7 @@ interface WailsRuntime {
 
 export interface DesktopBridge {
   /** Show the save dialog. Resolves false if the player cancelled it. */
+  openPascal(): Promise<PascalConnection>;
   saveBackup(defaultFilename: string, content: string): Promise<boolean>;
   /** Show the open dialog. Resolves null if the player cancelled it. */
   openBackup(): Promise<string | null>;
@@ -66,6 +69,18 @@ export async function connectDesktop(handlers: DesktopHandlers): Promise<Desktop
   takeLaunchUrl();
 
   return {
+    openPascal: async () => ({
+      origin: await call<string>('StartPascalEditor'),
+      key: 'cityzen-desktop',
+      openProject: id => call<void>('OpenPascalProject', id),
+      onWindowClosed: handler => runtime.Events.On('cityzen:pascal-closed', handler),
+      request: async (id, body, signal) => {
+        signal.throwIfAborted();
+        const reply = await call<{ status: number; body: string }>('PascalScene', id ?? '', body ?? '');
+        signal.throwIfAborted();
+        return new Response(reply.body, { status: reply.status });
+      },
+    }),
     saveBackup: (defaultFilename, content) => call<boolean>('SaveBackup', defaultFilename, content),
     openBackup: async () => (await call<string>('OpenBackup')) || null,
   };

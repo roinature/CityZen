@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {
+  isRoundabout, getRoundaboutGeometry,
   BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
   type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
+import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import {
   DRIVEWAY_CUT_HALF,
@@ -16,7 +18,8 @@ import {
 export const SIDEWALK = 0.26;
 const ROAD_Y = 0.02;
 const PAINT_Y = 0.026;
-export const WALK_Y = 0.06;
+// Road is 0.02; the 0.015 rise is a typical driveable curb at this scale.
+export const WALK_Y = 0.035;
 const BULB = 0.64;
 /** Details on the asphalt stack up between it and the paint: wear, gutter, patches, ironwork. */
 const WEAR_Y = 0.0215;
@@ -77,7 +80,7 @@ export function indexRoads(buildings: readonly PlacedBuilding[]): Map<string, Ro
 export function isPaved(type: BuildingType | undefined): boolean {
   return type === BuildingType.ROAD_STREET
     || type === BuildingType.ROAD_AVENUE
-    || type === BuildingType.ROAD_ROUNDABOUT
+    || (type !== undefined && isRoundabout(type) && type !== BuildingType.ROAD_ROUNDABOUT_DIRT)
     || type === BuildingType.RAIL_CROSSING;
 }
 
@@ -144,7 +147,7 @@ class RoadSurfaceBuilder {
           this.street(tile);
         }
       } else if (isRoad(building.type)) {
-        if (building.type === BuildingType.ROAD_ROUNDABOUT) this.roundabout(building);
+        if (isRoundabout(building.type)) this.roundabout(building);
         else if (isWide(building.type)) this.wideRoad(building);
         else this.street(this.at(building.position.x, building.position.z)!);
       } else if (isFleetBuilding(building.type)) {
@@ -342,7 +345,7 @@ class RoadSurfaceBuilder {
   private isJunction(tile: RoadTile, d: number): boolean {
     const next = this.at(tile.x + SIDES[d & 3][0], tile.z + SIDES[d & 3][1]);
     if (!next || next.type === BuildingType.ROAD_DIRT) return false;
-    if (isWide(next.type) || next.type === BuildingType.ROAD_ROUNDABOUT) return true;
+    if (isWide(next.type) || isRoundabout(next.type)) return true;
     return this.links(next).filter(Boolean).length > 2;
   }
 
@@ -358,9 +361,10 @@ class RoadSurfaceBuilder {
     const { x, z } = building.position;
     const { w, d } = getEffectiveSize(building.type);
     const cx = x + w / 2, cz = z + d / 2;
-    const radius = Math.min(w, d) / 2;
+    const { radius, islandRadius: island, lanes } = getRoundaboutGeometry(building.type);
+    const dirt = building.type === BuildingType.ROAD_ROUNDABOUT_DIRT;
     // Corners are cut back to a round kerb.
-    for (let q = 0; q < 4; q++) {
+    for (let q = 0; !dirt && q < 4; q++) {
       const sx = q === 0 || q === 3 ? 1 : -1;
       const sz = q < 2 ? 1 : -1;
       const ox = cx + sx * radius, oz = cz + sz * radius;
@@ -368,14 +372,27 @@ class RoadSurfaceBuilder {
       for (let i = 0; i + 1 < inner.length; i++) this.mesh.polygon([[ox, oz], inner[i], inner[i + 1]], WALK_Y, style.walk);
       this.mesh.walls(inner, 0, WALK_Y, style.kerb);
     }
-    this.mesh.rect(x, z, x + w, z + d, ROAD_Y, style.asphalt);
-    const island = radius * 0.45;
-    this.mesh.ring(cx, cz, island - 0.07, island, 0, Math.PI * 2, WALK_Y + 0.01, style.walk);
+    const surface = dirt ? style.dirt : style.asphalt;
+    this.mesh.sector(cx, cz, radius, 0, Math.PI * 2, ROAD_Y, surface);
+    // Carry each connected approach's full width to the circular carriageway.
+    for (let offset = 0; offset < w; offset++) {
+      if (this.at(x + offset, z - 1)) this.mesh.rect(x + offset, z, x + offset + 1, cz, ROAD_Y, surface);
+      if (this.at(x + offset, z + d)) this.mesh.rect(x + offset, cz, x + offset + 1, z + d, ROAD_Y, surface);
+      if (this.at(x - 1, z + offset)) this.mesh.rect(x, z + offset, cx, z + offset + 1, ROAD_Y, surface);
+      if (this.at(x + w, z + offset)) this.mesh.rect(cx, z + offset, x + w, z + offset + 1, ROAD_Y, surface);
+    }
+    this.mesh.ring(cx, cz, island - 0.07, island, 0, Math.PI * 2, WALK_Y + 0.01, dirt ? style.dirt : style.walk);
     this.mesh.walls(arc(cx, cz, island, 0, Math.PI * 2), 0, WALK_Y + 0.01, style.kerb);
     this.mesh.sector(cx, cz, island - 0.06, 0, Math.PI * 2, WALK_Y + 0.005, style.lawn);
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      this.mesh.ring(cx, cz, radius * 0.95, radius * 0.95 + 0.025, a, a + 0.14, PAINT_Y, style.paint);
+    if (!dirt) {
+      const dashes = Math.round(radius * 16);
+      for (let lane = 1; lane <= lanes; lane++) {
+        const r = island + (radius * 0.95 - island) * lane / lanes;
+        for (let i = 0; i < dashes; i++) {
+          const a = (i / dashes) * Math.PI * 2;
+          this.mesh.ring(cx, cz, r, r + 0.025, a, a + Math.PI / dashes, PAINT_Y, style.paint);
+        }
+      }
     }
   }
 
@@ -655,10 +672,12 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
       }
     } else if (b.type === BuildingType.PARKING) {
       mesh.rect(x, z, x + 1, z + 1, 0.03, style.asphalt);
-      for (const row of [0.29, 0.71]) {
-        for (let i = 0; i <= 3; i++) {
-          const px = x + 0.28 + i * 0.147;
-          mesh.rect(px - 0.009, z + row - 0.13, px + 0.009, z + row + 0.13, 0.034, style.paint);
+      // Bay dividers on either side of each stall the parked cars use.
+      const lines = [PARKING_STALL_XS[0] - PARKING_STALL_HALF_WIDTH, ...PARKING_STALL_XS.map(sx => sx + PARKING_STALL_HALF_WIDTH)];
+      for (const row of PARKING_ROWS) {
+        for (const lx of lines) {
+          const px = x + lx;
+          mesh.rect(px - 0.009, z + row - PARKING_STALL_HALF_DEPTH, px + 0.009, z + row + PARKING_STALL_HALF_DEPTH, 0.034, style.paint);
         }
       }
     } else if (isRailStation(b.type)) {

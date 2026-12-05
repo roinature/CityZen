@@ -1,4 +1,5 @@
 import {
+  isRoundabout,
   BUILDING_DEFS,
   BuildingType,
   DEFAULT_GRID_SIZE,
@@ -105,7 +106,7 @@ function evaluateAxis(
         continue;
       }
 
-      if (surface.type === BuildingType.ROAD_ROUNDABOUT) {
+      if (isRoundabout(surface.type)) {
         best = pickBetterCandidate(best, {
           tier: 2,
           sameType: false,
@@ -197,7 +198,7 @@ function resolveAlignedPosForAxis(
     isNS ? { x: cross, z: fixedAlong } : { x: fixedAlong, z: cross };
 
   // Case 1: Aligning to a wide road or roundabout (`tier >= 2` with `cand.ref`)
-  if (cand.ref && (isWideRoadType(cand.ref.type) || cand.ref.type === BuildingType.ROAD_ROUNDABOUT)) {
+  if (cand.ref && (isWideRoadType(cand.ref.type) || isRoundabout(cand.ref.type))) {
     const { w: rw, d: rd } = getEffectiveSize(cand.ref.type, cand.ref.orientation);
     const refStart = isNS ? cand.ref.position.x : cand.ref.position.z;
     const refSpan = isNS ? rw : rd;

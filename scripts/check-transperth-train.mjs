@@ -10,11 +10,6 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || '
 const errors=[];
 const instrument=async page=>{
  page.on('pageerror',e=>{errors.push(e.message);console.log('PAGEERROR',e.message);});
- await page.route('**/src/world/TrainManager.ts*',async route=>{
-  const response=await route.fetch();let body=await response.text();
-  body=body.replace('if (kind === "commuter") {', 'if (kind === "commuter" && !window.__proceduralTrainQA) {');
-  await route.fulfill({response,body});
- });
  await page.route('**/src/main.ts*',async route=>{
   const response=await route.fetch();
   await route.fulfill({response,body:await response.text()+`\nwindow.__trainQA={sceneManager,cityRenderer,trainManager,cameraController,lighting,
@@ -29,7 +24,7 @@ const instrument=async page=>{
     for(let x=15;x<34;x++){add(BT.ZONE_RESIDENTIAL,x,25,{density:ZoneDensity.LOW,developmentLevel:1});add(BT.ZONE_INDUSTRIAL,x,27,{density:ZoneDensity.LOW,developmentLevel:1});}
     normalizeGridSlots(city.grid,city.buildings);setSite(undefined,city.grid);cityState=city;cityRenderer.syncState(city);buildMode.setCityState(city);
     resourceBar.update(city.resources,city);utilityLayerEditor.update(city);lobby.hide();worldMap.hide();cityLoading.hide();setInCity(true);
-    trainManager.clear();trainManager.setMaxTrains(1);trainManager.spawnCooldown=999;trainManager.ensureCommuterModels();
+    trainManager.clear();trainManager.nextId=1;trainManager.setMaxTrains(1);trainManager.spawnCooldown=999;trainManager.ensureCommuterModels();
     const trainId=trainManager.dispatchFrom(a.id,city);if(trainId===null)throw new Error('Could not dispatch fixture train');
     for(let i=0;i<120;i++)trainManager.update(1/60,city);
     const train=trainManager.trains[0];window.__trainQA.city=city;
@@ -43,7 +38,7 @@ const instrument=async page=>{
     return t.cars.map(c=>({x:c.mesh.position.x,z:c.mesh.position.z,yaw:c.mesh.rotation.y}));
    },
    stats:()=>({status:trainManager.modelStatus,trains:trainManager.trains.map(t=>({id:t.id,kind:t.kind,cars:t.cars.map(c=>({name:c.mesh.name,windowIntensity:c.windowMats[0]?.emissiveIntensity,lamp:c.lampMat?.emissive.getHex(),cabRotation:c.mesh.children[0]?.rotation.y}))})),memory:{...sceneManager.renderer.info.memory}}),
-   respawn:()=>{trainManager.clear();trainManager.spawnCooldown=999;trainManager.dispatchFrom(cityState.buildings[0].id,cityState);for(let i=0;i<120;i++)trainManager.update(1/60,cityState);},
+   respawn:()=>{trainManager.clear();trainManager.nextId=1;trainManager.spawnCooldown=999;trainManager.dispatchFrom(cityState.buildings[0].id,cityState);for(let i=0;i<120;i++)trainManager.update(1/60,cityState);},
    setNight:night=>{isNight=night;lighting.setNight(night);sceneManager.setDayNight(night);trainManager.setNight(night);}
   };`});
  });
@@ -54,7 +49,7 @@ try {
  console.log('seed',await page.evaluate(()=>window.__trainQA.seed()));
  await page.waitForFunction(()=>window.__trainQA.stats().status==='ready');
  const initial=await page.evaluate(()=>window.__trainQA.stats());
- if(initial.trains[0].cars.length!==2||initial.trains[0].cars.some(c=>c.name!=='transperth-commuter-car'))throw new Error('Models did not replace fallback train');
+ if(initial.trains[0].cars.length!==2||initial.trains[0].cars.some(c=>c.name!=='transperth-commuter-car'))throw new Error('Imported train formation did not load');
  await page.evaluate(()=>window.__trainQA.frame());await page.waitForTimeout(600);await page.screenshot({path:path.join(output,'straight.png')});
  const curve=await page.evaluate(()=>window.__trainQA.frame(true));await page.waitForTimeout(600);await page.screenshot({path:path.join(output,'curve.png')});
  if(Math.abs(curve[0].yaw-curve[1].yaw)<0.01)throw new Error('Carriages did not articulate on curve');
@@ -80,16 +75,15 @@ try {
   return {before,after};
  });
  if(JSON.stringify(resources.before)!==JSON.stringify(resources.after))throw new Error('Resources grew during train respawns');
- // Same route and camera; compare matching two-car geometry in the production game renderer.
+ // Same route and camera; measure the imported two-car formation in the production game renderer.
  const measurements=[];
- for(const baseline of [true,false,true,false]){
-  await page.evaluate(async baseline=>{
+ for(let repeat=0;repeat<2;repeat++){
+  await page.evaluate(async()=>{
    const q=window.__trainQA;q.trainManager.clear();q.trainManager.spawnCooldown=999;
-   // Swap procedural/imported factories only in the intercepted TrainManager module (see route below).
-   window.__proceduralTrainQA=baseline;q.respawn();q.frame();
-  },baseline);
+   q.respawn();q.frame();
+  });
   await page.waitForTimeout(500);
-  measurements.push({baseline,...await page.evaluate(async()=>{
+  measurements.push({importedOnly:true,...await page.evaluate(async()=>{
    const q=window.__trainQA,r=q.sceneManager.renderer;r.info.autoReset=false;r.info.reset();q.sceneManager.render();
    const draws=r.info.render.calls,triangles=r.info.render.triangles;r.info.autoReset=true;
    const frames=[];let last=performance.now();await new Promise(resolve=>{const tick=t=>{frames.push(t-last);last=t;if(frames.length<120)requestAnimationFrame(tick);else resolve();};requestAnimationFrame(tick);});frames.shift();frames.sort((a,b)=>a-b);
@@ -101,7 +95,7 @@ try {
  await failed.goto('http://127.0.0.1:5173/?world=transperth-failure-qa');await failed.waitForFunction(()=>window.__trainQA);await failed.evaluate(()=>window.__trainQA.seed());
  await failed.waitForFunction(()=>window.__trainQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__trainQA.stats());
- if(fallback.trains[0].cars.some(c=>c.name==='transperth-commuter-car'))throw new Error('Failed download was not procedural');
+ if(fallback.trains.flatMap(t=>t.cars).some(c=>c.name!=='train-model-loading'))throw new Error('Failed download displayed substitute stock');
  await failed.unroute('**/models/transperth/*.glb');await failed.evaluate(()=>window.__trainQA.respawn());
  await failed.waitForFunction(()=>window.__trainQA.stats().status==='ready');
  const cleared=await browser.newPage();await instrument(cleared);
@@ -111,6 +105,6 @@ try {
  await cleared.waitForFunction(()=>window.__trainQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__trainQA.stats())).trains.length)throw new Error('Cleared trains reappeared after load');
  if(errors.length)throw new Error(errors.join('\n'));
- const result={initial,curve,night,reversal,resources,measurements,fallbackRecovered:true,clearDuringLoad:true,errors};
+ const result={initial,curve,night,reversal,resources,measurements,failedDownloadRecovered:true,clearDuringLoad:true,errors};
  await fs.writeFile(path.join(output,'results.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 } finally {await browser.close();}

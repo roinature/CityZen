@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
-import type { CarManager } from '../CarManager.js';
+import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { ExploreWorld } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
+import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
@@ -43,13 +44,13 @@ interface ModeInfo {
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string }> = {
   drive: {
     label: 'Drive', key: 'C', pick: 'Click a road on the map to start driving', none: 'No road there. Click closer to a road',
-    hint: 'W/S or ↑/↓ drive · A/D or ←/→ steer · Space brake · V camera · Esc exit',
-    exit: 'Exit car', touch: [['Brake', 'action']],
+    hint: 'W/↑ accelerate · S/↓ brake/reverse · A/D steer · Space handbrake/drift · E get out · V camera · Esc exit',
+    exit: 'Exit car', touch: [['Handbrake', 'action'], ['Get out', 'use']],
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/S walk · A/D turn · drag to look · Shift run · Space jump · E ride a passing car · V camera · Esc exit',
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Ride', 'use']],
+    hint: 'W/S walk · A/D turn · drag to look · Shift run · Space jump · E enter a home / drive / ride a boat · V camera · Esc exit',
+    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
@@ -100,6 +101,8 @@ export class ExploreMode {
   private shot: CameraShot = { position: new THREE.Vector3(), look: new THREE.Vector3(), rigid: false };
   private snapCamera = true;
 
+  private helicopter: HelicopterId = DEFAULT_HELICOPTER;
+  private aircraftPicker: HTMLLabelElement;
   private hud: HTMLDivElement;
   private speedEl: HTMLSpanElement;
   private unitEl: HTMLSpanElement;
@@ -144,7 +147,10 @@ export class ExploreMode {
 
     this.exitEl = document.createElement('button');
     this.exitEl.className = 'hud-button drive-exit';
-    this.exitEl.addEventListener('click', () => this.stop());
+    this.exitEl.addEventListener('click', () => {
+      if (this.traveller instanceof CarTraveller) this.switchTo(this.traveller.getOut());
+      else this.stop();
+    });
 
     const pad = document.createElement('div');
     pad.className = 'drive-touch';
@@ -162,7 +168,25 @@ export class ExploreMode {
     this.minimap.className = 'drive-minimap';
     this.minimap.setAttribute('aria-hidden', 'true');
 
-    this.hud.append(this.minimap, gauge, this.hintEl, this.exitEl, pad);
+    this.aircraftPicker = document.createElement('label');
+    this.aircraftPicker.className = 'drive-aircraft-picker';
+    this.aircraftPicker.hidden = true;
+    this.aircraftPicker.append('Helicopter ');
+    const aircraft = document.createElement('select');
+    aircraft.setAttribute('aria-label', 'Helicopter');
+    for (const model of HELICOPTERS) {
+      const option = document.createElement('option');
+      option.value = model.id; option.textContent = model.label;
+      aircraft.append(option);
+    }
+    aircraft.value = this.helicopter;
+    aircraft.addEventListener('change', () => {
+      this.helicopter = aircraft.value as HelicopterId;
+      if (this.traveller instanceof FlyTraveller) this.traveller.selectAircraft(this.helicopter);
+      aircraft.blur();
+    });
+    this.aircraftPicker.append(aircraft);
+    this.hud.append(this.minimap, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -247,11 +271,11 @@ export class ExploreMode {
     return true;
   }
 
-  private create(kind: ExploreKind): Traveller {
+  private create(kind: ExploreKind, target?: Rideable): Traveller {
     switch (kind) {
-      case 'drive': return new CarTraveller();
+      case 'drive': return new CarTraveller(!target);
       case 'walk': return new WalkTraveller();
-      case 'fly': return new FlyTraveller();
+      case 'fly': return new FlyTraveller(this.helicopter);
       case 'boat': return new BoatTraveller();
       case 'ride': return new RideTraveller();
       case 'train': return new TrainTraveller();
@@ -260,7 +284,9 @@ export class ExploreMode {
 
   private mount(traveller: Traveller): void {
     this.traveller = traveller;
+    this.aircraftPicker.hidden = traveller.kind !== 'fly';
     this.scene.add(traveller.object);
+    if (traveller.environment) this.scene.add(traveller.environment);
     const info = EXPLORE_MODES[traveller.kind];
     this.hintEl.textContent = info.hint;
     this.exitEl.textContent = info.exit;
@@ -277,8 +303,10 @@ export class ExploreMode {
     let next: Traveller | null = null;
     for (const kind of [handoff.kind, handoff.fallback]) {
       if (!kind) continue;
-      const candidate = this.create(kind);
-      const ok = candidate instanceof RideTraveller && handoff.target
+      const candidate = this.create(kind, handoff.target);
+      const ok = candidate instanceof CarTraveller && handoff.target
+        ? candidate.board(this.world, handoff.target)
+        : candidate instanceof RideTraveller && handoff.target
         ? (candidate.board(this.world, handoff.target, !!handoff.vessel), true)
         : candidate.place(this.world, handoff.x, handoff.z, true);
       if (ok) {
@@ -351,7 +379,7 @@ export class ExploreMode {
     this.drawMinimap();
     const [value, unit] = current.gauge();
     this.speedEl.textContent = value;
-    this.unitEl.textContent = unit;
+    this.unitEl.textContent = current instanceof CarTraveller ? `${unit} · ${current.gearLabel()}` : unit;
   }
 
   cycleCamera(): void {

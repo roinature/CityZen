@@ -10,25 +10,31 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/roinature/cityzen/internal/pascal"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // Events the page listens for; see client/src/desktop/nativeBridge.ts.
 const (
-	eventOpenURL    = "cityzen:open-url"
-	eventBeforeQuit = "cityzen:before-quit"
+	eventOpenURL      = "cityzen:open-url"
+	eventBeforeQuit   = "cityzen:before-quit"
+	eventPascalClosed = "cityzen:pascal-closed"
 )
 
 const (
-	urlScheme      = "cityzen:"
-	maxBackupBytes = 256 << 20
+	urlScheme        = "cityzen:"
+	pascalWindowName = "building-design"
+	maxBackupBytes   = 256 << 20
 )
 
 // DesktopService is what the page can ask of the operating system. Its exported
 // methods are callable from JavaScript as main.DesktopService.<Method>.
 type DesktopService struct {
-	app  *application.App
-	quit *quitGate
+	app       *application.App
+	quit      *quitGate
+	pascal    *pascal.Runtime
+	pascalURL string // accessed on the GUI thread
 
 	mu        sync.Mutex
 	launchURL string
@@ -129,4 +135,60 @@ func (s *DesktopService) FrontendReady() {
 // ConfirmQuit tells the app that the page has finished saving.
 func (s *DesktopService) ConfirmQuit() {
 	s.quit.confirm()
+}
+
+// StartPascalEditor prepares and starts CityZen's private editor, returning its frame origin.
+func (s *DesktopService) StartPascalEditor() (string, error) {
+	if s.pascal == nil {
+		return "", errors.New("the building editor is unavailable on this system")
+	}
+	return s.pascal.Start()
+}
+
+// PascalScene requests a scene or creates one in the managed editor.
+func (s *DesktopService) PascalScene(id, content string) (pascal.SceneResponse, error) {
+	if s.pascal == nil {
+		return pascal.SceneResponse{}, errors.New("the building editor is unavailable on this system")
+	}
+	return s.pascal.Scene(id, content)
+}
+
+// OpenPascalProject opens a CityZen window. The editor must load as a top-level
+// page because WKWebView can block HTTP iframes inside the game's wails:// page.
+func (s *DesktopService) OpenPascalProject(id string) error {
+	if s.pascal == nil {
+		return errors.New("the building editor is unavailable on this system")
+	}
+	url, err := s.pascal.ProjectURL(id)
+	if err != nil {
+		return err
+	}
+	application.InvokeSync(func() {
+		if window, exists := s.app.Window.GetByName(pascalWindowName); exists {
+			if url != s.pascalURL {
+				window.SetURL(url)
+				s.pascalURL = url
+			}
+			window.Show()
+			window.Focus()
+			return
+		}
+		s.pascalURL = url
+		window := s.app.Window.NewWithOptions(application.WebviewWindowOptions{
+			Name: pascalWindowName, Title: "Building Design — CityZen", URL: url,
+			Width: 1280, Height: 850, MinWidth: 780, MinHeight: 550,
+		})
+		window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+			s.app.Event.Emit(eventPascalClosed)
+		})
+		window.Focus()
+	})
+	return nil
+}
+
+func (s *DesktopService) ServiceShutdown() error {
+	if s.pascal != nil {
+		s.pascal.Close()
+	}
+	return nil
 }

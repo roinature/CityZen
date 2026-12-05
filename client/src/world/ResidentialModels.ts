@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL } from './JuniperCourt.js';
+import { METRES_PER_CELL } from './explore/PascalInterior.js';
+
+export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay'] as const;
+export const PASCAL_COTTAGE_MODEL = 'pascal-cottage';
+export const ALL_RESIDENTIAL_MODELS = [...RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, JUNIPER_COURT_MODEL] as const;
+export type ResidentialModelId = typeof ALL_RESIDENTIAL_MODELS[number];
+type ResidentialComplexId = typeof RESIDENTIAL_MODELS[number];
+/** Whole complexes need several zoning tiles, rather than a miniature 1×1 lot. */
+export const RESIDENTIAL_MODEL_FOOTPRINTS: Record<ResidentialComplexId, { w: number; d: number }> = {
+  'canal-ward': { w: 3, d: 3 },
+  'crimson-relay': { w: 4, d: 4 },
+};
+export interface ResidentialModel {
+  size: THREE.Vector3;
+  entry?: { x: number; z: number };
+  parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>;
+}
+
+/** Bake glTF transforms and street-facing rotation into unit-sized geometry. */
+export function prepareResidentialModel(scene: THREE.Object3D, facing: number, entryPoint?: THREE.Vector3): ResidentialModel {
+  scene.updateMatrixWorld(true);
+  const rotation = new THREE.Matrix4().makeRotationY((1 - facing) * Math.PI / 2);
+  const parts: ResidentialModel['parts'] = [];
+  scene.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).applyMatrix4(rotation);
+    // GLTFLoader splits primitives into individual material meshes.
+    if (Array.isArray(child.material)) throw new Error('Expected one material per residential primitive');
+    parts.push({ geometry, material: child.material });
+  });
+  const bounds = new THREE.Box3();
+  for (const { geometry } of parts) {
+    geometry.computeBoundingBox();
+    bounds.union(geometry.boundingBox!);
+  }
+  const size = bounds.getSize(new THREE.Vector3());
+  if (![size.x, size.y, size.z].every(n => Number.isFinite(n) && n > 0)) {
+    throw new Error('Residential model has invalid bounds');
+  }
+  const center = bounds.getCenter(new THREE.Vector3());
+  for (const { geometry } of parts) {
+    geometry.translate(-center.x, -bounds.min.y, -center.z);
+    geometry.scale(1 / size.x, 1 / size.y, 1 / size.z);
+  }
+  const entry = entryPoint?.clone().applyMatrix4(rotation).sub(center).divide(size);
+  return { size, parts, entry };
+}
+
+const pending = new Map<ResidentialModelId, Promise<ResidentialModel[]>>();
+export function loadResidentialModel(id: ResidentialModelId): Promise<ResidentialModel[]> {
+  let result = pending.get(id);
+  if (!result) {
+    result = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${id}/${id}.glb`);
+      let entry: THREE.Vector3 | undefined;
+      if (id === JUNIPER_COURT_MODEL) {
+        // Native Pascal exports use metres. The live building renderer uses CityZen cells.
+        scene.scale.multiplyScalar(1 / METRES_PER_CELL);
+        const ground = JUNIPER_COURT_BUILDING.ground;
+        entry = new THREE.Vector3(ground.centerX + ground.door.x, 0, ground.frontZ);
+      }
+      const models = [0, 1, 2, 3].map(facing => prepareResidentialModel(scene, facing, entry));
+      scene.traverse(child => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
+      return models;
+    });
+    pending.set(id, result);
+  }
+  return result;
+}

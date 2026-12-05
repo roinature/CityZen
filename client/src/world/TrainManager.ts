@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createClass47Car, loadClass47 } from './Class47Train.js';
+import { createOldTram, loadOldTram } from './OldTram.js';
+import { createGlinkSection, GLINK_SECTION_OFFSETS, loadGlinkTram } from './GlinkTram.js';
 import { createTransperthCar, loadTransperthModels } from './TransperthTrain.js';
 import {
   BuildingType,
@@ -25,6 +28,11 @@ import {
 } from './RailNetwork.js';
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
+type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
+const electricTram = (model?: CommuterModel): boolean => model === 'glink' || model === 'old-tram';
+const commuterModelFor = (kind: TrainKind, id: number): CommuterModel => kind !== 'commuter' || id % 4 === 0 ? 'class47'
+  : kind === 'commuter' && id % 3 === 0 ? 'old-tram'
+  : kind === 'commuter' && id % 2 === 0 ? 'glink' : 'transperth';
 export type TrainPhase = 'running' | 'boarding' | 'departing';
 
 export interface ActiveTrainInfo {
@@ -81,6 +89,7 @@ interface TrainCar {
   dispose?: () => void;
   setCabFacing?: (forward: boolean) => void;
   nightWindowIntensity?: number;
+  reverse?: () => void;
   mesh: THREE.Group;
   windowMats: THREE.MeshStandardMaterial[];
   /** Cab-end lamp: white headlight when leading, red tail light when trailing. */
@@ -107,6 +116,8 @@ interface Train {
   kind: TrainKind;
   cars: TrainCar[];
   carSpacing: number;
+  carOffsets?: readonly number[];
+  commuterModel?: CommuterModel;
   path: RailPath;
   s: number;
   v: number;
@@ -206,11 +217,9 @@ const CAR_SPACING: Record<TrainKind, number> = {
   freight: 0.7,
 };
 
-const CAR_COUNTS: Record<TrainKind, number> = {
-  commuter: 2,
-  express: 5,
-  freight: 6,
-};
+function trainCarCount(model: CommuterModel): number {
+  return model === 'glink' ? GLINK_SECTION_OFFSETS.length : model === 'old-tram' ? 1 : model === 'class47' ? 4 : 2;
+}
 
 /** Top-speed multipliers on straight track, and through curves & crossings. */
 const SPEED_MUL: Record<TrainKind, { straight: number; electrified: number; curve: number }> = {
@@ -293,137 +302,25 @@ function railSignature(buildings: readonly PlacedBuilding[]): string {
   return sig;
 }
 
-function trainLength(train: Pick<Train, 'cars' | 'carSpacing'>): number {
-  return (train.cars.length - 1) * train.carSpacing;
+function carOffset(train: Pick<Train, 'carSpacing' | 'carOffsets'>, index: number): number {
+  return train.carOffsets?.[index] ?? index * train.carSpacing;
 }
 
-/**
- * One car. End cars carry a driving cab facing +x; the rear one is turned around,
- * so a train can reverse out of a terminus without running its locomotive round.
- */
-function createTrainCarMesh(kind: TrainKind, carIdx: number, totalCars: number, isNight: boolean): TrainCar {
-  if (kind === 'commuter') {
-    const imported = createTransperthCar(carIdx === 0, carIdx === totalCars - 1, isNight);
-    if (imported) return imported;
-  }
-  const group = new THREE.Group();
-  const body = new THREE.Group();
-  group.add(body);
-  const windowMats: THREE.MeshStandardMaterial[] = [];
+function trainLength(train: Pick<Train, 'cars' | 'carSpacing' | 'carOffsets'>): number {
+  return carOffset(train, train.cars.length - 1);
+}
 
-  const isLead = carIdx === 0;
-  const isTail = carIdx === totalCars - 1;
-  const isCab = isLead || isTail;
-  if (isTail && !isLead) body.rotation.y = Math.PI;
-
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e2227, roughness: 0.75 });
-  const bogieMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.7 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.55, metalness: 0.25 });
-
-  const winMat = new THREE.MeshStandardMaterial({
-    color: 0x263238,
-    emissive: 0xffe082,
-    emissiveIntensity: isNight ? 1.35 : 0.05,
-    roughness: 0.2,
-    metalness: 0.3,
-  });
-  windowMats.push(winMat);
-
-  const lampMat = isCab
-    ? new THREE.MeshStandardMaterial({ color: 0xfff8e1, emissive: 0xfff3c4, emissiveIntensity: 0.6, roughness: 0.2 })
-    : null;
-
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    body.add(m);
-    return m;
-  };
-
-  // Undercarriage & twin bogies sitting on the rails
-  add(new THREE.BoxGeometry(0.58, 0.045, 0.19), bogieMat, 0, 0.075, 0);
-  for (const bx of [-0.19, 0.19]) {
-    add(new THREE.BoxGeometry(0.14, 0.036, 0.19), wheelMat, bx, 0.06, 0);
-  }
-
-  if (kind === 'express') {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.32, metalness: 0.18 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.35 });
-    const noseMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.35 });
-
-    add(new THREE.BoxGeometry(0.62, 0.165, 0.22), bodyMat, 0, 0.175, 0);
-    add(new THREE.BoxGeometry(0.625, 0.035, 0.226), stripeMat, 0, 0.14, 0);
-    add(new THREE.BoxGeometry(0.58, 0.03, 0.18), roofMat, 0, 0.268, 0);
-    add(new THREE.BoxGeometry(0.54, 0.055, 0.228), winMat, 0, 0.2, 0);
-
-    if (isCab) {
-      const nose = add(new THREE.BoxGeometry(0.15, 0.11, 0.2), bodyMat, 0.34, 0.145, 0);
-      nose.rotation.z = -0.35;
-      add(new THREE.BoxGeometry(0.1, 0.025, 0.205), noseMat, 0.36, 0.125, 0);
-      add(new THREE.BoxGeometry(0.03, 0.03, 0.13), lampMat!, 0.4, 0.125, 0);
-    }
-    if (carIdx === 1 || carIdx === totalCars - 2) {
-      const pantoMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.4, metalness: 0.6 });
-      add(new THREE.BoxGeometry(0.18, 0.014, 0.08), pantoMat, 0, 0.36, 0);
-      const arm1 = add(new THREE.BoxGeometry(0.16, 0.012, 0.012), pantoMat, -0.04, 0.315, 0);
-      arm1.rotation.z = 0.55;
-      const arm2 = add(new THREE.BoxGeometry(0.16, 0.012, 0.012), pantoMat, 0.04, 0.315, 0);
-      arm2.rotation.z = -0.55;
-    }
-  } else if (kind === 'commuter') {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeceff1, roughness: 0.45 });
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0x00695c, roughness: 0.45 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00897b, roughness: 0.45 });
-
-    add(new THREE.BoxGeometry(0.62, 0.17, 0.22), bodyMat, 0, 0.18, 0);
-    add(new THREE.BoxGeometry(0.625, 0.032, 0.225), accentMat, 0, 0.12, 0);
-    add(new THREE.BoxGeometry(0.6, 0.026, 0.2), roofMat, 0, 0.275, 0);
-    for (const wx of [-0.21, -0.07, 0.07, 0.21]) {
-      add(new THREE.BoxGeometry(0.095, 0.06, 0.226), winMat, wx, 0.195, 0);
-    }
-    // Doors
-    for (const dx of [-0.14, 0.14]) {
-      add(new THREE.BoxGeometry(0.05, 0.13, 0.228), accentMat, dx, 0.17, 0);
-    }
-    if (isCab) {
-      add(new THREE.BoxGeometry(0.08, 0.17, 0.224), cabMat, 0.275, 0.18, 0);
-      add(new THREE.BoxGeometry(0.03, 0.055, 0.17), winMat, 0.305, 0.205, 0);
-      for (const lz of [-0.065, 0.065]) {
-        add(new THREE.BoxGeometry(0.02, 0.026, 0.032), lampMat!, 0.315, 0.135, lz);
-      }
-    }
-  } else if (isCab) {
-    // Freight: diesel locomotives at both ends (distributed power)
-    const locoMat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.5 });
-    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.55 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.4 });
-    add(new THREE.BoxGeometry(0.42, 0.14, 0.19), hoodMat, -0.1, 0.165, 0);
-    add(new THREE.BoxGeometry(0.22, 0.2, 0.22), locoMat, 0.19, 0.195, 0);
-    add(new THREE.BoxGeometry(0.62, 0.025, 0.226), stripeMat, 0, 0.105, 0);
-    add(new THREE.BoxGeometry(0.04, 0.06, 0.18), winMat, 0.295, 0.23, 0);
-    add(new THREE.BoxGeometry(0.02, 0.032, 0.06), lampMat!, 0.315, 0.15, 0);
-    add(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 8), wheelMat, -0.05, 0.26, 0);
-  } else {
-    const palette = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x455a64];
-    const cargoMat = new THREE.MeshStandardMaterial({
-      color: palette[(carIdx * 2 + 1) % palette.length],
-      roughness: 0.6,
-    });
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x3e3a36, roughness: 0.8 });
-    add(new THREE.BoxGeometry(0.62, 0.03, 0.22), deckMat, 0, 0.11, 0);
-    if (carIdx % 3 === 2) {
-      // Tank wagon
-      const tank = add(new THREE.CylinderGeometry(0.085, 0.085, 0.54, 12), cargoMat, 0, 0.2, 0);
-      tank.rotation.z = Math.PI / 2;
-    } else {
-      add(new THREE.BoxGeometry(0.54, 0.155, 0.2), cargoMat, 0, 0.2, 0);
-    }
-  }
-
-  group.scale.setScalar(CELL_SIZE);
-  return { mesh: group, windowMats, lampMat };
+/** Imported stock only. Empty groups reserve the formation while its assets load. */
+function createTrainCarMesh(carIdx: number, totalCars: number, isNight: boolean, model: CommuterModel): TrainCar {
+  const car = model === 'class47' ? createClass47Car(carIdx, totalCars, isNight)
+    : model === 'old-tram' ? createOldTram(isNight)
+    : model === 'glink' ? createGlinkSection(carIdx, isNight)
+    : createTransperthCar(carIdx === 0, carIdx === totalCars - 1, isNight);
+  if (car) return car;
+  // No geometry, materials, or substitute vehicles appear before the imported model.
+  const mesh = new THREE.Group(); mesh.name = 'train-model-loading';
+  mesh.scale.setScalar(CELL_SIZE);
+  return { mesh, windowMats: [], lampMat: null, dispose: () => {} };
 }
 
 function disposeTrainCar(car: TrainCar): void {
@@ -456,6 +353,9 @@ export class TrainManager {
   private stationNames = new Map<string, string>();
   private ridingId: number | null = null;
   private modelStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private glinkStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private class47Status: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private oldTramStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -491,6 +391,9 @@ export class TrainManager {
 
   clear(): void {
     if (this.modelStatus === 'failed') this.modelStatus = 'idle';
+    if (this.glinkStatus === 'failed') this.glinkStatus = 'idle';
+    if (this.class47Status === 'failed') this.class47Status = 'idle';
+    if (this.oldTramStatus === 'failed') this.oldTramStatus = 'idle';
     this.clearTrains();
     this.network = null;
     this.railSig = '';
@@ -505,7 +408,7 @@ export class TrainManager {
       this.modelStatus = 'ready';
       // Upgrade only the current trains. Clearing/switching cities during loading is safe.
       for (const train of this.trains) {
-        if (train.kind !== 'commuter') continue;
+        if (train.kind !== 'commuter' || (train.commuterModel && train.commuterModel !== 'transperth')) continue;
         train.cars = train.cars.map((old, i) => {
           const car = createTransperthCar(i === 0, i === train.cars.length - 1, this.isNight)!;
           car.mesh.position.copy(old.mesh.position);
@@ -518,8 +421,90 @@ export class TrainManager {
       }
     }).catch(error => {
       this.modelStatus = 'failed';
-      console.warn('Transperth models unavailable; keeping procedural commuter trains.', error);
+      this.retireUnloadedTrains('transperth');
+      console.warn('Transperth models unavailable; service suspended until retry.', error);
     });
+  }
+
+  private ensureGlinkModel(): void {
+    if (this.glinkStatus !== 'idle') return;
+    this.glinkStatus = 'loading';
+    void loadGlinkTram().then(() => {
+      this.glinkStatus = 'ready';
+      for (const train of this.trains) {
+        if (train.commuterModel !== 'glink') continue;
+        train.cars = train.cars.map((old, i) => {
+          const car = createGlinkSection(i, this.isNight)!;
+          car.mesh.position.copy(old.mesh.position);
+          car.mesh.quaternion.copy(old.mesh.quaternion);
+          car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh);
+          return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.glinkStatus = 'failed';
+      this.retireUnloadedTrains('glink');
+      console.warn('G:link model unavailable; service suspended until retry.', error);
+    });
+  }
+
+  private ensureOldTramModel(): void {
+    if (this.oldTramStatus !== 'idle') return;
+    this.oldTramStatus = 'loading';
+    void loadOldTram().then(() => {
+      this.oldTramStatus = 'ready';
+      for (const train of this.trains) {
+        if (train.commuterModel !== 'old-tram') continue;
+        train.cars = train.cars.map(old => {
+          const car = createOldTram(this.isNight)!;
+          car.mesh.position.copy(old.mesh.position); car.mesh.quaternion.copy(old.mesh.quaternion); car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh); return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.oldTramStatus = 'failed';
+      this.retireUnloadedTrains('old-tram');
+      console.warn('Old tram unavailable; service suspended until retry.', error);
+    });
+  }
+
+  private ensureClass47Model(): void {
+    if (this.class47Status !== 'idle') return;
+    this.class47Status = 'loading';
+    void loadClass47().then(() => {
+      this.class47Status = 'ready';
+      for (const train of this.trains) {
+        if (train.commuterModel !== 'class47') continue;
+        train.cars = train.cars.map((old, i) => {
+          const car = createClass47Car(i, train.cars.length, this.isNight)!;
+          car.mesh.position.copy(old.mesh.position); car.mesh.quaternion.copy(old.mesh.quaternion); car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh); return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.class47Status = 'failed';
+      this.retireUnloadedTrains('class47');
+      console.warn('Class 47 unavailable; service suspended until retry.', error);
+    });
+  }
+
+  private retireUnloadedTrains(model: CommuterModel): void {
+    for (const train of this.trains) {
+      if (train.commuterModel === model) train.leaving = 0;
+    }
+  }
+
+  private ensureTrainModel(model: CommuterModel): boolean {
+    switch (model) {
+      case 'class47': this.ensureClass47Model(); return this.class47Status !== 'failed';
+      case 'glink': this.ensureGlinkModel(); return this.glinkStatus !== 'failed';
+      case 'old-tram': this.ensureOldTramModel(); return this.oldTramStatus !== 'failed';
+      case 'transperth': this.ensureCommuterModels(); return this.modelStatus !== 'failed';
+    }
   }
 
   private clearTrains(): void {
@@ -553,6 +538,12 @@ export class TrainManager {
       if (!this.network.tiles.has(head.cellKey) || !dest || dest.buildingId !== train.destTile.buildingId) {
         train.leaving = 0;
         continue;
+      }
+      if (electricTram(train.commuterModel)) {
+        const rear = Math.max(0, train.s - trainLength(train) - CAR_HALF);
+        const lostWire = train.path.cellKeys.some((key, i) =>
+          (train.path.ss[i + 1] ?? train.path.length) >= rear && !this.network!.tiles.get(key)?.isElectrified);
+        if (lostWire) { train.v = 0; train.leaving = 0; continue; }
       }
       // Re-bind to the new tile objects so route-finding from them works
       train.destTile = dest;
@@ -658,7 +649,7 @@ export class TrainManager {
   private measureTrain(train: Train): void {
     const body: Point[] = [];
     for (let i = 0; i < train.cars.length; i++) {
-      const cs = train.s - i * train.carSpacing;
+      const cs = train.s - carOffset(train, i);
       for (const off of [CAR_HALF, 0, -CAR_HALF]) {
         const p = sampleRailPath(train.path, cs + off);
         body.push({ x: p.x, z: p.z });
@@ -959,14 +950,15 @@ export class TrainManager {
 
   // ── Services & routes ───────────────────────────────────────────────
 
-  private endpointsFor(kind: TrainKind, net: RailNetwork): Endpoint[] {
+  private endpointsFor(kind: TrainKind, net: RailNetwork, electrifiedOnly = false): Endpoint[] {
     const out: Endpoint[] = [];
     for (const stop of net.stops) {
-      if (TERMINI[kind].has(stop.type)) {
+      if (TERMINI[kind].has(stop.type) && (!electrifiedOnly || stop.centerTile.isElectrified)) {
         out.push({ tile: stop.centerTile, buildingId: stop.buildingId, type: stop.type, inDir: null });
       }
     }
     for (const p of net.edgePortals) {
+      if (electrifiedOnly && !p.tile.isElectrified) continue;
       out.push({ tile: p.tile, buildingId: null, type: null, inDir: p.inDir });
     }
     return out;
@@ -1026,12 +1018,12 @@ export class TrainManager {
    * straight through if some next destination lies ahead, or turn back. Knowing early
    * lets a train that will turn back run into the platform on the opposite track.
    */
-  private chooseEnd(kind: TrainKind, net: RailNetwork, finalDir: number, target: Endpoint): { reverseAtEnd: boolean; nextTarget: Endpoint | null } {
+  private chooseEnd(kind: TrainKind, net: RailNetwork, finalDir: number, target: Endpoint, electrifiedOnly = false): { reverseAtEnd: boolean; nextTarget: Endpoint | null } {
     if (!target.buildingId) return { reverseAtEnd: false, nextTarget: null };
-    const options = shuffled(this.endpointsFor(kind, net).filter(e => e.tile !== target.tile));
+    const options = shuffled(this.endpointsFor(kind, net, electrifiedOnly).filter(e => e.tile !== target.tile));
     options.sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
     for (const c of options.slice(0, 4)) {
-      const steps = net.findRoute(target.tile, [finalDir], c.tile);
+      const steps = net.findRoute(target.tile, [finalDir], c.tile, { electrifiedOnly });
       if (steps && steps.length >= 3) return { reverseAtEnd: false, nextTarget: c };
     }
     return { reverseAtEnd: true, nextTarget: options[0] ?? null };
@@ -1051,8 +1043,9 @@ export class TrainManager {
     prefix: RailPoints | null,
     base: { enterFromEdge?: boolean; crossover?: boolean },
     startS: (path: RailPath) => number,
+    electrifiedOnly = false,
   ): { path: RailPath; s: number; wrongWay: boolean; reverseAtEnd: boolean; nextTarget: Endpoint | null; recipe: LegRecipe; claimS: number } {
-    const end = this.chooseEnd(kind, net, steps[steps.length - 1].dir, target);
+    const end = this.chooseEnd(kind, net, steps[steps.length - 1].dir, target, electrifiedOnly);
     const recipe: LegRecipe = { steps, target, prefix, base };
     const build = (endCrossover?: number) => {
       const leg = this.buildLeg(kind, net, steps, { ...base, exitToEdge: !target.buildingId, endCrossover });
@@ -1145,7 +1138,8 @@ export class TrainManager {
   private spawnAmbientTrain(net: RailNetwork): Train | null {
     const kind = this.pickKind(net);
     if (!kind) return null;
-    const endpoints = this.endpointsFor(kind, net);
+    const electricEnds = electricTram(commuterModelFor(kind, this.nextId)) ? this.endpointsFor(kind, net, true) : [];
+    const endpoints = electricEnds.length >= 2 ? electricEnds : this.endpointsFor(kind, net);
     if (endpoints.length < 2) return null;
 
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -1163,19 +1157,27 @@ export class TrainManager {
   private launch(kind: TrainKind, net: RailNetwork, a: Endpoint, b: Endpoint): Train | null {
     const stop = a.buildingId ? net.stopByBuildingId.get(a.buildingId) : undefined;
     const startDirs = stop ? (stop.axis === 'EW' ? [0, 2] : [1, 3]) : [a.inDir ?? 0];
-    const steps = net.findRoute(a.tile, startDirs, b.tile);
+    let commuterModel = commuterModelFor(kind, this.nextId);
+    let steps = net.findRoute(a.tile, startDirs, b.tile, { electrifiedOnly: electricTram(commuterModel) });
+    if ((!steps || steps.length < 3) && electricTram(commuterModel)) {
+      // Keep ordinary rail served without placing an electric-only tram on it.
+      commuterModel = 'transperth'; steps = net.findRoute(a.tile, startDirs, b.tile);
+    }
     if (!steps || steps.length < 3) return null;
 
+    if (!this.ensureTrainModel(commuterModel)) return null;
     const enterFromEdge = !a.buildingId;
-    const len = (CAR_COUNTS[kind] - 1) * CAR_SPACING[kind];
+    const len = commuterModel === 'glink'
+      ? GLINK_SECTION_OFFSETS[GLINK_SECTION_OFFSETS.length - 1]
+      : (trainCarCount(commuterModel) - 1) * CAR_SPACING[kind];
     // Stand the train centred on the platform, or just off the map edge
     const leg = this.composeLeg(kind, len, net, steps, b, null, { enterFromEdge },
-      path => (enterFromEdge ? 0 : Math.min(path.length * 0.3, len * 0.5)));
+      path => (enterFromEdge ? 0 : Math.min(path.length * 0.3, len * 0.5)), electricTram(commuterModel));
     const { path, s: s0 } = leg;
     if (!this.isStretchClear(path, s0 - len - 0.6, s0 + 1.6)) return null;
 
     return this.createTrain({
-      kind,
+      kind, commuterModel,
       path,
       s0,
       originBuildingId: a.buildingId,
@@ -1195,6 +1197,7 @@ export class TrainManager {
 
   private createTrain(opts: {
     kind: TrainKind;
+    commuterModel: CommuterModel;
     path: RailPath;
     s0: number;
     originBuildingId: string | null;
@@ -1210,10 +1213,11 @@ export class TrainManager {
     recipe: LegRecipe;
     claimS: number;
   }): Train {
-    const count = CAR_COUNTS[opts.kind];
+    const glink = opts.commuterModel === 'glink';
+    const count = trainCarCount(opts.commuterModel);
     const cars: TrainCar[] = [];
     for (let i = 0; i < count; i++) {
-      const car = createTrainCarMesh(opts.kind, i, count, this.isNight);
+      const car = createTrainCarMesh(i, count, this.isNight, opts.commuterModel);
       this.scene.add(car.mesh);
       cars.push(car);
     }
@@ -1224,6 +1228,8 @@ export class TrainManager {
       kind: opts.kind,
       cars,
       carSpacing: CAR_SPACING[opts.kind],
+      carOffsets: glink ? [...GLINK_SECTION_OFFSETS] : undefined,
+      commuterModel: opts.commuterModel,
       path: opts.path,
       s: opts.s0,
       v: opts.startFromEdge ? head.speed * 0.8 : 0,
@@ -1265,13 +1271,16 @@ export class TrainManager {
   }
 
   private stepTrain(train: Train, net: RailNetwork, dt: number): boolean {
-    train.age += dt;
+    if (train.cars[0]?.mesh.name !== 'train-model-loading') train.age += dt;
     if (train.ghost > 0) train.ghost -= dt;
     if (train.leaving >= 0) {
       train.leaving += dt;
       this.positionCars(train);
       return train.leaving < FADE_SECONDS;
     }
+
+    // Loading formations hold their departure position and never run invisibly.
+    if (train.cars[0]?.mesh.name === 'train-model-loading') return true;
 
     if (train.phase === 'boarding') {
       train.v = 0;
@@ -1376,7 +1385,7 @@ export class TrainManager {
    */
   private planNextLeg(train: Train, net: RailNetwork): boolean {
     const riding = train.id === this.ridingId;
-    let candidates = this.endpointsFor(train.kind, net).filter(e =>
+    let candidates = this.endpointsFor(train.kind, net, electricTram(train.commuterModel)).filter(e =>
       e.buildingId ? e.buildingId !== train.destBuildingId : e.tile !== train.destTile);
     // A passenger is shown round the city's stations rather than taken off the map
     if (riding && candidates.some(c => c.buildingId)) candidates = candidates.filter(c => c.buildingId);
@@ -1396,20 +1405,26 @@ export class TrainManager {
 
     const forward = (target: Endpoint): boolean => {
       if (!here || train.destIsEdge) return false;
-      const steps = net.findRoute(here, [train.lastHeadingDir], target.tile);
+      const steps = net.findRoute(here, [train.lastHeadingDir], target.tile, { electrifiedOnly: electricTram(train.commuterModel) });
       if (!steps || steps.length < 3) return false;
       const prefix = sliceRailPath(train.path, train.s - len - 0.6, train.s, false);
-      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: onWrongTrack }, () => 0);
+      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: onWrongTrack }, () => 0, electricTram(train.commuterModel));
       this.startLeg(train, net, steps, leg, target);
       return true;
     };
     const reverse = (target: Endpoint): boolean => {
       if (!tailTile) return false;
-      const steps = net.findRoute(tailTile, [tail.entryDir ^ 2], target.tile);
+      const steps = net.findRoute(tailTile, [tail.entryDir ^ 2], target.tile, { electrifiedOnly: electricTram(train.commuterModel) });
       if (!steps || steps.length < 3) return false;
       const prefix = sliceRailPath(train.path, train.s - len, train.s, true);
-      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: !onWrongTrack }, () => 0);
+      const leg = this.composeLeg(train.kind, len, net, steps, target, prefix, { crossover: !onWrongTrack }, () => 0, electricTram(train.commuterModel));
+      for (const car of train.cars) car.reverse?.();
       train.cars.reverse();
+      if (train.carOffsets) {
+        const offsets = train.carOffsets;
+        const length = offsets[offsets.length - 1];
+        train.carOffsets = [...offsets].reverse().map(offset => length - offset);
+      }
       this.startLeg(train, net, steps, leg, target);
       this.setCabLamps(train);
       return true;
@@ -1478,7 +1493,7 @@ export class TrainManager {
     const scaleY = Math.max(0.01, Math.min(fadeIn, fadeOut));
 
     for (let i = 0; i < train.cars.length; i++) {
-      const sample = sampleRailPath(train.path, train.s - i * train.carSpacing);
+      const sample = sampleRailPath(train.path, train.s - carOffset(train, i));
       const car = train.cars[i];
       car.mesh.position.set(sample.x * CELL_SIZE, 0, sample.z * CELL_SIZE);
       car.mesh.rotation.y = sample.yaw;
@@ -1545,7 +1560,11 @@ export class TrainManager {
     const origin: Endpoint = { tile: stop.centerTile, buildingId, type: stop.type, inDir: null };
     for (const tryKind of [kind, 'commuter', 'express', 'freight'] as const) {
       if (!TERMINI[tryKind].has(stop.type)) continue;
-      const targets = shuffled(this.endpointsFor(tryKind, net)).filter(e => e.buildingId !== buildingId && !this.isFull(e));
+      let targets = shuffled(this.endpointsFor(tryKind, net)).filter(e => e.buildingId !== buildingId && !this.isFull(e));
+      if (origin.tile.isElectrified && electricTram(commuterModelFor(tryKind, this.nextId))) {
+        const wiredTargets = targets.filter(e => e.tile.isElectrified);
+        if (wiredTargets.length) targets = wiredTargets;
+      }
       // Prefer real stations over the map edge
       targets.sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
       for (const target of targets) {
@@ -1630,7 +1649,7 @@ export class TrainManager {
     const t = this.trains.find(tr => tr.id === id);
     if (!t) return null;
     const i = Math.max(0, Math.min(t.cars.length - 1, index));
-    const p = sampleRailPath(t.path, t.s - i * t.carSpacing);
+    const p = sampleRailPath(t.path, t.s - carOffset(t, i));
     return { x: p.x, z: p.z, yaw: p.yaw };
   }
 

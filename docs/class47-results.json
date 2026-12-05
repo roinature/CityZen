@@ -1,0 +1,149 @@
+{
+  "plainRail": {
+    "model": "class47",
+    "cars": 4,
+    "electrified": false
+  },
+  "initial": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 4,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "class47-locomotive",
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-coach",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-coach",
+            "windowIntensity": 0.03,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-locomotive",
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 257,
+      "textures": 18
+    }
+  },
+  "curve": [
+    {
+      "x": 36.25073517805781,
+      "z": 20.835750384540987,
+      "yaw": -1.0799224746713778
+    },
+    {
+      "x": 35.57678480650534,
+      "z": 20.699996005251492,
+      "yaw": 0.00005202524670744278
+    },
+    {
+      "x": 34.856784806609255,
+      "z": 20.7,
+      "yaw": 0
+    },
+    {
+      "x": 34.136784806609256,
+      "z": 20.7,
+      "yaw": 0
+    }
+  ],
+  "night": {
+    "status": "ready",
+    "trains": [
+      {
+        "id": 4,
+        "kind": "commuter",
+        "cars": [
+          {
+            "name": "class47-locomotive",
+            "lamp": 16774084,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-coach",
+            "windowIntensity": 0.25,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-coach",
+            "windowIntensity": 0.25,
+            "cabRotation": 0
+          },
+          {
+            "name": "class47-locomotive",
+            "lamp": 16717636,
+            "cabRotation": 3.141592653589793
+          }
+        ]
+      }
+    ],
+    "memory": {
+      "geometries": 257,
+      "textures": 19
+    }
+  },
+  "reversal": {
+    "reversed": true,
+    "head": 0,
+    "tail": 3.141592653589793,
+    "headLamp": 16774084,
+    "tailLamp": 16717636
+  },
+  "resources": {
+    "before": {
+      "geometries": 257,
+      "textures": 19
+    },
+    "after": {
+      "geometries": 257,
+      "textures": 19
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 137,
+      "triangles": 39174,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 107,
+      "triangles": 103514,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": true,
+      "draws": 137,
+      "triangles": 39174,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 107,
+      "triangles": 103514,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    }
+  ],
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_PASCAL_URL?: string;
   readonly VITE_ICE_SERVERS?: string;
   readonly VITE_TURN_URL?: string;
   readonly VITE_TURN_USERNAME?: string;

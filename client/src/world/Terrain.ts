@@ -1,5 +1,6 @@
 import { getSite, type Grid } from '@cityzen/shared';
 import { drawSiteMap } from './SiteMap.js';
+import { loadCountryside } from './Countryside.js';
 import * as THREE from 'three';
 import { BUILDING_DEFS, BuildingType, DEFAULT_GRID_SIZE, CELL_SIZE, getStarterEntranceX } from '@cityzen/shared';
 
@@ -185,11 +186,11 @@ export function createTerrain(scene: THREE.Scene) {
   const size = DEFAULT_GRID_SIZE * CELL_SIZE;
 
   // Playable plot
-  const grass = createGrassTexture('#93a873', ['#8ca26b', '#9aae7a', '#8fa46e', '#9db180']);
+  let grass: THREE.Texture = createGrassTexture('#93a873', ['#8ca26b', '#9aae7a', '#8fa46e', '#9db180']);
   grass.repeat.set(size / 8, size / 8);
   const geometry = new THREE.PlaneGeometry(size, size);
   geometry.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: grass }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 }));
   mesh.position.set(size / 2, 0, size / 2);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
@@ -202,7 +203,9 @@ export function createTerrain(scene: THREE.Scene) {
   const outerGeometry = new THREE.PlaneGeometry(outerSize, outerSize);
   outerGeometry.rotateX(-Math.PI / 2);
   const outer = new THREE.Mesh(outerGeometry, new THREE.MeshLambertMaterial({ map: outerGrass }));
-  outer.position.set(size / 2, -0.06, size / 2);
+  // Separate the fallback plane from the graded landscape to avoid z-fighting
+  // in the level shoulder around the city and along the entrance road.
+  outer.position.set(size / 2, -0.3, size / 2);
   outer.receiveShadow = true;
   outer.name = 'terrain-outskirts';
   scene.add(outer);
@@ -239,5 +242,30 @@ export function createTerrain(scene: THREE.Scene) {
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
   }
-  return { entranceRoad, setSite };
+  const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {
+    scene.add(group);
+    // Keep the procedural scenery as a loading/failure fallback only.
+    const fallbackTrees = scene.getObjectByName('countryside-trees');
+    if (fallbackTrees) {
+      scene.remove(fallbackTrees);
+      const materials = new Set<THREE.Material>();
+      fallbackTrees.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+        if (object instanceof THREE.InstancedMesh) object.dispose();
+      });
+      materials.forEach(material => material.dispose());
+    }
+    const previousGrass = grass;
+    grass = modelGrass;
+    mesh.material.map = siteTexture ?? grass;
+    mesh.material.needsUpdate = true;
+    previousGrass.dispose();
+    return true;
+  }).catch(error => {
+    console.warn('Countryside model could not load; using procedural terrain.', error);
+    return false;
+  });
+  return { entranceRoad, setSite, countrysideReady };
 }

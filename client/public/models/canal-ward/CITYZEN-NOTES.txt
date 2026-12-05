@@ -1,0 +1,6 @@
+CityZen integration: removed SM_W043_Road and SM_W043_MeshyVehicles.
+Roads and cars are provided by the game. Architecture, canal, paths, and landscaping remain.
+Reapply after replacing the source asset: node scripts/prepare-residential-models.mjs
+Original credits and licensing remain in ATTRIBUTION.txt.
+Tree/vending textures are capped at 512px: npm run models:textures (needs Pillow; run after the script above).
+Geometry is simplified and meshopt-compressed: npm run models:residential-geometry (run last).

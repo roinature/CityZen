@@ -6,6 +6,11 @@ import (
 	"embed"
 	"io/fs"
 	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/roinature/cityzen/internal/pascal"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -23,6 +28,10 @@ func main() {
 	}
 
 	desktop := &DesktopService{}
+	if config, err := os.UserConfigDir(); err == nil && pascal.Available() {
+		desktop.pascal = pascal.New(filepath.Join(config, "CityZen", "Pascal"))
+		defer desktop.pascal.Close()
+	}
 	app := application.New(application.Options{
 		Name:        "CityZen",
 		Description: "A peer-to-peer city-building game",
@@ -31,6 +40,16 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(dist),
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					// Pascal uses its own origin. Keep game assets and native bindings in the game window.
+					if r.Header.Get("X-Wails-Window-Name") == pascalWindowName {
+						http.NotFound(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,

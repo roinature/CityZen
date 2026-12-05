@@ -268,6 +268,10 @@ export class GameClient implements CityConnection {
     return result;
   }
 
+  async setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId?: string): Promise<{ success: boolean; error?: string }> {
+    return this.post('/api/city/street-names', { naming, playerId });
+  }
+
   async save(playerId?: string): Promise<void> {
     const result = await this.post('/api/city/save', { playerId });
     if (result.success) {

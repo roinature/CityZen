@@ -142,7 +142,7 @@ Menu → **Town Planner** replaces the city with a planned town, with a live pre
 
 ### Looks
 
-**V** or the **View** button switches between skyline, isometric, top-down and street cameras. Options has city styles, skyline height, crosswalks and trees. Building shading and the planner's vocabulary are adapted from [citygen](https://github.com/hxtnv/citygen); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**V** or the **View** button switches between skyline, isometric, top-down and street cameras. Options has city styles, skyline height, crosswalks and trees. Low-density homes grow as hipped-roof cottages, gabled porch houses, or flat-roof homes; medium-density apartments use balcony, corniced, or roof-terrace families. Entrances and balconies face an adjacent street, with repeatable designs for each lot. Building shading and the planner's vocabulary are adapted from [citygen](https://github.com/hxtnv/citygen); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Resources
 

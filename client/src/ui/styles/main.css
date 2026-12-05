@@ -351,6 +351,19 @@ body.in-city {
   gap: 4px;
 }
 
+.demand-item {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.demand-item:hover { background: #ffffff18; }
+.demand-item:focus-visible { outline: 2px solid var(--hud-accent); }
+.demand-item.demand-low { border-color: #ffb74d70; }
+
 .demand-label {
   width: 8px;
   font-size: 10px;
@@ -4464,6 +4477,7 @@ body.driving .building-card {
 
 .building-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 9px 12px;
@@ -4561,4 +4575,142 @@ body.driving .building-card {
 
 .touch-confirm-btn.cancel {
   color: #ff9a8f;
+}
+
+.drive-aircraft-picker {
+  position: absolute;
+  top: 88px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  pointer-events: auto;
+  border: 1px solid var(--hud-edge);
+  border-radius: 10px;
+  background: var(--hud-surface);
+  color: var(--hud-text);
+  font-size: 12px;
+}
+.drive-aircraft-picker[hidden] { display: none; }
+.drive-aircraft-picker select {
+  max-width: 190px;
+  padding: 6px;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-edge);
+  border-radius: 6px;
+}
+@media (pointer: coarse) {
+  .drive-aircraft-picker { top: max(130px, calc(env(safe-area-inset-top) + 122px)); right: 16px; }
+}
+
+/* Alerts use the standard toaster and a compact, on-demand session inbox. */
+.message-history {
+  position: fixed;
+  top: max(64px, calc(var(--ui-top) + 52px));
+  right: calc(max(12px, var(--ui-right)) + 66px);
+  z-index: 151;
+  pointer-events: auto;
+  color: var(--hud-text);
+}
+
+.message-history-toggle,
+.message-history-panel {
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-edge);
+  box-shadow: 0 6px 22px rgb(11 23 16 / 24%);
+  border-radius: 12px;
+}
+
+.message-history-toggle {
+  display: block;
+  margin-left: auto;
+  padding: 8px 12px;
+  color: var(--hud-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.message-history-toggle.has-unread { color: var(--hud-accent); }
+.message-history-toggle:focus-visible,
+.message-history-panel button:focus-visible,
+.message-notification:focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: 2px;
+}
+
+.message-history-panel {
+  width: min(350px, calc(100vw - 100px));
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.message-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--hud-edge);
+  font-size: 14px;
+}
+
+.message-history-header button {
+  color: var(--hud-accent);
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.message-history-list {
+  max-height: min(420px, calc(100dvh - 190px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.message-history-empty { padding: 20px 12px; color: var(--hud-muted); font-size: 12px; }
+.message-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hud-text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hud-edge);
+  border-left: 3px solid var(--hud-accent);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.message-history-item.priority-critical { border-left-color: #f2776c; }
+.message-history-item.priority-high { border-left-color: #efba68; }
+.message-history-item.read { border-left-color: transparent; }
+.message-history-item span,
+.message-history-item time { color: var(--hud-muted); }
+.message-history-item time { font-size: 10px; }
+.message-history-item:hover { background: rgb(255 255 255 / 5%); }
+.message-notifications { top: max(108px, calc(var(--ui-top) + 96px)); }
+.message-notification { padding: 12px 36px 12px 12px; }
+.notification-content { min-width: 0; overflow-wrap: anywhere; }
+.notification-icon { margin-right: 0; }
+.notification-close { opacity: 1; }
+
+@media (max-width: 768px) {
+  .message-history { right: max(12px, var(--ui-right)); }
+  .message-history-panel { width: min(350px, calc(100vw - 24px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-notification { transition: none; }
+  .message-notification.priority-critical.enter { animation: none; }
 }

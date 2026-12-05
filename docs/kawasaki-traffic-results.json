@@ -1,0 +1,104 @@
+{
+  "initial": {
+    "status": "ready",
+    "total": 24,
+    "kawasakis": 3,
+    "minis": 3,
+    "cheetahs": 3,
+    "pickups": 3,
+    "selected": 3,
+    "memory": {
+      "geometries": 187,
+      "textures": 33
+    }
+  },
+  "appearance": {
+    "Kawasaki lime green fairings": [
+      0.04500000178813934,
+      0.47999998927116394,
+      0.003000000026077032
+    ],
+    "Black rubber and saddle": [
+      0.012000000104308128,
+      0.01600000075995922,
+      0.01899999938905239
+    ],
+    "Brushed alloy frame and engine": [
+      0.23999999463558197,
+      0.2800000011920929,
+      0.3100000023841858
+    ],
+    "Smoked windshield": [
+      0.01600000075995922,
+      0.03700000047683716,
+      0.04500000178813934
+    ],
+    "Rider charcoal leather": [
+      0.017999999225139618,
+      0.02500000037252903,
+      0.03200000151991844
+    ],
+    "Rider green shoulder and knee armor": [
+      0.15000000596046448,
+      0.550000011920929,
+      0.00800000037997961
+    ],
+    "Rider dark helmet visor": [
+      0.006000000052154064,
+      0.02500000037252903,
+      0.035999998450279236
+    ],
+    "Rider black gloves and boots": [
+      0.006000000052154064,
+      0.008999999612569809,
+      0.012000000104308128
+    ]
+  },
+  "movement": {
+    "distance": 45.39141827026923,
+    "turning": true
+  },
+  "resources": {
+    "before": {
+      "geometries": 187,
+      "textures": 33
+    },
+    "after": {
+      "geometries": 187,
+      "textures": 33
+    }
+  },
+  "measurements": [
+    {
+      "baseline": true,
+      "draws": 399,
+      "triangles": 1225819,
+      "medianFrameMs": 16.699999999999818,
+      "p95FrameMs": 16.800000000000182
+    },
+    {
+      "baseline": false,
+      "draws": 338,
+      "triangles": 1279150,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    },
+    {
+      "baseline": true,
+      "draws": 399,
+      "triangles": 1225819,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.700000000000728
+    },
+    {
+      "baseline": false,
+      "draws": 338,
+      "triangles": 1279150,
+      "medianFrameMs": 16.69999999999891,
+      "p95FrameMs": 16.799999999999272
+    }
+  ],
+  "fallbackRecovered": true,
+  "clearDuringLoad": true,
+  "errors": []
+}

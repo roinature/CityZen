@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
+import { createPumpingStation, hasPumpingStation } from './PumpingStation.js';
+import { createAirport, hasAirport } from './Airport.js';
+import { buildMaritimeModel } from './MaritimeModels.js';
+import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, isWaterfront,
   type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
@@ -143,7 +148,11 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     }
   },
   [BuildingType.ENERGY_COAL_PLANT]: plant,
-  [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, w, d) => {
+  [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, w, d, level) => {
+    if (hasNuclearPlant()) {
+      kit.group.add(createNuclearPlant(level));
+      return;
+    }
     const profile = [[0.62, 0], [0.5, 0.6], [0.42, 1.2], [0.43, 1.6], [0.48, 1.9]].map(([r, y]) => new THREE.Vector2(r, y));
     for (const x of [-0.24, 0.24]) {
       kit.add(new THREE.LatheGeometry(profile, 28), 0xd3d2cc, x * w, 0.04, -d * 0.22).material = new THREE.MeshStandardMaterial({
@@ -161,7 +170,11 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.cylinder(0.302, 0.302, 0.07, 0x5f9ec4, 0, 1.36);
     kit.add(new THREE.ConeGeometry(0.33, 0.18, 20), 0x9fb4c0, 0, 1.6, 0);
   },
-  [BuildingType.WATER_PUMP_STATION]: (kit, w, d) => {
+  [BuildingType.WATER_PUMP_STATION]: (kit, w, d, level) => {
+    if (hasPumpingStation()) {
+      kit.group.add(createPumpingStation(level));
+      return;
+    }
     kit.box(w * 0.42, 0.58, d * 0.56, kit.style.apartments[0], -w * 0.2, 0.03, 0);
     kit.box(w * 0.45, 0.06, d * 0.59, kit.accent, -w * 0.2, 0.61, 0);
     for (const z of [-0.22, 0.22]) {
@@ -211,6 +224,13 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     });
   },
   [BuildingType.FIRE_HELICOPTER]: (kit, w, d) => {
+    if (hasPubgHelipad()) {
+      const pad = createPubgHelipad();
+      pad.scale.setScalar(Math.min(w, d) * 0.94);
+      pad.position.y = 0.03;
+      kit.group.add(pad);
+      return;
+    }
     // Raised helipad deck with yellow circle/corner markings and white 'H'
     kit.box(w * 0.56, 0.08, d * 0.56, kit.style.asphalt, -w * 0.14, 0.03, -d * 0.08);
     kit.add(new THREE.RingGeometry(0.34, 0.39, 28).rotateX(-Math.PI / 2), 0xfbc02d, -w * 0.14, 0.115, -d * 0.08);
@@ -394,6 +414,10 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.box(w * 0.32, 0.05, d * 0.44, kit.accent, w * 0.32, 0.49, d * 0.22);
   },
   [BuildingType.TRANS_AIRPORT]: (kit, w, d) => {
+    if (hasAirport()) {
+      kit.group.add(createAirport());
+      return;
+    }
     kit.box(w * 0.92, 0.02, d * 0.2, kit.style.asphalt, 0, 0.04, -d * 0.28);
     for (let i = 0; i < 9; i++) kit.box(w * 0.05, 0.005, 0.03, WHITE, (i - 4) * w * 0.1, 0.06, -d * 0.28);
     kit.box(w * 0.6, 0.42, d * 0.18, 0xc9d6dd, -w * 0.08, 0.04, d * 0.24);
@@ -406,129 +430,12 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
       kit.box(0.02, 0.16, 0.1, kit.accent, x * w, 0.18, -d * 0.02 + 0.26);
     }
   },
-  [BuildingType.TRANS_HARBOR]: (kit, w, d) => {
-    // Water slip basin along quay edge + cargo ship hull
-    kit.box(w * 0.94, 0.02, d * 0.32, 0x2f6f8f, 0, 0.035, -d * 0.3);
-    kit.box(w * 0.56, 0.16, d * 0.18, 0x37474f, -w * 0.12, 0.04, -d * 0.3);
-    kit.box(w * 0.12, 0.22, d * 0.15, WHITE, w * 0.08, 0.2, -d * 0.3);
-    // Port gantry cranes
-    for (const x of [-0.26, 0.04]) {
-      for (const s of [-0.07, 0.07]) kit.box(0.04, 0.85, 0.04, 0xd84315, (x + s) * w, 0.04, -d * 0.08);
-      kit.box(0.22 * w, 0.05, 0.75, 0xd84315, x * w, 0.86, -d * 0.16);
-    }
-    // Container stacks & logistics warehouse
-    const containers = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00];
-    for (let i = 0; i < 6; i++) {
-      const cx = (-0.34 + (i % 3) * 0.18) * w;
-      const cz = (0.14 + Math.floor(i / 3) * 0.18) * d;
-      kit.box(0.42, 0.14, 0.2, containers[i % containers.length], cx, 0.04, cz);
-      if (i % 2 === 0) kit.box(0.42, 0.14, 0.2, containers[(i + 1) % containers.length], cx, 0.18, cz);
-    }
-    kit.box(w * 0.32, 0.48, d * 0.5, kit.style.industry[0], w * 0.3, 0.04, d * 0.18);
-    kit.box(w * 0.34, 0.05, d * 0.52, kit.accent, w * 0.3, 0.52, d * 0.18);
-  },
-  [BuildingType.WATERFRONT_DOCK]: (kit, w, d) => {
-    const timber = 0x7c583b;
-    const deck = 0x99704d;
-    const piling = 0x543b27;
-    // Shorefront timber apron (+z) and two finger piers reaching into water (-z)
-    kit.box(w * 0.94, 0.06, d * 0.46, deck, 0, 0.01, d * 0.26);
-    for (const px of [-0.28, 0.24]) {
-      kit.box(w * 0.24, 0.05, d * 0.56, deck, px * w, 0.02, -d * 0.2);
-      for (const pz of [-0.44, -0.22, 0]) {
-        for (const side of [-0.09, 0.09]) {
-          kit.cylinder(0.025, 0.028, 0.14, piling, (px + side) * w, -0.04, pz * d);
-        }
-      }
-    }
-    // Mooring bollards & dock lantern
-    for (const bx of [-0.36, -0.2, 0.16, 0.32]) {
-      kit.cylinder(0.022, 0.028, 0.07, 0x2c3034, bx * w, 0.07, -d * 0.44);
-    }
-    kit.cylinder(0.018, 0.022, 0.28, METAL, -w * 0.28, 0.07, -d * 0.42);
-    kit.add(new THREE.SphereGeometry(0.04, 10, 8), 0xffe082, -w * 0.28, 0.36, -d * 0.42);
-    // Cozy clapboard dockhouse with pitched gable roof on shore side
-    kit.box(w * 0.44, 0.38, d * 0.34, timber, -w * 0.2, 0.07, d * 0.25);
-    kit.add(new THREE.ConeGeometry(0.38, 0.22, 4).rotateY(Math.PI / 4), 0x5d4037, -w * 0.2, 0.56, d * 0.25);
-    // Stacked fish crates & supply barrels
-    kit.box(0.16, 0.1, 0.14, 0xc59b6d, w * 0.22, 0.07, d * 0.2);
-    kit.box(0.14, 0.09, 0.13, 0xb88b5a, w * 0.23, 0.17, d * 0.2);
-    kit.cylinder(0.05, 0.05, 0.12, 0x1976d2, w * 0.36, 0.07, d * 0.28);
-    kit.cylinder(0.05, 0.05, 0.12, 0xc62828, w * 0.34, 0.07, d * 0.14);
-  },
-  [BuildingType.WATERFRONT_MARINA]: (kit, w, d) => {
-    const pontoon = 0xdadfe3;
-    // Shorefront promenade (+z) with trees and yacht club pavilion
-    kit.box(w * 0.96, 0.05, d * 0.42, kit.style.walk, 0, 0.01, d * 0.28);
-    kit.box(w * 0.42, 0.38, d * 0.28, WHITE, 0, 0.06, d * 0.28);
-    kit.box(w * 0.46, 0.05, d * 0.32, kit.accent, 0, 0.44, d * 0.28);
-    kit.cylinder(0.018, 0.022, 0.38, METAL, w * 0.16, 0.49, d * 0.28);
-    kit.tree(-w * 0.38, d * 0.3, 0.85);
-    kit.tree(w * 0.38, d * 0.3, 0.85);
-    // Floating main spine & three finger slips reaching toward open water (-z)
-    kit.box(w * 0.88, 0.035, d * 0.1, pontoon, 0, 0.025, d * 0.03);
-    for (const fx of [-0.4, 0, 0.4]) {
-      kit.box(w * 0.07, 0.035, d * 0.52, pontoon, fx * w, 0.025, -d * 0.23);
-      kit.cylinder(0.02, 0.02, 0.14, METAL, fx * w, -0.03, -d * 0.45);
-    }
-    // One resident sloop moored in the west slip (leaving east/outer berths open for visiting boats)
-    kit.box(0.2, 0.08, 0.52, WHITE, -w * 0.2, 0.03, -d * 0.24);
-    kit.box(0.205, 0.025, 0.48, kit.accent, -w * 0.2, 0.07, -d * 0.24);
-    kit.cylinder(0.012, 0.014, 0.68, METAL, -w * 0.2, 0.09, -d * 0.22);
-    kit.box(0.012, 0.48, 0.22, 0xfafcff, -w * 0.2, 0.18, -d * 0.12);
-  },
-  [BuildingType.WATERFRONT_FERRY]: (kit, w, d) => {
-    // Shorefront terminal plaza & modern glazed concourse (+z)
-    kit.box(w * 0.96, 0.055, d * 0.48, kit.style.concrete, 0, 0.01, d * 0.25);
-    kit.box(w * 0.72, 0.44, d * 0.32, 0xe3eaee, -w * 0.06, 0.065, d * 0.26);
-    kit.box(w * 0.78, 0.055, d * 0.38, kit.accent, -w * 0.06, 0.505, d * 0.26);
-    // Harbor clock tower
-    kit.box(0.26, 0.78, 0.26, 0xdce4e8, w * 0.34, 0.065, d * 0.26);
-    kit.add(new THREE.ConeGeometry(0.2, 0.18, 4).rotateY(Math.PI / 4), kit.accent, w * 0.34, 0.935, d * 0.26);
-    // Covered passenger boarding gangway & twin ferry slip fender dolphins (-z)
-    kit.box(w * 0.18, 0.04, d * 0.34, kit.style.walk, 0, 0.05, -d * 0.14);
-    kit.box(w * 0.2, 0.035, d * 0.32, kit.accent, 0, 0.28, -d * 0.12);
-    for (const sx of [-0.26, 0.26]) {
-      kit.box(w * 0.09, 0.07, d * 0.48, 0x546e7a, sx * w, 0.02, -d * 0.24);
-      for (const pz of [-0.44, -0.24, -0.06]) {
-        kit.cylinder(0.032, 0.036, 0.18, 0x37474f, sx * w, -0.02, pz * d);
-        kit.cylinder(0.036, 0.036, 0.04, 0xfbc02d, sx * w, 0.16, pz * d);
-      }
-    }
-  },
-  [BuildingType.WATERFRONT_PORT]: (kit, w, d) => {
-    // Deep-water reinforced concrete quay deck (leaves -z outer strip open for docking ships)
-    kit.box(w * 0.98, 0.08, d * 0.74, kit.style.concrete, 0, -0.01, d * 0.12);
-    // Yellow quay safety kerb & cast-iron bollards along the water wall
-    kit.box(w * 0.98, 0.02, 0.06, 0xfbc02d, 0, 0.075, -d * 0.23);
-    for (let i = -3; i <= 3; i++) {
-      kit.cylinder(0.025, 0.032, 0.07, 0x263238, i * w * 0.13, 0.07, -d * 0.21);
-    }
-    // Twin ship-to-shore gantry cranes with booms extending out over the water berth (-z)
-    const craneColor = 0xd84315;
-    for (const cx of [-0.24, 0.12]) {
-      for (const lx of [-0.06, 0.06]) {
-        for (const lz of [-0.18, -0.02]) {
-          kit.box(0.045, 0.96, 0.045, craneColor, (cx + lx) * w, 0.07, lz * d);
-        }
-      }
-      kit.box(0.16 * w, 0.055, d * 0.62, craneColor, cx * w, 1.02, -d * 0.19);
-      kit.box(0.12 * w, 0.08, 0.14, WHITE, cx * w, 0.94, -d * 0.1);
-    }
-    // Intermodal container stacks
-    const palette = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x00838f];
-    for (let i = 0; i < 8; i++) {
-      const x = (-0.36 + (i % 4) * 0.16) * w;
-      const z = (0.14 + Math.floor(i / 4) * 0.18) * d;
-      kit.box(0.44, 0.14, 0.2, palette[i % palette.length], x, 0.07, z);
-      if (i % 3 !== 2) kit.box(0.44, 0.14, 0.2, palette[(i + 2) % palette.length], x, 0.21, z);
-    }
-    // Port authority control tower & logistics warehouse on shore side
-    kit.box(w * 0.26, 0.46, d * 0.42, kit.style.industry[0], w * 0.33, 0.07, d * 0.22);
-    kit.box(w * 0.28, 0.05, d * 0.44, kit.accent, w * 0.33, 0.53, d * 0.22);
-    kit.box(0.22, 0.42, 0.22, 0xcfd8dc, w * 0.36, 0.58, d * 0.08);
-    kit.box(0.26, 0.1, 0.26, 0x37474f, w * 0.36, 1.0, d * 0.08);
-  },
+  [BuildingType.TRANS_HARBOR]: (kit, w, d) => buildMaritimeModel(BuildingType.TRANS_HARBOR, kit, w, d),
+  [BuildingType.WATERFRONT_DOCK]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_DOCK, kit, w, d),
+  [BuildingType.WATERFRONT_MARINA]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_MARINA, kit, w, d),
+  [BuildingType.WATERFRONT_FERRY]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_FERRY, kit, w, d),
+  [BuildingType.WATERFRONT_PORT]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_PORT, kit, w, d),
+
 };
 
 const DARK_METAL = 0x455a64;
@@ -617,6 +524,7 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
     }
   },
   [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, w, d, level) => {
+    if (hasNuclearPlant()) return;
     if (level >= 1) {
       // High-density fuel rods: fuel handling building with a blue pool roof
       kit.box(w * 0.13, 0.36, d * 0.12, WHITE, w * 0.3, 0.04, d * 0.03);
@@ -656,6 +564,7 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
     }
   },
   [BuildingType.WATER_PUMP_STATION]: (kit, w, d, level) => {
+    if (hasPumpingStation()) return;
     if (level >= 1) {
       // Deep-well intake screens at the outer corners, piped to the pumps
       for (const z of [-0.42, 0.42]) {
@@ -768,7 +677,7 @@ export function buildServiceModelMesh(
   drivewayFacing?: DrivewayFacing,
   level = 0,
 ): THREE.Group {
-  const waterfront = isWaterfront(type);
+  const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
   const resolvedFacing: WaterfrontFacing | undefined = facing
     ?? (waterfront ? (orientation === 'NS' ? 'W' : 'N') : undefined);
 
@@ -776,13 +685,16 @@ export function buildServiceModelMesh(
     || type === BuildingType.RAIL_DEPOT
     || type === BuildingType.RAIL_FREIGHT_YARD;
   const def = BUILDING_DEFS[type];
-  const { w, d } = (resolvedFacing || railStation) ? def.size : getEffectiveSize(type, orientation);
+  const { w, d } = (resolvedFacing || railStation || type === BuildingType.TRANS_AIRPORT)
+    ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
   if (railStation) {
     // Forecourt only: the track row itself is drawn by the railway, so the platform
     // track is the very same track as the line either side of the station.
     kit.box(w, 0.03, d - 1, style.concrete, 0, 0, 0.5);
-  } else if (!waterfront) {
+  } else if (!waterfront && !(type === BuildingType.WATER_PUMP_STATION && hasPumpingStation())
+    && !(type === BuildingType.ENERGY_NUCLEAR_PLANT && hasNuclearPlant())
+    && !(type === BuildingType.TRANS_AIRPORT && hasAirport())) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
   if (railStation) {
@@ -795,6 +707,8 @@ export function buildServiceModelMesh(
     if (level > 0) TIERS[type]?.(kit, w, d, level);
     if (resolvedFacing) {
       kit.group.rotation.y = facingToYaw(resolvedFacing);
+    } else if (type === BuildingType.TRANS_AIRPORT && orientation === 'NS') {
+      kit.group.rotation.y = Math.PI / 2;
     } else if (drivewayFacing && isFleetBuilding(type)) {
       // Square fleet buildings rotate freely
       kit.group.rotation.y = drivewayFacingToYaw(drivewayFacing);

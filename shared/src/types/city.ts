@@ -5,6 +5,7 @@ import type { GameClock } from './time.js';
 import type { CityEmergency } from './emergencies.js';
 
 export interface CityState {
+  streetNaming?: import('../logic/streetNames.js').StreetNaming;
   siteId?: string;
   id: string;
   name: string;

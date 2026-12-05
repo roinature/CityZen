@@ -59,7 +59,7 @@ try{
  console.log('seed',await page.evaluate(()=>window.__pickupQA.seed()));await page.waitForFunction(()=>window.__pickupQA.stats().status==='ready');
  await page.evaluate(()=>window.__pickupQA.fill());await page.waitForTimeout(700);
  const initial=await page.evaluate(()=>window.__pickupQA.stats());
- if(initial.pickups!==4||initial.total!==20)throw new Error('Pickup traffic mix is incorrect');
+ if(initial.pickups!==3||initial.total!==20)throw new Error('Pickup traffic mix is incorrect');
  await page.screenshot({path:path.join(output,'city.png')});await page.evaluate(()=>window.__pickupQA.frame());await page.waitForTimeout(600);await page.screenshot({path:path.join(output,'pickup.png')});
  const movement=await page.evaluate(()=>{
   const q=window.__pickupQA;const tracked=q.carManager.cars.filter(c=>c.pickupColor!==undefined).map(c=>({car:c,x:c.x,z:c.z,yaw:c.yaw}));

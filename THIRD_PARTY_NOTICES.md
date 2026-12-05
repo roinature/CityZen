@@ -87,3 +87,186 @@ legacy shaders replaced with PBR materials, ground geometry removed, mesh data
 and normals repaired, pivots/axes normalized, and Blender converted to GLB.
 CityZen fits the model to its traffic footprint and varies the paint color.
 Attribution and the supplied license ship in `client/public/models/chevrolet-pickup/`.
+
+## Gold Coast G:link Flexity 2 tram
+
+Some commuter services use **Gold Coast G:Link Light Rail Tram | Flexity 2** by
+[JoTrain](https://www.jotrain.com.au/), under the **CC BY 4.0** license supplied
+with the model. [Original model](https://sketchfab.com/3d-models/none-a6299a7c02564329891de44e837dbf6d).
+Interiors and source animation were removed, three exterior atlases resized,
+materials rebuilt, seven sections separated, geometry batched, transforms baked
+and proportions fitted to the miniature railway. The FBX was converted to GLB.
+Attribution and the full license ship in `client/public/models/glink/`.
+
+## Old Tram
+
+The vintage commuter tram is adapted from **Old Tram** by **FOXYSCA**.
+[Original model](https://sketchfab.com/3d-models/old-tram-9d8bdac6310a46ef9cc2aaf0f9c9768a).
+The matching listing identifies the license as **Sketchfab Free Standard**;
+[license terms](https://sketchfab.com/licenses).
+Geometry was simplified, materials and lighting rebuilt, textures and decals
+resized, mesh data/normals repaired, and transforms fitted to the miniature
+railway. OBJ was converted to GLB. Credits and source-license information ship
+in `client/public/models/old-tram/`.
+
+## British Rail Class 47 and Mk2 coaches
+
+Some commuter services use **British Rail Class47** by **Yakpower
+(Alexios_Apokaukos)**, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Original model](https://sketchfab.com/3d-models/british-rail-class-47-af36735489404fd9bc5dd6aa8e76295c).
+Detailed cab interiors, skeletons and duplicate posed coach were removed;
+exterior geometry simplified; textures resized/recompressed; materials, windows
+and lamps rebuilt; coach centreline aligned; transforms/normals baked and
+proportions fitted to the miniature railway. The source GLB became two reusable
+GLB templates. Credits and the full license ship in `client/public/models/class47/`.
+
+## Cheetah supercar
+
+Ambient traffic includes **Generic Supercar "Cheetah"** by **mk2design**, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Original model](https://sketchfab.com/3d-models/generic-supercar-cheetah-f5420af7b30c4e8c874be33cc58724f2).
+Geometry was simplified, textures resized/compressed, source shadow removed,
+PBR materials rebuilt, axes/scale normalized and FBX converted to GLB.
+Credits and the full license ship in `client/public/models/cheetah/`.
+
+## Mini Countryman JCW
+
+Ambient traffic includes **Mini Countryman JCW** by **Mona x Supercars (Car2022)**,
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Original model](https://sketchfab.com/3d-models/mini-countryman-jcw-245e61c347da4912aa5d99a690a821b3).
+Overlapping tires and cabin interior were removed, exterior simplified, diffuse
+textures resized/compressed, PBR materials rebuilt, axes/scale normalized and
+source glTF converted to GLB. Runtime body paint varies; contrasting roof stays red.
+Credits and the full license ship in `client/public/models/mini-countryman/`.
+
+## 1989 Honda Civic DX Hatchback
+
+Ambient traffic includes **1989 Honda Civic DX Hatchback** by **OUTPISTON**.
+[Original model](https://sketchfab.com/3d-models/1989-honda-civic-dx-hatchback-7655ee9ebb5e4db791001b5a69e6e491).
+The source and modified GLB use
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): attribution,
+noncommercial use and share-alike apply. Commercial distribution requires
+separate permission from the rights holder.
+Cabin removed, geometry simplified, materials rebuilt, transmission shaders
+replaced, axes/scale normalized and GLB optimized. Runtime paint varies.
+Credits and the full license ship in `client/public/models/civic/`.
+
+## SH-60B Seahawk helicopter
+
+Explore mode includes **SH-60B Seahawk Helicopter** by **Muhamad Mirza Arrafi**,
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Original model](https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed).
+Detailed cabin removed, exterior simplified, missing OBJ materials rebuilt,
+body atlas resized/compressed, glass made opaque, axes/scale normalized and
+rotor pivots separated. OBJ converted to GLB with animated rotors at runtime.
+Credits and full license ship in `client/public/models/seahawk/`.
+
+## 2009 Ford Fiesta Zetec S
+
+Ambient traffic and the model gallery include a modified version of the
+user-supplied **2009 Ford Fiesta Zetec S** (`source/FIESTA.zip`). The supplied
+archive contains no attribution or license file; the author and redistribution
+terms remain unverified. No redistribution license is asserted here.
+
+Changes include conversion from ASCII FBX to GLB, normalized orientation and
+scale, embedded textures resized to 512px maximum, simplified alloy wheels,
+opaque glass and recolorable paint. Provenance is recorded in
+`client/public/models/fiesta/ATTRIBUTION.txt`.
+
+## PUBG Mobile helicopter and helipad
+
+Two separate models converted from the user-supplied `pubg-mobile-helicopter`
+FBX and textures. The supplied folder has no author or license metadata; none
+is inferred. Geometry was split into separate helicopter/platform assets and
+rigid rotor parts, materials rebuilt, textures compressed and axes normalized.
+Provenance is recorded in `client/public/models/pubg-helicopter/ATTRIBUTION.txt`.
+
+## Kansai Spirit 3.0 TDI
+
+Ambient traffic and the model gallery include the user-supplied
+**Kansai Spirit 3.0 TDI** from `kansai-spirit-30-tdi`. The supplied folder has
+no author or license metadata; no redistribution license is asserted.
+FBX was converted to GLB, hidden cabin faces removed, geometry simplified,
+diffuse textures resized/compressed, materials rebuilt and axes/scale normalized.
+Provenance is recorded in `client/public/models/kansai-spirit/ATTRIBUTION.txt`.
+
+## Cargo Ship 09 Variant B
+
+Cargo traffic and the model gallery include the user-supplied **Cargo Ship 09
+Variant B**, converted from `cargo-ship-09-variant-b/source/Cargo Ship 09b.zip`.
+The supplied archive contains no author or license metadata; no redistribution
+license is asserted. Geometry was simplified, meshes joined, textures resized
+and embedded, materials made opaque, and orientation, scale and waterline
+normalized. Provenance is recorded in `client/public/models/cargo-ship/ATTRIBUTION.txt`.
+
+## GRANDWHIS residential environments
+
+Canal Ward W043 and Crimson Relay W045 v0.3.0 are supplied GRANDWHIS
+environments used in medium-density residential zones. Original documentation
+and component attribution are preserved beside each model in
+`client/public/models/canal-ward/` and `client/public/models/crimson-relay/`.
+The sedan component derives from gen-car-sedan-1 in the Almond generated asset
+library (https://github.com/liangjunglj-cpu/almond-mcp), under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), rescaled, recoloured and placed
+by the asset author. Typography uses Chakra Petch under SIL OFL 1.1.
+
+## 2007 Kawasaki Ninja ZX-10R
+
+Ambient traffic and the model gallery include the user-supplied
+`kawasaki_ninja_zx10r_2007.glb`. No author or license is included in its
+asset metadata; no redistribution license is asserted. Geometry was welded
+and simplified, embedded textures resized, and axes, pivot and scale normalized.
+A green/black finish and a helmeted, seated rider were added. Provenance is recorded in
+`client/public/models/kawasaki-ninja/ATTRIBUTION.txt`.
+
+## Renderpeople animated citizens
+
+Sidewalk NPCs and the model gallery use the user-supplied Renderpeople models
+Nathan (walking), Sophia (idling) and Manuel (dancing). The FBX models were
+converted to animated GLB, geometry simplified and diffuse textures resized.
+The supplied archives contain no license text; no redistribution license is
+asserted. Provenance is recorded in `client/public/models/renderpeople/ATTRIBUTION.txt`.
+
+## Kenney Furniture Kit
+
+House and apartment interiors use selected GLB models from **Furniture Kit 2.0**
+by Kenney (https://kenney.nl/assets/furniture-kit), licensed under **CC0 1.0**.
+The original license and download provenance are preserved in
+`client/public/models/kenney-furniture/`. Models are scaled and rotated at runtime.
+
+## DAF XF 2013 tractor-trailer
+
+Ambient traffic includes an optimized GLB derived from the user-supplied
+`Truck/3Dmodels/DAF_XF_2013.obj` and `Truck/Textures` bundle. The download
+contains no author, source URL, or license metadata; no redistribution license
+is asserted. Hidden cab/interior faces were removed, the mesh was reduced from
+905k source faces to about 34k triangles, exterior textures were resized and
+packed, twelve wheel centers were rigged, and the model was normalized to the
+traffic coordinate system.
+Provenance is recorded in `client/public/models/daf-xf/ATTRIBUTION.txt`.
+
+## Pascal Editor
+
+Building material swatches are from the [Pascal Editor material catalog](https://github.com/pascalorg/editor/blob/main/packages/core/src/material-library.ts).
+
+MIT License
+
+Copyright (c) 2026 Pascal Group Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,4 +1,5 @@
 import {
+  collectStreets,
   type CityState,
   type BuildingType,
   type UtilityLayer,
@@ -47,7 +48,10 @@ import { Toolbar } from './ui/Toolbar.js';
 import { SecondaryToolbar } from './ui/SecondaryToolbar.js';
 import { Lobby } from './ui/Lobby.js';
 import { WorldMap } from './ui/WorldMap.js';
+import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
 import { GameMenu } from './ui/GameMenu.js';
+import { StreetAtelier } from './ui/StreetAtelier.js';
+import { ModelGallery } from './ui/ModelGallery.js';
 import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
 import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
@@ -66,6 +70,7 @@ import { MessageManager } from './ui/MessageManager.js';
 import type { CityConnection, GameCallbacks } from './network/CityConnection.js';
 import { P2PGameClient } from './network/p2p/P2PGameClient.js';
 import { buildInviteLink, inviteBaseUrl, isWorldId, parseInvite, type Invite } from './network/p2p/invite.js';
+import { browserPascalConnection } from './desktop/pascalConnection.js';
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
@@ -198,6 +203,7 @@ function beginCityLoad(label: string): void {
   lobby.hide();
   worldMap.hide();
   cityState = null;
+  pascalEditor.setCity(null);
   cityAdvisor.hide();
   buildingCard.hide();
   cityRenderer.setSelectedBuilding(null);
@@ -446,7 +452,31 @@ const financePanel = new FinancePanel(uiRoot, {
   onRepayLoan: (loanId) => gameClient.repayLoan(loanId, playerId),
 });
 const maslowPanel = new MaslowPanel(uiRoot);
+const hostedPascal = import.meta.env.VITE_PASCAL_URL;
+const pascalEditor = new PascalBuildingEditor(
+  uiRoot,
+  (lotId, design) => cityRenderer.setPascalDesign(lotId, design),
+  () => cityRenderer.clearPascalDesigns(),
+  async () => {
+    if (__DESKTOP_BUILD__) {
+      const bridge = await desktopReady;
+      if (!bridge) throw new Error('CityZen desktop services are unavailable');
+      return bridge.openPascal();
+    }
+    return browserPascalConnection(hostedPascal ?? '');
+  },
+);
 const buildingCard = new BuildingCard(uiRoot, {
+  getDesignName: building => cityRenderer.getPascalBuilding(building)?.name,
+  canEditDesign: building => (__DESKTOP_BUILD__ || Boolean(hostedPascal)) && !!cityRenderer.getPascalBuilding(building),
+  onEditDesign: building => {
+    if (!cityState || isReadOnlyCity) return;
+    const target = cityRenderer.getPascalBuilding(building);
+    if (!target) return;
+    exploreMode.stop();
+    pascalEditor.show(cityState.id, target);
+  },
+  getBuildingFootprint: (building) => cityRenderer.getBuildingFootprint(building),
   getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityState),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
   getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
@@ -507,6 +537,12 @@ resourceBar.onOpenAdvisor = () => {
   if (!cityState) return;
   toolbar.close();
   cityAdvisor.show(cityState);
+};
+
+resourceBar.onOpenDemandAdvisor = kind => {
+  if (!cityState) return;
+  toolbar.close();
+  cityAdvisor.show(cityState, kind);
 };
 
 let unhappyCityId: string | null = null;
@@ -690,6 +726,7 @@ function setReadOnlyCity(readOnly: boolean, reason?: string): void {
     toolbar.close();
     financePanel.hide();
     townPlanner.hide();
+    streetAtelier.hide();
     if (reason) footerIndicator.toast(reason, 5000);
   } else if (wasReadOnly) {
     footerIndicator.toast('Owner reconnected — live co-building resumed!', 3500);
@@ -751,6 +788,7 @@ connect({
   },
 
   onCityState: (city, players) => {
+    if (cityState && cityState.id !== city.id) streetAtelier.hide();
     if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
       exploreMode.stop();
       buildingCard.hide();
@@ -760,6 +798,7 @@ connect({
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid);
     cityState = city;
+    pascalEditor.setCity(city.id);
     buildMode.setCityState(city);
     cityRenderer.syncState(city);
     utilityLayerEditor.update(city);
@@ -808,6 +847,7 @@ connect({
 
     cityState.resources = payload.resources;
     cityRenderer.syncState(cityState);
+    cityRenderer.reactToServicePlacements(additions);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     resourceBar.update(cityState.resources, cityState);
@@ -1347,6 +1387,13 @@ const gameMenu = new GameMenu(uiRoot, {
   onOptions: () => {
     optionsPanel.show();
   },
+  onStreetNames: () => {
+    if (isReadOnlyCity || !cityState) { footerIndicator.toast('Join an editable city to name its streets', 2500); return; }
+    streetAtelier.show(cityState);
+  },
+  onGallery: () => {
+    modelGallery.show();
+  },
   onPlanTown: () => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — Town Planner unavailable', 2500);
@@ -1399,8 +1446,8 @@ const gameMenu = new GameMenu(uiRoot, {
 
 // --- Desktop app ---
 let desktop: DesktopBridge | null = null;
-if (__DESKTOP_BUILD__) {
-  void connectDesktop({
+const desktopReady = __DESKTOP_BUILD__
+  ? connectDesktop({
     onOpenUrl: (url) => {
       const invite = parseInvite(url);
       if (!invite) {
@@ -1412,10 +1459,11 @@ if (__DESKTOP_BUILD__) {
     onBeforeQuit: async () => {
       await gameClient?.flush?.();
     },
-  }).then((bridge) => {
-    desktop = bridge;
-  });
-}
+    }).then(bridge => {
+      desktop = bridge;
+      return bridge;
+    })
+  : Promise.resolve(null);
 
 // --- Options Panel ---
 function applyOptions(options: GameOptions): void {
@@ -1465,10 +1513,20 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
 });
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
+const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {
+  if (isReadOnlyCity || !cityState || cityState.id !== cityId) return { success: false, error: 'The active city changed. Reopen Street Atelier.' };
+  const result = await gameClient.setStreetNames(naming, playerId);
+  if (result.success && cityState?.id === cityId) { cityState.streetNaming = naming; cityRenderer.syncState(cityState); footerIndicator.toast('Your streets have new names', 2500); }
+  return result;
+});
+const modelGallery = new ModelGallery(uiRoot, () => gameMenu.show(), () => {
+  const streets = cityState ? collectStreets(cityState.buildings, cityState.streetNaming) : [];
+  return [streets.find(s => s.axis === 'x')?.name ?? 'Your street', streets.find(s => s.axis === 'z')?.name ?? 'Your avenue'];
+});
 
 // --- ESC key handler ---
 window.addEventListener('keydown', (e) => {
-  if (e.code !== 'Escape' || cityAdvisor.isOpen()) return;
+  if (pascalEditor.isOpen() || e.code !== 'Escape' || cityAdvisor.isOpen() || streetAtelier.isVisible()) return;
 
   if (shareModal.isVisible()) {
     shareModal.hide();
@@ -1509,7 +1567,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const el = e.target as HTMLElement | null;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  if (!cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible()) return;
+  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || streetAtelier.isVisible()) return;
 
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
@@ -1551,6 +1609,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- Show world map helper ---
 function showWorldMap(): void {
+  pascalEditor.setCity(null);
   stopExploring();
   cityAdvisor.hide();
   buildingCard.hide();
@@ -1588,6 +1647,11 @@ function gameLoop(): void {
   // Clamp so a backgrounded tab doesn't come back with one giant step
   const deltaTime = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
+
+  if (modelGallery.isVisible()) {
+    modelGallery.update(deltaTime);
+    return;
+  }
 
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityState);
   else cameraController.update(deltaTime);

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createPubgHelicopter, loadPubgHelicopter } from './PubgHelicopter.js';
+import { createSeahawk, loadSeahawk } from './Seahawk.js';
+import { DEFAULT_HELICOPTER, helicopterSpec, type HelicopterId } from './Helicopters.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
@@ -14,19 +17,18 @@ const TURN_ACCEL = 6;
 const CEILING = 40;
 /** Clearance kept from roofs and the ground, so the skids just touch down. */
 const SKIDS = 0.02;
-const RADIUS = 0.22;
 const START_HEIGHT = 1.2;
 const SUBSTEP = 0.1;
 
-/** A light helicopter: hover, climb, cruise over the rooftops and land on them. */
+/** A selectable helicopter: hover, climb, cruise over the rooftops and land on them. */
 export class FlyTraveller implements Traveller {
   readonly kind = 'fly';
   readonly views = ['Chase', 'Cockpit', 'High'] as const;
   readonly object = new THREE.Group();
   private craft = new THREE.Group();
   private tilt = new THREE.Group();
-  private rotor = new THREE.Group();
-  private tailRotor = new THREE.Group();
+  private rotor: THREE.Object3D = new THREE.Group();
+  private tailRotor: THREE.Object3D = new THREE.Group();
   private shadow = createContactShadow();
   x = 0;
   z = 0;
@@ -40,7 +42,66 @@ export class FlyTraveller implements Traveller {
   private floor = 0;
   private camYaw = 0;
 
-  constructor() {
+  aircraft: HelicopterId = DEFAULT_HELICOPTER;
+  status: 'loading' | 'ready' | 'failed' = 'loading';
+  private revision = 0;
+  private disposed = false;
+  private cockpit = false;
+  private releaseVisual: () => void = () => {};
+
+  constructor(aircraft: HelicopterId = DEFAULT_HELICOPTER) {
+    this.craft.add(this.tilt);
+    this.shadow.scale.set(1.1, 1, 1.6);
+    this.object.add(this.craft, this.shadow);
+    this.selectAircraft(aircraft);
+  }
+
+  /** Changes aircraft without resetting altitude, speed, heading or controls. */
+  selectAircraft(aircraft: HelicopterId): void {
+    if (this.disposed) return;
+    this.aircraft = aircraft;
+    const revision = ++this.revision;
+    this.releaseVisual(); this.tilt.clear();
+    this.rotor = new THREE.Group(); this.tailRotor = new THREE.Group();
+    this.releaseVisual = () => {};
+    if (aircraft === 'scout') {
+      this.buildScout(); this.status = 'ready';
+      this.releaseVisual = () => {
+        this.tilt.traverse(child => {
+          if (!(child instanceof THREE.Mesh)) return;
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        });
+      };
+      return;
+    }
+    this.status = 'loading';
+    void (aircraft === 'pubg' ? loadPubgHelicopter() : loadSeahawk()).then(() => {
+      if (this.disposed || revision !== this.revision) return;
+      const model = aircraft === 'pubg' ? createPubgHelicopter() : createSeahawk();
+      this.tilt.add(model.object);
+      this.rotor = model.rotor; this.tailRotor = model.tailRotor;
+      this.releaseVisual = model.dispose;
+      this.status = 'ready';
+    }).catch(error => {
+      if (this.disposed || revision !== this.revision) return;
+      this.status = 'failed';
+      console.warn(`${helicopterSpec(aircraft).label} unavailable. Select another helicopter or retry.`, error);
+    });
+  }
+
+  prompt(): string | null {
+    if (this.status === 'loading') return `Loading ${helicopterSpec(this.aircraft).label}…`;
+    if (this.status === 'failed') return `${helicopterSpec(this.aircraft).label} unavailable. Choose another helicopter, then reselect to retry.`;
+    return null;
+  }
+
+  setView(view: number): void {
+    this.cockpit = view === 1;
+    this.tilt.visible = !this.cockpit;
+  }
+
+  private buildScout(): void {
     const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2, ...extra });
     const paint = mat(0xd63a2f), dark = mat(0x22262b), glass = mat(0x7fb6d9, { roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.75 });
@@ -69,15 +130,12 @@ export class FlyTraveller implements Traveller {
     this.tailRotor.position.set(-0.5, 0.23, 0.012);
     add(new THREE.BoxGeometry(0.16, 0.02, 0.004), dark, 0, 0, 0, this.tailRotor);
     this.tilt.add(this.rotor, this.tailRotor);
-    this.craft.add(this.tilt);
-    this.shadow.scale.set(1.1, 1, 1.6);
-    this.object.add(this.craft, this.shadow);
   }
 
   place(world: ExploreWorld, tx: number, tz: number): boolean {
     this.x = THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
     this.z = THREE.MathUtils.clamp(tz, 0.5, world.size - 0.5);
-    this.floor = world.obstacles.heightNear(this.x, this.z, RADIUS);
+    this.floor = world.obstacles.heightNear(this.x, this.z, helicopterSpec(this.aircraft).radius);
     this.y = this.floor + START_HEIGHT;
     // Face into the city.
     const mid = world.size / 2;
@@ -89,7 +147,7 @@ export class FlyTraveller implements Traveller {
   }
 
   private floorAt(world: ExploreWorld, x: number, z: number): number {
-    return world.obstacles.heightNear(x, z, RADIUS) + SKIDS;
+    return world.obstacles.heightNear(x, z, helicopterSpec(this.aircraft).radius) + SKIDS;
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
@@ -172,7 +230,8 @@ export class FlyTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     if (view === 1) {
       const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
-      out.position.set(cx + fx * 0.14, this.y + 0.2, cz + fz * 0.14);
+      const spec = helicopterSpec(this.aircraft);
+      out.position.set(cx + fx * spec.cockpitX, this.y + spec.cockpitY, cz + fz * spec.cockpitX);
       out.look.set(cx + fx * 4, this.y - 0.8, cz + fz * 4);
       out.rigid = true;
       return;
@@ -185,10 +244,10 @@ export class FlyTraveller implements Traveller {
   }
 
   dispose(): void {
-    this.object.traverse(child => {
-      if (!(child instanceof THREE.Mesh)) return;
-      child.geometry.dispose();
-      (child.material as THREE.Material).dispose();
-    });
+    if (this.disposed) return;
+    this.disposed = true; this.revision++;
+    this.releaseVisual(); this.tilt.clear();
+    this.shadow.geometry.dispose();
+    (this.shadow.material as THREE.Material).dispose();
   }
 }

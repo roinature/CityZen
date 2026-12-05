@@ -1,0 +1,5 @@
+2007 Kawasaki Ninja ZX-10R
+Source: user-supplied kawasaki_ninja_zx10r_2007.glb.
+GLB generator metadata: fab-model-conversion; source nodes reference Bike556k.fbx.
+No author or license included in supplied GLB asset metadata. No redistribution license is asserted.
+Changes: weld and simplify mesh; normalize axes, pivot and scale; replace the uncolored source material with green fairings, black trim and alloy details; add an original posed rider with helmet, visor, leather suit, gloves and boots. Static wheels.

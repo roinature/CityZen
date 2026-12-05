@@ -1,9 +1,9 @@
 # Chevrolet pickup in city traffic
 
 One in five newly spawned ambient vehicles is now the converted Chevrolet
-pickup. Sedans fill the remaining slots. Paint varies with the existing traffic
-palette. The same traffic routes, lane following, junction controls, collision
-spacing, rerouting, fade-out and ride-along behavior apply to both vehicle types.
+pickup. Cheetahs, Mini Countryman JCWs and Civic DXs each fill one in five slots;
+sedans fill the rest. Paint varies with the existing traffic palette. The same traffic routes, lane following, junction controls, collision
+spacing, rerouting and ride-along behavior apply to all ambient vehicle types.
 Service vehicles and the player-driven hero car retain their existing factories.
 
 The GLB is adapted from **Chevrolet Pickup Truck by Artie61**, Blend Swap #92893,
@@ -60,3 +60,6 @@ outdated Browserslist-data warnings. See `pickup-traffic-results.json` for the
 measured rendering and lifecycle results.
 
 Both fleet variants held about 60 FPS in this local test (median 16.7 ms). Across all rendering passes, draw calls changed from 552 to 504 and triangles from 696,141 to 762,607. Geometry/texture counts remained at 281/14 after repeated respawns. All lifecycle checks passed with zero uncaught browser errors.
+
+Traffic now stays full size and only leaves through a real map exit or enclosed
+garage. See `traffic-lifecycle.md` for trip continuation and blocked-route behavior.

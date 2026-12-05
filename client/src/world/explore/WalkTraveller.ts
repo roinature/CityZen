@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
+import { BuildingInterior } from './BuildingInterior.js';
+import type { BuildingEntrance } from './ObstacleMap.js';
+import { NathanWalker } from './NathanWalker.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
@@ -12,8 +16,9 @@ const ACCEL = 4;
 const TURN_RATE = 2.6;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
-const RADIUS = 0.05;
-const EYE = 0.18;
+const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
+const RADIUS = 0.05 * BODY_SCALE;
+const EYE = 0.18 * BODY_SCALE;
 const JUMP_SPEED = 1.05;
 const GRAVITY = 4.2;
 /** How high a kerb the walker steps straight up. */
@@ -30,6 +35,11 @@ export class WalkTraveller implements Traveller {
   readonly views = ['Behind', 'Eyes'] as const;
   readonly object = new THREE.Group();
   handoff: Handoff | null = null;
+  private interior = new BuildingInterior();
+  readonly environment = this.interior.group;
+  private door: BuildingEntrance | null = null;
+  private cameraCut = false;
+  private outside: { x: number; z: number; yaw: number } | null = null;
   private reach: { target: Rideable; vessel: boolean } | null = null;
   x = 0;
   z = 0;
@@ -46,6 +56,8 @@ export class WalkTraveller implements Traveller {
   private legs: THREE.Object3D[] = [];
   private arms: THREE.Object3D[] = [];
   private figure = new THREE.Group();
+  private fallback = new THREE.Group();
+  private nathan: NathanWalker;
 
   constructor() {
     const shirt = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
@@ -63,23 +75,27 @@ export class WalkTraveller implements Traveller {
       hip.position.set(0, 0.09, side * 0.017);
       box(0.026, 0.085, 0.026, trousers, -0.042, hip);
       box(0.04, 0.012, 0.026, shoe, -0.084, hip, 0.007);
-      this.figure.add(hip);
+      this.fallback.add(hip);
       this.legs.push(hip);
       const shoulder = new THREE.Group();
       shoulder.position.set(0, 0.155, side * 0.04);
       box(0.018, 0.07, 0.018, cloth, -0.032, shoulder);
       box(0.016, 0.014, 0.016, skin, -0.072, shoulder);
-      this.figure.add(shoulder);
+      this.fallback.add(shoulder);
       this.arms.push(shoulder);
     }
-    box(0.038, 0.075, 0.064, cloth, 0.125, this.figure);
-    box(0.034, 0.036, 0.032, skin, 0.183, this.figure);
-    box(0.036, 0.012, 0.034, hair, 0.204, this.figure, -0.002);
-    this.figure.traverse(child => {
+    box(0.038, 0.075, 0.064, cloth, 0.125, this.fallback);
+    box(0.034, 0.036, 0.032, skin, 0.183, this.fallback);
+    box(0.036, 0.012, 0.034, hair, 0.204, this.fallback, -0.002);
+    this.fallback.traverse(child => {
       if (child instanceof THREE.Mesh) child.castShadow = false;
     });
     const shadow = createContactShadow();
-    shadow.scale.set(0.3, 1, 0.5);
+    shadow.scale.set(0.3 * BODY_SCALE, 1, 0.5 * BODY_SCALE);
+    this.fallback.scale.setScalar(BODY_SCALE);
+    this.figure.add(this.fallback);
+    this.nathan = new NathanWalker(() => { this.fallback.visible = false; });
+    this.figure.add(this.nathan.group);
     this.object.add(shadow, this.figure);
   }
 
@@ -120,6 +136,7 @@ export class WalkTraveller implements Traveller {
   }
 
   private blocked(world: ExploreWorld, x: number, z: number, y: number): boolean {
+    if (this.outside) return this.interior.blocked(x, z, RADIUS);
     for (const [ox, oz] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
       const s = world.surfaceAt(x + ox, z + oz);
       if (s === 'water' || s === 'outside') return true;
@@ -136,19 +153,81 @@ export class WalkTraveller implements Traveller {
   }
 
   prompt(): string | null {
+    if (this.outside) {
+      if (this.interior.atExit(this.x, this.z)) {
+        const name = this.interior.entrance?.name;
+        return name ? `E: leave ${name}` : 'E: leave home';
+      }
+      const destination = this.interior.liftDestination(this.x, this.z);
+      if (destination) return `E: take lift to ${destination}`;
+      return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
+        : 'Inside home · W/S walk · A/D turn · drag to look · E at the door to leave';
+    }
+    if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (!this.reach) return null;
-    return `E: ride this ${this.reach.vessel ? 'boat' : 'car'}`;
+    return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
   }
 
   setView(view: number): void {
     this.view = view;
-    this.figure.visible = view !== 1;
+    this.figure.visible = !this.outside && view !== 1;
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
-    this.reach = this.inReach(world);
+    if (this.outside && this.interior.entrance) {
+      const previous = this.interior.entrance;
+      const current = world.obstacles.entrances.find(entrance => entrance.key === previous.key);
+      if (!current) {
+        this.leaveHome(world);
+      } else if (current.liveBuilding !== previous.liveBuilding) {
+        this.interior.enter(current, this.interior.storeyId);
+        this.x += current.x - previous.x;
+        this.z += current.z - previous.z;
+        if (this.interior.blocked(this.x, this.z, RADIUS)) {
+          const entry = this.interior.landingPosition();
+          this.x = entry.x;
+          this.z = entry.z;
+        }
+        this.cameraCut = true;
+      }
+    }
+    this.door = this.outside ? null : world.obstacles.entranceNear(this.x, this.z);
+    this.reach = this.outside ? null : this.inReach(world);
+    if (input.use && this.outside) {
+      if (this.interior.atExit(this.x, this.z)) {
+        this.leaveHome(world);
+        return;
+      }
+      const landing = this.interior.takeLift(this.x, this.z);
+      if (landing) {
+        this.x = landing.x;
+        this.z = landing.z;
+        this.v = this.vy = 0;
+        this.airborne = false;
+        this.y = this.ground = this.interior.floor;
+        this.cameraCut = true;
+        return;
+      }
+    }
+    if (input.use && this.door) {
+      this.outside = { x: this.x, z: this.z, yaw: this.yaw };
+      this.interior.enter(this.door);
+      const entry = this.interior.entryPosition();
+      this.x = entry.x;
+      this.z = entry.z;
+      this.yaw = Math.PI / 2;
+      this.y = this.ground = this.interior.floor;
+      this.v = this.vy = 0;
+      this.airborne = false;
+      this.pitch = -0.08;
+      this.figure.visible = false;
+      this.reach = null;
+      world.traffic.setPlayer(null);
+      this.pose();
+      return;
+    }
     if (input.use && this.reach) {
-      this.handoff = { kind: 'ride', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
+      this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
       return;
     }
     this.yaw += (Number(input.left) - Number(input.right)) * TURN_RATE * dt - input.lookX * LOOK_RATE;
@@ -171,12 +250,13 @@ export class WalkTraveller implements Traveller {
     } else {
       this.v = 0;
     }
-    this.avoidTraffic(world);
+    const moved = Math.hypot(this.x - x0, this.z - z0) * Math.sign(this.v);
+    if (!this.outside) this.avoidTraffic(world);
     this.distance += Math.hypot(this.x - x0, this.z - z0);
 
     // Kerbs are stepped onto; jumps arc under gravity.
-    const ground = this.ground = world.groundY(this.x, this.z);
-    if (input.action && !this.airborne) {
+    const ground = this.ground = this.outside ? this.interior.floor : world.groundY(this.x, this.z);
+    if (input.action && !this.airborne && !this.outside) {
       this.vy = JUMP_SPEED;
       this.airborne = true;
     }
@@ -199,11 +279,29 @@ export class WalkTraveller implements Traveller {
     this.legs[1].rotation.z = -swing;
     this.arms[0].rotation.z = -swing * 0.8;
     this.arms[1].rotation.z = swing * 0.8;
+    this.nathan.update(dt, moved * CELL_SIZE, !this.airborne);
     this.pose();
 
     // Cars stop for a pedestrian in the road.
-    const onRoad = world.surfaceAt(this.x, this.z) === 'road';
+    const onRoad = !this.outside && world.surfaceAt(this.x, this.z) === 'road';
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
+  }
+
+  private leaveHome(world: ExploreWorld): void {
+    const outside = this.outside!;
+    this.outside = null;
+    this.interior.leave();
+    this.x = outside.x;
+    this.z = outside.z;
+    this.yaw = outside.yaw;
+    this.y = this.ground = world.groundY(this.x, this.z);
+    if (this.blocked(world, this.x, this.z, this.y)) this.place(world, this.x, this.z, false);
+    this.v = this.vy = 0;
+    this.airborne = false;
+    this.door = null;
+    this.cameraCut = true;
+    this.setView(this.view);
+    this.pose();
   }
 
   /** Step out of the way of a car rather than walking through it. */
@@ -237,23 +335,31 @@ export class WalkTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * Math.min(1, Math.abs(this.v));
-    if (view === 1) {
+    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, Math.abs(this.v));
+    if (view === 1 || this.outside) {
       const eye = this.y + EYE + bob;
-      out.position.set(cx + fx * 0.02, eye, cz + fz * 0.02);
+      out.position.set(cx + fx * 0.02 * BODY_SCALE, eye, cz + fz * 0.02 * BODY_SCALE);
       out.look.set(cx + fx * cp * 2, eye + sp * 2, cz + fz * cp * 2);
       out.rigid = true;
       return;
     }
-    // Over the shoulder, orbiting with the look pitch.
-    const back = 0.62, head = this.y + 0.2;
-    const height = Math.max(0.06, 0.18 - sp * 0.5);
-    out.position.set(cx - fx * back * cp, head + height - 0.1, cz - fz * back * cp);
-    out.look.set(cx + fx * 0.6, head + sp * 0.6, cz + fz * 0.6);
-    out.rigid = false;
+    // Look down the street from over the shoulder, with the horizon and sky
+    // in view. Stand back enough to keep the full character below the horizon.
+    const back = 0.75 * BODY_SCALE, head = this.y + 0.2 * BODY_SCALE;
+    const height = Math.max(0.02, 0.06 - sp * 0.3) * BODY_SCALE;
+    out.position.set(cx - fx * back * cp, head + height, cz - fz * back * cp);
+    out.look.set(out.position.x + fx * cp * 3, out.position.y + sp * 3, out.position.z + fz * cp * 3);
+    out.rigid = this.cameraCut;
+    this.cameraCut = false;
   }
 
   dispose(): void {
+    if (this.outside) {
+      this.x = this.outside.x;
+      this.z = this.outside.z;
+    }
+    this.interior.dispose();
+    this.nathan.dispose();
     this.object.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       child.geometry.dispose();

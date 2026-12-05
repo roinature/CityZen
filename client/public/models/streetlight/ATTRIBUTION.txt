@@ -1,0 +1,12 @@
+CityZen stylized streetlight
+
+Original procedural model created for CityZen. No third-party mesh or texture
+assets were used. Editable geometry: streetlight.forma in this directory.
+
+Modeling tool: Forma 0.4.4 by wrong-nebula
+https://github.com/wrong-nebula/forma
+Tool license: GPL-3.0-or-later. Forma is a development dependency; its engine
+is not bundled into the game or the exported GLB.
+
+This notice identifies provenance; it does not grant a separate asset license.
+See the CityZen project's distribution terms for use of this original asset.

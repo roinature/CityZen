@@ -1,0 +1,13 @@
+{
+  "sourceTriangles": 657424,
+  "triangles": 27130,
+  "bytes": 761428,
+  "dimensionsXYZ": [
+    1,
+    0.339338000836495,
+    0.48469438283581806
+  ],
+  "axis": "Y-up, +X nose, grounded",
+  "license": "CC-BY-NC-SA-4.0",
+  "notes": "Cabin removed; geometry simplified; transmission shaders replaced with opaque miniature PBR; no textures/decoders; static wheels/doors."
+}

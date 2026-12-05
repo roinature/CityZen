@@ -1,0 +1,10 @@
+1989 Honda Civic DX Hatchback by OUTPISTON
+https://sketchfab.com/3d-models/1989-honda-civic-dx-hatchback-7655ee9ebb5e4db791001b5a69e6e491
+CC Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+This modified model is distributed under the same CC BY-NC-SA 4.0 license.
+Modifications for CityZen: cabin removed, geometry simplified, PBR materials
+rebuilt, transmission replaced with opaque glass/lights, axes/scale normalized,
+source GLB converted to compact traffic GLB. Body paint varies at runtime.
+No commercial use is permitted by this license.
+Source listing/license verified via Sketchfab model API, 2026-12-02.

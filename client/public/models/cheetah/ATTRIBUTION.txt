@@ -1,0 +1,8 @@
+Generic Supercar "Cheetah" by mk2design
+https://sketchfab.com/mk2design
+https://sketchfab.com/3d-models/generic-supercar-cheetah-f5420af7b30c4e8c874be33cc58724f2
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Modified for CityZen: geometry simplified, textures resized/compressed, source
+shadow plane removed, PBR materials rebuilt, axes/scale normalized, FBX converted
+to GLB. Runtime paint varies and instances share geometry/textures.

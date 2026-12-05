@@ -1,0 +1,11 @@
+{
+  "author": "FOXYSCA",
+  "source": "https://sketchfab.com/3d-models/old-tram-9d8bdac6310a46ef9cc2aaf0f9c9768a",
+  "license": "Sketchfab Free Standard",
+  "licenseURL": "https://sketchfab.com/licenses",
+  "originalTriangles": 334600,
+  "triangles": 40797,
+  "bytes": 2909244,
+  "coordinates": "Y-up, game-sized .62-unit length, centered X/Z, wheels at Y=0, forward +X",
+  "modifications": "Simplified geometry; rebuilt PBR materials and lighting; relinked and resized textures to at most 1024px; preserved alpha decals; repaired mesh and normals; fitted miniature railway; converted OBJ to GLB."
+}

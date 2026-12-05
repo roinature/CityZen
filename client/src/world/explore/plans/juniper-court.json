@@ -1,0 +1,7480 @@
+{
+  "nodes": {
+    "site_97zgupmu8rkmrm6v": {
+      "object": "node",
+      "id": "site_97zgupmu8rkmrm6v",
+      "type": "site",
+      "parentId": null,
+      "visible": true,
+      "metadata": {},
+      "polygon": {
+        "type": "polygon",
+        "points": [
+          [
+            -15,
+            -15
+          ],
+          [
+            15,
+            -15
+          ],
+          [
+            15,
+            15
+          ],
+          [
+            -15,
+            15
+          ]
+        ]
+      },
+      "children": [
+        "building_20guwq7rqsd9ku43"
+      ]
+    },
+    "building_20guwq7rqsd9ku43": {
+      "object": "node",
+      "id": "building_20guwq7rqsd9ku43",
+      "type": "building",
+      "parentId": "site_97zgupmu8rkmrm6v",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "level_ulm9i4ddyvljv3ia",
+        "level_5w1hmhxwabj3a9sr",
+        "level_z84xom01o821hdg0",
+        "level_qucpmbdccb3r3g33"
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "level_ulm9i4ddyvljv3ia": {
+      "object": "node",
+      "id": "level_ulm9i4ddyvljv3ia",
+      "type": "level",
+      "name": "Ground \u00b7 Courtyard Studio",
+      "parentId": "building_20guwq7rqsd9ku43",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "wall_uww2km4loy4g35l1",
+        "wall_phk8k64dgg3gyq0h",
+        "wall_8qu68idveiml0s1e",
+        "wall_2fq8c6fh38n4kffi",
+        "zone_oz12n7e96z3ri6n5",
+        "slab_0001cb8iyeraxgfq",
+        "slab_00035k1taer0tlmk",
+        "wall_q7y77o3nr54avwok",
+        "wall_436hek4o9x4aznlk",
+        "slab_0002gu7iqmkzi9ge",
+        "zone_bs5r115laqfojr51",
+        "item_430626008095473f",
+        "item_d377ae90a02f4410",
+        "item_ed1e492b53e74c00",
+        "item_10d8e1daf4a44cd2",
+        "item_df9a0debaebb4374",
+        "item_3f4f49e92565437d",
+        "item_92280288a72b4ebc",
+        "item_5baf3dfffe7545b4",
+        "item_2902eb6cb6844327",
+        "item_aad9b59ffb014b13",
+        "item_0945519df5264c26",
+        "item_b6411690a6264cb3",
+        "item_bdef31608bd1411a",
+        "item_5894608f476b4abf",
+        "item_6489edae0fbf4ae2"
+      ],
+      "level": 0,
+      "baseElevation": 0,
+      "height": 3.15
+    },
+    "level_5w1hmhxwabj3a9sr": {
+      "object": "node",
+      "id": "level_5w1hmhxwabj3a9sr",
+      "type": "level",
+      "name": "1 \u00b7 Garden Suite",
+      "parentId": "building_20guwq7rqsd9ku43",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "wall_oc1t4czrsfudt36g",
+        "wall_3sxawn8c2cmxi12d",
+        "wall_ilc4q1and14chrvg",
+        "wall_jcjceoxqwwy0roeu",
+        "zone_xiqi3gzc8ewqs5hf",
+        "slab_0000ekqtitxzsy9d",
+        "slab_0002mpnyocgnmz4f",
+        "wall_j936ei0ovfp10q1g",
+        "wall_p80nppyw0i03ijyz",
+        "slab_0003dcj0em9zc28i",
+        "zone_c9kwsu763r6w3wm2",
+        "wall_zcoh94vt5ao9rccl",
+        "wall_nx88es732fbx1hcm",
+        "slab_0001dz3wralrcwi5",
+        "zone_px2mw1bxkak6fypb",
+        "item_8c0c9fe782484cce",
+        "item_68fe8d7f6daf42f2",
+        "item_9a36dac9b5434398",
+        "item_dff95f7e2a6c4ad8",
+        "item_9aec1012d17f4fbe",
+        "item_eb882c2d40f84cbc",
+        "item_cc5f5904f2d24ed3",
+        "item_727f394ce97c4778",
+        "item_9bedacaae00d47db",
+        "item_7ec8c9062c2b47fc",
+        "item_7632b6fe54d5458e",
+        "item_ae91ee31fbb44652",
+        "item_f942578cfb3c4629",
+        "item_7b1e470b87b346b1",
+        "item_ad9624d29bd24b48",
+        "item_89f6a111aeea4d82"
+      ],
+      "level": 1,
+      "baseElevation": 0,
+      "height": 3.15
+    },
+    "level_z84xom01o821hdg0": {
+      "object": "node",
+      "id": "level_z84xom01o821hdg0",
+      "type": "level",
+      "name": "2 \u00b7 Family Loft",
+      "parentId": "building_20guwq7rqsd9ku43",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "wall_oah34afabkn8c1fv",
+        "wall_zk72au3yqxs5vaya",
+        "wall_yx1c3p8jcfudnmu7",
+        "wall_0ecp5z43sn0upikq",
+        "zone_uhx6ytduv9uwmh1f",
+        "slab_0003efpiicem5x3c",
+        "slab_0003ejopvxclvybm",
+        "wall_cycmecy29vidnszz",
+        "wall_vl6sl5s9mvi2ryk8",
+        "slab_0003aj10kv5mdasg",
+        "zone_94j7xqdacft18qfo",
+        "wall_ky93tqzkjpm8whf6",
+        "wall_okio5fv0ktwpgj35",
+        "slab_0002vmgnikhoam9a",
+        "zone_h5plyteurisozdt9",
+        "wall_a6ff47xm827d9fgv",
+        "wall_cyif1mxkvztss4id",
+        "slab_0001u2jwccpw7zyr",
+        "zone_ju12ifixbjhx1jbp",
+        "item_cc82110d36864e06",
+        "item_6a4a5de720924569",
+        "item_27da2252b7f24f92",
+        "item_3a8ad553e4b84612",
+        "item_92861fbeab6e4db6",
+        "item_581de9cfaba04e99",
+        "item_15970d394ade4e7d",
+        "item_270147407a5f461a",
+        "item_d0a293b207fd4c6d",
+        "item_38c3e91032a64b9c",
+        "item_ecdfd93f087048a8",
+        "item_8505e4b251624622",
+        "item_f8790fe7303f4d55",
+        "item_3f0a8879adcd428d",
+        "item_293e9d458a6d4d40",
+        "item_35b2e11f14244044",
+        "item_761bdb8ebb444e3e",
+        "item_8556fc1fff0d412b"
+      ],
+      "level": 2,
+      "baseElevation": 0,
+      "height": 3.15
+    },
+    "wall_uww2km4loy4g35l1": {
+      "object": "node",
+      "id": "wall_uww2km4loy4g35l1",
+      "type": "wall",
+      "name": "Wall 1",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_to9ltev51piqid7d",
+        "window_bawgz5qnabo1xqrz"
+      ],
+      "slots": {
+        "b": "scene:mat_oi9k3adz4sillni6",
+        "a": "scene:mat_xg3svpogso80vk1w"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_phk8k64dgg3gyq0h": {
+      "object": "node",
+      "id": "wall_phk8k64dgg3gyq0h",
+      "type": "wall",
+      "name": "Wall 2",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_h273idup0orzw9k0",
+        "window_qkhfm1nxt7o6omce"
+      ],
+      "slots": {
+        "b": "scene:mat_oi9k3adz4sillni6",
+        "a": "scene:mat_xg3svpogso80vk1w"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_8qu68idveiml0s1e": {
+      "object": "node",
+      "id": "wall_8qu68idveiml0s1e",
+      "type": "wall",
+      "name": "Wall 3",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "door_vaw0uv2jwev1fce2",
+        "window_wt8lgjl5cef1i40i",
+        "window_ikqlxgm8qq3ty6yf"
+      ],
+      "slots": {
+        "b": "scene:mat_oi9k3adz4sillni6",
+        "a": "scene:mat_xg3svpogso80vk1w"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_2fq8c6fh38n4kffi": {
+      "object": "node",
+      "id": "wall_2fq8c6fh38n4kffi",
+      "type": "wall",
+      "name": "Wall 4",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_bpq84qrr0cswv0dr",
+        "window_erehu0qqyud6pq5x"
+      ],
+      "slots": {
+        "b": "scene:mat_oi9k3adz4sillni6",
+        "a": "scene:mat_xg3svpogso80vk1w"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "zone_oz12n7e96z3ri6n5": {
+      "object": "node",
+      "id": "zone_oz12n7e96z3ri6n5",
+      "type": "zone",
+      "name": "Studio living and sleeping",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -13
+        ],
+        [
+          3.45,
+          -13
+        ],
+        [
+          3.45,
+          -7
+        ],
+        [
+          7.2,
+          -7
+        ],
+        [
+          7.2,
+          0
+        ],
+        [
+          -7.2,
+          0
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_2fq8c6fh38n4kffi",
+        "wall_436hek4o9x4aznlk",
+        "wall_8qu68idveiml0s1e",
+        "wall_phk8k64dgg3gyq0h",
+        "wall_q7y77o3nr54avwok",
+        "wall_uww2km4loy4g35l1"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        0,
+        -6.500000000000001
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#f59e0b"
+    },
+    "slab_0001cb8iyeraxgfq": {
+      "object": "node",
+      "id": "slab_0001cb8iyeraxgfq",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -12.87
+        ],
+        [
+          3.37,
+          -12.87
+        ],
+        [
+          3.37,
+          -6.92
+        ],
+        [
+          7.07,
+          -6.92
+        ],
+        [
+          7.07,
+          -0.13
+        ],
+        [
+          -7.07,
+          -0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_oz12n7e96z3ri6n5"
+      ],
+      "autoFromWalls": true
+    },
+    "slab_00035k1taer0tlmk": {
+      "object": "node",
+      "id": "slab_00035k1taer0tlmk",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          0.13
+        ],
+        [
+          -7.33,
+          0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.05,
+      "foundation": {
+        "type": "none"
+      },
+      "thickness": 0.05,
+      "recessed": false,
+      "boundary": "auto",
+      "plateRole": "base",
+      "zoneIds": [
+        "zone_bs5r115laqfojr51",
+        "zone_oz12n7e96z3ri6n5"
+      ],
+      "autoFromWalls": true
+    },
+    "door_vaw0uv2jwev1fce2": {
+      "object": "node",
+      "id": "door_vaw0uv2jwev1fce2",
+      "type": "door",
+      "name": "Door 1",
+      "parentId": "wall_8qu68idveiml0s1e",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "panel": "scene:mat_sab8gw7fi464l274"
+      },
+      "position": [
+        7.2,
+        1.235,
+        0
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "side": "back",
+      "floorThresholdVersion": 1,
+      "wallId": "wall_8qu68idveiml0s1e",
+      "width": 1.8,
+      "height": 2.47,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "door",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "window_wt8lgjl5cef1i40i": {
+      "object": "node",
+      "id": "window_wt8lgjl5cef1i40i",
+      "type": "window",
+      "name": "Window 1",
+      "parentId": "wall_8qu68idveiml0s1e",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        3.168,
+        1.62,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_8qu68idveiml0s1e",
+      "width": 2.65,
+      "height": 1.64,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_ikqlxgm8qq3ty6yf": {
+      "object": "node",
+      "id": "window_ikqlxgm8qq3ty6yf",
+      "type": "window",
+      "name": "Window 2",
+      "parentId": "wall_8qu68idveiml0s1e",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        11.232000000000001,
+        1.62,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_8qu68idveiml0s1e",
+      "width": 2.65,
+      "height": 1.64,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_to9ltev51piqid7d": {
+      "object": "node",
+      "id": "window_to9ltev51piqid7d",
+      "type": "window",
+      "name": "Window 3",
+      "parentId": "wall_uww2km4loy4g35l1",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        3.168,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_uww2km4loy4g35l1",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_bawgz5qnabo1xqrz": {
+      "object": "node",
+      "id": "window_bawgz5qnabo1xqrz",
+      "type": "window",
+      "name": "Window 4",
+      "parentId": "wall_uww2km4loy4g35l1",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        11.232000000000001,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_uww2km4loy4g35l1",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_h273idup0orzw9k0": {
+      "object": "node",
+      "id": "window_h273idup0orzw9k0",
+      "type": "window",
+      "name": "Window 5",
+      "parentId": "wall_phk8k64dgg3gyq0h",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_phk8k64dgg3gyq0h",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_qkhfm1nxt7o6omce": {
+      "object": "node",
+      "id": "window_qkhfm1nxt7o6omce",
+      "type": "window",
+      "name": "Window 6",
+      "parentId": "wall_phk8k64dgg3gyq0h",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_phk8k64dgg3gyq0h",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_bpq84qrr0cswv0dr": {
+      "object": "node",
+      "id": "window_bpq84qrr0cswv0dr",
+      "type": "window",
+      "name": "Window 7",
+      "parentId": "wall_2fq8c6fh38n4kffi",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_2fq8c6fh38n4kffi",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_erehu0qqyud6pq5x": {
+      "object": "node",
+      "id": "window_erehu0qqyud6pq5x",
+      "type": "window",
+      "name": "Window 8",
+      "parentId": "wall_2fq8c6fh38n4kffi",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_bo4yrub319psu7t1"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_2fq8c6fh38n4kffi",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "wall_q7y77o3nr54avwok": {
+      "object": "node",
+      "id": "wall_q7y77o3nr54avwok",
+      "type": "wall",
+      "name": "Wall 5",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_jns0qycy1x06thjv"
+      ],
+      "slots": {
+        "a": "scene:mat_qcjs08x6qeje4m8k",
+        "b": "scene:mat_qcjs08x6qeje4m8k"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        3.45,
+        -13
+      ],
+      "end": [
+        3.45,
+        -7
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "door_jns0qycy1x06thjv": {
+      "object": "node",
+      "id": "door_jns0qycy1x06thjv",
+      "type": "door",
+      "name": "Door 2",
+      "parentId": "wall_q7y77o3nr54avwok",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        4.199999999999999,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_q7y77o3nr54avwok",
+      "width": 1.24,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "wall_436hek4o9x4aznlk": {
+      "object": "node",
+      "id": "wall_436hek4o9x4aznlk",
+      "type": "wall",
+      "name": "Wall 6",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_qcjs08x6qeje4m8k",
+        "b": "scene:mat_qcjs08x6qeje4m8k"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        3.45,
+        -7
+      ],
+      "end": [
+        7.2,
+        -7
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0002gu7iqmkzi9ge": {
+      "object": "node",
+      "id": "slab_0002gu7iqmkzi9ge",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          3.37,
+          -9.42
+        ],
+        [
+          3.53,
+          -9.42
+        ],
+        [
+          3.53,
+          -12.87
+        ],
+        [
+          7.07,
+          -12.87
+        ],
+        [
+          7.07,
+          -7.08
+        ],
+        [
+          3.53,
+          -7.08
+        ],
+        [
+          3.53,
+          -8.18
+        ],
+        [
+          3.37,
+          -8.18
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_bs5r115laqfojr51"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_bs5r115laqfojr51": {
+      "object": "node",
+      "id": "zone_bs5r115laqfojr51",
+      "type": "zone",
+      "name": "Studio bath",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          3.45,
+          -13
+        ],
+        [
+          7.2,
+          -13
+        ],
+        [
+          7.2,
+          -7
+        ],
+        [
+          3.45,
+          -7
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_436hek4o9x4aznlk",
+        "wall_phk8k64dgg3gyq0h",
+        "wall_q7y77o3nr54avwok",
+        "wall_uww2km4loy4g35l1"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        5.325,
+        -10
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#06b6d4"
+    },
+    "item_430626008095473f": {
+      "object": "node",
+      "id": "item_430626008095473f",
+      "type": "item",
+      "name": "Double Bed",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -5.35,
+        0,
+        -11.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "double-bed",
+        "category": "furniture",
+        "name": "Double Bed",
+        "thumbnail": "/items/double-bed/thumbnail.webp",
+        "source": "library",
+        "src": "/items/double-bed/model.glb",
+        "dimensions": [
+          2,
+          0.8,
+          2.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "double-beds"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.03
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_d377ae90a02f4410": {
+      "object": "node",
+      "id": "item_d377ae90a02f4410",
+      "type": "item",
+      "name": "Bedside Table",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -3.72,
+        0,
+        -11.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "bedside-table",
+        "category": "furniture",
+        "name": "Bedside Table",
+        "thumbnail": "/items/bedside-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bedside-table/model.glb",
+        "dimensions": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.5
+        }
+      }
+    },
+    "item_ed1e492b53e74c00": {
+      "object": "node",
+      "id": "item_ed1e492b53e74c00",
+      "type": "item",
+      "name": "Dresser",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -6.45,
+        0,
+        -8.45
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dresser",
+        "category": "furniture",
+        "name": "Dresser",
+        "thumbnail": "/items/dresser/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dresser/model.glb",
+        "dimensions": [
+          1.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "bedroom"
+        ],
+        "functionTags": [
+          "dressers"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_10d8e1daf4a44cd2": {
+      "object": "node",
+      "id": "item_10d8e1daf4a44cd2",
+      "type": "item",
+      "name": "Sofa",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -5.9,
+        0,
+        -3.25
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "sofa",
+        "category": "furniture",
+        "name": "Sofa",
+        "thumbnail": "/items/sofa/thumbnail.webp",
+        "source": "library",
+        "src": "/items/sofa/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "living"
+        ],
+        "functionTags": [
+          "sofas"
+        ],
+        "offset": [
+          0,
+          0,
+          0.04
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_df9a0debaebb4374": {
+      "object": "node",
+      "id": "item_df9a0debaebb4374",
+      "type": "item",
+      "name": "Coffee Table",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -3.62,
+        0,
+        -3.35
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "coffee-table",
+        "category": "furniture",
+        "name": "Coffee Table",
+        "thumbnail": "/items/coffee-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/coffee-table/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "living"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.3
+        }
+      }
+    },
+    "item_3f4f49e92565437d": {
+      "object": "node",
+      "id": "item_3f4f49e92565437d",
+      "type": "item",
+      "name": "TV Stand",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.45,
+        0,
+        -5.85
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "tv-stand",
+        "category": "furniture",
+        "name": "TV Stand",
+        "thumbnail": "/items/tv-stand/thumbnail.webp",
+        "source": "library",
+        "src": "/items/tv-stand/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "living"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0.21,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.36
+        }
+      }
+    },
+    "item_92280288a72b4ebc": {
+      "object": "node",
+      "id": "item_92280288a72b4ebc",
+      "type": "item",
+      "name": "Kitchen",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -5.15
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "kitchen",
+        "category": "kitchen",
+        "name": "Kitchen",
+        "thumbnail": "/items/kitchen/thumbnail.webp",
+        "source": "library",
+        "src": "/items/kitchen/model.glb",
+        "dimensions": [
+          2.5,
+          1.1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_5baf3dfffe7545b4": {
+      "object": "node",
+      "id": "item_5baf3dfffe7545b4",
+      "type": "item",
+      "name": "Stove",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -3.2
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "stove",
+        "category": "kitchen",
+        "name": "Stove",
+        "thumbnail": "/items/stove/thumbnail.webp",
+        "source": "library",
+        "src": "/items/stove/model.glb",
+        "dimensions": [
+          1,
+          1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_2902eb6cb6844327": {
+      "object": "node",
+      "id": "item_2902eb6cb6844327",
+      "type": "item",
+      "name": "Fridge",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -1.7
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "fridge",
+        "category": "kitchen",
+        "name": "Fridge",
+        "thumbnail": "/items/fridge/thumbnail.webp",
+        "source": "library",
+        "src": "/items/fridge/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0.01,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_aad9b59ffb014b13": {
+      "object": "node",
+      "id": "item_aad9b59ffb014b13",
+      "type": "item",
+      "name": "Dining Table",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.4,
+        0,
+        -3
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-table",
+        "category": "furniture",
+        "name": "Dining Table",
+        "thumbnail": "/items/dining-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-table/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_0945519df5264c26": {
+      "object": "node",
+      "id": "item_0945519df5264c26",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.4,
+        0,
+        -1.38
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_b6411690a6264cb3": {
+      "object": "node",
+      "id": "item_b6411690a6264cb3",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.4,
+        0,
+        -4.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_bdef31608bd1411a": {
+      "object": "node",
+      "id": "item_bdef31608bd1411a",
+      "type": "item",
+      "name": "Squared Shower",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.1,
+        0,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "shower-square",
+        "category": "bathroom",
+        "name": "Squared Shower",
+        "thumbnail": "/items/shower-square/thumbnail.webp",
+        "source": "library",
+        "src": "/items/shower-square/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "showers"
+        ],
+        "offset": [
+          0.41,
+          0,
+          -0.42
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_5894608f476b4abf": {
+      "object": "node",
+      "id": "item_5894608f476b4abf",
+      "type": "item",
+      "name": "Toilet",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.1,
+        0,
+        -9.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "toilet",
+        "category": "bathroom",
+        "name": "Toilet",
+        "thumbnail": "/items/toilet/thumbnail.webp",
+        "source": "library",
+        "src": "/items/toilet/model.glb",
+        "dimensions": [
+          1,
+          0.9,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "toilets"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.23
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_6489edae0fbf4ae2": {
+      "object": "node",
+      "id": "item_6489edae0fbf4ae2",
+      "type": "item",
+      "name": "Bathroom Sink",
+      "parentId": "level_ulm9i4ddyvljv3ia",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        5.9,
+        0,
+        -8.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "bathroom-sink",
+        "category": "bathroom",
+        "name": "Bathroom Sink",
+        "thumbnail": "/items/bathroom-sink/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bathroom-sink/model.glb",
+        "dimensions": [
+          2,
+          1,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "sinks"
+        ],
+        "offset": [
+          0.11,
+          0,
+          0.02
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "wall_oc1t4czrsfudt36g": {
+      "object": "node",
+      "id": "wall_oc1t4czrsfudt36g",
+      "type": "wall",
+      "name": "Wall 7",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_6ihtj9kw8jra3pmk",
+        "window_fnjff0jdzk5a6mk6"
+      ],
+      "slots": {
+        "b": "scene:mat_imbjeucplarm7e1i",
+        "a": "scene:mat_79utuyxg150lmvev"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_3sxawn8c2cmxi12d": {
+      "object": "node",
+      "id": "wall_3sxawn8c2cmxi12d",
+      "type": "wall",
+      "name": "Wall 8",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_jml7bzlwewmfg1op",
+        "window_8fnsiyi919gst75d"
+      ],
+      "slots": {
+        "b": "scene:mat_imbjeucplarm7e1i",
+        "a": "scene:mat_79utuyxg150lmvev"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_ilc4q1and14chrvg": {
+      "object": "node",
+      "id": "wall_ilc4q1and14chrvg",
+      "type": "wall",
+      "name": "Wall 9",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_ea9k9jn99oa585zf",
+        "window_czd1r04syahfpj45",
+        "window_8c2pa20r9l0hcczg"
+      ],
+      "slots": {
+        "b": "scene:mat_imbjeucplarm7e1i",
+        "a": "scene:mat_79utuyxg150lmvev"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_jcjceoxqwwy0roeu": {
+      "object": "node",
+      "id": "wall_jcjceoxqwwy0roeu",
+      "type": "wall",
+      "name": "Wall 10",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_wq1eq9n6k4uzxqm5",
+        "window_l3lrptuxowshjujm"
+      ],
+      "slots": {
+        "b": "scene:mat_imbjeucplarm7e1i",
+        "a": "scene:mat_79utuyxg150lmvev"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "zone_xiqi3gzc8ewqs5hf": {
+      "object": "node",
+      "id": "zone_xiqi3gzc8ewqs5hf",
+      "type": "zone",
+      "name": "Garden Suite living and dining",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -6.3
+        ],
+        [
+          -1.4,
+          -6.3
+        ],
+        [
+          -1.4,
+          -13
+        ],
+        [
+          3.1,
+          -13
+        ],
+        [
+          3.1,
+          -8.3
+        ],
+        [
+          7.2,
+          -8.3
+        ],
+        [
+          7.2,
+          0
+        ],
+        [
+          -7.2,
+          0
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_3sxawn8c2cmxi12d",
+        "wall_ilc4q1and14chrvg",
+        "wall_j936ei0ovfp10q1g",
+        "wall_jcjceoxqwwy0roeu",
+        "wall_nx88es732fbx1hcm",
+        "wall_oc1t4czrsfudt36g",
+        "wall_p80nppyw0i03ijyz",
+        "wall_zcoh94vt5ao9rccl"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        0,
+        -6.500000000000001
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#f97316"
+    },
+    "slab_0000ekqtitxzsy9d": {
+      "object": "node",
+      "id": "slab_0000ekqtitxzsy9d",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -6.22
+        ],
+        [
+          -1.32,
+          -6.22
+        ],
+        [
+          -1.32,
+          -12.87
+        ],
+        [
+          3.02,
+          -12.87
+        ],
+        [
+          3.02,
+          -8.22
+        ],
+        [
+          7.07,
+          -8.22
+        ],
+        [
+          7.07,
+          -0.13
+        ],
+        [
+          -7.07,
+          -0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_xiqi3gzc8ewqs5hf"
+      ],
+      "autoFromWalls": true
+    },
+    "slab_0002mpnyocgnmz4f": {
+      "object": "node",
+      "id": "slab_0002mpnyocgnmz4f",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          0.13
+        ],
+        [
+          -7.33,
+          0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.05,
+      "foundation": {
+        "type": "none"
+      },
+      "thickness": 0.05,
+      "recessed": false,
+      "boundary": "auto",
+      "plateRole": "base",
+      "zoneIds": [
+        "zone_c9kwsu763r6w3wm2",
+        "zone_px2mw1bxkak6fypb",
+        "zone_xiqi3gzc8ewqs5hf"
+      ],
+      "autoFromWalls": true
+    },
+    "window_ea9k9jn99oa585zf": {
+      "object": "node",
+      "id": "window_ea9k9jn99oa585zf",
+      "type": "window",
+      "name": "Window 1",
+      "parentId": "wall_ilc4q1and14chrvg",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        2.8800000000000003,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_ilc4q1and14chrvg",
+      "width": 2.45,
+      "height": 1.6,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_czd1r04syahfpj45": {
+      "object": "node",
+      "id": "window_czd1r04syahfpj45",
+      "type": "window",
+      "name": "Window 2",
+      "parentId": "wall_ilc4q1and14chrvg",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        7.2,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_ilc4q1and14chrvg",
+      "width": 2.45,
+      "height": 1.6,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_8c2pa20r9l0hcczg": {
+      "object": "node",
+      "id": "window_8c2pa20r9l0hcczg",
+      "type": "window",
+      "name": "Window 3",
+      "parentId": "wall_ilc4q1and14chrvg",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        11.520000000000001,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_ilc4q1and14chrvg",
+      "width": 2.45,
+      "height": 1.6,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_6ihtj9kw8jra3pmk": {
+      "object": "node",
+      "id": "window_6ihtj9kw8jra3pmk",
+      "type": "window",
+      "name": "Window 4",
+      "parentId": "wall_oc1t4czrsfudt36g",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        3.168,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_oc1t4czrsfudt36g",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_fnjff0jdzk5a6mk6": {
+      "object": "node",
+      "id": "window_fnjff0jdzk5a6mk6",
+      "type": "window",
+      "name": "Window 5",
+      "parentId": "wall_oc1t4czrsfudt36g",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        11.232000000000001,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_oc1t4czrsfudt36g",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_jml7bzlwewmfg1op": {
+      "object": "node",
+      "id": "window_jml7bzlwewmfg1op",
+      "type": "window",
+      "name": "Window 6",
+      "parentId": "wall_3sxawn8c2cmxi12d",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_3sxawn8c2cmxi12d",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_8fnsiyi919gst75d": {
+      "object": "node",
+      "id": "window_8fnsiyi919gst75d",
+      "type": "window",
+      "name": "Window 7",
+      "parentId": "wall_3sxawn8c2cmxi12d",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_3sxawn8c2cmxi12d",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_wq1eq9n6k4uzxqm5": {
+      "object": "node",
+      "id": "window_wq1eq9n6k4uzxqm5",
+      "type": "window",
+      "name": "Window 8",
+      "parentId": "wall_jcjceoxqwwy0roeu",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_jcjceoxqwwy0roeu",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_l3lrptuxowshjujm": {
+      "object": "node",
+      "id": "window_l3lrptuxowshjujm",
+      "type": "window",
+      "name": "Window 9",
+      "parentId": "wall_jcjceoxqwwy0roeu",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_jcjceoxqwwy0roeu",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "wall_j936ei0ovfp10q1g": {
+      "object": "node",
+      "id": "wall_j936ei0ovfp10q1g",
+      "type": "wall",
+      "name": "Wall 11",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_p1jsuum9m739cef6"
+      ],
+      "slots": {
+        "a": "scene:mat_1ycerq7t8edvmjuo",
+        "b": "scene:mat_1ycerq7t8edvmjuo"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -1.4,
+        -13
+      ],
+      "end": [
+        -1.4,
+        -6.3
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "door_p1jsuum9m739cef6": {
+      "object": "node",
+      "id": "door_p1jsuum9m739cef6",
+      "type": "door",
+      "name": "Door 1",
+      "parentId": "wall_j936ei0ovfp10q1g",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        4.489000000000001,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_j936ei0ovfp10q1g",
+      "width": 1.4,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "wall_p80nppyw0i03ijyz": {
+      "object": "node",
+      "id": "wall_p80nppyw0i03ijyz",
+      "type": "wall",
+      "name": "Wall 12",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_1ycerq7t8edvmjuo",
+        "b": "scene:mat_1ycerq7t8edvmjuo"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -6.3
+      ],
+      "end": [
+        -1.4,
+        -6.3
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0003dcj0em9zc28i": {
+      "object": "node",
+      "id": "slab_0003dcj0em9zc28i",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -12.87
+        ],
+        [
+          -1.48,
+          -12.87
+        ],
+        [
+          -1.48,
+          -9.211
+        ],
+        [
+          -1.32,
+          -9.211
+        ],
+        [
+          -1.32,
+          -7.811
+        ],
+        [
+          -1.48,
+          -7.811
+        ],
+        [
+          -1.48,
+          -6.38
+        ],
+        [
+          -7.07,
+          -6.38
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_c9kwsu763r6w3wm2"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_c9kwsu763r6w3wm2": {
+      "object": "node",
+      "id": "zone_c9kwsu763r6w3wm2",
+      "type": "zone",
+      "name": "Bedroom",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -13
+        ],
+        [
+          -1.4,
+          -13
+        ],
+        [
+          -1.4,
+          -6.3
+        ],
+        [
+          -7.2,
+          -6.3
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_j936ei0ovfp10q1g",
+        "wall_jcjceoxqwwy0roeu",
+        "wall_oc1t4czrsfudt36g",
+        "wall_p80nppyw0i03ijyz"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        -4.299999999999999,
+        -9.649999999999997
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#06b6d4"
+    },
+    "wall_zcoh94vt5ao9rccl": {
+      "object": "node",
+      "id": "wall_zcoh94vt5ao9rccl",
+      "type": "wall",
+      "name": "Wall 13",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_4a451vaegk05vcax"
+      ],
+      "slots": {
+        "a": "scene:mat_1ycerq7t8edvmjuo",
+        "b": "scene:mat_1ycerq7t8edvmjuo"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        3.1,
+        -13
+      ],
+      "end": [
+        3.1,
+        -8.3
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "door_4a451vaegk05vcax": {
+      "object": "node",
+      "id": "door_4a451vaegk05vcax",
+      "type": "door",
+      "name": "Door 2",
+      "parentId": "wall_zcoh94vt5ao9rccl",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.0549999999999997,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_zcoh94vt5ao9rccl",
+      "width": 1.15,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "wall_nx88es732fbx1hcm": {
+      "object": "node",
+      "id": "wall_nx88es732fbx1hcm",
+      "type": "wall",
+      "name": "Wall 14",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_1ycerq7t8edvmjuo",
+        "b": "scene:mat_1ycerq7t8edvmjuo"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        3.1,
+        -8.3
+      ],
+      "end": [
+        7.2,
+        -8.3
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0001dz3wralrcwi5": {
+      "object": "node",
+      "id": "slab_0001dz3wralrcwi5",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          3.02,
+          -10.52
+        ],
+        [
+          3.18,
+          -10.52
+        ],
+        [
+          3.18,
+          -12.87
+        ],
+        [
+          7.07,
+          -12.87
+        ],
+        [
+          7.07,
+          -8.38
+        ],
+        [
+          3.18,
+          -8.38
+        ],
+        [
+          3.18,
+          -9.37
+        ],
+        [
+          3.02,
+          -9.37
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_px2mw1bxkak6fypb"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_px2mw1bxkak6fypb": {
+      "object": "node",
+      "id": "zone_px2mw1bxkak6fypb",
+      "type": "zone",
+      "name": "Ensuite",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          3.1,
+          -13
+        ],
+        [
+          7.2,
+          -13
+        ],
+        [
+          7.2,
+          -8.3
+        ],
+        [
+          3.1,
+          -8.3
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_3sxawn8c2cmxi12d",
+        "wall_nx88es732fbx1hcm",
+        "wall_oc1t4czrsfudt36g",
+        "wall_zcoh94vt5ao9rccl"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        5.149999999999999,
+        -10.650000000000002
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#f97316"
+    },
+    "item_8c0c9fe782484cce": {
+      "object": "node",
+      "id": "item_8c0c9fe782484cce",
+      "type": "item",
+      "name": "Double Bed",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.8,
+        0,
+        -11.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "double-bed",
+        "category": "furniture",
+        "name": "Double Bed",
+        "thumbnail": "/items/double-bed/thumbnail.webp",
+        "source": "library",
+        "src": "/items/double-bed/model.glb",
+        "dimensions": [
+          2,
+          0.8,
+          2.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "double-beds"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.03
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_68fe8d7f6daf42f2": {
+      "object": "node",
+      "id": "item_68fe8d7f6daf42f2",
+      "type": "item",
+      "name": "Bedside Table",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -3,
+        0,
+        -11.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "bedside-table",
+        "category": "furniture",
+        "name": "Bedside Table",
+        "thumbnail": "/items/bedside-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bedside-table/model.glb",
+        "dimensions": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.5
+        }
+      }
+    },
+    "item_9a36dac9b5434398": {
+      "object": "node",
+      "id": "item_9a36dac9b5434398",
+      "type": "item",
+      "name": "Closet",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -6.23,
+        0,
+        -8.9
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "closet",
+        "category": "furniture",
+        "name": "Closet",
+        "thumbnail": "/items/closet/thumbnail.webp",
+        "source": "library",
+        "src": "/items/closet/model.glb",
+        "dimensions": [
+          2,
+          2.5,
+          1
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "bedroom"
+        ],
+        "functionTags": [
+          "wardrobes"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_dff95f7e2a6c4ad8": {
+      "object": "node",
+      "id": "item_dff95f7e2a6c4ad8",
+      "type": "item",
+      "name": "Dresser",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -3.8,
+        0,
+        -7.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dresser",
+        "category": "furniture",
+        "name": "Dresser",
+        "thumbnail": "/items/dresser/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dresser/model.glb",
+        "dimensions": [
+          1.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "bedroom"
+        ],
+        "functionTags": [
+          "dressers"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_9aec1012d17f4fbe": {
+      "object": "node",
+      "id": "item_9aec1012d17f4fbe",
+      "type": "item",
+      "name": "Sofa",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.8,
+        0,
+        -4.9
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "sofa",
+        "category": "furniture",
+        "name": "Sofa",
+        "thumbnail": "/items/sofa/thumbnail.webp",
+        "source": "library",
+        "src": "/items/sofa/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "living"
+        ],
+        "functionTags": [
+          "sofas"
+        ],
+        "offset": [
+          0,
+          0,
+          0.04
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_eb882c2d40f84cbc": {
+      "object": "node",
+      "id": "item_eb882c2d40f84cbc",
+      "type": "item",
+      "name": "Coffee Table",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.8,
+        0,
+        -2.95
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "coffee-table",
+        "category": "furniture",
+        "name": "Coffee Table",
+        "thumbnail": "/items/coffee-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/coffee-table/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "living"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.3
+        }
+      }
+    },
+    "item_cc5f5904f2d24ed3": {
+      "object": "node",
+      "id": "item_cc5f5904f2d24ed3",
+      "type": "item",
+      "name": "TV Stand",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.8,
+        0,
+        -0.68
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "tv-stand",
+        "category": "furniture",
+        "name": "TV Stand",
+        "thumbnail": "/items/tv-stand/thumbnail.webp",
+        "source": "library",
+        "src": "/items/tv-stand/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "living"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0.21,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.36
+        }
+      }
+    },
+    "item_727f394ce97c4778": {
+      "object": "node",
+      "id": "item_727f394ce97c4778",
+      "type": "item",
+      "name": "Dining Table",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.35,
+        0,
+        -3.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-table",
+        "category": "furniture",
+        "name": "Dining Table",
+        "thumbnail": "/items/dining-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-table/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_9bedacaae00d47db": {
+      "object": "node",
+      "id": "item_9bedacaae00d47db",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.35,
+        0,
+        -2.7
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_7ec8c9062c2b47fc": {
+      "object": "node",
+      "id": "item_7ec8c9062c2b47fc",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.35,
+        0,
+        -4.58
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_7632b6fe54d5458e": {
+      "object": "node",
+      "id": "item_7632b6fe54d5458e",
+      "type": "item",
+      "name": "Kitchen",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.37,
+        0,
+        -5.63
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "kitchen",
+        "category": "kitchen",
+        "name": "Kitchen",
+        "thumbnail": "/items/kitchen/thumbnail.webp",
+        "source": "library",
+        "src": "/items/kitchen/model.glb",
+        "dimensions": [
+          2.5,
+          1.1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_ae91ee31fbb44652": {
+      "object": "node",
+      "id": "item_ae91ee31fbb44652",
+      "type": "item",
+      "name": "Fridge",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.34,
+        0,
+        -7.5
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "fridge",
+        "category": "kitchen",
+        "name": "Fridge",
+        "thumbnail": "/items/fridge/thumbnail.webp",
+        "source": "library",
+        "src": "/items/fridge/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0.01,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_f942578cfb3c4629": {
+      "object": "node",
+      "id": "item_f942578cfb3c4629",
+      "type": "item",
+      "name": "Stove",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -3.74
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "stove",
+        "category": "kitchen",
+        "name": "Stove",
+        "thumbnail": "/items/stove/thumbnail.webp",
+        "source": "library",
+        "src": "/items/stove/model.glb",
+        "dimensions": [
+          1,
+          1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_7b1e470b87b346b1": {
+      "object": "node",
+      "id": "item_7b1e470b87b346b1",
+      "type": "item",
+      "name": "Squared Shower",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.14,
+        0,
+        -11.92
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "shower-square",
+        "category": "bathroom",
+        "name": "Squared Shower",
+        "thumbnail": "/items/shower-square/thumbnail.webp",
+        "source": "library",
+        "src": "/items/shower-square/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "showers"
+        ],
+        "offset": [
+          0.41,
+          0,
+          -0.42
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_ad9624d29bd24b48": {
+      "object": "node",
+      "id": "item_ad9624d29bd24b48",
+      "type": "item",
+      "name": "Toilet",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        4.3,
+        0,
+        -11.94
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "toilet",
+        "category": "bathroom",
+        "name": "Toilet",
+        "thumbnail": "/items/toilet/thumbnail.webp",
+        "source": "library",
+        "src": "/items/toilet/model.glb",
+        "dimensions": [
+          1,
+          0.9,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "toilets"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.23
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_89f6a111aeea4d82": {
+      "object": "node",
+      "id": "item_89f6a111aeea4d82",
+      "type": "item",
+      "name": "Bathroom Sink",
+      "parentId": "level_5w1hmhxwabj3a9sr",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        5.75,
+        0,
+        -9.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "bathroom-sink",
+        "category": "bathroom",
+        "name": "Bathroom Sink",
+        "thumbnail": "/items/bathroom-sink/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bathroom-sink/model.glb",
+        "dimensions": [
+          2,
+          1,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "sinks"
+        ],
+        "offset": [
+          0.11,
+          0,
+          0.02
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "wall_oah34afabkn8c1fv": {
+      "object": "node",
+      "id": "wall_oah34afabkn8c1fv",
+      "type": "wall",
+      "name": "Wall 15",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_qpp5yh63y5py251n",
+        "window_24qhvn8lu3u0x53x"
+      ],
+      "slots": {
+        "b": "scene:mat_vs20liefz3sfnnpk",
+        "a": "scene:mat_3a8wh5hg08eksiv5"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_zk72au3yqxs5vaya": {
+      "object": "node",
+      "id": "wall_zk72au3yqxs5vaya",
+      "type": "wall",
+      "name": "Wall 16",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_mjb4e6y8mphre97o",
+        "window_nha2m6u42k6lssx7"
+      ],
+      "slots": {
+        "b": "scene:mat_vs20liefz3sfnnpk",
+        "a": "scene:mat_3a8wh5hg08eksiv5"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        -13
+      ],
+      "end": [
+        7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_yx1c3p8jcfudnmu7": {
+      "object": "node",
+      "id": "wall_yx1c3p8jcfudnmu7",
+      "type": "wall",
+      "name": "Wall 17",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_mg1tqgmxhr5eg3id",
+        "window_b03bz2aun1xu8nbw"
+      ],
+      "slots": {
+        "b": "scene:mat_vs20liefz3sfnnpk",
+        "a": "scene:mat_3a8wh5hg08eksiv5"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        0
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "wall_0ecp5z43sn0upikq": {
+      "object": "node",
+      "id": "wall_0ecp5z43sn0upikq",
+      "type": "wall",
+      "name": "Wall 18",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {
+        "role": "exterior",
+        "storyShell": true
+      },
+      "children": [
+        "window_w6q5ud8aadoxdj6g",
+        "window_azovd4i7h870mtvm"
+      ],
+      "slots": {
+        "b": "scene:mat_vs20liefz3sfnnpk",
+        "a": "scene:mat_3a8wh5hg08eksiv5"
+      },
+      "thickness": 0.26,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        0
+      ],
+      "end": [
+        -7.2,
+        -13
+      ],
+      "frontSide": "interior",
+      "backSide": "exterior"
+    },
+    "zone_uhx6ytduv9uwmh1f": {
+      "object": "node",
+      "id": "zone_uhx6ytduv9uwmh1f",
+      "type": "zone",
+      "name": "Family Loft living and kitchen",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -3.6
+        ],
+        [
+          -4.4,
+          -3.6
+        ],
+        [
+          -4.4,
+          -7.1
+        ],
+        [
+          -1.45,
+          -7.1
+        ],
+        [
+          -1.45,
+          -13
+        ],
+        [
+          1.52,
+          -13
+        ],
+        [
+          1.52,
+          -7.1
+        ],
+        [
+          7.2,
+          -7.1
+        ],
+        [
+          7.2,
+          0
+        ],
+        [
+          -7.2,
+          0
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_0ecp5z43sn0upikq",
+        "wall_a6ff47xm827d9fgv",
+        "wall_cycmecy29vidnszz",
+        "wall_cyif1mxkvztss4id",
+        "wall_ky93tqzkjpm8whf6",
+        "wall_oah34afabkn8c1fv",
+        "wall_okio5fv0ktwpgj35",
+        "wall_vl6sl5s9mvi2ryk8",
+        "wall_yx1c3p8jcfudnmu7",
+        "wall_zk72au3yqxs5vaya"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        0,
+        -6.500000000000001
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#06b6d4"
+    },
+    "slab_0003efpiicem5x3c": {
+      "object": "node",
+      "id": "slab_0003efpiicem5x3c",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          -13.13
+        ],
+        [
+          7.33,
+          0.13
+        ],
+        [
+          -7.33,
+          0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.05,
+      "foundation": {
+        "type": "none"
+      },
+      "thickness": 0.05,
+      "recessed": false,
+      "boundary": "auto",
+      "plateRole": "base",
+      "zoneIds": [
+        "zone_94j7xqdacft18qfo",
+        "zone_h5plyteurisozdt9",
+        "zone_ju12ifixbjhx1jbp",
+        "zone_uhx6ytduv9uwmh1f"
+      ],
+      "autoFromWalls": true
+    },
+    "slab_0003ejopvxclvybm": {
+      "object": "node",
+      "id": "slab_0003ejopvxclvybm",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -3.52
+        ],
+        [
+          -4.32,
+          -3.52
+        ],
+        [
+          -4.32,
+          -7.02
+        ],
+        [
+          -1.37,
+          -7.02
+        ],
+        [
+          -1.37,
+          -12.87
+        ],
+        [
+          1.44,
+          -12.87
+        ],
+        [
+          1.44,
+          -7.02
+        ],
+        [
+          7.07,
+          -7.02
+        ],
+        [
+          7.07,
+          -0.13
+        ],
+        [
+          -7.07,
+          -0.13
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_uhx6ytduv9uwmh1f"
+      ],
+      "autoFromWalls": true
+    },
+    "window_mg1tqgmxhr5eg3id": {
+      "object": "node",
+      "id": "window_mg1tqgmxhr5eg3id",
+      "type": "window",
+      "name": "Window 1",
+      "parentId": "wall_yx1c3p8jcfudnmu7",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        3.6,
+        1.48,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_yx1c3p8jcfudnmu7",
+      "width": 3.6,
+      "height": 1.52,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_b03bz2aun1xu8nbw": {
+      "object": "node",
+      "id": "window_b03bz2aun1xu8nbw",
+      "type": "window",
+      "name": "Window 2",
+      "parentId": "wall_yx1c3p8jcfudnmu7",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        10.8,
+        1.48,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_yx1c3p8jcfudnmu7",
+      "width": 3.6,
+      "height": 1.52,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        0.5,
+        0.5
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_qpp5yh63y5py251n": {
+      "object": "node",
+      "id": "window_qpp5yh63y5py251n",
+      "type": "window",
+      "name": "Window 3",
+      "parentId": "wall_oah34afabkn8c1fv",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        3.168,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_oah34afabkn8c1fv",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_24qhvn8lu3u0x53x": {
+      "object": "node",
+      "id": "window_24qhvn8lu3u0x53x",
+      "type": "window",
+      "name": "Window 4",
+      "parentId": "wall_oah34afabkn8c1fv",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        11.232000000000001,
+        1.56,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_oah34afabkn8c1fv",
+      "width": 1.9,
+      "height": 1.36,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_mjb4e6y8mphre97o": {
+      "object": "node",
+      "id": "window_mjb4e6y8mphre97o",
+      "type": "window",
+      "name": "Window 5",
+      "parentId": "wall_zk72au3yqxs5vaya",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_zk72au3yqxs5vaya",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_nha2m6u42k6lssx7": {
+      "object": "node",
+      "id": "window_nha2m6u42k6lssx7",
+      "type": "window",
+      "name": "Window 6",
+      "parentId": "wall_zk72au3yqxs5vaya",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_zk72au3yqxs5vaya",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_w6q5ud8aadoxdj6g": {
+      "object": "node",
+      "id": "window_w6q5ud8aadoxdj6g",
+      "type": "window",
+      "name": "Window 7",
+      "parentId": "wall_0ecp5z43sn0upikq",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        2.86,
+        1.5499999999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_0ecp5z43sn0upikq",
+      "width": 1.8,
+      "height": 1.4,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "window_azovd4i7h870mtvm": {
+      "object": "node",
+      "id": "window_azovd4i7h870mtvm",
+      "type": "window",
+      "name": "Window 8",
+      "parentId": "wall_0ecp5z43sn0upikq",
+      "visible": true,
+      "metadata": {},
+      "slots": {
+        "frame": "scene:mat_3wsgz3547gge0hir"
+      },
+      "position": [
+        9.36,
+        1.58,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_0ecp5z43sn0upikq",
+      "width": 1.5,
+      "height": 1.32,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "openingKind": "window",
+      "windowType": "fixed",
+      "operationState": 0,
+      "awningDirection": "up",
+      "casementStyle": "single",
+      "hingesSide": "left",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingCornerRadii": [
+        0.15,
+        0.15,
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.35,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "columnRatios": [
+        1
+      ],
+      "rowRatios": [
+        1
+      ],
+      "columnDividerThickness": 0.03,
+      "rowDividerThickness": 0.03,
+      "sill": true,
+      "sillDepth": 0.08,
+      "sillThickness": 0.03,
+      "casingFaceA": true,
+      "casingFaceB": true
+    },
+    "wall_cycmecy29vidnszz": {
+      "object": "node",
+      "id": "wall_cycmecy29vidnszz",
+      "type": "wall",
+      "name": "Wall 19",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_v0i6kpx667liu6vr"
+      ],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -1.45,
+        -13
+      ],
+      "end": [
+        -1.45,
+        -7.1
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "door_v0i6kpx667liu6vr": {
+      "object": "node",
+      "id": "door_v0i6kpx667liu6vr",
+      "type": "door",
+      "name": "Door 1",
+      "parentId": "wall_cycmecy29vidnszz",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        4.13,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_cycmecy29vidnszz",
+      "width": 1.28,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "wall_vl6sl5s9mvi2ryk8": {
+      "object": "node",
+      "id": "wall_vl6sl5s9mvi2ryk8",
+      "type": "wall",
+      "name": "Wall 20",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -7.1
+      ],
+      "end": [
+        -1.45,
+        -7.1
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0003aj10kv5mdasg": {
+      "object": "node",
+      "id": "slab_0003aj10kv5mdasg",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -12.87
+        ],
+        [
+          -1.53,
+          -12.87
+        ],
+        [
+          -1.53,
+          -9.51
+        ],
+        [
+          -1.37,
+          -9.51
+        ],
+        [
+          -1.37,
+          -8.23
+        ],
+        [
+          -1.53,
+          -8.23
+        ],
+        [
+          -1.53,
+          -7.18
+        ],
+        [
+          -7.07,
+          -7.18
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_94j7xqdacft18qfo"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_94j7xqdacft18qfo": {
+      "object": "node",
+      "id": "zone_94j7xqdacft18qfo",
+      "type": "zone",
+      "name": "Main bedroom",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -13
+        ],
+        [
+          -1.45,
+          -13
+        ],
+        [
+          -1.45,
+          -7.1
+        ],
+        [
+          -4.4,
+          -7.1
+        ],
+        [
+          -7.2,
+          -7.1
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_0ecp5z43sn0upikq",
+        "wall_cycmecy29vidnszz",
+        "wall_oah34afabkn8c1fv",
+        "wall_vl6sl5s9mvi2ryk8"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        -4.324999999999999,
+        -10.049999999999997
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#f59e0b"
+    },
+    "wall_ky93tqzkjpm8whf6": {
+      "object": "node",
+      "id": "wall_ky93tqzkjpm8whf6",
+      "type": "wall",
+      "name": "Wall 21",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_c9wh7qkislzngkjk"
+      ],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        1.52,
+        -13
+      ],
+      "end": [
+        1.52,
+        -7.1
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "door_c9wh7qkislzngkjk": {
+      "object": "node",
+      "id": "door_c9wh7qkislzngkjk",
+      "type": "door",
+      "name": "Door 2",
+      "parentId": "wall_ky93tqzkjpm8whf6",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        4.0120000000000005,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_ky93tqzkjpm8whf6",
+      "width": 1.28,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "wall_okio5fv0ktwpgj35": {
+      "object": "node",
+      "id": "wall_okio5fv0ktwpgj35",
+      "type": "wall",
+      "name": "Wall 22",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        1.52,
+        -7.1
+      ],
+      "end": [
+        7.2,
+        -7.1
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0002vmgnikhoam9a": {
+      "object": "node",
+      "id": "slab_0002vmgnikhoam9a",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          1.44,
+          -9.628
+        ],
+        [
+          1.6,
+          -9.628
+        ],
+        [
+          1.6,
+          -12.87
+        ],
+        [
+          7.07,
+          -12.87
+        ],
+        [
+          7.07,
+          -7.18
+        ],
+        [
+          1.6,
+          -7.18
+        ],
+        [
+          1.6,
+          -8.348
+        ],
+        [
+          1.44,
+          -8.348
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_h5plyteurisozdt9"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_h5plyteurisozdt9": {
+      "object": "node",
+      "id": "zone_h5plyteurisozdt9",
+      "type": "zone",
+      "name": "Twin bedroom",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          1.52,
+          -13
+        ],
+        [
+          7.2,
+          -13
+        ],
+        [
+          7.2,
+          -7.1
+        ],
+        [
+          1.52,
+          -7.1
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_ky93tqzkjpm8whf6",
+        "wall_oah34afabkn8c1fv",
+        "wall_okio5fv0ktwpgj35",
+        "wall_zk72au3yqxs5vaya"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        4.36,
+        -10.049999999999999
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#ef4444"
+    },
+    "wall_a6ff47xm827d9fgv": {
+      "object": "node",
+      "id": "wall_a6ff47xm827d9fgv",
+      "type": "wall",
+      "name": "Wall 23",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -4.4,
+        -7.1
+      ],
+      "end": [
+        -4.4,
+        -3.6
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "wall_cyif1mxkvztss4id": {
+      "object": "node",
+      "id": "wall_cyif1mxkvztss4id",
+      "type": "wall",
+      "name": "Wall 24",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "children": [
+        "door_jm236mj9hzlkhtbf"
+      ],
+      "slots": {
+        "a": "scene:mat_x7vqyztg8o8ont0p",
+        "b": "scene:mat_x7vqyztg8o8ont0p"
+      },
+      "thickness": 0.16,
+      "height": 3.15,
+      "start": [
+        -7.2,
+        -3.6
+      ],
+      "end": [
+        -4.4,
+        -3.6
+      ],
+      "frontSide": "interior",
+      "backSide": "interior"
+    },
+    "slab_0001u2jwccpw7zyr": {
+      "object": "node",
+      "id": "slab_0001u2jwccpw7zyr",
+      "type": "slab",
+      "name": "Floor plate",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.07,
+          -7.02
+        ],
+        [
+          -4.48,
+          -7.02
+        ],
+        [
+          -4.48,
+          -3.68
+        ],
+        [
+          -5.046,
+          -3.68
+        ],
+        [
+          -5.046,
+          -3.52
+        ],
+        [
+          -6.386,
+          -3.52
+        ],
+        [
+          -6.386,
+          -3.68
+        ],
+        [
+          -7.07,
+          -3.68
+        ]
+      ],
+      "holes": [],
+      "holeMetadata": [],
+      "elevation": 0.1,
+      "thickness": 0.05,
+      "recessed": false,
+      "fillToTerrain": false,
+      "boundary": "auto",
+      "plateRole": "platform",
+      "zoneIds": [
+        "zone_ju12ifixbjhx1jbp"
+      ],
+      "autoFromWalls": true
+    },
+    "zone_ju12ifixbjhx1jbp": {
+      "object": "node",
+      "id": "zone_ju12ifixbjhx1jbp",
+      "type": "zone",
+      "name": "Family bath",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "polygon": [
+        [
+          -7.2,
+          -7.1
+        ],
+        [
+          -4.4,
+          -7.1
+        ],
+        [
+          -4.4,
+          -3.6
+        ],
+        [
+          -7.2,
+          -3.6
+        ]
+      ],
+      "holes": [],
+      "autoFromWalls": true,
+      "boundaryWallIds": [
+        "wall_0ecp5z43sn0upikq",
+        "wall_a6ff47xm827d9fgv",
+        "wall_cyif1mxkvztss4id",
+        "wall_vl6sl5s9mvi2ryk8"
+      ],
+      "boundarySeparatorIds": [],
+      "seed": [
+        -5.800000000000002,
+        -5.3500000000000005
+      ],
+      "floor": {
+        "elevation": 0.1
+      },
+      "hasCeiling": false,
+      "spaceRole": "room",
+      "roomNumber": "",
+      "enclosureStatus": "enclosed",
+      "floorFinish": "",
+      "wallFinish": "",
+      "ceilingFinish": "",
+      "ceilingHeight": 2.7,
+      "occupancy": "",
+      "clearDimensionPolicy": "none",
+      "color": "#84cc16"
+    },
+    "door_jm236mj9hzlkhtbf": {
+      "object": "node",
+      "id": "door_jm236mj9hzlkhtbf",
+      "type": "door",
+      "name": "Door 3",
+      "parentId": "wall_cyif1mxkvztss4id",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        1.484,
+        1.11,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "floorThresholdVersion": 1,
+      "wallId": "wall_cyif1mxkvztss4id",
+      "width": 1.34,
+      "height": 2.22,
+      "constructionType": "framed",
+      "dimensionReference": "nominal",
+      "doorCategory": "interior",
+      "doorType": "hinged",
+      "leafCount": 1,
+      "operationState": 0,
+      "slideDirection": "left",
+      "trackStyle": "none",
+      "garagePanelCount": 4,
+      "openingKind": "opening",
+      "openingShape": "rectangle",
+      "openingRadiusMode": "all",
+      "openingTopRadii": [
+        0.15,
+        0.15
+      ],
+      "cornerRadius": 0.15,
+      "archHeight": 0.45,
+      "openingRevealRadius": 0.025,
+      "frameThickness": 0.02,
+      "threshold": true,
+      "thresholdHeight": 0.02,
+      "casingFaceA": true,
+      "casingFaceB": true,
+      "hingesSide": "left",
+      "swingDirection": "inward",
+      "swingAngle": 0,
+      "segments": [
+        {
+          "type": "panel",
+          "heightRatio": 0.4,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        },
+        {
+          "type": "panel",
+          "heightRatio": 0.6,
+          "columnRatios": [
+            1
+          ],
+          "dividerThickness": 0.03,
+          "panelDepth": 0.01,
+          "panelInset": 0.04
+        }
+      ],
+      "handle": true,
+      "handleHeight": 1.05,
+      "handleSide": "right",
+      "contentPadding": [
+        0.11,
+        0.11
+      ],
+      "doorCloser": false,
+      "panicBar": false,
+      "panicBarStyle": "crossbar",
+      "panicBarRods": false,
+      "panicBarHeight": 1
+    },
+    "item_cc82110d36864e06": {
+      "object": "node",
+      "id": "item_cc82110d36864e06",
+      "type": "item",
+      "name": "Double Bed",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -4.8,
+        0,
+        -11.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "double-bed",
+        "category": "furniture",
+        "name": "Double Bed",
+        "thumbnail": "/items/double-bed/thumbnail.webp",
+        "source": "library",
+        "src": "/items/double-bed/model.glb",
+        "dimensions": [
+          2,
+          0.8,
+          2.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "double-beds"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.03
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_6a4a5de720924569": {
+      "object": "node",
+      "id": "item_6a4a5de720924569",
+      "type": "item",
+      "name": "Bedside Table",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -3.15,
+        0,
+        -11.15
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "bedside-table",
+        "category": "furniture",
+        "name": "Bedside Table",
+        "thumbnail": "/items/bedside-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bedside-table/model.glb",
+        "dimensions": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.5
+        }
+      }
+    },
+    "item_27da2252b7f24f92": {
+      "object": "node",
+      "id": "item_27da2252b7f24f92",
+      "type": "item",
+      "name": "Dresser",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -5.2,
+        0,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dresser",
+        "category": "furniture",
+        "name": "Dresser",
+        "thumbnail": "/items/dresser/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dresser/model.glb",
+        "dimensions": [
+          1.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "bedroom"
+        ],
+        "functionTags": [
+          "dressers"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_3a8ad553e4b84612": {
+      "object": "node",
+      "id": "item_3a8ad553e4b84612",
+      "type": "item",
+      "name": "Single Bed",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        3.05,
+        0,
+        -11.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "single-bed",
+        "category": "furniture",
+        "name": "Single Bed",
+        "thumbnail": "/items/single-bed/thumbnail.webp",
+        "source": "library",
+        "src": "/items/single-bed/model.glb",
+        "dimensions": [
+          1.5,
+          0.7,
+          2.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "single-beds"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_92861fbeab6e4db6": {
+      "object": "node",
+      "id": "item_92861fbeab6e4db6",
+      "type": "item",
+      "name": "Single Bed",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        5.58,
+        0,
+        -11.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "single-bed",
+        "category": "furniture",
+        "name": "Single Bed",
+        "thumbnail": "/items/single-bed/thumbnail.webp",
+        "source": "library",
+        "src": "/items/single-bed/model.glb",
+        "dimensions": [
+          1.5,
+          0.7,
+          2.5
+        ],
+        "tags": [
+          "floor",
+          "bedroom"
+        ],
+        "functionTags": [
+          "single-beds"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_581de9cfaba04e99": {
+      "object": "node",
+      "id": "item_581de9cfaba04e99",
+      "type": "item",
+      "name": "Dresser",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        5.85,
+        0,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dresser",
+        "category": "furniture",
+        "name": "Dresser",
+        "thumbnail": "/items/dresser/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dresser/model.glb",
+        "dimensions": [
+          1.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "bedroom"
+        ],
+        "functionTags": [
+          "dressers"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_15970d394ade4e7d": {
+      "object": "node",
+      "id": "item_15970d394ade4e7d",
+      "type": "item",
+      "name": "Squared Shower",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -6.43,
+        0,
+        -6.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "shower-square",
+        "category": "bathroom",
+        "name": "Squared Shower",
+        "thumbnail": "/items/shower-square/thumbnail.webp",
+        "source": "library",
+        "src": "/items/shower-square/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "showers"
+        ],
+        "offset": [
+          0.41,
+          0,
+          -0.42
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_270147407a5f461a": {
+      "object": "node",
+      "id": "item_270147407a5f461a",
+      "type": "item",
+      "name": "Toilet",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -5.16,
+        0,
+        -6.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "toilet",
+        "category": "bathroom",
+        "name": "Toilet",
+        "thumbnail": "/items/toilet/thumbnail.webp",
+        "source": "library",
+        "src": "/items/toilet/model.glb",
+        "dimensions": [
+          1,
+          0.9,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "toilets"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.23
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_d0a293b207fd4c6d": {
+      "object": "node",
+      "id": "item_d0a293b207fd4c6d",
+      "type": "item",
+      "name": "Bathroom Sink",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -6.45,
+        0,
+        -4.73
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.83,
+        0.68
+      ],
+      "children": [],
+      "asset": {
+        "id": "bathroom-sink",
+        "category": "bathroom",
+        "name": "Bathroom Sink",
+        "thumbnail": "/items/bathroom-sink/thumbnail.webp",
+        "source": "library",
+        "src": "/items/bathroom-sink/model.glb",
+        "dimensions": [
+          2,
+          1,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "bathroom"
+        ],
+        "functionTags": [
+          "sinks"
+        ],
+        "offset": [
+          0.11,
+          0,
+          0.02
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_38c3e91032a64b9c": {
+      "object": "node",
+      "id": "item_38c3e91032a64b9c",
+      "type": "item",
+      "name": "Sofa",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -5.75,
+        0,
+        -1.05
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "sofa",
+        "category": "furniture",
+        "name": "Sofa",
+        "thumbnail": "/items/sofa/thumbnail.webp",
+        "source": "library",
+        "src": "/items/sofa/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "living"
+        ],
+        "functionTags": [
+          "sofas"
+        ],
+        "offset": [
+          0,
+          0,
+          0.04
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_ecdfd93f087048a8": {
+      "object": "node",
+      "id": "item_ecdfd93f087048a8",
+      "type": "item",
+      "name": "Coffee Table",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        0.35,
+        0,
+        -2.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "coffee-table",
+        "category": "furniture",
+        "name": "Coffee Table",
+        "thumbnail": "/items/coffee-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/coffee-table/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          1.5
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "living"
+        ],
+        "functionTags": [
+          "coffee-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.3
+        }
+      }
+    },
+    "item_8505e4b251624622": {
+      "object": "node",
+      "id": "item_8505e4b251624622",
+      "type": "item",
+      "name": "TV Stand",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        -2.4,
+        0,
+        -0.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "tv-stand",
+        "category": "furniture",
+        "name": "TV Stand",
+        "thumbnail": "/items/tv-stand/thumbnail.webp",
+        "source": "library",
+        "src": "/items/tv-stand/model.glb",
+        "dimensions": [
+          2,
+          0.4,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "storage",
+          "living"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0.21,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.36
+        }
+      }
+    },
+    "item_f8790fe7303f4d55": {
+      "object": "node",
+      "id": "item_f8790fe7303f4d55",
+      "type": "item",
+      "name": "Dining Table",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        2.9,
+        0,
+        -3.38
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-table",
+        "category": "furniture",
+        "name": "Dining Table",
+        "thumbnail": "/items/dining-table/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-table/model.glb",
+        "dimensions": [
+          2.5,
+          0.8,
+          1
+        ],
+        "tags": [
+          "floor",
+          "table",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-tables"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "surface": {
+          "height": 0.8
+        }
+      }
+    },
+    "item_3f0a8879adcd428d": {
+      "object": "node",
+      "id": "item_3f0a8879adcd428d",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        2.9,
+        0,
+        -1.82
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_293e9d458a6d4d40": {
+      "object": "node",
+      "id": "item_293e9d458a6d4d40",
+      "type": "item",
+      "name": "Dining Chair",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        2.9,
+        0,
+        -4.96
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "dining-chair",
+        "category": "furniture",
+        "name": "Dining Chair",
+        "thumbnail": "/items/dining-chair/thumbnail.webp",
+        "source": "library",
+        "src": "/items/dining-chair/model.glb",
+        "dimensions": [
+          0.5,
+          1,
+          0.5
+        ],
+        "tags": [
+          "floor",
+          "seating",
+          "dining"
+        ],
+        "functionTags": [
+          "dining-chairs"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_35b2e11f14244044": {
+      "object": "node",
+      "id": "item_35b2e11f14244044",
+      "type": "item",
+      "name": "Kitchen",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -4.75
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "kitchen",
+        "category": "kitchen",
+        "name": "Kitchen",
+        "thumbnail": "/items/kitchen/thumbnail.webp",
+        "source": "library",
+        "src": "/items/kitchen/model.glb",
+        "dimensions": [
+          2.5,
+          1.1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "cabinets"
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_761bdb8ebb444e3e": {
+      "object": "node",
+      "id": "item_761bdb8ebb444e3e",
+      "type": "item",
+      "name": "Stove",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.35,
+        0,
+        -2.8
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "stove",
+        "category": "kitchen",
+        "name": "Stove",
+        "thumbnail": "/items/stove/thumbnail.webp",
+        "source": "library",
+        "src": "/items/stove/model.glb",
+        "dimensions": [
+          1,
+          1,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "item_8556fc1fff0d412b": {
+      "object": "node",
+      "id": "item_8556fc1fff0d412b",
+      "type": "item",
+      "name": "Fridge",
+      "parentId": "level_z84xom01o821hdg0",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        6.36,
+        0,
+        -1.45
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "children": [],
+      "asset": {
+        "id": "fridge",
+        "category": "kitchen",
+        "name": "Fridge",
+        "thumbnail": "/items/fridge/thumbnail.webp",
+        "source": "library",
+        "src": "/items/fridge/model.glb",
+        "dimensions": [
+          1,
+          2,
+          1
+        ],
+        "tags": [
+          "floor",
+          "large",
+          "kitchen"
+        ],
+        "functionTags": [
+          "kitchen-appliances"
+        ],
+        "offset": [
+          0.01,
+          0,
+          -0.05
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "level_qucpmbdccb3r3g33": {
+      "object": "node",
+      "id": "level_qucpmbdccb3r3g33",
+      "type": "level",
+      "name": "Roof",
+      "parentId": "building_20guwq7rqsd9ku43",
+      "visible": true,
+      "metadata": {
+        "role": "roof"
+      },
+      "children": [
+        "roof_yfkc0yucvs53yeo9"
+      ],
+      "level": 3,
+      "baseElevation": 0,
+      "height": 1.282910040308942
+    },
+    "roof_yfkc0yucvs53yeo9": {
+      "object": "node",
+      "id": "roof_yfkc0yucvs53yeo9",
+      "type": "roof",
+      "name": "Roof",
+      "parentId": "level_qucpmbdccb3r3g33",
+      "visible": true,
+      "metadata": {},
+      "topMaterialPreset": "scene:mat_712z1vohdeb769qo",
+      "position": [
+        0,
+        0,
+        -6.5
+      ],
+      "rotation": 0,
+      "support": {
+        "kind": "walls"
+      },
+      "children": [
+        "rseg_wxm6alhx1ki7n6vu"
+      ]
+    },
+    "rseg_wxm6alhx1ki7n6vu": {
+      "object": "node",
+      "id": "rseg_wxm6alhx1ki7n6vu",
+      "type": "roof-segment",
+      "parentId": "roof_yfkc0yucvs53yeo9",
+      "visible": true,
+      "metadata": {},
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": 0,
+      "roofType": "hip",
+      "roofSystem": "standard",
+      "width": 14.6,
+      "depth": 13.2,
+      "trim": {
+        "left": 0,
+        "right": 0,
+        "front": 0,
+        "back": 0,
+        "frontLeft": 0,
+        "frontRight": 0,
+        "backLeft": 0,
+        "backRight": 0,
+        "frontLeftX": 0,
+        "frontLeftZ": 0,
+        "frontRightX": 0,
+        "frontRightZ": 0,
+        "backLeftX": 0,
+        "backLeftZ": 0,
+        "backRightX": 0,
+        "backRightZ": 0
+      },
+      "wallHeight": 0,
+      "pitch": 11,
+      "wallThickness": 0.1,
+      "deckThickness": 0.1,
+      "overhang": 0.4380481788307421,
+      "shingleThickness": 0.05,
+      "managedByParent": false,
+      "wallShell": "auto",
+      "shedInsetEndPanels": false,
+      "fasciaMaterialPreset": "scene:mat_ucwgh16z9md24axi",
+      "gambrelLowerWidthRatio": 0.5,
+      "gambrelLowerHeightRatio": 0.6,
+      "mansardSteepWidthRatio": 0.15,
+      "mansardSteepHeightRatio": 0.7,
+      "dutchHipWidthRatio": 0.25,
+      "dutchHipHeightRatio": 0.5,
+      "dutchWaistLengthRatio": 0.98,
+      "dutchGabletRake": 0.48,
+      "dutchTopRakeThickness": 0.21,
+      "children": []
+    }
+  },
+  "rootNodeIds": [
+    "site_97zgupmu8rkmrm6v"
+  ],
+  "collections": {},
+  "materials": {
+    "mat_oi9k3adz4sillni6": {
+      "id": "mat_oi9k3adz4sillni6",
+      "name": "#925747",
+      "material": {
+        "properties": {
+          "color": "#925747",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_xg3svpogso80vk1w": {
+      "id": "mat_xg3svpogso80vk1w",
+      "name": "#f1e0cc",
+      "material": {
+        "properties": {
+          "color": "#f1e0cc",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_sab8gw7fi464l274": {
+      "id": "mat_sab8gw7fi464l274",
+      "name": "#234b40",
+      "material": {
+        "properties": {
+          "color": "#234b40",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_bo4yrub319psu7t1": {
+      "id": "mat_bo4yrub319psu7t1",
+      "name": "#e9dfc9",
+      "material": {
+        "properties": {
+          "color": "#e9dfc9",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_qcjs08x6qeje4m8k": {
+      "id": "mat_qcjs08x6qeje4m8k",
+      "name": "#a85c42",
+      "material": {
+        "properties": {
+          "color": "#a85c42",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_imbjeucplarm7e1i": {
+      "id": "mat_imbjeucplarm7e1i",
+      "name": "#dfcdb0",
+      "material": {
+        "properties": {
+          "color": "#dfcdb0",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_79utuyxg150lmvev": {
+      "id": "mat_79utuyxg150lmvev",
+      "name": "#f4ecdd",
+      "material": {
+        "properties": {
+          "color": "#f4ecdd",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_3wsgz3547gge0hir": {
+      "id": "mat_3wsgz3547gge0hir",
+      "name": "#293d36",
+      "material": {
+        "properties": {
+          "color": "#293d36",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_1ycerq7t8edvmjuo": {
+      "id": "mat_1ycerq7t8edvmjuo",
+      "name": "#537266",
+      "material": {
+        "properties": {
+          "color": "#537266",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_vs20liefz3sfnnpk": {
+      "id": "mat_vs20liefz3sfnnpk",
+      "name": "#778879",
+      "material": {
+        "properties": {
+          "color": "#778879",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_3a8wh5hg08eksiv5": {
+      "id": "mat_3a8wh5hg08eksiv5",
+      "name": "#f3eaeb",
+      "material": {
+        "properties": {
+          "color": "#f3eaeb",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_x7vqyztg8o8ont0p": {
+      "id": "mat_x7vqyztg8o8ont0p",
+      "name": "#936557",
+      "material": {
+        "properties": {
+          "color": "#936557",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_712z1vohdeb769qo": {
+      "id": "mat_712z1vohdeb769qo",
+      "name": "#334942",
+      "material": {
+        "properties": {
+          "color": "#334942",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    },
+    "mat_ucwgh16z9md24axi": {
+      "id": "mat_ucwgh16z9md24axi",
+      "name": "#26352c",
+      "material": {
+        "properties": {
+          "color": "#26352c",
+          "roughness": 0.9,
+          "metalness": 0,
+          "opacity": 1,
+          "transparent": false,
+          "side": "front"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+Kansai Spirit 3.0 TDI
+Source: user-supplied kansai-spirit-30-tdi/source/kansai_spirit(final v1).fbx and textures.
+No author or license metadata was supplied; redistribution terms remain unverified.
+Changes: FBX converted to GLB, hidden interior faces removed, geometry simplified, diffuse textures resized/compressed, materials rebuilt, opaque glass, axes and scale normalized.

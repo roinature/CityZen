@@ -1,0 +1,175 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BuildingType, CELL_SIZE, type PlaceBuildingsPayload } from '@cityzen/shared';
+import type { CameraController } from '../src/scene/CameraController.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) {
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { BuildMode } = await import('../src/input/BuildMode.ts');
+const { MapInput } = await import('../src/input/MapInput.ts');
+const VIEW = 40 * CELL_SIZE;
+const at = (cell: number) => cell * CELL_SIZE + CELL_SIZE / 2;
+
+function setup(type: BuildingType | null = BuildingType.RAIL_TRACK) {
+  const classes = new Set<string>();
+  const captures = new Set<number>();
+  const canvas = Object.assign(new EventTarget(), {
+    clientHeight: VIEW,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: VIEW, height: VIEW }),
+    setPointerCapture: (id: number) => captures.add(id),
+    hasPointerCapture: (id: number) => captures.has(id),
+    releasePointerCapture: (id: number) => captures.delete(id),
+    classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) },
+  }) as unknown as HTMLCanvasElement;
+  Object.assign(globalThis, { window: new EventTarget(), document: { elementFromPoint: () => canvas } });
+  const camera = new THREE.OrthographicCamera(-VIEW / 2, VIEW / 2, VIEW / 2, -VIEW / 2, 0.1, 1000);
+  camera.position.set(VIEW / 2, 100, VIEW / 2);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(VIEW / 2, 0, VIEW / 2);
+  camera.updateMatrixWorld();
+  const build = new BuildMode(new THREE.Scene(), () => camera, canvas);
+  const painted: PlaceBuildingsPayload[] = [];
+  build.onPaint = stroke => painted.push(stroke);
+  if (type) {
+    build.setToolMode('build');
+    build.select(type);
+  }
+  let pans = 0;
+  let orbits = 0;
+  const controls = {
+    moveMap: () => pans++, orbit: () => orbits++, zoomByWheel: () => {},
+  } as unknown as CameraController;
+  const input = new MapInput(canvas, controls, build, () => false);
+  function pointer(action: string, x: number, z: number, pointerType = 'touch', pointerId = 1, button = 0, buttons = action === 'up' ? 0 : button === 2 ? 2 : 1, target: EventTarget = canvas) {
+    target.dispatchEvent(Object.assign(new Event(`pointer${action}`), {
+      clientX: at(x), clientY: at(z), pointerType, pointerId, button, buttons,
+      shiftKey: false, altKey: false, ctrlKey: false,
+    }));
+  }
+  return { build, input, painted, pointer, pans: () => pans, orbits: () => orbits };
+}
+
+test('touch tap then drag adjusts pending rail and waits for confirmation', () => {
+  const s = setup();
+  s.pointer('down', 2, 3);
+  s.pointer('up', 2, 3);
+  s.pointer('down', 2, 3);
+  s.pointer('move', 14, 3);
+  s.pointer('up', 14, 3);
+  assert.equal(s.pans(), 0);
+  assert.equal(s.build.hasTouchPending(), true);
+  assert.equal(s.painted.length, 0);
+  s.build.confirmTouch();
+  assert.deepEqual(s.painted[0].positions, Array.from({ length: 13 }, (_, i) => ({ x: i + 2, z: 3 })));
+});
+
+test('mouse and pen rail drags commit on release without moving the camera', () => {
+  for (const pointerType of ['mouse', 'pen']) {
+    const s = setup();
+    s.pointer('down', 2, 3, pointerType);
+    s.pointer('move', 14, 3, pointerType);
+    s.pointer('up', 14, 3, pointerType);
+    assert.equal(s.pans(), 0);
+    assert.equal(s.painted.length, 1);
+    assert.equal(s.painted[0].positions.length, 13);
+    assert.equal(s.build.hasTouchPending(), false);
+  }
+});
+
+test('touch pointer mode still pans the map', () => {
+  const s = setup(null);
+  s.pointer('down', 2, 3);
+  s.pointer('move', 14, 3);
+  s.pointer('up', 14, 3);
+  assert.equal(s.pans(), 1);
+  assert.equal(s.build.hasTouchPending(), false);
+});
+
+test('a second finger pans without extending a pending rail stroke', () => {
+  const s = setup();
+  s.pointer('down', 2, 3);
+  s.pointer('up', 2, 3);
+  s.pointer('down', 2, 3);
+  s.pointer('down', 8, 3, 'touch', 2);
+  s.pointer('move', 10, 3, 'touch', 2);
+  s.pointer('up', 10, 3, 'touch', 2);
+  s.pointer('move', 4, 3);
+  s.pointer('up', 4, 3);
+  assert.ok(s.pans() > 0);
+  s.build.confirmTouch();
+  assert.deepEqual(s.painted[0].positions, [{ x: 2, z: 3 }]);
+});
+
+test('right mouse dragging orbits without drawing rail', () => {
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse', 1, 2);
+  s.pointer('move', 14, 3, 'mouse', 1, 2);
+  s.pointer('up', 14, 3, 'mouse', 1, 2);
+  assert.equal(s.orbits(), 1);
+  assert.equal(s.painted.length, 0);
+});
+
+
+test('a missed mouse release cancels drawing before hover can extend the rail', () => {
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  // The webview lost pointerup; the next hover reports that no button is held.
+  s.pointer('move', 20, 3, 'mouse', 1, -1, 0);
+  assert.equal(s.painted.length, 0);
+  // A fresh drag must start here, rather than extending the old stroke.
+  s.pointer('down', 5, 8, 'mouse');
+  s.pointer('move', 17, 8, 'mouse');
+  s.pointer('up', 17, 8, 'mouse');
+  assert.equal(s.painted.length, 1);
+  assert.deepEqual(s.painted[0].positions, Array.from({ length: 13 }, (_, i) => ({ x: i + 5, z: 8 })));
+});
+
+test('a missed mouse release stops panning the city on hover', () => {
+  const s = setup(null);
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  const pans = s.pans();
+  s.pointer('move', 20, 3, 'mouse', 1, -1, 0);
+  s.pointer('move', 25, 3, 'mouse', 1, -1, 0);
+  assert.equal(s.pans(), pans);
+});
+
+test('a new press recovers from a missed release even without an intervening hover', () => {
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  s.pointer('down', 5, 8, 'mouse');
+  s.pointer('move', 17, 8, 'mouse');
+  s.pointer('up', 17, 8, 'mouse');
+  assert.equal(s.painted.length, 1);
+  assert.deepEqual(s.painted[0].positions[0], { x: 5, z: 8 });
+});
+
+test('window pointer cancellation clears rail drawing without placing it', () => {
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  window.dispatchEvent(Object.assign(new Event('pointercancel'), { pointerId: 1 }));
+  s.pointer('up', 14, 3, 'mouse');
+  assert.equal(s.painted.length, 0);
+});
+
+test('mouse release outside the canvas finishes the rail exactly once', () => {
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  s.pointer('up', 14, 3, 'mouse', 1, 0, 0, window);
+  assert.equal(s.painted.length, 1);
+  s.pointer('up', 14, 3, 'mouse');
+  assert.equal(s.painted.length, 1);
+});

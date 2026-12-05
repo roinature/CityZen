@@ -1,0 +1,30 @@
+{
+  "source": "DAF_XF_2013.obj",
+  "sourceFaces": 904645,
+  "removedInteriorFaces": 129195,
+  "triangles": 34403,
+  "bytes": 1577800,
+  "dimensionsXYZ": [
+    1,
+    0.24534430616372685,
+    0.18254161097656632
+  ],
+  "axis": "Y up; nose +X; centered X/Z; wheels rest at Y=0",
+  "materials": [
+    "daf-cab",
+    "daf-trailer",
+    "daf-rubber",
+    "daf-glass",
+    "daf-metal",
+    "daf-trim",
+    "daf-red",
+    "daf-amber",
+    "daf-light"
+  ],
+  "textures": [
+    "CabSXF.jpg",
+    "Trailer.jpg"
+  ],
+  "notes": "Joined and welded source geometry; removed cab/interior faces; decimated to traffic budget; packed 1024px exterior textures; converted to compact PBR; no external texture requests. Twelve wheel centers are rigged at runtime.",
+  "license": "No license or author metadata was included with the supplied files; source attribution and redistribution terms are unverified."
+}

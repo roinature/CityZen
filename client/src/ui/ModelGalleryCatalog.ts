@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type ZoneType } from '@cityzen/shared';
+import { BuildingFactory } from '../world/BuildingFactory.js';
+import { CityBuildings } from '../world/CityBuildings.js';
+import { CITY_STYLES } from '../world/CityStyle.js';
+import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
+import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
+import { FlyTraveller } from '../world/explore/FlyTraveller.js';
+
+export interface GalleryModel {
+  id: string;
+  name: string;
+  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Props' | 'People';
+  description: string;
+  file?: string;
+  create?: () => { object: THREE.Object3D; dispose?: () => void };
+}
+
+const imported: Array<[string, string, GalleryModel['category'], string]> = [
+  ['renderpeople/nathan', 'Nathan · walking', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
+  ['renderpeople/sophia', 'Sophia · idling', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
+  ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
+  ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
+  ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
+  ['cargo-ship/cargo-ship', 'Cargo Ship 09 · Variant B', 'Boats', 'A detailed container ship used on shipping routes and at city cargo ports.'],
+  ['chevrolet-pickup/pickup', 'Chevrolet pickup', 'Vehicles', 'A classic pickup truck from the city traffic fleet, with an open cargo bed and vintage bodywork.'],
+  ['daf-xf/daf-xf-2013', 'DAF XF 2013', 'Vehicles', 'A full-size tractor-trailer from the everyday city traffic fleet, with an orange DAF XF cab and matching box trailer.'],
+  ['kansai-spirit/kansai-spirit', 'Kansai Spirit 3.0 TDI', 'Vehicles', 'A tall passenger van from the everyday city traffic fleet, with two-tone bodywork and a sliding side door.'],
+  ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
+  ['fiesta/fiesta', '2009 Ford Fiesta Zetec S', 'Vehicles', 'A sporty three-door hatchback from the everyday city traffic fleet.'],
+  ['civic/civic', 'Honda Civic', 'Vehicles', 'A compact hatchback that travels the city streets as part of the everyday traffic fleet.'],
+  ['cheetah/cheetah', 'Cheetah', 'Vehicles', 'A low-slung sports car from the city traffic fleet. Inspect its sculpted body and wide stance.'],
+  ['mini-countryman/mini-countryman', 'MINI Countryman', 'Vehicles', 'A compact crossover from the city traffic fleet, combining a tall cabin with distinctive MINI styling.'],
+  ['transperth/motor-cab', 'Transperth motor cab', 'Rail', 'The powered cab car of the Transperth A-series electric passenger train.'],
+  ['transperth/trailer-cab', 'Transperth trailer cab', 'Rail', 'The unpowered cab car paired with the Transperth A-series motor car in the passenger fleet.'],
+  ['class47/locomotive', 'Class 47 locomotive', 'Rail', 'A British diesel locomotive from the passenger train fleet. Inspect the long body, cab ends and bogies.'],
+  ['class47/coach', 'Class 47 passenger coach', 'Rail', 'The passenger carriage coupled behind the Class 47 locomotive.'],
+  ['glink/glink-tram', 'G:link tram', 'Rail', 'An articulated light rail vehicle from the city passenger fleet. Its joined sections carry passengers through the rail network.'],
+  ['old-tram/old-tram', 'Old tram', 'Rail', 'A vintage tram from the passenger fleet, with traditional bodywork and rooftop electrical equipment.'],
+  ['pubg-helicopter/helicopter', 'PUBG helicopter', 'Aircraft', 'A flyable helicopter with a detailed cabin and independent main and tail rotors. Select it in Explore mode.'],
+  ['pubg-helicopter/helipad', 'PUBG helipad', 'Infrastructure', 'The standalone raised landing platform used at the city Helicopter Pad facility.'],
+  ['seahawk/seahawk', 'SH-60B Seahawk', 'Aircraft', 'The detailed helicopter available in Explore mode. Inspect the cabin, landing gear, main rotor and tail rotor.'],
+  ['nvidia/litter-bin', 'Litter bin (legacy)', 'Props', 'The previous street bin, retained in the collection. City streets now use the matching wood-and-charcoal trash bin.'],
+  ['nvidia/storage-crate', 'Storage crate', 'Props', 'An industrial storage prop used around logistics and service areas.'],
+  ['nvidia/wood-pallet', 'Wood pallet', 'Props', 'A wooden cargo pallet used to dress industrial and logistics areas.'],
+  ['park-bench/park-bench', 'Park bench', 'Props', 'A stylized 1.8-metre park bench with warm wooden slats and a dark metal frame, used beside parks and shops.'],
+  ['streetlight/streetlight', 'Streetlight', 'Props', 'A stylized charcoal streetlight with a honey-wood collar and warm lamp panel, matching the city park benches. Lights the streets after dark.'],
+  ['trash-bin/trash-bin', 'Trash bin', 'Props', 'A stylized open-top street bin with honey-wood slats, a charcoal metal frame and a recessed liner, matching the city benches and streetlights.'],
+  ['fire-hydrant/fire-hydrant', 'Fire hydrant', 'Props', 'A stylized red fire hydrant with charcoal outlet caps and warm brass fittings, matching the city street furniture. Its main outlet faces the road.'],
+  ['street-sign/street-sign', 'Street sign', 'Props', 'A junction sign with green blades and a charcoal pole with a honey-wood collar. Live lettering displays the actual street names assigned in Street Atelier.'],
+];
+
+function withoutContactShadows(object: THREE.Object3D): THREE.Object3D {
+  const shadows: THREE.Mesh[] = [];
+  object.traverse(child => {
+    if (child instanceof THREE.Mesh && child.name === 'contact-shadow') shadows.push(child);
+  });
+  for (const shadow of shadows) {
+    shadow.removeFromParent(); shadow.geometry.dispose();
+    // The texture belongs to the traffic system and is shared with the live city.
+    (shadow.material as THREE.Material).dispose();
+  }
+  return object;
+}
+
+export function createGalleryCatalog(): GalleryModel[] {
+  const factory = new BuildingFactory();
+  const models: GalleryModel[] = imported.map(([file, name, category, description]) => ({
+    id: file, name, category, description, file: `models/${file}.glb`,
+  }));
+  for (const [kind, name, description] of [
+    ['police', 'Police cruiser', 'Responds to robberies and patrols city streets.'],
+    ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],
+    ['ambulance', 'Ambulance', 'Carries medical response teams from city health facilities.'],
+    ['garbage', 'Garbage truck', 'Collects waste along service routes before returning to its depot.'],
+    ['bus', 'City bus', 'Carries passengers along the city road network.'],
+  ] as const) {
+    models.push({ id: kind, name, category: 'Vehicles', description, create: () => {
+      const object = withoutContactShadows(createServiceVehicleMesh(kind as ServiceKind).group);
+      return { object, dispose: kind === 'police' || kind === 'fire' ? () => object.userData.disposeVehicle() : undefined };
+    } });
+  }
+  for (const [kind, name, description] of [
+    ['cargo', 'Cargo ship', 'A container vessel that brings trade to the city port.'],
+    ['ferry', 'Passenger ferry', 'A passenger vessel that calls at waterfront ferry terminals.'],
+    ['sailboat', 'Sailboat', 'A sailing vessel that visits the marina and cruises local waters.'],
+    ['yacht', 'Yacht', 'A leisure vessel that cruises the waterfront and visits the marina.'],
+    ['fishing', 'Fishing boat', 'A working boat serving the city fishing docks.'],
+  ] as const) {
+    models.push({ id: kind, name, category: 'Boats', description, create: () => {
+      const { group, wake } = createBoatMesh(kind as BoatKind);
+      group.remove(wake); wake.geometry.dispose(); (wake.material as THREE.Material).dispose();
+      return { object: group };
+    } });
+  }
+  models.push({ id: 'scout', name: 'Light helicopter', category: 'Aircraft', description: 'The original CityZen scout helicopter available in Explore mode, with a compact cabin and landing skids.', create: () => {
+    const traveller = new FlyTraveller('scout');
+    // The last child is the flight-only contact shadow.
+    traveller.object.children.at(-1)!.visible = false;
+    return { object: traveller.object, dispose: () => traveller.dispose() };
+  } });
+  for (const def of Object.values(BUILDING_DEFS)) {
+    if (isZone(def.type)) {
+      for (const density of Object.values(ZoneDensity)) {
+        ZONE_LEVELS[def.type as ZoneType][density].forEach((level, i) => {
+          models.push({ id: `${def.type}-${density}-${i + 1}`, name: `${def.label.replace(' Zone', '')} · ${density} · level ${i + 1}`, category: 'Buildings',
+            description: `${density[0].toUpperCase() + density.slice(1)} density development at growth level ${i + 1}. ${level.populationCapacity} resident capacity and ${level.jobs} jobs.`,
+            create: () => {
+              const buildings = new CityBuildings();
+              buildings.rebuild([{ id: 'gallery', type: def.type, position: { x: 4, z: 4 }, placedBy: 'gallery', placedAt: 0, density, developmentLevel: i + 1 }], new Map(), { style: CITY_STYLES.classic, skyline: 1 });
+              buildings.update(1);
+              return { object: buildings.group, dispose: () => buildings.clear() };
+            },
+          });
+        });
+      }
+      continue;
+    }
+    const infrastructure = /^(road_|rail_track|rail_electrified|rail_crossing|utility_)/.test(def.type);
+    const effects: string[] = [];
+    if (def.effects.jobs) effects.push(`${def.effects.jobs} jobs`);
+    if (def.effects.powerGenerationMW) effects.push(`${def.effects.powerGenerationMW} MW generation`);
+    if (def.effects.waterSupplyM3) effects.push(`${def.effects.waterSupplyM3} m³ water supply`);
+    if (def.effects.sewageCapacityM3) effects.push(`${def.effects.sewageCapacityM3} m³ sewage capacity`);
+    if (def.effects.happiness) effects.push(`${def.effects.happiness > 0 ? '+' : ''}${def.effects.happiness} happiness`);
+    models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings',
+      description: `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs $${def.cost.toLocaleString()} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`,
+      ...(def.type === BuildingType.WATER_PUMP_STATION
+        ? { file: 'models/pumping-station/pumping-station.glb' }
+        : def.type === BuildingType.ENERGY_NUCLEAR_PLANT
+          ? { file: 'models/nuclear-plant/nuclear-plant.glb' }
+          : { create: () => ({ object: factory.createGalleryModel(def.type) }) }),
+    });
+  }
+  return models;
+}
+
+/** Gallery objects own their resources; never call this on a live city's shared templates. */
+export function disposeGalleryObject(object: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  object.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    geometries.add(child.geometry);
+    if (child instanceof THREE.InstancedMesh) child.dispose();
+    if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose();
+    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+      materials.add(material);
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+    }
+  });
+  textures.forEach(texture => texture.dispose());
+  materials.forEach(material => material.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+}

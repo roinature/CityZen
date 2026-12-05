@@ -1,5 +1,14 @@
 import * as THREE from 'three';
+import { CAR_SCALE } from './CarScale.js';
+import { advanceVehicleWheels } from './VehicleWheels.js';
 import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
+import { createCheetah, loadCheetah } from './Cheetah.js';
+import { createDafTruck, loadDafTruck } from './DafTruck.js';
+import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
+import { createCivic, loadCivic } from './Civic.js';
+import { createFiesta, loadFiesta } from './Fiesta.js';
+import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
+import { createKawasakiNinja, loadKawasakiNinja } from './KawasakiNinja.js';
 import {
   BuildingType,
   type CityEmergency,
@@ -35,6 +44,7 @@ import {
   type ServiceKind,
 } from './ServiceVehicles.js';
 import { computeDepotDriveway } from './DepotDriveway.js';
+import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -62,15 +72,48 @@ const APPROACH = 3;
 /** Yield and roundabout entries are decided this close to the line. */
 const DECIDE = 1.0;
 const SPAWN_CLEARANCE = 0.8;
-const FADE = 0.35;
+const BOARDING_AGE = 0.35;
+const ROUTE_RETRY_SECONDS = 3;
 /** A car blocked this long by something other than a light or a give-way is in a deadlock. */
 const DEADLOCK_SECONDS = 4;
 const GHOST_SECONDS = 1.2;
-const GIVE_UP_SECONDS = 30;
+const STUCK_REROUTE_SECONDS = 30;
+/** Parking-lot asphalt sits a little above the road surface. */
+const LOT_CAR_Y = CAR_Y + 0.01;
+const PARKING_REFRESH_SECONDS = 1;
+
+/** Deterministic 0..1 noise, so a lot keeps the same cars between reloads. */
+function lotRoll(x: number, z: number, salt: number): number {
+  const v = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+interface ParkingSlot { key: string; x: number; z: number; yaw: number; roll: number }
+
+/** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
+function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
+  const { x, z } = b.position;
+  const slots: ParkingSlot[] = [];
+  PARKING_ROWS.forEach((row, r) => {
+    PARKING_STALL_XS.forEach((sx, i) => {
+      if (lotRoll(x + i, z + row, 2) >= 0.6) return;
+      // Front row faces -z, back row faces +z: drive straight out of either side.
+      slots.push({ key: `${b.id}:${r}:${i}`, x: x + sx, z: z + row, yaw: r === 0 ? Math.PI / 2 : -Math.PI / 2, roll: lotRoll(x + i, z + row, 8) });
+    });
+  });
+  return slots;
+}
 
 interface Car {
-  /** Ambient pickup selection survives asynchronous model loading. */
+  /** Imported ambient vehicle selection survives asynchronous model loading. */
   pickupColor?: number;
+  cheetahColor?: number;
+  miniColor?: number;
+  civicColor?: number;
+  fiestaColor?: number;
+  kansaiColor?: number;
+  kawasaki?: boolean;
+  dafTruck?: boolean;
   id: number;
   mesh: THREE.Group;
   tiles: (Tile | null)[];
@@ -99,8 +142,18 @@ interface Car {
   stuckTotal: number;
   ghost: number;
   age: number;
-  /** ≥ 0 while shrinking away. */
+  /** ≥ 0 only once fully enclosed in a garage, awaiting disposal. */
   leaving: number;
+  /** Leave naturally at a map exit or garage; never shrink on the road. */
+  retiring?: boolean;
+  departurePlanned?: boolean;
+  garage?: string;
+  routeInvalid?: boolean;
+  retryAt?: number;
+  /** Player-owned vehicles stay physical, but are no longer moved by traffic AI. */
+  manual?: 'driving' | 'parked';
+  /** Parking-lot stall this car occupies until the player drives it away. */
+  lotSlot?: string;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
 }
@@ -270,7 +323,14 @@ export class CarManager {
   private maxCarLimit = 20;
   private nextId = 1;
   private ambientSpawnCount = 0;
+  private kawasakiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private kansaiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private fiestaStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private civicStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private miniStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private cheetahStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private dafTruckStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -289,6 +349,10 @@ export class CarManager {
   /** Fired once when a service vehicle finishes working on an emergency and resolves it. */
   onEmergencyResolved?: (emergencyId: string) => void;
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
+  /** Stalls whose car the player drove away; they stay empty while the lot stands. */
+  private takenStalls = new Set<string>();
+  private parkingAge = Infinity;
+  private parkingBuildings: readonly PlacedBuilding[] | null = null;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -301,12 +365,13 @@ export class CarManager {
   }
 
   setEnabled(enabled: boolean): void {
+    const resuming = enabled && !this.enabled;
     this.enabled = enabled;
+    if (resuming) this.resumeWaitingCars();
     if (!enabled) {
       for (let i = this.cars.length - 1; i >= 0; i--) {
         if (!this.cars[i].service?.emergencyId && this.cars[i] !== this.riding) {
-          this.removeMesh(this.cars[i]);
-          this.cars.splice(i, 1);
+          this.requestRetirement(this.cars[i]);
         }
       }
     }
@@ -332,7 +397,7 @@ export class CarManager {
     let best: Car | null = null;
     let bestD = radius * radius;
     for (const car of this.cars) {
-      if (car === except || car.leaving >= 0 || car.age < FADE) continue;
+      if (car === except || car.leaving >= 0 || car.manual === 'driving' || car.age < BOARDING_AGE) continue;
       const d = (car.x - x) ** 2 + (car.z - z) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -340,6 +405,48 @@ export class CarManager {
       }
     }
     return best;
+  }
+
+  /** Transfer the actual vehicle to the driving controller, retaining its identity. */
+  takeControl(target: Rideable): boolean {
+    const car = target as Car;
+    if (!this.cars.includes(car) || car.leaving >= 0 || car.manual === 'driving') return false;
+    for (const e of car.path.events) {
+      e.junction?.waiting.delete(car);
+      if (e.junction) e.junction.occupants = e.junction.occupants.filter(m => m.car !== car);
+    }
+    car.manual = 'driving';
+    if (car.lotSlot) {
+      this.takenStalls.add(car.lotSlot);
+      car.lotSlot = undefined;
+    }
+    car.retiring = false;
+    car.permitted = false;
+    car.movement = null;
+    if (this.riding === car) this.riding = null;
+    if (car.service?.emergencyId) {
+      this.reportedResponding.delete(car.service.emergencyId);
+      car.service.emergencyId = undefined;
+    }
+    return true;
+  }
+
+  isControlled(target: Rideable): boolean {
+    return this.cars.includes(target as Car) && (target as Car).manual === 'driving';
+  }
+
+  syncControlled(target: Rideable, pose: PlayerCar): void {
+    if (this.isControlled(target)) Object.assign(target, pose);
+  }
+
+  /** Leave the same vehicle parked at the player's final pose, available to re-enter. */
+  parkControlled(target: Rideable, pose: PlayerCar): void {
+    if (!this.isControlled(target)) return;
+    const car = target as Car;
+    Object.assign(car, pose, { v: 0, manual: 'parked', ghost: 0 });
+    this.scene.add(car.mesh);
+    car.mesh.position.set(car.x * CELL_SIZE, CAR_Y, car.z * CELL_SIZE);
+    car.mesh.rotation.set(0, car.yaw, 0);
   }
 
   /** Marks the car the player rides in (null when they get out). */
@@ -353,20 +460,39 @@ export class CarManager {
   }
 
   /** Positions of the traffic cars, in cells. */
-  getCars(): readonly { x: number; z: number; yaw: number; v: number; leaving: number }[] {
+  getCars(): readonly (Rideable & { readonly leaving: number })[] {
     return this.cars;
   }
 
   setMaxCars(max: number): void {
+    if (max > this.maxCarLimit) this.resumeWaitingCars();
     this.maxCarLimit = max;
+  }
+
+  private resumeWaitingCars(): void {
+    for (const car of this.cars) {
+      if (!car.service && !car.departurePlanned && !car.routeInvalid) {
+        car.retiring = false; car.retryAt = 0;
+      }
+    }
   }
 
   clear(): void {
     this.ambientSpawnCount = 0;
+    if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
+    if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
+    if (this.fiestaStatus === 'failed') this.fiestaStatus = 'idle';
+    if (this.civicStatus === 'failed') this.civicStatus = 'idle';
+    if (this.miniStatus === 'failed') this.miniStatus = 'idle';
+    if (this.cheetahStatus === 'failed') this.cheetahStatus = 'idle';
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
+    if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.cars = [];
     this.riding = null;
+    this.takenStalls.clear();
+    this.parkingAge = Infinity;
+    this.parkingBuildings = null;
     this.depots.clear();
     this.reportedResponding.clear();
     this.reportedResolved.clear();
@@ -381,7 +507,8 @@ export class CarManager {
   update(deltaTime: number, state: CityState | null): void {
     // Even if ambient traffic is toggled off, emergency vehicles must still respond when incidents happen!
     const hasEmergencies = (state?.emergencies?.length ?? 0) > 0;
-    if (!state || (!this.enabled && !hasEmergencies && !this.cars.some(c => c.service?.emergencyId))) return;
+    if (state) this.syncParkingLots(state, Math.min(deltaTime, 0.05));
+    if (!state || (!this.enabled && !hasEmergencies && !this.cars.length)) return;
     const dt = Math.min(deltaTime, 0.05);
     this.time += dt;
     this.frame++;
@@ -403,8 +530,20 @@ export class CarManager {
     if (this.enabled) this.dispatchServices(net);
     this.buildHash();
 
+    // Perception must be current before validating last frame's reservations.
+    for (const car of this.cars) {
+      car.leader = null;
+      car.leaderGap = Infinity;
+      car.controlGap = Infinity;
+      car.ignoreLeader = false;
+      car.waitMemo = 0;
+      if (car.manual) { car.waitMemo = 1; continue; }
+      if (car.ghost <= 0) this.scanLeader(car);
+    }
+
     // Who is in (or cleared into) which junction.
     for (const car of this.cars) {
+      if (car.manual) continue;
       const events = car.path.events;
       while (car.ev < events.length && car.s - HALF > events[car.ev].sExit) {
         car.ev++;
@@ -412,6 +551,13 @@ export class CarManager {
         car.movement = null;
       }
       const e = events[car.ev];
+      if (e?.junction && car.permitted && car.s + HALF < e.sEntry
+        && (car.leaderGap < e.sEntry - car.s - HALF + MIN_GAP || !this.exitClear(car, e))) {
+        // A reservation outside the junction must not block crossing traffic
+        // when its owner can no longer enter. Cars already inside keep priority.
+        car.permitted = false;
+        car.movement = null;
+      }
       if (e?.junction && (car.permitted || car.s + HALF >= e.sEntry)) {
         car.movement ??= this.movementFor(car, e);
         e.junction.occupants.push(car.movement);
@@ -419,12 +565,6 @@ export class CarManager {
     }
 
     for (const car of this.cars) {
-      car.leader = null;
-      car.leaderGap = Infinity;
-      car.controlGap = Infinity;
-      car.ignoreLeader = false;
-      car.waitMemo = 0;
-      if (car.ghost <= 0) this.scanLeader(car);
       this.control(car);
     }
 
@@ -487,6 +627,7 @@ export class CarManager {
 
     // Keep cars whose remaining route still exists; the rest pull away.
     for (const car of this.cars) {
+      if (car.manual) continue;
       const current = this.currentStep(car);
       const tiles = car.tiles.map(t => {
         if (!t) return null;
@@ -499,7 +640,10 @@ export class CarManager {
       car.movement = null;
       if (tiles.some((t, i) => i >= current && !t)) {
         car.path.events = [];
-        if (car.leaving < 0) car.leaving = 0;
+        car.routeInvalid = true;
+        car.departurePlanned = false;
+        car.garage = undefined;
+        this.requestRetirement(car);
         continue;
       }
       car.path.events = net.computeEvents(car.path, tiles, car.dirs, car.finalDir);
@@ -517,18 +661,22 @@ export class CarManager {
 
   private adjustCarCount(net: RoadNetwork, dt: number): void {
     const desired = Math.min(this.maxCarLimit, Math.floor(net.tiles.length * CARS_PER_ROAD));
-    let active = 0;
-    for (const car of this.cars) if (car.leaving < 0 && !car.service) active++;
+    let active = 0, present = 0;
+    for (const car of this.cars) {
+      if (car.service || car.leaving >= 0 || car.lotSlot) continue;
+      present++;
+      if (!car.retiring) active++;
+    }
 
     for (let i = this.cars.length - 1; i >= 0 && active > desired; i--) {
-      if (this.cars[i].leaving < 0 && !this.cars[i].service && this.cars[i] !== this.riding) {
-        this.cars[i].leaving = 0;
+      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && this.cars[i] !== this.riding) {
+        this.requestRetirement(this.cars[i]);
         active--;
       }
     }
 
     this.spawnCooldown -= dt;
-    if (active >= desired || this.spawnCooldown > 0) return;
+    if (present >= desired || this.spawnCooldown > 0) return;
     this.spawnCooldown = 0.1;
     const car = this.spawnCar(net);
     if (car) this.cars.push(car);
@@ -550,8 +698,261 @@ export class CarManager {
       }
     }).catch(error => {
       this.pickupStatus = 'failed';
-      console.warn('Pickup model unavailable; keeping procedural traffic.', error);
+      console.warn('Pickup model unavailable; using the remaining imported fleet.', error);
     });
+  }
+
+  private ensureCheetahModel(): void {
+    if (this.cheetahStatus !== 'idle') return;
+    this.cheetahStatus = 'loading';
+    void loadCheetah().then(() => {
+      this.cheetahStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.cheetahColor === undefined || car.mesh.name === 'generic-supercar-cheetah') continue;
+        const mesh = createCheetah(car.cheetahColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.cheetahStatus = 'failed';
+      console.warn('Cheetah model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureMiniModel(): void {
+    if (this.miniStatus !== 'idle') return;
+    this.miniStatus = 'loading';
+    void loadMiniCountryman().then(() => {
+      this.miniStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.miniColor === undefined || car.mesh.name === 'mini-countryman-jcw') continue;
+        const mesh = createMiniCountryman(car.miniColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.miniStatus = 'failed';
+      console.warn('Mini Countryman model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureCivicModel(): void {
+    if (this.civicStatus !== 'idle') return;
+    this.civicStatus = 'loading';
+    void loadCivic().then(() => {
+      this.civicStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.civicColor === undefined || car.mesh.name === 'honda-civic-dx') continue;
+        const mesh = createCivic(car.civicColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.civicStatus = 'failed';
+      console.warn('Civic model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureFiestaModel(): void {
+    if (this.fiestaStatus !== 'idle') return;
+    this.fiestaStatus = 'loading';
+    void loadFiesta().then(() => {
+      this.fiestaStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.fiestaColor === undefined || car.mesh.name === 'ford-fiesta-zetec-s') continue;
+        const mesh = createFiesta(car.fiestaColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.fiestaStatus = 'failed';
+      console.warn('Fiesta model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureKansaiModel(): void {
+    if (this.kansaiStatus !== 'idle') return;
+    this.kansaiStatus = 'loading';
+    void loadKansaiSpirit().then(() => {
+      this.kansaiStatus = 'ready';
+      for (const car of this.cars) {
+        if (car.kansaiColor === undefined || car.mesh.name === 'kansai-spirit-30-tdi') continue;
+        const mesh = createKansaiSpirit(car.kansaiColor, createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.kansaiStatus = 'failed';
+      console.warn('Kansai Spirit model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureKawasakiModel(): void {
+    if (this.kawasakiStatus !== 'idle') return;
+    this.kawasakiStatus = 'loading';
+    void loadKawasakiNinja().then(() => {
+      this.kawasakiStatus = 'ready';
+      for (const car of this.cars) {
+        if (!car.kawasaki || car.mesh.name === 'kawasaki-ninja-zx10r-2007') continue;
+        const mesh = createKawasakiNinja(createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.kawasakiStatus = 'failed';
+      console.warn('Kawasaki Ninja model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  private ensureDafTruckModel(): void {
+    if (this.dafTruckStatus !== 'idle') return;
+    this.dafTruckStatus = 'loading';
+    void loadDafTruck().then(() => {
+      this.dafTruckStatus = 'ready';
+      for (const car of this.cars) {
+        if (!car.dafTruck || car.mesh.name === 'daf-xf-2013') continue;
+        const mesh = createDafTruck(createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.dafTruckStatus = 'failed';
+      console.warn('DAF XF model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
+  // ── Parking lots ──────────────────────────────────────────
+
+  /**
+   * Fills every parking lot's stalls with real, boardable cars of the ambient
+   * fleet. A stall the player drove out of stays empty; a removed lot takes its
+   * still-parked cars with it.
+   */
+  private syncParkingLots(state: CityState, dt: number): void {
+    this.parkingAge += dt;
+    const buildings = state.buildings;
+    if (buildings === this.parkingBuildings && this.parkingAge < PARKING_REFRESH_SECONDS) return;
+    this.parkingBuildings = buildings;
+    this.parkingAge = 0;
+
+    const lots = buildings.filter(b => b.type === BuildingType.PARKING);
+    const slots = new Map<string, ParkingSlot>();
+    for (const lot of lots) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
+    const lotIds = new Set(lots.map(b => b.id));
+    for (const key of this.takenStalls) {
+      if (!lotIds.has(key.slice(0, key.indexOf(':')))) this.takenStalls.delete(key);
+    }
+
+    const filled = new Set<string>();
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const car = this.cars[i];
+      if (!car.lotSlot) continue;
+      if (slots.has(car.lotSlot)) {
+        filled.add(car.lotSlot);
+        continue;
+      }
+      if (car === this.riding) this.riding = null;
+      this.removeMesh(car);
+      this.cars.splice(i, 1);
+    }
+
+    for (const slot of slots.values()) {
+      if (filled.has(slot.key) || this.takenStalls.has(slot.key)) continue;
+      // Something (the player's own car, say) already stands in the bay.
+      if (this.isOccupied(slot.x, slot.z, 0.12)) continue;
+      const car = this.createParkedCar(slot);
+      if (car) this.cars.push(car);
+    }
+  }
+
+  private createParkedCar(slot: ParkingSlot): Car | null {
+    // Passenger cars only: no motorbikes or lorries in the bays.
+    const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
+    const first = Math.floor(slot.roll * 6);
+    let model = -1;
+    let mesh: THREE.Group | null = null;
+    for (let i = 0; i < 6 && !mesh; i++) {
+      model = (first + i) % 6;
+      mesh = this.createAmbientMesh(model, color);
+    }
+    // Models still loading: try again on the next refresh.
+    if (!mesh) return null;
+    mesh.scale.setScalar(CAR_SCALE);
+    mesh.position.set(slot.x * CELL_SIZE, LOT_CAR_Y, slot.z * CELL_SIZE);
+    mesh.rotation.set(0, slot.yaw, 0);
+    this.scene.add(mesh);
+    const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
+    return {
+      pickupColor: model === 0 ? color : undefined,
+      cheetahColor: model === 1 ? color : undefined,
+      miniColor: model === 2 ? color : undefined,
+      civicColor: model === 3 ? color : undefined,
+      fiestaColor: model === 4 ? color : undefined,
+      kansaiColor: model === 5 ? color : undefined,
+      id: this.nextId++,
+      mesh,
+      tiles: [],
+      dirs: [],
+      finalDir: 0,
+      exiting: false,
+      entering: false,
+      path,
+      s: 0,
+      v: 0,
+      seg: 0,
+      x: slot.x,
+      z: slot.z,
+      yaw: slot.yaw,
+      ev: 0,
+      permitted: false,
+      movement: null,
+      leader: null,
+      leaderGap: Infinity,
+      controlGap: Infinity,
+      ignoreLeader: false,
+      waitMemo: 0,
+      stuck: 0,
+      stuckTotal: 0,
+      ghost: 0,
+      // Ready to board immediately.
+      age: BOARDING_AGE,
+      leaving: -1,
+      manual: 'parked',
+      lotSlot: slot.key,
+    };
+  }
+
+  private createAmbientMesh(slot: number, color: number): THREE.Group | null {
+    switch (slot) {
+      case 0: this.ensurePickupModel(); return createPickupTruck(color, createContactShadow);
+      case 1: this.ensureCheetahModel(); return createCheetah(color, createContactShadow);
+      case 2: this.ensureMiniModel(); return createMiniCountryman(color, createContactShadow);
+      case 3: this.ensureCivicModel(); return createCivic(color, createContactShadow);
+      case 4: this.ensureFiestaModel(); return createFiesta(color, createContactShadow);
+      case 5: this.ensureKansaiModel(); return createKansaiSpirit(color, createContactShadow);
+      case 6: this.ensureKawasakiModel(); return createKawasakiNinja(createContactShadow);
+      default: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
+    }
   }
 
   private spawnCar(net: RoadNetwork): Car | null {
@@ -594,13 +995,35 @@ export class CarManager {
       if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) return null;
 
       const color = pick(CAR_COLORS);
-      // One pickup per five ambient vehicles, with sedans filling the remaining slots.
-      const pickup = this.ambientSpawnCount++ % 5 === 0;
-      if (pickup) this.ensurePickupModel();
-      const mesh = (pickup ? createPickupTruck(color, createContactShadow) : null) ?? createCarMesh(color);
+      // The fleet contains only detailed imported vehicles.
+      let slot = this.ambientSpawnCount % 8;
+      let mesh: THREE.Group | null = null;
+      for (let i = 0; i < 8; i++) {
+        const candidate = (this.ambientSpawnCount + i) % 8;
+        mesh = this.createAmbientMesh(candidate, color);
+        if (mesh) { slot = candidate; break; }
+      }
+      // Wait for a real model instead of spawning a simple or invisible car.
+      if (!mesh) return null;
+      this.ambientSpawnCount = slot + 1;
+      const pickup = slot === 0;
+      const cheetah = slot === 1;
+      const mini = slot === 2;
+      const civic = slot === 3;
+      const fiesta = slot === 4;
+      const kansai = slot === 5;
+      const kawasaki = slot === 6;
+      const dafTruck = slot === 7;
       this.scene.add(mesh);
       const car: Car = {
         pickupColor: pickup ? color : undefined,
+        cheetahColor: cheetah ? color : undefined,
+        miniColor: mini ? color : undefined,
+        civicColor: civic ? color : undefined,
+        fiestaColor: fiesta ? color : undefined,
+        kansaiColor: kansai ? color : undefined,
+        kawasaki,
+        dafTruck,
         id: this.nextId++,
         mesh,
         tiles: steps.map(st => st.tile),
@@ -676,7 +1099,7 @@ export class CarManager {
     // If a depot's fleet size was lowered, recall excess non-emergency vehicles cleanly.
     const activeByDepot = new Map<string, Car[]>();
     for (const car of this.cars) {
-      if (!car.service || car.leaving >= 0) continue;
+      if (car.manual || !car.service || car.leaving >= 0) continue;
       const list = activeByDepot.get(car.service.home) ?? [];
       list.push(car);
       activeByDepot.set(car.service.home, list);
@@ -701,7 +1124,7 @@ export class CarManager {
     const vehicles: DepotVehicleStatus[] = [];
     for (const car of this.cars) {
       const sv = car.service;
-      if (!sv || sv.home !== buildingId || car.leaving >= 0) continue;
+      if (car.manual || !sv || sv.home !== buildingId || car.leaving >= 0) continue;
       const state: DepotVehicleStatus['state'] = sv.emergencyId
         ? (sv.dwell > 0 ? 'on_scene' : 'responding')
         : sv.returning
@@ -738,7 +1161,7 @@ export class CarManager {
     let outCount = 0;
     let totalService = 0;
     for (const car of this.cars) {
-      if (!car.service || car.leaving >= 0) continue;
+      if (car.manual || !car.service || car.leaving >= 0) continue;
       totalService++;
       if (car.service.home === buildingId) outCount++;
     }
@@ -755,7 +1178,7 @@ export class CarManager {
     let recalled = 0;
     for (const car of this.cars) {
       const sv = car.service;
-      if (!sv || sv.home !== buildingId || car.leaving >= 0) continue;
+      if (car.manual || !sv || sv.home !== buildingId || car.leaving >= 0) continue;
       if (sv.emergencyId || sv.returning) continue;
       if (this.sendVehicleHome(car)) recalled++;
     }
@@ -763,6 +1186,7 @@ export class CarManager {
   }
 
   private sendVehicleHome(car: Car): boolean {
+    if (car.manual) return false;
     const sv = car.service;
     if (!sv || sv.emergencyId || sv.returning) return false;
     if (sv.dwell > 0) {
@@ -773,42 +1197,36 @@ export class CarManager {
     const net = this.network;
     const depot = this.depots.get(sv.home);
     if (!net || !depot) {
-      car.leaving = 0;
+      this.requestRetirement(car);
       return true;
     }
     const stepIdx = this.currentStep(car);
     const curTile = car.tiles[stepIdx] ?? net.tileAt(Math.floor(car.x), Math.floor(car.z));
     const curDir = car.dirs[stepIdx] ?? 0;
     if (!curTile) {
-      car.leaving = 0;
+      this.requestRetirement(car);
       return true;
     }
     if (curTile === depot.tile) {
       sv.returning = true;
       sv.stopsLeft = 0;
-      const path: Path = {
-        xs: [car.x], zs: [car.z], ss: [0], speed: [DRIVEWAY_SPEED],
-        stepS: [0], length: 0, events: [],
-      };
-      appendPoints(path, this.driveway(depot, true, curDir), DRIVEWAY_SPEED);
-      if (path.xs.length >= 2) {
+      const path = this.garageEntryPath(car, depot);
+      if (path && path.xs.length >= 2) {
         const prevEv = car.path.events[car.ev];
         prevEv?.junction?.waiting.delete(car);
         this.setPath(car, path, [curTile], [curDir]);
-      } else {
-        car.leaving = 0;
+        return true;
       }
-      return true;
     }
-    const trip = this.planTrip(net, curTile, [curDir], depot.tile);
+    const trip = this.planTrip(net, curTile, [curDir], depot.tile, car);
     if (!trip) {
       sv.stopsLeft = 1;
       return true;
     }
-    if (Math.hypot(trip.path.xs[0] - car.x, trip.path.zs[0] - car.z) > 1e-3) {
-      prependPoints(trip.path, [[car.x, car.z]], Math.min(TURN_SPEED, trip.path.speed[0]));
+    if (!this.appendDriveway(trip.path, depot, trip.steps[trip.steps.length - 1].dir, DRIVEWAY_SPEED)) {
+      sv.stopsLeft = 1;
+      return true;
     }
-    this.appendDriveway(trip.path, depot, trip.steps[trip.steps.length - 1].dir, DRIVEWAY_SPEED);
     const prevEv = car.path.events[car.ev];
     prevEv?.junction?.waiting.delete(car);
     sv.returning = true;
@@ -851,6 +1269,26 @@ export class CarManager {
     return inbound ? [mouth, portal, bay] : [bay, portal, mouth];
   }
 
+  /** Turn forward into the portal; if already past it, circle the block first. */
+  private garageEntryPath(car: Pick<Car, 'x' | 'z' | 'yaw'>, depot: Depot): Path | null {
+    const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
+    if ((depot.mouthX - car.x) * fx + (depot.mouthZ - car.z) * fz < -0.02) return null;
+    const speed = DRIVEWAY_SPEED * 0.65;
+    const path: Path = { xs: [car.x], zs: [car.z], ss: [0], speed: [speed], stepS: [0], length: 0, events: [] };
+    const k = Math.max(0.15, Math.min(0.6, Math.hypot(depot.portalX - car.x, depot.portalZ - car.z) * 0.55));
+    const ax = car.x + fx * k, az = car.z + fz * k;
+    const bx = depot.portalX - DX[depot.side] * k, bz = depot.portalZ - DZ[depot.side] * k;
+    const points: [number, number][] = [];
+    for (let i = 1; i <= 20; i++) {
+      const t = i / 20, u = 1 - t;
+      points.push([u ** 3 * car.x + 3 * u * u * t * ax + 3 * u * t * t * bx + t ** 3 * depot.portalX,
+        u ** 3 * car.z + 3 * u * u * t * az + 3 * u * t * t * bz + t ** 3 * depot.portalZ]);
+    }
+    appendPoints(path, points, speed);
+    appendPoints(path, [[depot.bayX, depot.bayZ]], speed);
+    return path;
+  }
+
   /**
    * Trims any slight backtrack at the start of an outbound road path when the driveway mouth
    * sits slightly ahead of `depot.tile` (e.g. centered on a 2x2 building), then prepends the driveway.
@@ -882,30 +1320,39 @@ export class CarManager {
   }
 
   /**
-   * Trims any slight overshoot at the end of an inbound road path past the driveway mouth,
-   * then appends the straight drive through the portal deep into the garage bay.
+   * Leave the road before passing the mouth, then steer forward into the bay.
+   * The overshoot can span multiple road segments when the mouth is between tiles.
    */
-  private appendDriveway(path: Path, depot: Depot, travelDir: number, speed: number): void {
+  private appendDriveway(path: Path, depot: Depot, travelDir: number, speed: number): boolean {
     const dx = DX[travelDir];
     const dz = DZ[travelDir];
-    const last = path.xs.length - 1;
-    if (last >= 1) {
-      const sPrev = (path.xs[last - 1] - depot.mouthX) * dx + (path.zs[last - 1] - depot.mouthZ) * dz;
-      const sEnd = (path.xs[last] - depot.mouthX) * dx + (path.zs[last] - depot.mouthZ) * dz;
-      const targetS = -0.22;
-      const lastEventExit = path.events.length ? path.events[path.events.length - 1].sExit : -1;
-      if (sEnd > targetS && sPrev < targetS - 0.05 && path.ss[last - 1] > lastEventExit) {
-        const t = (targetS - sPrev) / (sEnd - sPrev);
-        const nx = path.xs[last - 1] + (path.xs[last] - path.xs[last - 1]) * t;
-        const nz = path.zs[last - 1] + (path.zs[last] - path.zs[last - 1]) * t;
-        const segLen = Math.hypot(nx - path.xs[last - 1], nz - path.zs[last - 1]);
-        path.xs[last] = nx;
-        path.zs[last] = nz;
-        path.ss[last] = path.ss[last - 1] + segLen;
-        path.length = path.ss[last];
+    const along = (k: number) => (path.xs[k] - depot.mouthX) * dx + (path.zs[k] - depot.mouthZ) * dz;
+    const targetS = -0.22;
+    const lastEventExit = path.events.length ? path.events[path.events.length - 1].sExit : -1;
+    if (along(path.xs.length - 1) > targetS) {
+      let trimmed = false;
+      for (let k = path.xs.length - 2; k >= 0; k--) {
+        const a = along(k), b = along(k + 1);
+        if (a > targetS || b <= targetS) continue;
+        const t = (targetS - a) / (b - a);
+        const endS = path.ss[k] + (path.ss[k + 1] - path.ss[k]) * t;
+        if (endS < lastEventExit) break;
+        path.xs[k + 1] = path.xs[k] + (path.xs[k + 1] - path.xs[k]) * t;
+        path.zs[k + 1] = path.zs[k] + (path.zs[k + 1] - path.zs[k]) * t;
+        path.ss[k + 1] = endS;
+        path.xs.length = path.zs.length = path.ss.length = path.speed.length = k + 2;
+        path.length = endS;
+        path.stepS = path.stepS.map(s => Math.min(s, endS));
+        trimmed = true;
+        break;
       }
+      if (!trimmed) return false;
     }
-    appendPoints(path, this.driveway(depot, true, travelDir), speed);
+    const last = path.xs.length - 1;
+    const entry = this.garageEntryPath({ x: path.xs[last], z: path.zs[last], yaw: Math.atan2(-dz, dx) }, depot);
+    if (!entry) return false;
+    appendPoints(path, entry.xs.map((x, i) => [x, entry.zs[i]]), Math.min(speed, entry.speed[0]));
+    return true;
   }
 
   private pickStop(net: RoadNetwork, from: Tile): Tile | null {
@@ -935,7 +1382,7 @@ export class CarManager {
 
     for (const car of this.cars) {
       const sv = car.service;
-      if (!sv) continue;
+      if (car.manual || !sv) continue;
       outByDepot.set(sv.home, (outByDepot.get(sv.home) ?? 0) + 1);
       if (sv.emergencyId) {
         if (!activeIds.has(sv.emergencyId)) {
@@ -983,7 +1430,7 @@ export class CarManager {
 
       // 2. Otherwise divert an already-out non-emergency vehicle of the right kind!
       const freeCars = this.cars
-        .filter(c => c.leaving < 0 && c.service && c.service.kind === neededKind && !c.service.emergencyId)
+        .filter(c => !c.manual && c.leaving < 0 && c.service && c.service.kind === neededKind && !c.service.emergencyId)
         .sort((a, b) =>
           (Math.abs(a.x - access.tile.x) + Math.abs(a.z - access.tile.z)) -
           (Math.abs(b.x - access.tile.x) + Math.abs(b.z - access.tile.z))
@@ -1082,6 +1529,7 @@ export class CarManager {
     goalTile: Tile,
     em: CityEmergency,
   ): boolean {
+    if (car.manual) return false;
     const sv = car.service!;
     const stepIdx = this.currentStep(car);
     const curTile = car.tiles[stepIdx] ?? net.tileAt(Math.floor(car.x), Math.floor(car.z));
@@ -1098,14 +1546,11 @@ export class CarManager {
       return true;
     }
 
-    const trip = this.planTrip(net, curTile, [curDir], goalTile);
+    const trip = this.planTrip(net, curTile, [curDir], goalTile, car);
     if (!trip) return false;
 
     const emergencyBoost = Math.max(SERVICE_PROFILES[sv.kind].speed, 1.3);
     for (let k = 0; k < trip.path.speed.length; k++) trip.path.speed[k] *= emergencyBoost;
-    if (Math.hypot(trip.path.xs[0] - car.x, trip.path.zs[0] - car.z) > 1e-3) {
-      prependPoints(trip.path, [[car.x, car.z]], Math.min(TURN_SPEED, trip.path.speed[0]));
-    }
 
     // Remove from any junction wait list before switching routes
     const prevEv = car.path.events[car.ev];
@@ -1136,7 +1581,7 @@ export class CarManager {
     const out = new Map<string, number>();
     let total = 0;
     for (const car of this.cars) {
-      if (!car.service) continue;
+      if (car.manual || !car.service) continue;
       out.set(car.service.home, (out.get(car.service.home) ?? 0) + 1);
       total++;
     }
@@ -1157,15 +1602,30 @@ export class CarManager {
 
   /** Plans a route from `start` and builds its path, or null when unreachable. */
   private planTrip(
-    net: RoadNetwork, start: Tile, startDirs: readonly number[], goal: Tile,
+    net: RoadNetwork, start: Tile, startDirs: readonly number[], goal: Tile, car?: Car,
   ): { steps: { tile: Tile; dir: number }[]; path: Path } | null {
-    let steps = net.findRoute(start, startDirs, { tile: goal, exitDir: -1 });
-    if ((!steps || steps.length < 2) && startDirs.length < 4) {
+    let steps = net.findRoute(start, startDirs, { tile: goal, exitDir: -1 }, car);
+    if (!steps && car && start === goal) {
+      // Returning to the same block in the same direction needs a nonzero
+      // loop, not a fresh all-directions search from a parked midpoint.
+      const dir = startDirs[0];
+      for (const nextDir of [dir, (dir + 1) & 3, (dir + 3) & 3]) {
+        if (!(start.links & (1 << nextDir))) continue;
+        if (!net.canStartTowards(start, dir, nextDir, car)) continue;
+        const next = net.neighbor(start, nextDir)!;
+        const onward = net.findRoute(next, [nextDir], { tile: goal, exitDir: -1 });
+        if (onward) { steps = [{ tile: start, dir }, ...onward]; break; }
+      }
+    }
+    if (!car && (!steps || steps.length < 2) && startDirs.length < 4) {
       steps = net.findRoute(start, [0, 1, 2, 3], { tile: goal, exitDir: -1 });
     }
     if (!steps || steps.length < 2) return null;
-    steps[0] = { tile: steps[0].tile, dir: steps[1].dir };
-    const path = net.buildPath({ steps, entering: false, exitDir: -1 }, Math.random() < 0.5 ? 0 : 1);
+    // A spawned vehicle may choose any departure heading. An existing car
+    // must preserve the incoming heading and its current lane/position.
+    if (!car) steps[0] = { tile: steps[0].tile, dir: steps[1].dir };
+    const pref = car ? net.lanePreference(start, steps[0].dir, car.x, car.z) : Math.random() < 0.5 ? 0 : 1;
+    const path = net.buildPath({ steps, entering: false, exitDir: -1 }, pref, car);
     if (path.xs.length < 2) return null;
     return { steps, path };
   }
@@ -1244,7 +1704,7 @@ export class CarManager {
     let depot: Depot | undefined;
     if (sv.stopsLeft > 0) {
       const goal = this.pickStop(net, start);
-      if (goal) trip = this.planTrip(net, start, [lastDir], goal);
+      if (goal) trip = this.planTrip(net, start, [lastDir], goal, car);
       if (trip) for (let k = 0; k < trip.path.speed.length; k++) trip.path.speed[k] *= profile.speed;
     }
     if (!trip) {
@@ -1254,24 +1714,18 @@ export class CarManager {
       sv.stopsLeft = 0;
       if (depot.tile === start) {
         // Already outside: just pull in.
-        const path: Path = {
-          xs: [car.x], zs: [car.z], ss: [0], speed: [DRIVEWAY_SPEED],
-          stepS: [0], length: 0, events: [],
-        };
-        appendPoints(path, this.driveway(depot, true, lastDir), DRIVEWAY_SPEED);
-        if (path.xs.length < 2) return false;
-        this.setPath(car, path, [start], [lastDir]);
-        return true;
+        const path = this.garageEntryPath(car, depot);
+        if (path) {
+          this.setPath(car, path, [start], [lastDir]);
+          return true;
+        }
       }
-      trip = this.planTrip(net, start, [lastDir], depot.tile);
+      trip = this.planTrip(net, start, [lastDir], depot.tile, car);
       if (!trip) return false;
     }
 
     const { steps, path } = trip;
-    if (Math.hypot(path.xs[0] - car.x, path.zs[0] - car.z) > 1e-3) {
-      prependPoints(path, [[car.x, car.z]], Math.min(TURN_SPEED, path.speed[0]));
-    }
-    if (depot) this.appendDriveway(path, depot, steps[steps.length - 1].dir, DRIVEWAY_SPEED);
+    if (depot && !this.appendDriveway(path, depot, steps[steps.length - 1].dir, DRIVEWAY_SPEED)) return false;
     this.setPath(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
     return true;
   }
@@ -1288,6 +1742,7 @@ export class CarManager {
     car.movement = null;
     car.stuck = 0;
     car.stuckTotal = 0;
+    car.routeInvalid = false;
   }
 
   // ── Perception ────────────────────────────────────────────
@@ -1395,7 +1850,7 @@ export class CarManager {
   }
 
   private control(car: Car): void {
-    if (car.leaving >= 0) return;
+    if (car.manual || car.leaving >= 0) return;
 
     // Stop cleanly before any closed rail level crossing ahead on our route
     if (this.crossingClosed) {
@@ -1426,12 +1881,13 @@ export class CarManager {
     }
     const dist = e.sEntry - front;
     if (dist > APPROACH) return;
-    const first = car.leaderGap > dist - 0.05;
+    const first = car.leaderGap >= dist + MIN_GAP;
 
     if (e.junction) {
       const j = e.junction;
       j.counting[isXAxis(e.inDir) ? 0 : 1]++;
       if (j.control === 'signal') {
+        if (!first) return this.stopAt(car, dist);
         const light = signalFor(j, e.inDir);
         if (light === 'red') return this.stopAt(car, dist);
         if (light === 'yellow') {
@@ -1458,7 +1914,7 @@ export class CarManager {
     this.stopAt(car, dist);
     if (!first || dist > DECIDE) return;
     const ra = e.roundabout!;
-    for (const other of this.query(ra.cx, ra.cz, 2.3)) {
+    for (const other of this.query(ra.cx, ra.cz, ra.radius + 1.3)) {
       if (other === car) continue;
       const oe = other.path.events[other.ev];
       if (!oe || oe.roundabout !== ra) continue;
@@ -1474,23 +1930,27 @@ export class CarManager {
   /** All-way give-way: first come, first served among crossing movements. */
   private yieldAt(car: Car, e: PathEvent, j: Junction, dist: number, first: boolean): void {
     this.stopAt(car, dist);
-    if (!first) return;
+    if (!first || dist > DECIDE || !this.exitClear(car, e)) {
+      j.waiting.delete(car);
+      return;
+    }
     let mine = j.waiting.get(car);
     if (!mine) {
       mine = this.movementFor(car, e);
       j.waiting.set(car, mine);
     }
     mine.frame = this.frame;
-    if (dist > DECIDE) return;
-
     for (const other of j.occupants) {
       if (other.car !== car && movementsConflict(mine, other)) return;
     }
     for (const other of j.waiting.values()) {
       if (other === mine || other.frame < this.frame - 1) continue;
+      const waitingCar = other.car as Car;
+      const event = waitingCar.path.events[waitingCar.ev];
+      // An earlier arrival whose exit has since filled must let ready cars go.
+      if (!event || !this.exitClear(waitingCar, event)) continue;
       if (other.arrival < mine.arrival && movementsConflict(mine, other)) return;
     }
-    if (!this.exitClear(car, e)) return;
     car.controlGap = Infinity;
     this.grant(car, e);
   }
@@ -1505,7 +1965,7 @@ export class CarManager {
   private waitingLegitimately(car: Car, depth = 0): boolean {
     if (car.waitMemo) return car.waitMemo > 0;
     let result = false;
-    if (car.controlGap <= car.leaderGap) result = true;
+    if (Number.isFinite(car.controlGap) && car.controlGap <= car.leaderGap) result = true;
     else if (car.leader && depth < 30) result = this.waitingLegitimately(car.leader, depth + 1);
     car.waitMemo = result ? 1 : -1;
     return result;
@@ -1513,22 +1973,101 @@ export class CarManager {
 
   // ── Motion ────────────────────────────────────────────────
 
-  /** Advances one car; returns false once it should be removed. */
+  private requestRetirement(car: Car): void {
+    if (car.manual || car.retiring) return;
+    car.retiring = true;
+    car.retryAt = this.time;
+  }
+
+  /** Install a path authored from the current pose, without a backward connector. */
+  private continueFromHere(car: Car, path: Path, tiles: Tile[], dirs: number[]): void {
+    car.path.events[car.ev]?.junction?.waiting.delete(car);
+    this.setPath(car, path, tiles, dirs);
+  }
+
+  /** A departure is valid only at an actual map boundary or enclosed garage. */
+  private planDeparture(car: Car): boolean {
+    const net = this.network;
+    const from = net?.tileAt(Math.floor(car.x), Math.floor(car.z));
+    if (!net || !from) return false;
+    const dir = car.dirs[this.currentStep(car)] ?? car.finalDir;
+    // Service vehicles prefer their home bay. Ambient cars use a nearby garage
+    // only when no map exit is reachable.
+    const garages = [...this.depots.values()].sort((a, b) =>
+      Number(b.id === car.service?.home) - Number(a.id === car.service?.home)
+      || Math.hypot(a.tile.x - car.x, a.tile.z - car.z) - Math.hypot(b.tile.x - car.x, b.tile.z - car.z));
+    const garageRoute = (depot: Depot): boolean => {
+      const local = from === depot.tile ? this.garageEntryPath(car, depot) : null;
+      const trip = local ? { steps: [{ tile: from, dir }], path: local }
+        : this.planTrip(net, from, [dir], depot.tile, car);
+      if (!trip) return false;
+      if (!local && !this.appendDriveway(trip.path, depot, trip.steps[trip.steps.length - 1].dir, DRIVEWAY_SPEED)) return false;
+      this.continueFromHere(car, trip.path, trip.steps.map(st => st.tile), trip.steps.map(st => st.dir));
+      car.exiting = false; car.garage = depot.id; car.departurePlanned = true;
+      if (car.service) { car.service.dwell = 0; car.service.returning = true; }
+      return true;
+    };
+    const home = car.service && this.depots.get(car.service.home);
+    if (home && garageRoute(home)) return true;
+    const exits = [...net.exits].sort((a, b) =>
+      Math.hypot(a.tile.x - car.x, a.tile.z - car.z) - Math.hypot(b.tile.x - car.x, b.tile.z - car.z));
+    for (const gate of exits) {
+      const steps = from === gate.tile ? [{ tile: from, dir }]
+        : net.findRoute(from, [dir], { tile: gate.tile, exitDir: gate.dir }, car);
+      if (!steps) continue;
+      const path = net.buildPath({ steps, entering: false, exitDir: gate.dir }, net.lanePreference(from, dir, car.x, car.z), car);
+      this.continueFromHere(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
+      car.exiting = true; car.garage = undefined; car.departurePlanned = true;
+      if (car.service) car.service.dwell = 0;
+      return true;
+    }
+    for (const depot of garages) if (garageRoute(depot)) return true;
+    return false;
+  }
+
+  /** Advances one car; only removes it beyond the map or fully inside a garage. */
   private move(car: Car, dt: number): boolean {
+    if (car.manual) { car.age += dt; return true; }
     const sv = car.service;
-    if (sv && sv.dwell > 0 && car.leaving < 0) {
-      // Parked at a stop: lights keep flashing, traffic finds its way round.
+    car.mesh.scale.setScalar(sv ? 1 : CAR_SCALE);
+    if (car.leaving >= 0) {
+      const bay = this.depots.get(car.garage ?? (sv?.returning ? sv.home : ''));
+      if (!bay || Math.hypot(car.x - bay.bayX, car.z - bay.bayZ) >= 0.05) {
+        car.leaving = -1; car.mesh.visible = true;
+        car.departurePlanned = false; car.routeInvalid = true;
+        this.requestRetirement(car);
+      }
+    }
+    if (car.garage && !this.depots.has(car.garage)) {
+      car.garage = undefined; car.departurePlanned = false; car.routeInvalid = true;
+      this.requestRetirement(car);
+    }
+    if (car.retiring && !car.departurePlanned && this.time >= (car.retryAt ?? 0)) {
+      car.retryAt = this.time + ROUTE_RETRY_SECONDS;
+      if (!this.planDeparture(car) && car.routeInvalid) this.extendRide(car, true);
+    }
+    if (car.routeInvalid) {
+      // A bulldozed/disconnected road cannot justify deleting a visible car.
+      car.v = 0; car.age += dt;
+      return true;
+    }
+    if (car.leaving >= 0) {
+      // The enclosed bay is the only place a car is hidden before disposal.
+      car.leaving += dt;
+      car.mesh.visible = false;
+      return car.leaving < 0.05;
+    }
+    if (sv && sv.dwell > 0 && !car.retiring) {
       car.v = 0;
       car.age += dt;
       sv.dwell -= dt;
       if (sv.dwell <= 0) {
         if (sv.emergencyId) {
           const resolvedId = sv.emergencyId;
-          sv.emergencyId = undefined;
-          sv.stopsLeft = 0;
+          sv.emergencyId = undefined; sv.stopsLeft = 0;
           this.notifyEmergencyResolved(resolvedId);
         }
-        if (!this.continueService(car)) car.leaving = 0;
+        if (!this.continueService(car)) this.requestRetirement(car);
       }
       this.place(car, dt);
       return true;
@@ -1536,107 +2075,81 @@ export class CarManager {
     const path = car.path;
     car.age += dt;
     car.ghost -= dt;
-
-    // Speed limit: this segment and any slower ones coming up, braking in time.
     let vmax = path.speed[car.seg];
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
       vmax = Math.min(vmax, Math.sqrt(path.speed[k] ** 2 + 2 * BRAKE * Math.max(0, path.ss[k] - car.s)));
     }
-    if (!car.exiting) {
-      vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, path.length - car.s)) + 0.15);
-    }
-
+    if (!car.exiting) vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, path.length - car.s)) + 0.15);
     const leaderFree = car.ignoreLeader || car.ghost > 0 ? Infinity : car.leaderGap - MIN_GAP;
     const free = Math.min(leaderFree, car.controlGap - 0.03);
     const target = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, free)));
     car.v = target > car.v ? Math.min(target, car.v + ACCEL * dt) : Math.max(target, car.v - BRAKE_MAX * dt);
     let ds = car.v * dt;
     if (ds > free) ds = Math.max(0, free);
+    const previousS = car.s, previousYaw = car.yaw;
     car.s = Math.min(path.length, car.s + ds);
 
-    // Deadlock watchdog
     if (car.v < 0.05) {
-      car.stuckTotal += dt;
-      if (!this.waitingLegitimately(car)) car.stuck += dt;
+      if (!this.waitingLegitimately(car)) { car.stuck += dt; car.stuckTotal += dt; }
     } else {
       car.stuck = 0;
       car.stuckTotal = Math.max(0, car.stuckTotal - dt * 2);
     }
-    if (car.stuck > DEADLOCK_SECONDS) {
-      car.ghost = GHOST_SECONDS;
-      car.stuck = 0;
-    }
-    if (car.stuckTotal > GIVE_UP_SECONDS && car.leaving < 0 && car !== this.riding) car.leaving = 0;
-
-    if (car.s >= path.length - 1e-3 && car === this.riding && !sv && car.leaving < 0 && this.extendRide(car)) {
-      // The player is aboard: drive on somewhere new instead of parking or leaving town.
-      this.place(car, dt);
-      return true;
-    }
-    if (car.s >= path.length - 1e-3) {
-      if (car.exiting) return false;
-      if (sv && car.leaving < 0) {
-        if (sv.returning) {
-          // Back inside the garage bay: rest before the next call-out.
-          const depot = this.depots.get(sv.home);
-          if (depot) depot.next = Math.max(depot.next, this.time + rand(SERVICE_PROFILES[sv.kind].rest));
-          sv.parkedInBay = true;
-          car.leaving = 0;
-        } else {
-          if (sv.emergencyId) {
-            this.notifyEmergencyArrived(sv.emergencyId);
-          }
-          sv.dwell = rand(SERVICE_PROFILES[sv.kind].dwell);
-          car.v = 0;
-        }
-      } else if (car.leaving < 0) car.leaving = 0;
-    }
+    if (car.stuck > DEADLOCK_SECONDS) { car.ghost = GHOST_SECONDS; car.stuck = 0; }
+    if (car.stuckTotal > STUCK_REROUTE_SECONDS && car !== this.riding && !sv?.emergencyId) this.requestRetirement(car);
 
     this.place(car, dt);
-
-    if (car.leaving >= 0) {
-      car.leaving += dt;
-      if (sv?.parkedInBay) {
-        // Vehicle has driven completely into the enclosed garage bay: hide inside without shrinking.
-        car.mesh.scale.setScalar(1);
-        car.mesh.visible = false;
-        if (car.leaving >= 0.05) return false;
-      } else {
-        if (car.leaving >= FADE) return false;
-        car.mesh.scale.setScalar(1 - car.leaving / FADE);
+    const travelled = car.s - previousS;
+    const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
+    advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer);
+    if (car.s >= path.length - 1e-3) {
+      if (car === this.riding && !sv && this.extendRide(car)) return true;
+      if (car.exiting) {
+        const size = this.network?.size ?? Infinity;
+        // The whole vehicle must have crossed the city boundary.
+        if (car.x < -HALF || car.z < -HALF || car.x > size + HALF || car.z > size + HALF) return false;
+        car.exiting = false; car.departurePlanned = false;
+        this.requestRetirement(car);
       }
-    } else if (!car.entering && car.age < FADE) {
-      car.mesh.scale.setScalar(0.3 + 0.7 * (car.age / FADE));
-    } else {
-      car.mesh.scale.setScalar(1);
+      const garage = this.depots.get(car.garage ?? (sv?.returning ? sv.home : ''));
+      if (garage && Math.hypot(car.x - garage.bayX, car.z - garage.bayZ) < 0.05) {
+        if (sv) {
+          garage.next = Math.max(garage.next, this.time + rand(SERVICE_PROFILES[sv.kind].rest));
+          sv.parkedInBay = true;
+        }
+        car.leaving = 0; car.mesh.visible = false;
+        return true;
+      }
+      if (sv && !car.retiring) {
+        if (sv.returning) this.requestRetirement(car);
+        else {
+          if (sv.emergencyId) this.notifyEmergencyArrived(sv.emergencyId);
+          sv.dwell = rand(SERVICE_PROFILES[sv.kind].dwell); car.v = 0;
+        }
+      } else if (!sv && this.time >= (car.retryAt ?? 0)) {
+        car.retryAt = this.time + ROUTE_RETRY_SECONDS;
+        if (this.extendRide(car)) return true;
+      }
+      car.v = 0;
     }
     return true;
   }
 
-  /** Gives a ridden car a fresh trip from where it is now; false if there is nowhere to go. */
-  private extendRide(car: Car): boolean {
+  /** Continue an ambient trip, or recover on a newly restored road, without teleporting. */
+  private extendRide(car: Car, fromCurrent = false): boolean {
     const net = this.network;
     const last = car.tiles[car.tiles.length - 1];
-    const from = last ? net?.tileAt(last.x, last.z) : null;
+    const from = fromCurrent ? net?.tileAt(Math.floor(car.x), Math.floor(car.z)) : last ? net?.tileAt(last.x, last.z) : null;
     if (!net || !from || !net.endpoints.length) return false;
-    const dir = car.dirs[car.dirs.length - 1];
+    const dir = car.dirs[fromCurrent ? this.currentStep(car) : car.dirs.length - 1] ?? car.finalDir;
     for (let attempt = 0; attempt < 6; attempt++) {
       const goal = pick(net.endpoints);
       if (goal === from || (attempt < 4 && Math.abs(goal.x - from.x) + Math.abs(goal.z - from.z) < 6)) continue;
-      const trip = this.planTrip(net, from, [dir], goal);
+      const trip = this.planTrip(net, from, [dir], goal, car);
       if (!trip) continue;
-      car.path.events[car.ev]?.junction?.waiting.delete(car);
-      car.tiles = trip.steps.map(st => st.tile);
-      car.dirs = trip.steps.map(st => st.dir);
-      car.finalDir = trip.steps[trip.steps.length - 1].dir;
+      this.continueFromHere(car, trip.path, trip.steps.map(st => st.tile), trip.steps.map(st => st.dir));
       car.exiting = car.entering = false;
-      car.path = trip.path;
-      car.s = nearestS(trip.path, car.x, car.z);
-      car.seg = 0;
-      car.ev = 0;
-      car.permitted = false;
-      car.movement = null;
-      car.stuck = car.stuckTotal = 0;
+      car.garage = undefined; car.departurePlanned = false;
       return true;
     }
     return false;
@@ -1666,23 +2179,6 @@ export class CarManager {
   private disposeMesh(group: THREE.Group): void {
     disposeCarMesh(group);
   }
-}
-
-/** Distance along a path of its closest point to (x, z), so a re-routed car carries on from where it is. */
-function nearestS(path: Path, x: number, z: number): number {
-  const { xs, zs, ss } = path;
-  let best = 0, bestD = Infinity;
-  for (let k = 0; k + 1 < xs.length; k++) {
-    const dx = xs[k + 1] - xs[k], dz = zs[k + 1] - zs[k];
-    const len2 = dx * dx + dz * dz;
-    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xs[k]) * dx + (z - zs[k]) * dz) / len2)) : 0;
-    const d = (xs[k] + dx * t - x) ** 2 + (zs[k] + dz * t - z) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = ss[k] + (ss[k + 1] - ss[k]) * t;
-    }
-  }
-  return best;
 }
 
 // ── Car model ─────────────────────────────────────────────
@@ -1716,273 +2212,8 @@ export function createContactShadow(): THREE.Mesh {
   return shadow;
 }
 
-/** A sculpted modern car, nose along +x, about half a cell long. */
-export function createCarMesh(color: number, options?: { hero?: boolean }): THREE.Group {
-  const hero = options?.hero ?? false;
-  const group = new THREE.Group();
-  // Cars move all the time, so they don't cast into the sun's shadow map (it
-  // would have to be redrawn every frame); a soft contact shadow sits under them.
-  group.add(createContactShadow());
-
-  // PBR clearcoat paint + dark sky-reflective tinted glass
-  const bodyMaterial = new THREE.MeshPhysicalMaterial({
-    color,
-    metalness: 0.25,
-    roughness: 0.22,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.07,
-    envMapIntensity: 1.35,
-  });
-  const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x081326,
-    metalness: 0.12,
-    roughness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 2.0,
-  });
-  const trimMaterial = new THREE.MeshStandardMaterial({
-    color: 0x1a1d24,
-    metalness: 0.2,
-    roughness: 0.62,
-  });
-  const wheelMaterial = new THREE.MeshStandardMaterial({
-    color: 0x141518,
-    metalness: 0.1,
-    roughness: 0.88,
-  });
-  const rimMaterial = new THREE.MeshStandardMaterial({
-    color: 0xd4dae2,
-    metalness: 0.88,
-    roughness: 0.18,
-  });
-  const headlightMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xfff5db,
-    emissiveIntensity: 1.35,
-    roughness: 0.1,
-  });
-  const taillightMaterial = new THREE.MeshStandardMaterial({
-    color: 0xff2222,
-    emissive: 0xff1818,
-    emissiveIntensity: 1.6,
-    roughness: 0.15,
-  });
-  taillightMaterial.userData.alwaysEmissive = true;
-
-  // Sculpted lower body + fastback crossover silhouette (side profile in XY, extruded along Z)
-  const bodyShape = new THREE.Shape();
-  bodyShape.moveTo(-0.275, 0.048);
-  bodyShape.lineTo(0.275, 0.048);
-  bodyShape.quadraticCurveTo(0.295, 0.055, 0.292, 0.105);
-  bodyShape.quadraticCurveTo(0.285, 0.138, 0.235, 0.145); // front nose
-  bodyShape.lineTo(0.115, 0.162); // hood
-  bodyShape.lineTo(0.035, 0.232); // raked windshield
-  bodyShape.quadraticCurveTo(-0.045, 0.242, -0.145, 0.234); // roofline
-  bodyShape.lineTo(-0.238, 0.168); // fastback rear hatch
-  bodyShape.quadraticCurveTo(-0.285, 0.155, -0.286, 0.112); // rear lip
-  bodyShape.quadraticCurveTo(-0.286, 0.055, -0.275, 0.048);
-
-  const bodyGeom = new THREE.ExtrudeGeometry(bodyShape, {
-    depth: 0.22,
-    bevelEnabled: true,
-    bevelThickness: 0.022,
-    bevelSize: 0.016,
-    bevelSegments: 3,
-  });
-  bodyGeom.translate(0, 0, -0.11);
-  const bodyMesh = new THREE.Mesh(bodyGeom, bodyMaterial);
-  bodyMesh.receiveShadow = true;
-  group.add(bodyMesh);
-
-  // Dark greenhouse / cabin glass shell slightly proud of the upper profile
-  const glassShape = new THREE.Shape();
-  glassShape.moveTo(-0.215, 0.162);
-  glassShape.lineTo(0.105, 0.162);
-  glassShape.lineTo(0.032, 0.226);
-  glassShape.lineTo(-0.142, 0.226);
-  glassShape.closePath();
-
-  const glassGeom = new THREE.ExtrudeGeometry(glassShape, {
-    depth: 0.232,
-    bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.006,
-    bevelSegments: 2,
-  });
-  glassGeom.translate(0, 0, -0.116);
-  const greenhouse = new THREE.Mesh(glassGeom, glassMaterial);
-  group.add(greenhouse);
-
-  // Gloss roof cap over the glass greenhouse so the painted roof reads cleanly from above
-  const roofCap = new THREE.Mesh(
-    new THREE.BoxGeometry(0.175, 0.014, 0.216),
-    bodyMaterial,
-  );
-  roofCap.position.set(-0.055, 0.236, 0);
-  group.add(roofCap);
-
-  // Rear dark spoiler lip
-  const spoiler = new THREE.Mesh(
-    new THREE.BoxGeometry(0.035, 0.012, 0.22),
-    trimMaterial,
-  );
-  spoiler.position.set(-0.155, 0.234, 0);
-  group.add(spoiler);
-
-  // Lower dark trim / bumpers & rear diffuser
-  const lowerTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(0.57, 0.028, 0.262),
-    trimMaterial,
-  );
-  lowerTrim.position.set(0, 0.044, 0);
-  group.add(lowerTrim);
-
-  // Front grille
-  const grille = new THREE.Mesh(
-    new THREE.BoxGeometry(0.016, 0.046, 0.15),
-    trimMaterial,
-  );
-  grille.position.set(0.296, 0.088, 0);
-  group.add(grille);
-
-  // Rear license plate
-  const plate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.008, 0.026, 0.064),
-    new THREE.MeshStandardMaterial({ color: 0xf0f2f6, roughness: 0.45, metalness: 0.05 }),
-  );
-  plate.position.set(-0.297, 0.078, 0);
-  group.add(plate);
-
-  // Side mirrors
-  const mirrorGeom = new THREE.BoxGeometry(0.024, 0.02, 0.034);
-  for (const side of [-1, 1]) {
-    const mirror = new THREE.Mesh(mirrorGeom, bodyMaterial);
-    mirror.position.set(0.068, 0.168, side * 0.145);
-    group.add(mirror);
-  }
-
-  // Wheels (4 sculpted tires with metallic alloy rims & dark wheel wells)
-  const wheelGeom = new THREE.CylinderGeometry(0.054, 0.054, 0.044, 18);
-  const rimGeom = new THREE.CylinderGeometry(0.035, 0.035, 0.046, 12);
-  const hubGeom = new THREE.CylinderGeometry(0.013, 0.013, 0.048, 8);
-  const wheelPositions = [
-    { x: 0.17, z: 0.122 },   // front-left
-    { x: 0.17, z: -0.122 },  // front-right
-    { x: -0.17, z: 0.122 },  // rear-left
-    { x: -0.17, z: -0.122 }, // rear-right
-  ];
-
-  for (const pos of wheelPositions) {
-    const wheel = new THREE.Mesh(wheelGeom, wheelMaterial);
-    wheel.position.set(pos.x, 0.054, pos.z);
-    wheel.rotation.x = Math.PI / 2;
-    group.add(wheel);
-
-    const rim = new THREE.Mesh(rimGeom, rimMaterial);
-    rim.position.set(pos.x, 0.054, pos.z);
-    rim.rotation.x = Math.PI / 2;
-    group.add(rim);
-
-    const hub = new THREE.Mesh(hubGeom, trimMaterial);
-    hub.position.set(pos.x, 0.054, pos.z);
-    hub.rotation.x = Math.PI / 2;
-    group.add(hub);
-  }
-
-  // Sleek LED headlights (front)
-  const headlightGeom = new THREE.BoxGeometry(0.022, 0.022, 0.062);
-  for (const side of [-1, 1]) {
-    const hl = new THREE.Mesh(headlightGeom, headlightMaterial);
-    hl.position.set(0.288, 0.114, side * 0.088);
-    group.add(hl);
-  }
-
-  // Crisp wrap-around LED taillights (rear)
-  const taillightGeom = new THREE.BoxGeometry(0.022, 0.022, 0.072);
-  for (const side of [-1, 1]) {
-    const tl = new THREE.Mesh(taillightGeom, taillightMaterial);
-    tl.position.set(-0.288, 0.122, side * 0.084);
-    group.add(tl);
-  }
-
-  // NYC yellow cab roof sign on yellow traffic cars
-  if (!hero && color === 0xf6c324) {
-    const taxiSign = new THREE.Mesh(
-      new THREE.BoxGeometry(0.042, 0.026, 0.085),
-      new THREE.MeshStandardMaterial({
-        color: 0xfff8d6,
-        emissive: 0xffd54f,
-        emissiveIntensity: 1.1,
-        roughness: 0.3,
-      }),
-    );
-    taxiSign.position.set(-0.04, 0.256, 0);
-    group.add(taxiSign);
-  }
-
-  // Hero car extras: roof rails, sleek white sensor dome, and active amber turn signals
-  if (hero) {
-    const railGeom = new THREE.BoxGeometry(0.16, 0.012, 0.012);
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(railGeom, trimMaterial);
-      rail.position.set(-0.055, 0.248, side * 0.082);
-      group.add(rail);
-    }
-    const baseDome = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.068, 0.022, 18),
-      bodyMaterial,
-    );
-    baseDome.position.set(-0.045, 0.258, 0);
-    group.add(baseDome);
-    const lidar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.032, 0.036, 0.034, 16),
-      trimMaterial,
-    );
-    lidar.position.set(-0.045, 0.282, 0);
-    group.add(lidar);
-
-    // Side sensor pods (subtle modern autonomous-vehicle accent)
-    const podGeom = new THREE.BoxGeometry(0.045, 0.018, 0.03);
-    for (const side of [-1, 1]) {
-      const pod = new THREE.Mesh(podGeom, bodyMaterial);
-      pod.position.set(-0.18, 0.095, side * 0.14);
-      group.add(pod);
-    }
-
-    // Dynamic amber turn-signal lamps on the rear corners
-    const makeSignal = () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: 0xffaa00,
-        emissive: 0xff9500,
-        emissiveIntensity: 0.15,
-        roughness: 0.2,
-      });
-      m.userData.alwaysEmissive = true;
-      return m;
-    };
-    const leftSignalMat = makeSignal();
-    const rightSignalMat = makeSignal();
-    const signalGeom = new THREE.BoxGeometry(0.02, 0.022, 0.026);
-    const leftSignal = new THREE.Mesh(signalGeom, leftSignalMat);
-    leftSignal.position.set(-0.284, 0.116, -0.126);
-    group.add(leftSignal);
-    const rightSignal = new THREE.Mesh(signalGeom, rightSignalMat);
-    rightSignal.position.set(-0.284, 0.116, 0.126);
-    group.add(rightSignal);
-
-    group.userData.taillightMat = taillightMaterial;
-    group.userData.leftSignalMat = leftSignalMat;
-    group.userData.rightSignalMat = rightSignalMat;
-  }
-
-  // Scale the whole car slightly for better visibility
-  group.scale.set(0.9, 0.9, 0.9);
-
-  return group;
-}
-
 export function disposeCarMesh(group: THREE.Group): void {
+  if (typeof group.userData.disposeVehicle === 'function') { group.userData.disposeVehicle(); return; }
   if (typeof group.userData.disposePickup === 'function') { group.userData.disposePickup(); return; }
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {

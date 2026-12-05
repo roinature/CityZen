@@ -1,0 +1,13 @@
+{
+  "sourceTriangles": 2920928,
+  "triangles": 115614,
+  "bytes": 6736576,
+  "dimensionsXYZ": [
+    1,
+    0.34149436224821644,
+    0.20378587627279882
+  ],
+  "axis": "Y-up, +X bow, waterline Y=0",
+  "license": "No author or license metadata supplied; redistribution terms unverified",
+  "notes": "Geometry simplified, meshes joined by material, embedded textures capped at 512px, opaque materials."
+}

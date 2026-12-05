@@ -1,0 +1,30 @@
+# Pascal buildings in CityZen
+
+The scenes in [explore/plans](../client/src/world/explore/plans) are editable Pascal scene exports. CityZen reads them when it builds a residential interior in Explore mode. The cottage also has a [Pascal GLB exterior](../client/public/models/pascal-cottage/pascal-cottage.glb) that appears on low-density lots assigned the cottage design. Its front door rotates to face the street and opens the matching plan.
+
+## Tour Juniper Court
+
+Juniper Court is a three-storey apartment building with a Courtyard Studio on the ground floor, a one-bedroom Garden Suite on the middle floor, and a two-bedroom Family Loft with twin beds on top. CityZen uses its [Pascal scene](../client/src/world/explore/plans/juniper-court.json) for the walkable floor plans and its [Pascal GLB](../client/public/models/juniper-court/juniper-court.glb) for the finished exterior.
+
+In each city, Juniper Court appears on the earliest developed **Medium Density Residential** building available to it. Existing imported apartment complexes keep their own model. Check the building inspector for **Juniper Court**, then approach its street door in Explore mode and press **E**. Use the lift arrows and **E** to visit the upper floors. The street exit is on the ground floor. **Edit Design** starts from Juniper Court’s furnished scene.
+
+## Edit a building in the game
+
+1. In the CityZen desktop app, select a developed residential lot or a high-density commercial building and choose **Edit Design**. Selecting any tile in a merged apartment building opens the same project. CityZen automatically downloads its verified editor runtime on the first opening and starts it in the background. Later openings use the cached runtime.
+2. Use Pascal’s level selector to edit each floor. New medium-density apartment projects start with three floors. High-density apartment and office projects start with six. You can add or remove storeys in Pascal.
+3. Pascal autosaves, and CityZen refreshes the stacked exterior and walkable floors within a few seconds. Choose **Back to CityZen**, then enter the building in Explore mode. On each floor, walk up to the lift arrows and press **E** to go up or down. The street exit is on the ground floor.
+
+Desktop editor projects are stored under CityZen’s user app data. CityZen stops the editor process when the app quits. Web deployments can enable **Edit Design** by setting `VITE_PASCAL_URL` to their hosted Pascal service and allowing the game’s origin in Pascal’s scene API configuration.
+
+The game caches the last playable design in the browser. They are independent of multiplayer city state and city backup files. The live preview supports up to 24 above-ground storeys with rectangular floor footprints, straight walls, doors, windows, paint swatches, and standard gable, hip, shed and flat roofs. The ground floor needs a street door on the +Z wall and a clear path to the lift. CityZen places the lift and uses matching CityZen furniture models for supported Pascal items. Other items use simplified props. CityZen retains the last supported preview if a revision falls outside the importer’s geometry rules.
+
+The Juniper Court walkthrough check is in [check-juniper-court.mjs](../scripts/check-juniper-court.mjs). The browser integration check is in [check-pascal-live-editor.mjs](../scripts/check-pascal-live-editor.mjs). It accepts `PASCAL_URL` and `QA_URL` for the editor and game under test. The desktop runtime integration test runs with `CITYZEN_TEST_PASCAL=1 go test ./internal/pascal`.
+
+## Authoring a reusable building template
+
+1. Create or edit the design in the [Pascal Editor](https://github.com/pascalorg/editor). Codex can use the local Pascal MCP to create and edit the same projects. To restore a project from a CityZen JSON file, create a Pascal project and call `save_scene` with its `projectId`, `includeCurrentScene: false` and the parsed JSON as `graph`.
+2. Run Pascal's `verify_scene` and export the scene with `export_json`. For an existing CityZen design, replace its JSON in [explore/plans](../client/src/world/explore/plans). A new design also needs an entry in [InteriorPlans.ts](../client/src/world/explore/InteriorPlans.ts) and an assignment to the building that uses it.
+3. For an exterior, export a GLB after the 3D model finishes rendering. Keep the building shell, roof, exterior doors and windows. Remove Pascal's site plane and interior geometry so the model fits its CityZen lot and the game can supply the terrain. The cottage uses local +Z as the street-facing side. For an exterior revision, replace the cottage GLB along with its JSON.
+4. Run the [building interiors browser check](../scripts/check-building-interiors.mjs) against the CityZen dev server. It checks room reachability, furniture collision, and the cottage entrance on all four street orientations.
+
+The importer reads partition door openings as walk-through passages and window positions on all four sides. Plans use eight Pascal metres per CityZen cell. The built-in single-storey templates use CityZen furniture. Live multi-storey interiors use items placed in Pascal so furnishings can differ from floor to floor.

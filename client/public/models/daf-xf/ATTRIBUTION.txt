@@ -1,0 +1,7 @@
+DAF XF 2013 tractor-trailer model
+
+Source: user-supplied Truck/3Dmodels/DAF_XF_2013.obj
+Textures: user-supplied Truck/Textures
+
+The supplied download did not include author, source URL, or license metadata.
+The game copy is a derived, optimized GLB. Redistribution terms are unverified.

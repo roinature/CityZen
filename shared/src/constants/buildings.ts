@@ -83,6 +83,22 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     speedMultiplier: 0.8,
   },
 
+  [BuildingType.ROAD_ROUNDABOUT_DIRT]: {
+    type: BuildingType.ROAD_ROUNDABOUT_DIRT, label: 'Dirt Roundabout',
+    cost: 60, size: { w: 3, d: 3 }, effects: { maintenance: 0 },
+    color: '#8D6E63', height: 0.1, speedMultiplier: 0.5,
+  },
+  [BuildingType.ROAD_ROUNDABOUT_AVENUE]: {
+    type: BuildingType.ROAD_ROUNDABOUT_AVENUE, label: 'Avenue Roundabout',
+    cost: 300, size: { w: 5, d: 5 }, effects: { maintenance: 0.75 },
+    color: '#616161', height: 0.1, speedMultiplier: 0.8,
+  },
+  [BuildingType.ROAD_ROUNDABOUT_HIGHWAY]: {
+    type: BuildingType.ROAD_ROUNDABOUT_HIGHWAY, label: 'Highway Roundabout',
+    cost: 600, size: { w: 7, d: 7 }, effects: { maintenance: 1.5 },
+    color: '#37474F', height: 0.1, speedMultiplier: 0.8,
+  },
+
   // === RAILROADS ===
   [BuildingType.RAIL_TRACK]: {
     type: BuildingType.RAIL_TRACK,
@@ -741,7 +757,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     type: BuildingType.TRANS_AIRPORT,
     label: 'Airport',
     cost: 15000,
-    size: { w: 5, d: 5 },
+    size: { w: 10, d: 7 },
     effects: {
       maintenance: 60, happiness: 15,
       maslowContributions: [

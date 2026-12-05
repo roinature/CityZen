@@ -1,0 +1,11 @@
+British Rail Class47 — Yakpower (Alexios_Apokaukos)
+Model: https://sketchfab.com/3d-models/british-rail-class-47-af36735489404fd9bc5dd6aa8e76295c
+Creator: https://sketchfab.com/Alexios_Apokaukos
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Modified for CityZen: removed detailed cab interiors, skeletons and duplicate
+posed coach; simplified exterior geometry; resized/recompressed textures;
+rebuilt materials, passenger windows and cab lamps; aligned coach centreline;
+baked transforms/normals; fitted miniature railway; exported reusable locomotive
+and Mk2 passenger coach GLBs. Game movement and lighting are supplied by CityZen.

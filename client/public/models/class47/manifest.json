@@ -1,0 +1,22 @@
+{
+  "author": "Yakpower (Alexios_Apokaukos)",
+  "source": "https://sketchfab.com/3d-models/british-rail-class-47-af36735489404fd9bc5dd6aa8e76295c",
+  "license": "CC-BY-4.0",
+  "originalTriangles": 642837,
+  "coordinates": "Y-up, +X forward, centred X/Z, wheels at Y=0; .66-unit long game-sized templates",
+  "modifications": "Removed cab interiors, skeletons and duplicate posed coach; simplified body geometry; preserved glass and labels; rebuilt PBR materials/lamps; resized diffuse and alpha textures; aligned coach centreline; baked transforms/normals; fitted miniature railway; exported locomotive and reusable Mk2 coach GLBs.",
+  "templates": [
+    {
+      "file": "locomotive.glb",
+      "triangles": 18798,
+      "sourceTriangles": 167093,
+      "bytes": 1806908
+    },
+    {
+      "file": "coach.glb",
+      "triangles": 13472,
+      "sourceTriangles": 100729,
+      "bytes": 1354692
+    }
+  ]
+}

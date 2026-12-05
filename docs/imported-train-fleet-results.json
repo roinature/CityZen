@@ -1,0 +1,221 @@
+{
+  "loadingHasNoGeometry": true,
+  "loadingHoldsDeparture": true,
+  "fleet": [
+    {
+      "wired": true,
+      "kind": "commuter",
+      "model": "transperth",
+      "s": 0.36,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        },
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        }
+      ]
+    },
+    {
+      "wired": true,
+      "kind": "commuter",
+      "model": "glink",
+      "s": 0.754328,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "glink-articulated-section",
+          "meshes": 5
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 3
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 3
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 3
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 2
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 2
+        },
+        {
+          "name": "glink-articulated-section",
+          "meshes": 4
+        }
+      ]
+    },
+    {
+      "wired": true,
+      "kind": "commuter",
+      "model": "old-tram",
+      "s": 0,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "old-electric-tram",
+          "meshes": 13
+        }
+      ]
+    },
+    {
+      "wired": true,
+      "kind": "commuter",
+      "model": "class47",
+      "s": 1.08,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        }
+      ]
+    },
+    {
+      "wired": false,
+      "kind": "express",
+      "model": "class47",
+      "s": 1.1400000000000001,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        }
+      ]
+    },
+    {
+      "wired": false,
+      "kind": "freight",
+      "model": "class47",
+      "s": 1.0499999999999998,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-coach",
+          "meshes": 4
+        },
+        {
+          "name": "class47-locomotive",
+          "meshes": 6
+        }
+      ]
+    },
+    {
+      "wired": false,
+      "kind": "commuter",
+      "model": "transperth",
+      "s": 0.36,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        },
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        }
+      ]
+    },
+    {
+      "wired": false,
+      "kind": "commuter",
+      "model": "transperth",
+      "s": 0.36,
+      "age": 0,
+      "leaving": -1,
+      "cars": [
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        },
+        {
+          "name": "transperth-commuter-car",
+          "meshes": 4
+        }
+      ]
+    }
+  ],
+  "failureRemovesService": true,
+  "failurePreventsRespawn": true,
+  "retryLoadsImportedStock": true,
+  "errors": [],
+  "modelRegressions": {
+    "class47": {
+      "passed": true,
+      "errors": [],
+      "failedDownloadRecovered": true,
+      "clearDuringLoad": true
+    },
+    "transperth": {
+      "passed": true,
+      "errors": [],
+      "failedDownloadRecovered": true,
+      "clearDuringLoad": true
+    },
+    "glink": {
+      "passed": true,
+      "errors": [],
+      "failedDownloadRecovered": true,
+      "clearDuringLoad": true
+    },
+    "old-tram": {
+      "passed": true,
+      "errors": [],
+      "failedDownloadRecovered": true,
+      "clearDuringLoad": true
+    }
+  },
+  "workspaceBuildPassed": true
+}

@@ -1,0 +1,27 @@
+{
+  "generator": "forma-3d@0.4.4",
+  "triangles": 1016,
+  "meshes": 9,
+  "materials": 3,
+  "bytes": 84128,
+  "dimensionsMetres": [
+    0.5199999809265137,
+    0.8999999761581421,
+    0.5199999809265137
+  ],
+  "boundsMin": [
+    -0.25999999046325684,
+    0,
+    -0.25999999046325684
+  ],
+  "boundsMax": [
+    0.25999999046325684,
+    0.8999999761581421,
+    0.25999999046325684
+  ],
+  "strictGeometry": true,
+  "allPartsExported": true,
+  "groundLevel": true,
+  "horizontallyCentred": true,
+  "openTop": true
+}

@@ -1,0 +1,7 @@
+Cargo Ship 09 Variant B
+Source: user-supplied cargo-ship-09-variant-b/source/Cargo Ship 09b.zip
+Original mesh: Caego Ship 09b.obj; accompanying MTL and textures.
+No author or license metadata was included in the supplied archive.
+Author and redistribution terms remain unverified; no license is asserted.
+Modifications: simplified geometry, joined meshes, compressed embedded textures,
+opaque materials, normalized scale, +X bow, Y-up, waterline at Y=0, GLB conversion.

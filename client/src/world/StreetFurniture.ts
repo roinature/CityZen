@@ -1,6 +1,15 @@
+import { isRoundabout, getEffectiveSize } from '@cityzen/shared';
+import { collectStreets, streetNamesAt, type StreetNaming } from '@cityzen/shared';
 import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, ZoneDensity, isRailTrack, isRoad, type PlacedBuilding } from '@cityzen/shared';
 import { NvidiaProps } from './NvidiaProps.js';
+import { RenderPeople } from './RenderPeople.js';
+import { ParkBenches } from './ParkBenches.js';
+import { TrashBins } from './TrashBins.js';
+import { FireHydrants } from './FireHydrants.js';
+import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
+import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
+import { TreeModels, type TreePlacement } from './TreeModels.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
@@ -22,8 +31,7 @@ interface Item {
   fz: number;
 }
 
-const LAMP_HEIGHT = 0.82;
-const PARKED_CARS = [0xf2f4f8, 0xf6c324, 0x262b33, 0xd0d6de, 0x1d4e89, 0xc62828];
+const LAMP_HEIGHT = STREETLIGHT_HEIGHT;
 const PED_TOPS = [0xe53935, 0x1e88e5, 0xfdd835, 0x00acc1, 0xff7043, 0x8e24aa, 0xf5f5f5, 0x43a047, 0xffb300];
 const PED_BOTTOMS = [0x1e293b, 0x334155, 0x1d4ed8, 0x3f3f46, 0x44403c];
 const PED_SKIN = [0xf5cfa8, 0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d];
@@ -114,25 +122,80 @@ function createGlowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-/** Trees, street lamps and parked cars, instanced. */
+/** Trees, street lamps and sidewalk props, instanced. (Parking-lot cars are real traffic cars.) */
 export class StreetFurniture {
   readonly group = new THREE.Group();
   private glow: THREE.MeshBasicMaterial | null = null;
   private glowTexture = createGlowTexture();
   private nightAmount = 0;
-  private nvidia = new NvidiaProps(() => {
-    for (const child of this.group.children) {
-      if (child.name === 'procedural-litter-bin') child.visible = false;
-    }
-  });
+  private benches = new ParkBenches(() => this.hideProceduralBenches());
+  private streetlights = new Streetlights(() => this.hideProceduralStreetlights());
+  private bins = new TrashBins(() => this.hideProceduralBins());
+  private hydrants = new FireHydrants(() => this.hideProceduralHydrants());
+  private signs = new StreetSigns(() => this.hideProceduralSigns());
+  private people = new RenderPeople(() => this.hideProceduralPeople());
+  private importedTrees = new TreeModels(() => this.hideProceduralTrees());
+  private nvidia = new NvidiaProps(() => {});
 
   constructor(private useNvidiaProps = true) {
     this.group.name = 'street-furniture';
     this.group.add(this.nvidia.group);
+    this.group.add(this.benches.group);
+    this.group.add(this.streetlights.group);
+    this.group.add(this.bins.group);
+    this.group.add(this.hydrants.group);
+    this.group.add(this.signs.group);
+    this.group.add(this.people.group);
+    this.group.add(this.importedTrees.group);
+  }
+
+  private hideProceduralTrees(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-tree') child.visible = false;
+    }
+  }
+
+  private hideProceduralPeople(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-pedestrian') child.visible = false;
+    }
+  }
+
+  update(dt: number): void { this.people.update(dt); }
+
+  private hideProceduralSigns(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-street-sign') child.visible = false;
+    }
+  }
+
+  private hideProceduralHydrants(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-fire-hydrant') child.visible = false;
+    }
+  }
+
+  private hideProceduralBins(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-litter-bin') child.visible = false;
+    }
+  }
+
+  private hideProceduralStreetlights(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-streetlight') child.visible = false;
+    }
+  }
+
+  private hideProceduralBenches(): void {
+    for (const child of this.group.children) {
+      if (child.name === 'procedural-park-bench') child.visible = false;
+    }
   }
 
   setNight(amount: number): void {
     this.nightAmount = amount;
+    this.streetlights.setNight(amount);
     if (!this.glow) return;
     this.glow.opacity = amount * 0.6;
     this.glow.visible = amount > 0.01;
@@ -140,7 +203,7 @@ export class StreetFurniture {
 
   rebuild(
     buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, style: CityStyle, showTrees: boolean,
-    isWater: (x: number, z: number) => boolean = () => false,
+    isWater: (x: number, z: number) => boolean = () => false, streetNaming?: StreetNaming,
   ): void {
     this.clear();
     const lots = new Map<string, PlacedBuilding>();
@@ -157,22 +220,23 @@ export class StreetFurniture {
 
     const trees: Tree[] = [];
     const lamps: Array<{ x: number; z: number; dx: number; dz: number }> = [];
-    const cars: Array<{ x: number; z: number; roll: number }> = [];
     const hydrants: Item[] = [];
     const bins: Item[] = [];
     const crates: Item[] = [];
     const pallets: Item[] = [];
     const benches: Item[] = [];
-    const signs: Item[] = [];
+    const signs: StreetSignPlacement[] = [];
+    const namedStreets = collectStreets(buildings, streetNaming);
     const pedestrians: Array<Item & { roll: number }> = [];
     const road = (x: number, z: number) => roads.get(`${x},${z}`);
 
     for (const { x, z, type, building } of roads.values()) {
-      if (!isPaved(type) || type === BuildingType.RAIL_CROSSING) continue;
-      if (type === BuildingType.ROAD_ROUNDABOUT) {
-        if (building.position.x + 1 === x && building.position.z + 1 === z) trees.push({ x: x + 0.5, z: z + 0.5, scale: 1.1, roll: roll(x, z, 1) });
+      if (isRoundabout(type)) {
+        const { w, d } = getEffectiveSize(type);
+        if (building.position.x + Math.floor(w / 2) === x && building.position.z + Math.floor(d / 2) === z) trees.push({ x: x + 0.5, z: z + 0.5, scale: 1.1, roll: roll(x, z, 1) });
         continue;
       }
+      if (!isPaved(type) || type === BuildingType.RAIL_CROSSING) continue;
       if (SIDES.filter(([dx, dz]) => road(x + dx, z + dz)).length > 2) {
         // A street-name sign on one corner of the junction.
         for (let d = 0; d < 4; d++) {
@@ -180,7 +244,8 @@ export class StreetFurniture {
           const [ax, az] = SIDES[(d + 1) & 3];
           if (!road(x + dx, z + dz) || !road(x + ax, z + az) || road(x + dx + ax, z + dz + az) || isWater(x + dx + ax, z + dz + az)) continue;
           const inset = 0.5 + SIDEWALK * 0.55;
-          signs.push({ x: x + 0.5 + (dx + ax) * inset, z: z + 0.5 + (dz + az) * inset, fx: dx, fz: dz });
+          const [horizontal, vertical] = streetNamesAt(namedStreets, x, z);
+          signs.push({ upperName: dx === 0 ? horizontal : vertical, lowerName: dx === 0 ? vertical : horizontal, x: x + 0.5 + (dx + ax) * inset, z: z + 0.5 + (dz + az) * inset, fx: dx, fz: dz });
           break;
         }
       }
@@ -248,12 +313,6 @@ export class StreetFurniture {
           const r = 0.24 + roll(x, z, i + 20) * 0.16;
           trees.push({ x: x + 0.5 + Math.cos(a) * r, z: z + 0.5 + Math.sin(a) * r, scale: 0.6 + roll(x, z, i) * 0.45, roll: roll(x, z, i + 40) });
         }
-      } else if (b.type === BuildingType.PARKING) {
-        for (const row of [0.29, 0.71]) {
-          for (let i = 0; i < 3; i++) {
-            if (roll(x + i, z + row, 2) < 0.6) cars.push({ x: x + 0.353 + i * 0.147, z: z + row, roll: roll(x + i, z + row, 8) });
-          }
-        }
       } else if (b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.LOW && b.developmentLevel) {
         // A tree in the back garden, away from the street.
         if (roll(x, z, 4) < 0.35) continue;
@@ -265,16 +324,21 @@ export class StreetFurniture {
       }
     }
 
-    if (showTrees) this.addTrees(trees, style);
+    if (showTrees) {
+      this.addTrees(trees, style);
+      if (this.importedTrees.rebuild(trees, style)) this.hideProceduralTrees();
+    } else this.importedTrees.rebuild([], style);
     this.addLamps(lamps);
-    this.addCars(cars);
+    if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
     this.addPedestrians(pedestrians);
+    if (this.people.rebuild(pedestrians)) this.hideProceduralPeople();
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, bins, benches, signs);
-    if (this.useNvidiaProps && this.nvidia.rebuild(bins, crates, pallets)) {
-      for (const child of this.group.children) {
-        if (child.name === 'procedural-litter-bin') child.visible = false;
-      }
-    }
+    if (this.benches.rebuild(benches)) this.hideProceduralBenches();
+    if (this.bins.rebuild(bins)) this.hideProceduralBins();
+    if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
+    if (this.signs.rebuild(signs)) this.hideProceduralSigns();
+    // Forma now supplies every street bin; NVIDIA still supplies logistics props.
+    if (this.useNvidiaProps) this.nvidia.rebuild([], crates, pallets);
     this.setNight(this.nightAmount);
   }
 
@@ -296,6 +360,7 @@ export class StreetFurniture {
     const leaf = () => new THREE.MeshStandardMaterial({ roughness: 0.86, flatShading: true, vertexColors: true });
     const trunks = this.batch(new THREE.CylinderGeometry(0.026, 0.042, 0.44, 6).translate(0, 0.22, 0),
       new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.96 }), trees.length);
+    trunks.name = 'procedural-tree';
     const place = (mesh: THREE.InstancedMesh, i: number, tree: Tree, stretch = 1) => {
       t.position.set(tree.x * CELL_SIZE, 0.03, tree.z * CELL_SIZE);
       t.rotation.y = tree.roll * 40;
@@ -308,6 +373,7 @@ export class StreetFurniture {
     trees.forEach((tree, i) => place(trunks, i, tree));
     if (pines.length) {
       const mesh = this.batch(createPineCrownGeometry(), leaf(), pines.length);
+      mesh.name = 'procedural-tree';
       pines.forEach((tree, i) => {
         place(mesh, i, tree, 1.05);
         mesh.setColorAt(i, tint(style.pines, tree));
@@ -315,6 +381,7 @@ export class StreetFurniture {
     }
     if (broad.length) {
       const mesh = this.batch(createBroadleafCrownGeometry(), leaf(), broad.length);
+      mesh.name = 'procedural-tree';
       broad.forEach((tree, i) => {
         place(mesh, i, tree, 0.96 + ((tree.roll * 17) % 1) * 0.22);
         mesh.setColorAt(i, tint(style.leaves, tree));
@@ -327,55 +394,24 @@ export class StreetFurniture {
     const metal = new THREE.MeshStandardMaterial({ color: 0x454a50, roughness: 0.7 });
     const posts = this.batch(new THREE.CylinderGeometry(0.011, 0.017, LAMP_HEIGHT, 5), metal, lamps.length);
     const heads = this.batch(new THREE.BoxGeometry(0.16, 0.02, 0.045), metal, lamps.length);
+    posts.name = heads.name = 'procedural-streetlight';
     this.glow = new THREE.MeshBasicMaterial({
       color: 0xffc77a, map: this.glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const pools = this.batch(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2), this.glow, lamps.length, false);
+    pools.name = 'streetlight-glow-pools';
     const t = new THREE.Object3D();
     lamps.forEach(({ x, z, dx, dz }, i) => {
       t.rotation.y = dx ? 0 : Math.PI / 2;
       t.position.set(x * CELL_SIZE, WALK_Y + LAMP_HEIGHT / 2, z * CELL_SIZE);
       t.updateMatrix();
       posts.setMatrixAt(i, t.matrix);
-      t.position.set((x + dx * 0.07) * CELL_SIZE, WALK_Y + LAMP_HEIGHT, (z + dz * 0.07) * CELL_SIZE);
+      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, WALK_Y + LAMP_HEIGHT, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
       t.updateMatrix();
       heads.setMatrixAt(i, t.matrix);
-      t.position.set((x + dx * 0.2) * CELL_SIZE, WALK_Y + 0.02, (z + dz * 0.2) * CELL_SIZE);
+      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, WALK_Y + 0.02, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
       t.updateMatrix();
       pools.setMatrixAt(i, t.matrix);
-    });
-  }
-
-  private addCars(cars: Array<{ x: number; z: number; roll: number }>): void {
-    if (!cars.length) return;
-    const t = new THREE.Object3D();
-    const color = new THREE.Color();
-    const bodies = this.batch(
-      new THREE.BoxGeometry(0.1, 0.046, 0.22),
-      new THREE.MeshPhysicalMaterial({ roughness: 0.24, metalness: 0.25, clearcoat: 1.0, clearcoatRoughness: 0.08 }),
-      cars.length,
-    );
-    const cabins = this.batch(
-      new THREE.BoxGeometry(0.086, 0.04, 0.115),
-      new THREE.MeshPhysicalMaterial({ color: 0x091326, roughness: 0.06, metalness: 0.15, clearcoat: 1.0 }),
-      cars.length,
-    );
-    const wheels = this.batch(new THREE.CylinderGeometry(0.022, 0.022, 0.104, 10).rotateZ(Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: 0.9 }), cars.length * 2);
-    cars.forEach(({ x, z, roll: r }, i) => {
-      t.position.set(x * CELL_SIZE, 0.0725, z * CELL_SIZE);
-      t.updateMatrix();
-      bodies.setMatrixAt(i, t.matrix);
-      bodies.setColorAt(i, color.setHex(PARKED_CARS[Math.floor(r * PARKED_CARS.length)]));
-      t.position.y = 0.115;
-      t.updateMatrix();
-      cabins.setMatrixAt(i, t.matrix);
-      // One axle at each end; each cylinder spans both wheels.
-      for (const [k, dz] of [[0, -0.068], [1, 0.068]] as const) {
-        t.position.set(x * CELL_SIZE, 0.052, (z + dz) * CELL_SIZE);
-        t.updateMatrix();
-        wheels.setMatrixAt(i * 2 + k, t.matrix);
-      }
     });
   }
 
@@ -388,6 +424,8 @@ export class StreetFurniture {
     const legs = this.batch(new THREE.BoxGeometry(0.028, 0.056, 0.022), mat(), pedestrians.length);
     const torsos = this.batch(new THREE.BoxGeometry(0.036, 0.054, 0.024), mat(), pedestrians.length);
     const heads = this.batch(new THREE.SphereGeometry(0.017, 8, 6), mat(), pedestrians.length);
+
+    legs.name = torsos.name = heads.name = 'procedural-pedestrian';
 
     pedestrians.forEach((p, i) => {
       const s = 0.9 + ((p.roll * 19) % 1) * 0.22;
@@ -416,6 +454,7 @@ export class StreetFurniture {
 
   /** Tree pits, fire hydrants, litter bins, benches and street-name signs. */
   private addStreetItems(pits: Tree[], hydrants: Item[], bins: Item[], benches: Item[], signs: Item[]): void {
+    const benchLegs = [...benches, ...benches];
     const t = new THREE.Object3D();
     const mat = (color: number, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
     const put = (mesh: THREE.InstancedMesh, i: number, item: { x: number; z: number; fx?: number; fz?: number }, y: number, along = 0, out = 0) => {
@@ -430,6 +469,9 @@ export class StreetFurniture {
       if (!list.length) return;
       const mesh = this.batch(geometry, material, list.length, shadows);
       if (list === bins) mesh.name = 'procedural-litter-bin';
+      if (list === hydrants) mesh.name = 'procedural-fire-hydrant';
+      if (list === signs) mesh.name = 'procedural-street-sign';
+      if (list === benches || list === benchLegs) mesh.name = 'procedural-park-bench';
       list.forEach((item, i) => place(mesh, item, i));
     };
 
@@ -446,7 +488,7 @@ export class StreetFurniture {
     const wood = mat(0x8a5a35, 0.8), iron = mat(0x2c2f33, 0.5);
     each(benches, new THREE.BoxGeometry(0.12, 0.007, 0.034), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.03));
     each(benches, new THREE.BoxGeometry(0.12, 0.028, 0.006), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.05, 0, -0.017));
-    each([...benches, ...benches], new THREE.BoxGeometry(0.008, 0.03, 0.03), iron, (m, b, i) => put(m, i, b, WALK_Y + 0.015, i < benches.length ? -0.05 : 0.05));
+    each(benchLegs, new THREE.BoxGeometry(0.008, 0.03, 0.03), iron, (m, b, i) => put(m, i, b, WALK_Y + 0.015, i < benches.length ? -0.05 : 0.05));
 
     const green = mat(0x2e7a4c, 0.45);
     each(signs, new THREE.CylinderGeometry(0.007, 0.008, 0.3, 6), mat(0x50555b, 0.5), (m, s, i) => put(m, i, s, WALK_Y + 0.15));
@@ -456,9 +498,16 @@ export class StreetFurniture {
 
   clear(): void {
     this.nvidia.clear();
+    this.benches.clear();
+    this.streetlights.clear();
+    this.bins.clear();
+    this.hydrants.clear();
+    this.signs.clear();
+    this.people.clear();
+    this.importedTrees.clear();
     this.glow = null;
     for (const child of [...this.group.children]) {
-      if (child === this.nvidia.group) continue;
+      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();

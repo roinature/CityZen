@@ -1,0 +1,16 @@
+{
+  "generator": "forma-3d@0.4.4",
+  "lotCells": [
+    10,
+    7
+  ],
+  "dimensionsMetres": [
+    120,
+    14.819999694824219,
+    84
+  ],
+  "triangles": 2236,
+  "meshes": 113,
+  "bytes": 235392,
+  "strictGeometry": true
+}
