@@ -1,5 +1,7 @@
 import { elevations } from './elevations.js';
 import type { Grid } from '../types/grid.js';
+import type { TilePosition } from '../types/world.js';
+import { HOME_TILE, REGION_RADIUS } from './regions.js';
 
 export const CELL_METRES = 50;
 const SITE_SIZE = 64;
@@ -100,20 +102,21 @@ export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: numbe
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-const decoded = new Map<string, Int16Array>();
+/** Cells per side of a region's elevation grid (5×5 tiles), and the region cell at its north-west corner. */
+export const REGION_SIZE = SITE_SIZE * (2 * REGION_RADIUS + 1);
+const REGION_ORIGIN = -SITE_SIZE * REGION_RADIUS;
 
-/** Elevations are stored as base64 zig-zag varint deltas, row-major, north to south. */
-function siteElevations(id: SiteId): Int16Array {
-  let grid = decoded.get(id);
-  if (grid) return grid;
-  const bytes = Uint8Array.from(atob(elevations[id]), char => char.charCodeAt(0));
-  grid = new Int16Array(SITE_SIZE * SITE_SIZE);
+/** Grids are stored as zig-zag varint deltas, row-major, north to south. */
+export function decodeElevations(bytes: Uint8Array, count: number): Int16Array {
+  const grid = new Int16Array(count);
   let previous = 0;
-  for (let i = 0, offset = 0; i < grid.length; i++) {
+  let offset = 0;
+  for (let i = 0; i < count; i++) {
     let value = 0;
     let shift = 0;
     let byte: number;
     do {
+      if (offset >= bytes.length) throw new Error(`Elevation data ends after ${i} of ${count} cells`);
       byte = bytes[offset++];
       value |= (byte & 0x7f) << shift;
       shift += 7;
@@ -121,15 +124,85 @@ function siteElevations(id: SiteId): Int16Array {
     previous += (value >>> 1) ^ -(value & 1);
     grid[i] = previous;
   }
+  if (offset !== bytes.length) throw new Error(`Elevation data has ${bytes.length - offset} bytes left over`);
+  return grid;
+}
+
+const decoded = new Map<string, Int16Array>();
+
+/** The home tile's grid, bundled with the code so a town never waits for it. */
+function siteElevations(id: SiteId): Int16Array {
+  let grid = decoded.get(id);
+  if (grid) return grid;
+  grid = decodeElevations(Uint8Array.from(atob(elevations[id]), char => char.charCodeAt(0)), SITE_SIZE * SITE_SIZE);
   decoded.set(id, grid);
   return grid;
 }
 
+// The 5×5-tile grids around each site are too large to bundle (about 140 KB a
+// site), so they live in one file per site and load the first time a town
+// beyond the home tile needs them.
+const regions = new Map<string, Int16Array>();
+const regionLoads = new Map<string, Promise<void>>();
+let regionLoader: ((id: SiteId) => Promise<Uint8Array>) | null = null;
+
+/** Where region files come from: fetched in the browser, read from disk on the server. */
+export function setSiteRegionLoader(loader: (id: SiteId) => Promise<Uint8Array>): void {
+  regionLoader = loader;
+}
+
+/** Store a region file's contents (as written by scripts/sample-earth-sites.py --regions). */
+export function registerSiteRegion(id: SiteId, bytes: Uint8Array): void {
+  regions.set(id, decodeElevations(bytes, REGION_SIZE * REGION_SIZE));
+}
+
+export function hasSiteRegion(id: SiteId): boolean {
+  return regions.has(id);
+}
+
+/** Make the terrain of every tile around a site available; resolves at once if it already is. */
+export function loadSiteRegion(id: SiteId): Promise<void> {
+  if (regions.has(id)) return Promise.resolve();
+  let load = regionLoads.get(id);
+  if (!load) {
+    if (!regionLoader) return Promise.reject(new Error('No terrain loader is set for region tiles'));
+    load = regionLoader(id).then(bytes => registerSiteRegion(id, bytes));
+    // Forget a failed load so the next call tries again.
+    load.catch(() => regionLoads.delete(id));
+    regionLoads.set(id, load);
+  }
+  return load;
+}
+
+const tileAxis = (v: number) => Math.floor(v / SITE_SIZE);
+
+/**
+ * Raw elevation in metres. x and z are region cells: the home tile covers
+ * 0..63, and the tile east of it 64..127. The home tile always reads the
+ * bundled grid, so it is the same whether or not the region has loaded.
+ */
+function rawElevation(id: SiteId, x: number, z: number): number {
+  if (tileAxis(x) === 0 && tileAxis(z) === 0) return siteElevations(id)[z * SITE_SIZE + x];
+  const region = regions.get(id);
+  if (!region) throw new Error(`Terrain around ${id} is not loaded; await loadSiteRegion first`);
+  const rx = x - REGION_ORIGIN;
+  const rz = z - REGION_ORIGIN;
+  if (rx < 0 || rz < 0 || rx >= REGION_SIZE || rz >= REGION_SIZE) throw new Error(`Cell ${x},${z} is outside the region of ${id}`);
+  return region[rz * REGION_SIZE + rx];
+}
+
+/**
+ * Elevation, slope and buildability of one cell, in region cells (see
+ * rawElevation). Slopes sample only within the cell's own tile, so a tile's
+ * terrain never depends on its neighbours and existing towns stay unchanged.
+ */
 export function terrainCell(id: SiteId, x: number, z: number) {
   const site = getSite(id);
-  const rows = siteElevations(id);
-  const clamp = (v: number) => Math.max(0, Math.min(SITE_SIZE - 1, v));
-  const raw = (x: number, z: number) => rows[clamp(z) * SITE_SIZE + clamp(x)];
+  const x0 = tileAxis(x) * SITE_SIZE;
+  const z0 = tileAxis(z) * SITE_SIZE;
+  const clampX = (v: number) => Math.max(x0, Math.min(x0 + SITE_SIZE - 1, v));
+  const clampZ = (v: number) => Math.max(z0, Math.min(z0 + SITE_SIZE - 1, v));
+  const raw = (x: number, z: number) => rawElevation(id, clampX(x), clampZ(z));
   const height = site?.coast ? (x: number, z: number) => Math.max(0, raw(x, z)) : raw;
   const elevation = height(x, z);
   const east = (height(x + 1, z) - height(x - 1, z)) / (2 * CELL_METRES);
@@ -139,11 +212,16 @@ export function terrainCell(id: SiteId, x: number, z: number) {
   return { elevation, east, south, water, steep };
 }
 
-export function applySiteTerrain(grid: Grid, siteId?: string | null): void {
+/**
+ * Mark a town's water and steep cells. Towns beyond the home tile need their
+ * region loaded first (loadSiteRegion).
+ */
+export function applySiteTerrain(grid: Grid, siteId?: string | null, tile?: TilePosition | null): void {
   const site = getSite(siteId);
   if (!site) return;
+  const { tx, tz } = tile ?? HOME_TILE;
   grid.forEach((column, x) => column.forEach((cell, z) => {
-    const { water, steep } = terrainCell(site.id, x, z);
+    const { water, steep } = terrainCell(site.id, x + tx * SITE_SIZE, z + tz * SITE_SIZE);
     if (water) cell.terrain = 'water';
     else if (steep) cell.terrain = 'steep';
   }));

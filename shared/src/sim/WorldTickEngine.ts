@@ -14,6 +14,7 @@ import { calculateBirthCount } from '../logic/birth.js';
 import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type ResidentCluster } from '../logic/maslow.js';
 import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/immigration.js';
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
+import { findUtilityNeighbors, type CityTickContext } from '../logic/utilityExports.js';
 import type { PopulationManager } from './PopulationManager.js';
 
 /** What the tick engine needs from each city it drives. */
@@ -25,6 +26,7 @@ export interface TickRoom {
     summary?: PopulationSummary,
     zonePopulations?: ZonePopulationEntry[],
     populationManager?: PopulationManager,
+    context?: CityTickContext,
   ): void;
 }
 
@@ -169,7 +171,8 @@ export class WorldTickEngine {
 
       const summary = this.populationManager.getCityPopulationSummary(room.id);
       const zonePopulations = this.populationManager.getZonePopulations(room.id, room.state.buildings);
-      room.worldTick(clock, summary, zonePopulations, this.populationManager);
+      const neighbors = findUtilityNeighbors(room.id, this.worldState.cities);
+      room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors });
 
       // Update world city entry with latest population/happiness (including any emergency casualties)
       const finalSummary = room.state.resources.populationSummary ?? summary;

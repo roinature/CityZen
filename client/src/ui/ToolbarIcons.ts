@@ -258,6 +258,18 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/>',
   ),
 
+  [BuildingType.AUTO_GARAGE]: svg(
+    '<path d="M3 11l9-6 9 6v9H3z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 11l9-6 9 6M5 20v-8h14v8"/>' +
+    '<path d="M14.5 13.5a2.5 2.5 0 0 1-3.2 3.2L9 19l-1-1 2.3-2.3a2.5 2.5 0 0 1 3.2-3.2l-1.4 1.4.6.9.9.6z"/>',
+  ),
+
+  [BuildingType.GAS_STATION]: svg(
+    '<rect x="4" y="4" width="10" height="16" rx="1.5" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M4 20V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V20M3 20h12M6.5 7h5v4h-5z"/>' +
+    '<path d="M14 10h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8.5L18 6"/>',
+  ),
+
   // Utility conduits & stations without facade textures
   [BuildingType.UTILITY_POWER_LINE]: svg(
     '<path d="M12 3v18M8 7h8M6 12h12"/>' +

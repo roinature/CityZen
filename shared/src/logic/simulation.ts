@@ -7,6 +7,7 @@ import { calculateDemand, processZoneGrowth } from './demand.js';
 import { MAX_DEBT } from '../constants/economy.js';
 import { applyLoanPayments } from './loans.js';
 import { evaluateCityUtilities } from './utilities.js';
+import { calculateUtilityExports, type CityTickContext } from './utilityExports.js';
 import { GAME_MS_PER_TICK, TICKS_PER_GAME_DAY, DAYS_PER_GAME_YEAR } from '../constants/simulation.js';
 
 export function advanceClock(state: CityState): CityState {
@@ -28,7 +29,7 @@ export function advanceClock(state: CityState): CityState {
  * Simulate one tick without advancing the clock.
  * Used by WorldTickEngine which owns the shared world clock.
  */
-export function simulateCityTick(state: CityState): CityState {
+export function simulateCityTick(state: CityState, context?: CityTickContext): CityState {
   // If paused, skip simulation
   if (state.clock.speed === 0) {
     return { ...state, tick: state.tick + 1, updatedAt: Date.now() };
@@ -63,15 +64,18 @@ export function simulateCityTick(state: CityState): CityState {
     ? [...prevMilestones, ...milestoneEval.newlyClaimed.map(m => m.id)]
     : prevMilestones;
 
+  // Spare power, water and sewage capacity is sold to neighbouring towns that
+  // a line or pipe reaches across the map edge.
+  const utilityReport = evaluateCityUtilities(working);
+  const utilityExports = calculateUtilityExports(working, utilityReport, context?.neighbors ?? []);
+
   // Loan instalments come out after the regular budget. They can't push the
   // treasury past the debt floor; whatever can't be paid stays on the loan.
-  const moneyAfterBudget = working.resources.money + netIncome + milestoneEval.totalGrant;
+  const moneyAfterBudget = working.resources.money + netIncome + utilityExports.income + milestoneEval.totalGrant;
   const { loans, paid: loanPayments } = applyLoanPayments(
     working.resources.loans ?? [],
     moneyAfterBudget + MAX_DEBT,
   );
-
-  const utilitySummary = evaluateCityUtilities(working).summary;
 
   return {
     ...working,
@@ -83,7 +87,8 @@ export function simulateCityTick(state: CityState): CityState {
       claimedMilestones,
       population: nextPopulation,
       happiness: clamp(happiness, 0, 100),
-      utilities: utilitySummary,
+      utilities: utilityReport.summary,
+      utilityExports,
     },
     tick: state.tick + 1,
     updatedAt: Date.now(),

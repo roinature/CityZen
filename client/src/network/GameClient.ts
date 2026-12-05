@@ -308,6 +308,10 @@ export class GameClient implements CityConnection {
     await this.post('/api/city/tax-rate', { taxRates, playerId });
   }
 
+  async payCarService(service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }> {
+    return this.post('/api/city/car-service', { service, buildingId, amount, playerId });
+  }
+
   async takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }> {
     return this.post('/api/city/loan/take', { amount, termDays, playerId });
   }

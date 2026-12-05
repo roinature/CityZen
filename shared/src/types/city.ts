@@ -7,6 +7,8 @@ import type { CityEmergency } from './emergencies.js';
 export interface CityState {
   streetNaming?: import('../logic/streetNames.js').StreetNaming;
   siteId?: string;
+  /** Offset from the region's home site; absent means the home tile. */
+  tile?: import('./world.js').TilePosition;
   id: string;
   name: string;
   ownerId: string;

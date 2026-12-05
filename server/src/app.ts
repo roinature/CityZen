@@ -11,6 +11,7 @@ import { initBroadcast } from './realtime/supabaseBroadcast.js';
 import { XService } from './services/XService.js';
 import { GoogleService } from './services/GoogleService.js';
 import { prisma } from './persistence/prismaClient.js';
+import { installTerrainRegionLoader } from './persistence/terrainRegions.js';
 
 const app = express();
 
@@ -20,6 +21,7 @@ app.use(express.json());
 
 // Initialize Supabase broadcast
 initBroadcast();
+installTerrainRegionLoader();
 
 const roomManager = new RoomManager(prisma);
 export const worldManager = new WorldManager(roomManager);

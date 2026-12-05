@@ -2,7 +2,7 @@ import prisma from './prismaClient.js';
 import type { Prisma } from '../generated/prisma/index.js';
 import { writeWorldCityEdges } from './worldStore.js';
 import type { WorldCityEntry, CityState, PlacedBuilding, RoadOrientation, Loan, TaxRates } from '@cityzen/shared';
-import { applySiteTerrain, createEmptyGrid, isZone, MaslowNeed, calculateEdgeConnections, setGridBuilding } from '@cityzen/shared';
+import { applySiteTerrain, createEmptyGrid, getSite, isHomeTile, loadSiteRegion, tileOf, isZone, MaslowNeed, calculateEdgeConnections, setGridBuilding } from '@cityzen/shared';
 
 // Loans are stored in City.loans (JSONB), added by the 20261114000000_city_loans
 // migration. Until that migration has been applied the column doesn't exist, so
@@ -94,11 +94,17 @@ export async function saveCityState(cityId: string, state: CityState, expectedRe
 
 /** Commit the site claim and its playable city together, including across workers. */
 export async function foundEarthCity(state: CityState, entry: WorldCityEntry): Promise<number | null> {
+  const tile = tileOf(entry);
   const [persistLoans, persistFinances] = await Promise.all([hasLoansColumn(), hasFinancesColumn()]);
   return prisma.$transaction(async tx => {
     const count = await tx.$executeRaw`
       UPDATE "World" SET "cities" = "cities" || ${JSON.stringify([entry])}::jsonb, "updatedAt" = NOW()
-      WHERE "id" = 'default' AND NOT ("cities" @> ${JSON.stringify([{ siteId: entry.siteId }])}::jsonb)
+      WHERE "id" = 'default' AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements("cities") AS city
+        WHERE city->>'siteId' = ${entry.siteId}
+          AND COALESCE((city->'tile'->>'tx')::int, 0) = ${tile.tx}
+          AND COALESCE((city->'tile'->>'tz')::int, 0) = ${tile.tz}
+      )
     `;
     if (!count) return null;
     return writeCityState(tx, state.id, state, persistLoans, persistFinances);
@@ -120,6 +126,8 @@ async function writeCityState(
   const updatedAt = new Date(Math.max(Date.now(), (previousRevision ?? 0) + 1));
   const cityData = {
     siteId: state.siteId,
+    tileX: state.tile?.tx ?? 0,
+    tileZ: state.tile?.tz ?? 0,
     name: state.name,
     ownerId: state.ownerId || '',
     money: state.resources.money,
@@ -259,8 +267,11 @@ async function readCityState(
   }));
 
   // Reconstruct grid from buildings (including utility layer slots)
+  const tile = isHomeTile({ tx: city.tileX, tz: city.tileZ }) ? undefined : { tx: city.tileX, tz: city.tileZ };
+  const site = getSite(city.siteId);
+  if (site && tile) await loadSiteRegion(site.id);
   const grid = createEmptyGrid();
-  applySiteTerrain(grid, city.siteId);
+  applySiteTerrain(grid, city.siteId, tile);
   for (const b of buildings) {
     setGridBuilding(grid, b);
   }
@@ -268,6 +279,7 @@ async function readCityState(
   return {
     streetNaming: finances.streetNaming,
     siteId: city.siteId ?? undefined,
+    ...(tile ? { tile } : {}),
     id: city.id,
     name: city.name,
     ownerId: city.ownerId,

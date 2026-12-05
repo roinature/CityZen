@@ -9,6 +9,8 @@ import {
   CityRoom,
   DEFAULT_GRID_SIZE,
   EARTH_SITES,
+  tileKey,
+  tileWorldPosition,
   INITIAL_CITY_SEED,
   PopulationManager,
   S2C,
@@ -237,10 +239,11 @@ export class LocalCityHost {
       entries.push({
         cityId: room.id,
         siteId: room.state.siteId,
+        ...(room.state.tile ? { tile: room.state.tile } : {}),
         ownerId: room.state.ownerId || this.ownerId,
         ownerName: room.ownerName,
         name: room.state.name,
-        position: site?.position ?? { wx: 0, wz: 0 },
+        position: site ? tileWorldPosition(site, room.state.tile) : { wx: 0, wz: 0 },
         population: pop,
         happiness: room.state.resources.happiness,
         edgeConnections: calculateEdgeConnections(room.state.buildings),
@@ -289,7 +292,8 @@ export class LocalCityHost {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
 
-    const taken = this.world.cities.find(c => c.siteId === site.id);
+    const key = tileKey(site.id);
+    const taken = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
     if (taken) {
       return { success: false, error: `${site.name} already has ${taken.name}. Enter it from the map.` };
     }
@@ -314,10 +318,13 @@ export class LocalCityHost {
     if (!room) return { success: false, error: 'City not owned locally' };
     const site = getSite(newSiteId);
     if (!site) return { success: false, error: 'Unknown site' };
-    if (this.world.cities.some(c => c.siteId === site.id && c.cityId !== cityId)) {
+    // A town moves to the new site's home tile; its old region offset means nothing there.
+    const key = tileKey(site.id);
+    if (this.world.cities.some(c => c.siteId && tileKey(c.siteId, c.tile) === key && c.cityId !== cityId)) {
       return { success: false, error: `${site.name} is already claimed` };
     }
     room.state.siteId = site.id;
+    delete room.state.tile;
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
     void this.flushSave();
@@ -471,6 +478,11 @@ export class LocalCityHost {
       }
       case 'loanTake': {
         const res = room.takeLoan(Number(args.amount), Number(args.termDays));
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'carService': {
+        const res = room.payCarService(args.service === 'fuel' ? 'fuel' : 'repair', String(args.buildingId || ''), Number(args.amount));
         if (res.success) this.markDirty();
         return res;
       }

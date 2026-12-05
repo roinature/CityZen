@@ -111,6 +111,16 @@ export interface PowerCableSpan {
   distance: number;
 }
 
+/** Capacity vs. demand of each connected component of one utility network. */
+export interface UtilityNetworkInfo {
+  /** Usable capacity per component (MW for power, m³ for water supply and sewage treatment). */
+  capacity: number[];
+  /** Demand served by each component, in the same unit. */
+  demand: number[];
+  /** Component index of every conductor, pipe or facility on this network. */
+  componentOf: Map<string, number>;
+}
+
 export interface UtilityGridReport {
   gridSize: number;
   summary: UtilitySummary;
@@ -124,6 +134,12 @@ export interface UtilityGridReport {
   cellFlags: Uint8Array;
   /** Water source richness (0–100) for each cell `x * gridSize + z`. */
   waterRichness: Uint8Array;
+  /** Per-component balance for each network, used to sell surplus to neighbouring towns. */
+  networks: {
+    power: UtilityNetworkInfo;
+    water: UtilityNetworkInfo;
+    sewage: UtilityNetworkInfo;
+  };
 }
 
 // ── Deterministic Groundwater Aquifers & Surface Hydrology ───
@@ -1019,6 +1035,7 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
 
   const subgrids: PowerSubgridInfo[] = [];
   const subgridOverloaded = new Set<number>();
+  const subgridDemandMW: number[] = [];
 
   for (let cid = 0; cid < powerComps.compMembers.length; cid++) {
     const genMW = subgridGenMW[cid];
@@ -1026,6 +1043,7 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
     consumers.sort((a, b) => (a.profile.priority - b.profile.priority) || (a.dist - b.dist));
 
     const demandMW = consumers.reduce((s, c) => s + c.profile.powerDemandMW, 0);
+    subgridDemandMW.push(demandMW);
     const loadPct = genMW > 0 ? Math.round((demandMW / genMW) * 100) : (demandMW > 0 ? 999 : 0);
     const overloaded = demandMW > genMW + 1e-6;
     if (overloaded) subgridOverloaded.add(cid);
@@ -1227,12 +1245,15 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
   }
 
   const waterSubnetLowPressure = new Set<number>();
+  const waterSubnetDemand: number[] = waterSubnetConsumers.map(
+    consumers => consumers.reduce((s, c) => s + c.profile.waterDemandM3, 0),
+  );
   for (let wid = 0; wid < waterComps.compMembers.length; wid++) {
     const supply = waterSubnetSupply[wid];
     if (supply <= 0) continue;
     const consumers = waterSubnetConsumers[wid];
     consumers.sort((a, b) => (a.profile.priority - b.profile.priority) || (a.dist - b.dist));
-    const demand = consumers.reduce((s, c) => s + c.profile.waterDemandM3, 0);
+    const demand = waterSubnetDemand[wid];
     if (demand > supply + 1e-6) waterSubnetLowPressure.add(wid);
 
     let used = 0;
@@ -1354,12 +1375,15 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
   }
 
   const sewageSubnetBackedUp = new Set<number>();
+  const sewageSubnetLoad: number[] = sewageSubnetConsumers.map(
+    consumers => consumers.reduce((s, c) => s + c.profile.sewageOutputM3, 0),
+  );
   for (let sid = 0; sid < sewageComps.compMembers.length; sid++) {
     const cap = sewageSubnetCap[sid];
     if (cap <= 0) continue;
     const consumers = sewageSubnetConsumers[sid];
     consumers.sort((a, b) => (a.profile.priority - b.profile.priority) || (a.dist - b.dist));
-    const load = consumers.reduce((s, c) => s + c.profile.sewageOutputM3, 0);
+    const load = sewageSubnetLoad[sid];
     if (load > cap + 1e-6) sewageSubnetBackedUp.add(sid);
 
     let used = 0;
@@ -1474,6 +1498,11 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
     facilityNotes,
     cellFlags,
     waterRichness,
+    networks: {
+      power: { capacity: subgridGenMW, demand: subgridDemandMW, componentOf: powerComps.compOfBuilding },
+      water: { capacity: waterSubnetSupply, demand: waterSubnetDemand, componentOf: waterComps.compOfBuilding },
+      sewage: { capacity: sewageSubnetCap, demand: sewageSubnetLoad, componentOf: sewageComps.compOfBuilding },
+    },
   };
 }
 

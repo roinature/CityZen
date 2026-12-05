@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, BuildingType, isRoad, type CityState, type Grid } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
@@ -18,6 +18,10 @@ export class ExploreWorld {
   private indexed: CityState['buildings'] | null = null;
   private indexedCount = -1;
   obstacles!: ObstacleMap;
+  /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
+  onCrash?: (strength: number) => void;
+  /** Charges the city treasury for `amount` (0..1) of repairs or fuel; absent offline. */
+  payService?: (service: CarService, buildingId: string, amount: number) => Promise<{ success: boolean; cost?: number; error?: string }>;
 
   constructor(
     readonly traffic: CarManager,
@@ -51,6 +55,11 @@ export class ExploreWorld {
     const cell = this.state.grid[Math.floor(x)]?.[Math.floor(z)];
     const id = cell?.buildingId ?? cell?.railId;
     return id ? this.typeById.get(id) : undefined;
+  }
+
+  /** Id of the building standing on this point's cell, if any. */
+  buildingIdAt(x: number, z: number): string | undefined {
+    return this.state.grid[Math.floor(x)]?.[Math.floor(z)]?.buildingId ?? undefined;
   }
 
   typeOf(id: string): BuildingType | undefined {

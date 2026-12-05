@@ -18,6 +18,7 @@ import {
   type CityState,
   type PlacedBuilding,
   type ServiceCoverageReport,
+  type UtilityExportKind,
   type UtilityGridReport,
   type UtilityLayer,
 } from '@cityzen/shared';
@@ -827,6 +828,7 @@ export class UtilityLayerEditor {
         ['Consumption', `${s.powerDemandMW.toFixed(1)} MW (${s.powerLoadPct}%)`],
         ['Powered Buildings', `${s.poweredBuildings} / ${totalBld}`],
         ['Active Subgrids', `${s.powerSubgrids}`],
+        ...this.exportRows('power', 'MW'),
       ]);
       this.setMeter(s.powerLoadPct, '#ffd54f');
 
@@ -848,6 +850,7 @@ export class UtilityLayerEditor {
         ['Water Demand', `${s.waterDemandM3} m³/h (${s.waterLoadPct}%)`],
         ['Supplied Buildings', `${s.wateredBuildings} / ${totalBld}`],
         ['Active Sources', `${s.activeWaterSources}`],
+        ...this.exportRows('water', 'm³/h'),
       ]);
       this.setMeter(s.waterLoadPct, '#29b6f6');
 
@@ -869,6 +872,7 @@ export class UtilityLayerEditor {
         ['Treatment Cap.', `${s.sewageCapacityM3} m³/h`],
         ['Wastewater Load', `${s.sewageDemandM3} m³/h (${s.sewageLoadPct}%)`],
         ['Drained Buildings', `${s.drainedBuildings} / ${totalBld}`],
+        ...this.exportRows('sewage', 'm³/h'),
       ]);
       this.setMeter(s.sewageLoadPct, '#26a69a');
 
@@ -1091,6 +1095,18 @@ export class UtilityLayerEditor {
       list.appendChild(item);
     }
     this.facilitiesEl.appendChild(list);
+  }
+
+  /** One row per neighbouring town buying this service, from the last simulated tick. */
+  private exportRows(kind: UtilityExportKind, unit: string): Array<[string, string]> {
+    const deals = (this.lastState?.resources.utilityExports?.deals ?? []).filter(d => d.kind === kind);
+    if (deals.length === 0) {
+      return [['Sold to Neighbors', 'None: run a line/pipe to a map edge facing a town']];
+    }
+    return deals.map((d): [string, string] => [
+      `Sold to ${d.cityName}`,
+      `${d.amount} / ${d.neighborDemand} ${unit} · +$${d.income.toFixed(2)}/tick`,
+    ]);
   }
 
   private renderStatRows(rows: Array<[string, string]>): void {

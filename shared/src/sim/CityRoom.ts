@@ -9,7 +9,7 @@ import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/
 import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
-import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
+import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
   getNextUpgradeTier,
@@ -31,7 +31,10 @@ import {
 import { createStarterLayout } from '../logic/starterLayout.js';
 import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { applySiteTerrain } from '../terrain/sites.js';
+import { isHomeTile } from '../terrain/regions.js';
+import type { TilePosition } from '../types/world.js';
 import { simulateCityTick } from '../logic/simulation.js';
+import type { CityTickContext } from '../logic/utilityExports.js';
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
 import {
   calculatePlannedTownMoney,
@@ -92,7 +95,10 @@ export class CityRoom {
   protected messageManager: CityMessageSink | null = null;
   private lastEmergencySpawnTick = 0;
 
-  constructor(id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string) {
+  constructor(
+    id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
+    tile?: TilePosition,
+  ) {
     this.id = id;
     this.ownerName = ownerName;
     this.state = existingState ?? {
@@ -100,7 +106,8 @@ export class CityRoom {
       name,
       ownerId,
       siteId,
-      ...createStarterLayout(id, ownerId, siteId),
+      ...(tile && !isHomeTile(tile) ? { tile } : {}),
+      ...createStarterLayout(id, ownerId, siteId, tile),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,
@@ -192,6 +199,7 @@ export class CityRoom {
     populationSummary?: PopulationSummary,
     zonePopulations?: ZonePopulationEntry[],
     populationManager?: PopulationManager,
+    context?: CityTickContext,
   ): void {
     // Copy world clock to city state
     this.state.clock = { ...worldClock };
@@ -212,7 +220,7 @@ export class CityRoom {
     }
 
     const prevMilestones = new Set(this.state.resources.claimedMilestones ?? []);
-    this.state = simulateCityTick(this.state);
+    this.state = simulateCityTick(this.state, context);
 
     // Notify players when a new population milestone charter grant is awarded
     if (this.messageManager) {
@@ -899,6 +907,29 @@ export class CityRoom {
     return { success: true };
   }
 
+  /**
+   * An explore-mode driver buys `amount` (0..1) of a car service: crash repairs
+   * at an Auto Repair Garage, or a tank's worth of fuel at a Gas Station. The
+   * building must exist and sell it, and the treasury must cover the bill.
+   */
+  payCarService(service: CarService, buildingId: string, amount: number): { success: boolean; cost?: number; error?: string } {
+    if (!(service in CAR_SERVICE_BUILDINGS)) return { success: false, error: 'Unknown car service' };
+    const seller = this.state.buildings.find(b => b.id === buildingId);
+    if (!seller || seller.type !== CAR_SERVICE_BUILDINGS[service]) {
+      return { success: false, error: service === 'fuel' ? 'No gas station here' : 'No repair garage here' };
+    }
+    const cost = carServiceCost(service, amount);
+    if (cost <= 0) return { success: false, error: service === 'fuel' ? 'The tank is already full' : 'Nothing to repair' };
+    if (!this.unlimitedMoney && this.state.resources.money < cost) {
+      return { success: false, cost, error: `Insufficient funds (need $${cost.toLocaleString()})` };
+    }
+    if (!this.unlimitedMoney) this.state.resources.money -= cost;
+    this.state.updatedAt = Date.now();
+    this.broadcastResources();
+    this.onMutated();
+    return { success: true, cost };
+  }
+
   /** Pay off the whole remaining balance of one loan. */
   repayLoan(loanId: string): { success: boolean; error?: string } {
     const loans = this.state.resources.loans ?? [];
@@ -942,7 +973,7 @@ export class CityRoom {
     this.lastEmergencySpawnTick = 0;
     this.state = {
       ...this.state,
-      ...createStarterLayout(this.id, this.state.ownerId, this.state.siteId),
+      ...createStarterLayout(this.id, this.state.ownerId, this.state.siteId, this.state.tile),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,
@@ -963,7 +994,7 @@ export class CityRoom {
   generateTown(settings: TownSettings): void {
     this.lastEmergencySpawnTick = 0;
     const terrain = createEmptyGrid();
-    applySiteTerrain(terrain, this.state.siteId);
+    applySiteTerrain(terrain, this.state.siteId, this.state.tile);
     const plan = planTown(terrain, settings, newId(), this.state.ownerId);
     this.state = {
       ...this.state,

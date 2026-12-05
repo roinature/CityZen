@@ -33,6 +33,8 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (id.endsWith('/explore/plans/juniper-court.json')) return 'juniper-court-plan';
+            // Plan data is bulky; its own file keeps the main bundle within the offline cache's limit.
+            if (/\/world\/floorplans\/(?!FloorPlan\.)/.test(id)) return 'floor-plans';
           },
         },
       },

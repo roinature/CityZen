@@ -55,6 +55,8 @@ export interface CityConnection {
   setTaxRates(taxRates: Partial<TaxRates>, playerId?: string): Promise<void>;
   takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   repayLoan(loanId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  /** Pays a garage or gas station from the treasury for `amount` (0..1) of repairs or fuel. */
+  payCarService(service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   setUnlimitedMoney(enabled: boolean, playerId?: string): Promise<void>;
   setGameSpeed(speed: number, playerId?: string): Promise<void>;
   reportEmergencyResponding(emergencyId: string, playerId?: string): Promise<void>;

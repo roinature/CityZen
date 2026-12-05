@@ -39,7 +39,10 @@ model World {
 
 /// City - metadata, resources, and clock (no grid blob)
 model City {
-  siteId      String?  @unique
+  siteId      String?
+  // Offset from the region's home site in tiles; (0, 0) is the site itself.
+  tileX       Int      @default(0)
+  tileZ       Int      @default(0)
   id        String   @id
   name      String
   ownerId   String
@@ -78,6 +81,8 @@ model City {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([siteId, tileX, tileZ])
 }
 
 /// Building - one record per placed building

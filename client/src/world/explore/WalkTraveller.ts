@@ -161,7 +161,7 @@ export class WalkTraveller implements Traveller {
       const destination = this.interior.liftDestination(this.x, this.z);
       if (destination) return `E: take lift to ${destination}`;
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
-        : 'Inside home · W/S walk · A/D turn · drag to look · E at the door to leave';
+        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/S walk · A/D turn · drag to look · E at the door to leave`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (!this.reach) return null;

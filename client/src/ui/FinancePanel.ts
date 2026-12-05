@@ -426,7 +426,9 @@ export class FinancePanel {
     const useDecimals = this.cadence === 'tick';
     const unitLabel = this.cadence === 'day' ? '/day' : '/tick';
     const totalOutflow = expenses.total + loanPayments;
-    const net = taxes.total - totalOutflow;
+    const exportIncome = res.utilityExports?.income ?? 0;
+    const totalRevenue = taxes.total + exportIncome;
+    const net = totalRevenue - totalOutflow;
 
     this.bodyEl.innerHTML = '';
 
@@ -438,7 +440,15 @@ export class FinancePanel {
     if (taxes.subsidy > 0) {
       this.bodyEl.appendChild(this.createRow('Small-Town Grant', signedMoney(taxes.subsidy * mult, useDecimals), 'positive'));
     }
-    this.bodyEl.appendChild(this.createRow('Total Revenue', signedMoney(taxes.total * mult, useDecimals), 'positive', true));
+    if (exportIncome > 0) {
+      const buyers = [...new Set((res.utilityExports?.deals ?? []).map(d => d.cityName))];
+      this.bodyEl.appendChild(this.createRow(
+        `Utility Sales (${buyers.join(', ')})`,
+        signedMoney(exportIncome * mult, useDecimals),
+        'positive',
+      ));
+    }
+    this.bodyEl.appendChild(this.createRow('Total Revenue', signedMoney(totalRevenue * mult, useDecimals), 'positive', true));
 
     // Expenses section
     this.bodyEl.appendChild(this.createSectionHeader(`Expenses (${unitLabel})`));

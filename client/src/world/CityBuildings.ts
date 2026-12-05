@@ -8,6 +8,8 @@ import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from 
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
+import { FLOOR_PLANS } from './floorplans/index.js';
+import type { FloorPlan } from './floorplans/FloorPlan.js';
 import {
   buildCivicGarageBayMesh,
   findDepotDriveway,
@@ -21,6 +23,9 @@ import type { Obstacle } from './explore/ObstacleMap.js';
 
 /** Values of the `kind` attribute the facade shader switches on. */
 const HOUSE = 0, SHOP = 1, TOWER = 2, WORKS = 3;
+
+/** Third `facade` value for public buildings: ground floor like commerce, but no signs or glass curtain. */
+const CIVIC_FACADE = 0.25;
 
 const GROW_SECONDS = 0.6;
 
@@ -58,6 +63,10 @@ interface Unit {
   wall: number;
   seed: number;
   residential?: ResidentialDesign;
+  /** Keeps advertising screens and curtain-wall glazing off the facade. */
+  civic?: boolean;
+  /** Public door of a building with a floor plan; `fx, fz` is its outward normal. */
+  planDoor?: { x: number; z: number; fx: number; fz: number; width: number; plan: FloorPlan; name: string };
   importedResidential?: ResidentialModelId;
   /** Roof colour that tells a public building from the rest. */
   accent?: number;
@@ -122,7 +131,7 @@ function easeOutBack(t: number): number {
  */
 function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
-  material.customProgramCacheKey = () => 'cityzen-facade-v3';
+  material.customProgramCacheKey = () => 'cityzen-facade-v4';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
@@ -211,7 +220,7 @@ function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMater
 
           // Times Square-style glowing LED billboards on select commercial / downtown facades
           float faceSignSeed = facadeHash(vec2(floor(seed * 97.0), side ? 3.0 : 7.0));
-          bool hasBillboard = vFacadeInfo.z < 0.5 && (kind > 0.5 && kind < 2.5) && floors >= 2.5 && span >= 0.48
+          bool hasBillboard = vFacadeInfo.z < 0.1 && (kind > 0.5 && kind < 2.5) && floors >= 2.5 && span >= 0.48
             && faceSignSeed > 0.62 && v >= 1.05 && v < min(floors - 0.35, kind > 1.5 ? 6.5 : 3.6)
             && along > 0.04 && along < span - 0.04;
 
@@ -267,7 +276,7 @@ function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMater
               frame = false;
             }
             // Glass curtain-wall towers for tall modern skyscrapers
-            bool curtain = vFacadeInfo.z < 0.5 && kind > 1.5 && kind < 2.5 && seed > 0.52 && !ground;
+            bool curtain = vFacadeInfo.z < 0.1 && kind > 1.5 && kind < 2.5 && seed > 0.52 && !ground;
             if (curtain) {
               glass = fu > 0.07 && fu < 0.93 && fv > 0.14 && fv < 0.94;
               frame = !glass;
@@ -432,7 +441,15 @@ export class CityBuildings {
         z1: u.z + u.d * grow / 2 + trim + Math.max(0, fz) * frontage,
         top: 0.03 + u.h + roof,
         // Every residential unit has a street-facing entrance, including imported complexes.
-        entrance: u.residential ? {
+        entrance: u.planDoor ? {
+          key: u.key,
+          x: u.planDoor.x + u.planDoor.fx * 0.028,
+          z: u.planDoor.z + u.planDoor.fz * 0.028,
+          fx: u.planDoor.fx, fz: u.planDoor.fz,
+          label: u.planDoor.name.toLowerCase(),
+          name: u.planDoor.name,
+          floorPlan: u.planDoor.plan,
+        } : u.residential ? {
           key: u.key,
           x: u.x + fx * ((fx ? u.w : u.d) / 2 + 0.028) + fz * (u.doorOffset ?? 0),
           z: u.z + fz * ((fx ? u.w : u.d) / 2 + 0.028) - fx * (u.doorOffset ?? 0),
@@ -603,7 +620,9 @@ export class CityBuildings {
     for (const b of buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
         || b.type === BuildingType.PARK || b.type === BuildingType.PARKING) continue;
-      const facing = isFleetBuilding(b.type) ? findDepotDriveway(b, roads).facing : 'S';
+      // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
+      const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
+      const facing = isFleetBuilding(b.type) || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';
       units.push(...CityBuildings.layoutServiceUnits(b.type, b.position.x, b.position.z, b.id, b.orientation, facing));
     }
     return units;
@@ -627,27 +646,25 @@ export class CityBuildings {
     const cx = x + w / 2;
     const cz = z + d / 2;
 
-    const box = (
-      partId: string, u0: number, v0: number, u1: number, v1: number, height: number,
-      opts?: { kind?: number; wall?: number; seedOffset?: number },
-    ): Unit => {
-      const x0 = pad + u0 * bw, x1 = pad + u1 * bw;
-      const z0 = pad + v0 * bd, z1 = pad + v1 * bd;
-      let rx = (x0 + x1) / 2 - w / 2;
-      let rz = (z0 + z1) / 2 - d / 2;
-      let rw = x1 - x0;
-      let rd = z1 - z0;
-      if (w === d && drivewayFacing !== 'S') {
-        if (drivewayFacing === 'N') {
-          rx = -rx; rz = -rz;
-        } else if (drivewayFacing === 'E') {
-          const ox = rx; rx = rz; rz = -ox;
-          const ow = rw; rw = rd; rd = ow;
-        } else {
-          const ox = rx; rx = -rz; rz = ox;
-          const ow = rw; rw = rd; rd = ow;
-        }
+    /** Turns a lot-local offset so that +z faces `facing`. */
+    const turn = (rx: number, rz: number, facing: DrivewayFacing): [number, number] => {
+      switch (facing) {
+        case 'N': return [-rx, -rz];
+        case 'E': return [rz, -rx];
+        case 'W': return [-rz, rx];
+        default: return [rx, rz];
       }
+    };
+    // Hand-placed massing only turns on square lots.
+    const massingFacing: DrivewayFacing = w === d ? drivewayFacing : 'S';
+
+    /** A block given by its edges, in cells from the centre of the lot. */
+    const at = (
+      partId: string, x0: number, z0: number, x1: number, z1: number, height: number,
+      opts?: { kind?: number; wall?: number; seedOffset?: number }, facing = massingFacing,
+    ): Unit => {
+      const [rx, rz] = turn((x0 + x1) / 2, (z0 + z1) / 2, facing);
+      const sideways = facing === 'E' || facing === 'W';
       return {
         key: `${id}@${x},${z}:${partId}`,
         kind: opts?.kind ?? SHOP,
@@ -656,10 +673,39 @@ export class CityBuildings {
         accent,
         x: cx + rx,
         z: cz + rz,
-        w: rw,
-        d: rd,
+        w: sideways ? z1 - z0 : x1 - x0,
+        d: sideways ? x1 - x0 : z1 - z0,
         h: height,
       };
+    };
+
+    /** A block given as fractions of the lot inside its padding. */
+    const box = (
+      partId: string, u0: number, v0: number, u1: number, v1: number, height: number,
+      opts?: { kind?: number; wall?: number; seedOffset?: number },
+    ): Unit => at(partId,
+      pad + u0 * bw - w / 2, pad + v0 * bd - d / 2,
+      pad + u1 * bw - w / 2, pad + v1 * bd - d / 2, height, opts);
+
+    const planned = (wall: number): Unit[] => {
+      const plan = FLOOR_PLANS[type]!;
+      // An oblong plan fits its lot either way round only: a quarter turn when the lot is turned.
+      const facing: DrivewayFacing = def.size.w === def.size.d ? drivewayFacing
+        : orientation === 'NS' ? (drivewayFacing === 'W' ? 'W' : 'E') : (drivewayFacing === 'N' ? 'N' : 'S');
+      const door = plan.streetDoor;
+      const [rx, rz] = turn(door.x, door.z, facing);
+      const [fx, fz] = turn(0, 1, facing);
+      return plan.wings.map(wing => {
+        const unit = at(wing.id, wing.x0, wing.z0, wing.x1, wing.z1, h * wing.height,
+          { kind: { tower: TOWER, shop: SHOP, works: WORKS }[wing.style], wall: wing.wall ?? wall, seedOffset: wing.seedOffset }, facing);
+        unit.civic = true;
+        // The wing carrying the public door also carries the way in.
+        if (door.x > wing.x0 && door.x < wing.x1 && Math.abs(door.z - wing.z1) < 1e-6) {
+          // Adding zero turns -0 from a rotation back into 0.
+          unit.planDoor = { x: cx + rx, z: cz + rz, fx: fx + 0, fz: fz + 0, width: door.width, plan, name: def.label };
+        }
+        return unit;
+      });
     };
 
     switch (type) {
@@ -669,15 +715,8 @@ export class CityBuildings {
           box('portico', 0.2, 0.76, 0.8, 0.98, h * 0.56, { wall: 0xf2e8d8 }),
         ];
 
-      case BuildingType.POLICE_HQ: {
-        const wall = color.clone().lerp(new THREE.Color(0xe6ecf2), 0.58).getHex();
-        // Central HQ tower behind the sally-port garage bay (v <= 0.44), with flanking east/west wings
-        return [
-          box('tower', 0.2, 0.02, 0.8, 0.44, h * 1.38, { kind: TOWER, wall }),
-          box('west', 0.0, 0.14, 0.32, 0.86, h * 0.72, { kind: TOWER, wall, seedOffset: 0.13 }),
-          box('east', 0.68, 0.14, 1.0, 0.86, h * 0.72, { kind: TOWER, wall, seedOffset: 0.27 }),
-        ];
-      }
+      case BuildingType.POLICE_HQ:
+        return planned(color.clone().lerp(new THREE.Color(0xe6ecf2), 0.58).getHex());
 
       case BuildingType.HEALTH_RESEARCH_CENTER: {
         const wall = color.clone().lerp(new THREE.Color(0xe6ecf2), 0.58).getHex();
@@ -689,57 +728,16 @@ export class CityBuildings {
         ];
       }
 
-      case BuildingType.POLICE_STATION: {
-        const wall = color.clone().lerp(new THREE.Color(0xe6ecf2), 0.65).getHex();
-        // Precinct hall along rear + west/east wings cleanly framing the central cruiser garage bay
-        return [
-          box('precinct', -0.06, -0.08, 1.06, 0.14, h * 1.08, { kind: TOWER, wall }),
-          box('west-wing', -0.06, 0.14, 0.24, 0.82, h * 0.78, { kind: SHOP, wall, seedOffset: 0.19 }),
-          box('east-wing', 0.76, 0.14, 1.06, 0.82, h * 0.62, { kind: SHOP, wall }),
-        ];
-      }
+      case BuildingType.POLICE_STATION:
+      case BuildingType.POLICE_ACADEMY:
+        return planned(color.clone().lerp(new THREE.Color(0xe6ecf2), 0.65).getHex());
 
-      case BuildingType.POLICE_ACADEMY: {
-        const wall = color.clone().lerp(new THREE.Color(0xe6ecf2), 0.65).getHex();
-        return [
-          box('precinct', 0.04, 0.06, 0.66, 0.76, h * 1.08, { kind: TOWER, wall }),
-          box('garage', 0.66, 0.18, 0.98, 0.82, h * 0.52, { kind: SHOP, wall, seedOffset: 0.19 }),
-          box('entry', 0.14, 0.76, 0.58, 0.96, h * 0.46, { kind: SHOP, wall }),
-        ];
-      }
+      case BuildingType.POLICE_JAIL:
+        return planned(0xb5bcc2);
 
-      case BuildingType.POLICE_JAIL: {
-        const wall = 0xb5bcc2;
-        return [
-          box('north', 0.02, 0.02, 0.74, 0.26, h * 0.84, { kind: WORKS, wall }),
-          box('south', 0.16, 0.76, 0.84, 0.98, h * 0.66, { kind: WORKS, wall }),
-          box('west', 0.02, 0.26, 0.28, 0.76, h * 0.84, { kind: WORKS, wall }),
-          box('east', 0.72, 0.26, 0.98, 0.76, h * 0.84, { kind: WORKS, wall }),
-          box('watchtower', 0.74, 0.0, 1.0, 0.24, h * 1.32, { kind: TOWER, wall: 0x9ea7ae }),
-        ];
-      }
-
-      case BuildingType.FIRE_STATION: {
-        const wall = color.clone().lerp(new THREE.Color(0xf0dfd8), 0.56).getHex();
-        // Firehouse rear + drill tower + flanking apparatus wings framing the central engine bay
-        return [
-          box('house', -0.06, -0.08, 0.74, 0.14, h * 0.98, { kind: TOWER, wall }),
-          box('drill-tower', 0.76, -0.08, 1.06, 0.26, h * 1.52, { kind: TOWER, wall, seedOffset: 0.21 }),
-          box('west-bay', -0.06, 0.14, 0.24, 0.82, h * 0.64, { kind: SHOP, wall }),
-          box('east-bay', 0.76, 0.26, 1.06, 0.82, h * 0.64, { kind: SHOP, wall, seedOffset: 0.12 }),
-        ];
-      }
-
-      case BuildingType.FIRE_HQ: {
-        const wall = color.clone().lerp(new THREE.Color(0xf0dfd8), 0.56).getHex();
-        // Large Fire HQ main house behind the apparatus bay, drill tower on corner, flanking bay wings
-        return [
-          box('house', 0.02, 0.02, 0.72, 0.44, h * 1.02, { kind: TOWER, wall }),
-          box('drill-tower', 0.72, 0.02, 0.98, 0.34, h * 1.54, { kind: TOWER, wall, seedOffset: 0.21 }),
-          box('west-wing', 0.02, 0.44, 0.32, 0.86, h * 0.64, { kind: SHOP, wall }),
-          box('east-wing', 0.68, 0.34, 0.98, 0.86, h * 0.64, { kind: SHOP, wall, seedOffset: 0.14 }),
-        ];
-      }
+      case BuildingType.FIRE_STATION:
+      case BuildingType.FIRE_HQ:
+        return planned(color.clone().lerp(new THREE.Color(0xf0dfd8), 0.56).getHex());
 
       case BuildingType.FIRE_TRAINING: {
         const wall = color.clone().lerp(new THREE.Color(0xf0dfd8), 0.56).getHex();
@@ -750,23 +748,28 @@ export class CityBuildings {
         ];
       }
 
-      case BuildingType.HEALTH_CLINIC: {
-        const wall = 0xf0f4f5;
+      case BuildingType.AUTO_GARAGE: {
+        // Workshop across the back, with an open forecourt towards the road
+        // where drivers pull in for repairs.
+        const wall = 0xe9e4da;
         return [
-          box('spine', -0.06, -0.08, 1.06, 0.14, h * 1.15, { kind: TOWER, wall }),
-          box('west-ward', -0.06, 0.14, 0.24, 0.82, h * 0.78, { kind: SHOP, wall, seedOffset: 0.11 }),
-          box('east-ward', 0.76, 0.14, 1.06, 0.82, h * 0.78, { kind: SHOP, wall, seedOffset: 0.23 }),
+          box('workshop', -0.2, -0.22, 0.82, 0.34, h * 0.62, { kind: SHOP, wall }),
+          box('office', 0.82, -0.22, 1.2, 0.18, h * 0.5, { kind: SHOP, wall: 0xc75b2a, seedOffset: 0.17 }),
         ];
       }
 
-      case BuildingType.HEALTH_HOSPITAL: {
-        const wall = 0xf0f4f5;
+      case BuildingType.GAS_STATION: {
+        // Shop kiosk across the back and a tall price pylon at the corner,
+        // leaving the forecourt open for cars pulling in to fill up.
         return [
-          box('spine', 0.22, 0.02, 0.78, 0.44, h * 1.24, { kind: TOWER, wall }),
-          box('west-ward', 0.0, 0.14, 0.32, 0.86, h * 0.82, { kind: TOWER, wall, seedOffset: 0.11 }),
-          box('east-ward', 0.68, 0.14, 1.0, 0.86, h * 0.82, { kind: TOWER, wall, seedOffset: 0.23 }),
+          box('kiosk', 0.0, -0.22, 0.78, 0.22, h * 0.45, { kind: SHOP, wall: 0xf3f1ea }),
+          box('price-pylon', 1.06, -0.22, 1.2, -0.08, h * 1.1, { kind: SHOP, wall: 0x1f8a4c, seedOffset: 0.31 }),
         ];
       }
+
+      case BuildingType.HEALTH_CLINIC:
+      case BuildingType.HEALTH_HOSPITAL:
+        return planned(0xf0f4f5);
 
       case BuildingType.EDU_ELEMENTARY:
       case BuildingType.EDU_HIGH_SCHOOL:
@@ -932,6 +935,7 @@ export class CityBuildings {
     const gablesZ: Draft[] = [];
     const entries: Draft[] = [];
     const complexEntries: Draft[] = [];
+    const serviceEntries: Draft[] = [];
     const balconies: Draft[] = [];
     const stacks: Draft[] = [];
     /** Rooftop plant: boxes, then round things (fans, tanks, vents), then the caps on water towers. */
@@ -966,6 +970,14 @@ export class CityBuildings {
       if (u.residential) {
         this.addResidential(u, style, { walls, slabs, hips, gablesX, gablesZ, entries, balconies, stacks });
         continue;
+      }
+      if (u.planDoor) {
+        const { x, z, fx, fz, width } = u.planDoor;
+        const door = (outward: number, y: number, w: number, h: number, d: number, color: number) =>
+          part(serviceEntries, y, fx ? d : w, h, fx ? w : d, color, x + fx * outward, z + fz * outward);
+        door(0.004, foot, width + 0.045, 0.29, 0.012, style.walk);
+        door(0.012, foot, width, 0.265, 0.008, 0x29383f);
+        door(0.05, foot + 0.295, width + 0.08, 0.025, 0.1, u.accent ?? style.flatRoof);
       }
       // The tallest step back near the top.
       const stepped = u.kind === TOWER && u.h > 3.2 && u.seed < 0.55;
@@ -1051,7 +1063,8 @@ export class CityBuildings {
     walls.forEach(({ unit }, i) => {
       facade[i * 3] = unit.kind;
       facade[i * 3 + 1] = unit.seed;
-      facade[i * 3 + 2] = unit.residential ? 1 : 0;
+      // 0 commercial, CIVIC_FACADE plain public building, 1 residential.
+      facade[i * 3 + 2] = unit.residential ? 1 : unit.civic ? CIVIC_FACADE : 0;
     });
     wallGeometry.setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
     add('walls', wallGeometry, createFacadeMaterial(this.night), walls);
@@ -1067,6 +1080,7 @@ export class CityBuildings {
     add('gable-roofs-x', gable().rotateY(Math.PI / 2), plain(), gablesX);
     add('residential-entries', box(), plain(), entries);
     add('complex-entries', box(), plain(), complexEntries);
+    add('service-entries', box(), plain(), serviceEntries);
     add('residential-balconies', box(), plain(), balconies);
     add('chimneys', box(), plain(), stacks);
     add('roof-kit', box(), plain(), kit);

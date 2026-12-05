@@ -5,6 +5,8 @@ import type { CarManager, Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
+import { damageVehicle, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
+import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
@@ -54,7 +56,9 @@ function bodyExtents(mesh: THREE.Object3D): Extents {
  * How deep a point lies inside a car's footprint, and the outward direction
  * to push it along; null when the point is outside.
  */
-function penetration(px: number, pz: number, x: number, z: number, yaw: number, e: Extents): { depth: number; nx: number; nz: number } | null {
+interface Contact { depth: number; nx: number; nz: number; px: number; pz: number }
+
+function penetration(px: number, pz: number, x: number, z: number, yaw: number, e: Extents): Contact | null {
   const ax = Math.cos(yaw), az = -Math.sin(yaw);
   const rx = px - x, rz = pz - z;
   const along = rx * ax + rz * az;
@@ -63,9 +67,22 @@ function penetration(px: number, pz: number, x: number, z: number, yaw: number, 
   const db = e.halfWidth - Math.abs(across);
   if (da <= 0 || db <= 0) return null;
   return da < db
-    ? { depth: da, nx: Math.sign(along) * ax, nz: Math.sign(along) * az }
-    : { depth: db, nx: -Math.sign(across) * az, nz: Math.sign(across) * ax };
+    ? { depth: da, nx: Math.sign(along) * ax, nz: Math.sign(along) * az, px, pz }
+    : { depth: db, nx: -Math.sign(across) * az, nz: Math.sign(across) * ax, px, pz };
 }
+
+/** Relative mass of a car from its footprint: a lorry outweighs a hatchback. */
+const massOf = (e: Extents) => e.halfLength * e.halfWidth;
+/** Moment of inertia about the vertical axis of a uniform box. */
+const inertiaOf = (e: Extents) => massOf(e) * (e.halfLength ** 2 + e.halfWidth ** 2) / 3;
+/** Bounciness of a crash: mostly crumple, a little rebound. */
+const RESTITUTION = 0.25;
+/** Share of the impact's turning effect felt as a sudden twist of the player's car. */
+const PLAYER_SPIN_KICK = 0.6;
+/** Closing speed (cells/s) below which a touch makes no sound or dent. */
+const CRASH_MIN_SPEED = 0.12;
+/** Closing speed of the loudest crash: about 70 km/h. */
+const CRASH_FULL_SPEED = 2;
 
 /** Largest distance moved per collision substep. */
 const SUBSTEP = 0.08;
@@ -97,6 +114,8 @@ export class CarTraveller implements Traveller {
   private halfWidth = HALF_WIDTH;
   private top = 0.21 * CAR_SCALE;
   private rideY = CAR_Y;
+  /** The garage or gas station forecourt we are on, if any. */
+  private services = new ServiceStop();
 
   getOut(): Handoff {
     const side = this.halfWidth + .16;
@@ -132,7 +151,9 @@ export class CarTraveller implements Traveller {
     mesh.position.set(0, 0, 0);
     mesh.rotation.set(0, 0, 0);
     this.object.updateMatrixWorld(true);
-    const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+    const bounds = new THREE.Box3();
+    mesh.traverse(o => { if (o instanceof THREE.Mesh) bounds.expandByObject(o, false); });
+    const size = bounds.getSize(new THREE.Vector3());
     this.halfLength = Math.max(.04, size.x / (2 * CELL_SIZE));
     this.halfWidth = Math.max(.025, size.z / (2 * CELL_SIZE));
     this.top = Math.max(.08, size.y);
@@ -199,6 +220,9 @@ export class CarTraveller implements Traveller {
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)), Math.ceil(Math.abs(this.v * dt) / SUBSTEP));
     const h = dt / steps;
     let wheelTravel = 0;
+    const model = this.body.children[0];
+    // An empty tank cuts the engine: the car only coasts and brakes.
+    this.dynamics.fuelled = vehicleFuel(model) > 0;
     for (let i = 0; i < steps; i++) {
       const onRoad = world.surfaceAt(this.x, this.z) === 'road';
       this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
@@ -207,6 +231,11 @@ export class CarTraveller implements Traveller {
       wheelTravel += Math.hypot(this.x - x, this.z - z) * sign;
     }
     advanceVehicleWheels(this.body, wheelTravel * CELL_SIZE, this.dynamics.steer);
+    burnFuel(model, Math.abs(wheelTravel), this.dynamics.fuelled && (input.forward || input.back));
+    this.services.update(world, this.x, this.z, this.v, model, dt);
+    this.dynamics.damage = vehicleDamage(model);
+    // A boarded car's smoke is animated by traffic, which still owns it.
+    if (model && !this.target) updateVehicleDamage(model, dt);
     const accel = (this.v - oldSpeed) / Math.max(dt, 1e-4);
     const yawRate = this.dynamics.yawRate;
     this.bumpTraffic(world);
@@ -241,12 +270,14 @@ export class CarTraveller implements Traveller {
     if (slideX) this.x += dx;
     else if (slideZ) this.z += dz;
     // A head-on impact stops the car instead of producing a rubbery bounce.
+    if (!slideX && !slideZ) this.hitWall(world, Math.cos(this.yaw) * Math.sign(this.v), -Math.sin(this.yaw) * Math.sign(this.v));
     this.v *= slideX || slideZ ? 0.96 : 0;
     if (!slideX && !slideZ) this.dynamics.reset();
   }
 
   /**
-   * Shove apart from traffic and parked cars rather than driving through them.
+   * Crash into traffic and parked cars as rigid bodies: an impulse along the
+   * contact normal, shared by mass, with a twist from where they touched.
    * Footprints are oriented boxes, so a car can pull out of a tight parking bay.
    */
   private bumpTraffic(world: ExploreWorld): void {
@@ -258,7 +289,7 @@ export class CarTraveller implements Traveller {
       if ((this.x - car.x) ** 2 + (this.z - car.z) ** 2 > 1) continue;
       const other = bodyExtents(car.mesh);
       const ox = Math.cos(car.yaw), oz = -Math.sin(car.yaw);
-      let hit: { depth: number; nx: number; nz: number } | null = null;
+      let hit: Contact | null = null;
       for (const [a, b] of OUTLINE) {
         // Our outline inside the other car pushes us out of it...
         const mine = penetration(this.x + fx * own.halfLength * a - fz * own.halfWidth * b,
@@ -267,20 +298,72 @@ export class CarTraveller implements Traveller {
         // ...and its outline inside us pushes us the other way.
         const theirs = penetration(car.x + ox * other.halfLength * a - oz * other.halfWidth * b,
           car.z + oz * other.halfLength * a + ox * other.halfWidth * b, this.x, this.z, this.yaw, own);
-        if (theirs && (!hit || theirs.depth > hit.depth)) hit = { depth: theirs.depth, nx: -theirs.nx, nz: -theirs.nz };
+        if (theirs && (!hit || theirs.depth > hit.depth)) hit = { ...theirs, nx: -theirs.nx, nz: -theirs.nz };
       }
-      if (!hit) continue;
-      const push = hit.depth + 1e-3;
-      if (!this.blocked(world, this.x + hit.nx * push, this.z + hit.nz * push, this.yaw)) {
-        this.x += hit.nx * push;
-        this.z += hit.nz * push;
-      }
-      // Moving into the other car: lose the speed.
-      if ((fx * hit.nx + fz * hit.nz) * this.v < 0) {
-        this.v = 0;
-        this.dynamics.reset();
-      }
+      if (hit) this.collide(world, car, hit, own, other);
     }
+  }
+
+  /** Resolves one contact; the normal points from the other car towards us. */
+  private collide(world: ExploreWorld, car: Rideable, hit: Contact, own: Extents, other: Extents): void {
+    const { nx, nz, px, pz } = hit;
+    const mine = massOf(own), theirs = massOf(other);
+    const heading = this.yaw + this.dynamics.slip;
+    const vx = Math.cos(heading) * this.v, vz = -Math.sin(heading) * this.v;
+    const them = world.traffic.motionOf(car);
+    // Closing speed along the normal: negative while the cars approach.
+    const closing = (vx - them.vx) * nx + (vz - them.vz) * nz;
+    let impulse = closing < 0 ? -(1 + RESTITUTION) * closing / (1 / mine + 1 / theirs) : 0;
+    // Their share of separating the bodies, by mass.
+    const share = mine / (mine + theirs);
+    const rx = px - car.x, rz = pz - car.z;
+    // Torque about the vertical axis from the impulse -impulse·n acting at the contact.
+    const spin = (rz * -impulse * nx - rx * -impulse * nz) / inertiaOf(other);
+    const moved = world.traffic.knock(car, -impulse * nx / theirs, -impulse * nz / theirs, spin,
+      -nx * hit.depth * share, -nz * hit.depth * share);
+    // An unmoved car is a wall: we take all of the impulse and separation.
+    if (!moved && closing < 0) impulse = -(1 + RESTITUTION) * closing * mine;
+    const separation = moved ? hit.depth * (1 - share) : hit.depth;
+    const push = separation + 1e-3;
+    if (!this.blocked(world, this.x + nx * push, this.z + nz * push, this.yaw)) {
+      this.x += nx * push;
+      this.z += nz * push;
+    }
+    if (!impulse) return;
+    const strength = -closing;
+    if (strength > CRASH_MIN_SPEED) {
+      if (moved) damageVehicle(car.mesh, px, pz, -nx, -nz, impulse / theirs, CELL_SIZE);
+      const model = this.body.children[0];
+      if (model) damageVehicle(model, px, pz, nx, nz, impulse / mine, CELL_SIZE);
+      world.onCrash?.(Math.min(1, strength / CRASH_FULL_SPEED));
+    }
+    // Tyres keep us rolling along our heading: only that part of the kick survives.
+    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    this.v += impulse / mine * (nx * fx + nz * fz);
+    const ux = px - this.x, uz = pz - this.z;
+    this.dynamics.yawRate += PLAYER_SPIN_KICK * (uz * impulse * nx - ux * impulse * nz) / inertiaOf(own);
+  }
+
+  /** Forecourt status first; otherwise a warning when the tank runs low. */
+  prompt(): string | null {
+    const model = this.body.children[0];
+    const forecourt = this.services.prompt(model);
+    if (forecourt) return forecourt;
+    const fuel = vehicleFuel(model);
+    if (fuel <= 0) return 'Out of fuel · coast to a gas station, or E to get out';
+    if (fuel < LOW_FUEL) return `Low fuel (${Math.round(fuel * 100)}%) · find a gas station`;
+    return null;
+  }
+
+  /** Ran nose (or tail) first into a wall moving along (dx, dz). */
+  private hitWall(world: ExploreWorld, dx: number, dz: number): void {
+    const speed = Math.abs(this.v);
+    if (speed < CRASH_MIN_SPEED) return;
+    const model = this.body.children[0];
+    if (model) {
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, speed, CELL_SIZE);
+    }
+    world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
   }
 
   private pose(): void {
@@ -294,7 +377,8 @@ export class CarTraveller implements Traveller {
   }
 
   gearLabel(): string {
-    return this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
+    const gear = this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
+    return `${gear} · fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
   }
 
   shot(view: number, out: CameraShot): void {

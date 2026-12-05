@@ -61,6 +61,29 @@ export interface UtilitySummary {
   backedUpBuildings: number;
 }
 
+export type UtilityExportKind = 'power' | 'water' | 'sewage';
+
+/** One utility service sold to a neighbouring town this tick. */
+export interface UtilityExportDeal {
+  kind: UtilityExportKind;
+  cityId: string;
+  cityName: string;
+  /** Edge of this city's map that the selling line or pipe crosses. */
+  direction: 'north' | 'south' | 'east' | 'west';
+  /** Amount sold: MW for power, m³ for water and for treated sewage. */
+  amount: number;
+  /** What the neighbour wants of this service; `amount` is below it when the surplus runs short. */
+  neighborDemand: number;
+  /** Money earned per tick. */
+  income: number;
+}
+
+export interface UtilityExportSummary {
+  deals: UtilityExportDeal[];
+  /** Total money earned per tick from all deals. */
+  income: number;
+}
+
 export interface TaxRates {
   residential: number;
   commercial: number;
@@ -91,4 +114,6 @@ export interface ResourceState {
   zonePopulations?: ZonePopulationEntry[];
   loans?: Loan[];
   utilities?: UtilitySummary;
+  /** Power, water and sewage service sold to neighbouring towns in the last tick. */
+  utilityExports?: UtilityExportSummary;
 }

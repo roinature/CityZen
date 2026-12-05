@@ -327,6 +327,16 @@ export class ExploreMode {
   }
 
   /** Parks and hands the view back to the city camera, over where the trip ended. */
+  /** Hears every crash the player's car is in, with its strength 0..1. */
+  setCrashListener(listener: (strength: number) => void): void {
+    this.world.onCrash = listener;
+  }
+
+  /** Charges garage repairs and fuel to the city treasury. */
+  setServicePayer(payer: ExploreWorld['payService']): void {
+    this.world.payService = payer;
+  }
+
   stop(): void {
     const traveller = this.traveller;
     if (!traveller) return;

@@ -31,12 +31,14 @@ import {
   MessageCategory,
   MessagePriority,
   DisplayType,
+  setSiteRegionLoader,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
 import { createGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
+import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
 import { createTerrain } from './world/Terrain.js';
 import { CityRenderer } from './world/CityRenderer.js';
 import { BuildMode } from './input/BuildMode.js';
@@ -77,6 +79,13 @@ import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
+
+// Terrain around each Earth site loads the first time a town beyond the home tile needs it.
+setSiteRegionLoader(async id => {
+  const response = await fetch(`${import.meta.env.BASE_URL}terrain/${id}.bin`);
+  if (!response.ok) throw new Error(`Could not load terrain for ${id} (${response.status})`);
+  return new Uint8Array(await response.arrayBuffer());
+});
 
 const LAST_WORLD_KEY = 'cityzen_last_p2p_world';
 
@@ -173,6 +182,7 @@ const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const { entranceRoad, setSite } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
+const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 const carManager = new CarManager(sceneManager.scene);
@@ -185,6 +195,11 @@ const exploreMode = new ExploreMode(
 );
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
+exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
+exploreMode.setServicePayer(async (service, buildingId, amount) => {
+  if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
+  return gameClient.payCarService(service, buildingId, amount, playerId);
+});
 
 // --- HUD visibility ---
 // The build toolbars, resource bar etc. only make sense with a city on screen.
@@ -211,6 +226,7 @@ function beginCityLoad(label: string): void {
   setToolMode('pointer');
   cityRenderer.clear();
   edgeRoadIndicator.clear();
+  utilityExportIndicator.clear();
   carManager.clear();
   boatManager.clear();
   trainManager.clear();
@@ -784,6 +800,7 @@ connect({
     // (e.g. neighbor placed/demolished a road, or worldState arrived after cityState)
     if (cityState) {
       edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
+      utilityExportIndicator.update(cityState, worldState);
     }
   },
 
@@ -803,6 +820,7 @@ connect({
     cityRenderer.syncState(city);
     utilityLayerEditor.update(city);
     edgeRoadIndicator.update(city.buildings, worldState, city.id);
+    utilityExportIndicator.update(city, worldState);
     carManager.clear();
     boatManager.clear();
     trainManager.clear();
@@ -850,6 +868,7 @@ connect({
     cityRenderer.reactToServicePlacements(additions);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
+    utilityExportIndicator.update(cityState, worldState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
@@ -882,6 +901,7 @@ connect({
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
+    utilityExportIndicator.update(cityState, worldState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (financePanel.isVisible()) financePanel.update(cityState);
@@ -902,6 +922,7 @@ connect({
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
+    utilityExportIndicator.update(cityState, worldState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (buildMode.getMovingBuilding()?.id === payload.buildingId) {
@@ -927,6 +948,7 @@ connect({
     cityState.clock = clock;
     resourceBar.update(resources, cityState);
     utilityLayerEditor.update(cityState, cityRenderer.getUtilityReport());
+    utilityExportIndicator.update(cityState, worldState);
     refreshCityAdvisor(cityState);
     if (financePanel.isVisible()) {
       financePanel.update(cityState);
@@ -1366,6 +1388,7 @@ const gameMenu = new GameMenu(uiRoot, {
     exploreMode.stop();
     cityRenderer.clear();
     edgeRoadIndicator.clear();
+    utilityExportIndicator.clear();
     carManager.clear();
     boatManager.clear();
     trainManager.clear();
@@ -1378,6 +1401,7 @@ const gameMenu = new GameMenu(uiRoot, {
     cityState = null;
     cityRenderer.clear();
     edgeRoadIndicator.clear();
+    utilityExportIndicator.clear();
     carManager.clear();
     boatManager.clear();
     trainManager.clear();

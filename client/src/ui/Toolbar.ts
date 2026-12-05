@@ -20,7 +20,7 @@ const CATEGORIES: readonly MainCategory[] = [
   { label: 'Roads', types: ROAD_TYPES },
   { label: 'Rail', types: RAIL_CATALOG_TYPES },
   { label: 'Zones', types: ZONE_TYPES },
-  { label: 'Parks', types: [BuildingType.PARK, BuildingType.PARKING] },
+  { label: 'Parks', types: [BuildingType.PARK, BuildingType.PARKING, BuildingType.AUTO_GARAGE, BuildingType.GAS_STATION] },
   { label: 'Waterfront', types: INFRA_WATERFRONT_TYPES },
   { label: 'Services', types: [] },
 ];

@@ -1,6 +1,43 @@
 import { BuildingType, ZoneDensity, type BuildingDef, type ZoneType } from '../types/building.js';
 import { MaslowNeed } from '../types/person.js';
 
+/** Treasury cost of repairing a car from wrecked (damage 1) to new at an Auto Repair Garage. */
+export const CAR_REPAIR_FULL_COST = 600;
+/** The least a garage charges for any job. */
+export const CAR_REPAIR_MIN_COST = 25;
+
+/** Treasury cost of filling a car's tank from empty at a Gas Station. */
+export const CAR_FUEL_FULL_COST = 90;
+/** The least a gas station charges for any fill-up. */
+export const CAR_FUEL_MIN_COST = 5;
+
+/** Services an explore-mode driver can buy, and the building that sells each. */
+export type CarService = 'repair' | 'fuel';
+export const CAR_SERVICE_BUILDINGS: Record<CarService, BuildingType> = {
+  repair: BuildingType.AUTO_GARAGE,
+  fuel: BuildingType.GAS_STATION,
+};
+
+const serviceCost = (amount: number, full: number, min: number): number => {
+  const a = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0));
+  return a <= 0 ? 0 : Math.max(min, Math.round(a * full));
+};
+
+/** What a garage charges to repair `damage` (0..1) of crash damage. */
+export function carRepairCost(damage: number): number {
+  return serviceCost(damage, CAR_REPAIR_FULL_COST, CAR_REPAIR_MIN_COST);
+}
+
+/** What a gas station charges for `fuel` (0..1 of a tank). */
+export function carFuelCost(fuel: number): number {
+  return serviceCost(fuel, CAR_FUEL_FULL_COST, CAR_FUEL_MIN_COST);
+}
+
+/** Price of `amount` (0..1) of a car service. */
+export function carServiceCost(service: CarService, amount: number): number {
+  return service === 'fuel' ? carFuelCost(amount) : carRepairCost(amount);
+}
+
 export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
   // === ZONES ===
   [BuildingType.ZONE_RESIDENTIAL]: {
@@ -188,6 +225,26 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: { happiness: 1, maintenance: 0.5 },
     color: '#55585e',
     height: 0.1,
+  },
+
+  [BuildingType.AUTO_GARAGE]: {
+    type: BuildingType.AUTO_GARAGE,
+    label: 'Auto Repair Garage',
+    cost: 120,
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: 1 },
+    color: '#c75b2a',
+    height: 0.2,
+  },
+
+  [BuildingType.GAS_STATION]: {
+    type: BuildingType.GAS_STATION,
+    label: 'Gas Station',
+    cost: 150,
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: 1 },
+    color: '#1f8a4c',
+    height: 0.15,
   },
 
   // === UTILITY CONDUITS ===

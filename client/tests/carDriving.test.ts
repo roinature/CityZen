@@ -30,13 +30,20 @@ test('foot brake stops from 50 km/h before reverse engages', () => {
   assert.ok(result.distance * 10 > 5 && result.distance * 10 < 11);
   assert.ok(simulate(4, {...idle, back:true}, 50/36).speed < 0);
 });
+test('reverse gear reaches a useful speed quickly, on road or grass', () => {
+  const quick = simulate(1.5, {...idle, back:true});
+  assert.ok(quick.speed * 36 < -20, `20 km/h within 1.5 s (got ${(quick.speed * 36).toFixed(1)})`);
+  const top = simulate(6, {...idle, back:true});
+  assert.ok(top.speed * 36 <= -35 && top.speed * 36 >= -40, `about 40 km/h top (got ${(top.speed * 36).toFixed(1)})`);
+  assert.ok(Math.abs(simulate(6, {...idle, back:true}, 0, 120, false).speed - top.speed) < 0.05, 'reverses on grass too');
+});
 test('coasting preserves momentum, handbrake slows the car', () => {
   assert.ok(simulate(1, idle, 1).speed > 0.9);
   assert.ok(simulate(1, {...idle, action:true}, 1).speed < 0.15);
 });
 test('grip bounds cornering acceleration and steering unwinds progressively', () => {
   const result = simulate(1, {...idle, forward:true, left:true}, 1.38);
-  assert.ok(Math.abs(result.car.yawRate * result.speed) <= 0.79);
+  assert.ok(Math.abs(result.car.yawRate * result.speed) <= 1.9 + 1e-6);
   assert.ok(result.car.steer > 0);
   const before = result.car.steer;
   result.car.step(1/120, result.speed, idle, true, 1);
@@ -46,10 +53,30 @@ test('reverse turns in the opposite direction, and parked steering does not rota
   assert.ok(simulate(1, {...idle, back:true, left:true}, -0.3).yaw < 0);
   assert.equal(simulate(1, {...idle, left:true}).yaw, 0);
 });
-test('grass slows the car and has less cornering grip', () => {
-  const result = simulate(3, {...idle, forward:true, left:true}, 1.38, 120, false);
-  assert.ok(result.speed <= 0.45);
-  assert.ok(Math.abs(result.car.yawRate * result.speed) <= 0.31);
+test('grass is as fast as a street but has less cornering grip', () => {
+  const road = simulate(20, {...idle, forward:true});
+  const grass = simulate(20, {...idle, forward:true}, 0, 120, false);
+  assert.ok(Math.abs(grass.speed - road.speed) < 0.05, `grass ${grass.speed * 36} vs road ${road.speed * 36} km/h`);
+  const turning = simulate(3, {...idle, forward:true, left:true}, 1.38, 120, false);
+  assert.ok(Math.abs(turning.car.yawRate * turning.speed) <= 1.2 + 1e-6);
+});
+test('a 90° city corner can be taken at speed; top speed needs a wide arc', () => {
+  // Turning radius = speed / yaw rate once the steering has settled.
+  const radius = (kmh: number) => {
+    const r = simulate(1.5, {...idle, left:true}, kmh / 36);
+    return r.speed / r.car.yawRate;
+  };
+  assert.ok(radius(70) < 3, `70 km/h corner radius ${radius(70).toFixed(2)} cells`);
+  assert.ok(radius(100) < 6, `100 km/h bend radius ${radius(100).toFixed(2)} cells`);
+  assert.ok(radius(200) > 10, `200 km/h needs a wide arc (${radius(200).toFixed(2)} cells)`);
+});
+test('damage costs power and pulls the car aside', () => {
+  const healthy = simulate(10, {...idle, forward:true});
+  const wrecked = new CarDynamics(); wrecked.damage = 1;
+  let speed = 0, yaw = 0;
+  for (let i = 0; i < 1200; i++) { speed = wrecked.step(1/120, speed, {...idle, forward:true}, true, 1); yaw += wrecked.yawRate / 120; }
+  assert.ok(speed < healthy.speed * 0.6);
+  assert.ok(yaw > 0.1, 'drifts left with no steering input');
 });
 test('handbrake produces a slide that recovers when released', () => {
   const sliding = simulate(.6, {...idle, left:true, action:true}, 2.5);
@@ -64,7 +91,8 @@ test('driving distance and heading stay consistent across frame rates', () => {
   const a = simulate(5, {...idle, forward:true, left:true}, 0, 60);
   const b = simulate(5, {...idle, forward:true, left:true}, 0, 120);
   assert.ok(Math.abs(a.distance-b.distance) < 0.02);
-  assert.ok(Math.abs(a.yaw-b.yaw) < 0.02);
+  // Within 1% of the turn (the driver always substeps at 120 Hz in play).
+  assert.ok(Math.abs(a.yaw-b.yaw) < 0.01 * Math.abs(b.yaw));
 });
 
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width:0, height:0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };

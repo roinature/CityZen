@@ -3,6 +3,7 @@ import { BuildingType, type PlacedBuilding } from '../types/building.js';
 import { createEmptyGrid, levelRoadTerrain } from './placement.js';
 
 import { applySiteTerrain } from '../terrain/sites.js';
+import type { TilePosition } from '../types/world.js';
 
 export function getStarterEntranceX(gridSize: number): number {
   return Math.floor(gridSize * 0.56);
@@ -14,9 +15,9 @@ export function isStarterEntranceRoad(building: PlacedBuilding, gridSize: number
     && building.position.z === gridSize - 1;
 }
 
-export function createStarterLayout(cityId: string, ownerId: string, siteId?: string) {
+export function createStarterLayout(cityId: string, ownerId: string, siteId?: string, tile?: TilePosition) {
   const grid = createEmptyGrid();
-  applySiteTerrain(grid, siteId);
+  applySiteTerrain(grid, siteId, tile);
   const buildings: PlacedBuilding[] = [];
   const x = getStarterEntranceX(DEFAULT_GRID_SIZE);
 

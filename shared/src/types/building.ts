@@ -27,6 +27,10 @@ export enum BuildingType {
   // Standalone
   PARK = 'park',
   PARKING = 'parking',
+  /** Workshop where explore-mode drivers get crash damage repaired. */
+  AUTO_GARAGE = 'auto_garage',
+  /** Forecourt where explore-mode drivers refuel. */
+  GAS_STATION = 'gas_station',
 
   // --- Utility Network Conduits & Substations ---
   UTILITY_POWER_LINE = 'utility_power_line',

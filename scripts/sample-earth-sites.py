@@ -2,12 +2,16 @@
 
     python3 scripts/sample-earth-sites.py            # elevation grids for every site in sites.ts
     python3 scripts/sample-earth-sites.py --globe    # also client/public/textures/earth.jpg
+    python3 scripts/sample-earth-sites.py --regions [site-id ...]
+        # client/public/terrain/<site>.bin: the 5x5 tiles around each site (all sites if none named)
 
 Sites are read from shared/src/terrain/sites.ts. Grids are stored as base64 zig-zag varint
-deltas (row-major, north to south) to keep the bundle small.
+deltas (row-major, north to south) to keep the bundle small. Region files hold the same
+encoding as raw bytes; their centre tile is copied from the bundled grid so the two agree.
 """
 import base64
 import io
+from concurrent.futures import ThreadPoolExecutor
 import math
 import re
 import subprocess
@@ -21,6 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SIZE = 64
 CELL_METRES = 50
 ZOOM = 13
+REGION_RADIUS = 2  # Keep in step with shared/src/terrain/regions.ts.
+REGION_SIZE = SIZE * (2 * REGION_RADIUS + 1)
+REGION_ORIGIN = -SIZE * REGION_RADIUS
 SITE_PATTERN = re.compile(r"\{ id: '([^']+)'.*?latitude: (-?[\d.]+), longitude: (-?[\d.]+)(, coast: true)?")
 
 
@@ -35,16 +42,35 @@ def decode(rgb):
     return r * 256 + g + b / 256 - 32768
 
 
-def sample(latitude, longitude, x, z):
+def pixel(latitude, longitude, x, z):
+    """Global pixel at zoom ZOOM of cell (x, z), counted from the home tile's north-west corner."""
     scale = 256 * 2**ZOOM
     radians = math.radians(latitude)
     pixels_per_metre = scale / (40075016.686 * math.cos(radians))
     px = int(scale * (longitude + 180) / 360 + (x + 0.5 - SIZE / 2) * CELL_METRES * pixels_per_metre)
     py = int(scale * (1 - math.asinh(math.tan(radians)) / math.pi) / 2 + (z + 0.5 - SIZE / 2) * CELL_METRES * pixels_per_metre)
+    return px, py
+
+
+def sample(latitude, longitude, x, z):
+    px, py = pixel(latitude, longitude, x, z)
     return round(decode(tile(ZOOM, px // 256, py // 256).getpixel((px % 256, py % 256))))
 
 
+def prefetch(latitude, longitude, x0, z0, size):
+    """Download every source tile a grid touches, in parallel, before sampling it cell by cell."""
+    corners = [pixel(latitude, longitude, x, z) for x in (x0, x0 + size - 1) for z in (z0, z0 + size - 1)]
+    xs = range(min(px for px, _ in corners) // 256, max(px for px, _ in corners) // 256 + 1)
+    ys = range(min(py for _, py in corners) // 256, max(py for _, py in corners) // 256 + 1)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda xy: tile(ZOOM, *xy), [(tx, ty) for tx in xs for ty in ys]))
+
+
 def encode(values):
+    return base64.b64encode(encode_bytes(values)).decode()
+
+
+def encode_bytes(values):
     out = bytearray()
     previous = 0
     for value in values:
@@ -56,21 +82,37 @@ def encode(values):
             out.append((zigzag & 0x7F) | 0x80)
             zigzag >>= 7
         out.append(zigzag)
-    return base64.b64encode(bytes(out)).decode()
+    return bytes(out)
 
 
-def stats(values, coast):
-    grid = [values[z * SIZE:(z + 1) * SIZE] for z in range(SIZE)]
+def decode_bytes(data, count):
+    values, previous, offset = [], 0, 0
+    for _ in range(count):
+        value = shift = 0
+        while True:
+            byte = data[offset]
+            offset += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                break
+        previous += (value >> 1) ^ -(value & 1)
+        values.append(previous)
+    return values
+
+
+def stats(values, coast, size=SIZE):
+    grid = [values[z * size:(z + 1) * size] for z in range(size)]
     h = (lambda v: max(0, v)) if coast else (lambda v: v)
-    at = lambda x, z: h(grid[max(0, min(SIZE - 1, z))][max(0, min(SIZE - 1, x))])
+    at = lambda x, z: h(grid[max(0, min(size - 1, z))][max(0, min(size - 1, x))])
     water = steep = 0
-    for z in range(SIZE):
-        for x in range(SIZE):
+    for z in range(size):
+        for x in range(size):
             if coast and grid[z][x] <= 0:
                 water += 1
             elif math.hypot((at(x + 1, z) - at(x - 1, z)) / 100, (at(x, z + 1) - at(x, z - 1)) / 100) > 0.4:
                 steep += 1
-    n = SIZE * SIZE
+    n = size * size
     return f"{min(values)}..{max(values)} m, water {100 * water // n}%, steep {100 * steep // n}%, buildable {100 * (n - water - steep) // n}%"
 
 
@@ -79,19 +121,54 @@ def sites():
     return [(m[1], float(m[2]), float(m[3]), bool(m[4])) for m in SITE_PATTERN.finditer(text)]
 
 
+def sample_grid(lat, lon, coast, x0, z0, size):
+    prefetch(lat, lon, x0, z0, size)
+    values = [sample(lat, lon, x, z) for z in range(z0, z0 + size) for x in range(x0, x0 + size)]
+    if not coast:  # Inland tiles occasionally carry deep no-data spikes; reuse the previous cell.
+        for i, value in enumerate(values):
+            if value < -100:
+                values[i] = values[i - 1] if i else sorted(values)[len(values) // 2]
+    return values
+
+
 def write_elevations():
     output = ["// Generated by scripts/sample-earth-sites.py. Base64 zig-zag varint deltas, rows north to south, metres.",
               "export const elevations = {"]
     for key, lat, lon, coast in sites():
-        values = [sample(lat, lon, x, z) for z in range(SIZE) for x in range(SIZE)]
-        if not coast:  # Inland tiles occasionally carry deep no-data spikes; reuse the previous cell.
-            for i, value in enumerate(values):
-                if value < -100:
-                    values[i] = values[i - 1] if i else sorted(values)[len(values) // 2]
+        values = sample_grid(lat, lon, coast, 0, 0, SIZE)
         print(f"{key:24} {stats(values, coast)}", flush=True)
         output.append(f"  '{key}': '{encode(values)}',")
     output.append("} as const;")
     (ROOT / "shared/src/terrain/elevations.ts").write_text("\n".join(output) + "\n")
+
+
+def bundled_elevations():
+    text = (ROOT / "shared/src/terrain/elevations.ts").read_text()
+    return {m[1]: decode_bytes(base64.b64decode(m[2]), SIZE * SIZE) for m in re.finditer(r"'([^']+)': '([^']+)'", text)}
+
+
+def write_regions(only):
+    """One file per site: the region's grid, with the home tile copied in from the bundled grid."""
+    bundled = bundled_elevations()
+    out_dir = ROOT / "client/public/terrain"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    chosen = [site for site in sites() if not only or site[0] in only]
+    missing = set(only) - {site[0] for site in chosen}
+    if missing:
+        sys.exit(f"unknown site ids: {', '.join(sorted(missing))}")
+    for key, lat, lon, coast in chosen:
+        if key not in bundled:
+            sys.exit(f"{key} has no bundled grid; run without --regions first")
+        values = sample_grid(lat, lon, coast, REGION_ORIGIN, REGION_ORIGIN, REGION_SIZE)
+        home = bundled[key]
+        drift = 0  # Home cells whose fresh sample differs from the bundled one: should be ~0.
+        for z in range(SIZE):
+            row = (z - REGION_ORIGIN) * REGION_SIZE - REGION_ORIGIN
+            drift += sum(a != b for a, b in zip(values[row:row + SIZE], home[z * SIZE:(z + 1) * SIZE]))
+            values[row:row + SIZE] = home[z * SIZE:(z + 1) * SIZE]
+        data = encode_bytes(values)
+        (out_dir / f"{key}.bin").write_bytes(data)
+        print(f"{key:24} {len(data) // 1024:4} KB  home drift {drift:4}  {stats(values, coast, REGION_SIZE)}", flush=True)
 
 
 def lerp(a, b, t):
@@ -150,6 +227,9 @@ def write_globe(width=2048, height=1024):
 
 
 if __name__ == "__main__":
-    write_elevations()
-    if "--globe" in sys.argv:
-        write_globe()
+    if "--regions" in sys.argv:
+        write_regions([arg for arg in sys.argv[1:] if not arg.startswith("--")])
+    else:
+        write_elevations()
+        if "--globe" in sys.argv:
+            write_globe()

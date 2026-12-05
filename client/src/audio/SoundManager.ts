@@ -71,6 +71,7 @@ export class SoundManager {
     // Noise buffer (reused)
     private noiseBuffer: AudioBuffer | null = null;
     private lastBulldozeAt = 0;
+    private lastCrashAt = 0;
 
     // ---------------------------------------------------------------------------
     // Initialization
@@ -279,6 +280,73 @@ export class SoundManager {
         gain.connect(this.sfxGain);
         osc.start();
         osc.stop(this.ctx.currentTime + duration);
+    }
+
+    /**
+     * Car crash, scaled by impact strength (0 = a scrape, 1 = a heavy smash):
+     * a low body thump, a burst of crumpling metal and, on hard hits, breaking glass.
+     */
+    triggerCrash(strength: number): void {
+        if (!this.ctx || !this._enabled || !this.noiseBuffer) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastCrashAt < 120) return;
+        this.lastCrashAt = nowMs;
+        const s = Math.max(0, Math.min(1, strength));
+        const now = this.ctx.currentTime;
+        const out = this.ctx.createGain();
+        out.gain.value = 0.25 + 0.55 * s;
+        out.connect(this.sfxGain);
+
+        // Thump: the body panels taking the blow.
+        const thump = this.ctx.createOscillator();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(90 + 40 * Math.random(), now);
+        thump.frequency.exponentialRampToValueAtTime(35, now + 0.25);
+        const thumpGain = this.ctx.createGain();
+        thumpGain.gain.setValueAtTime(0.9, now);
+        thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        thump.connect(thumpGain).connect(out);
+        thump.start(now);
+        thump.stop(now + 0.32);
+
+        // Crunch: metal crumpling, a few resonant bursts of noise.
+        const crunchLength = 0.18 + 0.35 * s;
+        const bursts = 2 + Math.round(3 * s);
+        for (let i = 0; i < bursts; i++) {
+            const at = now + i * crunchLength / bursts * (0.6 + 0.4 * Math.random());
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.noiseBuffer;
+            noise.playbackRate.value = 0.6 + Math.random() * 0.5;
+            const band = this.ctx.createBiquadFilter();
+            band.type = 'bandpass';
+            band.frequency.value = 500 + Math.random() * 1600;
+            band.Q.value = 3 + Math.random() * 5;
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, at);
+            gain.gain.exponentialRampToValueAtTime(1.2, at + 0.005);
+            gain.gain.exponentialRampToValueAtTime(0.001, at + 0.08 + 0.12 * Math.random());
+            noise.connect(band).connect(gain).connect(out);
+            noise.start(at, Math.random());
+            noise.stop(at + 0.25);
+        }
+
+        // Glass: short bright tinkles after a hard hit.
+        if (s > 0.45) {
+            const shards = 4 + Math.round(8 * s);
+            for (let i = 0; i < shards; i++) {
+                const at = now + 0.03 + Math.random() * 0.35;
+                const ping = this.ctx.createOscillator();
+                ping.type = 'triangle';
+                ping.frequency.value = 2500 + Math.random() * 4500;
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.0001, at);
+                gain.gain.exponentialRampToValueAtTime(0.12, at + 0.003);
+                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.05 + Math.random() * 0.1);
+                ping.connect(gain).connect(out);
+                ping.start(at);
+                ping.stop(at + 0.2);
+            }
+        }
     }
 
     /** Play a notification chime (two-tone ping). */

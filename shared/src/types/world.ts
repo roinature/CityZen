@@ -5,6 +5,12 @@ export interface WorldPosition {
   wz: number;
 }
 
+/** A town's offset from its region's home tile, in 64×64 tiles (+tx east, +tz south). */
+export interface TilePosition {
+  tx: number;
+  tz: number;
+}
+
 // Edge directions for road connections between city plots
 export type EdgeDirection = 'north' | 'south' | 'east' | 'west';
 
@@ -16,6 +22,8 @@ export interface EdgeConnection {
 
 export interface WorldCityEntry {
   siteId?: string;
+  /** Offset from the region's home site; absent means the home tile. */
+  tile?: TilePosition;
   cityId: string;
   ownerId: string;
   ownerName: string;

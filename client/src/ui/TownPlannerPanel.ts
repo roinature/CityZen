@@ -127,7 +127,7 @@ export class TownPlannerPanel {
     this.city = city;
     if (city.siteId) {
       const terrain = createEmptyGrid(city.grid.length);
-      applySiteTerrain(terrain, city.siteId);
+      applySiteTerrain(terrain, city.siteId, city.tile);
       this.baseTerrain = terrain;
     } else {
       this.baseTerrain = city.grid;

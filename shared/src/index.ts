@@ -22,12 +22,13 @@ export type {
 export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
   Loan, UtilitySummary, TaxRates, CreditRating, CityMilestone,
+  UtilityExportKind, UtilityExportDeal, UtilityExportSummary,
 } from './types/resources.js';
 export type { CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
-export type { WorldState, WorldCityEntry, WorldPosition, EdgeDirection, EdgeConnection } from './types/world.js';
+export type { WorldState, WorldCityEntry, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
 
 // Person & Maslow
 export {
@@ -114,6 +115,7 @@ export {
   TAX_LAFFER_THRESHOLD, TAX_LAFFER_DECAY, MIN_TAX_COMPLIANCE,
   TAX_DEMAND_BOOST_PER_POINT, TAX_DEMAND_DRAG_PER_POINT,
   CREDIT_RATING_RATE_MULT,
+  UTILITY_EXPORT_PRICE, UTILITY_EXPORT_NEIGHBOR_BASE, UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT,
 } from './constants/economy.js';
 export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
 export { calculateLaborStats } from './logic/labor.js';
@@ -127,6 +129,12 @@ export {
   quoteLoan, validateLoanRequest, createLoan, applyLoanPayments,
 } from './logic/loans.js';
 export type { LoanQuote, CreditAssessment } from './logic/loans.js';
+export {
+  CAR_REPAIR_FULL_COST, CAR_REPAIR_MIN_COST, carRepairCost,
+  CAR_FUEL_FULL_COST, CAR_FUEL_MIN_COST, carFuelCost,
+  CAR_SERVICE_BUILDINGS, carServiceCost,
+} from './constants/buildings.js';
+export type { CarService } from './constants/buildings.js';
 export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ZONE_DENSITY_COLORS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneColor, getZoneLevelDef } from './constants/buildings.js';
 export type { ZoneLevelDef } from './constants/buildings.js';
 export {
@@ -168,7 +176,12 @@ export type {
   WaterSourceKind, WaterSourceInfo,
   PowerSupplyState, WaterSupplyState, SewageSupplyState,
   BuildingUtilityStatus, PowerCableSpan, PowerSubgridInfo, UtilityGridReport, UtilityResourceProfile,
+  UtilityNetworkInfo,
 } from './logic/utilities.js';
+export {
+  findUtilityNeighbors, calculateUtilityExports, getUtilityExportEdges, getUtilityEdgeCells, getNeighborUtilityDemand,
+} from './logic/utilityExports.js';
+export type { UtilityNeighbor, CityTickContext, UtilityEdgeCell } from './logic/utilityExports.js';
 export { createStarterLayout, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
 export {
   MAX_ACTIVE_EMERGENCIES,
@@ -242,6 +255,7 @@ export {
   findAdjacentCity
 } from './logic/edgeConnections.js';
 export * from './terrain/sites.js';
+export * from './terrain/regions.js';
 
 // Simulation runtime (runs on the server or in a peer-to-peer host's browser)
 export { newId } from './sim/id.js';

@@ -311,6 +311,10 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
     room.takeLoan(Number(body.amount), Number(body.termDays)),
   ));
 
+  router.post('/city/car-service', cityAction((room, body: { service?: string; buildingId?: string; amount?: number }) =>
+    room.payCarService(body.service === 'fuel' ? 'fuel' : 'repair', String(body.buildingId || ''), Number(body.amount)),
+  ));
+
   router.post('/city/loan/repay', cityAction((room, body: { loanId: string }) => room.repayLoan(body.loanId)));
 
   router.post('/city/emergency/respond', cityAction((room, body: { emergencyId: string }) =>

@@ -45,6 +45,7 @@ import {
 } from './ServiceVehicles.js';
 import { computeDepotDriveway } from './DepotDriveway.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
+import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -81,6 +82,18 @@ const STUCK_REROUTE_SECONDS = 30;
 /** Parking-lot asphalt sits a little above the road surface. */
 const LOT_CAR_Y = CAR_Y + 0.01;
 const PARKING_REFRESH_SECONDS = 1;
+/** A hit that changes a traffic car's velocity by more than this (cells/s) wrecks it. */
+const WRECK_DELTA_V = 0.25;
+/** Wrecks are towed away after this long, once no driver is near. */
+const WRECK_SECONDS = 45;
+const WRECK_TOW_DISTANCE = 5;
+/** Tyre scrub on a shoved car, in cells/s²: rolling along its heading, sliding sideways, and rad/s² of spin. */
+const KNOCK_ROLL_DRAG = 1.4;
+const KNOCK_SLIDE_DRAG = 5;
+const KNOCK_SPIN_DRAG = 7;
+
+const approach = (value: number, target: number, step: number): number =>
+  value < target ? Math.min(target, value + step) : Math.max(target, value - step);
 
 /** Deterministic 0..1 noise, so a lot keeps the same cars between reloads. */
 function lotRoll(x: number, z: number, salt: number): number {
@@ -88,7 +101,7 @@ function lotRoll(x: number, z: number, salt: number): number {
   return v - Math.floor(v);
 }
 
-interface ParkingSlot { key: string; x: number; z: number; yaw: number; roll: number }
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number }
 
 /** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
 function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
@@ -98,7 +111,7 @@ function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
     PARKING_STALL_XS.forEach((sx, i) => {
       if (lotRoll(x + i, z + row, 2) >= 0.6) return;
       // Front row faces -z, back row faces +z: drive straight out of either side.
-      slots.push({ key: `${b.id}:${r}:${i}`, x: x + sx, z: z + row, yaw: r === 0 ? Math.PI / 2 : -Math.PI / 2, roll: lotRoll(x + i, z + row, 8) });
+      slots.push({ key: `${b.id}#${r}:${i}`, lotId: b.id, x: x + sx, z: z + row, yaw: r === 0 ? Math.PI / 2 : -Math.PI / 2, roll: lotRoll(x + i, z + row, 8) });
     });
   });
   return slots;
@@ -154,6 +167,12 @@ interface Car {
   manual?: 'driving' | 'parked';
   /** Parking-lot stall this car occupies until the player drives it away. */
   lotSlot?: string;
+  /** Building id of that stall's lot. */
+  lotId?: string;
+  /** Velocity (cells/s) and spin (rad/s) after being hit, until the tyres scrub it off. */
+  knock?: { vx: number; vz: number; spin: number };
+  /** Time a traffic car was knocked out of its route; it is towed away later. */
+  wreckedAt?: number;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
 }
@@ -350,7 +369,7 @@ export class CarManager {
   onEmergencyResolved?: (emergencyId: string) => void;
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
-  private takenStalls = new Set<string>();
+  private takenStalls = new Map<string, string>();
   private parkingAge = Infinity;
   private parkingBuildings: readonly PlacedBuilding[] | null = null;
 
@@ -411,24 +430,96 @@ export class CarManager {
   takeControl(target: Rideable): boolean {
     const car = target as Car;
     if (!this.cars.includes(car) || car.leaving >= 0 || car.manual === 'driving') return false;
+    this.release(car);
+    // Someone else's car comes with whatever is left in its tank.
+    car.mesh.userData.fuel ??= 0.3 + Math.random() * 0.7;
+    car.manual = 'driving';
+    car.knock = undefined;
+    car.wreckedAt = undefined;
+    if (this.riding === car) this.riding = null;
+    return true;
+  }
+
+  /** Takes a car out of traffic AI and its parking bay, which stays empty. */
+  private release(car: Car): void {
     for (const e of car.path.events) {
       e.junction?.waiting.delete(car);
       if (e.junction) e.junction.occupants = e.junction.occupants.filter(m => m.car !== car);
     }
-    car.manual = 'driving';
     if (car.lotSlot) {
-      this.takenStalls.add(car.lotSlot);
-      car.lotSlot = undefined;
+      this.takenStalls.set(car.lotSlot, car.lotId!);
+      car.lotSlot = car.lotId = undefined;
     }
     car.retiring = false;
     car.permitted = false;
     car.movement = null;
-    if (this.riding === car) this.riding = null;
     if (car.service?.emergencyId) {
       this.reportedResponding.delete(car.service.emergencyId);
       car.service.emergencyId = undefined;
     }
+  }
+
+  /** A car's velocity in cells/s and its spin in rad/s, for collision response. */
+  motionOf(target: Rideable): { vx: number; vz: number; spin: number } {
+    const car = target as Car;
+    if (car.knock) return { ...car.knock };
+    if (car.manual === 'parked') return { vx: 0, vz: 0, spin: 0 };
+    return { vx: Math.cos(car.yaw) * car.v, vz: -Math.sin(car.yaw) * car.v, spin: 0 };
+  }
+
+  /**
+   * The player's car hit this one: change its velocity and spin, and move it
+   * out of the overlap. Parked cars are shoved; traffic is wrecked out of its
+   * route by a hard hit and shrugs off a gentle one. Returns whether it moved.
+   */
+  knock(target: Rideable, dvx: number, dvz: number, dspin: number, shiftX: number, shiftZ: number): boolean {
+    const car = target as Car;
+    if (!this.cars.includes(car) || car.leaving >= 0 || car.manual === 'driving') return false;
+    if (!car.manual) {
+      if (Math.hypot(dvx, dvz) < WRECK_DELTA_V) return false;
+      const { vx, vz } = this.motionOf(car);
+      this.release(car);
+      if (this.riding === car) this.riding = null;
+      car.manual = 'parked';
+      car.wreckedAt = this.time;
+      car.knock = { vx, vz, spin: 0 };
+      car.v = 0;
+    }
+    if (car.lotSlot) this.release(car);
+    car.knock ??= { vx: 0, vz: 0, spin: 0 };
+    car.knock.vx += dvx;
+    car.knock.vz += dvz;
+    car.knock.spin += dspin;
+    car.x += shiftX;
+    car.z += shiftZ;
+    car.mesh.position.x = car.x * CELL_SIZE;
+    car.mesh.position.z = car.z * CELL_SIZE;
     return true;
+  }
+
+  /** A shoved car rolls on along its heading but scrubs off sideways slide and spin. */
+  private slide(car: Car, k: NonNullable<Car['knock']>, dt: number): void {
+    const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
+    const along = approach(k.vx * fx + k.vz * fz, 0, KNOCK_ROLL_DRAG * dt);
+    const side = approach(k.vz * fx - k.vx * fz, 0, KNOCK_SLIDE_DRAG * dt);
+    k.spin = approach(k.spin, 0, KNOCK_SPIN_DRAG * dt);
+    k.vx = along * fx - side * fz;
+    k.vz = along * fz + side * fx;
+    car.x += k.vx * dt;
+    car.z += k.vz * dt;
+    car.yaw += k.spin * dt;
+    car.mesh.position.x = car.x * CELL_SIZE;
+    car.mesh.position.z = car.z * CELL_SIZE;
+    car.mesh.rotation.y = car.yaw;
+    advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0);
+    if (!along && !side && !k.spin) car.knock = undefined;
+  }
+
+  /** Whether the player, or a car they drive, is close to a point. */
+  private driverNear(x: number, z: number, radius: number): boolean {
+    const p = this.player;
+    if (p && Math.hypot(p.x - x, p.z - z) < radius) return true;
+    return this.cars.some(c => c.manual === 'driving' && Math.hypot(c.x - x, c.z - z) < radius);
   }
 
   isControlled(target: Rideable): boolean {
@@ -584,6 +675,9 @@ export class CarManager {
         this.cars.splice(i, 1);
       }
     }
+
+    // Smoke pouring from badly damaged cars.
+    for (const car of this.cars) if (car.mesh.userData.damage) updateVehicleDamage(car.mesh, dt);
 
     // Light bars: sirens flash on the way out (or when rushing to an emergency), work beacons whenever out.
     for (const car of this.cars) {
@@ -859,8 +953,9 @@ export class CarManager {
     const slots = new Map<string, ParkingSlot>();
     for (const lot of lots) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
     const lotIds = new Set(lots.map(b => b.id));
-    for (const key of this.takenStalls) {
-      if (!lotIds.has(key.slice(0, key.indexOf(':')))) this.takenStalls.delete(key);
+    // Building ids may themselves contain ':' or '#', so the lot id is stored, never parsed.
+    for (const [key, lotId] of this.takenStalls) {
+      if (!lotIds.has(lotId)) this.takenStalls.delete(key);
     }
 
     const filled = new Set<string>();
@@ -939,6 +1034,7 @@ export class CarManager {
       leaving: -1,
       manual: 'parked',
       lotSlot: slot.key,
+      lotId: slot.lotId,
     };
   }
 
@@ -2027,7 +2123,13 @@ export class CarManager {
 
   /** Advances one car; only removes it beyond the map or fully inside a garage. */
   private move(car: Car, dt: number): boolean {
-    if (car.manual) { car.age += dt; return true; }
+    if (car.manual) {
+      car.age += dt;
+      if (car.manual === 'parked' && car.knock) this.slide(car, car.knock, dt);
+      // Tow a wreck once nobody is around to see it go.
+      return car.wreckedAt === undefined || this.time - car.wreckedAt < WRECK_SECONDS
+        || car === this.riding || this.driverNear(car.x, car.z, WRECK_TOW_DISTANCE);
+    }
     const sv = car.service;
     car.mesh.scale.setScalar(sv ? 1 : CAR_SCALE);
     if (car.leaving >= 0) {
@@ -2213,6 +2315,7 @@ export function createContactShadow(): THREE.Mesh {
 }
 
 export function disposeCarMesh(group: THREE.Group): void {
+  disposeVehicleDamage(group);
   if (typeof group.userData.disposeVehicle === 'function') { group.userData.disposeVehicle(); return; }
   if (typeof group.userData.disposePickup === 'function') { group.userData.disposePickup(); return; }
   group.traverse((child) => {

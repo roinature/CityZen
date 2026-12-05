@@ -1,8 +1,8 @@
 import { readPascalInterior, type InteriorWall, type PascalInterior, type PascalScene } from './PascalInterior.js';
-import cottage from './plans/cottage.json';
-import apartment from './plans/one-bedroom-apartment.json';
-import studioScene from './plans/studio.json';
-import houseScene from './plans/two-bedroom-house.json';
+import cottage from './plans/cottage.json' with { type: 'json' };
+import apartment from './plans/one-bedroom-apartment.json' with { type: 'json' };
+import studioScene from './plans/studio.json' with { type: 'json' };
+import houseScene from './plans/two-bedroom-house.json' with { type: 'json' };
 
 const scenes = {
   cottage,

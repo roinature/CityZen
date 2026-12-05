@@ -1,17 +1,17 @@
-import type { WorldCityEntry } from '@cityzen/shared';
+import { tileKey, type WorldCityEntry } from '@cityzen/shared';
 
 export interface SiteConflictResult {
-  /** Authoritative entries displayed on sites (at most one per siteId). */
+  /** Authoritative entries displayed on sites (at most one per site tile). */
   winners: WorldCityEntry[];
-  /** Conflicting entries that claimed an already-taken siteId while offline. */
+  /** Conflicting entries that claimed an already-taken site tile while offline. */
   losers: WorldCityEntry[];
 }
 
 /**
  * Deterministic tie-breaker for offline Earth site claims.
  *
- * When two peers independently claim the same siteId while disconnected, the
- * city created earliest wins the site (tie-broken lexicographically by cityId).
+ * When two peers independently claim the same site tile while disconnected, the
+ * city created earliest wins the tile (tie-broken lexicographically by cityId).
  * Losing cities are preserved (never deleted) so their owner can relocate them.
  */
 export function resolveSiteConflicts(entries: WorldCityEntry[]): SiteConflictResult {
@@ -24,9 +24,10 @@ export function resolveSiteConflicts(entries: WorldCityEntry[]): SiteConflictRes
       winners.push(entry);
       continue;
     }
-    const list = bySite.get(entry.siteId);
+    const key = tileKey(entry.siteId, entry.tile);
+    const list = bySite.get(key);
     if (list) list.push(entry);
-    else bySite.set(entry.siteId, [entry]);
+    else bySite.set(key, [entry]);
   }
 
   for (const group of bySite.values()) {

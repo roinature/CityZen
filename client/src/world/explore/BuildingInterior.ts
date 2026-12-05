@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { createFireTruck, loadFireTruck } from '../FireTruck.js';
+import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
+import { createServiceVehicleMesh } from '../ServiceVehicles.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { INTERIOR_FRONT } from './PascalInterior.js';
+import { floorWalls, type FloorPlan, type PlanDoor, type PlanFloor, type PlanRect, type PlanRoom, type RoomKind } from '../floorplans/FloorPlan.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { makeInteriorPlan, type InteriorBox, type InteriorPlan, type InteriorProp } from './InteriorPlans.js';
 
@@ -21,6 +25,20 @@ const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
   'bathroom-sink': 'bathroomSink',
 };
 
+const ROOM_FLOORS: Record<RoomKind, number> = {
+  'vehicle-bay': 0x777d80, briefing: 0x9a8568, control: 0x66707a, interview: 0x8b8f92, evidence: 0x80807a,
+  exam: 0xc4d3d1, ward: 0xcdd9d6, emergency: 0xb9c9c7, theatre: 0x9fb7b3, pharmacy: 0xc9c6b8, lab: 0xaebabd,
+  cellblock: 0x83888b, corridor: 0x9a9891, cell: 0x74797c, yard: 0x8d9a78, gym: 0xc09560, classroom: 0xb0916c, gear: 0x8a8681, workshop: 0x827a70, tower: 0x8f8a84,
+  mess: 0xc9c2ac, washroom: 0xb6c7c5, office: 0xb68b61, lobby: 0xa99a82,
+  dorm: 0xa98461, dayroom: 0xb68b61,
+};
+const PLAN_HEIGHT = 0.34;
+const PLAN_DOOR_HEIGHT = 0.27;
+const WALL = 0.025;
+
+/** Unlit walls need two shades for corners to read. */
+const wallShade = (alongX: boolean) => alongX ? 0xe7dfce : 0xd8cfbd;
+
 const models = new Map<string, Promise<THREE.Group>>();
 function loadFurniture(name: string): Promise<THREE.Group> {
   let pending = models.get(name);
@@ -35,11 +53,46 @@ function loadFurniture(name: string): Promise<THREE.Group> {
   return pending;
 }
 
-/** Furnished residential plans below terrain, isolated from city geometry. */
+/** Rooms where vehicles and kit are handled get a painted lower wall. */
+const WORK_ROOMS: ReadonlySet<RoomKind> = new Set(['vehicle-bay', 'gear', 'tower', 'workshop', 'evidence', 'cellblock', 'cell',
+  'exam', 'ward', 'emergency', 'theatre', 'lab']);
+/** Props that are the city's own vehicles rather than furniture. */
+const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance']);
+const BARS = 0x59646c;
+
+/** Whether the wall along `axis` at `at` separates a cell from its corridor at `middle`. */
+function isBarred(rooms: readonly PlanRoom[], axis: 'x' | 'z', at: number, middle: number): boolean {
+  const beside = (kind: RoomKind) => rooms.some(r => {
+    if (r.kind !== kind) return false;
+    const [lo, hi, a, b] = axis === 'x' ? [r.x0, r.x1, r.z0, r.z1] : [r.z0, r.z1, r.x0, r.x1];
+    // Inclusive: one wall run can end its middle on the divider between two cells.
+    return middle > lo - 1e-6 && middle < hi + 1e-6 && (Math.abs(a - at) < 1e-6 || Math.abs(b - at) < 1e-6);
+  });
+  return beside('cell') && beside('cellblock');
+}
+const TRIM = 0x6d5646;
+
+/** A fresh model for one visit: a Kenney furniture piece, or one of the city's own fleet vehicles. */
+async function loadProp(name: string): Promise<THREE.Group> {
+  if (name === 'fire-truck') return createFireTruck(await loadFireTruck()).group;
+  if (name === 'police-car') return createPoliceCar(await loadPoliceCar()).group;
+  if (name === 'ambulance') {
+    const { group } = createServiceVehicleMesh('ambulance');
+    // The street shadow is wider than the body and would shrink the fit.
+    group.children[0].removeFromParent();
+    group.scale.setScalar(1);
+    return group;
+  }
+  return (await loadFurniture(name)).clone(true);
+}
+
+/** Furnished interiors below terrain, isolated from city geometry. */
 export class BuildingInterior {
   readonly group = new THREE.Group();
   readonly floor = -20;
   private solids: InteriorBox[] = [];
+  /** Walkable ground, relative to the entrance. */
+  private area: PlanRect[] = [];
   private generation = 0;
   private plan: InteriorPlan | null = null;
   private storey = 0;
@@ -72,13 +125,18 @@ export class BuildingInterior {
     });
     this.group.clear();
     this.solids = [];
+    this.area = [];
+    this.plan = null;
+    this.lift = null;
   }
 
   private async furnish(prop: InteriorProp, generation: number, fallback: THREE.Mesh): Promise<void> {
     try {
-      const source = await loadFurniture(prop.model);
-      if (generation !== this.generation) return;
-      const model = source.clone(true);
+      const model = await loadProp(prop.model);
+      if (generation !== this.generation) {
+        model.userData.disposeVehicle?.();
+        return;
+      }
       model.rotation.y = prop.yaw ?? 0;
       model.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(model);
@@ -88,7 +146,7 @@ export class BuildingInterior {
       model.scale.setScalar(scale);
       model.position.set(prop.x * CELL_SIZE - center.x * scale, (prop.y ?? 0) * CELL_SIZE - bounds.min.y * scale,
         prop.z * CELL_SIZE - center.z * scale);
-      model.name = `kenney-${prop.model}`;
+      model.name = VEHICLES.has(prop.model) ? `interior-${prop.model}` : `kenney-${prop.model}`;
       // Each visit owns its geometry/material copies; the shared source survives disposal.
       model.traverse(child => {
         if (child instanceof THREE.Mesh) {
@@ -97,6 +155,8 @@ export class BuildingInterior {
             ? child.material.map(material => material.clone()) : child.material.clone();
         }
       });
+      // The copies above replace the vehicle's own light materials.
+      model.userData.disposeVehicle?.();
       fallback.removeFromParent();
       fallback.geometry.dispose();
       (fallback.material as THREE.Material).dispose();
@@ -110,9 +170,13 @@ export class BuildingInterior {
     const generation = ++this.generation;
     this.clear();
     this.entrance = entrance;
-    const floors = entrance.liveBuilding?.floors ?? [];
+    const floors = this.floors();
     this.storey = Math.max(0, floors.findIndex(floor => floor.id === storeyId));
-    const current = floors[this.storey];
+    if (entrance.floorPlan) {
+      this.enterPlan(entrance.floorPlan, generation);
+      return;
+    }
+    const current = entrance.liveBuilding?.floors[this.storey];
     const stacked = floors.length > 1;
     const plan = this.plan = makeInteriorPlan(entrance.key, entrance.label, entrance.interiorPlanId, current, stacked);
     this.group.userData.plan = plan.id;
@@ -122,6 +186,7 @@ export class BuildingInterior {
     const width = plan.halfWidth * 2;
     const depth = INTERIOR_FRONT - plan.back;
     const middle = (plan.back + INTERIOR_FRONT) / 2;
+    this.area = [{ x0: -plan.halfWidth, x1: plan.halfWidth, z0: plan.back, z1: INTERIOR_FRONT }];
     this.box('oak-floor', 0, -0.025, middle, width, 0.025, depth, 0xb68b61);
     for (let z = plan.back; z < INTERIOR_FRONT; z += 0.1)
       this.box('floorboard', 0, 0.0002, z, width, 0.001, 0.003, 0x98734f);
@@ -165,16 +230,9 @@ export class BuildingInterior {
         }
       }
     }
-    // Imported materials retain Kenney's colours and receive light indoors.
-    this.group.add(new THREE.AmbientLight(0xffffff, 1.8));
-    const light = new THREE.PointLight(0xffedcf, 0.5, 4 * CELL_SIZE, 1);
-    light.position.set(0, (height - 0.05) * CELL_SIZE, middle * CELL_SIZE);
-    this.group.add(light);
-    const furniture = plan.props.map(prop => {
-      if (prop.solid !== false) this.solids.push(prop);
-      const fallback = this.box(`fallback-${prop.model}`, prop.x, prop.y ?? 0, prop.z, prop.w, prop.h, prop.d, plan.accent);
-      return this.furnish(prop, generation, fallback);
-    });
+    this.addLights(0, height, middle);
+    this.addProps(plan.props, generation, plan.accent);
+    const furniture = [this.ready];
     for (const item of current?.items ?? []) {
       const model = item.assetId ? PASCAL_FURNITURE[item.assetId] : undefined;
       const mesh = this.box(model ? `fallback-${model}` : item.name,
@@ -187,8 +245,168 @@ export class BuildingInterior {
     }
     this.ready = Promise.all(furniture).then(() => {});
     this.lift = stacked ? this.placeLift(height) : null;
+    this.show();
+  }
+
+  private floors(): ReadonlyArray<{ id: string; name: string }> {
+    return this.entrance?.floorPlan?.floors ?? this.entrance?.liveBuilding?.floors ?? [];
+  }
+
+  private addLights(x: number, height: number, z: number): void {
+    // Imported materials retain Kenney's colours and receive light indoors.
+    this.group.add(new THREE.AmbientLight(0xffffff, 1.8));
+    const light = new THREE.PointLight(0xffedcf, 0.5, 4 * CELL_SIZE, 1);
+    light.position.set(x * CELL_SIZE, (height - 0.05) * CELL_SIZE, z * CELL_SIZE);
+    this.group.add(light);
+  }
+
+  private show(): void {
+    const entrance = this.entrance!;
     this.group.position.set(entrance.x * CELL_SIZE, this.floor, entrance.z * CELL_SIZE);
     this.group.visible = true;
+  }
+
+  /** One storey of a floor plan: any union of rooms, with doorways between them. */
+  private enterPlan(plan: FloorPlan, generation: number): void {
+    const floor = plan.floors[this.storey];
+    // The street door lands where every interior keeps its exit.
+    const dx = -plan.streetDoor.x, dz = INTERIOR_FRONT - plan.streetDoor.z;
+    const height = PLAN_HEIGHT;
+    this.group.userData.plan = 'floor-plan';
+    this.group.userData.storey = floor.id;
+    for (const room of floor.rooms) {
+      const x = (room.x0 + room.x1) / 2 + dx, z = (room.z0 + room.z1) / 2 + dz;
+      const w = room.x1 - room.x0, d = room.z1 - room.z0;
+      this.area.push({ x0: room.x0 + dx, x1: room.x1 + dx, z0: room.z0 + dz, z1: room.z1 + dz });
+      this.box(`floor-${room.kind}`, x, -0.025, z, w, 0.025, d, ROOM_FLOORS[room.kind]);
+      // A yard is open to a painted sky; every other room has a strip light along its longer side.
+      this.box('ceiling', x, height, z, w, 0.025, d, room.kind === 'yard' ? 0xbfe0ee : 0xf4eee1);
+      if (room.kind !== 'yard') {
+        this.box('ceiling-light', x, height - 0.006, z, w > d ? w * 0.4 : 0.035, 0.006, w > d ? 0.035 : d * 0.4, 0xffffff);
+      }
+      if (room.kind === 'vehicle-bay') {
+        for (const side of [-1, 1]) this.box('bay-line', x + side * (w / 2 - 0.06), 0.001, z, 0.012, 0.002, d - 0.12, 0xe8be42);
+      }
+    }
+    const street = plan.streetDoor;
+    const openings = this.storey === 0 ? [...floor.doors, street] : floor.doors;
+    for (const wall of floorWalls(floor.rooms, openings)) {
+      const along = wall.axis === 'x';
+      const length = wall.to - wall.from, middle = (wall.from + wall.to) / 2;
+      const x = (along ? middle : wall.at) + dx, z = (along ? wall.at : middle) + dz;
+      // Exact lengths keep each doorway as wide as the plan says.
+      const w = along ? length : WALL, d = along ? WALL : length;
+      this.solids.push({ x, z, w, d });
+      if (isBarred(floor.rooms, wall.axis, wall.at, middle)) {
+        this.bars(x, z, length, along, height);
+        continue;
+      }
+      this.box('partition', x, 0, z, w, height, d, wallShade(along));
+      const bayDoor = along && wall.inward < 0 && floor.rooms.some(r => r.kind === 'vehicle-bay'
+        && Math.abs(r.z1 - wall.at) < 1e-6 && middle > r.x0 && middle < r.x1);
+      if (wall.exterior && length > 0.3 && !bayDoor) {
+        const inset = wall.inward * (WALL / 2 + 0.003);
+        const wx = x + (along ? 0 : inset), wz = z + (along ? inset : 0);
+        this.box('window-frame', wx, 0.13, wz, along ? 0.17 : 0.004, 0.13, along ? 0.004 : 0.17, 0xf9f1df);
+        this.box('daylight-window', wx + (along ? 0 : wall.inward * 0.003), 0.14, wz + (along ? wall.inward * 0.003 : 0),
+          along ? 0.15 : 0.004, 0.11, along ? 0.004 : 0.15, 0xadd9e5);
+      }
+    }
+    this.trimRooms(plan, floor, openings, dx, dz);
+    const uncut = floorWalls(floor.rooms, []);
+    for (const door of openings) {
+      const along = uncut.some(wall => wall.axis === 'x' && Math.abs(wall.at - door.z) < 1e-6
+        && door.x > wall.from && door.x < wall.to);
+      if (!isBarred(floor.rooms, along ? 'x' : 'z', along ? door.z : door.x, along ? door.x : door.z)) {
+        this.box('lintel', door.x + dx, PLAN_DOOR_HEIGHT, door.z + dz,
+          along ? door.width : WALL, height - PLAN_DOOR_HEIGHT, along ? WALL : door.width, wallShade(along));
+      }
+      this.doorFrame(door.x + dx, door.z + dz, door.width, along);
+    }
+    if (this.storey === 0) {
+      const x = street.x + dx, z = street.z + dz;
+      this.box('exit-door', x, 0, z - 0.008, street.width, PLAN_DOOR_HEIGHT, 0.012, plan.accent.door);
+      this.box('door-handle', x - street.width * 0.35, 0.12, z - 0.02, 0.012, 0.012, 0.012, 0xe8be67);
+      this.solids.push({ x, z, w: street.width, d: WALL });
+    }
+    const xs = this.area.flatMap(r => [r.x0, r.x1]), zs = this.area.flatMap(r => [r.z0, r.z1]);
+    this.addLights((Math.min(...xs) + Math.max(...xs)) / 2, height, (Math.min(...zs) + Math.max(...zs)) / 2);
+    this.addProps(floor.props.map(prop => ({
+      ...prop, model: prop.model ?? '', x: prop.x + dx, z: prop.z + dz,
+    })), generation, 0x8b7d6b);
+    if (plan.floors.length > 1) {
+      this.lift = { x: plan.lift.x + dx, z: plan.lift.z + dz };
+      this.addLiftPanel(this.lift.x, this.lift.z, height);
+    }
+    this.show();
+  }
+
+  /** A cell front: rails and uprights that can be seen through but not walked through. */
+  private bars(x: number, z: number, length: number, along: boolean, height: number): void {
+    for (const y of [0, PLAN_DOOR_HEIGHT, height - 0.012]) {
+      this.box('bar-rail', x, y, z, along ? length : 0.012, 0.012, along ? 0.012 : length, BARS);
+    }
+    const count = Math.max(1, Math.round(length / 0.03));
+    for (let i = 0; i <= count; i++) {
+      const offset = (i / count - 0.5) * length;
+      this.box('bar', x + (along ? offset : 0), 0, z + (along ? 0 : offset), 0.006, height, 0.006, BARS);
+    }
+  }
+
+  private doorFrame(x: number, z: number, width: number, along: boolean): void {
+    const depth = WALL + 0.008, jamb = 0.009;
+    for (const side of [-1, 1]) {
+      const offset = side * (width - jamb) / 2;
+      this.box('door-jamb', x + (along ? offset : 0), 0, z + (along ? 0 : offset),
+        along ? jamb : depth, PLAN_DOOR_HEIGHT, along ? depth : jamb, TRIM);
+    }
+    this.box('door-head', x, PLAN_DOOR_HEIGHT - jamb, z, along ? width : depth, jamb, along ? depth : width, TRIM);
+  }
+
+  /** Skirting, painted dados and the engine doors, applied to each room's own side of its walls. */
+  private trimRooms(plan: FloorPlan, floor: PlanFloor, openings: readonly PlanDoor[], dx: number, dz: number): void {
+    for (const room of floor.rooms) {
+      for (const wall of floorWalls([room], openings)) {
+        const along = wall.axis === 'x';
+        const length = wall.to - wall.from - WALL, middle = (wall.from + wall.to) / 2;
+        if (length <= 0 || room.kind === 'yard' || isBarred(floor.rooms, wall.axis, wall.at, middle)) continue;
+        const face = wall.at + wall.inward * (WALL / 2 + 0.002);
+        const x = (along ? middle : face) + dx, z = (along ? face : middle) + dz;
+        const strip = (name: string, y: number, h: number, color: number) =>
+          this.box(name, x, y, z, along ? length : 0.004, h, along ? 0.004 : length, color);
+        if (room.kind === 'vehicle-bay' && along && Math.abs(wall.at - room.z1) < 1e-6) {
+          this.engineDoor(room, x, z - 0.003, length, plan.accent.dadoShade);
+        } else if (WORK_ROOMS.has(room.kind)) {
+          strip('dado', 0, 0.085, along ? plan.accent.dado : plan.accent.dadoShade);
+          strip('dado-stripe', 0.085, 0.01, 0xf4eee1);
+        } else {
+          strip('skirting', 0, 0.022, TRIM);
+        }
+      }
+    }
+  }
+
+  /** The closed sectional door the vehicles leave by, seen from inside the bay. */
+  private engineDoor(room: PlanRoom, x: number, z: number, length: number, frame: number): void {
+    const width = Math.min(length, room.x1 - room.x0) - 0.14;
+    if (width <= 0) return;
+    this.box('engine-door-frame', x, 0, z, width + 0.04, 0.3, 0.004, frame);
+    for (let i = 0; i < 6; i++) {
+      const glazed = i === 4;
+      this.box(glazed ? 'engine-door-glazing' : 'engine-door-panel', x, 0.004 + i * 0.047, z - 0.004,
+        width, 0.043, 0.004, glazed ? 0xadd9e5 : 0xbfc7cb);
+    }
+  }
+
+  /** Solid props block the walker; those naming a model swap their box for it once loaded. */
+  private addProps(props: Array<InteriorProp & { color?: number }>, generation: number, accent: number): void {
+    const furniture = props.flatMap(prop => {
+      if (prop.solid !== false) this.solids.push(prop);
+      const fallback = this.box(prop.model ? `fallback-${prop.model}` : 'fixture',
+        prop.x, prop.y ?? 0, prop.z, prop.w, prop.h, prop.d, prop.color ?? accent);
+      return prop.model ? [this.furnish(prop, generation, fallback)] : [];
+    });
+    this.ready = Promise.all(furniture).then(() => {});
   }
 
   leave(): void {
@@ -198,9 +416,14 @@ export class BuildingInterior {
   }
 
   blocked(x: number, z: number, radius: number): boolean {
-    if (!this.entrance || !this.plan) return true;
+    if (!this.entrance || !this.area.length) return true;
     x -= this.entrance.x; z -= this.entrance.z;
-    if (Math.abs(x) + radius > this.plan.halfWidth || z - radius < this.plan.back || z + radius > INTERIOR_FRONT) return true;
+    // Every side of the walker has to stand on some room's floor.
+    for (const ox of [-radius, 0, radius]) {
+      for (const oz of [-radius, 0, radius]) {
+        if (!this.area.some(r => x + ox >= r.x0 && x + ox <= r.x1 && z + oz >= r.z0 && z + oz <= r.z1)) return true;
+      }
+    }
     return this.solids.some(o => {
       const dx = Math.max(Math.abs(x - o.x) - o.w / 2, 0);
       const dz = Math.max(Math.abs(z - o.z) - o.d / 2, 0);
@@ -223,24 +446,24 @@ export class BuildingInterior {
   }
 
   get storeyId(): string | undefined {
-    return this.entrance?.liveBuilding?.floors[this.storey]?.id;
+    return this.floors()[this.storey]?.id;
   }
 
   get storeyName(): string | undefined {
-    const floors = this.entrance?.liveBuilding?.floors;
-    return floors && floors.length > 1 ? floors[this.storey]?.name : undefined;
+    const floors = this.floors();
+    return floors.length > 1 ? floors[this.storey]?.name : undefined;
   }
 
   liftDestination(x: number, z: number): string | undefined {
     const index = this.liftIndex(x, z);
-    return index === undefined ? undefined : this.entrance?.liveBuilding?.floors[index].name;
+    return index === undefined ? undefined : this.floors()[index].name;
   }
 
   takeLift(x: number, z: number): { x: number; z: number } | undefined {
     const next = this.liftIndex(x, z);
     const entrance = this.entrance;
-    if (!entrance?.liveBuilding || next === undefined) return;
-    this.enter(entrance, entrance.liveBuilding.floors[next].id);
+    if (!entrance || next === undefined) return;
+    this.enter(entrance, this.floors()[next].id);
     return this.landingPosition();
   }
 
@@ -251,13 +474,26 @@ export class BuildingInterior {
 
   private liftIndex(x: number, z: number): number | undefined {
     const entrance = this.entrance;
-    if (!entrance?.liveBuilding || !this.lift) return;
+    if (!entrance || !this.lift) return;
     const dx = x - entrance.x - this.lift.x;
     const dz = z - entrance.z - this.lift.z;
     const down = this.storey > 0 ? Math.hypot(dx + 0.085, dz) : Infinity;
-    const up = this.storey < entrance.liveBuilding.floors.length - 1 ? Math.hypot(dx - 0.085, dz) : Infinity;
+    const up = this.storey < this.floors().length - 1 ? Math.hypot(dx - 0.085, dz) : Infinity;
     if (Math.min(down, up) >= 0.145) return;
     return this.storey + (down < up ? -1 : 1);
+  }
+
+  private addLiftPanel(x: number, z: number, height: number): void {
+    const y = Math.min(0.18, height * 0.65);
+    this.box('lift-panel', x, y - 0.045, z, 0.245, 0.09, 0.015, 0x35414c);
+    for (const direction of [-1, 1]) {
+      if (!this.floors()[this.storey + direction]) continue;
+      const arrow = new THREE.Mesh(new THREE.CircleGeometry(0.024 * CELL_SIZE, 3, direction > 0 ? Math.PI / 2 : -Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xf3e2a4, side: THREE.DoubleSide }));
+      arrow.name = direction > 0 ? 'lift-up' : 'lift-down';
+      arrow.position.set((x + direction * 0.085) * CELL_SIZE, y * CELL_SIZE, (z - 0.009) * CELL_SIZE);
+      this.group.add(arrow);
+    }
   }
 
   private placeLift(height: number): { x: number; z: number } | null {
@@ -297,17 +533,7 @@ export class BuildingInterior {
           const sz = Math.round((entrance.z + z - 0.1 - street.z) / step);
           if (!reachable.has(`${sx},${sz}`)) continue;
         }
-        const y = Math.min(0.18, height * 0.65);
-        this.box('lift-panel', x, y - 0.045, z, 0.245, 0.09, 0.015, 0x35414c);
-        for (const direction of [-1, 1]) {
-          const next = this.storey + direction;
-          if (!entrance.liveBuilding?.floors[next]) continue;
-          const arrow = new THREE.Mesh(new THREE.CircleGeometry(0.024 * CELL_SIZE, 3, direction > 0 ? Math.PI / 2 : -Math.PI / 2),
-            new THREE.MeshBasicMaterial({ color: 0xf3e2a4, side: THREE.DoubleSide }));
-          arrow.name = direction > 0 ? 'lift-up' : 'lift-down';
-          arrow.position.set((x + direction * 0.085) * CELL_SIZE, y * CELL_SIZE, (z - 0.009) * CELL_SIZE);
-          this.group.add(arrow);
-        }
+        this.addLiftPanel(x, z, height);
         return { x, z };
       }
     }

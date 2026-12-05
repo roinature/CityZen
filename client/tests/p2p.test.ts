@@ -141,6 +141,22 @@ test('resolveSiteConflicts deterministically picks earliest createdAt then cityI
   assert.deepEqual(loserIds, new Set(['city-b', 'city-d']));
 });
 
+test('resolveSiteConflicts lets towns of one region share a site but not a tile', () => {
+  const entry = (cityId: string, createdAt: number, tile?: { tx: number; tz: number }): WorldCityEntry => ({
+    cityId, siteId: 'negev', ...(tile ? { tile } : {}), ownerId: 'owner', ownerName: 'Owner', name: cityId,
+    position: { wx: 100, wz: 100 }, population: 0, happiness: 50, createdAt,
+  });
+  const { winners, losers } = resolveSiteConflicts([
+    entry('home', 1000),
+    entry('home-again', 2000, { tx: 0, tz: 0 }), // an explicit (0, 0) is the same tile as none
+    entry('east', 3000, { tx: 1, tz: 0 }),
+    entry('east-again', 4000, { tx: 1, tz: 0 }),
+    entry('north', 5000, { tx: 0, tz: -1 }),
+  ]);
+  assert.deepEqual(new Set(winners.map(w => w.cityId)), new Set(['home', 'east', 'north']));
+  assert.deepEqual(new Set(losers.map(l => l.cityId)), new Set(['home-again', 'east-again']));
+});
+
 test('LocalStore exports and imports v2 backups cleanly with validation', async () => {
   const store = new LocalStore();
   const room = new CityRoom('c1', 'My Town', 'p1', 'Alice', undefined, 'san-gregorio');

@@ -145,6 +145,8 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
   if (type === BuildingType.ZONE_INDUSTRIAL) return { label: 'Industrial Zone', icon: '🏭' };
   if (type === BuildingType.PARK) return { label: 'Public Park', icon: '🌳' };
   if (type === BuildingType.PARKING) return { label: 'Parking Facility', icon: '🅿️' };
+  if (type === BuildingType.AUTO_GARAGE) return { label: 'Car Repairs', icon: '🔧' };
+  if (type === BuildingType.GAS_STATION) return { label: 'Fuel Station', icon: '⛽' };
   const cat = INFRA_CATEGORIES.find(c => c.types.includes(type));
   if (cat) return { label: `${cat.label} Service`, icon: cat.icon };
   return { label: 'City Building', icon: '🏢' };

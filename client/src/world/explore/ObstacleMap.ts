@@ -1,7 +1,8 @@
 import type { PascalBuilding } from './PascalInterior.js';
 import type { InteriorPlanId } from './InteriorPlans.js';
+import type { FloorPlan } from '../floorplans/FloorPlan.js';
 
-/** A generated residential door, in city cell coordinates. */
+/** A generated street door, in city cell coordinates. */
 export interface BuildingEntrance {
   key: string;
   x: number;
@@ -13,6 +14,8 @@ export interface BuildingEntrance {
   name?: string;
   interiorPlanId?: InteriorPlanId;
   liveBuilding?: PascalBuilding;
+  /** Service buildings walk the floors of their plan instead of a home layout. */
+  floorPlan?: FloorPlan;
 }
 
 /** A box standing on the ground, in cells. */

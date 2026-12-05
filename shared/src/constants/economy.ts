@@ -151,3 +151,27 @@ export const CREDIT_RATING_RATE_MULT: Record<CreditRating, number> = {
   BB: 1.30,
   B: 1.50,
 };
+
+/**
+ * Utility sales to neighbouring towns.
+ * A power line, water pipe or sewer pipe that reaches the map edge facing an
+ * adjacent town sells that network's spare capacity to it, every tick.
+ * Prices are per tick, per MW (power) or per m³ (water, sewage treatment).
+ */
+export const UTILITY_EXPORT_PRICE = {
+  power: 0.15,
+  water: 0.01,
+  sewage: 0.012,
+} as const;
+
+/** What a neighbouring town will buy: a base amount plus a share per resident. */
+export const UTILITY_EXPORT_NEIGHBOR_BASE = {
+  power: 4,
+  water: 15,
+  sewage: 12,
+} as const;
+export const UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT = {
+  power: 0.04,
+  water: 0.25,
+  sewage: 0.2,
+} as const;
