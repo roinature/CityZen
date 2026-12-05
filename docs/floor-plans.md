@@ -1,6 +1,6 @@
 # Floor plans
 
-A floor plan describes a building once and drives both its exterior and the floors you walk through in Explore mode. The fire station, fire HQ, police station, police HQ, jail, police academy, clinic and hospital use one so far. Plans live in [client/src/world/floorplans](../client/src/world/floorplans).
+A floor plan describes a building once and drives both its exterior and the floors you walk through in Explore mode. The fire station, fire HQ, police station, police HQ, jail, police academy, clinic, hospital, the three schools, city hall, courthouse and parliament use one so far. Plans live in [client/src/world/floorplans](../client/src/world/floorplans).
 
 ## Format
 
@@ -9,6 +9,7 @@ Coordinates are city cells from the centre of the lot, with the street on +Z. Th
 | Field | Meaning |
 |---|---|
 | `wings` | Exterior blocks, each with a height multiple and facade style |
+| `details` | Windowless exterior ornament such as columns, domes and clock faces |
 | `annexes` | Covered ground built separately, such as a garage bay |
 | `keepClear` | Ground that wings must not occupy, such as the vehicle corridor |
 | `floors` | Storeys from the ground up, each with rooms, doors and props |

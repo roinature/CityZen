@@ -9,7 +9,7 @@ import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { FLOOR_PLANS } from './floorplans/index.js';
-import type { FloorPlan } from './floorplans/FloorPlan.js';
+import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
 import {
   buildCivicGarageBayMesh,
   findDepotDriveway,
@@ -65,6 +65,9 @@ interface Unit {
   residential?: ResidentialDesign;
   /** Keeps advertising screens and curtain-wall glazing off the facade. */
   civic?: boolean;
+  bareRoof?: boolean;
+  /** Windowless ornament placed in the world, carried by one unit of its building. */
+  details?: PlanDetail[];
   /** Public door of a building with a floor plan; `fx, fz` is its outward normal. */
   planDoor?: { x: number; z: number; fx: number; fz: number; width: number; plan: FloorPlan; name: string };
   importedResidential?: ResidentialModelId;
@@ -426,7 +429,7 @@ export class CityBuildings {
     }
     this.disposeMeshes();
     const units = this.layOut(buildings, roads, options);
-    this.footprints = units.map(u => {
+    this.footprints = units.map((u): Obstacle => {
       const pascalExterior = Boolean(u.liveDesign) || u.importedResidential === PASCAL_COTTAGE_MODEL;
       const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(u.w, u.d) * 0.46;
       const roof = pascalExterior ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
@@ -461,6 +464,15 @@ export class CityBuildings {
         } : undefined,
       };
     });
+    for (const { details } of units) {
+      for (const part of details ?? []) {
+        if (part.y > 0.1) continue;
+        this.footprints.push({
+          x0: part.x - part.w / 2, x1: part.x + part.w / 2,
+          z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h,
+        });
+      }
+    }
     this.addUnits(units, options.style, this.group, true);
     this.addZoneTints(buildings);
     this.known = new Set(units.map(unit => unit.key));
@@ -695,10 +707,12 @@ export class CityBuildings {
       const door = plan.streetDoor;
       const [rx, rz] = turn(door.x, door.z, facing);
       const [fx, fz] = turn(0, 1, facing);
-      return plan.wings.map(wing => {
+      const sideways = facing === 'E' || facing === 'W';
+      const units = plan.wings.map(wing => {
         const unit = at(wing.id, wing.x0, wing.z0, wing.x1, wing.z1, h * wing.height,
           { kind: { tower: TOWER, shop: SHOP, works: WORKS }[wing.style], wall: wing.wall ?? wall, seedOffset: wing.seedOffset }, facing);
         unit.civic = true;
+        unit.bareRoof = wing.bareRoof;
         // The wing carrying the public door also carries the way in.
         if (door.x > wing.x0 && door.x < wing.x1 && Math.abs(door.z - wing.z1) < 1e-6) {
           // Adding zero turns -0 from a rotation back into 0.
@@ -706,6 +720,11 @@ export class CityBuildings {
         }
         return unit;
       });
+      units[0].details = plan.details?.map(part => {
+        const [ox, oz] = turn(part.x, part.z, facing);
+        return { ...part, x: cx + ox, z: cz + oz, w: sideways ? part.d : part.w, d: sideways ? part.w : part.d };
+      });
+      return units;
     };
 
     switch (type) {
@@ -773,30 +792,13 @@ export class CityBuildings {
 
       case BuildingType.EDU_ELEMENTARY:
       case BuildingType.EDU_HIGH_SCHOOL:
-      case BuildingType.EDU_UNIVERSITY: {
-        const wall = 0xe8d9c3;
-        const blocks = [
-          box('main-hall', 0.04, 0.04, 0.96, 0.42, h * 0.95, { kind: SHOP, wall }),
-          box('west-wing', 0.04, 0.42, 0.32, 0.94, h * 0.74, { kind: SHOP, wall, seedOffset: 0.15 }),
-          box('east-wing', 0.68, 0.42, 0.96, 0.94, h * 0.74, { kind: SHOP, wall, seedOffset: 0.29 }),
-        ];
-        if (type === BuildingType.EDU_UNIVERSITY) {
-          blocks.push(box('bell-tower', 0.41, 0.12, 0.59, 0.36, h * 1.62, { kind: TOWER, wall: 0xdfd0b8 }));
-        }
-        return blocks;
-      }
+      case BuildingType.EDU_UNIVERSITY:
+        return planned(0xe8d9c3);
 
       case BuildingType.GOV_CITY_HALL:
       case BuildingType.GOV_COURTHOUSE:
-      case BuildingType.GOV_PARLIAMENT: {
-        const wall = 0xece7dc;
-        return [
-          box('colonnade', 0.08, 0.58, 0.92, 0.94, h * 0.7, { kind: SHOP, wall }),
-          box('west-chamber', 0.04, 0.12, 0.34, 0.58, h * 0.86, { kind: TOWER, wall, seedOffset: 0.14 }),
-          box('east-chamber', 0.66, 0.12, 0.96, 0.58, h * 0.86, { kind: TOWER, wall, seedOffset: 0.28 }),
-          box('cupola', 0.34, 0.16, 0.66, 0.58, h * 1.38, { kind: TOWER, wall: 0xf4f0e6 }),
-        ];
-      }
+      case BuildingType.GOV_PARLIAMENT:
+        return planned(0xece7dc);
 
       case BuildingType.ART_THEATER:
       case BuildingType.ART_CONCERT_HALL: {
@@ -996,6 +998,10 @@ export class CityBuildings {
         roof(foot + u.h + 0.04, w, d);
       }
       const top = foot + u.h + (stepped ? 0.09 : 0.05);
+      for (const { x, y, z, w, h, d, color, shape } of u.details ?? []) {
+        part(shape === 'drum' ? drums : shape === 'cone' ? caps : slabs, foot + y, w, h, d, color, x, z);
+      }
+      if (u.bareRoof) continue;
       if (u.kind === WORKS) {
         // Ridged roof lights and a chimney.
         const bays = Math.max(1, Math.round(w / 0.45));

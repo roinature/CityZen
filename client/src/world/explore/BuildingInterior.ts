@@ -27,6 +27,7 @@ const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
 
 const ROOM_FLOORS: Record<RoomKind, number> = {
   'vehicle-bay': 0x777d80, briefing: 0x9a8568, control: 0x66707a, interview: 0x8b8f92, evidence: 0x80807a,
+  library: 0xa27c55, lecture: 0xad8f6a, courtroom: 0x8f6f52, chamber: 0x6f8068,
   exam: 0xc4d3d1, ward: 0xcdd9d6, emergency: 0xb9c9c7, theatre: 0x9fb7b3, pharmacy: 0xc9c6b8, lab: 0xaebabd,
   cellblock: 0x83888b, corridor: 0x9a9891, cell: 0x74797c, yard: 0x8d9a78, gym: 0xc09560, classroom: 0xb0916c, gear: 0x8a8681, workshop: 0x827a70, tower: 0x8f8a84,
   mess: 0xc9c2ac, washroom: 0xb6c7c5, office: 0xb68b61, lobby: 0xa99a82,
@@ -53,9 +54,9 @@ function loadFurniture(name: string): Promise<THREE.Group> {
   return pending;
 }
 
-/** Rooms where vehicles and kit are handled get a painted lower wall. */
+/** Working and formal rooms get a painted or panelled lower wall. */
 const WORK_ROOMS: ReadonlySet<RoomKind> = new Set(['vehicle-bay', 'gear', 'tower', 'workshop', 'evidence', 'cellblock', 'cell',
-  'exam', 'ward', 'emergency', 'theatre', 'lab']);
+  'exam', 'ward', 'emergency', 'theatre', 'lab', 'classroom', 'lecture', 'courtroom', 'chamber']);
 /** Props that are the city's own vehicles rather than furniture. */
 const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance']);
 const BARS = 0x59646c;

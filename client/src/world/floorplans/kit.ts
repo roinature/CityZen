@@ -1,4 +1,4 @@
-import type { PlanAccent, PlanDoor, PlanProp, PlanRoom, RoomKind } from './FloorPlan.js';
+import type { PlanAccent, PlanDetail, PlanDoor, PlanProp, PlanRoom, RoomKind } from './FloorPlan.js';
 
 export const room = (kind: RoomKind, name: string, x0: number, z0: number, x1: number, z1: number): PlanRoom =>
   ({ kind, name, x0, z0, x1, z1 });
@@ -15,6 +15,10 @@ export const POLICE_ACCENT: PlanAccent = { dado: 0x3f5f86, dadoShade: 0x37537a, 
 export const JAIL_ACCENT: PlanAccent = { dado: 0x7a848c, dadoShade: 0x6c757d, door: 0x4d5961 };
 
 export const HEALTH_ACCENT: PlanAccent = { dado: 0x6aab9f, dadoShade: 0x5c978d, door: 0xb23a38 };
+
+export const SCHOOL_ACCENT: PlanAccent = { dado: 0xc99a4a, dadoShade: 0xb58a42, door: 0x7a4a2a };
+export const CIVIC_ACCENT: PlanAccent = { dado: 0x8b6f52, dadoShade: 0x7b6248, door: 0x5b4530 };
+export const STONE = 0xf1ede3, SLATE = 0x56616b, COPPER = 0x6fa393;
 
 export const CHROME = 0xc9d2d6, WOOD = 0x7b6049, STEEL = 0x77828a;
 
@@ -56,6 +60,44 @@ export const redCross = (x: number, z: number): PlanProp[] => [
   block(x, z, 0.1, 0.006, 0.03, 0xd32f2f, 0.185, false),
   block(x, z, 0.03, 0.006, 0.1, 0xd32f2f, 0.15, false),
 ];
+
+/** A board on the wall at -z, a teacher's desk, then rows of pupils' desks facing them. */
+export const classroom = (x: number, wall: number, columns: number[], rows = 2): PlanProp[] => [
+  block(x, wall + 0.02, 0.24, 0.01, 0.12, 0x2f5143, 0.09, false),
+  block(x, wall + 0.085, 0.13, 0.055, 0.11, WOOD),
+  ...Array.from({ length: rows }, (_, row) => wall + 0.2 + row * 0.12).flatMap(z => columns.flatMap(dx => [
+    block(x + dx, z, 0.075, 0.035, 0.085, 0xc9a06b),
+    item('chair', x + dx, z + 0.048, 0.05, 0.05, 0.11, Math.PI),
+  ])),
+];
+
+/** A free-standing bookcase running along x or z. */
+export const stack = (x: number, z: number, w: number, d: number): PlanProp[] => [
+  block(x, z, w, d, 0.2, 0x6e4f35),
+  ...[0.05, 0.11, 0.17].map((y, i) => block(x, z, w + 0.004, d + 0.004, 0.028, [0x8c3b33, 0x35607a, 0x4f7a45][i], y, false)),
+];
+
+/** Rows of benches facing -z, split by a central aisle. */
+export const benches = (x: number, zs: number[], width: number, aisle: number, color = 0x7b5539): PlanProp[] =>
+  zs.flatMap(z => [-1, 1].flatMap(side => {
+    const centre = x + side * (aisle + width) / 2;
+    return [block(centre, z, width, 0.04, 0.05, color), block(centre, z + 0.025, width, 0.012, 0.11, color)];
+  }));
+
+/** A long table running along x or z with chairs down both sides. */
+export const longTable = (x: number, z: number, length: number, along: 'x' | 'z', seats: number): PlanProp[] => {
+  const across = along === 'x' ? [length, 0.12] : [0.12, length];
+  return [
+    block(x, z, across[0], across[1], 0.1, WOOD),
+    ...Array.from({ length: seats }, (_, i) => ((i + 0.5) / seats - 0.5) * length).flatMap(offset => [-1, 1].map(side =>
+      along === 'x' ? item('chair', x + offset, z + side * 0.105, 0.06, 0.06, 0.13, side > 0 ? Math.PI : 0)
+        : item('chair', x + side * 0.105, z + offset, 0.06, 0.06, 0.13, -side * Math.PI / 2))),
+  ];
+};
+
+/** A row of exterior columns standing on the plot. */
+export const colonnade = (z: number, xs: number[], height: number, width = 0.05): PlanDetail[] =>
+  xs.map(x => ({ x, z, w: width, d: width, y: 0, h: height, color: STONE, shape: 'drum' as const }));
 
 /** A row of lockers along a back wall. */
 export const lockers = (z: number, xs: number[], colors: readonly [number, number] = [0xa6473b, 0x8d3b32]): PlanProp[] =>
