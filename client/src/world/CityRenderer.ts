@@ -186,6 +186,11 @@ export class CityRenderer {
     this.syncModels([], CITY_STYLES[this.look.style]);
     this.surfaceKey = '';
     this.needsSync = true;
+    // Overlays draped over the old ground are drawn again over the new one.
+    this.emergencies.clear();
+    this.seriesFocus.clear();
+    this.refreshSeriesFocus();
+    if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.state);
   }
 
   setEntranceBlocked(blocked: boolean): void {

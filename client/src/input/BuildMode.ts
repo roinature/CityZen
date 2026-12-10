@@ -59,6 +59,7 @@ import {
   resolveWideRoadPlacement,
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
+import { drapeAt } from '../world/drape.js';
 
 function disposePreviewGroup(group: THREE.Group): void {
   group.traverse((child) => {
@@ -248,25 +249,20 @@ function buildPowerPreviewOverlay(
       depthWrite: false,
     });
 
-    const discs = new THREE.InstancedMesh(discGeo, discMat, ghostBuildings.length);
-    const rings = new THREE.InstancedMesh(ringGeo, ringMat, ghostBuildings.length);
-    discs.renderOrder = 4;
-    rings.renderOrder = 5;
-    const mat = new THREE.Matrix4();
-
-    ghostBuildings.forEach((gb, idx) => {
+    // Each reach is draped over the ground, so it reads on a slope instead of cutting into it.
+    const ground = getGround();
+    for (const gb of ghostBuildings) {
       const { w, d } = getEffectiveSize(gb.type, gb.orientation);
       const cx = (gb.position.x + w * 0.5) * CELL_SIZE;
       const cz = (gb.position.z + d * 0.5) * CELL_SIZE;
-      const pad = groundPad(gb.type, gb.orientation, gb.position.x, gb.position.z);
-      mat.makeTranslation(cx, pad + 0.032, cz);
-      discs.setMatrixAt(idx, mat);
-      mat.makeTranslation(cx, pad + 0.036, cz);
-      rings.setMatrixAt(idx, mat);
-    });
-    discs.computeBoundingSphere();
-    rings.computeBoundingSphere();
-    group.add(discs, rings);
+      const disc = new THREE.Mesh(drapeAt(discGeo, ground, cx, cz), discMat);
+      disc.position.set(cx, 0.032, cz);
+      disc.renderOrder = 4;
+      const ring = new THREE.Mesh(drapeAt(ringGeo, ground, cx, cz), ringMat);
+      ring.position.set(cx, 0.036, cz);
+      ring.renderOrder = 5;
+      group.add(disc, ring);
+    }
   }
 
   if (showCables && ghostBuildings.length > 0) {

@@ -353,14 +353,22 @@ export function createTerrain(scene: THREE.Scene) {
   }
   applyHeightField(heightField);
 
-  /** Build a town's ground once per tile, flat until a tile beyond home has its terrain. */
+  let groundSite: string | undefined;
+  let groundTile: TilePosition | undefined;
+  /**
+   * Build a town's ground once per tile and height setting, flat until a tile
+   * beyond home has its terrain.
+   */
   function updateHeightField(siteId: string | undefined, tile: TilePosition | undefined) {
+    groundSite = siteId;
+    groundTile = tile;
     const site = getSite(siteId);
     const ready = !site || isHomeTile(tile) || hasSiteRegion(site.id);
-    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}`;
+    const scale = terrainScale();
+    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${scale}`;
     if (key === heightKey) return;
     heightKey = key;
-    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale: terrainScale() }));
+    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }));
   }
 
   let activeSite: string | undefined;
@@ -418,6 +426,8 @@ export function createTerrain(scene: THREE.Scene) {
     countrysideReady,
     /** The ground of the town on screen. */
     getHeightField: () => heightField,
+    /** Raise the ground again after the terrain height setting changes; a no-op when it has not. */
+    refreshHeightField: () => updateHeightField(groundSite, groundTile),
     /** Called with the new ground whenever the town on screen changes. */
     onHeightFieldChange(listener: (field: HeightField) => void) {
       heightListeners.push(listener);

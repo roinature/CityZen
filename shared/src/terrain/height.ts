@@ -20,8 +20,8 @@ export const TILE_CORNERS = TILE_CELLS + 1;
 /** One world unit per 50 m cell, the same both ways: slopes look as steep as they are. */
 export const TRUE_TERRAIN_SCALE = 1 / CELL_METRES;
 /**
- * World units per metre of elevation. 0 draws every town flat, as before,
- * until the rest of the scene (roads, vehicles, props) can follow the ground.
+ * World units per metre of elevation when buildHeightField is given no scale:
+ * flat. The client passes the player's Terrain Height setting instead.
  */
 export const DEFAULT_TERRAIN_SCALE = 0;
 

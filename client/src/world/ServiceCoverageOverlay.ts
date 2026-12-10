@@ -13,6 +13,9 @@ import {
   type ServiceSeries,
 } from '@cityzen/shared';
 import { computeZoneHappiness, happinessColorHex } from './zoneHappiness.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { drapeAt, drapeGeometry } from './drape.js';
+import { getGround } from './ground.js';
 
 /** The Services layer shows exactly one view at a time: a service's reach, or resident happiness. */
 export type ServiceFilter = ServiceSeries | 'happiness';
@@ -45,11 +48,14 @@ export function buildServiceRadiusMesh(
   const color = new THREE.Color(SERVICE_SERIES_META[series].color);
   const c = getServiceCenter(building);
   const r = radius * CELL_SIZE;
+  const cx = c.x * CELL_SIZE, cz = c.z * CELL_SIZE;
+  const ground = getGround();
   const group = new THREE.Group();
-  group.position.set(c.x * CELL_SIZE, 0, c.z * CELL_SIZE);
+  group.position.set(cx, 0, cz);
 
+  // Both lie over the ground, however far the radius reaches over the hills.
   const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2),
+    drapeAt(new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2), ground, cx, cz),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opts.fillOpacity ?? 0.07, depthWrite: false }),
   );
   disc.position.y = 0.04;
@@ -57,7 +63,7 @@ export function buildServiceRadiusMesh(
 
   // The outline ignores depth so the edge of the radius stays readable behind buildings.
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(Math.max(0, r - RING_WIDTH), r, 96).rotateX(-Math.PI / 2),
+    drapeAt(new THREE.RingGeometry(Math.max(0, r - RING_WIDTH), r, 96).rotateX(-Math.PI / 2), ground, cx, cz),
     new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -212,17 +218,23 @@ export class ServiceCoverageOverlay {
   }
 
   private addHomeTiles(tiles: Array<{ x: number; z: number; color: THREE.Color }>, opacity: number): void {
-    const geo = new THREE.PlaneGeometry(CELL_SIZE * 0.9, CELL_SIZE * 0.9).rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false });
-    const homes = new THREE.InstancedMesh(geo, mat, tiles.length);
-    homes.renderOrder = 7;
-    const m = new THREE.Matrix4();
-    tiles.forEach((tile, i) => {
-      m.makeTranslation((tile.x + 0.5) * CELL_SIZE, 0.045, (tile.z + 0.5) * CELL_SIZE);
-      homes.setMatrixAt(i, m);
-      homes.setColorAt(i, tile.color);
+    // One mesh of coloured squares, draped so each lies on its lot's slope.
+    const squares = tiles.map(tile => {
+      const square = new THREE.PlaneGeometry(CELL_SIZE * 0.9, CELL_SIZE * 0.9).rotateX(-Math.PI / 2)
+        .translate((tile.x + 0.5) * CELL_SIZE, 0.045, (tile.z + 0.5) * CELL_SIZE);
+      const colors = new Float32Array(square.attributes.position.count * 3);
+      for (let v = 0; v < colors.length; v += 3) colors.set([tile.color.r, tile.color.g, tile.color.b], v);
+      square.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return square;
     });
-    homes.computeBoundingSphere();
+    const merged = mergeGeometries(squares);
+    squares.forEach(square => square.dispose());
+    if (!merged) return;
+    const geo = drapeGeometry(merged, getGround());
+    if (geo !== merged) merged.dispose();
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, vertexColors: true });
+    const homes = new THREE.Mesh(geo, mat);
+    homes.renderOrder = 7;
     this.group.add(homes);
   }
 

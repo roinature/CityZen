@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { drapeGeometry } = await import('../src/world/drape.ts');
+const { drapeAt, drapeGeometry } = await import('../src/world/drape.ts');
 const { setGround } = await import('../src/world/ground.ts');
 const { createRoadSurface, indexRoads } = await import('../src/world/RoadSurface.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
@@ -96,5 +96,22 @@ test('a busy road network drapes in reasonable time', () => {
     assert.ok(ms < 3000);
   } finally {
     setGround(null);
+  }
+});
+
+test('drapeAt keeps a piece in its owner\'s coordinates while it lies on the ground', () => {
+  const disc = new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2);
+  assert.equal(drapeAt(disc, null, 20, 30), disc);
+
+  const owner = { x: 20.5, z: 30.25, y: 1.7 };
+  const draped = drapeAt(disc, hills, owner.x, owner.z, owner.y);
+  // The input is left alone.
+  assert.equal(disc.attributes.position.getY(0), 0);
+  const p = draped.attributes.position;
+  assert.ok(p.count > disc.attributes.position.count);
+  for (let i = 0; i < p.count; i++) {
+    const wx = p.getX(i) + owner.x, wz = p.getZ(i) + owner.z;
+    assert.ok(Math.hypot(p.getX(i), p.getZ(i)) <= 6 + 1e-4);
+    assert.ok(Math.abs(p.getY(i) + owner.y - hills.heightAt(wx, wz)) < 1e-4);
   }
 });

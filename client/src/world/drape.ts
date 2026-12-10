@@ -122,3 +122,21 @@ function split(polygon: Float32Array[], measure: (vertex: Float32Array) => numbe
   }
   return [below, above];
 }
+
+/**
+ * drapeGeometry for a piece that belongs to an object standing at (x, baseY, z)
+ * in world units: the geometry is moved into place, draped, and moved back, so
+ * it stays in the object's own coordinates while its vertices sit on the ground.
+ * Flat ground returns the input itself.
+ */
+export function drapeAt(
+  geometry: THREE.BufferGeometry,
+  field: HeightField | null | undefined,
+  x: number,
+  z: number,
+  baseY = 0,
+): THREE.BufferGeometry {
+  if (!field || field.scale === 0) return geometry;
+  const draped = drapeGeometry(geometry.clone().translate(x, 0, z), field);
+  return draped.translate(-x, -baseY, -z);
+}
