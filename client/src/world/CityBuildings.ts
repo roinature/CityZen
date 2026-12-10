@@ -19,6 +19,10 @@ import {
 } from './DepotDriveway.js';
 import { ALL_RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
+import {
+  createHaussmannMaterials, haussmannHeight, layoutHaussmann, loadHaussmannKit,
+  type HaussmannDesign, type HaussmannKit,
+} from './Haussmann.js';
 import type { BuildingTarget, PascalBuilding } from './explore/PascalInterior.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
@@ -120,6 +124,8 @@ interface Unit {
   accent?: number;
   /** Grid footprint for zone units so placement hover can temporarily clear them. */
   cells?: GridRect;
+  /** A Paris apartment block from the module kit, in place of the box tower. */
+  haussmann?: { design: HaussmannDesign; facing: number; streets: number[] };
 }
 
 interface Part {
@@ -132,6 +138,8 @@ interface Part {
   w: number;
   h: number;
   d: number;
+  /** Full-size world matrix of a kit module; growth then scales it up from the ground. */
+  matrix?: THREE.Matrix4;
 }
 
 type RoofDraft = Omit<Part, 'mesh' | 'index'> & { color: number };
@@ -406,6 +414,8 @@ export class CityBuildings {
   private juniperPreview?: ResidentialModel[];
   private liveDesigns = new Map<string, LiveDesign>();
   private requestedModels = new Set<ResidentialModelId>();
+  private haussmannKit?: HaussmannKit;
+  private haussmannRequested = false;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   private requestResidentialModels(density: ZoneDensity, featuredApartment = false): void {
@@ -422,6 +432,16 @@ export class CityBuildings {
         if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
       }).catch(error => console.warn(`${id} unavailable; keeping procedural residential buildings.`, error));
     }
+  }
+
+  private requestHaussmannKit(): void {
+    if (typeof window === 'undefined' || this.haussmannRequested) return;
+    this.haussmannRequested = true;
+    void loadHaussmannKit().then(kit => {
+      this.haussmannKit = kit;
+      const latest = this.latestBuild;
+      if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
+    }).catch(error => console.warn('Haussmann kit unavailable; keeping procedural high-density towers.', error));
   }
 
   constructor() {
@@ -472,13 +492,15 @@ export class CityBuildings {
         this.requestResidentialModels(density, options.featuredApartment);
       }
     }
+    if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
+      && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
     this.disposeMeshes();
     const units = this.layOut(buildings, roads, options);
     this.footprints = units.flatMap((u): Obstacle[] => (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
       const pascalExterior = Boolean(u.liveDesign) || u.importedResidential === PASCAL_COTTAGE_MODEL;
       const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(w, d) * 0.46;
-      const roof = pascalExterior ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
+      const roof = pascalExterior || u.haussmann ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
       const grow = u.kind === HOUSE && !pascalExterior ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
@@ -943,6 +965,26 @@ export class CityBuildings {
       else if (!liveDesign && id !== PASCAL_COTTAGE_MODEL) h = model.size.y * scale;
     }
 
+    // High-density homes are Paris blocks: ground floor, a few storeys and a mansard.
+    let haussmann: Unit['haussmann'];
+    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && this.haussmannKit) {
+      const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+      const floors = Math.min(9, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
+      const detail = hash(x, z, 61);
+      haussmann = {
+        design: {
+          floors,
+          dormers: hash(x, z, 62) < 0.7,
+          exteriorBalconies: hash(x, z, 63) < 0.5,
+          detail: detail < 0.2 ? -1 : detail < 0.6 ? 0 : 1,
+        },
+        facing: streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1,
+        streets,
+      };
+      h = haussmannHeight(floors);
+      wall = 0xd9cdb4;
+    }
+
     // Gable and flat houses, apartments and office towers sometimes take an L or U plan.
     const use: ZoneUse | undefined = model || id ? undefined
       : residential ? suburban ? 'house' : 'apartment' : office ? 'office' : undefined;
@@ -966,7 +1008,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, ...shaped,
     };
   }
 
@@ -990,9 +1032,24 @@ export class CityBuildings {
     const drums: Draft[] = [];
     const caps: Draft[] = [];
     const foot = 0.03;
+    /** Kit modules of Paris blocks, by module name. */
+    const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
 
     for (const u of units) {
       if (u.liveDesign || u.importedResidential === PASCAL_COTTAGE_MODEL) continue;
+      if (u.haussmann) {
+        const { design, facing, streets } = u.haussmann;
+        const instances = layoutHaussmann({
+          x: u.x, z: u.z, w: u.w, d: u.d, y: foot,
+          facing: SIDES[facing], streets: streets.map(side => SIDES[side]),
+        }, design);
+        for (const { key, matrix } of instances) {
+          let list = haussmann.get(key);
+          if (!list) haussmann.set(key, (list = []));
+          list.push({ unit: u, matrix });
+        }
+        continue;
+      }
       if (u.importedResidential) {
         // A small lobby portal on the plot perimeter stays reachable despite the
         // complex's conservative collision envelope and any recessed model doors.
@@ -1115,6 +1172,27 @@ export class CityBuildings {
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,
         }]);
       });
+    }
+
+    if (haussmann.size && this.haussmannKit) {
+      const materials = createHaussmannMaterials(this.haussmannKit, this.night);
+      for (const [key, list] of haussmann) {
+        for (const { geometry, material } of this.haussmannKit.modules.get(key) ?? []) {
+          const mat = materials.get(material);
+          if (!mat) continue;
+          const mesh = new THREE.InstancedMesh(geometry.clone(), mat, list.length);
+          mesh.name = `haussmann-${key}-${material}`;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          list.forEach(({ unit, matrix }, index) => {
+            const part: Part = { mesh, index, unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d };
+            const parts = byUnit.get(unit);
+            if (parts) parts.push(part);
+            else byUnit.set(unit, [part]);
+          });
+          targetGroup.add(mesh);
+        }
+      }
     }
 
     const wallGeometry = box();
@@ -1356,8 +1434,9 @@ export class CityBuildings {
   }
 
   private placeParts(parts: Part[], scale: number): void {
-    for (const { mesh, index, x, y, z, w, h, d } of parts) {
-      this.transform.makeScale(w * CELL_SIZE, h * scale * CELL_SIZE, d * CELL_SIZE)
+    for (const { mesh, index, x, y, z, w, h, d, matrix } of parts) {
+      if (matrix) this.transform.makeScale(CELL_SIZE, scale * CELL_SIZE, CELL_SIZE).multiply(matrix);
+      else this.transform.makeScale(w * CELL_SIZE, h * scale * CELL_SIZE, d * CELL_SIZE)
         .setPosition(x * CELL_SIZE, y * scale * CELL_SIZE, z * CELL_SIZE);
       mesh.setMatrixAt(index, this.transform);
       mesh.instanceMatrix.needsUpdate = true;

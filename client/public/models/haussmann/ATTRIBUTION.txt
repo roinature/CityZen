@@ -1,0 +1,6 @@
+Haussmann module kit and textures from ProceduralBuildingsThreeJS
+https://github.com/achrefelouafi/ProceduralBuildingsThreeJS
+Copyright (c) 2026 mohamedachrefelouafi, MIT License (see THIRD_PARTY_NOTICES.md).
+
+kit.glb      public/assets/kit.glb (FrenchBuilding.blend module kit, Blender Z-up)
+tex/*        public/assets/tex/ (ambientCG-derived colour and roughness/displacement maps, CC0)
