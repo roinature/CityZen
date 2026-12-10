@@ -14,6 +14,7 @@ import {
   type CityListItem,
   type CityState,
   type CityStatePayload,
+  type EdgeDirection,
   type EmergencyOutcomePayload,
   type EmergencyRespondingPayload,
   type EmergencyStartedPayload,
@@ -748,6 +749,17 @@ export class P2PGameClient implements CityConnection {
       await this.fetchWorldState();
       this.callbacks.onError({ message: result.error || 'Failed to claim site', code: 'CLAIM_FAILED' });
     }
+  }
+
+  getTownState(cityId: string): CityState | null {
+    return this.host.getCityState(cityId);
+  }
+
+  async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string, playerId = this.playerId): Promise<void> {
+    const result = await this.host.expandTerritory(fromCityId, direction, cityName, playerName);
+    if (!result.success || typeof result.cityId !== 'string') throw new Error(result.error || 'Could not found a town there');
+    this.announceOwned(true);
+    await this.joinCity(result.cityId, playerName, playerId);
   }
 
   async joinCity(cityId: string, playerName: string, playerId = this.playerId): Promise<void> {

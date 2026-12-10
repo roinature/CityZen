@@ -12,7 +12,9 @@ registerHooks({
 });
 const { validateFloorPlan, floorWalls } = await import('../src/world/floorplans/FloorPlan.ts');
 const { FLOOR_PLANS } = await import('../src/world/floorplans/index.ts');
+const { ZONE_PLANS } = await import('../src/world/floorplans/zoneShapes.ts');
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
+const { createServiceModel, hasServiceModel, modelObstacles } = await import('../src/world/ServiceModels.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads, SIDES } = await import('../src/world/RoadSurface.ts');
 const { BuildingInterior } = await import('../src/world/explore/BuildingInterior.ts');
@@ -25,6 +27,7 @@ const RADIUS = 0.0372;
 
 test('every floor plan is sound for its lot', () => {
   for (const [type, plan] of plans) assert.deepEqual(validateFloorPlan(plan, BUILDING_DEFS[type].size), [], type);
+  for (const { id, plan } of ZONE_PLANS) assert.deepEqual(validateFloorPlan(plan, { w: 3, d: 2 }), [], id);
 });
 
 test('the validator rejects plans that would look wrong or trap the walker', () => {
@@ -65,7 +68,7 @@ function placedBeside(type: BuildingType, facing: number, orientation: 'EW' | 'N
 }
 
 test('public doors face the street, stay in the lot and are reachable from outside', () => {
-  for (const [type, plan] of plans) {
+  for (const [type, plan] of plans.filter(([type]) => !hasServiceModel(type))) {
     const size = BUILDING_DEFS[type].size;
     for (const orientation of ['EW', 'NS'] as const) {
       for (let facing = 0; facing < 4; facing++) {
@@ -97,8 +100,35 @@ test('public doors face the street, stay in the lot and are reachable from outsi
   }
 });
 
+test('transport buildings drawn as service models open their planned door', () => {
+  const models = plans.filter(([type]) => hasServiceModel(type));
+  assert.deepEqual(models.map(([type]) => type).sort(), [BuildingType.TRANS_BUS_DEPOT, BuildingType.TRANS_TRAIN_STATION]);
+  for (const [type, plan] of models) {
+    for (const orientation of ['EW', 'NS'] as const) {
+      for (let facing = 0; facing < 4; facing++) {
+        const { placed, w, d } = placedBeside(type, facing, orientation);
+        const model = createServiceModel(placed[0], CITY_STYLES.classic, undefined, indexRoads(placed));
+        const map = new ObstacleMap(30, modelObstacles(model));
+        assert.equal(map.entrances.length, 1, type);
+        const [door] = map.entrances;
+        const where = `${type} ${orientation} road ${facing}`;
+        // The depot turns to its road; the station follows the line it stands on.
+        const expected = type === BuildingType.TRANS_BUS_DEPOT ? SIDES[facing] : orientation === 'NS' ? [1, 0] : [0, 1];
+        assert.deepEqual([door.fx, door.fz], expected, where);
+        assert.ok(door.x > 8 && door.x < 8 + w && door.z > 8 && door.z < 8 + d, where);
+        const outside = { x: door.x + door.fx * 0.12, z: door.z + door.fz * 0.12 };
+        assert.equal(map.entranceNear(outside.x, outside.z)?.key, door.key, where);
+        assert.ok(!map.hits(outside.x, outside.z, RADIUS, 0.095), where);
+        // The wall behind the door stands where the plan says it does.
+        assert.ok(map.hits(door.x - door.fx * 0.1, door.z - door.fz * 0.1, 0.01, 0.095), where);
+        assert.equal(door.floorPlan, plan);
+      }
+    }
+  }
+});
+
 test('every room on every storey can be walked to from the street door and by lift', async () => {
-  for (const [type, plan] of plans) {
+  for (const [type, plan] of [...plans, ...ZONE_PLANS.map(({ id, plan }) => [id, plan] as const)]) {
     const interior = new BuildingInterior();
     const entrance = { key: type, x: 5, z: 5, fx: 0, fz: 1, label: type, name: type, floorPlan: plan };
     interior.enter(entrance);

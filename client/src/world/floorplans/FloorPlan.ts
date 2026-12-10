@@ -23,11 +23,30 @@ export interface PlanWing extends PlanRect {
   wall?: number;
   /** Shifts the facade's window pattern so neighbouring wings differ. */
   seedOffset?: number;
+  /** Leaves the roof free of plant, under a dome or spire. */
+  bareRoof?: boolean;
+}
+
+/**
+ * Exterior ornament without windows: columns, steps, domes, clock faces.
+ * Centred on `x, z`; its foot is `y` cells above the plot.
+ */
+export interface PlanDetail {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  y: number;
+  h: number;
+  color: number;
+  /** A box unless said otherwise. */
+  shape?: 'drum' | 'cone';
 }
 
 export type RoomKind =
   | 'vehicle-bay' | 'gear' | 'mess' | 'office' | 'lobby' | 'workshop'
   | 'dorm' | 'washroom' | 'dayroom' | 'tower' | 'briefing' | 'control'
+  | 'library' | 'lecture' | 'courtroom' | 'chamber' | 'gallery' | 'auditorium' | 'stage'
   | 'exam' | 'ward' | 'emergency' | 'theatre' | 'pharmacy' | 'lab'
   | 'interview' | 'evidence' | 'corridor' | 'cellblock' | 'cell' | 'yard' | 'gym' | 'classroom';
 
@@ -77,6 +96,7 @@ export interface PlanAccent {
 export interface FloorPlan {
   accent: PlanAccent;
   wings: PlanWing[];
+  details?: PlanDetail[];
   /** Covered ground that is not a wing, such as a garage bay built separately. */
   annexes: PlanRect[];
   /** Ground that wings must leave open, such as a vehicle corridor. */
@@ -198,6 +218,10 @@ export function validateFloorPlan(plan: FloorPlan, lot: { w: number; d: number }
   for (const wing of plan.wings) {
     if (!valid(wing) || !isCovered(wing, [bounds])) problems.push(`wing ${wing.id} does not fit the lot`);
     if (plan.keepClear.some(clear => overlaps(wing, clear))) problems.push(`wing ${wing.id} blocks a clear area`);
+  }
+  for (const part of plan.details ?? []) {
+    const edges = { x0: part.x - part.w / 2, x1: part.x + part.w / 2, z0: part.z - part.d / 2, z1: part.z + part.d / 2 };
+    if (!valid(edges) || !isCovered(edges, [bounds]) || !(part.h > 0)) problems.push(`detail at ${part.x},${part.z} does not fit the lot`);
   }
   if (!plan.floors.length) return [...problems, 'plan has no floors'];
 

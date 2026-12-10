@@ -33,6 +33,7 @@ import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
 import type { TilePosition } from '../types/world.js';
+import type { StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
 import type { CityTickContext } from '../logic/utilityExports.js';
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
@@ -97,7 +98,7 @@ export class CityRoom {
 
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
-    tile?: TilePosition,
+    tile?: TilePosition, entrance?: StarterEntrance,
   ) {
     this.id = id;
     this.ownerName = ownerName;
@@ -107,7 +108,7 @@ export class CityRoom {
       ownerId,
       siteId,
       ...(tile && !isHomeTile(tile) ? { tile } : {}),
-      ...createStarterLayout(id, ownerId, siteId, tile),
+      ...createStarterLayout(id, ownerId, siteId, tile, entrance),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,

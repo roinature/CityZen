@@ -27,6 +27,8 @@ const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
 
 const ROOM_FLOORS: Record<RoomKind, number> = {
   'vehicle-bay': 0x777d80, briefing: 0x9a8568, control: 0x66707a, interview: 0x8b8f92, evidence: 0x80807a,
+  gallery: 0xb9a184, auditorium: 0x6d3f45, stage: 0xa8794a,
+  library: 0xa27c55, lecture: 0xad8f6a, courtroom: 0x8f6f52, chamber: 0x6f8068,
   exam: 0xc4d3d1, ward: 0xcdd9d6, emergency: 0xb9c9c7, theatre: 0x9fb7b3, pharmacy: 0xc9c6b8, lab: 0xaebabd,
   cellblock: 0x83888b, corridor: 0x9a9891, cell: 0x74797c, yard: 0x8d9a78, gym: 0xc09560, classroom: 0xb0916c, gear: 0x8a8681, workshop: 0x827a70, tower: 0x8f8a84,
   mess: 0xc9c2ac, washroom: 0xb6c7c5, office: 0xb68b61, lobby: 0xa99a82,
@@ -53,11 +55,12 @@ function loadFurniture(name: string): Promise<THREE.Group> {
   return pending;
 }
 
-/** Rooms where vehicles and kit are handled get a painted lower wall. */
+/** Working and formal rooms get a painted or panelled lower wall. */
 const WORK_ROOMS: ReadonlySet<RoomKind> = new Set(['vehicle-bay', 'gear', 'tower', 'workshop', 'evidence', 'cellblock', 'cell',
-  'exam', 'ward', 'emergency', 'theatre', 'lab']);
+  'exam', 'ward', 'emergency', 'theatre', 'lab', 'classroom', 'lecture', 'courtroom', 'chamber',
+  'auditorium', 'stage']);
 /** Props that are the city's own vehicles rather than furniture. */
-const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance']);
+const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance', 'bus']);
 const BARS = 0x59646c;
 
 /** Whether the wall along `axis` at `at` separates a cell from its corridor at `middle`. */
@@ -76,8 +79,8 @@ const TRIM = 0x6d5646;
 async function loadProp(name: string): Promise<THREE.Group> {
   if (name === 'fire-truck') return createFireTruck(await loadFireTruck()).group;
   if (name === 'police-car') return createPoliceCar(await loadPoliceCar()).group;
-  if (name === 'ambulance') {
-    const { group } = createServiceVehicleMesh('ambulance');
+  if (name === 'ambulance' || name === 'bus') {
+    const { group } = createServiceVehicleMesh(name);
     // The street shadow is wider than the body and would shrink the fit.
     group.children[0].removeFromParent();
     group.scale.setScalar(1);
@@ -178,7 +181,9 @@ export class BuildingInterior {
     }
     const current = entrance.liveBuilding?.floors[this.storey];
     const stacked = floors.length > 1;
-    const plan = this.plan = makeInteriorPlan(entrance.key, entrance.label, entrance.interiorPlanId, current, stacked);
+    // The built-in furnishing assumes a rectangle, so other shapes show only what Pascal placed.
+    const plan = this.plan = makeInteriorPlan(entrance.key, entrance.label, entrance.interiorPlanId, current,
+      stacked || (current?.outline.length ?? 0) > 1);
     this.group.userData.plan = plan.id;
     this.group.userData.storey = current?.id;
     const { pascal } = plan;
@@ -186,18 +191,27 @@ export class BuildingInterior {
     const width = plan.halfWidth * 2;
     const depth = INTERIOR_FRONT - plan.back;
     const middle = (plan.back + INTERIOR_FRONT) / 2;
-    this.area = [{ x0: -plan.halfWidth, x1: plan.halfWidth, z0: plan.back, z1: INTERIOR_FRONT }];
-    this.box('oak-floor', 0, -0.025, middle, width, 0.025, depth, 0xb68b61);
-    for (let z = plan.back; z < INTERIOR_FRONT; z += 0.1)
-      this.box('floorboard', 0, 0.0002, z, width, 0.001, 0.003, 0x98734f);
-    if (!stacked && plan.back < -0.25) this.box('bathroom-tiles', (plan.halfWidth + 0.2) / 2, 0.001, (plan.back - 0.25) / 2, plan.halfWidth - 0.2, 0.002, -0.25 - plan.back, 0xb6c7c5);
-    this.box('ceiling', 0, height, middle, width + 0.08, 0.025, depth + 0.08, 0xf4eee1);
+    // An L or U shaped Pascal floor is built wall by wall around its outline.
+    const shaped = pascal && pascal.outline.length > 1 ? pascal : undefined;
+    this.area = shaped?.outline.map(r => ({ ...r }))
+      ?? [{ x0: -plan.halfWidth, x1: plan.halfWidth, z0: plan.back, z1: INTERIOR_FRONT }];
+    for (const r of this.area) {
+      const x = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
+      this.box('oak-floor', x, -0.025, (r.z0 + r.z1) / 2, w, 0.025, r.z1 - r.z0, 0xb68b61);
+      for (let z = r.z0; z < r.z1; z += 0.1) this.box('floorboard', x, 0.0002, z, w, 0.001, 0.003, 0x98734f);
+      this.box('ceiling', x, height, (r.z0 + r.z1) / 2, shaped ? w : width + 0.08, 0.025, r.z1 - r.z0 + (shaped ? 0 : 0.08), 0xf4eee1);
+    }
+    if (!stacked && !shaped && plan.back < -0.25) this.box('bathroom-tiles', (plan.halfWidth + 0.2) / 2, 0.001, (plan.back - 0.25) / 2, plan.halfWidth - 0.2, 0.002, -0.25 - plan.back, 0xb6c7c5);
     const paint = (side: string, fallback: number) =>
       current?.facades.find(facade => facade.side === side)?.interiorColor ?? fallback;
-    this.box('back-wall', 0, 0, plan.back - 0.02, width + 0.08, height, 0.04, paint('back', plan.accent));
-    this.box('front-wall', 0, 0, INTERIOR_FRONT + 0.02, width + 0.08, height, 0.04, paint('front', 0xe7dfce));
-    this.box('side-wall', -plan.halfWidth - 0.02, 0, middle, 0.04, height, depth, paint('left', 0xe7dfce));
-    this.box('side-wall', plan.halfWidth + 0.02, 0, middle, 0.04, height, depth, paint('right', 0xe7dfce));
+    if (shaped) {
+      this.outlineWalls(shaped, height, middle);
+    } else {
+      this.box('back-wall', 0, 0, plan.back - 0.02, width + 0.08, height, 0.04, paint('back', plan.accent));
+      this.box('front-wall', 0, 0, INTERIOR_FRONT + 0.02, width + 0.08, height, 0.04, paint('front', 0xe7dfce));
+      this.box('side-wall', -plan.halfWidth - 0.02, 0, middle, 0.04, height, depth, paint('left', 0xe7dfce));
+      this.box('side-wall', plan.halfWidth + 0.02, 0, middle, 0.04, height, depth, paint('right', 0xe7dfce));
+    }
     for (const wall of plan.walls) {
       this.box('partition', wall.x, wall.y ?? 0, wall.z, wall.w, wall.h ?? height, wall.d, wall.color ?? 0xe7dfce);
       if (!wall.y) this.solids.push(wall);
@@ -208,25 +222,27 @@ export class BuildingInterior {
       this.box('exit-door', door.x, 0, INTERIOR_FRONT - 0.022, door.w, door.h, 0.012, door.color ?? plan.accent);
       this.box('door-handle', door.x - door.w * 0.35, door.h * 0.44, INTERIOR_FRONT - 0.035, 0.012, 0.012, 0.018, 0xe8be67);
     }
-    const backWindows = pascal?.backWindows ?? [-plan.halfWidth / 2, plan.halfWidth / 2]
-      .map(x => ({ x, y: 0.15, w: 0.32, h: 0.13, color: undefined }));
-    const addWindows = (windows: typeof backWindows, z: number, inward: number) => {
-      for (const { x, y, w, h, color } of windows) {
-        this.box('window-frame', x, y - 0.01, z + inward * 0.008, w + 0.04, h + 0.03, 0.02, color ?? 0xf9f1df);
-        this.box('daylight-window', x, y, z + inward * 0.02, w, h, 0.01, 0xadd9e5);
-      }
-    };
-    addWindows(backWindows, plan.back, 1);
-    if (pascal) {
-      addWindows(pascal.frontWindows, INTERIOR_FRONT, -1);
-      for (const [side, sign] of [['left', -1], ['right', 1]] as const) {
-        const facade = pascal.facades.find(value => value.side === side);
-        for (const window of facade?.openings ?? []) {
-          if (window.type !== 'window') continue;
-          this.box('window-frame', sign * (plan.halfWidth - 0.008), window.y - 0.01, middle + window.x,
-            0.02, window.h + 0.03, window.w + 0.04, window.color ?? 0xf9f1df);
-          this.box('daylight-window', sign * (plan.halfWidth - 0.02), window.y, middle + window.x,
-            0.01, window.h, window.w, 0xadd9e5);
+    if (!shaped) {
+      const backWindows = pascal?.backWindows ?? [-plan.halfWidth / 2, plan.halfWidth / 2]
+        .map(x => ({ x, y: 0.15, w: 0.32, h: 0.13, color: undefined }));
+      const addWindows = (windows: typeof backWindows, z: number, inward: number) => {
+        for (const { x, y, w, h, color } of windows) {
+          this.box('window-frame', x, y - 0.01, z + inward * 0.008, w + 0.04, h + 0.03, 0.02, color ?? 0xf9f1df);
+          this.box('daylight-window', x, y, z + inward * 0.02, w, h, 0.01, 0xadd9e5);
+        }
+      };
+      addWindows(backWindows, plan.back, 1);
+      if (pascal) {
+        addWindows(pascal.frontWindows, INTERIOR_FRONT, -1);
+        for (const [side, sign] of [['left', -1], ['right', 1]] as const) {
+          const facade = pascal.facades.find(value => value.side === side);
+          for (const window of facade?.openings ?? []) {
+            if (window.type !== 'window') continue;
+            this.box('window-frame', sign * (plan.halfWidth - 0.008), window.y - 0.01, middle + window.x,
+              0.02, window.h + 0.03, window.w + 0.04, window.color ?? 0xf9f1df);
+            this.box('daylight-window', sign * (plan.halfWidth - 0.02), window.y, middle + window.x,
+              0.01, window.h, window.w, 0xadd9e5);
+          }
         }
       }
     }
@@ -246,6 +262,25 @@ export class BuildingInterior {
     this.ready = Promise.all(furniture).then(() => {});
     this.lift = stacked ? this.placeLift(height) : null;
     this.show();
+  }
+
+  /** Exterior walls and their windows, one run of the outline at a time. */
+  private outlineWalls(floor: NonNullable<InteriorPlan['pascal']>, height: number, middle: number): void {
+    for (const facade of floor.facades) {
+      const across = facade.side === 'front' || facade.side === 'back';
+      const outward = facade.side === 'front' || facade.side === 'right' ? 1 : -1;
+      const face = (name: string, along: number, y: number, length: number, h: number, thickness: number, offset: number, color: number) => {
+        const line = facade.at + outward * offset;
+        this.box(name, across ? along : line, y, middle + (across ? line : along),
+          across ? length : thickness, h, across ? thickness : length, color);
+      };
+      face('outline-wall', facade.center, 0, facade.length, height, 0.04, 0.02, facade.interiorColor ?? 0xe7dfce);
+      for (const window of facade.openings) {
+        if (window.type !== 'window') continue;
+        face('window-frame', window.x, window.y - 0.01, window.w + 0.04, window.h + 0.03, 0.02, -0.008, window.color ?? 0xf9f1df);
+        face('daylight-window', window.x, window.y, window.w, window.h, 0.01, -0.02, 0xadd9e5);
+      }
+    }
   }
 
   private floors(): ReadonlyArray<{ id: string; name: string }> {

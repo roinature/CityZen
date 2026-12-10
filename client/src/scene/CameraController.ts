@@ -148,9 +148,10 @@ export class CameraController {
       this.target.addScaledVector(right, speed);
     }
 
-    // Clamp target to grid bounds (with some margin)
-    this.target.x = clamp(this.target.x, -10, this.plotSize + 10);
-    this.target.z = clamp(this.target.z, -10, this.plotSize + 10);
+    // Keep the view on the town or the neighbouring tiles drawn around it.
+    const reach = this.plotSize * 0.75;
+    this.target.x = clamp(this.target.x, -reach, this.plotSize + reach);
+    this.target.z = clamp(this.target.z, -reach, this.plotSize + reach);
 
     // Update camera position and lookAt
     const camera = this.sceneManager.camera;

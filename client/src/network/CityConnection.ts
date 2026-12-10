@@ -40,6 +40,13 @@ export interface CityConnection {
   listCities(): Promise<CityListItem[]>;
   claimPlot(siteId: string, cityName: string, playerName: string, playerId?: string): Promise<void>;
   joinCity(cityId: string, playerName: string, playerId?: string): Promise<void>;
+  /**
+   * Optional (P2P mode): found a town on the tile across `direction` from a town
+   * the player owns, then open it. Rejects with the reason if it can't.
+   */
+  /** Optional (P2P mode): the live state of one of the player's own towns, read-only. */
+  getTownState?(cityId: string): CityState | null;
+  expandTerritory?(fromCityId: string, direction: import('@cityzen/shared').EdgeDirection, cityName: string, playerName: string, playerId?: string): Promise<void>;
   placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation): Promise<void>;
   paintBuildings(stroke: PlaceBuildingsPayload, playerId: string): Promise<void>;
   demolish(position: Position, playerId?: string, layer?: UtilityLayer): Promise<void>;

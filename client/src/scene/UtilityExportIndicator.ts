@@ -40,8 +40,9 @@ const KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
  *  - A beacon in the service's colour stands just outside each crossing cell:
  *    bright while that service is being sold, faded when the line is connected
  *    but there is no spare capacity to sell.
- *  - A floating label per neighbouring town names it and lists what it buys
- *    and the income per tick.
+ *  - While the power, water or sewage layer is open, a floating label per
+ *    neighbouring town names it and shows what it buys of that service and
+ *    the income per tick. Labels are hidden on the surface view.
  */
 export class UtilityExportIndicator {
   private group = new THREE.Group();
@@ -49,6 +50,9 @@ export class UtilityExportIndicator {
   private postGeometry: THREE.CylinderGeometry;
   private capGeometry: THREE.SphereGeometry;
   private lastKey = '';
+  /** The service whose labels are shown, or null on the surface view. */
+  private labelKind: UtilityExportKind | null = null;
+  private last: { state: CityState; worldState: WorldState | null } | null = null;
 
   constructor(private scene: THREE.Scene) {
     this.group.name = 'utility-export-indicators';
@@ -59,7 +63,16 @@ export class UtilityExportIndicator {
     this.capGeometry.translate(0, CELL_SIZE * 0.78, 0);
   }
 
+  /** Show labels for the open utility layer; any other layer hides them. */
+  setLayer(layer: string): void {
+    const kind = (KINDS as readonly string[]).includes(layer) ? layer as UtilityExportKind : null;
+    if (kind === this.labelKind) return;
+    this.labelKind = kind;
+    if (this.last) this.update(this.last.state, this.last.worldState);
+  }
+
   update(state: CityState, worldState: WorldState | null): void {
+    this.last = { state, worldState };
     const gridSize = state.grid.length;
     const neighbors = worldState ? findUtilityNeighbors(state.id, worldState.cities) : [];
     const neighborByDir = new Map<EdgeDirection, UtilityNeighbor>(neighbors.map(n => [n.direction, n]));
@@ -68,6 +81,7 @@ export class UtilityExportIndicator {
 
     const key = JSON.stringify([
       gridSize,
+      this.labelKind,
       neighbors.map(n => [n.direction, n.name]),
       cells.map(c => `${c.kind}${c.direction}${c.along}`),
       deals.map(d => [d.kind, d.direction, d.amount, d.neighborDemand, d.income]),
@@ -89,15 +103,16 @@ export class UtilityExportIndicator {
       this.group.add(post, cap);
     }
 
-    // One label per town, centred on that edge's crossings.
+    // One label per town for the open layer's service, centred on its crossings.
+    const labelKind = this.labelKind;
+    if (!labelKind) return;
     for (const [direction, neighbor] of neighborByDir) {
-      const edgeCells = cells.filter(c => c.direction === direction);
+      const edgeCells = cells.filter(c => c.direction === direction && c.kind === labelKind);
       if (edgeCells.length === 0) continue;
       const alongs = edgeCells.map(c => c.along);
       const mid = (Math.min(...alongs) + Math.max(...alongs) + 1) / 2;
-      const edgeDeals = deals.filter(d => d.direction === direction);
-      const kinds = KINDS.filter(k => edgeCells.some(c => c.kind === k));
-      const label = this.createLabel(neighbor.name, kinds, edgeDeals);
+      const deal = deals.find(d => d.direction === direction && d.kind === labelKind);
+      const label = this.createLabel(neighbor.name, labelKind, deal);
       const { x, z } = this.outsidePoint(direction, mid, 3, gridSize);
       label.position.set(x, CELL_SIZE * 2.2, z);
       this.group.add(label);
@@ -149,17 +164,15 @@ export class UtilityExportIndicator {
     return material;
   }
 
-  private createLabel(townName: string, kinds: UtilityExportKind[], deals: UtilityExportDeal[]): THREE.Sprite {
+  private createLabel(townName: string, kind: UtilityExportKind, deal: UtilityExportDeal | undefined): THREE.Sprite {
+    const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
     const lines: Array<{ text: string; color: string }> = [{ text: `→ ${townName}`, color: '#ffffff' }];
-    for (const kind of kinds) {
-      const deal = deals.find(d => d.kind === kind);
-      const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
-      lines.push(deal
-        ? { text: `${KIND_LABEL[kind]}: ${deal.amount} ${KIND_UNIT[kind]}  +$${deal.income.toFixed(2)}`, color }
-        : { text: `${KIND_LABEL[kind]}: no spare capacity`, color: '#9e9e9e' });
+    if (deal) {
+      lines.push({ text: `${KIND_LABEL[kind]}: ${deal.amount} / ${deal.neighborDemand} ${KIND_UNIT[kind]}`, color });
+      lines.push({ text: `+$${deal.income.toFixed(2)}/tick`, color: '#a5d6a7' });
+    } else {
+      lines.push({ text: `${KIND_LABEL[kind]}: no spare capacity`, color: '#9e9e9e' });
     }
-    const total = deals.reduce((s, d) => s + d.income, 0);
-    if (total > 0) lines.push({ text: `Total +$${total.toFixed(2)}/tick`, color: '#a5d6a7' });
 
     const font = '600 26px system-ui, sans-serif';
     const lineH = 34;

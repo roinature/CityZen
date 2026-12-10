@@ -1,4 +1,4 @@
-import { type CityState, type TilePosition, AUTO_SAVE_INTERVAL_MS, CityRoom } from '@cityzen/shared';
+import { type CityState, AUTO_SAVE_INTERVAL_MS, CityRoom } from '@cityzen/shared';
 import { loadCityState, saveCityState } from '../persistence/jsonStore.js';
 import { broadcastToChannel } from '../realtime/supabaseBroadcast.js';
 import { IS_SERVERLESS } from '../config.js';
@@ -16,9 +16,9 @@ export class GameRoom extends CityRoom {
   private collectBroadcast?: CityBroadcast;
 
   constructor(id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState,
-    collectBroadcast?: CityBroadcast, siteId?: string, tile?: TilePosition,
+    collectBroadcast?: CityBroadcast, siteId?: string,
   ) {
-    super(id, name, ownerId, ownerName, existingState, siteId, tile);
+    super(id, name, ownerId, ownerName, existingState, siteId);
     this.collectBroadcast = collectBroadcast;
     this.persistedRevision = existingState?.updatedAt;
   }

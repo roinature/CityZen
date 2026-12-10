@@ -15,26 +15,24 @@ export function buildPascalExterior(plan: PascalBuilding): ResidentialModel[] {
     return material;
   }
   for (const floor of plan.floors) {
-    const sizes = [floor.halfWidth, (INTERIOR_FRONT - floor.back) / 2] as const;
-    const centerZ = floor.frontZ - sizes[1];
+    const centerZ = floor.frontZ - (INTERIOR_FRONT - floor.back) / 2;
     // Floor plates close the top of each shell, including setback terraces.
-    const plate = new THREE.Mesh(
-      new THREE.BoxGeometry(sizes[0] * 2, 0.015, sizes[1] * 2),
-      paint(0xa49c8e),
-    );
-    plate.position.set(floor.centerX, floor.elevation + Math.max(...floor.facades.map(facade => facade.h)), centerZ);
-    group.add(plate);
+    const top = floor.elevation + Math.max(...floor.facades.map(facade => facade.h));
+    for (const r of floor.outline) {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(r.x1 - r.x0, 0.015, r.z1 - r.z0), paint(0xa49c8e));
+      plate.position.set(floor.centerX + (r.x0 + r.x1) / 2, top, floor.frontZ + (r.z0 + r.z1) / 2 - INTERIOR_FRONT);
+      group.add(plate);
+    }
     for (const facade of floor.facades) {
       const across = facade.side === 'front' || facade.side === 'back';
       const sign = facade.side === 'front' || facade.side === 'right' ? 1 : -1;
-      const [span, depth] = across ? sizes : [sizes[1], sizes[0]];
       const face = (x: number, y: number, w: number, h: number, d: number, color: number, offset = 0) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(across ? w : d, h, across ? d : w), paint(color));
-        const outer = sign * (depth + offset);
+        const outer = facade.at + sign * offset;
         mesh.position.set(floor.centerX + (across ? x : outer), floor.elevation + y + h / 2, centerZ + (across ? outer : x));
         group.add(mesh);
       };
-      face(0, 0, span * 2, facade.h, 0.025, facade.color ?? 0xd8c7a9);
+      face(facade.center, 0, facade.length, facade.h, 0.025, facade.color ?? 0xd8c7a9);
       for (const opening of facade.openings) {
         const door = opening.type === 'door';
         face(opening.x, opening.y, opening.w, opening.h, 0.012, opening.color ?? 0xf3eddb, 0.018);

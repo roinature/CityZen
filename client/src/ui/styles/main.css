@@ -4714,3 +4714,84 @@ body.driving .building-card {
   .message-notification { transition: none; }
   .message-notification.priority-critical.enter { animation: none; }
 }
+
+/* --- Territory: expand to or travel to the tile across each edge --- */
+.territory-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.territory-controls[hidden],
+.territory-dialog[hidden],
+.territory-button[hidden] {
+  display: none;
+}
+
+.territory-button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-color: var(--hud-edge);
+  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.territory-button:hover,
+.territory-button:focus-visible {
+  border-color: var(--hud-accent);
+}
+
+.territory-button:not(.is-travel) {
+  color: var(--hud-accent);
+}
+
+.territory-dialog {
+  position: fixed;
+  pointer-events: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(320px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 10px;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.territory-dialog h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.territory-name {
+  padding: 8px 10px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  color: var(--hud-text);
+  background: #ffffff10;
+  font: inherit;
+  font-size: 14px;
+}
+
+.territory-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.territory-found {
+  color: var(--hud-surface);
+  background: var(--hud-accent);
+}

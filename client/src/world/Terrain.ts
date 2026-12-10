@@ -1,6 +1,7 @@
-import { getSite, type Grid } from '@cityzen/shared';
+import { getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type TilePosition } from '@cityzen/shared';
 import { drawSiteMap } from './SiteMap.js';
 import { loadCountryside } from './Countryside.js';
+import { applyGroundShader } from './GroundShader.js';
 import * as THREE from 'three';
 import { BUILDING_DEFS, BuildingType, DEFAULT_GRID_SIZE, CELL_SIZE, getStarterEntranceX } from '@cityzen/shared';
 
@@ -42,10 +43,11 @@ function addTreeGroves(scene: THREE.Scene, size: number, entranceX: number): voi
     for (let i = 0; i < grove.count * 4; i++) {
       const angle = random() * Math.PI * 2;
       const radius = Math.sqrt(random()) * CELL_SIZE;
-      const x = grove.x * size + Math.cos(angle) * radius * 6;
-      const z = grove.z * size + Math.sin(angle) * radius * 5;
-      // Keep trunks and overhanging crowns clear of the grid and the road.
-      if (x > -1 && x < size + 1 && z > -1 && z < size + 1) continue;
+      // Groves ring the town's neighbouring tiles, three plots across.
+      const x = (0.5 + (grove.x - 0.5) * 3) * size + Math.cos(angle) * radius * 6;
+      const z = (0.5 + (grove.z - 0.5) * 3) * size + Math.sin(angle) * radius * 5;
+      // Keep trunks and overhanging crowns clear of the tiles and the road.
+      if (x > -size - 1 && x < 2 * size + 1 && z > -size - 1 && z < 2 * size + 1) continue;
       if (z >= size && Math.abs(x - entranceX) < 2.4) continue;
       if (trees.some(tree => Math.hypot(tree.x - x, tree.z - z) < 0.6)) continue;
       const pine = random() < 0.37;
@@ -190,7 +192,9 @@ export function createTerrain(scene: THREE.Scene) {
   grass.repeat.set(size / 8, size / 8);
   const geometry = new THREE.PlaneGeometry(size, size);
   geometry.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 }));
+  const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
+  applyGroundShader(groundMaterial);
+  const mesh = new THREE.Mesh(geometry, groundMaterial);
   mesh.position.set(size / 2, 0, size / 2);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
@@ -202,7 +206,10 @@ export function createTerrain(scene: THREE.Scene) {
   outerGrass.repeat.set(outerSize / 8, outerSize / 8);
   const outerGeometry = new THREE.PlaneGeometry(outerSize, outerSize);
   outerGeometry.rotateX(-Math.PI / 2);
-  const outer = new THREE.Mesh(outerGeometry, new THREE.MeshLambertMaterial({ map: outerGrass }));
+  const outerMaterial = new THREE.MeshLambertMaterial({ map: outerGrass });
+  // Same seed and scales as the plot, so the noise runs on across the edge.
+  applyGroundShader(outerMaterial);
+  const outer = new THREE.Mesh(outerGeometry, outerMaterial);
   // Separate the fallback plane from the graded landscape to avoid z-fighting
   // in the level shoulder around the city and along the entrance road.
   outer.position.set(size / 2, -0.3, size / 2);
@@ -229,18 +236,27 @@ export function createTerrain(scene: THREE.Scene) {
   scene.add(entranceRoad);
 
   let activeSite: string | undefined;
+  let activeGrid: Grid | undefined;
   let siteTexture: THREE.CanvasTexture | undefined;
-  function setSite(siteId?: string, grid?: Grid) {
-    if (activeSite === siteId && !grid) return;
-    activeSite = siteId;
+  /** Paint the plot with its tile's land; a tile beyond home is redrawn once its terrain has loaded. */
+  function setSite(siteId?: string, grid?: Grid, tile?: TilePosition) {
+    const key = `${siteId ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}`;
+    if (activeSite === key && !grid) return;
+    activeSite = key;
+    activeGrid = grid;
     siteTexture?.dispose();
     const site = getSite(siteId);
-    siteTexture = site ? new THREE.CanvasTexture(drawSiteMap(site.id, grid).canvas) : undefined;
+    siteTexture = site ? new THREE.CanvasTexture(drawSiteMap(site.id, grid, tile).canvas) : undefined;
     if (siteTexture) {
       siteTexture.colorSpace = THREE.SRGBColorSpace;
     }
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
+    if (site && !isHomeTile(tile) && !hasSiteRegion(site.id)) {
+      void loadSiteRegion(site.id).then(() => {
+        if (activeSite === key) setSite(siteId, activeGrid, tile);
+      }).catch(error => console.warn('Terrain for this tile could not load; showing it flat.', error));
+    }
   }
   const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {
     scene.add(group);

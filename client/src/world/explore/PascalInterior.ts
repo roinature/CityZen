@@ -76,6 +76,8 @@ export interface PascalInterior {
   frontWindows: InteriorOpening[];
   backWindows: InteriorOpening[];
   facades: PascalFacade[];
+  /** The floor inside the exterior walls: one rectangle, or several for L, U and other shapes. */
+  outline: Array<{ x0: number; x1: number; z0: number; z1: number }>;
   items: Array<{ assetId?: string; name: string; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }>;
 }
 
@@ -97,6 +99,11 @@ export interface PascalBuilding {
 
 interface PascalFacade {
   side: 'front' | 'back' | 'left' | 'right';
+  /** Offset from the floor's centre along the side's axis: z for front and back, x for the others. */
+  at: number;
+  /** Middle of the wall along its length, from the floor's centre, and that length. */
+  center: number;
+  length: number;
   h: number;
   color?: number;
   interiorColor?: number;
@@ -190,6 +197,98 @@ function readColor(scene: PascalScene, node: SceneNode, slot?: string, preset?: 
     ?? (libraryId ? colourValue(PASCAL_MATERIAL_COLORS[libraryId]) : undefined);
 }
 
+interface Run {
+  start: Point;
+  end: Point;
+  across: boolean;
+}
+
+type Side = PascalFacade['side'];
+
+/**
+ * Finds the inside of a floor drawn with axis-aligned walls, by flooding in from
+ * beyond them. Returns the inside as rectangles, and which walls face outward.
+ */
+function readOutline<W extends Run>(walls: readonly W[]) {
+  const unique = (values: number[]) => values.sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > EPSILON);
+  const xs = unique(walls.flatMap(w => [w.start[0], w.end[0]]));
+  const zs = unique(walls.flatMap(w => [w.start[1], w.end[1]]));
+  const columns = xs.length - 1, rows = zs.length - 1;
+  /** The wall along a grid edge: `line` is its fixed coordinate, `step` the gap it spans. */
+  const wallAt = (across: boolean, line: number, step: number) => {
+    const fixed = across ? zs[line] : xs[line];
+    const span = across ? xs : zs;
+    const middle = (span[step] + span[step + 1]) / 2;
+    const along = across ? 0 : 1;
+    return walls.find(w => w.across === across && near(w.start[across ? 1 : 0], fixed)
+      && middle > Math.min(w.start[along], w.end[along]) && middle < Math.max(w.start[along], w.end[along]));
+  };
+  // Cells are numbered from -1 so that a ring of them surrounds the walls.
+  const key = (i: number, k: number) => (i + 1) * (rows + 2) + k + 1;
+  const outside = new Set([key(-1, -1)]);
+  const queue: Array<[number, number]> = [[-1, -1]];
+  for (const [i, k] of queue) {
+    for (const [di, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nk = k + dk;
+      if (ni < -1 || nk < -1 || ni > columns || nk > rows || outside.has(key(ni, nk))) continue;
+      const crossesZ = di === 0;
+      const line = crossesZ ? Math.max(k, nk) : Math.max(i, ni);
+      const step = crossesZ ? i : k;
+      if (step >= 0 && step < (crossesZ ? columns : rows) && wallAt(crossesZ, line, step)) continue;
+      outside.add(key(ni, nk));
+      queue.push([ni, nk]);
+    }
+  }
+  const inside = (i: number, k: number) => i >= 0 && k >= 0 && i < columns && k < rows && !outside.has(key(i, k));
+  const all: Array<[number, number]> = [];
+  for (let k = 0; k < rows; k++) for (let i = 0; i < columns; i++) if (inside(i, k)) all.push([i, k]);
+  const open = () => new Error('Expected a closed Pascal exterior');
+  if (!all.length) throw open();
+  const joined = new Set([key(...all[0])]);
+  const reach: Array<[number, number]> = [all[0]];
+  for (const [i, k] of reach) {
+    for (const [ni, nk] of [[i + 1, k], [i - 1, k], [i, k + 1], [i, k - 1]]) {
+      if (!inside(ni, nk) || joined.has(key(ni, nk))) continue;
+      joined.add(key(ni, nk));
+      reach.push([ni, nk]);
+    }
+  }
+  if (joined.size !== all.length) throw new Error('Use one connected floor outline');
+
+  const shell = new Map<W, Side>();
+  const partitions = new Set<W>();
+  for (const across of [true, false]) {
+    for (let line = 0; line < (across ? zs : xs).length; line++) {
+      for (let step = 0; step < (across ? columns : rows); step++) {
+        const wall = wallAt(across, line, step);
+        if (!wall) continue;
+        const before = across ? inside(step, line - 1) : inside(line - 1, step);
+        const after = across ? inside(step, line) : inside(line, step);
+        if (!before && !after) throw open();
+        if (before && after) partitions.add(wall);
+        else shell.set(wall, across ? before ? 'front' : 'back' : before ? 'right' : 'left');
+      }
+    }
+  }
+  if ([...shell.keys()].some(wall => partitions.has(wall))) {
+    throw new Error('Split walls where they leave the exterior outline');
+  }
+
+  // Merge cells along x, then stack rows that span the same width.
+  const cells: Array<{ x0: number; x1: number; z0: number; z1: number }> = [];
+  for (let k = 0; k < rows; k++) {
+    for (let i = 0; i < columns; i++) {
+      if (!inside(i, k) || inside(i - 1, k)) continue;
+      let end = i;
+      while (inside(end + 1, k)) end++;
+      const below = cells.find(r => r.x0 === xs[i] && r.x1 === xs[end + 1] && r.z1 === zs[k]);
+      if (below) below.z1 = zs[k + 1];
+      else cells.push({ x0: xs[i], x1: xs[end + 1], z0: zs[k], z1: zs[k + 1] });
+    }
+  }
+  return { cells, shell };
+}
+
 function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, elevation: number): PascalInterior {
   const color = (node: SceneNode, slot?: string, preset?: string) => readColor(scene, node, slot, preset);
   const walls = nodes.filter(node => node.type === 'wall' && node.parentId === level.id).map(node => {
@@ -211,25 +310,16 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
   const maxX = Math.max(...corners.map(([x]) => x));
   const minZ = Math.min(...corners.map(([, z]) => z));
   const maxZ = Math.max(...corners.map(([, z]) => z));
-  const horizontalEdge = (z: number) => walls.find(wall => wall.across && near(wall.start[1], z)
-    && near(wall.length, maxX - minX));
-  const verticalEdge = (x: number) => walls.find(wall => !wall.across && near(wall.start[0], x)
-    && near(wall.length, maxZ - minZ));
-  const front = horizontalEdge(maxZ);
-  const rear = horizontalEdge(minZ);
-  const left = verticalEdge(minX);
-  const right = verticalEdge(maxX);
-  if (!front || !rear || !left || !right) throw new Error('Expected a rectangular Pascal exterior');
-  const shell = [front, rear, left, right];
   const dimensions = [maxX - minX, maxZ - minZ];
   if (dimensions.some(size => size < 6 || size > 128)) {
     throw new Error('Use a floor footprint between 6 and 128 metres on each side');
   }
+  const { cells, shell } = readOutline(walls);
   const centerX = (minX + maxX) / 2;
   const xCell = (x: number) => (x - centerX) / METRES_PER_CELL;
   const zCell = (z: number) => (z - maxZ) / METRES_PER_CELL + INTERIOR_FRONT;
   const hosted = (wallId: string, type: string) => nodes.filter(node => node.type === type && node.parentId === wallId);
-  const facadeOpenings = (wall: typeof front, type: string): InteriorOpening[] => hosted(wall.node.id, type).map(node => {
+  const facadeOpenings = (wall: (typeof walls)[number], type: string): InteriorOpening[] => hosted(wall.node.id, type).map(node => {
     const { offset, w, h, y } = opening(node, wall.length);
     const axis = wall.across ? 0 : 1;
     const sign = Math.sign(wall.end[axis] - wall.start[axis]);
@@ -238,12 +328,26 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
     return { x, y: y / METRES_PER_CELL, w: w / METRES_PER_CELL, h: h / METRES_PER_CELL,
       color: (type === 'door' ? color(node, 'panel') ?? color(node, 'leaf') : color(node, 'frame')) };
   });
+  const middleZ = (zCell(minZ) + INTERIOR_FRONT) / 2;
+  const order = ['front', 'back', 'left', 'right'] as const;
+  const faces = [...shell].map(([wall, side]) => {
+    const along = wall.across ? 0 : 1;
+    const middle = (wall.start[along] + wall.end[along]) / 2;
+    return {
+      wall, side,
+      at: wall.across ? zCell(wall.start[1]) - middleZ : xCell(wall.start[0]),
+      center: wall.across ? xCell(middle) : zCell(middle) - middleZ,
+    };
+  }).sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side)
+    // The outermost wall of each side comes first, and speaks for that side.
+    || (a.side === 'front' || a.side === 'right' ? b.at - a.at : a.at - b.at));
+  const frontage = faces.filter(face => face.side === 'front' && near(face.wall.start[1], maxZ));
   // Prefer the front door closest to the center when a lobby has several entrances.
-  const door = facadeOpenings(front, 'door').filter(door => near(door.y, 0) && door.w >= 0.08)
-    .sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
+  const door = frontage.flatMap(face => facadeOpenings(face.wall, 'door'))
+    .filter(door => near(door.y, 0) && door.w >= 0.08).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
   const partitions: InteriorWall[] = [];
   for (const wall of walls) {
-    if (shell.includes(wall)) continue;
+    if (shell.has(wall)) continue;
     const axis = wall.across ? 0 : 1;
     const sign = Math.sign(wall.end[axis] - wall.start[axis]);
     const add = (start: number, end: number, bottom: number) => {
@@ -275,11 +379,11 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
     }
     add(end, wall.length, 0);
   }
-  const sides = ['front', 'back', 'left', 'right'] as const;
-  const facades = shell.map((wall, index): PascalFacade => {
+  const facades = faces.map(({ wall, side, at, center }): PascalFacade => {
     const exteriorFace = wall.node.frontSide === 'exterior' ? 'a' : 'b';
     return {
-      side: sides[index],
+      side, at, center,
+      length: wall.length / METRES_PER_CELL,
       h: wall.height / METRES_PER_CELL,
       color: color(wall.node, exteriorFace, wall.node.exteriorMaterialPreset),
       interiorColor: color(wall.node, exteriorFace === 'a' ? 'b' : 'a', wall.node.interiorMaterialPreset),
@@ -289,6 +393,7 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
       ],
     };
   });
+  const outline = cells.map(r => ({ x0: xCell(r.x0), x1: xCell(r.x1), z0: zCell(r.z0), z1: zCell(r.z1) }));
   const items = nodes.flatMap(node => {
     if (node.type !== 'item' || node.parentId !== level.id || !node.asset?.name) return [];
     const [x, y, z] = node.position ?? [];
@@ -301,13 +406,17 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
       w: w * scaleX / METRES_PER_CELL, h: h * scaleY / METRES_PER_CELL,
       d: d * scaleZ / METRES_PER_CELL, yaw: rotation }];
   });
-  const backWindows = facades[1].openings.filter(value => value.type === 'window');
-  const frontWindows = facades[0].openings.filter(value => value.type === 'window');
+  const windows = (side: PascalFacade['side']) => {
+    const outermost = facades.find(facade => facade.side === side)!;
+    return facades.filter(facade => facade.side === side && near(facade.at, outermost.at))
+      .flatMap(facade => facade.openings.filter(value => value.type === 'window'));
+  };
+  const backWindows = windows('back'), frontWindows = windows('front');
   return {
     id: level.id, name: level.name ?? (level.level === 0 ? 'Ground floor' : `Floor ${level.level}`),
     elevation, centerX: centerX / METRES_PER_CELL, frontZ: maxZ / METRES_PER_CELL,
-    halfWidth: xCell(maxX), back: zCell(minZ), height: front.height / METRES_PER_CELL,
-    walls: partitions, door, frontWindows, backWindows, facades, items,
+    halfWidth: xCell(maxX), back: zCell(minZ), height: (frontage[0]?.wall.height ?? 2.72) / METRES_PER_CELL,
+    walls: partitions, door, frontWindows, backWindows, facades, outline, items,
   };
 }
 

@@ -6,12 +6,21 @@ const smooth = (distance: number, width: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Keep the entire city and its entrance level, blending into the original hills. */
+/**
+ * The landscape is SCALE plots across, centred on the town; the town and the
+ * eight tiles around it (where neighbouring towns stand) stay level.
+ */
+const SCALE = 8;
+const LEVEL_TILES = 1;
+
+/** Keep the town, its neighbouring tiles and its entrance level, blending into the original hills. */
 export function countrysideHeight(x: number, z: number, originalY: number, size: number, entranceX: number): number {
-  const plotDistance = Math.max(-x, x - size, -z, z - size) - 8;
+  const reach = size * LEVEL_TILES;
+  const plotDistance = Math.max(-x - reach, x - size - reach, -z - reach, z - size - reach) - 4;
   const roadDistance = z >= size - 8 ? Math.abs(x - entranceX) - 4 : Infinity;
   const relief = smooth(Math.min(plotDistance, roadDistance), 20);
-  const edgeDistance = Math.min(x + size * 1.5, size * 2.5 - x, z + size * 1.5, size * 2.5 - z);
+  const half = size * SCALE / 2;
+  const edgeDistance = Math.min(x - size / 2 + half, size / 2 + half - x, z - size / 2 + half, size / 2 + half - z);
   return GROUND_Y + (originalY - GROUND_Y) * relief * smooth(edgeDistance, 12);
 }
 
@@ -24,11 +33,12 @@ export async function loadCountryside(size: number, entranceX: number): Promise<
   scene.updateMatrixWorld(true);
   const group = new THREE.Group();
   group.name = 'terrapoly-countryside';
-  // A 256-unit landscape surrounds the 64-unit city. Keep vertical relief modest
-  // so the mountain remains scenery instead of obscuring the city overview.
+  // A 512-unit landscape surrounds the 64-unit city and its neighbouring tiles.
+  // Keep vertical relief modest so the hills remain scenery instead of obscuring
+  // the city overview.
   const transform = new THREE.Matrix4().compose(
     new THREE.Vector3(size / 2, GROUND_Y - new THREE.Box3().setFromObject(sourceTerrain).min.y * 0.85, size / 2),
-    new THREE.Quaternion(), new THREE.Vector3(size * 4 / 100, 0.85, size * 4 / 100),
+    new THREE.Quaternion(), new THREE.Vector3(size * SCALE / 100, 0.85, size * SCALE / 100),
   );
   const geometry = sourceTerrain.geometry.clone().applyMatrix4(sourceTerrain.matrixWorld).applyMatrix4(transform);
   // Sample the unmodified terrain when moving trees/rocks onto the graded land.
@@ -82,12 +92,13 @@ export async function loadCountryside(size: number, entranceX: number): Promise<
       const bounds = new THREE.Box3();
       for (const i of vertices) bounds.expandByPoint(point.fromBufferAttribute(position, i));
       const { x, z } = bounds.getCenter(new THREE.Vector3());
-      const touchesCity = bounds.max.x > -4 && bounds.min.x < size + 4 && bounds.max.z > -4 && bounds.min.z < size + 4;
+      const reach = size * LEVEL_TILES + 4;
+      const touchesCity = bounds.max.x > -reach && bounds.min.x < size + reach && bounds.max.z > -reach && bounds.min.z < size + reach;
       const touchesRoad = bounds.max.z > size && bounds.max.x > entranceX - 4 && bounds.min.x < entranceX + 4;
       if (touchesCity || touchesRoad) { removed.add(id); continue; }
       const oldY = sample(x, z);
       const shift = countrysideHeight(x, z, oldY, size, entranceX) - oldY;
-      const propScale = 0.85 / (size * 4 / 100);
+      const propScale = 0.85 / (size * SCALE / 100);
       for (const i of vertices) {
         position.setXYZ(i, x + (position.getX(i) - x) * propScale, position.getY(i) + shift, z + (position.getZ(i) - z) * propScale);
       }
@@ -111,8 +122,8 @@ export async function loadCountryside(size: number, entranceX: number): Promise<
   // square edges cannot show through the graded city or entrance corridor.
   const grass = sourceTerrain.material.map.clone();
   // PlaneGeometry's V axis runs opposite to the source terrain's Z axis.
-  grass.repeat.set(0.25, -0.25);
-  grass.offset.set(0.375, 0.625);
+  grass.repeat.set(1 / SCALE, -1 / SCALE);
+  grass.offset.set(0.5 - 0.5 / SCALE, 0.5 + 0.5 / SCALE);
   scene.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.geometry.dispose();

@@ -1,0 +1,147 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  BuildingType,
+  CityRoom,
+  createStarterLayout,
+  findMatchingConnections,
+  getSite,
+  setSiteRegionLoader,
+  type CityState,
+} from '@cityzen/shared';
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) return nextResolve(specifier.slice(0, -3) + '.ts', context);
+  return nextResolve(specifier, context);
+} });
+const { LocalCityHost } = await import('../src/network/p2p/LocalCityHost.ts');
+
+setSiteRegionLoader(async id => new Uint8Array(await readFile(new URL(`../public/terrain/${id}.bin`, import.meta.url))));
+
+const SITE = 'jezreel-valley';
+const sink = { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, persist: async () => {} };
+
+/** A host owning one home town with a road reaching its east edge at z = 20. */
+function hostWithHomeTown() {
+  const home = new CityRoom('home', 'Home', 'owner', 'Mayor', undefined, SITE);
+  for (let x = 50; x < 64; x++) {
+    const id = `east-road-${x}`;
+    home.state.buildings.push({ id, type: BuildingType.ROAD_STREET, position: { x, z: 20 }, placedBy: 'owner', placedAt: 0, orientation: 'EW' });
+    home.state.grid[x][20].buildingId = id;
+  }
+  const record = { version: 2 as const, worldId: 'region', clock: home.state.clock, population: [], cities: [{ city: home.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
+  return new LocalCityHost('region', 'owner', record, sink);
+}
+
+const cityOf = (host: InstanceType<typeof LocalCityHost>, id: string): CityState =>
+  host.toOwnedWorldRecord().cities.find(c => c.city.id === id)!.city;
+
+test('the home town still starts with its street coming in from the south', () => {
+  const { buildings } = createStarterLayout('c', 'o', SITE);
+  assert.deepEqual(buildings.map(b => [b.id, b.position.x, b.position.z, b.orientation]),
+    Array.from({ length: 9 }, (_, i) => [`c:starter-street:${55 + i}`, 35, 55 + i, 'NS']));
+});
+
+test('expanding founds a town next door whose street meets the border road', async () => {
+  const host = hostWithHomeTown();
+  try {
+    const result = await host.expandTerritory('home', 'east', 'Home East', 'Mayor');
+    assert.ok(result.success, result.error);
+    const town = cityOf(host, result.cityId as string);
+    assert.equal(town.siteId, SITE);
+    assert.deepEqual(town.tile, { tx: 1, tz: 0 });
+    assert.equal(town.ownerId, 'owner');
+    assert.ok(host.ownsCity(town.id));
+
+    // Its starter street runs in from the west edge, level with the home town's road.
+    const street = town.buildings.filter(b => b.type === BuildingType.ROAD_STREET);
+    assert.equal(street.length, 9);
+    assert.ok(street.every(b => b.position.z === 20 && b.position.x < 9 && b.orientation === 'EW'));
+
+    // On the world map it sits one cell east of home, and the two roads join.
+    const entries = host.getOwnedEntries();
+    const homeEntry = entries.find(e => e.cityId === 'home')!;
+    const eastEntry = entries.find(e => e.cityId === town.id)!;
+    const site = getSite(SITE)!;
+    assert.deepEqual(eastEntry.position, { wx: site.position.wx + 1, wz: site.position.wz });
+    assert.deepEqual(findMatchingConnections(homeEntry, eastEntry), { direction: 'east', positions: [20] });
+  } finally {
+    host.stop();
+  }
+});
+
+test('a town with no border road on that side still gets a street on the shared edge', async () => {
+  const host = hostWithHomeTown();
+  try {
+    const result = await host.expandTerritory('home', 'north', 'Home North', 'Mayor');
+    assert.ok(result.success, result.error);
+    const town = cityOf(host, result.cityId as string);
+    assert.deepEqual(town.tile, { tx: 0, tz: -1 });
+    const street = town.buildings.filter(b => b.type === BuildingType.ROAD_STREET);
+    assert.equal(street.length, 9);
+    assert.ok(street.every(b => b.position.z >= 55 && b.orientation === 'NS'), 'comes in from the south edge, facing home');
+  } finally {
+    host.stop();
+  }
+});
+
+test('expansion stops at taken tiles and at the edge of the region', async () => {
+  const host = hostWithHomeTown();
+  try {
+    const first = await host.expandTerritory('home', 'east', 'East 1', 'Mayor');
+    assert.ok(first.success);
+    const again = await host.expandTerritory('home', 'east', 'East again', 'Mayor');
+    assert.equal(again.success, false);
+    assert.match(again.error!, /East 1 is already to the east/);
+
+    const second = await host.expandTerritory(first.cityId as string, 'east', 'East 2', 'Mayor');
+    assert.ok(second.success, second.error);
+    assert.deepEqual(cityOf(host, second.cityId as string).tile, { tx: 2, tz: 0 });
+    const beyond = await host.expandTerritory(second.cityId as string, 'east', 'East 3', 'Mayor');
+    assert.equal(beyond.success, false);
+    assert.match(beyond.error!, /ends here/);
+
+    assert.equal((await host.expandTerritory('nowhere', 'east', 'X', 'Mayor')).success, false);
+  } finally {
+    host.stop();
+  }
+});
+
+test('expansion towns keep their tile through a save and reload', async () => {
+  const host = hostWithHomeTown();
+  let saved: ReturnType<typeof host.toOwnedWorldRecord>;
+  let townId: string;
+  try {
+    const result = await host.expandTerritory('home', 'south', 'Home South', 'Mayor');
+    assert.ok(result.success, result.error);
+    townId = result.cityId as string;
+    saved = JSON.parse(JSON.stringify(host.toOwnedWorldRecord()));
+  } finally {
+    host.stop();
+  }
+  const restored = new LocalCityHost('region', 'owner', saved, sink);
+  try {
+    assert.deepEqual(cityOf(restored, townId).tile, { tx: 0, tz: 1 });
+    const entry = restored.getOwnedEntries().find(e => e.cityId === townId)!;
+    assert.deepEqual(entry.tile, { tx: 0, tz: 1 });
+    // The tile it was founded from now counts as taken.
+    const again = await restored.expandTerritory('home', 'south', 'Twice', 'Mayor');
+    assert.equal(again.success, false);
+  } finally {
+    restored.stop();
+  }
+});
+
+test('a town from before Earth sites cannot expand', async () => {
+  const legacy = new CityRoom('legacy', 'Old Town', 'owner', 'Mayor');
+  const record = { version: 2 as const, worldId: 'region', clock: legacy.state.clock, population: [], cities: [{ city: legacy.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
+  const host = new LocalCityHost('region', 'owner', record, sink);
+  try {
+    const result = await host.expandTerritory('legacy', 'east', 'X', 'Mayor');
+    assert.equal(result.success, false);
+    assert.match(result.error!, /not on an Earth site/);
+  } finally {
+    host.stop();
+  }
+});
