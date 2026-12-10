@@ -36,7 +36,7 @@ import {
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
-import { createGridOverlay, setGridEditing } from './scene/GridOverlay.js';
+import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
 import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
 import { createTerrain } from './world/Terrain.js';
@@ -181,8 +181,9 @@ const uiRoot = document.getElementById('ui-root')!;
 const sceneManager = new SceneManager(canvas);
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
+onHeightFieldChange(field => drapeGridOverlay(gridHelper, field));
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 

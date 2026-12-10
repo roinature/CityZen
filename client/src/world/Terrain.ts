@@ -1,7 +1,8 @@
-import { getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type TilePosition } from '@cityzen/shared';
+import { buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type TilePosition } from '@cityzen/shared';
 import { drawSiteMap } from './SiteMap.js';
 import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
+import { terrainScale } from './terrainScale.js';
 import * as THREE from 'three';
 import { BUILDING_DEFS, BuildingType, DEFAULT_GRID_SIZE, CELL_SIZE, getStarterEntranceX } from '@cityzen/shared';
 
@@ -115,40 +116,133 @@ function addTreeGroves(scene: THREE.Scene, size: number, entranceX: number): voi
   scene.add(groves);
 }
 
-function createEntranceRoad(entranceX: number, startZ: number, endZ: number): THREE.Group {
+/** Lowest y of the plot's edge wall, just under the outskirts fallback plane. */
+const SKIRT_BOTTOM = -0.32;
+/** Steepest slope of the entrance road where it ramps off a raised plot. */
+const ENTRANCE_RAMP_GRADE = 0.12;
+
+interface EntranceRoad {
+  group: THREE.Group;
+  /** Ramp from `edgeY` at the plot edge down to the countryside. */
+  setEdgeHeight(edgeY: number): void;
+}
+
+function createEntranceRoad(entranceX: number, startZ: number, endZ: number): EntranceRoad {
   const exterior = new THREE.Group();
   exterior.name = 'countryside-entrance-road';
   exterior.visible = false;
 
   const length = endZ - startZ;
-  const shoulder = new THREE.PlaneGeometry(CELL_SIZE * 1.44, length);
-  shoulder.rotateX(-Math.PI / 2);
-  const verge = new THREE.Mesh(shoulder, new THREE.MeshLambertMaterial({ color: 0x82765d }));
+  const segments = Math.floor(length / CELL_SIZE);
+  const strip = (width: number) => {
+    const geometry = new THREE.PlaneGeometry(width, length, 1, segments);
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+  };
+
+  const verge = new THREE.Mesh(strip(CELL_SIZE * 1.44), new THREE.MeshLambertMaterial({ color: 0x82765d }));
   verge.position.set(entranceX, -0.03, startZ + length / 2);
   verge.receiveShadow = true;
   exterior.add(verge);
 
-  const surface = new THREE.PlaneGeometry(CELL_SIZE, length);
-  surface.rotateX(-Math.PI / 2);
-  const road = new THREE.Mesh(surface, new THREE.MeshLambertMaterial({ color: BUILDING_DEFS[BuildingType.ROAD_STREET].color }));
+  const road = new THREE.Mesh(strip(CELL_SIZE), new THREE.MeshLambertMaterial({ color: BUILDING_DEFS[BuildingType.ROAD_STREET].color }));
   road.position.set(entranceX, 0.02, startZ + length / 2);
   road.receiveShadow = true;
   exterior.add(road);
 
   const mark = new THREE.PlaneGeometry(CELL_SIZE * 0.025, CELL_SIZE * 0.2);
   mark.rotateX(-Math.PI / 2);
-  const segments = Math.floor(length / CELL_SIZE);
   const markings = new THREE.InstancedMesh(mark, new THREE.MeshBasicMaterial({ color: 0xe8e7df }), segments * 3);
   const offset = new THREE.Matrix4();
-  let index = 0;
-  for (let tile = 0; tile < segments; tile++) {
-    for (const dash of [0.15, 0.5, 0.85]) {
-      markings.setMatrixAt(index++, offset.makeTranslation(entranceX, 0.025, startZ + (tile + dash) * CELL_SIZE));
-    }
-  }
   exterior.add(markings);
 
-  return exterior;
+  let rampY = (_z: number) => 0;
+  function place() {
+    for (const strip of [verge, road]) {
+      const position = strip.geometry.attributes.position;
+      for (let i = 0; i < position.count; i++) position.setY(i, rampY(strip.position.z + position.getZ(i)));
+      position.needsUpdate = true;
+      strip.geometry.computeVertexNormals();
+      strip.geometry.computeBoundingSphere();
+    }
+    let index = 0;
+    for (let tile = 0; tile < segments; tile++) {
+      for (const dash of [0.15, 0.5, 0.85]) {
+        const z = startZ + (tile + dash) * CELL_SIZE;
+        markings.setMatrixAt(index++, offset.makeTranslation(entranceX, 0.025 + rampY(z), z));
+      }
+    }
+    markings.instanceMatrix.needsUpdate = true;
+    markings.computeBoundingSphere();
+  }
+  place();
+
+  return {
+    group: exterior,
+    setEdgeHeight(edgeY: number) {
+      const rampLength = Math.min(length, Math.max(3 * CELL_SIZE, Math.abs(edgeY) / ENTRANCE_RAMP_GRADE));
+      rampY = z => {
+        const t = Math.min(1, Math.max(0, (z - startZ) / rampLength));
+        return edgeY * (1 - t * t * (3 - 2 * t));
+      };
+      place();
+    },
+  };
+}
+
+/**
+ * The wall of earth around a raised plot, from its edge down below the
+ * countryside, so the town reads as a diorama rather than a floating sheet.
+ */
+function createPlotSkirt(size: number): { mesh: THREE.Mesh; update(field: HeightField): void } {
+  const cells = DEFAULT_GRID_SIZE;
+  const edgePoints: [number, number][] = [];
+  for (let i = 0; i < cells; i++) edgePoints.push([(i * size) / cells, 0]);
+  for (let i = 0; i < cells; i++) edgePoints.push([size, (i * size) / cells]);
+  for (let i = 0; i < cells; i++) edgePoints.push([size - (i * size) / cells, size]);
+  for (let i = 0; i <= cells; i++) edgePoints.push([0, size - (i * size) / cells]);
+
+  const positions = new Float32Array(edgePoints.length * 2 * 3);
+  const indices: number[] = [];
+  for (let i = 0; i < edgePoints.length - 1; i++) {
+    const a = i * 2;
+    const b = a + 2;
+    // The path runs north edge east, then south, west and back north, so this
+    // winding faces each wall away from the plot.
+    indices.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x7a6248 }));
+  mesh.name = 'terrain-skirt';
+  mesh.receiveShadow = true;
+  mesh.visible = false;
+
+  return {
+    mesh,
+    update(field: HeightField) {
+      edgePoints.forEach(([x, z], i) => {
+        positions.set([x, field.heightAt(x, z), z, x, SKIRT_BOTTOM, z], i * 6);
+      });
+      geometry.attributes.position.needsUpdate = true;
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      mesh.visible = field.scale > 0;
+    },
+  };
+}
+
+/** Points around the plot edge, one per cell, for the boundary line. */
+function plotEdgePoints(size: number, field: HeightField, lift: number): THREE.Vector3[] {
+  const cells = DEFAULT_GRID_SIZE;
+  const points: THREE.Vector3[] = [];
+  const at = (x: number, z: number) => points.push(new THREE.Vector3(x, field.heightAt(x, z) + lift, z));
+  for (let i = 0; i < cells; i++) at((i * size) / cells, 0);
+  for (let i = 0; i < cells; i++) at(size, (i * size) / cells);
+  for (let i = 0; i < cells; i++) at(size - (i * size) / cells, size);
+  for (let i = 0; i < cells; i++) at(0, size - (i * size) / cells);
+  return points;
 }
 
 /** Tileable speckled grass so the ground isn't a single flat colour. */
@@ -190,7 +284,8 @@ export function createTerrain(scene: THREE.Scene) {
   // Playable plot
   let grass: THREE.Texture = createGrassTexture('#93a873', ['#8ca26b', '#9aae7a', '#8fa46e', '#9db180']);
   grass.repeat.set(size / 8, size / 8);
-  const geometry = new THREE.PlaneGeometry(size, size);
+  // One quad per cell, so the ground can follow the corner heights.
+  const geometry = new THREE.PlaneGeometry(size, size, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE);
   geometry.rotateX(-Math.PI / 2);
   const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
   applyGroundShader(groundMaterial);
@@ -219,21 +314,54 @@ export function createTerrain(scene: THREE.Scene) {
 
   // Plot boundary
   const border = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.02, 0),
-      new THREE.Vector3(size, 0.02, 0),
-      new THREE.Vector3(size, 0.02, size),
-      new THREE.Vector3(0, 0.02, size),
-    ]),
+    new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: 0xe3ebd4, transparent: true, opacity: 0.23 }),
   );
   border.name = 'terrain-border';
   scene.add(border);
 
+  const skirt = createPlotSkirt(size);
+  scene.add(skirt.mesh);
+
   const entranceX = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
   addTreeGroves(scene, size, entranceX);
-  const entranceRoad = createEntranceRoad(entranceX, size, size * 4);
+  const entrance = createEntranceRoad(entranceX, size, size * 4);
+  const entranceRoad = entrance.group;
   scene.add(entranceRoad);
+
+  let heightField = buildHeightField(undefined, undefined, { scale: terrainScale() });
+  let heightKey = '';
+  const heightListeners: ((field: HeightField) => void)[] = [];
+
+  /** Raise the plot, its boundary, edge wall and entrance road onto a town's ground. */
+  function applyHeightField(field: HeightField) {
+    heightField = field;
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      position.setY(i, field.heightAt(position.getX(i) + size / 2, position.getZ(i) + size / 2));
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+
+    border.geometry.dispose();
+    border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
+    skirt.update(field);
+    entrance.setEdgeHeight(field.heightAt(entranceX, size));
+    heightListeners.forEach(listener => listener(field));
+  }
+  applyHeightField(heightField);
+
+  /** Build a town's ground once per tile, flat until a tile beyond home has its terrain. */
+  function updateHeightField(siteId: string | undefined, tile: TilePosition | undefined) {
+    const site = getSite(siteId);
+    const ready = !site || isHomeTile(tile) || hasSiteRegion(site.id);
+    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}`;
+    if (key === heightKey) return;
+    heightKey = key;
+    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale: terrainScale() }));
+  }
 
   let activeSite: string | undefined;
   let activeGrid: Grid | undefined;
@@ -252,6 +380,7 @@ export function createTerrain(scene: THREE.Scene) {
     }
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
+    updateHeightField(siteId, tile);
     if (site && !isHomeTile(tile) && !hasSiteRegion(site.id)) {
       void loadSiteRegion(site.id).then(() => {
         if (activeSite === key) setSite(siteId, activeGrid, tile);
@@ -283,5 +412,16 @@ export function createTerrain(scene: THREE.Scene) {
     console.warn('Countryside model could not load; using procedural terrain.', error);
     return false;
   });
-  return { entranceRoad, setSite, countrysideReady };
+  return {
+    entranceRoad,
+    setSite,
+    countrysideReady,
+    /** The ground of the town on screen. */
+    getHeightField: () => heightField,
+    /** Called with the new ground whenever the town on screen changes. */
+    onHeightFieldChange(listener: (field: HeightField) => void) {
+      heightListeners.push(listener);
+      listener(heightField);
+    },
+  };
 }
