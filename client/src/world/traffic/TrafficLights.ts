@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { DX, DZ, isXAxis, rightOf, type Junction } from './RoadNetwork.js';
+import { groundAt } from '../ground.js';
 
 export type Light = 'green' | 'yellow' | 'red';
 
@@ -93,18 +94,19 @@ export class TrafficLights {
       const px = (cx - DX[d] * 0.12 + DX[r] * 0.16) * CELL_SIZE;
       const pz = (cz - DZ[d] * 0.12 + DZ[r] * 0.16) * CELL_SIZE;
 
+      const ground = groundAt(px / CELL_SIZE, pz / CELL_SIZE);
       m.rotation.set(0, 0, 0);
-      m.position.set(px, POLE_HEIGHT / 2, pz);
+      m.position.set(px, ground + POLE_HEIGHT / 2, pz);
       m.updateMatrix();
       poles.setMatrixAt(i, m.matrix);
 
-      m.position.set(px, POLE_HEIGHT - 0.12, pz);
+      m.position.set(px, ground + POLE_HEIGHT - 0.12, pz);
       m.updateMatrix();
       housings.setMatrixAt(i, m.matrix);
 
       // Lamps face the oncoming cars.
       for (let k = 0; k < 3; k++) {
-        m.position.set(px - DX[d] * 0.055, POLE_HEIGHT - 0.03 - k * 0.09, pz - DZ[d] * 0.055);
+        m.position.set(px - DX[d] * 0.055, ground + POLE_HEIGHT - 0.03 - k * 0.09, pz - DZ[d] * 0.055);
         m.updateMatrix();
         lamps.setMatrixAt(i * 3 + k, m.matrix);
       }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
+import { groundAt } from './ground.js';
 
 export interface LampPlacement { x: number; z: number; dx: number; dz: number }
 export const STREETLIGHT_HEIGHT = 0.82;
@@ -84,7 +85,7 @@ export class Streetlights {
       mesh.name = `streetlight-${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
       this.placements.forEach((p, i) => {
-        transform.position.set(p.x * CELL_SIZE, WALK_Y, p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, WALK_Y + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.dx, p.dz), 0);
         transform.scale.setScalar(STREETLIGHT_SCALE * CELL_SIZE);
         transform.updateMatrix();

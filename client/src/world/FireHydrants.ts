@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
+import { groundAt } from './ground.js';
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
@@ -64,7 +65,7 @@ export class FireHydrants {
       mesh.name = `fire-hydrant-${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
       this.placements.forEach((p, i) => {
-        transform.position.set(p.x * CELL_SIZE, WALK_Y, p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, WALK_Y + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
         transform.scale.setScalar(0.057 * CELL_SIZE / 0.82);
         transform.updateMatrix();

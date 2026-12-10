@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
+import { groundAt } from './ground.js';
 
 export interface StreetSignPlacement extends PropPlacement { upperName?: string; lowerName?: string }
 
@@ -67,7 +68,7 @@ export class StreetSigns {
       mesh.name = `street-sign-${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
       this.placements.forEach((p, i) => {
-        transform.position.set(p.x * CELL_SIZE, WALK_Y, p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, WALK_Y + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
         transform.scale.setScalar(0.30 * CELL_SIZE / 3.0);
         transform.updateMatrix();
@@ -108,7 +109,7 @@ export class StreetSigns {
       const geometries: THREE.BufferGeometry[] = [];
       const transform = new THREE.Object3D();
       for (const p of this.placements) {
-        transform.position.set(p.x * CELL_SIZE, groundY, p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, groundY + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0); transform.scale.setScalar(scale); transform.updateMatrix();
         const faces = [
           [p.upperName, 0, 2.80, 0.044, 0], [p.upperName, 0, 2.80, -0.044, Math.PI],

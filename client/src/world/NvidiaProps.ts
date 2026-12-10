@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { WALK_Y } from './RoadSurface.js';
+import { groundAt } from './ground.js';
 
 export interface PropPlacement { x: number; z: number; fx: number; fz: number }
 export type NvidiaPropKind = 'litter-bin' | 'storage-crate' | 'wood-pallet';
@@ -67,7 +68,7 @@ export class NvidiaProps {
       mesh.name = `nvidia-${kind}`;
       mesh.castShadow = mesh.receiveShadow = true;
       points.forEach((p, i) => {
-        transform.position.set(p.x * CELL_SIZE, WALK_Y, p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, WALK_Y + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
         transform.scale.setScalar(SIZES[kind] * CELL_SIZE);
         transform.updateMatrix(); mesh.setMatrixAt(i, transform.matrix);
