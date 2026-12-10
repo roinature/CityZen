@@ -52,6 +52,7 @@ import {
 import type { GridRect } from '../world/CityBuildings.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { GridRaycaster } from './Raycaster.js';
+import { getGround, groundPad } from '../world/ground.js';
 import {
   computeWideRoadStroke,
   isWideRoadType,
@@ -257,9 +258,10 @@ function buildPowerPreviewOverlay(
       const { w, d } = getEffectiveSize(gb.type, gb.orientation);
       const cx = (gb.position.x + w * 0.5) * CELL_SIZE;
       const cz = (gb.position.z + d * 0.5) * CELL_SIZE;
-      mat.makeTranslation(cx, 0.032, cz);
+      const pad = groundPad(gb.type, gb.orientation, gb.position.x, gb.position.z);
+      mat.makeTranslation(cx, pad + 0.032, cz);
       discs.setMatrixAt(idx, mat);
-      mat.makeTranslation(cx, 0.036, cz);
+      mat.makeTranslation(cx, pad + 0.036, cz);
       rings.setMatrixAt(idx, mat);
     });
     discs.computeBoundingSphere();
@@ -990,7 +992,7 @@ export class BuildMode {
     const d = effD * CELL_SIZE;
     this.previewMesh.position.set(
       hoverPos.x * CELL_SIZE + w / 2,
-      0,
+      groundPad(activeType, orientation, hoverPos.x, hoverPos.z),
       hoverPos.z * CELL_SIZE + d / 2,
     );
 
@@ -1126,7 +1128,8 @@ export class BuildMode {
       const tiles = new THREE.InstancedMesh(geometry, material, positions.length);
       const transform = new THREE.Matrix4();
       positions.forEach(({ x, z }, index) => {
-        transform.makeTranslation((x + 0.5) * CELL_SIZE, 0.15, (z + 0.5) * CELL_SIZE);
+        const pad = getGround()?.padY({ x, z, w: 1, d: 1 }) ?? 0;
+        transform.makeTranslation((x + 0.5) * CELL_SIZE, pad + 0.15, (z + 0.5) * CELL_SIZE);
         tiles.setMatrixAt(index, transform);
       });
       tiles.instanceMatrix.needsUpdate = true;
@@ -1597,7 +1600,7 @@ export class BuildMode {
       }
       ghost.position.set(
         pos.x * CELL_SIZE + w / 2,
-        0,
+        groundPad(type, orientation, pos.x, pos.z),
         pos.z * CELL_SIZE + d / 2,
       );
       this.lineDragPreviewGroup.add(ghost);
@@ -1662,7 +1665,7 @@ export class BuildMode {
         const preview = this.factory.createBulldozePreview(building.type, building.orientation);
         preview.position.set(
           building.position.x * CELL_SIZE + w / 2,
-          0,
+          groundPad(building.type, building.orientation, building.position.x, building.position.z),
           building.position.z * CELL_SIZE + d / 2,
         );
         this.bulldozePreviewGroup.add(preview);

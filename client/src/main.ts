@@ -191,6 +191,8 @@ const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
+// Stand buildings on the town's ground; the first call comes at once, before any town loads.
+onHeightFieldChange(() => cityRenderer.refreshGround());
 // The player's other towns and open land on the tiles around the town on screen.
 const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);

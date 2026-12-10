@@ -19,6 +19,7 @@ import {
   type Position,
   type ZoneType,
 } from '@cityzen/shared';
+import { getGround, setGround } from '../world/ground.js';
 
 function estimateBuildingTopWorldY(b: PlacedBuilding): number {
   if (isZone(b.type)) {
@@ -99,11 +100,9 @@ export function intersectGround(ray: THREE.Ray, field: HeightField | null, targe
 }
 
 export class GridRaycaster {
-  /** The ground of the town on screen, shared by every raycaster; null is flat. */
-  private static ground: HeightField | null = null;
-
+  /** Set the ground of the town on screen, shared by every raycaster (see world/ground.ts). */
   static setGround(field: HeightField | null): void {
-    GridRaycaster.ground = field;
+    setGround(field);
   }
 
   private raycaster = new THREE.Raycaster();
@@ -141,7 +140,7 @@ export class GridRaycaster {
       const x1 = (b.position.x + w) * CELL_SIZE;
       const z1 = (b.position.z + d) * CELL_SIZE;
       // A building stands on its pad, with its foundation down to the lowest ground under it.
-      const ground = GridRaycaster.ground;
+      const ground = getGround();
       const range = ground ? ground.footprintRange(buildingFootprint(b)) : { min: 0, max: 0 };
       const topY = range.max + estimateBuildingTopWorldY(b);
       this.tmpBox.min.set(x0, range.min, z0);
@@ -170,7 +169,7 @@ export class GridRaycaster {
   getWorldPosition(screenX: number, screenY: number, camera: THREE.Camera): { x: number; z: number } | null {
     this.setRayFromScreen(screenX, screenY, camera);
     const intersection = new THREE.Vector3();
-    const hit = intersectGround(this.raycaster.ray, GridRaycaster.ground, intersection);
+    const hit = intersectGround(this.raycaster.ray, getGround(), intersection);
     if (!hit) return null;
     return { x: intersection.x, z: intersection.z };
   }
@@ -178,7 +177,7 @@ export class GridRaycaster {
   getGridPosition(screenX: number, screenY: number, camera: THREE.Camera, clampToGrid = false): Position | null {
     this.setRayFromScreen(screenX, screenY, camera);
     const intersection = new THREE.Vector3();
-    const hit = intersectGround(this.raycaster.ray, GridRaycaster.ground, intersection);
+    const hit = intersectGround(this.raycaster.ray, getGround(), intersection);
 
     if (!hit) return null;
 

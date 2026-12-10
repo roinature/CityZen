@@ -5,7 +5,7 @@ import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  CELL_SIZE, DEFAULT_GRID_SIZE, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
+  CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
   BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
@@ -21,6 +21,7 @@ import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from '
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
+import { getGround } from './ground.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -180,6 +181,13 @@ export class CityRenderer {
   }
 
   /** Hide the road out of town when a neighbouring town stands across it. */
+  /** The town's ground changed (see world/ground.ts): stand everything on it again. */
+  refreshGround(): void {
+    this.syncModels([], CITY_STYLES[this.look.style]);
+    this.surfaceKey = '';
+    this.needsSync = true;
+  }
+
   setEntranceBlocked(blocked: boolean): void {
     if (blocked === this.entranceBlocked) return;
     this.entranceBlocked = blocked;
@@ -281,7 +289,7 @@ export class CityRenderer {
 
     group.position.set(
       x * CELL_SIZE + w / 2,
-      0,
+      getGround()?.padY({ x, z, w: effW, d: effD }) ?? 0,
       z * CELL_SIZE + d / 2,
     );
     this.selectionGroup = group;
@@ -371,7 +379,7 @@ export class CityRenderer {
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming);
     }
-    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true });
+    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: getGround() });
     this.syncModels(state.buildings, style, state.grid, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
@@ -443,6 +451,7 @@ export class CityRenderer {
         model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
+      model.position.y = getGround()?.padY(buildingFootprint(building)) ?? 0;
       this.models.set(building.id, { group: model, variant, type: building.type });
       this.scene.add(model);
     }
