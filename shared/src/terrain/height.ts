@@ -99,7 +99,12 @@ export interface HeightField {
   readonly scale: number;
   /** Ground y at each cell corner, in world units; indexed like tileCornerElevations. */
   readonly cornerY: Float32Array;
-  /** Ground y at any point of the tile, interpolated between corners; clamped to the tile outside it. */
+  /**
+   * Ground y at any point of the tile; clamped to the tile outside it. Each
+   * cell is two flat triangles split along the diagonal from its south-west
+   * corner to its north-east one, the way the drawn ground mesh is, so things
+   * placed with it sit exactly on the ground.
+   */
   heightAt(x: number, z: number): number;
   /** Lowest and highest ground y under a footprint. */
   footprintRange(footprint: Footprint): { min: number; max: number };
@@ -153,9 +158,12 @@ export function buildHeightField(
     const z0 = Math.min(TILE_CELLS - 1, Math.floor(cz));
     const fx = cx - x0;
     const fz = cz - z0;
-    const north = corner(x0, z0) * (1 - fx) + corner(x0 + 1, z0) * fx;
-    const south = corner(x0, z0 + 1) * (1 - fx) + corner(x0 + 1, z0 + 1) * fx;
-    return north * (1 - fz) + south * fz;
+    const nw = corner(x0, z0);
+    const ne = corner(x0 + 1, z0);
+    const sw = corner(x0, z0 + 1);
+    if (fx + fz <= 1) return nw + (ne - nw) * fx + (sw - nw) * fz;
+    const se = corner(x0 + 1, z0 + 1);
+    return se + (sw - se) * (1 - fx) + (ne - se) * (1 - fz);
   }
 
   function footprintRange({ x, z, w, d }: Footprint): { min: number; max: number } {

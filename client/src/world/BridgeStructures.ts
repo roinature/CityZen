@@ -8,6 +8,7 @@ import {
   isRoadDrivable,
   type PlacedBuilding,
 } from '@cityzen/shared';
+import { groundAt } from './ground.js';
 import type { CityStyle } from './CityStyle.js';
 
 /** East, south, west, north as [dx, dz]. */
@@ -146,7 +147,7 @@ export class BridgeStructures {
       const isWideRoad = type === BuildingType.ROAD_AVENUE || type === BuildingType.ROAD_HIGHWAY;
 
       const cellGroup = new THREE.Group();
-      cellGroup.position.set(cx, 0, cz);
+      cellGroup.position.set(cx, groundAt(cx, cz) / CELL_SIZE, cz);
 
       // ── 1. Bridge Deck Fascia / Underside Support ────────────────────
       if (kind === 'rail') {

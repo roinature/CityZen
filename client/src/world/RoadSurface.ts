@@ -7,6 +7,8 @@ import {
 import type { CityStyle } from './CityStyle.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
+import { drapeGeometry } from './drape.js';
+import { getGround } from './ground.js';
 import {
   DRIVEWAY_CUT_HALF,
   findDepotDriveway,
@@ -796,8 +798,10 @@ export function createRoadSurface(
   const builder = new RoadSurfaceBuilder(roads, gridSize, options);
   addLots(builder.mesh, buildings, roads, options.style);
   builder.build(buildings);
-  const geometry = builder.mesh.build();
-  geometry.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+  const flat = builder.mesh.build();
+  flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+  const geometry = drapeGeometry(flat, getGround());
+  if (geometry !== flat) flat.dispose();
   const mesh = new THREE.Mesh(geometry, createRoadSurfaceMaterial());
   mesh.name = 'road-surface';
   mesh.receiveShadow = true;

@@ -69,7 +69,11 @@ test('corners average the cells that touch them, and heights interpolate between
   assert.ok(Math.abs(at(7, 10) - (metres[10 * TILE_CORNERS + 7] - datum) * TRUE_TERRAIN_SCALE) < 1e-6);
   assert.ok(Math.abs(field.heightAt(7, 10) - at(7, 10)) < 1e-6);
   assert.ok(Math.abs(field.heightAt(7.5, 10) - (at(7, 10) + at(8, 10)) / 2) < 1e-6);
-  assert.ok(Math.abs(field.heightAt(7.5, 10.5) - (at(7, 10) + at(8, 10) + at(7, 11) + at(8, 11)) / 4) < 1e-6);
+  // The cell's centre lies on its diagonal, from its south-west to its north-east corner.
+  assert.ok(Math.abs(field.heightAt(7.5, 10.5) - (at(7, 11) + at(8, 10)) / 2) < 1e-6);
+  // Either side of the diagonal is a flat triangle.
+  assert.ok(Math.abs(field.heightAt(7.25, 10.25) - (at(7, 10) + 0.25 * (at(8, 10) - at(7, 10)) + 0.25 * (at(7, 11) - at(7, 10)))) < 1e-6);
+  assert.ok(Math.abs(field.heightAt(7.75, 10.75) - (at(8, 11) + 0.25 * (at(7, 11) - at(8, 11)) + 0.25 * (at(8, 10) - at(8, 11)))) < 1e-6);
   // Beyond the tile the edge height holds.
   assert.equal(field.heightAt(-5, 10), field.heightAt(0, 10));
   assert.equal(field.heightAt(64, 70), field.heightAt(64, 64));
