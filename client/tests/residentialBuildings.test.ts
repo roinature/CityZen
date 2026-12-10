@@ -55,11 +55,19 @@ test('all six families have finite geometry, repeatable designs, and the expecte
       assert.equal(!!city.group.getObjectByName('gable-roofs-z'), family === 'gable');
       assert.equal(!!city.group.getObjectByName('residential-balconies'), density === ZoneDensity.MEDIUM);
       // Every structural part, including roofs and balconies, fits the explore obstacle envelope.
-      const obstacle = city.getFootprints()[0];
+      // A shaped home has one obstacle per block, and each part sits within one of them.
+      const obstacles = city.getFootprints();
       for (const { parts } of city['zoneUnitParts']) for (const p of parts) {
-        assert.ok(p.x - p.w / 2 >= obstacle.x0 - 1e-6 && p.x + p.w / 2 <= obstacle.x1 + 1e-6, family);
-        assert.ok(p.z - p.d / 2 >= obstacle.z0 - 1e-6 && p.z + p.d / 2 <= obstacle.z1 + 1e-6, family);
-        assert.ok(p.y + p.h <= obstacle.top + 1e-6, family);
+        assert.ok(obstacles.some(o => p.x >= o.x0 - 1e-6 && p.x <= o.x1 + 1e-6 && p.z >= o.z0 - 1e-6 && p.z <= o.z1 + 1e-6),
+          `${family} centre ${p.mesh.name} ${p.x},${p.z} ${JSON.stringify(obstacles.map(o => [o.x0, o.x1, o.z0, o.z1]))}`);
+        const bounds = {
+          x0: Math.min(...obstacles.map(o => o.x0)), x1: Math.max(...obstacles.map(o => o.x1)),
+          z0: Math.min(...obstacles.map(o => o.z0)), z1: Math.max(...obstacles.map(o => o.z1)),
+        };
+        const where = `${family} ${p.mesh.name} ${[p.x, p.y, p.z, p.w, p.h, p.d]} ${JSON.stringify(obstacles.map(o => [o.x0, o.x1, o.z0, o.z1, o.top]))}`;
+        assert.ok(p.x - p.w / 2 >= bounds.x0 - 1e-6 && p.x + p.w / 2 <= bounds.x1 + 1e-6, `x ${where}`);
+        assert.ok(p.z - p.d / 2 >= bounds.z0 - 1e-6 && p.z + p.d / 2 <= bounds.z1 + 1e-6, `z ${where}`);
+        assert.ok(p.y + p.h <= Math.max(...obstacles.map(o => o.top)) + 1e-6, `top ${where}`);
       }
     }
     assert.deepEqual([...seen].sort(), density === ZoneDensity.LOW

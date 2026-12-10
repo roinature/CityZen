@@ -18,6 +18,9 @@ export const HEALTH_ACCENT: PlanAccent = { dado: 0x6aab9f, dadoShade: 0x5c978d, 
 
 export const SCHOOL_ACCENT: PlanAccent = { dado: 0xc99a4a, dadoShade: 0xb58a42, door: 0x7a4a2a };
 export const CIVIC_ACCENT: PlanAccent = { dado: 0x8b6f52, dadoShade: 0x7b6248, door: 0x5b4530 };
+export const CULTURE_ACCENT: PlanAccent = { dado: 0x8e4a52, dadoShade: 0x7e4148, door: 0x6b2f38 };
+export const TRANSIT_ACCENT: PlanAccent = { dado: 0x4f7380, dadoShade: 0x466671, door: 0x2f4b55 };
+export const VELVET = 0x9d3b45;
 export const STONE = 0xf1ede3, SLATE = 0x56616b, COPPER = 0x6fa393;
 
 export const CHROME = 0xc9d2d6, WOOD = 0x7b6049, STEEL = 0x77828a;
@@ -30,6 +33,22 @@ export const policeCar = (x: number, z: number): PlanProp =>
 
 export const ambulance = (x: number, z: number): PlanProp =>
   ({ ...item('ambulance', x, z, 0.253, 0.49, 0.29, -Math.PI / 2), color: 0xf4f4f4 });
+
+export const bus = (x: number, z: number): PlanProp =>
+  ({ ...item('bus', x, z, 0.243, 0.63, 0.25, -Math.PI / 2), color: 0x1e88e5 });
+
+/** A plinth with a work or artefact on it. */
+export const exhibit = (x: number, z: number, color: number, tall = 0.08): PlanProp[] => [
+  block(x, z, 0.09, 0.09, 0.09, 0xf1ede3),
+  block(x, z, 0.045, 0.045, tall, color, 0.09, false),
+];
+
+/** A framed picture hung on a wall running along x or z, a hair in front of it. */
+export const painting = (x: number, z: number, along: 'x' | 'z', color: number, width = 0.16): PlanProp[] => {
+  const size = (length: number, thick: number) => along === 'x' ? [length, thick] as const : [thick, length] as const;
+  const [fw, fd] = size(width, 0.006), [cw, cd] = size(width - 0.03, 0.009);
+  return [block(x, z, fw, fd, 0.11, 0xb08d3f, 0.11, false), block(x, z, cw, cd, 0.08, color, 0.125, false)];
+};
 
 /** A ward bed lying along x, its head towards -x (-1) or +x (1). */
 export const hospitalBed = (x: number, z: number, head: -1 | 1): PlanProp[] => [

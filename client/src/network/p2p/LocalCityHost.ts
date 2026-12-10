@@ -1,6 +1,9 @@
 import {
   type CityState,
+  type EdgeDirection,
   type GameClock,
+  type StarterEntrance,
+  type TilePosition,
   type PlaceBuildingsPayload,
   type PlacedBuilding,
   type SerializedPerson,
@@ -9,7 +12,15 @@ import {
   CityRoom,
   DEFAULT_GRID_SIZE,
   EARTH_SITES,
+  applySiteTerrain,
+  chooseStarterEntrance,
+  createEmptyGrid,
+  getOppositeDirection,
+  isTileInRegion,
+  loadSiteRegion,
+  neighbourTile,
   tileKey,
+  tileOf,
   tileWorldPosition,
   INITIAL_CITY_SEED,
   PopulationManager,
@@ -47,6 +58,12 @@ export interface CityEventSink {
   persist(record: OwnedWorldRecord): Promise<void>;
 }
 
+/** Where a newly founded town sits in its region and where its starter street comes in. */
+interface NewTownStart {
+  tile?: TilePosition;
+  entrance?: StarterEntrance;
+}
+
 /** One owned city whose broadcasts route through LocalCityHost. */
 class OwnedPeerCityRoom extends CityRoom {
   constructor(
@@ -58,8 +75,9 @@ class OwnedPeerCityRoom extends CityRoom {
     siteId: string | undefined,
     private readonly onEvent: (event: string, data: unknown) => void,
     private readonly onDirty: () => void,
+    start: NewTownStart = {},
   ) {
-    super(id, name, ownerId, ownerName, existing, siteId);
+    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance);
   }
 
   protected override broadcast(event: string, data: unknown): void {
@@ -192,6 +210,11 @@ export class LocalCityHost {
     return this.rooms.has(cityId);
   }
 
+  /** The live state of a town we own, for drawing it beside the one on screen. Don't modify it. */
+  getCityState(cityId: string): CityState | null {
+    return this.rooms.get(cityId)?.state ?? null;
+  }
+
   getOwnedCityIds(): string[] {
     return Array.from(this.rooms.keys());
   }
@@ -302,6 +325,56 @@ export class LocalCityHost {
     const ownerName = String(playerName || 'Player').slice(0, 40);
     const cityId = newId();
     const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id);
+    this.rooms.set(cityId, room);
+    this.createdAtByCity.set(cityId, Date.now());
+    this.population.seedCity(cityId, INITIAL_CITY_SEED);
+
+    this.rebuildWorldCities();
+    this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
+    void this.flushSave();
+    return { success: true, cityId };
+  }
+
+  /**
+   * Found a town on the tile across one edge of a town we own. Its starter
+   * street lines up with a border road of that town where there is one, so
+   * the two join up as soon as the player wants them to.
+   */
+  async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string): Promise<CommandResult> {
+    const from = this.rooms.get(fromCityId);
+    if (!from) return { success: false, error: 'You can only expand from your own towns' };
+    const site = getSite(from.state.siteId);
+    if (!site) return { success: false, error: 'This town is not on an Earth site, so it has no neighbouring land' };
+    const tile = neighbourTile(tileOf(from.state), direction);
+    if (!isTileInRegion(tile)) return { success: false, error: `${site.name} ends here: there is no land to the ${direction}` };
+    const key = tileKey(site.id, tile);
+    const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    if (existing) return { success: false, error: `${existing.name} is already to the ${direction}` };
+
+    try {
+      await loadSiteRegion(site.id);
+    } catch {
+      return { success: false, error: 'Could not load the land next door. Check your connection and try again.' };
+    }
+    // Another expansion may have claimed the tile while the terrain loaded.
+    if ([...this.rooms.values()].some(room => room.state.siteId === site.id && tileKey(site.id, room.state.tile) === key)) {
+      return { success: false, error: `There is already a town to the ${direction}` };
+    }
+
+    const terrain = createEmptyGrid();
+    applySiteTerrain(terrain, site.id, tile);
+    if (terrain.every(column => column.every(cell => cell.terrain === 'water'))) {
+      return { success: false, error: `There is only open sea to the ${direction}` };
+    }
+    // The new town meets its founder on the edge facing back.
+    const edge = getOppositeDirection(direction);
+    const borderRoads = calculateEdgeConnections(from.state.buildings).find(c => c.direction === direction)?.positions ?? [];
+    const entrance = chooseStarterEntrance(terrain, edge, borderRoads) ?? undefined;
+
+    const name = String(cityName || 'New Town').slice(0, 40);
+    const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
+    const cityId = newId();
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.seedCity(cityId, INITIAL_CITY_SEED);
@@ -535,6 +608,7 @@ export class LocalCityHost {
     ownerName: string,
     existing: CityState | undefined,
     siteId: string | undefined,
+    start: NewTownStart = {},
   ): OwnedPeerCityRoom {
     return new OwnedPeerCityRoom(
       id,
@@ -550,6 +624,7 @@ export class LocalCityHost {
         this.sink.onCityEvent(id, event, data, onlyTarget);
       },
       () => this.markDirty(),
+      start,
     );
   }
 

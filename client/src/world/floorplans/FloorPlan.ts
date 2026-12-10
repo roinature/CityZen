@@ -46,7 +46,7 @@ export interface PlanDetail {
 export type RoomKind =
   | 'vehicle-bay' | 'gear' | 'mess' | 'office' | 'lobby' | 'workshop'
   | 'dorm' | 'washroom' | 'dayroom' | 'tower' | 'briefing' | 'control'
-  | 'library' | 'lecture' | 'courtroom' | 'chamber'
+  | 'library' | 'lecture' | 'courtroom' | 'chamber' | 'gallery' | 'auditorium' | 'stage'
   | 'exam' | 'ward' | 'emergency' | 'theatre' | 'pharmacy' | 'lab'
   | 'interview' | 'evidence' | 'corridor' | 'cellblock' | 'cell' | 'yard' | 'gym' | 'classroom';
 

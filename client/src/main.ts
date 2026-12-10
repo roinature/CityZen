@@ -76,6 +76,8 @@ import { browserPascalConnection } from './desktop/pascalConnection.js';
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
+import { TerritoryControls } from './ui/TerritoryControls.js';
+import { RegionView } from './world/RegionView.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
@@ -185,6 +187,8 @@ const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
+// The player's other towns and open land on the tiles around the town on screen.
+const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
 const boatManager = new BoatManager(sceneManager.scene);
 const trainManager = new TrainManager(sceneManager.scene);
@@ -269,6 +273,10 @@ const resourceBar = new ResourceBar(cityHud);
 const footerIndicator = new FooterIndicator(uiRoot, cityHud);
 const compassIndicator = new CompassIndicator(cityHud);
 const zoomControl = new ZoomControl(cityHud, cameraController);
+const territoryControls = new TerritoryControls(cityHud, {
+  onExpand: (direction, name) => expandTerritory(direction, name),
+  onTravel: town => travelToCity(town.cityId, town.name),
+});
 
 // --- Message System ---
 const messageManager = new MessageManager(cityHud, {
@@ -393,6 +401,7 @@ function setActiveLayer(layer: MapLayer): void {
   cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
+  utilityExportIndicator.setLayer(utilityLayer);
   if (cityState && buildingCard.isVisible()) buildingCard.refresh(cityState, report);
   setGridEditing(gridHelper, utilityLayer !== 'surface' || buildMode.getToolMode() !== 'pointer' || buildMode.isMoving());
 }
@@ -813,7 +822,7 @@ connect({
       cameraController.frameCity(city);
     }
     normalizeGridSlots(city.grid, city.buildings);
-    setSite(city.siteId, city.grid);
+    setSite(city.siteId, city.grid, city.tile);
     cityState = city;
     pascalEditor.setCity(city.id);
     buildMode.setCityState(city);
@@ -860,7 +869,7 @@ connect({
       setGridBuilding(cityState.grid, building);
     }
     if (terrainLeveled) {
-      setSite(cityState.siteId, cityState.grid);
+      setSite(cityState.siteId, cityState.grid, cityState.tile);
     }
 
     cityState.resources = payload.resources;
@@ -1310,16 +1319,57 @@ buildMode.onEdgeRoadClick = (direction: EdgeDirection, position: number): boolea
   );
 
   if (hasMatchingRoad) {
-    console.log(`Traveling ${direction} to ${adjacentCity.name}`);
-    beginCityLoad(`Traveling to ${adjacentCity.name}…`);
-    (async () => {
-      await gameClient.leave(playerId);
-      await gameClient.joinCity(adjacentCity.cityId, currentPlayerName, playerId);
-    })().catch(() => abortCityLoad('Could not reach the server'));
+    travelToCity(adjacentCity.cityId, adjacentCity.name);
     return true;
   }
   console.log(`Road not connected to ${adjacentCity.name}`);
   return false;
+};
+
+/** Leave the town on screen for another. */
+function travelToCity(cityId: string, name: string): void {
+  beginCityLoad(`Traveling to ${name}…`);
+  (async () => {
+    await gameClient.leave(playerId);
+    await gameClient.joinCity(cityId, currentPlayerName, playerId);
+  })().catch(() => abortCityLoad('Could not reach the server'));
+}
+
+/** Found a town across one edge of the town on screen and go there; come back if that fails. */
+function expandTerritory(direction: EdgeDirection, name: string): void {
+  const from = cityState;
+  if (!from || !gameClient.expandTerritory) return;
+  beginCityLoad(`Founding ${name}…`);
+  (async () => {
+    await gameClient.leave(playerId);
+    await gameClient.expandTerritory!(from.id, direction, name, currentPlayerName, playerId);
+  })().catch((err: unknown) => {
+    console.error('Expansion failed:', err);
+    footerIndicator.toast(err instanceof Error ? err.message : 'Could not found the town', 5000);
+    gameClient.joinCity(from.id, currentPlayerName, playerId).catch(() => abortCityLoad('Could not reopen the town'));
+  });
+}
+
+// What the territory buttons were last drawn for; they only change when one of these does.
+let territoryKey = '';
+
+function syncTerritoryControls(): void {
+  const exploring = exploreMode.isActive() || explorePicking !== null;
+  const key = [cityState?.id, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring].join('|');
+  if (key === territoryKey) return;
+  territoryKey = key;
+  const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
+  const owned = !!entry && entry.ownerId === playerId;
+  territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
+  regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
+  // The road out of the home town runs south; a town there stands across it.
+  cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1));
+}
+
+/** Tapping one of the player's towns drawn beside this one goes there. */
+buildMode.onOutsideTap = (x, z) => {
+  const town = regionView.townAt(x, z);
+  if (town) travelToCity(town.cityId, town.name);
 };
 
 // --- Earth lobby ---
@@ -1502,12 +1552,14 @@ function applyOptions(options: GameOptions): void {
   trainManager.setEnabled(options.showCars);
 
   // Looks
-  cityRenderer.setLook({
+  const look = {
     style: options.cityStyle,
     skyline: options.skyline / 100,
     crossings: options.crossings,
     trees: options.trees,
-  });
+  };
+  cityRenderer.setLook(look);
+  regionView.setLook(look);
   buildMode.setStyle(options.cityStyle);
   cameraController.setView(options.cameraView);
 
@@ -1682,6 +1734,7 @@ function gameLoop(): void {
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
+  regionView.update(deltaTime, isNight);
   // Paused (speed 0) freezes all simulated movement; camera/UI stay live
   const paused = cityState?.clock?.speed === 0;
   if (!paused) {
@@ -1703,6 +1756,8 @@ function gameLoop(): void {
   syncPlacementFocus();
   compassIndicator.update(cameraController.getRotationAngle());
   zoomControl.update();
+  syncTerritoryControls();
+  territoryControls.update(sceneManager.camera, canvas);
 
   // Update sound system
   soundManager.updateZoom(sceneManager.getFrustumSize());

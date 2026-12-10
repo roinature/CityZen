@@ -10,6 +10,8 @@ import {
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
+import { STEP_HEIGHT, type BuildingEntrance, type Obstacle } from './explore/ObstacleMap.js';
+import { FLOOR_PLANS } from './floorplans/index.js';
 import {
   addGarageBayToGroup,
   drivewayDepths,
@@ -66,6 +68,29 @@ class Kit {
 
 const WHITE = 0xe9eaea;
 const METAL = 0x8d949b;
+const GLASS = 0x39566b;
+
+/** The blocks of a building that has a floor plan, with windows and the public door. */
+function planWings(kit: Kit, type: BuildingType, wall: number): void {
+  const plan = FLOOR_PLANS[type]!;
+  const base = 0.5 + BUILDING_DEFS[type].height * 0.2;
+  const door = plan.streetDoor;
+  for (const wing of plan.wings) {
+    const w = wing.x1 - wing.x0, d = wing.z1 - wing.z0, h = base * wing.height;
+    const x = (wing.x0 + wing.x1) / 2, z = (wing.z0 + wing.z1) / 2;
+    kit.box(w, h, d, wing.wall ?? wall, x, 0.03, z);
+    kit.box(w + 0.02, 0.05, d + 0.02, kit.accent, x, 0.03 + h, z);
+    const columns = Math.max(1, Math.floor(w / 0.2));
+    for (let i = 0; i < columns; i++) {
+      const wx = wing.x0 + (i + 0.5) * w / columns;
+      if (Math.abs(wx - door.x) < door.width / 2 + 0.06 && Math.abs(wing.z1 - door.z) < 1e-6) continue;
+      kit.box(0.09, 0.14, 0.008, GLASS, wx, 0.17, wing.z1 + 0.002);
+      kit.box(0.09, 0.14, 0.008, GLASS, wx, 0.17, wing.z0 - 0.002);
+    }
+  }
+  kit.box(door.width, 0.27, 0.012, 0x24343c, door.x, 0.03, door.z + 0.004).name = 'service-entry';
+  kit.box(door.width + 0.08, 0.025, 0.09, kit.accent, door.x, 0.31, door.z + 0.04);
+}
 
 const plant: Build = (kit, w, d) => {
   kit.box(w * 0.5, 0.75, d * 0.42, kit.style.industry[0], -w * 0.18, 0.04, d * 0.2);
@@ -307,17 +332,7 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   },
   [BuildingType.TRANS_BUS_DEPOT]: (kit, w, d) => {
     kit.box(w * 0.92, 0.016, d * 0.92, kit.style.asphalt, 0, 0.024, 0);
-    // Dispatch office along the rear
-    kit.box(w * 0.88, 0.48, d * 0.2, kit.style.apartments[0], 0, 0.03, -d * 0.38);
-    kit.box(w * 0.9, 0.05, d * 0.22, kit.accent, 0, 0.51, -d * 0.38);
-    // Side boarding shelters + parked buses flanking the central bus driveway bay
-    for (const side of [-1, 1]) {
-      const sx = side * w * 0.35;
-      kit.box(w * 0.24, 0.04, d * 0.52, WHITE, sx, 0.36, d * 0.08);
-      for (const z of [-0.12, 0.28]) kit.cylinder(0.022, 0.022, 0.33, METAL, sx + side * 0.06, 0.03, z * d);
-      kit.box(0.16, 0.15, 0.44, kit.accent, sx, 0.04, d * 0.1);
-      kit.box(0.165, 0.05, 0.4, 0x263238, sx, 0.13, d * 0.1);
-    }
+    planWings(kit, BuildingType.TRANS_BUS_DEPOT, kit.style.apartments[0]);
     // Central recessed bus bay & driveway opening onto +z
     addGarageBayToGroup(kit.group, {
       axisDepth: d,
@@ -340,10 +355,7 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
       kit.cylinder(0.022, 0.022, 0.34, METAL, x * w, 0.1, trackZ + 0.6);
     }
     // Concourse station wings flanking the shuttle bus bay (+z) & clock tower
-    for (const side of [-1, 1]) {
-      kit.box(w * 0.28, 0.56, d * 0.36, kit.style.downtown[0], side * w * 0.3, 0.03, d * 0.24);
-      kit.box(w * 0.3, 0.06, d * 0.38, kit.accent, side * w * 0.3, 0.59, d * 0.24);
-    }
+    planWings(kit, BuildingType.TRANS_TRAIN_STATION, kit.style.downtown[0]);
     kit.box(0.28, 0.44, 0.28, kit.style.downtown[0], -w * 0.3, 0.65, d * 0.24);
     kit.add(new THREE.ConeGeometry(0.22, 0.2, 4).rotateY(Math.PI / 4), kit.accent, -w * 0.3, 1.19, d * 0.24);
     // Shuttle bus bay & driveway opening onto +z, squeezed into the back row so it stays
@@ -718,6 +730,45 @@ export function buildServiceModelMesh(
   return kit.group;
 }
 
+/** The public door of a model built from a floor plan, turned with the model. */
+function planEntrance(building: PlacedBuilding, yaw: number): BuildingEntrance | undefined {
+  const plan = FLOOR_PLANS[building.type];
+  if (!plan) return undefined;
+  const { w, d } = getEffectiveSize(building.type, building.orientation);
+  const up = new THREE.Vector3(0, 1, 0);
+  const out = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, yaw).round();
+  const at = new THREE.Vector3(plan.streetDoor.x, 0, plan.streetDoor.z).applyAxisAngle(up, yaw).addScaledVector(out, 0.028);
+  const { label } = BUILDING_DEFS[building.type];
+  return {
+    key: `${building.id}@${building.position.x},${building.position.z}:door`,
+    x: building.position.x + w / 2 + at.x,
+    z: building.position.z + d / 2 + at.z,
+    // Adding zero turns -0 from a rotation back into 0.
+    fx: out.x + 0, fz: out.z + 0,
+    label: label.toLowerCase(), name: label, floorPlan: plan,
+  };
+}
+
+/** What a placed model puts in a walker's way, and its public door if it has one. */
+export function modelObstacles(model: THREE.Group): Obstacle[] {
+  const boxes: Obstacle[] = [];
+  const entrance: BuildingEntrance | undefined = model.userData.entrance;
+  if (entrance) boxes.push({ x0: entrance.x, z0: entrance.z, x1: entrance.x, z1: entrance.z, top: 0, entrance });
+  const box = new THREE.Box3();
+  model.updateMatrixWorld(true);
+  model.traverse(child => {
+    if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
+    box.setFromObject(child);
+    if (box.isEmpty() || box.max.y / CELL_SIZE < STEP_HEIGHT) return;
+    boxes.push({
+      x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+      x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+      top: box.max.y / CELL_SIZE,
+    });
+  });
+  return boxes;
+}
+
 export function createServiceModel(
   building: PlacedBuilding,
   style: CityStyle,
@@ -735,5 +786,6 @@ export function createServiceModel(
     building.type, style, building.orientation, facing, drivewayFacing, building.upgradeLevel ?? 0,
   );
   group.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
+  group.userData.entrance = planEntrance(building, group.rotation.y);
   return group;
 }

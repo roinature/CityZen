@@ -43,18 +43,23 @@ The legacy central server (`?server`) is left as it is and doesn't get expansion
 - The local host and `resolveSiteConflicts` treat towns at the same site but on different tiles as separate towns.
 - Tests: [regions.test.ts](../shared/tests/regions.test.ts).
 
-## Phase 2: Found a town next door
+## Phase 2: Found a town next door (done)
 
-- **Command:** `EXPAND_TERRITORY { fromCityId, tile, name }`, handled by `LocalCityHost`. It checks that the tile is in the region, is free, and borders one of the player's towns. Then it awaits `loadSiteRegion` and creates a `CityRoom` with the tile.
-- **Starting layout:** the new town starts empty apart from a short road from the edge it shares with the town it was founded from, so the two can be joined with one more road.
-- **UI:** in build mode, an arrow at each side of the map that has a free tile reads **Expand north**, **Expand east** and so on. It opens the same naming dialog the world map uses. After founding, the player is taken to the new town.
+- **Buttons:** in build mode, a button sits beside the middle of each edge of the town. A free tile shows **＋ Expand north** (or east, south, west), which asks for a name (suggested: "Afula East") and founds the town. A tile that already has a town shows **← Afula** and takes you there. Buttons don't show past the edge of the region, in someone else's town, in read-only views, or in explore mode ([TerritoryControls.ts](../client/src/ui/TerritoryControls.ts)).
+- **Founding:** `LocalCityHost.expandTerritory` checks the tile is in the region and free, loads its terrain, and refuses tiles that are all open sea. The new town is then opened, and if founding fails the player is returned to the town they were in.
+- **Starting layout:** the new town's starter street comes in from the edge it shares with the town it was founded from, level with that town's border road if it has one, so the two are joined at once. A town that is reset gets its street on the edge facing home (`createStarterLayout`).
+- The legacy server (`?server`) doesn't offer `expandTerritory`, so it shows no buttons.
+- Tests: [territory.test.ts](../client/tests/territory.test.ts).
 
-## Phase 3: See the neighbours from build mode
+## Phase 3: See the neighbours from build mode (done)
 
-- Wrap `CityRenderer`'s groups in one root group so a town can be drawn at `(64·dx, 0, 64·dz)`.
-- Draw the neighbouring towns around the active one (buildings, roads and rail only; no overlays or effects). The local host already has every town in memory, so it can pass their state straight to the renderer.
-- Draw unclaimed tiles in the region as flat ground tinted from the terrain (water and steep), so the player can see what they could expand into. The decorative hills stay only beyond the region.
-- Clicking a neighbouring town makes it the active one.
+- **[RegionView.ts](../client/src/world/RegionView.ts)** draws the 8 tiles around the town on screen:
+  - The player's other towns are drawn by their own read-only `CityRenderer`, placed at `(64·dx, 0, 64·dz)` and redrawn every few seconds when their buildings change. The local host lends their live state through `getTownState`.
+  - Open land is drawn as that tile's terrain map (green buildable, blue sea, ochre steep), a little paler than a town.
+- **Countryside:** the hills model is twice as wide and the 3×3 tiles around the town are kept level, so the hills now ring the neighbourhood instead of the single plot. The road out of the home town is hidden when a town stands south of it.
+- **Camera:** it can pan three quarters of a plot past each edge, far enough to see the neighbours.
+- **Moving across:** tapping one of the player's towns with the pointer tool opens it (`BuildMode.onOutsideTap`).
+- **Fix:** an expansion town's own ground is now shaded from its own tile's terrain, loading it first if needed. Before, it showed the home tile's shading.
 
 ## Phase 4: Explore across towns
 

@@ -13,14 +13,14 @@ import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { createRoadSurface, indexRoads, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
-import { createServiceModel, hasServiceModel } from './ServiceModels.js';
+import { createServiceModel, hasServiceModel, modelObstacles } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
-import { ObstacleMap, STEP_HEIGHT, type Obstacle } from './explore/ObstacleMap.js';
+import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -58,6 +58,8 @@ export class CityRenderer {
   private needsSync = false;
   private surfaceKey = '';
   private night = 0;
+  /** A neighbouring town stands where the road out of town would run. */
+  private entranceBlocked = false;
   private activeLayer: UtilityLayer = 'surface';
   private look: CityLook = { style: 'classic', skyline: 1, crossings: true, trees: true };
   private obstacles: ObstacleMap | null = null;
@@ -67,7 +69,7 @@ export class CityRenderer {
   private selectionVariant = '';
   private selectionPulse = 0;
 
-  constructor(private scene: THREE.Scene, private entranceRoad: THREE.Group) {
+  constructor(private scene: THREE.Object3D, private entranceRoad: THREE.Object3D) {
     scene.add(
       this.buildings.group,
       this.railSurface.group,
@@ -174,6 +176,13 @@ export class CityRenderer {
     if (look.style !== this.look.style) this.syncModels([], CITY_STYLES[look.style]);
     this.look = look;
     this.surfaceKey = '';
+    this.needsSync = true;
+  }
+
+  /** Hide the road out of town when a neighbouring town stands across it. */
+  setEntranceBlocked(blocked: boolean): void {
+    if (blocked === this.entranceBlocked) return;
+    this.entranceBlocked = blocked;
     this.needsSync = true;
   }
 
@@ -334,28 +343,15 @@ export class CityRenderer {
     // Imported assets can replace procedural footprints after loading, without a city edit.
     this.obstacleFootprints = footprints;
     const boxes: Obstacle[] = [...footprints];
-    const box = new THREE.Box3();
-    for (const { group: model } of this.models.values()) {
-      model.updateMatrixWorld(true);
-      model.traverse(child => {
-        if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
-        box.setFromObject(child);
-        if (box.isEmpty() || box.max.y / CELL_SIZE < STEP_HEIGHT) return;
-        boxes.push({
-          x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
-          x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
-          top: box.max.y / CELL_SIZE,
-        });
-      });
-    }
+    for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
     this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
     return this.obstacles;
   }
 
   private rebuild(state: CityState): void {
     this.obstacles = null;
-    this.entranceRoad.visible = state.buildings.length === 0
-      || state.buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE));
+    this.entranceRoad.visible = !this.entranceBlocked && (state.buildings.length === 0
+      || state.buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE)));
     const { look } = this;
     const style = CITY_STYLES[look.style];
     const roads = indexRoads(state.buildings);

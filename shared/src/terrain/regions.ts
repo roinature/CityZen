@@ -1,4 +1,4 @@
-import type { TilePosition, WorldPosition } from '../types/world.js';
+import type { EdgeDirection, TilePosition, WorldPosition } from '../types/world.js';
 
 /**
  * A region is the square of 64×64 tiles around an Earth site that one player
@@ -33,4 +33,15 @@ export function tileKey(siteId: string, tile?: TilePosition | null): string {
 export function tileWorldPosition(site: { position: WorldPosition }, tile?: TilePosition | null): WorldPosition {
   const { tx, tz } = tile ?? HOME_TILE;
   return { wx: site.position.wx + tx, wz: site.position.wz + tz };
+}
+
+/** The tile across one edge of another. */
+export function neighbourTile(tile: TilePosition | null | undefined, direction: EdgeDirection): TilePosition {
+  const { tx, tz } = tile ?? HOME_TILE;
+  switch (direction) {
+    case 'north': return { tx, tz: tz - 1 };
+    case 'south': return { tx, tz: tz + 1 };
+    case 'east': return { tx: tx + 1, tz };
+    case 'west': return { tx: tx - 1, tz };
+  }
 }
