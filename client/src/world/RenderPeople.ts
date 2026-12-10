@@ -3,6 +3,7 @@ import { HUMAN_HEIGHT } from './HumanScale.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { WALK_Y } from './RoadSurface.js';
+import { groundAt } from './ground.js';
 
 export interface PersonPlacement { x: number; z: number; fx: number; fz: number; roll: number }
 type Template = { scene: THREE.Group; clip: THREE.AnimationClip };
@@ -76,7 +77,7 @@ export class RenderPeople {
           this.poses.push(pose);
           this.applyPose(pose);
           placements.forEach((p, i) => {
-            transform.position.set(p.x * CELL_SIZE, WALK_Y + 0.002, p.z * CELL_SIZE);
+            transform.position.set(p.x * CELL_SIZE, WALK_Y + 0.002 + groundAt(p.x, p.z), p.z * CELL_SIZE);
             transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
             transform.scale.setScalar(0.9 + ((p.roll * 19) % 1) * 0.22);
             transform.updateMatrix();

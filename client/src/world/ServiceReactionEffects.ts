@@ -4,6 +4,7 @@ import {
   getEffectiveSize, getServiceCenter, getServiceRadius, isUtilityConduit,
   type PlacedBuilding,
 } from '@cityzen/shared';
+import { groundAt } from './ground.js';
 
 const SERVICE_TYPES = new Set<BuildingType>([
   ...INFRA_CATEGORIES.flatMap(category => category.types), BuildingType.PARK,
@@ -58,7 +59,7 @@ export class ServiceReactionEffects {
         map: texture, transparent: true, opacity: 0,
         depthWrite: false, depthTest: false, toneMapped: false,
       }));
-      const baseY = (0.9 + (i % 3) * 0.2) * CELL_SIZE;
+      const baseY = groundAt(x, z) + (0.9 + (i % 3) * 0.2) * CELL_SIZE;
       sprite.name = happy ? 'happy-service-reaction' : 'sad-service-reaction';
       sprite.position.set(x * CELL_SIZE, baseY, z * CELL_SIZE);
       sprite.scale.setScalar(0.85 * CELL_SIZE);

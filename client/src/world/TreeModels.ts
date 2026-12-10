@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
+import { groundAt } from './ground.js';
 
 export interface TreePlacement {
   x: number;
@@ -154,7 +155,7 @@ export class TreeModels {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         trees.forEach((tree, i) => {
-          transform.position.set(tree.x * CELL_SIZE, 0.03, tree.z * CELL_SIZE);
+          transform.position.set(tree.x * CELL_SIZE, 0.03 + groundAt(tree.x, tree.z), tree.z * CELL_SIZE);
           transform.rotation.set(0, tree.roll * 40, 0);
           transform.scale.setScalar(tree.scale * CELL_SIZE);
           transform.updateMatrix();
@@ -175,7 +176,7 @@ export class TreeModels {
         trunks.name = 'imported-tree-wood';
         trunks.castShadow = trunks.receiveShadow = true;
         trees.forEach((tree, i) => {
-          transform.position.set(tree.x * CELL_SIZE, 0.03, tree.z * CELL_SIZE);
+          transform.position.set(tree.x * CELL_SIZE, 0.03 + groundAt(tree.x, tree.z), tree.z * CELL_SIZE);
           transform.rotation.set(0, tree.roll * 40, 0);
           transform.scale.setScalar(tree.scale * CELL_SIZE);
           transform.updateMatrix();

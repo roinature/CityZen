@@ -24,8 +24,10 @@ export interface Obstacle {
   z0: number;
   x1: number;
   z1: number;
-  /** Height of the top, in cells. */
+  /** Height of the top above the box's base, in cells. */
   top: number;
+  /** Height the box stands on, in cells: its building's pad on raised ground; 0 when absent. */
+  base?: number;
   entrance?: BuildingEntrance;
 }
 
@@ -71,25 +73,27 @@ export class ObstacleMap {
     return this.buckets[cx * this.size + cz];
   }
 
-  /** Height of whatever stands at this point; 0 for open ground. */
+  /** Height of the top of whatever stands at this point, above y = 0; 0 for open ground. */
   heightAt(x: number, z: number): number {
     let top = 0;
     for (const o of this.bucket(x, z)) {
-      if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && o.top > top) top = o.top;
+      const y = (o.base ?? 0) + o.top;
+      if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && y > top) top = y;
     }
     return top;
   }
 
-  /** Tallest thing within `radius` of a point. */
+  /** Highest top, above y = 0, of anything within `radius` of a point. */
   heightNear(x: number, z: number, radius: number): number {
     let top = 0;
     for (let cx = Math.floor(x - radius); cx <= Math.floor(x + radius); cx++) {
       for (let cz = Math.floor(z - radius); cz <= Math.floor(z + radius); cz++) {
         for (const o of this.bucket(cx + 0.5, cz + 0.5)) {
-          if (o.top <= top) continue;
+          const y = (o.base ?? 0) + o.top;
+          if (y <= top) continue;
           const dx = Math.max(o.x0 - x, 0, x - o.x1);
           const dz = Math.max(o.z0 - z, 0, z - o.z1);
-          if (dx * dx + dz * dz <= radius * radius) top = o.top;
+          if (dx * dx + dz * dz <= radius * radius) top = y;
         }
       }
     }

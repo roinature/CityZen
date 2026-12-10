@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PIPE_HEIGHT, PIPE_RADIUS, pumpingStationConnection } from './PipeLayout.js';
 import { hasPumpingStation } from './PumpingStation.js';
+import { getGround, groundAt } from './ground.js';
 import {
   BuildingType,
   CELL_FLAG_POWER,
@@ -47,6 +48,11 @@ function disposeGroup(group: THREE.Group): void {
  *   - Underground draining Sewage Pipes & manholes (`'sewage'`)
  *   - Coverage zones & per-building powered / watered / drained status markers.
  */
+/** The highest ground of a cell, so a flat square laid on it never dips below. */
+function cellTop(x: number, z: number): number {
+  return getGround()?.padY({ x, z, w: 1, d: 1 }) ?? 0;
+}
+
 export class UtilityOverlay {
   readonly powerLinesGroup = new THREE.Group();
   readonly layerGroup = new THREE.Group();
@@ -164,7 +170,8 @@ export class UtilityOverlay {
       lines.forEach((line, i) => {
         const wx = (line.position.x + 0.5) * CELL_SIZE;
         const wz = (line.position.z + 0.5) * CELL_SIZE;
-        transform.makeTranslation(wx, pylonHeight * 0.5, wz);
+        const ground = groundAt(line.position.x + 0.5, line.position.z + 0.5);
+        transform.makeTranslation(wx, ground + pylonHeight * 0.5, wz);
         poles.setMatrixAt(i, transform);
 
         const tx = tangentX.get(line.id) ?? (line.orientation === 'NS' ? 0 : 1);
@@ -172,7 +179,7 @@ export class UtilityOverlay {
         // Box local Z is the wide crossarm axis; rotate around Y so local X aligns with cable tangent (tx, tz)
         const yaw = Math.atan2(-tz, tx);
         rotMat.makeRotationY(yaw);
-        transform.makeTranslation(wx, wireY + 0.045 * CELL_SIZE, wz).multiply(rotMat);
+        transform.makeTranslation(wx, ground + wireY + 0.045 * CELL_SIZE, wz).multiply(rotMat);
         arms.setMatrixAt(i, transform);
 
         const st = report.powerLineState.get(line.id) ?? 'unenergized';
@@ -191,7 +198,7 @@ export class UtilityOverlay {
         color.setHex(insHex);
         for (let side = 0; side < 2; side++) {
           const s = side === 0 ? -1 : 1;
-          transform.makeTranslation(wx + s * perpX, wireY + 0.01 * CELL_SIZE, wz + s * perpZ);
+          transform.makeTranslation(wx + s * perpX, ground + wireY + 0.01 * CELL_SIZE, wz + s * perpZ);
           insulators.setMatrixAt(i * 2 + side, transform);
           insulators.setColorAt(i * 2 + side, color);
         }
@@ -250,6 +257,8 @@ export class UtilityOverlay {
         const perpX = (-dz / horizLen) * 0.18 * CELL_SIZE;
         const perpZ = (dx / horizLen) * 0.18 * CELL_SIZE;
         const sagMax = Math.min(0.32, 0.042 * Math.max(1, sp.distance)) * CELL_SIZE;
+        const groundA = groundAt(sp.ax, sp.az);
+        const groundB = groundAt(sp.bx, sp.bz);
 
         for (const side of [-1, 1]) {
           const ox = side * perpX;
@@ -257,8 +266,8 @@ export class UtilityOverlay {
           for (let s = 0; s < CATENARY_SEGS; s++) {
             const t0 = s / CATENARY_SEGS;
             const t1 = (s + 1) / CATENARY_SEGS;
-            const y0 = wireY - 4 * sagMax * t0 * (1 - t0);
-            const y1 = wireY - 4 * sagMax * t1 * (1 - t1);
+            const y0 = groundA + (groundB - groundA) * t0 + wireY - 4 * sagMax * t0 * (1 - t0);
+            const y1 = groundA + (groundB - groundA) * t1 + wireY - 4 * sagMax * t1 * (1 - t1);
 
             p0.set(ax + dx * t0 + ox, y0, az + dz * t0 + oz);
             p1.set(ax + dx * t1 + ox, y1, az + dz * t1 + oz);
@@ -314,7 +323,7 @@ export class UtilityOverlay {
         const srcMesh = new THREE.InstancedMesh(srcGeo, srcMat, sourceCells.length);
         srcMesh.renderOrder = 5;
         sourceCells.forEach((c, i) => {
-          transform.makeTranslation((c.x + 0.5) * CELL_SIZE, 0.022, (c.z + 0.5) * CELL_SIZE);
+          transform.makeTranslation((c.x + 0.5) * CELL_SIZE, cellTop(c.x, c.z) + 0.022, (c.z + 0.5) * CELL_SIZE);
           srcMesh.setMatrixAt(i, transform);
           srcMesh.setColorAt(i, color.setHex(c.openWater ? 0x0277bd : c.richness >= 0.8 ? 0x00b0ff : 0x29b6f6));
         });
@@ -345,7 +354,7 @@ export class UtilityOverlay {
       const covMesh = new THREE.InstancedMesh(covGeo, covMat, coveredCells.length);
       covMesh.renderOrder = 6;
       coveredCells.forEach(([x, z], i) => {
-        transform.makeTranslation((x + 0.5) * CELL_SIZE, 0.028, (z + 0.5) * CELL_SIZE);
+        transform.makeTranslation((x + 0.5) * CELL_SIZE, cellTop(x, z) + 0.028, (z + 0.5) * CELL_SIZE);
         covMesh.setMatrixAt(i, transform);
       });
       covMesh.computeBoundingSphere();
@@ -396,7 +405,7 @@ export class UtilityOverlay {
       statusPads.forEach((p, i) => {
         transform
           .makeScale(p.w * CELL_SIZE * 0.86, 1, p.d * CELL_SIZE * 0.86)
-          .setPosition((p.x + p.w / 2) * CELL_SIZE, 0.06 * CELL_SIZE, (p.z + p.d / 2) * CELL_SIZE);
+          .setPosition((p.x + p.w / 2) * CELL_SIZE, (getGround()?.padY(p) ?? 0) + 0.06 * CELL_SIZE, (p.z + p.d / 2) * CELL_SIZE);
         pads.setMatrixAt(i, transform);
         pads.setColorAt(i, color.setHex(p.hex));
       });
@@ -463,7 +472,7 @@ export class UtilityOverlay {
     hubs.name = 'pipe-junctions';
 
     pipes.forEach((p, i) => {
-      transform.makeTranslation((p.position.x + 0.5) * CELL_SIZE, pipeY, (p.position.z + 0.5) * CELL_SIZE);
+      transform.makeTranslation((p.position.x + 0.5) * CELL_SIZE, groundAt(p.position.x + 0.5, p.position.z + 0.5) + pipeY, (p.position.z + 0.5) * CELL_SIZE);
       hubs.setMatrixAt(i, transform);
       hubs.setColorAt(i, color.setHex(colorForPipe(p.id)));
     });
@@ -532,7 +541,7 @@ export class UtilityOverlay {
       elbows.name = 'pipe-station-elbows';
       elbows.renderOrder = 9;
       [...stationJoints.values()].forEach((joint, i) => {
-        transform.makeTranslation(joint.x, pipeY, joint.z);
+        transform.makeTranslation(joint.x, groundAt(joint.x / CELL_SIZE, joint.z / CELL_SIZE) + pipeY, joint.z);
         elbows.setMatrixAt(i, transform);
         elbows.setColorAt(i, color.setHex(joint.hex));
       });
@@ -547,12 +556,22 @@ export class UtilityOverlay {
       tubes.renderOrder = 9;
       tubes.name = 'pipe-segments';
       const rotY = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+      const pitch = new THREE.Matrix4();
       const scaleMat = new THREE.Matrix4();
 
       segs.forEach((s, i) => {
-        transform.makeTranslation(s.mx, pipeY, s.mz);
+        // On sloping ground a segment tilts to keep the same height above both its ends.
+        // Local +x runs east, or (after the turn) north for north-south segments.
+        const half = s.len / 2 / CELL_SIZE;
+        const [ax, az, bx, bz] = s.ew
+          ? [s.mx / CELL_SIZE - half, s.mz / CELL_SIZE, s.mx / CELL_SIZE + half, s.mz / CELL_SIZE]
+          : [s.mx / CELL_SIZE, s.mz / CELL_SIZE + half, s.mx / CELL_SIZE, s.mz / CELL_SIZE - half];
+        const ya = groundAt(ax, az);
+        const yb = groundAt(bx, bz);
+        transform.makeTranslation(s.mx, (ya + yb) / 2 + pipeY, s.mz);
         if (!s.ew) transform.multiply(rotY);
-        transform.multiply(scaleMat.makeScale(s.len, 1, 1));
+        transform.multiply(pitch.makeRotationZ(Math.atan2(yb - ya, s.len)));
+        transform.multiply(scaleMat.makeScale(Math.hypot(s.len, yb - ya), 1, 1));
         tubes.setMatrixAt(i, transform);
         tubes.setColorAt(i, color.setHex(s.hex));
       });

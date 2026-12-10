@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { TRAIN_KIND_LABELS, type TrainManager, type TrainRideInfo } from '../TrainManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { groundAt } from '../ground.js';
 
 /** How far from a clicked spot, in cells, a train or station may be picked. */
 const PICK_RADIUS = 6;
@@ -136,14 +137,15 @@ export class TrainTraveller implements Traveller {
       // Left-hand side of the train: platforms are on the right, so this window looks out
       // across the other track at the open view instead of into a platform canopy.
       const rx = -Math.sin(pose.yaw), rz = -Math.cos(pose.yaw);
+      const ground = groundAt(pose.x, pose.z);
       out.position.set(
         (pose.x + hx * ahead + rx * side) * CELL_SIZE,
-        eye * CELL_SIZE,
+        ground + eye * CELL_SIZE,
         (pose.z + hz * ahead + rz * side) * CELL_SIZE,
       );
       out.look.set(
         out.position.x + sx * 3,
-        eye * CELL_SIZE - 0.08 + this.lookPitch * 3,
+        ground + eye * CELL_SIZE - 0.08 + this.lookPitch * 3,
         out.position.z + sz * 3,
       );
       out.rigid = true;
@@ -155,8 +157,9 @@ export class TrainTraveller implements Traveller {
     const length = Math.max(1.5, (this.info?.carCount ?? 4) * 0.72);
     const [back, up] = view === 2 ? [0.9 + length * 0.55, 0.45 + CAR_TOP] : [3.4, 3.4];
     const lift = Math.max(0.05, up - this.lookPitch * back);
-    out.position.set(cx - fx * back, lift, cz - fz * back);
-    out.look.set(cx + fx * 1.2, CAR_TOP * 0.6, cz + fz * 1.2);
+    const ground = groundAt(lead.x, lead.z);
+    out.position.set(cx - fx * back, ground + lift, cz - fz * back);
+    out.look.set(cx + fx * 1.2, ground + CAR_TOP * 0.6, cz + fz * 1.2);
     out.rigid = false;
   }
 

@@ -26,6 +26,7 @@ import {
   type RailStop,
   type RailTile,
 } from './RailNetwork.js';
+import { placeOnGround } from './ground.js';
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
 type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
@@ -1495,8 +1496,8 @@ export class TrainManager {
     for (let i = 0; i < train.cars.length; i++) {
       const sample = sampleRailPath(train.path, train.s - carOffset(train, i));
       const car = train.cars[i];
-      car.mesh.position.set(sample.x * CELL_SIZE, 0, sample.z * CELL_SIZE);
-      car.mesh.rotation.y = sample.yaw;
+      // Each carriage follows the ground under it, tilted over its own length.
+      placeOnGround(car.mesh, sample.x, sample.z, sample.yaw, 0, 0.4);
       car.mesh.scale.set(CELL_SIZE, CELL_SIZE * scaleY, CELL_SIZE);
       if (i === 0) {
         train.x = sample.x;

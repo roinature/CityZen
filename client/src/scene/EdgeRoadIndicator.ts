@@ -12,6 +12,7 @@ import {
     CELL_SIZE,
     DEFAULT_GRID_SIZE,
 } from '@cityzen/shared';
+import { groundAt } from '../world/ground.js';
 
 /**
  * Renders arrow indicators at edge road cells.
@@ -26,6 +27,9 @@ export class EdgeRoadIndicator {
     private connectedMaterial: THREE.MeshStandardMaterial;
     private unconnectedMaterial: THREE.MeshStandardMaterial;
     private neighborMaterial: THREE.MeshStandardMaterial;
+
+    /** What the arrows were last drawn from, so they can be redrawn when the ground changes. */
+    private last: { buildings: PlacedBuilding[]; worldState: WorldState | null; cityId: string } | null = null;
 
     constructor(scene: THREE.Scene) {
         this.scene = scene;
@@ -69,6 +73,7 @@ export class EdgeRoadIndicator {
         worldState: WorldState | null,
         cityId: string,
     ): void {
+        this.last = { buildings, worldState, cityId };
         this.clearMeshes();
 
         const connections = calculateEdgeConnections(buildings);
@@ -100,10 +105,16 @@ export class EdgeRoadIndicator {
         this.addNeighborIndicators(connections, currentCity, worldState);
     }
 
+    /** Redraw the last arrows, e.g. once the town's ground has been raised. */
+    refresh(): void {
+        if (this.last) this.update(this.last.buildings, this.last.worldState, this.last.cityId);
+    }
+
     /**
      * Remove all indicator meshes from the scene.
      */
     clear(): void {
+        this.last = null;
         this.clearMeshes();
     }
 
@@ -223,7 +234,7 @@ export class EdgeRoadIndicator {
         }
 
         const arrow = this.createArrowMesh(material);
-        arrow.position.set(worldX, 0.05, worldZ);
+        arrow.position.set(worldX, groundAt(worldX / CELL_SIZE, worldZ / CELL_SIZE) + 0.05, worldZ);
         arrow.rotation.y = rotY;
         this.group.add(arrow);
     }
@@ -272,7 +283,7 @@ export class EdgeRoadIndicator {
         }
 
         const arrow = this.createArrowMesh(material);
-        arrow.position.set(worldX, 0.05, worldZ);
+        arrow.position.set(worldX, groundAt(worldX / CELL_SIZE, worldZ / CELL_SIZE) + 0.05, worldZ);
         arrow.rotation.y = rotY;
         this.group.add(arrow);
     }

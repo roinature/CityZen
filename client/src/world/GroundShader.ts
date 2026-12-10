@@ -152,12 +152,12 @@ export function applyGroundShader(
           float h0 = groundRelief(groundXZ);
           vec2 grad = vec2(groundRelief(groundXZ + vec2(e, 0.0)) - h0,
                            groundRelief(groundXZ + vec2(0.0, e)) - h0) / e;
-          vec3 reliefN = normalize(vec3(-grad.x * uGroundReliefStrength, 1.0, -grad.y * uGroundReliefStrength));
-          vec3 reliefView = normalize((viewMatrix * vec4(reliefN, 0.0)).xyz);
-          // Assumes an upward-facing plane, which both terrain planes are. The
-          // relief normal is already close to straight up, so blending it in
-          // keeps the plot as bright as the countryside around it.
-          normal = normalize(mix(normal, reliefView, 0.6));
+          // Tilt the real surface normal (in world space, so raised ground keeps
+          // its slope) by the mound gradient. The 0.6 keeps the plot as bright
+          // as the countryside around it.
+          vec3 worldNormal = (vec4(normal, 0.0) * viewMatrix).xyz;
+          worldNormal += 0.6 * uGroundReliefStrength * vec3(-grad.x, 0.0, -grad.y);
+          normal = normalize((viewMatrix * vec4(worldNormal, 0.0)).xyz);
         }`);
   };
   material.needsUpdate = true;

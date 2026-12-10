@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, clamp, getEffectiveSize, getStarterEntranceX, type CityState } from '@cityzen/shared';
 import type { SceneManager } from './SceneManager.js';
+import { groundAt } from '../world/ground.js';
 
 const START_ANGLE = Math.PI / 4;
 const MIN_PITCH = THREE.MathUtils.degToRad(7);
@@ -9,6 +10,10 @@ const MAX_PITCH = THREE.MathUtils.degToRad(88);
 const MIN_ORTHOGRAPHIC_PITCH = THREE.MathUtils.degToRad(29);
 /** Radians per second while a rotation key is held. */
 const KEY_ORBIT_SPEED = 1.6;
+/** How quickly the point in view rises and falls with the ground, per second. */
+const GROUND_FOLLOW_SPEED = 6;
+/** The camera never comes closer than this above the ground beneath it. */
+const CAMERA_CLEARANCE = 0.4 * CELL_SIZE;
 
 export type CameraView = 'hero' | 'isometric' | 'top' | 'street';
 
@@ -69,6 +74,7 @@ export class CameraController {
       // Start near the foreground edge with space to lay out the first streets.
       const entranceX = (getStarterEntranceX(city.grid.length) + 0.5) * CELL_SIZE;
       this.target.set(entranceX, 0, this.plotSize * 0.87);
+      this.target.y = this.groundUnder(this.target);
     } else {
       let minX = this.plotSize, minZ = this.plotSize, maxX = 0, maxZ = 0;
       for (const building of city.buildings) {
@@ -80,6 +86,7 @@ export class CameraController {
         maxZ = Math.max(maxZ, (z + d) * CELL_SIZE);
       }
       this.target.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+      this.target.y = this.groundUnder(this.target);
       span = ((maxX - minX) + (maxZ - minZ)) / Math.SQRT2;
     }
 
@@ -153,9 +160,17 @@ export class CameraController {
     this.target.x = clamp(this.target.x, -reach, this.plotSize + reach);
     this.target.z = clamp(this.target.z, -reach, this.plotSize + reach);
 
+    // Look at the ground, not at sea level: ease up and down with it, so
+    // panning across a ridge glides rather than jolts.
+    const groundY = this.groundUnder(this.target);
+    this.target.y += (groundY - this.target.y) * (deltaTime > 0 ? 1 - Math.exp(-GROUND_FOLLOW_SPEED * deltaTime) : 1);
+
     // Update camera position and lookAt
     const camera = this.sceneManager.camera;
     camera.position.copy(this.target).add(this.offset);
+    // A low view over hills could otherwise stand inside the slope in front of it.
+    const floor = this.groundUnder(camera.position) + CAMERA_CLEARANCE;
+    if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
   }
@@ -178,7 +193,13 @@ export class CameraController {
   /** Centre the view on a ground point, keeping the angle and zoom. */
   lookAt(x: number, z: number): void {
     this.target.set(x, 0, z);
+    this.target.y = this.groundUnder(this.target);
     this.update(0);
+  }
+
+  /** Ground height at a world point; outside the plot the nearest edge holds. */
+  private groundUnder(point: THREE.Vector3): number {
+    return groundAt(point.x / CELL_SIZE, point.z / CELL_SIZE);
   }
 
   getTarget(): THREE.Vector3 {

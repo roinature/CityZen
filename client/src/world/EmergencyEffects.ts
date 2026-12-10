@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   BUILDING_DEFS,
+  buildingFootprint,
   CELL_SIZE,
   getEffectiveSize,
   getZoneLevelDef,
@@ -11,6 +12,8 @@ import {
   type PlacedBuilding,
   type ZoneType,
 } from '@cityzen/shared';
+import { drapeAt } from './drape.js';
+import { getGround } from './ground.js';
 
 interface Puff {
   mesh: THREE.Mesh;
@@ -109,8 +112,11 @@ export class EmergencyEffects {
     const topY = buildingTopY(b);
     const span = Math.max(w, d) * CELL_SIZE;
 
+    // The building stands on its pad; so do its effects, with their pools draped over the ground.
+    const ground = getGround();
+    const baseY = ground?.padY(buildingFootprint(b)) ?? 0;
     const root = new THREE.Group();
-    root.position.set(cx, 0, cz);
+    root.position.set(cx, baseY, cz);
 
     const color = KIND_COLOR[em.kind];
 
@@ -124,7 +130,7 @@ export class EmergencyEffects {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const ring = new THREE.Mesh(ringGeom, ringMat);
+    const ring = new THREE.Mesh(drapeAt(ringGeom, ground, cx, cz, baseY), ringMat);
     ring.position.y = 0.05;
     root.add(ring);
 
@@ -208,7 +214,7 @@ export class EmergencyEffects {
         transparent: true,
         opacity: 0.82,
       });
-      const sludge = new THREE.Mesh(sludgeGeom, sludgeMat);
+      const sludge = new THREE.Mesh(drapeAt(sludgeGeom, ground, cx, cz, baseY), sludgeMat);
       sludge.position.y = 0.04;
       root.add(sludge);
 
@@ -253,7 +259,9 @@ export class EmergencyEffects {
     // Pulse faster as deadline approaches
     const pulseRate = 3.5 + urgency * 7;
     const pulse = 0.5 + 0.5 * Math.sin(t * pulseRate);
-    entry.ring.scale.setScalar(0.92 + 0.16 * pulse);
+    // Pulse sideways only: the ring is draped, and its heights must stay on the ground.
+    const spread = 0.92 + 0.16 * pulse;
+    entry.ring.scale.set(spread, 1, spread);
     entry.ringMat.opacity = em.respondingAtTick ? 0.35 + 0.2 * pulse : 0.45 + 0.45 * pulse;
     if (em.kind === 'robbery') {
       entry.ringMat.color.setHex(Math.floor(t * 6) % 2 === 0 ? 0xff1744 : 0x2979ff);

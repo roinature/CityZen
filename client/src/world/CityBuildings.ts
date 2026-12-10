@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, getEffectiveSize, getZoneColor, getZoneLevelDef,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isUtilityConduit, isZone,
-  type PlacedBuilding, type RoadOrientation, type ZoneType,
+  type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
 import type { CityStyle } from './CityStyle.js';
@@ -19,6 +19,10 @@ import {
 } from './DepotDriveway.js';
 import { ALL_RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
+import {
+  createHaussmannMaterials, haussmannHeight, layoutHaussmann, loadHaussmannKit,
+  type HaussmannDesign, type HaussmannKit,
+} from './Haussmann.js';
 import type { BuildingTarget, PascalBuilding } from './explore/PascalInterior.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
@@ -120,6 +124,12 @@ interface Unit {
   accent?: number;
   /** Grid footprint for zone units so placement hover can temporarily clear them. */
   cells?: GridRect;
+  /** A Paris apartment block from the module kit, in place of the box tower. */
+  haussmann?: { design: HaussmannDesign; facing: number; streets: number[] };
+  /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
+  site?: GridRect;
+  /** World y of the building's pad: every part of the unit stands on it. */
+  groundY?: number;
 }
 
 interface Part {
@@ -132,6 +142,8 @@ interface Part {
   w: number;
   h: number;
   d: number;
+  /** Full-size world matrix of a kit module; growth then scales it up from the ground. */
+  matrix?: THREE.Matrix4;
 }
 
 type RoofDraft = Omit<Part, 'mesh' | 'index'> & { color: number };
@@ -149,6 +161,51 @@ export interface CityBuildingsOptions {
   /** Multiplier on building heights. */
   skyline: number;
   featuredApartment?: boolean;
+  /** The town's ground; buildings stand on flat pads with foundations below. Flat without it. */
+  ground?: HeightField | null;
+}
+
+/** Foundations stop just under the ground so their bottom edge never shows. */
+const FOUNDATION_SINK = 0.04;
+/** A pad less than this above the lowest ground under it needs no foundation. */
+const FOUNDATION_MIN = 0.005;
+
+/**
+ * One coloured square per lot, laid on the ground: split into a 2×2 grid so
+ * it follows the cell's corners on raised ground, `lift` above it.
+ */
+function drapedLotGeometry(lots: PlacedBuilding[], size: number, lift: number, ground: HeightField | null | undefined): THREE.BufferGeometry {
+  const steps = 2;
+  const perLot = (steps + 1) * (steps + 1);
+  const positions = new Float32Array(lots.length * perLot * 3);
+  const colors = new Float32Array(lots.length * perLot * 3);
+  const indices: number[] = [];
+  const color = new THREE.Color();
+  lots.forEach((lot, l) => {
+    color.set(getZoneColor(lot.type as ZoneType, lot.density));
+    const cx = (lot.position.x + 0.5) * CELL_SIZE;
+    const cz = (lot.position.z + 0.5) * CELL_SIZE;
+    const base = l * perLot;
+    for (let j = 0; j <= steps; j++) {
+      for (let i = 0; i <= steps; i++) {
+        const x = cx + (i / steps - 0.5) * size;
+        const z = cz + (j / steps - 0.5) * size;
+        const v = base + j * (steps + 1) + i;
+        positions.set([x, (ground ? ground.heightAt(x / CELL_SIZE, z / CELL_SIZE) : 0) + lift, z], v * 3);
+        colors.set([color.r, color.g, color.b], v * 3);
+        if (i < steps && j < steps) {
+          const a = v, b = v + 1, c = v + steps + 1, d = v + steps + 2;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function hash(x: number, z: number, salt = 0): number {
@@ -406,6 +463,8 @@ export class CityBuildings {
   private juniperPreview?: ResidentialModel[];
   private liveDesigns = new Map<string, LiveDesign>();
   private requestedModels = new Set<ResidentialModelId>();
+  private haussmannKit?: HaussmannKit;
+  private haussmannRequested = false;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   private requestResidentialModels(density: ZoneDensity, featuredApartment = false): void {
@@ -422,6 +481,16 @@ export class CityBuildings {
         if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
       }).catch(error => console.warn(`${id} unavailable; keeping procedural residential buildings.`, error));
     }
+  }
+
+  private requestHaussmannKit(): void {
+    if (typeof window === 'undefined' || this.haussmannRequested) return;
+    this.haussmannRequested = true;
+    void loadHaussmannKit().then(kit => {
+      this.haussmannKit = kit;
+      const latest = this.latestBuild;
+      if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
+    }).catch(error => console.warn('Haussmann kit unavailable; keeping procedural high-density towers.', error));
   }
 
   constructor() {
@@ -472,13 +541,18 @@ export class CityBuildings {
         this.requestResidentialModels(density, options.featuredApartment);
       }
     }
+    if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
+      && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
     this.disposeMeshes();
     const units = this.layOut(buildings, roads, options);
+    // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
+    const modelSites = buildings.filter(b => hasServiceModel(b.type)).map(b => buildingFootprint(b));
+    const foundations = this.placeOnGround(units, options.ground, modelSites);
     this.footprints = units.flatMap((u): Obstacle[] => (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
       const pascalExterior = Boolean(u.liveDesign) || u.importedResidential === PASCAL_COTTAGE_MODEL;
       const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(w, d) * 0.46;
-      const roof = pascalExterior ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
+      const roof = pascalExterior || u.haussmann ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
       const grow = u.kind === HOUSE && !pascalExterior ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
@@ -490,6 +564,7 @@ export class CityBuildings {
         z0: z - d * grow / 2 - trim + Math.min(0, fz) * frontage,
         z1: z + d * grow / 2 + trim + Math.max(0, fz) * frontage,
         top: 0.03 + u.h + roof,
+        base: u.groundY ?? 0,
         // Every residential unit has a street-facing entrance, including imported complexes.
         entrance: i ? undefined : u.planDoor ? {
           key: u.key,
@@ -511,17 +586,18 @@ export class CityBuildings {
         } : undefined,
       };
     }));
-    for (const { details } of units) {
+    for (const { details, groundY } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
         this.footprints.push({
           x0: part.x - part.w / 2, x1: part.x + part.w / 2,
-          z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h,
+          z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h, base: groundY ?? 0,
         });
       }
     }
     this.addUnits(units, options.style, this.group, true);
-    this.addZoneTints(buildings);
+    this.addFoundations(foundations, options.style);
+    this.addZoneTints(buildings, options.ground);
     this.known = new Set(units.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);
     if (this.layerOpacity < 1) this.applyLayerOpacity();
@@ -682,7 +758,10 @@ export class CityBuildings {
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
       const facing = isFleetBuilding(b.type) || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';
-      units.push(...CityBuildings.layoutServiceUnits(b.type, b.position.x, b.position.z, b.id, b.orientation, facing));
+      const site = buildingFootprint(b);
+      for (const unit of CityBuildings.layoutServiceUnits(b.type, b.position.x, b.position.z, b.id, b.orientation, facing)) {
+        units.push({ ...unit, site });
+      }
     }
     return units;
   }
@@ -943,6 +1022,26 @@ export class CityBuildings {
       else if (!liveDesign && id !== PASCAL_COTTAGE_MODEL) h = model.size.y * scale;
     }
 
+    // High-density homes are Paris blocks: ground floor, a few storeys and a mansard.
+    let haussmann: Unit['haussmann'];
+    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && this.haussmannKit) {
+      const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+      const floors = Math.min(9, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
+      const detail = hash(x, z, 61);
+      haussmann = {
+        design: {
+          floors,
+          dormers: hash(x, z, 62) < 0.7,
+          exteriorBalconies: hash(x, z, 63) < 0.5,
+          detail: detail < 0.2 ? -1 : detail < 0.6 ? 0 : 1,
+        },
+        facing: streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1,
+        streets,
+      };
+      h = haussmannHeight(floors);
+      wall = 0xd9cdb4;
+    }
+
     // Gable and flat houses, apartments and office towers sometimes take an L or U plan.
     const use: ZoneUse | undefined = model || id ? undefined
       : residential ? suburban ? 'house' : 'apartment' : office ? 'office' : undefined;
@@ -966,7 +1065,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, ...shaped,
     };
   }
 
@@ -990,9 +1089,24 @@ export class CityBuildings {
     const drums: Draft[] = [];
     const caps: Draft[] = [];
     const foot = 0.03;
+    /** Kit modules of Paris blocks, by module name. */
+    const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
 
     for (const u of units) {
       if (u.liveDesign || u.importedResidential === PASCAL_COTTAGE_MODEL) continue;
+      if (u.haussmann) {
+        const { design, facing, streets } = u.haussmann;
+        const instances = layoutHaussmann({
+          x: u.x, z: u.z, w: u.w, d: u.d, y: foot,
+          facing: SIDES[facing], streets: streets.map(side => SIDES[side]),
+        }, design);
+        for (const { key, matrix } of instances) {
+          let list = haussmann.get(key);
+          if (!list) haussmann.set(key, (list = []));
+          list.push({ unit: u, matrix });
+        }
+        continue;
+      }
       if (u.importedResidential) {
         // A small lobby portal on the plot perimeter stays reachable despite the
         // complex's conservative collision envelope and any recessed model doors.
@@ -1115,6 +1229,27 @@ export class CityBuildings {
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,
         }]);
       });
+    }
+
+    if (haussmann.size && this.haussmannKit) {
+      const materials = createHaussmannMaterials(this.haussmannKit, this.night);
+      for (const [key, list] of haussmann) {
+        for (const { geometry, material } of this.haussmannKit.modules.get(key) ?? []) {
+          const mat = materials.get(material);
+          if (!mat) continue;
+          const mesh = new THREE.InstancedMesh(geometry.clone(), mat, list.length);
+          mesh.name = `haussmann-${key}-${material}`;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          list.forEach(({ unit, matrix }, index) => {
+            const part: Part = { mesh, index, unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d };
+            const parts = byUnit.get(unit);
+            if (parts) parts.push(part);
+            else byUnit.set(unit, [part]);
+          });
+          targetGroup.add(mesh);
+        }
+      }
     }
 
     const wallGeometry = box();
@@ -1356,32 +1491,73 @@ export class CityBuildings {
   }
 
   private placeParts(parts: Part[], scale: number): void {
-    for (const { mesh, index, x, y, z, w, h, d } of parts) {
-      this.transform.makeScale(w * CELL_SIZE, h * scale * CELL_SIZE, d * CELL_SIZE)
+    for (const { mesh, index, unit, x, y, z, w, h, d, matrix } of parts) {
+      if (matrix) this.transform.makeScale(CELL_SIZE, scale * CELL_SIZE, CELL_SIZE).multiply(matrix);
+      else this.transform.makeScale(w * CELL_SIZE, h * scale * CELL_SIZE, d * CELL_SIZE)
         .setPosition(x * CELL_SIZE, y * scale * CELL_SIZE, z * CELL_SIZE);
+      // Raise onto the pad after scaling, so growth still rises from the pad.
+      this.transform.elements[13] += (unit.groundY ?? 0) * CELL_SIZE;
       mesh.setMatrixAt(index, this.transform);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
+  /**
+   * Set each unit's pad on the ground: the highest ground under its whole
+   * building, so no corner is buried. Returns the foundations that fill the
+   * gap down to the lowest ground, one per building.
+   */
+  private placeOnGround(
+    units: Unit[], ground: HeightField | null | undefined, modelSites: GridRect[],
+  ): Array<GridRect & { top: number; bottom: number }> {
+    if (!ground || ground.scale === 0) return [];
+    const foundations = new Map<string, GridRect & { top: number; bottom: number }>();
+    const sites = [
+      ...units.map(unit => ({ unit, site: unit.site ?? unit.cells ?? { x: unit.x - unit.w / 2, z: unit.z - unit.d / 2, w: unit.w, d: unit.d } })),
+      ...modelSites.map(site => ({ unit: undefined, site })),
+    ];
+    for (const { unit, site } of sites) {
+      const { min, max } = ground.footprintRange(site);
+      if (unit) unit.groundY = max / CELL_SIZE;
+      const key = `${site.x},${site.z},${site.w},${site.d}`;
+      if (max - min > FOUNDATION_MIN && !foundations.has(key)) {
+        foundations.set(key, { ...site, top: max, bottom: min - FOUNDATION_SINK });
+      }
+    }
+    return [...foundations.values()];
+  }
+
+  /** Plinths under buildings on sloping ground, from their pad down into the ground. */
+  private addFoundations(foundations: Array<GridRect & { top: number; bottom: number }>, style: CityStyle): void {
+    if (!foundations.length) return;
+    const mesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      new THREE.MeshStandardMaterial({ color: style.concrete, roughness: 0.95 }),
+      foundations.length,
+    );
+    mesh.name = 'foundations';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    foundations.forEach(({ x, z, w, d, top, bottom }, i) => {
+      // A whisker wider than the lot, so building walls never overhang the plinth.
+      this.transform.makeScale((w + 0.02) * CELL_SIZE, top - bottom, (d + 0.02) * CELL_SIZE)
+        .setPosition((x + w / 2) * CELL_SIZE, bottom, (z + d / 2) * CELL_SIZE);
+      mesh.setMatrixAt(i, this.transform);
+    });
+    mesh.computeBoundingSphere();
+    this.group.add(mesh);
+  }
+
   /** Zone colours (shaded light → dark by density): faint on empty lots, and over every lot while zoning. */
-  private addZoneTints(buildings: readonly PlacedBuilding[]): void {
+  private addZoneTints(buildings: readonly PlacedBuilding[], ground: HeightField | null | undefined): void {
     const zones = buildings.filter(b => isZone(b.type));
-    const add = (list: PlacedBuilding[], opacity: number, y: number, size: number, name: string) => {
+    const add = (list: PlacedBuilding[], opacity: number, lift: number, size: number, name: string) => {
       if (!list.length) return;
-      const mesh = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-        new THREE.MeshLambertMaterial({ transparent: true, opacity, depthWrite: false }),
-        list.length,
+      const mesh = new THREE.Mesh(
+        drapedLotGeometry(list, size, lift, ground),
+        new THREE.MeshLambertMaterial({ transparent: true, opacity, depthWrite: false, vertexColors: true }),
       );
       mesh.name = name;
-      const color = new THREE.Color();
-      list.forEach((b, i) => {
-        this.transform.makeTranslation((b.position.x + 0.5) * CELL_SIZE, y, (b.position.z + 0.5) * CELL_SIZE);
-        mesh.setMatrixAt(i, this.transform);
-        mesh.setColorAt(i, color.set(getZoneColor(b.type as ZoneType, b.density)));
-      });
-      mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
       this.group.add(mesh);
       return mesh;
@@ -1397,10 +1573,10 @@ export class CityBuildings {
     this.hiddenUnits.clear();
     for (const child of [...this.group.children]) {
       this.group.remove(child);
-      if (!(child instanceof THREE.InstancedMesh)) continue;
+      if (!(child instanceof THREE.Mesh)) continue;
       child.geometry.dispose();
       (child.material as THREE.Material).dispose();
-      child.dispose();
+      if (child instanceof THREE.InstancedMesh) child.dispose();
     }
   }
 }

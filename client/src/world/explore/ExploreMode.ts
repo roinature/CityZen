@@ -483,7 +483,7 @@ export class ExploreMode {
 
     const r = css / 2;
     // Zoom out with altitude when flying.
-    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.y / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
+    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.altitude / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
     const scale = r / radius;
     // Turn the map so the nose, (cos yaw, -sin yaw) on the canvas, points up.
     const turn = me.yaw - Math.PI / 2;

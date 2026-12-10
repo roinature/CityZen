@@ -13,6 +13,7 @@ import { TreeModels, type TreePlacement } from './TreeModels.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
+import { groundAt } from './ground.js';
 
 interface Tree {
   x: number;
@@ -362,7 +363,7 @@ export class StreetFurniture {
       new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.96 }), trees.length);
     trunks.name = 'procedural-tree';
     const place = (mesh: THREE.InstancedMesh, i: number, tree: Tree, stretch = 1) => {
-      t.position.set(tree.x * CELL_SIZE, 0.03, tree.z * CELL_SIZE);
+      t.position.set(tree.x * CELL_SIZE, 0.03 + groundAt(tree.x, tree.z), tree.z * CELL_SIZE);
       t.rotation.y = tree.roll * 40;
       t.scale.set(tree.scale, tree.scale * stretch, tree.scale).multiplyScalar(CELL_SIZE);
       t.updateMatrix();
@@ -402,14 +403,16 @@ export class StreetFurniture {
     pools.name = 'streetlight-glow-pools';
     const t = new THREE.Object3D();
     lamps.forEach(({ x, z, dx, dz }, i) => {
+      // The whole lamp stands on the ground at its post.
+      const ground = groundAt(x, z);
       t.rotation.y = dx ? 0 : Math.PI / 2;
-      t.position.set(x * CELL_SIZE, WALK_Y + LAMP_HEIGHT / 2, z * CELL_SIZE);
+      t.position.set(x * CELL_SIZE, ground + WALK_Y + LAMP_HEIGHT / 2, z * CELL_SIZE);
       t.updateMatrix();
       posts.setMatrixAt(i, t.matrix);
-      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, WALK_Y + LAMP_HEIGHT, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
+      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, ground + WALK_Y + LAMP_HEIGHT, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
       t.updateMatrix();
       heads.setMatrixAt(i, t.matrix);
-      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, WALK_Y + 0.02, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
+      t.position.set((x + dx * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE, ground + WALK_Y + 0.02, (z + dz * STREETLIGHT_HEAD_OFFSET) * CELL_SIZE);
       t.updateMatrix();
       pools.setMatrixAt(i, t.matrix);
     });
@@ -431,21 +434,22 @@ export class StreetFurniture {
       const s = 0.9 + ((p.roll * 19) % 1) * 0.22;
       const wx = p.x * CELL_SIZE;
       const wz = p.z * CELL_SIZE;
+      const ground = groundAt(p.x, p.z);
       const yaw = Math.atan2(p.fx, p.fz);
       t.rotation.set(0, yaw, 0);
       t.scale.setScalar(s);
 
-      t.position.set(wx, WALK_Y + 0.028 * s, wz);
+      t.position.set(wx, ground + WALK_Y + 0.028 * s, wz);
       t.updateMatrix();
       legs.setMatrixAt(i, t.matrix);
       legs.setColorAt(i, color.setHex(PED_BOTTOMS[Math.floor(p.roll * 41) % PED_BOTTOMS.length]));
 
-      t.position.set(wx, WALK_Y + 0.082 * s, wz);
+      t.position.set(wx, ground + WALK_Y + 0.082 * s, wz);
       t.updateMatrix();
       torsos.setMatrixAt(i, t.matrix);
       torsos.setColorAt(i, color.setHex(PED_TOPS[Math.floor(p.roll * 83) % PED_TOPS.length]));
 
-      t.position.set(wx, WALK_Y + 0.125 * s, wz);
+      t.position.set(wx, ground + WALK_Y + 0.125 * s, wz);
       t.updateMatrix();
       heads.setMatrixAt(i, t.matrix);
       heads.setColorAt(i, color.setHex(PED_SKIN[Math.floor(p.roll * 29) % PED_SKIN.length]));
@@ -461,7 +465,8 @@ export class StreetFurniture {
       const fx = item.fx ?? 0, fz = item.fz ?? 1;
       // Local +z faces the road, local +x runs along the street.
       t.rotation.y = Math.atan2(fx, fz);
-      t.position.set((item.x - fz * along + fx * out) * CELL_SIZE, y, (item.z + fx * along + fz * out) * CELL_SIZE);
+      // Every part of an item stands on the ground at the item, so a bench stays level.
+      t.position.set((item.x - fz * along + fx * out) * CELL_SIZE, y + groundAt(item.x, item.z), (item.z + fx * along + fz * out) * CELL_SIZE);
       t.updateMatrix();
       mesh.setMatrixAt(i, t.matrix);
     };

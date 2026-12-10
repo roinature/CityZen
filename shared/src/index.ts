@@ -257,6 +257,7 @@ export {
 } from './logic/edgeConnections.js';
 export * from './terrain/sites.js';
 export * from './terrain/regions.js';
+export * from './terrain/height.js';
 
 // Simulation runtime (runs on the server or in a peer-to-peer host's browser)
 export { newId } from './sim/id.js';

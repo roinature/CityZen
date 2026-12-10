@@ -1,5 +1,6 @@
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
+import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 
 export interface GameOptions {
   showGrid: boolean;
@@ -13,6 +14,8 @@ export interface GameOptions {
   cameraView: CameraView;
   /** Building heights, percent. */
   skyline: number;
+  /** Hills and valleys, percent of their true height: 0 flat, 200 twice as steep. */
+  terrainRelief: number;
   crossings: boolean;
   trees: boolean;
   unlimitedMoney: boolean;
@@ -34,6 +37,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   cityStyle: 'classic',
   cameraView: 'hero',
   skyline: 100,
+  terrainRelief: DEFAULT_TERRAIN_RELIEF,
   crossings: true,
   trees: true,
   unlimitedMoney: false,
@@ -80,6 +84,11 @@ export class OptionsPanel {
             <label for="opt-skyline">Skyline Height</label>
             <input type="range" id="opt-skyline" min="50" max="180" step="10" />
             <span class="option-value" id="opt-skyline-val"></span>
+          </div>
+          <div class="option-row">
+            <label for="opt-terrain">Terrain Height</label>
+            <input type="range" id="opt-terrain" min="0" max="${MAX_TERRAIN_RELIEF}" step="25" />
+            <span class="option-value" id="opt-terrain-val"></span>
           </div>
           <div class="option-row">
             <label for="opt-max-cars">Max Cars</label>
@@ -147,6 +156,7 @@ export class OptionsPanel {
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
     this.bindRange('opt-skyline', 'skyline', 'opt-skyline-val');
+    this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
     this.bindCheckbox('opt-shadows', 'shadowsEnabled');
     this.bindCheckbox('opt-post', 'postEffects');
     this.bindCheckbox('opt-unlimited', 'unlimitedMoney');
@@ -193,6 +203,8 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
     (this.overlay.querySelector('#opt-skyline') as HTMLInputElement).value = String(this.options.skyline);
     this.overlay.querySelector('#opt-skyline-val')!.textContent = String(this.options.skyline);
+    (this.overlay.querySelector('#opt-terrain') as HTMLInputElement).value = String(this.options.terrainRelief);
+    this.overlay.querySelector('#opt-terrain-val')!.textContent = String(this.options.terrainRelief);
 
     const maxCarsEl = this.overlay.querySelector('#opt-max-cars') as HTMLInputElement;
     maxCarsEl.value = String(this.options.maxCars);

@@ -36,10 +36,11 @@ import {
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
-import { createGridOverlay, setGridEditing } from './scene/GridOverlay.js';
+import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
 import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
 import { createTerrain } from './world/Terrain.js';
+import { setTerrainRelief } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
 import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
@@ -181,12 +182,21 @@ const uiRoot = document.getElementById('ui-root')!;
 const sceneManager = new SceneManager(canvas);
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
+onHeightFieldChange(field => {
+  drapeGridOverlay(gridHelper, field);
+  GridRaycaster.setGround(field);
+});
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
+// Stand buildings on the town's ground; the first call comes at once, before any town loads.
+onHeightFieldChange(() => {
+  cityRenderer.refreshGround();
+  edgeRoadIndicator.refresh();
+});
 // The player's other towns and open land on the tiles around the town on screen.
 const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
@@ -1560,6 +1570,8 @@ function applyOptions(options: GameOptions): void {
   };
   cityRenderer.setLook(look);
   regionView.setLook(look);
+  setTerrainRelief(options.terrainRelief);
+  refreshHeightField();
   buildMode.setStyle(options.cityStyle);
   cameraController.setView(options.cameraView);
 

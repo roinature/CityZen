@@ -52,12 +52,14 @@ import {
 import type { GridRect } from '../world/CityBuildings.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { GridRaycaster } from './Raycaster.js';
+import { getGround, groundPad } from '../world/ground.js';
 import {
   computeWideRoadStroke,
   isWideRoadType,
   resolveWideRoadPlacement,
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
+import { drapeAt } from '../world/drape.js';
 
 function disposePreviewGroup(group: THREE.Group): void {
   group.traverse((child) => {
@@ -247,24 +249,20 @@ function buildPowerPreviewOverlay(
       depthWrite: false,
     });
 
-    const discs = new THREE.InstancedMesh(discGeo, discMat, ghostBuildings.length);
-    const rings = new THREE.InstancedMesh(ringGeo, ringMat, ghostBuildings.length);
-    discs.renderOrder = 4;
-    rings.renderOrder = 5;
-    const mat = new THREE.Matrix4();
-
-    ghostBuildings.forEach((gb, idx) => {
+    // Each reach is draped over the ground, so it reads on a slope instead of cutting into it.
+    const ground = getGround();
+    for (const gb of ghostBuildings) {
       const { w, d } = getEffectiveSize(gb.type, gb.orientation);
       const cx = (gb.position.x + w * 0.5) * CELL_SIZE;
       const cz = (gb.position.z + d * 0.5) * CELL_SIZE;
-      mat.makeTranslation(cx, 0.032, cz);
-      discs.setMatrixAt(idx, mat);
-      mat.makeTranslation(cx, 0.036, cz);
-      rings.setMatrixAt(idx, mat);
-    });
-    discs.computeBoundingSphere();
-    rings.computeBoundingSphere();
-    group.add(discs, rings);
+      const disc = new THREE.Mesh(drapeAt(discGeo, ground, cx, cz), discMat);
+      disc.position.set(cx, 0.032, cz);
+      disc.renderOrder = 4;
+      const ring = new THREE.Mesh(drapeAt(ringGeo, ground, cx, cz), ringMat);
+      ring.position.set(cx, 0.036, cz);
+      ring.renderOrder = 5;
+      group.add(disc, ring);
+    }
   }
 
   if (showCables && ghostBuildings.length > 0) {
@@ -990,7 +988,7 @@ export class BuildMode {
     const d = effD * CELL_SIZE;
     this.previewMesh.position.set(
       hoverPos.x * CELL_SIZE + w / 2,
-      0,
+      groundPad(activeType, orientation, hoverPos.x, hoverPos.z),
       hoverPos.z * CELL_SIZE + d / 2,
     );
 
@@ -1126,7 +1124,8 @@ export class BuildMode {
       const tiles = new THREE.InstancedMesh(geometry, material, positions.length);
       const transform = new THREE.Matrix4();
       positions.forEach(({ x, z }, index) => {
-        transform.makeTranslation((x + 0.5) * CELL_SIZE, 0.15, (z + 0.5) * CELL_SIZE);
+        const pad = getGround()?.padY({ x, z, w: 1, d: 1 }) ?? 0;
+        transform.makeTranslation((x + 0.5) * CELL_SIZE, pad + 0.15, (z + 0.5) * CELL_SIZE);
         tiles.setMatrixAt(index, transform);
       });
       tiles.instanceMatrix.needsUpdate = true;
@@ -1597,7 +1596,7 @@ export class BuildMode {
       }
       ghost.position.set(
         pos.x * CELL_SIZE + w / 2,
-        0,
+        groundPad(type, orientation, pos.x, pos.z),
         pos.z * CELL_SIZE + d / 2,
       );
       this.lineDragPreviewGroup.add(ghost);
@@ -1662,7 +1661,7 @@ export class BuildMode {
         const preview = this.factory.createBulldozePreview(building.type, building.orientation);
         preview.position.set(
           building.position.x * CELL_SIZE + w / 2,
-          0,
+          groundPad(building.type, building.orientation, building.position.x, building.position.z),
           building.position.z * CELL_SIZE + d / 2,
         );
         this.bulldozePreviewGroup.add(preview);

@@ -12,11 +12,14 @@ import {
   isRoad,
   isUtilityConduit,
   isZone,
+  buildingFootprint,
   type CityState,
+  type HeightField,
   type PlacedBuilding,
   type Position,
   type ZoneType,
 } from '@cityzen/shared';
+import { getGround, setGround } from '../world/ground.js';
 
 function estimateBuildingTopWorldY(b: PlacedBuilding): number {
   if (isZone(b.type)) {
@@ -39,9 +42,70 @@ function estimateBuildingTopWorldY(b: PlacedBuilding): number {
   return Math.max(0.45, 0.55 + def.height * 0.28) * CELL_SIZE;
 }
 
+/** Horizontal distance between ground samples along a ray, in world units. */
+const MARCH_STEP = 0.25 * CELL_SIZE;
+const MAX_MARCH_STEPS = 4096;
+const BISECTIONS = 16;
+const flatGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+/**
+ * Where a ray first meets the ground. Flat ground is the plane y = 0. Raised
+ * ground is marched between its highest and lowest points, one sample every
+ * quarter cell, then refined by bisection, so a ray grazing a ridge stops on
+ * the ridge rather than the valley behind it. Beyond the plot the ground keeps
+ * the height of the nearest edge (see HeightField.heightAt).
+ */
+export function intersectGround(ray: THREE.Ray, field: HeightField | null, target: THREE.Vector3): THREE.Vector3 | null {
+  if (!field || field.scale === 0) return ray.intersectPlane(flatGround, target);
+
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const y of field.cornerY) {
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  const { origin, direction } = ray;
+  const above = (t: number) => origin.y + direction.y * t - field.heightAt(origin.x + direction.x * t, origin.z + direction.z * t);
+
+  if (direction.y >= 0) {
+    // Looking level or up: only ground already above the eye can be hit, and
+    // the city camera never does that. Treat it as a miss.
+    return null;
+  }
+  // The stretch of the ray between the highest and lowest ground.
+  const tTop = Math.max(0, (maxY - origin.y) / direction.y);
+  const tBottom = (minY - origin.y) / direction.y;
+  if (tBottom < 0) return null;
+
+  const horizontal = Math.hypot(direction.x, direction.z);
+  const span = tBottom - tTop;
+  const steps = Math.min(MAX_MARCH_STEPS, Math.max(1, Math.ceil((span * horizontal) / MARCH_STEP)));
+  let t0 = tTop;
+  if (above(t0) <= 0) return ray.at(t0, target);
+  for (let i = 1; i <= steps; i++) {
+    const t1 = tTop + (span * i) / steps;
+    if (above(t1) <= 0) {
+      let lo = t0;
+      let hi = t1;
+      for (let j = 0; j < BISECTIONS; j++) {
+        const mid = (lo + hi) / 2;
+        if (above(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      return ray.at(hi, target);
+    }
+    t0 = t1;
+  }
+  return ray.at(tBottom, target);
+}
+
 export class GridRaycaster {
+  /** Set the ground of the town on screen, shared by every raycaster (see world/ground.ts). */
+  static setGround(field: HeightField | null): void {
+    setGround(field);
+  }
+
   private raycaster = new THREE.Raycaster();
-  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private tmpBox = new THREE.Box3();
   private tmpHit = new THREE.Vector3();
 
@@ -75,8 +139,11 @@ export class GridRaycaster {
       const z0 = b.position.z * CELL_SIZE;
       const x1 = (b.position.x + w) * CELL_SIZE;
       const z1 = (b.position.z + d) * CELL_SIZE;
-      const topY = estimateBuildingTopWorldY(b);
-      this.tmpBox.min.set(x0, 0, z0);
+      // A building stands on its pad, with its foundation down to the lowest ground under it.
+      const ground = getGround();
+      const range = ground ? ground.footprintRange(buildingFootprint(b)) : { min: 0, max: 0 };
+      const topY = range.max + estimateBuildingTopWorldY(b);
+      this.tmpBox.min.set(x0, range.min, z0);
       this.tmpBox.max.set(x1, topY, z1);
 
       if (ray.intersectBox(this.tmpBox, this.tmpHit)) {
@@ -102,7 +169,7 @@ export class GridRaycaster {
   getWorldPosition(screenX: number, screenY: number, camera: THREE.Camera): { x: number; z: number } | null {
     this.setRayFromScreen(screenX, screenY, camera);
     const intersection = new THREE.Vector3();
-    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, intersection);
+    const hit = intersectGround(this.raycaster.ray, getGround(), intersection);
     if (!hit) return null;
     return { x: intersection.x, z: intersection.z };
   }
@@ -110,7 +177,7 @@ export class GridRaycaster {
   getGridPosition(screenX: number, screenY: number, camera: THREE.Camera, clampToGrid = false): Position | null {
     this.setRayFromScreen(screenX, screenY, camera);
     const intersection = new THREE.Vector3();
-    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, intersection);
+    const hit = intersectGround(this.raycaster.ray, getGround(), intersection);
 
     if (!hit) return null;
 

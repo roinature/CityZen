@@ -755,15 +755,17 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   const entrance: BuildingEntrance | undefined = model.userData.entrance;
   if (entrance) boxes.push({ x0: entrance.x, z0: entrance.z, x1: entrance.x, z1: entrance.z, top: 0, entrance });
   const box = new THREE.Box3();
+  // The model stands on its pad (see CityRenderer); heights are measured from there.
+  const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
   model.traverse(child => {
     if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
     box.setFromObject(child);
-    if (box.isEmpty() || box.max.y / CELL_SIZE < STEP_HEIGHT) return;
+    if (box.isEmpty() || box.max.y / CELL_SIZE - base < STEP_HEIGHT) return;
     boxes.push({
       x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
       x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
-      top: box.max.y / CELL_SIZE,
+      top: box.max.y / CELL_SIZE - base, base,
     });
   });
   return boxes;

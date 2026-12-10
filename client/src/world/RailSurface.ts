@@ -10,6 +10,8 @@ import {
   type PlacedBuilding,
   type RoadOrientation,
 } from '@cityzen/shared';
+import { drapeGeometry } from './drape.js';
+import { getGround, groundAt } from './ground.js';
 import type { CityStyle } from './CityStyle.js';
 import { MeshBuilder, type Point } from './MeshBuilder.js';
 import { LANE_OFFSET, TRACK_GAUGE } from './RailNetwork.js';
@@ -345,8 +347,10 @@ export class RailSurface {
       this.buildAllCrossingClusters(propsGroup, crossingCells);
     }
 
-    const geometry = mesh.build();
-    geometry.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+    const flat = mesh.build();
+    flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+    const geometry = drapeGeometry(flat, getGround());
+    if (geometry !== flat) flat.dispose();
     const surfaceMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.72,
@@ -359,6 +363,8 @@ export class RailSurface {
     this.group.add(surfaceMesh);
 
     if (propsGroup.children.length > 0) {
+      // Gantries, crossing gates and masts stand on the ground at their cell (in cells, like the group).
+      for (const prop of propsGroup.children) prop.position.y += groundAt(prop.position.x, prop.position.z) / CELL_SIZE;
       propsGroup.scale.setScalar(CELL_SIZE);
       this.group.add(propsGroup);
     }
