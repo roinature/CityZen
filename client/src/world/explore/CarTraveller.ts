@@ -11,6 +11,7 @@ import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { groundAt, groundPitch } from '../ground.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
 const PLAYER_COLOR = 0xf2f4f8;
@@ -195,7 +196,7 @@ export class CarTraveller implements Traveller {
     const s = world.surfaceAt(x, z);
     if (s === 'water' || s === 'steep' || s === 'outside') return true;
     // Curbs and sidewalks are driveable; actual buildings and tall props are not.
-    return world.obstacles ? world.obstacles.hits(x, z, 0, 0.08) : s === 'lot';
+    return world.obstacles ? world.obstacles.hits(x, z, 0, groundAt(x, z) + 0.08) : s === 'lot';
   }
 
   /** Whether the car's footprint at this pose touches anything solid. */
@@ -368,7 +369,8 @@ export class CarTraveller implements Traveller {
 
   private pose(): void {
     this.object.position.set(this.x * CELL_SIZE, this.rideY, this.z * CELL_SIZE);
-    this.object.rotation.y = this.yaw;
+    // Tilt with the slope; the body's own pitch and roll from driving sit on top.
+    this.object.rotation.set(0, this.yaw, groundPitch(this.x, this.z, this.yaw, this.halfLength));
     this.body.rotation.set(this.roll, 0, this.pitch);
   }
 
@@ -393,8 +395,9 @@ export class CarTraveller implements Traveller {
     const fx = Math.cos(this.camYaw), fz = -Math.sin(this.camYaw);
     // Pull back a touch at speed.
     const [back, height, ahead] = view === 0 ? [0.95 + this.halfLength + Math.abs(this.v) * 0.16, Math.max(.4, this.top * 1.5), 1.2] : [3.2, 3.2, 0.6];
-    out.position.set(cx - fx * back * CELL_SIZE, height * CELL_SIZE, cz - fz * back * CELL_SIZE);
-    out.look.set(cx + fx * ahead * CELL_SIZE, Math.max(.12, this.top * .5), cz + fz * ahead * CELL_SIZE);
+    const ground = groundAt(this.x, this.z);
+    out.position.set(cx - fx * back * CELL_SIZE, ground + height * CELL_SIZE, cz - fz * back * CELL_SIZE);
+    out.look.set(cx + fx * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz + fz * ahead * CELL_SIZE);
     out.rigid = false;
   }
 

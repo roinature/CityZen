@@ -4,6 +4,7 @@ import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import { SIDEWALK, WALK_Y, isPaved } from '../RoadSurface.js';
 import type { ObstacleMap } from './ObstacleMap.js';
+import { groundAt } from '../ground.js';
 
 export type Surface = 'road' | 'ground' | 'lot' | 'water' | 'steep' | 'outside';
 
@@ -97,8 +98,13 @@ export class ExploreWorld {
       || (fx < SIDEWALK && fz < SIDEWALK && paved(-1, -1));
   }
 
-  /** Height of the walkable surface at a point, in cells. */
+  /** Height of the walkable surface at a point, in cells: the surface on top of the town's ground. */
   groundY(x: number, z: number): number {
+    return groundAt(x, z) + this.surfaceY(x, z);
+  }
+
+  /** Height of the surface above the ground: road, pavement, lot or grass. */
+  private surfaceY(x: number, z: number): number {
     switch (this.surfaceAt(x, z)) {
       case 'road': return ROAD_Y;
       case 'water': return 0;

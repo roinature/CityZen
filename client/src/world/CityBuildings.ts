@@ -564,6 +564,7 @@ export class CityBuildings {
         z0: z - d * grow / 2 - trim + Math.min(0, fz) * frontage,
         z1: z + d * grow / 2 + trim + Math.max(0, fz) * frontage,
         top: 0.03 + u.h + roof,
+        base: u.groundY ?? 0,
         // Every residential unit has a street-facing entrance, including imported complexes.
         entrance: i ? undefined : u.planDoor ? {
           key: u.key,
@@ -585,12 +586,12 @@ export class CityBuildings {
         } : undefined,
       };
     }));
-    for (const { details } of units) {
+    for (const { details, groundY } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
         this.footprints.push({
           x0: part.x - part.w / 2, x1: part.x + part.w / 2,
-          z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h,
+          z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h, base: groundY ?? 0,
         });
       }
     }

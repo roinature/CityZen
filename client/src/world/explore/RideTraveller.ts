@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import type { Rideable } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { groundAt } from '../ground.js';
 
 /** How far from a clicked spot, in cells, a vehicle may be picked. */
 const PICK_RADIUS = 6;
@@ -138,8 +139,9 @@ export class RideTraveller implements Traveller {
       const sx = Math.cos(this.yaw + this.lookYaw), sz = -Math.sin(this.yaw + this.lookYaw);
       const ahead = this.length * (this.vessel ? 0.3 : 0.05);
       const eye = this.vessel ? Math.min(this.top * 0.6, 0.14 + this.length * 0.12) : this.top * 0.74;
-      out.position.set(cx + hx * ahead, eye, cz + hz * ahead);
-      out.look.set(out.position.x + sx * 3, eye - 0.12 + this.lookPitch * 3, out.position.z + sz * 3);
+      const ground = this.vessel ? 0 : groundAt(this.x, this.z);
+      out.position.set(cx + hx * ahead, ground + eye, cz + hz * ahead);
+      out.look.set(out.position.x + sx * 3, ground + eye - 0.12 + this.lookPitch * 3, out.position.z + sz * 3);
       out.rigid = true;
       return;
     }
@@ -149,8 +151,9 @@ export class RideTraveller implements Traveller {
       ? [0.75 + this.length * 1.4 + this.v * 0.04, 0.3 + this.top * 1.2]
       : [3, 3.2];
     const lift = Math.max(0.05, up - this.lookPitch * back);
-    out.position.set(cx - fx * back, lift, cz - fz * back);
-    out.look.set(cx + fx * 0.9, Math.min(this.top, 0.2), cz + fz * 0.9);
+    const ground = this.vessel ? 0 : groundAt(this.x, this.z);
+    out.position.set(cx - fx * back, ground + lift, cz - fz * back);
+    out.look.set(cx + fx * 0.9, ground + Math.min(this.top, 0.2), cz + fz * 0.9);
     out.rigid = false;
   }
 

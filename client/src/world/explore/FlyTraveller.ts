@@ -6,6 +6,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Traveller } from './types.js';
+import { groundAt } from '../ground.js';
 
 const THRUST = 4.5;
 const DRAG = 0.9;
@@ -135,7 +136,7 @@ export class FlyTraveller implements Traveller {
   place(world: ExploreWorld, tx: number, tz: number): boolean {
     this.x = THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
     this.z = THREE.MathUtils.clamp(tz, 0.5, world.size - 0.5);
-    this.floor = world.obstacles.heightNear(this.x, this.z, helicopterSpec(this.aircraft).radius);
+    this.floor = Math.max(groundAt(this.x, this.z), world.obstacles.heightNear(this.x, this.z, helicopterSpec(this.aircraft).radius));
     this.y = this.floor + START_HEIGHT;
     // Face into the city.
     const mid = world.size / 2;
@@ -147,7 +148,8 @@ export class FlyTraveller implements Traveller {
   }
 
   private floorAt(world: ExploreWorld, x: number, z: number): number {
-    return world.obstacles.heightNear(x, z, helicopterSpec(this.aircraft).radius) + SKIDS;
+    // Land on whichever is higher: a roof, or the ground itself.
+    return Math.max(groundAt(x, z), world.obstacles.heightNear(x, z, helicopterSpec(this.aircraft).radius)) + SKIDS;
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
@@ -222,8 +224,13 @@ export class FlyTraveller implements Traveller {
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 / (1 + height * 0.6);
   }
 
+  /** Height above the ground below, in cells: what the altitude gauge shows. */
+  get altitude(): number {
+    return this.y - groundAt(this.x, this.z);
+  }
+
   gauge(): [string, string] {
-    return [String(Math.round(this.y * METRES_PER_CELL)), 'm altitude'];
+    return [String(Math.round(this.altitude * METRES_PER_CELL)), 'm altitude'];
   }
 
   shot(view: number, out: CameraShot): void {
