@@ -46,6 +46,7 @@ import {
 import { computeDepotDriveway } from './DepotDriveway.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
+import { placeOnGround } from './ground.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -81,6 +82,8 @@ const GHOST_SECONDS = 1.2;
 const STUCK_REROUTE_SECONDS = 30;
 /** Parking-lot asphalt sits a little above the road surface. */
 const LOT_CAR_Y = CAR_Y + 0.01;
+/** Half a car's wheelbase, in cells: where the slope under it is measured. */
+const CAR_REACH = 0.16;
 const PARKING_REFRESH_SECONDS = 1;
 /** A hit that changes a traffic car's velocity by more than this (cells/s) wrecks it. */
 const WRECK_DELTA_V = 0.25;
@@ -492,8 +495,7 @@ export class CarManager {
     car.knock.spin += dspin;
     car.x += shiftX;
     car.z += shiftZ;
-    car.mesh.position.x = car.x * CELL_SIZE;
-    car.mesh.position.z = car.z * CELL_SIZE;
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
     return true;
   }
 
@@ -508,9 +510,7 @@ export class CarManager {
     car.x += k.vx * dt;
     car.z += k.vz * dt;
     car.yaw += k.spin * dt;
-    car.mesh.position.x = car.x * CELL_SIZE;
-    car.mesh.position.z = car.z * CELL_SIZE;
-    car.mesh.rotation.y = car.yaw;
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
     advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0);
     if (!along && !side && !k.spin) car.knock = undefined;
   }
@@ -536,8 +536,7 @@ export class CarManager {
     const car = target as Car;
     Object.assign(car, pose, { v: 0, manual: 'parked', ghost: 0 });
     this.scene.add(car.mesh);
-    car.mesh.position.set(car.x * CELL_SIZE, CAR_Y, car.z * CELL_SIZE);
-    car.mesh.rotation.set(0, car.yaw, 0);
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
   }
 
   /** Marks the car the player rides in (null when they get out). */
@@ -993,8 +992,7 @@ export class CarManager {
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
     mesh.scale.setScalar(CAR_SCALE);
-    mesh.position.set(slot.x * CELL_SIZE, LOT_CAR_Y, slot.z * CELL_SIZE);
-    mesh.rotation.set(0, slot.yaw, 0);
+    placeOnGround(mesh, slot.x, slot.z, slot.yaw, LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
     return {
@@ -2267,8 +2265,7 @@ export class CarManager {
     car.z = zs[k] + (zs[k + 1] - zs[k]) * t;
     const heading = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]);
     car.yaw = dt > 0 ? car.yaw + angleDelta(car.yaw, heading) * (1 - Math.exp(-dt * 14)) : heading;
-    car.mesh.position.set(car.x * CELL_SIZE, CAR_Y, car.z * CELL_SIZE);
-    car.mesh.rotation.y = car.yaw;
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
   }
 
   private removeMesh(car: Car): void {
