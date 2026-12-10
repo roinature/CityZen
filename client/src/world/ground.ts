@@ -16,6 +16,20 @@ export function getGround(): HeightField | null {
   return current;
 }
 
+/**
+ * Run `fn` with another ground in place of the town on screen's, then put it
+ * back: for drawing a different town, such as a neighbour in the region view.
+ */
+export function withGround<T>(field: HeightField | null, fn: () => T): T {
+  const previous = current;
+  setGround(field);
+  try {
+    return fn();
+  } finally {
+    current = previous;
+  }
+}
+
 /** The y a building of this type and footprint would stand at, with its north-west cell at (x, z). */
 export function groundPad(type: BuildingType, orientation: RoadOrientation | undefined, x: number, z: number): number {
   if (!current) return 0;

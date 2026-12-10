@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { placeOnGround, setGround } = await import('../src/world/ground.ts');
+const { getGround, placeOnGround, setGround, withGround } = await import('../src/world/ground.ts');
 
 const hills = buildHeightField('judean-hills', undefined, { scale: TRUE_TERRAIN_SCALE });
 
@@ -54,6 +54,19 @@ test('a vehicle stands on the slope, nose along its heading, tilted with the gro
       }
     }
     assert.ok(steepest > 0.2, 'the test drove up real slopes');
+  } finally {
+    setGround(null);
+  }
+});
+
+test('another town can be drawn on its own ground, and the town on screen keeps its own', () => {
+  setGround(hills);
+  try {
+    const seen = withGround(null, () => getGround());
+    assert.equal(seen, null);
+    assert.equal(getGround(), hills);
+    assert.throws(() => withGround(null, () => { throw new Error('draw failed'); }), /draw failed/);
+    assert.equal(getGround(), hills);
   } finally {
     setGround(null);
   }

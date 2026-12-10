@@ -15,6 +15,7 @@ import {
 } from '@cityzen/shared';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { drawSiteMap } from './SiteMap.js';
+import { withGround } from './ground.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -38,6 +39,14 @@ interface NeighbourTile {
  * other towns as they stand, and open land as a map of what could be built.
  * Read-only; clicking one is how the player moves across.
  */
+/**
+ * Neighbouring tiles are drawn flat for now, so their towns are built on flat
+ * ground too, not on the hills of the town on screen.
+ */
+function onNeighbourGround<T>(fn: () => T): T {
+  return withGround(null, fn);
+}
+
 export class RegionView {
   readonly group = new THREE.Group();
   private tiles: NeighbourTile[] = [];
@@ -80,12 +89,14 @@ export class RegionView {
         }).catch(error => console.warn('Terrain around this town could not load; showing it flat.', error));
       }
     }
-    this.syncTowns(site.id, world);
+    onNeighbourGround(() => this.syncTowns(site.id, world));
   }
 
   setLook(look: CityLook): void {
     this.look = look;
-    for (const tile of this.tiles) tile.town?.renderer.setLook(look);
+    onNeighbourGround(() => {
+      for (const tile of this.tiles) tile.town?.renderer.setLook(look);
+    });
   }
 
   /** Whether one of the player's towns is drawn on the tile at this offset. */
@@ -104,11 +115,12 @@ export class RegionView {
   update(deltaTime: number, isNight: boolean): void {
     if (!this.tiles.length) return;
     this.refreshTimer += deltaTime;
-    if (this.refreshTimer >= REFRESH_SECONDS) {
-      this.refreshTimer = 0;
-      for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
-    }
-    for (const tile of this.tiles) tile.town?.renderer.update(deltaTime, isNight);
+    const refresh = this.refreshTimer >= REFRESH_SECONDS;
+    if (refresh) this.refreshTimer = 0;
+    onNeighbourGround(() => {
+      if (refresh) for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
+      for (const tile of this.tiles) tile.town?.renderer.update(deltaTime, isNight);
+    });
   }
 
   clear(): void {
