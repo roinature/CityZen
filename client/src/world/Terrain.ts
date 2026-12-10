@@ -1,6 +1,7 @@
 import { getSite, type Grid } from '@cityzen/shared';
 import { drawSiteMap } from './SiteMap.js';
 import { loadCountryside } from './Countryside.js';
+import { applyGroundShader } from './GroundShader.js';
 import * as THREE from 'three';
 import { BUILDING_DEFS, BuildingType, DEFAULT_GRID_SIZE, CELL_SIZE, getStarterEntranceX } from '@cityzen/shared';
 
@@ -190,7 +191,9 @@ export function createTerrain(scene: THREE.Scene) {
   grass.repeat.set(size / 8, size / 8);
   const geometry = new THREE.PlaneGeometry(size, size);
   geometry.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 }));
+  const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
+  applyGroundShader(groundMaterial);
+  const mesh = new THREE.Mesh(geometry, groundMaterial);
   mesh.position.set(size / 2, 0, size / 2);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
@@ -202,7 +205,10 @@ export function createTerrain(scene: THREE.Scene) {
   outerGrass.repeat.set(outerSize / 8, outerSize / 8);
   const outerGeometry = new THREE.PlaneGeometry(outerSize, outerSize);
   outerGeometry.rotateX(-Math.PI / 2);
-  const outer = new THREE.Mesh(outerGeometry, new THREE.MeshLambertMaterial({ map: outerGrass }));
+  const outerMaterial = new THREE.MeshLambertMaterial({ map: outerGrass });
+  // Same seed and scales as the plot, so the noise runs on across the edge.
+  applyGroundShader(outerMaterial);
+  const outer = new THREE.Mesh(outerGeometry, outerMaterial);
   // Separate the fallback plane from the graded landscape to avoid z-fighting
   // in the level shoulder around the city and along the entrance road.
   outer.position.set(size / 2, -0.3, size / 2);
