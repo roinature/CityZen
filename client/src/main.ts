@@ -183,7 +183,10 @@ const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const { entranceRoad, setSite, onHeightFieldChange } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
-onHeightFieldChange(field => drapeGridOverlay(gridHelper, field));
+onHeightFieldChange(field => {
+  drapeGridOverlay(gridHelper, field);
+  GridRaycaster.setGround(field);
+});
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
