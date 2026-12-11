@@ -70,6 +70,107 @@ export function createGalleryCatalog(): GalleryModel[] {
   const models: GalleryModel[] = imported.map(([file, name, category, description]) => ({
     id: file, name, category, description, file: `models/${file}.glb`,
   }));
+  for (const { id, name, description, sites } of [
+    { id: 'new-york-corner', name: 'New York corner apartments', sites: [0, 9, 5],
+      description: 'Street-level shops wrap the corner below projecting bay windows and iron fire escapes. Additional floors extend the same facade.' },
+    { id: 'chinese-corner', name: 'Chinese corner apartments', sites: [8, 10, 6],
+      description: 'Glazed balconies, striped awnings and rooftop signs rise above corner shops as each building develops.' },
+  ]) models.push({
+    id, name, category: 'Buildings', description,
+    create: () => {
+      const object = new THREE.Group();
+      const cities = sites.map((x, i) => {
+        const city = new CityBuildings();
+        const lots: PlacedBuilding[] = [];
+        const address = { placedAt: 0, placedBy: 'gallery' };
+        for (let dx = 0; dx < 2; dx++) {
+          for (let z = 0; z < 2; z++) lots.push({
+            ...address, id: `lot-${dx}-${z}`, type: BuildingType.ZONE_RESIDENTIAL,
+            density: ZoneDensity.HIGH, developmentLevel: i + 1, position: { x: x + dx, z },
+          });
+          lots.push({ ...address, id: `street-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + dx, z: 2 } });
+          lots.push({ ...address, id: `avenue-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + 2, z: dx } });
+        }
+        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.update(1);
+        city.group.position.x = i * 1.86 - x;
+        object.add(city.group);
+        return city;
+      });
+      const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(5.76, 0.035, 2.1), new THREE.MeshStandardMaterial({ color: 0xa4a29d }));
+      sidewalk.position.set(2.86, -0.025, 1.01);
+      sidewalk.receiveShadow = true;
+      object.add(sidewalk);
+      return { object, dispose: () => {
+        cities.forEach(city => city.clear());
+        disposeGalleryObject(object);
+      } };
+    },
+  });
+  models.push({
+    id: 'courtyard-apartments', name: 'Modern courtyard apartments', category: 'Buildings',
+    description: 'A street wing fronts a planted garden. New wings frame the courtyard as the site develops, and a penthouse steps back above the street.',
+    create: () => {
+      const object = new THREE.Group();
+      const cities = [0, 3, 4].map((x, i) => {
+        const city = new CityBuildings();
+        const lots: PlacedBuilding[] = [];
+        const address = { placedAt: 0, placedBy: 'gallery' };
+        for (let dx = 0; dx < 2; dx++) {
+          for (let z = 0; z < 2; z++) lots.push({
+            ...address, id: `lot-${dx}-${z}`, type: BuildingType.ZONE_RESIDENTIAL,
+            density: ZoneDensity.MEDIUM, developmentLevel: i + 1, position: { x: x + dx, z },
+          });
+          lots.push({ ...address, id: `road-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + dx, z: 2 } });
+        }
+        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.update(1);
+        // Turn the garden opening toward the gallery's starting camera.
+        city.group.rotation.y = Math.PI;
+        city.group.position.set(i * 2.06 + x + 2, 0, 2);
+        object.add(city.group);
+        return city;
+      });
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(6.12, 0.04, 2.2), new THREE.MeshStandardMaterial({ color: 0xa9aaa1 }));
+      pad.position.set(3.06, -0.02, 1.02);
+      pad.receiveShadow = true;
+      object.add(pad);
+      return { object, dispose: () => {
+        cities.forEach(city => city.clear());
+        disposeGalleryObject(object);
+      } };
+    },
+  });
+  models.push({
+    id: 'garden-cottages', name: 'Garden cottages', category: 'Buildings',
+    description: 'Entry porch, veranda and pergola cottages. As each develops, it adds a side wing and then an attic dormer.',
+    create: () => {
+      const object = new THREE.Group();
+      const builders = [[11, 1], [0, 1], [2, 1]].map(([x, z], i) => {
+        const address = { placedAt: 0, placedBy: 'gallery' };
+        const lots: PlacedBuilding[] = [
+          { ...address, id: 'cottage', type: BuildingType.ZONE_RESIDENTIAL,
+            density: ZoneDensity.LOW, position: { x, z }, developmentLevel: i + 1 },
+          { ...address, id: 'street', type: BuildingType.ROAD_STREET, position: { x, z: z + 1 } },
+        ];
+        const city = new CityBuildings();
+        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.update(1);
+        city.group.position.set(i - x, 0, -z);
+        object.add(city.group);
+        return city;
+      });
+      const garden = new THREE.Mesh(new THREE.BoxGeometry(3, 0.024, 1.12),
+        new THREE.MeshStandardMaterial({ color: 0x778961 }));
+      garden.receiveShadow = true;
+      garden.position.set(1.5, 0.012, 0.52);
+      object.add(garden);
+      return { object, dispose: () => {
+        builders.forEach(city => city.clear());
+        disposeGalleryObject(object);
+      } };
+    },
+  });
   models.push({
     id: 'brick-rowhouse-street', name: 'Brick rowhouse street', category: 'Buildings',
     description: 'Zone adjoining low-density homes along a paved street. Each address has its own bays, entrance and roofline. A third floor and a setback studio or dormered mansard appear as the home develops.',

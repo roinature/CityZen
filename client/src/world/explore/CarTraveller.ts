@@ -10,7 +10,7 @@ import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller } from './types.js';
 import { groundAt, groundPitch } from '../ground.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
@@ -106,6 +106,8 @@ export class CarTraveller implements Traveller {
   yaw = 0;
   v = 0;
   private dynamics = new CarDynamics();
+  /** A pedal was held last frame (for the engine note). */
+  private throttle = false;
   private pitch = 0;
   private roll = 0;
   private camYaw = 0;
@@ -223,6 +225,11 @@ export class CarTraveller implements Traveller {
     return false;
   }
 
+  /** What the engine is doing, for its sound. */
+  engineState(): EngineState {
+    return { rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled };
+  }
+
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     if (input.use || (this.target && !this.owner?.isControlled(this.target))) {
       this.handoff = this.getOut();
@@ -238,6 +245,7 @@ export class CarTraveller implements Traveller {
     const model = this.body.children[0];
     // An empty tank cuts the engine: the car only coasts and brakes.
     this.dynamics.fuelled = vehicleFuel(model) > 0;
+    this.throttle = input.forward || input.back;
     for (let i = 0; i < steps; i++) {
       const onRoad = world.surfaceAt(this.x, this.z) === 'road';
       this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));

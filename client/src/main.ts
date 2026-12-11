@@ -32,6 +32,7 @@ import {
   MessagePriority,
   DisplayType,
   setSiteRegionLoader,
+  getSite,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -219,6 +220,7 @@ boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
+exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
   if (cityId === cityState?.id) return gameClient.payCarService(service, buildingId, amount, playerId);
@@ -258,6 +260,7 @@ function beginCityLoad(label: string): void {
   trainManager.clear();
   setInCity(true);
   cityLoading.show(label, () => abortCityLoad('The city took too long to load. Please try again.'));
+  soundManager.prepare(); // no-op once built; a stall here hides behind the loading screen
 }
 
 function abortCityLoad(message: string): void {
@@ -278,12 +281,21 @@ function canNotify(key: string, cooldownMs: number): boolean {
   return true;
 }
 
-// Resume AudioContext on first user interaction (browser autoplay policy)
+// Creating the AudioContext blocks the main thread for 0.2-0.5 s on macOS.
+// Do it during boot (lobby or loading screen) rather than inside the
+// player's first click, where it froze the game. beginCityLoad also calls it.
+const prepareAudio = () => soundManager.prepare();
+if ('requestIdleCallback' in window) requestIdleCallback(prepareAudio, { timeout: 500 });
+else setTimeout(prepareAudio, 0);
+
+// Start sound on first user interaction (browser autoplay policy)
 const resumeAudio = () => {
   soundManager.resume();
+  window.removeEventListener('pointerdown', resumeAudio);
   window.removeEventListener('click', resumeAudio);
   window.removeEventListener('keydown', resumeAudio);
 };
+window.addEventListener('pointerdown', resumeAudio);
 window.addEventListener('click', resumeAudio);
 window.addEventListener('keydown', resumeAudio);
 
@@ -1749,6 +1761,9 @@ let cardRefreshTimer = 0;
 let roadCount = 0;
 let roadCountSource: PlacedBuilding[] | null = null;
 let roadCountLength = -1;
+let parkCount = 0;
+let soundWaterFrame = 0;
+let soundNearWater = 0;
 
 let placementFocusKey = '';
 
@@ -1813,13 +1828,24 @@ function gameLoop(): void {
   // Update sound system
   soundManager.updateZoom(sceneManager.getFrustumSize());
   if (cityState) {
-    // Recount roads only when the building list changes, not every frame
+    // Recount roads and parks only when the building list changes, not every frame
     if (cityState.buildings !== roadCountSource || cityState.buildings.length !== roadCountLength) {
       roadCountSource = cityState.buildings;
       roadCountLength = cityState.buildings.length;
       roadCount = cityState.buildings.filter(b => b.type.startsWith('road_')).length;
+      parkCount = cityState.buildings.filter(b => (b.type as string) === 'park').length;
     }
-    soundManager.updateTrafficLevel(paused ? 0 : roadCount);
+    const exploring = exploreMode.isActive();
+    // The shore search samples the map, so it runs a few times a second.
+    if (exploring && ++soundWaterFrame % 20 === 0) soundNearWater = exploreMode.waterNearby();
+    soundManager.updateEngine(exploring ? exploreMode.getEngine() : null);
+    soundManager.updateScene({
+      roads: paused ? 0 : roadCount,
+      parks: parkCount,
+      coast: !!getSite(cityState.siteId)?.coast,
+      exploring,
+      nearWater: exploring ? soundNearWater : 0,
+    });
   }
 
   sceneManager.render();

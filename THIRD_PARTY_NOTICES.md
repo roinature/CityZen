@@ -338,6 +338,17 @@ materials of
 and use its module kit (`client/public/models/haussmann/kit.glb`). The textures
 in `client/public/models/haussmann/tex/` are derived from ambientCG sets (CC0).
 
+The New York corner apartments use selected sash, lintel, storefront, awning,
+lettering, railing, cornice and air conditioner meshes from the same project's
+New York kit (`public/assets/nyc/kit.json` and `kit.bin`, revision
+`6c19f1b1f14408353989ad26cda27f1e1ede5e91`). CityZen triangulates the meshes,
+converts them to Y-up and stores them in `client/src/world/nycCornerKit.json`. The Chinese corner
+apartments use the same process and revision for selected shops, lettering,
+awnings, windows, balconies, and street and roof details from
+`public/assets/cn/kit.json` and `kit.bin`, stored in
+`client/src/world/chineseCornerKit.json`.
+
+
 MIT License
 
 Copyright (c) 2026 mohamedachrefelouafi
