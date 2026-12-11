@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
+import type { Ocean } from '../Ocean.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
@@ -102,6 +103,10 @@ export class ExploreMode {
   private snapCamera = true;
 
   private helicopter: HelicopterId = DEFAULT_HELICOPTER;
+  /** The sea, drawn on coast sites while a trip is on. */
+  private ocean: Ocean | null = null;
+  /** What the sea's cell map was last built for, so it is built again only when a tile loads. */
+  private oceanKey = '';
   private aircraftPicker: HTMLLabelElement;
   private hud: HTMLDivElement;
   private speedEl: HTMLSpanElement;
@@ -287,6 +292,7 @@ export class ExploreMode {
     this.townKey = null;
     this.showTown();
     this.releaseControls();
+    this.updateOcean(state);
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -359,6 +365,44 @@ export class ExploreMode {
     this.world.region = region;
   }
 
+  /** The sea to draw during trips on coast sites. */
+  setOcean(ocean: Ocean): void {
+    this.ocean = ocean;
+  }
+
+  /**
+   * Show the sea on a coast site, built from the region's water cells; the
+   * map is built again when another tile of the region has loaded.
+   */
+  private updateOcean(state: CityState): void {
+    const ocean = this.ocean;
+    if (!ocean) return;
+    if (!getSite(state.siteId)?.coast) {
+      ocean.setVisible(false);
+      this.oceanKey = '';
+      return;
+    }
+    const size = state.grid.length;
+    let key = `${state.id}:${size}`;
+    for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) key += (dx || dz) && this.world.region?.(dx, dz) ? '1' : '0';
+    }
+    if (key !== this.oceanKey) {
+      this.oceanKey = key;
+      const across = 2 * REGION_RADIUS + 1;
+      const width = size * across;
+      const origin = -REGION_RADIUS * size;
+      const water = new Uint8Array(width * width);
+      for (let zi = 0; zi < width; zi++) {
+        for (let xi = 0; xi < width; xi++) {
+          if (this.world.surfaceAt(origin + xi + 0.5, origin + zi + 0.5) === 'water') water[zi * width + xi] = 1;
+        }
+      }
+      ocean.setWater(water, width, width, origin, origin);
+    }
+    ocean.setVisible(true);
+  }
+
   /** Charges garage repairs and fuel to the city treasury. */
   setServicePayer(payer: ExploreWorld['payService']): void {
     this.world.payService = payer;
@@ -373,6 +417,7 @@ export class ExploreMode {
     this.scene.remove(traveller.object);
     traveller.dispose();
     this.world.traffic.setPlayer(null);
+    this.ocean?.setVisible(false);
     this.sceneManager.setCloseUp(false);
     this.sceneManager.setPerspective(this.cameraController.isPerspectiveView());
     this.cameraController.lookAt(traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
@@ -389,6 +434,7 @@ export class ExploreMode {
       return;
     }
     if (this.world.sync(state)) this.paintCityImage(state);
+    this.updateOcean(state);
 
     const dt = Math.min(deltaTime, 0.05);
     const k = this.keys, t = this.touch;

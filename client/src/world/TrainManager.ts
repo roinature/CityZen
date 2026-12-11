@@ -29,7 +29,7 @@ import {
 import { placeOnGround } from './ground.js';
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
-type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
+export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
 const electricTram = (model?: CommuterModel): boolean => model === 'glink' || model === 'old-tram';
 const commuterModelFor = (kind: TrainKind, id: number): CommuterModel => kind !== 'commuter' || id % 4 === 0 ? 'class47'
   : kind === 'commuter' && id % 3 === 0 ? 'old-tram'
@@ -112,8 +112,37 @@ interface AheadPoint extends Point {
   d: number;
 }
 
+/** A train driving across a border, as the town it is entering needs to know it. */
+export interface CrossingTrain {
+  kind: TrainKind;
+  commuterModel: CommuterModel;
+  v: number;
+  /** How far the nose already is past the border line. */
+  past: number;
+}
+
+/**
+ * The rail borders this town shares with neighbouring towns that run their
+ * own trains (see RegionView): trains drive across joined portals, the
+ * carriages on each side drawn by that side's town.
+ */
+export interface TrainBorder {
+  /** Whether the town across this portal takes trains through it heading `dir`, or sends them. */
+  joined(tile: { x: number; z: number }, dir: number, leaving: boolean): boolean;
+  /**
+   * Hands a train whose nose has reached the border to the town across. Returns
+   * how far that town's train has gone, to keep this side's carriages in step;
+   * null if it was not taken.
+   */
+  handOff(tile: { x: number; z: number }, dir: number, train: CrossingTrain): (() => number | null) | null;
+}
+
 interface Train {
   id: number;
+  /** Driving into the next town: this side's carriages follow that town's train, which reports its s. */
+  follow?: { lead: () => number | null; s: number; leadS: number };
+  /** Only the carriages within this town's map are drawn, the rest being the next town's. */
+  clip?: boolean;
   kind: TrainKind;
   cars: TrainCar[];
   carSpacing: number;
@@ -185,6 +214,8 @@ const BRAKE = 1.05;
 const DWELL_SECONDS = 4.6;
 const SHORT_DWELL_SECONDS = 3.2;
 const FADE_SECONDS = 0.65;
+/** An edge path starts this far outside the map (see RailNetwork.buildPath), so a nose there is on the border. */
+const EDGE_LEAD_IN = 1.5;
 const CROSSING_WARN_AHEAD = 3.6;
 const CROSSING_CLEAR_BEHIND = 0.8;
 /** Half the length of one car body. */
@@ -341,7 +372,7 @@ function disposeTrainCar(car: TrainCar): void {
  * they never run into or lock up against each other. Also drives level-crossing gates.
  */
 export class TrainManager {
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
   private trains: Train[] = [];
   private network: RailNetwork | null = null;
   private closedCrossings = new Set<string>();
@@ -358,7 +389,10 @@ export class TrainManager {
   private class47Status: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private oldTramStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
 
-  constructor(scene: THREE.Scene) {
+  /** Borders shared with neighbouring towns' trains; null keeps every edge a dead end. */
+  border: TrainBorder | null = null;
+
+  constructor(scene: THREE.Object3D) {
     this.scene = scene;
   }
 
@@ -1146,6 +1180,8 @@ export class TrainManager {
     for (let attempt = 0; attempt < 8; attempt++) {
       const a = pick(endpoints);
       const b = pick(endpoints);
+      // Trains come in through a joined portal only by driving across from the town next door.
+      if (!a.buildingId && a.inDir !== null && this.border?.joined(a.tile, a.inDir, false)) continue;
       if (a.tile === b.tile || this.isFull(b) || this.isFull(a)) continue;
       if (!a.buildingId && !b.buildingId && kind === 'commuter') continue;
       const train = this.launch(kind, net, a, b);
@@ -1155,12 +1191,14 @@ export class TrainManager {
   }
 
   /** Puts a new train on the line from `a` to `b`, if the route exists and the track is clear. */
-  private launch(kind: TrainKind, net: RailNetwork, a: Endpoint, b: Endpoint): Train | null {
+  private launch(kind: TrainKind, net: RailNetwork, a: Endpoint, b: Endpoint, model?: CommuterModel, startS?: number): Train | null {
     const stop = a.buildingId ? net.stopByBuildingId.get(a.buildingId) : undefined;
     const startDirs = stop ? (stop.axis === 'EW' ? [0, 2] : [1, 3]) : [a.inDir ?? 0];
-    let commuterModel = commuterModelFor(kind, this.nextId);
+    let commuterModel = model ?? commuterModelFor(kind, this.nextId);
     let steps = net.findRoute(a.tile, startDirs, b.tile, { electrifiedOnly: electricTram(commuterModel) });
     if ((!steps || steps.length < 3) && electricTram(commuterModel)) {
+      // A tram driving in from next door stays a tram, or doesn't come.
+      if (model) return null;
       // Keep ordinary rail served without placing an electric-only tram on it.
       commuterModel = 'transperth'; steps = net.findRoute(a.tile, startDirs, b.tile);
     }
@@ -1173,7 +1211,7 @@ export class TrainManager {
       : (trainCarCount(commuterModel) - 1) * CAR_SPACING[kind];
     // Stand the train centred on the platform, or just off the map edge
     const leg = this.composeLeg(kind, len, net, steps, b, null, { enterFromEdge },
-      path => (enterFromEdge ? 0 : Math.min(path.length * 0.3, len * 0.5)), electricTram(commuterModel));
+      path => (enterFromEdge ? startS ?? 0 : Math.min(path.length * 0.3, len * 0.5)), electricTram(commuterModel));
     const { path, s: s0 } = leg;
     if (!this.isStretchClear(path, s0 - len - 0.6, s0 + 1.6)) return null;
 
@@ -1272,6 +1310,14 @@ export class TrainManager {
   }
 
   private stepTrain(train: Train, net: RailNetwork, dt: number): boolean {
+    if (train.follow) {
+      // Gone into the next town: move in step with its train there until the last carriage is over.
+      const leadS = train.follow.lead();
+      if (leadS === null) return false;
+      train.s = train.follow.s + leadS - train.follow.leadS;
+      this.positionCars(train);
+      return train.cars.some(car => car.mesh.visible);
+    }
     if (train.cars[0]?.mesh.name !== 'train-model-loading') train.age += dt;
     if (train.ghost > 0) train.ghost -= dt;
     if (train.leaving >= 0) {
@@ -1354,6 +1400,10 @@ export class TrainManager {
       return true;
     }
     train.s = nextS;
+    if (this.crossBorder(train, net)) {
+      this.positionCars(train);
+      return true;
+    }
 
     if (train.s >= train.path.length - 0.02) {
       if (train.destIsEdge) {
@@ -1499,12 +1549,21 @@ export class TrainManager {
       // Each carriage follows the ground under it, tilted over its own length.
       placeOnGround(car.mesh, sample.x, sample.z, sample.yaw, 0, 0.4);
       car.mesh.scale.set(CELL_SIZE, CELL_SIZE * scaleY, CELL_SIZE);
+      // A train across a border: each town draws its own side's carriages.
+      if (train.clip) car.mesh.visible = this.onMap(sample.x, sample.z);
       if (i === 0) {
         train.x = sample.x;
         train.z = sample.z;
         train.yaw = sample.yaw;
       }
     }
+    // Once a train that came across is wholly in town, it is an ordinary train again.
+    if (train.clip && !train.follow && train.cars.every(car => car.mesh.visible)) train.clip = false;
+  }
+
+  private onMap(x: number, z: number): boolean {
+    const size = this.network?.size ?? Infinity;
+    return x >= 0 && z >= 0 && x <= size && z <= size;
   }
 
   // ── Station cards ───────────────────────────────────────────────────
@@ -1540,6 +1599,65 @@ export class TrainManager {
       && (networkInfo.reachableStations > 0 || networkInfo.hasEdgeConnection),
     );
     return { networkInfo, trains, canDispatch, stationName: stop ? this.stationName(buildingId) : null, servedBy };
+  }
+
+  /** Whether trains can come in (`in`) or go out (`out`) through a portal on this edge cell heading `dir`. */
+  hasPortal(tileX: number, tileZ: number, dir: number, way: 'in' | 'out'): boolean {
+    if (!this.enabled) return false;
+    return !!this.network?.edgePortals.some(p => p.tile.x === tileX && p.tile.z === tileZ
+      && (way === 'in' ? p.inDir : p.outDir) === dir);
+  }
+
+  /**
+   * Takes in a train driving across a border at the portal on this edge cell
+   * heading `dir`, its nose just over the border line: the same kind and model, at
+   * the same speed, carriages still over the border left to the town it came
+   * from. Returns its progress for that town to follow; null if it can't come.
+   */
+  receive(tileX: number, tileZ: number, dir: number, crossing: CrossingTrain): (() => number | null) | null {
+    const net = this.network;
+    if (!net || !this.enabled) return null;
+    const portal = net.edgePortals.find(p => p.tile.x === tileX && p.tile.z === tileZ && p.inDir === dir);
+    if (!portal || !this.ensureTrainModel(crossing.commuterModel)) return null;
+    const from: Endpoint = { tile: portal.tile, buildingId: null, type: null, inDir: portal.inDir };
+    const ends = shuffled(this.endpointsFor(crossing.kind, net)).filter(e => e.tile !== portal.tile && !this.isFull(e));
+    for (const to of ends.slice(0, 6)) {
+      // An edge path starts 1.5 cells outside the map, so the nose meets the border 1.5 along it.
+      const train = this.launch(crossing.kind, net, from, to, crossing.commuterModel, EDGE_LEAD_IN + crossing.past);
+      if (!train) continue;
+      if (train.cars[0]?.mesh.name === 'train-model-loading') {
+        this.removeMeshes(train);
+        return null;
+      }
+      train.v = crossing.v;
+      train.age = FADE_SECONDS;
+      train.clip = true;
+      this.trains.push(train);
+      this.positionCars(train);
+      const id = train.id;
+      return () => this.trains.find(t => t.id === id)?.s ?? null;
+    }
+    return null;
+  }
+
+  /**
+   * Once a train bound for a joined portal has its nose over the border, the
+   * town across takes it on. True if it did: this side's carriages then follow.
+   */
+  private crossBorder(train: Train, net: RailNetwork): boolean {
+    if (!this.border || train.follow || !train.destIsEdge || train.id === this.ridingId || !train.commuterModel) return false;
+    const size = net.size;
+    if (train.x >= 0 && train.z >= 0 && train.x <= size && train.z <= size) return false;
+    const dir = train.x > size ? 0 : train.z > size ? 1 : train.x < 0 ? 2 : 3;
+    const tile = train.destTile;
+    if (!this.border.joined(tile, dir, true)) return false;
+    const past = dir === 0 ? train.x - size : dir === 1 ? train.z - size : dir === 2 ? -train.x : -train.z;
+    const lead = this.border.handOff(tile, dir, { kind: train.kind, commuterModel: train.commuterModel, v: train.v, past });
+    const leadS = lead?.();
+    if (!lead || leadS == null) return false;
+    train.follow = { lead, s: train.s, leadS };
+    train.clip = true;
+    return true;
   }
 
   /** Manually dispatches a train from `buildingId` right away. */

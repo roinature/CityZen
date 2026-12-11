@@ -1,0 +1,662 @@
+import * as THREE from 'three';
+import { CELL_SIZE, TRUE_TERRAIN_SCALE } from '@cityzen/shared';
+import { SKY_GLSL } from '../scene/skyShader.js';
+import type { LightingControls } from '../scene/LightingSetup.js';
+
+/*
+ * The sea in explore mode, adapted from WaterThreeJS
+ * (https://github.com/achrefelouafi/WaterThreeJS, MIT): a spectral Gerstner
+ * wave field with scrolling detail normals, Fresnel sky reflection, depth-
+ * tinted water, sun glints, subsurface light through back-lit crests and
+ * layered foam. Only the surface seen from above is kept: there is no
+ * refraction pass, no screen-space reflection, no underwater view, no
+ * floating bodies and no volumetric clouds.
+ *
+ * The shader works in metres, as the original does, and the world is one unit
+ * per 50 m cell: positions are scaled up on the way in and displacements
+ * scaled down on the way out, so the original's wave and foam constants are
+ * kept as they are.
+ *
+ * Without a depth buffer of the seabed, the water column is read from a map of
+ * the region's cells: 0 on land, else the distance to the nearest land cell,
+ * taken as so many metres of depth per cell. The same map hides the surface
+ * over land (so towns stand clear of it, even drawn flat) and stills the waves
+ * along the shore.
+ */
+
+/** Metres in one world unit. */
+const METRES = 1 / TRUE_TERRAIN_SCALE;
+/** Where the surface rests, in world units: the height the boats float at. */
+const SURFACE_Y = 0.012;
+/** Furthest shore distance stored in the cell map, in cells. */
+const DIST_RANGE = 16;
+
+export const OCEAN_LOOK = {
+  windDir: new THREE.Vector2(1.0, 0.55).normalize(),
+  waveCount: 20,
+  baseWavelength: 150.0, // metres: the longest swell
+  amplitude: 0.28,       // metres: a calm coast
+  choppy: 0.5,
+  dirSpread: 0.95,
+  freqMul: 1.19,
+  ampMul: 0.82,
+  speed: 1.0,
+  detailScale: 0.3,
+  detailStrength: 0.14,
+  clarity: 1.0,
+  depthFalloff: 0.16,
+  sssStrength: 0.35,
+  sunGlitter: 0.35,
+  roughness: 0.08,
+  foamThreshold: 0.2,
+  foamSoftness: 0.4,
+  crestFoamStart: 1.4,
+  shoreFoamWidth: 3.4,   // metres of depth over which shore foam builds
+  foamCoverage: 1.0,
+  foamEdge: 0.2,
+  foamOpacity: 0.95,
+  /** Metres of depth gained per cell away from the shore. */
+  depthPerCell: 6.0,
+  maxDepth: 40.0,
+  deepColor: new THREE.Color(0.0016, 0.032, 0.065),
+  shallowColor: new THREE.Color(0.13, 0.56, 0.55),
+  foamColor: new THREE.Color(0.95, 0.98, 1.0),
+  sssColor: new THREE.Color(0.1, 0.52, 0.46),
+  seabedColor: new THREE.Color(0.42, 0.36, 0.24),
+};
+
+/* Hashing + value noise with analytic derivatives (after Inigo Quilez). */
+const NOISE = /* glsl */ `
+  float hash21(vec2 p){
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  // Returns value in .x and its 2D gradient in .yz.
+  vec3 noised(vec2 x){
+    vec2 p = floor(x);
+    vec2 f = fract(x);
+    vec2 u  = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    float a = hash21(p + vec2(0.0, 0.0));
+    float b = hash21(p + vec2(1.0, 0.0));
+    float c = hash21(p + vec2(0.0, 1.0));
+    float d = hash21(p + vec2(1.0, 1.0));
+    float k1 = b - a;
+    float k2 = c - a;
+    float k3 = a - b - c + d;
+    float n  = a + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
+    vec2  g  = du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
+    return vec3(n, g);
+  }
+
+  const mat2 FBM_M = mat2(1.6, 1.2, -1.2, 1.6);
+
+  float fbm(vec2 p, int oct){
+    float amp = 0.5, sum = 0.0;
+    for (int i = 0; i < 8; i++){
+      if (i >= oct) break;
+      sum += amp * noised(p).x;
+      p = FBM_M * p;
+      amp *= 0.5;
+    }
+    return sum;
+  }
+`;
+
+/* Summed Gerstner waves with deep-water dispersion; positions in metres. */
+const GERSTNER = /* glsl */ `
+  #define MAX_WAVES 32
+
+  uniform vec2  uWindDir;
+  uniform float uWaveCount;
+  uniform float uBaseFreq;
+  uniform float uAmplitude;
+  uniform float uChoppy;
+  uniform float uDirSpread;
+  uniform float uFreqMul;
+  uniform float uAmpMul;
+  uniform float uSpeed;
+
+  struct WaveSample {
+    vec3  displacement;
+    vec3  normal;
+    float fold;      // <0 where the surface pinches: foam
+    float height;    // vertical displacement only
+  };
+
+  WaveSample sampleOcean(vec2 pos){
+    vec3  disp = vec3(0.0);
+    vec3  nrm  = vec3(0.0, 1.0, 0.0);
+    float jxx = 1.0, jzz = 1.0, jxz = 0.0;
+
+    float baseAngle = atan(uWindDir.y, uWindDir.x);
+    float freq  = uBaseFreq;
+    float amp   = uAmplitude;
+    int   count = int(uWaveCount);
+
+    for (int i = 0; i < MAX_WAVES; i++){
+      if (i >= count) break;
+      float fi = float(i);
+      // Deterministic per-wave randomness so the field never visibly tiles.
+      float r0 = hash21(vec2(fi, 1.7));
+      float r1 = hash21(vec2(fi, 9.1));
+
+      float angle = baseAngle + (r0 * 2.0 - 1.0) * uDirSpread;
+      vec2  d = vec2(cos(angle), sin(angle));
+
+      float w = freq;
+      float A = amp;
+      // Deep-water dispersion: phase speed ~ sqrt(g/k).
+      float phase = sqrt(9.81 * w) * uSpeed;
+      // Bounded steepness so crests sharpen but don't self-intersect.
+      float Q = uChoppy / max(w * A * uWaveCount, 1e-3);
+
+      float arg = w * dot(d, pos) + uTime * phase + r1 * 6.2831853;
+      float s = sin(arg);
+      float c = cos(arg);
+      float WA = w * A;
+
+      disp.x += Q * A * d.x * c;
+      disp.z += Q * A * d.y * c;
+      disp.y += A * s;
+
+      nrm.x -= d.x * WA * c;
+      nrm.z -= d.y * WA * c;
+      nrm.y -= Q * WA * s;
+
+      // Jacobian of the horizontal map: foam where it folds.
+      jxx -= Q * d.x * d.x * WA * s;
+      jzz -= Q * d.y * d.y * WA * s;
+      jxz -= Q * d.x * d.y * WA * s;
+
+      freq *= uFreqMul;
+      amp  *= uAmpMul;
+    }
+
+    WaveSample o;
+    o.displacement = disp;
+    o.normal = normalize(nrm);
+    o.height = disp.y;
+    o.fold = jxx * jzz - jxz * jxz;
+    return o;
+  }
+`;
+
+const DETAIL_NORMAL = /* glsl */ `
+  vec3 detailNormal(vec2 p, float t, float strength){
+    vec2 g = vec2(0.0);
+    float amp = 1.0;
+    mat2 m = mat2(1.7, 1.1, -1.1, 1.7);
+    vec2 flow = uWindDir * t * 0.6;
+    for (int i = 0; i < DETAIL_OCTAVES; i++){
+      vec3 n = noised(p + flow);
+      g += amp * n.yz;
+      p = m * p;
+      flow = -flow * 0.85;
+      amp *= 0.55;
+    }
+    return normalize(vec3(-g.x, 1.0 / max(strength, 1e-3), -g.y));
+  }
+`;
+
+/* What both shaders need of the cell map. */
+const CELLS = /* glsl */ `
+  uniform sampler2D uCells;
+  uniform vec2 uCellsOrigin;
+  uniform vec2 uCellsSize;
+  vec2 cellUv(vec2 xz){ return (xz - uCellsOrigin) / uCellsSize; }
+`;
+
+const VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uMetres;
+  uniform float uSurfaceY;
+  ${CELLS}
+  ${NOISE}
+  ${GERSTNER}
+
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying float vFold;
+  varying float vHeight;
+  varying vec2 vCellUv;
+  #include <fog_pars_vertex>
+
+  void main(){
+    vec3 worldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+    worldPos.y = uSurfaceY;
+
+    // The swell dies away over the last cell before the shore.
+    vec4 cells = texture2D(uCells, cellUv(worldPos.xz));
+    float open = smoothstep(0.0, 1.2 / ${DIST_RANGE.toFixed(1)}, cells.g);
+
+    WaveSample w = sampleOcean(worldPos.xz * uMetres);
+    vec3 displaced = worldPos + w.displacement * (open / uMetres);
+
+    vWorldPos = displaced;
+    vNormal   = normalize(mix(vec3(0.0, 1.0, 0.0), w.normal, open));
+    vFold     = mix(1.0, w.fold, open);
+    vHeight   = w.height * open;
+    vCellUv   = cellUv(displaced.xz);
+
+    vec4 mvPosition = viewMatrix * vec4(displaced, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  precision highp float;
+
+  uniform float uTime;
+  uniform vec3  uSunDir;
+  uniform float uNight;
+  uniform vec2  uWindDir;
+  uniform float uMetres;
+  uniform float uDetailScale;
+  uniform float uDetailStrength;
+  uniform float uClarity;
+  uniform float uDepthFalloff;
+  uniform float uSSSStrength;
+  uniform float uSunGlitter;
+  uniform float uRoughness;
+  uniform float uFoamThreshold;
+  uniform float uFoamSoftness;
+  uniform float uCrestFoamStart;
+  uniform float uShoreFoamWidth;
+  uniform float uFoamCoverage;
+  uniform float uFoamEdge;
+  uniform float uFoamOpacity;
+  uniform float uDepthPerCell;
+  uniform float uMaxDepth;
+  uniform vec3  uDeepColor;
+  uniform vec3  uShallowColor;
+  uniform vec3  uFoamColor;
+  uniform vec3  uSSSColor;
+  uniform vec3  uSeabedColor;
+  ${CELLS}
+  ${NOISE}
+  ${SKY_GLSL}
+  ${DETAIL_NORMAL}
+
+  // Red light dies first; blue travels, but the deep still darkens.
+  const vec3 ABSORB = vec3(0.45, 0.09, 0.04);
+
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying float vFold;
+  varying float vHeight;
+  varying vec2 vCellUv;
+  #include <fog_pars_fragment>
+
+  float fresnelF(float c, float f0){
+    return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0);
+  }
+  // GGX / Trowbridge-Reitz normal distribution: the shape of a glint.
+  float dggx(float NoH, float a){
+    float a2 = a * a;
+    float d = (NoH * a2 - NoH) * NoH + 1.0;
+    return a2 / (3.14159265 * d * d);
+  }
+
+  void main(){
+    vec4 cells = texture2D(uCells, vCellUv);
+    if (cells.r < 0.5) discard;
+    // The water column, in metres, from how far the shore is.
+    float thickness = min(cells.g * ${DIST_RANGE.toFixed(1)} * uDepthPerCell, uMaxDepth);
+
+    vec3 sunDir = normalize(uSunDir);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float sunElev = clamp(sunDir.y, 0.0, 1.0);
+    // By night the moon stands where the sun did, far dimmer.
+    float sunLight = sunElev * mix(1.0, 0.12, uNight);
+    float dist = length(cameraPosition - vWorldPos) * uMetres;
+    vec2 pm = vWorldPos.xz * uMetres;
+
+    // Base Gerstner normal + scrolling ripple cascades (coarse to capillary).
+    // The finest fade with distance so the horizon doesn't shimmer.
+    vec3 N = normalize(vNormal);
+    float detFade = exp(-dist * 0.012);
+    vec3 dN1 = detailNormal(pm * uDetailScale, uTime, 1.0);
+    vec3 dN2 = detailNormal(pm * uDetailScale * 3.7 + 11.0, uTime * 1.35, 1.0);
+    vec2 dsum = dN1.xz * uDetailStrength
+              + dN2.xz * uDetailStrength * 0.5 * mix(0.35, 1.0, detFade);
+    #ifndef OCEAN_LOW
+    vec3 dN3 = detailNormal(pm * uDetailScale * 11.0 + 31.0, uTime * 1.9, 1.0);
+    dsum += dN3.xz * uDetailStrength * 0.28 * detFade;
+    #endif
+    N = normalize(vec3(N.x + dsum.x, N.y, N.z + dsum.y));
+    vec3 Ns = N.y >= 0.0 ? N : -N;      // geometric up (points to the air)
+    if (dot(N, V) < 0.0) N = -N;         // shading normal faces the viewer
+
+    // Sky reflection, with the reflected sun shattered into glitter.
+    vec3 Nr = N;
+    #ifndef OCEAN_LOW
+    vec3 spk = detailNormal(pm * uDetailScale * 16.0, uTime * 2.5, 1.0);
+    Nr = normalize(N + vec3(spk.x, 0.0, spk.z) * uSunGlitter * detFade);
+    #endif
+    vec3 R = reflect(-V, Nr);
+    R.y = abs(R.y);   // rays that dip below the horizon mirror back up
+    vec3 reflection = skyRadiance(R, sunDir, uNight, uTime);
+
+    float fres = fresnelF(max(dot(N, V), 0.0), 0.02);
+
+    // Clear-water transmission: the seabed shows through, tinted and dimmed by
+    // the water column. Bright turquoise over shallow sand, fading to dark
+    // saturated deep.
+    float light = (0.5 + 0.5 * sunElev) * mix(1.0, 0.2, uNight);
+    vec3 T = exp(-(ABSORB / uClarity) * thickness);
+    vec3 waterCol = mix(uShallowColor, uDeepColor, 1.0 - exp(-thickness * uDepthFalloff)) * light;
+    vec3 seabed = uSeabedColor * light * (0.6 + 0.4 * sunElev);
+    vec3 transmitted = seabed * T + waterCol * (1.0 - T);
+
+    vec3 color = mix(transmitted, reflection, fres);
+
+    // Shoreline: a textured, advecting foam band where the water gets shallow.
+    float shore = smoothstep(uShoreFoamWidth, 0.12, thickness);
+    float sTex = fbm(pm * 0.5 - uWindDir * uTime * 0.6, 4);
+    float shoreFoam = shore * smoothstep(0.15, 0.55, sTex);
+
+    // Subsurface translucency: a glow through thin, back-lit crests.
+    float back  = pow(max(dot(V, -sunDir), 0.0), 4.0);
+    float crest = smoothstep(0.4, 1.8, vHeight) * max(N.y, 0.0);
+    color += uSSSColor * back * crest * sunLight * uSSSStrength;
+
+    // GGX sun glints, a little rougher in the distance so the horizon reads
+    // as a soft streak instead of fireflies.
+    vec3 H = normalize(V + sunDir);
+    float rough = clamp(uRoughness + (1.0 - detFade) * 0.10, 0.02, 0.6);
+    float D = dggx(max(dot(N, H), 0.0), rough * rough);
+    float fh = fresnelF(max(dot(H, V), 0.0), 0.02);
+    float sunNoL = max(dot(Ns, sunDir), 0.0);
+    color += vec3(1.0, 0.94, 0.82) * D * fh * sunNoL * 3.0 * sunLight;
+
+    // Foam: from breaking folds, whitecap crests and the shoreline band.
+    float breakE = smoothstep(uFoamThreshold, uFoamThreshold - uFoamSoftness, vFold);
+    float crestE = smoothstep(uCrestFoamStart, uCrestFoamStart + 1.6, vHeight);
+    float energy = clamp((breakE + crestE * 0.7 + shoreFoam) * uFoamCoverage, 0.0, 1.2);
+
+    vec2 flow = uWindDir * uTime * 0.4;
+    // Stretch the noise along the wind so foam forms streaks.
+    vec2 wperp = vec2(-uWindDir.y, uWindDir.x);
+    vec2 sp = vec2(dot(pm, uWindDir), dot(pm, wperp) * 3.0);
+    float tCoarse = fbm(sp * 0.12 + flow, FOAM_OCTAVES);
+    float tMid    = fbm(pm * 0.8 - flow * 1.3, 4);
+    #ifdef OCEAN_LOW
+    float tex = tCoarse * 0.64 + tMid * 0.36;
+    #else
+    float tFine   = fbm(pm * 2.6 + flow * 0.7, 4);
+    float tex = tCoarse * 0.58 + tMid * 0.30 + tFine * 0.12;
+    #endif
+
+    // Dissolve: a dense cap where energy is high; only the highest noise
+    // peaks survive as it fades, so foam feathers out in layers.
+    float thr  = 1.0 - clamp(energy, 0.0, 1.0);
+    float foam = smoothstep(thr - uFoamEdge, thr + uFoamEdge, tex);
+    foam *= smoothstep(0.0, 0.12, energy);
+
+    // The brightest fresh foam on strong breaks.
+    float fresh = smoothstep(0.62, 0.95, tMid) * smoothstep(0.5, 1.0, breakE + shoreFoam);
+    foam = max(foam, fresh);
+
+    // Foam is diffuse: shaded by the sun so it has form, thin foam translucent.
+    float bubbles = 0.74 + 0.34 * fbm(pm * 4.5 - flow, 3);
+    float foamLight = (0.55 + 0.5 * max(dot(Ns, sunDir), 0.0)) * mix(1.0, 0.3, uNight);
+    vec3 foamCol = uFoamColor * bubbles * foamLight;
+    float density = smoothstep(0.05, 0.75, foam);
+    foamCol = mix(mix(color, uFoamColor * foamLight, 0.5), foamCol, density);
+    color = mix(color, foamCol, clamp(foam, 0.0, 1.0) * uFoamOpacity);
+
+    gl_FragColor = vec4(color, 1.0);
+    #include <fog_fragment>
+  }
+`;
+
+/** A square grid of `segments` quads a side, `size` across, in the xz plane. */
+function gridGeometry(size: number, segments: number): THREE.BufferGeometry {
+  const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+}
+
+/** The same grid with a square hole `hole` across in the middle, for the far sea around the near grid. */
+function ringGeometry(size: number, segments: number, hole: number): THREE.BufferGeometry {
+  const step = size / segments;
+  const positions = new Float32Array((segments + 1) * (segments + 1) * 3);
+  for (let j = 0; j <= segments; j++) {
+    for (let i = 0; i <= segments; i++) {
+      positions.set([i * step - size / 2, 0, j * step - size / 2], (j * (segments + 1) + i) * 3);
+    }
+  }
+  const indices: number[] = [];
+  for (let j = 0; j < segments; j++) {
+    for (let i = 0; i < segments; i++) {
+      const cx = (i + 0.5) * step - size / 2;
+      const cz = (j + 0.5) * step - size / 2;
+      if (Math.abs(cx) < hole / 2 && Math.abs(cz) < hole / 2) continue;
+      const a = j * (segments + 1) + i;
+      const b = a + 1;
+      const c = a + segments + 1;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/**
+ * The region's cells for the shader: red is 1 on water, green the distance to
+ * the nearest land cell over DIST_RANGE (a 3-4 chamfer, close enough).
+ */
+function cellTexture(water: Uint8Array, width: number, height: number): THREE.DataTexture {
+  const far = DIST_RANGE * 3;
+  const dist = new Uint16Array(width * height);
+  for (let i = 0; i < dist.length; i++) dist[i] = water[i] ? far : 0;
+  const at = (x: number, z: number) => dist[z * width + x];
+  for (let z = 0; z < height; z++) {
+    for (let x = 0; x < width; x++) {
+      let d = at(x, z);
+      if (x > 0) d = Math.min(d, at(x - 1, z) + 3);
+      if (z > 0) d = Math.min(d, at(x, z - 1) + 3);
+      if (x > 0 && z > 0) d = Math.min(d, at(x - 1, z - 1) + 4);
+      if (x < width - 1 && z > 0) d = Math.min(d, at(x + 1, z - 1) + 4);
+      dist[z * width + x] = d;
+    }
+  }
+  for (let z = height - 1; z >= 0; z--) {
+    for (let x = width - 1; x >= 0; x--) {
+      let d = at(x, z);
+      if (x < width - 1) d = Math.min(d, at(x + 1, z) + 3);
+      if (z < height - 1) d = Math.min(d, at(x, z + 1) + 3);
+      if (x < width - 1 && z < height - 1) d = Math.min(d, at(x + 1, z + 1) + 4);
+      if (x > 0 && z < height - 1) d = Math.min(d, at(x - 1, z + 1) + 4);
+      dist[z * width + x] = d;
+    }
+  }
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < dist.length; i++) {
+    data[i * 4] = water[i] ? 255 : 0;
+    data[i * 4 + 1] = Math.min(255, Math.round((dist[i] / 3 / DIST_RANGE) * 255));
+    data[i * 4 + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export class Ocean {
+  readonly group = new THREE.Group();
+  private material: THREE.ShaderMaterial;
+  private uniforms: Record<string, THREE.IUniform>;
+  private near: THREE.Mesh;
+  private far: THREE.Mesh;
+  /** Grid pitch of the far sea: the group snaps to it so vertices stay put as the camera moves. */
+  private snap: number;
+  private cells: THREE.DataTexture | null = null;
+  private time = 0;
+  private sunDir = new THREE.Vector3(0, 1, 0);
+
+  /** `low` halves the grid and drops the finest ripples and foam, for phones. */
+  constructor(scene: THREE.Scene, low = false) {
+    const c = OCEAN_LOOK;
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uTime: { value: 0 },
+      uSunDir: { value: this.sunDir },
+      uNight: { value: 0 },
+      uMetres: { value: METRES },
+      uSurfaceY: { value: SURFACE_Y },
+      uWindDir: { value: c.windDir.clone() },
+      uWaveCount: { value: c.waveCount },
+      uBaseFreq: { value: (2 * Math.PI) / c.baseWavelength },
+      uAmplitude: { value: c.amplitude },
+      uChoppy: { value: c.choppy },
+      uDirSpread: { value: c.dirSpread },
+      uFreqMul: { value: c.freqMul },
+      uAmpMul: { value: c.ampMul },
+      uSpeed: { value: c.speed },
+      uDetailScale: { value: c.detailScale },
+      uDetailStrength: { value: c.detailStrength },
+      uClarity: { value: c.clarity },
+      uDepthFalloff: { value: c.depthFalloff },
+      uSSSStrength: { value: c.sssStrength },
+      uSunGlitter: { value: c.sunGlitter },
+      uRoughness: { value: c.roughness },
+      uFoamThreshold: { value: c.foamThreshold },
+      uFoamSoftness: { value: c.foamSoftness },
+      uCrestFoamStart: { value: c.crestFoamStart },
+      uShoreFoamWidth: { value: c.shoreFoamWidth },
+      uFoamCoverage: { value: c.foamCoverage },
+      uFoamEdge: { value: c.foamEdge },
+      uFoamOpacity: { value: c.foamOpacity },
+      uDepthPerCell: { value: c.depthPerCell },
+      uMaxDepth: { value: c.maxDepth },
+      uDeepColor: { value: c.deepColor.clone() },
+      uShallowColor: { value: c.shallowColor.clone() },
+      uFoamColor: { value: c.foamColor.clone() },
+      uSSSColor: { value: c.sssColor.clone() },
+      uSeabedColor: { value: c.seabedColor.clone() },
+      uCells: { value: null },
+      uCellsOrigin: { value: new THREE.Vector2() },
+      uCellsSize: { value: new THREE.Vector2(1, 1) },
+    }]);
+    // merge clones values; keep the live sun vector.
+    this.uniforms.uSunDir.value = this.sunDir;
+
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms: this.uniforms,
+      defines: { DETAIL_OCTAVES: low ? 4 : 6, FOAM_OCTAVES: low ? 3 : 5, ...(low ? { OCEAN_LOW: 1 } : {}) },
+      side: THREE.DoubleSide,
+      fog: true,
+      // Drawn in favour of the flat water painted on the terrain just beneath.
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    // A dense grid under the camera, and a coarse one to the horizon around it.
+    const nearSize = 128 * CELL_SIZE;
+    const farSize = 2048 * CELL_SIZE;
+    const farSegments = low ? 128 : 256;
+    this.snap = farSize / farSegments;
+    this.near = new THREE.Mesh(gridGeometry(nearSize, low ? 128 : 256), this.material);
+    this.far = new THREE.Mesh(ringGeometry(farSize, farSegments, nearSize), this.material);
+    for (const mesh of [this.near, this.far]) {
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = false;
+      this.group.add(mesh);
+    }
+    this.group.name = 'ocean';
+    this.group.visible = false;
+    scene.add(this.group);
+  }
+
+  /**
+   * Which cells are water: `water[zi * width + xi]` is 1 for the cell at
+   * (originX + xi, originZ + zi) in cells of the town on screen. Beyond the
+   * map, the nearest edge cell carries on. Null clears the map, so no sea is drawn.
+   */
+  setWater(water: Uint8Array | null, width: number, height: number, originX: number, originZ: number): void {
+    this.cells?.dispose();
+    this.cells = water ? cellTexture(water, width, height) : null;
+    this.uniforms.uCells.value = this.cells;
+    (this.uniforms.uCellsOrigin.value as THREE.Vector2).set(originX * CELL_SIZE, originZ * CELL_SIZE);
+    (this.uniforms.uCellsSize.value as THREE.Vector2).set(width * CELL_SIZE, height * CELL_SIZE);
+    if (!water) this.group.visible = false;
+  }
+
+  setVisible(visible: boolean): void {
+    this.group.visible = visible && !!this.cells;
+  }
+
+  isVisible(): boolean {
+    return this.group.visible;
+  }
+
+  /** Advance the waves and keep the grid under the camera. Call once per frame. */
+  update(dt: number, camera: THREE.Camera, lighting: LightingControls): void {
+    if (!this.group.visible) return;
+    this.time += dt;
+    this.uniforms.uTime.value = this.time;
+    this.uniforms.uNight.value = lighting.getNight();
+    lighting.getSunDir(this.sunDir);
+    const snap = this.snap;
+    this.group.position.x = Math.round(camera.position.x / snap) * snap;
+    this.group.position.z = Math.round(camera.position.z / snap) * snap;
+  }
+
+  /**
+   * Height of the surface at a point, in world units: the vertical part of the
+   * wave sum, as the vertex shader adds it, without the shore stilling.
+   */
+  heightAt(x: number, z: number): number {
+    const u = this.uniforms;
+    const wind = u.uWindDir.value as THREE.Vector2;
+    const baseAngle = Math.atan2(wind.y, wind.x);
+    const px = x * METRES, pz = z * METRES;
+    let freq = u.uBaseFreq.value as number;
+    let amp = u.uAmplitude.value as number;
+    const count = u.uWaveCount.value as number;
+    let h = 0;
+    for (let i = 0; i < count; i++) {
+      const r0 = hash21(i, 1.7);
+      const r1 = hash21(i, 9.1);
+      const angle = baseAngle + (r0 * 2 - 1) * (u.uDirSpread.value as number);
+      const phase = Math.sqrt(9.81 * freq) * (u.uSpeed.value as number);
+      const arg = freq * (Math.cos(angle) * px + Math.sin(angle) * pz) + this.time * phase + r1 * 6.2831853;
+      h += amp * Math.sin(arg);
+      freq *= u.uFreqMul.value as number;
+      amp *= u.uAmpMul.value as number;
+    }
+    return SURFACE_Y + h / METRES;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.near.geometry.dispose();
+    this.far.geometry.dispose();
+    this.material.dispose();
+    this.cells?.dispose();
+    this.cells = null;
+  }
+}
+
+const fract = (v: number) => v - Math.floor(v);
+
+/** The shader's hash21, exactly, so the CPU height matches the surface drawn. */
+function hash21(a: number, b: number): number {
+  let px = fract(a * 123.34);
+  let py = fract(b * 456.21);
+  const d = px * (px + 45.32) + py * (py + 45.32);
+  px += d;
+  py += d;
+  return fract(px * py);
+}
