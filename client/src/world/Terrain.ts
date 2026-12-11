@@ -365,7 +365,8 @@ export function createTerrain(scene: THREE.Scene) {
     const site = getSite(siteId);
     const ready = !site || isHomeTile(tile) || hasSiteRegion(site.id);
     const scale = terrainScale();
-    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${scale}`;
+    // Edges match the neighbouring tiles once the region has loaded, so the ground is built again then.
+    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}`;
     if (key === heightKey) return;
     heightKey = key;
     applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }));
@@ -389,10 +390,13 @@ export function createTerrain(scene: THREE.Scene) {
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
     updateHeightField(siteId, tile);
-    if (site && !isHomeTile(tile) && !hasSiteRegion(site.id)) {
+    // Every town wants the terrain around it: a tile beyond home to be drawn at all, and any tile to meet its neighbours' ground.
+    if (site && !hasSiteRegion(site.id)) {
       void loadSiteRegion(site.id).then(() => {
         if (activeSite === key) setSite(siteId, activeGrid, tile);
-      }).catch(error => console.warn('Terrain for this tile could not load; showing it flat.', error));
+      }).catch(error => console.warn(isHomeTile(tile)
+        ? 'Terrain around this town could not load; its edges may not meet the land around it.'
+        : 'Terrain for this tile could not load; showing it flat.', error));
     }
   }
   const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {

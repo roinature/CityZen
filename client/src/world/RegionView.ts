@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
+  buildHeightField,
   getSite,
   hasSiteRegion,
   isTileInRegion,
@@ -9,12 +10,15 @@ import {
   tileKey,
   tileOf,
   type CityState,
+  type HeightField,
+  type SiteId,
   type TilePosition,
   type WorldCityEntry,
   type WorldState,
 } from '@cityzen/shared';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { drawSiteMap } from './SiteMap.js';
+import { terrainScale } from './terrainScale.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -29,6 +33,8 @@ interface NeighbourTile {
   tile: TilePosition;
   group: THREE.Group;
   ground: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  /** The tile's own ground; null (flat) until the region's terrain has loaded, or with terrain off. */
+  field: HeightField | null;
   /** Set when one of the player's towns stands on this tile. */
   town?: { entry: WorldCityEntry; renderer: CityRenderer; signature: string; buildings: number };
 }
@@ -45,6 +51,9 @@ export class RegionView {
   private refreshTimer = 0;
   private look: CityLook | null = null;
   private getTown: (cityId: string) => CityState | null = () => null;
+  private siteId: SiteId | null = null;
+  /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
+  private scale = terrainScale();
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
@@ -67,6 +76,8 @@ export class RegionView {
     if (key !== this.activeKey) {
       this.clear();
       this.activeKey = key;
+      this.siteId = site.id;
+      this.scale = terrainScale();
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
           const tile = { tx: home.tx + dx, tz: home.tz + dz };
@@ -76,7 +87,9 @@ export class RegionView {
       }
       if (!hasSiteRegion(site.id)) {
         void loadSiteRegion(site.id).then(() => {
-          if (this.activeKey === key) this.repaintGrounds(site.id);
+          if (this.activeKey !== key) return;
+          this.repaintGrounds(site.id);
+          this.raiseTiles();
         }).catch(error => console.warn('Terrain around this town could not load; showing it flat.', error));
       }
     }
@@ -103,11 +116,14 @@ export class RegionView {
   /** Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
     if (!this.tiles.length) return;
-    this.refreshTimer += deltaTime;
-    if (this.refreshTimer >= REFRESH_SECONDS) {
-      this.refreshTimer = 0;
-      for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
+    if (terrainScale() !== this.scale) {
+      this.scale = terrainScale();
+      this.raiseTiles();
     }
+    this.refreshTimer += deltaTime;
+    const refresh = this.refreshTimer >= REFRESH_SECONDS;
+    if (refresh) this.refreshTimer = 0;
+    if (refresh) for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
     for (const tile of this.tiles) tile.town?.renderer.update(deltaTime, isNight);
   }
 
@@ -121,23 +137,50 @@ export class RegionView {
     }
     this.tiles = [];
     this.activeKey = '';
+    this.siteId = null;
   }
 
-  private createTile(siteId: string, tile: TilePosition, dx: number, dz: number): NeighbourTile {
+  private createTile(siteId: SiteId, tile: TilePosition, dx: number, dz: number): NeighbourTile {
     const group = new THREE.Group();
     group.name = `region-tile-${tile.tx},${tile.tz}`;
     group.position.set(dx * SIZE, 0, dz * SIZE);
+    // One segment per cell, triangulated like the active plot, so the ground matches HeightField.heightAt.
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(SIZE, SIZE, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.02 }),
     );
     ground.position.set(SIZE / 2, GROUND_Y, SIZE / 2);
     ground.receiveShadow = true;
     group.add(ground);
     this.group.add(group);
-    const neighbour: NeighbourTile = { key: tileKey(siteId, tile), dx, dz, tile, group, ground };
+    const neighbour: NeighbourTile = { key: tileKey(siteId, tile), dx, dz, tile, group, ground, field: null };
     this.paintGround(siteId, neighbour);
+    this.raiseTile(siteId, neighbour);
     return neighbour;
+  }
+
+  private raiseTiles(): void {
+    if (!this.siteId) return;
+    for (const tile of this.tiles) this.raiseTile(this.siteId, tile);
+  }
+
+  /**
+   * Lay a tile's ground on its real terrain, and stand its town on it. Its
+   * edges meet the active plot's and the other tiles' (see tileCornerElevations).
+   */
+  private raiseTile(siteId: SiteId, tile: NeighbourTile): void {
+    const scale = terrainScale();
+    const field = scale > 0 && hasSiteRegion(siteId) ? buildHeightField(siteId, tile.tile, { scale }) : null;
+    tile.field = field;
+    const position = tile.ground.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      position.setY(i, field ? field.heightAt((position.getX(i) + SIZE / 2) / CELL_SIZE, (position.getZ(i) + SIZE / 2) / CELL_SIZE) : 0);
+    }
+    position.needsUpdate = true;
+    tile.ground.geometry.computeVertexNormals();
+    tile.ground.geometry.computeBoundingBox();
+    tile.ground.geometry.computeBoundingSphere();
+    tile.town?.renderer.setGround(field);
   }
 
   /** Open land is shown a little paler than a town, so the two read differently. */
@@ -172,7 +215,9 @@ export class RegionView {
         this.paintGround(siteId, tile);
         continue;
       }
+      // Each town renderer owns its ground: this tile's.
       const renderer = new CityRenderer(tile.group, new THREE.Group());
+      renderer.setGround(tile.field);
       if (this.look) renderer.setLook(this.look);
       tile.town = { entry, renderer, signature: '', buildings: state.buildings.length };
       this.paintGround(siteId, tile, state.grid);
