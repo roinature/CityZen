@@ -51,7 +51,7 @@ test('all six families have finite geometry, repeatable designs, and the expecte
         assert.ok(Array.from(child.instanceMatrix.array).every(Number.isFinite));
       }
       const family = unit.residential!.family;
-      assert.equal(!!city.group.getObjectByName('house-roofs'), family === 'cottage');
+      assert.equal(!!city.group.getObjectByName('garden-cottage-roof'), family === 'cottage');
       assert.equal(!!city.group.getObjectByName('gable-roofs-z'), family === 'gable');
       assert.equal(!!city.group.getObjectByName('residential-balconies'), density === ZoneDensity.MEDIUM);
       // Every structural part, including roofs and balconies, fits the explore obstacle envelope.
@@ -224,5 +224,201 @@ test('brick addresses recombine bay layouts, entries and crowns independently', 
       assert.deepEqual(parts.filter(p => p.module === plan.entry), original.filter(p => p.module === plan.entry));
       assert.equal(parts.some(p => p.module === (plan.mansard ? 'mansard' : 'attic')), stage === 3);
     }
+  }
+});
+
+test('garden cottage stages preserve the entire original home and its entrance', async () => {
+  const { layoutCottage, cottageGeometry } = await import('../src/world/GardenCottage.ts');
+  const porches = new Set(), gables = new Set(), wings = new Set(), dormers = new Set();
+  const moduleBounds = new Map();
+  for (let facing = 0; facing < 4; facing++) for (let x = 0; x < 28; x++) {
+    const home = lot(x, 5);
+    const city = new CityBuildings();
+    const atStage = (stage: number) => {
+      const placed = withStreet({ ...home, developmentLevel: stage }, facing);
+      const roads = indexRoads(placed);
+      const unit = city['layOut'](placed, roads, options)[0];
+      return { unit, placed, roads };
+    };
+    const original = atStage(1).unit;
+    if (!original.cottage) continue;
+    const { design } = original.cottage;
+    porches.add(design.porch); gables.add(design.gable); wings.add(design.wing); dormers.add(design.dormer);
+    const base = layoutCottage(design, 1);
+    const wing = layoutCottage(design, 2);
+    const attic = layoutCottage(design, 3);
+    assert.deepEqual(wing.slice(0, base.length), base);
+    assert.deepEqual(attic.slice(0, wing.length), wing);
+    assert.ok(attic.length > wing.length && wing.length > base.length);
+    const entrances = [1, 2, 3].map(stage => {
+      const { unit, placed, roads } = atStage(stage);
+      assert.deepEqual(unit.cottage!.design, design);
+      city.rebuild(placed, roads, options);
+      city.update(1);
+      const obstacle = city.getFootprints()[0];
+      for (const { mesh, index } of city['zoneUnitParts'][0].parts) {
+        const name = mesh.name;
+        if (!moduleBounds.has(name)) {
+          const geometry = cottageGeometry(name.slice('garden-cottage-'.length) as Parameters<typeof cottageGeometry>[0]);
+          geometry.computeBoundingBox();
+          moduleBounds.set(name, geometry.boundingBox);
+          geometry.dispose();
+        }
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(index, matrix);
+        const g = moduleBounds.get(name).clone().applyMatrix4(matrix);
+        assert.ok(g.min.x >= obstacle.x0 - 0.003 && g.max.x <= obstacle.x1 + 0.003 &&
+          g.min.z >= obstacle.z0 - 0.003 && g.max.z <= obstacle.z1 + 0.003 && g.max.y <= obstacle.top,
+          name + ' ' + JSON.stringify(g));
+      }
+      return obstacle.entrance;
+    });
+    assert.deepEqual(entrances[1], entrances[0]);
+    assert.deepEqual(entrances[2], entrances[0]);
+    assert.deepEqual([entrances[0]?.fx, entrances[0]?.fz], SIDES[facing]);
+    city.clear();
+  }
+  assert.deepEqual([porches.size, gables.size, wings.size, dormers.size], [3, 3, 3, 2]);
+});
+
+test('courtyard apartments grow around an open garden and preserve their street wing', async () => {
+  const { layoutCourtyard, courtyardWings } = await import('../src/world/CourtyardApartments.ts');
+  for (let facing = 0; facing < 4; facing++) {
+    const [fx, fz] = SIDES[facing];
+    const homes = [lot(0, 0, ZoneDensity.MEDIUM), lot(1, 0, ZoneDensity.MEDIUM),
+      lot(0, 1, ZoneDensity.MEDIUM), lot(1, 1, ZoneDensity.MEDIUM)];
+    const roads = homes.filter(({ position: p }) => fx ? p.x === Number(fx > 0) : p.z === Number(fz > 0))
+      .map(home => withStreet(home, facing)[1]);
+    const city = new CityBuildings();
+    const observe = (levels: number[]) => {
+      const placed = [...homes.map((home, i) => ({ ...home, developmentLevel: levels[i] })), ...roads];
+      city.rebuild(placed, indexRoads(placed), options);
+      city.update(1);
+      const { unit, parts } = city['zoneUnitParts'][0];
+      assert.ok(unit.courtyard && parts.some(part => part.mesh.name === 'courtyard-lobby'));
+      assert.equal(city['zoneUnitParts'].length, 1);
+      for (const home of homes) assert.deepEqual(city.getDevelopedLot(home), { x: 0, z: 0, w: 2, d: 2 });
+      const footprints = city.getFootprints();
+      assert.ok(footprints.every(o => !(unit.x > o.x0 && unit.x < o.x1 && unit.z > o.z0 && unit.z < o.z1)));
+      const { entrance } = footprints[0];
+      assert.deepEqual([entrance?.fx, entrance?.fz], [fx, fz]);
+      const lobby = parts.find(part => part.mesh.name === 'courtyard-lobby')!;
+      const pose = new THREE.Matrix4();
+      lobby.mesh.getMatrixAt(lobby.index, pose);
+      assert.ok(Math.hypot(entrance!.x - pose.elements[12], entrance!.z - pose.elements[14]) < 0.03);
+      return { ...unit.courtyard, entrance, count: footprints.length };
+    };
+    const first = observe([1, 1, 1, 1]);
+    assert.deepEqual(observe([2, 1, 1, 1]), first);
+    for (const stage of [2, 3]) {
+      const next = observe(Array(4).fill(stage));
+      assert.equal(next.count, stage);
+      assert.deepEqual(next.design, first.design);
+      assert.deepEqual(next.entrance, first.entrance);
+      const original = layoutCourtyard(first.design, 1);
+      assert.deepEqual(layoutCourtyard(next.design, stage).slice(0, original.length), original);
+      assert.equal(courtyardWings(next.design, stage).length, stage === 3 ? 4 : 2);
+    }
+    city.clear();
+  }
+});
+
+test('New York corner apartments hold their storefronts and extend fire escapes in all four orientations', async () => {
+  const { layoutCorner, cornerHeight } = await import('../src/world/NewYorkCorner.ts');
+  for (let facing = 0; facing < 4; facing++) {
+    const homes = [lot(0, 0, ZoneDensity.HIGH), lot(1, 0, ZoneDensity.HIGH),
+      lot(0, 1, ZoneDensity.HIGH), lot(1, 1, ZoneDensity.HIGH)];
+    const roads = [facing, (facing + 3) % 4].flatMap(side => {
+      const [fx, fz] = SIDES[side];
+      return homes.filter(({ position: p }) => fx ? p.x === Number(fx > 0) : p.z === Number(fz > 0))
+        .map((home, i) => ({ ...withStreet(home, side)[1], id: `road-${side}-${i}` }));
+    });
+    const city = new CityBuildings();
+    const build = (levels: number[]) => {
+      const placed = [...homes.map((home, i) => ({ ...home, developmentLevel: levels[i] })), ...roads];
+      city.rebuild(placed, indexRoads(placed), options);
+      city.update(1);
+      assert.equal(city['zoneUnitParts'].length, 1);
+      const { unit, parts } = city['zoneUnitParts'][0];
+      assert.ok(unit.corner);
+      for (const home of homes) assert.deepEqual(city.getDevelopedLot(home), { x: 0, z: 0, w: 2, d: 2 });
+      const obstacle = city.getFootprints()[0];
+      assert.deepEqual([obstacle.entrance!.fx, obstacle.entrance!.fz], SIDES[facing]);
+      const max = new THREE.Box3();
+      const matrix = new THREE.Matrix4();
+      for (const { mesh, index } of parts) {
+        mesh.getMatrixAt(index, matrix);
+        mesh.geometry.computeBoundingBox();
+        max.union(mesh.geometry.boundingBox!.clone().applyMatrix4(matrix));
+      }
+      assert.ok(max.max.y <= obstacle.top + 1e-5);
+      return { corner: unit.corner, entrance: obstacle.entrance };
+    };
+    const original = build([1, 1, 1, 1]);
+    assert.deepEqual(build([2, 1, 1, 1]), original);
+    const initial = layoutCorner(original.corner.design, 1, original.corner.side);
+    const keep = initial.filter(p => p.module !== 'tank' && p.y < 0.94);
+    assert.ok(keep.some(p => p.module.startsWith('SHOP_Awning')));
+    for (const stage of [2, 3]) {
+      const next = build(Array(4).fill(stage));
+      const parts = layoutCorner(next.corner.design, stage, next.corner.side);
+      const signatures = new Set(parts.map(p => JSON.stringify(p)));
+      assert.ok(keep.every(p => signatures.has(JSON.stringify(p))));
+      assert.ok(parts.filter(p => p.module.startsWith('stairs')).length > initial.filter(p => p.module.startsWith('stairs')).length);
+      assert.deepEqual(next.entrance, original.entrance);
+      assert.ok(cornerHeight(stage) > cornerHeight(stage - 1));
+    }
+    city.clear();
+  }
+});
+
+test('Chinese corner apartments preserve their shops and enclosed balconies as the roof rises', async () => {
+  const { layoutChineseCorner } = await import('../src/world/ChineseCorner.ts');
+  for (let facing = 0; facing < 4; facing++) {
+    const homes = [lot(8, 0, ZoneDensity.HIGH), lot(9, 0, ZoneDensity.HIGH),
+      lot(8, 1, ZoneDensity.HIGH), lot(9, 1, ZoneDensity.HIGH)];
+    const roads = [facing, (facing + 3) % 4].flatMap(side => {
+      const [fx, fz] = SIDES[side];
+      return homes.filter(({ position: p }) => fx ? p.x === 8 + Number(fx > 0) : p.z === Number(fz > 0))
+        .map((home, i) => ({ ...withStreet(home, side)[1], id: `road-${side}-${i}` }));
+    });
+    const city = new CityBuildings();
+    const observe = (levels: number[]) => {
+      const placed = [...homes.map((home, i) => ({ ...home, developmentLevel: levels[i] })), ...roads];
+      city.rebuild(placed, indexRoads(placed), options);
+      city.update(1);
+      assert.equal(city['zoneUnitParts'].length, 1);
+      const { unit, parts } = city['zoneUnitParts'][0];
+      assert.ok(unit.chineseCorner);
+      assert.ok(parts.some(part => part.mesh.name === 'chinese-corner-CNK_Balc_01_Enclosed'));
+      const obstacle = city.getFootprints()[0];
+      const entry = obstacle.entrance!;
+      assert.deepEqual([entry.fx, entry.fz], SIDES[facing]);
+      const matrix = new THREE.Matrix4();
+      for (const { mesh, index } of parts) {
+        mesh.getMatrixAt(index, matrix);
+        mesh.geometry.computeBoundingBox();
+        const bounds = mesh.geometry.boundingBox!.clone().applyMatrix4(matrix);
+        assert.ok(bounds.max.y <= obstacle.top + 1e-5);
+        if (mesh.name.endsWith('Ent_00_Door')) {
+          assert.ok(Math.hypot(entry.x - matrix.elements[12], entry.z - matrix.elements[14]) < 0.03);
+        }
+      }
+      return { ...unit.chineseCorner, entry, top: obstacle.top };
+    };
+    const original = observe([1, 1, 1, 1]);
+    assert.deepEqual(observe([1, 2, 1, 1]), original);
+    const firstParts = layoutChineseCorner(original.design, 1);
+    const roofSign = firstParts.find(p => p.module === original.design.sign && p.y > 0.8)!;
+    const fixed = firstParts.filter(p => p.y < 0.80 && p.sy < 0.6);
+    for (const stage of [2, 3]) {
+      const next = observe(Array(4).fill(stage));
+      const layout = layoutChineseCorner(next.design, stage);
+      const signatures = new Set(layout.map(p => JSON.stringify(p)));
+      assert.ok(fixed.every(p => signatures.has(JSON.stringify(p))));
+      assert.ok(layout.some(p => p.module === roofSign.module && p.y > roofSign.y));
+      assert.deepEqual(next.entry, original.entry);
+    }
+    city.clear();
   }
 });

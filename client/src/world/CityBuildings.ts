@@ -5,6 +5,10 @@ import {
   type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
+import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseCornerMaterial, layoutChineseCorner, planChineseCorner, type ChineseCornerPlan } from './ChineseCorner.js';
+import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
+import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
+import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
@@ -18,7 +22,7 @@ import {
   isFleetBuilding,
   type DrivewayFacing,
 } from './DepotDriveway.js';
-import { ALL_RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
+import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
   createHaussmannMaterials, haussmannHeight, layoutHaussmann, loadHaussmannKit,
@@ -33,6 +37,7 @@ const HOUSE = 0, SHOP = 1, TOWER = 2, WORKS = 3;
 /** Third `facade` value for public buildings: ground floor like commerce, but no signs or glass curtain. */
 const CIVIC_FACADE = 0.25;
 
+const BUILDING_BASE = 0.03;
 const GROW_SECONDS = 0.6;
 
 export interface GridRect {
@@ -42,7 +47,7 @@ export interface GridRect {
   d: number;
 }
 
-type ResidentialFamily = 'cottage' | 'gable' | 'flat' | 'balcony' | 'cornice' | 'terrace' | 'rowhouse';
+type ResidentialFamily = 'cottage' | 'gable' | 'flat' | 'balcony' | 'cornice' | 'terrace' | 'rowhouse' | 'courtyard' | 'new-york-corner' | 'chinese-corner';
 interface ResidentialDesign {
   family: ResidentialFamily;
   /** Index into SIDES: east, south, west, north. */
@@ -111,6 +116,10 @@ interface Unit {
   wall: number;
   seed: number;
   residential?: ResidentialDesign;
+  chineseCorner?: { design: ChineseCornerPlan; stage: number };
+  corner?: { design: CornerPlan; stage: number; side: number };
+  courtyard?: { design: CourtyardPlan; stage: number };
+  cottage?: { design: CottagePlan; stage: number };
   rowhouse?: { design: RowhousePlan; stage: number };
   /** Keeps advertising screens and curtain-wall glazing off the facade. */
   civic?: boolean;
@@ -469,11 +478,10 @@ export class CityBuildings {
   private haussmannRequested = false;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
-  private requestResidentialModels(density: ZoneDensity, featuredApartment = false): void {
+  private requestResidentialModels(featuredApartment = false): void {
     // Node-side procedural previews and tests do not fetch browser assets.
     if (typeof window === 'undefined') return;
-    const ids: readonly ResidentialModelId[] = density === ZoneDensity.LOW ? [PASCAL_COTTAGE_MODEL]
-      : featuredApartment ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL] : RESIDENTIAL_MODELS;
+    const ids: readonly ResidentialModelId[] = featuredApartment ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL] : RESIDENTIAL_MODELS;
     for (const id of ids) {
       if (this.requestedModels.has(id)) continue;
       this.requestedModels.add(id);
@@ -537,11 +545,9 @@ export class CityBuildings {
 
   rebuild(buildings: readonly PlacedBuilding[], roads: RoadMap, options: CityBuildingsOptions): void {
     this.latestBuild = { buildings, roads, options };
-    for (const density of [ZoneDensity.LOW, ZoneDensity.MEDIUM]) {
-      if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
-        && (b.developmentLevel ?? 0) > 0 && (b.density ?? ZoneDensity.MEDIUM) === density)) {
-        this.requestResidentialModels(density, options.featuredApartment);
-      }
+    if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
+      && (b.developmentLevel ?? 0) > 0 && (b.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM)) {
+      this.requestResidentialModels(options.featuredApartment);
     }
     if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
@@ -550,21 +556,24 @@ export class CityBuildings {
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
     const modelSites = buildings.filter(b => hasServiceModel(b.type)).map(b => buildingFootprint(b));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
-    this.footprints = units.flatMap((u): Obstacle[] => (u.blocks ?? [undefined]).map((block, i): Obstacle => {
+    this.footprints = units.flatMap((u): Obstacle[] => u.courtyard ? this.courtyardObstacles(u) : (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
-      const pascalExterior = Boolean(u.liveDesign) || u.importedResidential === PASCAL_COTTAGE_MODEL;
+      const streetCorner = u.corner || u.chineseCorner;
+      const pascalExterior = Boolean(u.liveDesign);
       const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(w, d) * 0.46;
-      const roof = pascalExterior || u.haussmann || u.rowhouse ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
-      const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse ? 1.14 : 1;
+      const roof = pascalExterior || u.haussmann || u.rowhouse || u.cottage || streetCorner ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
+      const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse && !u.cottage ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
-      const trim = u.rowhouse ? 0.028 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
+      const trim = streetCorner ? 0 : u.rowhouse ? 0.028 : u.cottage ? 0.012 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
       const [fx, fz] = SIDES[u.residential?.facing ?? 1];
-      const frontage = u.residential && !pascalExterior && block?.front !== false ? 0.1 : 0;
+      const frontage = u.residential && !pascalExterior && !u.cottage && !streetCorner && block?.front !== false ? 0.1 : 0;
+      const entranceDepth = (fx ? u.w : u.d) * (streetCorner ? CORNER_FRONT : 0.5) + 0.028;
+      const footprintScale = streetCorner ? CORNER_FRONT * 2 : grow;
       return {
-        x0: x - w * grow / 2 - trim + Math.min(0, fx) * frontage,
-        x1: x + w * grow / 2 + trim + Math.max(0, fx) * frontage,
-        z0: z - d * grow / 2 - trim + Math.min(0, fz) * frontage,
-        z1: z + d * grow / 2 + trim + Math.max(0, fz) * frontage,
+        x0: x - w * footprintScale / 2 - trim + Math.min(0, fx) * frontage,
+        x1: x + w * footprintScale / 2 + trim + Math.max(0, fx) * frontage,
+        z0: z - d * footprintScale / 2 - trim + Math.min(0, fz) * frontage,
+        z1: z + d * footprintScale / 2 + trim + Math.max(0, fz) * frontage,
         top: 0.03 + u.h + roof,
         base: u.groundY ?? 0,
         // Every residential unit has a street-facing entrance, including imported complexes.
@@ -578,8 +587,8 @@ export class CityBuildings {
           floorPlan: u.planDoor.plan,
         } : u.residential ? {
           key: u.key,
-          x: u.x + fx * ((fx ? u.w : u.d) / 2 + 0.028) + fz * (u.doorOffset ?? 0),
-          z: u.z + fz * ((fx ? u.w : u.d) / 2 + 0.028) - fx * (u.doorOffset ?? 0),
+          x: u.x + fx * entranceDepth + fz * (u.doorOffset ?? 0),
+          z: u.z + fz * entranceDepth - fx * (u.doorOffset ?? 0),
           fx, fz, label: u.kind === HOUSE ? 'house' : u.pascalTarget?.office ? 'office building'
             : u.importedResidential ? 'apartment complex' : u.liveDesign ? 'apartment building' : 'apartment',
           name: u.pascalTarget?.name,
@@ -603,6 +612,28 @@ export class CityBuildings {
     this.known = new Set(units.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);
     if (this.layerOpacity < 1) this.applyLayerOpacity();
+  }
+
+  private courtyardObstacles(unit: Unit): Obstacle[] {
+    const { design, stage } = unit.courtyard!;
+    const [fx, fz] = SIDES[unit.residential!.facing];
+    const span = fx ? unit.d : unit.w, depth = fx ? unit.w : unit.d;
+    const world = (across: number, outward: number) =>
+      [unit.x + fz * across * span + fx * outward * depth, unit.z - fx * across * span + fz * outward * depth];
+    const [entryX, entryZ] = world(courtyardDoor(design), COURTYARD_FRONT + 0.015);
+    return courtyardWings(design, stage).slice(0, 3).map((wing, index) => {
+      const [x, z] = world(wing.x, wing.z);
+      const w = fx ? wing.d * depth : wing.w * span;
+      const d = fx ? wing.w * span : wing.d * depth;
+      return {
+        x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2,
+        top: BUILDING_BASE + 0.05 + (index === 0 && stage === 3 ? 4 : wing.floors) * COURTYARD_FLOOR_HEIGHT,
+        base: unit.groundY ?? 0,
+        entrance: index === 0 ? {
+          key: unit.key, x: entryX, z: entryZ, fx, fz, label: 'apartment building', name: 'Courtyard apartments',
+        } : undefined,
+      };
+    });
   }
 
   /** Fades surface buildings into translucent silhouettes during underground utility editing. */
@@ -714,6 +745,83 @@ export class CityBuildings {
     const taken = new Set<string>();
     const units: Unit[] = [];
 
+    // A mixed-use corner requires both street frontages and an entire developed high-density site.
+    const dense = [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL && lot.density === ZoneDensity.HIGH)
+      .sort((a, b) => a.position.z - b.position.z || a.position.x - b.position.x);
+    for (const lot of dense) {
+      const { x, z } = lot.position;
+      const keys = [`${x},${z}`, `${x + 1},${z}`, `${x},${z + 1}`, `${x + 1},${z + 1}`];
+      const site = keys.map(key => lots.get(key));
+      if (site.some((cell, i) => !cell || cell.type !== lot.type || cell.density !== lot.density ||
+        taken.has(keys[i]) || this.liveDesigns.has(cell.id))) continue;
+      const street = SIDES.map(([dx, dz]) => {
+        const sx = x + Math.max(dx, 0) * 2 + Math.min(dx, 0);
+        const sz = z + Math.max(dz, 0) * 2 + Math.min(dz, 0);
+        return [0, 1].every(i => isPaved(roads.get(`${sx + i * Math.abs(dz)},${sz + i * Math.abs(dx)}`)?.type));
+      });
+      const facing = street.findIndex((present, i) => present && street[(i + 3) % 4]);
+      if (facing < 0) continue;
+      const stage = Math.min(...site.map(cell => cell!.developmentLevel!));
+      const size = 1.40;
+      const common = {
+        lotId: lot.id, kind: TOWER, seed: hash(x, z), x: x + 1, z: z + 1, w: size, d: size,
+        cells: { x, z, w: 2, d: 2 },
+      };
+      if (hash(x, z, 181) >= 0.5) {
+        const design = planChineseCorner(channel => hash(x, z, 189 + channel));
+        const key = `${lot.id}:chinese-corner`;
+        units.push({
+          ...common, key, wall: design.wall, h: chineseCornerHeight(stage),
+          residential: { family: 'chinese-corner', facing }, chineseCorner: { design, stage },
+          doorOffset: chineseCornerDoor(design) * size,
+          pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: stage + 2, name: 'Chinese corner apartments' },
+        });
+      } else {
+        const design = planCorner(channel => hash(x, z, 155 + channel));
+        const key = `${lot.id}:new-york-corner`;
+        units.push({
+          ...common, key, wall: design.brick, h: cornerHeight(stage),
+          residential: { family: 'new-york-corner', facing }, corner: { design, stage, side: 1 },
+          doorOffset: cornerDoor(design) * size,
+          pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: stage + 2, name: 'New York corner apartments' },
+        });
+      }
+      keys.forEach(key => taken.add(key));
+    }
+
+    // Claim 2×2 courtyard sites before same-level apartment merging. A single
+    // tile upgrading can never change the site's anchor, footprint or seed.
+    const candidates = [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL
+      && (lot.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM)
+      .sort((a, b) => a.position.z - b.position.z || a.position.x - b.position.x);
+    const medium = new Map(candidates.map(lot => [`${lot.position.x},${lot.position.z}`, lot]));
+    for (const lot of candidates) {
+      const { x, z } = lot.position;
+      if (RESIDENTIAL_MODELS[Math.floor(hash(x, z, 43) * 5)]) continue; // Keep the imported complex candidates.
+      const keys = [`${x},${z}`, `${x + 1},${z}`, `${x},${z + 1}`, `${x + 1},${z + 1}`];
+      const site = keys.map(key => medium.get(key));
+      if (site.some((cell, i) => !cell || taken.has(keys[i]) || this.liveDesigns.has(cell.id))) continue;
+      const facing = SIDES.findIndex(([dx, dz]) => {
+        const sx = x + Math.max(dx, 0) * 2 + Math.min(dx, 0);
+        const sz = z + Math.max(dz, 0) * 2 + Math.min(dz, 0);
+        return isPaved(roads.get(`${sx},${sz}`)?.type)
+          || isPaved(roads.get(`${sx + Math.abs(dz)},${sz + Math.abs(dx)}`)?.type);
+      });
+      if (facing < 0) continue;
+      const [fx, fz] = SIDES[facing];
+      const design = planCourtyard(channel => hash(x, z, 130 + channel));
+      const stage = Math.min(...site.map(cell => cell!.developmentLevel!));
+      const key = `${lot.id}:courtyard`;
+      units.push({
+        key, lotId: lot.id, kind: TOWER, wall: design.wall, seed: hash(x, z),
+        x: x + 1 - fx * 0.035, z: z + 1 - fz * 0.035, w: 1.61, d: 1.61, h: (stage === 3 ? 4 : 3) * COURTYARD_FLOOR_HEIGHT + 0.05,
+        residential: { family: 'courtyard', facing }, courtyard: { design, stage },
+        cells: { x, z, w: 2, d: 2 },
+        pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: 3, name: 'Courtyard apartments' },
+      });
+      keys.forEach(key => taken.add(key));
+    }
+
     for (const [key, lot] of lots) {
       if (taken.has(key)) continue;
       const { x, z } = lot.position;
@@ -751,7 +859,7 @@ export class CityBuildings {
     if (featuredApartment) {
       let selected: { index: number; lot: PlacedBuilding } | undefined;
       units.forEach((unit, index) => {
-        if (!unit.cells || unit.importedResidential) return;
+        if (!unit.cells || unit.importedResidential || unit.courtyard) return;
         const lot = lots.get(`${unit.cells.x},${unit.cells.z}`);
         if (!lot || lot.type !== BuildingType.ZONE_RESIDENTIAL || (lot.density ?? ZoneDensity.MEDIUM) !== ZoneDensity.MEDIUM) return;
         if (!selected || lot.placedAt < selected.lot.placedAt
@@ -1032,7 +1140,23 @@ export class CityBuildings {
         pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: level + 1, name: 'Brick rowhouse' },
       };
     }
-    const id = residential?.family === 'cottage' ? PASCAL_COTTAGE_MODEL : imported;
+    if (residential?.family === 'cottage' && !liveDesign) {
+      const [fx, fz] = SIDES[residential.facing];
+      const design = planCottage(channel => hash(x, z, 100 + channel));
+      // Reserve space for the eventual wing before the first cottage is built.
+      const width = Math.min(x1 - x0, fx ? 0.76 : 0.85);
+      const depth = Math.min(z1 - z0, fx ? 0.85 : 0.76);
+      const key = `${lot.id}:cottage`;
+      return {
+        key, lotId: lot.id, kind: HOUSE, wall, seed: roll, residential, cottage: { design, stage: level },
+        x: (x0 + x1) / 2 + fx * (x1 - x0 - width) / 2,
+        z: (z0 + z1) / 2 + fz * (z1 - z0 - depth) / 2,
+        w: width, d: depth, h: COTTAGE_HEIGHT, doorOffset: design.doorX * (fx ? depth : width),
+        cells: { x, z, w, d },
+        pascalTarget: { id: lot.id, key, cottage: true, office: false, initialFloors: 1, name: 'Garden cottage' },
+      };
+    }
+    const id = imported;
     const facing = residential?.facing ?? 1;
     const model = liveDesign?.models[facing] ?? (id && this.residentialModels.get(id)?.[facing]);
     const importedResidential = model && !liveDesign ? id : undefined;
@@ -1047,7 +1171,7 @@ export class CityBuildings {
       }
       // Edited storeys retain Pascal's vertical proportions even on narrow plots.
       if (liveDesign && (!suburban || liveDesign.building.floors.length > 1)) h = model.size.y;
-      else if (!liveDesign && id !== PASCAL_COTTAGE_MODEL) h = model.size.y * scale;
+      else if (!liveDesign) h = model.size.y * scale;
     }
 
     // High-density homes are Paris blocks: ground floor, a few storeys and a mansard.
@@ -1116,12 +1240,12 @@ export class CityBuildings {
     const kit: Draft[] = [];
     const drums: Draft[] = [];
     const caps: Draft[] = [];
-    const foot = 0.03;
+    const foot = BUILDING_BASE;
     /** Kit modules of Paris blocks, by module name. */
     const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
 
     for (const u of units) {
-      if (u.rowhouse || u.liveDesign || u.importedResidential === PASCAL_COTTAGE_MODEL) continue;
+      if (u.rowhouse || u.cottage || u.courtyard || u.corner || u.chineseCorner || u.liveDesign) continue;
       if (u.haussmann) {
         const { design, facing, streets } = u.haussmann;
         const instances = layoutHaussmann({
@@ -1238,23 +1362,45 @@ export class CityBuildings {
       return mesh;
     };
 
+    const chineseCorners = new Map<Parameters<typeof chineseCornerGeometry>[0], Draft[]>();
+    const corners = new Map<Parameters<typeof cornerGeometry>[0], Draft[]>();
+    const courts = new Map<Parameters<typeof courtyardGeometry>[0], Draft[]>();
+    const cottages = new Map<Parameters<typeof cottageGeometry>[0], Draft[]>();
     const rows = new Map<Parameters<typeof rowhouseModuleGeometry>[0], Draft[]>();
-    for (const unit of units) if (unit.rowhouse) {
+    function batchModules<Module>(unit: Unit, parts: Array<{
+      module: Module; x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: number;
+    }>, batches: Map<Module, Draft[]>) {
       const facing = unit.residential!.facing;
       const alongX = SIDES[facing][0] !== 0;
       const home = new THREE.Matrix4().makeRotationY((1 - facing) * Math.PI / 2)
         .scale(new THREE.Vector3(alongX ? unit.d : unit.w, 1, alongX ? unit.w : unit.d))
         .setPosition(unit.x, foot, unit.z);
-      for (const part of layoutRowhouse(unit.rowhouse.design, unit.rowhouse.stage)) {
+      for (const part of parts) {
         const matrix = new THREE.Matrix4().makeRotationY(part.yaw)
           .scale(new THREE.Vector3(part.sx, part.sy, part.sz)).setPosition(part.x, part.y, part.z).premultiply(home);
-        let batch = rows.get(part.module);
-        if (!batch) rows.set(part.module, batch = []);
+        let batch = batches.get(part.module);
+        if (!batch) batches.set(part.module, batch = []);
         batch.push({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: part.color });
       }
     }
+    for (const unit of units) {
+      if (unit.rowhouse) batchModules(unit, layoutRowhouse(unit.rowhouse.design, unit.rowhouse.stage), rows);
+      if (unit.chineseCorner) batchModules(unit, layoutChineseCorner(unit.chineseCorner.design, unit.chineseCorner.stage), chineseCorners);
+      if (unit.corner) batchModules(unit, layoutCorner(unit.corner.design, unit.corner.stage, unit.corner.side), corners);
+      if (unit.courtyard) batchModules(unit, layoutCourtyard(unit.courtyard.design, unit.courtyard.stage), courts);
+      if (unit.cottage) batchModules(unit, layoutCottage(unit.cottage.design, unit.cottage.stage), cottages);
+    }
     for (const [module, drafts] of rows)
       add('brick-rowhouse-' + module, rowhouseModuleGeometry(module), rowhouseMaterial(this.night), drafts);
+    for (const [module, drafts] of chineseCorners)
+      add('chinese-corner-' + module, chineseCornerGeometry(module),
+        chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts);
+    for (const [module, drafts] of corners)
+      add('new-york-corner-' + module, cornerGeometry(module), cornerMaterial(module === 'brick'), drafts);
+    for (const [module, drafts] of courts)
+      add('courtyard-' + module, courtyardGeometry(module), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts);
+    for (const [module, drafts] of cottages)
+      add('garden-cottage-' + module, cottageGeometry(module), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts);
 
     for (const id of ALL_RESIDENTIAL_MODELS) for (let facing = 0; facing < 4; facing++) {
       const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
