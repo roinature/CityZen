@@ -47,18 +47,18 @@ function town(id: string, tile: TilePosition): CityState {
   return { id, name: id, ownerId: 'p', siteId: SITE, tile, grid: createEmptyGrid(), buildings } as unknown as CityState;
 }
 
-function setUp() {
+function setUp(others: Record<string, TilePosition> = { north: { tx: 0, tz: -1 } }) {
   const home = town('home', { tx: 0, tz: 0 });
-  const north = town('north', { tx: 0, tz: -1 });
+  const towns = new Map(Object.entries(others).map(([id, tile]) => [id, town(id, tile)]));
   const world = {
     updatedAt: 1,
     cities: [
       { cityId: 'home', ownerId: 'p', siteId: SITE, tile: { tx: 0, tz: 0 } },
-      { cityId: 'north', ownerId: 'p', siteId: SITE, tile: { tx: 0, tz: -1 } },
+      ...Object.entries(others).map(([cityId, tile]) => ({ cityId, ownerId: 'p', siteId: SITE, tile })),
     ],
   } as unknown as WorldState;
   const view = new RegionView(new THREE.Group());
-  view.setActive(home, world, id => (id === 'north' ? north : null));
+  view.setActive(home, world, id => towns.get(id) ?? null);
   const tiles = (view as unknown as { tiles: Tile[] }).tiles;
   return { view, tiles };
 }
@@ -77,7 +77,8 @@ test('neighbouring tiles lie on their own terrain and meet the town on screen', 
   setTerrainRelief(100);
   const { view, tiles } = setUp();
   try {
-    assert.equal(tiles.length, 8);
+    // Every other tile of the region, five across.
+    assert.equal(tiles.length, 24);
     const home = buildHeightField(SITE, undefined, { scale: TRUE_TERRAIN_SCALE });
     for (const tile of tiles) {
       assert.ok(tile.field, `tile ${tile.dx},${tile.dz} is raised`);
@@ -137,5 +138,58 @@ test('changing the Terrain Height option raises the tiles again', () => {
   } finally {
     setTerrainRelief(100);
     view.clear();
+  }
+});
+
+/** The instanced trees RegionView grew, as world points. */
+function treePoints(view: InstanceType<typeof RegionView>): THREE.Vector3[] {
+  const woods = (view as unknown as { trees: THREE.Group | null }).trees;
+  if (!woods) return [];
+  const trunks = woods.children[0] as THREE.InstancedMesh;
+  const matrix = new THREE.Matrix4();
+  return Array.from({ length: trunks.count }, (_, i) => {
+    trunks.getMatrixAt(i, matrix);
+    return new THREE.Vector3().setFromMatrixPosition(matrix);
+  });
+}
+
+test('a town two tiles out is drawn on its ground, and no woods grow over it', () => {
+  setTerrainRelief(100);
+  const { view, tiles } = setUp({ far: { tx: 2, tz: -2 } });
+  try {
+    const far = tiles.find(t => t.dx === 2 && t.dz === -2)!;
+    assert.ok(far.town, 'the far town is drawn');
+    assert.ok(far.group.visible);
+    assert.equal(far.town.renderer.getGround(), far.field);
+    assert.equal(view.townAt(2.5 * 64, -1.5 * 64)?.cityId, 'far');
+    const trees = treePoints(view);
+    assert.ok(trees.length > 100, 'the open outer tiles are wooded');
+    for (const p of trees) {
+      const [dx, dz] = [Math.floor(p.x / 64), Math.floor(p.z / 64)];
+      assert.ok(Math.max(Math.abs(dx), Math.abs(dz)) >= 2, `a tree next door at ${p.x}, ${p.z}`);
+      assert.ok(!(dx === 2 && dz === -2), 'a tree in the far town');
+    }
+  } finally {
+    view.clear();
+  }
+});
+
+test('outer tiles wait for real ground, and the woods go with them', () => {
+  setTerrainRelief(0);
+  const { view, tiles } = setUp();
+  try {
+    // With terrain off the decorative countryside stands beyond the tiles next door.
+    assert.ok(tiles.filter(t => Math.max(Math.abs(t.dx), Math.abs(t.dz)) >= 2).every(t => !t.group.visible));
+    assert.ok(tiles.filter(t => Math.max(Math.abs(t.dx), Math.abs(t.dz)) < 2).every(t => t.group.visible));
+    assert.equal(treePoints(view).length, 0);
+    setTerrainRelief(100);
+    view.update(0, false);
+    assert.ok(tiles.every(t => t.group.visible));
+    assert.ok(treePoints(view).length > 100);
+    view.clear();
+    assert.equal(treePoints(view).length, 0);
+  } finally {
+    view.clear();
+    setTerrainRelief(100);
   }
 });
