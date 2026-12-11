@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import {
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
+  REGION_RADIUS,
   getSite,
+  getStarterEntranceX,
   hasSiteRegion,
-  isTileInRegion,
   loadSiteRegion,
   tileKey,
   tileOf,
@@ -17,6 +18,7 @@ import {
 } from '@cityzen/shared';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
+import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
 import { drawSiteMap } from './SiteMap.js';
 import { terrainScale } from './terrainScale.js';
 import { tileField } from './tileFields.js';
@@ -24,6 +26,8 @@ import { tileField } from './tileFields.js';
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** How often neighbouring towns are redrawn as they grow. */
 const REFRESH_SECONDS = 4;
+/** The middle of the road out of the town on screen, which runs south (see Terrain). */
+const ENTRANCE_X = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
 
 interface NeighbourTile {
   key: string;
@@ -34,14 +38,20 @@ interface NeighbourTile {
   ground: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   /** The tile's own ground; null (flat) until the region's terrain has loaded, or with terrain off. */
   field: HeightField | null;
+  /**
+   * More than one tile from the town on screen: drawn only on real ground,
+   * since before that the decorative countryside stands there (see Terrain).
+   */
+  outer: boolean;
   /** Set when one of the player's towns stands on this tile. */
   town?: { entry: WorldCityEntry; renderer: CityRenderer; signature: string; buildings: number };
 }
 
 /**
- * The eight tiles around the town on screen, drawn in place: the player's
- * other towns as they stand, and open land as a map of what could be built.
- * Read-only; clicking one is how the player moves across.
+ * The other tiles of the town on screen's region, drawn in place: the
+ * player's other towns as they stand, and open land as a map of what could be
+ * built, wooded beyond the eight tiles next door. Read-only; clicking a town
+ * is how the player moves across.
  */
 export class RegionView {
   readonly group = new THREE.Group();
@@ -51,6 +61,10 @@ export class RegionView {
   private look: CityLook | null = null;
   private getTown: (cityId: string) => CityState | null = () => null;
   private siteId: SiteId | null = null;
+  private home: TilePosition | null = null;
+  private trees: THREE.Group | null = null;
+  /** What the woods were last grown for, so they are only grown again when that changes. */
+  private treesKey = '';
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
 
@@ -76,12 +90,13 @@ export class RegionView {
       this.clear();
       this.activeKey = key;
       this.siteId = site.id;
+      this.home = home;
       this.scale = terrainScale();
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const tile = { tx: home.tx + dx, tz: home.tz + dz };
-          if ((dx === 0 && dz === 0) || !isTileInRegion(tile)) continue;
-          this.tiles.push(this.createTile(site.id, tile, dx, dz));
+      for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
+        for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
+          const dx = tx - home.tx;
+          const dz = tz - home.tz;
+          if (dx || dz) this.tiles.push(this.createTile(site.id, { tx, tz }, dx, dz));
         }
       }
       if (!hasSiteRegion(site.id)) {
@@ -89,10 +104,12 @@ export class RegionView {
           if (this.activeKey !== key) return;
           this.repaintGrounds(site.id);
           this.raiseTiles();
+          this.plantTrees();
         }).catch(error => console.warn('Terrain around this town could not load; showing it flat.', error));
       }
     }
     this.syncTowns(site.id, world);
+    this.plantTrees();
   }
 
   setLook(look: CityLook): void {
@@ -118,6 +135,7 @@ export class RegionView {
     if (terrainScale() !== this.scale) {
       this.scale = terrainScale();
       this.raiseTiles();
+      this.plantTrees();
     }
     this.refreshTimer += deltaTime;
     const refresh = this.refreshTimer >= REFRESH_SECONDS;
@@ -137,6 +155,8 @@ export class RegionView {
     this.tiles = [];
     this.activeKey = '';
     this.siteId = null;
+    this.home = null;
+    this.plantTrees();
   }
 
   private createTile(siteId: SiteId, tile: TilePosition, dx: number, dz: number): NeighbourTile {
@@ -152,7 +172,8 @@ export class RegionView {
     ground.receiveShadow = true;
     group.add(ground);
     this.group.add(group);
-    const neighbour: NeighbourTile = { key: tileKey(siteId, tile), dx, dz, tile, group, ground, field: null };
+    const outer = Math.max(Math.abs(dx), Math.abs(dz)) >= 2;
+    const neighbour: NeighbourTile = { key: tileKey(siteId, tile), dx, dz, tile, group, ground, field: null, outer };
     this.paintGround(siteId, neighbour);
     this.raiseTile(siteId, neighbour);
     return neighbour;
@@ -180,6 +201,30 @@ export class RegionView {
     tile.ground.geometry.computeBoundingBox();
     tile.ground.geometry.computeBoundingSphere();
     tile.town?.renderer.setGround(field);
+    if (tile.outer) tile.group.visible = field !== null;
+  }
+
+  /**
+   * Grow woods on the outer tiles that are open land, standing on their
+   * ground, and clear of the road out of the town on screen. The tiles next
+   * door stay open for building.
+   */
+  private plantTrees(): void {
+    const open = this.tiles.filter(tile => tile.outer && tile.field && !tile.town);
+    const key = this.siteId && this.home && open.length ? `${this.scale}:${open.map(tile => tile.key).join('|')}` : '';
+    if (key === this.treesKey) return;
+    this.treesKey = key;
+    if (this.trees) {
+      this.group.remove(this.trees);
+      disposeTreeMeshes(this.trees);
+      this.trees = null;
+    }
+    if (!key) return;
+    const ground = open.map(tile => ({ dx: tile.dx, dz: tile.dz, field: tile.field!, lift: REGION_GROUND_LIFT }));
+    const trees = scatterTrees(this.siteId!, this.home!, ground, (x, z) => z >= SIZE && Math.abs(x - ENTRANCE_X) < 2.4);
+    // Far enough out that their shadows would mostly fall outside the shadow map; they only receive.
+    this.trees = treeMeshes(trees, 'region-trees', false);
+    this.group.add(this.trees);
   }
 
   /** Open land is shown a little paler than a town, so the two read differently. */

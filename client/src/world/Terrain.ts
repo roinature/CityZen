@@ -262,7 +262,7 @@ export function createTerrain(scene: THREE.Scene) {
     border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
     const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
     if (region) {
-      const apron = realCountryside.show(region.siteId, region.home, tiles, (x, z) => z >= size && Math.abs(x - entranceX) < 2.4);
+      const apron = realCountryside.show(region.siteId, region.home, tiles);
       // Everything placed on the town's ground finds the land around it, too.
       heightField = extendField(field, tiles, apron);
       surroundings.visible = false;

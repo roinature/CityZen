@@ -1373,8 +1373,8 @@ function syncTerritoryControls(): void {
   const owned = !!entry && entry.ownerId === playerId;
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
-  // The road out of the home town runs south; a town there stands across it.
-  cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1));
+  // The road out of the home town runs south across two tiles; a town on either stands across it.
+  cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1) || regionView.hasTown(0, 2));
 }
 
 /** Tapping one of the player's towns drawn beside this one goes there. */
