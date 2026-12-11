@@ -17,14 +17,13 @@ import {
   type WorldState,
 } from '@cityzen/shared';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
+import { REGION_GROUND_LIFT } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
 import { terrainScale } from './terrainScale.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** How often neighbouring towns are redrawn as they grow. */
 const REFRESH_SECONDS = 4;
-/** Just below the active plot (y = 0) and above the levelled countryside (y = -0.06). */
-const GROUND_Y = -0.02;
 
 interface NeighbourTile {
   key: string;
@@ -149,7 +148,7 @@ export class RegionView {
       new THREE.PlaneGeometry(SIZE, SIZE, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.02 }),
     );
-    ground.position.set(SIZE / 2, GROUND_Y, SIZE / 2);
+    ground.position.set(SIZE / 2, REGION_GROUND_LIFT, SIZE / 2);
     ground.receiveShadow = true;
     group.add(ground);
     this.group.add(group);

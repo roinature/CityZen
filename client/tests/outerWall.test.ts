@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  CELL_SIZE, DEFAULT_GRID_SIZE, TRUE_TERRAIN_SCALE, buildHeightField, loadSiteRegion, setSiteRegionLoader,
+} from '@cityzen/shared';
+import {
+  REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, type GroundTile,
+} from '../src/world/regionGround.ts';
+
+const SITE = 'judean-hills';
+const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
+setSiteRegionLoader(async id => new Uint8Array(await readFile(new URL(`../public/terrain/${id}.bin`, import.meta.url))));
+await loadSiteRegion(SITE);
+
+/** The town on screen at the home tile and the eight raised tiles around it, as Terrain builds them. */
+function region(): GroundTile[] {
+  const tiles: GroundTile[] = [];
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const field = buildHeightField(SITE, { tx: dx, tz: dz }, { scale: TRUE_TERRAIN_SCALE });
+      tiles.push({ dx, dz, field, lift: dx || dz ? REGION_GROUND_LIFT : 0 });
+    }
+  }
+  return tiles;
+}
+
+/** The wall's top edge as [x, y, z] points: every other vertex. */
+function wallTop(tiles: GroundTile[], bottom: number) {
+  const position = outerWallGeometry(tiles, bottom).getAttribute('position');
+  const top: [number, number, number][] = [];
+  for (let i = 0; i < position.count; i += 2) {
+    top.push([position.getX(i), position.getY(i), position.getZ(i)]);
+    assert.equal(position.getY(i + 1), bottom);
+  }
+  return top;
+}
+
+test('the wall runs around the outside of the raised tiles, not between them', () => {
+  const top = wallTop(region(), -5);
+  // Twelve outer tile edges, one wall vertex per cell corner along each.
+  assert.equal(top.length, 12 * (DEFAULT_GRID_SIZE + 1));
+  for (const [x, , z] of top) {
+    const onOutline = x === -SIZE || x === 2 * SIZE || z === -SIZE || z === 2 * SIZE;
+    assert.ok(onOutline, `wall at ${x}, ${z} is inside the 3×3`);
+  }
+});
+
+test('the wall rises to the ground of the tile it closes', () => {
+  const tiles = region();
+  const east = tiles.find(tile => tile.dx === 1 && tile.dz === 0)!;
+  const top = wallTop(tiles, -5).filter(([x, , z]) => x === 2 * SIZE && z > 0 && z < SIZE);
+  assert.equal(top.length, DEFAULT_GRID_SIZE - 1);
+  for (const [, y, z] of top) assert.ok(Math.abs(y - (east.field.heightAt(SIZE, z) + REGION_GROUND_LIFT)) < 1e-5);
+});
+
+test('with only the town raised, the wall closes the plot on all four sides', () => {
+  const home = region().filter(tile => !tile.dx && !tile.dz);
+  const top = wallTop(home, -0.25);
+  assert.equal(top.length, 4 * (DEFAULT_GRID_SIZE + 1));
+  assert.ok(top.every(([x, , z]) => x === 0 || x === SIZE || z === 0 || z === SIZE));
+});
+
+test('the countryside can go beneath the lowest raised ground', () => {
+  const tiles = region();
+  const lowest = lowestPoint(tiles);
+  // The Judean Hills fall away below the town: the countryside must drop to stay hidden.
+  assert.ok(lowest < -0.3, `lowest point ${lowest}`);
+  for (const tile of tiles) {
+    for (let i = 0; i <= DEFAULT_GRID_SIZE; i += 8) {
+      assert.ok(tile.field.heightAt(i, DEFAULT_GRID_SIZE - i) + tile.lift >= lowest);
+    }
+  }
+});
+
+test('the entrance road lies on the southern tile, then ramps down to the countryside', () => {
+  const tiles = region();
+  const south = tiles.find(tile => tile.dx === 0 && tile.dz === 1)!;
+  const home = tiles.find(tile => !tile.dx && !tile.dz)!;
+  const x = 31;
+  const base = -2;
+  const road = entranceProfile(tiles, x + 0.5, base, 4 * SIZE);
+  // It meets the town at the plot edge, and follows the southern tile's hills.
+  assert.ok(Math.abs(road(x, SIZE) - home.field.heightAt(x, SIZE)) < 1e-5);
+  let rise = 0;
+  for (let z = SIZE; z <= 2 * SIZE; z += 0.5) {
+    assert.ok(Math.abs(road(x, z) - south.field.heightAt(x, z - SIZE)) < 1e-5, `road off the ground at z ${z}`);
+    rise = Math.max(rise, Math.abs(road(x, z) - road(x, SIZE)));
+  }
+  assert.ok(rise > 0.5, 'the southern tile is too flat to tell');
+  // Beyond the raised ground it ramps down, without steps, to the countryside.
+  let previous = road(x, 2 * SIZE);
+  for (let z = 2 * SIZE + 1; z <= 4 * SIZE; z++) {
+    assert.ok(Math.abs(road(x, z) - previous) <= 0.2, `step at z ${z}`);
+    previous = road(x, z);
+  }
+  assert.equal(road(x, 4 * SIZE), base);
+});
+
+test('without a raised southern tile the road ramps from the town’s edge', () => {
+  const home = region().filter(tile => !tile.dx && !tile.dz);
+  const road = entranceProfile(home, 31.5, 0, 4 * SIZE);
+  assert.ok(Math.abs(road(31, SIZE) - home[0].field.heightAt(31, SIZE)) < 1e-5);
+  assert.equal(road(31, 4 * SIZE), 0);
+});
