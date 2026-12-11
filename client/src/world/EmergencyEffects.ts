@@ -16,10 +16,13 @@ import { drapeAt } from './drape.js';
 import { getGround } from './ground.js';
 
 interface Puff {
-  mesh: THREE.Mesh;
+  mesh: THREE.Sprite | THREE.Mesh;
+  kind?: 'flame' | 'smoke';
   phase: number;
   speed: number;
   radius: number;
+  origin?: THREE.Vector3;
+  height?: number;
 }
 
 interface VisualEntry {
@@ -44,11 +47,45 @@ function buildingTopY(b: PlacedBuilding): number {
   if (isZone(b.type)) {
     const level = b.developmentLevel ?? 0;
     if (level > 0) {
-      return getZoneLevelDef(b.type as ZoneType, b.density, level).height * CELL_SIZE;
+      const base = getZoneLevelDef(b.type as ZoneType, b.density, level).height;
+      // CityBuildings scales the zone definition into a much shorter visible mass.
+      // The old marker used the full definition height, leaving fire in midair.
+      return (b.type === 'zone_residential' && b.density === 'low'
+        ? 0.3 + level * 0.07 + 0.03
+        : base * (b.density === 'medium' ? 0.36 : b.density === 'low' ? 0.26 : 0.42)) * CELL_SIZE;
     }
     return 0.2;
   }
   return (BUILDING_DEFS[b.type]?.height ?? 1.5) * 0.55 * CELL_SIZE;
+}
+
+function softTexture(stops: [number, string][], flame = false): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  if (flame) {
+    // A tapered, translucent silhouette with a hot core and feathered edges.
+    ctx.beginPath();
+    ctx.moveTo(64, 8);
+    ctx.bezierCurveTo(89, 61, 118, 121, 107, 179);
+    ctx.bezierCurveTo(103, 225, 83, 250, 64, 252);
+    ctx.bezierCurveTo(26, 251, 11, 213, 21, 168);
+    ctx.bezierCurveTo(30, 111, 51, 78, 64, 8);
+    ctx.closePath();
+    ctx.clip();
+  }
+  const gradient = flame
+    ? ctx.createRadialGradient(64, 205, 5, 64, 160, 125)
+    : ctx.createRadialGradient(64, 128, 10, 64, 128, 68);
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  return texture;
 }
 
 /**
@@ -141,39 +178,52 @@ export class EmergencyEffects {
     const puffs: Puff[] = [];
 
     if (em.kind === 'fire') {
-      // Flames + rising dark smoke spheres
-      const flameMat = new THREE.MeshStandardMaterial({
-        color: 0xff6d00,
-        emissive: 0xff3d00,
-        emissiveIntensity: 1.6,
-        roughness: 0.4,
-      });
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: 0xffea00,
-        emissive: 0xffab00,
-        emissiveIntensity: 2.0,
-        roughness: 0.3,
-      });
-      for (let i = 0; i < 4; i++) {
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(0.14 + (i % 2) * 0.05, 0.42, 7),
-          i % 2 === 0 ? flameMat : coreMat,
+      const flameTexture = softTexture([
+        [0, 'rgba(255,250,205,1)'],
+        [0.24, 'rgba(255,209,57,0.98)'],
+        [0.55, 'rgba(255,91,12,0.82)'],
+        [0.82, 'rgba(180,35,6,0.38)'],
+        [1, 'rgba(100,20,0,0)'],
+      ], true);
+      const smokeTexture = softTexture([
+        [0, 'rgba(38,43,44,0.45)'],
+        [0.5, 'rgba(55,57,57,0.27)'],
+        [1, 'rgba(65,65,65,0)'],
+      ]);
+      const fireWidth = Math.min(span * 0.55, 0.64);
+      const roofY = Math.max(0.3, topY);
+      // Put the bases inside the roof and against the upper walls. The sprites
+      // extend out of the model instead of hovering over its plot center.
+      for (let i = 0; i < 7; i++) {
+        const angle = i * 2.39996;
+        const distance = i < 3 ? fireWidth * 0.16 : fireWidth * 0.35;
+        const height = fireWidth * (i % 3 === 0 ? 1.5 : 1.15);
+        const origin = new THREE.Vector3(
+          Math.cos(angle) * distance,
+          roofY * (i < 3 ? 0.9 : 0.65),
+          Math.sin(angle) * distance,
         );
-        const angle = (i / 4) * Math.PI * 2;
-        cone.position.set(Math.cos(angle) * 0.14, topY * 0.65 + 0.18, Math.sin(angle) * 0.14);
-        root.add(cone);
-        puffs.push({ mesh: cone, phase: i * 1.4, speed: 5.5, radius: 0.14 });
+        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: flameTexture,
+          color: i % 3 === 0 ? 0xffd17a : 0xffffff,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }));
+        flame.scale.set(fireWidth * 0.55, height, 1);
+        flame.position.copy(origin).add(new THREE.Vector3(0, height * 0.43, 0));
+        root.add(flame);
+        puffs.push({ mesh: flame, kind: 'flame', phase: i * 1.7, speed: 6.2 + i * 0.27, radius: fireWidth, origin, height });
       }
-
-      const smokeMat = new THREE.MeshLambertMaterial({
-        color: 0x37474f,
-        transparent: true,
-        opacity: 0.68,
-      });
-      for (let i = 0; i < 5; i++) {
-        const smoke = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), smokeMat);
+      for (let i = 0; i < 6; i++) {
+        const smoke = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: smokeTexture,
+          transparent: true,
+          opacity: 0.6,
+          depthWrite: false,
+        }));
         root.add(smoke);
-        puffs.push({ mesh: smoke, phase: i / 5, speed: 0.45, radius: topY + 0.15 });
+        puffs.push({ mesh: smoke, kind: 'smoke', phase: i / 6, speed: 0.32, radius: roofY + fireWidth * 0.7 });
       }
     } else if (em.kind === 'robbery') {
       // Floating exclamation / siren diamond above roof
@@ -271,21 +321,25 @@ export class EmergencyEffects {
     entry.beacon.rotation.y = t * 2.2;
 
     if (entry.kind === 'fire') {
-      for (let i = 0; i < entry.puffs.length; i++) {
-        const p = entry.puffs[i];
-        if (i < 4) {
-          // Flickering flames
-          const f = 0.8 + 0.35 * Math.sin(t * p.speed + p.phase);
-          p.mesh.scale.set(1, f, 1);
-        } else {
-          // Rising smoke spheres
+      for (const p of entry.puffs) {
+        if (p.kind === 'flame') {
+          const flicker = 0.85 + 0.18 * Math.sin(t * p.speed + p.phase)
+            + 0.08 * Math.sin(t * p.speed * 1.83 + p.phase * 2);
+          p.mesh.scale.set(p.radius * 0.55 * flicker, p.height! * flicker, 1);
+          p.mesh.position.set(
+            p.origin!.x + Math.sin(t * 3.1 + p.phase) * 0.025,
+            p.origin!.y + p.height! * flicker * 0.43,
+            p.origin!.z,
+          );
+        } else if (p.kind === 'smoke') {
           const cycle = (t * p.speed + p.phase) % 1;
           p.mesh.position.set(
-            Math.sin(cycle * 5 + p.phase * 6) * 0.12,
-            p.radius + cycle * 1.4,
-            Math.cos(cycle * 4 + p.phase * 6) * 0.12,
+            Math.sin(cycle * 5 + p.phase * 6) * 0.15 + cycle * 0.25,
+            p.radius + cycle * 1.15,
+            Math.cos(cycle * 4 + p.phase * 6) * 0.15,
           );
-          p.mesh.scale.setScalar(0.6 + cycle * 1.1);
+          p.mesh.scale.setScalar(0.26 + cycle * 0.7);
+          (p.mesh as THREE.Sprite).material.opacity = 0.5 * Math.sin(Math.PI * cycle);
         }
       }
     } else if (entry.kind === 'sewage_overflow') {
@@ -305,12 +359,19 @@ export class EmergencyEffects {
 
 function disposeGroup(group: THREE.Group): void {
   const mats = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.geometry.dispose();
       if (Array.isArray(obj.material)) obj.material.forEach(m => mats.add(m));
       else mats.add(obj.material);
+    } else if (obj instanceof THREE.Sprite) {
+      mats.add(obj.material);
     }
   });
-  for (const m of mats) m.dispose();
+  for (const m of mats) {
+    if ('map' in m && m.map instanceof THREE.Texture) textures.add(m.map);
+    m.dispose();
+  }
+  for (const texture of textures) texture.dispose();
 }
