@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { createBoatMesh } from '../BoatManager.js';
+import type { Ocean } from '../Ocean.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Traveller } from './types.js';
 
@@ -37,8 +38,10 @@ export class BoatTraveller implements Traveller {
   private turn = 0;
   private time = 0;
   private camYaw = 0;
+  private ocean: Ocean | null;
 
-  constructor() {
+  constructor(ocean: Ocean | null = null) {
+    this.ocean = ocean;
     const { group, wake } = createBoatMesh('yacht');
     this.hull = group;
     this.wake = wake;
@@ -169,10 +172,15 @@ export class BoatTraveller implements Traveller {
   private pose(dt: number): void {
     const t = this.time;
     const speed = Math.abs(this.v) / MAX_SPEED;
-    this.object.position.set(this.x * CELL_SIZE, WATER_Y + Math.sin(t * 2.1) * 0.008 + Math.sin(t * 3.7) * 0.004, this.z * CELL_SIZE);
+    const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
+    const ocean = this.ocean?.isVisible() ? this.ocean : null;
+    this.object.position.set(cx, ocean ? ocean.heightAt(cx, cz) : WATER_Y + Math.sin(t * 2.1) * 0.008 + Math.sin(t * 3.7) * 0.004, cz);
     this.object.rotation.y = this.yaw;
     // Bow lifts as she gets on the plane; she heels outward in turns and rocks on the swell.
-    const pitch = speed * 0.06 + Math.sin(t * 1.7) * 0.012;
+    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    const bow = ocean?.heightAt(cx + fx * HALF_LEN * CELL_SIZE, cz + fz * HALF_LEN * CELL_SIZE);
+    const stern = ocean?.heightAt(cx - fx * HALF_LEN * CELL_SIZE, cz - fz * HALF_LEN * CELL_SIZE);
+    const pitch = speed * 0.06 + (bow !== undefined && stern !== undefined ? Math.atan2(bow - stern, 2 * HALF_LEN * CELL_SIZE) : Math.sin(t * 1.7) * 0.012);
     const roll = THREE.MathUtils.clamp(this.turn * this.v * 0.05, -0.12, 0.12) + Math.sin(t * 1.3 + 1) * 0.02;
     const ease = dt ? 1 - Math.exp(-dt * 4) : 1;
     this.hull.rotation.z += (pitch - this.hull.rotation.z) * ease;

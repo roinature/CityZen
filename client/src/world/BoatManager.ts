@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { maritimeSlots } from './MaritimeLayout.js';
 import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import type { Rideable } from './CarManager.js';
+import type { Ocean } from './Ocean.js';
 import {
   BuildingType,
   CELL_SIZE,
@@ -495,6 +496,7 @@ export class BoatManager {
   private maxBoats = 14;
   private nextId = 1;
   private time = 0;
+  private ocean: Ocean | null = null;
   private spawnCooldown = 0;
   private cargoStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private nightMaterial = new THREE.MeshStandardMaterial({
@@ -506,6 +508,10 @@ export class BoatManager {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+  }
+
+  setOcean(ocean: Ocean): void {
+    this.ocean = ocean;
   }
 
   setEnabled(enabled: boolean): void {
@@ -1022,11 +1028,17 @@ export class BoatManager {
   private applyTransform(boat: Boat, _dt: number): void {
     const { spec } = boat;
     const phase = this.time * spec.bobFreq + boat.bobSeed;
+    const ocean = this.ocean?.isVisible() ? this.ocean : null;
+    const cx = boat.x * CELL_SIZE, cz = boat.z * CELL_SIZE;
     const heave = Math.sin(phase) * spec.bobAmp;
     const roll = Math.sin(phase * 0.83 + 1.1) * spec.rollAmp;
-    const pitch = Math.cos(phase * 0.92) * spec.bobAmp * 0.8 + (boat.v / spec.speed) * 0.018;
+    const fx = Math.cos(boat.yaw), fz = -Math.sin(boat.yaw);
+    const halfLen = spec.length * CELL_SIZE / 2;
+    const bow = ocean?.heightAt(cx + fx * halfLen, cz + fz * halfLen);
+    const stern = ocean?.heightAt(cx - fx * halfLen, cz - fz * halfLen);
+    const pitch = (bow !== undefined && stern !== undefined ? Math.atan2(bow - stern, 2 * halfLen) : Math.cos(phase * 0.92) * spec.bobAmp * 0.8) + (boat.v / spec.speed) * 0.018;
 
-    boat.mesh.position.set(boat.x * CELL_SIZE, WATER_Y + heave, boat.z * CELL_SIZE);
+    boat.mesh.position.set(cx, ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
     boat.mesh.rotation.order = 'YXZ';
     boat.mesh.rotation.y = boat.yaw;
     boat.mesh.rotation.x = roll;

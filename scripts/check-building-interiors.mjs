@@ -104,10 +104,17 @@ try {
       t.update(1/60, idle, world);
       const prompt = t.prompt();
       t.update(1/60, { ...idle, use: true }, world);
-      const entered = !!t.outside && t.environment.visible && !t.handoff && !t.figure.visible;
+      const entered = !!t.outside && t.environment.visible && !t.handoff;
       const shot = { position: new THREE.Vector3(), look: new THREE.Vector3(), rigid: false };
       t.shot(0, shot);
-      const indoorCamera = shot.position.y < -19 && shot.rigid;
+      // Indoors stays over the shoulder: behind the walker, inside the room, under the ceiling, body shown.
+      const back = Math.hypot(shot.position.x - t.x, shot.position.z - t.z);
+      const local = { x: shot.position.x - entrance.x, z: shot.position.z - entrance.z };
+      const indoorCamera = shot.position.y < -19 && shot.rigid && t.figure.visible && back > 0.12
+        && shot.position.y < t.interior.ceiling && t.interior.inView(shot.position.x, shot.position.z, 0.02)
+        && local.z <= 0.7;
+      t.shot(1, shot);
+      const indoorEyes = !t.figure.visible && Math.hypot(shot.position.x - t.x, shot.position.z - t.z) < 0.05;
       // Walk through the open central aisle into the room, then against the back wall.
       for (let i = 0; i < 240; i++) t.update(1/60, { ...idle, forward: true }, world);
       const contained = t.z >= entrance.z + t.interior.plan.back && t.z < entrance.z + t.interior.plan.back + 0.15;
@@ -127,7 +134,7 @@ try {
       const demolitionExit = !t.outside;
       t.environment.removeFromParent();
       t.dispose();
-      results.push({ fx, fz, prompt, frontOnly, entered, indoorCamera, contained, furniture, noRemoteExit, returned, cameraCut, demolitionExit });
+      results.push({ fx, fz, prompt, frontOnly, entered, indoorCamera, indoorEyes, contained, furniture, noRemoteExit, returned, cameraCut, demolitionExit });
     }
     // Render a representative furnished interior from its real first-person camera.
     const t = new WalkTraveller();
