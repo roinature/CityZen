@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { WALK_Y } from './RoadSurface.js';
-import { groundAt } from './ground.js';
+import { getGround, groundAt, withGround } from './ground.js';
 
 export interface PropPlacement { x: number; z: number; fx: number; fz: number }
 export type NvidiaPropKind = 'litter-bin' | 'storage-crate' | 'wood-pallet';
@@ -40,9 +40,13 @@ export class NvidiaProps {
   private loading = false;
   private placements: Record<NvidiaPropKind, readonly PropPlacement[]> = { 'litter-bin': [], 'storage-crate': [], 'wood-pallet': [] };
 
+  /** The ground of the town these stand in, kept for a build that finishes after the download. */
+  private ground: HeightField | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'nvidia-simready-props'; }
 
   rebuild(bins: readonly PropPlacement[], crates: readonly PropPlacement[], pallets: readonly PropPlacement[]): boolean {
+    this.ground = getGround();
     this.clear();
     this.placements = { 'litter-bin': bins, 'storage-crate': crates, 'wood-pallet': pallets };
     if (this.loaded) this.build();
@@ -50,7 +54,7 @@ export class NvidiaProps {
       this.loading = true;
       void loadTemplates().then(loaded => {
         this.loaded = loaded;
-        this.build(); // Uses the latest layout, even if a city changed while loading.
+        withGround(this.ground, () => this.build()); // Uses the latest layout, even if a city changed while loading.
         this.onReady();
       }).catch(error => console.warn('NVIDIA props unavailable; keeping procedural furniture.', error))
         .finally(() => { this.loading = false; });

@@ -26,6 +26,7 @@
     "models:pumping-station": "node scripts/build-pumping-station.mjs",
     "models:airport": "node scripts/build-airport.mjs",
     "models:street-sign": "node scripts/build-street-sign.mjs",
+    "pascal:build": "npm install --prefix pascal-embed --legacy-peer-deps --no-audit --no-fund && npm run build --prefix pascal-embed",
     "desktop:dev": "wails3 dev -config ./build/config.yml",
     "desktop:build": "wails3 task package"
   },

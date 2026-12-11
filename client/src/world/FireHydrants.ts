@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
-import { groundAt } from './ground.js';
+import { getGround, groundAt, withGround } from './ground.js';
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
@@ -39,9 +39,13 @@ export class FireHydrants {
   private loading = false;
   private placements: readonly PropPlacement[] = [];
 
+  /** The ground of the town these stand in, kept for a build that finishes after the download. */
+  private ground: HeightField | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'forma-fire-hydrants'; }
 
   rebuild(placements: readonly PropPlacement[]): boolean {
+    this.ground = getGround();
     this.clear();
     this.placements = placements;
     if (this.parts) this.build();
@@ -49,7 +53,7 @@ export class FireHydrants {
       this.loading = true;
       void loadParts().then(parts => {
         this.parts = parts;
-        this.build(); // The city may have changed while the shared GLB was loading.
+        withGround(this.ground, () => this.build()); // The city may have changed while the shared GLB was loading.
         this.onReady();
       }).catch(error => console.warn('Fire hydrant unavailable; keeping procedural hydrants.', error))
         .finally(() => { this.loading = false; });

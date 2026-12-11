@@ -73,7 +73,7 @@ import { MessageManager } from './ui/MessageManager.js';
 import type { CityConnection, GameCallbacks } from './network/CityConnection.js';
 import { P2PGameClient } from './network/p2p/P2PGameClient.js';
 import { buildInviteLink, inviteBaseUrl, isWorldId, parseInvite, type Invite } from './network/p2p/invite.js';
-import { browserPascalConnection } from './desktop/pascalConnection.js';
+import { browserPascalConnection, localPascalConnection } from './desktop/pascalConnection.js';
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
@@ -193,8 +193,8 @@ const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 // Stand buildings on the town's ground; the first call comes at once, before any town loads.
-onHeightFieldChange(() => {
-  cityRenderer.refreshGround();
+onHeightFieldChange(field => {
+  cityRenderer.setGround(field);
   edgeRoadIndicator.refresh();
 });
 // The player's other towns and open land on the tiles around the town on screen.
@@ -498,12 +498,12 @@ const pascalEditor = new PascalBuildingEditor(
       if (!bridge) throw new Error('CityZen desktop services are unavailable');
       return bridge.openPascal();
     }
-    return browserPascalConnection(hostedPascal ?? '');
+    return hostedPascal ? browserPascalConnection(hostedPascal) : localPascalConnection(import.meta.env.BASE_URL);
   },
 );
 const buildingCard = new BuildingCard(uiRoot, {
   getDesignName: building => cityRenderer.getPascalBuilding(building)?.name,
-  canEditDesign: building => (__DESKTOP_BUILD__ || Boolean(hostedPascal)) && !!cityRenderer.getPascalBuilding(building),
+  canEditDesign: building => !!cityRenderer.getPascalBuilding(building),
   onEditDesign: building => {
     if (!cityState || isReadOnlyCity) return;
     const target = cityRenderer.getPascalBuilding(building);

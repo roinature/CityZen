@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { HUMAN_HEIGHT } from './HumanScale.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { WALK_Y } from './RoadSurface.js';
-import { groundAt } from './ground.js';
+import { getGround, groundAt, withGround } from './ground.js';
 
 export interface PersonPlacement { x: number; z: number; fx: number; fz: number; roll: number }
 type Template = { scene: THREE.Group; clip: THREE.AnimationClip };
@@ -32,9 +32,13 @@ export class RenderPeople {
   private poses: Pose[] = [];
   private frameTime = 0;
 
+  /** The ground of the town these stand in, kept for a build that finishes after the download. */
+  private ground: HeightField | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'renderpeople-npcs'; }
 
   rebuild(placements: readonly PersonPlacement[]): boolean {
+    this.ground = getGround();
     this.clear();
     this.placements = placements;
     if (this.templates) this.build();
@@ -42,7 +46,7 @@ export class RenderPeople {
       this.loading = true;
       void loadTemplates().then(templates => {
         this.templates = templates;
-        this.build(); // Use the latest city if it changed during the download.
+        withGround(this.ground, () => this.build()); // Use the latest city if it changed during the download.
         this.onReady();
       }).catch(error => console.warn('Renderpeople unavailable; keeping procedural NPCs.', error))
         .finally(() => { this.loading = false; });

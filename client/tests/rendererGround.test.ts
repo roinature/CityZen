@@ -1,0 +1,84 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BuildingType, TRUE_TERRAIN_SCALE, ZoneDensity, buildHeightField, createEmptyGrid, type CityState, type PlacedBuilding } from '@cityzen/shared';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+
+(globalThis as { document?: unknown }).document ??= {
+  createElement: () => ({
+    width: 0, height: 0,
+    getContext: () => ({ createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' }),
+  }),
+};
+
+// Node can't fetch the imported models; the procedural stand-ins are what this test draws.
+console.warn = () => {};
+
+const { CityRenderer } = await import('../src/world/CityRenderer.ts');
+const { getGround, setGround } = await import('../src/world/ground.ts');
+
+const hills = buildHeightField('judean-hills', undefined, { scale: TRUE_TERRAIN_SCALE });
+
+function town(): CityState {
+  const buildings: PlacedBuilding[] = [];
+  const add = (type: BuildingType, x: number, z: number, extra: Partial<PlacedBuilding> = {}) =>
+    buildings.push({ id: `${type}-${x}-${z}`, type, position: { x, z }, placedBy: 'p', placedAt: 0, ...extra });
+  for (let x = 10; x < 50; x++) add(BuildingType.ROAD_STREET, x, 30, { orientation: 'EW' });
+  for (let x = 12; x < 48; x += 2) add(BuildingType.ZONE_RESIDENTIAL, x, 29, { density: ZoneDensity.MEDIUM, developmentLevel: 2 });
+  return { id: 'town', name: 'Town', ownerId: 'p', grid: createEmptyGrid(), buildings } as unknown as CityState;
+}
+
+/** Highest y of every mesh vertex the renderer drew. */
+function topY(root: THREE.Object3D): number {
+  root.updateMatrixWorld(true);
+  return new THREE.Box3().setFromObject(root).max.y;
+}
+
+/** Lowest y of the road surface's vertices. */
+function roadMinY(root: THREE.Object3D): number {
+  let min = Infinity;
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || !/road/i.test(o.name)) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) min = Math.min(min, p.getY(i));
+  });
+  return min;
+}
+
+test('each town renderer stands on its own ground, whatever the town on screen stands on', () => {
+  const state = town();
+  setGround(hills);
+  try {
+    const raised = new THREE.Group();
+    const home = new CityRenderer(raised, new THREE.Group());
+    home.setGround(hills);
+    home.syncState(state);
+    home.update(0.016, false);
+
+    // A neighbour drawn flat while the global ground is the hills.
+    const level = new THREE.Group();
+    const neighbour = new CityRenderer(level, new THREE.Group());
+    neighbour.setGround(null);
+    neighbour.syncState(state);
+    neighbour.update(0.016, false);
+
+    assert.equal(getGround(), hills, 'drawing a town leaves the town on screen its ground');
+    const lowest = Math.min(...Array.from(hills.cornerY));
+    assert.ok(roadMinY(raised) > lowest - 0.05, 'the home roads follow the hills');
+    assert.ok(roadMinY(level) < 0.1 && roadMinY(level) > -0.05, 'the neighbour roads lie flat');
+    assert.ok(topY(raised) > topY(level) + 0.5, 'home stands higher than the flat neighbour');
+
+    home.clear();
+    neighbour.clear();
+  } finally {
+    setGround(null);
+  }
+});

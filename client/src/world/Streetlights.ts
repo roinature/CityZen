@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
-import { groundAt } from './ground.js';
+import { getGround, groundAt, withGround } from './ground.js';
 
 export interface LampPlacement { x: number; z: number; dx: number; dz: number }
 export const STREETLIGHT_HEIGHT = 0.82;
@@ -45,9 +45,13 @@ export class Streetlights {
   private diffusers: THREE.MeshStandardMaterial[] = [];
   private placements: readonly LampPlacement[] = [];
 
+  /** The ground of the town these stand in, kept for a build that finishes after the download. */
+  private ground: HeightField | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'forma-streetlights'; }
 
   rebuild(placements: readonly LampPlacement[]): boolean {
+    this.ground = getGround();
     this.clear();
     this.placements = placements;
     if (this.parts) this.build();
@@ -55,7 +59,7 @@ export class Streetlights {
       this.loading = true;
       void loadParts().then(parts => {
         this.parts = parts;
-        this.build(); // The city may have changed while the shared GLB was loading.
+        withGround(this.ground, () => this.build()); // The city may have changed while the shared GLB was loading.
         this.onReady();
       }).catch(error => console.warn('Streetlight unavailable; keeping procedural streetlights.', error))
         .finally(() => { this.loading = false; });

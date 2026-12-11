@@ -89,7 +89,9 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html}'],
-          globIgnores: ['**/textures/**'],
+          globIgnores: ['**/textures/**', '**/pascal/**'],
+          // The building editor is its own page; the game's fallback must not answer for it.
+          navigateFallbackDenylist: [/\/pascal\//],
           runtimeCaching: [],
         },
       }),

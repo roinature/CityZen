@@ -164,7 +164,7 @@ export class PascalBuildingEditor {
         signal.throwIfAborted();
         this.dialog.close();
       } else {
-        this.frame.src = `${connection.origin}/project/${encodeURIComponent(project.id)}`;
+        this.frame.src = connection.editorUrl?.(project.id) ?? `${connection.origin}/project/${encodeURIComponent(project.id)}`;
         this.frame.hidden = false;
       }
       this.status.textContent = remembered ? 'Pascal autosaves to CityZen' : 'Connected. CityZen could not store a local copy.';
@@ -175,7 +175,8 @@ export class PascalBuildingEditor {
       if (signal.aborted) return;
       this.nativeWindow = false;
       console.error('Building editor could not open', error);
-      this.status.textContent = 'CityZen couldn’t open the building editor.';
+      this.status.textContent = error instanceof Error && error.message.includes('pascal:build')
+        ? error.message : 'CityZen couldn’t open the building editor.';
       this.retry.parentElement!.hidden = false;
       if (this.dialog.open) this.retry.focus();
       return;

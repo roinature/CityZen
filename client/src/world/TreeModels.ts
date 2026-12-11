@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
-import { groundAt } from './ground.js';
+import { getGround, groundAt, withGround } from './ground.js';
 
 export interface TreePlacement {
   x: number;
@@ -119,9 +119,13 @@ export class TreeModels {
   private readonly trunkGeometry = new THREE.CylinderGeometry(0.026, 0.042, 0.44, 6).translate(0, 0.22, 0);
   private readonly trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.96 });
 
+  /** The ground of the town these stand in, kept for a build that finishes after the download. */
+  private ground: HeightField | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'imported-trees'; }
 
   rebuild(placements: readonly TreePlacement[], style: CityStyle): boolean {
+    this.ground = getGround();
     this.clear();
     this.placements = placements;
     this.style = style;
@@ -131,7 +135,7 @@ export class TreeModels {
       this.loading = true;
       void loadTreeTemplates().then(templates => {
         this.templates = templates;
-        this.build();
+        withGround(this.ground, () => this.build());
         this.onReady();
       }).catch(error => console.warn('Imported trees unavailable; keeping procedural trees.', error))
         .finally(() => { this.loading = false; });

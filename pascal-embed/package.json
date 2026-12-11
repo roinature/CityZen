@@ -1,0 +1,32 @@
+{
+  "name": "cityzen-pascal-embed",
+  "private": true,
+  "type": "module",
+  "description": "Pascal's building editor as static files, saving to the browser. Built into client/public/pascal.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@pascal-app/core": "^1.1.6",
+    "@pascal-app/editor": "^1.1.6",
+    "@pascal-app/nodes": "^1.1.6",
+    "@pascal-app/viewer": "^1.1.6",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

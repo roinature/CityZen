@@ -7,6 +7,7 @@ import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
   BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  type HeightField,
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
@@ -21,7 +22,7 @@ import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from '
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
-import { getGround } from './ground.js';
+import { withGround } from './ground.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -43,6 +44,8 @@ export class CityRenderer {
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
   private utilities = new UtilityOverlay();
+  /** See setGround. */
+  private ground: HeightField | null = null;
   private serviceCoverage = new ServiceCoverageOverlay();
   private seriesFocus = new ServiceSeriesFocus();
   private placementFocus: { type: BuildingType; excludeId: string | null } | null = null;
@@ -86,23 +89,27 @@ export class CityRenderer {
   }
 
   setActiveLayer(layer: UtilityLayer): UtilityGridReport | null {
-    this.activeLayer = layer;
-    const opacity = this.layerOpacity();
-    this.buildings.setLayerOpacity(opacity);
-    this.applyModelsOpacity(opacity);
-    return this.utilities.setActiveLayer(layer, this.state);
+    return this.onGround(() => {
+      this.activeLayer = layer;
+      const opacity = this.layerOpacity();
+      this.buildings.setLayerOpacity(opacity);
+      this.applyModelsOpacity(opacity);
+      return this.utilities.setActiveLayer(layer, this.state);
+    });
   }
 
   /** Show/hide the Services map layer: one service's radius of effect, or resident happiness. */
   setServiceView(active: boolean, filter: ServiceFilter = 'happiness'): void {
-    const wasActive = this.serviceCoverage.isActive();
-    this.serviceCoverage.setView(active, filter, this.state);
-    this.refreshSeriesFocus();
-    if (wasActive !== active) {
-      const opacity = this.layerOpacity();
-      this.buildings.setLayerOpacity(opacity);
-      this.applyModelsOpacity(opacity);
-    }
+    return this.onGround(() => {
+      const wasActive = this.serviceCoverage.isActive();
+      this.serviceCoverage.setView(active, filter, this.state);
+      this.refreshSeriesFocus();
+      if (wasActive !== active) {
+        const opacity = this.layerOpacity();
+        this.buildings.setLayerOpacity(opacity);
+        this.applyModelsOpacity(opacity);
+      }
+    });
   }
 
   /**
@@ -110,8 +117,10 @@ export class CityRenderer {
    * service building, every placed building in its series shows its radius.
    */
   setPlacementFocus(type: BuildingType | null, excludeId: string | null = null): void {
-    this.placementFocus = type ? { type, excludeId } : null;
-    this.refreshSeriesFocus();
+    return this.onGround(() => {
+      this.placementFocus = type ? { type, excludeId } : null;
+      this.refreshSeriesFocus();
+    });
   }
 
   /** Series rings follow the placement tool first, then the selected building. */
@@ -180,9 +189,30 @@ export class CityRenderer {
     this.needsSync = true;
   }
 
-  /** Hide the road out of town when a neighbouring town stands across it. */
-  /** The town's ground changed (see world/ground.ts): stand everything on it again. */
-  refreshGround(): void {
+  /**
+   * The ground this town stands on; null draws it flat. The town on screen
+   * gets its tile's ground from Terrain.ts, a neighbour its own tile's. Every
+   * method that builds geometry runs on it (see onGround), so roads, props
+   * and overlays follow this town's hills, whichever town is on screen.
+   */
+  setGround(field: HeightField | null): void {
+    const ground = field && field.scale > 0 ? field : null;
+    if (ground === this.ground) return;
+    this.ground = ground;
+    this.onGround(() => this.refreshGround());
+  }
+
+  getGround(): HeightField | null {
+    return this.ground;
+  }
+
+  /** Run code that reads world/ground.ts against this town's ground. */
+  private onGround<T>(fn: () => T): T {
+    return withGround(this.ground, fn);
+  }
+
+  /** The ground changed: stand everything on it again. */
+  private refreshGround(): void {
     this.syncModels([], CITY_STYLES[this.look.style]);
     this.surfaceKey = '';
     this.needsSync = true;
@@ -193,6 +223,7 @@ export class CityRenderer {
     if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.state);
   }
 
+  /** Hide the road out of town when a neighbouring town stands across it. */
   setEntranceBlocked(blocked: boolean): void {
     if (blocked === this.entranceBlocked) return;
     this.entranceBlocked = blocked;
@@ -206,8 +237,10 @@ export class CityRenderer {
 
   /** Only confirmed new placements react; loading, moving and upgrading do not. */
   reactToServicePlacements(buildings: readonly PlacedBuilding[]): void {
-    if (!this.state) return;
-    for (const building of buildings) this.serviceReactions.emit(building, this.state.grid.length);
+    return this.onGround(() => {
+      if (!this.state) return;
+      for (const building of buildings) this.serviceReactions.emit(building, this.state.grid.length);
+    });
   }
 
   highlightZones(highlight: boolean): void {
@@ -245,62 +278,64 @@ export class CityRenderer {
 
   /** Highlights the footprint of the currently inspected building in 3D. */
   setSelectedBuilding(building: PlacedBuilding | null): void {
-    this.clearSelectionHighlight();
-    if (!building) {
+    return this.onGround(() => {
+      this.clearSelectionHighlight();
+      if (!building) {
+        this.refreshSeriesFocus();
+        return;
+      }
+      this.selectionId = building.id;
+      this.selectionVariant = this.selectedVariant(building);
+      this.selectionPulse = 0;
+      const { x, z, w: effW, d: effD } = this.getBuildingFootprint(building);
+      const w = effW * CELL_SIZE;
+      const d = effD * CELL_SIZE;
+      const group = new THREE.Group();
+      group.name = 'selected-building-highlight';
+
+      const padMat = new THREE.MeshBasicMaterial({
+        color: 0xa7dfb8,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false,
+      });
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.02, d * 1.02).rotateX(-Math.PI / 2), padMat);
+      pad.position.y = 0.048;
+      pad.renderOrder = 14;
+      group.add(pad);
+
+      const borderMat = new THREE.MeshBasicMaterial({
+        color: 0x69f0ae,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      });
+      const t = 0.065 * CELL_SIZE;
+      const hw = (w * 1.03) / 2;
+      const hd = (d * 1.03) / 2;
+      const addBar = (bw: number, bd: number, x: number, z: number) => {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), borderMat.clone());
+        bar.name = 'selection-border';
+        bar.position.set(x, 0.054, z);
+        bar.renderOrder = 15;
+        group.add(bar);
+      };
+      addBar(w * 1.03, t, 0, -hd + t / 2);
+      addBar(w * 1.03, t, 0, hd - t / 2);
+      addBar(t, d * 1.03 - t * 2, -hw + t / 2, 0);
+      addBar(t, d * 1.03 - t * 2, hw - t / 2, 0);
+      borderMat.dispose();
+
+      group.position.set(
+        x * CELL_SIZE + w / 2,
+        this.ground?.padY({ x, z, w: effW, d: effD }) ?? 0,
+        z * CELL_SIZE + d / 2,
+      );
+      this.selectionGroup = group;
+      this.scene.add(group);
+      // Neighbourhood services: the selection and the rest of its series show their radius.
       this.refreshSeriesFocus();
-      return;
-    }
-    this.selectionId = building.id;
-    this.selectionVariant = this.selectedVariant(building);
-    this.selectionPulse = 0;
-    const { x, z, w: effW, d: effD } = this.getBuildingFootprint(building);
-    const w = effW * CELL_SIZE;
-    const d = effD * CELL_SIZE;
-    const group = new THREE.Group();
-    group.name = 'selected-building-highlight';
-
-    const padMat = new THREE.MeshBasicMaterial({
-      color: 0xa7dfb8,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
     });
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.02, d * 1.02).rotateX(-Math.PI / 2), padMat);
-    pad.position.y = 0.048;
-    pad.renderOrder = 14;
-    group.add(pad);
-
-    const borderMat = new THREE.MeshBasicMaterial({
-      color: 0x69f0ae,
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
-    });
-    const t = 0.065 * CELL_SIZE;
-    const hw = (w * 1.03) / 2;
-    const hd = (d * 1.03) / 2;
-    const addBar = (bw: number, bd: number, x: number, z: number) => {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), borderMat.clone());
-      bar.name = 'selection-border';
-      bar.position.set(x, 0.054, z);
-      bar.renderOrder = 15;
-      group.add(bar);
-    };
-    addBar(w * 1.03, t, 0, -hd + t / 2);
-    addBar(w * 1.03, t, 0, hd - t / 2);
-    addBar(t, d * 1.03 - t * 2, -hw + t / 2, 0);
-    addBar(t, d * 1.03 - t * 2, hw - t / 2, 0);
-    borderMat.dispose();
-
-    group.position.set(
-      x * CELL_SIZE + w / 2,
-      getGround()?.padY({ x, z, w: effW, d: effD }) ?? 0,
-      z * CELL_SIZE + d / 2,
-    );
-    this.selectionGroup = group;
-    this.scene.add(group);
-    // Neighbourhood services: the selection and the rest of its series show their radius.
-    this.refreshSeriesFocus();
   }
 
   private clearSelectionHighlight(): void {
@@ -313,52 +348,58 @@ export class CityRenderer {
   }
 
   updateRailCrossings(closedKeys: ReadonlySet<string>, dt: number): void {
-    this.railSurface.updateCrossings(closedKeys, dt);
+    return this.onGround(() => {
+      this.railSurface.updateCrossings(closedKeys, dt);
+    });
   }
 
   /** Apply pending changes and advance animations. Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
-    // Imported models can finish loading between state updates and regroup their lots.
-    const selected = this.selectionId && this.state?.buildings.find(b => b.id === this.selectionId);
-    if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
-    if (this.needsSync && this.state) this.rebuild(this.state);
-    this.needsSync = false;
-    this.buildings.update(deltaTime);
-    this.furniture.update(deltaTime);
-    this.emergencies.update(deltaTime, this.state);
-    this.serviceReactions.update(deltaTime);
-    for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
-    if (this.selectionGroup) {
-      this.selectionPulse += deltaTime * 3.2;
-      const pulse = 0.72 + 0.25 * Math.sin(this.selectionPulse);
-      for (const child of this.selectionGroup.children) {
-        if (child instanceof THREE.Mesh && child.name === 'selection-border') {
-          (child.material as THREE.MeshBasicMaterial).opacity = pulse;
+    return this.onGround(() => {
+      // Imported models can finish loading between state updates and regroup their lots.
+      const selected = this.selectionId && this.state?.buildings.find(b => b.id === this.selectionId);
+      if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
+      if (this.needsSync && this.state) this.rebuild(this.state);
+      this.needsSync = false;
+      this.buildings.update(deltaTime);
+      this.furniture.update(deltaTime);
+      this.emergencies.update(deltaTime, this.state);
+      this.serviceReactions.update(deltaTime);
+      for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
+      if (this.selectionGroup) {
+        this.selectionPulse += deltaTime * 3.2;
+        const pulse = 0.72 + 0.25 * Math.sin(this.selectionPulse);
+        for (const child of this.selectionGroup.children) {
+          if (child instanceof THREE.Mesh && child.name === 'selection-border') {
+            (child.material as THREE.MeshBasicMaterial).opacity = pulse;
+          }
         }
       }
-    }
 
-    const target = isNight ? 1 : 0;
-    if (this.night !== target) {
-      const step = deltaTime / NIGHT_FADE_SECONDS;
-      this.night = target > this.night ? Math.min(1, this.night + step) : Math.max(0, this.night - step);
-      this.buildings.setNight(this.night);
-      this.furniture.setNight(this.night);
-    }
+      const target = isNight ? 1 : 0;
+      if (this.night !== target) {
+        const step = deltaTime / NIGHT_FADE_SECONDS;
+        this.night = target > this.night ? Math.min(1, this.night + step) : Math.max(0, this.night - step);
+        this.buildings.setNight(this.night);
+        this.furniture.setNight(this.night);
+      }
+    });
   }
 
   /** What stands where, for walking, sailing and flying through the city. */
   getObstacles(): ObstacleMap {
-    if (this.needsSync && this.state) this.rebuild(this.state);
-    this.needsSync = false;
-    const footprints = this.buildings.getFootprints();
-    if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
-    // Imported assets can replace procedural footprints after loading, without a city edit.
-    this.obstacleFootprints = footprints;
-    const boxes: Obstacle[] = [...footprints];
-    for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
-    this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
-    return this.obstacles;
+    return this.onGround(() => {
+      if (this.needsSync && this.state) this.rebuild(this.state);
+      this.needsSync = false;
+      const footprints = this.buildings.getFootprints();
+      if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
+      // Imported assets can replace procedural footprints after loading, without a city edit.
+      this.obstacleFootprints = footprints;
+      const boxes: Obstacle[] = [...footprints];
+      for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
+      this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
+      return this.obstacles;
+    });
   }
 
   private rebuild(state: CityState): void {
@@ -384,7 +425,7 @@ export class CityRenderer {
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming);
     }
-    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: getGround() });
+    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: this.ground });
     this.syncModels(state.buildings, style, state.grid, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
@@ -456,7 +497,7 @@ export class CityRenderer {
         model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
-      model.position.y = getGround()?.padY(buildingFootprint(building)) ?? 0;
+      model.position.y = this.ground?.padY(buildingFootprint(building)) ?? 0;
       this.models.set(building.id, { group: model, variant, type: building.type });
       this.scene.add(model);
     }

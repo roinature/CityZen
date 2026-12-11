@@ -13,3 +13,6 @@ bin/
 .task/
 *.syso
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+
+# In-browser building editor (pascal-embed), built by npm run pascal:build
+client/public/pascal/
