@@ -1,0 +1,386 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Front is local +Z. Facade modules are drawn in a .30-wide bay and fitted to the address.
+const BAY = 0.30, FLOOR = 0.35;
+const brickColors = [0x924a37, 0xa85c46, 0xb48256, 0x733d37, 0x93694e, 0xc19672];
+const trimColors = [0xd2bc99, 0xceaa92, 0xe2d5bc, 0xb6aba0];
+const doorColors = [0x294736, 0x304452, 0x793d36, 0x443a3b, 0x76654d];
+type Window = 'sash' | 'arch' | 'oriel' | 'shutters' | 'paired';
+type Entry = 'fanlight' | 'portico' | 'transom';
+type Module = Window | Entry | 'window-wall' | 'entry-wall' | 'brick' | 'stone' | 'metal' | 'belt' | 'balcony' | 'cornice' | 'brackets'
+  | 'gable' | 'pediment' | 'parapet' | 'quoin' | 'flowers' | 'chimney' | 'mansard' | 'dormer' | 'attic' | 'rail';
+
+function choice(seed: number, channel: number, count: number) {
+  let n = seed ^ Math.imul(channel + 1, 0x9e3779b1);
+  n = Math.imul(n ^ n >>> 16, 0x21f0aaad);
+  n = Math.imul(n ^ n >>> 15, 0x735a2d97);
+  return ((n ^ n >>> 15) >>> 0) % count;
+}
+
+export function planRowhouse(seed: number, span: number) {
+  const count = span < 0.50 ? 2 : 2 + choice(seed, 1, span < 0.78 ? 2 : 3);
+  const doorIndex = choice(seed, 2, 2) ? 0 : count - 1;
+  const accent = doorIndex === 0 ? count - 1 : 0;
+  const accentWidth = 1 + choice(seed, 3, 4) * 0.10;
+  const plainWidth = 0.94 / (count - 1 + accentWidth);
+  let left = -0.47;
+  const bays = Array.from({ length: count }, (_, i) => {
+    const width = count === 2 && span > 0.70 ? (i === doorIndex ? 0.34 : 0.60) : plainWidth * (i === accent ? accentWidth : 1);
+    const x = left + width / 2;
+    left += width;
+    const window: Window = width * span > 0.42 ? 'paired' : i === accent ? (['oriel', 'arch', 'shutters'] as const)[choice(seed, 4, 3)]
+      : (['arch', 'sash', 'shutters'] as const)[choice(seed, 11 + i, 3)];
+    return { x, width, window, flowers: choice(seed, 41 + i, 4) === 0 };
+  });
+  return {
+    seed, bays, doorIndex, doorX: bays[doorIndex].x,
+    entry: (['fanlight', 'portico', 'transom'] as const)[choice(seed, 20, 3)],
+    brick: brickColors[choice(seed, 21, brickColors.length)], trim: trimColors[choice(seed, 22, trimColors.length)],
+    door: doorColors[choice(seed, 23, doorColors.length)], balcony: choice(seed, 24, 3),
+    cornice: (['cornice', 'brackets'] as const)[choice(seed, 25, 2)],
+    crown: (['gable', 'pediment', 'parapet'] as const)[choice(seed, 26, 3)],
+    stoneCorners: choice(seed, 27, 3) > 0, mansard: choice(seed, 28, 2) === 0,
+  };
+}
+export type RowhousePlan = ReturnType<typeof planRowhouse>;
+export const rowhouseHeight = (stage: number) => (stage === 1 ? 2 : 3) * FLOOR + (stage === 3 ? 0.493 : 0.193);
+
+interface Placement {
+  module: Module;
+  x: number; y: number; z: number;
+  sx: number; sy: number; sz: number;
+  color: number;
+  yaw: number;
+}
+
+export function layoutRowhouse(plan: RowhousePlan, stage: number) {
+  const parts: Placement[] = [];
+  const place = (module: Module, x: number, y: number, z: number, sx: number, sy = 1, sz = 1, color = 0xffffff, yaw = 0) =>
+    parts.push({ module, x, y, z, sx, sy, sz, color, yaw });
+  const floors = stage === 1 ? 2 : 3, top = floors * FLOOR;
+  // Recess the core behind both facades; glazing sits back inside the openings.
+  place('brick', 0, 0, 0, 1, top, 0.89, plan.brick);
+  place('stone', 0, 0, 0, 1.006, 0.033, 0.993, plan.trim);
+  for (let floor = 0; floor < floors; floor++) {
+    const y = floor * FLOOR;
+    for (const [bayIndex, bay] of plan.bays.entries()) {
+      const { width, x } = bay;
+      const entry = floor === 0 && bayIndex === plan.doorIndex;
+      for (const side of [1, -1]) {
+        const front = side === 1;
+        const z = side * 0.476;
+        place(entry && front ? 'entry-wall' : 'window-wall', x, y, z, width / BAY, 1, 1, plan.brick);
+        const module = front ? entry ? plan.entry : bay.window : 'sash';
+        place(module, x, y, side * 0.50, width / BAY, 1, 1, front && entry ? plan.door : plan.trim, front ? 0 : Math.PI);
+      }
+      if (floor === 1 && (plan.balcony === 2 || (plan.balcony === 1 && bayIndex === plan.doorIndex)) && bay.window !== 'oriel')
+        place('balcony', x, y + 0.044, 0.50, width / BAY);
+      if (floor === 0 && !entry && bay.flowers) place('flowers', x, y + 0.027, bay.window === 'oriel' ? 0.57 : 0.51, width / BAY);
+      if (floor > 0) place('belt', x, y, 0.50, width / BAY, 1, 1, plan.trim);
+      if (floor === floors - 1) place(plan.cornice, x, top - 0.034, 0.50, width / BAY, 1, 1, plan.trim);
+    }
+    for (const edge of [-1, 1]) {
+      place('brick', edge * 0.485, y, 0, 0.030, FLOOR, 1, plan.brick);
+      if (plan.stoneCorners) place('quoin', edge * 0.466, y, 0.50, 1, 1, 1, plan.trim);
+    }
+  }
+  place('metal', 0, top, 0, 1.012, 0.019, 1.017);
+  place(plan.crown, 0, top + 0.019, 0.462, 1, 1, 1, plan.trim);
+  const roofBase = top + 0.019;
+  if (stage === 3) {
+    place(plan.mansard ? 'mansard' : 'attic', 0, roofBase, -0.12, 1);
+    for (const bay of plan.bays) {
+      if (plan.mansard) place('dormer', bay.x * 0.90, roofBase + 0.012, 0.173, bay.width / BAY, 1, 1, plan.trim);
+      else place('sash', bay.x * 0.89, roofBase + 0.004, 0.247, bay.width / BAY * 0.88, 0.88, 0.7, plan.trim);
+      place('rail', bay.x, roofBase, 0.414, bay.width / BAY);
+    }
+  }
+  place('chimney', plan.doorIndex === 0 ? -0.30 : 0.30, stage === 3 ? roofBase + 0.30 : roofBase, -0.31, 1, 1, 1, plan.brick);
+  return parts;
+}
+
+// Geometry recipes are shared by all addresses. Instance colours affect only the paintable
+// surfaces, so a limestone reveal, brass knob and glazed pane can share one draw call.
+const templates = new Map<Module, THREE.BufferGeometry>();
+export function rowhouseModuleGeometry(module: Module) {
+  let template = templates.get(module);
+  if (!template) {
+    template = buildModule(module);
+    templates.set(module, template);
+  }
+  return template.clone();
+}
+
+function buildModule(module: Module) {
+  const pieces: THREE.BufferGeometry[] = [];
+  const white = 0xffffff, cream = 0xd2c4ad, iron = 0x343c3c, slate = 0x4c5865, sash = 0x504b45;
+  function piece(g: THREE.BufferGeometry, tint: number, paint: number, surface: number) {
+    const geom = g.index ? g.toNonIndexed() : g;
+    if (geom !== g) g.dispose();
+    const count = geom.attributes.position.count, c = new THREE.Color(tint);
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) c.toArray(colors, i * 3);
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geom.setAttribute('paint', new THREE.Float32BufferAttribute(new Float32Array(count).fill(paint), 1));
+    geom.setAttribute('surface', new THREE.Float32BufferAttribute(new Float32Array(count).fill(surface), 1));
+    pieces.push(geom);
+  }
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number,
+    paint = 0, surface = 0, rz = 0, ry = 0) {
+    piece(new THREE.BoxGeometry(w, h, d).rotateZ(rz).rotateY(ry).translate(x, y + h / 2, z), tint, paint, surface);
+  }
+  function profile(points: number[][], z: number, depth: number, tint: number, paint = 0, surface = 0) {
+    const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, z);
+    if (surface === 2) {
+      // Extruded shapes have object-space UVs. Map the fanlight across one pane.
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      const { position, uv } = g.attributes;
+      for (let i = 0; i < position.count; i++)
+        uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y));
+    }
+    piece(g, tint, paint, surface);
+  }
+  function arch(x: number, y: number, radius: number, z: number, frame: number) {
+    const arc = (r: number, angle: number) => [x + r * Math.cos(angle), y + r * Math.sin(angle)];
+    const segments = 11;
+    profile(Array.from({ length: segments + 1 }, (_, i) => arc(radius, Math.PI * i / segments)), z, 0.009, 0x68808a, 0, 2);
+    for (const a of [-Math.PI / 4, 0, Math.PI / 4])
+      box(x - Math.sin(a) * radius / 2, y + (Math.cos(a) - 1) * radius / 2, z + 0.014,
+        0.004, radius, 0.008, sash, 0, 0, a);
+    for (let i = 0; i < segments; i++) {
+      const a = Math.PI * (i + 0.035) / segments, b = Math.PI * (i + 0.965) / segments;
+      const outer = radius + (i === 5 ? 0.024 : 0.017);
+      profile([arc(radius, a), arc(outer, a), arc(outer, b), arc(radius, b)], z, 0.031, frame, frame === white ? 1 : 0);
+    }
+  }
+  function glazing(x: number, y: number, z: number, width: number, height: number) {
+    box(x, y, z, width, height, 0.008, 0x607b88, 0, 2);
+    for (const edge of [-1, 1]) box(x + edge * width * 0.5, y, z + 0.011, 0.009, height, 0.023, sash);
+    box(x, y, z + 0.009, 0.005, height, 0.015, cream);
+    for (const fraction of [0, 0.49, 0.76, 1]) box(x, y + fraction * height, z + 0.012, width, 0.007, 0.017, sash);
+  }
+  function pickets(width: number, z: number) {
+    for (let i = 0; i <= 8; i++) {
+      const x = width * (i / 8 - 0.5);
+      box(x, 0.015, z, 0.004, 0.091, 0.006, iron);
+      if (i % 2 === 0) box(x, 0.055, z, 0.011, 0.011, 0.009, iron, 0, 0, Math.PI / 4);
+    }
+    for (const y of [0.025, 0.10]) box(0, y, z, width + 0.008, 0.007, 0.01, iron);
+  }
+  switch (module) {
+    case 'window-wall': case 'entry-wall': {
+      // Both leaves have real masonry reveals. The spandrel meets the floor above.
+      const opening = BAY * (module === 'entry-wall' ? 0.64 : 0.69);
+      const pier = (BAY - opening) / 2;
+      for (const edge of [-1, 1]) box(edge * (BAY - pier) / 2, 0, 0, pier, FLOOR, 0.048, white, 1, 1);
+      box(0, 0.287, 0, opening, FLOOR - 0.287, 0.048, white, 1, 1);
+      if (module === 'window-wall') box(0, 0, 0, opening, 0.066, 0.048, white, 1, 1);
+      break;
+    }
+    case 'brick': case 'metal': case 'stone':
+      box(0, 0, 0, 1, 1, 1, module === 'metal' ? slate : white, 1, module === 'brick' ? 1 : 0);
+      break;
+    case 'paired':
+      for (const edge of [-1, 1]) glazing(edge * 0.054, 0.069, -0.016, 0.090, 0.207);
+      for (const x of [-0.108, 0, 0.108]) box(x, 0.067, -0.002, 0.015, 0.213, 0.052, white, 1);
+      box(0, 0.054, 0.005, 0.244, 0.015, 0.064, white, 1);
+      box(0, 0.279, 0, 0.243, 0.021, 0.055, white, 1);
+      break;
+    case 'sash': case 'arch': case 'shutters': case 'oriel': case 'dormer': {
+      const bay = module === 'oriel', dormer = module === 'dormer';
+      const z = bay || dormer ? 0.072 : -0.020;
+      const w = bay || dormer ? 0.139 : 0.192;
+      const y = dormer ? 0.032 : 0.067, h = module === 'arch' ? 0.149 : dormer ? 0.139 : 0.213;
+      if (bay || dormer) {
+        // Side lights in the cheeks of the projecting bay.
+        for (const edge of [-1, 1]) {
+          const angle = edge * 0.51;
+          box(edge * 0.090, y, 0.026, 0.016, h, 0.103, sash, 0, 0, 0, angle);
+          box(edge * 0.099, y + 0.018, 0.026, 0.008, h - 0.036, 0.075, 0x66828c, 0, 2, 0, angle);
+        }
+        box(0, y - 0.024, 0.017, 0.237, 0.028, 0.158, white, 1);
+        box(0, y + h, 0.018, 0.231, 0.018, 0.152, white, 1);
+      }
+      glazing(0, y, z, w, h);
+      box(0, y - 0.012, z + 0.008, w + 0.047, 0.017, 0.065, white, 1);
+      for (const edge of [-1, 1]) box(edge * (w / 2 + 0.011), y, z + 0.008, 0.014, h, 0.05, white, 1);
+      if (module === 'arch') arch(0, y + h, 0.095, 0.004, white);
+      else box(0, y + h + 0.004, z + 0.009, w + 0.045, 0.017, 0.054, white, 1);
+      if (module === 'shutters') for (const edge of [-1, 1]) {
+        box(edge * 0.122, y + 0.013, 0.004, 0.035, h - 0.02, 0.018, 0x536456);
+        for (let i = 0; i < 10; i++) box(edge * 0.122, y + 0.023 + i * 0.017, 0.015, 0.032, 0.005, 0.008, 0x737f6b);
+      }
+      if (dormer) profile([[-0.128, 0.186], [0, 0.26], [0.128, 0.186]], -0.10, 0.20, slate);
+      break;
+    }
+    case 'fanlight': case 'portico': case 'transom': {
+      const round = module === 'fanlight';
+      box(0, 0.037, -0.009, 0.192, 0.247, 0.032, white, 1);
+      for (const x of [-0.042, 0.042]) for (const y of [0.058, 0.145]) {
+        box(x, y, 0.013, 0.064, 0.067, 0.013, 0xc9c4b7, 1);
+        box(x, y + 0.006, 0.022, 0.054, 0.055, 0.006, white, 1);
+      }
+      box(0.053, 0.139, 0.031, 0.014, 0.014, 0.014, 0xcda35c);
+      for (const edge of [-1, 1]) {
+        const x = edge * 0.106;
+        box(x, 0.036, 0.003, 0.025, 0.231, 0.044, cream);
+        if (module === 'portico') {
+          piece(new THREE.CylinderGeometry(0.015, 0.020, 0.223, 12).translate(x, 0.155, 0.07), cream, 0, 0);
+          box(x, 0.256, 0.07, 0.052, 0.017, 0.052, cream);
+        }
+      }
+      if (round) arch(0, 0.238, 0.089, 0.009, cream);
+      else {
+        glazing(0, 0.241, 0.006, 0.18, 0.043);
+        box(0, 0.292, 0.019, 0.25, 0.017, module === 'portico' ? 0.17 : 0.057, cream);
+        if (module === 'portico') profile([[-0.137, 0.308], [0, 0.346], [0.137, 0.308]], -0.02, 0.125, cream);
+      }
+      for (let i = 0; i < 3; i++) box(0, i * 0.013, 0.049 - i * 0.014, 0.249, 0.014, 0.123 - i * 0.025, cream);
+      // Door furniture and a bracketed porch lantern belong to the entry bay.
+      box(0, 0.043, 0.014, 0.169, 0.015, 0.008, 0x9b845e);
+      box(0, 0.211, 0.020, 0.052, 0.008, 0.012, 0xa89570);
+      box(-0.124, 0.215, 0.021, 0.013, 0.046, 0.058, iron);
+      box(-0.124, 0.215, 0.058, 0.027, 0.035, 0.024, 0xf2ce8d);
+      box(-0.124, 0.251, 0.058, 0.035, 0.008, 0.033, iron);
+      break;
+    }
+    case 'flowers':
+      box(0, 0, 0.024, 0.208, 0.036, 0.061, 0x80503d);
+      box(0, 0.033, 0.024, 0.217, 0.008, 0.066, 0xb47754);
+      for (let i = 0; i < 9; i++) {
+        const x = (i - 4) * 0.022, y = 0.047 + 0.008 * Math.cos(i * 7);
+        piece(new THREE.IcosahedronGeometry(0.022).scale(1, 0.83, 0.87).translate(x, y, 0.022), i % 2 ? 0x536842 : 0x6d8054, 0, 0);
+        if (i % 2) piece(new THREE.IcosahedronGeometry(0.009).translate(x, y + 0.015, 0.034), 0xc46c5e, 0, 0);
+      }
+      break;
+    case 'balcony': case 'rail':
+      pickets(module === 'rail' ? BAY : 0.271, module === 'rail' ? 0 : 0.112);
+      if (module === 'balcony') {
+        box(0, 0, 0.047, 0.287, 0.018, 0.145, cream);
+        for (const x of [-0.132, 0.132]) {
+          box(x, 0.10, 0.055, 0.008, 0.008, 0.116, iron);
+          box(x, 0.022, 0.056, 0.006, 0.079, 0.006, iron);
+        }
+      }
+      break;
+    case 'belt': case 'cornice': case 'brackets':
+      box(0, 0, 0, BAY, 0.014, 0.041, white, 1);
+      if (module !== 'belt') {
+        box(0, 0.014, 0.009, BAY, 0.012, 0.058, white, 1);
+        box(0, 0.026, 0.012, BAY, 0.014, 0.075, white, 1);
+        const count = module === 'brackets' ? 3 : 7;
+        for (let i = 0; i < count; i++) box((i + 0.5 - count / 2) * BAY / count, -0.018, 0.016,
+          module === 'brackets' ? 0.024 : 0.011, 0.025, 0.039, white, 1);
+      }
+      break;
+    case 'quoin':
+      for (let i = 0; i < 6; i++) box(0, i * FLOOR / 6 + 0.003, 0, i % 2 ? 0.041 : 0.065, FLOOR / 6 - 0.006, 0.028, white, 1);
+      break;
+    case 'pediment': case 'gable': case 'parapet':
+      box(0, 0, 0, 0.99, 0.050, 0.056, white, 1);
+      box(0, 0.05, 0, 0.996, 0.010, 0.067, cream);
+      if (module === 'gable') for (let i = 0; i < 4; i++) {
+        box(0, 0.060 + i * 0.024, 0, 0.62 - i * 0.15, 0.024, 0.04, white, 1);
+        box(0, 0.079 + i * 0.024, 0, 0.63 - i * 0.15, 0.006, 0.05, cream);
+      }
+      if (module === 'pediment') {
+        profile([[-0.33, 0.059], [0, 0.167], [0.33, 0.059]], -0.025, 0.055, white, 1);
+        profile([[-0.234, 0.069], [0, 0.143], [0.234, 0.069]], 0.032, 0.006, 0xb2a594);
+      }
+      break;
+    case 'chimney':
+      box(0, 0, 0, 0.13, 0.11, 0.12, white, 1, 1);
+      box(0, 0.11, 0, 0.15, 0.021, 0.14, cream);
+      for (const x of [-0.039, 0.039]) {
+        piece(new THREE.CylinderGeometry(0.021, 0.029, 0.038, 12).translate(x, 0.149, 0), 0x92583e, 0, 0);
+        piece(new THREE.CylinderGeometry(0.026, 0.026, 0.009, 12).translate(x, 0.168, 0), 0x653f32, 0, 0);
+      }
+      break;
+    case 'mansard': {
+      const g = new THREE.BoxGeometry(0.95, 0.30, 0.72);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * 0.82, p.getY(i), p.getZ(i) * 0.63);
+      g.computeVertexNormals();
+      piece(g.translate(0, 0.15, 0), slate, 0, 3);
+      box(0, 0.298, 0, 0.79, 0.012, 0.46, 0x69717a);
+      break;
+    }
+    case 'attic':
+      box(0, 0, 0, 0.92, 0.30, 0.68, slate, 0, 3);
+      box(0, 0.30, 0, 0.94, 0.012, 0.70, cream);
+      box(0, 0.312, 0, 0.93, 0.006, 0.69, 0x68727b);
+      for (let i = -3; i <= 3; i++) box(i * 0.125, 0.318, 0, 0.006, 0.006, 0.69, 0x818b8c);
+      break;
+  }
+  const merged = mergeGeometries(pieces)!;
+  pieces.forEach(piece => piece.dispose());
+  return merged;
+}
+
+// The city's French kit already ships these stone and zinc surface photographs.
+let finishes: { stone: THREE.Texture; zinc: THREE.Texture } | undefined;
+function loadFinishes() {
+  if (!finishes && typeof document !== 'undefined') {
+    const loader = new THREE.TextureLoader();
+    const load = (name: string) => {
+      const t = loader.load(`${import.meta.env.BASE_URL}models/haussmann/tex/${name}_color.jpg`);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 4;
+      return t;
+    };
+    finishes = { stone: load('stone'), zinc: load('zinc') };
+  }
+  return finishes;
+}
+
+export function rowhouseMaterial(night: { value: number }) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
+  const finish = loadFinishes();
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.rowNight = night;
+    shader.uniforms.rowStone = { value: finish?.stone };
+    shader.uniforms.rowZinc = { value: finish?.zinc };
+    shader.vertexShader = `attribute float paint; attribute float surface;
+      varying float vSurface; varying float vRoom; varying vec2 vMasonry; varying vec2 vPane;
+      ` + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      vColor = color * mix(vec3(1.), instanceColor, paint);
+      vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
+      vec3 n = mat3(instanceMatrix) * normal;
+      vMasonry = vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y);
+      if (abs(n.y) > max(abs(n.x),abs(n.z))) vMasonry = p.xz;
+      vPane = uv;
+      vRoom = fract(sin(dot(instanceMatrix[3].xyz, vec3(62.1, 19.51, 33.17))) * 753.7);
+      vSurface = surface;`);
+    shader.fragmentShader = `uniform float rowNight; uniform sampler2D rowStone; uniform sampler2D rowZinc; varying float vSurface;
+      varying float vRoom; varying vec2 vMasonry; varying vec2 vPane;
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (vSurface > 0.5 && vSurface < 1.5) {
+        vec2 p = vMasonry * vec2(23., 56.);
+        p.x += mod(floor(p.y), 2.) * .5;
+        vec2 edge = min(fract(p), 1.-fract(p));
+        vec2 aa = clamp(fwidth(vMasonry * vec2(23., 56.)), .001, .4);
+        vec2 fill = smoothstep(vec2(.018,.045)-aa, vec2(.035,.080)+aa, edge);
+        float grain = fract(sin(dot(floor(p), vec2(17.13,93.71))) * 4375.23);
+        diffuseColor.rgb = mix(diffuseColor.rgb * .65 + .058, diffuseColor.rgb * (.76+.39*grain), fill.x*fill.y);
+        diffuseColor.rgb *= .65 + .62 * texture2D(rowStone, vMasonry * 2.).rgb;
+      } else if (vSurface > 1.5 && vSurface < 2.5) {
+        float curtain = 1.-smoothstep(.01,.035,min(vPane.x,1.-vPane.x) - (.04 + .22*vRoom) * (.52 + .48*vPane.y));
+        diffuseColor.rgb *= mix(.47,1.35,vPane.y) * (.75+.45*vRoom);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.48,.37,.25)*(.83+.17*cos(vPane.x*100.)),curtain*.81);
+      } else if (vSurface > 2.5) {
+        vec2 tile = vMasonry * vec2(17.,46.);
+        tile.x += mod(floor(tile.y),2.)*.5;
+        vec2 joint = smoothstep(vec2(.012),max(fwidth(tile),vec2(.065)),fract(tile));
+        diffuseColor.rgb *= (.74+.26*joint.x*joint.y) * (.53+.83*texture2D(rowZinc,vMasonry*1.6).rgb);
+      } else {
+        diffuseColor.rgb *= .82 + .34 * texture2D(rowStone,vMasonry*2.).rgb;
+      }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if (vSurface > 1.5 && vSurface < 2.5) roughnessFactor = 0.18;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vSurface > 1.5 && vSurface < 2.5) totalEmissiveRadiance += rowNight * smoothstep(.24,.66,vRoom) * vec3(.8,.43,.17);`);
+  };
+  return mat;
+}
