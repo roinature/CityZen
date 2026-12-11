@@ -15,7 +15,7 @@ import { FlyTraveller } from './FlyTraveller.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
-import type { CameraShot, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
+import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 
 export type { ExploreKind } from './types.js';
 
@@ -378,6 +378,15 @@ export class ExploreMode {
 
   /** Parks and hands the view back to the city camera, over where the trip ended. */
   /** Hears every crash the player's car is in, with its strength 0..1. */
+  setFootstepListener(listener: NonNullable<ExploreWorld['onFootstep']>): void {
+    this.world.onFootstep = listener;
+  }
+
+  /** The engine of the car being driven; null on foot or in other vehicles. */
+  getEngine(): EngineState | null {
+    return this.traveller instanceof CarTraveller ? this.traveller.engineState() : null;
+  }
+
   setCrashListener(listener: (strength: number) => void): void {
     this.world.onCrash = listener;
   }

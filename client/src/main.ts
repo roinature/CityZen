@@ -220,6 +220,7 @@ boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
+exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
   if (cityId === cityState?.id) return gameClient.payCarService(service, buildingId, amount, playerId);
@@ -1837,6 +1838,7 @@ function gameLoop(): void {
     const exploring = exploreMode.isActive();
     // The shore search samples the map, so it runs a few times a second.
     if (exploring && ++soundWaterFrame % 20 === 0) soundNearWater = exploreMode.waterNearby();
+    soundManager.updateEngine(exploring ? exploreMode.getEngine() : null);
     soundManager.updateScene({
       roads: paused ? 0 : roadCount,
       parks: parkCount,

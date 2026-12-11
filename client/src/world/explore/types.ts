@@ -4,6 +4,15 @@ import type { Rideable } from '../CarManager.js';
 
 export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
 
+/** The engine of the vehicle being driven, for its sound. */
+export interface EngineState {
+  rpm: number;
+  /** A pedal is held. */
+  throttle: boolean;
+  /** False when the tank is empty and the engine has cut out. */
+  running: boolean;
+}
+
 /** Held controls, merged from keyboard and touch. */
 export interface ExploreInput {
   forward: boolean;

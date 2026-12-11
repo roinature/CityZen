@@ -30,4 +30,5 @@ under the same license.
 | `sfx/siren.mp3` | [American police siren i.ogg](https://commons.wikimedia.org/wiki/File:American_police_siren_i.ogg) | lezer (pdsounds.org) | Public domain |
 | `sfx/horn.mp3` | [Car Horn.wav](https://commons.wikimedia.org/wiki/File:Car_Horn.wav) | 15HPanska_Ruttner_Jan | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `sfx/notify.mp3` | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Kenney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `sfx/build-*`, `sfx/bulldoze-*`, `sfx/rubble-*`, `sfx/crash-*`, `sfx/glass-*` | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `sfx/build-*`, `sfx/bulldoze-*`, `sfx/rubble-*`, `sfx/crash-*`, `sfx/glass-*`, `sfx/step-*` | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `sfx/engine-0.wav` … `sfx/engine-5.wav` | [racing car engine sound loops](https://opengameart.org/content/racing-car-engine-sound-loops) | domasx2 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

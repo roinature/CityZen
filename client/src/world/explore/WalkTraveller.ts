@@ -3,9 +3,9 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { BuildingInterior } from './BuildingInterior.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { NathanWalker } from './NathanWalker.js';
-import { CELL_SIZE } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
-import type { ExploreWorld } from './ExploreWorld.js';
+import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { METRES_PER_CELL, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
 
@@ -55,6 +55,8 @@ export class WalkTraveller implements Traveller {
   private airborne = false;
   private pitch = -0.08;
   private stride = 0;
+  /** Footfalls so far, fractional: a step sounds each time it passes a whole number. */
+  private footPhase = 0;
   private distance = 0;
   private view = 0;
   private legs: THREE.Object3D[] = [];
@@ -137,6 +139,43 @@ export class WalkTraveller implements Traveller {
     this.airborne = false;
     this.pose();
     return true;
+  }
+
+  /**
+   * Footfalls on what is underfoot, and a thud on landing from a jump or a
+   * fall. The cadence is a person's (about 2 steps a second walking, 2.9
+   * running), not the walk animation's: that plays several times faster to
+   * keep the feet planted at the explorer's speed, and footsteps at its rate
+   * would rattle.
+   */
+  private footsteps(world: ExploreWorld, dt: number, speed: number, running: boolean, landedFrom: number | null): void {
+    if (!world.onFootstep) return;
+    if (landedFrom !== null && !this.airborne) {
+      world.onFootstep(this.footSurface(world), Math.min(1.6, 0.9 + Math.abs(landedFrom) * 0.4));
+      this.footPhase = Math.floor(this.footPhase) + 0.5;
+      return;
+    }
+    if (this.airborne) return;
+    if (speed < 0.05) {
+      // The next step after standing still comes promptly.
+      this.footPhase = Math.ceil(this.footPhase) - 0.15;
+      return;
+    }
+    const cadence = speed <= WALK ? 1.3 + 0.7 * speed / WALK : 2 + 0.9 * Math.min(1, (speed - WALK) / (RUN - WALK));
+    const before = Math.floor(this.footPhase);
+    this.footPhase += cadence * dt;
+    if (Math.floor(this.footPhase) === before) return;
+    world.onFootstep(this.footSurface(world), running && speed > WALK ? 1.3 : 0.6 + 0.4 * Math.min(1, speed / WALK));
+  }
+
+  private footSurface(world: ExploreWorld): FootSurface {
+    if (this.outside) return 'wood';
+    switch (world.surfaceAt(this.x, this.z)) {
+      case 'road': return 'concrete';
+      case 'lot': return world.onSidewalk(this.x, this.z) || world.typeAt(this.x, this.z) !== BuildingType.PARK ? 'concrete' : 'grass';
+      case 'ground': return world.onSidewalk(this.x, this.z) ? 'concrete' : 'grass';
+      default: return 'grass';
+    }
   }
 
   private blocked(world: ExploreWorld, x: number, z: number, y: number): boolean {
@@ -263,6 +302,7 @@ export class WalkTraveller implements Traveller {
       world.groundY(this.x, this.z),
       world.obstacles.walkableTopAt(this.x, this.z, this.y + STEP_UP),
     );
+    const landedFrom = this.airborne ? this.vy : null;
     if (input.action && !this.airborne && !this.outside) {
       this.vy = JUMP_SPEED;
       this.airborne = true;
@@ -292,6 +332,7 @@ export class WalkTraveller implements Traveller {
     this.arms[1].rotation.z = swing * 0.8;
     this.nathan.update(dt, moved * CELL_SIZE, !this.airborne);
     this.pose();
+    this.footsteps(world, dt, speed, input.shift, landedFrom);
 
     // Cars stop for a pedestrian in the road.
     const onRoad = !this.outside && world.surfaceAt(this.x, this.z) === 'road';

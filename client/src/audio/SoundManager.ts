@@ -12,11 +12,17 @@
  *   3. One-shots    – building, demolition, crashes, alerts; a random variant
  *                     at a slightly varied pitch, so repeats do not sound alike
  *   4. City life    – the odd car horn when traffic is close
+ *   5. Exploring    – footsteps on what is underfoot, and the engine of the
+ *                     car being driven: recorded loops at rising revs,
+ *                     crossfaded and pitched to follow the rpm
  *
  * Mixing follows zoom: zoomFactor 1 is fully zoomed in (or exploring at
  * street level), 0 is zoomed out, where the city melts into a hum and the
  * music comes forward.
  */
+
+import type { FootSurface } from '../world/explore/ExploreWorld.js';
+import type { EngineState } from '../world/explore/types.js';
 
 const AUDIO_BASE = `${import.meta.env.BASE_URL}audio/`;
 
@@ -40,8 +46,21 @@ const SFX = {
     crashLight: variants('crash-light', 5),
     crashHeavy: variants('crash-heavy', 5),
     glass: variants('glass', 5),
+    stepConcrete: variants('step-concrete', 5),
+    stepGrass: variants('step-grass', 5),
+    stepWood: variants('step-wood', 5),
 } as const;
 type SfxName = keyof typeof SFX;
+
+/**
+ * Engine loops from low to high revs, with the rpm each was recorded at in
+ * the game's scale. They are proportional to each loop's measured pitch
+ * (42.8, 60.2, 64.5, 69.6, 72.7 and 76.2 Hz), so neighbours match in pitch
+ * while they crossfade.
+ */
+const ENGINE_LOOPS = Array.from({ length: 6 }, (_, i) => `sfx/engine-${i}.wav`);
+const ENGINE_NATIVE_RPM = [42.8, 60.2, 64.5, 69.6, 72.7, 76.2].map(hz => hz * 28);
+const IDLE_RPM = 850;
 
 const MUSIC = ['music/pleasant-creek.mp3', 'music/beautiful-city.mp3'];
 /** Seconds of ambience only between two music tracks. */
@@ -78,6 +97,13 @@ function glide(ctx: AudioContext, param: AudioParam, value: number, seconds = 0.
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+/**
+ * The rpm the engine sound plays at. The car revs 850-6500, but six loops
+ * pitched that far would squeal, so the range is compressed: idle plays the
+ * lowest loop as recorded, the redline about 1.7 times the highest.
+ */
+const soundRpm = (rpm: number) => ENGINE_NATIVE_RPM[0] * (Math.max(rpm, 300) / IDLE_RPM) ** 0.55;
 
 export class SoundManager {
     private ctx: AudioContext | null = null;
@@ -120,6 +146,13 @@ export class SoundManager {
 
     // City life
     private hornTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Engine
+    private engineBuffers: AudioBuffer[] = [];
+    private engine: { bus: GainNode; filter: BiquadFilterNode; voices: { source: AudioBufferSourceNode; gain: GainNode }[] } | null = null;
+    private engineStop: ReturnType<typeof setTimeout> | null = null;
+    private engineRates: number[] = [];
+    private engineCutoff = 0;
 
     // ---------------------------------------------------------------------------
     // Initialization
@@ -209,6 +242,8 @@ export class SoundManager {
             const buffer = await this.fetchBuffer(LOOPS[name]);
             if (buffer) this.startLoop(name, buffer);
         }));
+        const engine = await Promise.all(ENGINE_LOOPS.map(f => this.fetchBuffer(f)));
+        if (engine.every(b => b)) this.engineBuffers = engine as AudioBuffer[];
     }
 
     private startLoop(name: LoopName, buffer: AudioBuffer): void {
@@ -414,6 +449,121 @@ export class SoundManager {
             this.constructionActive = false;
             this.applyMix();
         }, 6000);
+    }
+
+    /** A footfall while exploring; strength 1 is a walking step. */
+    triggerFootstep(surface: FootSurface, strength: number): void {
+        if (!this.ctx || !this._enabled || this.ctx.state !== 'running') return;
+        // Footsteps skip the one-shot cap: they are tiny and must never block a crash.
+        const name = surface === 'grass' ? 'stepGrass' : surface === 'wood' ? 'stepWood' : 'stepConcrete';
+        this.play(this.pick(name), { gain: Math.min(1, 0.32 * strength), rate: rand(0.9, 1.08) });
+    }
+
+    // ---------------------------------------------------------------------------
+    // Engine
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Follows the engine of the car being driven; null when not driving.
+     * Called every frame while exploring; the graph is touched only when the
+     * note has changed audibly.
+     */
+    updateEngine(state: EngineState | null): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running') return;
+        if (!state || !state.running) {
+            this.stopEngine();
+            return;
+        }
+        if (!this.engine && !this.startEngine()) return;
+        const engine = this.engine!;
+        if (this.engineStop) {
+            clearTimeout(this.engineStop);
+            this.engineStop = null;
+        }
+
+        // Crossfade (equal power) between the two loops nearest the note. Only
+        // those two are touched each frame, with one automation call per
+        // parameter, so revving costs a handful of events a frame.
+        const note = soundRpm(state.rpm);
+        const native = ENGINE_NATIVE_RPM;
+        let k = 0;
+        while (k < native.length - 2 && note > native[k + 1]) k++;
+        const t = Math.max(0, Math.min(1, (note - native[k]) / (native[k + 1] - native[k])));
+        const now = ctx.currentTime;
+        engine.voices.forEach((voice, i) => {
+            const level = i === k ? Math.cos(t * Math.PI / 2) : i === k + 1 ? Math.sin(t * Math.PI / 2) : 0;
+            const last = this.applied.get(voice.gain) ?? 0;
+            if (Math.abs(level - last) > 0.01 || (level === 0 && last !== 0)) {
+                this.applied.set(voice.gain, level);
+                voice.gain.gain.setTargetAtTime(level, now, 0.03);
+            }
+            if (level === 0) return;
+            const rate = note / native[i];
+            if (Math.abs(rate / (this.engineRates[i] || 1) - 1) > 0.003) {
+                // A voice coming in jumps straight to pitch; one already sounding slides.
+                if (last === 0) voice.source.playbackRate.setValueAtTime(rate, now);
+                else voice.source.playbackRate.setTargetAtTime(rate, now, 0.02);
+                this.engineRates[i] = rate;
+            }
+        });
+
+        // Under load the engine is louder and brighter; off the pedal it burbles.
+        const revs = Math.max(0, Math.min(1, (state.rpm - IDLE_RPM) / 5650));
+        const level = (state.throttle ? 0.5 : 0.3) + 0.3 * revs;
+        if (Math.abs(level - (this.applied.get(engine.bus) ?? -1)) > 0.01) {
+            this.applied.set(engine.bus, level);
+            engine.bus.gain.setTargetAtTime(level, now, 0.05);
+        }
+        const cutoff = (state.throttle ? 1400 : 700) + (state.throttle ? 3600 : 1500) * revs;
+        if (Math.abs(cutoff - this.engineCutoff) > 40) {
+            this.engineCutoff = cutoff;
+            engine.filter.frequency.setTargetAtTime(cutoff, now, 0.05);
+        }
+    }
+
+    /** Starts the engine voices with a short fade in; false until the loops load. */
+    private startEngine(): boolean {
+        const ctx = this.ctx!;
+        if (this.engineBuffers.length !== ENGINE_LOOPS.length) return false;
+        const bus = ctx.createGain();
+        bus.gain.value = 0;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 900;
+        filter.Q.value = 0.7;
+        filter.connect(bus).connect(this.sfxGain);
+        const voices = this.engineBuffers.map(buffer => {
+            const gain = ctx.createGain();
+            gain.gain.value = 0;
+            gain.connect(filter);
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(gain);
+            source.start(0, Math.random() * buffer.duration);
+            return { source, gain };
+        });
+        this.engine = { bus, filter, voices };
+        this.engineRates = [];
+        this.engineCutoff = 900;
+        return true;
+    }
+
+    /** Fades the engine out, then frees its voices. */
+    private stopEngine(): void {
+        const engine = this.engine;
+        if (!engine || this.engineStop || !this.ctx) return;
+        glide(this.ctx, engine.bus.gain, 0, 0.35);
+        this.applied.delete(engine.bus);
+        this.engineStop = setTimeout(() => {
+            this.engineStop = null;
+            if (this.engine !== engine) return;
+            for (const { source } of engine.voices) source.stop();
+            engine.bus.disconnect();
+            for (const { gain } of engine.voices) this.applied.delete(gain);
+            this.engine = null;
+        }, 500);
     }
 
     /** Every so often, a car horn somewhere nearby when traffic is close. */

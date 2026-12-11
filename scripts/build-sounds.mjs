@@ -30,6 +30,9 @@ const SOURCES = {
   siren: { url: COMMONS + encodeURIComponent('American police siren i.ogg') },
   horn: { url: COMMONS + encodeURIComponent('Car Horn.wav') },
 };
+// Engine loops by domasx2, from low to high revs.
+const ENGINE_LOOPS = ['loop_0', 'loop_1_0', 'loop_2_0', 'loop_3_0', 'loop_4_0', 'loop_5_0'];
+for (const name of ENGINE_LOOPS) SOURCES[name] = { url: OGA + name + '.wav' };
 
 function run(cmd, args) {
   return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
@@ -69,11 +72,11 @@ function loudness(file, start = 0, length = 0) {
   return Number(m[1]);
 }
 
-function encode(input, target, filter, { channels = 1, bitrate = 80 } = {}) {
+function encode(input, target, filter, { channels = 1, bitrate = 80, wav = false } = {}) {
   const dest = path.join(out, target);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   run('ffmpeg', ['-y', '-v', 'error', ...input, '-filter_complex', filter,
-    '-ac', String(channels), '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', `${bitrate}k`, dest]);
+    '-ac', String(channels), '-ar', '44100', ...(wav ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-b:a', `${bitrate}k`]), dest]);
   console.log('wrote', target, Math.round(fs.statSync(dest).size / 1024) + ' KB');
 }
 
@@ -132,4 +135,14 @@ kenney('impact_wood_heavy', 5, 'rubble');
 kenney('impact_metal_light', 5, 'crash-light');
 kenney('impact_metal_heavy', 5, 'crash-heavy');
 kenney('impact_glass_heavy', 5, 'glass');
+kenney('footstep_concrete', 5, 'step-concrete');
+kenney('footstep_grass', 5, 'step-grass');
+kenney('footstep_wood', 5, 'step-wood');
+
+// --- Engine: short seamless loops, kept as WAV (MP3 padding would break the
+// loop) with one shared gain so higher revs stay louder, as recorded ---
+const engineGain = -18 - loudness(source(ENGINE_LOOPS[0]));
+ENGINE_LOOPS.forEach((name, i) => {
+  encode(['-i', source(name)], `sfx/engine-${i}.wav`, `[0:a]volume=${engineGain.toFixed(1)}dB`, { wav: true });
+});
 console.log('done');

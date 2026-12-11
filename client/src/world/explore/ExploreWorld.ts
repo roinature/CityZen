@@ -8,6 +8,8 @@ import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
 
 export type Surface = 'road' | 'ground' | 'lot' | 'water' | 'steep' | 'outside';
+/** What a footstep lands on, for its sound. */
+export type FootSurface = 'concrete' | 'grass' | 'wood';
 
 const ROAD_Y = 0.02;
 const GROUND_Y = 0.01;
@@ -49,6 +51,8 @@ export class ExploreWorld {
   private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), slabOf: id => this.slabById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
+  /** A footfall of the explorer; strength 1 is a walking step. */
+  onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
 
