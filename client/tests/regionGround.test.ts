@@ -221,3 +221,26 @@ test('explore mode sees a town next door, open land, and nothing past the drawn 
   }
   assert.equal(view.exploreTile(0, -1), null, 'nothing once the view is cleared');
 });
+
+test('towns near the focus run their traffic, and stop it once the focus moves away', () => {
+  setTerrainRelief(100);
+  const { view, tiles } = setUp({ north: { tx: 0, tz: -1 }, far: { tx: 2, tz: 2 } });
+  const traffic = (dx: number, dz: number) =>
+    (tiles.find(t => t.dx === dx && t.dz === dz)!.town as unknown as { traffic?: unknown }).traffic;
+  try {
+    // Looking at the middle of the town on screen: the town next door is near, the far one isn't.
+    view.update(0.016, false, { x: 32, z: 20 });
+    assert.ok(traffic(0, -1), 'the town next door has traffic');
+    assert.equal(traffic(2, 2), undefined);
+    // Walking deep into the far town: it starts, and the town next door stops.
+    view.update(0.016, false, { x: 150, z: 150 });
+    assert.ok(traffic(2, 2));
+    assert.equal(traffic(0, -1), undefined);
+    // Show Cars off stops everything.
+    view.setTraffic(false, 20);
+    view.update(0.016, false, { x: 150, z: 150 });
+    assert.equal(traffic(2, 2), undefined);
+  } finally {
+    view.clear();
+  }
+});

@@ -60,7 +60,7 @@ export class TrafficLights {
   private lamps: THREE.InstancedMesh | null = null;
   private signals: Junction[] = [];
 
-  constructor(private scene: THREE.Scene) {
+  constructor(private scene: THREE.Object3D) {
     this.group.name = 'traffic-lights';
     scene.add(this.group);
   }

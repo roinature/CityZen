@@ -248,6 +248,11 @@ export class ExploreMode {
     return !!this.traveller;
   }
 
+  /** Where the player is, in cells of the town on screen; null when not exploring. */
+  getPosition(): { x: number; z: number } | null {
+    return this.traveller && { x: this.traveller.x, z: this.traveller.z };
+  }
+
   getKind(): ExploreKind | null {
     return this.traveller?.kind ?? null;
   }
