@@ -25,6 +25,7 @@ import { CarManager, type TrafficBorder } from './CarManager.js';
 import { TrainManager, type TrainBorder } from './TrainManager.js';
 import { DX, DZ, type EdgeGate } from './traffic/RoadNetwork.js';
 import { getGround, withGround } from './ground.js';
+import { lotSlabY } from './RoadSurface.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
 import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
 import { drawSiteMap } from './SiteMap.js';
@@ -192,14 +193,15 @@ export class RegionView {
       const state = this.getTown(tile.town.entry.cityId);
       if (!state) return null;
       const types = new Map<string, BuildingType>(state.buildings.map(b => [b.id, b.type]));
+      const slabs = new Map(state.buildings.map(b => [b.id, lotSlabY(b)]));
       const town = { cityId: tile.town.entry.cityId, name: tile.town.entry.name };
-      tile.town.explore = { town, grid: state.grid, typeOf: id => types.get(id), obstacles: tile.town.renderer.getObstacles() };
+      tile.town.explore = { town, grid: state.grid, typeOf: id => types.get(id), slabOf: id => slabs.get(id), obstacles: tile.town.renderer.getObstacles() };
       return tile.town.explore;
     }
     if (!tile.open) {
       const grid = createEmptyGrid(DEFAULT_GRID_SIZE);
       applySiteTerrain(grid, this.siteId, tile.tile);
-      tile.open = { grid, typeOf: () => undefined, obstacles: null };
+      tile.open = { grid, typeOf: () => undefined, slabOf: () => undefined, obstacles: null };
     }
     return tile.open;
   }

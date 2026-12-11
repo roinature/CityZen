@@ -26,14 +26,18 @@
     "models:pumping-station": "node scripts/build-pumping-station.mjs",
     "models:airport": "node scripts/build-airport.mjs",
     "models:street-sign": "node scripts/build-street-sign.mjs",
+    "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",
+    "models:review": "node scripts/review-img2threejs-pass.mjs",
     "pascal:build": "npm install --prefix pascal-embed --legacy-peer-deps --no-audit --no-fund && npm run build --prefix pascal-embed",
     "desktop:dev": "wails3 dev -config ./build/config.yml",
     "desktop:build": "wails3 task package"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
+    "esbuild": "^0.27.7",
     "forma-3d": "0.4.4",
     "meshoptimizer": "^0.18.1",
+    "playwright-core": "^1.66.0",
     "prisma": "^7.4.0",
     "typescript": "^5.7.0"
   },
