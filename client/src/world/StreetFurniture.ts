@@ -6,6 +6,7 @@ import { NvidiaProps } from './NvidiaProps.js';
 import { RenderPeople } from './RenderPeople.js';
 import { ParkBenches } from './ParkBenches.js';
 import { TrashBins } from './TrashBins.js';
+import { BusStops } from './BusStops.js';
 import { FireHydrants } from './FireHydrants.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
 import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
@@ -132,11 +133,18 @@ export class StreetFurniture {
   private benches = new ParkBenches(() => this.hideProceduralBenches());
   private streetlights = new Streetlights(() => this.hideProceduralStreetlights());
   private bins = new TrashBins(() => this.hideProceduralBins());
+  private busStops = new BusStops(() => this.refreshStopSlots());
+  /** The benches and bins a bus stop replaces, kept so they come back if the shelter GLB cannot load. */
+  private stopSlots: { benches: Item[]; bins: Item[]; keptBenches: Item[]; keptBins: Item[] } = { benches: [], bins: [], keptBenches: [], keptBins: [] };
   private hydrants = new FireHydrants(() => this.hideProceduralHydrants());
   private signs = new StreetSigns(() => this.hideProceduralSigns());
   private people = new RenderPeople(() => this.hideProceduralPeople());
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
   private nvidia = new NvidiaProps(() => {});
+  /** Drawn for a town far from the camera: trees kept simple, the small things left out. */
+  private distant = false;
+  /** What distant mode hid, to show again when the town comes near. */
+  private distantHidden = new Set<THREE.Object3D>();
 
   constructor(private useNvidiaProps = true) {
     this.group.name = 'street-furniture';
@@ -144,21 +152,58 @@ export class StreetFurniture {
     this.group.add(this.benches.group);
     this.group.add(this.streetlights.group);
     this.group.add(this.bins.group);
+    this.group.add(this.busStops.group);
     this.group.add(this.hydrants.group);
     this.group.add(this.signs.group);
     this.group.add(this.people.group);
     this.group.add(this.importedTrees.group);
   }
 
+  /** A stand-in the imported model has replaced: hidden however near or far the town is. */
+  private hideForGood(child: THREE.Object3D): void {
+    child.visible = false;
+    this.distantHidden.delete(child);
+  }
+
+  /**
+   * Far from the camera, a town keeps its street lamps and draws its trees as
+   * simple low-poly ones; people, benches, bins and the like are left out.
+   */
+  setDistant(distant: boolean): void {
+    if (distant === this.distant) return;
+    this.distant = distant;
+    this.importedTrees.setDistant(distant);
+    if (distant) this.hideDetail();
+    else {
+      for (const child of this.distantHidden) child.visible = true;
+      this.distantHidden.clear();
+    }
+  }
+
+  private hideDetail(): void {
+    for (const child of this.group.children) {
+      const kept = child === this.streetlights.group || child.name === 'procedural-streetlight' || child === this.importedTrees.group;
+      if (kept || !child.visible) continue;
+      child.visible = false;
+      this.distantHidden.add(child);
+    }
+  }
+
+  /** The bus stop GLB finished loading: drop the benches and bins its shelters replace. */
+  private refreshStopSlots(): void {
+    if (this.benches.rebuild(this.stopSlots.keptBenches)) this.hideProceduralBenches();
+    if (this.bins.rebuild(this.stopSlots.keptBins)) this.hideProceduralBins();
+  }
+
   private hideProceduralTrees(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-tree') child.visible = false;
+      if (child.name === 'procedural-tree') this.hideForGood(child);
     }
   }
 
   private hideProceduralPeople(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-pedestrian') child.visible = false;
+      if (child.name === 'procedural-pedestrian') this.hideForGood(child);
     }
   }
 
@@ -166,31 +211,31 @@ export class StreetFurniture {
 
   private hideProceduralSigns(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-street-sign') child.visible = false;
+      if (child.name === 'procedural-street-sign') this.hideForGood(child);
     }
   }
 
   private hideProceduralHydrants(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-fire-hydrant') child.visible = false;
+      if (child.name === 'procedural-fire-hydrant') this.hideForGood(child);
     }
   }
 
   private hideProceduralBins(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-litter-bin') child.visible = false;
+      if (child.name === 'procedural-litter-bin') this.hideForGood(child);
     }
   }
 
   private hideProceduralStreetlights(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-streetlight') child.visible = false;
+      if (child.name === 'procedural-streetlight') this.hideForGood(child);
     }
   }
 
   private hideProceduralBenches(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-park-bench') child.visible = false;
+      if (child.name === 'procedural-park-bench') this.hideForGood(child);
     }
   }
 
@@ -226,6 +271,9 @@ export class StreetFurniture {
     const crates: Item[] = [];
     const pallets: Item[] = [];
     const benches: Item[] = [];
+    const stops: Item[] = [];
+    const stopBenches: Item[] = [];
+    const stopBins: Item[] = [];
     const signs: StreetSignPlacement[] = [];
     const namedStreets = collectStreets(buildings, streetNaming);
     const pedestrians: Array<Item & { roll: number }> = [];
@@ -280,12 +328,16 @@ export class StreetFurniture {
         if (phase === 1) {
           const shops = lot === BuildingType.ZONE_COMMERCIAL;
           const bp = at(SIDEWALK * 0.62, 0.05);
-          if ((shops || lot === BuildingType.PARK) && roll(x, z, d + 40) < 0.55 && clear(bp)) benches.push({ ...bp, ...facing });
+          // About one in eight shop-front bench slots becomes a bus shelter, which carries its own bench and bin.
+          const stop = shops && roll(x, z, d + 60) < 0.12 && clear(bp);
+          if (stop) stops.push({ ...bp, ...facing });
+          const benchTarget = stop ? stopBenches : benches;
+          if ((shops || lot === BuildingType.PARK) && roll(x, z, d + 40) < 0.55 && clear(bp)) benchTarget.push({ ...bp, ...facing });
           if (lot === BuildingType.ZONE_INDUSTRIAL && clear(bp)) {
             (along % 2 ? crates : pallets).push({ ...bp, ...facing });
           }
           const binp = at(0.06, -0.26);
-          if ((shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) bins.push({ ...binp, ...facing });
+          if ((shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) (stop ? stopBins : bins).push({ ...binp, ...facing });
         }
         // Stylized pedestrians strolling along urban sidewalks (busier outside shops & parks)
         const busy = lot === BuildingType.ZONE_COMMERCIAL || lot === BuildingType.PARK;
@@ -333,14 +385,20 @@ export class StreetFurniture {
     if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
     this.addPedestrians(pedestrians);
     if (this.people.rebuild(pedestrians)) this.hideProceduralPeople();
-    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, bins, benches, signs);
-    if (this.benches.rebuild(benches)) this.hideProceduralBenches();
-    if (this.bins.rebuild(bins)) this.hideProceduralBins();
+    // A shelter that failed to load leaves its slot's bench and bin in place.
+    this.stopSlots = { benches: stopBenches, bins: stopBins, keptBenches: benches, keptBins: bins };
+    const stopsBuilt = this.busStops.rebuild(stops);
+    const benchList = stopsBuilt ? benches : [...benches, ...stopBenches];
+    const binList = stopsBuilt ? bins : [...bins, ...stopBins];
+    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
+    if (this.benches.rebuild(benchList)) this.hideProceduralBenches();
+    if (this.bins.rebuild(binList)) this.hideProceduralBins();
     if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
     if (this.signs.rebuild(signs)) this.hideProceduralSigns();
     // Forma now supplies every street bin; NVIDIA still supplies logistics props.
     if (this.useNvidiaProps) this.nvidia.rebuild([], crates, pallets);
     this.setNight(this.nightAmount);
+    if (this.distant) this.hideDetail();
   }
 
   private batch(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadows = true): THREE.InstancedMesh {
@@ -502,17 +560,19 @@ export class StreetFurniture {
   }
 
   clear(): void {
+    this.distantHidden.clear();
     this.nvidia.clear();
     this.benches.clear();
     this.streetlights.clear();
     this.bins.clear();
+    this.busStops.clear();
     this.hydrants.clear();
     this.signs.clear();
     this.people.clear();
     this.importedTrees.clear();
     this.glow = null;
     for (const child of [...this.group.children]) {
-      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group) continue;
+      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();

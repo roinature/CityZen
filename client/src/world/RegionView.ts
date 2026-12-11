@@ -22,6 +22,7 @@ import {
 import type { ExploreTile } from './explore/ExploreWorld.js';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { CarManager, type TrafficBorder } from './CarManager.js';
+import { TrainManager, type TrainBorder } from './TrainManager.js';
 import { DX, DZ, type EdgeGate } from './traffic/RoadNetwork.js';
 import { getGround, withGround } from './ground.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
@@ -38,6 +39,12 @@ const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
  */
 const TRAFFIC_ON = 32;
 const TRAFFIC_OFF = 48;
+/**
+ * A town is drawn in less detail once the focus is two tiles or more away,
+ * in cells from its edge, and in full again inside DETAIL_NEAR.
+ */
+const DETAIL_FAR = DEFAULT_GRID_SIZE + 8;
+const DETAIL_NEAR = DEFAULT_GRID_SIZE - 8;
 /** Towns other than the one on screen run this share of its cars. */
 const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -69,6 +76,10 @@ interface NeighbourTile {
     explore?: ExploreTile;
     /** Its cars, while the focus is near; drawn in the tile's group, on its ground. */
     traffic?: CarManager;
+    /** Its trains, alongside its cars. */
+    trains?: TrainManager;
+    /** Drawn in less detail, being far from the focus. */
+    distant?: boolean;
   };
   /** Open land's water and steep cells; worked out again once the region's terrain has loaded. */
   open?: ExploreTile;
@@ -97,8 +108,9 @@ export class RegionView {
   private scale = terrainScale();
   private trafficEnabled = true;
   private maxCars = 20;
-  /** The traffic of the town on screen, which main runs; cars cross between it and the towns around. */
+  /** The traffic and trains of the town on screen, which main runs; they cross to the towns around. */
   private homeTraffic: CarManager | null = null;
+  private homeTrains: TrainManager | null = null;
   /** The ground of the town on screen, kept while the other towns' cars move on theirs. */
   private homeGround: HeightField | null = null;
 
@@ -192,11 +204,14 @@ export class RegionView {
     return tile.open;
   }
 
-  /** Joins the town on screen's traffic to its neighbours', so cars drive across their borders. */
-  setHomeTraffic(traffic: CarManager | null): void {
+  /** Joins the town on screen's cars and trains to its neighbours', so they drive across their borders. */
+  setHomeTraffic(traffic: CarManager | null, trains: TrainManager | null = null): void {
     if (this.homeTraffic) this.homeTraffic.border = null;
+    if (this.homeTrains) this.homeTrains.border = null;
     this.homeTraffic = traffic;
+    this.homeTrains = trains;
     if (traffic) traffic.border = this.border(0, 0);
+    if (trains) trains.border = this.railBorder(0, 0);
   }
 
   /** The Show Cars and Max Cars options; each town nearby runs a share of the cars. */
@@ -236,10 +251,19 @@ export class RegionView {
       const town = tile.town;
       if (!town) continue;
       const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      const distant = town.distant ? away > DETAIL_NEAR : away > DETAIL_FAR;
+      if (distant !== !!town.distant) {
+        town.distant = distant;
+        town.renderer.setDistant(distant);
+      }
       if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
         town.traffic = new CarManager(tile.group);
         town.traffic.setMaxCars(this.townCars());
         town.traffic.border = this.border(tile.dx, tile.dz);
+        town.trains = new TrainManager(tile.group);
+        town.trains.border = this.railBorder(tile.dx, tile.dz);
+        const trains = town.trains;
+        town.traffic.setCrossingClosedChecker((x, z) => trains.isCrossingClosed(x, z));
       } else if (town.traffic && (!this.trafficEnabled || away > TRAFFIC_OFF)) {
         this.stopTraffic(tile);
       }
@@ -247,8 +271,12 @@ export class RegionView {
       const state = this.getTown(town.entry.cityId);
       if (!state) continue;
       // Emergencies are answered by the town on screen; here the cars only drive.
-      const traffic = town.traffic;
-      withGround(tile.field, () => traffic.update(deltaTime, { ...state, emergencies: [] }));
+      const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
+      withGround(tile.field, () => {
+        traffic.update(deltaTime, { ...state, emergencies: [] });
+        trains.update(deltaTime, state);
+        renderer.updateRailCrossings(trains.getClosedCrossings(), deltaTime);
+      });
     }
   }
 
@@ -257,6 +285,41 @@ export class RegionView {
     if (!dx && !dz) return this.homeTraffic && { traffic: this.homeTraffic, field: this.homeGround };
     const tile = this.byOffset.get(`${dx},${dz}`);
     return tile?.town?.traffic ? { traffic: tile.town.traffic, field: tile.field } : null;
+  }
+
+  /** The running trains of the tile at this offset from the town on screen, and its ground. */
+  private trainsAt(dx: number, dz: number): { trains: TrainManager; field: HeightField | null } | null {
+    if (!dx && !dz) return this.homeTrains && { trains: this.homeTrains, field: this.homeGround };
+    const tile = this.byOffset.get(`${dx},${dz}`);
+    return tile?.town?.trains ? { trains: tile.town.trains, field: tile.field } : null;
+  }
+
+  /**
+   * The rail borders of the town at offset (dx, dz). A train leaving heading
+   * `dir` goes into the town that way, through the portal on the same line of
+   * track on its edge; one arriving heading `dir` comes from the town behind.
+   */
+  private railBorder(dx: number, dz: number): TrainBorder {
+    const last = DEFAULT_GRID_SIZE - 1;
+    const across = (tile: { x: number; z: number }, dir: number, leaving: boolean) => {
+      const sign = leaving ? 1 : -1;
+      return {
+        ox: sign * DX[dir], oz: sign * DZ[dir],
+        x: tile.x - sign * DX[dir] * last, z: tile.z - sign * DZ[dir] * last,
+      };
+    };
+    return {
+      joined: (tile, dir, leaving) => {
+        const a = across(tile, dir, leaving);
+        const other = this.trainsAt(dx + a.ox, dz + a.oz);
+        return !!other && other.trains.hasPortal(a.x, a.z, dir, leaving ? 'in' : 'out');
+      },
+      handOff: (tile, dir, train) => {
+        const a = across(tile, dir, true);
+        const other = this.trainsAt(dx + a.ox, dz + a.oz);
+        return other ? withGround(other.field, () => other.trains.receive(a.x, a.z, dir, train)) : null;
+      },
+    };
   }
 
 
@@ -305,7 +368,8 @@ export class RegionView {
 
   private stopTraffic(tile: NeighbourTile): void {
     tile.town?.traffic?.clear();
-    if (tile.town) tile.town.traffic = undefined;
+    tile.town?.trains?.clear();
+    if (tile.town) tile.town.traffic = tile.town.trains = undefined;
   }
 
   clear(): void {

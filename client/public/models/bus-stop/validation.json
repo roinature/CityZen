@@ -1,0 +1,51 @@
+{
+  "generator": "img2threejs 2.0.1 procedural factory, baked with three GLTFExporter",
+  "bytes": 434280,
+  "triangles": 6240,
+  "meshes": 27,
+  "materials": 10,
+  "textures": 4,
+  "images": [
+    "image/jpeg",
+    "image/jpeg",
+    "image/jpeg",
+    "image/jpeg"
+  ],
+  "dimensionsMetres": [
+    4.384999995678664,
+    2.299999976158142,
+    1.3499999970197676
+  ],
+  "boundsMin": [
+    -2.1099999986588953,
+    0,
+    -0.575
+  ],
+  "boundsMax": [
+    2.274999997019768,
+    2.299999976158142,
+    0.7749999970197677
+  ],
+  "groundLevel": true,
+  "forward": "+Z (open side)",
+  "upAxis": "Y",
+  "units": "metres",
+  "materialNames": [
+    "roof-teal",
+    "post-cream",
+    "pole-grey",
+    "sign-blue",
+    "glass-frit-2",
+    "glass-frit-1",
+    "glass-frit-3",
+    "glass-frit",
+    "alu-bench",
+    "bin-green"
+  ],
+  "transparentMaterials": [
+    "glass-frit-2",
+    "glass-frit-1",
+    "glass-frit-3",
+    "glass-frit"
+  ]
+}

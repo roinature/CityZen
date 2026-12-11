@@ -46,6 +46,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['park-bench/park-bench', 'Park bench', 'Props', 'A stylized 1.8-metre park bench with warm wooden slats and a dark metal frame, used beside parks and shops.'],
   ['streetlight/streetlight', 'Streetlight', 'Props', 'A stylized charcoal streetlight with a honey-wood collar and warm lamp panel, matching the city park benches. Lights the streets after dark.'],
   ['trash-bin/trash-bin', 'Trash bin', 'Props', 'A stylized open-top street bin with honey-wood slats, a charcoal metal frame and a recessed liner, matching the city benches and streetlights.'],
+  ['bus-stop/bus-stop', 'Bus stop', 'Props', 'A single-bay street shelter with a teal roof, frosted frit-pattern glass, an aluminium slat bench, a stop pole and a litter bin, reconstructed from a reference photo with img2threejs. Appears beside shop fronts.'],
   ['fire-hydrant/fire-hydrant', 'Fire hydrant', 'Props', 'A stylized red fire hydrant with charcoal outlet caps and warm brass fittings, matching the city street furniture. Its main outlet faces the road.'],
   ['street-sign/street-sign', 'Street sign', 'Props', 'A junction sign with green blades and a charcoal pole with a honey-wood collar. Live lettering displays the actual street names assigned in Street Atelier.'],
 ];

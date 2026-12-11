@@ -1,0 +1,16 @@
+CityZen bus stop shelter
+
+Procedural model reconstructed from a single reference photograph with img2threejs
+(https://github.com/img2threejs/img2threejs, Apache-2.0), then baked to bus-stop.glb with three.js GLTFExporter.
+Geometry and the flat-paint materials are original procedural work; no third-party mesh was used.
+
+Reference photograph (source of the frosted-glass frit texture, which is a downscaled crop of it):
+  "Bus stop at Gayhurst Road, Dallington, Christchurch, Canterbury, New Zealand.jpg"
+  by Michal Klajban, via Wikimedia Commons
+  https://commons.wikimedia.org/wiki/File:Bus_stop_at_Gayhurst_Road,_Dallington,_Christchurch,_Canterbury,_New_Zealand.jpg
+  License: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+The four glass textures embedded in bus-stop.glb are adaptations of that photograph (cropped, downscaled, JPEG
+re-encoded) and therefore remain under CC BY-SA 4.0 (attribution + share-alike). The rest of the asset is
+identified here for provenance; it does not grant a separate asset license. See the CityZen project's
+distribution terms.

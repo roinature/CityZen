@@ -69,6 +69,10 @@ export class CityRenderer {
   private obstacles: ObstacleMap | null = null;
   private obstacleFootprints: readonly Obstacle[] | null = null;
   private selectionGroup: THREE.Group | null = null;
+  /** Seen from afar, each building is drawn as one plain block. */
+  private distant = false;
+  private blocks: THREE.InstancedMesh | null = null;
+  private blockFootprints: readonly Obstacle[] | null = null;
   private selectionId: string | null = null;
   private selectionVariant = '';
   private selectionPulse = 0;
@@ -207,6 +211,51 @@ export class CityRenderer {
   }
 
   /** Run code that reads world/ground.ts against this town's ground. */
+  /** Draws the town as seen from afar: simple trees, no people or small street props. */
+  setDistant(distant: boolean): void {
+    this.onGround(() => {
+      this.distant = distant;
+      this.furniture.setDistant(distant);
+      this.syncBlocks();
+    });
+  }
+
+  /** Swap the town's buildings for one instanced block each while it is distant. */
+  private syncBlocks(): void {
+    const footprints = this.distant ? this.buildings.getFootprints() : null;
+    this.buildings.group.visible = !footprints;
+    if (footprints === this.blockFootprints) return;
+    this.blockFootprints = footprints;
+    this.disposeBlocks();
+    if (!footprints?.length) return;
+    const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const material = new THREE.MeshLambertMaterial();
+    const blocks = new THREE.InstancedMesh(geometry, material, footprints.length);
+    blocks.name = 'distant-blocks';
+    const matrix = new THREE.Matrix4();
+    const color = new THREE.Color();
+    footprints.forEach((box, i) => {
+      const w = (box.x1 - box.x0) * CELL_SIZE;
+      const d = (box.z1 - box.z0) * CELL_SIZE;
+      matrix.makeScale(w, box.top * CELL_SIZE, d).setPosition(
+        (box.x0 + box.x1) / 2 * CELL_SIZE, (box.base ?? 0) * CELL_SIZE, (box.z0 + box.z1) / 2 * CELL_SIZE);
+      blocks.setMatrixAt(i, matrix);
+      blocks.setColorAt(i, color.setHex(BLOCK_COLORS[Math.abs(Math.floor(box.x0 * 7 + box.z0 * 13)) % BLOCK_COLORS.length]));
+    });
+    blocks.receiveShadow = true;
+    this.blocks = blocks;
+    this.scene.add(blocks);
+  }
+
+  private disposeBlocks(): void {
+    if (!this.blocks) return;
+    this.blocks.removeFromParent();
+    this.blocks.geometry.dispose();
+    (this.blocks.material as THREE.Material).dispose();
+    this.blocks.dispose();
+    this.blocks = null;
+  }
+
   private onGround<T>(fn: () => T): T {
     return withGround(this.ground, fn);
   }
@@ -361,6 +410,7 @@ export class CityRenderer {
       if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
+      if (this.distant) this.syncBlocks();
       this.buildings.update(deltaTime);
       this.furniture.update(deltaTime);
       this.emergencies.update(deltaTime, this.state);
@@ -528,6 +578,8 @@ export class CityRenderer {
     this.railSurface.clear();
     this.bridges.clear();
     this.buildings.clear();
+    this.blockFootprints = null;
+    this.disposeBlocks();
     this.furniture.clear();
     this.utilities.clear();
     this.emergencies.clear();
@@ -537,6 +589,9 @@ export class CityRenderer {
     this.syncModels([], CITY_STYLES[this.look.style]);
   }
 }
+
+/** Weathered facade tones for buildings seen from afar. */
+const BLOCK_COLORS = [0xd8d2c4, 0xc9c1b0, 0xb8b4ac, 0xe2dccd, 0xa9a49a, 0xcfc6b8];
 
 function disposeModel(group: THREE.Group): void {
   group.traverse(child => {

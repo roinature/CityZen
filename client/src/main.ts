@@ -36,6 +36,7 @@ import {
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
+import { Ocean } from './world/Ocean.js';
 import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
 import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
@@ -211,7 +212,10 @@ const exploreMode = new ExploreMode(
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
-regionView.setHomeTraffic(carManager);
+// The sea along coast sites, drawn while exploring.
+const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)').matches);
+exploreMode.setOcean(ocean);
+regionView.setHomeTraffic(carManager, trainManager);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
@@ -1772,6 +1776,7 @@ function gameLoop(): void {
 
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityState);
   else cameraController.update(deltaTime);
+  ocean.update(deltaTime, sceneManager.camera, lighting);
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
@@ -1977,6 +1982,7 @@ if (import.meta.env.DEV) {
       get explore() { return exploreMode; },
       get region() { return regionView; },
       get camera() { return cameraController; },
+      get scene() { return sceneManager; },
     },
   });
 }

@@ -6,6 +6,8 @@ import { BuildingType, createEmptyGrid, setGridBuilding, type CityState, type Pl
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // The trains here run as Class 47s, drawn by a stand-in (the real model can't load under node).
+    if (specifier === './Class47Train.js') return nextResolve(new URL('./stubs/Class47Train.ts', import.meta.url).href, context);
     if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
       return nextResolve(specifier.slice(0, -3) + '.ts', context);
     return nextResolve(specifier, context);
@@ -74,4 +76,58 @@ test('a car leaving one town by a joined road drives on in the next, with the sa
   assert.ok(car, 'the east town drives it on');
   assert.ok(car.x >= 0 && car.x < 1, `entering at the west edge (${car.x})`);
   assert.equal(mesh.parent, (east as unknown as { scene: THREE.Object3D }).scene, 'the same mesh, now in the east town');
+});
+
+const { TrainManager } = await import('../src/world/TrainManager.ts');
+
+/** A town with an east-west line at z = 10 over cells [from, to), and a station at `station`. */
+function railTown(id: string, from: number, to: number, station: number): CityState {
+  const grid = createEmptyGrid(64);
+  const buildings: PlacedBuilding[] = [{ id: `${id}-st`, type: BuildingType.TRANS_TRAIN_STATION, position: { x: station, z: 10 }, placedBy: 'p', placedAt: 0, orientation: 'EW' }];
+  for (let x = from; x < to; x++) {
+    if (x >= station && x < station + 3) continue;
+    buildings.push({ id: `${id}-t${x}`, type: BuildingType.RAIL_TRACK, position: { x, z: 10 }, placedBy: 'p', placedAt: 0, orientation: 'EW' });
+  }
+  for (const b of buildings) setGridBuilding(grid, b);
+  return { id, name: id, grid, buildings, resources: { population: 0 } } as unknown as CityState;
+}
+
+test('a train runs across a joined border, each town drawing its own side of it', () => {
+  const westScene = new THREE.Group(), eastScene = new THREE.Group();
+  const west = new TrainManager(westScene), east = new TrainManager(eastScene);
+  // The line leaves the west town only by its east edge, and runs on into the east town's station.
+  const westTown = railTown('w', 2, 64, 2), eastTown = railTown('e', 0, 56, 50);
+  west.setMaxTrains(0);
+  east.setMaxTrains(0);
+  west.update(0.016, westTown);
+  east.update(0.016, eastTown);
+  assert.ok(east.hasPortal(0, 10, 0, 'in'));
+  west.border = {
+    joined: (tile, dir, leaving) => leaving && tile.x === 63 && east.hasPortal(0, tile.z, dir, 'in'),
+    handOff: (tile, dir, train) => east.receive(0, tile.z, dir, train),
+  };
+
+  const random = Math.random;
+  Math.random = () => 0.9; // an express, whose model is built in
+  try {
+    assert.equal(west.dispatchTrain('w-st', westTown), true);
+  } finally {
+    Math.random = random;
+  }
+  const visible = (scene: THREE.Group) => scene.children.filter(c => c.visible).length;
+  let split = false;
+  for (let i = 0; i < 4000; i++) {
+    west.update(0.05, westTown);
+    east.update(0.05, eastTown);
+    if (west.getTrainMarkers().length && east.getTrainMarkers().length) {
+      split = true;
+      // Mid-crossing: some carriages on each side, none drawn twice.
+      assert.equal(visible(westScene) + visible(eastScene), westScene.children.length, 'every carriage drawn once');
+    }
+    if (split && !west.getTrainMarkers().length) break;
+  }
+  assert.ok(split, 'the train was handed across');
+  assert.equal(west.getTrainMarkers().length, 0, 'the west town lets it go once it is over');
+  assert.equal(east.getTrainMarkers().length, 1);
+  assert.equal(visible(eastScene), eastScene.children.length, 'the whole train is in the east town');
 });
