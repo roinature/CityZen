@@ -31,5 +31,8 @@ npm run models:review -- bus-stop optimization-pass
 This writes six views, Tier 1 diagnostics and a comparison sheet under
 `renders/`. It does not generate the factory or record a review decision;
 use the img2threejs skill's state and pass gates for those steps. Generated
-renders are ignored by Git. The original evidence maps and pass history
-remain in git history.
+renders are ignored by Git. Add `--reuse` to rerun diagnostics and the sheet
+from existing captures, or `--record` to write Tier 1 results into the sculpt
+spec for the skill's pass gate. A failing Tier 1 check still writes the sheet and
+exits with an error. The original evidence maps and pass history remain in
+git history.

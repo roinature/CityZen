@@ -10,14 +10,22 @@ import { chromium } from 'playwright-core';
 
 const repo = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const [name, pass, ...flags] = process.argv.slice(2);
-if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !pass || !/^[a-z][a-z0-9-]*$/.test(pass) || flags.some(flag => flag !== '--reuse')) {
-  console.error('Usage: node scripts/review-img2threejs-pass.mjs <prop-name> <pass-id> [--reuse]');
+if (!name || !/^[a-z][a-z0-9-]*$/.test(name) || !pass || !/^[a-z][a-z0-9-]*$/.test(pass) || flags.some(flag => flag !== '--reuse' && flag !== '--record')) {
+  console.error('Usage: node scripts/review-img2threejs-pass.mjs <prop-name> <pass-id> [--reuse] [--record]');
   process.exit(2);
 }
 const source = join(repo, `img2threejs-${name.replaceAll('-', '')}`);
 const forge = process.env.IMG2THREEJS_ROOT || join(process.env.HOME, '.codex/skills/img2threejs');
 const out = join(source, 'renders');
 await mkdir(out, { recursive: true });
+const views = [
+  ['front', 'az=0&el=4&light=reference'],
+  ['orbit35', 'az=35&el=12&light=reference'],
+  ['orbit-35', 'az=-50&el=12&light=reference'],
+  ['stripped', 'az=0&el=4&strip=1'],
+  ['neutral', 'az=0&el=4&light=neutral'],
+  ['grazing', 'az=20&el=6&light=grazing'],
+];
 if (!flags.includes('--reuse')) {
 const bundle = await build({ entryPoints: [join(source, 'harness/main.ts')], bundle: true, write: false,
   alias: { three: join(repo, 'node_modules/three') }, format: 'iife', platform: 'browser', logLevel: 'silent' });
@@ -35,14 +43,6 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const views = [
-  ['front', 'az=0&el=4&light=reference'],
-  ['orbit35', 'az=35&el=12&light=reference'],
-  ['orbit-35', 'az=-50&el=12&light=reference'],
-  ['stripped', 'az=0&el=4&strip=1'],
-  ['neutral', 'az=0&el=4&light=neutral'],
-  ['grazing', 'az=20&el=6&light=grazing'],
-];
 let browser;
 try {
   browser = await chromium.launch(process.env.CHROME_PATH
@@ -75,13 +75,20 @@ const diagnostic = await python('diagnose_render.py', [
   '--reference', 'reference.jpg', '--render', `renders/${pass}-front.png`,
   '--spec', 'object-sculpt-spec.json', '--pass-id', pass,
   '--map-stripped-render', `renders/${pass}-stripped.png`, '--json',
+  ...(flags.includes('--record') ? ['--in-place'] : []),
 ], join(out, `${pass}-tier1.json`));
+const orbitDiagnostic = await python('diagnose_render_multi_angle.py', [
+  '--reference', `renders/${pass}-front.png`,
+  '--orbit', `renders/${pass}-orbit35.png`,
+  '--orbit', `renders/${pass}-orbit-35.png`, '--json',
+], join(out, `${pass}-orbit.json`));
 await python('make_comparison_sheet.py', [
   '--reference', 'reference.jpg', '--render', `renders/${pass}-front.png`,
   '--out', `renders/${pass}-cmp.png`, '--json',
 ]);
-console.log(`Review evidence: ${out}/${pass}-*.png and ${pass}-tier1.json`);
+console.log(`Review evidence: ${out}/${pass}-*.png, ${pass}-tier1.json and ${pass}-orbit.json`);
 if (diagnostic.status !== 0) {
   const report = JSON.parse(await readFile(join(out, `${pass}-tier1.json`), 'utf8'));
   throw new Error(`Tier 1 failed:\n${report.failures?.join('\n') || diagnostic.stderr}`);
 }
+if (orbitDiagnostic.status !== 0) throw new Error(`Orbit check failed: ${orbitDiagnostic.stderr || orbitDiagnostic.stdout}`);
