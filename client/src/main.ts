@@ -190,6 +190,7 @@ onHeightFieldChange(field => {
 });
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
+utilityExportIndicator.setTownSource(id => gameClient?.getTownState?.(id) ?? null);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 // Stand buildings on the town's ground; the first call comes at once, before any town loads.

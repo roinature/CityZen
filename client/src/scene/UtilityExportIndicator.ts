@@ -8,8 +8,10 @@ import {
   type WorldState,
   CELL_SIZE,
   findUtilityNeighbors,
+  getOppositeDirection,
   getUtilityEdgeCells,
 } from '@cityzen/shared';
+import { PIPE_HEIGHT, PIPE_RADIUS } from '../world/PipeLayout.js';
 
 const KIND_COLOR: Record<UtilityExportKind, number> = {
   power: 0xffd54f,
@@ -33,6 +35,17 @@ const KIND_OFFSET: Record<UtilityExportKind, number> = {
   sewage: 1.6,
 };
 const KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
+/** Turns a stub lying along +Z (south) to point out of each edge. */
+const STUB_ROTATION: Record<EdgeDirection, number> = {
+  south: 0,
+  north: Math.PI,
+  east: Math.PI / 2,
+  west: -Math.PI / 2,
+};
+/** How far a crossing pipe or line is drawn into the neighbouring plot, in cells. */
+const STUB_CELLS = 2.5;
+/** Height of the cable on a power line stub, matching the crossarm of a pylon. */
+const CABLE_HEIGHT = CELL_SIZE * 1.04;
 
 /**
  * Marks where power lines, water pipes and sewer pipes cross the map edge
@@ -40,6 +53,10 @@ const KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
  *  - A beacon in the service's colour stands just outside each crossing cell:
  *    bright while that service is being sold, faded when the line is connected
  *    but there is no spare capacity to sell.
+ *  - The pipe or line itself is drawn a little way into the neighbouring plot,
+ *    for crossings of this town and for the neighbour's own crossings that
+ *    reach this edge, so either side can see where to join up. Power lines
+ *    always show; pipes run underground and show only on their own layer.
  *  - While the power, water or sewage layer is open, a floating label per
  *    neighbouring town names it and shows what it buys of that service and
  *    the income per tick. Labels are hidden on the surface view.
@@ -49,6 +66,12 @@ export class UtilityExportIndicator {
   private materials = new Map<string, THREE.MeshStandardMaterial>();
   private postGeometry: THREE.CylinderGeometry;
   private capGeometry: THREE.SphereGeometry;
+  private pipeGeometry: THREE.CylinderGeometry;
+  private cableGeometry: THREE.CylinderGeometry;
+  private poleGeometry: THREE.CylinderGeometry;
+  private poleMaterial: THREE.MeshStandardMaterial;
+  /** Live state of a neighbouring town, when the connection can provide it. */
+  private getTown: (cityId: string) => CityState | null = () => null;
   private lastKey = '';
   /** The service whose labels are shown, or null on the surface view. */
   private labelKind: UtilityExportKind | null = null;
@@ -61,6 +84,21 @@ export class UtilityExportIndicator {
     this.postGeometry.translate(0, CELL_SIZE * 0.35, 0);
     this.capGeometry = new THREE.SphereGeometry(CELL_SIZE * 0.16, 12, 8);
     this.capGeometry.translate(0, CELL_SIZE * 0.78, 0);
+    // Stubs lie along +Z from the map edge; they are turned to face out of each edge.
+    this.pipeGeometry = new THREE.CylinderGeometry(PIPE_RADIUS * CELL_SIZE, PIPE_RADIUS * CELL_SIZE, STUB_CELLS * CELL_SIZE, 10);
+    this.pipeGeometry.rotateX(Math.PI / 2);
+    this.pipeGeometry.translate(0, PIPE_HEIGHT * CELL_SIZE, STUB_CELLS * CELL_SIZE / 2);
+    this.cableGeometry = new THREE.CylinderGeometry(CELL_SIZE * 0.018, CELL_SIZE * 0.018, STUB_CELLS * CELL_SIZE, 6);
+    this.cableGeometry.rotateX(Math.PI / 2);
+    this.cableGeometry.translate(0, CABLE_HEIGHT, STUB_CELLS * CELL_SIZE / 2);
+    this.poleGeometry = new THREE.CylinderGeometry(CELL_SIZE * 0.022, CELL_SIZE * 0.042, CABLE_HEIGHT + CELL_SIZE * 0.04, 8);
+    this.poleGeometry.translate(0, (CABLE_HEIGHT + CELL_SIZE * 0.04) / 2, STUB_CELLS * CELL_SIZE);
+    this.poleMaterial = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.6, metalness: 0.3 });
+  }
+
+  /** Where to read neighbouring towns from, so their crossings can be drawn too. */
+  setTownSource(getTown: (cityId: string) => CityState | null): void {
+    this.getTown = getTown;
   }
 
   /** Show labels for the open utility layer; any other layer hides them. */
@@ -79,19 +117,48 @@ export class UtilityExportIndicator {
     const cells = getUtilityEdgeCells(state.buildings, gridSize).filter(c => neighborByDir.has(c.direction));
     const deals = state.resources.utilityExports?.deals ?? [];
 
+    // The neighbours' own lines and pipes that reach the edge they share with this town,
+    // and which services they are selling across it.
+    const incoming: Array<{ kind: UtilityExportKind; direction: EdgeDirection; along: number }> = [];
+    const buying = new Set<string>();
+    for (const neighbor of neighbors) {
+      const town = this.getTown(neighbor.cityId);
+      if (!town || town.grid.length !== gridSize) continue;
+      const facing = getOppositeDirection(neighbor.direction);
+      for (const c of getUtilityEdgeCells(town.buildings, gridSize)) {
+        if (c.direction === facing) incoming.push({ kind: c.kind, direction: neighbor.direction, along: c.along });
+      }
+      for (const d of town.resources.utilityExports?.deals ?? []) {
+        if (d.cityId === state.id) buying.add(`${d.kind}:${neighbor.direction}`);
+      }
+    }
+
     const key = JSON.stringify([
       gridSize,
       this.labelKind,
       neighbors.map(n => [n.direction, n.name]),
       cells.map(c => `${c.kind}${c.direction}${c.along}`),
+      incoming.map(c => `${c.kind}${c.direction}${c.along}`),
+      [...buying],
       deals.map(d => [d.kind, d.direction, d.amount, d.neighborDemand, d.income]),
     ]);
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.clearMeshes();
-    if (cells.length === 0) return;
 
     const selling = new Set(deals.map(d => `${d.kind}:${d.direction}`));
+
+    // Pipe and line stubs running into the neighbouring plot, one per crossing cell.
+    const stubbed = new Set<string>();
+    for (const cell of [...cells, ...incoming]) {
+      const id = `${cell.kind}:${cell.direction}:${cell.along}`;
+      if (stubbed.has(id)) continue;
+      stubbed.add(id);
+      if (cell.kind !== 'power' && cell.kind !== this.labelKind) continue;
+      const flowing = selling.has(`${cell.kind}:${cell.direction}`) || buying.has(`${cell.kind}:${cell.direction}`);
+      this.addStub(cell.kind, cell.direction, cell.along, gridSize, flowing);
+    }
+    if (cells.length === 0) return;
     for (const cell of cells) {
       const active = selling.has(`${cell.kind}:${cell.direction}`);
       const { x, z } = this.outsidePoint(cell.direction, cell.along + 0.5, KIND_OFFSET[cell.kind], gridSize);
@@ -130,10 +197,29 @@ export class UtilityExportIndicator {
     this.materials.clear();
     this.postGeometry.dispose();
     this.capGeometry.dispose();
+    this.pipeGeometry.dispose();
+    this.cableGeometry.dispose();
+    this.poleGeometry.dispose();
+    this.poleMaterial.dispose();
     this.scene.remove(this.group);
   }
 
   // --- Private ---
+
+  /** A short run of pipe, or cable on a pole, from the edge cell out into the neighbouring plot. */
+  private addStub(kind: UtilityExportKind, direction: EdgeDirection, along: number, gridSize: number, flowing: boolean): void {
+    const { x, z } = this.outsidePoint(direction, along + 0.5, 0, gridSize);
+    const rotation = STUB_ROTATION[direction];
+    const material = this.getMaterial(kind, flowing);
+    const parts = kind === 'power'
+      ? [new THREE.Mesh(this.cableGeometry, material), new THREE.Mesh(this.poleGeometry, this.poleMaterial)]
+      : [new THREE.Mesh(this.pipeGeometry, material)];
+    for (const part of parts) {
+      part.position.set(x, 0, z);
+      part.rotation.y = rotation;
+      this.group.add(part);
+    }
+  }
 
   /** A point `outward` cells beyond the given edge, `along` cells along it (grid: x east, z south). */
   private outsidePoint(direction: EdgeDirection, along: number, outward: number, gridSize: number): { x: number; z: number } {
