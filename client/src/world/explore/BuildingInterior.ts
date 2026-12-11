@@ -94,6 +94,10 @@ export class BuildingInterior {
   readonly group = new THREE.Group();
   readonly floor = -20;
   private solids: InteriorBox[] = [];
+  /** The walls among the solids: what a camera must not look through. */
+  private walls: InteriorBox[] = [];
+  /** Floor to ceiling, in cells. */
+  private height = 0.34;
   /** Walkable ground, relative to the entrance. */
   private area: PlanRect[] = [];
   private generation = 0;
@@ -128,6 +132,7 @@ export class BuildingInterior {
     });
     this.group.clear();
     this.solids = [];
+    this.walls = [];
     this.area = [];
     this.plan = null;
     this.lift = null;
@@ -187,7 +192,7 @@ export class BuildingInterior {
     this.group.userData.plan = plan.id;
     this.group.userData.storey = current?.id;
     const { pascal } = plan;
-    const height = pascal?.height ?? 0.34;
+    const height = this.height = pascal?.height ?? 0.34;
     const width = plan.halfWidth * 2;
     const depth = INTERIOR_FRONT - plan.back;
     const middle = (plan.back + INTERIOR_FRONT) / 2;
@@ -214,7 +219,10 @@ export class BuildingInterior {
     }
     for (const wall of plan.walls) {
       this.box('partition', wall.x, wall.y ?? 0, wall.z, wall.w, wall.h ?? height, wall.d, wall.color ?? 0xe7dfce);
-      if (!wall.y) this.solids.push(wall);
+      if (!wall.y) {
+        this.solids.push(wall);
+        this.walls.push(wall);
+      }
     }
     const door = pascal?.door ?? { x: 0, w: 0.19, h: 0.27, color: undefined };
     if (this.storey === 0) {
@@ -306,7 +314,7 @@ export class BuildingInterior {
     const floor = plan.floors[this.storey];
     // The street door lands where every interior keeps its exit.
     const dx = -plan.streetDoor.x, dz = INTERIOR_FRONT - plan.streetDoor.z;
-    const height = PLAN_HEIGHT;
+    const height = this.height = PLAN_HEIGHT;
     this.group.userData.plan = 'floor-plan';
     this.group.userData.storey = floor.id;
     for (const room of floor.rooms) {
@@ -332,6 +340,7 @@ export class BuildingInterior {
       // Exact lengths keep each doorway as wide as the plan says.
       const w = along ? length : WALL, d = along ? WALL : length;
       this.solids.push({ x, z, w, d });
+      this.walls.push({ x, z, w, d });
       if (isBarred(floor.rooms, wall.axis, wall.at, middle)) {
         this.bars(x, z, length, along, height);
         continue;
@@ -363,6 +372,7 @@ export class BuildingInterior {
       this.box('exit-door', x, 0, z - 0.008, street.width, PLAN_DOOR_HEIGHT, 0.012, plan.accent.door);
       this.box('door-handle', x - street.width * 0.35, 0.12, z - 0.02, 0.012, 0.012, 0.012, 0xe8be67);
       this.solids.push({ x, z, w: street.width, d: WALL });
+      this.walls.push({ x, z, w: street.width, d: WALL });
     }
     const xs = this.area.flatMap(r => [r.x0, r.x1]), zs = this.area.flatMap(r => [r.z0, r.z1]);
     this.addLights((Math.min(...xs) + Math.max(...xs)) / 2, height, (Math.min(...zs) + Math.max(...zs)) / 2);
@@ -464,6 +474,23 @@ export class BuildingInterior {
       const dz = Math.max(Math.abs(z - o.z) - o.d / 2, 0);
       return dx * dx + dz * dz < radius * radius;
     });
+  }
+
+  /** World height of the ceiling. */
+  get ceiling(): number {
+    return this.floor + this.height * CELL_SIZE;
+  }
+
+  /** True when a camera at (x, z) is inside the rooms, clear of every wall (furniture may be seen past). */
+  inView(x: number, z: number, radius: number): boolean {
+    if (!this.entrance || !this.area.length) return false;
+    x -= this.entrance.x; z -= this.entrance.z;
+    for (const ox of [-radius, 0, radius]) {
+      for (const oz of [-radius, 0, radius]) {
+        if (!this.area.some(r => x + ox >= r.x0 && x + ox <= r.x1 && z + oz >= r.z0 && z + oz <= r.z1)) return false;
+      }
+    }
+    return !this.walls.some(o => Math.abs(x - o.x) < o.w / 2 + radius && Math.abs(z - o.z) < o.d / 2 + radius);
   }
 
   entryPosition(): { x: number; z: number } {

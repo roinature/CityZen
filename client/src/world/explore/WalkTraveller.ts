@@ -23,6 +23,10 @@ const JUMP_SPEED = 1.05;
 const GRAVITY = 4.2;
 /** How high a kerb the walker steps straight up. */
 const STEP_UP = 0.06;
+/** Gap an indoor camera keeps from walls and the ceiling, in cells. */
+const CAMERA_CLEARANCE = 0.03;
+/** Closest an over-the-shoulder camera may come before switching to the eyes, in cells. */
+const MIN_REACH = 0.12;
 const MAX_PICK_DISTANCE = 4;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 const BOARD_CAR = 0.7;
@@ -170,7 +174,7 @@ export class WalkTraveller implements Traveller {
 
   setView(view: number): void {
     this.view = view;
-    this.figure.visible = !this.outside && view !== 1;
+    this.figure.visible = view !== 1;
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
@@ -220,8 +224,8 @@ export class WalkTraveller implements Traveller {
       this.v = this.vy = 0;
       this.airborne = false;
       this.pitch = -0.08;
-      this.figure.visible = false;
       this.reach = null;
+      this.cameraCut = true;
       world.traffic.setPlayer(null);
       this.pose();
       return;
@@ -336,21 +340,44 @@ export class WalkTraveller implements Traveller {
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, Math.abs(this.v));
-    if (view === 1 || this.outside) {
+    // Look down the street from over the shoulder, with the horizon and sky
+    // in view. Stand back enough to keep the full character below the horizon.
+    const back = 0.75 * BODY_SCALE, head = this.y + 0.2 * BODY_SCALE;
+    const height = Math.max(0.02, 0.06 - sp * 0.3) * BODY_SCALE;
+    let reach = back * cp, y = head + height;
+    if (view !== 1 && this.outside) {
+      // Indoors, pull in from any wall behind and stay under the ceiling.
+      reach = this.indoorReach(fx, fz, reach / CELL_SIZE) * CELL_SIZE;
+      y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
+    }
+    // With a wall right behind, the over-the-shoulder camera would sit inside
+    // the head: look through the eyes until there is room again.
+    const eyes = view === 1 || reach < MIN_REACH * CELL_SIZE;
+    this.figure.visible = !eyes;
+    if (eyes) {
       const eye = this.y + EYE + bob;
       out.position.set(cx + fx * 0.02 * BODY_SCALE, eye, cz + fz * 0.02 * BODY_SCALE);
       out.look.set(cx + fx * cp * 2, eye + sp * 2, cz + fz * cp * 2);
       out.rigid = true;
       return;
     }
-    // Look down the street from over the shoulder, with the horizon and sky
-    // in view. Stand back enough to keep the full character below the horizon.
-    const back = 0.75 * BODY_SCALE, head = this.y + 0.2 * BODY_SCALE;
-    const height = Math.max(0.02, 0.06 - sp * 0.3) * BODY_SCALE;
-    out.position.set(cx - fx * back * cp, head + height, cz - fz * back * cp);
+    out.position.set(cx - fx * reach, y, cz - fz * reach);
     out.look.set(out.position.x + fx * cp * 3, out.position.y + sp * 3, out.position.z + fz * cp * 3);
-    out.rigid = this.cameraCut;
+    // Easing indoors would swing the camera through walls on a turn.
+    out.rigid = this.cameraCut || !!this.outside;
     this.cameraCut = false;
+  }
+
+  /** How far behind the walker an indoor camera can sit, in cells, before a wall. */
+  private indoorReach(fx: number, fz: number, wanted: number): number {
+    const steps = 12;
+    let clear = 0;
+    for (let i = 1; i <= steps; i++) {
+      const d = (wanted * i) / steps;
+      if (!this.interior.inView(this.x - fx * d, this.z - fz * d, CAMERA_CLEARANCE)) break;
+      clear = d;
+    }
+    return clear;
   }
 
   dispose(): void {
