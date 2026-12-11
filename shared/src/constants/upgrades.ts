@@ -62,6 +62,16 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'EV Charging Bays', description: 'Fast chargers and smart bays ease commuter congestion.', happinessBonus: 4 },
     { name: 'Automated Valet Tower', description: 'High-density mechanical stacking maximizes lot throughput.', happinessBonus: 7 },
   ]),
+  [BuildingType.AUTO_GARAGE]: makeTiers([
+    { name: 'Second Service Bay', description: 'An extra lift and bay cut the wait for repairs.', happinessBonus: 2 },
+    { name: 'Diagnostic Workshop', description: 'Computer diagnostics find faults before they strand drivers.', happinessBonus: 4 },
+    { name: 'Full-Service Auto Centre', description: 'Bodywork, tyres and servicing all under one roof.', happinessBonus: 6 },
+  ]),
+  [BuildingType.GAS_STATION]: makeTiers([
+    { name: 'Extra Pump Island', description: 'More pumps shorten the queue at the forecourt.', happinessBonus: 1 },
+    { name: 'Convenience Store', description: 'A shop and café make every fill-up a quick errand.', happinessBonus: 3 },
+    { name: 'Fast-Charge Hub', description: 'High-power EV chargers sit beside the fuel pumps.', happinessBonus: 5 },
+  ]),
 
   // === ENERGY ===
   [BuildingType.ENERGY_SUBSTATION]: makeTiers([

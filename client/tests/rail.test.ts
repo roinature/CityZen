@@ -122,7 +122,15 @@ test('TrainManager dispatches articulated trains and closes level crossings as t
     updatedAt: 0,
   };
 
-  assert.equal(manager.dispatchTrain('st1', state), true);
+  // Dispatch an express: commuter trains wait on model files that can't load off-screen,
+  // and are retired when the load fails, so they may never reach the crossing.
+  const random = Math.random;
+  Math.random = () => 0.9;
+  try {
+    assert.equal(manager.dispatchTrain('st1', state), true);
+  } finally {
+    Math.random = random;
+  }
   const status = manager.getStationRailStatus('st1', state);
   assert.equal(status.canDispatch, true);
   assert.equal(status.trains.length, 1);
