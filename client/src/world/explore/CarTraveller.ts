@@ -182,6 +182,20 @@ export class CarTraveller implements Traveller {
       best = { x, z, yaw };
       bestDist = dist;
     }
+    // A spot in another town of the region: the nearest road cell there, pointing along its street.
+    if (strict && world.surfaceAt(tx, tz) !== 'outside' && !world.grid[Math.floor(tx)]?.[Math.floor(tz)]) {
+      for (let cx = Math.floor(tx - MAX_PICK_DISTANCE); cx <= Math.floor(tx + MAX_PICK_DISTANCE); cx++) {
+        for (let cz = Math.floor(tz - MAX_PICK_DISTANCE); cz <= Math.floor(tz + MAX_PICK_DISTANCE); cz++) {
+          const x = cx + 0.5, z = cz + 0.5;
+          const dist = (x - tx) ** 2 + (z - tz) ** 2;
+          if (dist >= bestDist || world.surfaceAt(x, z) !== 'road') continue;
+          const yaw = world.surfaceAt(x + 1, z) === 'road' || world.surfaceAt(x - 1, z) === 'road' ? 0 : -Math.PI / 2;
+          if (this.blocked(world, x, z, yaw)) continue;
+          best = { x, z, yaw };
+          bestDist = dist;
+        }
+      }
+    }
     if (!best) return false;
     ({ x: this.x, z: this.z, yaw: this.yaw } = best);
     this.camYaw = this.yaw;

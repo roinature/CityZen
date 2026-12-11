@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
-import { ExploreWorld, type RegionLookup } from './ExploreWorld.js';
+import { ExploreWorld, type ExploreTile, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
@@ -111,6 +111,8 @@ export class ExploreMode {
   private extraTouch: HTMLDivElement;
   private minimap: HTMLCanvasElement;
   private cityImage = document.createElement('canvas');
+  /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
+  private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
 
   /** Called whenever explore mode ends. */
   onExit: (() => void) | null = null;
@@ -445,33 +447,21 @@ export class ExploreMode {
 
   /** One pixel block per cell; redrawn only when the city changes. */
   private paintCityImage(state: CityState): void {
-    const size = state.grid.length;
-    const img = this.cityImage;
-    img.width = img.height = size * MAP_PX_PER_CELL;
-    const ctx = img.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = MAP_COLORS.ground;
-    ctx.fillRect(0, 0, img.width, img.height);
-    for (let x = 0; x < size; x++) {
-      for (let z = 0; z < size; z++) {
-        const cell = state.grid[x][z];
-        let color: string | null = null;
-        if (cell.terrain) color = MAP_COLORS[cell.terrain];
-        else if (cell.buildingId || cell.railId) {
-          const type = this.world.typeOf((cell.buildingId ?? cell.railId)!);
-          if (!type) continue;
-          if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
-          else if (isRailTrack(type)) color = MAP_COLORS.rail;
-          else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
-          else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
-          else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
-          else color = MAP_COLORS.service;
-        }
-        if (!color) continue;
-        ctx.fillStyle = color;
-        ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
-      }
+    paintTileImage(this.cityImage, state.grid, id => this.world.typeOf(id));
+  }
+
+  /** The picture of the tile at this offset from the town on screen; null where the player can't go. */
+  private tileImage(dx: number, dz: number): HTMLCanvasElement | null {
+    if (!dx && !dz) return this.cityImage;
+    const tile = this.world.region?.(dx, dz);
+    if (!tile) return null;
+    let image = this.tileImages.get(tile);
+    if (!image) {
+      image = document.createElement('canvas');
+      paintTileImage(image, tile.grid, id => tile.typeOf(id));
+      this.tileImages.set(tile, image);
     }
+    return image;
   }
 
   /** Heading-up map around the player, with traffic, boats and a north marker. */
@@ -509,7 +499,14 @@ export class ExploreMode {
     ctx.translate(-me.x, -me.z);
     const size = this.world.size;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.cityImage, 0, 0, size, size);
+    // Every tile in sight: the town on screen, and the region's tiles past its edge.
+    const reach = radius * 1.5;
+    for (let dx = Math.floor((me.x - reach) / size); dx <= Math.floor((me.x + reach) / size); dx++) {
+      for (let dz = Math.floor((me.z - reach) / size); dz <= Math.floor((me.z + reach) / size); dz++) {
+        const image = this.tileImage(dx, dz);
+        if (image) ctx.drawImage(image, dx * size, dz * size, size, size);
+      }
+    }
     const near = (x: number, z: number) => Math.abs(x - me.x) <= radius * 1.5 && Math.abs(z - me.z) <= radius * 1.5;
     ctx.fillStyle = '#f5f5f0';
     for (const car of this.world.traffic.getCars()) {
@@ -581,5 +578,35 @@ export class ExploreMode {
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
     camera.updateMatrixWorld();
+  }
+}
+
+/** Paints one tile's cells into `img`, one pixel block per cell. */
+function paintTileImage(img: HTMLCanvasElement, grid: Grid, typeOf: (id: string) => BuildingType | undefined): void {
+  const size = grid.length;
+  img.width = img.height = size * MAP_PX_PER_CELL;
+  const ctx = img.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = MAP_COLORS.ground;
+  ctx.fillRect(0, 0, img.width, img.height);
+  for (let x = 0; x < size; x++) {
+    for (let z = 0; z < size; z++) {
+      const cell = grid[x][z];
+      let color: string | null = null;
+      if (cell.terrain) color = MAP_COLORS[cell.terrain];
+      else if (cell.buildingId || cell.railId) {
+        const type = typeOf((cell.buildingId ?? cell.railId)!);
+        if (!type) continue;
+        if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
+        else if (isRailTrack(type)) color = MAP_COLORS.rail;
+        else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
+        else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
+        else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
+        else color = MAP_COLORS.service;
+      }
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
+    }
   }
 }

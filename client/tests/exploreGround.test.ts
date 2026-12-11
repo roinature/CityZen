@@ -76,3 +76,50 @@ test('explore lookups carry on across the town\'s edge onto the region\'s tiles'
   assert.equal(world.surfaceAt(128.5, 5.5), 'outside', 'a tile the region doesn\'t give');
   assert.equal(world.buildingIdAt(64.5, 5.5), undefined, 'services stay in the town on screen');
 });
+
+(globalThis as { document?: unknown }).document ??= {
+  createElement: () => ({
+    width: 0, height: 0,
+    getContext: () => ({ createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' }),
+  }),
+};
+console.warn = () => {};
+const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
+const { BoatTraveller } = await import('../src/world/explore/BoatTraveller.ts');
+const { FlyTraveller } = await import('../src/world/explore/FlyTraveller.ts');
+
+/** A town on screen with an east neighbour holding a NS street at x = 10 and a lake. */
+function regionWorld() {
+  const world = new ExploreWorld({} as never, {} as never, {} as never, () => new ObstacleMap(64, []));
+  world.sync({ grid: createEmptyGrid(64), buildings: [] } as never);
+  const east = createEmptyGrid(64);
+  for (let z = 0; z < 64; z++) {
+    setGridBuilding(east, { id: `r${z}`, type: BuildingType.ROAD_STREET, position: { x: 10, z }, placedBy: 'p', placedAt: 0, orientation: 'NS' });
+  }
+  for (let x = 30; x < 50; x++) for (let z = 20; z < 40; z++) east[x][z].terrain = 'water';
+  world.region = (dx, dz) => dx === 1 && dz === 0
+    ? { grid: east, typeOf: id => id.startsWith('r') ? BuildingType.ROAD_STREET : undefined, obstacles: null }
+    : null;
+  return world;
+}
+
+test('a trip can set off in another town of the region', () => {
+  const world = regionWorld();
+  const car = new CarTraveller(true);
+  assert.ok(car.place(world, 64 + 12, 30, true), 'a car starts on the street next door');
+  assert.equal(car.x, 64 + 10.5);
+  assert.equal(car.yaw, -Math.PI / 2, 'pointing along the street');
+  car.dispose();
+
+  const boat = new BoatTraveller();
+  assert.ok(boat.place(world, 64 + 40, 30, true), 'a boat launches on the lake next door');
+  assert.ok(boat.x > 64 + 30 && boat.x < 64 + 50);
+  boat.dispose();
+
+  const fly = new FlyTraveller();
+  fly.place(world, 64 + 20, 30, true);
+  assert.equal(fly.x, 64 + 20, 'a helicopter takes off where it was asked');
+  fly.place(world, 200, 30, true);
+  assert.ok(fly.x < 64, 'past the region it takes off in the town on screen');
+  fly.dispose();
+});

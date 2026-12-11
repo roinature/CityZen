@@ -134,8 +134,10 @@ export class FlyTraveller implements Traveller {
   }
 
   place(world: ExploreWorld, tx: number, tz: number): boolean {
-    this.x = THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
-    this.z = THREE.MathUtils.clamp(tz, 0.5, world.size - 0.5);
+    // Anywhere in the region; a spot past it takes off from the nearest point of the town.
+    const inside = world.surfaceAt(tx, tz) !== 'outside';
+    this.x = inside ? tx : THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
+    this.z = inside ? tz : THREE.MathUtils.clamp(tz, 0.5, world.size - 0.5);
     this.floor = Math.max(groundAt(this.x, this.z), world.obstacles.heightNear(this.x, this.z, helicopterSpec(this.aircraft).radius));
     this.y = this.floor + START_HEIGHT;
     // Face into the city.
@@ -193,7 +195,7 @@ export class FlyTraveller implements Traveller {
 
   /** Flies into nothing taller than the craft; slides along walls. */
   private move(world: ExploreWorld, h: number): void {
-    const free = (x: number, z: number) => x > 0.2 && z > 0.2 && x < world.size - 0.2 && z < world.size - 0.2
+    const free = (x: number, z: number) => world.surfaceAt(x, z) !== 'outside'
       && this.floorAt(world, x, z) <= this.y + 0.05;
     const nx = this.x + this.vx * h, nz = this.z + this.vz * h;
     if (free(nx, nz)) {

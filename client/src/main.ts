@@ -668,8 +668,10 @@ function refreshExploreButton(): void {
 function pickExploreStart(clientX: number, clientY: number): void {
   const kind = explorePicking;
   if (!cityState || !kind) return setExplorePicking(null);
-  const cell = exploreRaycaster.getGridPosition(clientX, clientY, sceneManager.camera);
-  if (!cell) return;
+  // Any spot on the ground: the trip may set off in another town of the region.
+  const point = exploreRaycaster.getWorldPosition(clientX, clientY, sceneManager.camera);
+  if (!point) return;
+  const cell = { x: Math.floor(point.x / CELL_SIZE), z: Math.floor(point.z / CELL_SIZE) };
   if (!exploreMode.start(kind, cityState, { x: cell.x + 0.5, z: cell.z + 0.5 })) {
     footerIndicator.toast(EXPLORE_MODES[kind].none);
     return;
