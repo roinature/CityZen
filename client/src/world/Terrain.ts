@@ -3,6 +3,7 @@ import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWal
 import { drawSiteMap } from './SiteMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
 import { tileField } from './tileFields.js';
+import { randomTree, seededRandom, treeMeshes, type CountryTree } from './countryTrees.js';
 import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
 import { terrainScale } from './terrainScale.js';
@@ -23,25 +24,9 @@ const TREE_GROVES = [
   { x: -0.12, z: 0.72, count: 9 },
 ];
 
-const LEAF_COLORS = [0x689351, 0x4f824b, 0x86a95b, 0x728f53];
-const PINE_COLORS = [0x3c714e, 0x538459, 0x5d8c5a];
-
-interface CountrysideTree {
-  x: number;
-  z: number;
-  pine: boolean;
-  angle: number;
-  scale: number;
-  color: number;
-}
-
 function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number): void {
-  const trees: CountrysideTree[] = [];
-  let seed = 14771;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  const trees: CountryTree[] = [];
+  const random = seededRandom(14771);
 
   for (const grove of TREE_GROVES) {
     for (let i = 0; i < grove.count * 4; i++) {
@@ -54,69 +39,12 @@ function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number):
       if (x > -size - 1 && x < 2 * size + 1 && z > -size - 1 && z < 2 * size + 1) continue;
       if (z >= size && Math.abs(x - entranceX) < 2.4) continue;
       if (trees.some(tree => Math.hypot(tree.x - x, tree.z - z) < 0.6)) continue;
-      const pine = random() < 0.37;
-      const palette = pine ? PINE_COLORS : LEAF_COLORS;
-      trees.push({
-        x,
-        z,
-        pine,
-        angle,
-        scale: (0.34 + random() * 0.3) * CELL_SIZE,
-        color: palette[Math.floor(random() * palette.length)],
-      });
+      const tree = randomTree(random, x, 0, z);
+      tree.angle = angle;
+      trees.push(tree);
     }
   }
-
-  const pineCount = trees.filter(tree => tree.pine).length;
-  const canopyMaterial = new THREE.MeshLambertMaterial({ flatShading: true });
-  const trunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.085, 0.135, 1.15, 6),
-    new THREE.MeshLambertMaterial({ color: 0x795a40 }),
-    trees.length,
-  );
-  const broadleaves = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), canopyMaterial, trees.length - pineCount);
-  const pines = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), canopyMaterial, pineCount * 2);
-  let leafIndex = 0;
-  let pineIndex = 0;
-  const transform = new THREE.Object3D();
-  const color = new THREE.Color();
-
-  trees.forEach((tree, index) => {
-    const { x, z, scale } = tree;
-    transform.position.set(x, scale * 0.54, z);
-    transform.rotation.y = tree.angle;
-    transform.scale.setScalar(scale);
-    transform.updateMatrix();
-    trunks.setMatrixAt(index, transform.matrix);
-
-    color.setHex(tree.color);
-    if (tree.pine) {
-      for (const [height, width, depth] of [[1.48, 0.77, 1.62], [2.17, 0.58, 1.48]]) {
-        transform.position.y = height * scale;
-        transform.scale.set(width * scale, depth * scale, width * scale);
-        transform.updateMatrix();
-        pines.setMatrixAt(pineIndex, transform.matrix);
-        pines.setColorAt(pineIndex, color);
-        pineIndex++;
-      }
-    } else {
-      transform.position.y = 1.58 * scale;
-      transform.scale.set(0.91 * scale, 0.94 * scale, 0.82 * scale);
-      transform.updateMatrix();
-      broadleaves.setMatrixAt(leafIndex, transform.matrix);
-      broadleaves.setColorAt(leafIndex, color);
-      leafIndex++;
-    }
-  });
-
-  const groves = new THREE.Group();
-  groves.name = 'countryside-trees';
-  for (const mesh of [trunks, broadleaves, pines]) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    groves.add(mesh);
-  }
-  parent.add(groves);
+  parent.add(treeMeshes(trees, 'countryside-trees'));
 }
 
 /** How far below the countryside the wall around the raised ground reaches. */
@@ -334,7 +262,7 @@ export function createTerrain(scene: THREE.Scene) {
     border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
     const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
     if (region) {
-      const apron = realCountryside.show(region.siteId, region.home, tiles);
+      const apron = realCountryside.show(region.siteId, region.home, tiles, (x, z) => z >= size && Math.abs(x - entranceX) < 2.4);
       // Everything placed on the town's ground finds the land around it, too.
       heightField = extendField(field, tiles, apron);
       surroundings.visible = false;
