@@ -211,6 +211,7 @@ const exploreMode = new ExploreMode(
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
+regionView.setHomeTraffic(carManager);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {

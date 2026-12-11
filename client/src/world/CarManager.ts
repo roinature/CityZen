@@ -32,6 +32,7 @@ import {
   type Junction,
   type Movement,
   type Path,
+  type EdgeGate,
   type PathEvent,
   type Tile,
 } from './traffic/RoadNetwork.js';
@@ -120,7 +121,41 @@ function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
   return slots;
 }
 
-interface Car {
+/** Which imported model an ambient car is, so a stand-in can be swapped once the model loads. */
+interface AmbientModel {
+  pickupColor?: number;
+  cheetahColor?: number;
+  miniColor?: number;
+  civicColor?: number;
+  fiestaColor?: number;
+  kansaiColor?: number;
+  kawasaki?: boolean;
+  dafTruck?: boolean;
+}
+
+/** A car driving across a border, from one town's traffic into the next. */
+export interface CrossingCar {
+  mesh: THREE.Group;
+  model: AmbientModel;
+  /** Where it crosses, in the cells of whichever town is handing it on or taking it in. */
+  x: number;
+  z: number;
+  v: number;
+}
+
+/**
+ * The borders this town shares with neighbouring towns that run their own
+ * traffic (see RegionView): cars drive across joined gates instead of
+ * appearing and vanishing at the map edge.
+ */
+export interface TrafficBorder {
+  /** Whether the town across this gate takes cars through it, and sends them. */
+  joined(gate: EdgeGate): boolean;
+  /** Hands a car leaving through `gate` to the town across; true if it took it. */
+  handOff(gate: EdgeGate, car: CrossingCar): boolean;
+}
+
+interface Car extends AmbientModel {
   /** Imported ambient vehicle selection survives asynchronous model loading. */
   pickupColor?: number;
   cheetahColor?: number;
@@ -178,6 +213,8 @@ interface Car {
   wreckedAt?: number;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
+  /** Driven across a border into the next town's traffic, which now owns its mesh. */
+  handedOff?: boolean;
 }
 
 interface ServiceTrip {
@@ -375,6 +412,9 @@ export class CarManager {
   private takenStalls = new Map<string, string>();
   private parkingAge = Infinity;
   private parkingBuildings: readonly PlacedBuilding[] | null = null;
+
+  /** Borders shared with neighbouring towns' traffic; null keeps every edge a dead end. */
+  border: TrafficBorder | null = null;
 
   constructor(scene: THREE.Object3D) {
     this.scene = scene;
@@ -1050,13 +1090,15 @@ export class CarManager {
   }
 
   private spawnCar(net: RoadNetwork): Car | null {
-    if (!net.endpoints.length && !net.entries.length) return null;
+    // Cars come in through a joined gate only by driving across from the town next door.
+    const entries = this.border ? net.entries.filter(gate => !this.border!.joined(gate)) : net.entries;
+    if (!net.endpoints.length && !entries.length) return null;
 
     let start: Tile;
     let startDirs: number[];
-    const entering = net.entries.length > 0 && (net.endpoints.length === 0 || Math.random() < 0.3);
+    const entering = entries.length > 0 && (net.endpoints.length === 0 || Math.random() < 0.3);
     if (entering) {
-      const gate = pick(net.entries);
+      const gate = pick(entries);
       start = gate.tile;
       startDirs = [gate.dir];
     } else {
@@ -1100,56 +1142,103 @@ export class CarManager {
       // Wait for a real model instead of spawning a simple or invisible car.
       if (!mesh) return null;
       this.ambientSpawnCount = slot + 1;
-      const pickup = slot === 0;
-      const cheetah = slot === 1;
-      const mini = slot === 2;
-      const civic = slot === 3;
-      const fiesta = slot === 4;
-      const kansai = slot === 5;
-      const kawasaki = slot === 6;
-      const dafTruck = slot === 7;
-      this.scene.add(mesh);
-      const car: Car = {
-        pickupColor: pickup ? color : undefined,
-        cheetahColor: cheetah ? color : undefined,
-        miniColor: mini ? color : undefined,
-        civicColor: civic ? color : undefined,
-        fiestaColor: fiesta ? color : undefined,
-        kansaiColor: kansai ? color : undefined,
-        kawasaki,
-        dafTruck,
-        id: this.nextId++,
-        mesh,
-        tiles: steps.map(st => st.tile),
-        dirs: steps.map(st => st.dir),
-        finalDir: goal.exitDir >= 0 ? goal.exitDir : steps[steps.length - 1].dir,
-        exiting: goal.exitDir >= 0,
-        entering,
-        path,
-        s: 0,
-        v: entering ? path.speed[0] : 0,
-        seg: 0,
-        x: path.xs[0],
-        z: path.zs[0],
-        yaw: Math.atan2(-(path.zs[1] - path.zs[0]), path.xs[1] - path.xs[0]),
-        ev: 0,
-        permitted: false,
-        movement: null,
-        leader: null,
-        leaderGap: Infinity,
-        controlGap: Infinity,
-        ignoreLeader: false,
-        waitMemo: 0,
-        stuck: 0,
-        stuckTotal: 0,
-        ghost: 0,
-        age: 0,
-        leaving: -1,
+      const model: AmbientModel = {
+        pickupColor: slot === 0 ? color : undefined,
+        cheetahColor: slot === 1 ? color : undefined,
+        miniColor: slot === 2 ? color : undefined,
+        civicColor: slot === 3 ? color : undefined,
+        fiestaColor: slot === 4 ? color : undefined,
+        kansaiColor: slot === 5 ? color : undefined,
+        kawasaki: slot === 6,
+        dafTruck: slot === 7,
       };
-      this.place(car);
-      return car;
+      return this.addAmbientCar(mesh, model, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
     }
     return null;
+  }
+
+  /** An ambient car on `path`, `s` cells along it; the caller adds it to the traffic. */
+  private addAmbientCar(
+    mesh: THREE.Group, model: AmbientModel, steps: { tile: Tile; dir: number }[], path: Path,
+    exitDir: number, entering: boolean, s: number, v: number,
+  ): Car {
+    this.scene.add(mesh);
+    let seg = 0;
+    while (seg < path.ss.length - 2 && path.ss[seg + 1] <= s) seg++;
+    const car: Car = {
+      ...model,
+      id: this.nextId++,
+      mesh,
+      tiles: steps.map(st => st.tile),
+      dirs: steps.map(st => st.dir),
+      finalDir: exitDir >= 0 ? exitDir : steps[steps.length - 1].dir,
+      exiting: exitDir >= 0,
+      entering,
+      path,
+      s,
+      v,
+      seg,
+      x: path.xs[seg],
+      z: path.zs[seg],
+      yaw: Math.atan2(-(path.zs[seg + 1] - path.zs[seg]), path.xs[seg + 1] - path.xs[seg]),
+      ev: 0,
+      permitted: false,
+      movement: null,
+      leader: null,
+      leaderGap: Infinity,
+      controlGap: Infinity,
+      ignoreLeader: false,
+      waitMemo: 0,
+      stuck: 0,
+      stuckTotal: 0,
+      ghost: 0,
+      age: 0,
+      leaving: -1,
+    };
+    this.place(car);
+    return car;
+  }
+
+  /** Whether cars can drive in (`entry`) or out (`exit`) on this edge cell, heading `dir`. */
+  hasGate(tileX: number, tileZ: number, dir: number, kind: 'entry' | 'exit'): boolean {
+    if (!this.enabled) return false;
+    const gates = kind === 'entry' ? this.network?.entries : this.network?.exits;
+    return !!gates?.some(g => g.tile.x === tileX && g.tile.z === tileZ && g.dir === dir);
+  }
+
+  /**
+   * Takes over a car driving in across a border, at the gate on this edge cell
+   * heading `dir`, keeping its mesh and speed. False if there is no such gate,
+   * or no room, and the town it came from keeps it.
+   */
+  receive(tileX: number, tileZ: number, dir: number, crossing: CrossingCar): boolean {
+    const net = this.network;
+    if (!net || !this.enabled) return false;
+    const gate = net.entries.find(g => g.tile.x === tileX && g.tile.z === tileZ && g.dir === dir);
+    if (!gate) return false;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const leaveMap = net.exits.length > 0 && (net.endpoints.length === 0 || Math.random() < 0.35);
+      const goal = leaveMap ? (() => { const g = pick(net.exits); return { tile: g.tile, exitDir: g.dir }; })()
+        : net.endpoints.length ? { tile: pick(net.endpoints), exitDir: -1 } : null;
+      if (!goal || goal.tile === gate.tile) continue;
+      const steps = net.findRoute(gate.tile, [gate.dir], goal);
+      if (!steps || steps.length < 2) continue;
+      const route = { steps, entering: true, exitDir: goal.exitDir };
+      // The lane the car is in: whichever path meets the edge nearest to it.
+      let best: Path | null = null;
+      let bestGap = Infinity;
+      for (const lane of [0, 1]) {
+        const path = net.buildPath(route, lane);
+        if (path.xs.length < 3) continue;
+        const gap = Math.hypot(path.xs[1] - crossing.x, path.zs[1] - crossing.z);
+        if (gap < bestGap) { best = path; bestGap = gap; }
+      }
+      if (!best) continue;
+      if (this.isOccupied(best.xs[1], best.zs[1], HALF)) return false;
+      this.cars.push(this.addAmbientCar(crossing.mesh, crossing.model, steps, best, goal.exitDir, true, best.ss[1], crossing.v));
+      return true;
+    }
+    return false;
   }
 
   private isOccupied(x: number, z: number, radius: number): boolean {
@@ -2199,6 +2288,7 @@ export class CarManager {
     if (car.stuckTotal > STUCK_REROUTE_SECONDS && car !== this.riding && !sv?.emergencyId) this.requestRetirement(car);
 
     this.place(car, dt);
+    if (car.exiting && this.border && this.crossBorder(car)) return false;
     const travelled = car.s - previousS;
     const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
     advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer);
@@ -2268,9 +2358,36 @@ export class CarManager {
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
   }
 
+  /**
+   * Once an ambient car leaving the map is over the edge line of a joined
+   * gate, the town across takes it. True if it did: the car is no longer ours.
+   */
+  private crossBorder(car: Car): boolean {
+    const net = this.network;
+    if (!net || car.service || car.manual || car === this.riding || car.retiring && car.departurePlanned) return false;
+    const size = net.size;
+    if (car.x >= 0 && car.z >= 0 && car.x <= size && car.z <= size) return false;
+    const tx = Math.min(size - 1, Math.max(0, Math.floor(car.x)));
+    const tz = Math.min(size - 1, Math.max(0, Math.floor(car.z)));
+    // Which edge it crossed gives its heading (a rerouted car's finalDir may be stale).
+    const dir = car.x > size ? 0 : car.z > size ? 1 : car.x < 0 ? 2 : 3;
+    const gate = net.exits.find(g => g.tile.x === tx && g.tile.z === tz && g.dir === dir);
+    if (!gate || !this.border!.joined(gate)) return false;
+    const model: AmbientModel = {
+      pickupColor: car.pickupColor, cheetahColor: car.cheetahColor, miniColor: car.miniColor, civicColor: car.civicColor,
+      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck,
+    };
+    if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
+    car.handedOff = true;
+    return true;
+  }
+
   private removeMesh(car: Car): void {
-    this.scene.remove(car.mesh);
-    this.disposeMesh(car.mesh);
+    // A car driven into the next town keeps its mesh there.
+    if (!car.handedOff) {
+      this.scene.remove(car.mesh);
+      this.disposeMesh(car.mesh);
+    }
     const e = car.path.events[car.ev];
     e?.junction?.waiting.delete(car);
   }
