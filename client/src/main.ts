@@ -258,6 +258,7 @@ function beginCityLoad(label: string): void {
   trainManager.clear();
   setInCity(true);
   cityLoading.show(label, () => abortCityLoad('The city took too long to load. Please try again.'));
+  soundManager.prepare(); // no-op once built; a stall here hides behind the loading screen
 }
 
 function abortCityLoad(message: string): void {
@@ -278,12 +279,21 @@ function canNotify(key: string, cooldownMs: number): boolean {
   return true;
 }
 
-// Resume AudioContext on first user interaction (browser autoplay policy)
+// Creating the AudioContext blocks the main thread for 0.2-0.5 s on macOS.
+// Do it during boot (lobby or loading screen) rather than inside the
+// player's first click, where it froze the game. beginCityLoad also calls it.
+const prepareAudio = () => soundManager.prepare();
+if ('requestIdleCallback' in window) requestIdleCallback(prepareAudio, { timeout: 500 });
+else setTimeout(prepareAudio, 0);
+
+// Start sound on first user interaction (browser autoplay policy)
 const resumeAudio = () => {
   soundManager.resume();
+  window.removeEventListener('pointerdown', resumeAudio);
   window.removeEventListener('click', resumeAudio);
   window.removeEventListener('keydown', resumeAudio);
 };
+window.addEventListener('pointerdown', resumeAudio);
 window.addEventListener('click', resumeAudio);
 window.addEventListener('keydown', resumeAudio);
 
