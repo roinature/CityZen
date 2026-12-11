@@ -12,9 +12,9 @@
  *   3. One-shots    – building, demolition, crashes, alerts; a random variant
  *                     at a slightly varied pitch, so repeats do not sound alike
  *   4. City life    – the odd car horn when traffic is close
- *   5. Exploring    – footsteps on what is underfoot, and the engine of the
- *                     car being driven: recorded loops at rising revs,
- *                     crossfaded and pitched to follow the rpm
+ *   5. Exploring    – footsteps on what is underfoot; the engine of a car or
+ *                     boat (recorded loops at rising revs, crossfaded and
+ *                     pitched to follow the rpm); a helicopter's rotor
  *
  * Mixing follows zoom: zoomFactor 1 is fully zoomed in (or exploring at
  * street level), 0 is zoomed out, where the city melts into a hum and the
@@ -153,6 +153,9 @@ export class SoundManager {
     private engineStop: ReturnType<typeof setTimeout> | null = null;
     private engineRates: number[] = [];
     private engineCutoff = 0;
+    private rotorBuffer: AudioBuffer | null = null;
+    private rotor: { bus: GainNode; source: AudioBufferSourceNode; rate: number; level: number } | null = null;
+    private rotorStop: ReturnType<typeof setTimeout> | null = null;
 
     // ---------------------------------------------------------------------------
     // Initialization
@@ -244,6 +247,7 @@ export class SoundManager {
         }));
         const engine = await Promise.all(ENGINE_LOOPS.map(f => this.fetchBuffer(f)));
         if (engine.every(b => b)) this.engineBuffers = engine as AudioBuffer[];
+        this.rotorBuffer = await this.fetchBuffer('sfx/rotor.wav');
     }
 
     private startLoop(name: LoopName, buffer: AudioBuffer): void {
@@ -464,17 +468,25 @@ export class SoundManager {
     // ---------------------------------------------------------------------------
 
     /**
-     * Follows the engine of the car being driven; null when not driving.
-     * Called every frame while exploring; the graph is touched only when the
-     * note has changed audibly.
+     * Follows the engine of the car, boat or helicopter being driven; null on
+     * foot. Called every frame while exploring; the graph is touched only when
+     * the note has changed audibly.
      */
     updateEngine(state: EngineState | null): void {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
+        if (state?.kind === 'rotor') {
+            this.stopEngine();
+            this.updateRotor(state);
+            return;
+        }
+        this.stopRotor();
         if (!state || !state.running) {
             this.stopEngine();
             return;
         }
+        // An outboard sounds deeper and more muffled than a car.
+        const boat = state.kind === 'boat';
         if (!this.engine && !this.startEngine()) return;
         const engine = this.engine!;
         if (this.engineStop) {
@@ -485,7 +497,7 @@ export class SoundManager {
         // Crossfade (equal power) between the two loops nearest the note. Only
         // those two are touched each frame, with one automation call per
         // parameter, so revving costs a handful of events a frame.
-        const note = soundRpm(state.rpm);
+        const note = soundRpm(state.rpm) * (boat ? 0.8 : 1);
         const native = ENGINE_NATIVE_RPM;
         let k = 0;
         while (k < native.length - 2 && note > native[k + 1]) k++;
@@ -510,12 +522,12 @@ export class SoundManager {
 
         // Under load the engine is louder and brighter; off the pedal it burbles.
         const revs = Math.max(0, Math.min(1, (state.rpm - IDLE_RPM) / 5650));
-        const level = (state.throttle ? 0.5 : 0.3) + 0.3 * revs;
+        const level = ((state.throttle ? 0.5 : 0.3) + 0.3 * revs) * (boat ? 0.85 : 1);
         if (Math.abs(level - (this.applied.get(engine.bus) ?? -1)) > 0.01) {
             this.applied.set(engine.bus, level);
             engine.bus.gain.setTargetAtTime(level, now, 0.05);
         }
-        const cutoff = (state.throttle ? 1400 : 700) + (state.throttle ? 3600 : 1500) * revs;
+        const cutoff = ((state.throttle ? 1400 : 700) + (state.throttle ? 3600 : 1500) * revs) * (boat ? 0.55 : 1);
         if (Math.abs(cutoff - this.engineCutoff) > 40) {
             this.engineCutoff = cutoff;
             engine.filter.frequency.setTargetAtTime(cutoff, now, 0.05);
@@ -564,6 +576,66 @@ export class SoundManager {
             for (const { gain } of engine.voices) this.applied.delete(gain);
             this.engine = null;
         }, 500);
+    }
+
+    /**
+     * The helicopter: one rotor loop whose speed and loudness follow the
+     * rotor (idling on the ground or flying), climb and airspeed. It spools
+     * up when started.
+     */
+    private updateRotor(state: Extract<EngineState, { kind: 'rotor' }>): void {
+        const ctx = this.ctx!;
+        if (!this.rotorBuffer) return;
+        if (this.rotorStop) {
+            clearTimeout(this.rotorStop);
+            this.rotorStop = null;
+        }
+        const now = ctx.currentTime;
+        if (!this.rotor) {
+            const bus = ctx.createGain();
+            bus.gain.value = 0;
+            bus.connect(this.sfxGain);
+            const source = ctx.createBufferSource();
+            source.buffer = this.rotorBuffer;
+            source.loop = true;
+            source.playbackRate.value = 0.5;
+            source.connect(bus);
+            source.start(0, Math.random() * this.rotorBuffer.duration);
+            this.rotor = { bus, source, rate: 0.5, level: 0 };
+        }
+        const rotor = this.rotor;
+        const climb = Math.max(0, state.lift);
+        const rate = (state.light ? 1.25 : 1) * (0.78 + 0.18 * state.spin + 0.07 * state.lift + 0.04 * state.speed);
+        const level = 0.4 + 0.3 * state.spin + 0.2 * climb + 0.1 * state.speed;
+        // Slow time constants: rotors spool, they do not snap.
+        if (Math.abs(rate / rotor.rate - 1) > 0.003) {
+            rotor.rate = rate;
+            rotor.source.playbackRate.setTargetAtTime(rate, now, 0.6);
+        }
+        if (Math.abs(level - rotor.level) > 0.01) {
+            rotor.level = level;
+            rotor.bus.gain.setTargetAtTime(level, now, 0.4);
+        }
+    }
+
+    /** Spools the rotor down, then frees it. */
+    private stopRotor(): void {
+        const rotor = this.rotor;
+        if (!rotor || this.rotorStop || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        rotor.source.playbackRate.cancelScheduledValues(now);
+        rotor.source.playbackRate.setTargetAtTime(0.45, now, 0.8);
+        rotor.bus.gain.cancelScheduledValues(now);
+        rotor.bus.gain.setTargetAtTime(0, now, 0.5);
+        rotor.rate = 0.45;
+        rotor.level = 0;
+        this.rotorStop = setTimeout(() => {
+            this.rotorStop = null;
+            if (this.rotor !== rotor) return;
+            rotor.source.stop();
+            rotor.bus.disconnect();
+            this.rotor = null;
+        }, 2500);
     }
 
     /** Every so often, a car horn somewhere nearby when traffic is close. */

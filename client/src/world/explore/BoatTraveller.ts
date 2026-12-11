@@ -3,7 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { createBoatMesh } from '../BoatManager.js';
 import type { Ocean } from '../Ocean.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller } from './types.js';
 
 const WATER_Y = 0.012;
 const HALF_LEN = 0.34;
@@ -26,6 +26,8 @@ const SUBSTEP = 0.06;
 /** A motor yacht on the city's lakes, rivers and harbours. */
 export class BoatTraveller implements Traveller {
   readonly kind = 'boat';
+  /** Forward or reverse thrust was held last frame (for the engine note). */
+  private throttle = false;
   readonly views = ['Chase', 'Helm', 'High'] as const;
   readonly object = new THREE.Group();
   private hull: THREE.Group;
@@ -106,8 +108,19 @@ export class BoatTraveller implements Traveller {
     return false;
   }
 
+  /**
+   * The outboard's note: it revs with the throttle and with speed through the
+   * water, and settles to idle when the throttle is off.
+   */
+  engineState(): EngineState {
+    const speed = Math.min(1, Math.abs(this.v) / MAX_SPEED);
+    const rpm = this.throttle ? 1600 + 4400 * speed : 900 + 1800 * speed;
+    return { kind: 'boat', rpm, throttle: this.throttle, running: true };
+  }
+
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     this.time += dt;
+    this.throttle = input.forward || input.back;
     let thrust = 0;
     if (input.action) thrust = -Math.sign(this.v) * THRUST * 1.4;
     else if (input.forward) thrust = THRUST;

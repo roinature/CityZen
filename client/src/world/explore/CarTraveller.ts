@@ -227,7 +227,7 @@ export class CarTraveller implements Traveller {
 
   /** What the engine is doing, for its sound. */
   engineState(): EngineState {
-    return { rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled };
+    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled };
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {

@@ -32,3 +32,4 @@ under the same license.
 | `sfx/notify.mp3` | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Kenney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `sfx/build-*`, `sfx/bulldoze-*`, `sfx/rubble-*`, `sfx/crash-*`, `sfx/glass-*`, `sfx/step-*` | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `sfx/engine-0.wav` … `sfx/engine-5.wav` | [racing car engine sound loops](https://opengameart.org/content/racing-car-engine-sound-loops) | domasx2 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `sfx/rotor.wav` | [Helicopter Sounds](https://opengameart.org/content/helicopter-sounds) | aquinn | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

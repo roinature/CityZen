@@ -5,7 +5,7 @@ import { DEFAULT_HELICOPTER, helicopterSpec, type HelicopterId } from './Helicop
 import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller } from './types.js';
 import { groundAt } from '../ground.js';
 
 const THRUST = 4.5;
@@ -24,6 +24,8 @@ const SUBSTEP = 0.1;
 /** A selectable helicopter: hover, climb, cruise over the rooftops and land on them. */
 export class FlyTraveller implements Traveller {
   readonly kind = 'fly';
+  /** The rotor idles on the ground (for its sound). */
+  private idling = true;
   readonly views = ['Chase', 'Cockpit', 'High'] as const;
   readonly object = new THREE.Group();
   private craft = new THREE.Group();
@@ -188,7 +190,8 @@ export class FlyTraveller implements Traveller {
     const forward = fx * this.vx + fz * this.vz;
     const sideways = -fz * this.vx + fx * this.vz;
     const landed = this.y - this.floor < 0.01 && this.v < 0.05;
-    this.rotor.rotation.y += dt * (landed && !input.action ? 18 : 34);
+    this.idling = landed && !input.action;
+    this.rotor.rotation.y += dt * (this.idling ? 18 : 34);
     this.tailRotor.rotation.z += dt * 50;
     this.pose(landed ? 0 : -forward * 0.045, landed ? 0 : -this.turn * 0.12 + sideways * 0.05);
   }
@@ -224,6 +227,10 @@ export class FlyTraveller implements Traveller {
     this.shadow.position.set(this.x * CELL_SIZE, this.floor - SKIDS + 0.008, this.z * CELL_SIZE);
     this.shadow.rotation.y = this.yaw;
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 / (1 + height * 0.6);
+  }
+
+  engineState(): EngineState {
+    return { kind: 'rotor', spin: this.idling ? 0 : 1, lift: this.vy / CLIMB, speed: Math.min(1, this.v / MAX_SPEED), light: this.aircraft === 'scout' };
   }
 
   /** Height above the ground below, in cells: what the altitude gauge shows. */
