@@ -1,0 +1,11 @@
+{
+  "path": "/Users/roibenhaim/Documents/GitHub/CityZen/img2threejs-busstop/reference.jpg",
+  "type": "jpeg",
+  "bytes": 424723,
+  "width": 1280,
+  "height": 882,
+  "aspectRatio": 1.4512471655328798,
+  "technicalSuitability": "pass",
+  "warnings": [],
+  "note": "This is only technical image probing. Semantic object suitability still requires visual inspection."
+}
