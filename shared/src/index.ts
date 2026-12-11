@@ -182,6 +182,7 @@ export {
   findUtilityNeighbors, calculateUtilityExports, getUtilityExportEdges, getUtilityEdgeCells, getNeighborUtilityDemand,
 } from './logic/utilityExports.js';
 export type { UtilityNeighbor, CityTickContext, UtilityEdgeCell } from './logic/utilityExports.js';
+export { rebuildCityGrid } from './logic/cityGrid.js';
 export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
 export type { StarterEntrance } from './logic/starterLayout.js';
 export {

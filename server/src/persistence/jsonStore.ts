@@ -2,7 +2,7 @@ import prisma from './prismaClient.js';
 import type { Prisma } from '../generated/prisma/index.js';
 import { writeWorldCityEdges } from './worldStore.js';
 import type { WorldCityEntry, CityState, PlacedBuilding, RoadOrientation, Loan, TaxRates } from '@cityzen/shared';
-import { applySiteTerrain, createEmptyGrid, isZone, MaslowNeed, calculateEdgeConnections, setGridBuilding } from '@cityzen/shared';
+import { isZone, MaslowNeed, calculateEdgeConnections, rebuildCityGrid } from '@cityzen/shared';
 
 // Loans are stored in City.loans (JSONB), added by the 20261114000000_city_loans
 // migration. Until that migration has been applied the column doesn't exist, so
@@ -258,12 +258,8 @@ async function readCityState(
     ...(b.orientation ? { orientation: b.orientation as RoadOrientation } : {}),
   }));
 
-  // Reconstruct grid from buildings (including utility layer slots)
-  const grid = createEmptyGrid();
-  applySiteTerrain(grid, city.siteId);
-  for (const b of buildings) {
-    setGridBuilding(grid, b);
-  }
+  // Reconstruct grid from buildings (including utility layer slots and the ground their roads levelled)
+  const grid = rebuildCityGrid(buildings, city.siteId);
 
   return {
     streetNaming: finances.streetNaming,
