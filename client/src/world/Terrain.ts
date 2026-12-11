@@ -1,5 +1,7 @@
-import { buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type TilePosition } from '@cityzen/shared';
+import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
+import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
+import { RegionCountryside } from './RegionCountryside.js';
 import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
 import { terrainScale } from './terrainScale.js';
@@ -32,7 +34,7 @@ interface CountrysideTree {
   color: number;
 }
 
-function addTreeGroves(scene: THREE.Scene, size: number, entranceX: number): void {
+function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number): void {
   const trees: CountrysideTree[] = [];
   let seed = 14771;
   const random = () => {
@@ -113,18 +115,23 @@ function addTreeGroves(scene: THREE.Scene, size: number, entranceX: number): voi
     mesh.receiveShadow = true;
     groves.add(mesh);
   }
-  scene.add(groves);
+  parent.add(groves);
 }
 
-/** Lowest y of the plot's edge wall, just under the outskirts fallback plane. */
-const SKIRT_BOTTOM = -0.32;
-/** Steepest slope of the entrance road where it ramps off a raised plot. */
-const ENTRANCE_RAMP_GRADE = 0.12;
+/** How far below the countryside the wall around the raised ground reaches. */
+const WALL_DEPTH = 0.32;
+
+/** The town's whole region, raised: every tile but the town's own, offset from `home`. */
+interface RaisedRegion {
+  siteId: SiteId;
+  home: TilePosition;
+  tiles: GroundTile[];
+}
 
 interface EntranceRoad {
   group: THREE.Group;
-  /** Ramp from `edgeY` at the plot edge down to the countryside. */
-  setEdgeHeight(edgeY: number): void;
+  /** Lay the road on `heightAt`, the height of its ground at each point. */
+  setProfile(heightAt: (x: number, z: number) => number): void;
 }
 
 function createEntranceRoad(entranceX: number, startZ: number, endZ: number): EntranceRoad {
@@ -139,9 +146,23 @@ function createEntranceRoad(entranceX: number, startZ: number, endZ: number): En
     geometry.rotateX(-Math.PI / 2);
     return geometry;
   };
+  // The verge's middle columns run along the road's edges, so on a cross-slope it
+  // folds exactly as the road does and stays beneath it; its shoulders stay level.
+  const vergeWidth = CELL_SIZE * 1.44;
+  const vergeStrip = () => {
+    const geometry = new THREE.PlaneGeometry(vergeWidth, length, 3, segments);
+    geometry.rotateX(-Math.PI / 2);
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i);
+      if (Math.abs(x) < vergeWidth / 2 - 1e-6) position.setX(i, Math.sign(x) * CELL_SIZE / 2);
+    }
+    return geometry;
+  };
 
-  const verge = new THREE.Mesh(strip(CELL_SIZE * 1.44), new THREE.MeshLambertMaterial({ color: 0x82765d }));
-  verge.position.set(entranceX, -0.03, startZ + length / 2);
+  // Just above a neighbouring tile's ground (2 cm below its field), and the road above that.
+  const verge = new THREE.Mesh(vergeStrip(), new THREE.MeshLambertMaterial({ color: 0x82765d }));
+  verge.position.set(entranceX, 0, startZ + length / 2);
   verge.receiveShadow = true;
   exterior.add(verge);
 
@@ -156,79 +177,28 @@ function createEntranceRoad(entranceX: number, startZ: number, endZ: number): En
   const offset = new THREE.Matrix4();
   exterior.add(markings);
 
-  let rampY = (_z: number) => 0;
-  function place() {
-    for (const strip of [verge, road]) {
-      const position = strip.geometry.attributes.position;
-      for (let i = 0; i < position.count; i++) position.setY(i, rampY(strip.position.z + position.getZ(i)));
-      position.needsUpdate = true;
-      strip.geometry.computeVertexNormals();
-      strip.geometry.computeBoundingSphere();
-    }
-    let index = 0;
-    for (let tile = 0; tile < segments; tile++) {
-      for (const dash of [0.15, 0.5, 0.85]) {
-        const z = startZ + (tile + dash) * CELL_SIZE;
-        markings.setMatrixAt(index++, offset.makeTranslation(entranceX, 0.025 + rampY(z), z));
-      }
-    }
-    markings.instanceMatrix.needsUpdate = true;
-    markings.computeBoundingSphere();
-  }
-  place();
-
   return {
     group: exterior,
-    setEdgeHeight(edgeY: number) {
-      const rampLength = Math.min(length, Math.max(3 * CELL_SIZE, Math.abs(edgeY) / ENTRANCE_RAMP_GRADE));
-      rampY = z => {
-        const t = Math.min(1, Math.max(0, (z - startZ) / rampLength));
-        return edgeY * (1 - t * t * (3 - 2 * t));
-      };
-      place();
-    },
-  };
-}
-
-/**
- * The wall of earth around a raised plot, from its edge down below the
- * countryside, so the town reads as a diorama rather than a floating sheet.
- */
-function createPlotSkirt(size: number): { mesh: THREE.Mesh; update(field: HeightField): void } {
-  const cells = DEFAULT_GRID_SIZE;
-  const edgePoints: [number, number][] = [];
-  for (let i = 0; i < cells; i++) edgePoints.push([(i * size) / cells, 0]);
-  for (let i = 0; i < cells; i++) edgePoints.push([size, (i * size) / cells]);
-  for (let i = 0; i < cells; i++) edgePoints.push([size - (i * size) / cells, size]);
-  for (let i = 0; i <= cells; i++) edgePoints.push([0, size - (i * size) / cells]);
-
-  const positions = new Float32Array(edgePoints.length * 2 * 3);
-  const indices: number[] = [];
-  for (let i = 0; i < edgePoints.length - 1; i++) {
-    const a = i * 2;
-    const b = a + 2;
-    // The path runs north edge east, then south, west and back north, so this
-    // winding faces each wall away from the plot.
-    indices.push(a, b, a + 1, b, b + 1, a + 1);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x7a6248 }));
-  mesh.name = 'terrain-skirt';
-  mesh.receiveShadow = true;
-  mesh.visible = false;
-
-  return {
-    mesh,
-    update(field: HeightField) {
-      edgePoints.forEach(([x, z], i) => {
-        positions.set([x, field.heightAt(x, z), z, x, SKIRT_BOTTOM, z], i * 6);
-      });
-      geometry.attributes.position.needsUpdate = true;
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
-      mesh.visible = field.scale > 0;
+    setProfile(heightAt) {
+      for (const strip of [verge, road]) {
+        const position = strip.geometry.attributes.position;
+        for (let i = 0; i < position.count; i++) {
+          const x = THREE.MathUtils.clamp(position.getX(i), -CELL_SIZE / 2, CELL_SIZE / 2);
+          position.setY(i, heightAt(strip.position.x + x, strip.position.z + position.getZ(i)));
+        }
+        position.needsUpdate = true;
+        strip.geometry.computeVertexNormals();
+        strip.geometry.computeBoundingSphere();
+      }
+      let index = 0;
+      for (let tile = 0; tile < segments; tile++) {
+        for (const dash of [0.15, 0.5, 0.85]) {
+          const z = startZ + (tile + dash) * CELL_SIZE;
+          markings.setMatrixAt(index++, offset.makeTranslation(entranceX, 0.025 + heightAt(entranceX, z), z));
+        }
+      }
+      markings.instanceMatrix.needsUpdate = true;
+      markings.computeBoundingSphere();
     },
   };
 }
@@ -310,7 +280,11 @@ export function createTerrain(scene: THREE.Scene) {
   outer.position.set(size / 2, -0.3, size / 2);
   outer.receiveShadow = true;
   outer.name = 'terrain-outskirts';
-  scene.add(outer);
+  // Everything around the raised ground, lowered together to stay beneath it.
+  const surroundings = new THREE.Group();
+  surroundings.name = 'terrain-surroundings';
+  surroundings.add(outer);
+  scene.add(surroundings);
 
   // Plot boundary
   const border = new THREE.LineLoop(
@@ -320,21 +294,31 @@ export function createTerrain(scene: THREE.Scene) {
   border.name = 'terrain-border';
   scene.add(border);
 
-  const skirt = createPlotSkirt(size);
-  scene.add(skirt.mesh);
+  const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: 0x7a6248 }));
+  wall.name = 'terrain-skirt';
+  wall.receiveShadow = true;
+  scene.add(wall);
 
   const entranceX = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
-  addTreeGroves(scene, size, entranceX);
-  const entrance = createEntranceRoad(entranceX, size, size * 4);
+  addTreeGroves(surroundings, size, entranceX);
+  const entranceEnd = size * 4;
+  const entrance = createEntranceRoad(entranceX, size, entranceEnd);
   const entranceRoad = entrance.group;
   scene.add(entranceRoad);
+
+  const realCountryside = new RegionCountryside(scene);
 
   let heightField = buildHeightField(undefined, undefined, { scale: terrainScale() });
   let heightKey = '';
   const heightListeners: ((field: HeightField) => void)[] = [];
 
-  /** Raise the plot, its boundary, edge wall and entrance road onto a town's ground. */
-  function applyHeightField(field: HeightField) {
+  /**
+   * Raise the plot, its boundary and entrance road onto a town's ground. With
+   * its `region` raised too, the real land around it replaces the decorative
+   * countryside; without, the town and its raised neighbours stand walled,
+   * above the countryside.
+   */
+  function applyHeightField(field: HeightField, region?: RaisedRegion) {
     heightField = field;
     const position = geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
@@ -347,11 +331,48 @@ export function createTerrain(scene: THREE.Scene) {
 
     border.geometry.dispose();
     border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
-    skirt.update(field);
-    entrance.setEdgeHeight(field.heightAt(entranceX, size));
-    heightListeners.forEach(listener => listener(field));
+    const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
+    if (region) {
+      const apron = realCountryside.show(region.siteId, region.home, tiles);
+      // Everything placed on the town's ground finds the land around it, too.
+      heightField = extendField(field, tiles, apron);
+      surroundings.visible = false;
+      wall.visible = false;
+      // Past the region the road runs on the ground beyond it, as high above it as on a neighbouring tile.
+      entrance.setProfile(entranceProfile(tiles, entranceX, apron.horizon, entranceEnd, (x, z) => apron.heightAt(x, z) - REGION_GROUND_LIFT));
+    } else {
+      realCountryside.hide();
+      surroundings.visible = true;
+      // The countryside's level ground lies 6 cm below its base, so lowering it to the
+      // lowest raised point keeps it out of sight beneath every tile.
+      const base = Math.min(0, lowestPoint(tiles));
+      surroundings.position.y = base;
+      wall.geometry.dispose();
+      wall.geometry = outerWallGeometry(tiles, base - WALL_DEPTH);
+      wall.visible = field.scale > 0;
+      entrance.setProfile(entranceProfile(tiles, entranceX, base, entranceEnd));
+    }
+    heightListeners.forEach(listener => listener(heightField));
   }
   applyHeightField(heightField);
+
+  /**
+   * Every other tile of the town's region, raised, once the region's terrain
+   * has loaded: the eight RegionView draws next door and the countryside beyond.
+   */
+  function raisedRegion(siteId: SiteId | undefined, tile: TilePosition | undefined, scale: number): RaisedRegion | undefined {
+    if (!siteId || scale === 0 || !hasSiteRegion(siteId)) return undefined;
+    const home = tile ?? HOME_TILE;
+    const tiles: GroundTile[] = [];
+    for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
+      for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
+        const dx = tx - home.tx;
+        const dz = tz - home.tz;
+        if (dx || dz) tiles.push({ dx, dz, field: buildHeightField(siteId, { tx, tz }, { scale }), lift: REGION_GROUND_LIFT });
+      }
+    }
+    return { siteId, home, tiles };
+  }
 
   let groundSite: string | undefined;
   let groundTile: TilePosition | undefined;
@@ -369,7 +390,7 @@ export function createTerrain(scene: THREE.Scene) {
     const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}`;
     if (key === heightKey) return;
     heightKey = key;
-    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }));
+    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }), raisedRegion(site?.id, tile, scale));
   }
 
   let activeSite: string | undefined;
@@ -400,11 +421,11 @@ export function createTerrain(scene: THREE.Scene) {
     }
   }
   const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {
-    scene.add(group);
+    surroundings.add(group);
     // Keep the procedural scenery as a loading/failure fallback only.
-    const fallbackTrees = scene.getObjectByName('countryside-trees');
+    const fallbackTrees = surroundings.getObjectByName('countryside-trees');
     if (fallbackTrees) {
-      scene.remove(fallbackTrees);
+      fallbackTrees.removeFromParent();
       const materials = new Set<THREE.Material>();
       fallbackTrees.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
