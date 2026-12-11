@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
-  buildHeightField,
   getSite,
   hasSiteRegion,
   isTileInRegion,
@@ -20,6 +19,7 @@ import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
 import { terrainScale } from './terrainScale.js';
+import { tileField } from './tileFields.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -169,7 +169,7 @@ export class RegionView {
    */
   private raiseTile(siteId: SiteId, tile: NeighbourTile): void {
     const scale = terrainScale();
-    const field = scale > 0 && hasSiteRegion(siteId) ? buildHeightField(siteId, tile.tile, { scale }) : null;
+    const field = scale > 0 && hasSiteRegion(siteId) ? tileField(siteId, tile.tile, scale) : null;
     tile.field = field;
     const position = tile.ground.geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {

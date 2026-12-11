@@ -2,6 +2,7 @@ import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isH
 import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
+import { tileField } from './tileFields.js';
 import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
 import { terrainScale } from './terrainScale.js';
@@ -368,7 +369,7 @@ export function createTerrain(scene: THREE.Scene) {
       for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
         const dx = tx - home.tx;
         const dz = tz - home.tz;
-        if (dx || dz) tiles.push({ dx, dz, field: buildHeightField(siteId, { tx, tz }, { scale }), lift: REGION_GROUND_LIFT });
+        if (dx || dz) tiles.push({ dx, dz, field: tileField(siteId, { tx, tz }, scale), lift: REGION_GROUND_LIFT });
       }
     }
     return { siteId, home, tiles };

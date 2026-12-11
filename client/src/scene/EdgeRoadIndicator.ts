@@ -9,7 +9,6 @@ import {
     getOppositeDirection,
     getStarterEntranceX,
     isStarterEntranceRoad,
-    buildHeightField,
     getSite,
     hasSiteRegion,
     isTileInRegion,
@@ -23,6 +22,7 @@ import {
 } from '@cityzen/shared';
 import { groundAt } from '../world/ground.js';
 import { terrainScale } from '../world/terrainScale.js';
+import { tileField } from '../world/tileFields.js';
 
 /** How far an edge road is drawn into open land next door, in cells. */
 const STUB_CELLS = 3;
@@ -52,7 +52,6 @@ export class EdgeRoadIndicator {
     private stubVergeMaterial: THREE.MeshLambertMaterial;
     private stubMarkMaterial: THREE.MeshBasicMaterial;
     /** Ground of the open tiles next door, by site, tile and terrain scale. */
-    private fields = new Map<string, HeightField>();
 
     /** What the arrows were last drawn from, so they can be redrawn when the ground changes. */
     private last: { buildings: PlacedBuilding[]; worldState: WorldState | null; cityId: string } | null = null;
@@ -196,12 +195,7 @@ export class EdgeRoadIndicator {
             void loadSiteRegion(siteId).then(() => this.refresh()).catch(() => {});
             return () => 0;
         }
-        const key = `${siteId}@${tile.tx},${tile.tz}@${scale}`;
-        let field = this.fields.get(key);
-        if (!field) {
-            field = buildHeightField(siteId, tile, { scale });
-            this.fields.set(key, field);
-        }
+        const field = tileField(siteId, tile, scale);
         return (x, z) => field.heightAt(x, z);
     }
 
