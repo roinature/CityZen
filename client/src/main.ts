@@ -215,6 +215,7 @@ exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
 // The sea along coast sites, drawn while exploring.
 const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)').matches);
 exploreMode.setOcean(ocean);
+boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));

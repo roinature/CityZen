@@ -307,7 +307,7 @@ export class ExploreMode {
       case 'drive': return new CarTraveller(!target);
       case 'walk': return new WalkTraveller();
       case 'fly': return new FlyTraveller(this.helicopter);
-      case 'boat': return new BoatTraveller();
+      case 'boat': return new BoatTraveller(this.ocean);
       case 'ride': return new RideTraveller();
       case 'train': return new TrainTraveller();
     }

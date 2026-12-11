@@ -627,7 +627,7 @@ export class Ocean {
 
   /**
    * Height of the surface at a point, in world units: the vertical part of the
-   * wave sum, as the vertex shader adds it, without the shore stilling.
+   * wave sum, with the same shore stilling and trough floor as the vertex shader.
    */
   heightAt(x: number, z: number): number {
     const u = this.uniforms;
@@ -648,7 +648,22 @@ export class Ocean {
       freq *= u.uFreqMul.value as number;
       amp *= u.uAmpMul.value as number;
     }
-    return SURFACE_Y + h / METRES;
+    const origin = u.uCellsOrigin.value as THREE.Vector2;
+    const size = u.uCellsSize.value as THREE.Vector2;
+    let open = 1;
+    if (this.cells) {
+      const { data, width, height } = this.cells.image;
+      const fx = (x - origin.x) / size.x * width - 0.5;
+      const fz = (z - origin.y) / size.y * height - 0.5;
+      const x0 = Math.floor(fx), z0 = Math.floor(fz);
+      const sample = (ix: number, iz: number) => data[(Math.max(0, Math.min(height - 1, iz)) * width + Math.max(0, Math.min(width - 1, ix))) * 4 + 1] / 255;
+      const a = fx - x0, b = fz - z0;
+      const near = sample(x0, z0) * (1 - a) + sample(x0 + 1, z0) * a;
+      const far = sample(x0, z0 + 1) * (1 - a) + sample(x0 + 1, z0 + 1) * a;
+      const t = Math.max(0, Math.min(1, (near * (1 - b) + far * b) / (1.2 / DIST_RANGE)));
+      open = t * t * (3 - 2 * t);
+    }
+    return Math.max(TROUGH_Y, SURFACE_Y + h * open / METRES);
   }
 
   dispose(): void {

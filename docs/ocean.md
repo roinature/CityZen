@@ -39,10 +39,12 @@ reflections, so the horizon and the sun match.
   the two coincide.
 - **Glints.** The sun glint term is capped, because the glow pass would smear
   thousands of tiny over-bright glints into a white haze over the whole sea.
+- **Boats.** The player's yacht and ambient boats sample `Ocean.heightAt` at
+  the hull centre, bow and stern. The CPU sample uses the same shoreline
+  damping and trough floor as the shader. Away from a visible coastal sea,
+  boats retain their original bobbing motion.
 - **Not kept** from the original: refraction of the scene behind the water,
-  screen-space reflections, the underwater view, floating bodies and
-  volumetric clouds. Boats still bob on their own sine; `Ocean.heightAt`
-  gives the swell's height for them to ride later.
+  screen-space reflections, the underwater view and volumetric clouds.
 
 ## Verification
 
