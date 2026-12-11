@@ -73,8 +73,10 @@ async function main() {
   const buf: ArrayBuffer = await new Promise((res, rej) =>
     new GLTFExporter().parse(exportRoot, r => res(r as ArrayBuffer), rej, { binary: true, onlyVisible: true }));
   out.bytes = buf.byteLength;
-  await fetch('/save?name=bus-stop.glb', { method: 'POST', body: buf });
-  await fetch('/save?name=bake.json', { method: 'POST', body: JSON.stringify(out) });
+  for (const [name, body] of [['bus-stop.glb', buf], ['bake.json', JSON.stringify(out)]] as const) {
+    const response = await fetch(`/save?name=${name}`, { method: 'POST', body });
+    if (!response.ok) throw new Error(`Could not save ${name}: ${response.status}`);
+  }
   (window as any).__done = out;
 }
 main().catch(e => { (window as any).__done = { error: String(e) }; });

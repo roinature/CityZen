@@ -10,13 +10,29 @@ Procedural Three.js model of a single-bay street bus shelter, reconstructed from
 - `harness/glass-frit-{1,2,3}_albedo.png`: per-pane crops of the photo, loaded by the factory (the only maps the bake uses).
 - `harness/export.ts`: bake page. `harness/glbview.ts`: viewer for the baked GLB. `savesrv.py`: static server with a `POST /save` endpoint.
 
-Re-bake (re-running it reproduces `bus-stop.glb` byte for byte):
+Re-bake with Chrome installed (or set `CHROME_PATH` to a Chromium executable):
 
 ```sh
-node_modules/.bin/esbuild img2threejs-busstop/harness/export.ts --bundle --outfile=img2threejs-busstop/harness/export.js --alias:three=node_modules/three
-cd img2threejs-busstop && python3 savesrv.py &          # serves 127.0.0.1:8766, writes ./out/
-# open http://127.0.0.1:8766/harness/export.html in a browser; out/bus-stop.glb appears
+npm run models:bus-stop
+npm run models:bus-stop -- --check # compare against the shipped GLB without writing
 ```
 
-Delete `out/` and `harness/export.js` afterwards, then copy the GLB into `client/public/models/bus-stop/`.
-The per-pass review scripts, evidence maps and renders from the original build were removed; they are in git history.
+The script bundles the export page in memory, serves it locally, waits for the
+glass textures, checks the GLB header and measurements, then writes
+`client/public/models/bus-stop/bus-stop.glb` only if the bake changed. It prints
+the SHA-256 digest and whether the result matches the shipped asset.
+
+To recapture the current generated factory for review:
+
+```sh
+npm run models:review -- bus-stop optimization-pass
+```
+
+This writes six views, Tier 1 diagnostics and a comparison sheet under
+`renders/`. It does not generate the factory or record a review decision;
+use the img2threejs skill's state and pass gates for those steps. Generated
+renders are ignored by Git. Add `--reuse` to rerun diagnostics and the sheet
+from existing captures, or `--record` to write Tier 1 results into the sculpt
+spec for the skill's pass gate. A failing Tier 1 check still writes the sheet and
+exits with an error. The original evidence maps and pass history remain in
+git history.

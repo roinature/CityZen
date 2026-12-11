@@ -2,7 +2,7 @@ import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, t
 import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
-import { SIDEWALK, WALK_Y, isPaved } from '../RoadSurface.js';
+import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
 import type { ObstacleMap, Obstacles } from './ObstacleMap.js';
 import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
@@ -19,6 +19,8 @@ export interface ExploreTile {
   town?: ExploreTown;
   grid: Grid;
   typeOf(id: string): BuildingType | undefined;
+  /** Height of the raised slab the building with this id stands on, if it has one (RoadSurface.lotSlabY). */
+  slabOf(id: string): number | undefined;
   /** Null for open land. */
   obstacles: ObstacleMap | null;
 }
@@ -38,12 +40,13 @@ export type RegionLookup = (dx: number, dz: number) => ExploreTile | null;
 export class ExploreWorld {
   state!: CityState;
   private typeById = new Map<string, BuildingType>();
+  private slabById = new Map<string, number>();
   private indexed: CityState['buildings'] | null = null;
   private indexedCount = -1;
   obstacles!: Obstacles;
   /** The rest of the region; without it, everything past the town's edge is 'outside'. */
   region: RegionLookup | null = null;
-  private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), obstacles: null };
+  private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), slabOf: id => this.slabById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
@@ -70,7 +73,12 @@ export class ExploreWorld {
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;
     this.typeById.clear();
-    for (const b of state.buildings) this.typeById.set(b.id, b.type);
+    this.slabById.clear();
+    for (const b of state.buildings) {
+      this.typeById.set(b.id, b.type);
+      const slab = lotSlabY(b);
+      if (slab !== undefined) this.slabById.set(b.id, slab);
+    }
     return true;
   }
 
@@ -130,6 +138,13 @@ export class ExploreWorld {
     return type ? BUILDING_DEFS[type].speedMultiplier ?? 1 : 1;
   }
 
+  /** Height of the raised slab of the lot at this point, if it has one. */
+  private slabAt(x: number, z: number): number | undefined {
+    const at = this.locate(x, z);
+    const id = at?.tile.grid[at.cx]?.[at.cz]?.buildingId;
+    return id ? at!.tile.slabOf(id) : undefined;
+  }
+
   /** Whether this point is on the raised sidewalk along a paved street. */
   onSidewalk(x: number, z: number): boolean {
     const cx = Math.floor(x), cz = Math.floor(z);
@@ -153,7 +168,7 @@ export class ExploreWorld {
     switch (this.surfaceAt(x, z)) {
       case 'road': return ROAD_Y;
       case 'water': return 0;
-      case 'lot': return this.onSidewalk(x, z) ? WALK_Y : this.typeAt(x, z) === BuildingType.PARK ? 0.024 : LOT_Y;
+      case 'lot': return this.onSidewalk(x, z) ? WALK_Y : this.typeAt(x, z) === BuildingType.PARK ? 0.024 : this.slabAt(x, z) ?? LOT_Y;
       default: return this.onSidewalk(x, z) ? WALK_Y : GROUND_Y;
     }
   }

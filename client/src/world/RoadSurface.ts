@@ -653,6 +653,44 @@ class RoadSurfaceBuilder {
   }
 }
 
+/**
+ * Height of the raised concrete slab a built downtown or industrial lot stands on,
+ * undefined for any other lot. The slab stops at the sidewalk, which keeps WALK_Y.
+ */
+export function lotSlabY(b: Pick<PlacedBuilding, 'type' | 'density' | 'developmentLevel'>): number | undefined {
+  if (!((b.developmentLevel ?? 0) > 0)) return undefined;
+  if (b.type === BuildingType.ZONE_COMMERCIAL || (b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.HIGH)) return 0.05;
+  if (b.type === BuildingType.ZONE_INDUSTRIAL) return 0.04;
+  return undefined;
+}
+
+/**
+ * A lot's slab at `y`, cut back from the sidewalk band along every paved side
+ * (the same band ExploreWorld.onSidewalk walks on), with a step up at its edge.
+ */
+function raisedSlab(mesh: MeshBuilder, x: number, z: number, y: number, paved: (dx: number, dz: number) => boolean, color: number): void {
+  const edges = [0, SIDEWALK, 1 - SIDEWALK, 1];
+  const walk = (i: number, j: number) => {
+    const dx = i - 1, dz = j - 1;
+    return (dx !== 0 && paved(dx, 0)) || (dz !== 0 && paved(0, dz)) || (dx !== 0 && dz !== 0 && paved(dx, dz));
+  };
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      const x0 = x + edges[i], x1 = x + edges[i + 1], z0 = z + edges[j], z1 = z + edges[j + 1];
+      // Under the sidewalk: a backing below it, so no gap shows where a bend leaves the band undrawn.
+      if (walk(i, j)) {
+        mesh.rect(x0, z0, x1, z1, 0.022, color);
+        continue;
+      }
+      mesh.rect(x0, z0, x1, z1, y, color);
+      if (i > 0 && walk(i - 1, j)) mesh.wall([x0, z0], [x0, z1], 0, y, color);
+      if (i < 2 && walk(i + 1, j)) mesh.wall([x1, z0], [x1, z1], 0, y, color);
+      if (j > 0 && walk(i, j - 1)) mesh.wall([x0, z0], [x1, z0], 0, y, color);
+      if (j < 2 && walk(i, j + 1)) mesh.wall([x0, z1], [x1, z1], 0, y, color);
+    }
+  }
+}
+
 /** Ground cover of the lots themselves: plazas, lawns, yards, parks and parking bays. */
 function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads: RoadMap, style: CityStyle): void {
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
@@ -661,8 +699,6 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
     if (isUtilityConduit(b.type) || isRailTrack(b.type)) continue;
     const { x, z } = b.position;
     const built = (b.developmentLevel ?? 0) > 0;
-    const urban = b.type === BuildingType.ZONE_COMMERCIAL
-      || (b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.HIGH);
     if (b.type === BuildingType.PARK) {
       mesh.rect(x, z, x + 1, z + 1, 0.024, style.lawn);
       const path = [0, 1, 2, 3].map(d => frontage(x, z, d));
@@ -690,10 +726,8 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
     } else if (!isRoad(b.type) && !isZone(b.type)) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       mesh.rect(x, z, x + w, z + d, 0.028, style.concrete);
-    } else if (built && urban) {
-      mesh.rect(x, z, x + 1, z + 1, 0.05, style.concrete);
-    } else if (built && b.type === BuildingType.ZONE_INDUSTRIAL) {
-      mesh.rect(x, z, x + 1, z + 1, 0.04, style.concrete);
+    } else if (lotSlabY(b) !== undefined) {
+      raisedSlab(mesh, x, z, lotSlabY(b)!, (dx, dz) => isPaved(roads.get(`${x + dx},${z + dz}`)?.type), style.concrete);
     } else if (built) {
       mesh.rect(x, z, x + 1, z + 1, 0.022, style.lawn);
     }
