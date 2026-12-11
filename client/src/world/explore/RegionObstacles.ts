@@ -1,5 +1,11 @@
 import type { BuildingEntrance, ObstacleMap, Obstacles } from './ObstacleMap.js';
 
+/** How far a door can be used from, in cells (see ObstacleMap.entranceNear). */
+const DOOR_REACH = 0.32;
+
+/** Doors of other towns, moved into the on-screen town's cells, by the door they copy. */
+const shifted = new WeakMap<BuildingEntrance, { dx: number; dz: number; door: BuildingEntrance }>();
+
 /**
  * The obstacles of the town on screen and of the region's other towns, in the
  * on-screen town's cells: a point beyond its edge is looked up in the map of
@@ -13,13 +19,45 @@ export class RegionObstacles implements Obstacles {
     private tileAt: (dx: number, dz: number) => ObstacleMap | null,
   ) {}
 
-  /** Doors are only used in the town on screen. */
-  get entrances(): readonly BuildingEntrance[] {
-    return this.home.entrances;
+  /** A door in another town carries its tile in its key: "dx,dz:key". */
+  entrance(key: string): BuildingEntrance | null {
+    const match = /^(-?\d+),(-?\d+):(.*)$/.exec(key);
+    if (!match) return this.home.entrance(key);
+    const dx = Number(match[1]), dz = Number(match[2]);
+    const door = this.map(dx, dz)?.entrance(match[3]);
+    return door ? this.shift(door, dx, dz) : null;
   }
 
+  /** The nearest door in reach, on whichever tile it stands. */
   entranceNear(x: number, z: number): BuildingEntrance | null {
-    return this.home.entranceNear(x, z);
+    let best: BuildingEntrance | null = null;
+    let distance = Infinity;
+    for (let dx = Math.floor((x - DOOR_REACH) / this.size); dx <= Math.floor((x + DOOR_REACH) / this.size); dx++) {
+      for (let dz = Math.floor((z - DOOR_REACH) / this.size); dz <= Math.floor((z + DOOR_REACH) / this.size); dz++) {
+        const door = this.map(dx, dz)?.entranceNear(x - dx * this.size, z - dz * this.size);
+        if (!door) continue;
+        const shifted = this.shift(door, dx, dz);
+        const d = Math.hypot(x - shifted.x, z - shifted.z);
+        if (d < distance) {
+          best = shifted;
+          distance = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * A door of another town placed in the on-screen town's cells; interiors are
+   * laid out from the door, so they follow. The same copy is handed out each time.
+   */
+  private shift(door: BuildingEntrance, dx: number, dz: number): BuildingEntrance {
+    if (!dx && !dz) return door;
+    const cached = shifted.get(door);
+    if (cached && cached.dx === dx && cached.dz === dz) return cached.door;
+    const copy = { ...door, key: `${dx},${dz}:${door.key}`, x: door.x + dx * this.size, z: door.z + dz * this.size };
+    shifted.set(door, { dx, dz, door: copy });
+    return copy;
   }
 
   private map(dx: number, dz: number): ObstacleMap | null {

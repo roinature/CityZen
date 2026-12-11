@@ -118,8 +118,12 @@ export class ExploreMode {
   /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
   private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
 
-  /** Called whenever explore mode ends. */
-  onExit: (() => void) | null = null;
+  /**
+   * Called whenever explore mode ends. `at` is where the player chose to stop,
+   * in cells of the town on screen (beyond its edge in another tile); null
+   * when the trip was ended for them, such as by leaving the town.
+   */
+  onExit: ((at: { x: number; z: number } | null) => void) | null = null;
   /** Called when the player crosses into another of their towns mid-trip. */
   onTownChange: ((town: ExploreTown) => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
@@ -157,7 +161,7 @@ export class ExploreMode {
     this.exitEl.className = 'hud-button drive-exit';
     this.exitEl.addEventListener('click', () => {
       if (this.traveller instanceof CarTraveller) this.switchTo(this.traveller.getOut());
-      else this.stop();
+      else this.stop(true);
     });
 
     const pad = document.createElement('div');
@@ -355,7 +359,8 @@ export class ExploreMode {
     this.world.payService = payer;
   }
 
-  stop(): void {
+  /** Ends the trip; `chosen` when the player stopped it themselves, so they arrive where they are. */
+  stop(chosen = false): void {
     const traveller = this.traveller;
     if (!traveller) return;
     this.traveller = null;
@@ -368,7 +373,7 @@ export class ExploreMode {
     this.cameraController.lookAt(traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
     this.hud.hidden = true;
     document.body.classList.remove('driving');
-    this.onExit?.();
+    this.onExit?.(chosen ? { x: traveller.x, z: traveller.z } : null);
   }
 
   update(deltaTime: number, state: CityState | null): void {

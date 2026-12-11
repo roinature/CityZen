@@ -150,3 +150,18 @@ test('a gas station in another town bills that town, and the HUD knows where the
   new ServiceStop().update(world, 64 + 5.5, 5.5, 0, car, 0.1);
   assert.deepEqual(bills, [['gas', 'east']]);
 });
+
+test('a door in another town can be used, and is found again by its key', () => {
+  const home = new ObstacleMap(64, [{ x0: 10, z0: 10, x1: 11, z1: 11, top: 0.5, entrance: { key: 'h', x: 10.5, z: 11, fx: 0, fz: 1, label: 'home' } }]);
+  const east = new ObstacleMap(64, [{ x0: 4, z0: 4, x1: 5, z1: 5, top: 0.5, entrance: { key: 'e', x: 4.5, z: 5, fx: 0, fz: 1, label: 'shop' } }]);
+  const obstacles = new RegionObstacles(home, 64, (dx, dz) => dx === 1 && dz === 0 ? east : null);
+  assert.equal(obstacles.entranceNear(10.5, 11.1)?.key, 'h');
+  const door = obstacles.entranceNear(64 + 4.5, 5.1)!;
+  assert.equal(door.key, '1,0:e');
+  assert.equal(door.x, 64 + 4.5);
+  assert.equal(door.label, 'shop');
+  assert.equal(obstacles.entranceNear(64 + 4.5, 4.9), null, 'not from behind the wall');
+  assert.equal(obstacles.entrance('1,0:e'), door, 'the same door each time');
+  assert.equal(obstacles.entrance('h')?.key, 'h');
+  assert.equal(obstacles.entrance('2,0:e'), null);
+});

@@ -690,7 +690,7 @@ function toggleExplore(kind: ExploreKind): void {
   secondaryToolbar.setExploreOpen(false);
   const current = exploreMode.getKind();
   if (current) {
-    exploreMode.stop();
+    exploreMode.stop(current === kind);
     if (current === kind) return;
   }
   if (explorePicking === kind) {
@@ -712,16 +712,17 @@ function toggleExplore(kind: ExploreKind): void {
 }
 
 /** Leaves explore mode, or stops waiting for a starting spot. */
-function stopExploring(): void {
+/** `chosen` when the player ended the trip, so they arrive in whichever town they stopped in. */
+function stopExploring(chosen = false): void {
   setExplorePicking(null);
-  exploreMode.stop();
+  exploreMode.stop(chosen);
 }
 
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   onFinance: toggleFinancePanel,
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
-      stopExploring();
+      stopExploring(true);
       return true;
     }
     return false;
@@ -745,10 +746,26 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   },
 });
 
-exploreMode.onExit = () => {
+exploreMode.onExit = (at) => {
   mapInput.enabled = true;
   refreshExploreButton();
+  if (at) arriveAt(at.x, at.z);
 };
+
+/** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
+let arrivalLook: { cityId: string; x: number; z: number } | null = null;
+
+/** A trip that ends in another of the player's towns opens that town, looking at the spot. */
+function arriveAt(x: number, z: number): void {
+  const size = cityState?.grid.length;
+  if (!size) return;
+  const dx = Math.floor(x / size), dz = Math.floor(z / size);
+  if (!dx && !dz) return;
+  const town = regionView.townAt(x * CELL_SIZE, z * CELL_SIZE);
+  if (!town) return;
+  arrivalLook = { cityId: town.cityId, x: x - dx * size, z: z - dz * size };
+  travelToCity(town.cityId, town.name);
+}
 exploreMode.onChange = () => refreshExploreButton();
 
 const readOnlyPill = document.createElement('span');
@@ -838,6 +855,8 @@ connect({
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
       cameraController.frameCity(city);
+      if (arrivalLook?.cityId === city.id) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
+      arrivalLook = null;
     }
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid, city.tile);
@@ -1640,7 +1659,7 @@ window.addEventListener('keydown', (e) => {
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
   } else if (exploreMode.isActive() || explorePicking) {
-    stopExploring();
+    stopExploring(true);
   } else if (buildMode.isMoving()) {
     finishMoveMode(buildMode.getMovingBuilding());
   } else if (buildingCard.isVisible()) {

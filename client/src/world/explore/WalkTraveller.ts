@@ -176,7 +176,7 @@ export class WalkTraveller implements Traveller {
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     if (this.outside && this.interior.entrance) {
       const previous = this.interior.entrance;
-      const current = world.obstacles.entrances.find(entrance => entrance.key === previous.key);
+      const current = world.obstacles.entrance(previous.key);
       if (!current) {
         this.leaveHome(world);
       } else if (current.liveBuilding !== previous.liveBuilding) {

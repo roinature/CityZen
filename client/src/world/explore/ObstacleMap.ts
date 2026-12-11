@@ -33,7 +33,8 @@ export interface Obstacle {
 
 /** What stands where, as the travellers ask it: one town's map, or the region's (see RegionObstacles). */
 export interface Obstacles {
-  readonly entrances: readonly BuildingEntrance[];
+  /** The door with this key, as it stands now (its building may have been redesigned). */
+  entrance(key: string): BuildingEntrance | null;
   entranceNear(x: number, z: number): BuildingEntrance | null;
   heightAt(x: number, z: number): number;
   heightNear(x: number, z: number, radius: number): number;
@@ -60,6 +61,10 @@ export class ObstacleMap implements Obstacles {
       const cz0 = Math.max(0, Math.floor(o.z0)), cz1 = Math.min(size - 1, Math.floor(o.z1 - 1e-6));
       for (let x = cx0; x <= cx1; x++) for (let z = cz0; z <= cz1; z++) this.buckets[x * size + z].push(o);
     }
+  }
+
+  entrance(key: string): BuildingEntrance | null {
+    return this.entrances.find(e => e.key === key) ?? null;
   }
 
   /** Only the front of a door can be used, never the wall behind it. */

@@ -61,10 +61,11 @@ export class ExploreWorld {
     this.state = state;
     // The renderer caches this map and refreshes it when an imported asset finishes loading.
     const obstacles = this.loadObstacles();
+    const changed = obstacles !== this.home.obstacles;
     this.home.grid = state.grid;
     this.home.town = { cityId: state.id, name: state.name };
     this.home.obstacles = obstacles;
-    this.obstacles = new RegionObstacles(obstacles, state.grid.length, (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null);
+    if (changed) this.obstacles = new RegionObstacles(obstacles, state.grid.length, (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null);
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;
