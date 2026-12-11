@@ -107,6 +107,9 @@ export class ExploreMode {
   private ocean: Ocean | null = null;
   /** What the sea's cell map was last built for, so it is built again only when a tile loads. */
   private oceanKey = '';
+  /** A number for each tile the sea's map has met: a tile built again (its terrain loaded) is a new one. */
+  private tileIds = new WeakMap<ExploreTile, number>();
+  private nextTileId = 0;
   private aircraftPicker: HTMLLabelElement;
   private hud: HTMLDivElement;
   private speedEl: HTMLSpanElement;
@@ -385,7 +388,16 @@ export class ExploreMode {
     const size = state.grid.length;
     let key = `${state.id}:${size}`;
     for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
-      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) key += (dx || dz) && this.world.region?.(dx, dz) ? '1' : '0';
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
+        const tile = (dx || dz) && this.world.region?.(dx, dz);
+        if (!tile) {
+          key += ':';
+          continue;
+        }
+        let id = this.tileIds.get(tile);
+        if (id === undefined) this.tileIds.set(tile, id = this.nextTileId++);
+        key += `:${id}`;
+      }
     }
     if (key !== this.oceanKey) {
       this.oceanKey = key;

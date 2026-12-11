@@ -1,0 +1,26 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search);
+const az = Number(q.get('az') ?? 25), el = Number(q.get('el') ?? 10);
+const W = 1024, H = 768;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true;
+document.body.style.margin = '0'; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb9c2c9);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.2); sun.position.set(4, 6, 5); sun.castShadow = true; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshStandardMaterial({ color: 0x777b7d, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+new GLTFLoader().load('/out/bus-stop.glb', gltf => {
+  const m = gltf.scene; scene.add(m);
+  let tris = 0, meshes = 0; const mats = new Set<THREE.Material>();
+  m.traverse((o: any) => { if (o.isMesh) { meshes++; tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; mats.add(o.material); } });
+  const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+  const d = Math.max(s.x, s.y * 1.6) * 1.25 / (2 * Math.tan(15 * Math.PI / 180));
+  const a = az * Math.PI / 180, e = el * Math.PI / 180;
+  cam.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d); cam.lookAt(c);
+  let f = 0; (function tick() { renderer.render(scene, cam); if (++f === 30) (window as any).__done = { meshes, tris, mats: mats.size, size: s.toArray(), min: b.min.toArray() }; requestAnimationFrame(tick); })();
+}, undefined, e => { (window as any).__done = { error: String(e) }; });

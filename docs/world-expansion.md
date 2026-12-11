@@ -70,11 +70,14 @@ The legacy central server (`?server`) is left as it is and doesn't get expansion
 - **Arriving:** stopping a trip in another of the player's towns opens that town, looking at the spot. A trip ended for the player, such as by leaving the town, doesn't.
 - Tests: [exploreGround.test.ts](../client/tests/exploreGround.test.ts), [regionGround.test.ts](../client/tests/regionGround.test.ts).
 
-## Phase 5: Streaming and life between towns
+## Phase 5: Streaming and life between towns (done)
 
-- Keep the tile under the player and its 8 neighbours loaded, and free the rest.
-- Use simpler buildings for towns that aren't next to the player.
-- Cars and trains cross borders on joined roads and rail instead of vanishing at the edge. This needs `calculateEdgeConnections` to record rail as well as roads.
+- **Traffic in nearby towns:** a neighbour whose edge is within 32 cells of the camera (or of the explorer) runs its own cars and trains, and stops them past 48 cells. [RegionView.ts](../client/src/world/RegionView.ts) steps each one on that town's ground, at half the home town's car count.
+- **Cars cross borders:** a car reaching a road joined to the next town is handed to that town's traffic, keeping its model and speed, instead of turning back or vanishing. A town no longer makes up cars arriving on a joined road: they come from its neighbour. Each car's direction out comes from the edge it crossed.
+- **Trains cross borders:** a train leaving on joined rail runs on in the next town, carriage by carriage. Its carriages past the edge stay hidden until they cross, so a train is never drawn twice.
+- **Far towns are drawn simply:** a town whose edge is more than 72 cells from the camera (full detail again inside 56) is drawn with each building as one plain block, low-poly trees, and no people or small street props. In a test with a dense city two tiles off, its cost in view fell from 11.2M triangles and 1014 draw calls to 0.8M and 350.
+- Not done: loading and freeing tiles as the player moves. The region is small enough to keep whole.
+- Tests: [trafficBorder.test.ts](../client/tests/trafficBorder.test.ts), [regionGround.test.ts](../client/tests/regionGround.test.ts), [rendererGround.test.ts](../client/tests/rendererGround.test.ts).
 
 ## Later
 

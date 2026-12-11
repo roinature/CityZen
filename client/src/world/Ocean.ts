@@ -28,6 +28,11 @@ import type { LightingControls } from '../scene/LightingSetup.js';
 const METRES = 1 / TRUE_TERRAIN_SCALE;
 /** Where the surface rests, in world units: the height the boats float at. */
 const SURFACE_Y = 0.012;
+/**
+ * The lowest a trough may fall, in world units: above the flat water painted
+ * on the terrain beneath, which would otherwise show through it.
+ */
+const TROUGH_Y = 0.004;
 /** Furthest shore distance stored in the cell map, in cells. */
 const DIST_RANGE = 16;
 
@@ -35,14 +40,14 @@ export const OCEAN_LOOK = {
   windDir: new THREE.Vector2(1.0, 0.55).normalize(),
   waveCount: 20,
   baseWavelength: 150.0, // metres: the longest swell
-  amplitude: 0.28,       // metres: a calm coast
+  amplitude: 0.2,        // metres: a calm coast
   choppy: 0.5,
   dirSpread: 0.95,
   freqMul: 1.19,
   ampMul: 0.82,
   speed: 1.0,
   detailScale: 0.3,
-  detailStrength: 0.14,
+  detailStrength: 0.12,
   clarity: 1.0,
   depthFalloff: 0.16,
   sssStrength: 0.35,
@@ -213,6 +218,7 @@ const VERTEX = /* glsl */ `
   uniform float uTime;
   uniform float uMetres;
   uniform float uSurfaceY;
+  uniform float uTroughY;
   ${CELLS}
   ${NOISE}
   ${GERSTNER}
@@ -234,6 +240,7 @@ const VERTEX = /* glsl */ `
 
     WaveSample w = sampleOcean(worldPos.xz * uMetres);
     vec3 displaced = worldPos + w.displacement * (open / uMetres);
+    displaced.y = max(displaced.y, uTroughY);
 
     vWorldPos = displaced;
     vNormal   = normalize(mix(vec3(0.0, 1.0, 0.0), w.normal, open));
@@ -338,7 +345,9 @@ const FRAGMENT = /* glsl */ `
     Nr = normalize(N + vec3(spk.x, 0.0, spk.z) * uSunGlitter * detFade);
     #endif
     vec3 R = reflect(-V, Nr);
-    R.y = abs(R.y);   // rays that dip below the horizon mirror back up
+    // Rays that dip below the horizon mirror back up, and none skim it: the
+    // haze there is near white, and the sea would read as grey.
+    R.y = max(abs(R.y), 0.06);
     vec3 reflection = skyRadiance(R, sunDir, uNight, uTime);
 
     float fres = fresnelF(max(dot(N, V), 0.0), 0.02);
@@ -371,7 +380,9 @@ const FRAGMENT = /* glsl */ `
     float D = dggx(max(dot(N, H), 0.0), rough * rough);
     float fh = fresnelF(max(dot(H, V), 0.0), 0.02);
     float sunNoL = max(dot(Ns, sunDir), 0.0);
-    color += vec3(1.0, 0.94, 0.82) * D * fh * sunNoL * 3.0 * sunLight;
+    // Capped: the glow pass would smear thousands of tiny over-bright glints
+    // into a white haze over the whole sea.
+    color += vec3(1.0, 0.94, 0.82) * min(D * fh * sunNoL * 3.0 * sunLight, 1.2);
 
     // Foam: from breaking folds, whitecap crests and the shoreline band.
     float breakE = smoothstep(uFoamThreshold, uFoamThreshold - uFoamSoftness, vFold);
@@ -512,6 +523,7 @@ export class Ocean {
       uNight: { value: 0 },
       uMetres: { value: METRES },
       uSurfaceY: { value: SURFACE_Y },
+      uTroughY: { value: TROUGH_Y },
       uWindDir: { value: c.windDir.clone() },
       uWaveCount: { value: c.waveCount },
       uBaseFreq: { value: (2 * Math.PI) / c.baseWavelength },

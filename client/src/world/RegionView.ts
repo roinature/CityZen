@@ -39,6 +39,12 @@ const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
  */
 const TRAFFIC_ON = 32;
 const TRAFFIC_OFF = 48;
+/**
+ * A town is drawn in less detail once the focus is two tiles or more away,
+ * in cells from its edge, and in full again inside DETAIL_NEAR.
+ */
+const DETAIL_FAR = DEFAULT_GRID_SIZE + 8;
+const DETAIL_NEAR = DEFAULT_GRID_SIZE - 8;
 /** Towns other than the one on screen run this share of its cars. */
 const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -72,6 +78,8 @@ interface NeighbourTile {
     traffic?: CarManager;
     /** Its trains, alongside its cars. */
     trains?: TrainManager;
+    /** Drawn in less detail, being far from the focus. */
+    distant?: boolean;
   };
   /** Open land's water and steep cells; worked out again once the region's terrain has loaded. */
   open?: ExploreTile;
@@ -243,6 +251,11 @@ export class RegionView {
       const town = tile.town;
       if (!town) continue;
       const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      const distant = town.distant ? away > DETAIL_NEAR : away > DETAIL_FAR;
+      if (distant !== !!town.distant) {
+        town.distant = distant;
+        town.renderer.setDistant(distant);
+      }
       if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
         town.traffic = new CarManager(tile.group);
         town.traffic.setMaxCars(this.townCars());

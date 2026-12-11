@@ -1982,6 +1982,7 @@ if (import.meta.env.DEV) {
       get explore() { return exploreMode; },
       get region() { return regionView; },
       get camera() { return cameraController; },
+      get scene() { return sceneManager; },
     },
   });
 }

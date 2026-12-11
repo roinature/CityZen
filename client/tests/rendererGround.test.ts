@@ -82,3 +82,25 @@ test('each town renderer stands on its own ground, whatever the town on screen s
     setGround(null);
   }
 });
+
+test('a distant town draws each building as one block, and its full detail comes back up close', () => {
+  const root = new THREE.Group();
+  const renderer = new CityRenderer(root, new THREE.Group());
+  renderer.setGround(null);
+  renderer.syncState(town());
+  renderer.update(0.016, false);
+  const blocks = () => root.children.find(o => o.name === 'distant-blocks') as THREE.InstancedMesh | undefined;
+  const shown = () => root.children.filter(o => o.visible && o.name !== 'distant-blocks');
+  const near = shown();
+
+  renderer.setDistant(true);
+  renderer.update(0.016, false);
+  const far = blocks();
+  assert.ok(far && far.count > 0, 'far away, the buildings are blocks');
+  assert.ok(shown().length < near.length, 'the detailed buildings are hidden');
+
+  renderer.setDistant(false);
+  assert.equal(blocks(), undefined, 'up close, the blocks are gone');
+  assert.deepEqual(shown(), near, 'every detailed group shows again');
+  renderer.clear();
+});

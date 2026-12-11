@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
+
+/** A simple tree's size for an imported tree of scale 1: about as tall and wide. */
+const SIMPLE_TREE_SCALE = 0.4;
 
 export interface TreePlacement {
   x: number;
@@ -122,7 +126,31 @@ export class TreeModels {
   /** The ground of the town these stand in, kept for a build that finishes after the download. */
   private ground: HeightField | null = null;
 
+  /** Far from the camera, the same trees drawn as simple low-poly ones instead. */
+  private distant = false;
+  private simple: THREE.Group | null = null;
+
   constructor(private onReady: () => void) { this.group.name = 'imported-trees'; }
+
+  setDistant(distant: boolean): void {
+    if (distant === this.distant) return;
+    this.distant = distant;
+    this.showDetail();
+  }
+
+  /** Shows the imported trees near, or the simple ones (built the first time) far. */
+  private showDetail(): void {
+    for (const child of this.group.children) child.visible = child === this.simple ? this.distant : !this.distant;
+    if (!this.distant || this.simple || !this.placements.length || !this.style) return;
+    const leaves = this.style.leaves;
+    const trees: CountryTree[] = withGround(this.ground, () => this.placements.map(tree => ({
+      x: tree.x * CELL_SIZE, y: 0.03 + groundAt(tree.x, tree.z), z: tree.z * CELL_SIZE,
+      pine: false, angle: tree.roll * 40, scale: tree.scale * SIMPLE_TREE_SCALE * CELL_SIZE,
+      color: leaves[Math.floor(tree.roll * 97) % leaves.length],
+    })));
+    this.simple = treeMeshes(trees, 'distant-trees', false);
+    this.group.add(this.simple);
+  }
 
   rebuild(placements: readonly TreePlacement[], style: CityStyle): boolean {
     this.ground = getGround();
@@ -136,10 +164,12 @@ export class TreeModels {
       void loadTreeTemplates().then(templates => {
         this.templates = templates;
         withGround(this.ground, () => this.build());
+        this.showDetail();
         this.onReady();
       }).catch(error => console.warn('Imported trees unavailable; keeping procedural trees.', error))
         .finally(() => { this.loading = false; });
     }
+    this.showDetail();
     return Boolean(this.templates);
   }
 
@@ -193,6 +223,11 @@ export class TreeModels {
   }
 
   clear(): void {
+    if (this.simple) {
+      this.group.remove(this.simple);
+      disposeTreeMeshes(this.simple);
+      this.simple = null;
+    }
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       if (child instanceof THREE.InstancedMesh) {
