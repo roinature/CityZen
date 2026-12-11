@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import {
-  BuildingType, TRUE_TERRAIN_SCALE, buildHeightField, createEmptyGrid, loadSiteRegion, setSiteRegionLoader,
+  BuildingType, TRUE_TERRAIN_SCALE, buildHeightField, createEmptyGrid, loadSiteRegion, setGridBuilding, setSiteRegionLoader,
   type CityState, type HeightField, type PlacedBuilding, type TilePosition, type WorldState,
 } from '@cityzen/shared';
 
@@ -41,10 +41,13 @@ interface Tile {
 
 function town(id: string, tile: TilePosition): CityState {
   const buildings: PlacedBuilding[] = [];
+  const grid = createEmptyGrid();
   for (let x = 10; x < 50; x++) {
-    buildings.push({ id: `road-${x}`, type: BuildingType.ROAD_STREET, position: { x, z: 30 }, placedBy: 'p', placedAt: 0, orientation: 'EW' });
+    const road: PlacedBuilding = { id: `road-${x}`, type: BuildingType.ROAD_STREET, position: { x, z: 30 }, placedBy: 'p', placedAt: 0, orientation: 'EW' };
+    buildings.push(road);
+    setGridBuilding(grid, road);
   }
-  return { id, name: id, ownerId: 'p', siteId: SITE, tile, grid: createEmptyGrid(), buildings } as unknown as CityState;
+  return { id, name: id, ownerId: 'p', siteId: SITE, tile, grid, buildings } as unknown as CityState;
 }
 
 function setUp(others: Record<string, TilePosition> = { north: { tx: 0, tz: -1 } }) {
@@ -192,4 +195,28 @@ test('outer tiles wait for real ground, and the woods go with them', () => {
     view.clear();
     setTerrainRelief(100);
   }
+});
+
+test('explore mode sees a town next door, open land, and nothing past the drawn ground', () => {
+  setTerrainRelief(100);
+  const { view } = setUp();
+  try {
+    const north = view.exploreTile(0, -1)!;
+    assert.equal(north.typeOf(north.grid[20][30].buildingId!), BuildingType.ROAD_STREET);
+    assert.ok(north.obstacles, 'a town has its buildings to walk into');
+    const east = view.exploreTile(1, 0)!;
+    assert.equal(east.obstacles, null);
+    assert.equal(east.grid.length, 64);
+    assert.equal(view.exploreTile(1, 0), east, 'open land is worked out once');
+    assert.ok(view.exploreTile(2, 2), 'outer tiles stand on real ground');
+    assert.equal(view.exploreTile(3, 0), null, 'beyond the region');
+    setTerrainRelief(0);
+    view.update(0, false);
+    assert.ok(view.exploreTile(1, 0), 'flat land next door is drawn with terrain off');
+    assert.equal(view.exploreTile(2, 0), null, 'outer tiles are not drawn with terrain off');
+  } finally {
+    view.clear();
+    setTerrainRelief(100);
+  }
+  assert.equal(view.exploreTile(0, -1), null, 'nothing once the view is cleared');
 });

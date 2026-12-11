@@ -3,6 +3,8 @@ import {
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
   REGION_RADIUS,
+  applySiteTerrain,
+  createEmptyGrid,
   getSite,
   getStarterEntranceX,
   hasSiteRegion,
@@ -15,7 +17,9 @@ import {
   type TilePosition,
   type WorldCityEntry,
   type WorldState,
+  type BuildingType,
 } from '@cityzen/shared';
+import type { ExploreTile } from './explore/ExploreWorld.js';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
 import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
@@ -44,7 +48,16 @@ interface NeighbourTile {
    */
   outer: boolean;
   /** Set when one of the player's towns stands on this tile. */
-  town?: { entry: WorldCityEntry; renderer: CityRenderer; signature: string; buildings: number };
+  town?: {
+    entry: WorldCityEntry;
+    renderer: CityRenderer;
+    signature: string;
+    buildings: number;
+    /** The town as explore mode sees it; dropped whenever the town is redrawn. */
+    explore?: ExploreTile;
+  };
+  /** Open land's water and steep cells; worked out again once the region's terrain has loaded. */
+  open?: ExploreTile;
 }
 
 /**
@@ -56,6 +69,7 @@ interface NeighbourTile {
 export class RegionView {
   readonly group = new THREE.Group();
   private tiles: NeighbourTile[] = [];
+  private byOffset = new Map<string, NeighbourTile>();
   private activeKey = '';
   private refreshTimer = 0;
   private look: CityLook | null = null;
@@ -99,9 +113,11 @@ export class RegionView {
           if (dx || dz) this.tiles.push(this.createTile(site.id, { tx, tz }, dx, dz));
         }
       }
+      for (const tile of this.tiles) this.byOffset.set(`${tile.dx},${tile.dz}`, tile);
       if (!hasSiteRegion(site.id)) {
         void loadSiteRegion(site.id).then(() => {
           if (this.activeKey !== key) return;
+          for (const tile of this.tiles) tile.open = undefined;
           this.repaintGrounds(site.id);
           this.raiseTiles();
           this.plantTrees();
@@ -129,6 +145,32 @@ export class RegionView {
     return this.tiles.find(tile => tile.dx === dx && tile.dz === dz)?.town?.entry ?? null;
   }
 
+  /**
+   * The tile at this offset as explore mode sees it, so a trip can carry on
+   * across the town's edge. Null beyond the region and where no ground is
+   * drawn to stand on: an outer tile before real ground is up, or a tile next
+   * door still flat while the town on screen stands on raised ground.
+   */
+  exploreTile(dx: number, dz: number): ExploreTile | null {
+    const tile = this.byOffset.get(`${dx},${dz}`);
+    if (!tile || !this.siteId) return null;
+    if (!tile.field && (tile.outer || terrainScale() > 0)) return null;
+    if (tile.town) {
+      if (tile.town.explore) return tile.town.explore;
+      const state = this.getTown(tile.town.entry.cityId);
+      if (!state) return null;
+      const types = new Map<string, BuildingType>(state.buildings.map(b => [b.id, b.type]));
+      tile.town.explore = { grid: state.grid, typeOf: id => types.get(id), obstacles: tile.town.renderer.getObstacles() };
+      return tile.town.explore;
+    }
+    if (!tile.open) {
+      const grid = createEmptyGrid(DEFAULT_GRID_SIZE);
+      applySiteTerrain(grid, this.siteId, tile.tile);
+      tile.open = { grid, typeOf: () => undefined, obstacles: null };
+    }
+    return tile.open;
+  }
+
   /** Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
     if (!this.tiles.length) return;
@@ -153,6 +195,7 @@ export class RegionView {
       tile.ground.material.dispose();
     }
     this.tiles = [];
+    this.byOffset.clear();
     this.activeKey = '';
     this.siteId = null;
     this.home = null;
@@ -279,6 +322,7 @@ export class RegionView {
     if (signature === town.signature) return;
     town.signature = signature;
     town.renderer.syncState(state);
+    town.explore = undefined;
     // New roads level the ground under them, so the map beneath changes with the layout.
     if (state.buildings.length !== town.buildings) {
       town.buildings = state.buildings.length;

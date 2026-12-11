@@ -35,3 +35,44 @@ test('a low box stays a step even when it stands high on the hill', () => {
   assert.equal(map.heightAt(5, 5), 0);
   assert.ok(!map.hits(5, 5, 0, 3.02));
 });
+
+const { RegionObstacles } = await import('../src/world/explore/RegionObstacles.ts');
+const { ExploreWorld } = await import('../src/world/explore/ExploreWorld.ts');
+const { BuildingType, createEmptyGrid, setGridBuilding } = await import('@cityzen/shared');
+
+test('the region\'s obstacles are looked up on the tile a point falls on', () => {
+  const home = new ObstacleMap(64, []);
+  // A house on the east tile's first cells, in that tile's own cells.
+  const east = new ObstacleMap(64, [{ x0: 0, z0: 10, x1: 1, z1: 11, top: 0.5 }]);
+  const obstacles = new RegionObstacles(home, 64, (dx, dz) => dx === 1 && dz === 0 ? east : null);
+  assert.equal(obstacles.heightAt(64.5, 10.5), 0.5);
+  assert.equal(obstacles.heightAt(0.5, 10.5), 0);
+  assert.equal(obstacles.heightAt(-0.5, 10.5), 0, 'open land has nothing standing on it');
+  // Standing in the town on screen, right by the border: the house across it is in reach.
+  assert.ok(obstacles.hits(63.8, 10.5, 0.3));
+  assert.ok(!obstacles.hits(63.2, 10.5, 0.3));
+});
+
+test('explore lookups carry on across the town\'s edge onto the region\'s tiles', () => {
+  const grid = createEmptyGrid(64);
+  const state = { grid, buildings: [] } as never;
+  const eastGrid = createEmptyGrid(64);
+  const road = { id: 'r', type: BuildingType.ROAD_STREET, position: { x: 0, z: 5 }, placedBy: 'p', placedAt: 0, orientation: 'EW' as const };
+  setGridBuilding(eastGrid, road);
+  const westGrid = createEmptyGrid(64);
+  westGrid[63][5].terrain = 'water';
+  const world = new ExploreWorld({} as never, {} as never, {} as never, () => new ObstacleMap(64, []));
+  world.sync(state);
+  assert.equal(world.surfaceAt(64.5, 5.5), 'outside', 'without the region, the edge is the end');
+  world.region = (dx, dz) =>
+    dx === 1 && dz === 0 ? { grid: eastGrid, typeOf: id => id === 'r' ? BuildingType.ROAD_STREET : undefined, obstacles: null }
+    : dx === -1 && dz === 0 ? { grid: westGrid, typeOf: () => undefined, obstacles: null }
+    : null;
+  assert.equal(world.surfaceAt(64.5, 5.5), 'road');
+  assert.equal(world.typeAt(64.5, 5.5), BuildingType.ROAD_STREET);
+  assert.equal(world.surfaceAt(65.5, 5.5), 'ground');
+  assert.equal(world.surfaceAt(-0.5, 5.5), 'water');
+  assert.equal(world.surfaceAt(0.5, 5.5), 'ground');
+  assert.equal(world.surfaceAt(128.5, 5.5), 'outside', 'a tile the region doesn\'t give');
+  assert.equal(world.buildingIdAt(64.5, 5.5), undefined, 'services stay in the town on screen');
+});

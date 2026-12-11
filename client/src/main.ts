@@ -210,6 +210,7 @@ const exploreMode = new ExploreMode(
 );
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
+exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
@@ -1942,6 +1943,7 @@ if (import.meta.env.DEV) {
       get client() { return gameClient; },
       get city() { return cityState; },
       get world() { return worldState; },
+      get explore() { return exploreMode; },
     },
   });
 }

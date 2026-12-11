@@ -6,7 +6,7 @@ import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
-import { ExploreWorld } from './ExploreWorld.js';
+import { ExploreWorld, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
@@ -330,6 +330,11 @@ export class ExploreMode {
   /** Hears every crash the player's car is in, with its strength 0..1. */
   setCrashListener(listener: (strength: number) => void): void {
     this.world.onCrash = listener;
+  }
+
+  /** Lets travellers carry on past the town's edge, onto the tiles `region` returns. */
+  setRegion(region: RegionLookup | null): void {
+    this.world.region = region;
   }
 
   /** Charges garage repairs and fuel to the city treasury. */

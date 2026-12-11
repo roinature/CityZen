@@ -31,6 +31,15 @@ export interface Obstacle {
   entrance?: BuildingEntrance;
 }
 
+/** What stands where, as the travellers ask it: one town's map, or the region's (see RegionObstacles). */
+export interface Obstacles {
+  readonly entrances: readonly BuildingEntrance[];
+  entranceNear(x: number, z: number): BuildingEntrance | null;
+  heightAt(x: number, z: number): number;
+  heightNear(x: number, z: number, radius: number): number;
+  hits(x: number, z: number, radius: number, y?: number): boolean;
+}
+
 /** Below this, a box is something you step over rather than walk into. */
 export const STEP_HEIGHT = 0.08;
 
@@ -38,7 +47,7 @@ export const STEP_HEIGHT = 0.08;
  * Building footprints bucketed by cell, so explore modes can ask "what is
  * standing here, and how tall" without touching the meshes.
  */
-export class ObstacleMap {
+export class ObstacleMap implements Obstacles {
   private buckets: Obstacle[][];
   readonly entrances: readonly BuildingEntrance[];
 
