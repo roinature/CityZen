@@ -81,7 +81,17 @@ export class RegionObstacles implements Obstacles {
     return top;
   }
 
-  hits(x: number, z: number, radius: number, y = 0): boolean {
-    return this.heightNear(x, z, radius) > y;
+  walkableTopAt(x: number, z: number, maxY: number): number {
+    const dx = Math.floor(x / this.size), dz = Math.floor(z / this.size);
+    return this.map(dx, dz)?.walkableTopAt(x - dx * this.size, z - dz * this.size, maxY) ?? -Infinity;
+  }
+
+  hits(x: number, z: number, radius: number, y = 0, head = Infinity): boolean {
+    for (let dx = Math.floor((x - radius) / this.size); dx <= Math.floor((x + radius) / this.size); dx++) {
+      for (let dz = Math.floor((z - radius) / this.size); dz <= Math.floor((z + radius) / this.size); dz++) {
+        if (this.map(dx, dz)?.hits(x - dx * this.size, z - dz * this.size, radius, y, head)) return true;
+      }
+    }
+    return false;
   }
 }

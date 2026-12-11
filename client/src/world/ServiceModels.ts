@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
-import { createPumpingStation, hasPumpingStation } from './PumpingStation.js';
+import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
 import { createAirport, hasAirport } from './Airport.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
@@ -758,6 +758,22 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   // The model stands on its pad (see CityRenderer); heights are measured from there.
   const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
+  const pump = model.getObjectByName('forma-pumping-station');
+  if (pump) {
+    for (const part of pump.userData.collisionParts as PumpCollisionPart[]) {
+      box.min.fromArray(part.min);
+      box.max.fromArray(part.max);
+      box.applyMatrix4(pump.matrixWorld);
+      boxes.push({
+        x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+        x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        bottom: box.min.y / CELL_SIZE,
+        top: box.max.y / CELL_SIZE - base, base,
+        walkable: part.name === 'catwalk' || part.name === 'stair_landing' || part.name.startsWith('stair_tread_'),
+      });
+    }
+    return boxes;
+  }
   model.traverse(child => {
     if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
     box.setFromObject(child);
