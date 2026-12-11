@@ -261,6 +261,25 @@ export class ExploreMode {
     return this.traveller && { x: this.traveller.x, z: this.traveller.z };
   }
 
+  /**
+   * How close the player is to open water, 1 at the shore and 0 from about
+   * six cells (300 m) inland. Samples rings around the player, so call it a
+   * few times a second, not every frame.
+   */
+  waterNearby(): number {
+    const at = this.getPosition();
+    if (!at) return 0;
+    const RINGS = 6;
+    for (let r = 0; r <= RINGS; r++) {
+      const steps = r === 0 ? 1 : 8 + 4 * r;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        if (this.world.surfaceAt(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r) === 'water') return 1 - r / (RINGS + 1);
+      }
+    }
+    return 0;
+  }
+
   getKind(): ExploreKind | null {
     return this.traveller?.kind ?? null;
   }
