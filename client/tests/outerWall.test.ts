@@ -5,7 +5,7 @@ import {
   CELL_SIZE, DEFAULT_GRID_SIZE, TRUE_TERRAIN_SCALE, buildHeightField, loadSiteRegion, setSiteRegionLoader,
 } from '@cityzen/shared';
 import {
-  REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, type GroundTile,
+  REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, regionApron, type GroundTile,
 } from '../src/world/regionGround.ts';
 
 const SITE = 'judean-hills';
@@ -102,4 +102,59 @@ test('without a raised southern tile the road ramps from the town’s edge', () 
   const road = entranceProfile(home, 31.5, 0, 4 * SIZE);
   assert.ok(Math.abs(road(31, SIZE) - home[0].field.heightAt(31, SIZE)) < 1e-5);
   assert.equal(road(31, 4 * SIZE), 0);
+});
+
+/** The whole region, five tiles across, around the town at the home tile. */
+function wholeRegion(): GroundTile[] {
+  const tiles: GroundTile[] = [];
+  for (let dz = -2; dz <= 2; dz++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const field = buildHeightField(SITE, { tx: dx, tz: dz }, { scale: TRUE_TERRAIN_SCALE });
+      tiles.push({ dx, dz, field, lift: dx || dz ? REGION_GROUND_LIFT : 0 });
+    }
+  }
+  return tiles;
+}
+
+test('the ground beyond the region starts on its edge and settles to the horizon', () => {
+  const tiles = wholeRegion();
+  const apron = regionApron(tiles);
+  const geometry = apron.geometry();
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const east = tiles.find(tile => tile.dx === 2 && tile.dz === 0)!;
+  let onEdge = 0;
+  let far = 0;
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    assert.ok(normal.getY(i) > 0, `ground faces down at ${x}, ${z}`);
+    if (x === 3 * SIZE && z > 0 && z < SIZE) {
+      assert.ok(Math.abs(y - (east.field.heightAt(SIZE, z) + REGION_GROUND_LIFT)) < 1e-5, `gap at the edge, z ${z}`);
+      onEdge++;
+    }
+    if (Math.max(Math.abs(x - SIZE / 2), Math.abs(z - SIZE / 2)) > 2.5 * SIZE + 320) {
+      assert.ok(Math.abs(y - apron.horizon) < 1e-5);
+      far++;
+    }
+    // Every vertex is where heightAt says it is.
+    if (x > 3 * SIZE && z > -2 * SIZE && z < 3 * SIZE) assert.ok(Math.abs(y - apron.heightAt(x, z)) < 1e-4, `heightAt off at ${x}, ${z}`);
+  }
+  assert.ok(onEdge > 0 && far > 0);
+  const edge = tiles.flatMap(tile => [tile.field.heightAt(0, 0)]);
+  assert.ok(apron.horizon > Math.min(...edge) - 5 && apron.horizon < Math.max(...edge) + 5);
+});
+
+test('the entrance road runs on, without a step, onto the ground beyond the region', () => {
+  const tiles = wholeRegion();
+  const apron = regionApron(tiles);
+  const road = entranceProfile(tiles, 31.5, apron.horizon, 4 * SIZE, (x, z) => apron.heightAt(x, z) - REGION_GROUND_LIFT);
+  const twoSouth = tiles.find(tile => tile.dx === 0 && tile.dz === 2)!;
+  assert.ok(Math.abs(road(31, 2.5 * SIZE) - twoSouth.field.heightAt(31, SIZE / 2)) < 1e-5);
+  // It leaves the region (z = 3 tiles) without a step, and runs on smoothly.
+  assert.ok(Math.abs(road(31, 3 * SIZE - 1e-3) - road(31, 3 * SIZE + 1e-3)) < 0.01);
+  let previous = road(31, 3 * SIZE);
+  for (let z = 3 * SIZE + 1; z <= 4 * SIZE; z++) {
+    assert.ok(Math.abs(road(31, z) - previous) < 0.25, `step at z ${z}`);
+    previous = road(31, z);
+  }
 });

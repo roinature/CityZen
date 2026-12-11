@@ -1,6 +1,7 @@
-import { buildHeightField, getSite, hasSiteRegion, isHomeTile, isTileInRegion, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
+import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
 import { REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
+import { RegionCountryside } from './RegionCountryside.js';
 import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
 import { terrainScale } from './terrainScale.js';
@@ -119,6 +120,13 @@ function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number):
 
 /** How far below the countryside the wall around the raised ground reaches. */
 const WALL_DEPTH = 0.32;
+
+/** The town's whole region, raised: every tile but the town's own, offset from `home`. */
+interface RaisedRegion {
+  siteId: SiteId;
+  home: TilePosition;
+  tiles: GroundTile[];
+}
 
 interface EntranceRoad {
   group: THREE.Group;
@@ -298,16 +306,19 @@ export function createTerrain(scene: THREE.Scene) {
   const entranceRoad = entrance.group;
   scene.add(entranceRoad);
 
+  const realCountryside = new RegionCountryside(scene);
+
   let heightField = buildHeightField(undefined, undefined, { scale: terrainScale() });
   let heightKey = '';
   const heightListeners: ((field: HeightField) => void)[] = [];
 
   /**
-   * Raise the plot, its boundary and entrance road onto a town's ground, with
-   * `neighbours` (the raised tiles around it) for the wall around them all and
-   * the countryside below.
+   * Raise the plot, its boundary and entrance road onto a town's ground. With
+   * its `region` raised too, the real land around it replaces the decorative
+   * countryside; without, the town and its raised neighbours stand walled,
+   * above the countryside.
    */
-  function applyHeightField(field: HeightField, neighbours: GroundTile[] = []) {
+  function applyHeightField(field: HeightField, region?: RaisedRegion) {
     heightField = field;
     const position = geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
@@ -320,31 +331,45 @@ export function createTerrain(scene: THREE.Scene) {
 
     border.geometry.dispose();
     border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
-    const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...neighbours];
-    // The countryside's level ground lies 6 cm below its base, so lowering it to the
-    // lowest raised point keeps it out of sight beneath every tile.
-    const base = Math.min(0, lowestPoint(tiles));
-    surroundings.position.y = base;
-    wall.geometry.dispose();
-    wall.geometry = outerWallGeometry(tiles, base - WALL_DEPTH);
-    wall.visible = field.scale > 0;
-    entrance.setProfile(entranceProfile(tiles, entranceX, base, entranceEnd));
+    const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
+    if (region) {
+      const apron = realCountryside.show(region.siteId, region.home, tiles);
+      surroundings.visible = false;
+      wall.visible = false;
+      // Past the region the road runs on the ground beyond it, as high above it as on a neighbouring tile.
+      entrance.setProfile(entranceProfile(tiles, entranceX, apron.horizon, entranceEnd, (x, z) => apron.heightAt(x, z) - REGION_GROUND_LIFT));
+    } else {
+      realCountryside.hide();
+      surroundings.visible = true;
+      // The countryside's level ground lies 6 cm below its base, so lowering it to the
+      // lowest raised point keeps it out of sight beneath every tile.
+      const base = Math.min(0, lowestPoint(tiles));
+      surroundings.position.y = base;
+      wall.geometry.dispose();
+      wall.geometry = outerWallGeometry(tiles, base - WALL_DEPTH);
+      wall.visible = field.scale > 0;
+      entrance.setProfile(entranceProfile(tiles, entranceX, base, entranceEnd));
+    }
     heightListeners.forEach(listener => listener(field));
   }
   applyHeightField(heightField);
 
-  /** The tiles around the town, raised as RegionView draws them, once the region's terrain has loaded. */
-  function neighbourTiles(siteId: SiteId | undefined, tile: TilePosition | undefined, scale: number): GroundTile[] {
-    if (!siteId || scale === 0 || !hasSiteRegion(siteId)) return [];
-    const home = tile ?? { tx: 0, tz: 0 };
+  /**
+   * Every other tile of the town's region, raised, once the region's terrain
+   * has loaded: the eight RegionView draws next door and the countryside beyond.
+   */
+  function raisedRegion(siteId: SiteId | undefined, tile: TilePosition | undefined, scale: number): RaisedRegion | undefined {
+    if (!siteId || scale === 0 || !hasSiteRegion(siteId)) return undefined;
+    const home = tile ?? HOME_TILE;
     const tiles: GroundTile[] = [];
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const at = { tx: home.tx + dx, tz: home.tz + dz };
-        if ((dx || dz) && isTileInRegion(at)) tiles.push({ dx, dz, field: buildHeightField(siteId, at, { scale }), lift: REGION_GROUND_LIFT });
+    for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
+      for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
+        const dx = tx - home.tx;
+        const dz = tz - home.tz;
+        if (dx || dz) tiles.push({ dx, dz, field: buildHeightField(siteId, { tx, tz }, { scale }), lift: REGION_GROUND_LIFT });
       }
     }
-    return tiles;
+    return { siteId, home, tiles };
   }
 
   let groundSite: string | undefined;
@@ -363,7 +388,7 @@ export function createTerrain(scene: THREE.Scene) {
     const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}`;
     if (key === heightKey) return;
     heightKey = key;
-    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }), neighbourTiles(site?.id, tile, scale));
+    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }), raisedRegion(site?.id, tile, scale));
   }
 
   let activeSite: string | undefined;
