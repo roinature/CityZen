@@ -61,6 +61,7 @@ test('corners average the cells that touch them, and heights interpolate between
   assert.equal(metres.length, TILE_CORNERS * TILE_CORNERS);
   assert.equal(metres[0], cell(0, 0));
   assert.ok(Math.abs(metres[10 * TILE_CORNERS + 7] - (cell(6, 9) + cell(7, 9) + cell(6, 10) + cell(7, 10)) / 4) < 1e-3);
+  // Before the region loads, an edge corner has only the tile's own cells (see the test of neighbouring tiles).
   assert.ok(Math.abs(metres[64 * TILE_CORNERS + 64] - cell(63, 63)) < 1e-3);
 
   const field = buildHeightField(INLAND, undefined, { scale: TRUE_TERRAIN_SCALE });
@@ -106,5 +107,31 @@ test('tiles beyond home share the site datum and are the same on every peer', as
   assert.deepEqual(a.cornerY, b.cornerY);
   const metres = tileCornerElevations(INLAND, tile);
   assert.ok(Math.abs(a.cornerY[0] - (metres[0] - siteDatum(INLAND)) * TRUE_TERRAIN_SCALE) < 1e-6);
-  assert.equal(metres[0], terrainCell(INLAND, -64, 128).elevation);
+  const cell = (x: number, z: number) => terrainCell(INLAND, x, z).elevation;
+  assert.ok(Math.abs(metres[1 * TILE_CORNERS + 1] - (cell(-64, 128) + cell(-63, 128) + cell(-64, 129) + cell(-63, 129)) / 4) < 1e-3);
+});
+
+test('once the region has loaded, neighbouring tiles agree along the edges they share', async () => {
+  await loadSiteRegion(INLAND);
+  const corners = (tx: number, tz: number) => tileCornerElevations(INLAND, { tx, tz });
+  const at = (metres: Float32Array, x: number, z: number) => metres[z * TILE_CORNERS + x];
+  const home = corners(0, 0), east = corners(1, 0), south = corners(0, 1), southEast = corners(1, 1);
+  for (let i = 0; i < TILE_CORNERS; i++) {
+    assert.equal(at(home, 64, i), at(east, 0, i));
+    assert.equal(at(home, i, 64), at(south, i, 0));
+  }
+  // Four tiles meet at one corner.
+  assert.equal(at(home, 64, 64), at(southEast, 0, 0));
+  assert.equal(at(east, 0, 64), at(southEast, 0, 0));
+
+  // An edge corner is the mean of the cells on both sides of it.
+  const cell = (x: number, z: number) => terrainCell(INLAND, x, z).elevation;
+  assert.ok(Math.abs(at(home, 64, 10) - (cell(63, 9) + cell(64, 9) + cell(63, 10) + cell(64, 10)) / 4) < 1e-3);
+  // The region's outer edge has nothing beyond it, so only the tile's own cells count there.
+  assert.ok(Math.abs(at(corners(2, 0), 64, 10) - (cell(191, 9) + cell(191, 10)) / 2) < 1e-3);
+
+  // Raised, the ground meets without a step anywhere along the seam.
+  const a = buildHeightField(INLAND, undefined, { scale: TRUE_TERRAIN_SCALE });
+  const b = buildHeightField(INLAND, { tx: 1, tz: 0 }, { scale: TRUE_TERRAIN_SCALE });
+  for (const z of [0, 7.3, 23.5, 40.01, 63.9, 64]) assert.ok(Math.abs(a.heightAt(64, z) - b.heightAt(0, z)) < 1e-6);
 });

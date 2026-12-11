@@ -1,8 +1,8 @@
 import { getEffectiveSize } from '../logic/placement.js';
 import type { PlacedBuilding } from '../types/building.js';
 import type { TilePosition } from '../types/world.js';
-import { HOME_TILE } from './regions.js';
-import { CELL_METRES, getSite, terrainCell, type SiteId } from './sites.js';
+import { HOME_TILE, isHomeTile, isTileInRegion } from './regions.js';
+import { CELL_METRES, getSite, hasSiteRegion, terrainCell, type SiteId } from './sites.js';
 
 /**
  * Ground heights for drawing a town on its real terrain.
@@ -49,19 +49,32 @@ export function siteDatum(id: SiteId): number {
   return datum;
 }
 
+/** Whether the elevation of a region cell can be read now. */
+function cellLoaded(id: SiteId, x: number, z: number): boolean {
+  const tile = { tx: Math.floor(x / TILE_CELLS), tz: Math.floor(z / TILE_CELLS) };
+  return isHomeTile(tile) || (hasSiteRegion(id) && isTileInRegion(tile));
+}
+
 /**
  * Elevation in metres at each corner of a tile's cells, row by row along x:
  * index `z * TILE_CORNERS + x`, with corner (x, z) at world position (x, z).
- * A corner is the mean of the cells that touch it. Only the tile's own cells
- * count, like terrainCell, so a tile never depends on its neighbours. Tiles
- * beyond home need their region loaded first (loadSiteRegion).
+ * A corner is the mean of the cells that touch it. On the tile's edge that
+ * includes the neighbouring tile's cells once its terrain has loaded, so two
+ * neighbouring tiles agree along the edge they share and their ground meets
+ * without a step. Before that, only the tile's own cells count. Tiles beyond
+ * home need their region loaded first (loadSiteRegion).
  */
 export function tileCornerElevations(id: SiteId, tile: TilePosition = HOME_TILE): Float32Array {
   const ox = tile.tx * TILE_CELLS;
   const oz = tile.tz * TILE_CELLS;
-  const cells = new Float32Array(TILE_CELLS * TILE_CELLS);
-  for (let z = 0; z < TILE_CELLS; z++) {
-    for (let x = 0; x < TILE_CELLS; x++) cells[z * TILE_CELLS + x] = terrainCell(id, ox + x, oz + z).elevation;
+  // The tile's cells and a ring one cell wide around them; NaN where not loaded.
+  const span = TILE_CELLS + 2;
+  const cells = new Float32Array(span * span).fill(NaN);
+  for (let z = -1; z <= TILE_CELLS; z++) {
+    for (let x = -1; x <= TILE_CELLS; x++) {
+      const own = x >= 0 && z >= 0 && x < TILE_CELLS && z < TILE_CELLS;
+      if (own || cellLoaded(id, ox + x, oz + z)) cells[(z + 1) * span + x + 1] = terrainCell(id, ox + x, oz + z).elevation;
+    }
   }
   const corners = new Float32Array(TILE_CORNERS * TILE_CORNERS);
   for (let z = 0; z < TILE_CORNERS; z++) {
@@ -70,8 +83,9 @@ export function tileCornerElevations(id: SiteId, tile: TilePosition = HOME_TILE)
       let count = 0;
       for (let cz = z - 1; cz <= z; cz++) {
         for (let cx = x - 1; cx <= x; cx++) {
-          if (cx < 0 || cz < 0 || cx >= TILE_CELLS || cz >= TILE_CELLS) continue;
-          sum += cells[cz * TILE_CELLS + cx];
+          const elevation = cells[(cz + 1) * span + cx + 1];
+          if (Number.isNaN(elevation)) continue;
+          sum += elevation;
           count++;
         }
       }
