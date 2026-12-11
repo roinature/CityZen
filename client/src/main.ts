@@ -1584,6 +1584,7 @@ function applyOptions(options: GameOptions): void {
   // Cars & boats
   carManager.setEnabled(options.showCars);
   carManager.setMaxCars(options.maxCars);
+  regionView.setTraffic(options.showCars, options.maxCars);
   boatManager.setEnabled(options.showCars);
   boatManager.setMaxBoats(Math.max(0, Math.round(options.maxCars * 0.7)));
   trainManager.setEnabled(options.showCars);
@@ -1773,9 +1774,13 @@ function gameLoop(): void {
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
-  regionView.update(deltaTime, isNight);
   // Paused (speed 0) freezes all simulated movement; camera/UI stay live
   const paused = cityState?.clock?.speed === 0;
+  const focus = exploreMode.getPosition() ?? (() => {
+    const target = cameraController.getTarget();
+    return { x: target.x / CELL_SIZE, z: target.z / CELL_SIZE };
+  })();
+  regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
     carManager.update(deltaTime, cityState);
     boatManager.update(deltaTime, cityState);
@@ -1969,6 +1974,8 @@ if (import.meta.env.DEV) {
       get city() { return cityState; },
       get world() { return worldState; },
       get explore() { return exploreMode; },
+      get region() { return regionView; },
+      get camera() { return cameraController; },
     },
   });
 }

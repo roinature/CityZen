@@ -332,7 +332,7 @@ function roadSignature(buildings: readonly PlacedBuilding[]): string {
  * all-way give-way at small ones, and yield-on-entry at roundabouts.
  */
 export class CarManager {
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
   private cars: Car[] = [];
   private network: RoadNetwork | null = null;
   private lights: TrafficLights;
@@ -376,7 +376,7 @@ export class CarManager {
   private parkingAge = Infinity;
   private parkingBuildings: readonly PlacedBuilding[] | null = null;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     this.scene = scene;
     this.lights = new TrafficLights(scene);
   }

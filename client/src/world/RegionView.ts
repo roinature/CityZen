@@ -21,6 +21,8 @@ import {
 } from '@cityzen/shared';
 import type { ExploreTile } from './explore/ExploreWorld.js';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
+import { CarManager } from './CarManager.js';
+import { withGround } from './ground.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
 import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
 import { drawSiteMap } from './SiteMap.js';
@@ -28,6 +30,15 @@ import { terrainScale } from './terrainScale.js';
 import { tileField } from './tileFields.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
+/**
+ * A town starts its traffic when the focus (the camera, or the player exploring)
+ * comes this close to its edge, in cells, and stops it past TRAFFIC_OFF: so
+ * the towns around the focus have traffic, and the rest stand still.
+ */
+const TRAFFIC_ON = 32;
+const TRAFFIC_OFF = 48;
+/** Towns other than the one on screen run this share of its cars. */
+const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
 const REFRESH_SECONDS = 4;
 /** The middle of the road out of the town on screen, which runs south (see Terrain). */
@@ -55,6 +66,8 @@ interface NeighbourTile {
     buildings: number;
     /** The town as explore mode sees it; dropped whenever the town is redrawn. */
     explore?: ExploreTile;
+    /** Its cars, while the focus is near; drawn in the tile's group, on its ground. */
+    traffic?: CarManager;
   };
   /** Open land's water and steep cells; worked out again once the region's terrain has loaded. */
   open?: ExploreTile;
@@ -81,6 +94,8 @@ export class RegionView {
   private treesKey = '';
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
+  private trafficEnabled = true;
+  private maxCars = 20;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
@@ -172,8 +187,22 @@ export class RegionView {
     return tile.open;
   }
 
-  /** Call once per frame. */
-  update(deltaTime: number, isNight: boolean): void {
+  /** The Show Cars and Max Cars options; each town nearby runs a share of the cars. */
+  setTraffic(enabled: boolean, maxCars: number): void {
+    this.trafficEnabled = enabled;
+    this.maxCars = maxCars;
+    for (const tile of this.tiles) tile.town?.traffic?.setMaxCars(this.townCars());
+  }
+
+  private townCars(): number {
+    return Math.max(1, Math.round(this.maxCars * TRAFFIC_SHARE));
+  }
+
+  /**
+   * Call once per frame. `focus` is the point the player is looking at or
+   * travelling through, in the on-screen town's cells; `paused` holds the cars.
+   */
+  update(deltaTime: number, isNight: boolean, focus: { x: number; z: number } | null = null, paused = false): void {
     if (!this.tiles.length) return;
     if (terrainScale() !== this.scale) {
       this.scale = terrainScale();
@@ -185,6 +214,41 @@ export class RegionView {
     if (refresh) this.refreshTimer = 0;
     if (refresh) for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
     for (const tile of this.tiles) tile.town?.renderer.update(deltaTime, isNight);
+    this.runTraffic(deltaTime, focus, paused);
+  }
+
+  /** Starts traffic in the towns the focus is near, stops it in the rest, and moves the cars. */
+  private runTraffic(deltaTime: number, focus: { x: number; z: number } | null, paused: boolean): void {
+    for (const tile of this.tiles) {
+      const town = tile.town;
+      if (!town) continue;
+      const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
+        town.traffic = new CarManager(tile.group);
+        town.traffic.setMaxCars(this.townCars());
+      } else if (town.traffic && (!this.trafficEnabled || away > TRAFFIC_OFF)) {
+        this.stopTraffic(tile);
+      }
+      if (!town.traffic || paused) continue;
+      const state = this.getTown(town.entry.cityId);
+      if (!state) continue;
+      // Emergencies are answered by the town on screen; here the cars only drive.
+      const traffic = town.traffic;
+      withGround(tile.field, () => traffic.update(deltaTime, { ...state, emergencies: [] }));
+    }
+  }
+
+  /** Cells from a point to the nearest edge of a tile; 0 inside it. */
+  private distanceTo(tile: NeighbourTile, at: { x: number; z: number }): number {
+    const x0 = tile.dx * DEFAULT_GRID_SIZE, z0 = tile.dz * DEFAULT_GRID_SIZE;
+    const dx = Math.max(x0 - at.x, 0, at.x - x0 - DEFAULT_GRID_SIZE);
+    const dz = Math.max(z0 - at.z, 0, at.z - z0 - DEFAULT_GRID_SIZE);
+    return Math.hypot(dx, dz);
+  }
+
+  private stopTraffic(tile: NeighbourTile): void {
+    tile.town?.traffic?.clear();
+    if (tile.town) tile.town.traffic = undefined;
   }
 
   clear(): void {
@@ -333,6 +397,7 @@ export class RegionView {
 
   private removeTown(tile: NeighbourTile): void {
     if (!tile.town) return;
+    this.stopTraffic(tile);
     tile.town.renderer.clear();
     tile.town = undefined;
   }
