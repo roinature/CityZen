@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
-import { ExploreWorld } from './ExploreWorld.js';
+import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
@@ -110,10 +110,22 @@ export class ExploreMode {
   private exitEl: HTMLButtonElement;
   private extraTouch: HTMLDivElement;
   private minimap: HTMLCanvasElement;
+  /** Where the player is: one of their towns, or open land. */
+  private townEl: HTMLDivElement;
+  /** The town last shown in townEl ('' on open land), or null before the trip's first frame. */
+  private townKey: string | null = null;
   private cityImage = document.createElement('canvas');
+  /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
+  private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
 
-  /** Called whenever explore mode ends. */
-  onExit: (() => void) | null = null;
+  /**
+   * Called whenever explore mode ends. `at` is where the player chose to stop,
+   * in cells of the town on screen (beyond its edge in another tile); null
+   * when the trip was ended for them, such as by leaving the town.
+   */
+  onExit: ((at: { x: number; z: number } | null) => void) | null = null;
+  /** Called when the player crosses into another of their towns mid-trip. */
+  onTownChange: ((town: ExploreTown) => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
   onChange: ((kind: ExploreKind) => void) | null = null;
 
@@ -149,7 +161,7 @@ export class ExploreMode {
     this.exitEl.className = 'hud-button drive-exit';
     this.exitEl.addEventListener('click', () => {
       if (this.traveller instanceof CarTraveller) this.switchTo(this.traveller.getOut());
-      else this.stop();
+      else this.stop(true);
     });
 
     const pad = document.createElement('div');
@@ -167,6 +179,9 @@ export class ExploreMode {
     this.minimap = document.createElement('canvas');
     this.minimap.className = 'drive-minimap';
     this.minimap.setAttribute('aria-hidden', 'true');
+
+    this.townEl = document.createElement('div');
+    this.townEl.className = 'drive-town';
 
     this.aircraftPicker = document.createElement('label');
     this.aircraftPicker.className = 'drive-aircraft-picker';
@@ -186,7 +201,7 @@ export class ExploreMode {
       aircraft.blur();
     });
     this.aircraftPicker.append(aircraft);
-    this.hud.append(this.minimap, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
+    this.hud.append(this.minimap, this.townEl, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -264,6 +279,8 @@ export class ExploreMode {
       return false;
     }
     this.mount(traveller);
+    this.townKey = null;
+    this.showTown();
     this.releaseControls();
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
@@ -332,12 +349,18 @@ export class ExploreMode {
     this.world.onCrash = listener;
   }
 
+  /** Lets travellers carry on past the town's edge, onto the tiles `region` returns. */
+  setRegion(region: RegionLookup | null): void {
+    this.world.region = region;
+  }
+
   /** Charges garage repairs and fuel to the city treasury. */
   setServicePayer(payer: ExploreWorld['payService']): void {
     this.world.payService = payer;
   }
 
-  stop(): void {
+  /** Ends the trip; `chosen` when the player stopped it themselves, so they arrive where they are. */
+  stop(chosen = false): void {
     const traveller = this.traveller;
     if (!traveller) return;
     this.traveller = null;
@@ -350,7 +373,7 @@ export class ExploreMode {
     this.cameraController.lookAt(traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
     this.hud.hidden = true;
     document.body.classList.remove('driving');
-    this.onExit?.();
+    this.onExit?.(chosen ? { x: traveller.x, z: traveller.z } : null);
   }
 
   update(deltaTime: number, state: CityState | null): void {
@@ -386,10 +409,24 @@ export class ExploreMode {
     const prompt = current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
+    this.showTown();
     this.drawMinimap();
     const [value, unit] = current.gauge();
     this.speedEl.textContent = value;
     this.unitEl.textContent = current instanceof CarTraveller ? `${unit} · ${current.gearLabel()}` : unit;
+  }
+
+  /** Names the town under the player, and tells onTownChange when they cross into another. */
+  private showTown(): void {
+    const me = this.traveller!;
+    const town = this.world.townAt(me.x, me.z);
+    const key = town?.cityId ?? '';
+    if (key === this.townKey) return;
+    const first = this.townKey === null;
+    this.townKey = key;
+    this.townEl.textContent = town?.name ?? 'Open country';
+    this.townEl.classList.toggle('drive-town-open', !town);
+    if (town && !first) this.onTownChange?.(town);
   }
 
   cycleCamera(): void {
@@ -440,33 +477,21 @@ export class ExploreMode {
 
   /** One pixel block per cell; redrawn only when the city changes. */
   private paintCityImage(state: CityState): void {
-    const size = state.grid.length;
-    const img = this.cityImage;
-    img.width = img.height = size * MAP_PX_PER_CELL;
-    const ctx = img.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = MAP_COLORS.ground;
-    ctx.fillRect(0, 0, img.width, img.height);
-    for (let x = 0; x < size; x++) {
-      for (let z = 0; z < size; z++) {
-        const cell = state.grid[x][z];
-        let color: string | null = null;
-        if (cell.terrain) color = MAP_COLORS[cell.terrain];
-        else if (cell.buildingId || cell.railId) {
-          const type = this.world.typeOf((cell.buildingId ?? cell.railId)!);
-          if (!type) continue;
-          if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
-          else if (isRailTrack(type)) color = MAP_COLORS.rail;
-          else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
-          else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
-          else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
-          else color = MAP_COLORS.service;
-        }
-        if (!color) continue;
-        ctx.fillStyle = color;
-        ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
-      }
+    paintTileImage(this.cityImage, state.grid, id => this.world.typeOf(id));
+  }
+
+  /** The picture of the tile at this offset from the town on screen; null where the player can't go. */
+  private tileImage(dx: number, dz: number): HTMLCanvasElement | null {
+    if (!dx && !dz) return this.cityImage;
+    const tile = this.world.region?.(dx, dz);
+    if (!tile) return null;
+    let image = this.tileImages.get(tile);
+    if (!image) {
+      image = document.createElement('canvas');
+      paintTileImage(image, tile.grid, id => tile.typeOf(id));
+      this.tileImages.set(tile, image);
     }
+    return image;
   }
 
   /** Heading-up map around the player, with traffic, boats and a north marker. */
@@ -504,7 +529,14 @@ export class ExploreMode {
     ctx.translate(-me.x, -me.z);
     const size = this.world.size;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.cityImage, 0, 0, size, size);
+    // Every tile in sight: the town on screen, and the region's tiles past its edge.
+    const reach = radius * 1.5;
+    for (let dx = Math.floor((me.x - reach) / size); dx <= Math.floor((me.x + reach) / size); dx++) {
+      for (let dz = Math.floor((me.z - reach) / size); dz <= Math.floor((me.z + reach) / size); dz++) {
+        const image = this.tileImage(dx, dz);
+        if (image) ctx.drawImage(image, dx * size, dz * size, size, size);
+      }
+    }
     const near = (x: number, z: number) => Math.abs(x - me.x) <= radius * 1.5 && Math.abs(z - me.z) <= radius * 1.5;
     ctx.fillStyle = '#f5f5f0';
     for (const car of this.world.traffic.getCars()) {
@@ -576,5 +608,35 @@ export class ExploreMode {
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
     camera.updateMatrixWorld();
+  }
+}
+
+/** Paints one tile's cells into `img`, one pixel block per cell. */
+function paintTileImage(img: HTMLCanvasElement, grid: Grid, typeOf: (id: string) => BuildingType | undefined): void {
+  const size = grid.length;
+  img.width = img.height = size * MAP_PX_PER_CELL;
+  const ctx = img.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = MAP_COLORS.ground;
+  ctx.fillRect(0, 0, img.width, img.height);
+  for (let x = 0; x < size; x++) {
+    for (let z = 0; z < size; z++) {
+      const cell = grid[x][z];
+      let color: string | null = null;
+      if (cell.terrain) color = MAP_COLORS[cell.terrain];
+      else if (cell.buildingId || cell.railId) {
+        const type = typeOf((cell.buildingId ?? cell.railId)!);
+        if (!type) continue;
+        if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
+        else if (isRailTrack(type)) color = MAP_COLORS.rail;
+        else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
+        else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
+        else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
+        else color = MAP_COLORS.service;
+      }
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
+    }
   }
 }

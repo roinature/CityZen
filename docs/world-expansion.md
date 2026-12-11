@@ -61,13 +61,14 @@ The legacy central server (`?server`) is left as it is and doesn't get expansion
 - **Moving across:** tapping one of the player's towns with the pointer tool opens it (`BuildMode.onOutsideTap`).
 - **Fix:** an expansion town's own ground is now shaded from its own tile's terrain, loading it first if needed. Before, it showed the home tile's shading.
 
-## Phase 4: Explore across towns
+## Phase 4: Explore across towns (done)
 
-- **Region coordinates:** explore mode counts cells from the home tile's corner, so cell `(70, 10)` is cell `(6, 10)` of tile `(1, 0)`.
-- **`RegionWorld`** replaces `ExploreWorld` behind the same interface (`surfaceAt`, `typeAt`, `groundY`, `obstacles`, ...). Each lookup finds the tile and asks that town's `ExploreWorld` with local coordinates.
-- **Travellers** already work in cells, so drive, walk, fly and boat only need a world that stretches across tiles.
-- **Active town:** the tile under the player is the active town, so fuel, repairs and payments go to the right budget.
-- **Minimap:** stitched from each town's image.
+- **Region lookups:** explore mode keeps counting cells from the corner of the town on screen, so cell `(70, 10)` is cell `(6, 10)` of the tile east of it. `ExploreWorld` looks a point past the town's edge up on the tile it falls on, which [RegionView.ts](../client/src/world/RegionView.ts) gives through `exploreTile`. That's one of the player's towns (its grid, buildings and doors) or open land (its water and steep cells). Past the region, and where no ground is drawn, is still `'outside'`.
+- **Obstacles:** [RegionObstacles.ts](../client/src/world/explore/RegionObstacles.ts) checks the buildings on both sides of a border. A door in another town is moved into the on-screen town's cells, so walking into it works as at home.
+- **Travellers:** a trip can start anywhere on the drawn ground. Cars, people, helicopters and boats cross borders freely, and the minimap is stitched from each tile's picture.
+- **Active town:** the tile under the player is shown over the minimap, with a toast on crossing into another town. A garage or gas station bills its own town (`payTownCarService` on the local host).
+- **Arriving:** stopping a trip in another of the player's towns opens that town, looking at the spot. A trip ended for the player, such as by leaving the town, doesn't.
+- Tests: [exploreGround.test.ts](../client/tests/exploreGround.test.ts), [regionGround.test.ts](../client/tests/regionGround.test.ts).
 
 ## Phase 5: Streaming and life between towns
 

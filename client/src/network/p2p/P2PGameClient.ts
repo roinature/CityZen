@@ -962,6 +962,12 @@ export class P2PGameClient implements CityConnection {
     return { success: res.success, cost: typeof res.cost === 'number' ? res.cost : undefined, error: res.error };
   }
 
+  async payTownCarService(cityId: string, service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId = this.playerId): Promise<{ success: boolean; cost?: number; error?: string }> {
+    if (!this.host.ownsCity(cityId)) return { success: false, error: 'That town is not yours to charge' };
+    const res = clone(this.host.handleCommand(cityId, 'carService', { service, buildingId, amount }, playerId, 'local'));
+    return { success: res.success, cost: typeof res.cost === 'number' ? res.cost : undefined, error: res.error };
+  }
+
   async takeLoan(amount: number, termDays: number, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
     return this.sendCityCommand('loanTake', { amount, termDays }, playerId);
   }

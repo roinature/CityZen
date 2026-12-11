@@ -3,7 +3,8 @@ import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import { SIDEWALK, WALK_Y, isPaved } from '../RoadSurface.js';
-import type { ObstacleMap } from './ObstacleMap.js';
+import type { ObstacleMap, Obstacles } from './ObstacleMap.js';
+import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
 
 export type Surface = 'road' | 'ground' | 'lot' | 'water' | 'steep' | 'outside';
@@ -12,17 +13,41 @@ const ROAD_Y = 0.02;
 const GROUND_Y = 0.01;
 const LOT_Y = 0.035;
 
+/** What explore mode needs to know of one tile of the region: its cells, and what stands on them. */
+export interface ExploreTile {
+  /** The player's town standing on this tile; absent for open land. */
+  town?: ExploreTown;
+  grid: Grid;
+  typeOf(id: string): BuildingType | undefined;
+  /** Null for open land. */
+  obstacles: ObstacleMap | null;
+}
+
+export interface ExploreTown {
+  cityId: string;
+  name: string;
+}
+
+/**
+ * The tile at an offset from the town on screen, or null where the player
+ * can't go: beyond the region, or land that isn't drawn.
+ */
+export type RegionLookup = (dx: number, dz: number) => ExploreTile | null;
+
 /** The city as the explore modes see it: what each cell is, and how high the ground stands. */
 export class ExploreWorld {
   state!: CityState;
   private typeById = new Map<string, BuildingType>();
   private indexed: CityState['buildings'] | null = null;
   private indexedCount = -1;
-  obstacles!: ObstacleMap;
+  obstacles!: Obstacles;
+  /** The rest of the region; without it, everything past the town's edge is 'outside'. */
+  region: RegionLookup | null = null;
+  private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
-  /** Charges the city treasury for `amount` (0..1) of repairs or fuel; absent offline. */
-  payService?: (service: CarService, buildingId: string, amount: number) => Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
+  payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
 
   constructor(
     readonly traffic: CarManager,
@@ -35,7 +60,12 @@ export class ExploreWorld {
   sync(state: CityState): boolean {
     this.state = state;
     // The renderer caches this map and refreshes it when an imported asset finishes loading.
-    this.obstacles = this.loadObstacles();
+    const obstacles = this.loadObstacles();
+    const changed = obstacles !== this.home.obstacles;
+    this.home.grid = state.grid;
+    this.home.town = { cityId: state.id, name: state.name };
+    this.home.obstacles = obstacles;
+    if (changed) this.obstacles = new RegionObstacles(obstacles, state.grid.length, (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null);
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;
@@ -52,15 +82,30 @@ export class ExploreWorld {
     return this.state.grid.length;
   }
 
-  typeAt(x: number, z: number): BuildingType | undefined {
-    const cell = this.state.grid[Math.floor(x)]?.[Math.floor(z)];
-    const id = cell?.buildingId ?? cell?.railId;
-    return id ? this.typeById.get(id) : undefined;
+  /** The tile a point falls on and the point's cell on it; null where the player can't go. */
+  private locate(x: number, z: number): { tile: ExploreTile; cx: number; cz: number } | null {
+    const size = this.size;
+    const dx = Math.floor(x / size), dz = Math.floor(z / size);
+    const tile = dx || dz ? this.region?.(dx, dz) ?? null : this.home;
+    return tile && { tile, cx: Math.floor(x) - dx * size, cz: Math.floor(z) - dz * size };
   }
 
-  /** Id of the building standing on this point's cell, if any. */
+  typeAt(x: number, z: number): BuildingType | undefined {
+    const at = this.locate(x, z);
+    const cell = at?.tile.grid[at.cx]?.[at.cz];
+    const id = cell?.buildingId ?? cell?.railId;
+    return id ? at!.tile.typeOf(id) : undefined;
+  }
+
+  /** Id of the building standing on this point's cell, if any, in whichever town it is. */
   buildingIdAt(x: number, z: number): string | undefined {
-    return this.state.grid[Math.floor(x)]?.[Math.floor(z)]?.buildingId ?? undefined;
+    const at = this.locate(x, z);
+    return at?.tile.grid[at.cx]?.[at.cz]?.buildingId ?? undefined;
+  }
+
+  /** The player's town at this point; null on open land and where the player can't go. */
+  townAt(x: number, z: number): ExploreTown | null {
+    return this.locate(x, z)?.tile.town ?? null;
   }
 
   typeOf(id: string): BuildingType | undefined {
@@ -68,11 +113,11 @@ export class ExploreWorld {
   }
 
   surfaceAt(x: number, z: number): Surface {
-    const cx = Math.floor(x), cz = Math.floor(z);
-    if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) return 'outside';
-    const cell = this.state.grid[cx][cz];
+    const at = this.locate(x, z);
+    const cell = at?.tile.grid[at.cx]?.[at.cz];
+    if (!cell) return 'outside';
     const bid = cell.buildingId ?? cell.railId;
-    const type = bid ? this.typeById.get(bid) : undefined;
+    const type = bid ? at!.tile.typeOf(bid) : undefined;
     if (type && (isRoad(type) || type === BuildingType.RAIL_CROSSING)) return 'road';
     if (cell.terrain === 'water') return 'water';
     if (cell.terrain === 'steep') return 'steep';

@@ -30,7 +30,10 @@ function drive() {
   manager.update(1 / 60, state);
   const car = m.cars[0];
   assert.ok(car, 'a parked car to drive');
-  const world = { traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1, obstacles: { hits: () => false } } as any;
+  const world = {
+    traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1, obstacles: { hits: () => false },
+    townAt: () => ({ cityId: 'c1', name: 'Test' }),
+  } as any;
   const driver = new CarTraveller(false);
   assert.equal(driver.board(world, car), true);
   return { manager, car, world, driver };

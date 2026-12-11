@@ -3369,7 +3369,36 @@ body.driving .compass-indicator {
   box-shadow: 0 4px 16px #0006;
 }
 
+/* The town the player is in, over the minimap. */
+.drive-town {
+  position: absolute;
+  left: 20px;
+  bottom: 198px;
+  width: 172px;
+  overflow: hidden;
+  color: var(--hud-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000a;
+  white-space: nowrap;
+}
+
+.drive-town-open {
+  color: var(--hud-muted);
+  font-weight: 600;
+}
+
 @media (pointer: coarse) {
+  .drive-town {
+    top: calc(max(80px, calc(env(safe-area-inset-top) + 72px)) + 118px);
+    bottom: auto;
+    left: 16px;
+    width: 116px;
+    font-size: 11px;
+  }
+
   .drive-minimap {
     top: max(80px, calc(env(safe-area-inset-top) + 72px));
     bottom: auto;

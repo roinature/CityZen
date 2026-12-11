@@ -48,14 +48,19 @@ export class BoatTraveller implements Traveller {
   place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
     let best: { x: number; z: number; yaw: number } | null = null;
     let bestScore = strict ? MAX_PICK_DISTANCE : Infinity;
-    for (let cx = 0; cx < world.size; cx++) {
-      for (let cz = 0; cz < world.size; cz++) {
-        if (world.grid[cx][cz].terrain !== 'water') continue;
+    // A picked spot looks round it, anywhere in the region; otherwise the whole town is searched.
+    const reach = MAX_PICK_DISTANCE + 1;
+    const [x0, x1, z0, z1] = strict
+      ? [Math.floor(tx - reach), Math.floor(tx + reach), Math.floor(tz - reach), Math.floor(tz + reach)]
+      : [0, world.size - 1, 0, world.size - 1];
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
         const x = cx + 0.5, z = cz + 0.5;
+        if (world.surfaceAt(x, z) !== 'water') continue;
         // Keep off the shore: every bit of land round the cell counts against it.
         let shore = 0;
         for (let dx = -1; dx <= 1; dx++) {
-          for (let dz = -1; dz <= 1; dz++) if (world.grid[cx + dx]?.[cz + dz]?.terrain !== 'water') shore++;
+          for (let dz = -1; dz <= 1; dz++) if (world.surfaceAt(x + dx, z + dz) !== 'water') shore++;
         }
         const dist = Math.hypot(x - tx, z - tz) + shore * 0.6;
         if (dist >= bestScore + 3) continue;

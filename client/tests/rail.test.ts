@@ -58,6 +58,20 @@ function makeBuilding(
   };
 }
 
+/**
+ * Dispatch an express: commuter trains wait on model files that can't load
+ * off-screen, and are retired when the load fails, so they may never reach a crossing.
+ */
+function dispatchExpress(manager: InstanceType<typeof TrainManager>, stationId: string, state: CityState): boolean {
+  const random = Math.random;
+  Math.random = () => 0.9;
+  try {
+    return manager.dispatchTrain(stationId, state);
+  } finally {
+    Math.random = random;
+  }
+}
+
 test('RailNetwork routes trains across straights, 90-degree bends, level crossings, and stations', () => {
   const buildings: PlacedBuilding[] = [
     // Station 1 (EW): track row at (2,4), (3,4), (4,4)
@@ -122,15 +136,7 @@ test('TrainManager dispatches articulated trains and closes level crossings as t
     updatedAt: 0,
   };
 
-  // Dispatch an express: commuter trains wait on model files that can't load off-screen,
-  // and are retired when the load fails, so they may never reach the crossing.
-  const random = Math.random;
-  Math.random = () => 0.9;
-  try {
-    assert.equal(manager.dispatchTrain('st1', state), true);
-  } finally {
-    Math.random = random;
-  }
+  assert.equal(dispatchExpress(manager, 'st1', state), true);
   const status = manager.getStationRailStatus('st1', state);
   assert.equal(status.canDispatch, true);
   assert.equal(status.trains.length, 1);
@@ -244,7 +250,7 @@ test('coexisting road-rail intersections render unified multi-lane crossings, cl
     updatedAt: 0,
   };
 
-  assert.equal(trainManager.dispatchTrain('st1', state), true);
+  assert.equal(dispatchExpress(trainManager, 'st1', state), true);
   let bothLanesClosed = false;
   for (let i = 0; i < 90; i++) {
     trainManager.update(0.05, state);
