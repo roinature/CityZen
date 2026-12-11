@@ -28,6 +28,10 @@ export interface Obstacle {
   top: number;
   /** Height the box stands on, in cells: its building's pad on raised ground; 0 when absent. */
   base?: number;
+  /** Bottom of a suspended part, above y = 0. */
+  bottom?: number;
+  /** A tread or deck whose top can support a walker. */
+  walkable?: boolean;
   entrance?: BuildingEntrance;
 }
 
@@ -38,7 +42,8 @@ export interface Obstacles {
   entranceNear(x: number, z: number): BuildingEntrance | null;
   heightAt(x: number, z: number): number;
   heightNear(x: number, z: number, radius: number): number;
-  hits(x: number, z: number, radius: number, y?: number): boolean;
+  walkableTopAt(x: number, z: number, maxY: number): number;
+  hits(x: number, z: number, radius: number, y?: number, head?: number): boolean;
 }
 
 /** Below this, a box is something you step over rather than walk into. */
@@ -56,7 +61,7 @@ export class ObstacleMap implements Obstacles {
     this.entrances = obstacles.flatMap(o => o.entrance ? [o.entrance] : []);
     this.buckets = Array.from({ length: size * size }, () => []);
     for (const o of obstacles) {
-      if (o.top < STEP_HEIGHT) continue;
+      if (o.top < STEP_HEIGHT && !o.walkable) continue;
       const cx0 = Math.max(0, Math.floor(o.x0)), cx1 = Math.min(size - 1, Math.floor(o.x1 - 1e-6));
       const cz0 = Math.max(0, Math.floor(o.z0)), cz1 = Math.min(size - 1, Math.floor(o.z1 - 1e-6));
       for (let x = cx0; x <= cx1; x++) for (let z = cz0; z <= cz1; z++) this.buckets[x * size + z].push(o);
@@ -114,8 +119,28 @@ export class ObstacleMap implements Obstacles {
     return top;
   }
 
+  /** Highest tread or deck reachable from the walker's current foot height. */
+  walkableTopAt(x: number, z: number, maxY: number): number {
+    let top = -Infinity;
+    for (const o of this.bucket(x, z)) {
+      const y = (o.base ?? 0) + o.top;
+      if (o.walkable && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && y <= maxY && y > top) top = y;
+    }
+    return top;
+  }
+
   /** Whether a circle of `radius` at height `y` runs into anything taller than y. */
-  hits(x: number, z: number, radius: number, y = 0): boolean {
-    return this.heightNear(x, z, radius) > y;
+  hits(x: number, z: number, radius: number, y = 0, head = Infinity): boolean {
+    for (let cx = Math.floor(x - radius); cx <= Math.floor(x + radius); cx++) {
+      for (let cz = Math.floor(z - radius); cz <= Math.floor(z + radius); cz++) {
+        for (const o of this.bucket(cx + 0.5, cz + 0.5)) {
+          if ((o.base ?? 0) + o.top <= y || (o.bottom ?? -Infinity) >= head) continue;
+          const dx = Math.max(o.x0 - x, 0, x - o.x1);
+          const dz = Math.max(o.z0 - z, 0, z - o.z1);
+          if (dx * dx + dz * dz <= radius * radius) return true;
+        }
+      }
+    }
+    return false;
   }
 }

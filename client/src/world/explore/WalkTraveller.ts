@@ -145,7 +145,7 @@ export class WalkTraveller implements Traveller {
       const s = world.surfaceAt(x + ox, z + oz);
       if (s === 'water' || s === 'outside') return true;
     }
-    return world.obstacles.hits(x, z, RADIUS, y + STEP_UP);
+    return world.obstacles.hits(x, z, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT);
   }
 
   /** A traffic car or boat close enough to climb into. */
@@ -259,9 +259,16 @@ export class WalkTraveller implements Traveller {
     this.distance += Math.hypot(this.x - x0, this.z - z0);
 
     // Kerbs are stepped onto; jumps arc under gravity.
-    const ground = this.ground = this.outside ? this.interior.floor : world.groundY(this.x, this.z);
+    const ground = this.ground = this.outside ? this.interior.floor : Math.max(
+      world.groundY(this.x, this.z),
+      world.obstacles.walkableTopAt(this.x, this.z, this.y + STEP_UP),
+    );
     if (input.action && !this.airborne && !this.outside) {
       this.vy = JUMP_SPEED;
+      this.airborne = true;
+    }
+    if (!this.airborne && ground < this.y - STEP_UP) {
+      this.vy = 0;
       this.airborne = true;
     }
     if (this.airborne) {
