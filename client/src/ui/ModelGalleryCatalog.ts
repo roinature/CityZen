@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type ZoneType } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import { CityBuildings } from '../world/CityBuildings.js';
+import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
@@ -69,6 +70,36 @@ export function createGalleryCatalog(): GalleryModel[] {
   const models: GalleryModel[] = imported.map(([file, name, category, description]) => ({
     id: file, name, category, description, file: `models/${file}.glb`,
   }));
+  models.push({
+    id: 'brick-rowhouse-street', name: 'Brick rowhouse street', category: 'Buildings',
+    description: 'Zone adjoining low-density homes along a paved street. Each address has its own bays, entrance and roofline. A third floor and a setback studio or dormered mansard appear as the home develops.',
+    create: () => {
+      const city = new CityBuildings();
+      const lots: PlacedBuilding[] = [];
+      const stages = [1, 2, 3, 3, 1];
+      stages.forEach((developmentLevel, x) => {
+        const address = { placedAt: 0, placedBy: 'gallery' };
+        lots.push({ ...address, id: 'home-' + x, type: BuildingType.ZONE_RESIDENTIAL,
+          density: ZoneDensity.LOW, position: { x, z: 0 }, developmentLevel });
+        lots.push({ ...address, id: 'street-' + x, type: BuildingType.ROAD_STREET, position: { x, z: 1 } });
+      });
+      city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+      city.update(1);
+      const street = new THREE.Group();
+      function paving(z: number, depth: number, height: number, color: number) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(stages.length, height, depth), new THREE.MeshStandardMaterial({ color }));
+        mesh.position.set(stages.length / 2, height / 2, z);
+        mesh.receiveShadow = true;
+        street.add(mesh);
+      }
+      paving(0.5, 1, 0.018, 0x8a8874);
+      paving(1.28, 0.56, 0.012, 0x4b4b4c);
+      paving(1 - SIDEWALK / 2, SIDEWALK, WALK_Y, 0xb2ada6);
+      const object = new THREE.Group();
+      object.add(street, city.group);
+      return { object, dispose: () => { city.clear(); disposeGalleryObject(street); } };
+    },
+  });
   for (const [kind, name, description] of [
     ['police', 'Police cruiser', 'Responds to robberies and patrols city streets.'],
     ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],

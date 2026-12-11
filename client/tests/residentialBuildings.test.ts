@@ -146,3 +146,83 @@ test('merged apartment lots keep entrances on exterior streets across styles and
     city.clear();
   }
 });
+
+test('brick rowhouse addresses keep their facade, stoop and street facing as individual lots develop', () => {
+  for (let facing = 0; facing < 4; facing++) {
+    const [fx, fz] = SIDES[facing];
+    const homes = Array.from({ length: 8 }, (_, i) => lot(4 + i * fz, 12 - i * fx));
+    const street = homes.map(home => withStreet(home, facing)[1]);
+    const city = new CityBuildings();
+    const observations = [1, 2, 3].map(stage => {
+      const placed = [...homes.map((b, i) => ({ ...b, developmentLevel: i === 3 ? stage : 1 })), ...street];
+      city.rebuild(placed, indexRoads(placed), options);
+      city.update(1);
+      return homes.map((home, i) => {
+        const { unit, parts } = city['zoneUnitParts'].find(entry => entry.unit.lotId === home.id)!;
+        assert.equal(unit.rowhouse?.stage, i === 3 ? stage : 1);
+        const vertex = new THREE.Vector3();
+        const matrix = new THREE.Matrix4();
+        const obstacle = city.getFootprints()[i];
+        const door = obstacle.entrance!;
+        assert.deepEqual([door.fx, door.fz], [fx, fz]);
+        const bounds = new THREE.Box3();
+        const handle = new THREE.Box3();
+        const rgb = new THREE.Color(0xcda35c);
+        const facade: string[] = [];
+        let entryX = 0, entryZ = 0;
+        for (const { mesh, index } of parts) {
+          assert.match(mesh.name, /^brick-rowhouse-/);
+          mesh.getMatrixAt(index, matrix);
+          mesh.geometry.computeBoundingBox();
+          bounds.union(mesh.geometry.boundingBox!.clone().applyMatrix4(matrix));
+          if (mesh.name === 'brick-rowhouse-' + unit.rowhouse!.design.entry) {
+            entryX = matrix.elements[12]; entryZ = matrix.elements[14];
+            const colors = mesh.geometry.getAttribute('color');
+            for (let j = 0; j < colors.count; j++) if (Math.abs(colors.getX(j) - rgb.r) < 1e-5)
+              handle.expandByPoint(vertex.fromBufferAttribute(mesh.geometry.getAttribute('position'), j).applyMatrix4(matrix));
+          }
+          if (matrix.elements[13] < 0.70 && /-(arch|oriel|paired|sash|shutters|balcony|window-wall|entry-wall)$/.test(mesh.name))
+            facade.push([mesh.name, ...matrix.elements].join());
+        }
+        assert.ok(bounds.max.y <= obstacle.top + 0.001 && bounds.max.x <= obstacle.x1 && bounds.max.z <= obstacle.z1);
+        assert.ok(bounds.min.x >= obstacle.x0 && bounds.min.z >= obstacle.z0);
+        assert.ok(!handle.isEmpty());
+        const center = handle.getCenter(vertex);
+        assert.ok(Math.hypot(entryX + fx * 0.028 - door.x, entryZ + fz * 0.028 - door.z) < 1e-5);
+        const entryBay = unit.rowhouse!.design.bays[unit.rowhouse!.design.doorIndex];
+        const width = (fx ? unit.d : unit.w) * entryBay.width;
+        assert.ok(Math.hypot(center.x - door.x, center.z - door.z) < width * 0.25);
+        return { facade: facade.sort(), design: unit.rowhouse!.design, x: door.x, z: door.z, top: obstacle.top };
+      });
+    });
+    assert.ok(new Set(observations[0].map(h => JSON.stringify(h.design.bays))).size > 1);
+    for (let i = 1; i < 3; i++) observations[i].forEach((home, j) => {
+      const before = observations[i - 1][j];
+      assert.deepEqual([home.design, home.facade, home.x, home.z], [before.design, before.facade, before.x, before.z]);
+      if (j === 3) assert.ok(home.top > before.top);
+      else assert.deepEqual(home, before);
+    });
+    city.clear();
+  }
+});
+
+test('brick addresses recombine bay layouts, entries and crowns independently', async () => {
+  const { planRowhouse, layoutRowhouse } = await import('../src/world/BrickRowhouse.ts');
+  const plans = Array.from({ length: 128 }, (_, seed) => planRowhouse(seed, 0.98));
+  assert.deepEqual(new Set(plans.map(p => p.bays.length)), new Set([2, 3, 4]));
+  const similar = plans.filter(p => p.bays.length === 3 && p.doorIndex === 0);
+  for (const key of ['entry', 'crown', 'brick', 'mansard'] as const)
+    assert.ok(new Set(similar.map(p => p[key])).size >= 2);
+  for (const plan of plans) {
+    assert.deepEqual(plan, planRowhouse(plan.seed, 0.98));
+    assert.ok(Math.abs(plan.bays.reduce((width, bay) => width + bay.width, 0) - 0.94) < 1e-8);
+    const original = layoutRowhouse(plan, 1);
+    const balcony = original.filter(p => p.module === 'balcony');
+    for (const stage of [2, 3]) {
+      const parts = layoutRowhouse(plan, stage);
+      assert.deepEqual(parts.filter(p => p.module === 'balcony'), balcony);
+      assert.deepEqual(parts.filter(p => p.module === plan.entry), original.filter(p => p.module === plan.entry));
+      assert.equal(parts.some(p => p.module === (plan.mansard ? 'mansard' : 'attic')), stage === 3);
+    }
+  }
+});
