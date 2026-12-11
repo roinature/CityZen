@@ -5,13 +5,26 @@ import type { Rideable } from '../CarManager.js';
 export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
 
 /** The engine of the vehicle being driven, for its sound. */
-export interface EngineState {
-  rpm: number;
-  /** A pedal is held. */
-  throttle: boolean;
-  /** False when the tank is empty and the engine has cut out. */
-  running: boolean;
-}
+export type EngineState =
+  | {
+    kind: 'car' | 'boat';
+    rpm: number;
+    /** A pedal (or the boat's throttle) is held. */
+    throttle: boolean;
+    /** False when the tank is empty and the engine has cut out. */
+    running: boolean;
+  }
+  | {
+    kind: 'rotor';
+    /** 0 idling on the ground, 1 flying. */
+    spin: number;
+    /** Climb rate, -1 (full descent) to 1 (full climb). */
+    lift: number;
+    /** Airspeed, 0-1 of top speed. */
+    speed: number;
+    /** A light helicopter's rotor turns faster and higher. */
+    light: boolean;
+  };
 
 /** Held controls, merged from keyboard and touch. */
 export interface ExploreInput {
@@ -64,6 +77,8 @@ export interface Traveller {
   /** Speed in cells per second (signed for vehicles that reverse). */
   v: number;
 
+  /** What its engine is doing, for its sound; absent for a traveller without one. */
+  engineState?(): EngineState;
   /** Finds a starting spot near (x, z); false if there is none close enough. */
   place(world: ExploreWorld, x: number, z: number, strict: boolean): boolean;
   update(dt: number, input: ExploreInput, world: ExploreWorld): void;

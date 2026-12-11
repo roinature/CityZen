@@ -382,9 +382,9 @@ export class ExploreMode {
     this.world.onFootstep = listener;
   }
 
-  /** The engine of the car being driven; null on foot or in other vehicles. */
+  /** The engine of the vehicle being driven or flown; null on foot or as a passenger. */
   getEngine(): EngineState | null {
-    return this.traveller instanceof CarTraveller ? this.traveller.engineState() : null;
+    return this.traveller?.engineState?.() ?? null;
   }
 
   setCrashListener(listener: (strength: number) => void): void {

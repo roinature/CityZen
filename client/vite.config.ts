@@ -90,6 +90,8 @@ export default defineConfig(({ mode }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html}'],
           globIgnores: ['**/textures/**', '**/pascal/**'],
+          // The main bundle is past Workbox's 2 MiB default; keep it precached so the game works offline.
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // The building editor is its own page; the game's fallback must not answer for it.
           navigateFallbackDenylist: [/\/pascal\//],
           runtimeCaching: [],

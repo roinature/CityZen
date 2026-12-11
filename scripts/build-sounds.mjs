@@ -30,6 +30,8 @@ const SOURCES = {
   siren: { url: COMMONS + encodeURIComponent('American police siren i.ogg') },
   horn: { url: COMMONS + encodeURIComponent('Car Horn.wav') },
 };
+// Helicopter: aquinn's collection; one clip is a steady close rotor.
+SOURCES.helicopter = { url: OGA + 'helicopter.mp3' };
 // Engine loops by domasx2, from low to high revs.
 const ENGINE_LOOPS = ['loop_0', 'loop_1_0', 'loop_2_0', 'loop_3_0', 'loop_4_0', 'loop_5_0'];
 for (const name of ENGINE_LOOPS) SOURCES[name] = { url: OGA + name + '.wav' };
@@ -85,7 +87,7 @@ function encode(input, target, filter, { channels = 1, bitrate = 80, wav = false
  * the end is crossfaded (equal power) into the beginning, so the last sample
  * runs straight into the first. Levelled to `lufs`.
  */
-function loop(file, target, { start, length, fade = 2, lufs = -23, channels = 1 }) {
+function loop(file, target, { start, length, fade = 2, lufs = -23, channels = 1, wav = false }) {
   const gain = lufs - loudness(file, start, length);
   // The high-pass removes DC offset and rumble: MP3 cannot hold an offset at
   // the very start of a file, which turned the loop seam into a click.
@@ -94,7 +96,7 @@ function loop(file, target, { start, length, fade = 2, lufs = -23, channels = 1 
     `[b]atrim=${length}:${length + fade},asetpts=PTS-STARTPTS,afade=t=out:d=${fade}:curve=qsin[tail];` +
     `[c]atrim=${fade}:${length},asetpts=PTS-STARTPTS[body];` +
     `[head][tail]amix=inputs=2:normalize=0[x];[x][body]concat=n=2:v=0:a=1,volume=${gain.toFixed(1)}dB`; // no limiter: its state would differ at the two ends of the loop
-  encode(['-ss', String(start), '-t', String(length + fade), '-i', file], target, f, { channels });
+  encode(['-ss', String(start), '-t', String(length + fade), '-i', file], target, f, { channels, wav });
 }
 
 /** A one-shot clip, levelled to `lufs` (or copied at its own level). */
@@ -145,4 +147,8 @@ const engineGain = -18 - loudness(source(ENGINE_LOOPS[0]));
 ENGINE_LOOPS.forEach((name, i) => {
   encode(['-i', source(name)], `sfx/engine-${i}.wav`, `[0:a]volume=${engineGain.toFixed(1)}dB`, { wav: true });
 });
+
+// --- Rotor: 28 periods of the blade chop (103 ms each), so the rhythm
+// carries straight across the loop seam ---
+loop(source('helicopter'), 'sfx/rotor.wav', { start: 33.1, length: 28 * 0.103, fade: 0.6, lufs: -18, wav: true });
 console.log('done');
