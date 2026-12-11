@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, type SiteId, type TilePosition } from '@cityzen/shared';
 import { regionApron, type Apron, type GroundTile } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
+import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /** Open land is drawn a little paler than a town (as RegionView does), and so is the countryside. */
@@ -22,6 +23,7 @@ export class RegionCountryside {
   private maps = new Map<string, ImageData | null>();
   private apron: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private siteId: SiteId | null = null;
+  private trees: THREE.Group | null = null;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-countryside';
@@ -39,14 +41,15 @@ export class RegionCountryside {
   /**
    * Draw the land of a site's region around the town at `home`. `tiles` are
    * every raised tile of the region, offset from `home`; those more than one
-   * tile away are drawn here.
+   * tile away are drawn here, wooded except where `clear` (a point in world
+   * units) says to keep the land open.
    */
-  show(siteId: SiteId, home: TilePosition, tiles: readonly GroundTile[]): Apron {
+  show(siteId: SiteId, home: TilePosition, tiles: readonly GroundTile[], clear?: (x: number, z: number) => boolean): Apron {
     if (siteId !== this.siteId) this.clear();
     this.siteId = siteId;
     const wanted = new Set<string>();
-    for (const tile of tiles) {
-      if (Math.max(Math.abs(tile.dx), Math.abs(tile.dz)) < 2) continue;
+    const outerTiles = tiles.filter(tile => Math.max(Math.abs(tile.dx), Math.abs(tile.dz)) >= 2);
+    for (const tile of outerTiles) {
       const at = { tx: home.tx + tile.dx, tz: home.tz + tile.dz };
       const key = `${at.tx},${at.tz}`;
       wanted.add(key);
@@ -62,6 +65,8 @@ export class RegionCountryside {
     }
     for (const [key, outer] of this.outer) if (!wanted.has(key)) this.removeTile(key, outer);
 
+    this.plantTrees(scatterTrees(siteId, home, outerTiles, clear));
+
     const apron = regionApron(tiles);
     this.apron.geometry.dispose();
     this.apron.geometry = apron.geometry((x, z) => this.landColour(siteId, home, x, z));
@@ -75,9 +80,23 @@ export class RegionCountryside {
 
   clear(): void {
     for (const [key, outer] of this.outer) this.removeTile(key, outer);
+    this.plantTrees([]);
     this.maps.clear();
     this.siteId = null;
     this.group.visible = false;
+  }
+
+  /** Replace the woods; the next-door tiles stay open for building. */
+  private plantTrees(trees: ReturnType<typeof scatterTrees>): void {
+    if (this.trees) {
+      this.group.remove(this.trees);
+      disposeTreeMeshes(this.trees);
+      this.trees = null;
+    }
+    if (!trees.length) return;
+    // Far enough out that their shadows would mostly fall outside the shadow map; they only receive.
+    this.trees = treeMeshes(trees, 'region-countryside-trees', false);
+    this.group.add(this.trees);
   }
 
   private createTile(siteId: SiteId, tile: TilePosition, key: string): OuterTile {

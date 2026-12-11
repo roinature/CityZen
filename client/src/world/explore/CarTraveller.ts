@@ -396,7 +396,11 @@ export class CarTraveller implements Traveller {
     // Pull back a touch at speed.
     const [back, height, ahead] = view === 0 ? [0.95 + this.halfLength + Math.abs(this.v) * 0.16, Math.max(.4, this.top * 1.5), 1.2] : [3.2, 3.2, 0.6];
     const ground = groundAt(this.x, this.z);
-    out.position.set(cx - fx * back * CELL_SIZE, ground + height * CELL_SIZE, cz - fz * back * CELL_SIZE);
+    const camX = cx - fx * back * CELL_SIZE, camZ = cz - fz * back * CELL_SIZE;
+    // The camera trails the car, so on a slope the terrain behind can rise above it:
+    // keep it clear of the ground under its own position, not just under the car.
+    const camGround = groundAt(camX / CELL_SIZE, camZ / CELL_SIZE);
+    out.position.set(camX, Math.max(ground + height * CELL_SIZE, camGround + 0.5 * CELL_SIZE), camZ);
     out.look.set(cx + fx * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz + fz * ahead * CELL_SIZE);
     out.rigid = false;
   }
