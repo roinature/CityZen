@@ -1,12 +1,22 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, TRUE_TERRAIN_SCALE, buildHeightField, loadSiteRegion, setSiteRegionLoader,
 } from '@cityzen/shared';
 import {
-  REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, regionApron, type GroundTile,
+  REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, regionApron, type GroundTile,
 } from '../src/world/regionGround.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
 
 const SITE = 'judean-hills';
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
@@ -157,4 +167,40 @@ test('the entrance road runs on, without a step, onto the ground beyond the regi
     assert.ok(Math.abs(road(31, z) - previous) < 0.25, `step at z ${z}`);
     previous = road(31, z);
   }
+});
+
+test('the town’s ground reaches over the land around it', () => {
+  const tiles = wholeRegion();
+  const apron = regionApron(tiles);
+  const home = tiles.find(tile => !tile.dx && !tile.dz)!.field;
+  const ground = extendField(home, tiles, apron);
+  const at = (dx: number, dz: number) => tiles.find(tile => tile.dx === dx && tile.dz === dz)!.field;
+  assert.equal(ground.heightAt(10, 20), home.heightAt(10, 20));
+  assert.equal(ground.heightAt(SIZE + 10, -20), at(1, -1).heightAt(10, SIZE - 20));
+  assert.equal(ground.heightAt(-2 * SIZE + 5, 2 * SIZE + 7), at(-2, 2).heightAt(5, 7));
+  assert.ok(Math.abs(ground.heightAt(3 * SIZE + 40, 30) - (apron.heightAt(3 * SIZE + 40, 30) - REGION_GROUND_LIFT)) < 1e-9);
+  // No step where the plot meets the tile next door, nor where the region ends.
+  for (const z of [5.5, 30.25, 60]) {
+    assert.ok(Math.abs(ground.heightAt(SIZE - 1e-6, z) - ground.heightAt(SIZE + 1e-6, z)) < 1e-3);
+    assert.ok(Math.abs(ground.heightAt(3 * SIZE - 1e-6, z) - ground.heightAt(3 * SIZE + 1e-6, z)) < 1e-3);
+  }
+  // Its range spans every tile, beyond the plot's own.
+  const plotMax = Math.max(...home.cornerY);
+  assert.ok(ground.range!.max >= plotMax && ground.range!.min <= Math.min(...home.cornerY));
+  assert.ok(ground.range!.max > plotMax || ground.range!.min < Math.min(...home.cornerY));
+});
+
+test('a tap on the land next door lands on its hills', async () => {
+  const { intersectGround } = await import('../src/input/Raycaster.ts');
+  const tiles = wholeRegion();
+  const ground = extendField(tiles.find(tile => !tile.dx && !tile.dz)!.field, tiles, regionApron(tiles));
+  // From high over the town, looking out at a point two tiles east.
+  const target = new THREE.Vector3(2 * SIZE + 20, 0, 40);
+  target.y = ground.heightAt(target.x, target.z);
+  const origin = new THREE.Vector3(SIZE / 2, 60, SIZE / 2);
+  const ray = new THREE.Ray(origin, target.clone().sub(origin).normalize());
+  const hit = intersectGround(ray, ground, new THREE.Vector3())!;
+  assert.ok(hit, 'missed the ground');
+  assert.ok(Math.abs(hit.y - ground.heightAt(hit.x, hit.z)) < 1e-3);
+  assert.ok(hit.x > SIZE, `stopped at x ${hit.x}, on the plot`);
 });

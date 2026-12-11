@@ -1,5 +1,5 @@
 import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
-import { REGION_GROUND_LIFT, entranceProfile, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
+import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { drawSiteMap } from './SiteMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
 import { loadCountryside } from './Countryside.js';
@@ -334,6 +334,8 @@ export function createTerrain(scene: THREE.Scene) {
     const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
     if (region) {
       const apron = realCountryside.show(region.siteId, region.home, tiles);
+      // Everything placed on the town's ground finds the land around it, too.
+      heightField = extendField(field, tiles, apron);
       surroundings.visible = false;
       wall.visible = false;
       // Past the region the road runs on the ground beyond it, as high above it as on a neighbouring tile.
@@ -350,7 +352,7 @@ export function createTerrain(scene: THREE.Scene) {
       wall.visible = field.scale > 0;
       entrance.setProfile(entranceProfile(tiles, entranceX, base, entranceEnd));
     }
-    heightListeners.forEach(listener => listener(field));
+    heightListeners.forEach(listener => listener(heightField));
   }
   applyHeightField(heightField);
 

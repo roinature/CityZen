@@ -114,6 +114,12 @@ export interface HeightField {
   /** Ground y at each cell corner, in world units; indexed like tileCornerElevations. */
   readonly cornerY: Float32Array;
   /**
+   * Lowest and highest ground y that heightAt gives anywhere, for a field
+   * that reaches past its tile (see the client's extended ground). Without
+   * it, the extremes of cornerY.
+   */
+  readonly range?: { min: number; max: number };
+  /**
    * Ground y at any point of the tile; clamped to the tile outside it. Each
    * cell is two flat triangles split along the diagonal from its south-west
    * corner to its north-east one, the way the drawn ground mesh is, so things

@@ -52,17 +52,20 @@ const flatGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
  * Where a ray first meets the ground. Flat ground is the plane y = 0. Raised
  * ground is marched between its highest and lowest points, one sample every
  * quarter cell, then refined by bisection, so a ray grazing a ridge stops on
- * the ridge rather than the valley behind it. Beyond the plot the ground keeps
- * the height of the nearest edge (see HeightField.heightAt).
+ * the ridge rather than the valley behind it. Beyond the plot the ground is
+ * the field's: the nearest edge's height, or the land around the town once
+ * the field reaches over it (see extendField).
  */
 export function intersectGround(ray: THREE.Ray, field: HeightField | null, target: THREE.Vector3): THREE.Vector3 | null {
   if (!field || field.scale === 0) return ray.intersectPlane(flatGround, target);
 
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const y of field.cornerY) {
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+  let minY = field.range?.min ?? Infinity;
+  let maxY = field.range?.max ?? -Infinity;
+  if (!field.range) {
+    for (const y of field.cornerY) {
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
   }
   const { origin, direction } = ray;
   const above = (t: number) => origin.y + direction.y * t - field.heightAt(origin.x + direction.x * t, origin.z + direction.z * t);

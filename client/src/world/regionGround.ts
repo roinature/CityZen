@@ -303,3 +303,39 @@ export function regionApron(tiles: readonly GroundTile[]): Apron {
     },
   };
 }
+
+/**
+ * The town's ground reaching past its plot: its own field on the plot, each
+ * neighbouring tile's on that tile, and the ground beyond the region past it,
+ * in the town's cells. So things off the plot (the camera, explorers, rings
+ * and picks on the land next door) stand on the land drawn there rather than
+ * on the plot's edge carried outward.
+ */
+export function extendField(home: HeightField, tiles: readonly GroundTile[], apron: Apron): HeightField {
+  const n = DEFAULT_GRID_SIZE;
+  const byKey = new Map(tiles.filter(tile => tile.dx || tile.dz).map(tile => [`${tile.dx},${tile.dz}`, tile]));
+  let min = apron.horizon;
+  let max = apron.horizon;
+  for (const field of [home, ...[...byKey.values()].map(tile => tile.field)]) {
+    for (const y of field.cornerY) {
+      if (y < min) min = y;
+      if (y > max) max = y;
+    }
+  }
+  return {
+    scale: home.scale,
+    cornerY: home.cornerY,
+    range: { min, max },
+    footprintRange: footprint => home.footprintRange(footprint),
+    padY: footprint => home.padY(footprint),
+    heightAt(x, z) {
+      if (x >= 0 && x <= n && z >= 0 && z <= n) return home.heightAt(x, z);
+      const dx = Math.floor(x / n);
+      const dz = Math.floor(z / n);
+      const tile = byKey.get(`${dx},${dz}`);
+      if (tile) return tile.field.heightAt(x - dx * n, z - dz * n);
+      // The apron is drawn level with the neighbouring tiles' ground, just below their fields.
+      return apron.heightAt(x * CELL_SIZE, z * CELL_SIZE) - REGION_GROUND_LIFT;
+    },
+  };
+}
