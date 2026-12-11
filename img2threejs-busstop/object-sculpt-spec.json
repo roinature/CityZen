@@ -561,7 +561,6 @@
       "mustPass": true,
       "componentRefs": [
         "roof-assembly",
-        "roof-slab",
         "roof-fascia"
       ],
       "evidenceRefs": [
@@ -600,7 +599,6 @@
       "minimumScore": 0.75,
       "mustPass": true,
       "componentRefs": [
-        "glazing",
         "glass-back-1",
         "glass-back-2",
         "glass-back-3",
@@ -654,7 +652,7 @@
       "minimumScore": 0.75,
       "mustPass": true,
       "componentRefs": [
-        "roof-slab",
+        "roof-assembly",
         "post-left",
         "glass-back-1",
         "bench-back-slat-1"
@@ -845,7 +843,7 @@
       "confidence": 0.5,
       "primitive": "box",
       "topologyClass": "assembled-solid",
-      "topologyRationale": "Grouping node: the shelter is a rectilinear assembly of separate frame, glazing, roof and furniture parts, none merged.",
+      "topologyRationale": "Root is the pavement slab the shelter stands on: a flat slab, so every child is anchored to a real part (the generator renders every node).",
       "geometryDescriptor": {
         "topologyIntent": "group root; no visible geometry of its own beyond collider proxy",
         "edgeTreatment": {
@@ -860,27 +858,22 @@
       "parent": null,
       "attachment": null,
       "dimensions": {
-        "width": 3.5,
-        "height": 2.23,
-        "depth": 1.1,
+        "width": 6.0,
+        "height": 0.05,
+        "depth": 2.4,
         "units": "m",
         "confidence": 0.6
       },
       "transform": {
         "position": [
           0,
-          1.115,
-          0
+          0.025,
+          0.1
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -967,9 +960,9 @@
             0
           ],
           "scale": [
-            3.5,
-            2.23,
-            1.1
+            1,
+            1,
+            1
           ],
           "isTrigger": false,
           "notes": "Replace with sphere/capsule/compound proxy when the object shape demands it."
@@ -984,9 +977,9 @@
           "debrisMaterial": "base"
         }
       },
-      "material": "post-cream",
+      "material": "pavement",
       "materialLayers": [
-        "post-cream"
+        "pavement"
       ],
       "deformations": [],
       "joints": [],
@@ -1008,20 +1001,20 @@
       "details": [],
       "fidelityTier": "blockout",
       "colorMaterialRecipe": {
-        "dominantAlbedo": "rgba(230, 223, 200, 1.0)",
-        "secondaryAlbedo": "rgba(94, 127, 120, 1.0)",
-        "materialClass": "metal",
+        "dominantAlbedo": "rgba(123, 126, 128, 1.0)",
+        "secondaryAlbedo": "rgba(101, 104, 106, 1.0)",
+        "materialClass": "stone",
         "materialClassConfidence": 0.6,
         "colorGradient": {
           "type": "linear",
           "stops": [
             {
               "position": 0,
-              "color": "rgba(230, 223, 200, 1.0)"
+              "color": "rgba(123, 126, 128, 1.0)"
             },
             {
               "position": 1,
-              "color": "rgba(94, 127, 120, 1.0)"
+              "color": "rgba(101, 104, 106, 1.0)"
             }
           ]
         }
@@ -1036,13 +1029,13 @@
       "confidence": 0.7,
       "primitive": "box",
       "topologyClass": "assembled-solid",
-      "topologyRationale": "Rectangular slab + fascia: flat-sided, assembled rather than sculpted.",
+      "topologyRationale": "Thin flat slab with overhang; the fascia is a separate child.",
       "geometryDescriptor": {
-        "topologyIntent": "Rectangular slab + fascia: flat-sided, assembled rather than sculpted.",
+        "topologyIntent": "Thin flat slab with overhang; the fascia is a separate child.",
         "edgeTreatment": {
-          "type": "none",
-          "bevelRadius": 0.0,
-          "segments": 1
+          "type": "bevel",
+          "bevelRadius": 0.01,
+          "segments": 2
         },
         "deformationStack": [],
         "uvStrategy": "generated procedural coordinates",
@@ -1054,13 +1047,13 @@
         "parentSocket": "roof-seat",
         "localStart": [
           0,
-          1.93,
-          0.05
+          2.135,
+          -0.05
         ],
         "localEnd": [
           0,
-          2.23,
-          0.05
+          2.205,
+          -0.05
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -1071,7 +1064,7 @@
       },
       "dimensions": {
         "width": 3.5,
-        "height": 0.3,
+        "height": 0.07,
         "depth": 1.25,
         "units": "m",
         "confidence": 0.65
@@ -1079,18 +1072,13 @@
       "transform": {
         "position": [
           0,
-          2.08,
-          0.05
+          2.17,
+          -0.05
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -1193,16 +1181,16 @@
     },
     {
       "id": "post-frame",
-      "name": "Post and mullion frame",
+      "name": "Front sill rail",
       "level": "macro",
       "role": "structure",
       "importance": 0.9,
       "confidence": 0.7,
       "primitive": "box",
       "topologyClass": "assembled-solid",
-      "topologyRationale": "Two vertical posts plus back-wall mullions: thin rectangular sections.",
+      "topologyRationale": "Front sill rail tying the posts together; posts and mullions hang from it.",
       "geometryDescriptor": {
-        "topologyIntent": "Two vertical posts plus back-wall mullions: thin rectangular sections.",
+        "topologyIntent": "Front sill rail tying the posts together; posts and mullions hang from it.",
         "edgeTreatment": {
           "type": "none",
           "bevelRadius": 0.0,
@@ -1217,14 +1205,14 @@
         "parentId": "root",
         "parentSocket": "root-origin",
         "localStart": [
-          0,
-          0,
-          0.5
+          -1.6,
+          0.275,
+          0.4
         ],
         "localEnd": [
-          0,
-          2.1,
-          0.5
+          1.6,
+          0.275,
+          0.4
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -1235,26 +1223,21 @@
       },
       "dimensions": {
         "width": 3.2,
-        "height": 2.1,
-        "depth": 0.14,
+        "height": 0.1,
+        "depth": 0.12,
         "units": "m",
         "confidence": 0.65
       },
       "transform": {
         "position": [
           0,
-          1.05,
-          0.5
+          0.275,
+          0.4
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -1353,8 +1336,8 @@
       }
     },
     {
-      "id": "glazing",
-      "name": "Glass walls",
+      "id": "glass-back-2",
+      "name": "Centre back glass panel",
       "level": "macro",
       "role": "enclosure",
       "importance": 0.9,
@@ -1378,14 +1361,14 @@
         "parentId": "root",
         "parentSocket": "back-wall-line",
         "localStart": [
-          -1.55,
-          0.25,
-          -0.5
+          -0.5,
+          0.225,
+          -0.6
         ],
         "localEnd": [
-          1.55,
-          1.91,
-          -0.5
+          0.5,
+          1.885,
+          -0.6
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -1395,7 +1378,7 @@
         ]
       },
       "dimensions": {
-        "width": 3.1,
+        "width": 1.0,
         "height": 1.66,
         "depth": 0.012,
         "units": "m",
@@ -1404,18 +1387,13 @@
       "transform": {
         "position": [
           0,
-          1.08,
-          -0.5
+          1.055,
+          -0.6
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -1463,7 +1441,7 @@
         "constraints": [],
         "destruction": {
           "breakable": false,
-          "fractureGroup": "glazing",
+          "fractureGroup": "glass-back-2",
           "seamRefs": [],
           "detachableFragments": [],
           "breakImpulse": 0.0,
@@ -1477,7 +1455,13 @@
       "deformations": [],
       "joints": [],
       "seams": [],
-      "localFeatures": [],
+      "localFeatures": [
+        {
+          "id": "frit-chevrons-2",
+          "type": "surface-pattern",
+          "description": "white diagonal-chevron frit bands, alpha mask in material"
+        }
+      ],
       "surfaceDetail": {
         "macroRoughness": 0.0,
         "microRoughness": 0.0,
@@ -1515,16 +1499,16 @@
     },
     {
       "id": "bench",
-      "name": "Slat bench",
+      "name": "Bench cross rail",
       "level": "macro",
       "role": "seat",
       "importance": 0.8,
       "confidence": 0.7,
       "primitive": "box",
       "topologyClass": "assembled-solid",
-      "topologyRationale": "Bench is a group of separate slats.",
+      "topologyRationale": "Cream cross rail carrying the slats and brackets.",
       "geometryDescriptor": {
-        "topologyIntent": "Bench is a group of separate slats.",
+        "topologyIntent": "Cream cross rail carrying the slats and brackets.",
         "edgeTreatment": {
           "type": "none",
           "bevelRadius": 0.0,
@@ -1540,13 +1524,13 @@
         "parentSocket": "bench-seat",
         "localStart": [
           -1.6,
-          0.4,
-          -0.45
+          0.375,
+          -0.55
         ],
         "localEnd": [
           0.5,
-          0.9,
-          -0.05
+          0.875,
+          -0.15
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -1557,26 +1541,21 @@
       },
       "dimensions": {
         "width": 2.1,
-        "height": 0.5,
-        "depth": 0.45,
+        "height": 0.04,
+        "depth": 0.06,
         "units": "m",
         "confidence": 0.65
       },
       "transform": {
         "position": [
           -0.54,
-          0.65,
-          -0.28
+          0.335,
+          -0.3
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -1628,12 +1607,12 @@
           "seamRefs": [],
           "detachableFragments": [],
           "breakImpulse": 0.0,
-          "debrisMaterial": "alu-bench"
+          "debrisMaterial": "post-cream"
         }
       },
-      "material": "alu-bench",
+      "material": "post-cream",
       "materialLayers": [
-        "alu-bench"
+        "post-cream"
       ],
       "deformations": [],
       "joints": [],
@@ -1655,8 +1634,8 @@
       "details": [],
       "fidelityTier": "blockout",
       "colorMaterialRecipe": {
-        "dominantAlbedo": "rgba(201, 205, 207, 1.0)",
-        "secondaryAlbedo": "rgba(158, 163, 166, 1.0)",
+        "dominantAlbedo": "rgba(230, 223, 200, 1.0)",
+        "secondaryAlbedo": "rgba(207, 199, 172, 1.0)",
         "materialClass": "metal",
         "materialClassConfidence": 0.75,
         "colorGradient": {
@@ -1664,11 +1643,11 @@
           "stops": [
             {
               "position": 0.0,
-              "color": "rgba(201, 205, 207, 1.0)"
+              "color": "rgba(230, 223, 200, 1.0)"
             },
             {
               "position": 1.0,
-              "color": "rgba(158, 163, 166, 1.0)"
+              "color": "rgba(207, 199, 172, 1.0)"
             }
           ]
         }
@@ -1701,13 +1680,13 @@
         "parentSocket": "root-origin",
         "localStart": [
           -2.05,
-          0,
-          0.55
+          -0.025,
+          0.45
         ],
         "localEnd": [
           -2.05,
-          2.3,
-          0.55
+          2.275,
+          0.45
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -1726,18 +1705,13 @@
       "transform": {
         "position": [
           -2.05,
-          1.15,
-          0.55
+          1.125,
+          0.45
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -1836,167 +1810,6 @@
       }
     },
     {
-      "id": "roof-slab",
-      "name": "Roof slab",
-      "level": "meso",
-      "role": "roof",
-      "importance": 0.8,
-      "confidence": 0.7,
-      "primitive": "box",
-      "topologyClass": "assembled-solid",
-      "topologyRationale": "Thin flat slab.",
-      "geometryDescriptor": {
-        "topologyIntent": "Thin flat slab.",
-        "edgeTreatment": {
-          "type": "bevel",
-          "bevelRadius": 0.01,
-          "segments": 2
-        },
-        "deformationStack": [],
-        "uvStrategy": "generated procedural coordinates",
-        "normalStrategy": "vertex normals from generated geometry"
-      },
-      "parent": "roof-assembly",
-      "attachment": {
-        "parentId": "roof-assembly",
-        "parentSocket": "roof-seat",
-        "localStart": [
-          -1.75,
-          2.16,
-          -0.57
-        ],
-        "localEnd": [
-          1.75,
-          2.23,
-          0.68
-        ],
-        "contactType": "overlap",
-        "embedDepth": 0.01,
-        "gapTolerance": 0.01,
-        "evidenceRefs": [
-          "full-object"
-        ]
-      },
-      "dimensions": {
-        "width": 3.5,
-        "height": 0.07,
-        "depth": 1.25,
-        "units": "m",
-        "confidence": 0.65
-      },
-      "transform": {
-        "position": [
-          0,
-          2.195,
-          0.05
-        ],
-        "rotation": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "actionProfile": {
-        "animationRole": "roof",
-        "pivot": {
-          "mode": "center",
-          "localPosition": [
-            0,
-            0,
-            0
-          ],
-          "axis": [
-            0,
-            1,
-            0
-          ],
-          "confidence": 0.6
-        },
-        "transformChannels": {
-          "translate": true,
-          "rotate": true,
-          "scale": true,
-          "bend": false,
-          "twist": false,
-          "detach": false,
-          "visibility": true,
-          "materialState": true
-        },
-        "sockets": [],
-        "collider": {
-          "type": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "isTrigger": false,
-          "notes": "Axis-aligned box proxy of the part."
-        },
-        "constraints": [],
-        "destruction": {
-          "breakable": false,
-          "fractureGroup": "roof-slab",
-          "seamRefs": [],
-          "detachableFragments": [],
-          "breakImpulse": 0.0,
-          "debrisMaterial": "roof-teal"
-        }
-      },
-      "material": "roof-teal",
-      "materialLayers": [
-        "roof-teal"
-      ],
-      "deformations": [],
-      "joints": [],
-      "seams": [],
-      "localFeatures": [],
-      "surfaceDetail": {
-        "macroRoughness": 0.0,
-        "microRoughness": 0.0,
-        "bumpAmplitude": 0.0,
-        "normalPattern": "",
-        "displacementPattern": "",
-        "occlusionPattern": "",
-        "edgeWearPattern": "",
-        "notes": ""
-      },
-      "evidenceRefs": [
-        "full-object"
-      ],
-      "details": [],
-      "fidelityTier": "blockout",
-      "colorMaterialRecipe": {
-        "dominantAlbedo": "rgba(94, 127, 120, 1.0)",
-        "secondaryAlbedo": "rgba(74, 102, 96, 1.0)",
-        "materialClass": "metal",
-        "materialClassConfidence": 0.75,
-        "colorGradient": {
-          "type": "linear",
-          "stops": [
-            {
-              "position": 0.0,
-              "color": "rgba(94, 127, 120, 1.0)"
-            },
-            {
-              "position": 1.0,
-              "color": "rgba(74, 102, 96, 1.0)"
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "roof-fascia",
       "name": "Front fascia band",
       "level": "meso",
@@ -2023,13 +1836,13 @@
         "parentSocket": "roof-seat",
         "localStart": [
           -1.6,
-          1.92,
-          0.53
+          -0.275,
+          0.48
         ],
         "localEnd": [
           1.6,
-          2.14,
-          0.57
+          -0.055,
+          0.52
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -2048,18 +1861,13 @@
       "transform": {
         "position": [
           0,
-          2.03,
-          0.55
+          -0.165,
+          0.5
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2190,13 +1998,13 @@
         "parentSocket": "front-left-foot",
         "localStart": [
           -1.55,
-          0,
-          0.5
+          -0.3,
+          0.0
         ],
         "localEnd": [
           -1.55,
-          2.1,
-          0.5
+          1.8,
+          0.0
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -2215,18 +2023,13 @@
       "transform": {
         "position": [
           -1.55,
-          1.05,
-          0.5
+          0.75,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2351,13 +2154,13 @@
         "parentSocket": "front-right-foot",
         "localStart": [
           1.55,
-          0,
-          0.5
+          -0.3,
+          0.0
         ],
         "localEnd": [
           1.55,
-          2.1,
-          0.5
+          1.8,
+          0.0
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -2376,18 +2179,13 @@
       "transform": {
         "position": [
           1.55,
-          1.05,
-          0.5
+          0.75,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2512,13 +2310,13 @@
         "parentSocket": "back-wall-line",
         "localStart": [
           -0.52,
-          0.25,
-          -0.5
+          -0.05,
+          -1.0
         ],
         "localEnd": [
           -0.52,
-          1.91,
-          -0.5
+          1.61,
+          -1.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -2537,18 +2335,13 @@
       "transform": {
         "position": [
           -0.52,
-          1.08,
-          -0.5
+          0.78,
+          -1.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2673,13 +2466,13 @@
         "parentSocket": "back-wall-line",
         "localStart": [
           0.52,
-          0.25,
-          -0.5
+          -0.05,
+          -1.0
         ],
         "localEnd": [
           0.52,
-          1.91,
-          -0.5
+          1.61,
+          -1.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -2698,18 +2491,13 @@
       "transform": {
         "position": [
           0.52,
-          1.08,
-          -0.5
+          0.78,
+          -1.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2828,19 +2616,19 @@
         "uvStrategy": "generated procedural coordinates",
         "normalStrategy": "vertex normals from generated geometry"
       },
-      "parent": "glazing",
+      "parent": "glass-back-2",
       "attachment": {
-        "parentId": "glazing",
+        "parentId": "glass-back-2",
         "parentSocket": "back-wall-line",
         "localStart": [
           -1.54,
-          0.25,
-          -0.5
+          -0.83,
+          0.0
         ],
         "localEnd": [
           -0.54,
-          1.91,
-          -0.5
+          0.83,
+          0.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -2859,18 +2647,13 @@
       "transform": {
         "position": [
           -1.04,
-          1.08,
-          -0.5
+          0.0,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -2975,173 +2758,6 @@
       }
     },
     {
-      "id": "glass-back-2",
-      "name": "Back glass panel 2",
-      "level": "meso",
-      "role": "enclosure",
-      "importance": 0.8,
-      "confidence": 0.7,
-      "primitive": "box",
-      "topologyClass": "surface-relief",
-      "topologyRationale": "Flat sheet with frit pattern carried by material.",
-      "geometryDescriptor": {
-        "topologyIntent": "Flat sheet with frit pattern carried by material.",
-        "edgeTreatment": {
-          "type": "none",
-          "bevelRadius": 0.0,
-          "segments": 1
-        },
-        "deformationStack": [],
-        "uvStrategy": "generated procedural coordinates",
-        "normalStrategy": "vertex normals from generated geometry"
-      },
-      "parent": "glazing",
-      "attachment": {
-        "parentId": "glazing",
-        "parentSocket": "back-wall-line",
-        "localStart": [
-          -0.5,
-          0.25,
-          -0.5
-        ],
-        "localEnd": [
-          0.5,
-          1.91,
-          -0.5
-        ],
-        "contactType": "overlap",
-        "embedDepth": 0.01,
-        "gapTolerance": 0.01,
-        "evidenceRefs": [
-          "full-object"
-        ]
-      },
-      "dimensions": {
-        "width": 1.0,
-        "height": 1.66,
-        "depth": 0.012,
-        "units": "m",
-        "confidence": 0.65
-      },
-      "transform": {
-        "position": [
-          0.0,
-          1.08,
-          -0.5
-        ],
-        "rotation": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "actionProfile": {
-        "animationRole": "enclosure",
-        "pivot": {
-          "mode": "center",
-          "localPosition": [
-            0,
-            0,
-            0
-          ],
-          "axis": [
-            0,
-            1,
-            0
-          ],
-          "confidence": 0.6
-        },
-        "transformChannels": {
-          "translate": true,
-          "rotate": true,
-          "scale": true,
-          "bend": false,
-          "twist": false,
-          "detach": false,
-          "visibility": true,
-          "materialState": true
-        },
-        "sockets": [],
-        "collider": {
-          "type": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "isTrigger": false,
-          "notes": "Axis-aligned box proxy of the part."
-        },
-        "constraints": [],
-        "destruction": {
-          "breakable": false,
-          "fractureGroup": "glass-back-2",
-          "seamRefs": [],
-          "detachableFragments": [],
-          "breakImpulse": 0.0,
-          "debrisMaterial": "glass-frit"
-        }
-      },
-      "material": "glass-frit",
-      "materialLayers": [
-        "glass-frit"
-      ],
-      "deformations": [],
-      "joints": [],
-      "seams": [],
-      "localFeatures": [
-        {
-          "id": "frit-chevrons-2",
-          "type": "surface-pattern",
-          "description": "white diagonal-chevron frit bands, alpha mask in material"
-        }
-      ],
-      "surfaceDetail": {
-        "macroRoughness": 0.0,
-        "microRoughness": 0.0,
-        "bumpAmplitude": 0.0,
-        "normalPattern": "",
-        "displacementPattern": "",
-        "occlusionPattern": "",
-        "edgeWearPattern": "",
-        "notes": ""
-      },
-      "evidenceRefs": [
-        "full-object"
-      ],
-      "details": [],
-      "fidelityTier": "blockout",
-      "colorMaterialRecipe": {
-        "dominantAlbedo": "rgba(169, 192, 196, 1.0)",
-        "secondaryAlbedo": "rgba(237, 243, 244, 1.0)",
-        "materialClass": "glass",
-        "materialClassConfidence": 0.75,
-        "colorGradient": {
-          "type": "linear",
-          "stops": [
-            {
-              "position": 0.0,
-              "color": "rgba(169, 192, 196, 1.0)"
-            },
-            {
-              "position": 1.0,
-              "color": "rgba(237, 243, 244, 1.0)"
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "glass-back-3",
       "name": "Back glass panel 3",
       "level": "meso",
@@ -3162,19 +2778,19 @@
         "uvStrategy": "generated procedural coordinates",
         "normalStrategy": "vertex normals from generated geometry"
       },
-      "parent": "glazing",
+      "parent": "glass-back-2",
       "attachment": {
-        "parentId": "glazing",
+        "parentId": "glass-back-2",
         "parentSocket": "back-wall-line",
         "localStart": [
           0.54,
-          0.25,
-          -0.5
+          -0.83,
+          0.0
         ],
         "localEnd": [
           1.54,
-          1.91,
-          -0.5
+          0.83,
+          0.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -3193,18 +2809,13 @@
       "transform": {
         "position": [
           1.04,
-          1.08,
-          -0.5
+          0.0,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -3329,19 +2940,19 @@
         "uvStrategy": "generated procedural coordinates",
         "normalStrategy": "vertex normals from generated geometry"
       },
-      "parent": "glazing",
+      "parent": "glass-back-2",
       "attachment": {
-        "parentId": "glazing",
+        "parentId": "glass-back-2",
         "parentSocket": "front-right-foot",
         "localStart": [
           1.52,
-          0.25,
-          -0.5
+          -0.83,
+          0.0
         ],
         "localEnd": [
           1.52,
-          1.91,
-          0.5
+          0.83,
+          1.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -3360,18 +2971,13 @@
       "transform": {
         "position": [
           1.52,
-          1.08,
-          0.0
+          0.0,
+          0.5
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -3495,14 +3101,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.62,
-          -0.4
+          -1.05,
+          0.26,
+          -0.2
         ],
         "localEnd": [
-          0.51,
-          0.62,
-          -0.4
+          1.05,
+          0.26,
+          -0.2
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -3520,19 +3126,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.62,
-          -0.4
+          0.0,
+          0.26,
+          -0.2
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -3656,14 +3257,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.72,
-          -0.4
+          -1.05,
+          0.36,
+          -0.2
         ],
         "localEnd": [
-          0.51,
-          0.72,
-          -0.4
+          1.05,
+          0.36,
+          -0.2
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -3681,19 +3282,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.72,
-          -0.4
+          0.0,
+          0.36,
+          -0.2
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -3817,14 +3413,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.82,
-          -0.4
+          -1.05,
+          0.46,
+          -0.2
         ],
         "localEnd": [
-          0.51,
-          0.82,
-          -0.4
+          1.05,
+          0.46,
+          -0.2
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -3842,19 +3438,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.82,
-          -0.4
+          0.0,
+          0.46,
+          -0.2
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -3978,14 +3569,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.44,
-          -0.32
+          -1.05,
+          0.08,
+          -0.12
         ],
         "localEnd": [
-          0.51,
-          0.44,
-          -0.32
+          1.05,
+          0.08,
+          -0.12
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -4003,19 +3594,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.44,
-          -0.32
+          0.0,
+          0.08,
+          -0.12
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4139,14 +3725,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.44,
-          -0.2
+          -1.05,
+          0.08,
+          0.0
         ],
         "localEnd": [
-          0.51,
-          0.44,
-          -0.2
+          1.05,
+          0.08,
+          0.0
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -4164,19 +3750,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.44,
-          -0.2
+          0.0,
+          0.08,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4300,14 +3881,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.59,
-          0.44,
-          -0.08
+          -1.05,
+          0.08,
+          0.12
         ],
         "localEnd": [
-          0.51,
-          0.44,
-          -0.08
+          1.05,
+          0.08,
+          0.12
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -4325,19 +3906,14 @@
       },
       "transform": {
         "position": [
-          -0.54,
-          0.44,
-          -0.08
+          0.0,
+          0.08,
+          0.12
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4461,14 +4037,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -1.35,
-          0.05,
-          -0.4
+          -0.81,
+          -0.31,
+          -0.2
         ],
         "localEnd": [
-          -1.35,
-          0.45,
-          0.0
+          -0.81,
+          0.09,
+          0.2
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -4486,19 +4062,14 @@
       },
       "transform": {
         "position": [
-          -1.35,
-          0.25,
-          -0.2
+          -0.81,
+          -0.11,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4622,14 +4193,14 @@
         "parentId": "bench",
         "parentSocket": "bench-seat",
         "localStart": [
-          -0.25,
-          0.05,
-          -0.4
+          0.29,
+          -0.31,
+          -0.2
         ],
         "localEnd": [
-          -0.25,
-          0.45,
-          0.0
+          0.29,
+          0.09,
+          0.2
         ],
         "contactType": "embed",
         "embedDepth": 0.01,
@@ -4647,19 +4218,14 @@
       },
       "transform": {
         "position": [
-          -0.25,
-          0.25,
-          -0.2
+          0.29,
+          -0.11,
+          0.0
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4783,14 +4349,14 @@
         "parentId": "stop-pole",
         "parentSocket": "root-origin",
         "localStart": [
-          -2.05,
-          1.85,
-          0.6
+          0.0,
+          0.7,
+          0.05
         ],
         "localEnd": [
-          -2.05,
-          2.15,
-          0.6
+          0.0,
+          1.0,
+          0.05
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -4808,19 +4374,14 @@
       },
       "transform": {
         "position": [
-          -2.05,
-          2.0,
-          0.6
+          0.0,
+          0.85,
+          0.05
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -4945,13 +4506,13 @@
         "parentSocket": "root-origin",
         "localStart": [
           2.1,
-          0,
-          0.6
+          -0.025,
+          0.5
         ],
         "localEnd": [
           2.1,
-          0.75,
-          0.6
+          0.725,
+          0.5
         ],
         "contactType": "butt",
         "embedDepth": 0.01,
@@ -4970,18 +4531,13 @@
       "transform": {
         "position": [
           2.1,
-          0.375,
-          0.6
+          0.35,
+          0.5
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -5086,167 +4642,6 @@
       }
     },
     {
-      "id": "pavement",
-      "name": "Pavement slab",
-      "level": "meso",
-      "role": "ground",
-      "importance": 0.3,
-      "confidence": 0.7,
-      "primitive": "box",
-      "topologyClass": "assembled-solid",
-      "topologyRationale": "Flat slab giving the contact shadow a receiver.",
-      "geometryDescriptor": {
-        "topologyIntent": "Flat slab giving the contact shadow a receiver.",
-        "edgeTreatment": {
-          "type": "none",
-          "bevelRadius": 0.0,
-          "segments": 1
-        },
-        "deformationStack": [],
-        "uvStrategy": "generated procedural coordinates",
-        "normalStrategy": "vertex normals from generated geometry"
-      },
-      "parent": "root",
-      "attachment": {
-        "parentId": "root",
-        "parentSocket": "root-origin",
-        "localStart": [
-          -3,
-          0,
-          -1.1
-        ],
-        "localEnd": [
-          3,
-          0.05,
-          1.3
-        ],
-        "contactType": "butt",
-        "embedDepth": 0.01,
-        "gapTolerance": 0.01,
-        "evidenceRefs": [
-          "full-object"
-        ]
-      },
-      "dimensions": {
-        "width": 6.0,
-        "height": 0.05,
-        "depth": 2.4,
-        "units": "m",
-        "confidence": 0.65
-      },
-      "transform": {
-        "position": [
-          0,
-          0.025,
-          0.1
-        ],
-        "rotation": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "actionProfile": {
-        "animationRole": "ground",
-        "pivot": {
-          "mode": "center",
-          "localPosition": [
-            0,
-            0,
-            0
-          ],
-          "axis": [
-            0,
-            1,
-            0
-          ],
-          "confidence": 0.6
-        },
-        "transformChannels": {
-          "translate": true,
-          "rotate": true,
-          "scale": true,
-          "bend": false,
-          "twist": false,
-          "detach": false,
-          "visibility": true,
-          "materialState": true
-        },
-        "sockets": [],
-        "collider": {
-          "type": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ],
-          "isTrigger": false,
-          "notes": "Axis-aligned box proxy of the part."
-        },
-        "constraints": [],
-        "destruction": {
-          "breakable": false,
-          "fractureGroup": "pavement",
-          "seamRefs": [],
-          "detachableFragments": [],
-          "breakImpulse": 0.0,
-          "debrisMaterial": "pavement"
-        }
-      },
-      "material": "pavement",
-      "materialLayers": [
-        "pavement"
-      ],
-      "deformations": [],
-      "joints": [],
-      "seams": [],
-      "localFeatures": [],
-      "surfaceDetail": {
-        "macroRoughness": 0.0,
-        "microRoughness": 0.0,
-        "bumpAmplitude": 0.0,
-        "normalPattern": "",
-        "displacementPattern": "",
-        "occlusionPattern": "",
-        "edgeWearPattern": "",
-        "notes": ""
-      },
-      "evidenceRefs": [
-        "full-object"
-      ],
-      "details": [],
-      "fidelityTier": "blockout",
-      "colorMaterialRecipe": {
-        "dominantAlbedo": "rgba(123, 126, 128, 1.0)",
-        "secondaryAlbedo": "rgba(101, 104, 106, 1.0)",
-        "materialClass": "stone",
-        "materialClassConfidence": 0.75,
-        "colorGradient": {
-          "type": "linear",
-          "stops": [
-            {
-              "position": 0.0,
-              "color": "rgba(123, 126, 128, 1.0)"
-            },
-            {
-              "position": 1.0,
-              "color": "rgba(101, 104, 106, 1.0)"
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "cctv-dome",
       "name": "CCTV dome camera",
       "level": "micro",
@@ -5273,13 +4668,13 @@
         "parentSocket": "roof-seat",
         "localStart": [
           -1.2,
-          1.9,
-          0.5
+          -0.13,
+          -0.05
         ],
         "localEnd": [
           -1.2,
-          1.9,
-          0.55
+          -0.13,
+          0.0
         ],
         "contactType": "butt",
         "embedDepth": 0.01,
@@ -5298,18 +4693,13 @@
       "transform": {
         "position": [
           -1.2,
-          1.9,
-          0.5
+          -0.13,
+          -0.05
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -5434,13 +4824,13 @@
         "parentSocket": "roof-seat",
         "localStart": [
           0.16,
-          1.95,
-          0.572
+          -0.08,
+          0.022
         ],
         "localEnd": [
           0.34,
-          2.0,
-          0.576
+          -0.03,
+          0.026
         ],
         "contactType": "overlap",
         "embedDepth": 0.01,
@@ -5459,18 +4849,13 @@
       "transform": {
         "position": [
           0.25,
-          1.98,
-          0.575
+          -0.05,
+          0.025
         ],
         "rotation": [
           0,
           0,
           0
-        ],
-        "scale": [
-          1,
-          1,
-          1
         ]
       },
       "actionProfile": {
@@ -7600,17 +6985,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7623,7 +7006,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7640,17 +7022,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7663,7 +7043,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7681,17 +7060,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7704,7 +7081,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7721,17 +7097,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7744,7 +7118,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7767,17 +7140,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7790,7 +7161,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7807,17 +7177,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7830,7 +7198,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7849,17 +7216,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7872,7 +7237,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],
@@ -7889,17 +7253,15 @@
         "root",
         "roof-assembly",
         "post-frame",
-        "glazing",
+        "glass-back-2",
         "bench",
         "stop-pole",
-        "roof-slab",
         "roof-fascia",
         "post-left",
         "post-right",
         "mullion-1",
         "mullion-2",
         "glass-back-1",
-        "glass-back-2",
         "glass-back-3",
         "glass-side",
         "bench-back-slat-1",
@@ -7912,7 +7274,6 @@
         "bench-bracket-b",
         "stop-sign",
         "litter-bin",
-        "pavement",
         "cctv-dome",
         "route-sticker"
       ],

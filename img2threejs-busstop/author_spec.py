@@ -76,7 +76,7 @@ def comp(cid, name, level, role, prim, dims, pos, mat, rationale, parent="root",
              material=mat, materialLayers=[mat], fidelityTier=tier)
     w, h, dp = dims
     c["dimensions"] = {"width": w, "height": h, "depth": dp, "units": "m", "confidence": 0.65}
-    c["transform"] = {"position": list(pos), "rotation": list(rot), "scale": [1, 1, 1]}
+    c["transform"] = {"position": list(pos), "rotation": list(rot)}  # no "scale": generator would override dimensions
     c["geometryDescriptor"]["topologyIntent"] = rationale
     c["geometryDescriptor"]["edgeTreatment"] = {
         "type": "bevel" if bevel else "none", "bevelRadius": bevel, "segments": 2 if bevel else 1}
@@ -112,17 +112,17 @@ def comp(cid, name, level, role, prim, dims, pos, mat, rationale, parent="root",
 W, H, D = 3.5, 2.23, 1.1  # overall estimate
 POST_X, POST_Z = 1.55, 0.5
 root.update(id="root", name="Bus Stop Shelter", level="macro", role="body",
-            primitive="box", material="post-cream", materialLayers=["post-cream"],
-            topologyRationale="Grouping node: the shelter is a rectilinear assembly of separate frame, glazing, roof and furniture parts, none merged.",
+            primitive="box", material="pavement", materialLayers=["pavement"],
+            topologyRationale="Root is the pavement slab the shelter stands on: a flat slab, so every child is anchored to a real part (the generator renders every node).",
             fidelityTier="blockout")
-root["dimensions"] = {"width": W, "height": H, "depth": D, "units": "m", "confidence": 0.6}
-root["transform"]["position"] = [0, H / 2, 0]
+root["dimensions"] = {"width": 6.0, "height": 0.05, "depth": 2.4, "units": "m", "confidence": 0.6}
+root["transform"] = {"position": [0, 0.025, 0.1], "rotation": [0, 0, 0]}
 root["geometryDescriptor"]["topologyIntent"] = "group root; no visible geometry of its own beyond collider proxy"
 root["colorMaterialRecipe"] = {
-    "dominantAlbedo": rgba("#E6DFC8"), "secondaryAlbedo": rgba("#5E7F78"), "materialClass": "metal",
+    "dominantAlbedo": rgba("#7B7E80"), "secondaryAlbedo": rgba("#65686A"), "materialClass": "stone",
     "materialClassConfidence": 0.6,
-    "colorGradient": {"type": "linear", "stops": [{"position": 0, "color": rgba("#E6DFC8")},
-                                                   {"position": 1, "color": rgba("#5E7F78")}]}}
+    "colorGradient": {"type": "linear", "stops": [{"position": 0, "color": rgba("#7B7E80")},
+                                                   {"position": 1, "color": rgba("#65686A")}]}}
 root["actionProfile"]["sockets"] = [
     {"id": "root-origin", "localPosition": [0, 0, 0]},
     {"id": "roof-seat", "localPosition": [0, 2.1, 0]},
@@ -131,31 +131,28 @@ root["actionProfile"]["sockets"] = [
     {"id": "back-wall-line", "localPosition": [0, 0.25, -0.5]},
     {"id": "bench-seat", "localPosition": [-0.5, 0.45, -0.1]},
 ]
-root["actionProfile"]["collider"]["scale"] = [W, H, D]
+root["actionProfile"]["collider"]["scale"] = [1, 1, 1]
 
 C = [root]
 # ---- macro
-C.append(comp("roof-assembly", "Roof assembly", "macro", "roof", "box", (3.5, 0.3, 1.25), (0, 2.08, 0.05),
-              "roof-teal", "Rectangular slab + fascia: flat-sided, assembled rather than sculpted.",
-              socket="roof-seat", start=(0, 1.93, 0.05), end=(0, 2.23, 0.05), contact="overlap", importance=0.9,
+C.append(comp("roof-assembly", "Roof assembly", "macro", "roof", "box", (3.5, 0.07, 1.25), (0, 2.195, 0.05),
+              "roof-teal", "Thin flat slab with overhang; the fascia is a separate child.",
+              socket="roof-seat", start=(0, 2.16, 0.05), end=(0, 2.23, 0.05), contact="overlap", importance=0.9, bevel=0.01,
               details=["flat shallow roof", "cream fascia band"]))
-C.append(comp("post-frame", "Post and mullion frame", "macro", "structure", "box", (3.2, 2.1, 0.14), (0, 1.05, 0.5),
-              "post-cream", "Two vertical posts plus back-wall mullions: thin rectangular sections.",
-              socket="root-origin", start=(0, 0, 0.5), end=(0, 2.1, 0.5), contact="embed", importance=0.9))
-C.append(comp("glazing", "Glass walls", "macro", "enclosure", "box", (3.1, 1.66, 0.012), (0, 1.08, -0.5),
+C.append(comp("post-frame", "Front sill rail", "macro", "structure", "box", (3.2, 0.1, 0.12), (0, 0.3, 0.5),
+              "post-cream", "Front sill rail tying the posts together; posts and mullions hang from it.",
+              socket="root-origin", start=(-1.6, 0.3, 0.5), end=(1.6, 0.3, 0.5), contact="embed", importance=0.9))
+C.append(comp("glass-back-2", "Centre back glass panel", "macro", "enclosure", "box", (1.0, 1.66, 0.012), (0, 1.08, -0.5),
               "glass-frit", "Flat glazing sheets: thin plates.", socket="back-wall-line",
-              start=(-1.55, 0.25, -0.5), end=(1.55, 1.91, -0.5), contact="overlap", importance=0.9,
-              topo="surface-relief"))
-C.append(comp("bench", "Slat bench", "macro", "seat", "box", (2.1, 0.5, 0.45), (-0.54, 0.65, -0.28),
-              "alu-bench", "Bench is a group of separate slats.", socket="bench-seat",
+              start=(-0.5, 0.25, -0.5), end=(0.5, 1.91, -0.5), contact="overlap", importance=0.9,
+              topo="surface-relief", features=[{"id": "frit-chevrons-2", "type": "surface-pattern", "description": "white diagonal-chevron frit bands, alpha mask in material"}]))
+C.append(comp("bench", "Bench cross rail", "macro", "seat", "box", (2.1, 0.04, 0.06), (-0.54, 0.36, -0.2),
+              "post-cream", "Cream cross rail carrying the slats and brackets.", socket="bench-seat",
               start=(-1.6, 0.4, -0.45), end=(0.5, 0.9, -0.05), contact="overlap", importance=0.8))
 C.append(comp("stop-pole", "Bus stop pole", "macro", "signage", "cylinder", (0.08, 2.3, 0.08), (-2.05, 1.15, 0.55),
               "pole-grey", "Round-section pole, tube-like but straight: cylinder primitive.",
               socket="root-origin", start=(-2.05, 0, 0.55), end=(-2.05, 2.3, 0.55), contact="embed", importance=0.7))
 # ---- meso
-C.append(comp("roof-slab", "Roof slab", "meso", "roof", "box", (3.5, 0.07, 1.25), (0, 2.195, 0.05),
-              "roof-teal", "Thin flat slab.", parent="roof-assembly", socket="roof-seat",
-              start=(-1.75, 2.16, -0.57), end=(1.75, 2.23, 0.68), contact="overlap", importance=0.8, bevel=0.01))
 C.append(comp("roof-fascia", "Front fascia band", "meso", "trim", "box", (3.2, 0.22, 0.04), (0, 2.03, 0.55),
               "post-cream", "Flat rectangular trim band under the roof lip.", parent="roof-assembly",
               socket="roof-seat", start=(-1.6, 1.92, 0.53), end=(1.6, 2.14, 0.57), contact="overlap",
@@ -171,15 +168,15 @@ for i, x in enumerate((-0.52, 0.52)):
                   (x, 1.08, -0.5), "post-cream", "Slim vertical bar between glass sheets.", parent="post-frame",
                   socket="back-wall-line", start=(x, 0.25, -0.5), end=(x, 1.91, -0.5), contact="overlap",
                   importance=0.5))
-for i, x in enumerate((-1.04, 0.0, 1.04)):
+for i, x in ((0, -1.04), (2, 1.04)):
     C.append(comp(f"glass-back-{i+1}", f"Back glass panel {i+1}", "meso", "enclosure", "box", (1.0, 1.66, 0.012),
-                  (x, 1.08, -0.5), "glass-frit", "Flat sheet with frit pattern carried by material.", parent="glazing",
+                  (x, 1.08, -0.5), "glass-frit", "Flat sheet with frit pattern carried by material.", parent="glass-back-2",
                   socket="back-wall-line", start=(x - 0.5, 0.25, -0.5), end=(x + 0.5, 1.91, -0.5),
                   contact="overlap", importance=0.8, topo="surface-relief",
                   features=[{"id": f"frit-chevrons-{i+1}", "type": "surface-pattern",
                              "description": "white diagonal-chevron frit bands, alpha mask in material"}]))
 C.append(comp("glass-side", "Right side glass pane", "meso", "enclosure", "box", (0.012, 1.66, 1.0),
-              (1.52, 1.08, 0.0), "glass-frit", "Flat sheet.", parent="glazing", socket="front-right-foot",
+              (1.52, 1.08, 0.0), "glass-frit", "Flat sheet.", parent="glass-back-2", socket="front-right-foot",
               start=(1.52, 0.25, -0.5), end=(1.52, 1.91, 0.5), contact="overlap", importance=0.5, topo="surface-relief"))
 for i, y in enumerate((0.62, 0.72, 0.82)):
     C.append(comp(f"bench-back-slat-{i+1}", f"Bench back slat {i+1}", "meso", "seat", "box", (2.1, 0.07, 0.02),
@@ -202,9 +199,6 @@ C.append(comp("litter-bin", "Green litter bin", "meso", "furniture", "box", (0.3
               "bin-green", "Moulded box body: assembled-solid blockout (slight taper omitted).", parent="root",
               socket="root-origin", start=(2.1, 0, 0.6), end=(2.1, 0.75, 0.6), contact="butt", importance=0.4,
               bevel=0.02, features=[{"id": "bin-yellow-label", "type": "decal", "description": "yellow label stripe on bin front"}]))
-C.append(comp("pavement", "Pavement slab", "meso", "ground", "box", (6.0, 0.05, 2.4), (0, 0.025, 0.1),
-              "pavement", "Flat slab giving the contact shadow a receiver.", parent="root", socket="root-origin",
-              start=(-3, 0, -1.1), end=(3, 0.05, 1.3), contact="butt", importance=0.3))
 # ---- micro
 C.append(comp("cctv-dome", "CCTV dome camera", "micro", "detail", "sphere", (0.08, 0.08, 0.08), (-1.2, 1.9, 0.5),
               "pole-grey", "Small hemispherical dome under the fascia.", parent="roof-fascia", socket="roof-seat",
@@ -215,6 +209,17 @@ C.append(comp("route-sticker", "Route sticker", "micro", "detail", "box", (0.18,
               start=(0.16, 1.95, 0.572), end=(0.34, 2.0, 0.576), contact="overlap", importance=0.2))
 for i, c in enumerate(C):
     pass
+# world -> parent-relative (generator nests children under parents; parents are unrotated)
+world = {c["id"]: list(c["transform"]["position"]) for c in C}
+for c in C:
+    p = c.get("parent")
+    if p:
+        wp = world[p]
+        c["transform"]["position"] = [round(a - b, 4) for a, b in zip(world[c["id"]], wp)]
+        att = c.get("attachment")
+        if att:
+            att["localStart"] = [round(a - b, 4) for a, b in zip(att["localStart"], wp)]
+            att["localEnd"] = [round(a - b, 4) for a, b in zip(att["localEnd"], wp)]
 d["componentTree"] = C
 
 # ---------------------------------------------------------------- spec-level metadata
@@ -237,13 +242,13 @@ d["lightingFromPhoto"] = [
 d["featureReviewTargets"] = [
     {"id": "roof-overhang", "name": "Flat teal roof slab with overhang and cream fascia", "tier": "critical",
      "passIds": ["blockout", "structural-pass"], "minimumScore": 0.8, "mustPass": True,
-     "componentRefs": ["roof-assembly", "roof-slab", "roof-fascia"], "evidenceRefs": ["full-object"]},
+     "componentRefs": ["roof-assembly", "roof-fascia"], "evidenceRefs": ["full-object"]},
     {"id": "frame-proportions", "name": "Cream posts + back-wall mullions at correct proportions", "tier": "critical",
      "passIds": ["blockout", "structural-pass"], "minimumScore": 0.8, "mustPass": True,
      "componentRefs": ["post-frame", "post-left", "post-right", "mullion-1", "mullion-2"], "evidenceRefs": ["full-object"]},
     {"id": "frit-glazing", "name": "Three frit-pattern glass panels and right side pane", "tier": "critical",
      "passIds": ["form-refinement", "material-pass"], "minimumScore": 0.75, "mustPass": True,
-     "componentRefs": ["glazing", "glass-back-1", "glass-back-2", "glass-back-3", "glass-side"], "evidenceRefs": ["full-object"]},
+     "componentRefs": ["glass-back-1", "glass-back-2", "glass-back-3", "glass-side"], "evidenceRefs": ["full-object"]},
     {"id": "slat-bench", "name": "Aluminium slat bench with back and seat slats", "tier": "important",
      "passIds": ["form-refinement"], "minimumScore": 0.7, "mustPass": False,
      "componentRefs": ["bench"], "evidenceRefs": ["full-object"]},
@@ -252,7 +257,7 @@ d["featureReviewTargets"] = [
      "componentRefs": ["stop-pole", "stop-sign"], "evidenceRefs": ["full-object"]},
     {"id": "reference-material-system", "name": "Material palette: teal / cream / frosted glass / brushed aluminium", "tier": "critical",
      "passIds": ["material-pass", "surface-pass"], "minimumScore": 0.75, "mustPass": True,
-     "componentRefs": ["roof-slab", "post-left", "glass-back-1", "bench-back-slat-1"], "evidenceRefs": ["full-object"]},
+     "componentRefs": ["roof-assembly", "post-left", "glass-back-1", "bench-back-slat-1"], "evidenceRefs": ["full-object"]},
 ]
 # pass component refs: every pass sees all components
 allids = [c["id"] for c in C]
