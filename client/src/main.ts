@@ -211,10 +211,14 @@ const exploreMode = new ExploreMode(
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
+exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
-exploreMode.setServicePayer(async (service, buildingId, amount) => {
+exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
-  return gameClient.payCarService(service, buildingId, amount, playerId);
+  if (cityId === cityState?.id) return gameClient.payCarService(service, buildingId, amount, playerId);
+  // A garage in another of the player's towns bills that town.
+  if (!gameClient.payTownCarService) return { success: false, error: 'This town\'s treasury can\'t be reached from here' };
+  return gameClient.payTownCarService(cityId, service, buildingId, amount, playerId);
 });
 
 // --- HUD visibility ---

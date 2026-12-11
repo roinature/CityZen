@@ -15,10 +15,17 @@ const LOT_Y = 0.035;
 
 /** What explore mode needs to know of one tile of the region: its cells, and what stands on them. */
 export interface ExploreTile {
+  /** The player's town standing on this tile; absent for open land. */
+  town?: ExploreTown;
   grid: Grid;
   typeOf(id: string): BuildingType | undefined;
   /** Null for open land. */
   obstacles: ObstacleMap | null;
+}
+
+export interface ExploreTown {
+  cityId: string;
+  name: string;
 }
 
 /**
@@ -39,8 +46,8 @@ export class ExploreWorld {
   private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
-  /** Charges the city treasury for `amount` (0..1) of repairs or fuel; absent offline. */
-  payService?: (service: CarService, buildingId: string, amount: number) => Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
+  payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
 
   constructor(
     readonly traffic: CarManager,
@@ -55,6 +62,7 @@ export class ExploreWorld {
     // The renderer caches this map and refreshes it when an imported asset finishes loading.
     const obstacles = this.loadObstacles();
     this.home.grid = state.grid;
+    this.home.town = { cityId: state.id, name: state.name };
     this.home.obstacles = obstacles;
     this.obstacles = new RegionObstacles(obstacles, state.grid.length, (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null);
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
@@ -88,9 +96,15 @@ export class ExploreWorld {
     return id ? at!.tile.typeOf(id) : undefined;
   }
 
-  /** Id of the building standing on this point's cell, if any, in the town on screen. */
+  /** Id of the building standing on this point's cell, if any, in whichever town it is. */
   buildingIdAt(x: number, z: number): string | undefined {
-    return this.state.grid[Math.floor(x)]?.[Math.floor(z)]?.buildingId ?? undefined;
+    const at = this.locate(x, z);
+    return at?.tile.grid[at.cx]?.[at.cz]?.buildingId ?? undefined;
+  }
+
+  /** The player's town at this point; null on open land and where the player can't go. */
+  townAt(x: number, z: number): ExploreTown | null {
+    return this.locate(x, z)?.tile.town ?? null;
   }
 
   typeOf(id: string): BuildingType | undefined {

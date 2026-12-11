@@ -74,7 +74,7 @@ test('explore lookups carry on across the town\'s edge onto the region\'s tiles'
   assert.equal(world.surfaceAt(-0.5, 5.5), 'water');
   assert.equal(world.surfaceAt(0.5, 5.5), 'ground');
   assert.equal(world.surfaceAt(128.5, 5.5), 'outside', 'a tile the region doesn\'t give');
-  assert.equal(world.buildingIdAt(64.5, 5.5), undefined, 'services stay in the town on screen');
+  assert.equal(world.buildingIdAt(64.5, 5.5), 'r');
 });
 
 (globalThis as { document?: unknown }).document ??= {
@@ -122,4 +122,31 @@ test('a trip can set off in another town of the region', () => {
   fly.place(world, 200, 30, true);
   assert.ok(fly.x < 64, 'past the region it takes off in the town on screen');
   fly.dispose();
+});
+
+const { ServiceStop } = await import('../src/world/explore/CarServices.ts');
+const THREE = await import('three');
+
+test('a gas station in another town bills that town, and the HUD knows where the player is', async () => {
+  const world = new ExploreWorld({} as never, {} as never, {} as never, () => new ObstacleMap(64, []));
+  world.sync({ id: 'home', name: 'Home', grid: createEmptyGrid(64), buildings: [] } as never);
+  const east = createEmptyGrid(64);
+  setGridBuilding(east, { id: 'gas', type: BuildingType.GAS_STATION, position: { x: 5, z: 5 }, placedBy: 'p', placedAt: 0 });
+  world.region = (dx, dz) =>
+    dx === 1 && dz === 0 ? { town: { cityId: 'east', name: 'East' }, grid: east, typeOf: id => id === 'gas' ? BuildingType.GAS_STATION : undefined, obstacles: null }
+    : dx === 0 && dz === 1 ? { grid: createEmptyGrid(64), typeOf: () => undefined, obstacles: null }
+    : null;
+  assert.deepEqual(world.townAt(10, 10), { cityId: 'home', name: 'Home' });
+  assert.deepEqual(world.townAt(64 + 10, 10), { cityId: 'east', name: 'East' });
+  assert.equal(world.townAt(10, 64 + 10), null, 'open land');
+
+  const bills: Array<[string, string]> = [];
+  world.payService = async (_service, buildingId, _amount, cityId) => {
+    bills.push([buildingId, cityId]);
+    return { success: true };
+  };
+  const car = new THREE.Object3D();
+  car.userData.fuel = 0.5;
+  new ServiceStop().update(world, 64 + 5.5, 5.5, 0, car, 0.1);
+  assert.deepEqual(bills, [['gas', 'east']]);
 });

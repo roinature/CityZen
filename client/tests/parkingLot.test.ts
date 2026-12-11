@@ -27,7 +27,10 @@ function fixture() {
   };
   manager.setMaxCars(0); manager.setEnabled(false);
   manager.update(1 / 60, state);
-  const world = { traffic: manager, state, surfaceAt: () => 'lot', roadSpeedAt: () => 1, obstacles: { hits: () => false } } as any;
+  const world = {
+    traffic: manager, state, surfaceAt: () => 'lot', roadSpeedAt: () => 1, obstacles: { hits: () => false },
+    townAt: () => ({ cityId: 'c1', name: 'Test' }),
+  } as any;
   return { scene, manager, m, state, lots, world };
 }
 

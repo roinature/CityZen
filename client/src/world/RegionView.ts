@@ -160,7 +160,8 @@ export class RegionView {
       const state = this.getTown(tile.town.entry.cityId);
       if (!state) return null;
       const types = new Map<string, BuildingType>(state.buildings.map(b => [b.id, b.type]));
-      tile.town.explore = { grid: state.grid, typeOf: id => types.get(id), obstacles: tile.town.renderer.getObstacles() };
+      const town = { cityId: tile.town.entry.cityId, name: tile.town.entry.name };
+      tile.town.explore = { town, grid: state.grid, typeOf: id => types.get(id), obstacles: tile.town.renderer.getObstacles() };
       return tile.town.explore;
     }
     if (!tile.open) {

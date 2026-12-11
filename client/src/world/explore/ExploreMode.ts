@@ -6,7 +6,7 @@ import type { CarManager, Rideable } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { ObstacleMap } from './ObstacleMap.js';
-import { ExploreWorld, type ExploreTile, type RegionLookup } from './ExploreWorld.js';
+import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
@@ -110,12 +110,18 @@ export class ExploreMode {
   private exitEl: HTMLButtonElement;
   private extraTouch: HTMLDivElement;
   private minimap: HTMLCanvasElement;
+  /** Where the player is: one of their towns, or open land. */
+  private townEl: HTMLDivElement;
+  /** The town last shown in townEl ('' on open land), or null before the trip's first frame. */
+  private townKey: string | null = null;
   private cityImage = document.createElement('canvas');
   /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
   private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
 
   /** Called whenever explore mode ends. */
   onExit: (() => void) | null = null;
+  /** Called when the player crosses into another of their towns mid-trip. */
+  onTownChange: ((town: ExploreTown) => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
   onChange: ((kind: ExploreKind) => void) | null = null;
 
@@ -170,6 +176,9 @@ export class ExploreMode {
     this.minimap.className = 'drive-minimap';
     this.minimap.setAttribute('aria-hidden', 'true');
 
+    this.townEl = document.createElement('div');
+    this.townEl.className = 'drive-town';
+
     this.aircraftPicker = document.createElement('label');
     this.aircraftPicker.className = 'drive-aircraft-picker';
     this.aircraftPicker.hidden = true;
@@ -188,7 +197,7 @@ export class ExploreMode {
       aircraft.blur();
     });
     this.aircraftPicker.append(aircraft);
-    this.hud.append(this.minimap, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
+    this.hud.append(this.minimap, this.townEl, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -266,6 +275,8 @@ export class ExploreMode {
       return false;
     }
     this.mount(traveller);
+    this.townKey = null;
+    this.showTown();
     this.releaseControls();
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
@@ -393,10 +404,24 @@ export class ExploreMode {
     const prompt = current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
+    this.showTown();
     this.drawMinimap();
     const [value, unit] = current.gauge();
     this.speedEl.textContent = value;
     this.unitEl.textContent = current instanceof CarTraveller ? `${unit} · ${current.gearLabel()}` : unit;
+  }
+
+  /** Names the town under the player, and tells onTownChange when they cross into another. */
+  private showTown(): void {
+    const me = this.traveller!;
+    const town = this.world.townAt(me.x, me.z);
+    const key = town?.cityId ?? '';
+    if (key === this.townKey) return;
+    const first = this.townKey === null;
+    this.townKey = key;
+    this.townEl.textContent = town?.name ?? 'Open country';
+    this.townEl.classList.toggle('drive-town-open', !town);
+    if (town && !first) this.onTownChange?.(town);
   }
 
   cycleCamera(): void {

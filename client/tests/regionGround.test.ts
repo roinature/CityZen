@@ -57,7 +57,7 @@ function setUp(others: Record<string, TilePosition> = { north: { tx: 0, tz: -1 }
     updatedAt: 1,
     cities: [
       { cityId: 'home', ownerId: 'p', siteId: SITE, tile: { tx: 0, tz: 0 } },
-      ...Object.entries(others).map(([cityId, tile]) => ({ cityId, ownerId: 'p', siteId: SITE, tile })),
+      ...Object.entries(others).map(([cityId, tile]) => ({ cityId, name: cityId, ownerId: 'p', siteId: SITE, tile })),
     ],
   } as unknown as WorldState;
   const view = new RegionView(new THREE.Group());
@@ -204,6 +204,7 @@ test('explore mode sees a town next door, open land, and nothing past the drawn 
     const north = view.exploreTile(0, -1)!;
     assert.equal(north.typeOf(north.grid[20][30].buildingId!), BuildingType.ROAD_STREET);
     assert.ok(north.obstacles, 'a town has its buildings to walk into');
+    assert.deepEqual(north.town, { cityId: 'north', name: 'north' });
     const east = view.exploreTile(1, 0)!;
     assert.equal(east.obstacles, null);
     assert.equal(east.grid.length, 64);

@@ -149,9 +149,10 @@ export class ServiceStop {
     if (this.status === 'unpaid' && this.clock < this.retryAt) return;
     const key = creditKey(spec.service);
     const sellerId = world.buildingIdAt?.(x, z);
+    const town = world.townAt?.(x, z);
     const pay = world.payService;
     // Offline sandbox with no treasury to charge: it's on the house.
-    if (!pay || !sellerId) {
+    if (!pay || !sellerId || !town) {
       model.userData[key] = (model.userData[key] ?? 0) + amount;
       return;
     }
@@ -164,7 +165,8 @@ export class ServiceStop {
       if (this.spec === spec) this.status = 'unpaid';
       this.retryAt = this.clock + RETRY_SECONDS;
     };
-    pay(spec.service, sellerId, amount).then(result => {
+    // The garage's own town is paid, wherever the trip began.
+    pay(spec.service, sellerId, amount, town.cityId).then(result => {
       if (result.success) model.userData[key] = (model.userData[key] ?? 0) + amount;
       else refused(result.error ?? 'The bill could not be paid');
     }, () => refused('Could not reach the city treasury')).finally(() => { this.pending = false; });
