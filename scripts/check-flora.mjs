@@ -77,8 +77,9 @@ try {
   assert.ok(classic.styleOnly, 'Only plants for the classic style are planted');
   assert.equal(classic.floraTreeTemplates, classic.expectedFloraTrees, 'Classic Flora trees join the tree pool');
 
-  const camera = async (file, style) => {
-    await page.evaluate(() => {
+  const camera = async (file, view = { position: [4.4, 4.2, 7.6], target: [4.2, 0, 4.4] }) => {
+    await page.evaluate(view => {
+      window.qa.view = view;
       const q = window.qa, T = q.THREE;
       q.renderer ??= new T.WebGLRenderer({ antialias: true });
       q.renderer.setSize(1280, 860);
@@ -99,14 +100,15 @@ try {
       const street = new T.Mesh(new T.PlaneGeometry(9, 1).rotateX(-Math.PI / 2).translate(4.5, 0.004, 4.5), new T.MeshStandardMaterial({ color: 0x383d46 }));
       scene.add(lawn, street, q.furniture.group);
       const cam = new T.PerspectiveCamera(32, 1280 / 860, 0.05, 100);
-      cam.position.set(4.6, 2.6, 7.9);
-      cam.lookAt(4.3, 0, 4.2);
+      cam.position.set(...q.view.position);
+      cam.lookAt(...q.view.target);
       q.renderer.render(scene, cam);
       scene.remove(q.furniture.group);
-    });
+    }, view);
     await page.screenshot({ path: `${output}/${file}` });
   };
   await camera('town-classic.png');
+  await camera('park-classic.png', { position: [3.3, 1.5, 6.9], target: [3.1, 0, 5.4] });
 
   await page.evaluate(() => window.qa.rebuild('mediterranean'));
   await page.waitForFunction(() => {
@@ -140,6 +142,9 @@ try {
     plants: window.qa.FLORA.length,
   }));
   assert.equal(gallery.flora, gallery.plants, 'Every Flora plant is in the gallery');
+  const credits = await page.locator('.gallery-credit a').getAttribute('href');
+  const creditsText = await (await page.request.get(new URL(credits, page.url()).href)).text();
+  assert.ok(creditsText.includes('ProcThreeTree') && creditsText.includes('MIT License'), 'Gallery credits name TreeGen and its licence');
   await page.evaluate(() => window.qa.gallery.update(0));
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${output}/gallery.png` });

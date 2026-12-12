@@ -425,8 +425,10 @@ export class FinancePanel {
     const mult = this.cadence === 'day' ? TICKS_PER_GAME_DAY : 1;
     const useDecimals = this.cadence === 'tick';
     const unitLabel = this.cadence === 'day' ? '/day' : '/tick';
-    const totalOutflow = expenses.total + loanPayments;
-    const exportIncome = res.utilityExports?.income ?? 0;
+    // Contract income is reported net of shortfall penalties; show the two apart.
+    const contractPenalties = res.utilityExports?.penalties ?? 0;
+    const exportIncome = (res.utilityExports?.income ?? 0) + contractPenalties;
+    const totalOutflow = expenses.total + loanPayments + contractPenalties;
     const totalRevenue = taxes.total + exportIncome;
     const net = totalRevenue - totalOutflow;
 
@@ -441,9 +443,9 @@ export class FinancePanel {
       this.bodyEl.appendChild(this.createRow('Small-Town Grant', signedMoney(taxes.subsidy * mult, useDecimals), 'positive'));
     }
     if (exportIncome > 0) {
-      const buyers = [...new Set((res.utilityExports?.deals ?? []).map(d => d.cityName))];
+      const buyers = [...new Set((res.utilityExports?.deals ?? []).filter(d => d.income > 0).map(d => d.cityName))];
       this.bodyEl.appendChild(this.createRow(
-        `Utility Sales (${buyers.join(', ')})`,
+        `Supply Contracts (${buyers.join(', ')})`,
         signedMoney(exportIncome * mult, useDecimals),
         'positive',
       ));
@@ -466,6 +468,9 @@ export class FinancePanel {
     }
     if (expenses.zones > 0) {
       this.bodyEl.appendChild(this.createRow('District Servicing', `-${money(expenses.zones * mult, useDecimals)}`, 'negative'));
+    }
+    if (contractPenalties > 0) {
+      this.bodyEl.appendChild(this.createRow('Contract Shortfall Penalties', `-${money(contractPenalties * mult, useDecimals)}`, 'negative'));
     }
     if (loanPayments > 0) {
       this.bodyEl.appendChild(this.createRow('Loan Repayments', `-${money(loanPayments * mult, useDecimals)}`, 'negative'));

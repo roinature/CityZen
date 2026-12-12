@@ -23,6 +23,7 @@ export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
   Loan, UtilitySummary, TaxRates, CreditRating, CityMilestone,
   UtilityExportKind, UtilityExportDeal, UtilityExportSummary,
+  UtilityContract, UtilityContractStatus,
 } from './types/resources.js';
 export type { CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
@@ -116,6 +117,8 @@ export {
   TAX_DEMAND_BOOST_PER_POINT, TAX_DEMAND_DRAG_PER_POINT,
   CREDIT_RATING_RATE_MULT,
   UTILITY_EXPORT_PRICE, UTILITY_EXPORT_NEIGHBOR_BASE, UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT,
+  UTILITY_CONTRACT_MAX_PRICE_RATIO, UTILITY_CONTRACT_MAX_APPETITE, UTILITY_CONTRACT_SHORTFALL_PENALTY,
+  UTILITY_CONTRACT_MAX_AMOUNT, UTILITY_CONTRACT_MAX_COUNT, WASTE_PER_RESIDENT, WASTE_PER_TRUCK,
 } from './constants/economy.js';
 export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
 export { calculateLaborStats } from './logic/labor.js';
@@ -180,8 +183,12 @@ export type {
 } from './logic/utilities.js';
 export {
   findUtilityNeighbors, calculateUtilityExports, getUtilityExportEdges, getUtilityEdgeCells, getNeighborUtilityDemand,
+  UTILITY_EXPORT_KINDS, getBuyerAppetite, getBuyerDemandAtPrice, calculateWasteBalance, quoteUtilityContract,
+  validateUtilityContract,
 } from './logic/utilityExports.js';
-export type { UtilityNeighbor, CityTickContext, UtilityEdgeCell } from './logic/utilityExports.js';
+export type {
+  UtilityNeighbor, CityTickContext, UtilityEdgeCell, UtilityContractQuote, UtilityContractRequest,
+} from './logic/utilityExports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
 export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
 export type { StarterEntrance } from './logic/starterLayout.js';

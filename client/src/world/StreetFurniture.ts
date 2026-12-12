@@ -43,9 +43,10 @@ const HEDGE_LENGTH = (PARK_HEDGE?.width ?? 3) * METRE * 1.25;
 
 /**
  * A park's Flora: between the paths that cross it, a flower bed near the middle and a shrub or topiary
- * toward each corner with grass tufts beside it; a clipped hedge on each side that has no street.
+ * toward each corner with grass tufts beside it; a clipped hedge on each side that is `bounded`
+ * (no street, and not another park the two would share as one lawn).
  */
-function parkFlora(x: number, z: number, street: (d: number) => boolean, out: FloraPlacement[]): void {
+function parkFlora(x: number, z: number, bounded: (d: number) => boolean, out: FloraPlacement[]): void {
   const flowers = roll(x, z, 200), shrubs = roll(x, z, 201), grass = roll(x, z, 203);
   const corner = roll(x, z, 202) < 0.35 ? 'topiary' : 'shrub';
   for (let q = 0; q < 4; q++) {
@@ -61,13 +62,16 @@ function parkFlora(x: number, z: number, street: (d: number) => boolean, out: Fl
     for (const side of [-0.32, 0.32]) out.push({ ...at(0.4, side), role: 'grass', roll: grass, vary: roll(x, z, 250 + q * 2 + (side > 0 ? 1 : 0)) });
   }
   if (!PARK_HEDGE) return;
-  const count = Math.max(1, Math.round(0.84 / HEDGE_LENGTH));
-  const step = 0.84 / count;
+  // The whole side, so it runs on into the next park's hedge; the clipped hedge has rounded ends, so
+  // the segments overlap by a fifth to read as one hedge.
+  const span = 0.98;
+  const count = Math.max(1, Math.ceil(span / (HEDGE_LENGTH * 0.8)));
+  const step = span / count;
   for (let d = 0; d < 4; d++) {
-    if (street(d)) continue;
+    if (!bounded(d)) continue;
     const [dx, dz] = SIDES[d];
     for (let k = 0; k < count; k++) {
-      const along = -0.42 + step * (k + 0.5);
+      const along = -span / 2 + step * (k + 0.5);
       out.push({
         x: x + 0.5 + dx * 0.44 + (dx ? 0 : along), z: z + 0.5 + dz * 0.44 + (dz ? 0 : along),
         role: 'topiary', plant: PARK_HEDGE.id, roll: 0, vary: roll(x, z, 260 + d * 4 + k), angle: dx ? Math.PI / 2 : 0,
@@ -410,7 +414,10 @@ export class StreetFurniture {
           const r = 0.24 + roll(x, z, i + 20) * 0.16;
           trees.push({ x: x + 0.5 + Math.cos(a) * r, z: z + 0.5 + Math.sin(a) * r, scale: 0.6 + roll(x, z, i) * 0.45, roll: roll(x, z, i + 40) });
         }
-        parkFlora(x, z, d => Boolean(road(x + SIDES[d][0], z + SIDES[d][1])), flora);
+        parkFlora(x, z, d => {
+          const nx = x + SIDES[d][0], nz = z + SIDES[d][1];
+          return !road(nx, nz) && lots.get(`${nx},${nz}`)?.type !== BuildingType.PARK;
+        }, flora);
       } else if (b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.LOW && b.developmentLevel) {
         // A tree in the back garden, away from the street.
         if (roll(x, z, 4) < 0.35) continue;

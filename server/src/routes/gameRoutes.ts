@@ -23,6 +23,7 @@ import {
   type PlacedBuilding,
   type CityState,
   type Player,
+  type UtilityExportKind,
 } from '@cityzen/shared';
 import { IS_SERVERLESS } from '../config.js';
 import { GameRoom } from '../game/GameRoom.js';
@@ -314,6 +315,20 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
 
   router.post('/city/car-service', cityAction((room, body: { service?: string; buildingId?: string; amount?: number }) =>
     room.payCarService(body.service === 'fuel' ? 'fuel' : 'repair', String(body.buildingId || ''), Number(body.amount)),
+  ));
+
+  router.post('/city/contract/sign', cityAction((room, body: {
+    kind?: string; cityId?: string; cityName?: string; amount?: number; price?: number;
+  }) => room.signUtilityContract(
+    String(body.kind || '') as UtilityExportKind,
+    String(body.cityId || ''),
+    String(body.cityName || ''),
+    Number(body.amount),
+    Number(body.price),
+  )));
+
+  router.post('/city/contract/cancel', cityAction((room, body: { contractId?: string }) =>
+    room.cancelUtilityContract(String(body.contractId || '')),
   ));
 
   router.post('/city/loan/repay', cityAction((room, body: { loanId: string }) => room.repayLoan(body.loanId)));

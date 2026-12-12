@@ -62,6 +62,10 @@ export interface CityConnection {
   setTaxRates(taxRates: Partial<TaxRates>, playerId?: string): Promise<void>;
   takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   repayLoan(loanId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  /** Sign a supply contract with a neighbouring town, or amend the one held for that service and town. */
+  signUtilityContract(terms: import('@cityzen/shared').UtilityContractRequest, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  /** End a supply contract. */
+  cancelUtilityContract(contractId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   /** Pays a garage or gas station from the treasury for `amount` (0..1) of repairs or fuel. */
   payCarService(service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   /** Pays a garage or gas station in another of the player's own towns, from that town's treasury. */

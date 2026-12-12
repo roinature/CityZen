@@ -64,8 +64,8 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
     ? [...prevMilestones, ...milestoneEval.newlyClaimed.map(m => m.id)]
     : prevMilestones;
 
-  // Spare power, water and sewage capacity is sold to neighbouring towns that
-  // a line or pipe reaches across the map edge.
+  // Supply contracts sell spare power, water, sewage treatment and waste
+  // collection to neighbouring towns across the map edge.
   const utilityReport = evaluateCityUtilities(working);
   const utilityExports = calculateUtilityExports(working, utilityReport, context?.neighbors ?? []);
 

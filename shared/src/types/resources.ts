@@ -61,27 +61,76 @@ export interface UtilitySummary {
   backedUpBuildings: number;
 }
 
-export type UtilityExportKind = 'power' | 'water' | 'sewage';
+/**
+ * A service a city can sell to a neighbouring town: power over a line, water
+ * and sewage treatment through a pipe, and waste collection by truck over a road.
+ */
+export type UtilityExportKind = 'power' | 'water' | 'sewage' | 'waste';
 
-/** One utility service sold to a neighbouring town this tick. */
+/**
+ * A standing agreement to supply a neighbouring town with one service.
+ * The player signs it at a connection point on the map edge and sets how much
+ * to deliver each tick and at what price.
+ */
+export interface UtilityContract {
+  id: string;
+  kind: UtilityExportKind;
+  /** The buying town. */
+  cityId: string;
+  /** The buying town's name, for display; refreshed from the world each tick. */
+  cityName: string;
+  /** Amount committed each tick: MW of power, m³ of water or sewage, tonnes of waste. */
+  amount: number;
+  /** Agreed price per unit. */
+  price: number;
+  signedAtTick: number;
+}
+
+/**
+ * How a contract went in the last tick.
+ *  - delivering: the buyer took the whole amount and the city supplied it.
+ *  - buyer-limited: the buyer wanted less than the contracted amount at this price; all of it was supplied.
+ *  - short: the city could not supply everything the buyer took, and pays a penalty on the shortfall.
+ *  - no-connection: no line, pipe or road reaches the edge facing the buyer; the whole order is short.
+ *  - no-buyer: the price is so high the buyer takes nothing.
+ *  - no-town: the buying town is no longer next to this one.
+ */
+export type UtilityContractStatus =
+  | 'delivering' | 'buyer-limited' | 'short' | 'no-connection' | 'no-buyer' | 'no-town';
+
+/** One contract's result in the last tick. */
 export interface UtilityExportDeal {
+  contractId: string;
   kind: UtilityExportKind;
   cityId: string;
   cityName: string;
-  /** Edge of this city's map that the selling line or pipe crosses. */
-  direction: 'north' | 'south' | 'east' | 'west';
-  /** Amount sold: MW for power, m³ for water and for treated sewage. */
+  /** Edge of this city's map facing the buyer; absent when the buyer is no longer a neighbour. */
+  direction?: 'north' | 'south' | 'east' | 'west';
+  /** Amount the contract commits to. */
+  contracted: number;
+  /** Agreed price per unit. */
+  price: number;
+  /** What the buyer takes this tick: the contracted amount, or less if it wants less at this price. */
+  requested: number;
+  /** Amount actually delivered (MW, m³ or t). */
   amount: number;
-  /** What the neighbour wants of this service; `amount` is below it when the surplus runs short. */
+  /** What the buyer would take of this service at the agreed price, with no contract limit. */
   neighborDemand: number;
-  /** Money earned per tick. */
+  /** Money earned per tick from what was delivered, before the penalty. */
   income: number;
+  /** Penalty paid per tick for what was requested but not delivered. */
+  penalty: number;
+  status: UtilityContractStatus;
 }
 
 export interface UtilityExportSummary {
   deals: UtilityExportDeal[];
-  /** Total money earned per tick from all deals. */
+  /** Money earned per tick from all contracts, after penalties (can be negative). */
   income: number;
+  /** Total shortfall penalties per tick, already taken out of `income`. */
+  penalties?: number;
+  /** City-wide waste collection: truck capacity and what the city's own residents produce, t/tick. */
+  waste?: { capacity: number; generated: number };
 }
 
 export interface TaxRates {
@@ -114,6 +163,8 @@ export interface ResourceState {
   zonePopulations?: ZonePopulationEntry[];
   loans?: Loan[];
   utilities?: UtilitySummary;
-  /** Power, water and sewage service sold to neighbouring towns in the last tick. */
+  /** Supply contracts with neighbouring towns, signed at connection points on the map edge. */
+  utilityContracts?: UtilityContract[];
+  /** How each supply contract went in the last tick. */
   utilityExports?: UtilityExportSummary;
 }

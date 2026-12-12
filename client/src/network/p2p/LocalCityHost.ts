@@ -36,6 +36,7 @@ import {
   isZone,
   newId,
   normalizeTownSettings,
+  type UtilityExportKind,
 } from '@cityzen/shared';
 import type { OwnedCityRecord, OwnedWorldRecord } from './LocalStore.js';
 import { resolveSiteConflicts } from './siteConflict.js';
@@ -556,6 +557,22 @@ export class LocalCityHost {
       }
       case 'carService': {
         const res = room.payCarService(args.service === 'fuel' ? 'fuel' : 'repair', String(args.buildingId || ''), Number(args.amount));
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'contractSign': {
+        const res = room.signUtilityContract(
+          String(args.kind || '') as UtilityExportKind,
+          String(args.cityId || ''),
+          String(args.cityName || ''),
+          Number(args.amount),
+          Number(args.price),
+        );
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'contractCancel': {
+        const res = room.cancelUtilityContract(String(args.contractId || ''));
         if (res.success) this.markDirty();
         return res;
       }

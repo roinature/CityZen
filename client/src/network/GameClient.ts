@@ -25,6 +25,7 @@ import {
   type TownSettings,
   type UtilityLayer,
   type CityListItem,
+  type UtilityContractRequest,
 } from '@cityzen/shared';
 import type { CityConnection, GameCallbacks } from './CityConnection.js';
 
@@ -314,6 +315,14 @@ export class GameClient implements CityConnection {
 
   async takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }> {
     return this.post('/api/city/loan/take', { amount, termDays, playerId });
+  }
+
+  async signUtilityContract(terms: UtilityContractRequest, playerId?: string): Promise<{ success: boolean; error?: string }> {
+    return this.post('/api/city/contract/sign', { ...terms, playerId });
+  }
+
+  async cancelUtilityContract(contractId: string, playerId?: string): Promise<{ success: boolean; error?: string }> {
+    return this.post('/api/city/contract/cancel', { contractId, playerId });
   }
 
   async repayLoan(loanId: string, playerId?: string): Promise<{ success: boolean; error?: string }> {

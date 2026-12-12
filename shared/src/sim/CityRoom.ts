@@ -5,7 +5,7 @@ import type { CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
-import type { PopulationSummary, TaxRates, ZonePopulationEntry } from '../types/resources.js';
+import type { PopulationSummary, TaxRates, UtilityContract, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
 import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
@@ -35,14 +35,14 @@ import { isHomeTile } from '../terrain/regions.js';
 import type { TilePosition } from '../types/world.js';
 import type { StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
-import type { CityTickContext } from '../logic/utilityExports.js';
+import { validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
 import {
   calculatePlannedTownMoney,
   getAverageTaxRate,
   getEffectiveTaxRates,
 } from '../logic/resources.js';
-import { CITY_MILESTONES } from '../constants/economy.js';
+import { CITY_MILESTONES, UTILITY_CONTRACT_MAX_COUNT } from '../constants/economy.js';
 import { evaluateCityUtilities } from '../logic/utilities.js';
 import {
   EMERGENCY_AUTO_RESPONSE_TICKS,
@@ -887,6 +887,54 @@ export class CityRoom {
       clock: this.state.clock,
     });
 
+    this.onMutated();
+    return { success: true };
+  }
+
+  /**
+   * Sign a supply contract with a neighbouring town, or amend the one already
+   * held for that service and town: deliver `amount` per tick at `price` per unit.
+   * The buyer and the connection are checked every tick, not here, since the
+   * room does not know the world around it.
+   */
+  signUtilityContract(
+    kind: UtilityExportKind,
+    cityId: string,
+    cityName: string,
+    amount: number,
+    price: number,
+  ): { success: boolean; error?: string; contract?: UtilityContract } {
+    const refused = validateUtilityContract({ kind, cityId, amount, price });
+    if (refused) return { success: false, error: refused };
+    if (cityId === this.state.id) return { success: false, error: 'A town cannot supply itself' };
+
+    const contracts = this.state.resources.utilityContracts ?? [];
+    const existing = contracts.find(c => c.kind === kind && c.cityId === cityId);
+    const name = String(cityName || existing?.cityName || 'Neighbouring town').slice(0, 60);
+    let contract: UtilityContract;
+    if (existing) {
+      contract = { ...existing, cityName: name, amount, price };
+      this.state.resources.utilityContracts = contracts.map(c => c.id === existing.id ? contract : c);
+    } else {
+      if (contracts.length >= UTILITY_CONTRACT_MAX_COUNT) {
+        return { success: false, error: 'Too many contracts: cancel one first' };
+      }
+      contract = { id: newId(), kind, cityId, cityName: name, amount, price, signedAtTick: this.state.tick };
+      this.state.resources.utilityContracts = [...contracts, contract];
+    }
+    this.state.updatedAt = Date.now();
+    this.broadcastResources();
+    this.onMutated();
+    return { success: true, contract };
+  }
+
+  /** End a supply contract. Deliveries and payments stop from the next tick. */
+  cancelUtilityContract(contractId: string): { success: boolean; error?: string } {
+    const contracts = this.state.resources.utilityContracts ?? [];
+    if (!contracts.some(c => c.id === contractId)) return { success: false, error: 'Contract not found' };
+    this.state.resources.utilityContracts = contracts.filter(c => c.id !== contractId);
+    this.state.updatedAt = Date.now();
+    this.broadcastResources();
     this.onMutated();
     return { success: true };
   }

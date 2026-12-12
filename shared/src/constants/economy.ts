@@ -153,25 +153,50 @@ export const CREDIT_RATING_RATE_MULT: Record<CreditRating, number> = {
 };
 
 /**
- * Utility sales to neighbouring towns.
- * A power line, water pipe or sewer pipe that reaches the map edge facing an
- * adjacent town sells that network's spare capacity to it, every tick.
- * Prices are per tick, per MW (power) or per m³ (water, sewage treatment).
+ * Utility supply contracts with neighbouring towns.
+ * The player signs a contract at a connection point, where a power line,
+ * water pipe or sewer pipe (or, for waste collection, a road) reaches the map
+ * edge facing an adjacent town. The contract sets an amount per tick and a
+ * price; the town buys up to what it wants at that price.
+ * Market prices are per tick, per MW (power), per m³ (water, sewage treatment)
+ * or per tonne (waste).
  */
 export const UTILITY_EXPORT_PRICE = {
   power: 0.15,
   water: 0.01,
   sewage: 0.012,
+  waste: 0.25,
 } as const;
 
-/** What a neighbouring town will buy: a base amount plus a share per resident. */
+/** What a neighbouring town will buy at the market price: a base amount plus a share per resident. */
 export const UTILITY_EXPORT_NEIGHBOR_BASE = {
   power: 4,
   water: 15,
   sewage: 12,
+  waste: 3,
 } as const;
 export const UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT = {
   power: 0.04,
   water: 0.25,
   sewage: 0.2,
+  waste: 0.02,
 } as const;
+
+/**
+ * Price, as a multiple of the market price, at which a buyer stops buying.
+ * Between the market price and this, what it buys falls in a straight line.
+ */
+export const UTILITY_CONTRACT_MAX_PRICE_RATIO = 2.5;
+/** Most a buyer will take, as a multiple of its market demand, when the price is well below market. */
+export const UTILITY_CONTRACT_MAX_APPETITE = 1.5;
+/** Penalty per unit the buyer ordered but did not get, as a share of the agreed price. */
+export const UTILITY_CONTRACT_SHORTFALL_PENALTY = 0.5;
+/** Largest amount a single contract can commit to per tick. */
+export const UTILITY_CONTRACT_MAX_AMOUNT = 100_000;
+/** Most contracts a city can hold at once (one per service per neighbour is all that is useful). */
+export const UTILITY_CONTRACT_MAX_COUNT = 32;
+
+/** Waste a resident produces each tick, in tonnes. */
+export const WASTE_PER_RESIDENT = 0.02;
+/** Waste one sanitation truck collects each tick, in tonnes. */
+export const WASTE_PER_TRUCK = 10;

@@ -1,7 +1,7 @@
 import prisma from './prismaClient.js';
 import type { Prisma } from '../generated/prisma/index.js';
 import { writeWorldCityEdges } from './worldStore.js';
-import type { WorldCityEntry, CityState, PlacedBuilding, RoadOrientation, Loan, TaxRates } from '@cityzen/shared';
+import type { WorldCityEntry, CityState, PlacedBuilding, RoadOrientation, Loan, TaxRates, UtilityContract } from '@cityzen/shared';
 import { isZone, MaslowNeed, calculateEdgeConnections, rebuildCityGrid } from '@cityzen/shared';
 
 // Loans are stored in City.loans (JSONB), added by the 20261114000000_city_loans
@@ -45,6 +45,7 @@ interface StoredFinances {
   streetNaming?: CityState['streetNaming'];
   taxRates?: TaxRates;
   claimedMilestones?: string[];
+  utilityContracts?: UtilityContract[];
 }
 
 let financesColumnExists = false;
@@ -159,6 +160,7 @@ async function writeCityState(
       streetNaming: state.streetNaming,
       taxRates: state.resources.taxRates,
       claimedMilestones: state.resources.claimedMilestones ?? [],
+      utilityContracts: state.resources.utilityContracts ?? [],
     });
     await tx.$executeRaw`UPDATE "City" SET "finances" = ${financesJson}::jsonb WHERE "id" = ${cityId}`;
   }
@@ -276,6 +278,7 @@ async function readCityState(
       taxRate: city.taxRate,
       ...(finances.taxRates ? { taxRates: finances.taxRates } : {}),
       ...(finances.claimedMilestones ? { claimedMilestones: finances.claimedMilestones } : {}),
+      ...(Array.isArray(finances.utilityContracts) ? { utilityContracts: finances.utilityContracts } : {}),
       demand: {
         residential: city.demandResidential,
         commercial: city.demandCommercial,

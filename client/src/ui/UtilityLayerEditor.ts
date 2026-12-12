@@ -1097,15 +1097,15 @@ export class UtilityLayerEditor {
     this.facilitiesEl.appendChild(list);
   }
 
-  /** One row per neighbouring town buying this service, from the last simulated tick. */
+  /** One row per supply contract for this service, from the last simulated tick. */
   private exportRows(kind: UtilityExportKind, unit: string): Array<[string, string]> {
     const deals = (this.lastState?.resources.utilityExports?.deals ?? []).filter(d => d.kind === kind);
     if (deals.length === 0) {
-      return [['Sold to Neighbors', 'None: run a line/pipe to a map edge facing a town']];
+      return [['Contracts', 'None: run a line/pipe to a map edge facing a town, then tap its beacon']];
     }
     return deals.map((d): [string, string] => [
-      `Sold to ${d.cityName}`,
-      `${d.amount} / ${d.neighborDemand} ${unit} · +$${d.income.toFixed(2)}/tick`,
+      `Contract: ${d.cityName}`,
+      `${d.amount} / ${d.contracted} ${unit} · +$${d.income.toFixed(2)}${d.penalty > 0 ? ` −$${d.penalty.toFixed(2)}` : ''}/tick`,
     ]);
   }
 
@@ -1114,7 +1114,12 @@ export class UtilityLayerEditor {
     for (const [k, v] of rows) {
       const row = document.createElement('div');
       row.className = 'utility-stat-row';
-      row.innerHTML = `<span>${k}</span><strong>${v}</strong>`;
+      // Town names come from other players: set as text, never as HTML.
+      const key = document.createElement('span');
+      key.textContent = k;
+      const val = document.createElement('strong');
+      val.textContent = v;
+      row.append(key, val);
       this.statsEl.appendChild(row);
     }
   }

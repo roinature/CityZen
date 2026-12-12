@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {
   collectStreets,
   type CityState,
@@ -41,6 +42,7 @@ import { Ocean } from './world/Ocean.js';
 import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
 import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
+import { ContractPanel } from './ui/ContractPanel.js';
 import { createTerrain } from './world/Terrain.js';
 import { setTerrainRelief } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
@@ -255,6 +257,7 @@ function beginCityLoad(label: string): void {
   cityRenderer.clear();
   edgeRoadIndicator.clear();
   utilityExportIndicator.clear();
+  contractPanel.hide();
   carManager.clear();
   boatManager.clear();
   trainManager.clear();
@@ -793,12 +796,46 @@ readOnlyPill.title = 'Read-only view — city owner is offline';
 readOnlyPill.hidden = true;
 resourceBar.actions.appendChild(readOnlyPill);
 
+// --- Supply contracts at connection points ---
+// Tapping a beacon where a line, pipe or road crosses the map edge toward a
+// neighbouring town opens the contracts for that service and town.
+const contractPanel = new ContractPanel(uiRoot, {
+  onSign: (terms) => {
+    if (isReadOnlyCity) return Promise.resolve({ success: false, error: 'Read-only view: contracts can\'t be changed' });
+    return gameClient.signUtilityContract(terms, playerId);
+  },
+  onCancel: (contractId) => {
+    if (isReadOnlyCity) return Promise.resolve({ success: false, error: 'Read-only view: contracts can\'t be changed' });
+    return gameClient.cancelUtilityContract(contractId, playerId);
+  },
+});
+
+/** Redraw the connection point beacons and update an open contracts panel. */
+function refreshConnectionPoints(state: CityState): void {
+  utilityExportIndicator.update(state, worldState);
+  contractPanel.refresh(state, worldState, cityRenderer.getUtilityReport());
+}
+
+const pickNdc = new THREE.Vector2();
+buildMode.onPointerPick = (clientX, clientY) => {
+  if (!cityState) return false;
+  const rect = canvas.getBoundingClientRect();
+  pickNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  const hit = utilityExportIndicator.pick(pickNdc, sceneManager.camera);
+  if (!hit) return false;
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  contractPanel.show(hit, cityState, worldState, cityRenderer.getUtilityReport());
+  return true;
+};
+
 function setReadOnlyCity(readOnly: boolean, reason?: string): void {
   const wasReadOnly = isReadOnlyCity;
   isReadOnlyCity = readOnly;
   document.body.classList.toggle('read-only-city', readOnly);
   readOnlyPill.hidden = !readOnly;
   buildingCard.setReadOnly(readOnly);
+  contractPanel.setReadOnly(readOnly);
   if (readOnly) {
     setToolMode('pointer');
     toolbar.close();
@@ -862,7 +899,7 @@ connect({
     // (e.g. neighbor placed/demolished a road, or worldState arrived after cityState)
     if (cityState) {
       edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
-      utilityExportIndicator.update(cityState, worldState);
+      refreshConnectionPoints(cityState);
     }
   },
 
@@ -884,7 +921,7 @@ connect({
     cityRenderer.syncState(city);
     utilityLayerEditor.update(city);
     edgeRoadIndicator.update(city.buildings, worldState, city.id);
-    utilityExportIndicator.update(city, worldState);
+    refreshConnectionPoints(city);
     carManager.clear();
     boatManager.clear();
     trainManager.clear();
@@ -932,7 +969,7 @@ connect({
     cityRenderer.reactToServicePlacements(additions);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
-    utilityExportIndicator.update(cityState, worldState);
+    refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
@@ -965,7 +1002,7 @@ connect({
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
-    utilityExportIndicator.update(cityState, worldState);
+    refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (financePanel.isVisible()) financePanel.update(cityState);
@@ -986,7 +1023,7 @@ connect({
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
     edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
-    utilityExportIndicator.update(cityState, worldState);
+    refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
     if (buildMode.getMovingBuilding()?.id === payload.buildingId) {
@@ -1012,7 +1049,7 @@ connect({
     cityState.clock = clock;
     resourceBar.update(resources, cityState);
     utilityLayerEditor.update(cityState, cityRenderer.getUtilityReport());
-    utilityExportIndicator.update(cityState, worldState);
+    refreshConnectionPoints(cityState);
     refreshCityAdvisor(cityState);
     if (financePanel.isVisible()) {
       financePanel.update(cityState);
@@ -1344,6 +1381,7 @@ buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidR
 
 // --- Building selection & Edge road click ---
 buildMode.onSelectBuilding = (building) => {
+  contractPanel.hide();
   if (!cityState || !building) {
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
@@ -1494,6 +1532,7 @@ const gameMenu = new GameMenu(uiRoot, {
     cityRenderer.clear();
     edgeRoadIndicator.clear();
     utilityExportIndicator.clear();
+    contractPanel.hide();
     carManager.clear();
     boatManager.clear();
     trainManager.clear();
@@ -1507,6 +1546,7 @@ const gameMenu = new GameMenu(uiRoot, {
     cityRenderer.clear();
     edgeRoadIndicator.clear();
     utilityExportIndicator.clear();
+    contractPanel.hide();
     carManager.clear();
     boatManager.clear();
     trainManager.clear();

@@ -4544,6 +4544,127 @@ body.driving .building-card {
   background: rgba(239, 83, 80, 0.18);
 }
 
+/* Supply contracts panel, opened from a connection point beacon on the map edge. */
+.contract-card-icon {
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+}
+
+.contract-tabs {
+  display: flex;
+  gap: 5px;
+  padding: 8px 12px 0;
+  flex-wrap: wrap;
+}
+
+.contract-tabs[hidden],
+.contract-card .building-card-section[hidden] {
+  display: none;
+}
+
+.contract-tab {
+  flex: 1;
+  padding: 5px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.contract-tab.active {
+  opacity: 1;
+  color: var(--hud-accent);
+  border-color: currentColor;
+  background: rgba(138, 245, 191, 0.12);
+}
+
+.contract-term {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.contract-term-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--hud-muted);
+}
+
+.contract-term-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--hud-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.contract-number {
+  width: 76px;
+  padding: 3px 5px;
+  font: inherit;
+  text-align: right;
+  color: var(--hud-text);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+}
+
+.contract-number:disabled {
+  opacity: 0.5;
+}
+
+.contract-price-tag {
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: var(--hud-muted);
+}
+
+.contract-price-tag[data-tone="up"] { color: #ffd180; }
+.contract-price-tag[data-tone="down"] { color: #80d8ff; }
+
+.contract-suggest {
+  justify-self: start;
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.contract-estimate {
+  display: grid;
+  gap: 4px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+}
+
+.contract-estimate-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--hud-muted);
+}
+
+.contract-estimate-row strong {
+  color: var(--hud-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.contract-card .contract-sign {
+  flex: 1.3;
+}
+
+.contract-card .contract-cancel {
+  flex: 1;
+}
+
+.contract-card .contract-cancel[hidden] {
+  display: none;
+}
+
 .building-card-demolish.confirm {
   background: rgba(255, 152, 0, 0.28);
   border-color: rgba(255, 183, 77, 0.65);

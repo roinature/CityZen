@@ -395,6 +395,11 @@ export class BuildMode {
   onEdgeRoadClick: ((direction: EdgeDirection, position: number) => boolean) | null = null;
   /** A pointer-tool tap on the ground outside the town, in world units. */
   onOutsideTap: ((x: number, z: number) => void) | null = null;
+  /**
+   * Checked first on every pointer-tool tap, with the screen position: returns
+   * true when it handled the tap (a connection point beacon on the map edge).
+   */
+  onPointerPick: ((clientX: number, clientY: number) => boolean) | null = null;
   onSelectBuilding: ((building: PlacedBuilding | null) => void) | null = null;
   /** Reports the cost of what is about to be placed (null = nothing), whether affordable, any terrain-leveling fee included, and optional invalid placement hint. */
   onDragCostUpdate: ((cost: number | null, affordable?: boolean, gradingCost?: number, invalidReason?: string) => void) | null = null;
@@ -1268,6 +1273,7 @@ export class BuildMode {
       return;
     }
     if (this.toolMode === 'pointer') {
+      if (this.onPointerPick?.(x, y)) return;
       if (!pos) {
         const ground = this.raycaster.getWorldPosition(x, y, cam);
         this.onSelectBuilding?.(null);

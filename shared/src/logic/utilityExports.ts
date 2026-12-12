@@ -1,11 +1,25 @@
 import {
+  UTILITY_CONTRACT_MAX_AMOUNT,
+  UTILITY_CONTRACT_MAX_APPETITE,
+  UTILITY_CONTRACT_MAX_PRICE_RATIO,
+  UTILITY_CONTRACT_SHORTFALL_PENALTY,
   UTILITY_EXPORT_NEIGHBOR_BASE,
   UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT,
   UTILITY_EXPORT_PRICE,
+  WASTE_PER_RESIDENT,
+  WASTE_PER_TRUCK,
 } from '../constants/economy.js';
-import { BuildingType, type PlacedBuilding } from '../types/building.js';
+import {
+  BuildingType,
+  SERVICE_BUILDING_FLEETS,
+  getEffectiveFleetSize,
+  isRoad,
+  type PlacedBuilding,
+} from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type {
+  UtilityContract,
+  UtilityContractStatus,
   UtilityExportDeal,
   UtilityExportKind,
   UtilityExportSummary,
@@ -34,7 +48,11 @@ export interface CityTickContext {
   neighbors?: UtilityNeighbor[];
 }
 
-const KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
+/** Every service a city can sell, in the order contracts are served. */
+export const UTILITY_EXPORT_KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage', 'waste'];
+const KINDS = UTILITY_EXPORT_KINDS;
+/** Services carried by a utility network; waste goes by truck over the roads instead. */
+const NETWORK_KINDS = ['power', 'water', 'sewage'] as const;
 const DIRECTIONS: readonly EdgeDirection[] = ['north', 'south', 'west', 'east'];
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -59,7 +77,7 @@ export function findUtilityNeighbors(cityId: string, cities: WorldCityEntry[]): 
   return neighbors;
 }
 
-/** How much of a service a neighbouring town of `population` will buy each tick. */
+/** How much of a service a neighbouring town of `population` will buy each tick at the market price. */
 export function getNeighborUtilityDemand(kind: UtilityExportKind, population: number): number {
   return UTILITY_EXPORT_NEIGHBOR_BASE[kind]
     + UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT[kind] * Math.max(0, population);
@@ -70,6 +88,7 @@ function carriesService(kind: UtilityExportKind, type: BuildingType): boolean {
     case 'power': return isPowerConductorBuilding(type);
     case 'water': return type === BuildingType.UTILITY_WATER_PIPE || isWaterFacilityBuilding(type);
     case 'sewage': return type === BuildingType.UTILITY_SEWAGE_PIPE || isSewageFacilityBuilding(type);
+    case 'waste': return isRoad(type);
   }
 }
 
@@ -87,7 +106,10 @@ function edgesTouched(b: PlacedBuilding, size: number): EdgeDirection[] {
   return edges;
 }
 
-/** One outermost grid cell where a line, pipe or facility carrying a service touches the map edge. */
+/**
+ * One outermost grid cell where a line, pipe or facility carrying a service
+ * (or, for waste, a road) touches the map edge: a connection point.
+ */
 export interface UtilityEdgeCell {
   kind: UtilityExportKind;
   direction: EdgeDirection;
@@ -95,7 +117,7 @@ export interface UtilityEdgeCell {
   along: number;
 }
 
-/** Every edge cell where a power, water or sewage network touches the map edge (deduplicated). */
+/** Every edge cell where a power, water or sewage network, or a road for waste, touches the map edge (deduplicated). */
 export function getUtilityEdgeCells(buildings: readonly PlacedBuilding[], gridSize: number): UtilityEdgeCell[] {
   const seen = new Set<string>();
   const cells: UtilityEdgeCell[] = [];
@@ -122,7 +144,8 @@ export function getUtilityEdgeCells(buildings: readonly PlacedBuilding[], gridSi
 /**
  * For each service, the network components that reach each map edge.
  * A component reaches an edge when one of its lines, pipes or facilities
- * sits on the outermost row or column of the grid.
+ * sits on the outermost row or column of the grid. Waste collection is one
+ * city-wide pool (component 0) that reaches every edge a road touches.
  */
 export function getUtilityExportEdges(
   state: CityState,
@@ -133,11 +156,12 @@ export function getUtilityExportEdges(
     power: new Map<EdgeDirection, Set<number>>(),
     water: new Map<EdgeDirection, Set<number>>(),
     sewage: new Map<EdgeDirection, Set<number>>(),
+    waste: new Map<EdgeDirection, Set<number>>(),
   };
   for (const b of state.buildings) {
     for (const kind of KINDS) {
       if (!carriesService(kind, b.type)) continue;
-      const comp = report.networks[kind].componentOf.get(b.id);
+      const comp = kind === 'waste' ? 0 : report.networks[kind].componentOf.get(b.id);
       if (comp === undefined) continue;
       for (const edge of edgesTouched(b, size)) {
         let set = result[kind].get(edge);
@@ -152,66 +176,234 @@ export function getUtilityExportEdges(
   return result;
 }
 
+/** Waste the city's own residents produce and its sanitation trucks can collect, t/tick. */
+export function calculateWasteBalance(state: CityState): { capacity: number; generated: number } {
+  let trucks = 0;
+  for (const b of state.buildings) {
+    if (SERVICE_BUILDING_FLEETS[b.type]?.kind !== 'garbage') continue;
+    trucks += getEffectiveFleetSize(b);
+  }
+  return {
+    capacity: trucks * WASTE_PER_TRUCK,
+    generated: Math.max(0, state.resources.population) * WASTE_PER_RESIDENT,
+  };
+}
+
 /**
- * Sell spare power, water and sewage treatment to neighbouring towns.
+ * Share of its market-price demand a buyer takes at `price`.
+ * 1 at the market price, rising to UTILITY_CONTRACT_MAX_APPETITE as the price
+ * falls toward zero, and falling to 0 at UTILITY_CONTRACT_MAX_PRICE_RATIO
+ * times the market price.
+ */
+export function getBuyerAppetite(kind: UtilityExportKind, price: number): number {
+  if (!Number.isFinite(price)) return 0;
+  const ratio = Math.max(0, price) / UTILITY_EXPORT_PRICE[kind];
+  if (ratio >= UTILITY_CONTRACT_MAX_PRICE_RATIO) return 0;
+  if (ratio >= 1) return (UTILITY_CONTRACT_MAX_PRICE_RATIO - ratio) / (UTILITY_CONTRACT_MAX_PRICE_RATIO - 1);
+  return 1 + (UTILITY_CONTRACT_MAX_APPETITE - 1) * (1 - ratio);
+}
+
+/** How much of a service a town of `population` will take each tick at `price`. */
+export function getBuyerDemandAtPrice(kind: UtilityExportKind, population: number, price: number): number {
+  return getNeighborUtilityDemand(kind, population) * getBuyerAppetite(kind, price);
+}
+
+/** The spare capacity of each network component, and for waste the city-wide pool. */
+function spareCapacity(state: CityState, report: UtilityGridReport): Record<UtilityExportKind, number[]> {
+  const waste = calculateWasteBalance(state);
+  const spare = {} as Record<UtilityExportKind, number[]>;
+  for (const kind of NETWORK_KINDS) {
+    const net = report.networks[kind];
+    spare[kind] = net.capacity.map((cap, i) => Math.max(0, cap - (net.demand[i] ?? 0)));
+  }
+  spare.waste = [Math.max(0, waste.capacity - waste.generated)];
+  return spare;
+}
+
+/** Contracts in the order they are served: by service, then oldest first. */
+function serviceOrder(contracts: readonly UtilityContract[]): UtilityContract[] {
+  return [...contracts].sort((a, b) =>
+    KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
+    || a.signedAtTick - b.signedAtTick
+    || a.id.localeCompare(b.id));
+}
+
+interface Allocation {
+  deals: UtilityExportDeal[];
+  /** Spare capacity left per component after the contracts were served. */
+  spare: Record<UtilityExportKind, number[]>;
+  edges: Record<UtilityExportKind, Map<EdgeDirection, Set<number>>>;
+}
+
+function allocateContracts(
+  state: CityState,
+  report: UtilityGridReport,
+  neighbors: readonly UtilityNeighbor[],
+  contracts: readonly UtilityContract[],
+): Allocation {
+  const edges = getUtilityExportEdges(state, report);
+  const spare = spareCapacity(state, report);
+  const byCity = new Map(neighbors.map(n => [n.cityId, n]));
+  const deals: UtilityExportDeal[] = [];
+
+  for (const contract of serviceOrder(contracts)) {
+    const { kind } = contract;
+    const neighbor = byCity.get(contract.cityId);
+    const base = {
+      contractId: contract.id,
+      kind,
+      cityId: contract.cityId,
+      cityName: neighbor?.name ?? contract.cityName,
+      contracted: contract.amount,
+      price: contract.price,
+    };
+    if (!neighbor) {
+      deals.push({ ...base, requested: 0, amount: 0, neighborDemand: 0, income: 0, penalty: 0, status: 'no-town' });
+      continue;
+    }
+
+    const buyerWants = getBuyerDemandAtPrice(kind, neighbor.population, contract.price);
+    const requested = Math.min(contract.amount, buyerWants);
+    const comps = edges[kind].get(neighbor.direction);
+
+    let delivered = 0;
+    if (comps) {
+      let wanted = requested;
+      for (const comp of [...comps].sort((a, b) => a - b)) {
+        if (wanted <= 1e-9) break;
+        const take = Math.min(spare[kind][comp] ?? 0, wanted);
+        if (take <= 0) continue;
+        spare[kind][comp] -= take;
+        wanted -= take;
+        delivered += take;
+      }
+    }
+
+    const shortfall = Math.max(0, requested - delivered);
+    let status: UtilityContractStatus;
+    if (requested <= 1e-6) status = 'no-buyer';
+    else if (!comps || comps.size === 0) status = 'no-connection';
+    else if (shortfall > 1e-6) status = 'short';
+    else if (requested < contract.amount - 1e-6) status = 'buyer-limited';
+    else status = 'delivering';
+
+    deals.push({
+      ...base,
+      direction: neighbor.direction,
+      requested: round1(requested),
+      amount: round1(delivered),
+      neighborDemand: round1(buyerWants),
+      income: round2(delivered * contract.price),
+      penalty: round2(shortfall * contract.price * UTILITY_CONTRACT_SHORTFALL_PENALTY),
+      status,
+    });
+  }
+
+  return { deals, spare, edges };
+}
+
+/**
+ * Serve the city's supply contracts with neighbouring towns for one tick.
  *
- * A city sells a service to a neighbour when a network carrying that service
- * (power line, water pipe or sewer pipe, or a plant on the edge itself)
- * reaches the map edge that faces the neighbour. Only the network's spare
- * capacity is sold, so selling never takes service away from the city's own
- * buildings. Each neighbour buys up to its own demand, which grows with its
- * population. Networks are shared out between neighbours in a fixed order, so
- * two networks never sell the same spare capacity twice.
+ * Each contract sends one service to one neighbour, through a network that
+ * reaches the map edge facing it (a power line, water pipe or sewer pipe, or a
+ * road for waste trucks). The buyer takes the contracted amount, or less when
+ * the agreed price is high enough to cut what it wants. Only spare capacity is
+ * sold, so a contract never takes service away from the city's own buildings.
+ * What the buyer ordered but the city could not deliver costs a penalty.
+ * Contracts are served oldest first, so two never sell the same spare twice.
  */
 export function calculateUtilityExports(
   state: CityState,
   report: UtilityGridReport,
   neighbors: readonly UtilityNeighbor[],
+  contracts: readonly UtilityContract[] = state.resources.utilityContracts ?? [],
 ): UtilityExportSummary {
-  if (neighbors.length === 0) return { deals: [], income: 0 };
+  const waste = calculateWasteBalance(state);
+  const wasteSummary = { capacity: round1(waste.capacity), generated: round1(waste.generated) };
+  if (contracts.length === 0) return { deals: [], income: 0, penalties: 0, waste: wasteSummary };
 
-  const edges = getUtilityExportEdges(state, report);
-  const sorted = [...neighbors].sort((a, b) =>
-    DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction)
-    || a.cityId.localeCompare(b.cityId));
+  const { deals } = allocateContracts(state, report, neighbors, contracts);
+  const earned = deals.reduce((sum, d) => sum + d.income, 0);
+  const penalties = deals.reduce((sum, d) => sum + d.penalty, 0);
+  return {
+    deals,
+    income: round2(earned - penalties),
+    penalties: round2(penalties),
+    waste: wasteSummary,
+  };
+}
 
-  const deals: UtilityExportDeal[] = [];
-  let income = 0;
+/** What a connection point offers for one service to one neighbour, to price a contract against. */
+export interface UtilityContractQuote {
+  kind: UtilityExportKind;
+  cityId: string;
+  direction: EdgeDirection;
+  /** A line, pipe or road reaches the edge facing the town. */
+  connected: boolean;
+  /** Spare capacity this contract could draw on, after the city's other contracts are served. */
+  available: number;
+  /** Market price per unit. */
+  marketPrice: number;
+  /** What the town takes at the market price. */
+  marketDemand: number;
+  /** What the town takes at the quoted price. */
+  buyerDemand: number;
+  /** Highest price at which the town still buys anything. */
+  maxPrice: number;
+}
 
-  for (const kind of KINDS) {
-    const net = report.networks[kind];
-    const spare = net.capacity.map((cap, i) => Math.max(0, cap - (net.demand[i] ?? 0)));
+/**
+ * Quote a contract for `kind` with `neighbor` at `price`, as if the city's
+ * other contracts were already served. Pass the contract being amended, if
+ * any, as `ignoreContractId` so its own share counts as available.
+ */
+export function quoteUtilityContract(
+  state: CityState,
+  report: UtilityGridReport,
+  neighbor: UtilityNeighbor,
+  neighbors: readonly UtilityNeighbor[],
+  kind: UtilityExportKind,
+  price: number,
+  ignoreContractId?: string,
+): UtilityContractQuote {
+  const others = (state.resources.utilityContracts ?? []).filter(c =>
+    c.id !== ignoreContractId && !(c.kind === kind && c.cityId === neighbor.cityId));
+  const { spare, edges } = allocateContracts(state, report, neighbors, others);
+  const comps = edges[kind].get(neighbor.direction);
+  let available = 0;
+  for (const comp of comps ?? []) available += spare[kind][comp] ?? 0;
+  const marketPrice = UTILITY_EXPORT_PRICE[kind];
+  return {
+    kind,
+    cityId: neighbor.cityId,
+    direction: neighbor.direction,
+    connected: !!comps && comps.size > 0,
+    available: round1(available),
+    marketPrice,
+    marketDemand: round1(getNeighborUtilityDemand(kind, neighbor.population)),
+    buyerDemand: round1(getBuyerDemandAtPrice(kind, neighbor.population, price)),
+    maxPrice: marketPrice * UTILITY_CONTRACT_MAX_PRICE_RATIO,
+  };
+}
 
-    for (const neighbor of sorted) {
-      const comps = edges[kind].get(neighbor.direction);
-      if (!comps || comps.size === 0) continue;
+/** The terms a player asks for when signing or amending a contract. */
+export interface UtilityContractRequest {
+  kind: UtilityExportKind;
+  cityId: string;
+  cityName?: string;
+  amount: number;
+  price: number;
+}
 
-      const neighborDemand = getNeighborUtilityDemand(kind, neighbor.population);
-      let wanted = neighborDemand;
-      let sold = 0;
-      for (const comp of [...comps].sort((a, b) => a - b)) {
-        if (wanted <= 0) break;
-        const take = Math.min(spare[comp] ?? 0, wanted);
-        if (take <= 0) continue;
-        spare[comp] -= take;
-        wanted -= take;
-        sold += take;
-      }
-      if (sold <= 1e-6) continue;
-
-      const dealIncome = round2(sold * UTILITY_EXPORT_PRICE[kind]);
-      income += dealIncome;
-      deals.push({
-        kind,
-        cityId: neighbor.cityId,
-        cityName: neighbor.name,
-        direction: neighbor.direction,
-        amount: round1(sold),
-        neighborDemand: round1(neighborDemand),
-        income: dealIncome,
-      });
-    }
-  }
-
-  return { deals, income: round2(income) };
+/** Check a contract request's terms; returns the reason it is refused, or null when it is fine. */
+export function validateUtilityContract(req: UtilityContractRequest): string | null {
+  if (!(KINDS as readonly string[]).includes(req.kind)) return 'Unknown service';
+  if (typeof req.cityId !== 'string' || req.cityId.length === 0) return 'No buyer selected';
+  if (!Number.isFinite(req.amount) || req.amount <= 0) return 'Amount must be more than zero';
+  if (req.amount > UTILITY_CONTRACT_MAX_AMOUNT) return `Amount can be at most ${UTILITY_CONTRACT_MAX_AMOUNT.toLocaleString()}`;
+  const maxPrice = UTILITY_EXPORT_PRICE[req.kind] * UTILITY_CONTRACT_MAX_PRICE_RATIO;
+  if (!Number.isFinite(req.price) || req.price <= 0) return 'Price must be more than zero';
+  if (req.price > maxPrice + 1e-9) return `No town pays more than $${maxPrice.toFixed(3)} per unit`;
+  return null;
 }

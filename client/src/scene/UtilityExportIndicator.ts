@@ -7,6 +7,7 @@ import {
   type UtilityNeighbor,
   type WorldState,
   CELL_SIZE,
+  UTILITY_EXPORT_KINDS,
   findUtilityNeighbors,
   getOppositeDirection,
   getUtilityEdgeCells,
@@ -17,24 +18,30 @@ const KIND_COLOR: Record<UtilityExportKind, number> = {
   power: 0xffd54f,
   water: 0x29b6f6,
   sewage: 0x26a69a,
+  waste: 0xff8a65,
 };
 const KIND_LABEL: Record<UtilityExportKind, string> = {
   power: 'Power',
   water: 'Water',
   sewage: 'Sewage',
+  waste: 'Waste',
 };
 const KIND_UNIT: Record<UtilityExportKind, string> = {
   power: 'MW',
   water: 'm³',
   sewage: 'm³',
+  waste: 't',
 };
 /** How far outside the map edge each service's beacon stands, in cells, so they never overlap. */
 const KIND_OFFSET: Record<UtilityExportKind, number> = {
   power: 0.7,
   water: 1.15,
   sewage: 1.6,
+  waste: 2.05,
 };
-const KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
+const KINDS = UTILITY_EXPORT_KINDS;
+/** Services with their own map layer, whose labels show while that layer is open. */
+const LAYER_KINDS: readonly UtilityExportKind[] = ['power', 'water', 'sewage'];
 /** Turns a stub lying along +Z (south) to point out of each edge. */
 const STUB_ROTATION: Record<EdgeDirection, number> = {
   south: 0,
@@ -47,12 +54,19 @@ const STUB_CELLS = 2.5;
 /** Height of the cable on a power line stub, matching the crossarm of a pylon. */
 const CABLE_HEIGHT = CELL_SIZE * 1.04;
 
+/** A connection point the player tapped: one service on one edge facing a neighbouring town. */
+export interface ConnectionPointHit {
+  kind: UtilityExportKind;
+  direction: EdgeDirection;
+}
+
 /**
- * Marks where power lines, water pipes and sewer pipes cross the map edge
- * toward a neighbouring town.
+ * Marks where power lines, water pipes, sewer pipes and (for waste trucks)
+ * roads cross the map edge toward a neighbouring town: the connection points
+ * where supply contracts are signed.
  *  - A beacon in the service's colour stands just outside each crossing cell:
- *    bright while that service is being sold, faded when the line is connected
- *    but there is no spare capacity to sell.
+ *    bright while a contract is delivering that service, faded otherwise.
+ *    Beacons can be tapped (see pick) to open the contracts for that point.
  *  - The pipe or line itself is drawn a little way into the neighbouring plot,
  *    for crossings of this town and for the neighbour's own crossings that
  *    reach this edge, so either side can see where to join up. Power lines
@@ -70,6 +84,11 @@ export class UtilityExportIndicator {
   private cableGeometry: THREE.CylinderGeometry;
   private poleGeometry: THREE.CylinderGeometry;
   private poleMaterial: THREE.MeshStandardMaterial;
+  /** Invisible, generous targets around each beacon, so a tap does not have to land on the thin post. */
+  private hitGeometry: THREE.CylinderGeometry;
+  private hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  private hitTargets: THREE.Mesh[] = [];
+  private pickRay = new THREE.Raycaster();
   /** Live state of a neighbouring town, when the connection can provide it. */
   private getTown: (cityId: string) => CityState | null = () => null;
   private lastKey = '';
@@ -84,6 +103,8 @@ export class UtilityExportIndicator {
     this.postGeometry.translate(0, CELL_SIZE * 0.35, 0);
     this.capGeometry = new THREE.SphereGeometry(CELL_SIZE * 0.16, 12, 8);
     this.capGeometry.translate(0, CELL_SIZE * 0.78, 0);
+    this.hitGeometry = new THREE.CylinderGeometry(CELL_SIZE * 0.22, CELL_SIZE * 0.22, CELL_SIZE * 1.1, 8);
+    this.hitGeometry.translate(0, CELL_SIZE * 0.55, 0);
     // Stubs lie along +Z from the map edge; they are turned to face out of each edge.
     this.pipeGeometry = new THREE.CylinderGeometry(PIPE_RADIUS * CELL_SIZE, PIPE_RADIUS * CELL_SIZE, STUB_CELLS * CELL_SIZE, 10);
     this.pipeGeometry.rotateX(Math.PI / 2);
@@ -103,7 +124,7 @@ export class UtilityExportIndicator {
 
   /** Show labels for the open utility layer; any other layer hides them. */
   setLayer(layer: string): void {
-    const kind = (KINDS as readonly string[]).includes(layer) ? layer as UtilityExportKind : null;
+    const kind = (LAYER_KINDS as readonly string[]).includes(layer) ? layer as UtilityExportKind : null;
     if (kind === this.labelKind) return;
     this.labelKind = kind;
     if (this.last) this.update(this.last.state, this.last.worldState);
@@ -140,13 +161,13 @@ export class UtilityExportIndicator {
       cells.map(c => `${c.kind}${c.direction}${c.along}`),
       incoming.map(c => `${c.kind}${c.direction}${c.along}`),
       [...buying],
-      deals.map(d => [d.kind, d.direction, d.amount, d.neighborDemand, d.income]),
+      deals.map(d => [d.kind, d.direction, d.amount, d.requested, d.contracted, d.income, d.penalty, d.status]),
     ]);
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.clearMeshes();
 
-    const selling = new Set(deals.map(d => `${d.kind}:${d.direction}`));
+    const selling = new Set(deals.filter(d => d.amount > 0).map(d => `${d.kind}:${d.direction}`));
 
     // Pipe and line stubs running into the neighbouring plot, one per crossing cell.
     const stubbed = new Set<string>();
@@ -154,6 +175,8 @@ export class UtilityExportIndicator {
       const id = `${cell.kind}:${cell.direction}:${cell.along}`;
       if (stubbed.has(id)) continue;
       stubbed.add(id);
+      // Waste trucks use the road itself, which is already drawn crossing the edge.
+      if (cell.kind === 'waste') continue;
       if (cell.kind !== 'power' && cell.kind !== this.labelKind) continue;
       const flowing = selling.has(`${cell.kind}:${cell.direction}`) || buying.has(`${cell.kind}:${cell.direction}`);
       this.addStub(cell.kind, cell.direction, cell.along, gridSize, flowing);
@@ -167,7 +190,11 @@ export class UtilityExportIndicator {
       const cap = new THREE.Mesh(this.capGeometry, material);
       post.position.set(x, 0, z);
       cap.position.set(x, 0, z);
-      this.group.add(post, cap);
+      const hit = new THREE.Mesh(this.hitGeometry, this.hitMaterial);
+      hit.position.set(x, 0, z);
+      hit.userData.connectionPoint = { kind: cell.kind, direction: cell.direction } satisfies ConnectionPointHit;
+      this.hitTargets.push(hit);
+      this.group.add(post, cap, hit);
     }
 
     // One label per town for the open layer's service, centred on its crossings.
@@ -191,6 +218,18 @@ export class UtilityExportIndicator {
     this.clearMeshes();
   }
 
+  /**
+   * The connection point under a screen position, if any.
+   * `ndc` is the pointer in normalised device coordinates (-1..1).
+   */
+  pick(ndc: THREE.Vector2, camera: THREE.Camera): ConnectionPointHit | null {
+    if (this.hitTargets.length === 0) return null;
+    this.group.updateMatrixWorld();
+    this.pickRay.setFromCamera(ndc, camera);
+    const hit = this.pickRay.intersectObjects(this.hitTargets, false)[0];
+    return (hit?.object.userData.connectionPoint as ConnectionPointHit | undefined) ?? null;
+  }
+
   dispose(): void {
     this.clear();
     for (const m of this.materials.values()) m.dispose();
@@ -201,6 +240,8 @@ export class UtilityExportIndicator {
     this.cableGeometry.dispose();
     this.poleGeometry.dispose();
     this.poleMaterial.dispose();
+    this.hitGeometry.dispose();
+    this.hitMaterial.dispose();
     this.scene.remove(this.group);
   }
 
@@ -254,10 +295,12 @@ export class UtilityExportIndicator {
     const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
     const lines: Array<{ text: string; color: string }> = [{ text: `→ ${townName}`, color: '#ffffff' }];
     if (deal) {
-      lines.push({ text: `${KIND_LABEL[kind]}: ${deal.amount} / ${deal.neighborDemand} ${KIND_UNIT[kind]}`, color });
+      lines.push({ text: `${KIND_LABEL[kind]}: ${deal.amount} / ${deal.contracted} ${KIND_UNIT[kind]} contracted`, color });
       lines.push({ text: `+$${deal.income.toFixed(2)}/tick`, color: '#a5d6a7' });
+      if (deal.penalty > 0) lines.push({ text: `−$${deal.penalty.toFixed(2)}/tick shortfall`, color: '#ff9e93' });
     } else {
-      lines.push({ text: `${KIND_LABEL[kind]}: no spare capacity`, color: '#9e9e9e' });
+      lines.push({ text: `${KIND_LABEL[kind]}: no contract`, color: '#9e9e9e' });
+      lines.push({ text: 'Tap the beacon to sell', color: '#9e9e9e' });
     }
 
     const font = '600 26px system-ui, sans-serif';
@@ -293,6 +336,7 @@ export class UtilityExportIndicator {
   }
 
   private clearMeshes(): void {
+    this.hitTargets = [];
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       if (child instanceof THREE.Sprite) {

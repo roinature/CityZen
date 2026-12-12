@@ -34,6 +34,7 @@ import {
   type WorldTickPayload,
   type ZoneDensity,
   type ZoneGrowthPayload,
+  type UtilityContractRequest,
 } from '@cityzen/shared';
 import type { CityConnection, GameCallbacks } from '../CityConnection.js';
 import { LocalStore } from './LocalStore.js';
@@ -970,6 +971,16 @@ export class P2PGameClient implements CityConnection {
 
   async takeLoan(amount: number, termDays: number, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
     return this.sendCityCommand('loanTake', { amount, termDays }, playerId);
+  }
+
+  async signUtilityContract(terms: UtilityContractRequest, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    const res = await this.sendCityCommand('contractSign', { ...terms }, playerId);
+    return { success: res.success, error: res.error };
+  }
+
+  async cancelUtilityContract(contractId: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    const res = await this.sendCityCommand('contractCancel', { contractId }, playerId);
+    return { success: res.success, error: res.error };
   }
 
   async repayLoan(loanId: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
