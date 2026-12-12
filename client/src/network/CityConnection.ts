@@ -31,9 +31,8 @@ export interface GameCallbacks {
 }
 
 /**
- * What the game UI needs from its connection to a city. GameClient talks to the
- * CityZen server; P2PGameClient talks to friends over WebRTC with one browser
- * acting as the host.
+ * What the game UI needs from its connection to a city. P2PGameClient talks to
+ * friends over WebRTC with one browser acting as the host.
  */
 export interface CityConnection {
   fetchWorldState(): Promise<boolean>;

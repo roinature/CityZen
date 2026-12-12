@@ -21,8 +21,6 @@ Two things already work in our favour:
 - **The spacing.** Sites are 100 world units apart, so an expansion town's position can be its site's position plus its tile offset. With that, the existing `findAdjacentCity` and edge-road travel work for expansion towns without any changes.
 - **Each town is a normal city.** If every tile is its own `CityRoom`, the simulation, saving, build mode and edge connections all work without changes. The new work is in founding tiles, terrain, and rendering several towns at once.
 
-The legacy central server (`?server`) is left as it is and doesn't get expansion.
-
 ## Decisions
 
 | Question | Decision |
@@ -48,7 +46,6 @@ The legacy central server (`?server`) is left as it is and doesn't get expansion
 - **Buttons:** in build mode, a button sits beside the middle of each edge of the town. A free tile shows **＋ Expand north** (or east, south, west), which asks for a name (suggested: "Afula East") and founds the town. A tile that already has a town shows **← Afula** and takes you there. Buttons don't show past the edge of the region, in someone else's town, in read-only views, or in explore mode ([TerritoryControls.ts](../client/src/ui/TerritoryControls.ts)).
 - **Founding:** `LocalCityHost.expandTerritory` checks the tile is in the region and free, loads its terrain, and refuses tiles that are all open sea. The new town is then opened, and if founding fails the player is returned to the town they were in.
 - **Starting layout:** the new town's starter street comes in from the edge it shares with the town it was founded from, level with that town's border road if it has one, so the two are joined at once. A town that is reset gets its street on the edge facing home (`createStarterLayout`).
-- The legacy server (`?server`) doesn't offer `expandTerritory`, so it shows no buttons.
 - Tests: [territory.test.ts](../client/tests/territory.test.ts).
 
 ## Phase 3: See the neighbours from build mode (done)

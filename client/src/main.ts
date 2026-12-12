@@ -101,14 +101,11 @@ setSiteRegionLoader(async id => {
 const LAST_WORLD_KEY = 'cityzen_last_p2p_world';
 
 /**
- * Distributed peer-to-peer mode is the default: each player owns and stores
- * their own city locally in IndexedDB and connects to friends in the same
- * `?world=<id>` over WebRTC. Pass `?server` to use the legacy central server
- * (web only: the desktop app ships without it).
+ * Each player owns and stores their own city locally in IndexedDB and connects
+ * to friends in the same `?world=<id>` over WebRTC.
  */
-function resolveP2PWorld(): string | null {
+function resolveP2PWorld(): string {
   const params = new URLSearchParams(window.location.search);
-  if (!__DESKTOP_BUILD__ && params.has('server')) return null;
 
   const valid = (value: string | null): string | null => (isWorldId(value) ? value : null);
 
@@ -131,16 +128,11 @@ function resolveP2PWorld(): string | null {
 }
 const P2P_WORLD = resolveP2PWorld();
 
-async function connect(callbacks: GameCallbacks): Promise<CityConnection> {
-  // Loaded on demand so the desktop bundle leaves out the server client and Supabase.
-  if (!__DESKTOP_BUILD__ && !P2P_WORLD) {
-    const { GameClient } = await import('./network/GameClient.js');
-    return GameClient.create(window.location.origin, callbacks);
-  }
-  return P2PGameClient.create(P2P_WORLD!, playerId, callbacks);
+function connect(callbacks: GameCallbacks): Promise<CityConnection> {
+  return P2PGameClient.create(P2P_WORLD, playerId, callbacks);
 }
 // Each P2P world remembers its own last visited city separately.
-const SESSION_KEY = P2P_WORLD ? `cityzen_session_p2p_${P2P_WORLD}` : 'cityzen_session';
+const SESSION_KEY = `cityzen_session_p2p_${P2P_WORLD}`;
 const PLAYER_ID_KEY = 'cityzen_player_id';
 
 interface SavedSession {
@@ -973,17 +965,14 @@ async function joinWorld({ worldId, cityId }: Invite): Promise<void> {
 }
 
 function shareWorldInvite(): void {
-  if (!P2P_WORLD) return;
   const base = inviteBaseUrl(window.location, __DESKTOP_BUILD__, import.meta.env.VITE_PUBLIC_WEB_URL);
   shareModal.show(buildInviteLink(base, { worldId: P2P_WORLD, cityId: cityState?.id }));
 }
 
-if (P2P_WORLD) {
-  addHudAction('Invite', shareWorldInvite, {
-    title: 'Invite friends to this Earth',
-    iconSvg: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/></svg>',
-  });
-}
+addHudAction('Invite', shareWorldInvite, {
+  title: 'Invite friends to this Earth',
+  iconSvg: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/></svg>',
+});
 
 // Quick sound switches; volumes live in Options. optionsPanel is read only on click.
 const soundControl = new SoundControl(resourceBar.actions, patch => optionsPanel.updateSound(patch), () => optionsPanel.show());
@@ -1365,8 +1354,8 @@ connect({
   } else {
     // Auto-rejoin saved session or show lobby
     const savedSession = loadSession();
-    // In a peer-to-peer world the saved city may not be cached locally yet.
-    const sessionCityExists = !P2P_WORLD || worldState?.cities.some(c => c.cityId === savedSession?.cityId);
+    // The saved city may not be cached locally yet.
+    const sessionCityExists = worldState?.cities.some(c => c.cityId === savedSession?.cityId);
     if (savedSession && sessionCityExists) {
       currentPlayerName = savedSession.playerName;
       beginCityLoad('Loading your city…');
@@ -1598,7 +1587,7 @@ const lobby = new Lobby(uiRoot, {
 // --- World Map ---
 const worldMap = new WorldMap(uiRoot, {
   playerId,
-  onInvite: P2P_WORLD ? shareWorldInvite : undefined,
+  onInvite: shareWorldInvite,
   onClaimPlot: (siteId, cityName) => {
     beginCityLoad(`Founding ${cityName}…`);
     gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId).catch((err) => {
@@ -1618,7 +1607,6 @@ const worldMap = new WorldMap(uiRoot, {
 
 // --- Game Menu ---
 const gameMenu = new GameMenu(uiRoot, {
-  isP2P: Boolean(P2P_WORLD),
   onSave: () => {
     gameClient.save(playerId);
     gameMenu.showStatus('Saving...');
@@ -1684,8 +1672,8 @@ const gameMenu = new GameMenu(uiRoot, {
     }
     if (cityState) townPlanner.show(cityState);
   },
-  onInvite: P2P_WORLD ? shareWorldInvite : undefined,
-  onExportBackup: P2P_WORLD ? async () => {
+  onInvite: shareWorldInvite,
+  onExportBackup: async () => {
     if (!gameClient.exportBackup) return;
     const json = await gameClient.exportBackup();
     const filename = `cityzen-${P2P_WORLD}-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1705,8 +1693,8 @@ const gameMenu = new GameMenu(uiRoot, {
     a.click();
     URL.revokeObjectURL(url);
     gameMenu.showStatus('Backup downloaded!');
-  } : undefined,
-  onImportBackup: P2P_WORLD ? async (rawJson: string) => {
+  },
+  onImportBackup: async (rawJson: string) => {
     if (!gameClient.importBackup) return;
     const ok = await gameClient.importBackup(rawJson);
     if (!ok) {
@@ -1720,7 +1708,7 @@ const gameMenu = new GameMenu(uiRoot, {
     clearSession();
     gameMenu.hide();
     showWorldMap();
-  } : undefined,
+  },
   onResume: () => {
     // Menu closes itself
   },
