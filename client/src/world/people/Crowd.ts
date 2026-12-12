@@ -159,8 +159,8 @@ export interface Walker {
   /** Facing, as a unit vector. */
   fx: number;
   fz: number;
-  /** 0, 1 or 2: which of the three people. */
-  variant: number;
+  /** What the person looks like, in [0, 1): the renderer draws their figure, clothes and gait from it. */
+  look: number;
   /** Distance walked so far, in cells at full scale: keeps each person's feet in step with the ground. */
   stride: number;
   scale: number;
@@ -592,7 +592,7 @@ export class Crowd {
     const scale = 0.9 + this.random() * 0.22;
     const agent: Agent = {
       x: ox, z: oz, fx: node.x - ox, fz: node.z - oz,
-      variant: Math.min(2, Math.floor(roll * 3)),
+      look: roll,
       stride: this.random(),
       scale,
       idle: false, onRoad: false, presence: 0,
@@ -875,7 +875,7 @@ export class Crowd {
       const scale = 0.9 + this.random() * 0.22;
       const agent: Agent = {
         x: ox, z: oz, fx: 1, fz: 0,
-        variant: Math.min(2, Math.floor(roll * 3)),
+        look: roll,
         stride: this.random(),
         scale,
         idle: false, onRoad: false, presence: 0,
@@ -932,7 +932,7 @@ export class Crowd {
     const scale = 0.9 + this.random() * 0.22;
     const agent: Agent = {
       x: origin.x, z: origin.z, fx: 1, fz: 0,
-      variant: Math.min(2, Math.floor(roll * 3)),
+      look: roll,
       stride: this.random(),
       scale,
       idle: false, onRoad: false, presence: 0,

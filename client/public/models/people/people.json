@@ -1,0 +1,193 @@
+{
+  "height": 1.8100766650860056,
+  "bones": 65,
+  "bodies": {
+    "male": {
+      "bones": 0,
+      "rows": 244,
+      "texture": "male.jpg",
+      "height": 1.8100766650860056,
+      "landmarks": {
+        "shoulder": 0.21201159655460985,
+        "wrist": 0.7064869904546132,
+        "neck": 1.5204998401619896,
+        "waist": 1.0090999865331245,
+        "hip": 0.971199968418007,
+        "ankle": 0.08649976556390354
+      }
+    },
+    "female": {
+      "bones": 380640,
+      "rows": 244,
+      "texture": "female.jpg",
+      "height": 1.766643851798447,
+      "landmarks": {
+        "shoulder": 0.15160000553653466,
+        "wrist": 0.6411000332720457,
+        "neck": 1.4848999773413925,
+        "waist": 0.9917999774902186,
+        "hip": 0.9440999627436627,
+        "ankle": 0.07070000684667394
+      }
+    }
+  },
+  "clips": [
+    {
+      "name": "Walk_Loop",
+      "walk": true,
+      "duration": 1.3333333730697632,
+      "frames": 40,
+      "row": 0,
+      "stride": 1.3
+    },
+    {
+      "name": "Walk_Formal_Loop",
+      "walk": true,
+      "duration": 1.3333333730697632,
+      "frames": 40,
+      "row": 40,
+      "stride": 1.3
+    },
+    {
+      "name": "Idle_Loop",
+      "walk": false,
+      "duration": 2.5,
+      "frames": 38,
+      "row": 80
+    },
+    {
+      "name": "Idle_Talking_Loop",
+      "walk": false,
+      "duration": 2.933333396911621,
+      "frames": 44,
+      "row": 118
+    },
+    {
+      "name": "Idle_TalkingPhone_Loop",
+      "walk": false,
+      "duration": 2.933333396911621,
+      "frames": 44,
+      "row": 162
+    },
+    {
+      "name": "Idle_FoldArms_Loop",
+      "walk": false,
+      "duration": 2.5,
+      "frames": 38,
+      "row": 206
+    }
+  ],
+  "figures": [
+    {
+      "name": "man-parted",
+      "body": "male",
+      "vertices": 1670,
+      "triangles": 2579,
+      "index": 761280,
+      "indexType": "u16",
+      "indexCount": 7737,
+      "position": 776756,
+      "normal": 796796,
+      "uv": 803476,
+      "joints": 816836,
+      "weights": 823516,
+      "region": 830196
+    },
+    {
+      "name": "man-buzzed",
+      "body": "male",
+      "vertices": 1648,
+      "triangles": 2580,
+      "index": 836876,
+      "indexType": "u16",
+      "indexCount": 7740,
+      "position": 852356,
+      "normal": 872132,
+      "uv": 878724,
+      "joints": 891908,
+      "weights": 898500,
+      "region": 905092
+    },
+    {
+      "name": "man-parted-beard",
+      "body": "male",
+      "vertices": 1888,
+      "triangles": 2959,
+      "index": 911684,
+      "indexType": "u16",
+      "indexCount": 8877,
+      "position": 929440,
+      "normal": 952096,
+      "uv": 959648,
+      "joints": 974752,
+      "weights": 982304,
+      "region": 989856
+    },
+    {
+      "name": "man-buzzed-beard",
+      "body": "male",
+      "vertices": 1866,
+      "triangles": 2960,
+      "index": 997408,
+      "indexType": "u16",
+      "indexCount": 8880,
+      "position": 1015168,
+      "normal": 1037560,
+      "uv": 1045024,
+      "joints": 1059952,
+      "weights": 1067416,
+      "region": 1074880
+    },
+    {
+      "name": "woman-long",
+      "body": "female",
+      "vertices": 2149,
+      "triangles": 2721,
+      "index": 1082344,
+      "indexType": "u16",
+      "indexCount": 8163,
+      "position": 1098672,
+      "normal": 1124460,
+      "uv": 1133056,
+      "joints": 1150248,
+      "weights": 1158844,
+      "region": 1167440
+    },
+    {
+      "name": "woman-buns",
+      "body": "female",
+      "vertices": 2374,
+      "triangles": 2901,
+      "index": 1176036,
+      "indexType": "u16",
+      "indexCount": 8703,
+      "position": 1193444,
+      "normal": 1221932,
+      "uv": 1231428,
+      "joints": 1250420,
+      "weights": 1259916,
+      "region": 1269412
+    },
+    {
+      "name": "woman-buzzed",
+      "body": "female",
+      "vertices": 1647,
+      "triangles": 2580,
+      "index": 1278908,
+      "indexType": "u16",
+      "indexCount": 7740,
+      "position": 1294388,
+      "normal": 1314152,
+      "uv": 1320740,
+      "joints": 1333916,
+      "weights": 1340504,
+      "region": 1347092
+    }
+  ],
+  "textures": {
+    "male": "male.jpg",
+    "female": "female.jpg",
+    "hair1": "hair1.jpg",
+    "hair2": "hair2.jpg"
+  }
+}

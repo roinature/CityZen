@@ -22,6 +22,7 @@
     "models:melaleuca-simplify": "node scripts/simplify-melaleuca-trees.mjs",
     "models:english-oak": "node scripts/convert-english-oak.mjs && python3 scripts/prepare-english-oak-textures.py",
     "models:flora": "node scripts/export-flora.mjs",
+    "models:crowd-people": "node scripts/build-crowd-people.mjs",
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-hydrant": "node scripts/build-fire-hydrant.mjs",
     "models:nuclear-plant": "node scripts/build-nuclear-plant.mjs",
