@@ -4,16 +4,13 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { WALK_Y } from '../RoadSurface.js';
 import { groundAt } from '../ground.js';
-import { MAX_CROWD, type Walker } from './Crowd.js';
+import { MAX_CROWD, WALK_SPEED, type Walker } from './Crowd.js';
 
 /** The three Renderpeople citizens: Nathan walks, Sophia idles; everyone borrows those two motions. */
-const NAMES = ['nathan', 'sophia', 'manuel'] as const;
-const WALK_PHASES = 4;
-/** Walk phases plus one standing pose. */
-const POSES = WALK_PHASES + 1;
+export const FIGURES = ['nathan', 'sophia', 'manuel'] as const;
+/** Samples of the walk cycle baked per second of clip; the GPU blends between neighbours. */
+const BAKE_FPS = 30;
 const ROAD_Y = 0.02;
-/** Shared poses are re-skinned this often. */
-const POSE_FPS = 15;
 
 const PED_TOPS = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0xecf0f1, 0x34495e];
 const PED_BOTTOMS = [0x2c3e50, 0x1b2631, 0x5d4037, 0x34495e, 0x212f3d];
@@ -22,7 +19,22 @@ const PED_SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 interface Template { scene: THREE.Group; prefix: string; walk: THREE.AnimationClip; idle: THREE.AnimationClip }
 /** One skinned frame of a person: a position and a normal array for each of its meshes. */
 type Frame = Array<{ position: Float32Array; normal: Float32Array }>;
-interface Pose { meshes: THREE.InstancedMesh[]; frames: Frame[]; offset: number; shown: number }
+
+/**
+ * One person, animated on the GPU. Every frame of the walk (and one standing
+ * frame after them) is baked into two textures, a row per frame and a column
+ * per vertex; each instance names the two rows it sits between and how far.
+ */
+interface Body {
+  meshes: THREE.InstancedMesh[];
+  /** Per instance: first row, second row, blend. */
+  frame: THREE.InstancedBufferAttribute;
+  /** Rows of the walk; the standing row comes after them. */
+  walkFrames: number;
+  /** Cells walked, at full scale, over one loop of the walk. */
+  cycle: number;
+  textures: THREE.DataTexture[];
+}
 
 let pending: Promise<Template[]> | undefined;
 
@@ -47,7 +59,7 @@ function retarget(clip: THREE.AnimationClip, from: string, to: string): THREE.An
 
 function loadTemplates(): Promise<Template[]> {
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const loaded = await Promise.all(NAMES.map(async name => {
+    const loaded = await Promise.all(FIGURES.map(async name => {
       const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/renderpeople/${name}.glb`);
       if (!gltf.animations.length) throw new Error(`${name} has no animation`);
       return { scene: gltf.scene, prefix: rigPrefix(gltf.scene), clip: gltf.animations[0] };
@@ -118,20 +130,68 @@ function narrowest(frames: readonly Frame[]): Frame {
   return best;
 }
 
+
+/** Packs one attribute of every frame into a half-float texture: a row per frame, a column per vertex. */
+function frameTexture(frames: readonly Frame[], key: 'position' | 'normal', width: number): THREE.DataTexture {
+  const data = new Uint16Array(width * frames.length * 4);
+  frames.forEach((frame, row) => {
+    let column = 0;
+    for (const mesh of frame) {
+      const values = mesh[key];
+      for (let i = 0; i < values.length; i += 3, column++) {
+        const o = (row * width + column) * 4;
+        data[o] = THREE.DataUtils.toHalfFloat(values[i]);
+        data[o + 1] = THREE.DataUtils.toHalfFloat(values[i + 1]);
+        data[o + 2] = THREE.DataUtils.toHalfFloat(values[i + 2]);
+      }
+    }
+  });
+  const texture = new THREE.DataTexture(data, width, frames.length, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.minFilter = texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Makes a material read its vertices from the baked frames instead of the geometry. */
+function playFrames(material: THREE.Material, position: THREE.Texture, normal: THREE.Texture, offset: number): void {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.crowdPosition = { value: position };
+    shader.uniforms.crowdNormal = { value: normal };
+    shader.uniforms.crowdOffset = { value: offset };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform highp sampler2D crowdPosition;
+uniform highp sampler2D crowdNormal;
+uniform int crowdOffset;
+attribute vec3 crowdFrame;
+vec3 crowdFetch(highp sampler2D frames) {
+  int column = gl_VertexID + crowdOffset;
+  vec3 a = texelFetch(frames, ivec2(column, int(crowdFrame.x)), 0).xyz;
+  vec3 b = texelFetch(frames, ivec2(column, int(crowdFrame.y)), 0).xyz;
+  return mix(a, b, crowdFrame.z);
+}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+objectNormal = normalize(crowdFetch(crowdNormal));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed = crowdFetch(crowdPosition);`);
+  };
+  material.customProgramCacheKey = () => 'crowd-frames';
+}
+
 /**
- * Draws the crowd. Each person's walk cycle is baked once into frames; a
- * handful of shared poses (three people, four phases of the walk and one
- * standing pose) copy the current frame and are instanced at every walker,
- * so the cost does not grow with the crowd. Simple blocky
- * figures stand in until the models load, or if they cannot.
+ * Draws the crowd. Each person's walk cycle is baked once into textures, and
+ * the GPU poses every walker on its own: one instanced draw per mesh of each
+ * person, whatever the size of the crowd, with each walker's feet kept in
+ * step with the distance it covers. Simple blocky figures stand in until the
+ * models load, or if they cannot.
  */
 export class CrowdRenderer {
   readonly group = new THREE.Group();
   private templates?: Template[];
   private loading = false;
   private failed = false;
-  private poses: Pose[] = [];
-  private clock = 0;
+  private bodies: Body[] = [];
   private fallback: THREE.InstancedMesh[] = [];
   private transform = new THREE.Object3D();
 
@@ -140,12 +200,11 @@ export class CrowdRenderer {
   }
 
   /** Draws the walkers; call every frame. */
-  update(dt: number, walkers: readonly Walker[]): void {
+  update(_dt: number, walkers: readonly Walker[]): void {
     if (!this.templates && !this.loading && !this.failed && walkers.length) this.load();
     if (this.templates) {
-      if (!this.poses.length) this.build();
+      if (!this.bodies.length) this.build();
       this.place(walkers);
-      this.animate(dt);
     } else {
       this.placeFallback(walkers);
     }
@@ -162,7 +221,7 @@ export class CrowdRenderer {
     }).finally(() => { this.loading = false; });
   }
 
-  /** Bakes each person's walk cycle once (and one standing frame); poses then only copy frames. */
+  /** Bakes each person's walk cycle and a standing frame into textures, once. */
   private build(): void {
     for (const template of this.templates!) {
       const root = clone(template.scene);
@@ -175,11 +234,11 @@ export class CrowdRenderer {
         geometry.deleteAttribute('skinWeight');
         return geometry;
       });
+      let scale = 0;
       const bake = (clip: THREE.AnimationClip, count: number): Frame[] => {
         const action = mixer.clipAction(clip);
         action.play();
         const frames: Frame[] = [];
-        let scale = 0;
         for (let f = 0; f < count; f++) {
           mixer.setTime(clip.duration * f / count);
           root.updateMatrixWorld(true);
@@ -189,57 +248,51 @@ export class CrowdRenderer {
         action.stop();
         return frames;
       };
-      const walkFrames = bake(template.walk, Math.max(8, Math.round(template.walk.duration * POSE_FPS)));
+      const walkFrames = bake(template.walk, Math.max(16, Math.round(template.walk.duration * BAKE_FPS)));
       // Standing still: the moment of the idle clip with the feet closest together.
-      const idleFrames = [narrowest(bake(template.idle, 16))];
+      const standing = narrowest(bake(template.idle, 16));
       mixer.uncacheRoot(root);
       for (const source of sources) source.skeleton.dispose();
 
-      for (let p = 0; p < POSES; p++) {
-        const idle = p === WALK_PHASES;
-        const frames = idle ? idleFrames : walkFrames;
-        const meshes = sources.map((source, i) => {
-          const geometry = scratch[i].clone();
-          (geometry.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
-          (geometry.getAttribute('normal') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
-          geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, HUMAN_HEIGHT / 2, 0), HUMAN_HEIGHT * 1.2);
-          const mesh = new THREE.InstancedMesh(geometry, source.material, MAX_CROWD);
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          mesh.name = `crowd-${template.prefix}${idle ? 'idle' : p}`;
-          mesh.castShadow = mesh.receiveShadow = true;
-          mesh.frustumCulled = false;
-          mesh.count = 0;
-          this.group.add(mesh);
-          return mesh;
-        });
-        const pose: Pose = { meshes, frames, offset: idle ? 0 : Math.round(frames.length * p / WALK_PHASES), shown: -1 };
-        this.show(pose, 0);
-        this.poses.push(pose);
-      }
-      for (const geometry of scratch) geometry.dispose();
-    }
-  }
+      const frames = [...walkFrames, standing];
+      const width = scratch.reduce((n, geometry) => n + geometry.getAttribute('position').count, 0);
+      const position = frameTexture(frames, 'position', width);
+      const normal = frameTexture(frames, 'normal', width);
+      const frame = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CROWD * 3), 3);
+      frame.setUsage(THREE.DynamicDrawUsage);
 
-  private show(pose: Pose, frame: number): void {
-    const index = (frame + pose.offset) % pose.frames.length;
-    if (index === pose.shown) return;
-    pose.shown = index;
-    pose.meshes.forEach((mesh, i) => {
-      const { position, normal } = pose.frames[index][i];
-      const pa = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const na = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
-      (pa.array as Float32Array).set(position);
-      (na.array as Float32Array).set(normal);
-      pa.needsUpdate = true;
-      na.needsUpdate = true;
-    });
-  }
-
-  private animate(dt: number): void {
-    this.clock += dt;
-    const frame = Math.floor(this.clock * POSE_FPS);
-    for (const pose of this.poses) {
-      if (pose.meshes[0]?.count) this.show(pose, frame);
+      let offset = 0;
+      const meshes = sources.map((source, i) => {
+        const geometry = scratch[i];
+        geometry.setAttribute('position', new THREE.BufferAttribute(standing[i].position, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(standing[i].normal, 3));
+        geometry.setAttribute('crowdFrame', frame);
+        geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, HUMAN_HEIGHT / 2, 0), HUMAN_HEIGHT * 1.2);
+        const material = (source.material as THREE.Material).clone();
+        playFrames(material, position, normal, offset);
+        const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        playFrames(depth, position, normal, offset);
+        const distance = new THREE.MeshDistanceMaterial();
+        playFrames(distance, position, normal, offset);
+        offset += geometry.getAttribute('position').count;
+        const mesh = new THREE.InstancedMesh(geometry, material, MAX_CROWD);
+        mesh.customDepthMaterial = depth;
+        mesh.customDistanceMaterial = distance;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.name = `crowd-${template.prefix}${i}`;
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        this.group.add(mesh);
+        return mesh;
+      });
+      this.bodies.push({
+        meshes, frame,
+        walkFrames: walkFrames.length,
+        // The walk clip is the pace WALK_SPEED was measured from.
+        cycle: WALK_SPEED * template.walk.duration,
+        textures: [position, normal],
+      });
     }
   }
 
@@ -253,25 +306,40 @@ export class CrowdRenderer {
   }
 
   private place(walkers: readonly Walker[]): void {
-    const counts = new Array<number>(this.poses.length).fill(0);
+    const counts = new Array<number>(this.bodies.length).fill(0);
     for (const w of walkers) {
       // Inside the doorway: hidden behind the building anyway.
       if (w.presence < 0.15) continue;
-      const index = w.variant * POSES + (w.idle ? WALK_PHASES : w.phase);
-      const pose = this.poses[index];
-      if (!pose || counts[index] >= MAX_CROWD) continue;
+      const body = this.bodies[w.variant];
+      const n = counts[w.variant];
+      if (!body || n >= MAX_CROWD) continue;
       const matrix = this.matrixFor(w);
-      for (const mesh of pose.meshes) mesh.setMatrixAt(counts[index], matrix);
-      counts[index]++;
+      for (const mesh of body.meshes) mesh.setMatrixAt(n, matrix);
+      const frames = body.frame.array as Float32Array;
+      if (w.idle) {
+        frames[n * 3] = frames[n * 3 + 1] = body.walkFrames;
+        frames[n * 3 + 2] = 0;
+      } else {
+        const at = ((w.stride / body.cycle) % 1) * body.walkFrames;
+        const a = Math.floor(at);
+        frames[n * 3] = a;
+        frames[n * 3 + 1] = (a + 1) % body.walkFrames;
+        frames[n * 3 + 2] = at - a;
+      }
+      counts[w.variant]++;
     }
-    this.poses.forEach((pose, i) => {
-      for (const mesh of pose.meshes) {
+    this.bodies.forEach((body, i) => {
+      for (const mesh of body.meshes) {
         mesh.count = counts[i];
         mesh.instanceMatrix.needsUpdate = true;
       }
+      if (counts[i]) {
+        body.frame.clearUpdateRanges();
+        body.frame.addUpdateRange(0, counts[i] * 3);
+        body.frame.needsUpdate = true;
+      }
     });
   }
-
   private placeFallback(walkers: readonly Walker[]): void {
     if (!this.fallback.length) {
       const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.02 });
@@ -317,19 +385,23 @@ export class CrowdRenderer {
 
   /** Hides everyone (the town went distant, or was cleared). */
   hide(): void {
-    for (const pose of this.poses) for (const mesh of pose.meshes) mesh.count = 0;
+    for (const body of this.bodies) for (const mesh of body.meshes) mesh.count = 0;
     for (const mesh of this.fallback) mesh.count = 0;
   }
 
   dispose(): void {
     this.disposeFallback();
-    for (const pose of this.poses) {
-      for (const mesh of pose.meshes) {
+    for (const body of this.bodies) {
+      for (const mesh of body.meshes) {
         this.group.remove(mesh);
         mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        mesh.customDepthMaterial?.dispose();
+        mesh.customDistanceMaterial?.dispose();
         mesh.dispose();
       }
+      for (const texture of body.textures) texture.dispose();
     }
-    this.poses = [];
+    this.bodies = [];
   }
 }

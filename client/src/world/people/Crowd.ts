@@ -161,8 +161,8 @@ export interface Walker {
   fz: number;
   /** 0, 1 or 2: which of the three people. */
   variant: number;
-  /** Which of the four phases of the walk cycle. */
-  phase: number;
+  /** Distance walked so far, in cells at full scale: keeps each person's feet in step with the ground. */
+  stride: number;
   scale: number;
   /** Standing still, e.g. waiting at a kerb. */
   idle: boolean;
@@ -433,6 +433,7 @@ export class Crowd {
       const speed = a.speed * (leg.crossing ? CROSSING_PACE : hurry ? BOARDING_PACE : 1);
       const left = leg.length - a.t;
       const go = speed * move;
+      a.stride += Math.min(go, left) / a.scale;
       if (go < left) {
         a.t += go;
         move = 0;
@@ -592,7 +593,7 @@ export class Crowd {
     const agent: Agent = {
       x: ox, z: oz, fx: node.x - ox, fz: node.z - oz,
       variant: Math.min(2, Math.floor(roll * 3)),
-      phase: Math.floor(this.random() * 4),
+      stride: this.random(),
       scale,
       idle: false, onRoad: false, presence: 0,
       legs: legs.filter(l => l.length > 1e-6), leg: 0, t: 0,
@@ -875,7 +876,7 @@ export class Crowd {
       const agent: Agent = {
         x: ox, z: oz, fx: 1, fz: 0,
         variant: Math.min(2, Math.floor(roll * 3)),
-        phase: Math.floor(this.random() * 4),
+        stride: this.random(),
         scale,
         idle: false, onRoad: false, presence: 0,
         legs, leg: 0, t: 0,
@@ -932,7 +933,7 @@ export class Crowd {
     const agent: Agent = {
       x: origin.x, z: origin.z, fx: 1, fz: 0,
       variant: Math.min(2, Math.floor(roll * 3)),
-      phase: Math.floor(this.random() * 4),
+      stride: this.random(),
       scale,
       idle: false, onRoad: false, presence: 0,
       legs, leg: 0, t: 0,
