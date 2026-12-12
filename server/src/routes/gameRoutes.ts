@@ -9,7 +9,7 @@ import {
   isUtilityConduit,
   isZone,
   findGridBuildingToDemolish,
-  calculateEdgeConnections,
+  calculateEdgeConnections, operatingCity,
   normalizeTownSettings,
   type ClaimPlotPayload,
   type JoinCityPayload,
@@ -109,7 +109,7 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
           return;
         }
         if (!IS_SERVERLESS && result.success && result.roadsChanged) {
-          worldManager.updateCityEdgeConnections(state.id, calculateEdgeConnections(state.buildings));
+          worldManager.updateCityEdgeConnections(state.id, calculateEdgeConnections(operatingCity(state).buildings));
         }
         const { roadsChanged, ...response } = result;
         res.json(response);

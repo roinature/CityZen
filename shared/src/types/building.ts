@@ -498,6 +498,8 @@ export function getPumpPowerMultiplier(building: Pick<PlacedBuilding, 'type' | '
 }
 
 export interface PlacedBuilding {
+  /** Host game-time window. Older saves and starter layouts are already complete. */
+  construction?: { start: number; end: number; dx?: number; dz?: number };
   id: string;
   type: BuildingType;
   position: Position;

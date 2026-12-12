@@ -1,3 +1,4 @@
+import { isUnderConstruction, scheduleConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { DemandState } from '../types/resources.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
@@ -34,7 +35,7 @@ function jobTargets(workers: number): { commercial: number; industrial: number }
 
 export function calculateDemandTargets(state: CityState): DemandState {
   const { commercialJobs, industrialJobs, jobs, workers, employmentRate, housingCapacity } =
-    calculateLaborStats(state);
+    calculateLaborStats(state, true);
   const pop = state.resources.population;
 
   // Jobs: full demand when there is a job for everyone, fading out as unemployment
@@ -121,7 +122,7 @@ export interface ZoneGrowthResult {
  * on buildings nobody uses.
  */
 export function calculateGrowthBudget(state: CityState): DemandState {
-  const { commercialJobs, industrialJobs, workers, housingCapacity } = calculateLaborStats(state);
+  const { commercialJobs, industrialJobs, workers, housingCapacity } = calculateLaborStats(state, true);
   const pop = state.resources.population;
   const wanted = jobTargets(workers);
 
@@ -143,7 +144,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
   // Start at a different building each tick so the budget isn't always spent on the oldest zones
   for (let i = 0; i < count; i++) {
     const building = state.buildings[(i + currentTick) % count];
-    if (!isZone(building.type)) continue;
+    if (!isZone(building.type) || isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) continue;
 
     const level = building.developmentLevel ?? 0;
     if (level >= 3) continue;
@@ -187,6 +188,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
     if (Math.random() < getZoneGrowthChance(zoneDemand) * utilityChanceFactor) {
       building.developmentLevel = level + 1;
       building.developedAt = currentTick;
+      if (!level) scheduleConstruction([building], state.clock.gameTimeMs);
       result.upgradedBuildings.push(building.id);
 
       // The upgrade that crosses the line still happens; the next one waits.

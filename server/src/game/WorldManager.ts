@@ -227,6 +227,7 @@ export class WorldManager {
     if (!site) return { success: false, error: 'Choose an Earth site' };
     const instance = this.worlds.get('default')!;
     const room = new GameRoom(uuid(), cityName, ownerId, ownerName, undefined, undefined, site.id);
+    room.state.clock = { ...instance.state.clock };
     const entry: WorldCityEntry = {
       cityId: room.id, ownerId, ownerName, name: cityName, position: site.position, siteId: site.id,
       population: 0, happiness: 50, edgeConnections: calculateEdgeConnections(room.state.buildings),

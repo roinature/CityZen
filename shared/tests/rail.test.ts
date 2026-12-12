@@ -1,3 +1,4 @@
+import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -128,6 +129,7 @@ test('evaluateRailNetwork links stations, detects inter-city edge portals & elec
   );
 
   // Before laying tracks, stations are disconnected
+  finishConstruction(room.state);
   const before = evaluateRailNetwork(room.state);
   assert.equal(before.stations.get(station.id)?.connected, false);
   const maslowBefore = calculateCityMaslowCapacity(room.state)[MaslowNeed.LOVE_BELONGING].totalCapacity;
@@ -171,6 +173,7 @@ test('electrified rail carries electricity along the line to power distant stati
   )!;
 
   // Before connecting electrified rail, the distant station has no power
+  finishConstruction(room.state);
   const before = evaluateCityUtilities(room.state);
   assert.equal(before.buildings.get(distantStation.id)?.powered, false);
 

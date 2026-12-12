@@ -1,3 +1,4 @@
+import { finishConstruction } from '../../shared/tests/finishConstruction.ts';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,6 +85,8 @@ test('fleet size customization updates upkeep, broadcasts BUILDING_UPDATED, and 
 
   assert.equal(getEffectiveFleetSize(police), 1);
   assert.equal(getBuildingMaintenance(police), 10);
+  assert.equal(hasOperationalResponder(room.state, 'robbery'), false, 'station is still under construction');
+  finishConstruction(room.state);
   assert.equal(hasOperationalResponder(room.state, 'robbery'), true);
 
   // Scale up fleet to max (4 cruisers)

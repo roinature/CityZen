@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { MaslowContribution } from '../types/building.js';
 import { MaslowNeed, MASLOW_NEEDS_ORDERED, LifeStage } from '../types/person.js';
@@ -44,6 +45,7 @@ export type CityMaslowProfile = Record<MaslowNeed, CityMaslowCapacity>;
 
 /** Sum maslowContributions across all buildings in the city, accounting for utility connectivity & power. */
 export function calculateCityMaslowCapacity(state: CityState, utilityReport?: UtilityGridReport): CityMaslowProfile {
+  state = operatingCity(state);
   const profile = {} as CityMaslowProfile;
   for (const need of MASLOW_NEEDS_ORDERED) {
     profile[need] = { totalValue: 0, totalCapacity: 0, providers: [] };

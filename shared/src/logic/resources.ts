@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { CityMilestone, ResourceState, TaxRates } from '../types/resources.js';
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
@@ -169,6 +170,7 @@ export function evaluateMilestones(
  * - Small towns (< 150 pop) receive a tapering municipal startup subsidy.
  */
 export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
+  state = operatingCity(state);
   const rates = getEffectiveTaxRates(state.resources);
   const compliance: TaxRates = {
     residential: calculateTaxCompliance(rates.residential),
@@ -308,6 +310,7 @@ export function getBuildingMaintenance(b: PlacedBuilding): number {
 
 /** Categorized per-tick maintenance breakdown for transparent budgeting. */
 export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
+  state = operatingCity(state);
   let utilities = 0;
   let safety = 0;
   let civic = 0;
@@ -346,6 +349,7 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
 }
 
 export function calculateMaintenance(state: CityState): number {
+  state = operatingCity(state);
   return round2(state.buildings.reduce((sum, b) => sum + getBuildingMaintenance(b), 0) + getBusLineUpkeep(state));
 }
 
@@ -361,6 +365,7 @@ export function calculatePlannedTownMoney(buildings: PlacedBuilding[]): number {
 }
 
 export function calculatePopulationGrowth(state: CityState): number {
+  state = operatingCity(state);
   // When population is managed by PopulationManager (person entities exist),
   // growth is driven by births/deaths/migration — return 0 to avoid double-counting.
   if (state.resources.populationSummary) return 0;
@@ -389,6 +394,7 @@ export function calculatePopulationGrowth(state: CityState): number {
 }
 
 export function calculateHappiness(state: CityState): number {
+  state = operatingCity(state);
   // When population summary exists, use Maslow-based average happiness
   if (state.resources.populationSummary) {
     return state.resources.populationSummary.averageHappiness;
@@ -428,6 +434,7 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 export function calculateHousingCapacity(state: CityState): number {
+  state = operatingCity(state);
   let capacity = 0;
   for (const b of state.buildings) {
     const def = BUILDING_DEFS[b.type];

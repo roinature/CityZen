@@ -1,3 +1,4 @@
+import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -33,6 +34,7 @@ function town() {
   const depot = room.state.buildings.find(b => b.type === BuildingType.TRANS_BUS_DEPOT)!;
   room.unlimitedMoney = false;
   room.state.resources.money = 10_000;
+  finishConstruction(room.state);
   return { room, depot };
 }
 
@@ -136,6 +138,7 @@ function avenueTown() {
   for (let z = 2; z <= 9; z++) room.placeBuilding('p1', { x: 15, z }, BuildingType.ROAD_STREET);
   assert.ok(room.placeBuilding('p1', { x: 13, z: 6 }, BuildingType.TRANS_BUS_DEPOT).success);
   const depot = room.state.buildings.find(b => b.type === BuildingType.TRANS_BUS_DEPOT)!;
+  finishConstruction(room.state);
   return { room, depot };
 }
 

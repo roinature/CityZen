@@ -6,7 +6,7 @@ import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
+  operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -23,6 +23,7 @@ import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from '
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
+import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
@@ -40,6 +41,12 @@ export interface CityLook {
 }
 
 export class CityRenderer {
+  private construction = new ConstructionSites();
+  private operating: CityState | null = null;
+  private clockSample = -1;
+  private clockFraction = 0;
+  private nextOpening = Infinity;
+  private boundBuildings?: THREE.Object3D;
   private buildings = new CityBuildings();
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
@@ -80,6 +87,7 @@ export class CityRenderer {
 
   constructor(private scene: THREE.Object3D, private entranceRoad: THREE.Object3D) {
     scene.add(
+      this.construction.group,
       this.buildings.group,
       this.railSurface.group,
       this.bridges.group,
@@ -99,7 +107,7 @@ export class CityRenderer {
       const opacity = this.layerOpacity();
       this.buildings.setLayerOpacity(opacity);
       this.applyModelsOpacity(opacity);
-      return this.utilities.setActiveLayer(layer, this.state);
+      return this.utilities.setActiveLayer(layer, this.operating);
     });
   }
 
@@ -107,7 +115,7 @@ export class CityRenderer {
   setServiceView(active: boolean, filter: ServiceFilter = 'happiness'): void {
     return this.onGround(() => {
       const wasActive = this.serviceCoverage.isActive();
-      this.serviceCoverage.setView(active, filter, this.state);
+      this.serviceCoverage.setView(active, filter, this.operating);
       this.refreshSeriesFocus();
       if (wasActive !== active) {
         const opacity = this.layerOpacity();
@@ -137,11 +145,11 @@ export class CityRenderer {
     }
     const placementSeries = this.placementFocus ? getServiceSeries(this.placementFocus.type) : null;
     if (placementSeries) {
-      this.seriesFocus.update(this.state, placementSeries, null, this.placementFocus!.excludeId);
+      this.seriesFocus.update(this.operating, placementSeries, null, this.placementFocus!.excludeId);
       return;
     }
     const selected = this.selectionId ? this.state?.buildings.find(b => b.id === this.selectionId) : undefined;
-    this.seriesFocus.update(this.state, selected ? getServiceSeries(selected.type) : null, selected?.id ?? null);
+    this.seriesFocus.update(this.operating, selected ? getServiceSeries(selected.type) : null, selected?.id ?? null);
   }
 
   isServiceViewActive(): boolean {
@@ -301,7 +309,7 @@ export class CityRenderer {
     this.emergencies.clear();
     this.seriesFocus.clear();
     this.refreshSeriesFocus();
-    if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.state);
+    if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.operating ?? this.state);
   }
 
   /** Hide the road out of town when a neighbouring town stands across it. */
@@ -312,8 +320,58 @@ export class CityRenderer {
   }
 
   syncState(state: CityState): void {
+    if (this.state && this.state.id !== state.id) this.clearConstruction();
+    this.construction.reconcile(state.buildings);
     this.state = state;
+    this.refreshOperatingCity(state);
     this.needsSync = true;
+  }
+
+  getOperatingCity(): CityState | null {
+    if (this.state && this.operating && this.state !== this.operating) {
+      this.operating.emergencies = this.state.emergencies;
+    }
+    return this.operating;
+  }
+
+  private refreshOperatingCity(state: CityState): void {
+    this.operating = operatingCity(state);
+    this.nextOpening = Infinity;
+    for (const b of state.buildings) {
+      if (isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) this.nextOpening = Math.min(this.nextOpening, b.construction!.end);
+    }
+  }
+
+  updateConstructionClock(state: CityState): void {
+    if (this.operating === this.state) this.operating = state;
+    this.state = state;
+    if (state.clock && state.clock.gameTimeMs >= this.nextOpening) {
+      this.refreshOperatingCity(state);
+      this.onGround(() => {
+        this.refreshSeriesFocus();
+        this.utilities.rebuild(this.operating!);
+        if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(this.operating!);
+      });
+    } else if (this.operating && this.operating !== state) {
+      Object.assign(this.operating, { resources: state.resources, tick: state.tick, clock: state.clock, emergencies: state.emergencies });
+    }
+  }
+
+  clearConstruction(): void {
+    this.operating = null;
+    this.clockSample = -1;
+    this.nextOpening = Infinity;
+    this.boundBuildings = undefined;
+    this.construction.clear();
+  }
+
+  private bindConstruction(): void {
+    this.construction.bind(this.buildings.group);
+    this.boundBuildings = this.buildings.group.children[0];
+    if (this.surface) this.construction.bind(this.surface);
+    this.construction.bind(this.bridges.group);
+    this.construction.bind(this.furniture.group);
+    for (const model of this.models.values()) this.construction.bind(model.group);
   }
 
   /** Only confirmed new placements react; loading, moving and upgrading do not. */
@@ -443,6 +501,18 @@ export class CityRenderer {
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
       if (this.distant) this.syncBlocks();
+      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.group.children[0]) {
+        this.bindConstruction();
+      }
+      const clock = this.state?.clock;
+      if (clock) {
+        if (this.clockSample !== clock.gameTimeMs) {
+          this.clockSample = clock.gameTimeMs;
+          this.clockFraction = 0;
+        }
+        if (clock.speed) this.clockFraction = Math.min(1, this.clockFraction + deltaTime * 1000 / TICK_INTERVAL_MS);
+        this.construction.update(clock.gameTimeMs + this.clockFraction * clock.speed * GAME_MS_PER_TICK, clock.gameTimeMs);
+      }
       this.buildings.update(deltaTime);
       this.furniture.update(deltaTime);
       this.emergencies.update(deltaTime, this.state);
@@ -536,10 +606,26 @@ export class CityRenderer {
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
+    const sites = state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
+    this.construction.start(sites, state.grid.length, b => {
+      const rect = this.getBuildingFootprint(b);
+      const base = this.ground?.padY(rect) ?? 0;
+      let height = 0.3;
+      for (const o of this.buildings.getFootprints()) {
+        const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2;
+        if (x >= rect.x && x < rect.x + rect.w && z >= rect.z && z < rect.z + rect.d) {
+          height = Math.max(height, o.top + (o.base ?? 0) - base);
+        }
+      }
+      const model = this.models.get(b.id);
+      if (model) height = Math.max(height, new THREE.Box3().setFromObject(model.group).max.y - base);
+      return { rect, height, base };
+    });
+    if (this.construction.group.children.length) this.bindConstruction();
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
-    this.utilities.rebuild(state);
-    if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(state);
+    this.utilities.rebuild(this.operating ?? state);
+    if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(this.operating ?? state);
     if (this.selectionId) {
       const selected = state.buildings.find(b => b.id === this.selectionId);
       if (!selected) {
@@ -628,6 +714,7 @@ export class CityRenderer {
   }
 
   clear(): void {
+    this.clearConstruction();
     this.state = null;
     this.obstacles = null;
     this.needsSync = false;

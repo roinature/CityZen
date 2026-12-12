@@ -2,7 +2,7 @@ import prisma from './prismaClient.js';
 import type { Prisma } from '../generated/prisma/index.js';
 import { writeWorldCityEdges } from './worldStore.js';
 import type { WorldCityEntry, CityState, PlacedBuilding, RoadOrientation, Loan, TaxRates, UtilityContract } from '@cityzen/shared';
-import { isZone, MaslowNeed, calculateEdgeConnections, rebuildCityGrid } from '@cityzen/shared';
+import { isZone, MaslowNeed, isUnderConstruction, operatingCity, calculateEdgeConnections, rebuildCityGrid } from '@cityzen/shared';
 
 // Loans are stored in City.loans (JSONB), added by the 20261114000000_city_loans
 // migration. Until that migration has been applied the column doesn't exist, so
@@ -187,6 +187,7 @@ async function writeCityState(
         positionZ: b.position.z,
         placedBy: b.placedBy,
         placedAt: b.placedAt,
+        construction: b.construction,
         developmentLevel: isZone(b.type) ? (b.developmentLevel ?? null) : (b.upgradeLevel ?? null),
         developedAt: b.developedAt ?? null,
         density: b.density ?? null,
@@ -212,8 +213,8 @@ export async function mutateCityState<T extends { success: boolean; roadsChanged
     if (result.success) {
       state.updatedAt = await writeCityState(tx, cityId, state, persistLoans, persistFinances, revision, previousBuildings);
       if (result.roadsChanged) {
-        const before = calculateEdgeConnections([...previousBuildings.values()]);
-        const after = calculateEdgeConnections(state.buildings);
+        const before = calculateEdgeConnections([...previousBuildings.values()].filter(b => !isUnderConstruction(b, state.clock.gameTimeMs)));
+        const after = calculateEdgeConnections(operatingCity(state).buildings);
         if (JSON.stringify(before) !== JSON.stringify(after)) {
           updatedWorldIds = await writeWorldCityEdges(tx, cityId, after);
         }
@@ -252,6 +253,7 @@ async function readCityState(
     position: { x: b.positionX, z: b.positionZ },
     placedBy: b.placedBy,
     placedAt: b.placedAt,
+    ...(b.construction ? { construction: b.construction as NonNullable<PlacedBuilding['construction']> } : {}),
     ...(b.developmentLevel != null
       ? (isZone(b.type as PlacedBuilding['type'])
           ? { developmentLevel: b.developmentLevel }

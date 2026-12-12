@@ -1,3 +1,5 @@
+import { calculateEdgeConnections } from '../logic/edgeConnections.js';
+import { operatingCity } from '../logic/construction.js';
 import type { WorldState } from '../types/world.js';
 import type { CityState } from '../types/city.js';
 import type { GameClock } from '../types/time.js';
@@ -8,7 +10,7 @@ import {
   WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
-import { BuildingType } from '../types/building.js';
+import { BuildingType, isRoad } from '../types/building.js';
 import { calculateHousingCapacity, calculateBudgetPenalty, calculateTaxPenalty } from '../logic/resources.js';
 import { calculateBirthCount } from '../logic/birth.js';
 import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type ResidentCluster } from '../logic/maslow.js';
@@ -119,20 +121,24 @@ export class WorldTickEngine {
     if (clock.speed > 0) {
       this.growWorldPool(rooms.length);
     }
+    let edgesChanged = false;
     for (const room of rooms) {
+      const operating = operatingCity(room.state, clock.gameTimeMs);
+      const roadOpened = room.state.buildings.some(b => isRoad(b.type) && b.construction
+        && b.construction.end > room.state.clock.gameTimeMs && b.construction.end <= clock.gameTimeMs);
       // Update each person's Maslow satisfaction toward city-provided targets
       if (clock.speed > 0) {
-        const maslowProfile = calculateCityMaslowCapacity(room.state);
+        const maslowProfile = calculateCityMaslowCapacity(operating);
         const popCount = this.populationManager.getCityPopulationCount(room.id);
         // Neighbourhood services (police, fire, health, schools, culture, parks)
         // only reach residents whose zone lies inside their radius.
         const residentialById = new Map(
-          room.state.buildings
+          operating.buildings
             .filter(b => b.type === BuildingType.ZONE_RESIDENTIAL)
             .map(b => [b.id, b] as const),
         );
         const clusters: ResidentCluster[] = [];
-        for (const entry of this.populationManager.getZonePopulations(room.id, room.state.buildings)) {
+        for (const entry of this.populationManager.getZonePopulations(room.id, operating.buildings)) {
           const zone = residentialById.get(entry.buildingId);
           if (zone && entry.population > 0) {
             clusters.push({ zoneId: zone.id, x: zone.position.x, z: zone.position.z, population: entry.population });
@@ -143,8 +149,8 @@ export class WorldTickEngine {
         // Apply budget penalty: deficit reduces Maslow targets (cascading failure)
         // Tax penalty: rates above the comfort rate make everyone less satisfied
         const budgetMultiplier =
-          calculateBudgetPenalty(room.state.resources.money) *
-          calculateTaxPenalty(room.state.resources);
+          calculateBudgetPenalty(operating.resources.money) *
+          calculateTaxPenalty(operating.resources);
         if (budgetMultiplier < 1.0) {
           for (const targets of [local.unhoused, ...local.byZone.values()]) {
             for (const need of Object.keys(targets) as Array<keyof typeof targets>) {
@@ -157,8 +163,8 @@ export class WorldTickEngine {
 
         // Immigration: vacant housing attracts people from the unassigned world pool
         const arrivals = calculateImmigrationCount(
-          calculateHousingCapacity(room.state) - popCount,
-          room.state.resources.happiness,
+          calculateHousingCapacity(operating) - popCount,
+          operating.resources.happiness,
           this.populationManager.getUnassignedCount(),
         );
         if (arrivals > 0) {
@@ -166,11 +172,11 @@ export class WorldTickEngine {
         }
 
         // Assign/reassign people to residential zones
-        this.populationManager.assignPeopleToZones(room.id, room.state.buildings);
+        this.populationManager.assignPeopleToZones(room.id, operating.buildings);
       }
 
       const summary = this.populationManager.getCityPopulationSummary(room.id);
-      const zonePopulations = this.populationManager.getZonePopulations(room.id, room.state.buildings);
+      const zonePopulations = this.populationManager.getZonePopulations(room.id, operating.buildings);
       const neighbors = findUtilityNeighbors(room.id, this.worldState.cities);
       room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors });
 
@@ -178,6 +184,13 @@ export class WorldTickEngine {
       const finalSummary = room.state.resources.populationSummary ?? summary;
       const cityEntry = this.worldState.cities.find(c => c.cityId === room.id);
       if (cityEntry) {
+        if (roadOpened) {
+          const edges = calculateEdgeConnections(operating.buildings);
+          if (JSON.stringify(edges) !== JSON.stringify(cityEntry.edgeConnections)) {
+            cityEntry.edgeConnections = edges;
+            edgesChanged = true;
+          }
+        }
         cityEntry.population = finalSummary.total;
         cityEntry.happiness = finalSummary.averageHappiness;
       }
@@ -190,6 +203,8 @@ export class WorldTickEngine {
       if (!localRoomIds.has(c.cityId)) remotePopulation += c.population;
     }
     this.worldState.totalPopulation = this.populationManager.getTotalPopulation() + remotePopulation;
+
+    if (edgesChanged) this.broadcaster.toAll(S2C.WORLD_STATE, { world: this.worldState });
 
     // Broadcast world tick to all clients
     this.broadcaster.toAll(S2C.WORLD_TICK, {

@@ -172,6 +172,7 @@ export interface ZoneGrowthPayload {
     id: string;
     developmentLevel: number;
     developedAt: number;
+    construction?: PlacedBuilding['construction'];
   }>;
 }
 

@@ -27,7 +27,7 @@ import {
   S2C,
   WorldTickEngine,
   ZoneDensity,
-  calculateEdgeConnections,
+  calculateEdgeConnections, operatingCity,
   findGridBuildingToDemolish,
   getSite,
   isRailTrack,
@@ -270,7 +270,7 @@ export class LocalCityHost {
         position: site ? tileWorldPosition(site, room.state.tile) : { wx: 0, wz: 0 },
         population: pop,
         happiness: room.state.resources.happiness,
-        edgeConnections: calculateEdgeConnections(room.state.buildings),
+        edgeConnections: calculateEdgeConnections(operatingCity(room.state).buildings),
         online: true,
         hasCachedSnapshot: true,
         lastSeen: Date.now(),
@@ -369,7 +369,7 @@ export class LocalCityHost {
     }
     // The new town meets its founder on the edge facing back.
     const edge = getOppositeDirection(direction);
-    const borderRoads = calculateEdgeConnections(from.state.buildings).find(c => c.direction === direction)?.positions ?? [];
+    const borderRoads = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction)?.positions ?? [];
     const entrance = chooseStarterEntrance(terrain, edge, borderRoads) ?? undefined;
 
     const name = String(cityName || 'New Town').slice(0, 40);
@@ -637,7 +637,7 @@ export class LocalCityHost {
     siteId: string | undefined,
     start: NewTownStart = {},
   ): OwnedPeerCityRoom {
-    return new OwnedPeerCityRoom(
+    const room = new OwnedPeerCityRoom(
       id,
       name,
       ownerId,
@@ -653,6 +653,8 @@ export class LocalCityHost {
       () => this.markDirty(),
       start,
     );
+    if (!existing) room.state.clock = { ...this.world.clock };
+    return room;
   }
 
   private markDirty(): void {

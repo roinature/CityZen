@@ -42,7 +42,11 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
   const working = {
     ...state,
     resources: { ...state.resources, demand: newDemand },
-    buildings: state.buildings.map(b => ({ ...b })),
+    buildings: state.buildings.map(b => {
+      const copy = { ...b };
+      if (copy.construction && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
+      return copy;
+    }),
   };
 
   // Process zone growth (mutates building copies in place)

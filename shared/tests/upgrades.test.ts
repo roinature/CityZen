@@ -1,3 +1,4 @@
+import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -70,6 +71,7 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
 
   const baseCost = BUILDING_DEFS[BuildingType.ENERGY_NUCLEAR_PLANT].cost;
   const baseMaint = getBuildingMaintenance(nuclear);
+  finishConstruction(room.state);
   const baseUtil = evaluateCityUtilities(room.state);
   const baseMaslow = calculateCityMaslowCapacity(room.state, baseUtil);
 

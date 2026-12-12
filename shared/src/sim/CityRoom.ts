@@ -1,3 +1,4 @@
+import { operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
@@ -255,7 +256,7 @@ export class CityRoom {
       const latestSummary = populationManager.getCityPopulationSummary(this.id);
       this.state.resources.population = latestSummary.total;
       this.state.resources.populationSummary = latestSummary;
-      this.state.resources.zonePopulations = populationManager.getZonePopulations(this.id, this.state.buildings);
+      this.state.resources.zonePopulations = populationManager.getZonePopulations(this.id, operatingCity(this.state).buildings);
     } else if (zonePopulations) {
       this.state.resources.zonePopulations = zonePopulations;
     }
@@ -273,7 +274,7 @@ export class CityRoom {
     });
 
     // Detect zone growth (or downgrade/razing from disasters) and broadcast
-    const changedZones: Array<{ id: string; developmentLevel: number; developedAt: number }> = [];
+    const changedZones: import('../types/events.js').ZoneGrowthPayload['buildings'] = [];
     for (const b of this.state.buildings) {
       if (isZone(b.type)) {
         const prevLevel = prevLevels.get(b.id) ?? 0;
@@ -283,6 +284,7 @@ export class CityRoom {
             id: b.id,
             developmentLevel: currLevel,
             developedAt: b.developedAt ?? this.state.tick,
+            construction: b.construction,
           });
         }
       }
@@ -315,7 +317,7 @@ export class CityRoom {
         this.players.size === 0 &&
         !em.respondingAtTick &&
         this.state.tick - em.startedAtTick >= EMERGENCY_AUTO_RESPONSE_TICKS &&
-        hasOperationalResponder(this.state, em.kind, utilities)
+        hasOperationalResponder(operatingCity(this.state), em.kind, utilities)
       ) {
         const outcome = resolveEmergencyOutcome(em);
         this.broadcast(S2C.EMERGENCY_OUTCOME, { outcome, resources: this.state.resources });
@@ -354,7 +356,7 @@ export class CityRoom {
 
     this.state.emergencies = remaining;
 
-    const spawned = maybeSpawnEmergency(this.state, this.lastEmergencySpawnTick);
+    const spawned = maybeSpawnEmergency(operatingCity(this.state), this.lastEmergencySpawnTick);
     if (spawned) {
       this.lastEmergencySpawnTick = this.state.tick;
       this.state.emergencies = [...remaining, spawned];
@@ -464,6 +466,7 @@ export class CityRoom {
     const result = this.addBuilding(playerId, position, type, density, orientation);
     if (!result.success) return result;
 
+    scheduleConstruction([result.building], this.state.clock.gameTimeMs);
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
     this.broadcast(S2C.BUILDING_PLACED, { building: result.building, resources: this.state.resources });
     this.onMutated();
@@ -488,6 +491,7 @@ export class CityRoom {
     }
 
     if (buildings.length) {
+      scheduleConstruction(buildings, this.state.clock.gameTimeMs);
       this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
       // Keep realtime messages small even for a stroke covering the whole city.
       for (let start = 0; start < buildings.length; start += 128) {
@@ -1004,7 +1008,7 @@ export class CityRoom {
    */
   payCarService(service: CarService, buildingId: string, amount: number): { success: boolean; cost?: number; error?: string } {
     if (!(service in CAR_SERVICE_BUILDINGS)) return { success: false, error: 'Unknown car service' };
-    const seller = this.state.buildings.find(b => b.id === buildingId);
+    const seller = operatingCity(this.state).buildings.find(b => b.id === buildingId);
     if (!seller || seller.type !== CAR_SERVICE_BUILDINGS[service]) {
       return { success: false, error: service === 'fuel' ? 'No gas station here' : 'No repair garage here' };
     }
@@ -1065,7 +1069,6 @@ export class CityRoom {
       ...this.state,
       ...createStarterLayout(this.id, this.state.ownerId, this.state.siteId, this.state.tile),
       resources: createInitialResources(),
-      clock: createInitialClock(),
       tick: 0,
       emergencies: [],
       busLines: [],
@@ -1091,7 +1094,6 @@ export class CityRoom {
       ...this.state,
       ...plan,
       resources: createInitialResources(calculatePlannedTownMoney(plan.buildings)),
-      clock: createInitialClock(),
       tick: 0,
       emergencies: [],
       busLines: [],

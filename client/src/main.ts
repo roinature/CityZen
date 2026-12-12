@@ -555,14 +555,14 @@ const buildingCard = new BuildingCard(uiRoot, {
     pascalEditor.show(cityState.id, target);
   },
   getBuildingFootprint: (building) => cityRenderer.getBuildingFootprint(building),
-  getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityState),
+  getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityRenderer.getOperatingCity()),
   getLineRidership: (lineId) => cityRenderer.lineRidership(lineId),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
   getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
   onSetPumpLevel: (buildingId, pumpLevel) => gameClient.setBuildingPumpLevel(buildingId, pumpLevel, playerId),
   onUpgradeBuilding: (buildingId) => gameClient.upgradeBuilding(buildingId, playerId),
-  onDispatchVehicle: (buildingId) => carManager.dispatchDepotVehicle(buildingId, cityState),
+  onDispatchVehicle: (buildingId) => carManager.dispatchDepotVehicle(buildingId, cityRenderer.getOperatingCity()),
   onRecallVehicles: (buildingId) => carManager.recallDepotVehicles(buildingId),
   onDispatchVessel: (buildingId) => boatManager.dispatchVesselToBuilding(buildingId, cityState),
   onDispatchTrain: (buildingId) => trainManager.dispatchTrain(buildingId, cityState),
@@ -725,7 +725,7 @@ function pickExploreStart(clientX: number, clientY: number): void {
   const point = exploreRaycaster.getWorldPosition(clientX, clientY, sceneManager.camera);
   if (!point) return;
   const cell = { x: Math.floor(point.x / CELL_SIZE), z: Math.floor(point.z / CELL_SIZE) };
-  if (!exploreMode.start(kind, cityState, { x: cell.x + 0.5, z: cell.z + 0.5 })) {
+  if (!exploreMode.start(kind, cityRenderer.getOperatingCity() ?? cityState, { x: cell.x + 0.5, z: cell.z + 0.5 })) {
     footerIndicator.toast(EXPLORE_MODES[kind].none);
     return;
   }
@@ -747,7 +747,7 @@ function toggleExplore(kind: ExploreKind): void {
     return;
   }
   if (!cityState) return;
-  if (!exploreMode.canStart(kind, cityState)) {
+  if (!exploreMode.canStart(kind, cityRenderer.getOperatingCity() ?? cityState)) {
     footerIndicator.toast(kind === 'drive' ? 'Build a road first, then take it for a drive'
       : kind === 'ride' ? 'No cars or boats about yet. Build roads and zones to bring in traffic'
         : kind === 'train' ? 'No railway yet. Lay track and build a Train Station to ride the train'
@@ -910,6 +910,8 @@ const contractPanel = new ContractPanel(uiRoot, {
 
 /** Redraw the connection point beacons and update an open contracts panel. */
 function refreshConnectionPoints(state: CityState): void {
+  state = cityRenderer.getOperatingCity() ?? state;
+  edgeRoadIndicator.update(state.buildings, worldState, state.id);
   utilityExportIndicator.update(state, worldState);
   contractPanel.refresh(state, worldState, cityRenderer.getUtilityReport());
 }
@@ -999,7 +1001,6 @@ connect({
     // Refresh edge road indicators so connection status stays current
     // (e.g. neighbor placed/demolished a road, or worldState arrived after cityState)
     if (cityState) {
-      edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
       refreshConnectionPoints(cityState);
     }
   },
@@ -1008,7 +1009,10 @@ connect({
     if (cityState && cityState.id !== city.id) streetAtelier.hide();
     // A fresh copy of the city on screen (a bus line saved, streets renamed) keeps its traffic moving.
     const sameCity = cityState?.id === city.id && !(city.tick === 0 && cityState.tick > 0);
-    if (!sameCity) busLineEditor.close();
+    if (!sameCity) {
+      busLineEditor.close();
+      cityRenderer.clearConstruction();
+    }
     if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
       exploreMode.stop();
       buildingCard.hide();
@@ -1024,7 +1028,6 @@ connect({
     buildMode.setCityState(city);
     cityRenderer.syncState(city);
     utilityLayerEditor.update(city);
-    edgeRoadIndicator.update(city.buildings, worldState, city.id);
     refreshConnectionPoints(city);
     if (!sameCity) {
       carManager.clear();
@@ -1080,7 +1083,6 @@ connect({
     cityRenderer.syncState(cityState);
     cityRenderer.reactToServicePlacements(additions);
     utilityLayerEditor.update(cityState);
-    edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
@@ -1113,7 +1115,6 @@ connect({
     cityState.resources = payload.resources;
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
-    edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
@@ -1134,7 +1135,6 @@ connect({
     cityState.resources = payload.resources;
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
-    edgeRoadIndicator.update(cityState.buildings, worldState, cityState.id);
     refreshConnectionPoints(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityAdvisor(cityState);
@@ -1159,6 +1159,7 @@ connect({
     cityState.resources = resources;
     cityState.tick = tick;
     cityState.clock = clock;
+    cityRenderer.updateConstructionClock(cityState);
     resourceBar.update(resources, cityState);
     utilityLayerEditor.update(cityState, cityRenderer.getUtilityReport());
     refreshConnectionPoints(cityState);
@@ -1186,6 +1187,7 @@ connect({
     for (const update of payload.buildings) {
       const building = cityState.buildings.find((b: PlacedBuilding) => b.id === update.id);
       if (building) {
+        building.construction = update.construction;
         building.developmentLevel = update.developmentLevel;
         building.developedAt = update.developedAt;
         const label = building.type.replace(/_/g, ' ').replace(/^zone /i, '');
@@ -1949,7 +1951,7 @@ function gameLoop(): void {
     return;
   }
 
-  if (exploreMode.isActive()) exploreMode.update(deltaTime, cityState);
+  if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
   ocean.update(deltaTime, sceneManager.camera, lighting);
   lighting.update(deltaTime);
@@ -1963,9 +1965,9 @@ function gameLoop(): void {
   })();
   regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
-    carManager.update(deltaTime, cityState);
-    boatManager.update(deltaTime, cityState);
-    trainManager.update(deltaTime, cityState);
+    carManager.update(deltaTime, cityRenderer.getOperatingCity());
+    boatManager.update(deltaTime, cityRenderer.getOperatingCity());
+    trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
   }
   if (cityState && buildingCard.isVisible()) {

@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
@@ -23,7 +24,8 @@ export interface LaborStats {
 }
 
 /** Jobs, workers and housing of a city: the numbers demand and taxes are both built on. */
-export function calculateLaborStats(state: CityState): LaborStats {
+export function calculateLaborStats(state: CityState, includeConstruction = false): LaborStats {
+  if (!includeConstruction) state = operatingCity(state);
   let commercialJobs = 0;
   let industrialJobs = 0;
   let housingCapacity = 0;

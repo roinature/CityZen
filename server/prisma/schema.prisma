@@ -88,6 +88,7 @@ model Building {
   positionX        Int
   positionZ        Int
   placedBy         String
+  construction     Json?   // Pending host game-time window and paving direction
   placedAt         Int     // Game tick
   developmentLevel Int?    // 0-3 for zones, null for non-zones
   developedAt      Int?    // Game tick of last development

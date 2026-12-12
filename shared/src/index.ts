@@ -1,3 +1,4 @@
+export { operatingCity, isUnderConstruction, scheduleConstruction } from './logic/construction.js';
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {

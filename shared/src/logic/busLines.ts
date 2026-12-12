@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import { BuildingType, isRoadDrivable, isRoundabout, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
@@ -103,6 +104,7 @@ interface RoadIndex {
 }
 
 function indexRoads(state: CityState): RoadIndex {
+  state = operatingCity(state);
   const byId = new Map(state.buildings.map(b => [b.id, b] as const));
   const size = state.grid.length;
   const roadAt = (x: number, z: number) => {
@@ -365,6 +367,7 @@ const lineKey = (line: Pick<BusLine, 'startDepotId' | 'endDepotId' | 'stops'>) =
  * the traffic's rules, so the line drawn on the map is the one the buses drive.
  */
 export function routeBusLine(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDepotId' | 'stops'>, roads?: RoadIndex): BusLineRoute {
+  state = operatingCity(state);
   let cached = routeCache.get(state.buildings);
   if (!cached || cached.length !== state.buildings.length) {
     cached = { length: state.buildings.length, routes: new Map() };
@@ -422,6 +425,7 @@ function planRoute(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDe
  * depots. Nearest stop first, then improved by reversing stretches (2-opt).
  */
 export function shortestStopOrder(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDepotId' | 'stops'>): Position[] {
+  state = operatingCity(state);
   const stops = line.stops;
   if (stops.length < 3) return stops.map(s => ({ ...s }));
   const roads = indexRoads(state);
@@ -472,6 +476,7 @@ export function shortestStopOrder(state: CityState, line: Pick<BusLine, 'startDe
 
 /** Routes every line of the city and the coverage its stops give. */
 export function evaluateBusNetwork(state: CityState): BusNetworkReport {
+  state = operatingCity(state);
   const routes = new Map<string, BusLineRoute>();
   const providers: BusStopProvider[] = [];
   const servedDepots = new Set<string>();

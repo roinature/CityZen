@@ -1,3 +1,4 @@
+import { isUnderConstruction } from './construction.js';
 import { BuildingType, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
 import { getEffectiveUpgradeLevel } from '../constants/upgrades.js';
 import { getEffectiveSize } from './placement.js';
@@ -133,11 +134,13 @@ export interface ServiceCoverageReport {
 
 /** Which residential zones each neighbourhood service series reaches. */
 export function evaluateServiceCoverage(state: {
+  clock?: { gameTimeMs: number };
   buildings: readonly PlacedBuilding[];
   resources?: { zonePopulations?: ReadonlyArray<{ buildingId: string; population: number }> };
 }): ServiceCoverageReport {
   const popById = new Map((state.resources?.zonePopulations ?? []).map(e => [e.buildingId, e.population] as const));
-  const providers = state.buildings
+  const buildings = state.buildings.filter(b => !isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
+  const providers = buildings
     .filter(b => hasServiceRadius(b.type))
     .map(b => ({ series: getServiceSeries(b.type)!, center: getServiceCenter(b), radius: getServiceRadius(b) }));
 
@@ -147,7 +150,7 @@ export function evaluateServiceCoverage(state: {
 
   const zones: ServiceCoverageZone[] = [];
   let totalResidents = 0;
-  for (const b of state.buildings) {
+  for (const b of buildings) {
     if (b.type !== BuildingType.ZONE_RESIDENTIAL) continue;
     const population = popById.get(b.id) ?? 0;
     totalResidents += population;

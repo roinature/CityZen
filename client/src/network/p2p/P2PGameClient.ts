@@ -536,6 +536,7 @@ export class P2PGameClient implements CityConnection {
           if (b) {
             b.developmentLevel = u.developmentLevel;
             b.developedAt = u.developedAt;
+            b.construction = u.construction;
           }
         }
         this.persistActiveRemoteCache(false);

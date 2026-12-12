@@ -1,0 +1,221 @@
+import * as THREE from 'three';
+import {
+  buildingFootprint, isRoad,
+  type Footprint, type PlacedBuilding,
+} from '@cityzen/shared';
+import { groundAt, groundPitch } from './ground.js';
+
+interface Site {
+  building: PlacedBuilding;
+  rect: Footprint;
+  start: number;
+  end: number;
+  dx: number;
+  dz: number;
+  height: number;
+  base: number;
+  prop: THREE.Group;
+  floors: THREE.Mesh[];
+}
+
+const cube = new THREE.BoxGeometry();
+const drum = new THREE.CylinderGeometry(1, 1, 1, 16).rotateX(Math.PI / 2);
+const steel = new THREE.MeshStandardMaterial({ color: 0x616b6b });
+const timber = new THREE.MeshStandardMaterial({ color: 0xb0885f });
+const yellow = new THREE.MeshStandardMaterial({ color: 0xe4a824 });
+const glass = new THREE.MeshStandardMaterial({ color: 0x335364 });
+const concrete = new THREE.MeshStandardMaterial({ color: 0xb8b6ac });
+
+function part(group: THREE.Group, material: THREE.Material, x: number, y: number, z: number,
+  w: number, h: number, d: number, geometry: THREE.BufferGeometry = cube): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+  return mesh;
+}
+
+function roller(): THREE.Group {
+  const group = new THREE.Group();
+  for (const x of [-0.17, 0.17]) part(group, steel, x, 0.09, 0, 0.09, 0.09, 0.31, drum);
+  part(group, yellow, 0, 0.19, 0, 0.43, 0.10, 0.26);
+  part(group, glass, -0.09, 0.30, 0, 0.15, 0.16, 0.21);
+  part(group, yellow, -0.09, 0.39, 0, 0.21, 0.03, 0.27);
+  return group;
+}
+
+function scaffold(site: Site): void {
+  const { prop, rect, height, floors } = site;
+  const w = rect.w * 0.92, d = rect.d * 0.92;
+  const levels = Math.max(1, Math.min(12, Math.ceil(height / 0.38)));
+  for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) {
+    part(prop, steel, x, height / 2, z, 0.032, height, 0.032);
+  }
+  for (let n = 1; n <= levels; n++) {
+    const y = height * n / levels;
+    for (const z of [-d / 2, d / 2]) part(prop, timber, 0, y, z, w, 0.032, 0.076);
+    for (const x of [-w / 2, w / 2]) part(prop, steel, x, y, 0, 0.028, 0.028, d);
+    floors.push(part(prop, concrete, 0, y - 0.04, 0, w * 0.84, 0.034, d * 0.84));
+  }
+}
+
+/** A tile mask clips the existing batched meshes without rebuilding the city as work advances. */
+export class ConstructionSites {
+  readonly group = new THREE.Group();
+  private sites = new Map<string, Site>();
+  private pixels = new Float32Array(0);
+  private mask?: THREE.DataTexture;
+  private origin = new THREE.Vector3();
+  private depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  private casters = new Set<THREE.Mesh>();
+  private restore = new Map<THREE.Material, () => void>();
+
+  start(buildings: readonly PlacedBuilding[], size: number,
+    bounds: (b: PlacedBuilding) => { rect: Footprint; height: number; base: number }): void {
+    const lotKey = (rect: Footprint) => [rect.x, rect.z, rect.w, rect.d].join(',');
+    const lots = new Set([...this.sites.values()].map(site => lotKey(site.rect)));
+    for (const building of buildings) {
+      const road = isRoad(building.type);
+      if (!building.construction || this.sites.has(building.id)) continue;
+      const { rect, height, base } = road ? { rect: buildingFootprint(building), height: 0, base: 0 } : bounds(building);
+      const key = lotKey(rect);
+      if (!road && lots.has(key)) continue;
+      lots.add(key);
+      const { start, end, dx = 0, dz = 0 } = building.construction;
+      const site: Site = { building, rect, height, base, dx, dz, start, end,
+        prop: road ? roller() : new THREE.Group(), floors: [] };
+      if (!road) scaffold(site);
+      this.group.add(site.prop);
+      this.sites.set(building.id, site);
+    }
+    if (this.sites.size && !this.mask) {
+      this.pixels = new Float32Array(size * size * 4);
+      this.mask = new THREE.DataTexture(this.pixels, size, size, THREE.RGBAFormat, THREE.FloatType);
+    }
+  }
+
+  bind(root: THREE.Object3D): void {
+    this.group.getWorldPosition(this.origin);
+    const mask = this.mask;
+    if (!mask) return;
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials: THREE.Material[] = ([] as THREE.Material[]).concat(object.material);
+      if (object.castShadow && !object.customDepthMaterial) {
+        object.customDepthMaterial = this.depth;
+        this.casters.add(object);
+      }
+      if (object.customDepthMaterial) materials.push(object.customDepthMaterial);
+      for (const mat of materials) {
+        if (this.restore.has(mat) || mat instanceof THREE.ShaderMaterial) continue;
+        const compile = mat.onBeforeCompile;
+        const cacheKey = mat.customProgramCacheKey;
+        const key = mat.customProgramCacheKey();
+        mat.customProgramCacheKey = () => key + '-construction';
+        mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
+          compile.call(mat, shader, renderer);
+          shader.uniforms.workOrigin = { value: this.origin };
+          shader.uniforms.workMask = { value: mask };
+          shader.vertexShader = 'uniform vec3 workOrigin; varying vec3 workPosition;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+            #include <project_vertex>
+            vec4 workVertex = vec4(transformed, 1.);
+            #ifdef USE_INSTANCING
+              workVertex = instanceMatrix * workVertex;
+            #endif
+            workPosition = (modelMatrix * workVertex).xyz - workOrigin;
+          `);
+          shader.fragmentShader = 'uniform sampler2D workMask; varying vec3 workPosition;\n' +
+            shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+              #include <clipping_planes_fragment>
+              ivec2 workCell = ivec2(floor(workPosition.xz));
+              if (all(greaterThanEqual(workCell, ivec2(0))) && all(lessThan(workCell, textureSize(workMask, 0)))) {
+                vec4 work = texelFetch(workMask, workCell, 0);
+                if (work.a == 1. && dot(work.xy, workPosition.xz) > work.z) discard;
+                if (work.a == 2. && workPosition.y > work.z) discard;
+              }
+            `);
+        };
+        mat.needsUpdate = true;
+        const release = () => {
+          mat.onBeforeCompile = compile;
+          mat.customProgramCacheKey = cacheKey;
+          mat.removeEventListener('dispose', release);
+          mat.needsUpdate = true;
+          this.restore.delete(mat);
+        };
+        mat.addEventListener('dispose', release);
+        this.restore.set(mat, release);
+      }
+    });
+  }
+
+  reconcile(buildings: readonly PlacedBuilding[]): void {
+    if (!this.sites.size) return;
+    const live = new Map(buildings.map(b => [b.id, b]));
+    for (const [id, site] of this.sites) {
+      const b = live.get(id), old = site.building;
+      if (!b || b.position.x !== old.position.x || b.position.z !== old.position.z || b.orientation !== old.orientation) {
+        this.group.remove(site.prop);
+        this.sites.delete(id);
+      }
+    }
+  }
+
+  update(now: number, confirmed: number): void {
+    if (!this.mask) return;
+    const { width } = this.mask.image;
+    this.pixels.fill(0);
+    for (const [id, site] of this.sites) {
+      const { dx, dz, rect, prop, height, base } = site;
+      const p = THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
+      if (confirmed >= site.end) {
+        this.group.remove(prop);
+        this.sites.delete(id);
+        continue;
+      }
+      const road = dx !== 0 || dz !== 0;
+      const x = rect.x + rect.w * (0.5 + dx * (p - 0.5));
+      const z = rect.z + rect.d * (0.5 + dz * (p - 0.5));
+      const facade = THREE.MathUtils.clamp((p - 0.28) / 0.65, 0, 1);
+      const cutoff = road ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
+      prop.visible = confirmed >= site.start;
+      prop.position.set(x, road ? groundAt(x, z) + 0.04 : base, z);
+      if (road) {
+        const yaw = Math.atan2(-dz, dx);
+        prop.rotation.set(0, yaw, groundPitch(x, z, yaw, 0.15));
+      } else {
+        site.floors.forEach((floor, i) => {
+          const start = 0.08 + 0.60 * (i + 1) / site.floors.length;
+          floor.visible = p >= start && facade * height < floor.position.y;
+          floor.scale.x = rect.w * 0.92 * 0.84 * THREE.MathUtils.clamp((p - start) * 14, 0, 1);
+        });
+        prop.scale.y = Math.min(1, (1 - p) / 0.075);
+      }
+      for (let j = rect.z; j < rect.z + rect.d; j++) for (let i = rect.x; i < rect.x + rect.w; i++) {
+        this.pixels.set([dx, dz, cutoff, road ? 1 : 2], 4 * (j * width + i));
+      }
+    }
+    this.mask.needsUpdate = true;
+    if (!this.sites.size) this.releaseMask();
+  }
+
+  private releaseMask(): void {
+    // Three caches uniforms per material. Release its compiled programs as well as
+    // the texture so a later stroke can bind a fresh mask to this same material.
+    for (const [material, release] of this.restore) {
+      release();
+      material.dispose();
+    }
+    for (const mesh of this.casters) mesh.customDepthMaterial = undefined;
+    this.casters.clear();
+    this.mask?.dispose();
+    this.mask = undefined;
+  }
+
+  clear(): void {
+    this.group.clear();
+    this.sites.clear();
+    this.releaseMask();
+  }
+}

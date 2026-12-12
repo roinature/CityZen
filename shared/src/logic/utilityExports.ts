@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import {
   UTILITY_CONTRACT_MAX_AMOUNT,
   UTILITY_CONTRACT_MAX_APPETITE,
@@ -178,6 +179,7 @@ export function getUtilityExportEdges(
 
 /** Waste the city's own residents produce and its sanitation trucks can collect, t/tick. */
 export function calculateWasteBalance(state: CityState): { capacity: number; generated: number } {
+  state = operatingCity(state);
   let trucks = 0;
   for (const b of state.buildings) {
     if (SERVICE_BUILDING_FLEETS[b.type]?.kind !== 'garbage') continue;
@@ -319,6 +321,7 @@ export function calculateUtilityExports(
   neighbors: readonly UtilityNeighbor[],
   contracts: readonly UtilityContract[] = state.resources.utilityContracts ?? [],
 ): UtilityExportSummary {
+  state = operatingCity(state);
   const waste = calculateWasteBalance(state);
   const wasteSummary = { capacity: round1(waste.capacity), generated: round1(waste.generated) };
   if (contracts.length === 0) return { deals: [], income: 0, penalties: 0, waste: wasteSummary };

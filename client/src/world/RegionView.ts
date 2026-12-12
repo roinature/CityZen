@@ -190,7 +190,7 @@ export class RegionView {
     if (!tile.field && (tile.outer || terrainScale() > 0)) return null;
     if (tile.town) {
       if (tile.town.explore) return tile.town.explore;
-      const state = this.getTown(tile.town.entry.cityId);
+      const state = tile.town.renderer.getOperatingCity();
       if (!state) return null;
       const types = new Map<string, BuildingType>(state.buildings.map(b => [b.id, b.type]));
       const slabs = new Map(state.buildings.map(b => [b.id, lotSlabY(b)]));
@@ -270,7 +270,7 @@ export class RegionView {
         this.stopTraffic(tile);
       }
       if (!town.traffic || paused) continue;
-      const state = this.getTown(town.entry.cityId);
+      const state = town.renderer.getOperatingCity();
       if (!state) continue;
       // Emergencies are answered by the town on screen; here the cars only drive.
       const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
@@ -507,7 +507,12 @@ export class RegionView {
     if (!state) return;
     let signature = `${state.buildings.length}:`;
     for (const b of state.buildings) signature += `${b.developmentLevel ?? 0}${b.upgradeLevel ?? 0}`;
-    if (signature === town.signature) return;
+    if (signature === town.signature) {
+      const previous = town.renderer.getOperatingCity()?.buildings;
+      town.renderer.updateConstructionClock(state);
+      if (previous !== town.renderer.getOperatingCity()?.buildings) town.explore = undefined;
+      return;
+    }
     town.signature = signature;
     town.renderer.syncState(state);
     town.explore = undefined;

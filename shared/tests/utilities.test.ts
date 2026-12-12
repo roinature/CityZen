@@ -1,3 +1,4 @@
+import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -40,6 +41,7 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
 
   // Place a Wind Turbine (8 MW) far away at (45, 45) — isolated island, does not reach (5, 5)
   room.placeBuilding('p1', { x: 45, z: 45 }, BuildingType.ENERGY_WIND_TURBINE);
+  finishConstruction(room.state);
   let report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.powerGenerationMW, 8);
   assert.equal(report.summary.poweredBuildings, 0);
@@ -48,6 +50,7 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
   // Place a Solar Farm (22 MW) near the factories at (3, 5) -> 22 MW < 36 MW demand!
   // Two separate subgrids now exist (22 MW + 8 MW = 30 MW total, 2 subgrids)
   room.placeBuilding('p1', { x: 3, z: 5 }, BuildingType.ENERGY_SOLAR_FARM);
+  finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.powerSubgrids, 2);
   assert.equal(report.summary.powerGenerationMW, 30);
@@ -59,6 +62,7 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
   // Add a Coal Plant (80 MW) at (22, 5) — 15 tiles away from the factories — and bridge the gap
   // with just TWO spaced Power Line pylons at (11, 5) and (17, 5) (6-tile stretched spans, no 1-tile chain!)
   room.placeBuilding('p1', { x: 22, z: 5 }, BuildingType.ENERGY_COAL_PLANT);
+  finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.powerSubgrids, 3, 'Unconnected Coal Plant forms a 3rd separate subgrid');
   assert.equal(report.summary.unpoweredBuildings, 1, 'Coal Plant at (22,5) should not reach (7,5) before stretching cables');
@@ -72,6 +76,7 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
   const spans = computePowerCableSpans(room.state.buildings);
   assert.equal(spans.length, 2, 'Expected 2 clean non-overlapping stretched spans: (11,5)-(17,5) and (17,5)-CoalPlant');
 
+  finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.powerSubgrids, 2, 'Coal Plant and Solar Farm merge through stretched spans + zoned factories');
   assert.equal(report.summary.poweredBuildings, 3);
@@ -108,6 +113,7 @@ test('zoned districts pass electricity automatically across blocks and streets w
   });
   room.placeBuilding('p1', { x: 41, z: 10 }, BuildingType.HEALTH_CLINIC);
 
+  finishConstruction(room.state);
   const report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.unpoweredBuildings, 0, 'Both far-East home and outlying clinic should receive power through the zoned district');
   assert.equal(report.summary.poweredBuildings, 2);
@@ -146,6 +152,7 @@ test('water pumps require water sources, need power to pump, and pressurize conn
   for (let x = 10; x <= 31; x++) pipePositions.push({ x, z: 31 });
   assert.equal(room.placeBuildings('p1', { positions: pipePositions, type: BuildingType.UTILITY_WATER_PIPE }).success, true);
 
+  finishConstruction(room.state);
   let report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.waterSupplyM3, 0, 'Unpowered pump + dry upland tower should yield 0 water');
   assert.equal(report.summary.wateredBuildings, 0);
@@ -153,6 +160,7 @@ test('water pumps require water sources, need power to pump, and pressurize conn
 
   // Power the Pump Station with an adjacent Solar Farm -> pipes pressurize AND upland Water Tower activates!
   room.placeBuilding('p1', { x: 33, z: 31 }, BuildingType.ENERGY_SOLAR_FARM);
+  finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
   assert.ok(report.summary.waterSupplyM3 > 400, `Expected pump + reservoir supply > 400, got ${report.summary.waterSupplyM3}`);
   assert.equal(report.summary.wateredBuildings, 1);
@@ -214,6 +222,7 @@ test('zone upgrades enforce Electricity + Water for Level 2 and Sewage for Level
     // 2. Add Power + Water (on central aquifer at 31, 31) -> unlocks L2, but blocks L3 without Sewage!
     room.placeBuilding('p1', { x: 28, z: 30 }, BuildingType.ENERGY_SOLAR_FARM);
     room.placeBuilding('p1', { x: 31, z: 31 }, BuildingType.WATER_PUMP_STATION);
+    finishConstruction(room.state);
     room.state.tick = 200;
     assert.equal(processZoneGrowth(room.state).upgradedBuildings.length, 1);
     assert.equal(resZone.developmentLevel, 2);
@@ -225,6 +234,7 @@ test('zone upgrades enforce Electricity + Water for Level 2 and Sewage for Level
 
     // 3. Add Sewage Station -> unlocks L3!
     room.placeBuilding('p1', { x: 28, z: 32 }, BuildingType.SEWAGE_PUMP_STATION);
+    finishConstruction(room.state);
     room.state.tick = 400;
     assert.equal(processZoneGrowth(room.state).upgradedBuildings.length, 1);
     assert.equal(resZone.developmentLevel, 3);
@@ -240,6 +250,7 @@ test('TownPlanner with services enabled lays connected power, water, and sewage 
   room.state.grid = plan.grid;
   room.state.buildings = plan.buildings;
 
+  finishConstruction(room.state);
   const report = evaluateCityUtilities(room.state);
   assert.ok(report.summary.powerGenerationMW > 0, 'Planned town should generate electricity');
   assert.ok(report.summary.waterSupplyM3 > 0, 'Planned town should have an active water source');
@@ -276,6 +287,7 @@ test('water and sewage demand stay realistic and sewage never exceeds water cons
   }
 
   // Even 27 mixed buildings (including high-density L3) should stay well below a single Sewage Plant (1400 m³/h)
+  finishConstruction(room.state);
   const report = evaluateCityUtilities(room.state);
   assert.ok(
     report.summary.sewageDemandM3 < 200,
@@ -297,6 +309,7 @@ test('water pumps and sewage pumping stations support Power Levels 1-5 scaling c
   assert.equal(getEffectivePumpLevel(waterPump), 1);
   assert.equal(getEffectivePumpLevel(sewageStation), 1);
 
+  finishConstruction(room.state);
   const baseReport = evaluateCityUtilities(room.state);
   const baseWaterSupply = baseReport.summary.waterSupplyM3;
   const baseSewageCap = baseReport.summary.sewageCapacityM3;
@@ -353,6 +366,7 @@ test('overloaded sewage networks prioritize buildings closer to the pumping stat
     factories.push(b);
   }
 
+  finishConstruction(room.state);
   const report = evaluateCityUtilities(room.state);
   const nearest = factories[factories.length - 1]; // x=15
   const farthest = factories[0]; // x=34

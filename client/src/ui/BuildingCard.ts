@@ -1,3 +1,4 @@
+import { isUnderConstruction } from '@cityzen/shared';
 import {
   BUILDING_DEFS,
   BuildingType,
@@ -549,9 +550,15 @@ export class BuildingCard {
     this.renderAlert(building, state);
     this.renderCardData(building, state, utilities);
     this.renderUpgrades(building, state);
-    this.renderFleet(building, state);
-    this.renderOccupancy(building, state, utilities);
-    this.renderUsage(building, state, utilities);
+    if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
+      this.fleetEl.textContent = 'Opens when construction finishes.';
+      this.occupancyEl.textContent = 'Unoccupied during construction.';
+      this.usageEl.textContent = 'Awaiting completion.';
+    } else {
+      this.renderFleet(building, state);
+      this.renderOccupancy(building, state, utilities);
+      this.renderUsage(building, state, utilities);
+    }
     this.renderFooter(building);
   }
 
@@ -601,7 +608,10 @@ export class BuildingCard {
     let badgeText = 'Operational';
     let badgeTone: 'ok' | 'warn' | 'alert' | 'muted' = 'ok';
 
-    if (activeEm) {
+    if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
+      badgeText = 'Under construction';
+      badgeTone = 'muted';
+    } else if (activeEm) {
       badgeText = activeEm.respondingAtTick ? 'Responding' : 'Emergency!';
       badgeTone = 'alert';
     } else if (isZone(building.type) && (building.developmentLevel ?? 0) === 0) {

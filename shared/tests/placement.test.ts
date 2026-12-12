@@ -1,3 +1,4 @@
+import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -184,6 +185,7 @@ test('waterfront buildings require shoreline, auto-orient to face open water, an
   }
 
   // Verify waterfront buildings contribute jobs to city labor stats
+  finishConstruction(room.state);
   const labor = calculateLaborStats(room.state);
   assert.equal(labor.jobs, 8 + 10 + 15 + 35);
 

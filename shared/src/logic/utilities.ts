@@ -1,3 +1,4 @@
+import { operatingCity } from './construction.js';
 import { BUILDING_DEFS } from '../constants/buildings.js';
 import {
   getSubstationUpgradeRadiusBonus,
@@ -605,6 +606,7 @@ export function computePowerCableSpans(
  * 3. Sewage Network: sewer pipe drainage to powered sewage stations/plants and backup detection.
  */
 export function evaluateCityUtilities(state: CityState): UtilityGridReport {
+  state = operatingCity(state);
   const size = state.grid.length || DEFAULT_GRID_SIZE;
   const totalCells = size * size;
   const cellFlags = new Uint8Array(totalCells);

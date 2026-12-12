@@ -1,3 +1,4 @@
+import { finishConstruction } from '../../shared/tests/finishConstruction.ts';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +31,8 @@ registerHooks({
     height: 0,
     getContext: () => ({
       createRadialGradient: () => ({ addColorStop: () => {} }),
-      fillRect: () => {},
+      fillRect: () => {}, fillText: () => {}, measureText: () => ({ width: 64 }),
+      beginPath() {}, moveTo() {}, bezierCurveTo() {}, closePath() {}, clip() {},
       fillStyle: '',
     }),
   }),
@@ -188,6 +190,7 @@ function gridRoom(): CityRoom {
   // An east-west avenue across the middle of the grid.
   for (let x = 4; x <= 28; x++) room.placeBuilding('p1', { x, z: 19 }, BuildingType.ROAD_AVENUE, undefined, 'EW');
   assert.ok(room.placeBuilding('p1', { x: 5, z: 5 }, BuildingType.TRANS_BUS_DEPOT).success);
+  finishConstruction(room.state);
   return room;
 }
 

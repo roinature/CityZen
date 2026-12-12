@@ -1,3 +1,4 @@
+import { isUnderConstruction } from './construction.js';
 import { newId } from '../sim/id.js';
 import { BUILDING_DEFS } from '../constants/buildings.js';
 import {
@@ -63,7 +64,7 @@ export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
     const bid = cell?.buildingId ?? cell?.railId;
     if (!bid) return false;
     const rb = state.buildings.find(item => item.id === bid);
-    return !!rb && isRoadDrivable(rb.type) && !isRoundabout(rb.type);
+    return !!rb && !isUnderConstruction(rb, state.clock?.gameTimeMs ?? 0) && isRoadDrivable(rb.type) && !isRoundabout(rb.type);
   };
 
   for (let dx = 0; dx < w; dx++) {
@@ -85,7 +86,7 @@ export function hasOperationalResponder(
 ): boolean {
   const allowed = KIND_SERVICE_BUILDINGS[kind];
   for (const b of state.buildings) {
-    if (!allowed.includes(b.type)) continue;
+    if (!allowed.includes(b.type) || isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) continue;
     if (getEffectiveFleetSize(b) <= 0) continue;
     if (!hasRoadFrontage(state, b)) continue;
     if (utilities) {
