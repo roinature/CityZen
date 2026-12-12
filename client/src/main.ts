@@ -60,6 +60,7 @@ import { GameMenu } from './ui/GameMenu.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
 import { ModelGallery } from './ui/ModelGallery.js';
 import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
+import { SoundControl } from './ui/SoundControl.js';
 import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
 import { TrainManager } from './world/TrainManager.js';
@@ -885,6 +886,9 @@ if (P2P_WORLD) {
   });
 }
 
+// Quick sound switches; volumes live in Options. optionsPanel is read only on click.
+const soundControl = new SoundControl(resourceBar.actions, patch => optionsPanel.updateSound(patch), () => optionsPanel.show());
+
 // --- Session ---
 let currentPlayerName = 'Player';
 
@@ -1678,6 +1682,11 @@ function applyOptions(options: GameOptions): void {
   soundManager.setMasterVolume(options.masterVolume / 100);
   soundManager.setMusicVolume(options.musicVolume / 100);
   soundManager.setSfxVolume(options.sfxVolume / 100);
+  soundManager.setAmbienceVolume(options.ambienceVolume / 100);
+  soundManager.setMusicEnabled(options.musicEnabled);
+  soundManager.setSfxEnabled(options.sfxEnabled);
+  soundManager.setAmbienceEnabled(options.ambienceEnabled);
+  soundControl.sync(options);
 }
 
 const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {

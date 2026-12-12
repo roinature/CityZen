@@ -23,7 +23,15 @@ export interface GameOptions {
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
+  /** City noise: traffic, birds, waves, construction and horns. */
+  ambienceVolume: number;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
+  ambienceEnabled: boolean;
 }
+
+/** The sound settings the quick sound control can change. */
+export type SoundOptions = Pick<GameOptions, 'soundEnabled' | 'musicEnabled' | 'sfxEnabled' | 'ambienceEnabled'>;
 
 const OPTIONS_KEY = 'cityzen_options';
 
@@ -45,6 +53,10 @@ const DEFAULT_OPTIONS: GameOptions = {
   masterVolume: 50,
   musicVolume: 70,
   sfxVolume: 80,
+  ambienceVolume: 80,
+  musicEnabled: true,
+  sfxEnabled: true,
+  ambienceEnabled: true,
 };
 
 function selectOptions(items: Record<string, { label: string }>): string {
@@ -108,9 +120,14 @@ export class OptionsPanel {
             <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-post" /><span>Glow &amp; Grading</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-unlimited" /><span>Unlimited Money</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-sound" /><span>Sound Enabled</span></label>
           </div>
           <div class="menu-divider"></div>
+          <div class="options-toggle-grid">
+            <label class="option-toggle"><input type="checkbox" id="opt-sound" /><span>Sound</span></label>
+            <label class="option-toggle"><input type="checkbox" id="opt-music-on" /><span>Music</span></label>
+            <label class="option-toggle"><input type="checkbox" id="opt-sfx-on" /><span>Effects</span></label>
+            <label class="option-toggle"><input type="checkbox" id="opt-ambience-on" /><span>City Noise</span></label>
+          </div>
           <div class="option-row">
             <label for="opt-master-vol">Master Volume</label>
             <input type="range" id="opt-master-vol" min="0" max="100" step="5" />
@@ -122,9 +139,14 @@ export class OptionsPanel {
             <span class="option-value" id="opt-music-vol-val"></span>
           </div>
           <div class="option-row">
-            <label for="opt-sfx-vol">SFX Volume</label>
+            <label for="opt-sfx-vol">Effects Volume</label>
             <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" />
             <span class="option-value" id="opt-sfx-vol-val"></span>
+          </div>
+          <div class="option-row">
+            <label for="opt-ambience-vol">City Noise Volume</label>
+            <input type="range" id="opt-ambience-vol" min="0" max="100" step="5" />
+            <span class="option-value" id="opt-ambience-vol-val"></span>
           </div>
         </div>
         <div class="options-buttons">
@@ -161,11 +183,15 @@ export class OptionsPanel {
     this.bindCheckbox('opt-post', 'postEffects');
     this.bindCheckbox('opt-unlimited', 'unlimitedMoney');
     this.bindCheckbox('opt-sound', 'soundEnabled');
+    this.bindCheckbox('opt-music-on', 'musicEnabled');
+    this.bindCheckbox('opt-sfx-on', 'sfxEnabled');
+    this.bindCheckbox('opt-ambience-on', 'ambienceEnabled');
     this.bindRange('opt-max-cars', 'maxCars', 'opt-max-cars-val');
     this.bindRange('opt-cam-speed', 'cameraSpeed', 'opt-cam-speed-val');
     this.bindRange('opt-master-vol', 'masterVolume', 'opt-master-vol-val');
     this.bindRange('opt-music-vol', 'musicVolume', 'opt-music-vol-val');
     this.bindRange('opt-sfx-vol', 'sfxVolume', 'opt-sfx-vol-val');
+    this.bindRange('opt-ambience-vol', 'ambienceVolume', 'opt-ambience-vol-val');
 
     this.syncUI();
     // Emit initial options
@@ -189,6 +215,13 @@ export class OptionsPanel {
     return { ...this.options };
   }
 
+  /** Changes some sound settings from outside the panel, saving them like the panel does. */
+  updateSound(patch: Partial<SoundOptions>): void {
+    Object.assign(this.options, patch);
+    this.syncUI();
+    this.saveAndNotify();
+  }
+
   private syncUI(): void {
     (this.overlay.querySelector('#opt-grid') as HTMLInputElement).checked = this.options.showGrid;
     (this.overlay.querySelector('#opt-cars') as HTMLInputElement).checked = this.options.showCars;
@@ -196,6 +229,9 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-post') as HTMLInputElement).checked = this.options.postEffects;
     (this.overlay.querySelector('#opt-unlimited') as HTMLInputElement).checked = this.options.unlimitedMoney;
     (this.overlay.querySelector('#opt-sound') as HTMLInputElement).checked = this.options.soundEnabled;
+    (this.overlay.querySelector('#opt-music-on') as HTMLInputElement).checked = this.options.musicEnabled;
+    (this.overlay.querySelector('#opt-sfx-on') as HTMLInputElement).checked = this.options.sfxEnabled;
+    (this.overlay.querySelector('#opt-ambience-on') as HTMLInputElement).checked = this.options.ambienceEnabled;
 
     (this.overlay.querySelector('#opt-crossings') as HTMLInputElement).checked = this.options.crossings;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
@@ -225,6 +261,9 @@ export class OptionsPanel {
     const sfxVolEl = this.overlay.querySelector('#opt-sfx-vol') as HTMLInputElement;
     sfxVolEl.value = String(this.options.sfxVolume);
     this.overlay.querySelector('#opt-sfx-vol-val')!.textContent = String(this.options.sfxVolume);
+
+    (this.overlay.querySelector('#opt-ambience-vol') as HTMLInputElement).value = String(this.options.ambienceVolume);
+    this.overlay.querySelector('#opt-ambience-vol-val')!.textContent = String(this.options.ambienceVolume);
   }
 
   private bindCheckbox(id: string, key: keyof GameOptions): void {

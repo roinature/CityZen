@@ -4945,3 +4945,106 @@ body.driving .building-card {
   color: var(--hud-surface);
   background: var(--hud-accent);
 }
+
+/* Quick sound switches in the HUD */
+.sound-control {
+  position: relative;
+  display: inline-flex;
+}
+
+.sound-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 2px;
+  width: 220px;
+  padding: 6px;
+  border-radius: 10px;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-edge);
+  box-shadow: 0 10px 28px rgb(11 23 16 / 35%);
+}
+
+.sound-panel[hidden] { display: none; }
+
+.sound-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sound-switch:hover { background: #ffffff12; }
+
+.sound-switch-all {
+  margin-bottom: 4px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--hud-edge);
+  border-radius: 7px 7px 0 0;
+}
+
+.sound-switch-text {
+  display: grid;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sound-switch-text small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--hud-muted);
+}
+
+.sound-switch.is-dimmed .sound-switch-text { opacity: 0.5; }
+
+/* A small on/off switch drawn from the checkbox itself */
+.sound-switch input {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 17px;
+  margin: 0;
+  border-radius: 9px;
+  background: #ffffff26;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sound-switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.sound-switch input:checked { background: #66bb6a; }
+.sound-switch input:checked::after { transform: translateX(13px); }
+.sound-switch input:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+
+.sound-more {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  color: var(--hud-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sound-more:hover { color: var(--hud-text); background: #ffffff12; }

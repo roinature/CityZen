@@ -110,6 +110,8 @@ export class SoundManager {
     private masterGain!: GainNode;
     private musicGain!: GainNode;
     private sfxGain!: GainNode;
+    /** The player's city noise channel: ambience loops and the odd horn. */
+    private ambienceGain!: GainNode;
     /** Music level set by the mix, under the player's music volume. */
     private musicBus!: GainNode;
     private ambienceBus!: GainNode;
@@ -118,7 +120,12 @@ export class SoundManager {
     private _masterVolume = 0.5;
     private _musicVolume = 0.7;
     private _sfxVolume = 0.8;
+    private _ambienceVolume = 0.8;
     private _enabled = true;
+    // Per-channel switches, so one layer can be silenced without touching its volume.
+    private _musicOn = true;
+    private _sfxOn = true;
+    private _ambienceOn = true;
     /** The player has interacted, so the browser lets sound play. */
     private unlocked = false;
 
@@ -185,16 +192,19 @@ export class SoundManager {
         this.masterGain.connect(limiter);
 
         this.musicGain = ctx.createGain();
-        this.musicGain.gain.value = this._musicVolume;
+        this.musicGain.gain.value = this.musicLevel();
         this.musicGain.connect(this.masterGain);
         this.musicBus = ctx.createGain();
         this.musicBus.connect(this.musicGain);
 
         this.sfxGain = ctx.createGain();
-        this.sfxGain.gain.value = this._sfxVolume;
+        this.sfxGain.gain.value = this.sfxLevel();
         this.sfxGain.connect(this.masterGain);
+        this.ambienceGain = ctx.createGain();
+        this.ambienceGain.gain.value = this.ambienceLevel();
+        this.ambienceGain.connect(this.masterGain);
         this.ambienceBus = ctx.createGain();
-        this.ambienceBus.connect(this.sfxGain);
+        this.ambienceBus.connect(this.ambienceGain);
 
         void this.loadSounds();
 
@@ -216,7 +226,8 @@ export class SoundManager {
         const shouldRun = this.unlocked && this._enabled && document.visibilityState === 'visible';
         if (shouldRun) {
             if (ctx.state === 'suspended') void ctx.resume().then(() => this.applyMix());
-            this.startMusic();
+            if (this._musicOn) this.startMusic();
+            else this.pauseMusic();
             this.scheduleHorn();
         } else {
             if (ctx.state === 'running') void ctx.suspend();
@@ -358,10 +369,12 @@ export class SoundManager {
     }
 
     /** Plays a buffer once; does nothing for a sound that has not loaded. */
-    private play(buffer: AudioBuffer | null, opts: { gain?: number; rate?: number; pan?: number; delay?: number; offset?: number; length?: number } = {}): void {
+    private play(buffer: AudioBuffer | null, opts: { gain?: number; rate?: number; pan?: number; delay?: number; offset?: number; length?: number; out?: GainNode } = {}): void {
         const ctx = this.ctx;
         if (!ctx || !buffer) return;
-        const { gain = 1, rate = 1, pan = 0, delay = 0, offset = 0, length } = opts;
+        const { gain = 1, rate = 1, pan = 0, delay = 0, offset = 0, length, out = this.sfxGain } = opts;
+        // A switched-off channel plays nothing rather than playing silently.
+        if (out === this.sfxGain ? !this._sfxOn : !this._ambienceOn) return;
         const at = ctx.currentTime + delay;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -375,7 +388,7 @@ export class SoundManager {
             level.connect(panner);
             tail = panner;
         }
-        tail.connect(this.sfxGain);
+        tail.connect(out);
         source.connect(level);
         if (length !== undefined) {
             // A cut-short clip ends on a quick fade, not a click.
@@ -646,13 +659,14 @@ export class SoundManager {
             if (!this.ctx || this.ctx.state !== 'running' || document.visibilityState !== 'visible') return;
             const near = this.trafficNearLevel();
             const horn = this.pick('horn');
-            if (horn && near > 0.2 && Math.random() < near && this.claimOneShot(1.2)) {
+            if (horn && this._ambienceOn && near > 0.2 && Math.random() < near && this.claimOneShot(1.2)) {
                 // A short beep, sometimes two, from a random direction.
                 const gain = rand(0.12, 0.3) * near;
                 const pan = rand(-0.8, 0.8);
                 const rate = rand(0.9, 1.1);
-                this.play(horn, { gain, pan, rate, offset: rand(0, 1), length: rand(0.18, 0.5) });
-                if (Math.random() < 0.35) this.play(horn, { gain, pan, rate, offset: rand(0, 1), length: rand(0.12, 0.25), delay: 0.6 });
+                const out = this.ambienceGain;
+                this.play(horn, { gain, pan, rate, offset: rand(0, 1), length: rand(0.18, 0.5), out });
+                if (Math.random() < 0.35) this.play(horn, { gain, pan, rate, offset: rand(0, 1), length: rand(0.12, 0.25), delay: 0.6, out });
             }
             this.scheduleHorn();
         }, rand(7, 20) * 1000);
@@ -744,11 +758,43 @@ export class SoundManager {
 
     setMusicVolume(v: number): void {
         this._musicVolume = v;
-        if (this.ctx) glide(this.ctx, this.musicGain.gain, v);
+        if (this.ctx) glide(this.ctx, this.musicGain.gain, this.musicLevel());
     }
 
     setSfxVolume(v: number): void {
         this._sfxVolume = v;
-        if (this.ctx) glide(this.ctx, this.sfxGain.gain, v);
+        if (this.ctx) glide(this.ctx, this.sfxGain.gain, this.sfxLevel());
     }
+
+    /** City noise: the ambience loops and passing horns. */
+    setAmbienceVolume(v: number): void {
+        this._ambienceVolume = v;
+        if (this.ctx) glide(this.ctx, this.ambienceGain.gain, this.ambienceLevel());
+    }
+
+    /** Switches music on or off; off also stops streaming the track. */
+    setMusicEnabled(on: boolean): void {
+        if (this._musicOn === on) return;
+        this._musicOn = on;
+        if (!this.ctx) return;
+        glide(this.ctx, this.musicGain.gain, this.musicLevel());
+        if (on) this.syncRunning();
+        else this.pauseMusic();
+    }
+
+    /** Switches one-shots, footsteps and engines on or off. */
+    setSfxEnabled(on: boolean): void {
+        this._sfxOn = on;
+        if (this.ctx) glide(this.ctx, this.sfxGain.gain, this.sfxLevel());
+    }
+
+    /** Switches city noise (ambience loops and horns) on or off. */
+    setAmbienceEnabled(on: boolean): void {
+        this._ambienceOn = on;
+        if (this.ctx) glide(this.ctx, this.ambienceGain.gain, this.ambienceLevel());
+    }
+
+    private musicLevel(): number { return this._musicOn ? this._musicVolume : 0; }
+    private sfxLevel(): number { return this._sfxOn ? this._sfxVolume : 0; }
+    private ambienceLevel(): number { return this._ambienceOn ? this._ambienceVolume : 0; }
 }
