@@ -1,7 +1,6 @@
 import type { CityListItem } from '@cityzen/shared';
 
 export interface GameMenuCallbacks {
-  isP2P?: boolean;
   onSave: () => void;
   onLoadCity: (cityId: string) => void;
   onRestart: () => void;
@@ -53,7 +52,6 @@ export class GameMenu {
             ${callbacks.onImportBackup ? '<button class="menu-btn" data-action="import-backup">Import Backup</button>' : ''}
           </div>
           ${callbacks.onInvite ? '<button class="menu-btn" data-action="invite">Invite Friends</button>' : ''}
-          ${callbacks.isP2P ? '' : '<button class="menu-btn" data-action="connect-x" style="background-color: #000; color: #fff;">Connect X</button>'}
           <div class="menu-divider"></div>
           <div class="menu-grid menu-danger-row">
             <button class="menu-btn menu-btn-danger" data-action="restart">Restart City</button>
@@ -113,7 +111,6 @@ export class GameMenu {
           case 'invite': this.hide(); this.callbacks.onInvite?.(); break;
           case 'export-backup': void this.callbacks.onExportBackup?.(); break;
           case 'import-backup': this.promptImportBackup(); break;
-          case 'connect-x': window.location.href = '/api/auth/twitter'; break;
           case 'restart': this.handleConfirmAction('restart', 'Confirm Restart', () => this.callbacks.onRestart()); break;
           case 'end': this.handleConfirmAction('end', 'Confirm Exit', () => this.callbacks.onEndGame()); break;
         }

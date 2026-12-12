@@ -14,8 +14,8 @@ Players found cities on one shared Earth, choosing from ~50 sites across every i
 
 - **Client**: Three.js (3D rendering), Vite + PWA (`vite-plugin-pwa`), WebRTC (`trystero`), IndexedDB
 - **Shared**: Pure TypeScript types, constants, terrain, and simulation runtime (`CityRoom`, `PopulationManager`, `WorldTickEngine`)
-- **Hosting**: 100% static (GitHub Pages) in default peer-to-peer mode; optional legacy Node.js / Express / Prisma / Supabase backend (`?server`)
-- **Monorepo**: npm workspaces (`shared/`, `client/`, `server/`)
+- **Hosting**: 100% static (GitHub Pages), peer-to-peer; no backend or database
+- **Monorepo**: npm workspaces (`shared/`, `client/`)
 
 ## Getting Started
 
@@ -28,14 +28,12 @@ Players found cities on one shared Earth, choosing from ~50 sites across every i
 
 ```bash
 npm install
-npm run dev -w client
+npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. Distributed peer-to-peer mode starts automatically with zero database or backend setup — share the `?world=<id>` link (or use **Invite Friends**) to play across devices or tabs.
+Open `http://localhost:5173` in your browser. The game runs peer-to-peer with no database or backend — share the `?world=<id>` link (or use **Invite Friends**) to play across devices or tabs.
 
 > For 4G/5G mobile cellular networks behind strict CGNAT, configure optional TURN relay credentials (see [client/.env.example](client/.env.example)).
-
-To run the legacy central server mode (`?server`), start both workspaces with `npm run dev` (requires database configuration in `server/`).
 
 ### Build for Production
 
@@ -51,7 +49,7 @@ npm run clean && npm run build -w shared && VITE_BASE=/CityZen/ npm run build -w
 
 ## Desktop App (Wails v3)
 
-The desktop app is the peer-to-peer web client in the system webview (`WKWebView`, `WebView2`, `WebKitGTK`), wrapped by a small Go program. It has no game server and no Supabase dependency, and it plays in the same worlds as the web build. macOS is the only platform it has been run on.
+The desktop app is the peer-to-peer web client in the system webview (`WKWebView`, `WebView2`, `WebKitGTK`), wrapped by a small Go program. It plays in the same worlds as the web build. macOS is the only platform it has been run on.
 
 **Prerequisites** (besides Node): Go 1.26+, the Wails CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`, with `$HOME/go/bin` on your `PATH`), and on macOS the Xcode Command Line Tools.
 
@@ -61,7 +59,7 @@ npm run desktop:build   # package; on macOS this writes bin/CityZen.app
 go test .               # Go tests (client/dist must exist, so build first)
 ```
 
-- **Build flag**: `VITE_DESKTOP=1` leaves out the service worker and the legacy server client. The build tasks set it, and always rebuild `client/dist`.
+- **Build flag**: `VITE_DESKTOP=1` leaves out the service worker. The build tasks set it, and always rebuild `client/dist`.
 - **Invites**: desktop invite links point at the public web build; override it with `VITE_PUBLIC_WEB_URL`. To join a world, paste a link or World ID under **Invite Friends → Join a Friend's World**.
 - **Links**: a packaged app also opens `cityzen://?world=<id>&cityId=<id>`.
 - **Saves** are separate from the browser's. Use **Export / Import Backup** to move a world between them.
@@ -83,26 +81,24 @@ CityZen/
 │       ├── logic/                  # Placement validation, simulation, migration, town planner
 │       ├── terrain/                # Bundled Earth elevation sites
 │       └── sim/                    # CityRoom, PopulationManager, WorldTickEngine
-├── client/                         # Three.js browser + PWA client
-│   ├── src/
-│   │   ├── main.ts                 # Entry point, wires everything together
-│   │   ├── scene/                  # SceneManager, CameraController, Lighting, Grid
-│   │   ├── world/                  # Terrain, BuildingFactory, CityRenderer, CarManager, DriveMode
-│   │   ├── input/                  # BuildMode (placement, demolish, drag-draw)
-│   │   ├── desktop/                # Page side of the desktop app (nativeBridge.ts)
-│   │   ├── ui/                     # Toolbar, ResourceBar, Lobby, WorldMap, GameMenu, OptionsPanel
-│   │   └── network/
-│   │       ├── CityConnection.ts   # Shared transport interface
-│   │       ├── GameClient.ts       # Legacy server/Supabase client (?server)
-│   │       └── p2p/                # Distributed WebRTC mesh (default)
-│   │           ├── P2PGameClient.ts
-│   │           ├── LocalCityHost.ts
-│   │           ├── LocalStore.ts   # IndexedDB saves + JSON backup/restore
-│   │           ├── rtcConfig.ts    # STUN + optional TURN configuration
-│   │           ├── invite.ts       # Invite link building and parsing
-│   │           └── siteConflict.ts # Deterministic offline site-claim tie-breaker
-│   └── tests/                      # P2P unit tests (node --test)
-└── server/                         # Optional legacy authoritative server (?server)
+└── client/                         # Three.js browser + PWA client
+    ├── src/
+    │   ├── main.ts                 # Entry point, wires everything together
+    │   ├── scene/                  # SceneManager, CameraController, Lighting, Grid
+    │   ├── world/                  # Terrain, BuildingFactory, CityRenderer, CarManager, DriveMode
+    │   ├── input/                  # BuildMode (placement, demolish, drag-draw)
+    │   ├── desktop/                # Page side of the desktop app (nativeBridge.ts)
+    │   ├── ui/                     # Toolbar, ResourceBar, Lobby, WorldMap, GameMenu, OptionsPanel
+    │   └── network/
+    │       ├── CityConnection.ts   # Shared transport interface
+    │       └── p2p/                # Distributed WebRTC mesh
+    │           ├── P2PGameClient.ts
+    │           ├── LocalCityHost.ts
+    │           ├── LocalStore.ts   # IndexedDB saves + JSON backup/restore
+    │           ├── rtcConfig.ts    # STUN + optional TURN configuration
+    │           ├── invite.ts       # Invite link building and parsing
+    │           └── siteConflict.ts # Deterministic offline site-claim tie-breaker
+    └── tests/                      # P2P unit tests (node --test)
 ```
 
 ## Gameplay
@@ -196,11 +192,11 @@ Options are persisted in `localStorage`.
 
 ### Owner-Authoritative P2P Mesh
 
-Each player's device runs `LocalCityHost` (wrapping `CityRoom`, `PopulationManager`, and `WorldTickEngine` from `@cityzen/shared`) exclusively for the city(ies) they own. Peers exchange lightweight world announcements (~200 B), targeted incremental city events (`BUILDING_PLACED`, `RESOURCES_UPDATE`, `ZONE_GROWTH`), co-build commands, and cross-city citizen migration over WebRTC DataChannels. Passing `?server` opts into the legacy Express / Supabase backend.
+Each player's device runs `LocalCityHost` (wrapping `CityRoom`, `PopulationManager`, and `WorldTickEngine` from `@cityzen/shared`) exclusively for the city(ies) they own. Peers exchange lightweight world announcements (~200 B), targeted incremental city events (`BUILDING_PLACED`, `RESOURCES_UPDATE`, `ZONE_GROWTH`), co-build commands, and cross-city citizen migration over WebRTC DataChannels.
 
 ### Shared Logic
 
-Pure TypeScript modules in `shared/` handle placement validation, economy, Maslow satisfaction, migration, town planning, and the tick runtime — shared identically between the browser P2P host and the optional server.
+Pure TypeScript modules in `shared/` handle placement validation, economy, Maslow satisfaction, migration, town planning, and the tick runtime — run by each player's browser P2P host.
 
 ### Car System
 

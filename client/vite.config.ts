@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import rootPackage from '../package.json';
 
 function getCommitId(): string {
-  const deploymentCommit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA;
+  const deploymentCommit = process.env.GITHUB_SHA;
   if (deploymentCommit) return deploymentCommit.slice(0, 7);
 
   try {
@@ -41,16 +41,6 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      proxy: {
-        '/api': {
-          target: 'http://localhost:3030',
-          changeOrigin: true,
-        },
-        '/admin': {
-          target: 'http://localhost:3030',
-          changeOrigin: true,
-        },
-      },
     },
     resolve: {
       conditions: ['source', 'import'],

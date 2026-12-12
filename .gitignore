@@ -4,8 +4,6 @@ dist/
 .env
 *.log
 .DS_Store
-server/data/*.json
-!server/data/.gitkeep
 .playwright-cli/
 img2threejs-*/renders/
 

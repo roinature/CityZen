@@ -4,13 +4,12 @@
   "private": true,
   "workspaces": [
     "shared",
-    "server",
     "client"
   ],
   "scripts": {
-    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "clean": "rm -rf shared/dist server/dist client/dist shared/tsconfig.tsbuildinfo server/tsconfig.tsbuildinfo",
-    "build": "npm run clean && npm run build -w shared && npm run build -w server && npm run build -w client",
+    "dev": "npm run dev -w client",
+    "clean": "rm -rf shared/dist client/dist shared/tsconfig.tsbuildinfo",
+    "build": "npm run clean && npm run build -w shared && npm run build -w client",
     "lint": "eslint . --ext .ts",
     "models:textures": "python3 scripts/optimize-model-textures.py",
     "models:police-car": "node scripts/simplify-police-car.mjs",
@@ -38,17 +37,11 @@
     "desktop:build": "wails3 task package"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0",
     "esbuild": "^0.27.7",
     "forma-3d": "0.4.4",
     "meshoptimizer": "^0.18.1",
     "playwright-core": "^1.66.0",
-    "prisma": "^7.4.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.0"
-  },
-  "dependencies": {
-    "@prisma/client": "^7.4.0",
-    "@supabase/supabase-js": "^2.95.3",
-    "@xdevplatform/xdk": "^0.4.0"
   }
 }

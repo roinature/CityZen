@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@cityzen/shared": "*",
-    "@supabase/supabase-js": "^2.49.0",
     "three": "^0.170.0",
     "trystero": "0.27.0"
   },
