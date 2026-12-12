@@ -50,6 +50,9 @@ const FIGURES = [
 const CLIPS = [
   { name: 'Walk_Loop', walk: true, file: UAL1 },
   { name: 'Walk_Formal_Loop', walk: true, file: UAL1 },
+  // For the explore avatar, which covers ground far faster than a stroll.
+  { name: 'Jog_Fwd_Loop', run: true, file: UAL1 },
+  { name: 'Sprint_Loop', run: true, file: UAL1 },
   { name: 'Idle_Loop', file: UAL1 },
   { name: 'Idle_Talking_Loop', file: UAL1 },
   { name: 'Idle_TalkingPhone_Loop', file: UAL2 },
@@ -208,10 +211,10 @@ for (const spec of CLIPS) {
   const lib = await library(spec.file);
   const clip = lib.animations.find(a => a.name === spec.name);
   if (!clip) throw new Error(`No ${spec.name} in ${spec.file}`);
-  const fps = spec.walk ? WALK_FPS : IDLE_FPS;
+  const fps = spec.walk || spec.run ? WALK_FPS : IDLE_FPS;
   const frames = Math.max(8, Math.round(clip.duration * fps));
-  const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
-  if (spec.walk) entry.stride = await strideOf(spec.name);
+  const entry = { name: spec.name, walk: Boolean(spec.walk), run: Boolean(spec.run), duration: clip.duration, frames, row: rows };
+  if (spec.walk || spec.run) entry.stride = await strideOf(spec.name);
   manifest.clips.push(entry);
   clipRows.push({ spec, clip, lib, frames });
   rows += frames;
@@ -374,17 +377,16 @@ for (const figure of FIGURES) {
   const uv = new Float32Array(count * 2);
   const joints = new Uint8Array(count * 4);
   const weights = new Uint8Array(count * 4);
-  const region = new Uint8Array(count * 4);
   vertices.forEach((v, i) => {
     position.set([v.p.x, v.p.y, v.p.z], i * 3);
-    normal.set([v.n.x, v.n.y, v.n.z].map(c => Math.round(c * 127)), i * 4);
+    // The spare fourth byte of the normal carries the garment region.
+    normal.set([...[v.n.x, v.n.y, v.n.z].map(c => Math.round(c * 127)), v.region[0]], i * 4);
     uv.set(v.uv, i * 2);
     joints.set(v.joints, i * 4);
     const sum = v.weights.reduce((a, b) => a + b, 0) || 1;
     const w = v.weights.map(x => Math.round(x / sum * 255));
     w[0] += 255 - w.reduce((a, b) => a + b, 0);
     weights.set(w, i * 4);
-    region.set([v.region[0], Math.round(v.region[1] * 255), 0, 0], i * 4);
   });
   const index = count < 65536 ? new Uint16Array(indices) : new Uint32Array(indices);
   manifest.figures.push({
@@ -394,7 +396,7 @@ for (const figure of FIGURES) {
     triangles: indices.length / 3,
     index: put(index), indexType: index instanceof Uint16Array ? 'u16' : 'u32', indexCount: indices.length,
     position: put(position), normal: put(normal), uv: put(uv),
-    joints: put(joints), weights: put(weights), region: put(region),
+    joints: put(joints), weights: put(weights),
   });
   console.log(`${figure.name}: ${indices.length / 3} triangles, ${count} vertices`);
 }

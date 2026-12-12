@@ -19,9 +19,9 @@ export interface GalleryModel {
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
-  ['renderpeople/nathan', 'Nathan · walking', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
-  ['renderpeople/sophia', 'Sophia · idling', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
-  ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen used on city sidewalks.'],
+  ['renderpeople/nathan', 'Nathan · walking', 'People', 'Renderpeople animated citizen scan.'],
+  ['renderpeople/sophia', 'Sophia · idling', 'People', 'Renderpeople animated citizen scan.'],
+  ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen scan.'],
   ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
   ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
   ['cargo-ship/cargo-ship', 'Cargo Ship 09 · Variant B', 'Boats', 'A detailed container ship used on shipping routes and at city cargo ports.'],

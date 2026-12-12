@@ -4,7 +4,7 @@
   "bodies": {
     "male": {
       "bones": 0,
-      "rows": 244,
+      "rows": 292,
       "texture": "male.jpg",
       "height": 1.8100766650860056,
       "landmarks": {
@@ -17,8 +17,8 @@
       }
     },
     "female": {
-      "bones": 380640,
-      "rows": 244,
+      "bones": 455520,
+      "rows": 292,
       "texture": "female.jpg",
       "height": 1.766643851798447,
       "landmarks": {
@@ -35,6 +35,7 @@
     {
       "name": "Walk_Loop",
       "walk": true,
+      "run": false,
       "duration": 1.3333333730697632,
       "frames": 40,
       "row": 0,
@@ -43,38 +44,61 @@
     {
       "name": "Walk_Formal_Loop",
       "walk": true,
+      "run": false,
       "duration": 1.3333333730697632,
       "frames": 40,
       "row": 40,
       "stride": 1.3
     },
     {
+      "name": "Jog_Fwd_Loop",
+      "walk": false,
+      "run": true,
+      "duration": 0.9333333373069763,
+      "frames": 28,
+      "row": 80,
+      "stride": 4.999
+    },
+    {
+      "name": "Sprint_Loop",
+      "walk": false,
+      "run": true,
+      "duration": 0.6666666865348816,
+      "frames": 20,
+      "row": 108,
+      "stride": 5.499
+    },
+    {
       "name": "Idle_Loop",
       "walk": false,
+      "run": false,
       "duration": 2.5,
       "frames": 38,
-      "row": 80
+      "row": 128
     },
     {
       "name": "Idle_Talking_Loop",
       "walk": false,
+      "run": false,
       "duration": 2.933333396911621,
       "frames": 44,
-      "row": 118
+      "row": 166
     },
     {
       "name": "Idle_TalkingPhone_Loop",
       "walk": false,
+      "run": false,
       "duration": 2.933333396911621,
       "frames": 44,
-      "row": 162
+      "row": 210
     },
     {
       "name": "Idle_FoldArms_Loop",
       "walk": false,
+      "run": false,
       "duration": 2.5,
       "frames": 38,
-      "row": 206
+      "row": 254
     }
   ],
   "figures": [
@@ -83,105 +107,98 @@
       "body": "male",
       "vertices": 1670,
       "triangles": 2579,
-      "index": 761280,
+      "index": 911040,
       "indexType": "u16",
       "indexCount": 7737,
-      "position": 776756,
-      "normal": 796796,
-      "uv": 803476,
-      "joints": 816836,
-      "weights": 823516,
-      "region": 830196
+      "position": 926516,
+      "normal": 946556,
+      "uv": 953236,
+      "joints": 966596,
+      "weights": 973276
     },
     {
       "name": "man-buzzed",
       "body": "male",
       "vertices": 1648,
       "triangles": 2580,
-      "index": 836876,
+      "index": 979956,
       "indexType": "u16",
       "indexCount": 7740,
-      "position": 852356,
-      "normal": 872132,
-      "uv": 878724,
-      "joints": 891908,
-      "weights": 898500,
-      "region": 905092
+      "position": 995436,
+      "normal": 1015212,
+      "uv": 1021804,
+      "joints": 1034988,
+      "weights": 1041580
     },
     {
       "name": "man-parted-beard",
       "body": "male",
       "vertices": 1888,
       "triangles": 2959,
-      "index": 911684,
+      "index": 1048172,
       "indexType": "u16",
       "indexCount": 8877,
-      "position": 929440,
-      "normal": 952096,
-      "uv": 959648,
-      "joints": 974752,
-      "weights": 982304,
-      "region": 989856
+      "position": 1065928,
+      "normal": 1088584,
+      "uv": 1096136,
+      "joints": 1111240,
+      "weights": 1118792
     },
     {
       "name": "man-buzzed-beard",
       "body": "male",
       "vertices": 1866,
       "triangles": 2960,
-      "index": 997408,
+      "index": 1126344,
       "indexType": "u16",
       "indexCount": 8880,
-      "position": 1015168,
-      "normal": 1037560,
-      "uv": 1045024,
-      "joints": 1059952,
-      "weights": 1067416,
-      "region": 1074880
+      "position": 1144104,
+      "normal": 1166496,
+      "uv": 1173960,
+      "joints": 1188888,
+      "weights": 1196352
     },
     {
       "name": "woman-long",
       "body": "female",
       "vertices": 2149,
       "triangles": 2721,
-      "index": 1082344,
+      "index": 1203816,
       "indexType": "u16",
       "indexCount": 8163,
-      "position": 1098672,
-      "normal": 1124460,
-      "uv": 1133056,
-      "joints": 1150248,
-      "weights": 1158844,
-      "region": 1167440
+      "position": 1220144,
+      "normal": 1245932,
+      "uv": 1254528,
+      "joints": 1271720,
+      "weights": 1280316
     },
     {
       "name": "woman-buns",
       "body": "female",
       "vertices": 2374,
       "triangles": 2901,
-      "index": 1176036,
+      "index": 1288912,
       "indexType": "u16",
       "indexCount": 8703,
-      "position": 1193444,
-      "normal": 1221932,
-      "uv": 1231428,
-      "joints": 1250420,
-      "weights": 1259916,
-      "region": 1269412
+      "position": 1306320,
+      "normal": 1334808,
+      "uv": 1344304,
+      "joints": 1363296,
+      "weights": 1372792
     },
     {
       "name": "woman-buzzed",
       "body": "female",
       "vertices": 1647,
       "triangles": 2580,
-      "index": 1278908,
+      "index": 1382288,
       "indexType": "u16",
       "indexCount": 7740,
-      "position": 1294388,
-      "normal": 1314152,
-      "uv": 1320740,
-      "joints": 1333916,
-      "weights": 1340504,
-      "region": 1347092
+      "position": 1397768,
+      "normal": 1417532,
+      "uv": 1424120,
+      "joints": 1437296,
+      "weights": 1443884
     }
   ],
   "textures": {
