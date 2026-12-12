@@ -305,6 +305,10 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
 
   router.post('/city/street-names', cityAction((room, body) => room.setStreetNames(body.naming)));
 
+  router.post('/city/bus-line', cityAction((room, body) => room.saveBusLine(body.line)));
+
+  router.post('/city/bus-line/delete', cityAction((room, body: { lineId?: string }) => room.deleteBusLine(String(body.lineId || ''))));
+
   router.post('/city/tax-rate', cityAction((room, body: SetTaxRatePayload) =>
     body.taxRates ? room.setTaxRates(body.taxRates) : room.setTaxRate(Number(body.taxRate)),
   ));

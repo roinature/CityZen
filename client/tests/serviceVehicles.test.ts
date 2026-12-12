@@ -9,6 +9,7 @@ import {
   S2C,
   SERVICE_BUILDING_FLEETS,
   createEmptyGrid,
+  routeBusLine,
   type CityEmergencyOutcome,
   type PlacedBuilding,
 } from '@cityzen/shared';
@@ -65,7 +66,6 @@ for (const [service, kind] of [
   [BuildingType.POLICE_STATION, 'police'],
   [BuildingType.HEALTH_CLINIC, 'ambulance'],
   [BuildingType.WATER_SEWAGE_PLANT, 'garbage'],
-  [BuildingType.TRANS_BUS_DEPOT, 'bus'],
 ] as const) {
   test(`${kind} vehicles leave their depot, drive out and come back`, () => {
     const scene = new THREE.Scene();
@@ -108,6 +108,100 @@ for (const [service, kind] of [
     assert.ok(returned, 'it came back');
   });
 }
+
+test('a bus line calls at its stops in order, then pulls into its depot', () => {
+  const scene = new THREE.Scene();
+  const cars = new CarManager(scene);
+  cars.setMaxCars(0);
+  const { state, depot } = buildTown(BuildingType.TRANS_BUS_DEPOT);
+  const stops = [{ x: 30, z: 10 }, { x: 21, z: 22 }];
+  Object.assign(state, {
+    busLines: [{ id: 'L1', name: 'Red', color: '#e53935', startDepotId: depot.id, endDepotId: depot.id, stops, buses: 1 }],
+  });
+  const home = { x: depot.position.x + 1, z: depot.position.z + 1 };
+
+  const called: { x: number; z: number }[] = [];
+  let dwelling = false;
+  let returned = false;
+  let tracked: { id: number } | null = null;
+  for (let frame = 0; frame < 60 * 300 && !returned; frame++) {
+    cars.update(1 / 60, state as never);
+    const list = (cars as unknown as { cars: { id: number; x: number; z: number; leaving: number; service?: { line?: { id: string }; home: string; dwell: number } }[] }).cars;
+    const v = tracked ? list.find(c => c.id === tracked!.id) : list.find(c => c.service?.line);
+    if (!v) {
+      if (tracked) assert.fail('bus vanished before returning');
+      continue;
+    }
+    tracked = v;
+    assert.equal(v.service!.home, depot.id);
+    if (v.service!.dwell > 0 && !dwelling) called.push({ x: v.x, z: v.z });
+    dwelling = v.service!.dwell > 0;
+    if (v.leaving >= 0) {
+      assert.ok(Math.abs(v.x - home.x) < 1.6 && Math.abs(v.z - home.z) < 1.6, `back near depot (${v.x}, ${v.z})`);
+      returned = true;
+    }
+  }
+  assert.equal(called.length, stops.length, `called at ${JSON.stringify(called)}`);
+  called.forEach((at, i) => {
+    assert.ok(Math.abs(at.x - (stops[i].x + 0.5)) < 1 && Math.abs(at.z - (stops[i].z + 0.5)) < 1, `stop ${i + 1} at ${at.x}, ${at.z}`);
+  });
+  assert.ok(returned, 'it came back');
+});
+
+/** Drives one bus round a line and returns how far it went (cells), and where it stopped. */
+function driveLine(room: CityRoom, stops: { x: number; z: number }[]) {
+  const depot = room.state.buildings.find(b => b.type === BuildingType.TRANS_BUS_DEPOT)!;
+  const saved = room.saveBusLine({ name: 'L', color: '#e53935', startDepotId: depot.id, endDepotId: depot.id, stops, buses: 1 });
+  assert.ok(saved.success, saved.error);
+  const cars = new CarManager(new THREE.Scene());
+  cars.setMaxCars(0);
+  let driven = 0;
+  let last: { x: number; z: number } | null = null;
+  const called: { x: number; z: number }[] = [];
+  let dwelling = false;
+  for (let frame = 0; frame < 60 * 900; frame++) {
+    cars.update(1 / 60, room.state as never);
+    const bus = (cars as unknown as { cars: { x: number; z: number; leaving: number; service?: { line?: unknown; dwell: number } }[] }).cars.find(c => c.service?.line);
+    if (!bus) { if (last) break; continue; }
+    if (last) driven += Math.hypot(bus.x - last.x, bus.z - last.z);
+    last = { x: bus.x, z: bus.z };
+    if (bus.service!.dwell > 0 && !dwelling) called.push({ x: Math.floor(bus.x), z: Math.floor(bus.z) });
+    dwelling = bus.service!.dwell > 0;
+    if (bus.leaving >= 0) return { driven, called, planned: routeBusLine(room.state, room.state.busLines![0]).path.length - 1 };
+  }
+  assert.fail('the bus did not finish its round');
+}
+
+function gridRoom(): CityRoom {
+  const room = new CityRoom('c-grid', 'Grid', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.unlimitedMoney = true;
+  room.addPlayer('p1', 'Mayor');
+  for (let a = 4; a <= 28; a += 6) {
+    for (let b = 4; b <= 28; b++) {
+      room.placeBuilding('p1', { x: a, z: b }, BuildingType.ROAD_STREET);
+      room.placeBuilding('p1', { x: b, z: a }, BuildingType.ROAD_STREET);
+    }
+  }
+  // An east-west avenue across the middle of the grid.
+  for (let x = 4; x <= 28; x++) room.placeBuilding('p1', { x, z: 19 }, BuildingType.ROAD_AVENUE, undefined, 'EW');
+  assert.ok(room.placeBuilding('p1', { x: 5, z: 5 }, BuildingType.TRANS_BUS_DEPOT).success);
+  return room;
+}
+
+test('buses drive the route drawn for their line, calling at each stop', () => {
+  // Two stops mid-block, and two on the avenue: one clicked on each carriageway.
+  for (const stops of [
+    [{ x: 13, z: 10 }, { x: 10, z: 25 }, { x: 25, z: 22 }],
+    [{ x: 13, z: 19 }, { x: 24, z: 20 }, { x: 19, z: 4 }],
+  ]) {
+    const { driven, called, planned } = driveLine(gridRoom(), stops);
+    assert.equal(called.length, stops.length, `called at ${JSON.stringify(called)}`);
+    // Only the driveway in and out of the depot is not on the drawn route.
+    assert.ok(Math.abs(driven - planned) <= 8, `drove ${driven.toFixed(1)} cells, the drawn route is ${planned}`);
+  }
+});
 
 function createEmergencyTestRoom() {
   const events: Array<{ event: string; data: unknown }> = [];

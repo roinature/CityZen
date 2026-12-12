@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   collectStreets,
   type CityState,
-  type BuildingType,
+  BuildingType,
   type UtilityLayer,
   type ZoneDensity,
   type WorldState,
@@ -34,6 +34,7 @@ import {
   DisplayType,
   setSiteRegionLoader,
   getSite,
+  type BusLine,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -43,6 +44,8 @@ import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/Gri
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
 import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
 import { ContractPanel } from './ui/ContractPanel.js';
+import { BusLineEditor } from './ui/BusLineEditor.js';
+import { BusLineOverlay } from './scene/BusLineOverlay.js';
 import { createTerrain } from './world/Terrain.js';
 import { setTerrainRelief } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
@@ -259,6 +262,7 @@ function beginCityLoad(label: string): void {
   edgeRoadIndicator.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
+  busLineEditor.close();
   carManager.clear();
   boatManager.clear();
   trainManager.clear();
@@ -567,6 +571,16 @@ const buildingCard = new BuildingCard(uiRoot, {
   onClose: () => {
     cityRenderer.setSelectedBuilding(null);
   },
+  onNewBusLine: depotId => openBusLineEditor(depotId),
+  onEditBusLine: lineId => {
+    const line = cityState?.busLines?.find(l => l.id === lineId);
+    if (line) openBusLineEditor(line.startDepotId, line);
+  },
+  onDeleteBusLine: async lineId => {
+    const res = await gameClient.deleteBusLine(lineId, playerId);
+    if (res.success) footerIndicator.toast('Bus line deleted', 2000);
+    return res;
+  },
 });
 
 const cityAdvisor = new CityAdvisor(uiRoot, action => {
@@ -680,6 +694,7 @@ const exploreRaycaster = new GridRaycaster(canvas);
 let explorePicking: ExploreKind | null = null;
 
 function setExplorePicking(kind: ExploreKind | null): void {
+  if (kind) busLineEditor.close();
   explorePicking = kind;
   mapInput.onTap = kind ? pickExploreStart : null;
   canvas.classList.toggle('drive-picking', !!kind);
@@ -800,6 +815,76 @@ resourceBar.actions.appendChild(readOnlyPill);
 // --- Supply contracts at connection points ---
 // Tapping a beacon where a line, pipe or road crosses the map edge toward a
 // neighbouring town opens the contracts for that service and town.
+// --- Bus lines: drawn from a Bus Depot's card, stop by stop on the map ---
+const busLineOverlay = new BusLineOverlay(sceneManager.scene);
+const busLineRaycaster = new GridRaycaster(canvas);
+let busLineDraft: BusLine | null = null;
+let busLineDepotId: string | null = null;
+/** What the overlay shows now, so it is only rebuilt when that changes. */
+let busOverlayKey = '';
+
+const busLineEditor = new BusLineEditor(uiRoot, {
+  onDraftChange: draft => {
+    busLineDraft = draft ? { ...draft, stops: [...draft.stops] } : null;
+  },
+  onSave: async draft => {
+    if (isReadOnlyCity) return { success: false, error: 'This city is read-only' };
+    const res = await gameClient.saveBusLine(draft, playerId);
+    if (res.success) footerIndicator.toast(draft.id ? 'Bus line updated' : 'Bus line opened', 2200);
+    return res;
+  },
+  onClose: () => {
+    mapInput.onTap = null;
+    canvas.classList.remove('bus-line-picking');
+    busLineDraft = null;
+    // Back to the depot's card, where the line now shows.
+    const depot = busLineDepotId && cityState?.buildings.find(b => b.id === busLineDepotId);
+    busLineDepotId = null;
+    if (depot && cityState) {
+      cityRenderer.setSelectedBuilding(depot);
+      buildingCard.show(depot, cityState, cityRenderer.getUtilityReport());
+    }
+  },
+});
+
+function openBusLineEditor(depotId: string, line?: BusLine): void {
+  if (!cityState || isReadOnlyCity) return;
+  setExplorePicking(null);
+  setToolMode('pointer');
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  busLineDepotId = depotId;
+  mapInput.onTap = pickBusStop;
+  canvas.classList.add('bus-line-picking');
+  busLineEditor.open(cityState, depotId, line);
+}
+
+function pickBusStop(clientX: number, clientY: number): void {
+  if (!cityState || !busLineEditor.isOpen()) return;
+  const point = busLineRaycaster.getWorldPosition(clientX, clientY, sceneManager.camera);
+  if (!point) return;
+  const x = Math.floor(point.x / CELL_SIZE), z = Math.floor(point.z / CELL_SIZE);
+  const id = cityState.grid[x]?.[z]?.buildingId;
+  busLineEditor.tapCell(x, z, id ? cityState.buildings.find(b => b.id === id) : undefined);
+}
+
+/** Lines show while one is drawn (all of them, the draft on top) and for a selected Bus Depot. */
+function syncBusLineOverlay(): void {
+  const lines = cityState?.busLines ?? [];
+  const cardId = buildingCard.isVisible() ? buildingCard.getBuildingId() : null;
+  const depot = cardId ? cityState?.buildings.find(b => b.id === cardId && b.type === BuildingType.TRANS_BUS_DEPOT) : undefined;
+  const editing = busLineEditor.isOpen();
+  const mode = editing ? 'edit' : depot ? `depot:${depot.id}` : '';
+  // Cheap to build each frame: a handful of short lines.
+  const key = mode && `${mode}|${cityState?.id}|${cityState?.buildings.length}|${JSON.stringify(lines)}|${JSON.stringify(busLineDraft)}`;
+  if (key === busOverlayKey) return;
+  busOverlayKey = key;
+  if (!cityState || !mode) return busLineOverlay.clear();
+  const shown = editing ? lines : lines.filter(l => l.startDepotId === depot!.id || l.endDepotId === depot!.id);
+  const focus = new Set(editing ? [] : shown.map(l => l.id));
+  busLineOverlay.show(cityState, shown, focus, editing ? busLineDraft : null);
+}
+
 const contractPanel = new ContractPanel(uiRoot, {
   onSign: (terms) => {
     if (isReadOnlyCity) return Promise.resolve({ success: false, error: 'Read-only view: contracts can\'t be changed' });
@@ -909,6 +994,9 @@ connect({
 
   onCityState: (city, players) => {
     if (cityState && cityState.id !== city.id) streetAtelier.hide();
+    // A fresh copy of the city on screen (a bus line saved, streets renamed) keeps its traffic moving.
+    const sameCity = cityState?.id === city.id && !(city.tick === 0 && cityState.tick > 0);
+    if (!sameCity) busLineEditor.close();
     if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
       exploreMode.stop();
       buildingCard.hide();
@@ -926,9 +1014,17 @@ connect({
     utilityLayerEditor.update(city);
     edgeRoadIndicator.update(city.buildings, worldState, city.id);
     refreshConnectionPoints(city);
-    carManager.clear();
-    boatManager.clear();
-    trainManager.clear();
+    if (!sameCity) {
+      carManager.clear();
+      boatManager.clear();
+      trainManager.clear();
+    }
+    busLineEditor.refresh(city);
+    if (buildingCard.isVisible()) {
+      const shown = city.buildings.find(b => b.id === buildingCard.getBuildingId());
+      if (shown) buildingCard.show(shown, city, cityRenderer.getUtilityReport());
+      else buildingCard.hide();
+    }
     resourceBar.update(city.resources, cityState);
     refreshCityAdvisor(cityState);
     lobby.hide();
@@ -1711,7 +1807,9 @@ const modelGallery = new ModelGallery(uiRoot, () => gameMenu.show(), () => {
 window.addEventListener('keydown', (e) => {
   if (pascalEditor.isOpen() || e.code !== 'Escape' || cityAdvisor.isOpen() || streetAtelier.isVisible()) return;
 
-  if (shareModal.isVisible()) {
+  if (busLineEditor.isOpen()) {
+    busLineEditor.close();
+  } else if (shareModal.isVisible()) {
     shareModal.hide();
   } else if (maslowPanel.isVisible()) {
     maslowPanel.hide();
@@ -1873,6 +1971,8 @@ function gameLoop(): void {
   zoomControl.update();
   syncTerritoryControls();
   territoryControls.update(sceneManager.camera, canvas);
+
+  syncBusLineOverlay();
 
   // Update sound system
   soundManager.updateZoom(sceneManager.getFrustumSize());

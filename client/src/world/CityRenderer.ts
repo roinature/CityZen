@@ -461,7 +461,8 @@ export class CityRenderer {
     const roads = indexRoads(state.buildings);
 
     // The ground only changes with the layout, or when a lot gets its first building.
-    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}`;
+    const busStops = new Set((state.busLines ?? []).flatMap(line => line.stops.map(stop => `${stop.x},${stop.z}`)));
+    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].sort().join(';')}`;
     for (const b of state.buildings) {
       key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}`;
     }
@@ -473,7 +474,7 @@ export class CityRenderer {
       this.scene.add(this.surface);
       this.railSurface.rebuild(state.buildings, state.grid.length, style);
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
-      this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming);
+      this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
     }
     this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: this.ground });
     this.syncModels(state.buildings, style, state.grid, roads);

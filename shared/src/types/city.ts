@@ -21,4 +21,6 @@ export interface CityState {
   updatedAt: number;
   /** Active city incidents awaiting or receiving emergency vehicle response. */
   emergencies?: CityEmergency[];
+  /** Bus lines run from the city's bus depots. */
+  busLines?: import('../logic/busLines.js').BusLine[];
 }

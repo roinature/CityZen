@@ -297,6 +297,8 @@ export class StreetFurniture {
   rebuild(
     buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, style: CityStyle, showTrees: boolean,
     isWater: (x: number, z: number) => boolean = () => false, streetNaming?: StreetNaming,
+    /** Road cells ("x,z") where a bus line stops: each gets a shelter on one sidewalk. */
+    busStops: ReadonlySet<string> = new Set(),
   ): void {
     this.clear();
     const lots = new Map<string, PlacedBuilding>();
@@ -322,6 +324,7 @@ export class StreetFurniture {
     const stops: Item[] = [];
     const stopBenches: Item[] = [];
     const stopBins: Item[] = [];
+    const sheltered = new Set<string>();
     const signs: StreetSignPlacement[] = [];
     const namedStreets = collectStreets(buildings, streetNaming);
     const pedestrians: Array<Item & { roll: number }> = [];
@@ -363,7 +366,18 @@ export class StreetFurniture {
         const lot = lots.get(`${lx},${lz}`)?.type;
         const facing = { fx: -dx, fz: -dz };
         const clear = (pt: { x: number; z: number }) => !isPointInDriveway(pt.x, pt.z, driveways);
-        if (phase === 0) {
+        // A bus line stops here: a shelter on the first sidewalk with room for one.
+        const cell = `${x},${z}`;
+        const shelterAt = at(SIDEWALK * 0.62, 0.05);
+        const stop = busStops.has(cell) && !sheltered.has(cell) && clear(shelterAt);
+        if (stop) {
+          sheltered.add(cell);
+          stops.push({ ...shelterAt, ...facing });
+          stopBenches.push({ ...shelterAt, ...facing });
+          const binAt = at(0.06, -0.26);
+          if (clear(binAt)) stopBins.push({ ...binAt, ...facing });
+        }
+        if (phase === 0 && !stop) {
           const pt = at(SIDEWALK * 0.7, 0);
           if (clear(pt)) trees.push({ ...pt, scale: 0.62 + roll(x, z, d) * 0.2, roll: roll(x, z, d + 7), pit: true });
         }
@@ -376,16 +390,13 @@ export class StreetFurniture {
         if (phase === 1) {
           const shops = lot === BuildingType.ZONE_COMMERCIAL;
           const bp = at(SIDEWALK * 0.62, 0.05);
-          // About one in eight shop-front bench slots becomes a bus shelter, which carries its own bench and bin.
-          const stop = shops && roll(x, z, d + 60) < 0.12 && clear(bp);
-          if (stop) stops.push({ ...bp, ...facing });
-          const benchTarget = stop ? stopBenches : benches;
-          if ((shops || lot === BuildingType.PARK) && roll(x, z, d + 40) < 0.55 && clear(bp)) benchTarget.push({ ...bp, ...facing });
+          // A shelter carries its own bench and bin.
+          if (!stop && (shops || lot === BuildingType.PARK) && roll(x, z, d + 40) < 0.55 && clear(bp)) benches.push({ ...bp, ...facing });
           if (lot === BuildingType.ZONE_INDUSTRIAL && clear(bp)) {
             (along % 2 ? crates : pallets).push({ ...bp, ...facing });
           }
           const binp = at(0.06, -0.26);
-          if ((shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) (stop ? stopBins : bins).push({ ...binp, ...facing });
+          if (!stop && (shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) bins.push({ ...binp, ...facing });
         }
         // Stylized pedestrians strolling along urban sidewalks (busier outside shops & parks)
         const busy = lot === BuildingType.ZONE_COMMERCIAL || lot === BuildingType.PARK;

@@ -21,6 +21,7 @@ import {
   isRailTrack,
   isRoadDrivable,
 } from '@cityzen/shared';
+import { getTransitTrafficFactor, type BusLine } from '@cityzen/shared';
 import {
   DX,
   DZ,
@@ -230,6 +231,8 @@ interface ServiceTrip {
   flashers: THREE.MeshStandardMaterial[];
   /** Active city emergency this vehicle is responding to, if any. */
   emergencyId?: string;
+  /** Set on a bus running a bus line: it calls at these stops in order, then ends at `home`. */
+  line?: { id: string; sig: string; stops: readonly { x: number; z: number }[] };
 }
 
 /** A service building and the road cell / driveway its vehicles pull out onto. */
@@ -334,6 +337,11 @@ export interface DepotFleetStatus {
   vehicles: DepotVehicleStatus[];
 }
 
+/** What a running bus needs to stay on its line: the route and where it ends. */
+function lineSignature(line: BusLine): string {
+  return `${line.startDepotId}>${line.stops.map(s => `${s.x},${s.z}`).join(';')}>${line.endDepotId}`;
+}
+
 function fleetSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
@@ -400,6 +408,13 @@ export class CarManager {
   /** The car the player is riding in: kept on the road with a new trip whenever it arrives. */
   private riding: Car | null = null;
   private depots = new Map<string, Depot>();
+  /** The city's bus lines, and when each may send out its next bus. */
+  private busLines: readonly BusLine[] = [];
+  private busLinesRef: readonly BusLine[] | undefined;
+  private busLineNext = new Map<string, number>();
+  /** Share of car trips still made by car once riders take the bus (1 = no buses). */
+  private trafficFactor = 1;
+  private trafficFactorKey = '';
   private reportedResponding = new Set<string>();
   private reportedResolved = new Set<string>();
 
@@ -646,6 +661,7 @@ export class CarManager {
     this.syncNetwork(state, dt);
     const net = this.network;
     if (!net) return;
+    this.syncBusLines(state);
 
     this.lights.update(dt);
     for (const j of net.junctions) {
@@ -658,6 +674,7 @@ export class CarManager {
     if (this.enabled) this.adjustCarCount(net, dt);
     this.dispatchEmergencies(net, state);
     if (this.enabled) this.dispatchServices(net);
+    if (this.enabled) this.dispatchLineBuses(net);
     this.buildHash();
 
     // Perception must be current before validating last frame's reservations.
@@ -793,7 +810,7 @@ export class CarManager {
   // ── Population ────────────────────────────────────────────
 
   private adjustCarCount(net: RoadNetwork, dt: number): void {
-    const desired = Math.min(this.maxCarLimit, Math.floor(net.tiles.length * CARS_PER_ROAD));
+    const desired = Math.min(this.maxCarLimit, Math.floor(net.tiles.length * CARS_PER_ROAD * this.trafficFactor));
     let active = 0, present = 0;
     for (const car of this.cars) {
       if (car.service || car.leaving >= 0 || car.lotSlot) continue;
@@ -1282,7 +1299,8 @@ export class CarManager {
     // If a depot's fleet size was lowered, recall excess non-emergency vehicles cleanly.
     const activeByDepot = new Map<string, Car[]>();
     for (const car of this.cars) {
-      if (car.manual || !car.service || car.leaving >= 0) continue;
+      // Line buses answer to their line, not to the depot's own fleet size.
+      if (car.manual || !car.service || car.service.line || car.leaving >= 0) continue;
       const list = activeByDepot.get(car.service.home) ?? [];
       list.push(car);
       activeByDepot.set(car.service.home, list);
@@ -1765,7 +1783,7 @@ export class CarManager {
     let total = 0;
     for (const car of this.cars) {
       if (car.manual || !car.service) continue;
-      out.set(car.service.home, (out.get(car.service.home) ?? 0) + 1);
+      if (!car.service.line) out.set(car.service.home, (out.get(car.service.home) ?? 0) + 1);
       total++;
     }
     for (const depot of this.depots.values()) {
@@ -1783,11 +1801,127 @@ export class CarManager {
     }
   }
 
+  // ── Bus lines ─────────────────────────────────────────────
+
+  /** Follows changes to the city's bus lines: buses of a changed or removed line head home. */
+  private syncBusLines(state: CityState): void {
+    // Homes grow without the building list changing length, so look again every few seconds.
+    const key = `${state.buildings.length}:${state.updatedAt}:${Math.floor(this.time / 10)}`;
+    if (state.busLines === this.busLinesRef && key === this.trafficFactorKey) return;
+    this.trafficFactorKey = key;
+    this.trafficFactor = getTransitTrafficFactor(state);
+    if (state.busLines === this.busLinesRef) return;
+    this.busLinesRef = state.busLines;
+    this.busLines = state.busLines ?? [];
+    const sigs = new Map(this.busLines.map(line => [line.id, lineSignature(line)] as const));
+    for (const car of this.cars) {
+      const sv = car.service;
+      if (!sv?.line || car.manual || sigs.get(sv.line.id) === sv.line.sig) continue;
+      // The line changed under this bus: finish the trip at the depot.
+      sv.line = undefined;
+      if (!this.sendVehicleHome(car)) this.requestRetirement(car);
+    }
+    for (const id of [...this.busLineNext.keys()]) if (!sigs.has(id)) this.busLineNext.delete(id);
+  }
+
+  /** The tiles a bus may call at for a stop: on an avenue, either carriageway at that point. */
+  private lineStopTiles(net: RoadNetwork, stops: readonly { x: number; z: number }[], index: number): Tile[] {
+    const stop = stops[index];
+    const tile = stop && net.tileAt(stop.x, stop.z);
+    if (!tile) return [];
+    if (!tile.wide) return [tile];
+    const out: Tile[] = [];
+    for (let dx = 0; dx < tile.bw; dx++) {
+      for (let dz = 0; dz < tile.bd; dz++) {
+        const t = net.tileAt(tile.bx + dx, tile.bz + dz);
+        if (t && t.building === tile.building && (tile.axisX ? t.x === tile.x : t.z === tile.z)) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  /** Where a line bus goes after stop `index - 1`: stop `index`, or the road outside its final depot. */
+  private lineTargets(net: RoadNetwork, stops: readonly { x: number; z: number }[], index: number, endDepotId: string): Tile[] {
+    if (index < stops.length) return this.lineStopTiles(net, stops, index);
+    const depot = this.depots.get(endDepotId);
+    return depot ? [depot.tile] : [];
+  }
+
+  /**
+   * Which stop tile to call at, arriving in which heading, so that this leg
+   * plus the next one (on to any of `thens`) is shortest. A bus that pulls up
+   * facing away from its next stop has to drive on to a dead end to turn
+   * round, and on an avenue it may call at either carriageway.
+   */
+  private chooseLineLeg(
+    net: RoadNetwork, start: Tile, startDirs: readonly number[], goals: readonly Tile[], thens: readonly Tile[], car?: Car,
+  ): { goal: Tile; arriveDir?: number } | null {
+    let best: { goal: Tile; arriveDir?: number } | null = null;
+    let bestLength = Infinity;
+    for (const goal of goals) {
+      for (let dir = 0; dir < 4; dir++) {
+        const leg = net.findRoute(start, startDirs, { tile: goal, exitDir: -1, arriveDir: dir }, car);
+        if (!leg || leg.length < 2) continue;
+        let onward = thens.length ? Infinity : 0;
+        for (const then of thens) {
+          const next = then === goal ? [] : net.findRoute(goal, [dir], { tile: then, exitDir: -1 });
+          if (next) onward = Math.min(onward, next.length);
+        }
+        if (leg.length + onward < bestLength) { bestLength = leg.length + onward; best = { goal, arriveDir: dir }; }
+      }
+    }
+    // Unreachable in every heading: let the planner find any way there.
+    return best ?? (goals[0] ? { goal: goals[0] } : null);
+  }
+
+  /** Keeps each line running its number of buses, spaced out along the route. */
+  private dispatchLineBuses(net: RoadNetwork): void {
+    if (!this.busLines.length) return;
+    const running = new Map<string, number>();
+    let total = 0;
+    for (const car of this.cars) {
+      if (car.manual || !car.service) continue;
+      total++;
+      if (car.service.line) running.set(car.service.line.id, (running.get(car.service.line.id) ?? 0) + 1);
+    }
+    for (const line of this.busLines) {
+      if (total >= MAX_SERVICE_VEHICLES) return;
+      const next = this.busLineNext.get(line.id) ?? this.time + 1 + Math.random() * 3;
+      this.busLineNext.set(line.id, next);
+      if (this.time < next || (running.get(line.id) ?? 0) >= line.buses) continue;
+      const depot = this.depots.get(line.startDepotId);
+      const car = depot && this.depots.has(line.endDepotId) ? this.spawnLineBus(net, depot, line) : null;
+      if (!car) {
+        this.busLineNext.set(line.id, this.time + 3);
+        continue;
+      }
+      this.cars.push(car);
+      total++;
+      // Space the buses of a line out, so they do not travel in a convoy.
+      this.busLineNext.set(line.id, this.time + 8 + Math.random() * 4);
+    }
+  }
+
+  private spawnLineBus(net: RoadNetwork, depot: Depot, line: BusLine): Car | null {
+    const leg = this.chooseLineLeg(net, depot.tile, [0, 1, 2, 3], this.lineStopTiles(net, line.stops, 0), this.lineTargets(net, line.stops, 1, line.endDepotId));
+    if (!leg) return null;
+    const car = this.spawnService(net, depot, leg.goal, leg.arriveDir);
+    if (!car) return null;
+    const sv = car.service!;
+    sv.home = line.endDepotId;
+    sv.stopsLeft = line.stops.length;
+    sv.line = { id: line.id, sig: lineSignature(line), stops: line.stops.map(s => ({ ...s })) };
+    return car;
+  }
+
   /** Plans a route from `start` and builds its path, or null when unreachable. */
   private planTrip(
     net: RoadNetwork, start: Tile, startDirs: readonly number[], goal: Tile, car?: Car,
+    /** The heading to reach `goal` in, when it matters (a bus lining up for its next stop). */
+    arriveDir?: number,
   ): { steps: { tile: Tile; dir: number }[]; path: Path } | null {
-    let steps = net.findRoute(start, startDirs, { tile: goal, exitDir: -1 }, car);
+    let steps = net.findRoute(start, startDirs, { tile: goal, exitDir: -1, arriveDir }, car);
+    if (!steps && arriveDir !== undefined) steps = net.findRoute(start, startDirs, { tile: goal, exitDir: -1 }, car);
     if (!steps && car && start === goal) {
       // Returning to the same block in the same direction needs a nonzero
       // loop, not a fresh all-directions search from a parked midpoint.
@@ -1813,11 +1947,11 @@ export class CarManager {
     return { steps, path };
   }
 
-  private spawnService(net: RoadNetwork, depot: Depot): Car | null {
+  private spawnService(net: RoadNetwork, depot: Depot, toward?: Tile, arriveDir?: number): Car | null {
     const profile = SERVICE_PROFILES[depot.kind];
-    const goal = this.pickStop(net, depot.tile);
+    const goal = toward ?? this.pickStop(net, depot.tile);
     if (!goal) return null;
-    const trip = this.planTrip(net, depot.tile, [0, 1, 2, 3], goal);
+    const trip = this.planTrip(net, depot.tile, [0, 1, 2, 3], goal, undefined, arriveDir);
     if (!trip) return null;
     const { steps, path } = trip;
     if (
@@ -1886,8 +2020,14 @@ export class CarManager {
     let trip: ReturnType<CarManager['planTrip']> = null;
     let depot: Depot | undefined;
     if (sv.stopsLeft > 0) {
-      const goal = this.pickStop(net, start);
-      if (goal) trip = this.planTrip(net, start, [lastDir], goal, car);
+      if (sv.line) {
+        const next = sv.line.stops.length - sv.stopsLeft;
+        const leg = this.chooseLineLeg(net, start, [lastDir], this.lineStopTiles(net, sv.line.stops, next), this.lineTargets(net, sv.line.stops, next + 1, sv.home), car);
+        if (leg) trip = this.planTrip(net, start, [lastDir], leg.goal, car, leg.arriveDir);
+      } else {
+        const goal = this.pickStop(net, start);
+        if (goal) trip = this.planTrip(net, start, [lastDir], goal, car);
+      }
       if (trip) for (let k = 0; k < trip.path.speed.length; k++) trip.path.speed[k] *= profile.speed;
     }
     if (!trip) {

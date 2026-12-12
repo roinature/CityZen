@@ -488,7 +488,8 @@ export class RoadNetwork {
   findRoute(
     start: Tile,
     startDirs: readonly number[],
-    goal: { tile: Tile; exitDir: number },
+    /** `arriveDir`, when set, is the heading the route must reach the goal in. */
+    goal: { tile: Tile; exitDir: number; arriveDir?: number },
     startAt?: { x: number; z: number; yaw: number },
   ): RouteStep[] | null {
     const n = this.tiles.length * 4;
@@ -508,7 +509,8 @@ export class RoadNetwork {
       const h = state & 3;
       const cost = dist[state];
       // Arrived (an exit gate must be left without turning back on ourselves).
-      if (t === goal.tile && cost > 0 && (goal.exitDir < 0 || h !== opposite(goal.exitDir))) {
+      if (t === goal.tile && cost > 0 && (goal.exitDir < 0 || h !== opposite(goal.exitDir))
+        && (goal.arriveDir === undefined || h === goal.arriveDir)) {
         found = state;
         break;
       }

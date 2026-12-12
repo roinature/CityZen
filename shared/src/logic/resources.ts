@@ -26,6 +26,7 @@ import {
 import { LifeStage } from '../types/person.js';
 import { calculateLaborStats } from './labor.js';
 import { evaluateCityUtilities } from './utilities.js';
+import { getBusLineUpkeep } from './busLines.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -330,6 +331,9 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
     }
   }
 
+  // Buses and stops of the city's bus lines count as transport.
+  roads += getBusLineUpkeep(state);
+
   const total = round2(utilities + safety + civic + roads + zones);
   return {
     utilities: round2(utilities),
@@ -342,7 +346,7 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
 }
 
 export function calculateMaintenance(state: CityState): number {
-  return round2(state.buildings.reduce((sum, b) => sum + getBuildingMaintenance(b), 0));
+  return round2(state.buildings.reduce((sum, b) => sum + getBuildingMaintenance(b), 0) + getBusLineUpkeep(state));
 }
 
 export function calculateNetIncome(state: CityState): number {

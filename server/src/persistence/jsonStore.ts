@@ -46,6 +46,7 @@ interface StoredFinances {
   taxRates?: TaxRates;
   claimedMilestones?: string[];
   utilityContracts?: UtilityContract[];
+  busLines?: CityState['busLines'];
 }
 
 let financesColumnExists = false;
@@ -161,6 +162,7 @@ async function writeCityState(
       taxRates: state.resources.taxRates,
       claimedMilestones: state.resources.claimedMilestones ?? [],
       utilityContracts: state.resources.utilityContracts ?? [],
+      busLines: state.busLines ?? [],
     });
     await tx.$executeRaw`UPDATE "City" SET "finances" = ${financesJson}::jsonb WHERE "id" = ${cityId}`;
   }
@@ -265,6 +267,7 @@ async function readCityState(
 
   return {
     streetNaming: finances.streetNaming,
+    busLines: finances.busLines ?? [],
     siteId: city.siteId ?? undefined,
     id: city.id,
     name: city.name,

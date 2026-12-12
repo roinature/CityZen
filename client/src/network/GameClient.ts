@@ -269,6 +269,14 @@ export class GameClient implements CityConnection {
     return result;
   }
 
+  async saveBusLine(line: import('@cityzen/shared').BusLineDraft, playerId?: string): Promise<{ success: boolean; lineId?: string; error?: string }> {
+    return this.post('/api/city/bus-line', { line, playerId });
+  }
+
+  async deleteBusLine(lineId: string, playerId?: string): Promise<{ success: boolean; error?: string }> {
+    return this.post('/api/city/bus-line/delete', { lineId, playerId });
+  }
+
   async setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId?: string): Promise<{ success: boolean; error?: string }> {
     return this.post('/api/city/street-names', { naming, playerId });
   }

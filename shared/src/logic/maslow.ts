@@ -6,7 +6,7 @@ import {
   getUpgradeOutputMultiplier,
   getUpgradeQualityMultiplier,
 } from '../constants/upgrades.js';
-import { getPumpCapacityMultiplier, isRailStation, isRailTrack, isUtilityConduit, isZone } from '../types/building.js';
+import { BuildingType, getPumpCapacityMultiplier, isRailStation, isRailTrack, isUtilityConduit, isZone } from '../types/building.js';
 import {
   SERVICE_BASE_SATISFACTION, SERVICE_QUALITY_FACTOR,
   SMALL_TOWN_SATISFACTION, SMALL_TOWN_POPULATION, SMALL_TOWN_FADE_POPULATION,
@@ -20,6 +20,7 @@ import {
 } from './utilities.js';
 import { evaluateRailNetwork } from './rail.js';
 import { getServiceCenter, getServiceRadius } from './serviceCoverage.js';
+import { BUS_DEPOT_STANDALONE_SHARE, evaluateBusNetwork } from './busLines.js';
 
 // ── City Maslow Capacity ────────────────────────────────────
 
@@ -50,6 +51,7 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
 
   const utilities = utilityReport ?? evaluateCityUtilities(state);
   const railReport = evaluateRailNetwork(state);
+  const busReport = evaluateBusNetwork(state);
   const { summary } = utilities;
   const totalConsumers = summary.poweredBuildings + summary.unpoweredBuildings;
 
@@ -116,17 +118,30 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
       }
     }
 
+    // A bus depot does most of its good through its lines' stops (added below);
+    // on its own it keeps only a small citywide share.
+    const depotMult = building.type === BuildingType.TRANS_BUS_DEPOT ? BUS_DEPOT_STANDALONE_SHARE : 1;
+
     const radius = getServiceRadius(building);
     const reach = radius > 0 ? { center: getServiceCenter(building), radius } : {};
 
     for (const mc of contributions) {
-      const effectiveCap = Math.round(mc.capacityServed * pumpMult * upgradeCapMult * railCapMult * operationalFactor);
+      const effectiveCap = Math.round(mc.capacityServed * pumpMult * upgradeCapMult * railCapMult * operationalFactor * depotMult);
       if (effectiveCap <= 0) continue;
       const effectiveValue = mc.value * upgradeQualityMult * railQualityMult;
       profile[mc.need].totalValue += effectiveValue * operationalFactor;
       profile[mc.need].totalCapacity += effectiveCap;
       profile[mc.need].providers.push({ value: effectiveValue, capacity: effectiveCap, ...reach });
     }
+  }
+
+  // Stops on running bus lines serve the homes within walking distance.
+  for (const stop of busReport.providers) {
+    if (stop.capacity <= 0) continue;
+    const need = profile[MaslowNeed.LOVE_BELONGING];
+    need.totalValue += stop.value;
+    need.totalCapacity += stop.capacity;
+    need.providers.push({ value: stop.value, capacity: stop.capacity, center: stop.center, radius: stop.radius });
   }
 
   return profile;

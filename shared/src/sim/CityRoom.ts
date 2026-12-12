@@ -1,5 +1,6 @@
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
+import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
 import { newId } from './id.js';
 import type { CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
@@ -593,6 +594,15 @@ export class CityRoom {
     // Stations are built over the railway; taking one down leaves the line itself intact.
     if (isRailStation(building.type)) this.restoreStationTrack(building);
 
+    // Lines that start or end at a demolished depot go with it.
+    if (building.type === BuildingType.TRANS_BUS_DEPOT && this.state.busLines?.length) {
+      const kept = this.state.busLines.filter(l => l.startDepotId !== buildingId && l.endDepotId !== buildingId);
+      if (kept.length !== this.state.busLines.length) {
+        this.state.busLines = kept;
+        this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
+      }
+    }
+
     this.onMutated();
     return { success: true };
   }
@@ -859,6 +869,37 @@ export class CityRoom {
     return { success: true };
   }
 
+  /**
+   * Creates a bus line, or replaces one when `input.id` names an existing line.
+   * New stops are paid for; the line's route must drive from depot to depot.
+   */
+  saveBusLine(input: unknown): { success: boolean; lineId?: string; cost?: number; error?: string } {
+    const { line, error } = sanitizeBusLine(this.state, input, newId());
+    if (!line) return { success: false, error };
+    const lines = this.state.busLines ?? [];
+    const index = lines.findIndex(l => l.id === line.id);
+    const cost = getBusLineCost(line, index >= 0 ? lines[index] : undefined);
+    if (!this.unlimitedMoney && this.state.resources.money < cost) {
+      return { success: false, error: `Insufficient funds (need $${cost.toLocaleString()})` };
+    }
+    if (!this.unlimitedMoney) this.state.resources.money -= cost;
+    this.state.busLines = index >= 0 ? lines.map((l, i) => (i === index ? line : l)) : [...lines, line];
+    this.state.updatedAt = Date.now();
+    this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
+    this.onMutated();
+    return { success: true, lineId: line.id, cost };
+  }
+
+  deleteBusLine(lineId: string): { success: boolean; error?: string } {
+    const lines = this.state.busLines ?? [];
+    if (!lines.some(l => l.id === lineId)) return { success: false, error: 'That bus line no longer exists' };
+    this.state.busLines = lines.filter(l => l.id !== lineId);
+    this.state.updatedAt = Date.now();
+    this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
+    this.onMutated();
+    return { success: true };
+  }
+
   setTaxRate(rate: number): { success: boolean; error?: string } {
     return this.setTaxRates({ residential: rate, commercial: rate, industrial: rate });
   }
@@ -1027,6 +1068,7 @@ export class CityRoom {
       clock: createInitialClock(),
       tick: 0,
       emergencies: [],
+      busLines: [],
       updatedAt: Date.now(),
     };
 
@@ -1052,6 +1094,7 @@ export class CityRoom {
       clock: createInitialClock(),
       tick: 0,
       emergencies: [],
+      busLines: [],
       updatedAt: Date.now(),
     };
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;

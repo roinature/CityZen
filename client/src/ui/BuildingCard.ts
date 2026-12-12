@@ -10,7 +10,11 @@ import {
   UTILITY_PUMP_LEVELS,
   ZONE_DENSITY_COSTS,
   ZoneDensity,
+  BUS_STOP_WALK_RADIUS,
+  BUS_DEPOT_STANDALONE_SHARE,
+  BUS_RIDERS_PER_BUS,
   calculateLaborStats,
+  evaluateBusNetwork,
   canDockBoats,
   evaluateCityUtilities,
   getBuildingMaintenance,
@@ -78,6 +82,10 @@ export interface BuildingCardCallbacks {
   onMove: (building: PlacedBuilding) => void;
   onDemolish: (building: PlacedBuilding) => void;
   onClose?: () => void;
+  /** Bus depots: draw a new line from this depot, edit or delete one. */
+  onNewBusLine?: (depotId: string) => void;
+  onEditBusLine?: (lineId: string) => void;
+  onDeleteBusLine?: (lineId: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const MASLOW_LABELS: Record<MaslowNeed, string> = {
@@ -167,6 +175,36 @@ export function residentsInServiceRadius(state: CityState, building: PlacedBuild
   return total;
 }
 
+/** Riders the running lines starting at a depot can carry, and how many live near their stops. */
+export function computeDepotLineService(
+  state: CityState,
+  depot: PlacedBuilding,
+): { lines: number; buses: number; capacity: number; residents: number; served: number; quality: number } {
+  const empty = { lines: 0, buses: 0, capacity: 0, residents: 0, served: 0, quality: 0 };
+  if (depot.type !== BuildingType.TRANS_BUS_DEPOT) return empty;
+  const report = evaluateBusNetwork(state);
+  const stops = report.providers.filter(p => (state.busLines ?? []).some(l => l.id === p.lineId && l.startDepotId === depot.id));
+  if (!stops.length) return empty;
+  const lineIds = new Set(stops.map(s => s.lineId));
+  const buses = (state.busLines ?? []).filter(l => lineIds.has(l.id)).reduce((n, l) => n + l.buses, 0);
+  return { lines: lineIds.size, buses, ...busStopRidership(state, stops) };
+}
+
+function busStopRidership(
+  state: CityState,
+  stops: ReadonlyArray<{ center: { x: number; z: number }; radius: number; capacity: number; value: number }>,
+): { capacity: number; residents: number; served: number; quality: number } {
+  const capacity = stops.reduce((n, s) => n + s.capacity, 0);
+  const pops = new Map((state.resources.zonePopulations ?? []).map(z => [z.buildingId, z.population] as const));
+  let residents = 0;
+  for (const b of state.buildings) {
+    if (b.type !== BuildingType.ZONE_RESIDENTIAL || !stops.length) continue;
+    const x = b.position.x + 0.5, z = b.position.z + 0.5;
+    if (stops.some(s => (x - s.center.x) ** 2 + (z - s.center.z) ** 2 <= s.radius * s.radius)) residents += pops.get(b.id) ?? 0;
+  }
+  return { capacity, residents, served: Math.min(capacity, residents), quality: stops[0]?.value ?? 0 };
+}
+
 export function computeBuildingServiceReach(
   state: CityState,
   targetBuilding: PlacedBuilding,
@@ -221,6 +259,8 @@ export function computeBuildingServiceReach(
     : 1;
   const targetUpgradeCapMult = getUpgradeOutputMultiplier(targetBuilding);
   const targetUpgradeQualityMult = getUpgradeQualityMultiplier(targetBuilding);
+  // A bus depot keeps only a small share of its capacity on its own; its lines do the rest.
+  const depotShare = (b: PlacedBuilding): number => b.type === BuildingType.TRANS_BUS_DEPOT ? BUS_DEPOT_STANDALONE_SHARE : 1;
   // Neighbourhood services only serve residents living inside their radius.
   const hasRadius = getServiceRadius(targetBuilding) > 0;
   const targetCenter = getServiceCenter(targetBuilding);
@@ -233,7 +273,7 @@ export function computeBuildingServiceReach(
   };
 
   return contributions.map(mc => {
-    const scaledRawCap = Math.round(mc.capacityServed * targetPumpMult * targetUpgradeCapMult);
+    const scaledRawCap = Math.round(mc.capacityServed * targetPumpMult * targetUpgradeCapMult * depotShare(targetBuilding));
     const effectiveCapacity = Math.round(scaledRawCap * targetFactor);
     const scaledQuality = mc.value * targetUpgradeQualityMult;
     if (effectiveCapacity <= 0 || population <= 0) {
@@ -260,8 +300,16 @@ export function computeBuildingServiceReach(
         : 1;
       const uCapMult = getUpgradeOutputMultiplier(b);
       const uQualMult = getUpgradeQualityMultiplier(b);
-      const cap = Math.round(match.capacityServed * pMult * uCapMult * f);
+      const cap = Math.round(match.capacityServed * pMult * uCapMult * f * depotShare(b));
       if (cap > 0) providers.push({ id: b.id, value: match.value * uQualMult, cap });
+    }
+    if (mc.need === MaslowNeed.LOVE_BELONGING) {
+      // Bus stops serve the same need first (higher quality), but only for the
+      // residents living near them.
+      if (!hasRadius) {
+        const stops = busStopRidership(state, evaluateBusNetwork(state).providers);
+        if (stops.served > 0) providers.push({ id: 'bus-stops', value: stops.quality, cap: stops.served });
+      }
     }
     providers.sort((a, b) => b.value - a.value);
 
@@ -557,6 +605,10 @@ export class BuildingCard {
     } else if (isZone(building.type) && (building.developmentLevel ?? 0) === 0) {
       badgeText = roadConnected ? 'Developing' : 'Needs Road';
       badgeTone = roadConnected ? 'muted' : 'warn';
+    } else if (building.type === BuildingType.TRANS_BUS_DEPOT) {
+      const lines = (state.busLines ?? []).filter(l => l.startDepotId === building.id || l.endDepotId === building.id);
+      if (!roadConnected) { badgeText = 'No Road Access'; badgeTone = 'warn'; }
+      else if (!lines.length) { badgeText = 'No Bus Lines'; badgeTone = 'muted'; }
     } else if (fleetCfg && getEffectiveFleetSize(building) === 0) {
       badgeText = 'Fleet Suspended';
       badgeTone = 'warn';
@@ -680,6 +732,13 @@ export class BuildingCard {
           pill.textContent = `${MASLOW_LABELS[r.need]} +${Math.round(r.quality * r.factor)} (cap ${r.effectiveCapacity})`;
           tags.appendChild(pill);
         }
+        const lineService = computeDepotLineService(state, building);
+        if (lineService.lines > 0) {
+          const pill = document.createElement('span');
+          pill.className = 'building-tag';
+          pill.textContent = `Bus lines +${Math.round(lineService.quality)} (cap ${lineService.capacity})`;
+          tags.appendChild(pill);
+        }
         this.cardDataEl.appendChild(tags);
       }
     }
@@ -718,7 +777,14 @@ export class BuildingCard {
       const pumpMult = (isWaterFacilityBuilding(building.type) || isSewageFacilityBuilding(building.type))
         ? getPumpCapacityMultiplier(building)
         : 1;
-      const diff = Math.round(primary.capacityServed * pumpMult * (tier.outputMultiplier - prevMult));
+      let diff = Math.round(primary.capacityServed * pumpMult * (tier.outputMultiplier - prevMult));
+      if (building.type === BuildingType.TRANS_BUS_DEPOT) {
+        // The depot's own share, plus every bus of the lines it runs.
+        const buses = (this.lastState?.busLines ?? [])
+          .filter(l => l.startDepotId === building.id)
+          .reduce((n, l) => n + l.buses, 0);
+        diff = Math.round((primary.capacityServed * BUS_DEPOT_STANDALONE_SHARE + buses * BUS_RIDERS_PER_BUS) * (tier.outputMultiplier - prevMult));
+      }
       if (diff > 0) deltas.push(`+${diff.toLocaleString()} served`);
     }
     if (def.effects.jobs) {
@@ -924,12 +990,20 @@ export class BuildingCard {
 
   private renderFleet(building: PlacedBuilding, state: CityState): void {
     this.fleetEl.replaceChildren();
+    const title = this.fleetEl.parentElement?.querySelector('.building-card-section-title');
+    if (title) title.textContent = building.type === BuildingType.TRANS_BUS_DEPOT ? 'Bus Lines' : 'Fleet Management';
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
 
     // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
     if (isRailStation(building.type)) {
       this.renderRailSection(building, state);
       if (!fleetCfg) return;
+    }
+
+    // Bus depots run bus lines instead of a roaming fleet.
+    if (building.type === BuildingType.TRANS_BUS_DEPOT) {
+      this.renderBusLines(building, state);
+      return;
     }
 
     // 1. Road Service Fleet Depot (Police, Fire, Health, Sanitation, Transit)
@@ -1261,6 +1335,17 @@ export class BuildingCard {
           : undefined;
       addOccupancyMeter('Citizens Served', primary.served, primary.effectiveCapacity, noun, '#a7dfb8', detail);
       renderedAny = true;
+    }
+    const lineService = computeDepotLineService(state, building);
+    if (lineService.lines > 0) {
+      addOccupancyMeter(
+        'Bus Line Riders',
+        lineService.served,
+        lineService.capacity,
+        'passengers',
+        '#7fc8f8',
+        `${lineService.residents.toLocaleString()} residents live within ${BUS_STOP_WALK_RADIUS} tiles of a stop · ${lineService.buses} bus${lineService.buses === 1 ? '' : 'es'} on ${lineService.lines} line${lineService.lines === 1 ? '' : 's'}`,
+      );
     }
     this.appendServiceRadius(building, state);
 
@@ -1636,6 +1721,71 @@ export class BuildingCard {
       this.busyUpgrade = false;
       if (this.lastState) this.refresh(this.lastState);
     }
+  }
+
+  /** The lines that start or end at a bus depot, and a button to draw a new one. */
+  private renderBusLines(building: PlacedBuilding, state: CityState): void {
+    const lines = (state.busLines ?? []).filter(l => l.startDepotId === building.id || l.endDepotId === building.id);
+    const routes = lines.length ? evaluateBusNetwork(state).routes : new Map();
+
+    const intro = document.createElement('div');
+    intro.className = 'building-card-note';
+    intro.textContent = lines.length
+      ? `Homes within ${BUS_STOP_WALK_RADIUS} tiles of a stop ride the bus: they feel more connected and drive less.`
+      : `Draw a bus line to serve neighbourhoods. Homes within ${BUS_STOP_WALK_RADIUS} tiles of a stop feel more connected and drive less.`;
+    this.fleetEl.appendChild(intro);
+
+    const list = document.createElement('ul');
+    list.className = 'bus-line-list';
+    for (const line of lines) {
+      const route = routes.get(line.id);
+      const item = document.createElement('li');
+      const loop = line.startDepotId === line.endDepotId;
+      item.innerHTML = `
+        <span class="bus-line-swatch" style="background:${line.color}"></span>
+        <span class="bus-line-meta">
+          <strong></strong>
+          <small>${line.stops.length} stops · ${line.buses} bus${line.buses === 1 ? '' : 'es'} · ${loop ? 'loop' : 'one way'}</small>
+          <small class="${route?.ok ? 'ok' : 'warn'}"></small>
+        </span>`;
+      item.querySelector('strong')!.textContent = line.name;
+      item.querySelector('small:last-child')!.textContent = route?.ok ? 'Running' : `⚠ ${route?.error ?? 'Not running'}`;
+      if (!this.readOnly) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'hud-button';
+        edit.textContent = 'Edit';
+        edit.addEventListener('click', () => this.callbacks.onEditBusLine?.(line.id));
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'hud-button';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete ${line.name}`);
+        del.addEventListener('click', async () => {
+          if (!window.confirm(`Delete the bus line "${line.name}"? Its stops are not refunded.`)) return;
+          const res = await this.callbacks.onDeleteBusLine?.(line.id);
+          if (res && !res.success) this.setFeedback(res.error ?? 'Could not delete the line', true);
+        });
+        item.append(edit, del);
+      }
+      list.appendChild(item);
+    }
+    if (lines.length) this.fleetEl.appendChild(list);
+
+    if (!hasRoadFrontage(state, building)) {
+      const warn = document.createElement('div');
+      warn.className = 'building-card-note warn';
+      warn.textContent = '⚠️ Build a street beside the depot so buses can leave it.';
+      this.fleetEl.appendChild(warn);
+      return;
+    }
+    if (this.readOnly || !this.callbacks.onNewBusLine) return;
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'hud-button fleet-action-btn bus-line-new';
+    add.textContent = '+ New bus line';
+    add.addEventListener('click', () => this.callbacks.onNewBusLine?.(building.id));
+    this.fleetEl.appendChild(add);
   }
 
   private setFeedback(msg: string, isError = false): void {

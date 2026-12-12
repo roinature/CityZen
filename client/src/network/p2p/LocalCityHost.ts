@@ -540,6 +540,16 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'busLineSave': {
+        const res = room.saveBusLine(args.line);
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'busLineDelete': {
+        const res = room.deleteBusLine(String(args.lineId || ''));
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'streetNames': {
         const res = room.setStreetNames(args.naming);
         if (res.success) this.markDirty();

@@ -277,3 +277,4 @@ export { WorldTickEngine } from './sim/WorldTickEngine.js';
 export type { TickRoom, WorldBroadcaster, WorldTickEngineOptions } from './sim/WorldTickEngine.js';
 
 export * from './logic/streetNames.js';
+export * from './logic/busLines.js';

@@ -393,8 +393,10 @@ export const SERVICE_BUILDING_FLEETS: Partial<Record<BuildingType, ServiceFleetC
     kind: 'garbage', defaultFleet: 1, maxFleet: 3,
     unitLabel: 'Sanitation Truck', pluralLabel: 'Sanitation Trucks', upkeepPerUnit: 2,
   },
+  // A bus depot keeps no roaming fleet: its buses belong to the bus lines run
+  // from it (see logic/busLines.ts). It stays here for its garage driveway.
   [BuildingType.TRANS_BUS_DEPOT]: {
-    kind: 'bus', defaultFleet: 3, maxFleet: 8,
+    kind: 'bus', defaultFleet: 0, maxFleet: 0,
     unitLabel: 'Transit Bus', pluralLabel: 'Transit Buses', upkeepPerUnit: 2,
   },
   [BuildingType.TRANS_TRAIN_STATION]: {

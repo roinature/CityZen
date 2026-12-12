@@ -29,6 +29,7 @@
     "models:airport": "node scripts/build-airport.mjs",
     "models:street-sign": "node scripts/build-street-sign.mjs",
     "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",
+    "models:taxi": "node scripts/bake-img2threejs.mjs taxi",
     "sounds:build": "node scripts/build-sounds.mjs",
     "models:review": "node scripts/review-img2threejs-pass.mjs",
     "pascal:build": "npm install --prefix pascal-embed --legacy-peer-deps --no-audit --no-fund && npm run build --prefix pascal-embed",
