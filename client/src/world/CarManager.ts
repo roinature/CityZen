@@ -6,6 +6,7 @@ import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
+import { createTaxi, loadTaxi } from './Taxi.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
 import { createKawasakiNinja, loadKawasakiNinja } from './KawasakiNinja.js';
@@ -61,6 +62,8 @@ const CAR_COLORS = [
   0x455a64, // slate grey
 ];
 const CARS_PER_ROAD = 0.15; // one car per ~7 road tiles
+/** Imported ambient models rotated through by spawnCar (see createAmbientMesh). */
+const AMBIENT_SLOTS = 9;
 const CAR_Y = 0.03; // wheels sit just above the road surface (road at 0.02)
 
 // All distances in cells, speeds in cells per second.
@@ -73,6 +76,8 @@ const ACCEL = 2.2;
 const BRAKE = 4;
 const BRAKE_MAX = 10;
 const APPROACH = 3;
+/** Seconds into a green that people still step out onto a signalled crossing. */
+const PEDESTRIAN_START_WINDOW = 3;
 /** Yield and roundabout entries are decided this close to the line. */
 const DECIDE = 1.0;
 const SPAWN_CLEARANCE = 0.8;
@@ -132,6 +137,7 @@ interface AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   dafTruck?: boolean;
+  taxi?: boolean;
 }
 
 /** A car driving across a border, from one town's traffic into the next. */
@@ -166,6 +172,7 @@ interface Car extends AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   dafTruck?: boolean;
+  taxi?: boolean;
   id: number;
   mesh: THREE.Group;
   tiles: (Tile | null)[];
@@ -380,6 +387,8 @@ export class CarManager {
   private scene: THREE.Object3D;
   private cars: Car[] = [];
   private network: RoadNetwork | null = null;
+  /** Signalled junctions by the road cells they cover. */
+  private signalAt = new Map<string, Junction>();
   private lights: TrafficLights;
   private roadSig = '';
   private fleetSig = '';
@@ -398,6 +407,7 @@ export class CarManager {
   private cheetahStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private dafTruckStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private taxiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -604,6 +614,22 @@ export class CarManager {
     return this.riding;
   }
 
+  /**
+   * The pedestrian signal for a crossing over road cell (x, z) beside a
+   * signalled junction: people walking along x cross with the x-axis green
+   * (the road they cross has red), and the same for z. They only step off
+   * early in the green, so they are mostly over before it changes. Null where
+   * no lights govern the crossing.
+   */
+  pedestrianSignal(x: number, z: number, walkAlongX: boolean): 'walk' | 'wait' | null {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const j = this.signalAt.get(`${x + dx},${z + dz}`);
+      if (!j) continue;
+      return j.phase === (walkAlongX ? 0 : 3) && j.timer < PEDESTRIAN_START_WINDOW ? 'walk' : 'wait';
+    }
+    return null;
+  }
+
   /** Positions of the traffic cars, in cells. */
   getCars(): readonly (Rideable & { readonly leaving: number })[] {
     return this.cars;
@@ -632,6 +658,7 @@ export class CarManager {
     if (this.cheetahStatus === 'failed') this.cheetahStatus = 'idle';
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
+    if (this.taxiStatus === 'failed') this.taxiStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.cars = [];
     this.riding = null;
@@ -773,6 +800,11 @@ export class CarManager {
     const net = new RoadNetwork(buildings, state.grid.length);
     this.network = net;
     this.lights.rebuild(net.junctions);
+    this.signalAt.clear();
+    for (const j of net.junctions) {
+      if (j.control !== 'signal') continue;
+      for (const t of j.tiles) this.signalAt.set(`${t.x},${t.z}`, j);
+    }
     this.refreshDepots(net, buildings);
 
     // Keep cars whose remaining route still exists; the rest pull away.
@@ -972,6 +1004,26 @@ export class CarManager {
     });
   }
 
+  private ensureTaxiModel(): void {
+    if (this.taxiStatus !== 'idle') return;
+    this.taxiStatus = 'loading';
+    void loadTaxi().then(() => {
+      this.taxiStatus = 'ready';
+      for (const car of this.cars) {
+        if (!car.taxi || car.mesh.name === 'yellow-cab') continue;
+        const mesh = createTaxi(createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.taxiStatus = 'failed';
+      console.warn('Taxi model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
   private ensureDafTruckModel(): void {
     if (this.dafTruckStatus !== 'idle') return;
     this.dafTruckStatus = 'loading';
@@ -1102,7 +1154,8 @@ export class CarManager {
       case 4: this.ensureFiestaModel(); return createFiesta(color, createContactShadow);
       case 5: this.ensureKansaiModel(); return createKansaiSpirit(color, createContactShadow);
       case 6: this.ensureKawasakiModel(); return createKawasakiNinja(createContactShadow);
-      default: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
+      case 7: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
+      default: this.ensureTaxiModel(); return createTaxi(createContactShadow);
     }
   }
 
@@ -1149,10 +1202,10 @@ export class CarManager {
 
       const color = pick(CAR_COLORS);
       // The fleet contains only detailed imported vehicles.
-      let slot = this.ambientSpawnCount % 8;
+      let slot = this.ambientSpawnCount % AMBIENT_SLOTS;
       let mesh: THREE.Group | null = null;
-      for (let i = 0; i < 8; i++) {
-        const candidate = (this.ambientSpawnCount + i) % 8;
+      for (let i = 0; i < AMBIENT_SLOTS; i++) {
+        const candidate = (this.ambientSpawnCount + i) % AMBIENT_SLOTS;
         mesh = this.createAmbientMesh(candidate, color);
         if (mesh) { slot = candidate; break; }
       }
@@ -1168,6 +1221,7 @@ export class CarManager {
         kansaiColor: slot === 5 ? color : undefined,
         kawasaki: slot === 6,
         dafTruck: slot === 7,
+        taxi: slot === 8,
       };
       return this.addAmbientCar(mesh, model, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
     }
@@ -2515,7 +2569,7 @@ export class CarManager {
     if (!gate || !this.border!.joined(gate)) return false;
     const model: AmbientModel = {
       pickupColor: car.pickupColor, cheetahColor: car.cheetahColor, miniColor: car.miniColor, civicColor: car.civicColor,
-      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck,
+      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck, taxi: car.taxi,
     };
     if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
     car.handedOff = true;

@@ -211,6 +211,22 @@ export class CityRenderer {
   }
 
   /** Run code that reads world/ground.ts against this town's ground. */
+  /**
+   * Where this town's traffic is (in cells), so people wait for a gap before
+   * crossing, and the pedestrian signals at junctions with lights.
+   */
+  setTraffic(
+    cars: () => readonly { readonly x: number; readonly z: number }[],
+    signal: (x: number, z: number, walkAlongX: boolean) => 'walk' | 'wait' | null,
+  ): void {
+    this.furniture.setTraffic(cars, signal);
+  }
+
+  /** Whether someone is walking over a crossing on this road cell: traffic stops short of it. */
+  isPedestrianCrossing(x: number, z: number): boolean {
+    return this.furniture.crowd.isCrossing(x, z);
+  }
+
   /** Draws the town as seen from afar: simple trees, no people or small street props. */
   setDistant(distant: boolean): void {
     this.onGround(() => {
@@ -476,6 +492,11 @@ export class CityRenderer {
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
     }
+    this.furniture.setCrowdDemand({
+      // A neighbouring town may come without its totals: nobody out walking there.
+      population: state.resources?.population ?? 0,
+      homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
+    });
     this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: this.ground });
     this.syncModels(state.buildings, style, state.grid, roads);
     const opacity = this.layerOpacity();

@@ -211,7 +211,9 @@ const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
 const boatManager = new BoatManager(sceneManager.scene);
 const trainManager = new TrainManager(sceneManager.scene);
-carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z));
+// Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
+carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
+cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
 const exploreMode = new ExploreMode(
   sceneManager.scene, sceneManager, cameraController, carManager, boatManager, trainManager,
   () => cityRenderer.getObstacles(), uiRoot, canvas,

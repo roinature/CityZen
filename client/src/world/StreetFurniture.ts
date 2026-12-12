@@ -3,7 +3,9 @@ import { collectStreets, streetNamesAt, type StreetNaming } from '@cityzen/share
 import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, ZoneDensity, isRailTrack, isRoad, type PlacedBuilding } from '@cityzen/shared';
 import { NvidiaProps } from './NvidiaProps.js';
-import { RenderPeople } from './RenderPeople.js';
+import { Crowd, type CrowdCar, type CrowdDemand, type PedestrianSignal } from './people/Crowd.js';
+import { CrowdRenderer } from './people/CrowdRenderer.js';
+import { SidewalkGraph } from './people/SidewalkGraph.js';
 import { ParkBenches } from './ParkBenches.js';
 import { TrashBins } from './TrashBins.js';
 import { BusStops } from './BusStops.js';
@@ -79,9 +81,6 @@ function parkFlora(x: number, z: number, bounded: (d: number) => boolean, out: F
     }
   }
 }
-const PED_TOPS = [0xe53935, 0x1e88e5, 0xfdd835, 0x00acc1, 0xff7043, 0x8e24aa, 0xf5f5f5, 0x43a047, 0xffb300];
-const PED_BOTTOMS = [0x1e293b, 0x334155, 0x1d4ed8, 0x3f3f46, 0x44403c];
-const PED_SKIN = [0xf5cfa8, 0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d];
 
 /** Merges multiple non-indexed BufferGeometries and bakes vertical AO shading into vertex colors. */
 function mergeCrownLobes(
@@ -183,7 +182,11 @@ export class StreetFurniture {
   private stopSlots: { benches: Item[]; bins: Item[]; keptBenches: Item[]; keptBins: Item[] } = { benches: [], bins: [], keptBenches: [], keptBins: [] };
   private hydrants = new FireHydrants(() => this.hideProceduralHydrants());
   private signs = new StreetSigns(() => this.hideProceduralSigns());
-  private people = new RenderPeople(() => this.hideProceduralPeople());
+  /** People walking the sidewalks between the town's buildings. */
+  readonly crowd = new Crowd();
+  private crowdView = new CrowdRenderer();
+  /** Where the town's traffic is, for people to wait for a gap. */
+  private cars: () => readonly CrowdCar[] = () => [];
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
   private flora = new FloraModels();
   private nvidia = new NvidiaProps(() => {});
@@ -201,7 +204,7 @@ export class StreetFurniture {
     this.group.add(this.busStops.group);
     this.group.add(this.hydrants.group);
     this.group.add(this.signs.group);
-    this.group.add(this.people.group);
+    this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
   }
@@ -248,13 +251,24 @@ export class StreetFurniture {
     }
   }
 
-  private hideProceduralPeople(): void {
-    for (const child of this.group.children) {
-      if (child.name === 'procedural-pedestrian') this.hideForGood(child);
+  update(dt: number): void {
+    if (this.distant) {
+      this.crowdView.hide();
+      return;
     }
+    this.crowd.update(dt, this.cars());
+    this.crowdView.update(dt, this.crowd.walkers);
   }
 
-  update(dt: number): void { this.people.update(dt); }
+  /** How many live in town, and where: sets how busy the sidewalks are. */
+  setCrowdDemand(demand: CrowdDemand): void {
+    this.crowd.setDemand(demand);
+  }
+
+  setTraffic(cars: () => readonly CrowdCar[], signal: PedestrianSignal): void {
+    this.cars = cars;
+    this.crowd.setSignals(signal);
+  }
 
   private hideProceduralSigns(): void {
     for (const child of this.group.children) {
@@ -288,6 +302,7 @@ export class StreetFurniture {
 
   setNight(amount: number): void {
     this.nightAmount = amount;
+    this.crowd.setNight(amount);
     this.streetlights.setNight(amount);
     if (!this.glow) return;
     this.glow.opacity = amount * 0.6;
@@ -300,7 +315,7 @@ export class StreetFurniture {
     /** Road cells ("x,z") where a bus line stops: each gets a shelter on one sidewalk. */
     busStops: ReadonlySet<string> = new Set(),
   ): void {
-    this.clear();
+    this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
     const driveways: DepotDriveway[] = [];
     for (const b of buildings) {
@@ -327,7 +342,6 @@ export class StreetFurniture {
     const sheltered = new Set<string>();
     const signs: StreetSignPlacement[] = [];
     const namedStreets = collectStreets(buildings, streetNaming);
-    const pedestrians: Array<Item & { roll: number }> = [];
     const road = (x: number, z: number) => roads.get(`${x},${z}`);
 
     for (const { x, z, type, building } of roads.values()) {
@@ -398,22 +412,6 @@ export class StreetFurniture {
           const binp = at(0.06, -0.26);
           if (!stop && (shops || lot === BuildingType.ZONE_RESIDENTIAL) && roll(x, z, d + 50) < (shops ? 0.6 : 0.2) && clear(binp)) bins.push({ ...binp, ...facing });
         }
-        // Stylized pedestrians strolling along urban sidewalks (busier outside shops & parks)
-        const busy = lot === BuildingType.ZONE_COMMERCIAL || lot === BuildingType.PARK;
-        const pedChance = busy ? 0.58 : lot === BuildingType.ZONE_RESIDENTIAL ? 0.24 : 0.10;
-        const pedRoll = roll(x, z, d + 71);
-        if (pedRoll < pedChance) {
-          const count = busy && pedRoll < 0.24 ? 2 : 1;
-          for (let p = 0; p < count; p++) {
-            const shift = (roll(x, z, d + 80 + p * 7) - 0.5) * 0.65;
-            const inset = SIDEWALK * (0.28 + roll(x, z, d + 90 + p * 11) * 0.42);
-            const pt = at(inset, shift);
-            if (!clear(pt)) continue;
-            // Face along the sidewalk in either direction
-            const dir = roll(x, z, d + 100 + p * 13) < 0.5 ? 1 : -1;
-            pedestrians.push({ ...pt, fx: ax * dir, fz: az * dir, roll: roll(x, z, d + 115 + p * 17) });
-          }
-        }
       }
     }
 
@@ -457,8 +455,7 @@ export class StreetFurniture {
     }
     this.addLamps(lamps);
     if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
-    this.addPedestrians(pedestrians);
-    if (this.people.rebuild(pedestrians)) this.hideProceduralPeople();
+    this.crowd.setGraph(SidewalkGraph.build(buildings, roads, gridSize, isWater));
     // A shelter that failed to load leaves its slot's bench and bin in place.
     this.stopSlots = { benches: stopBenches, bins: stopBins, keptBenches: benches, keptBins: bins };
     const stopsBuilt = this.busStops.rebuild(stops);
@@ -550,44 +547,6 @@ export class StreetFurniture {
     });
   }
 
-  /** Colorful stylized pedestrians lining urban sidewalks, instanced. */
-  private addPedestrians(pedestrians: Array<Item & { roll: number }>): void {
-    if (!pedestrians.length) return;
-    const t = new THREE.Object3D();
-    const color = new THREE.Color();
-    const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.02 });
-    const legs = this.batch(new THREE.BoxGeometry(0.028, 0.056, 0.022), mat(), pedestrians.length);
-    const torsos = this.batch(new THREE.BoxGeometry(0.036, 0.054, 0.024), mat(), pedestrians.length);
-    const heads = this.batch(new THREE.SphereGeometry(0.017, 8, 6), mat(), pedestrians.length);
-
-    legs.name = torsos.name = heads.name = 'procedural-pedestrian';
-
-    pedestrians.forEach((p, i) => {
-      const s = 0.9 + ((p.roll * 19) % 1) * 0.22;
-      const wx = p.x * CELL_SIZE;
-      const wz = p.z * CELL_SIZE;
-      const ground = groundAt(p.x, p.z);
-      const yaw = Math.atan2(p.fx, p.fz);
-      t.rotation.set(0, yaw, 0);
-      t.scale.setScalar(s);
-
-      t.position.set(wx, ground + WALK_Y + 0.028 * s, wz);
-      t.updateMatrix();
-      legs.setMatrixAt(i, t.matrix);
-      legs.setColorAt(i, color.setHex(PED_BOTTOMS[Math.floor(p.roll * 41) % PED_BOTTOMS.length]));
-
-      t.position.set(wx, ground + WALK_Y + 0.082 * s, wz);
-      t.updateMatrix();
-      torsos.setMatrixAt(i, t.matrix);
-      torsos.setColorAt(i, color.setHex(PED_TOPS[Math.floor(p.roll * 83) % PED_TOPS.length]));
-
-      t.position.set(wx, ground + WALK_Y + 0.125 * s, wz);
-      t.updateMatrix();
-      heads.setMatrixAt(i, t.matrix);
-      heads.setColorAt(i, color.setHex(PED_SKIN[Math.floor(p.roll * 29) % PED_SKIN.length]));
-    });
-  }
-
   /** Tree pits, fire hydrants, litter bins, benches and street-name signs. */
   private addStreetItems(pits: Tree[], hydrants: Item[], bins: Item[], benches: Item[], signs: Item[]): void {
     const benchLegs = [...benches, ...benches];
@@ -633,7 +592,12 @@ export class StreetFurniture {
     each(signs, new THREE.BoxGeometry(0.004, 0.022, 0.11), green, (m, s, i) => put(m, i, s, WALK_Y + 0.264));
   }
 
-  clear(): void {
+  /** Removes everything; a rebuild of the same town keeps its people walking. */
+  clear(keepCrowd = false): void {
+    if (!keepCrowd) {
+      this.crowd.clear();
+      this.crowdView.hide();
+    }
     // Show what distant mode hid; a rebuild while distant hides it again.
     for (const child of this.distantHidden) child.visible = true;
     this.distantHidden.clear();
@@ -644,12 +608,11 @@ export class StreetFurniture {
     this.busStops.clear();
     this.hydrants.clear();
     this.signs.clear();
-    this.people.clear();
     this.importedTrees.clear();
     this.flora.clear();
     this.glow = null;
     for (const child of [...this.group.children]) {
-      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group || child === this.flora.group) continue;
+      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();
