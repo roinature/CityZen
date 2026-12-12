@@ -174,7 +174,7 @@ export interface CityBuildingsOptions {
   skyline: number;
   featuredApartment?: boolean;
   /** Outward direction of a service model's front (driveway or door), for the ramp up its plinth. */
-  modelFront?: (building: PlacedBuilding) => readonly [number, number] | undefined;
+  modelFront?: (building: PlacedBuilding) => Pick<Foundation, 'front' | 'driveway'> | undefined;
   /** The town's ground; buildings stand on flat pads with foundations below. Flat without it. */
   ground?: HeightField | null;
 }
@@ -558,7 +558,7 @@ export class CityBuildings {
     const units = this.layOut(buildings, roads, options);
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
     const modelSites = buildings.filter(b => hasServiceModel(b.type))
-      .map(b => ({ ...buildingFootprint(b), front: options.modelFront?.(b) }));
+      .map(b => ({ ...buildingFootprint(b), ...options.modelFront?.(b) }));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     this.footprints = units.flatMap((u): Obstacle[] => u.courtyard ? this.courtyardObstacles(u) : (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
@@ -1716,7 +1716,7 @@ export class CityBuildings {
    * gap down to the lowest ground, one per building.
    */
   private placeOnGround(
-    units: Unit[], ground: HeightField | null | undefined, modelSites: Array<GridRect & { front?: readonly [number, number] }>,
+    units: Unit[], ground: HeightField | null | undefined, modelSites: Array<GridRect & Pick<Foundation, 'front' | 'driveway'>>,
   ): Array<Foundation & { bottom: number }> {
     if (!ground || ground.scale === 0) return [];
     const foundations = new Map<string, Foundation & { bottom: number }>();

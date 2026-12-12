@@ -11,7 +11,7 @@ registerHooks({
   },
 });
 
-const { planFoundationRamp, rampObstacles, RAMP_WIDTH } = await import('../src/world/FoundationRamps.ts');
+const { planFoundationRamp, rampObstacles, RAMP_WIDTH, DRIVEWAY_RUN, DRIVEWAY_WIDTH } = await import('../src/world/FoundationRamps.ts');
 const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 
 // Ground rising 0.3 per cell towards +z.
@@ -59,4 +59,25 @@ test('a front with no street falls back to the easiest street side', () => {
   const site = { x: 4, z: 4, w: 2, d: 2, top: 1.8, front: [-1, 0] as const };
   const ramp = planFoundationRamp(site, street([[6, 4], [4, 3]]), slope)!;
   assert.equal(ramp.outX, 1);
+});
+
+test('a depot\'s driveway ramp runs straight out from the plinth into the street, no further than the near lane', () => {
+  // Driveway onto the street at -z (downhill), its mouth at the middle of that edge.
+  const site = { x: 4, z: 4, w: 2, d: 2, top: 1.8, front: [0, -1] as const, driveway: { x: 5, z: 4 } };
+  const ramp = planFoundationRamp(site, street([[4, 3], [5, 3]]), slope)!;
+  assert.equal(ramp.width, DRIVEWAY_WIDTH);
+  assert.deepEqual([ramp.dirX, ramp.dirZ], [0, 1]);
+  assert.equal(ramp.startX, 5);
+  assert.ok(ramp.length <= DRIVEWAY_RUN + 1e-9);
+  assert.ok(Math.abs(ramp.startZ - (4 - 0.01 - ramp.length)) < 1e-9);
+
+  // A walker can climb it from the street to the pad, tread by tread.
+  const map = new ObstacleMap(16, rampObstacles(ramp));
+  let y = ramp.low;
+  for (let s = 0; s <= ramp.length; s += 0.005) {
+    const next = map.walkableTopAt(ramp.startX, ramp.startZ + s, y + 0.06);
+    assert.ok(next >= y - 1e-9, `stuck at s=${s}`);
+    y = next;
+  }
+  assert.ok(Math.abs(y - 1.8) < 1e-9);
 });

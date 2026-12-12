@@ -725,20 +725,29 @@ function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, faci
   return 0;
 }
 
+/** A service building's front: which way it faces, in cells, and for a depot where its driveway meets the lot edge. */
+export interface ServiceFront {
+  front: [number, number];
+  driveway?: { x: number; z: number };
+}
+
 /**
- * The outward direction of a service building's front, in cells: its driveway
- * for a fleet depot, otherwise its street door. Undefined when it has neither.
+ * The front of a service building: its driveway for a fleet depot, otherwise
+ * its street door. Undefined when it has neither.
  */
-export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: RoadMap): [number, number] | undefined {
+export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: RoadMap): ServiceFront | undefined {
   const fleet = Boolean(roads && isFleetBuilding(building.type));
   if (!fleet && !FLOOR_PLANS[building.type]) return undefined;
   const facing = grid && (isWaterfront(building.type) || building.type === BuildingType.TRANS_HARBOR)
     ? getWaterfrontFacing(grid, building.position, building.type, building.orientation, true) ?? undefined
     : undefined;
-  const driveway = fleet ? findDepotDriveway(building, roads!).facing : undefined;
-  const yaw = serviceModelYaw(building.type, building.orientation, facing, driveway);
+  const driveway = fleet ? findDepotDriveway(building, roads!) : undefined;
+  const yaw = serviceModelYaw(building.type, building.orientation, facing, driveway?.facing);
   // +z turned by yaw, as planEntrance does; adding zero turns -0 into 0.
-  return [Math.round(Math.sin(yaw)) + 0, Math.round(Math.cos(yaw)) + 0];
+  return {
+    front: [Math.round(Math.sin(yaw)) + 0, Math.round(Math.cos(yaw)) + 0],
+    driveway: driveway && { x: driveway.mouthX, z: driveway.mouthZ },
+  };
 }
 
 /** Builds a service model centered at (0, 0, 0) in world units. */

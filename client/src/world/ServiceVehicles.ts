@@ -205,11 +205,72 @@ function bus(group: THREE.Group): THREE.MeshStandardMaterial[] {
   windows(group, glass, 0.01, 0.15, 0.62, 0.075, 0.135);
   box(group, 0.012, 0.11, 0.23, glass, 0.352, 0.12);
   box(group, 0.012, 0.07, 0.2, glass, -0.352, 0.16);
-  // Destination sign
-  box(group, 0.008, 0.025, 0.14, new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8f00, emissiveIntensity: 0.6 }), 0.356, 0.21);
+  // Destination sign: a plain amber strip until the bus is given a line (see setBusLineSign).
+  // One above the front screen, a narrower one above the rear window.
+  for (const [end, width] of [[1, 0.16], [-1, 0.11]] as const) {
+    box(group, 0.008, 0.032, width, new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 }), end * 0.356, 0.207);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(width - 0.004, 0.028),
+      new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8f00, emissiveIntensity: 0.6 }),
+    );
+    sign.rotation.y = end * Math.PI / 2;
+    sign.position.set(end * 0.3605, 0.223, 0);
+    sign.name = 'bus-line-sign';
+    group.add(sign);
+  }
   wheels(group, [0.22, -0.22], 0.135, 0.05);
   lights(group, 0.352, -0.352, 0.075, 0.135);
   return [];
+}
+
+const signTextures = new Map<string, THREE.CanvasTexture>();
+
+/** What a line's sign shows: its number ("Line 7" → "7"), or its name when it has none. */
+function signText(name: string): string {
+  return name.match(/\d+/)?.[0] ?? name.trim();
+}
+
+/** An LED-style sign: amber text on black, with the line's colour at either end. Shared per text and colour. */
+function signTexture(text: string, color: string): THREE.CanvasTexture {
+  const key = `${color}|${text}`;
+  let texture = signTextures.get(key);
+  if (texture) return texture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 92;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#0b0b0b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 26, canvas.height);
+  ctx.fillRect(canvas.width - 26, 0, 26, canvas.height);
+  ctx.fillStyle = '#ffb300';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  let size = 78;
+  ctx.font = `bold ${size}px sans-serif`;
+  while (size > 30 && ctx.measureText(text).width > canvas.width - 80) ctx.font = `bold ${(size -= 4)}px sans-serif`;
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4, canvas.width - 80);
+  texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  signTextures.set(key, texture);
+  return texture;
+}
+
+/** Shows a bus line's number on the bus's front and rear destination signs. */
+export function setBusLineSign(group: THREE.Group, line: { name: string; color: string }): void {
+  const map = signTexture(signText(line.name), line.color);
+  group.traverse(sign => {
+    if (sign.name !== 'bus-line-sign' || !(sign instanceof THREE.Mesh)) return;
+    const material = sign.material as THREE.MeshStandardMaterial;
+    material.color.set(0xffffff);
+    material.map = map;
+    material.emissive.set(0xffffff);
+    material.emissiveMap = map;
+    material.emissiveIntensity = 0.5;
+    material.needsUpdate = true;
+  });
 }
 
 /** Procedural stand-in shown until the yellow cab model has loaded. */

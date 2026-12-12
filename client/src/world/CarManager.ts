@@ -43,6 +43,7 @@ import {
   SERVICE_FLEETS,
   SERVICE_PROFILES,
   createServiceVehicleMesh,
+  setBusLineSign,
   type ServiceKind,
 } from './ServiceVehicles.js';
 import { computeDepotDriveway } from './DepotDriveway.js';
@@ -2101,6 +2102,7 @@ export class CarManager {
     sv.home = line.endDepotId;
     sv.stopsLeft = line.stops.length;
     sv.line = { id: line.id, sig: lineSignature(line), stops: line.stops.map(s => ({ ...s })) };
+    setBusLineSign(car.mesh, line);
     return car;
   }
 
