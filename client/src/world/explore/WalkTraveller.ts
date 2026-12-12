@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { BuildingInterior } from './BuildingInterior.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
-import { NathanWalker } from './NathanWalker.js';
+import { PersonAvatar } from './PersonAvatar.js';
 import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
@@ -63,7 +63,7 @@ export class WalkTraveller implements Traveller {
   private arms: THREE.Object3D[] = [];
   private figure = new THREE.Group();
   private fallback = new THREE.Group();
-  private nathan: NathanWalker;
+  private avatar: PersonAvatar;
 
   constructor() {
     const shirt = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
@@ -100,8 +100,8 @@ export class WalkTraveller implements Traveller {
     shadow.scale.set(0.3 * BODY_SCALE, 1, 0.5 * BODY_SCALE);
     this.fallback.scale.setScalar(BODY_SCALE);
     this.figure.add(this.fallback);
-    this.nathan = new NathanWalker(() => { this.fallback.visible = false; });
-    this.figure.add(this.nathan.group);
+    this.avatar = new PersonAvatar(() => { this.fallback.visible = false; });
+    this.figure.add(this.avatar.group);
     this.object.add(shadow, this.figure);
   }
 
@@ -330,7 +330,7 @@ export class WalkTraveller implements Traveller {
     this.legs[1].rotation.z = -swing;
     this.arms[0].rotation.z = -swing * 0.8;
     this.arms[1].rotation.z = swing * 0.8;
-    this.nathan.update(dt, moved * CELL_SIZE, !this.airborne);
+    this.avatar.update(dt, moved * CELL_SIZE, !this.airborne);
     this.pose();
     this.footsteps(world, dt, speed, input.shift, landedFrom);
 
@@ -434,7 +434,7 @@ export class WalkTraveller implements Traveller {
       this.z = this.outside.z;
     }
     this.interior.dispose();
-    this.nathan.dispose();
+    this.avatar.dispose();
     this.object.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       child.geometry.dispose();
