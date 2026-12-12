@@ -19,6 +19,8 @@ const SINK = 0.04;
 export interface Foundation extends GridRect {
   /** Top of the plinth (the building's pad), world units. */
   top: number;
+  /** Outward direction of the building's front (driveway or door), when it has one. */
+  front?: readonly [number, number];
 }
 
 /** A ramp from the street up a plinth's side, running along that side. */
@@ -40,9 +42,10 @@ export interface FoundationRamp {
 }
 
 /**
- * The ramp up to a raised lot: on the street side needing the least climb,
+ * The ramp up to a raised lot: on its front (driveway or door) when that
+ * faces a street, otherwise on the street side needing the least climb;
  * starting at that side's low end. Null on flat ground, away from streets,
- * or where the plinth is low enough to step onto.
+ * or where the plinth is low enough to step onto there.
  */
 export function planFoundationRamp(site: Foundation, roads: RoadMap, ground: HeightField | null | undefined): FoundationRamp | null {
   if (!ground) return null;
@@ -54,9 +57,10 @@ export function planFoundationRamp(site: Foundation, roads: RoadMap, ground: Hei
     { ax: x, az: z + d, bx: x + w, bz: z + d, nx: 0, nz: 1, cells: range(w).map(k => [x + k, z + d]) },
     { ax: x, az: z, bx: x + w, bz: z, nx: 0, nz: -1, cells: range(w).map(k => [x + k, z - 1]) },
   ];
+  const paved = sides.filter(side => side.cells.some(([cx, cz]) => isPaved(roads.get(`${cx},${cz}`)?.type)));
+  const front = site.front && paved.find(side => side.nx === site.front![0] && side.nz === site.front![1]);
   let best: FoundationRamp | null = null;
-  for (const side of sides) {
-    if (!side.cells.some(([cx, cz]) => isPaved(roads.get(`${cx},${cz}`)?.type))) continue;
+  for (const side of front ? [front] : paved) {
     const off = GAP + RAMP_WIDTH / 2;
     const ax = side.ax + side.nx * off, az = side.az + side.nz * off;
     const bx = side.bx + side.nx * off, bz = side.bz + side.nz * off;

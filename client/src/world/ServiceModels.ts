@@ -711,6 +711,36 @@ export function facingToYaw(facing: WaterfrontFacing): number {
   }
 }
 
+/** How far a service model is turned from its plan, which fronts +z: to its water, track or driveway. */
+function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, facing?: WaterfrontFacing, drivewayFacing?: DrivewayFacing): number {
+  const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
+  const resolvedFacing = facing ?? (waterfront ? (orientation === 'NS' ? 'W' : 'N') : undefined);
+  if (type === BuildingType.TRANS_TRAIN_STATION || type === BuildingType.RAIL_DEPOT || type === BuildingType.RAIL_FREIGHT_YARD) {
+    return orientation === 'NS' ? Math.PI / 2 : 0;
+  }
+  if (resolvedFacing) return facingToYaw(resolvedFacing);
+  if (type === BuildingType.TRANS_AIRPORT && orientation === 'NS') return Math.PI / 2;
+  // Square fleet buildings rotate freely
+  if (drivewayFacing && isFleetBuilding(type)) return drivewayFacingToYaw(drivewayFacing);
+  return 0;
+}
+
+/**
+ * The outward direction of a service building's front, in cells: its driveway
+ * for a fleet depot, otherwise its street door. Undefined when it has neither.
+ */
+export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: RoadMap): [number, number] | undefined {
+  const fleet = Boolean(roads && isFleetBuilding(building.type));
+  if (!fleet && !FLOOR_PLANS[building.type]) return undefined;
+  const facing = grid && (isWaterfront(building.type) || building.type === BuildingType.TRANS_HARBOR)
+    ? getWaterfrontFacing(grid, building.position, building.type, building.orientation, true) ?? undefined
+    : undefined;
+  const driveway = fleet ? findDepotDriveway(building, roads!).facing : undefined;
+  const yaw = serviceModelYaw(building.type, building.orientation, facing, driveway);
+  // +z turned by yaw, as planEntrance does; adding zero turns -0 into 0.
+  return [Math.round(Math.sin(yaw)) + 0, Math.round(Math.cos(yaw)) + 0];
+}
+
 /** Builds a service model centered at (0, 0, 0) in world units. */
 export function buildServiceModelMesh(
   type: BuildingType,
@@ -740,23 +770,9 @@ export function buildServiceModelMesh(
     && !(type === BuildingType.TRANS_AIRPORT && hasAirport())) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  if (railStation) {
-    MODELS[type]?.(kit, w, d, level);
-    if (orientation === 'NS') {
-      kit.group.rotation.y = Math.PI / 2;
-    }
-  } else {
-    MODELS[type]?.(kit, w, d, level);
-    if (level > 0) TIERS[type]?.(kit, w, d, level);
-    if (resolvedFacing) {
-      kit.group.rotation.y = facingToYaw(resolvedFacing);
-    } else if (type === BuildingType.TRANS_AIRPORT && orientation === 'NS') {
-      kit.group.rotation.y = Math.PI / 2;
-    } else if (drivewayFacing && isFleetBuilding(type)) {
-      // Square fleet buildings rotate freely
-      kit.group.rotation.y = drivewayFacingToYaw(drivewayFacing);
-    }
-  }
+  MODELS[type]?.(kit, w, d, level);
+  if (!railStation && level > 0) TIERS[type]?.(kit, w, d, level);
+  kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing);
   kit.group.scale.setScalar(CELL_SIZE);
   return kit.group;
 }

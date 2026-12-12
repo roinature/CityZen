@@ -15,7 +15,7 @@ import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { createRoadSurface, indexRoads, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
-import { createServiceModel, hasServiceModel, modelObstacles } from './ServiceModels.js';
+import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
@@ -531,7 +531,10 @@ export class CityRenderer {
       population: state.resources?.population ?? 0,
       homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
     });
-    this.buildings.rebuild(state.buildings, roads, { style, skyline: look.skyline, featuredApartment: true, ground: this.ground });
+    this.buildings.rebuild(state.buildings, roads, {
+      style, skyline: look.skyline, featuredApartment: true, ground: this.ground,
+      modelFront: building => serviceFront(building, state.grid, roads),
+    });
     this.syncModels(state.buildings, style, state.grid, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);

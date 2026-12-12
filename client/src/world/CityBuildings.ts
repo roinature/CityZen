@@ -13,7 +13,7 @@ import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhous
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
-import { planFoundationRamp, rampGeometry, rampObstacles, type FoundationRamp } from './FoundationRamps.js';
+import { planFoundationRamp, rampGeometry, rampObstacles, type Foundation, type FoundationRamp } from './FoundationRamps.js';
 import { FLOOR_PLANS } from './floorplans/index.js';
 import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
 import { ZONE_PLANS, type ZonePlan, type ZoneUse } from './floorplans/zoneShapes.js';
@@ -173,6 +173,8 @@ export interface CityBuildingsOptions {
   /** Multiplier on building heights. */
   skyline: number;
   featuredApartment?: boolean;
+  /** Outward direction of a service model's front (driveway or door), for the ramp up its plinth. */
+  modelFront?: (building: PlacedBuilding) => readonly [number, number] | undefined;
   /** The town's ground; buildings stand on flat pads with foundations below. Flat without it. */
   ground?: HeightField | null;
 }
@@ -555,7 +557,8 @@ export class CityBuildings {
     this.disposeMeshes();
     const units = this.layOut(buildings, roads, options);
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
-    const modelSites = buildings.filter(b => hasServiceModel(b.type)).map(b => buildingFootprint(b));
+    const modelSites = buildings.filter(b => hasServiceModel(b.type))
+      .map(b => ({ ...buildingFootprint(b), front: options.modelFront?.(b) }));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     this.footprints = units.flatMap((u): Obstacle[] => u.courtyard ? this.courtyardObstacles(u) : (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
@@ -611,7 +614,12 @@ export class CityBuildings {
     for (const { x, z, w, d, top } of foundations) {
       this.footprints.push({ x0: x, z0: z, x1: x + w, z1: z + d, top: top / CELL_SIZE, walkable: true });
     }
-    const ramps = foundations.flatMap(f => planFoundationRamp(f, roads, options.ground) ?? []);
+    // A building's own street door fronts its lot; models bring their front with their site.
+    const doors = this.footprints.flatMap(o => o.entrance ? [o.entrance] : []);
+    const ramps = foundations.flatMap(f => {
+      const door = f.front ? undefined : doors.find(e => e.x >= f.x - 0.1 && e.x <= f.x + f.w + 0.1 && e.z >= f.z - 0.1 && e.z <= f.z + f.d + 0.1);
+      return planFoundationRamp(door ? { ...f, front: [door.fx, door.fz] } : f, roads, options.ground) ?? [];
+    });
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
     this.addUnits(units, options.style, this.group, true);
     this.addFoundations(foundations, options.style);
@@ -1708,10 +1716,10 @@ export class CityBuildings {
    * gap down to the lowest ground, one per building.
    */
   private placeOnGround(
-    units: Unit[], ground: HeightField | null | undefined, modelSites: GridRect[],
-  ): Array<GridRect & { top: number; bottom: number }> {
+    units: Unit[], ground: HeightField | null | undefined, modelSites: Array<GridRect & { front?: readonly [number, number] }>,
+  ): Array<Foundation & { bottom: number }> {
     if (!ground || ground.scale === 0) return [];
-    const foundations = new Map<string, GridRect & { top: number; bottom: number }>();
+    const foundations = new Map<string, Foundation & { bottom: number }>();
     const sites = [
       ...units.map(unit => ({ unit, site: unit.site ?? unit.cells ?? { x: unit.x - unit.w / 2, z: unit.z - unit.d / 2, w: unit.w, d: unit.d } })),
       ...modelSites.map(site => ({ unit: undefined, site })),

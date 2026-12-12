@@ -46,3 +46,17 @@ test('no ramp away from streets, or where the plinth is a kerb high', () => {
   const flatish = { heightAt: () => 1.77 } as never;
   assert.equal(planFoundationRamp({ x: 4, z: 4, w: 2, d: 2, top: 1.8 }, street([[6, 4]]), flatish), null);
 });
+
+test('the ramp goes on the building\'s front when that faces a street, even if another side climbs less', () => {
+  // Streets on +x and -z; the -z side is lower down the slope, so climbs more, but it is the front.
+  const site = { x: 4, z: 4, w: 2, d: 2, top: 1.8, front: [0, -1] as const };
+  const ramp = planFoundationRamp(site, street([[6, 4], [4, 3]]), slope)!;
+  assert.equal(ramp.outZ, -1);
+  assert.equal(ramp.outX, 0);
+});
+
+test('a front with no street falls back to the easiest street side', () => {
+  const site = { x: 4, z: 4, w: 2, d: 2, top: 1.8, front: [-1, 0] as const };
+  const ramp = planFoundationRamp(site, street([[6, 4], [4, 3]]), slope)!;
+  assert.equal(ramp.outX, 1);
+});
