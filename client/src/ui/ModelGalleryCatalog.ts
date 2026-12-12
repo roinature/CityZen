@@ -29,6 +29,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['kansai-spirit/kansai-spirit', 'Kansai Spirit 3.0 TDI', 'Vehicles', 'A tall passenger van from the everyday city traffic fleet, with two-tone bodywork and a sliding side door.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
   ['fiesta/fiesta', '2009 Ford Fiesta Zetec S', 'Vehicles', 'A sporty three-door hatchback from the everyday city traffic fleet.'],
+  ['tree/english-oak', 'English oak', 'Props', 'A broad English oak with textured bark, simplified for instancing. One of the street and park trees; its leaves take the city style\'s foliage colors.'],
   ['civic/civic', 'Honda Civic', 'Vehicles', 'A compact hatchback that travels the city streets as part of the everyday traffic fleet.'],
   ['cheetah/cheetah', 'Cheetah', 'Vehicles', 'A low-slung sports car from the city traffic fleet. Inspect its sculpted body and wide stance.'],
   ['mini-countryman/mini-countryman', 'MINI Countryman', 'Vehicles', 'A compact crossover from the city traffic fleet, combining a tall cabin with distinctive MINI styling.'],

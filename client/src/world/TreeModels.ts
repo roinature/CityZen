@@ -45,7 +45,7 @@ function geometryForGroup(source: THREE.BufferGeometry, start: number, count: nu
   return geometry;
 }
 
-function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proceduralTrunk: boolean): TreeTemplate {
+function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proceduralTrunk: boolean, keepNormals = false): TreeTemplate {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
   const size = bounds.getSize(new THREE.Vector3());
@@ -72,7 +72,7 @@ function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proce
         positions.setXYZ(i, (positions.getX(i) + offset.x) * scale, (positions.getY(i) + offset.y) * scale, (positions.getZ(i) + offset.z) * scale);
       }
       positions.needsUpdate = true;
-      geometry.computeVertexNormals();
+      if (!keepNormals || !geometry.attributes.normal) geometry.computeVertexNormals();
       const material = original.clone();
       const foliage = /leaf|leaves|foliage/i.test(original.name);
       if (clearExternalMaps) {
@@ -102,6 +102,8 @@ async function loadTreeTemplates(): Promise<TreeTemplate[]> {
     new FBXLoader().loadAsync(`${base}models/tree/tree.fbx`).then(root => extractTemplate(root, true, false)),
     ...MODEL_VARIANTS.map(file => new GLTFLoader().loadAsync(`${base}models/tree/${file}`)
       .then(gltf => extractTemplate(gltf.scene, false, true))),
+    // The simplified English Oak keeps its own bark; its smooth normals are kept.
+    new GLTFLoader().loadAsync(`${base}models/tree/english-oak.glb`).then(gltf => extractTemplate(gltf.scene, false, false, true)),
   ];
   const results = await Promise.allSettled(loads);
   const templates = results.flatMap(result => {

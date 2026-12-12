@@ -20,6 +20,7 @@
     "models:streetlight": "node scripts/build-streetlight.mjs",
     "models:melaleuca-trees": "node --expose-gc --max-old-space-size=8192 scripts/convert-melaleuca-trees.mjs && npm run models:melaleuca-simplify",
     "models:melaleuca-simplify": "node scripts/simplify-melaleuca-trees.mjs",
+    "models:english-oak": "node scripts/convert-english-oak.mjs && python3 scripts/prepare-english-oak-textures.py",
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-hydrant": "node scripts/build-fire-hydrant.mjs",
     "models:nuclear-plant": "node scripts/build-nuclear-plant.mjs",
