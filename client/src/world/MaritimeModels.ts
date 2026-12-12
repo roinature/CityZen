@@ -95,7 +95,8 @@ export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number
     const marker = new THREE.Object3D();
     marker.name = `berth-${slot.suffix}`; marker.position.set(bx, .012, bz); k.group.add(marker);
     if (!slot.bowIn) {
-      const edgeZ = bz + (cargo ? .25 : .22);
+      // The quay face sits just clear of a moored container ship's side.
+      const edgeZ = bz + (cargo ? .6 : .22);
       const reach = shore - edgeZ;
       k.box(w * .98, .16, reach + .08, cargo ? CONCRETE : TIMBER, 0, -.035, (shore + edgeZ) / 2);
       k.box(w * .98, .045, .065, EDGE, 0, .12, edgeZ + .025);

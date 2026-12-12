@@ -165,3 +165,29 @@ test('a door in another town can be used, and is found again by its key', () => 
   assert.equal(obstacles.entrance('h')?.key, 'h');
   assert.equal(obstacles.entrance('2,0:e'), null);
 });
+
+test('ramming a container ship is a marine accident, not a drive-through', () => {
+  const world = regionWorld();
+  const boat = new BoatTraveller();
+  assert.ok(boat.place(world, 64 + 40, 30, true));
+  // A moored container ship lies across her bow, broadside on.
+  const fx = Math.cos(boat.yaw), fz = -Math.sin(boat.yaw);
+  const ship = { id: 7, kind: 'cargo', x: boat.x + fx * 2.2, z: boat.z + fz * 2.2, yaw: boat.yaw + Math.PI / 2,
+    halfLength: 1.54, halfBeam: 0.55, vx: 0, vz: 0, mass: 3.2 * 1.09 * 4 };
+  const strikes: number[] = [];
+  const crashes: number[] = [];
+  (world as any).boats = {
+    getHulls: () => [ship],
+    getBoats: () => [],
+    strike: (_id: number, _dvx: number, _dvz: number, _sx: number, _sz: number, strength: number) => strikes.push(strength),
+  };
+  world.onCrash = strength => crashes.push(strength);
+  const input = { forward: true, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+  for (let i = 0; i < 200; i++) boat.update(1 / 30, input, world);
+  const ahead = (boat.x - ship.x) * fx + (boat.z - ship.z) * fz;
+  assert.ok(ahead < -(0.55 + 0.3), `the yacht stays outside the ship's hull (${ahead.toFixed(2)})`);
+  assert.ok(crashes.length > 0 && crashes[0] > 0.2, 'the strike is heard as a crash');
+  assert.ok(strikes.some(s => s > 0), 'the ship is told it was struck');
+  assert.match(boat.prompt() ?? '', /container ship|Hull/);
+  boat.dispose();
+});

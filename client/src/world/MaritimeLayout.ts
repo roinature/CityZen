@@ -23,7 +23,7 @@ export function maritimeSlots(type: BuildingType): readonly MaritimeSlot[] {
       { suffix: 'pier', alongOffset: .05, outDist: .68, bowIn: false, kinds: ['fishing', 'yacht', 'sailboat'] },
     ];
     default: return [
-      { suffix: 'quay', alongOffset: -.15, outDist: .85, bowIn: false, kinds: ['cargo', 'cargo', 'fishing'] },
+      { suffix: 'quay', alongOffset: -.15, outDist: 1.25, bowIn: false, kinds: ['cargo', 'cargo', 'fishing'] },
     ];
   }
 }

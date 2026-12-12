@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { maritimeSlots } from './MaritimeLayout.js';
 import { createCargoShip, loadCargoShip } from './CargoShip.js';
+import { buildYacht } from './YachtModel.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import {
@@ -28,7 +29,8 @@ interface VesselSpec {
 
 // Water traffic moves at a measured pace relative to road vehicles.
 const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
-  cargo: { length: 1.32, beam: 0.34, speed: 0.55, bobAmp: 0.008, bobFreq: 1.4, rollAmp: 0.02 },
+  // A container ship dwarfs the pleasure craft: over four yachts long. The beam follows the model's 0.34 ratio.
+  cargo: { length: 3.2, beam: 1.09, speed: 0.55, bobAmp: 0.004, bobFreq: 0.9, rollAmp: 0.006 },
   ferry: { length: 0.96, beam: 0.28, speed: 0.8, bobAmp: 0.011, bobFreq: 1.8, rollAmp: 0.03 },
   sailboat: { length: 0.66, beam: 0.2, speed: 0.45, bobAmp: 0.016, bobFreq: 2.3, rollAmp: 0.065 },
   yacht: { length: 0.72, beam: 0.22, speed: 0.9, bobAmp: 0.014, bobFreq: 2.2, rollAmp: 0.045 },
@@ -37,6 +39,9 @@ const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
 
 const WATER_Y = 0.012;
 const FADE_SECONDS = 0.6;
+/** How long a struck vessel stops engines, per unit of impact strength (plus a base). */
+const HALT_BASE = 2.5;
+const HALT_PER_STRENGTH = 4;
 const ACCEL = 0.9;
 const BRAKE = 1.4;
 
@@ -102,9 +107,48 @@ interface Boat {
   bobSeed: number;
   age: number;
   leaving: number;
+  /** Shoved off its course by a collision: offset from the route and its drift, in cells. */
+  ox: number;
+  oz: number;
+  ovx: number;
+  ovz: number;
+  /** Rocking left by an impact, 0..1, and the all-stop time remaining after it. */
+  shock: number;
+  halt: number;
+}
+
+/** A vessel's footprint for collisions: an oriented box with its motion and mass. */
+export interface VesselHull {
+  id: number;
+  kind: BoatKind;
+  x: number;
+  z: number;
+  yaw: number;
+  halfLength: number;
+  halfBeam: number;
+  vx: number;
+  vz: number;
+  /** Relative mass (footprint area); moored vessels count as much heavier. */
+  mass: number;
 }
 
 const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+
+/** True when every point of the route has navigable water in all eight neighbouring cells. */
+function wideRoute(net: WaterNetwork, pts: ReadonlyArray<readonly [number, number]>): boolean {
+  for (const [x, z] of pts) {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const nx = cx + dx, nz = cz + dz;
+        // Past the map's edge is open sea.
+        if (nx < 0 || nz < 0 || nx >= net.size || nz >= net.size) continue;
+        if (!net.isNavigable(nx, nz)) return false;
+      }
+    }
+  }
+  return true;
+}
 
 function angleDelta(a: number, b: number): number {
   let d = (b - a) % (Math.PI * 2);
@@ -563,6 +607,47 @@ export class BoatManager {
     }));
   }
 
+  /** Every vessel afloat, as an oriented box with its motion, for the player's boat to strike. */
+  getHulls(): VesselHull[] {
+    const hulls: VesselHull[] = [];
+    for (const b of this.boats) {
+      if (b.leaving >= 0 || b.age < FADE_SECONDS) continue;
+      const [dx, dz] = b.phase === 'docked' ? [0, 0] : this.travelDirection(b);
+      const moored = b.phase === 'docked' ? 4 : 1;
+      hulls.push({
+        id: b.id,
+        kind: b.kind,
+        x: b.x,
+        z: b.z,
+        yaw: b.yaw,
+        halfLength: b.spec.length * 0.48,
+        halfBeam: b.spec.beam * 0.5,
+        vx: dx * b.v + b.ovx,
+        vz: dz * b.v + b.ovz,
+        mass: b.spec.length * b.spec.beam * moored,
+      });
+    }
+    return hulls;
+  }
+
+  /**
+   * A collision: the vessel takes a change of velocity and a shove (cells), rocks,
+   * and stops engines for a while. Moored vessels only rock against their lines.
+   */
+  strike(id: number, dvx: number, dvz: number, shoveX: number, shoveZ: number, strength: number): void {
+    const boat = this.boats.find(b => b.id === id);
+    if (!boat || boat.leaving >= 0) return;
+    boat.shock = Math.min(1, Math.max(boat.shock, strength));
+    if (strength > 0.1) boat.halt = Math.max(boat.halt, HALT_BASE + HALT_PER_STRENGTH * strength);
+    if (boat.phase === 'docked') return;
+    boat.ovx += dvx;
+    boat.ovz += dvz;
+    boat.ox += shoveX;
+    boat.oz += shoveZ;
+    boat.x += shoveX;
+    boat.z += shoveZ;
+  }
+
   getBerths(): readonly Berth[] {
     return this.network?.berths ?? [];
   }
@@ -747,7 +832,10 @@ export class BoatManager {
       const pts = net.findWaterPath(a.x, a.z, b.x, b.z);
       if (!pts || pts.length < 2) continue;
       const passingKinds: readonly BoatKind[] = ['sailboat', 'yacht', 'fishing', 'ferry', 'cargo'];
-      return this.instantiateBoat(pick(passingKinds), buildPolyPath(pts), null);
+      let kind = pick(passingKinds);
+      // A big ship keeps to open water with room either side of its hull.
+      if (kind === 'cargo' && !wideRoute(net, pts)) kind = pick(passingKinds.filter(k => k !== 'cargo'));
+      return this.instantiateBoat(kind, buildPolyPath(pts), null);
     }
     return null;
   }
@@ -777,6 +865,12 @@ export class BoatManager {
       bobSeed: Math.random() * Math.PI * 2,
       age: 0,
       leaving: -1,
+      ox: 0,
+      oz: 0,
+      ovx: 0,
+      ovz: 0,
+      shock: 0,
+      halt: 0,
     };
     this.applyTransform(boat, 0);
     return boat;
@@ -927,6 +1021,8 @@ export class BoatManager {
 
   private stepBoat(boat: Boat, net: WaterNetwork, dt: number): boolean {
     boat.age += dt;
+    boat.halt = Math.max(0, boat.halt - dt);
+    boat.shock *= Math.exp(-dt * 0.7);
 
     if (boat.leaving >= 0) {
       boat.leaving += dt;
@@ -970,6 +1066,8 @@ export class BoatManager {
       desiredSpeed = Math.min(boat.spec.speed, Math.sqrt(2 * BRAKE * rem) + boat.spec.speed * 0.45);
     }
     desiredSpeed = Math.min(desiredSpeed, this.forwardClearSpeed(boat));
+    // After a collision the crew stops engines before getting under way again.
+    if (boat.halt > 0) desiredSpeed = 0;
 
     boat.v = desiredSpeed > boat.v
       ? Math.min(desiredSpeed, boat.v + ACCEL * dt)
@@ -977,6 +1075,7 @@ export class BoatManager {
 
     boat.s = Math.min(path.length, boat.s + boat.v * dt);
     this.advanceAlongPath(boat, dt);
+    this.drift(boat, net, dt);
 
     if (boat.s >= path.length - 1e-3) {
       if (boat.phase === 'cruising' && boat.targetBerth) {
@@ -1002,6 +1101,33 @@ export class BoatManager {
 
     this.applyTransform(boat, dt);
     return true;
+  }
+
+  /**
+   * Knocked off course: the shove drifts on and dies away in the water, then the
+   * helm steers back to the route. The offset never carries a hull onto land.
+   */
+  private drift(boat: Boat, net: WaterNetwork, dt: number): void {
+    if (!boat.ox && !boat.oz && !boat.ovx && !boat.ovz) return;
+    const nx = boat.ox + boat.ovx * dt, nz = boat.oz + boat.ovz * dt;
+    if (net.isNavigable(Math.floor(boat.x + nx - boat.ox), Math.floor(boat.z + nz - boat.oz))) {
+      boat.ox = nx;
+      boat.oz = nz;
+    } else {
+      boat.ovx = boat.ovz = 0;
+    }
+    const damp = Math.exp(-dt * 1.2);
+    boat.ovx *= damp;
+    boat.ovz *= damp;
+    if (boat.halt <= 0) {
+      const back = Math.exp(-dt * 0.5);
+      boat.ox *= back;
+      boat.oz *= back;
+    }
+    if (Math.abs(boat.ox) + Math.abs(boat.oz) + Math.abs(boat.ovx) + Math.abs(boat.ovz) < 1e-3) boat.ox = boat.oz = boat.ovx = boat.ovz = 0;
+    // advanceAlongPath put the boat on its route; the offset sits on top of that.
+    boat.x += boat.ox;
+    boat.z += boat.oz;
   }
 
   private advanceAlongPath(boat: Boat, dt: number): void {
@@ -1030,8 +1156,10 @@ export class BoatManager {
     const phase = this.time * spec.bobFreq + boat.bobSeed;
     const ocean = this.ocean?.isVisible() ? this.ocean : null;
     const cx = boat.x * CELL_SIZE, cz = boat.z * CELL_SIZE;
-    const heave = Math.sin(phase) * spec.bobAmp;
-    const roll = Math.sin(phase * 0.83 + 1.1) * spec.rollAmp;
+    // A struck hull heels hard and rolls back and forth until the shock dies away.
+    const lurch = boat.shock * (0.04 + 0.2 * Math.min(1, 0.4 / spec.length));
+    const heave = Math.sin(phase) * spec.bobAmp - boat.shock * 0.01 * Math.abs(Math.sin(this.time * 5));
+    const roll = Math.sin(phase * 0.83 + 1.1) * spec.rollAmp + Math.sin(this.time * 3.4 + boat.bobSeed) * lurch;
     const fx = Math.cos(boat.yaw), fz = -Math.sin(boat.yaw);
     const halfLen = spec.length * CELL_SIZE / 2;
     const bow = ocean?.heightAt(cx + fx * halfLen, cz + fz * halfLen);
@@ -1141,30 +1269,35 @@ export function createBoatMesh(
   const whiteMat = () => new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.6, flatShading: true });
 
   if (kind === 'cargo') {
-    addHull(group, spec.length, spec.beam, 0.13, 0x2f3e46, 0x9b2226);
+    // The procedural stand-in is laid out at its original 1.32-cell size, then scaled up.
+    const ship = new THREE.Group();
+    ship.scale.setScalar(spec.length / 1.32);
+    group.add(ship);
+    const cargoBeam = 0.34;
+    addHull(ship, 1.32, cargoBeam, 0.13, 0x2f3e46, 0x9b2226);
     // Aft bridge superstructure + funnel
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, spec.beam * 0.82), whiteMat());
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, cargoBeam * 0.82), whiteMat());
     bridge.position.set(-0.42, 0.22, 0);
-    group.add(bridge);
-    const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.04, spec.beam * 0.84), winMat);
+    ship.add(bridge);
+    const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.04, cargoBeam * 0.84), winMat);
     bridgeWin.position.set(-0.42, 0.28, 0);
-    group.add(bridgeWin);
+    ship.add(bridgeWin);
     const funnel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.028, 0.034, 0.12, 8),
       new THREE.MeshStandardMaterial({ color: 0xd84315, roughness: 0.7 }),
     );
     funnel.position.set(-0.47, 0.36, 0);
-    group.add(funnel);
+    ship.add(funnel);
     // Colorful container stacks on cargo deck
     const colors = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x00838f];
     for (let i = 0; i < 3; i++) {
       for (let tier = 0; tier < 2; tier++) {
         const box = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, 0.075, spec.beam * 0.78),
+          new THREE.BoxGeometry(0.22, 0.075, cargoBeam * 0.78),
           new THREE.MeshStandardMaterial({ color: colors[(i * 2 + tier) % colors.length], roughness: 0.75 }),
         );
         box.position.set(-0.18 + i * 0.24, 0.165 + tier * 0.076, 0);
-        group.add(box);
+        ship.add(box);
       }
     }
   } else if (kind === 'ferry') {
@@ -1212,16 +1345,7 @@ export function createBoatMesh(
     );
     group.add(sails);
   } else if (kind === 'yacht') {
-    addHull(group, spec.length, spec.beam, 0.085, 0xfafcff, 0x0277bd);
-    const salon = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.085, spec.beam * 0.78), whiteMat());
-    salon.position.set(-0.04, 0.12, 0);
-    group.add(salon);
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.034, spec.beam * 0.8), winMat);
-    windshield.position.set(-0.03, 0.13, 0);
-    group.add(windshield);
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, spec.beam * 0.72), whiteMat());
-    arch.position.set(-0.14, 0.19, 0);
-    group.add(arch);
+    buildYacht(group, spec.length, spec.beam, winMat);
   } else {
     // Fishing trawler
     const trawlerColors = [0xb54434, 0x2b6cb0, 0x2f855a, 0xc07a28];
