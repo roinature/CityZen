@@ -90,6 +90,7 @@ import { RegionView } from './world/RegionView.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
+import { PerfHud } from './ui/PerfHud.js';
 
 // Terrain around each Earth site loads the first time a town beyond the home tile needs it.
 setSiteRegionLoader(async id => {
@@ -180,6 +181,7 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root')!;
 
 const sceneManager = new SceneManager(canvas);
+const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws);
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField } = createTerrain(sceneManager.scene);
@@ -1951,6 +1953,7 @@ function gameLoop(): void {
     const target = cameraController.getTarget();
     return { x: target.x / CELL_SIZE, z: target.z / CELL_SIZE };
   })();
+  regionView.setDrawDistance(sceneManager.getDrawDistance() / CELL_SIZE);
   regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
     carManager.update(deltaTime, cityRenderer.getOperatingCity());
@@ -2000,6 +2003,7 @@ function gameLoop(): void {
   }
 
   sceneManager.render();
+  perfHud.frameDone();
 }
 
 gameLoop();

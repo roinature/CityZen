@@ -14,6 +14,8 @@ import * as THREE from 'three';
 export class ShadowCache {
   private fingerprint = NaN;
   private position = new THREE.Vector3();
+  /** How many times the shadow maps have been redrawn, for the performance readout. */
+  redraws = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {}
 
@@ -49,6 +51,7 @@ export class ShadowCache {
 
     const changed = h !== this.fingerprint;
     this.fingerprint = h;
+    if (changed && lights.length) this.redraws++;
     for (const light of lights) {
       const shadow = light.shadow!;
       shadow.autoUpdate = false;

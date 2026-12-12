@@ -46,6 +46,11 @@ const TRAFFIC_OFF = 48;
  */
 const DETAIL_FAR = DEFAULT_GRID_SIZE + 8;
 const DETAIL_NEAR = DEFAULT_GRID_SIZE - 8;
+/**
+ * Cells past the draw distance before a town is hidden: covers the camera
+ * standing a little behind the focus it follows.
+ */
+const DRAW_MARGIN = 16;
 /** Towns other than the one on screen run this share of its cars. */
 const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
@@ -71,6 +76,8 @@ interface NeighbourTile {
   town?: {
     entry: WorldCityEntry;
     renderer: CityRenderer;
+    /** Everything the renderer draws, so the whole town can be hidden at once. */
+    group: THREE.Group;
     signature: string;
     buildings: number;
     /** The town as explore mode sees it; dropped whenever the town is redrawn. */
@@ -114,6 +121,8 @@ export class RegionView {
   private homeTrains: TrainManager | null = null;
   /** The ground of the town on screen, kept while the other towns' cars move on theirs. */
   private homeGround: HeightField | null = null;
+  /** Towns whose nearest edge is further than this from the focus are not drawn at all. */
+  private drawDistance = Infinity;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
@@ -216,6 +225,15 @@ export class RegionView {
     if (trains) trains.border = this.railBorder(0, 0);
   }
 
+  /**
+   * How far from the focus, in cells, anything can still be seen: the fog's
+   * end at street level. Towns wholly past it are hidden rather than drawn
+   * into the fog. Infinity draws every town.
+   */
+  setDrawDistance(cells: number): void {
+    this.drawDistance = cells;
+  }
+
   /** The Show Cars and Max Cars options; each town nearby runs a share of the cars. */
   setTraffic(enabled: boolean, maxCars: number): void {
     this.trafficEnabled = enabled;
@@ -253,6 +271,7 @@ export class RegionView {
       const town = tile.town;
       if (!town) continue;
       const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      town.group.visible = away <= this.drawDistance + DRAW_MARGIN;
       const distant = town.distant ? away > DETAIL_NEAR : away > DETAIL_FAR;
       if (distant !== !!town.distant) {
         town.distant = distant;
@@ -491,10 +510,13 @@ export class RegionView {
         continue;
       }
       // Each town renderer owns its ground: this tile's.
-      const renderer = new CityRenderer(tile.group, new THREE.Group());
+      const group = new THREE.Group();
+      group.name = `town-${tile.key}`;
+      tile.group.add(group);
+      const renderer = new CityRenderer(group, new THREE.Group());
       renderer.setGround(tile.field);
       if (this.look) renderer.setLook(this.look);
-      tile.town = { entry, renderer, signature: '', buildings: state.buildings.length };
+      tile.town = { entry, renderer, group, signature: '', buildings: state.buildings.length };
       this.paintGround(siteId, tile, state.grid);
       this.refreshTown(tile);
     }
@@ -527,6 +549,7 @@ export class RegionView {
     if (!tile.town) return;
     this.stopTraffic(tile);
     tile.town.renderer.clear();
+    tile.town.group.removeFromParent();
     tile.town = undefined;
   }
 }

@@ -18,6 +18,40 @@ const PED_TOPS = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0x
 const PED_BOTTOMS = [0x2c3e50, 0x1b2631, 0x5d4037, 0x34495e, 0x212f3d];
 const PED_SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 
+/** Width of the soft shadow under a person's feet, at full scale. */
+const FOOT_SHADOW = HUMAN_HEIGHT * 0.42;
+
+/**
+ * One instanced soft blob under everyone's feet. People walk every frame, so if
+ * they cast sun shadows the cached shadow map would be redrawn every frame;
+ * like cars, they carry a contact shadow instead.
+ */
+function createFootShadows(): THREE.InstancedMesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext('2d')!;
+  const gradient = context.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gradient.addColorStop(0, 'rgba(0,0,0,1)');
+  gradient.addColorStop(0.5, 'rgba(0,0,0,0.7)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 32, 32);
+  const mesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(FOOT_SHADOW, FOOT_SHADOW * 0.8).rotateX(-Math.PI / 2).translate(0, 0.003, 0),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(canvas), color: 0x050814, transparent: true, opacity: 0.5,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }),
+    MAX_CROWD,
+  );
+  mesh.name = 'crowd-foot-shadows';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  mesh.count = 0;
+  return mesh;
+}
+
 /**
  * Draws the crowd: Quaternius' CC0 people, skinned on the GPU. Every walk and
  * idle frame's bone matrices sit in one texture per body; each person picks a
@@ -37,9 +71,11 @@ export class CrowdRenderer {
   private fallback: THREE.InstancedMesh[] = [];
   private transform = new THREE.Object3D();
   private rolls = new Array<number>(11).fill(0);
+  private feet = createFootShadows();
 
   constructor() {
     this.group.name = 'crowd';
+    this.group.add(this.feet);
   }
 
   /** Draws the walkers; call every frame. */
@@ -72,7 +108,7 @@ export class CrowdRenderer {
     people.data.figures.forEach((_, i) => {
       const figure = createFigure(people, i, MAX_CROWD);
       figure.mesh.name = figure.mesh.name.replace('person-', 'crowd-');
-      figure.mesh.castShadow = figure.mesh.receiveShadow = true;
+      figure.mesh.receiveShadow = true;
       figure.mesh.count = 0;
       this.group.add(figure.mesh);
       this.figures.push(figure);
@@ -90,6 +126,7 @@ export class CrowdRenderer {
 
   private place(walkers: readonly Walker[]): void {
     const counts = new Array<number>(this.figures.length).fill(0);
+    let shadows = 0;
     for (const w of walkers) {
       // Inside the doorway: hidden behind the building anyway.
       if (w.presence < 0.15) continue;
@@ -98,7 +135,9 @@ export class CrowdRenderer {
       const figure = this.figures[f];
       const n = counts[f];
       if (n >= MAX_CROWD) continue;
-      figure.mesh.setMatrixAt(n, this.matrixFor(w));
+      const matrix = this.matrixFor(w);
+      figure.mesh.setMatrixAt(n, matrix);
+      if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, matrix);
 
       if (w.idle) {
         const clip = pick(this.idles, rIdle);
@@ -112,6 +151,14 @@ export class CrowdRenderer {
       counts[f]++;
     }
     this.figures.forEach((figure, i) => upload(figure, counts[i]));
+    this.uploadFeet(shadows);
+  }
+
+  private uploadFeet(count: number): void {
+    this.feet.count = count;
+    this.feet.instanceMatrix.clearUpdateRanges();
+    this.feet.instanceMatrix.addUpdateRange(0, count * 16);
+    this.feet.instanceMatrix.needsUpdate = true;
   }
 
   private placeFallback(walkers: readonly Walker[]): void {
@@ -126,7 +173,7 @@ export class CrowdRenderer {
       for (const [geometry, part] of parts) {
         const mesh = new THREE.InstancedMesh(geometry, mat(), MAX_CROWD);
         mesh.name = 'crowd-fallback';
-        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         const palette = part === 0 ? PED_BOTTOMS : part === 1 ? PED_TOPS : PED_SKIN;
         for (let i = 0; i < MAX_CROWD; i++) mesh.setColorAt(i, color.setHex(palette[(i * (7 + part * 4)) % palette.length]));
@@ -139,8 +186,10 @@ export class CrowdRenderer {
       if (w.presence < 0.15 || n >= MAX_CROWD) continue;
       const matrix = this.matrixFor(w);
       for (const mesh of this.fallback) mesh.setMatrixAt(n, matrix);
+      this.feet.setMatrixAt(n, matrix);
       n++;
     }
+    this.uploadFeet(n);
     for (const mesh of this.fallback) {
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
@@ -161,11 +210,18 @@ export class CrowdRenderer {
   hide(): void {
     for (const figure of this.figures) figure.mesh.count = 0;
     for (const mesh of this.fallback) mesh.count = 0;
+    this.feet.count = 0;
   }
 
   dispose(): void {
     this.disposeFallback();
     for (const figure of this.figures) disposeFigure(figure);
     this.figures = [];
+    this.feet.removeFromParent();
+    this.feet.geometry.dispose();
+    const material = this.feet.material as THREE.MeshBasicMaterial;
+    material.map?.dispose();
+    material.dispose();
+    this.feet.dispose();
   }
 }

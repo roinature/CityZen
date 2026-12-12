@@ -15,6 +15,8 @@ export class SceneManager {
   /** Glow, grading and antialiasing between the scene and the screen. */
   readonly post: PostProcessing;
   private drawingSize = new THREE.Vector2();
+  /** Redraws the shadow maps only when a caster changes. */
+  readonly shadows: ShadowCache;
 
   private frustumSize = 50;
   /** Close-up mode for a camera riding along at street level. */
@@ -42,7 +44,7 @@ export class SceneManager {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Shadow maps are redrawn only when a caster changes. This runs after
     // three has updated every matrix and before it draws the shadow maps.
-    const shadows = new ShadowCache(this.renderer, this.scene);
+    const shadows = this.shadows = new ShadowCache(this.renderer, this.scene);
     this.scene.onBeforeRender = (_renderer, _scene, camera) => shadows.update(camera);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -101,6 +103,11 @@ export class SceneManager {
     }
     if (this.scene.background instanceof THREE.Color) this.fog.color = this.scene.background;
     this.scene.fog = this.perspective ? this.fog : null;
+  }
+
+  /** How far anything can be seen through the haze at street level; Infinity otherwise. */
+  getDrawDistance(): number {
+    return this.closeUp && this.perspective ? this.fog.far : Infinity;
   }
 
   /** A perspective view from just behind a car, with a near plane to match. */
