@@ -10,7 +10,7 @@ import {
   WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
-import { BuildingType, isRoad } from '../types/building.js';
+import { BuildingType, isRoad, isRailTrack } from '../types/building.js';
 import { calculateHousingCapacity, calculateBudgetPenalty, calculateTaxPenalty } from '../logic/resources.js';
 import { calculateBirthCount } from '../logic/birth.js';
 import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type ResidentCluster } from '../logic/maslow.js';
@@ -124,7 +124,7 @@ export class WorldTickEngine {
     let edgesChanged = false;
     for (const room of rooms) {
       const operating = operatingCity(room.state, clock.gameTimeMs);
-      const roadOpened = room.state.buildings.some(b => isRoad(b.type) && b.construction
+      const segmentOpened = room.state.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && b.construction
         && b.construction.end > room.state.clock.gameTimeMs && b.construction.end <= clock.gameTimeMs);
       // Update each person's Maslow satisfaction toward city-provided targets
       if (clock.speed > 0) {
@@ -184,7 +184,7 @@ export class WorldTickEngine {
       const finalSummary = room.state.resources.populationSummary ?? summary;
       const cityEntry = this.worldState.cities.find(c => c.cityId === room.id);
       if (cityEntry) {
-        if (roadOpened) {
+        if (segmentOpened) {
           const edges = calculateEdgeConnections(operating.buildings);
           if (JSON.stringify(edges) !== JSON.stringify(cityEntry.edgeConnections)) {
             cityEntry.edgeConnections = edges;

@@ -1,3 +1,4 @@
+import { operatingCity } from '@cityzen/shared';
 import * as THREE from 'three';
 import { createClass47Car, loadClass47 } from './Class47Train.js';
 import { createOldTram, loadOldTram } from './OldTram.js';
@@ -556,6 +557,7 @@ export class TrainManager {
   }
 
   private syncNetwork(state: CityState): void {
+    state = operatingCity(state);
     const sig = railSignature(state.buildings);
     if (sig === this.railSig && this.network) return;
     this.railSig = sig;
@@ -574,12 +576,14 @@ export class TrainManager {
         train.leaving = 0;
         continue;
       }
-      if (electricTram(train.commuterModel)) {
-        const rear = Math.max(0, train.s - trainLength(train) - CAR_HALF);
-        const lostWire = train.path.cellKeys.some((key, i) =>
-          (train.path.ss[i + 1] ?? train.path.length) >= rear && !this.network!.tiles.get(key)?.isElectrified);
-        if (lostWire) { train.v = 0; train.leaving = 0; continue; }
-      }
+      const rear = Math.max(0, train.s - trainLength(train) - CAR_HALF);
+      const needsWire = electricTram(train.commuterModel);
+      const routeClosed = train.path.cellKeys.some((key, i) => {
+        if ((train.path.ss[i + 1] ?? train.path.length) < rear) return false;
+        const tile = this.network!.tiles.get(key);
+        return !tile || (needsWire && !tile.isElectrified);
+      });
+      if (routeClosed) { train.v = 0; train.leaving = 0; continue; }
       // Re-bind to the new tile objects so route-finding from them works
       train.destTile = dest;
     }

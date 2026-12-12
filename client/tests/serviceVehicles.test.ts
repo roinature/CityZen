@@ -251,6 +251,7 @@ for (const [emergencyKind, serviceBuilding, expectedVehicle] of [
   test(`${emergencyKind} dispatches a ${expectedVehicle} vehicle to the incident, resolves it, and returns to depot`, () => {
     const { room, events } = createEmergencyTestRoom();
     room.placeBuilding('p1', { x: 6, z: 13 }, serviceBuilding);
+    finishConstruction(room.state);
 
     const target = room.state.buildings.find(b => b.position.x === 24 && b.position.z === 11)!;
     const em = room.spawnEmergency(emergencyKind, target.id)!;

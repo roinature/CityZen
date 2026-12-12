@@ -369,7 +369,8 @@ export class CityRenderer {
     this.construction.bind(this.buildings.group);
     this.boundBuildings = this.buildings.group.children[0];
     if (this.surface) this.construction.bind(this.surface);
-    this.construction.bind(this.bridges.group);
+    this.construction.bind(this.railSurface.group, 'rail');
+    this.construction.bind(this.bridges.group, 'bridge');
     this.construction.bind(this.furniture.group);
     for (const model of this.models.values()) this.construction.bind(model.group);
   }

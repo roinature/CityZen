@@ -62,3 +62,21 @@ test('housing opens after first development and legacy buildings are immediately
   room.state.clock.gameTimeMs = house.construction!.end;
   assert.equal(calculateHousingCapacity(room.state), capacity);
 });
+
+test('electrified track opens segment by segment across an already operational street', () => {
+  const room = emptyRoom();
+  room.placeBuilding('owner', { x: 10, z: 10 }, BuildingType.ROAD_STREET, undefined, 'EW');
+  room.state.clock.gameTimeMs = GAME_MS_PER_TICK;
+  const road = room.state.buildings[0];
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.RAIL_ELECTRIFIED, orientation: 'NS',
+    positions: [11, 10, 9].map(z => ({ x: 10, z })) });
+  assert.equal(buildings.length, 3);
+  const partial = operatingCity(room.state, 2 * GAME_MS_PER_TICK);
+  assert.equal(partial.grid[10][11].railId, buildings[0].id);
+  assert.equal(partial.grid[10][10].railId, null);
+  assert.equal(partial.grid[10][10].buildingId, road.id);
+  assert.equal(room.state.grid[10][10].railId, buildings[1].id);
+  const crossed = operatingCity(room.state, 3 * GAME_MS_PER_TICK);
+  assert.equal(crossed.grid[10][10].railId, buildings[1].id);
+  assert.equal(crossed.grid[10][9].railId, null);
+});

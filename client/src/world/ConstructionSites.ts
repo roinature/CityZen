@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  buildingFootprint, isRoad,
+  buildingFootprint, isRoad, isRailTrack,
   type Footprint, type PlacedBuilding,
 } from '@cityzen/shared';
 import { groundAt, groundPitch } from './ground.js';
@@ -45,6 +45,23 @@ function roller(): THREE.Group {
   return group;
 }
 
+/** Rail-mounted work car with a stack of sleepers and a front lifting gantry. */
+function trackLayer(): THREE.Group {
+  const group = new THREE.Group();
+  for (const x of [-0.24, 0.24]) for (const z of [-0.12, 0.12]) {
+    part(group, steel, x, 0.07, z, 0.07, 0.07, 0.05, drum);
+  }
+  part(group, yellow, 0, 0.15, 0, 0.75, 0.10, 0.32);
+  part(group, glass, -0.24, 0.26, 0, 0.17, 0.18, 0.25);
+  part(group, yellow, -0.24, 0.36, 0, 0.21, 0.035, 0.29);
+  for (let i = 0; i < 3; i++) part(group, timber, 0.02, 0.22 + i * 0.045, 0, 0.18, 0.035, 0.34);
+  for (const z of [-0.13, 0.13]) part(group, yellow, 0.25, 0.32, z, 0.04, 0.29, 0.04);
+  part(group, yellow, 0.35, 0.47, 0, 0.28, 0.04, 0.30);
+  part(group, steel, 0.45, 0.35, 0, 0.018, 0.23, 0.018);
+  part(group, timber, 0.45, 0.23, 0, 0.07, 0.045, 0.36);
+  return group;
+}
+
 function scaffold(site: Site): void {
   const { prop, rect, height, floors } = site;
   const w = rect.w * 0.92, d = rect.d * 0.92;
@@ -67,7 +84,11 @@ export class ConstructionSites {
   private pixels = new Float32Array(0);
   private mask?: THREE.DataTexture;
   private origin = new THREE.Vector3();
-  private depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  private depth = {
+    surface: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
+    rail: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
+    bridge: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
+  };
   private casters = new Set<THREE.Mesh>();
   private restore = new Map<THREE.Material, () => void>();
 
@@ -76,26 +97,27 @@ export class ConstructionSites {
     const lotKey = (rect: Footprint) => [rect.x, rect.z, rect.w, rect.d].join(',');
     const lots = new Set([...this.sites.values()].map(site => lotKey(site.rect)));
     for (const building of buildings) {
-      const road = isRoad(building.type);
+      const rail = isRailTrack(building.type);
+      const segment = rail || isRoad(building.type);
       if (!building.construction || this.sites.has(building.id)) continue;
-      const { rect, height, base } = road ? { rect: buildingFootprint(building), height: 0, base: 0 } : bounds(building);
+      const { rect, height, base } = segment ? { rect: buildingFootprint(building), height: 0, base: 0 } : bounds(building);
       const key = lotKey(rect);
-      if (!road && lots.has(key)) continue;
+      if (!segment && lots.has(key)) continue;
       lots.add(key);
       const { start, end, dx = 0, dz = 0 } = building.construction;
       const site: Site = { building, rect, height, base, dx, dz, start, end,
-        prop: road ? roller() : new THREE.Group(), floors: [] };
-      if (!road) scaffold(site);
+        prop: rail ? trackLayer() : segment ? roller() : new THREE.Group(), floors: [] };
+      if (!segment) scaffold(site);
       this.group.add(site.prop);
       this.sites.set(building.id, site);
     }
     if (this.sites.size && !this.mask) {
-      this.pixels = new Float32Array(size * size * 4);
-      this.mask = new THREE.DataTexture(this.pixels, size, size, THREE.RGBAFormat, THREE.FloatType);
+      this.pixels = new Float32Array(2 * size * size * 4);
+      this.mask = new THREE.DataTexture(this.pixels, size, size * 2, THREE.RGBAFormat, THREE.FloatType);
     }
   }
 
-  bind(root: THREE.Object3D): void {
+  bind(root: THREE.Object3D, layer: 'surface' | 'rail' | 'bridge' = 'surface'): void {
     this.group.getWorldPosition(this.origin);
     const mask = this.mask;
     if (!mask) return;
@@ -103,7 +125,7 @@ export class ConstructionSites {
       if (!(object instanceof THREE.Mesh)) return;
       const materials: THREE.Material[] = ([] as THREE.Material[]).concat(object.material);
       if (object.castShadow && !object.customDepthMaterial) {
-        object.customDepthMaterial = this.depth;
+        object.customDepthMaterial = this.depth[layer];
         this.casters.add(object);
       }
       if (object.customDepthMaterial) materials.push(object.customDepthMaterial);
@@ -112,7 +134,7 @@ export class ConstructionSites {
         const compile = mat.onBeforeCompile;
         const cacheKey = mat.customProgramCacheKey;
         const key = mat.customProgramCacheKey();
-        mat.customProgramCacheKey = () => key + '-construction';
+        mat.customProgramCacheKey = () => key + '-construction-' + layer;
         mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
           compile.call(mat, shader, renderer);
           shader.uniforms.workOrigin = { value: this.origin };
@@ -129,9 +151,12 @@ export class ConstructionSites {
             shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
               #include <clipping_planes_fragment>
               ivec2 workCell = ivec2(floor(workPosition.xz));
-              if (all(greaterThanEqual(workCell, ivec2(0))) && all(lessThan(workCell, textureSize(workMask, 0)))) {
+              if (all(greaterThanEqual(workCell, ivec2(0))) && all(lessThan(workCell, ivec2(textureSize(workMask, 0).x)))) {
                 vec4 work = texelFetch(workMask, workCell, 0);
-                if (work.a == 1. && dot(work.xy, workPosition.xz) > work.z) discard;
+                ${layer === 'surface' ? '' : `
+                vec4 rail = texelFetch(workMask, workCell + ivec2(0, textureSize(workMask, 0).x), 0);
+                if (rail.a == 1. && dot(rail.xy, workPosition.xz) > rail.z) discard;`}
+                ${layer === 'rail' ? '' : 'if (work.a == 1. && dot(work.xy, workPosition.xz) > work.z) discard;'}
                 if (work.a == 2. && workPosition.y > work.z) discard;
               }
             `);
@@ -174,14 +199,14 @@ export class ConstructionSites {
         this.sites.delete(id);
         continue;
       }
-      const road = dx !== 0 || dz !== 0;
+      const segment = dx !== 0 || dz !== 0;
       const x = rect.x + rect.w * (0.5 + dx * (p - 0.5));
       const z = rect.z + rect.d * (0.5 + dz * (p - 0.5));
       const facade = THREE.MathUtils.clamp((p - 0.28) / 0.65, 0, 1);
-      const cutoff = road ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
+      const cutoff = segment ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
       prop.visible = confirmed >= site.start;
-      prop.position.set(x, road ? groundAt(x, z) + 0.04 : base, z);
-      if (road) {
+      prop.position.set(x, segment ? groundAt(x, z) + 0.04 : base, z);
+      if (segment) {
         const yaw = Math.atan2(-dz, dx);
         prop.rotation.set(0, yaw, groundPitch(x, z, yaw, 0.15));
       } else {
@@ -192,8 +217,10 @@ export class ConstructionSites {
         });
         prop.scale.y = Math.min(1, (1 - p) / 0.075);
       }
+      // The upper half holds track progress independently of the street at a level crossing.
+      const rowOffset = isRailTrack(site.building.type) ? width : 0;
       for (let j = rect.z; j < rect.z + rect.d; j++) for (let i = rect.x; i < rect.x + rect.w; i++) {
-        this.pixels.set([dx, dz, cutoff, road ? 1 : 2], 4 * (j * width + i));
+        this.pixels.set([dx, dz, cutoff, segment ? 1 : 2], 4 * ((j + rowOffset) * width + i));
       }
     }
     this.mask.needsUpdate = true;

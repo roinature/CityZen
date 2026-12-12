@@ -118,6 +118,8 @@ test('CarManager reports depot status, manually dispatches, and recalls patrol u
   cars.setMaxCars(0);
 
   // Works even before any update tick when state is passed (paused city support)
+  assert.equal(cars.dispatchDepotVehicle(fireHq.id, room.state), false);
+  finishConstruction(room.state);
   const initial = cars.getDepotFleetStatus(fireHq.id, room.state);
   assert.equal(initial.hasRoadAccess, true);
   assert.equal(initial.configuredFleet, 2);
@@ -255,6 +257,7 @@ test('BuildMode.startMove previews relocation over own footprint, rotates, commi
   }
   // Place Police Station away from road first at (14, 15) -> no road access yet
   room.placeBuilding('p1', { x: 14, z: 15 }, BuildingType.POLICE_STATION);
+  finishConstruction(room.state);
   const station = room.state.buildings.find(b => b.type === BuildingType.POLICE_STATION)!;
 
   const scene = new THREE.Scene();

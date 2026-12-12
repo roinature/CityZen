@@ -93,6 +93,7 @@ test('rail tracks grade steep terrain, upgrade to electrified, and form bidirect
   assert.match(roundBlocked.reason ?? '', /railroad/i);
 
   // Rail network report counts all road-rail intersections
+  finishConstruction(room.state);
   const report = evaluateRailNetwork(room.state);
   assert.equal(report.crossingCount, 4, 'should count 1 street crossing + 2 avenue lane crossings + 1 highway crossing');
 
@@ -142,6 +143,7 @@ test('evaluateRailNetwork links stations, detects inter-city edge portals & elec
     assert.equal(room.placeBuilding('p1', { x, z: 10 }, BuildingType.RAIL_ELECTRIFIED, undefined, 'EW').success, true);
   }
 
+  finishConstruction(room.state);
   const after = evaluateRailNetwork(room.state);
   const stInfo = after.stations.get(station.id);
   const yardInfo = after.stations.get(yard.id);
@@ -184,6 +186,7 @@ test('electrified rail carries electricity along the line to power distant stati
   }
 
   // Electrified rail conducts electricity all the way to the distant station with zero power lines
+  finishConstruction(room.state);
   const after = evaluateCityUtilities(room.state);
   assert.equal(after.buildings.get(distantStation.id)?.powered, true);
 });
@@ -225,6 +228,7 @@ test('loading a legacy saved city with rail tracks in cell.buildingId migrates t
   });
   assert.equal(newStroke.success, true);
   assert.equal(newStroke.buildings.length, 3);
+  finishConstruction(loaded.state);
   assert.equal(evaluateRailNetwork(loaded.state).crossingCount, 2);
 });
 
@@ -262,6 +266,7 @@ test('rail stations are built over a straight run of existing track, which they 
     assert.equal(room.state.grid[x][10].railId ?? null, null);
     assert.equal(room.state.grid[x][10].buildingId, station.id);
   }
+  finishConstruction(room.state);
   const info = evaluateRailNetwork(room.state).stations.get(station.id);
   assert.equal(info?.connected, true);
 

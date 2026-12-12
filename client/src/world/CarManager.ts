@@ -16,7 +16,7 @@ import {
   type PlacedBuilding,
   CELL_SIZE,
   SERVICE_BUILDING_FLEETS,
-  getEffectiveFleetSize,
+  getEffectiveFleetSize, operatingCity,
   getEffectiveSize,
   isRailTrack,
   isRoadDrivable,
@@ -809,6 +809,7 @@ export class CarManager {
   }
 
   update(deltaTime: number, state: CityState | null): void {
+    if (state) state = operatingCity(state);
     // Even if ambient traffic is toggled off, emergency vehicles must still respond when incidents happen!
     const hasEmergencies = (state?.emergencies?.length ?? 0) > 0;
     if (state) this.syncParkingLots(state, Math.min(deltaTime, 0.05));
@@ -1484,7 +1485,7 @@ export class CarManager {
 
   /** Live telemetry for a service depot building, used by the building inspector card. */
   getDepotFleetStatus(buildingId: string, state?: CityState | null): DepotFleetStatus {
-    if (state) this.syncNetwork(state, 0);
+    if (state) this.syncNetwork(operatingCity(state), 0);
     const depot = this.depots.get(buildingId);
     const vehicles: DepotVehicleStatus[] = [];
     for (const car of this.cars) {
@@ -1519,7 +1520,7 @@ export class CarManager {
 
   /** Manually dispatches a standby service vehicle from `buildingId` right away. */
   dispatchDepotVehicle(buildingId: string, state?: CityState | null): boolean {
-    if (state) this.syncNetwork(state, 0);
+    if (state) this.syncNetwork(operatingCity(state), 0);
     const net = this.network;
     const depot = this.depots.get(buildingId);
     if (!net || !depot || depot.fleet <= 0) return false;

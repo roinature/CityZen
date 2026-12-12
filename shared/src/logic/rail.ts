@@ -1,3 +1,4 @@
+import { isUnderConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import {
@@ -71,14 +72,15 @@ export function getRailStationTrackCells(building: Pick<PlacedBuilding, 'type' |
  * rail tracks and station track rows, inter-city edge portals, and electrification.
  */
 export function evaluateRailNetwork(
-  state: Pick<CityState, 'buildings' | 'grid'>,
+  state: Pick<CityState, 'buildings' | 'grid'> & Partial<Pick<CityState, 'clock'>>,
 ): RailNetworkReport {
   const size = state.grid.length || DEFAULT_GRID_SIZE;
   const trackCells = new Map<string, { x: number; z: number; type: BuildingType; buildingId: string; stationAxis?: RoadOrientation }>();
   const stationIds: string[] = [];
 
+  const buildings = state.buildings.filter(b => !isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
   const roadCells = new Set<string>();
-  for (const b of state.buildings) {
+  for (const b of buildings) {
     if (!isRoad(b.type)) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation);
     for (let dx = 0; dx < w; dx++) {
@@ -92,7 +94,7 @@ export function evaluateRailNetwork(
   let electrifiedTracks = 0;
   let crossingCount = 0;
 
-  for (const b of state.buildings) {
+  for (const b of buildings) {
     if (isRailTrack(b.type)) {
       const key = `${b.position.x},${b.position.z}`;
       totalTracks++;

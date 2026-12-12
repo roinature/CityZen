@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  BuildingType,
+  BuildingType, GAME_MS_PER_TICK, operatingCity, scheduleConstruction,
   createEmptyGrid,
   setGridBuilding,
   type CityState,
@@ -135,6 +135,13 @@ test('TrainManager dispatches articulated trains and closes level crossings as t
     createdAt: 0,
     updatedAt: 0,
   };
+
+  const tracks = buildings.filter(b => b.id !== 'st1' && b.id !== 'st2').reverse();
+  scheduleConstruction(tracks, 0);
+  state.clock = { gameTimeMs: GAME_MS_PER_TICK, speed: 1, gameDay: 0, gameYear: 1 };
+  assert.deepEqual(operatingCity(state).buildings.filter(b => b.construction).map(b => b.id), ['t4']);
+  assert.equal(dispatchExpress(manager, 'st1', state), false, 'an unfinished link cannot carry a train');
+  state.clock.gameTimeMs = tracks.at(-1)!.construction!.end;
 
   assert.equal(dispatchExpress(manager, 'st1', state), true);
   const status = manager.getStationRailStatus('st1', state);
