@@ -5,3 +5,5 @@
 The GLB textures in `textures/` are shared by all six variants. `scripts/prepare-melaleuca-textures.py` regenerates the reduced alpha and foliage textures (requires Pillow); `scripts/convert-melaleuca-trees.mjs` regenerates the GLBs (run with `npm run models:melaleuca-trees`, optionally passing the source directory).
 
 `scripts/simplify-melaleuca-trees.mjs` then thins each GLB to about 6,000 triangles, keeping an even subset of leaves and enlarging them. `npm run models:melaleuca-trees` runs it after conversion; `npm run models:melaleuca-simplify` runs it alone.
+
+`english-oak.glb` is a simplified conversion of the supplied English Oak GLB (about 216,000 triangles, reduced to about 8,000). Unlike the Melaleuca variants it keeps its own bark mesh and smooth normals. `npm run models:english-oak` regenerates the GLB and its `textures/Oak*.png` from the source GLB (the texture step requires Pillow).

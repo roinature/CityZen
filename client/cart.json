@@ -1,0 +1,12 @@
+{
+  "id": "cityzen",
+  "title": "CityZen",
+  "version": "0.1.1",
+  "root": "dist",
+  "entry": "index.html",
+  "width": 1280,
+  "height": 800,
+  "cover": "cover.png",
+  "allowHosts": ["*"],
+  "frame": { "style": "pocket", "version": true }
+}
