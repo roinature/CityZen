@@ -1,0 +1,479 @@
+[
+  {
+    "id": "small-leaved-lime",
+    "species": "Small-leaved Lime",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "nordic"
+    ]
+  },
+  {
+    "id": "oriental-plane",
+    "species": "Oriental Plane",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "japanese-zelkova",
+    "species": "Japanese Zelkova",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "autumn"
+    ]
+  },
+  {
+    "id": "ginkgo",
+    "species": "Ginkgo",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "autumn"
+    ]
+  },
+  {
+    "id": "red-maple",
+    "species": "Red Maple",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "autumn"
+    ]
+  },
+  {
+    "id": "silver-birch",
+    "species": "Silver Birch",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "nordic",
+      "autumn"
+    ]
+  },
+  {
+    "id": "field-maple",
+    "species": "Field Maple",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "nordic"
+    ]
+  },
+  {
+    "id": "chinese-pistache",
+    "species": "Chinese Pistache",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "nordic"
+    ]
+  },
+  {
+    "id": "cherry-bloom",
+    "species": "Cherry Bloom",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic"
+    ]
+  },
+  {
+    "id": "japanese-maple",
+    "species": "Japanese Maple",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "autumn"
+    ]
+  },
+  {
+    "id": "kousa-dogwood",
+    "species": "Kousa Dogwood",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "nordic"
+    ]
+  },
+  {
+    "id": "eastern-redbud",
+    "species": "Eastern Redbud",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic"
+    ]
+  },
+  {
+    "id": "jacaranda",
+    "species": "Jacaranda",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "southern-magnolia",
+    "species": "Southern Magnolia",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "classic",
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "mediterranean-olive",
+    "species": "Mediterranean Olive",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "italian-cypress",
+    "species": "Italian Cypress",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "windmill-palm",
+    "species": "Windmill Palm",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "canary-island-date-palm",
+    "species": "Canary Island Date Palm",
+    "role": "tree",
+    "budget": 8000,
+    "resolution": 512,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "common-box",
+    "species": "Common Box",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "bigleaf-hydrangea",
+    "species": "Bigleaf Hydrangea",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "panicle-hydrangea",
+    "species": "Panicle Hydrangea",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "satsuki-azalea",
+    "species": "Satsuki Azalea",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "japanese-spirea",
+    "species": "Japanese Spirea",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "oleander",
+    "species": "Oleander",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean",
+      "classic"
+    ]
+  },
+  {
+    "id": "rosemary",
+    "species": "Rosemary",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "crimson-bottlebrush",
+    "species": "Crimson Bottlebrush",
+    "role": "shrub",
+    "budget": 4000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": [
+      "mediterranean"
+    ]
+  },
+  {
+    "id": "sculpted-box-hedge",
+    "species": "Sculpted Box Hedge",
+    "role": "topiary",
+    "budget": 3000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "ornamental-ball",
+    "species": "Ornamental Ball",
+    "role": "topiary",
+    "budget": 3000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "spiral-topiary",
+    "species": "Spiral Topiary",
+    "role": "topiary",
+    "budget": 3000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "garden-rose",
+    "species": "Garden Rose",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": []
+  },
+  {
+    "id": "garden-tulip",
+    "species": "Garden Tulip",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": []
+  },
+  {
+    "id": "english-lavender",
+    "species": "English Lavender",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": [
+      "mediterranean",
+      "classic"
+    ]
+  },
+  {
+    "id": "chinese-peony",
+    "species": "Chinese Peony",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": []
+  },
+  {
+    "id": "garden-dahlia",
+    "species": "Garden Dahlia",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": []
+  },
+  {
+    "id": "african-marigold",
+    "species": "African Marigold",
+    "role": "flower",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "closeup",
+    "styles": []
+  },
+  {
+    "id": "fountain-grass",
+    "species": "Fountain Grass",
+    "role": "grass",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "upNormals": true,
+    "styles": []
+  },
+  {
+    "id": "blue-fescue",
+    "species": "Blue Fescue",
+    "role": "grass",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "upNormals": true,
+    "styles": []
+  },
+  {
+    "id": "pink-muhly",
+    "species": "Pink Muhly",
+    "role": "grass",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "upNormals": true,
+    "styles": []
+  },
+  {
+    "id": "japanese-forest-grass",
+    "species": "Japanese Forest Grass",
+    "role": "grass",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "upNormals": true,
+    "styles": []
+  },
+  {
+    "id": "chinese-silver-grass",
+    "species": "Chinese Silver Grass",
+    "role": "grass",
+    "budget": 2000,
+    "resolution": 256,
+    "seed": 1,
+    "detail": "balanced",
+    "upNormals": true,
+    "styles": []
+  }
+]

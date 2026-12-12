@@ -1,0 +1,959 @@
+{
+  "source": "ProcThreeTree (TreeGen) 2.0.1, MIT licence",
+  "plants": [
+    {
+      "id": "small-leaved-lime",
+      "name": "Small-leaved Lime",
+      "botanicalName": "Tilia cordata",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "nordic"
+      ],
+      "file": "models/flora/small-leaved-lime.glb",
+      "seed": 1,
+      "height": 17.474,
+      "width": 15.687,
+      "triangles": 7820,
+      "traits": [
+        "deciduous",
+        "rounded",
+        "heart-shaped"
+      ],
+      "regions": [
+        "europe",
+        "asia",
+        "uk"
+      ]
+    },
+    {
+      "id": "oriental-plane",
+      "name": "Oriental Plane",
+      "botanicalName": "Platanus orientalis",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "mediterranean"
+      ],
+      "file": "models/flora/oriental-plane.glb",
+      "seed": 1,
+      "height": 24.545,
+      "width": 27.426,
+      "triangles": 5972,
+      "traits": [
+        "deciduous",
+        "mottled",
+        "lobed"
+      ],
+      "regions": [
+        "europe",
+        "mediterranean",
+        "greece",
+        "asia",
+        "mediterranean-basin"
+      ]
+    },
+    {
+      "id": "japanese-zelkova",
+      "name": "Japanese Zelkova",
+      "botanicalName": "Zelkova serrata",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "autumn"
+      ],
+      "file": "models/flora/japanese-zelkova.glb",
+      "seed": 1,
+      "height": 16.698,
+      "width": 16.3,
+      "triangles": 7044,
+      "traits": [
+        "deciduous",
+        "vase",
+        "autumn",
+        "orange"
+      ],
+      "regions": [
+        "asia",
+        "japan",
+        "korea",
+        "china"
+      ]
+    },
+    {
+      "id": "ginkgo",
+      "name": "Ginkgo",
+      "botanicalName": "Ginkgo biloba",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "autumn"
+      ],
+      "file": "models/flora/ginkgo.glb",
+      "seed": 1,
+      "height": 15.616,
+      "width": 9.845,
+      "triangles": 7914,
+      "traits": [
+        "deciduous",
+        "yellow",
+        "autumn"
+      ],
+      "regions": [
+        "asia",
+        "china"
+      ]
+    },
+    {
+      "id": "red-maple",
+      "name": "Red Maple",
+      "botanicalName": "Acer rubrum",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "autumn"
+      ],
+      "file": "models/flora/red-maple.glb",
+      "seed": 1,
+      "height": 10.103,
+      "width": 8.132,
+      "triangles": 4568,
+      "traits": [
+        "deciduous",
+        "red",
+        "autumn"
+      ],
+      "regions": [
+        "north-america",
+        "usa",
+        "canada"
+      ]
+    },
+    {
+      "id": "silver-birch",
+      "name": "Silver Birch",
+      "botanicalName": "Betula pendula",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "nordic",
+        "autumn"
+      ],
+      "file": "models/flora/silver-birch.glb",
+      "seed": 1,
+      "height": 14.552,
+      "width": 8.964,
+      "triangles": 3976,
+      "traits": [
+        "deciduous",
+        "white-bark"
+      ],
+      "regions": [
+        "europe",
+        "asia",
+        "uk",
+        "scandinavia"
+      ]
+    },
+    {
+      "id": "field-maple",
+      "name": "Field Maple",
+      "botanicalName": "Acer campestre",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "nordic"
+      ],
+      "file": "models/flora/field-maple.glb",
+      "seed": 1,
+      "height": 11.483,
+      "width": 12.056,
+      "triangles": 7836,
+      "traits": [
+        "deciduous",
+        "lobed",
+        "rounded"
+      ],
+      "regions": [
+        "europe",
+        "uk",
+        "ireland",
+        "british-hedgerows"
+      ]
+    },
+    {
+      "id": "chinese-pistache",
+      "name": "Chinese Pistache",
+      "botanicalName": "Pistacia chinensis",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "nordic"
+      ],
+      "file": "models/flora/chinese-pistache.glb",
+      "seed": 1,
+      "height": 11.3,
+      "width": 10.871,
+      "triangles": 5638,
+      "traits": [
+        "deciduous",
+        "compound",
+        "rounded"
+      ],
+      "regions": [
+        "asia",
+        "china",
+        "east-asian-forests"
+      ]
+    },
+    {
+      "id": "cherry-bloom",
+      "name": "Cherry Bloom",
+      "botanicalName": "Prunus serrulata",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic"
+      ],
+      "file": "models/flora/cherry-bloom.glb",
+      "seed": 1,
+      "height": 7.725,
+      "width": 7.954,
+      "triangles": 5090,
+      "traits": [
+        "deciduous",
+        "pink",
+        "spring"
+      ],
+      "regions": [
+        "asia",
+        "japan"
+      ]
+    },
+    {
+      "id": "japanese-maple",
+      "name": "Japanese Maple",
+      "botanicalName": "Acer palmatum",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "autumn"
+      ],
+      "file": "models/flora/japanese-maple.glb",
+      "seed": 1,
+      "height": 5.177,
+      "width": 6.549,
+      "triangles": 4850,
+      "traits": [
+        "deciduous",
+        "red",
+        "autumn",
+        "tiered"
+      ],
+      "regions": [
+        "asia",
+        "japan",
+        "korea"
+      ]
+    },
+    {
+      "id": "kousa-dogwood",
+      "name": "Kousa Dogwood",
+      "botanicalName": "Cornus kousa",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "nordic"
+      ],
+      "file": "models/flora/kousa-dogwood.glb",
+      "seed": 1,
+      "height": 7.796,
+      "width": 8.692,
+      "triangles": 5446,
+      "traits": [
+        "deciduous",
+        "white",
+        "flowering",
+        "pointed"
+      ],
+      "regions": [
+        "asia",
+        "china",
+        "japan",
+        "korea",
+        "east-asian-forests"
+      ]
+    },
+    {
+      "id": "eastern-redbud",
+      "name": "Eastern Redbud",
+      "botanicalName": "Cercis canadensis",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic"
+      ],
+      "file": "models/flora/eastern-redbud.glb",
+      "seed": 1,
+      "height": 7.299,
+      "width": 7.527,
+      "triangles": 7890,
+      "traits": [
+        "deciduous",
+        "pink",
+        "spring"
+      ],
+      "regions": [
+        "north-america",
+        "usa"
+      ]
+    },
+    {
+      "id": "jacaranda",
+      "name": "Jacaranda",
+      "botanicalName": "Jacaranda mimosifolia",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/jacaranda.glb",
+      "seed": 1,
+      "height": 11.157,
+      "width": 13.624,
+      "triangles": 5670,
+      "traits": [
+        "deciduous",
+        "purple",
+        "spreading"
+      ],
+      "regions": [
+        "south-america",
+        "argentina"
+      ]
+    },
+    {
+      "id": "southern-magnolia",
+      "name": "Southern Magnolia",
+      "botanicalName": "Magnolia grandiflora",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "classic",
+        "mediterranean"
+      ],
+      "file": "models/flora/southern-magnolia.glb",
+      "seed": 1,
+      "height": 15.11,
+      "width": 11.642,
+      "triangles": 7756,
+      "traits": [
+        "evergreen",
+        "white",
+        "rounded"
+      ],
+      "regions": [
+        "north-america",
+        "usa"
+      ]
+    },
+    {
+      "id": "mediterranean-olive",
+      "name": "Mediterranean Olive",
+      "botanicalName": "Olea europaea",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/mediterranean-olive.glb",
+      "seed": 1,
+      "height": 6.273,
+      "width": 6.702,
+      "triangles": 6662,
+      "traits": [
+        "evergreen",
+        "spreading",
+        "silver",
+        "edible"
+      ],
+      "regions": [
+        "europe",
+        "africa",
+        "asia",
+        "italy",
+        "spain"
+      ]
+    },
+    {
+      "id": "italian-cypress",
+      "name": "Italian Cypress",
+      "botanicalName": "Cupressus sempervirens",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/italian-cypress.glb",
+      "seed": 1,
+      "height": 15.534,
+      "width": 4.368,
+      "triangles": 7834,
+      "traits": [
+        "evergreen",
+        "columnar"
+      ],
+      "regions": [
+        "europe",
+        "asia",
+        "italy"
+      ]
+    },
+    {
+      "id": "windmill-palm",
+      "name": "Windmill Palm",
+      "botanicalName": "Trachycarpus fortunei",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/windmill-palm.glb",
+      "seed": 1,
+      "height": 8.135,
+      "width": 5.513,
+      "triangles": 7954,
+      "traits": [
+        "evergreen",
+        "fan-shaped"
+      ],
+      "regions": [
+        "asia",
+        "china"
+      ]
+    },
+    {
+      "id": "canary-island-date-palm",
+      "name": "Canary Island Date Palm",
+      "botanicalName": "Phoenix canariensis",
+      "role": "tree",
+      "kind": "tree",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/canary-island-date-palm.glb",
+      "seed": 1,
+      "height": 11.701,
+      "width": 12.375,
+      "triangles": 7916,
+      "traits": [
+        "evergreen",
+        "arching"
+      ],
+      "regions": [
+        "africa",
+        "canary-islands"
+      ]
+    },
+    {
+      "id": "common-box",
+      "name": "Common Box",
+      "botanicalName": "Buxus sempervirens",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [],
+      "file": "models/flora/common-box.glb",
+      "seed": 1,
+      "height": 1.401,
+      "width": 1.327,
+      "triangles": 3940,
+      "traits": [
+        "evergreen",
+        "hedge",
+        "rounded"
+      ],
+      "regions": [
+        "europe",
+        "asia"
+      ]
+    },
+    {
+      "id": "bigleaf-hydrangea",
+      "name": "Bigleaf Hydrangea",
+      "botanicalName": "Hydrangea macrophylla",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [],
+      "file": "models/flora/bigleaf-hydrangea.glb",
+      "seed": 1,
+      "height": 2.02,
+      "width": 2.765,
+      "triangles": 3498,
+      "traits": [
+        "deciduous",
+        "flowering",
+        "blue",
+        "rounded"
+      ],
+      "regions": [
+        "asia",
+        "japan"
+      ]
+    },
+    {
+      "id": "panicle-hydrangea",
+      "name": "Panicle Hydrangea",
+      "botanicalName": "Hydrangea paniculata",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [],
+      "file": "models/flora/panicle-hydrangea.glb",
+      "seed": 1,
+      "height": 2.995,
+      "width": 3.692,
+      "triangles": 3972,
+      "traits": [
+        "deciduous",
+        "flowering",
+        "white"
+      ],
+      "regions": [
+        "asia",
+        "japan",
+        "china"
+      ]
+    },
+    {
+      "id": "satsuki-azalea",
+      "name": "Satsuki Azalea",
+      "botanicalName": "Rhododendron indicum",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [],
+      "file": "models/flora/satsuki-azalea.glb",
+      "seed": 1,
+      "height": 1.257,
+      "width": 1.876,
+      "triangles": 3996,
+      "traits": [
+        "evergreen",
+        "flowering",
+        "pink",
+        "rounded"
+      ],
+      "regions": [
+        "asia",
+        "japan"
+      ]
+    },
+    {
+      "id": "japanese-spirea",
+      "name": "Japanese Spirea",
+      "botanicalName": "Spiraea japonica",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [],
+      "file": "models/flora/japanese-spirea.glb",
+      "seed": 1,
+      "height": 1.122,
+      "width": 1.499,
+      "triangles": 3924,
+      "traits": [
+        "deciduous",
+        "flowering",
+        "pink",
+        "mounding"
+      ],
+      "regions": [
+        "asia",
+        "japan",
+        "china"
+      ]
+    },
+    {
+      "id": "oleander",
+      "name": "Oleander",
+      "botanicalName": "Nerium oleander",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [
+        "mediterranean",
+        "classic"
+      ],
+      "file": "models/flora/oleander.glb",
+      "seed": 1,
+      "height": 3.367,
+      "width": 3.498,
+      "triangles": 3968,
+      "traits": [
+        "evergreen",
+        "flowering",
+        "pink",
+        "upright"
+      ],
+      "regions": [
+        "europe",
+        "asia",
+        "africa"
+      ]
+    },
+    {
+      "id": "rosemary",
+      "name": "Rosemary",
+      "botanicalName": "Salvia rosmarinus",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/rosemary.glb",
+      "seed": 1,
+      "height": 1.478,
+      "width": 1.687,
+      "triangles": 3954,
+      "traits": [
+        "evergreen",
+        "aromatic",
+        "upright",
+        "edible"
+      ],
+      "regions": [
+        "europe",
+        "africa"
+      ]
+    },
+    {
+      "id": "crimson-bottlebrush",
+      "name": "Crimson Bottlebrush",
+      "botanicalName": "Melaleuca citrina",
+      "role": "shrub",
+      "kind": "shrub",
+      "styles": [
+        "mediterranean"
+      ],
+      "file": "models/flora/crimson-bottlebrush.glb",
+      "seed": 1,
+      "height": 3.221,
+      "width": 3.345,
+      "triangles": 3914,
+      "traits": [
+        "red",
+        "flowering",
+        "brush"
+      ],
+      "regions": [
+        "australia",
+        "oceania",
+        "eastern-australia"
+      ]
+    },
+    {
+      "id": "sculpted-box-hedge",
+      "name": "Sculpted Box Hedge",
+      "botanicalName": "Boxwood · rectangular",
+      "role": "topiary",
+      "kind": "landscaping",
+      "styles": [],
+      "file": "models/flora/sculpted-box-hedge.glb",
+      "seed": 1,
+      "height": 1.175,
+      "width": 3.036,
+      "triangles": 1372,
+      "traits": [
+        "landscaping"
+      ],
+      "regions": [
+        "global"
+      ]
+    },
+    {
+      "id": "ornamental-ball",
+      "name": "Ornamental Ball",
+      "botanicalName": "Clipped boxwood",
+      "role": "topiary",
+      "kind": "landscaping",
+      "styles": [],
+      "file": "models/flora/ornamental-ball.glb",
+      "seed": 1,
+      "height": 1.38,
+      "width": 1.02,
+      "triangles": 1094,
+      "traits": [
+        "landscaping"
+      ],
+      "regions": [
+        "global"
+      ]
+    },
+    {
+      "id": "spiral-topiary",
+      "name": "Spiral Topiary",
+      "botanicalName": "Clipped yew",
+      "role": "topiary",
+      "kind": "landscaping",
+      "styles": [],
+      "file": "models/flora/spiral-topiary.glb",
+      "seed": 1,
+      "height": 2.322,
+      "width": 1.408,
+      "triangles": 1178,
+      "traits": [
+        "landscaping"
+      ],
+      "regions": [
+        "global"
+      ]
+    },
+    {
+      "id": "garden-rose",
+      "name": "Garden Rose",
+      "botanicalName": "Rosa × hybrida",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [],
+      "file": "models/flora/garden-rose.glb",
+      "seed": 1,
+      "height": 0.881,
+      "width": 0.888,
+      "triangles": 1624,
+      "traits": [
+        "ornamentals",
+        "red",
+        "flowering"
+      ],
+      "regions": [
+        "europe",
+        "asia"
+      ]
+    },
+    {
+      "id": "garden-tulip",
+      "name": "Garden Tulip",
+      "botanicalName": "Tulipa gesneriana",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [],
+      "file": "models/flora/garden-tulip.glb",
+      "seed": 1,
+      "height": 0.44,
+      "width": 0.369,
+      "triangles": 1116,
+      "traits": [
+        "ornamentals",
+        "spring",
+        "flowering"
+      ],
+      "regions": [
+        "europe",
+        "asia"
+      ]
+    },
+    {
+      "id": "english-lavender",
+      "name": "English Lavender",
+      "botanicalName": "Lavandula angustifolia",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [
+        "mediterranean",
+        "classic"
+      ],
+      "file": "models/flora/english-lavender.glb",
+      "seed": 1,
+      "height": 0.56,
+      "width": 0.509,
+      "triangles": 6580,
+      "traits": [
+        "ornamentals",
+        "purple",
+        "flowering"
+      ],
+      "regions": [
+        "europe",
+        "mediterranean"
+      ]
+    },
+    {
+      "id": "chinese-peony",
+      "name": "Chinese Peony",
+      "botanicalName": "Paeonia lactiflora",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [],
+      "file": "models/flora/chinese-peony.glb",
+      "seed": 1,
+      "height": 0.67,
+      "width": 0.652,
+      "triangles": 1300,
+      "traits": [
+        "ornamentals",
+        "pink",
+        "flowering"
+      ],
+      "regions": [
+        "asia",
+        "china"
+      ]
+    },
+    {
+      "id": "garden-dahlia",
+      "name": "Garden Dahlia",
+      "botanicalName": "Dahlia pinnata",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [],
+      "file": "models/flora/garden-dahlia.glb",
+      "seed": 1,
+      "height": 0.791,
+      "width": 0.721,
+      "triangles": 1848,
+      "traits": [
+        "ornamentals",
+        "flowering"
+      ],
+      "regions": [
+        "north-america",
+        "mexico"
+      ]
+    },
+    {
+      "id": "african-marigold",
+      "name": "African Marigold",
+      "botanicalName": "Tagetes erecta",
+      "role": "flower",
+      "kind": "ornamental",
+      "styles": [],
+      "file": "models/flora/african-marigold.glb",
+      "seed": 1,
+      "height": 0.511,
+      "width": 0.464,
+      "triangles": 1944,
+      "traits": [
+        "ornamentals",
+        "orange",
+        "flowering"
+      ],
+      "regions": [
+        "north-america",
+        "mexico"
+      ]
+    },
+    {
+      "id": "fountain-grass",
+      "name": "Fountain Grass",
+      "botanicalName": "Cenchrus alopecuroides",
+      "role": "grass",
+      "kind": "grass",
+      "styles": [],
+      "file": "models/flora/fountain-grass.glb",
+      "seed": 1,
+      "height": 0.974,
+      "width": 1.33,
+      "triangles": 6,
+      "traits": [
+        "arching",
+        "plumes"
+      ],
+      "regions": [
+        "asia",
+        "australia"
+      ]
+    },
+    {
+      "id": "blue-fescue",
+      "name": "Blue Fescue",
+      "botanicalName": "Festuca glauca",
+      "role": "grass",
+      "kind": "grass",
+      "styles": [],
+      "file": "models/flora/blue-fescue.glb",
+      "seed": 1,
+      "height": 0.369,
+      "width": 0.533,
+      "triangles": 6,
+      "traits": [
+        "tufted",
+        "blue",
+        "fine"
+      ],
+      "regions": [
+        "europe",
+        "france"
+      ]
+    },
+    {
+      "id": "pink-muhly",
+      "name": "Pink Muhly",
+      "botanicalName": "Muhlenbergia capillaris",
+      "role": "grass",
+      "kind": "grass",
+      "styles": [],
+      "file": "models/flora/pink-muhly.glb",
+      "seed": 1,
+      "height": 0.943,
+      "width": 1.233,
+      "triangles": 6,
+      "traits": [
+        "pink",
+        "fine",
+        "plumes"
+      ],
+      "regions": [
+        "north-america",
+        "usa"
+      ]
+    },
+    {
+      "id": "japanese-forest-grass",
+      "name": "Japanese Forest Grass",
+      "botanicalName": "Hakonechloa macra",
+      "role": "grass",
+      "kind": "grass",
+      "styles": [],
+      "file": "models/flora/japanese-forest-grass.glb",
+      "seed": 1,
+      "height": 0.441,
+      "width": 0.688,
+      "triangles": 6,
+      "traits": [
+        "arching",
+        "green",
+        "low"
+      ],
+      "regions": [
+        "asia",
+        "japan"
+      ]
+    },
+    {
+      "id": "chinese-silver-grass",
+      "name": "Chinese Silver Grass",
+      "botanicalName": "Miscanthus sinensis",
+      "role": "grass",
+      "kind": "grass",
+      "styles": [],
+      "file": "models/flora/chinese-silver-grass.glb",
+      "seed": 1,
+      "height": 1.896,
+      "width": 1.887,
+      "triangles": 6,
+      "traits": [
+        "arching",
+        "silver",
+        "plumes",
+        "tall"
+      ],
+      "regions": [
+        "asia",
+        "china",
+        "japan"
+      ]
+    }
+  ]
+}

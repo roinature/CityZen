@@ -494,7 +494,7 @@ export class LocalCityHost {
         const result = room.placeBuilding(playerId, args.position, args.type, args.density, args.orientation);
         if (result.success) {
           this.markDirty();
-          if (isRoad(args.type)) this.publishEdges();
+          if (isRoad(args.type) || isRailTrack(args.type)) this.publishEdges();
         }
         return result.success ? { success: true } : { ...result, code: 'PLACEMENT_FAILED' };
       }
@@ -504,7 +504,7 @@ export class LocalCityHost {
         const { success, buildings, error } = room.placeBuildings(playerId, stroke);
         if (success) {
           this.markDirty();
-          if (isRoad(stroke.type)) this.publishEdges();
+          if (isRoad(stroke.type) || isRailTrack(stroke.type)) this.publishEdges();
         }
         return { success, error, placement: success ? { buildings, resources: room.state.resources } : undefined };
       }
@@ -515,7 +515,7 @@ export class LocalCityHost {
         const result = room.demolishBuilding(args.position, args.layer);
         if (result.success) {
           this.markDirty();
-          if (building && isRoad(building.type)) this.publishEdges();
+          if (building && (isRoad(building.type) || isRailTrack(building.type))) this.publishEdges();
         }
         return result.success ? { success: true } : { ...result, code: 'DEMOLISH_FAILED' };
       }

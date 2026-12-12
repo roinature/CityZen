@@ -11,6 +11,8 @@ import { FireHydrants } from './FireHydrants.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
 import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
 import { TreeModels, type TreePlacement } from './TreeModels.js';
+import { FloraModels, type FloraPlacement } from './FloraModels.js';
+import { FLORA, METRE } from './Flora.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
@@ -34,6 +36,45 @@ interface Item {
 }
 
 const LAMP_HEIGHT = STREETLIGHT_HEIGHT;
+
+/** The Flora hedge that lines a park's sides away from the street, and its length in cells. */
+const PARK_HEDGE = FLORA.find(plant => plant.id === 'sculpted-box-hedge');
+const HEDGE_LENGTH = (PARK_HEDGE?.width ?? 3) * METRE * 1.25;
+
+/**
+ * A park's Flora: between the paths that cross it, a flower bed near the middle and a shrub or topiary
+ * toward each corner with grass tufts beside it; a clipped hedge on each side that has no street.
+ */
+function parkFlora(x: number, z: number, street: (d: number) => boolean, out: FloraPlacement[]): void {
+  const flowers = roll(x, z, 200), shrubs = roll(x, z, 201), grass = roll(x, z, 203);
+  const corner = roll(x, z, 202) < 0.35 ? 'topiary' : 'shrub';
+  for (let q = 0; q < 4; q++) {
+    const a = Math.PI / 4 + q * Math.PI / 2;
+    const at = (r: number, turn = 0) => ({ x: x + 0.5 + Math.cos(a + turn) * r, z: z + 0.5 + Math.sin(a + turn) * r });
+    // Seven of one flower, in a small hexagon.
+    const bed = at(0.2);
+    for (let k = 0; k < 7; k++) {
+      const r = k ? 0.045 : 0, b = k * Math.PI / 3;
+      out.push({ x: bed.x + Math.cos(b) * r, z: bed.z + Math.sin(b) * r, role: 'flower', roll: flowers, vary: roll(x, z, 210 + q * 7 + k) });
+    }
+    out.push({ ...at(0.46), role: corner, roll: shrubs, vary: roll(x, z, 240 + q) });
+    for (const side of [-0.32, 0.32]) out.push({ ...at(0.4, side), role: 'grass', roll: grass, vary: roll(x, z, 250 + q * 2 + (side > 0 ? 1 : 0)) });
+  }
+  if (!PARK_HEDGE) return;
+  const count = Math.max(1, Math.round(0.84 / HEDGE_LENGTH));
+  const step = 0.84 / count;
+  for (let d = 0; d < 4; d++) {
+    if (street(d)) continue;
+    const [dx, dz] = SIDES[d];
+    for (let k = 0; k < count; k++) {
+      const along = -0.42 + step * (k + 0.5);
+      out.push({
+        x: x + 0.5 + dx * 0.44 + (dx ? 0 : along), z: z + 0.5 + dz * 0.44 + (dz ? 0 : along),
+        role: 'topiary', plant: PARK_HEDGE.id, roll: 0, vary: roll(x, z, 260 + d * 4 + k), angle: dx ? Math.PI / 2 : 0,
+      });
+    }
+  }
+}
 const PED_TOPS = [0xe53935, 0x1e88e5, 0xfdd835, 0x00acc1, 0xff7043, 0x8e24aa, 0xf5f5f5, 0x43a047, 0xffb300];
 const PED_BOTTOMS = [0x1e293b, 0x334155, 0x1d4ed8, 0x3f3f46, 0x44403c];
 const PED_SKIN = [0xf5cfa8, 0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d];
@@ -140,6 +181,7 @@ export class StreetFurniture {
   private signs = new StreetSigns(() => this.hideProceduralSigns());
   private people = new RenderPeople(() => this.hideProceduralPeople());
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
+  private flora = new FloraModels();
   private nvidia = new NvidiaProps(() => {});
   /** Drawn for a town far from the camera: trees kept simple, the small things left out. */
   private distant = false;
@@ -157,6 +199,7 @@ export class StreetFurniture {
     this.group.add(this.signs.group);
     this.group.add(this.people.group);
     this.group.add(this.importedTrees.group);
+    this.group.add(this.flora.group);
   }
 
   /** A stand-in the imported model has replaced: hidden however near or far the town is. */
@@ -265,6 +308,7 @@ export class StreetFurniture {
     }
 
     const trees: Tree[] = [];
+    const flora: FloraPlacement[] = [];
     const lamps: Array<{ x: number; z: number; dx: number; dz: number }> = [];
     const hydrants: Item[] = [];
     const bins: Item[] = [];
@@ -366,6 +410,7 @@ export class StreetFurniture {
           const r = 0.24 + roll(x, z, i + 20) * 0.16;
           trees.push({ x: x + 0.5 + Math.cos(a) * r, z: z + 0.5 + Math.sin(a) * r, scale: 0.6 + roll(x, z, i) * 0.45, roll: roll(x, z, i + 40) });
         }
+        parkFlora(x, z, d => Boolean(road(x + SIDES[d][0], z + SIDES[d][1])), flora);
       } else if (b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.LOW && b.developmentLevel) {
         // A tree in the back garden, away from the street.
         if (roll(x, z, 4) < 0.35) continue;
@@ -374,13 +419,24 @@ export class StreetFurniture {
         const [[dx, dz]] = front;
         const side = (roll(x, z, 6) - 0.5) * 0.7;
         trees.push({ x: x + 0.5 - dx * 0.38 + dz * side, z: z + 0.5 - dz * 0.38 + dx * side, scale: 0.55 + roll(x, z, 5) * 0.35, roll: roll(x, z, 9) });
+        // A shrub across the garden from the tree, and a few flowers along the back fence.
+        const across = side > 0 ? side - 0.34 : side + 0.34;
+        flora.push({ x: x + 0.5 - dx * 0.4 + dz * across, z: z + 0.5 - dz * 0.4 + dx * across, role: 'shrub', roll: roll(x, z, 300), vary: roll(x, z, 301) });
+        for (let k = 0; k < 3; k++) {
+          const t = (side > 0 ? -0.04 : 0.04) + (k - 1) * 0.06;
+          flora.push({ x: x + 0.5 - dx * 0.45 + dz * t, z: z + 0.5 - dz * 0.45 + dx * t, role: 'flower', roll: roll(x, z, 302), vary: roll(x, z, 303 + k) });
+        }
       }
     }
 
     if (showTrees) {
       this.addTrees(trees, style);
       if (this.importedTrees.rebuild(trees, style)) this.hideProceduralTrees();
-    } else this.importedTrees.rebuild([], style);
+      this.flora.rebuild(flora, style);
+    } else {
+      this.importedTrees.rebuild([], style);
+      this.flora.rebuild([], style);
+    }
     this.addLamps(lamps);
     if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
     this.addPedestrians(pedestrians);
@@ -560,6 +616,8 @@ export class StreetFurniture {
   }
 
   clear(): void {
+    // Show what distant mode hid; a rebuild while distant hides it again.
+    for (const child of this.distantHidden) child.visible = true;
     this.distantHidden.clear();
     this.nvidia.clear();
     this.benches.clear();
@@ -570,9 +628,10 @@ export class StreetFurniture {
     this.signs.clear();
     this.people.clear();
     this.importedTrees.clear();
+    this.flora.clear();
     this.glow = null;
     for (const child of [...this.group.children]) {
-      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group) continue;
+      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.people.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();

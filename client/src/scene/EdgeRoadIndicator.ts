@@ -4,6 +4,7 @@ import {
     type WorldState,
     type WorldCityEntry,
     type EdgeDirection,
+    type EdgeConnection,
     calculateEdgeConnections,
     findAdjacentCity,
     getOppositeDirection,
@@ -23,9 +24,18 @@ import {
 import { groundAt } from '../world/ground.js';
 import { terrainScale } from '../world/terrainScale.js';
 import { tileField } from '../world/tileFields.js';
+import { LANE_OFFSET, TRACK_GAUGE } from '../world/RailNetwork.js';
 
 /** How far an edge road is drawn into open land next door, in cells. */
 const STUB_CELLS = 3;
+/** Which crossings an edge carries: roads or rail track. */
+type EdgeKind = 'road' | 'rail';
+const CROSSINGS: Record<EdgeKind, (edge: EdgeConnection) => number[]> = {
+    road: edge => edge.positions,
+    rail: edge => edge.rails ?? [],
+};
+/** A flat quad in a stub's own frame: `across` the line (cells, 0..1 within the edge cell) and `out` beyond the edge. */
+interface StubQuad { a0: number; a1: number; o0: number; o1: number; lift: number }
 const EDGE_OFFSET: Record<EdgeDirection, { dx: number; dz: number }> = {
     north: { dx: 0, dz: -1 },
     south: { dx: 0, dz: 1 },
@@ -34,12 +44,12 @@ const EDGE_OFFSET: Record<EdgeDirection, { dx: number; dz: number }> = {
 };
 
 /**
- * Renders arrow indicators at edge road cells.
+ * Renders arrow indicators at edge road and rail cells.
  *  - Green arrows for edges connected to a neighbor city with matching roads.
  *  - Orange arrows for unconnected edge roads (no neighbor or no matching road).
  *  - Cyan inward arrows for neighbor city roads the current city could connect to.
- * Edge roads facing open land (no town next door) also run a few cells on
- * into it, so the road visibly leads somewhere a new town could pick it up.
+ * Edge roads and rails facing open land (no town next door) also run a few
+ * cells on into it, so they visibly lead somewhere a new town could pick them up.
  */
 export class EdgeRoadIndicator {
     private scene: THREE.Scene;
@@ -51,6 +61,9 @@ export class EdgeRoadIndicator {
     private stubRoadMaterial: THREE.MeshLambertMaterial;
     private stubVergeMaterial: THREE.MeshLambertMaterial;
     private stubMarkMaterial: THREE.MeshBasicMaterial;
+    private stubBallastMaterial: THREE.MeshLambertMaterial;
+    private stubSleeperMaterial: THREE.MeshLambertMaterial;
+    private stubRailMaterial: THREE.MeshLambertMaterial;
     /** Ground of the open tiles next door, by site, tile and terrain scale. */
 
     /** What the arrows were last drawn from, so they can be redrawn when the ground changes. */
@@ -92,6 +105,10 @@ export class EdgeRoadIndicator {
         this.stubRoadMaterial = new THREE.MeshLambertMaterial({ color: BUILDING_DEFS[BuildingType.ROAD_STREET].color });
         this.stubVergeMaterial = new THREE.MeshLambertMaterial({ color: 0x82765d });
         this.stubMarkMaterial = new THREE.MeshBasicMaterial({ color: 0xe8e7df });
+        // The same look as the town's own track (see RailSurface.ts).
+        this.stubBallastMaterial = new THREE.MeshLambertMaterial({ color: 0x6f695f });
+        this.stubSleeperMaterial = new THREE.MeshLambertMaterial({ color: 0x5d432c });
+        this.stubRailMaterial = new THREE.MeshLambertMaterial({ color: 0x9aa4ae });
     }
 
     /**
@@ -113,35 +130,33 @@ export class EdgeRoadIndicator {
         // Find current city in world state to determine world position
         const currentCity = worldState?.cities.find(c => c.cityId === cityId) ?? null;
 
-        // Own edge roads: green (connected) / orange (unconnected)
-        for (const conn of connections) {
-            const connected = this.isEdgeConnected(
-                conn.direction,
-                conn.positions,
-                currentCity,
-                worldState,
-            );
+        for (const kind of ['road', 'rail'] as const) {
+            const crossings = CROSSINGS[kind];
+            // The exterior road already marks this entrance in the scene.
+            const isEntrance = (direction: EdgeDirection, pos: number) =>
+                kind === 'road' && hasEntrance && direction === 'south' && pos === entranceX;
 
-            const material = connected ? this.connectedMaterial : this.unconnectedMaterial;
-
-            for (const pos of conn.positions) {
-                // The exterior road already marks this entrance in the scene.
-                if (hasEntrance && !connected && conn.direction === 'south' && pos === entranceX) continue;
-                this.addArrow(conn.direction, pos, material);
+            // Own edge crossings: green (the neighbor carries on) / orange (it doesn't).
+            for (const conn of connections) {
+                for (const pos of crossings(conn)) {
+                    const connected = this.isEdgeConnected(kind, conn.direction, pos, currentCity, worldState);
+                    if (!connected && isEntrance(conn.direction, pos)) continue;
+                    this.addArrow(conn.direction, pos, connected ? this.connectedMaterial : this.unconnectedMaterial);
+                }
             }
-        }
 
-        // Neighbor roads: cyan inward arrows where neighbors have roads we don't
-        this.addNeighborIndicators(connections, currentCity, worldState);
+            // Neighbor crossings: cyan inward arrows where neighbors reach the edge and we don't.
+            this.addNeighborIndicators(kind, connections, currentCity, worldState);
 
-        // Edge roads running on into open land next door.
-        for (const conn of connections) {
-            const ground = this.openLandGround(conn.direction, currentCity, worldState);
-            if (!ground) continue;
-            for (const pos of conn.positions) {
-                // The exterior road already leads out of this entrance.
-                if (hasEntrance && conn.direction === 'south' && pos === entranceX) continue;
-                this.addRoadStub(conn.direction, pos, ground);
+            // Edge crossings running on into open land next door.
+            for (const conn of connections) {
+                const ground = this.openLandGround(conn.direction, currentCity, worldState);
+                if (!ground) continue;
+                for (const pos of crossings(conn)) {
+                    if (isEntrance(conn.direction, pos)) continue;
+                    if (kind === 'road') this.addRoadStub(conn.direction, pos, ground);
+                    else this.addRailStub(conn.direction, pos, ground);
+                }
             }
         }
     }
@@ -167,6 +182,9 @@ export class EdgeRoadIndicator {
         this.stubRoadMaterial.dispose();
         this.stubVergeMaterial.dispose();
         this.stubMarkMaterial.dispose();
+        this.stubBallastMaterial.dispose();
+        this.stubSleeperMaterial.dispose();
+        this.stubRailMaterial.dispose();
         this.scene.remove(this.group);
     }
 
@@ -204,10 +222,63 @@ export class EdgeRoadIndicator {
      * laid on that land's ground. `ground` takes the next tile's own cells.
      */
     private addRoadStub(direction: EdgeDirection, along: number, ground: (x: number, z: number) => number): void {
+        const lengthwise = (a0: number, a1: number, lift: number): StubQuad[] =>
+            Array.from({ length: STUB_CELLS }, (_, i) => ({ a0, a1, o0: i, o1: i + 1, lift }));
+        this.addStubQuads(direction, along, ground, lengthwise(0.5 - 0.72, 0.5 + 0.72, 0.004), this.stubVergeMaterial);
+        this.addStubQuads(direction, along, ground, lengthwise(0, 1, 0.012), this.stubRoadMaterial);
+
+        // Centre-line dashes, as on the entrance road.
+        const dashes: StubQuad[] = [];
+        for (let i = 0; i < STUB_CELLS; i++) {
+            for (const dash of [0.15, 0.5, 0.85]) {
+                dashes.push({ a0: 0.5 - 0.0125, a1: 0.5 + 0.0125, o0: i + dash - 0.1, o1: i + dash + 0.1, lift: 0.018 });
+            }
+        }
+        this.addStubQuads(direction, along, ground, dashes, this.stubMarkMaterial);
+    }
+
+    /**
+     * A length of double track from the edge cell out into the open land
+     * beyond it, built like the town's own track: ballast, sleepers and rails.
+     */
+    private addRailStub(direction: EdgeDirection, along: number, ground: (x: number, z: number) => number): void {
+        const ballast: StubQuad[] = [];
+        const sleepers: StubQuad[] = [];
+        const rails: StubQuad[] = [];
+        for (let i = 0; i < STUB_CELLS; i++) {
+            ballast.push({ a0: 0.5 - 0.43, a1: 0.5 + 0.43, o0: i, o1: i + 1, lift: 0.025 });
+            for (const lane of [-LANE_OFFSET, LANE_OFFSET]) {
+                const track = 0.5 + lane;
+                for (let k = 0; k < 8; k++) {
+                    const o = i + (k + 0.5) / 8;
+                    sleepers.push({ a0: track - 0.125, a1: track + 0.125, o0: o - 0.02, o1: o + 0.02, lift: 0.033 });
+                }
+                for (const side of [-1, 1]) {
+                    const c = track + side * TRACK_GAUGE;
+                    rails.push({ a0: c - 0.014, a1: c + 0.014, o0: i, o1: i + 1, lift: 0.045 });
+                }
+            }
+        }
+        this.addStubQuads(direction, along, ground, ballast, this.stubBallastMaterial);
+        this.addStubQuads(direction, along, ground, sleepers, this.stubSleeperMaterial);
+        this.addStubQuads(direction, along, ground, rails, this.stubRailMaterial);
+    }
+
+    /**
+     * One mesh of flat quads beyond an edge cell, each corner laid on the open
+     * land's ground plus the quad's lift. `ground` takes the next tile's own cells.
+     */
+    private addStubQuads(
+        direction: EdgeDirection,
+        along: number,
+        ground: (x: number, z: number) => number,
+        quads: StubQuad[],
+        material: THREE.Material,
+    ): void {
         const n = DEFAULT_GRID_SIZE;
         const { dx, dz } = EDGE_OFFSET[direction];
         const horizontal = direction === 'north' || direction === 'south';
-        // Grid point (in this plot's cells) at `along` across the road and `out` cells beyond the edge.
+        // Grid point (in this plot's cells) at `across` the edge cell and `out` cells beyond the edge.
         const at = (across: number, out: number): { x: number; z: number } => {
             const edge = dx + dz > 0 ? n : 0;
             const outward = edge + (dx + dz) * out;
@@ -215,55 +286,38 @@ export class EdgeRoadIndicator {
         };
         const heightAt = (x: number, z: number) => ground(x - dx * n, z - dz * n);
 
-        const strip = (halfWidth: number, lift: number, material: THREE.Material): void => {
-            const positions: number[] = [];
-            const indices: number[] = [];
-            for (let i = 0; i <= STUB_CELLS; i++) {
-                for (const across of [0.5 - halfWidth, 0.5 + halfWidth]) {
-                    const p = at(across, i);
-                    positions.push(p.x * CELL_SIZE, heightAt(p.x, p.z) + lift, p.z * CELL_SIZE);
-                }
-                if (i > 0) {
-                    const a = (i - 1) * 2;
-                    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-                }
+        const positions: number[] = [];
+        const indices: number[] = [];
+        for (const q of quads) {
+            const base = positions.length / 3;
+            for (const [a, o] of [[q.a0, q.o0], [q.a1, q.o0], [q.a0, q.o1], [q.a1, q.o1]]) {
+                const p = at(a, o);
+                positions.push(p.x * CELL_SIZE, heightAt(p.x, p.z) + q.lift, p.z * CELL_SIZE);
             }
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        // Winding depends on the edge; flip normals that came out facing down.
+        if (geometry.attributes.normal.getY(0) < 0) {
+            for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
             geometry.setIndex(indices);
             geometry.computeVertexNormals();
-            // Winding depends on the edge; flip normals that came out facing down.
-            if (geometry.attributes.normal.getY(0) < 0) {
-                for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
-                geometry.setIndex(indices);
-                geometry.computeVertexNormals();
-            }
-            const mesh = new THREE.Mesh(geometry, material);
-            mesh.receiveShadow = true;
-            this.group.add(mesh);
-        };
-        strip(0.72, 0.004, this.stubVergeMaterial);
-        strip(0.5, 0.012, this.stubRoadMaterial);
-
-        // Centre-line dashes, as on the entrance road.
-        for (let i = 0; i < STUB_CELLS; i++) {
-            for (const dash of [0.15, 0.5, 0.85]) {
-                const p = at(0.5, i + dash);
-                const geometry = new THREE.PlaneGeometry(CELL_SIZE * 0.025, CELL_SIZE * 0.2).rotateX(-Math.PI / 2);
-                if (!horizontal) geometry.rotateY(Math.PI / 2);
-                const mark = new THREE.Mesh(geometry, this.stubMarkMaterial);
-                mark.position.set(p.x * CELL_SIZE, heightAt(p.x, p.z) + 0.018, p.z * CELL_SIZE);
-                this.group.add(mark);
-            }
         }
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
     }
 
     /**
-     * Check if a neighbor city has matching road positions on the opposite edge.
+     * Check if a neighbor city carries on a road or rail at this position on the opposite edge.
      */
     private isEdgeConnected(
+        kind: EdgeKind,
         direction: EdgeDirection,
-        positions: number[],
+        position: number,
         currentCity: WorldCityEntry | null,
         worldState: WorldState | null,
     ): boolean {
@@ -272,13 +326,9 @@ export class EdgeRoadIndicator {
         const neighbor = findAdjacentCity(currentCity.position, direction, worldState.cities);
         if (!neighbor) return false;
 
-        // Check if the neighbor has roads on the opposite edge at matching positions
         const oppositeDir = getOppositeDirection(direction);
         const neighborEdge = neighbor.edgeConnections?.find(e => e.direction === oppositeDir);
-        if (!neighborEdge) return false;
-
-        // At least one position must match
-        return positions.some(p => neighborEdge.positions.includes(p));
+        return !!neighborEdge && CROSSINGS[kind](neighborEdge).includes(position);
     }
 
     private clearMeshes(): void {
@@ -293,10 +343,11 @@ export class EdgeRoadIndicator {
 
     /**
      * Show inward-pointing cyan arrows where neighbor cities have edge roads
-     * that the current city does not yet have a road at.
+     * (or rails) that the current city does not yet carry on.
      */
     private addNeighborIndicators(
-        ownConnections: { direction: EdgeDirection; positions: number[] }[],
+        kind: EdgeKind,
+        ownConnections: EdgeConnection[],
         currentCity: WorldCityEntry | null,
         worldState: WorldState | null,
     ): void {
@@ -312,11 +363,12 @@ export class EdgeRoadIndicator {
             const neighborEdge = neighbor.edgeConnections?.find(e => e.direction === oppositeDir);
             if (!neighborEdge) continue;
 
-            // Positions where the current city already has roads on this edge
-            const ownPositions = ownConnections.find(c => c.direction === dir)?.positions ?? [];
+            // Positions where the current city already reaches this edge
+            const ownEdge = ownConnections.find(c => c.direction === dir);
+            const ownPositions = ownEdge ? CROSSINGS[kind](ownEdge) : [];
 
-            for (const pos of neighborEdge.positions) {
-                // Only show if the current city does NOT have a road here
+            for (const pos of CROSSINGS[kind](neighborEdge)) {
+                // Only show if the current city does NOT carry it on here
                 if (!ownPositions.includes(pos)) {
                     this.addInwardArrow(dir, pos, this.neighborMaterial);
                 }

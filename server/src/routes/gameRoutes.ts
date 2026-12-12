@@ -37,6 +37,7 @@ interface CityActionResult {
   success: boolean;
   error?: string;
   code?: string;
+  /** Roads or rail track may have changed, so the edges it shares with neighbours may too. */
   roadsChanged?: boolean;
   placement?: BuildingsPlacedPayload;
   building?: PlacedBuilding;
@@ -251,7 +252,7 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
   router.post('/building/place', cityAction((room, body: PlaceBuildingPayload & { playerId: string }) => {
     const { playerId, position, type, density, orientation } = body;
     const result = room.placeBuilding(playerId, position, type, density, orientation);
-    return result.success ? { success: true, roadsChanged: isRoad(type) } :
+    return result.success ? { success: true, roadsChanged: isRoad(type) || isRailTrack(type) } :
       { ...result, code: 'PLACEMENT_FAILED' };
   }));
 
@@ -271,7 +272,7 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
     const { success, buildings, error } = room.placeBuildings(playerId, body);
     return {
       success, error,
-      roadsChanged: success && isRoad(type),
+      roadsChanged: success && (isRoad(type) || isRailTrack(type)),
       placement: success ? { buildings, resources: room.state.resources } : undefined,
     };
   }));
@@ -280,7 +281,7 @@ export function createGameRoutes(roomManager: RoomManager, worldManager: WorldMa
     const { position, layer } = body;
     const building = findGridBuildingToDemolish(room.state.grid, room.state.buildings, position, layer);
     const result = room.demolishBuilding(position, layer);
-    return result.success ? { success: true, roadsChanged: !!building && isRoad(building.type) } :
+    return result.success ? { success: true, roadsChanged: !!building && (isRoad(building.type) || isRailTrack(building.type)) } :
       { ...result, code: 'DEMOLISH_FAILED' };
   }));
 

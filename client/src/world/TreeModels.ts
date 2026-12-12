@@ -3,6 +3,8 @@ import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
+import type { CityStyleId } from './CityStyle.js';
+import { floraFor, loadFlora, styleIdOf, type FloraPlant } from './Flora.js';
 
 /** A simple tree's size for an imported tree of scale 1: about as tall and wide. */
 const SIMPLE_TREE_SCALE = 0.4;
@@ -23,6 +25,10 @@ interface TreePart {
 interface TreeTemplate {
   parts: TreePart[];
   proceduralTrunk: boolean;
+  /** Foliage takes the city style's leaf colours; Flora trees keep their own (blossom, autumn leaves). */
+  tint: boolean;
+  /** Relative height: Flora trees keep a little of the difference between a maple and a plane. */
+  height: number;
 }
 
 const MODEL_VARIANTS = [
@@ -31,6 +37,7 @@ const MODEL_VARIANTS = [
 ];
 
 let templateRequest: Promise<TreeTemplate[]> | undefined;
+const floraRequests = new Map<string, Promise<TreeTemplate>>();
 
 function geometryForGroup(source: THREE.BufferGeometry, start: number, count: number): THREE.BufferGeometry {
   const expanded = source.index ? source.toNonIndexed() : source;
@@ -45,7 +52,7 @@ function geometryForGroup(source: THREE.BufferGeometry, start: number, count: nu
   return geometry;
 }
 
-function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proceduralTrunk: boolean, keepNormals = false): TreeTemplate {
+function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proceduralTrunk: boolean, keepNormals = false, flora = false): TreeTemplate {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
   const size = bounds.getSize(new THREE.Vector3());
@@ -75,6 +82,10 @@ function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proce
       if (!keepNormals || !geometry.attributes.normal) geometry.computeVertexNormals();
       const material = original.clone();
       const foliage = /leaf|leaves|foliage/i.test(original.name);
+      if (flora) {
+        parts.push({ geometry, material, foliage });
+        continue;
+      }
       if (clearExternalMaps) {
         const untextured = material as THREE.MeshStandardMaterial;
         // The FBX references image files that were not supplied with the model.
@@ -89,7 +100,41 @@ function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proce
   });
 
   if (!parts.length) throw new Error('Tree model contains no mesh geometry');
-  return { parts, proceduralTrunk };
+  return { parts, proceduralTrunk, tint: !flora, height: 1 };
+}
+
+/** A Flora tree as a template; the GLB is shared with the gallery and FloraModels' loader cache. */
+function floraTemplate(plant: FloraPlant): Promise<TreeTemplate> {
+  let pending = floraRequests.get(plant.id);
+  if (!pending) {
+    pending = loadFlora(plant).then(model => {
+      const root = new THREE.Group();
+      for (const part of model.parts) root.add(new THREE.Mesh(part.geometry, part.material));
+      const template = extractTemplate(root, false, false, true, true);
+      // About 0.75 (a 5 m maple) to 1.2 (a 25 m plane) of the 1.1-cell street tree.
+      template.height = THREE.MathUtils.clamp((plant.height / 12) ** 0.4, 0.75, 1.2);
+      return template;
+    });
+    pending.catch(() => floraRequests.delete(plant.id));
+    floraRequests.set(plant.id, pending);
+  }
+  return pending;
+}
+
+/** The imported trees plus the Flora trees that suit the city style; a Flora tree that fails is left out. */
+async function templatesFor(style: CityStyleId): Promise<TreeTemplate[]> {
+  const [base, ...flora] = await Promise.allSettled([
+    templateRequest ??= loadTreeTemplates().catch(error => { templateRequest = undefined; throw error; }),
+    ...floraFor('tree', style).map(floraTemplate),
+  ]);
+  const templates = base.status === 'fulfilled' ? [...base.value] : [];
+  if (base.status === 'rejected') console.warn('Imported tree models unavailable.', base.reason);
+  for (const result of flora) {
+    if (result.status === 'fulfilled') templates.push(result.value);
+    else console.warn('A Flora tree could not be loaded.', result.reason);
+  }
+  if (!templates.length) throw new Error('No tree models could be loaded');
+  return templates;
 }
 
 async function loadTreeTemplates(): Promise<TreeTemplate[]> {
@@ -118,8 +163,10 @@ async function loadTreeTemplates(): Promise<TreeTemplate[]> {
 /** Instanced imported tree geometry with per-style foliage colors. */
 export class TreeModels {
   readonly group = new THREE.Group();
+  /** Templates per city style, once that style's Flora trees have loaded. */
+  private ready = new Map<CityStyleId, TreeTemplate[]>();
   private templates: TreeTemplate[] | undefined;
-  private loading = false;
+  private loading = new Set<CityStyleId>();
   private placements: readonly TreePlacement[] = [];
   private style: CityStyle | undefined;
   private readonly trunkGeometry = new THREE.CylinderGeometry(0.026, 0.042, 0.44, 6).translate(0, 0.22, 0);
@@ -159,17 +206,22 @@ export class TreeModels {
     this.clear();
     this.placements = placements;
     this.style = style;
+    const id = styleIdOf(style);
+    this.templates = this.ready.get(id);
     if (!placements.length) return Boolean(this.templates);
     if (this.templates) this.build();
-    else if (!this.loading) {
-      this.loading = true;
-      void loadTreeTemplates().then(templates => {
+    else if (!this.loading.has(id)) {
+      this.loading.add(id);
+      void templatesFor(id).then(templates => {
+        this.ready.set(id, templates);
+        // The city may have changed style while this one was loading.
+        if (!this.style || styleIdOf(this.style) !== id) return;
         this.templates = templates;
         withGround(this.ground, () => this.build());
         this.showDetail();
         this.onReady();
       }).catch(error => console.warn('Imported trees unavailable; keeping procedural trees.', error))
-        .finally(() => { this.loading = false; });
+        .finally(() => { this.loading.delete(id); });
     }
     this.showDetail();
     return Boolean(this.templates);
@@ -193,10 +245,13 @@ export class TreeModels {
         trees.forEach((tree, i) => {
           transform.position.set(tree.x * CELL_SIZE, 0.03 + groundAt(tree.x, tree.z), tree.z * CELL_SIZE);
           transform.rotation.set(0, tree.roll * 40, 0);
-          transform.scale.setScalar(tree.scale * CELL_SIZE);
+          transform.scale.setScalar(tree.scale * template.height * CELL_SIZE);
           transform.updateMatrix();
           mesh.setMatrixAt(i, transform.matrix);
-          if (part.foliage) {
+          if (part.foliage && !template.tint) {
+            // Natural colours, with a little light-and-shade variation between trees.
+            mesh.setColorAt(i, color.setScalar(0.9 + ((tree.roll * 31) % 1) * 0.16));
+          } else if (part.foliage) {
             const palette = this.style!.leaves;
             const shade = 0.88 + ((tree.roll * 31) % 1) * 0.24;
             mesh.setColorAt(i, color.setHex(palette[Math.floor(tree.roll * 97) % palette.length]).multiplyScalar(shade));

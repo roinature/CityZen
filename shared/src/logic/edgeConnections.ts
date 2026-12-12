@@ -1,24 +1,45 @@
-import { PlacedBuilding, isRoad } from '../index.js';
+import { PlacedBuilding, isRailTrack, isRoad } from '../index.js';
 import { getEffectiveSize } from './placement.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import type { EdgeConnection, EdgeDirection, WorldCityEntry, WorldPosition } from '../types/world.js';
 
 /**
- * Calculate edge connections for a city based on its road placements.
+ * Calculate edge connections for a city based on its road and rail placements.
  * Returns an array of EdgeConnection objects indicating which edges have roads
- * and at what positions along those edges.
+ * (`positions`) or rail track (`rails`) and where along those edges.
  */
 export function calculateEdgeConnections(
     buildings: PlacedBuilding[],
     gridSize: number = DEFAULT_GRID_SIZE
 ): EdgeConnection[] {
-    const north: number[] = [];  // Roads at z = 0
-    const south: number[] = [];  // Roads at z = gridSize - 1
-    const west: number[] = [];   // Roads at x = 0
-    const east: number[] = [];   // Roads at x = gridSize - 1
+    const roads = edgeCells(buildings.filter(b => isRoad(b.type)), gridSize);
+    const rails = edgeCells(buildings.filter(b => isRailTrack(b.type)), gridSize);
+
+    const connections: EdgeConnection[] = [];
+    for (const direction of ['north', 'south', 'west', 'east'] as const) {
+        const positions = roads[direction];
+        const railPositions = rails[direction];
+        if (positions.length === 0 && railPositions.length === 0) continue;
+        connections.push({
+            direction,
+            positions,
+            ...(railPositions.length > 0 ? { rails: railPositions } : {}),
+        });
+    }
+    return connections;
+}
+
+/** Positions along each edge covered by the given buildings, sorted. */
+function edgeCells(
+    buildings: PlacedBuilding[],
+    gridSize: number,
+): Record<EdgeDirection, number[]> {
+    const north: number[] = [];  // Cells at z = 0
+    const south: number[] = [];  // Cells at z = gridSize - 1
+    const west: number[] = [];   // Cells at x = 0
+    const east: number[] = [];   // Cells at x = gridSize - 1
 
     for (const building of buildings) {
-        if (!isRoad(building.type)) continue;
 
         const { x, z } = building.position;
         const { w, d } = getEffectiveSize(building.type, building.orientation);
@@ -49,13 +70,8 @@ export function calculateEdgeConnections(
         }
     }
 
-    const connections: EdgeConnection[] = [];
-    if (north.length > 0) connections.push({ direction: 'north', positions: north.sort((a, b) => a - b) });
-    if (south.length > 0) connections.push({ direction: 'south', positions: south.sort((a, b) => a - b) });
-    if (west.length > 0) connections.push({ direction: 'west', positions: west.sort((a, b) => a - b) });
-    if (east.length > 0) connections.push({ direction: 'east', positions: east.sort((a, b) => a - b) });
-
-    return connections;
+    const byNumber = (a: number, b: number) => a - b;
+    return { north: north.sort(byNumber), south: south.sort(byNumber), west: west.sort(byNumber), east: east.sort(byNumber) };
 }
 
 /**

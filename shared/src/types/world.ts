@@ -18,6 +18,8 @@ export type EdgeDirection = 'north' | 'south' | 'east' | 'west';
 export interface EdgeConnection {
   direction: EdgeDirection;
   positions: number[]; // Grid positions along the edge where roads exist
+  /** Grid positions along the edge where rail track meets it; absent when none. */
+  rails?: number[];
 }
 
 export interface WorldCityEntry {
