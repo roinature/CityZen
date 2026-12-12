@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { rigVehicleWheels } from './VehicleWheels.js';
-import { CAR_SCALE } from './CarScale.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 let parts: Part[] | undefined;
 let pending: Promise<void> | undefined;
 
-/** Load once, only when traffic first needs a yellow cab. Geometry and materials stay shared. */
+/** Load once, only when a Taxi Station first sends out a cab. Geometry and materials stay shared. */
 export function loadTaxi(): Promise<void> {
   if (parts) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
@@ -31,21 +30,20 @@ export function prepareTaxi(scene: THREE.Object3D): Part[] {
   return loaded;
 }
 
-/** A yellow cab; it always wears its own livery, so traffic paint colours do not apply. */
-export function createTaxi(createShadow: () => THREE.Mesh, prepared: Part[] | undefined = parts): THREE.Group | null {
+/**
+ * A yellow cab body, as sent out by a Taxi Station (see ServiceVehicles): wheels rigged to spin,
+ * no shadow or traffic scale of its own (the service vehicle wrapper supplies both).
+ */
+export function createTaxiBody(prepared: Part[] | undefined = parts): THREE.Group | null {
   if (!prepared) return null;
-  const group = new THREE.Group(); group.name = 'yellow-cab';
+  const group = new THREE.Group(); group.name = 'imported-taxi';
   for (const part of prepared) {
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.receiveShadow = true;
-    // Match ordinary traffic: use a contact shadow instead of redrawing sun shadows.
     group.add(mesh);
   }
-  const shadow = createShadow(); group.add(shadow);
-  group.scale.setScalar(CAR_SCALE);
-  group.userData.disposeVehicle = () => {
-    shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
-  };
+  // Geometry and materials are shared by every cab, so there is nothing per-cab to free.
+  group.userData.disposeVehicle = () => {};
   rigVehicleWheels(group, 'taxi');
   return group;
 }

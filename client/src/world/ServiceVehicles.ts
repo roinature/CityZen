@@ -9,6 +9,7 @@ import {
 import { createContactShadow } from './CarManager.js';
 import { createPoliceCar, loadPoliceCar } from './PoliceCar.js';
 import { createFireTruck, loadFireTruck } from './FireTruck.js';
+import { createTaxiBody, loadTaxi } from './Taxi.js';
 
 /**
  * City service vehicles: what each service building sends out, how many,
@@ -44,6 +45,8 @@ export const SERVICE_PROFILES: Record<ServiceKind, ServiceProfile> = {
   ambulance: { stops: [1, 1], dwell: [3, 6], rest: [6, 16], emergency: true, speed: 1.15 },
   garbage: { stops: [3, 5], dwell: [1.2, 2.2], rest: [6, 14], emergency: false, speed: 0.85 },
   bus: { stops: [3, 5], dwell: [1.5, 2.5], rest: [3, 8], emergency: false, speed: 0.95 },
+  // A fare: drive to the pickup, wait for the passenger, drive them to the drop-off, back to the rank.
+  taxi: { stops: [2, 2], dwell: [1.5, 3], rest: [2, 6], emergency: false, speed: 1.05 },
 };
 
 /** Which buildings run a fleet, of what, and how many vehicles by default. */
@@ -209,13 +212,28 @@ function bus(group: THREE.Group): THREE.MeshStandardMaterial[] {
   return [];
 }
 
+/** Procedural stand-in shown until the yellow cab model has loaded. */
+function taxi(group: THREE.Group): THREE.MeshStandardMaterial[] {
+  const yellow = mat(0xf6c324, 0.3, 0.35);
+  const glass = glassMat();
+  box(group, 0.54, 0.1, 0.25, yellow, 0, 0.04);
+  box(group, 0.22, 0.09, 0.21, yellow, -0.04, 0.14);
+  box(group, 0.012, 0.07, 0.19, glass, 0.072, 0.15);
+  box(group, 0.012, 0.065, 0.19, glass, -0.152, 0.15);
+  windows(group, glass, -0.04, 0.155, 0.19, 0.06, 0.106);
+  box(group, 0.05, 0.035, 0.11, mat(0xf3f0e6, 0.1, 0.5), -0.04, 0.23);
+  wheels(group, [0.165, -0.125], 0.125);
+  lights(group, 0.27, -0.27, 0.08, 0.12);
+  return [];
+}
+
 const BUILDERS: Record<ServiceKind, (g: THREE.Group) => THREE.MeshStandardMaterial[]> = {
-  police, ambulance, fire: fireTruck, garbage: garbageTruck, bus,
+  police, ambulance, fire: fireTruck, garbage: garbageTruck, bus, taxi,
 };
 
 export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh {
   const group = new THREE.Group();
-  group.userData.vehicleModel = kind === 'police' ? 'police' : kind === 'fire' ? 'fire' : 'default';
+  group.userData.vehicleModel = kind === 'police' || kind === 'fire' || kind === 'taxi' ? kind : 'default';
   const shadow = createContactShadow();
   // Longer vehicles get a longer shadow.
   if (kind === 'bus' || kind === 'fire') shadow.scale.x = 1.3;
@@ -223,7 +241,7 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
   group.add(shadow);
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);
-  if (kind === 'police' || kind === 'fire') {
+  if (kind === 'police' || kind === 'fire' || kind === 'taxi') {
     let disposed = false;
     let imported: THREE.Group | undefined;
     const disposeBody = () => {
@@ -248,15 +266,16 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
       else disposeBody();
       shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
     };
-    if (typeof window !== 'undefined') void (kind === 'police'
-      ? loadPoliceCar().then(createPoliceCar)
-      : loadFireTruck().then(createFireTruck)).then(replacement => {
+    const load = () => kind === 'police' ? loadPoliceCar().then(createPoliceCar)
+      : kind === 'fire' ? loadFireTruck().then(createFireTruck)
+      : loadTaxi().then(() => ({ group: createTaxiBody()!, flashers: [] as THREE.MeshStandardMaterial[] }));
+    if (typeof window !== 'undefined') void load().then(replacement => {
       if (disposed) { replacement.group.userData.disposeVehicle(); return; }
       disposeBody();
       group.userData.vehicleWheels = [];
       imported = replacement.group;
       group.add(imported);
-      group.name = kind === 'police' ? 'police-car' : 'fire-truck';
+      group.name = kind === 'police' ? 'police-car' : kind === 'fire' ? 'fire-truck' : 'yellow-cab';
       // The traffic system retains this array while the GLB is loading.
       flashers.splice(0, flashers.length, ...replacement.flashers);
     }).catch(error => console.warn(`${kind} model unavailable; keeping procedural service vehicle.`, error));

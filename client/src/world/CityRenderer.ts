@@ -1,4 +1,5 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
+import type { BusControl, CabControl } from './people/Crowd.js';
 import * as THREE from 'three';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
@@ -6,7 +7,7 @@ import { hasAirport, loadAirport } from './Airport.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
-  BuildingType, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
@@ -220,6 +221,21 @@ export class CityRenderer {
     signal: (x: number, z: number, walkAlongX: boolean) => 'walk' | 'wait' | null,
   ): void {
     this.furniture.setTraffic(cars, signal);
+  }
+
+  /** The town's line buses, for people at the stops to board and leave. */
+  setBusControl(control: BusControl | null): void {
+    this.furniture.crowd.setBusControl(control);
+  }
+
+  /** The town's cabs, for people to hail and ride. */
+  setCabControl(control: CabControl | null): void {
+    this.furniture.crowd.setCabControl(control);
+  }
+
+  /** People aboard a line's buses and waiting at its stops right now. */
+  lineRidership(lineId: string): { riding: number; waiting: number } {
+    return this.furniture.crowd.lineRidership(lineId);
   }
 
   /** Whether someone is walking over a crossing on this road cell: traffic stops short of it. */
@@ -477,8 +493,18 @@ export class CityRenderer {
     const roads = indexRoads(state.buildings);
 
     // The ground only changes with the layout, or when a lot gets its first building.
-    const busStops = new Set((state.busLines ?? []).flatMap(line => line.stops.map(stop => `${stop.x},${stop.z}`)));
-    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].sort().join(';')}`;
+    // Where each line's buses pull up: the shelter stands on the kerb to their
+    // right, and that is where people wait.
+    const calls = new Map((state.busLines ?? []).map(line => [line.id, routeBusLine(state, line).calls] as const));
+    const busStops = new Map<string, number>();
+    for (const line of state.busLines ?? []) {
+      line.stops.forEach((stop, i) => {
+        const call = calls.get(line.id)?.[i];
+        const cell = call ? `${call.x},${call.z}` : `${stop.x},${stop.z}`;
+        if (!busStops.has(cell)) busStops.set(cell, call ? (call.heading + 1) & 3 : -1);
+      });
+    }
+    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     for (const b of state.buildings) {
       key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}`;
     }
@@ -492,6 +518,14 @@ export class CityRenderer {
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
     }
+    // People ride the lines that have buses on them.
+    this.furniture.crowd.setBusLines((state.busLines ?? []).filter(line => line.buses > 0 && line.stops.length > 1).map(line => ({
+      id: line.id,
+      stops: line.stops.map((stop, i) => {
+        const call = calls.get(line.id)?.[i];
+        return call ? { x: call.x, z: call.z, side: (call.heading + 1) & 3 } : { x: stop.x, z: stop.z };
+      }),
+    })));
     this.furniture.setCrowdDemand({
       // A neighbouring town may come without its totals: nobody out walking there.
       population: state.resources?.population ?? 0,

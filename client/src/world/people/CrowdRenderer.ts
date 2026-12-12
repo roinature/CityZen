@@ -98,6 +98,26 @@ function skinFrame(sources: readonly THREE.SkinnedMesh[], scratch: readonly THRE
   });
 }
 
+/** The frame whose figure takes the least room across the ground: standing with feet together. */
+function narrowest(frames: readonly Frame[]): Frame {
+  let best = frames[0];
+  let bestArea = Infinity;
+  for (const frame of frames) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const { position } of frame) {
+      for (let i = 0; i < position.length; i += 3) {
+        // Only the lower legs and feet, near the ground.
+        if (position[i + 1] > HUMAN_HEIGHT * 0.3) continue;
+        minX = Math.min(minX, position[i]); maxX = Math.max(maxX, position[i]);
+        minZ = Math.min(minZ, position[i + 2]); maxZ = Math.max(maxZ, position[i + 2]);
+      }
+    }
+    const area = (maxX - minX) * (maxZ - minZ);
+    if (area < bestArea) { bestArea = area; best = frame; }
+  }
+  return best;
+}
+
 /**
  * Draws the crowd. Each person's walk cycle is baked once into frames; a
  * handful of shared poses (three people, four phases of the walk and one
@@ -170,7 +190,8 @@ export class CrowdRenderer {
         return frames;
       };
       const walkFrames = bake(template.walk, Math.max(8, Math.round(template.walk.duration * POSE_FPS)));
-      const idleFrames = bake(template.idle, 1);
+      // Standing still: the moment of the idle clip with the feet closest together.
+      const idleFrames = [narrowest(bake(template.idle, 16))];
       mixer.uncacheRoot(root);
       for (const source of sources) source.skeleton.dispose();
 

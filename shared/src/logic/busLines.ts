@@ -65,6 +65,13 @@ export interface BusLineRoute {
   ok: boolean;
   /** Road cells the buses drive, depot to depot, when ok. */
   path: Position[];
+  /**
+   * Where the buses pull up for each stop, in order, when ok: the road cell
+   * (the stop's, or the other carriageway of an avenue) and the heading they
+   * arrive on (0 east, 1 south, 2 west, 3 north). They stop at the kerb on
+   * their right, side (heading + 1) % 4.
+   */
+  calls?: Array<Position & { heading: number }>;
   /** Why the line does not run, when not ok. */
   error?: string;
 }
@@ -393,6 +400,7 @@ function planRoute(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDe
   };
 
   const path: Position[] = [];
+  const calls: Array<Position & { heading: number }> = [];
   let from: LegStart[] = startAccess;
   for (let i = 0; i < line.stops.length; i++) {
     const next = i + 1 < line.stops.length ? at(line.stops[i + 1]) : atEnd;
@@ -400,12 +408,13 @@ function planRoute(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDe
     if (!leg) return { ok: false, path: [], error: i === 0 ? 'No road from the depot to stop 1' : `No road from stop ${i} to stop ${i + 1}` };
     path.push(...(path.length ? leg.cells.slice(1) : leg.cells));
     from = [{ ...leg.cells[leg.cells.length - 1], heading: leg.heading }];
+    calls.push({ ...leg.cells[leg.cells.length - 1], heading: leg.heading });
   }
   // Already outside the final depot: the bus just pulls in.
   const home = drive(roads, from, atEnd, undefined, true);
   if (!home) return { ok: false, path: [], error: 'No road from the last stop to the final depot' };
   path.push(...home.cells.slice(1));
-  return { ok: true, path };
+  return { ok: true, path, calls };
 }
 
 /**

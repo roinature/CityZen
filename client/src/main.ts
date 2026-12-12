@@ -214,6 +214,15 @@ const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
+cityRenderer.setBusControl({ buses: () => carManager.getLineBuses(), hold: (id, seconds) => carManager.holdLineBus(id, seconds) });
+cityRenderer.setCabControl({
+  available: () => carManager.hasCabs(),
+  request: (from, to) => carManager.requestCab(from, to),
+  cab: id => carManager.getCab(id),
+  boarded: id => carManager.cabBoarded(id),
+  released: id => carManager.cabReleased(id),
+  cancel: id => carManager.cancelCab(id),
+});
 const exploreMode = new ExploreMode(
   sceneManager.scene, sceneManager, cameraController, carManager, boatManager, trainManager,
   () => cityRenderer.getObstacles(), uiRoot, canvas,
@@ -547,6 +556,7 @@ const buildingCard = new BuildingCard(uiRoot, {
   },
   getBuildingFootprint: (building) => cityRenderer.getBuildingFootprint(building),
   getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityState),
+  getLineRidership: (lineId) => cityRenderer.lineRidership(lineId),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
   getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),

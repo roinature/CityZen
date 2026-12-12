@@ -84,6 +84,8 @@ export enum BuildingType {
 
   // Transport
   TRANS_BUS_DEPOT = 'trans_bus_depot',
+  /** Cab rank and dispatch office: its taxis are the only yellow cabs in traffic. */
+  TRANS_TAXI_STATION = 'trans_taxi_station',
   TRANS_TRAIN_STATION = 'trans_train_station',
   TRANS_AIRPORT = 'trans_airport',
   TRANS_HARBOR = 'trans_harbor',
@@ -198,7 +200,7 @@ export const INFRA_TOUR_TYPES = [
 ] as const;
 
 export const INFRA_TRANS_TYPES = [
-  BuildingType.TRANS_BUS_DEPOT, BuildingType.TRANS_TRAIN_STATION,
+  BuildingType.TRANS_BUS_DEPOT, BuildingType.TRANS_TAXI_STATION, BuildingType.TRANS_TRAIN_STATION,
   BuildingType.TRANS_AIRPORT, BuildingType.TRANS_HARBOR,
 ] as const;
 
@@ -348,7 +350,7 @@ export interface BuildingDef {
   speedMultiplier?: number;
 }
 
-export type ServiceFleetKind = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus';
+export type ServiceFleetKind = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
 
 export interface ServiceFleetConfig {
   kind: ServiceFleetKind;
@@ -398,6 +400,10 @@ export const SERVICE_BUILDING_FLEETS: Partial<Record<BuildingType, ServiceFleetC
   [BuildingType.TRANS_BUS_DEPOT]: {
     kind: 'bus', defaultFleet: 0, maxFleet: 0,
     unitLabel: 'Transit Bus', pluralLabel: 'Transit Buses', upkeepPerUnit: 2,
+  },
+  [BuildingType.TRANS_TAXI_STATION]: {
+    kind: 'taxi', defaultFleet: 2, maxFleet: 6,
+    unitLabel: 'Taxi', pluralLabel: 'Taxis', upkeepPerUnit: 2,
   },
   [BuildingType.TRANS_TRAIN_STATION]: {
     kind: 'bus', defaultFleet: 1, maxFleet: 4,

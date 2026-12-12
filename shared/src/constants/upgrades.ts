@@ -267,6 +267,11 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Articulated Bus Maintenance Bay', description: 'High-capacity coaches expand neighborhood transit reach.' },
     { name: 'Electric Rapid Transit Hub', description: 'Zero-emission fleet infrastructure maximizes ridership.' },
   ]),
+  [BuildingType.TRANS_TAXI_STATION]: makeTiers([
+    { name: 'Radio Dispatch Desk', description: 'A central dispatcher sends the nearest cab to every call.' },
+    { name: 'Airport & Station Rank', description: 'Dedicated pickup ranks keep cabs busy between fares.' },
+    { name: 'Hybrid Cab Fleet', description: 'Low-emission cabs run longer shifts across the city.' },
+  ]),
   [BuildingType.TRANS_TRAIN_STATION]: makeTiers([
     { name: 'Extended Commuter Platforms', description: 'Longer platforms handle higher-capacity passenger trains.' },
     { name: 'High-Speed Rail Concourse', description: 'Express tracks and concourses expand daily ridership.' },

@@ -6,7 +6,6 @@ import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
-import { createTaxi, loadTaxi } from './Taxi.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
 import { createKawasakiNinja, loadKawasakiNinja } from './KawasakiNinja.js';
@@ -62,8 +61,6 @@ const CAR_COLORS = [
   0x455a64, // slate grey
 ];
 const CARS_PER_ROAD = 0.15; // one car per ~7 road tiles
-/** Imported ambient models rotated through by spawnCar (see createAmbientMesh). */
-const AMBIENT_SLOTS = 9;
 const CAR_Y = 0.03; // wheels sit just above the road surface (road at 0.02)
 
 // All distances in cells, speeds in cells per second.
@@ -78,6 +75,9 @@ const BRAKE_MAX = 10;
 const APPROACH = 3;
 /** Seconds into a green that people still step out onto a signalled crossing. */
 const PEDESTRIAN_START_WINDOW = 3;
+/** Seconds a cab waits at the kerb for its passenger, and at the far end for them to get out. */
+const CAB_PICKUP_WAIT = 25;
+const CAB_DROP_WAIT = 10;
 /** Yield and roundabout entries are decided this close to the line. */
 const DECIDE = 1.0;
 const SPAWN_CLEARANCE = 0.8;
@@ -137,7 +137,6 @@ interface AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   dafTruck?: boolean;
-  taxi?: boolean;
 }
 
 /** A car driving across a border, from one town's traffic into the next. */
@@ -172,7 +171,6 @@ interface Car extends AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   dafTruck?: boolean;
-  taxi?: boolean;
   id: number;
   mesh: THREE.Group;
   tiles: (Tile | null)[];
@@ -240,6 +238,45 @@ interface ServiceTrip {
   emergencyId?: string;
   /** Set on a bus running a bus line: it calls at these stops in order, then ends at `home`. */
   line?: { id: string; sig: string; stops: readonly { x: number; z: number }[] };
+  /** Set on a cab fetching or carrying a passenger. */
+  fare?: Fare;
+}
+
+interface Fare {
+  stage: CabStage;
+  /** Where the passenger gets in and out, each reached heading so that their kerb is on the right. */
+  pick: Tile;
+  pickDir: number;
+  drop: Tile;
+  dropDir: number;
+}
+
+/** coming: on its way to the passenger; waiting: at their kerb; carrying: on to the drop; arrived: they are getting out. */
+export type CabStage = 'coming' | 'waiting' | 'carrying' | 'arrived';
+
+/** A cab on a fare, as its passenger sees it. */
+export interface CabState {
+  id: number;
+  x: number;
+  z: number;
+  stage: CabStage;
+}
+
+/** A kerb a passenger stands at: the road cell, and the side (0 east, 1 south, 2 west, 3 north) of it they are on. */
+export interface CabKerb {
+  x: number;
+  z: number;
+  side: number;
+}
+
+/** A bus out on its line, as people at the stops see it. */
+export interface LineBus {
+  id: number;
+  lineId: string;
+  x: number;
+  z: number;
+  /** Index on its line of the stop it is calling at; null while driving. */
+  stop: number | null;
 }
 
 /** A service building and the road cell / driveway its vehicles pull out onto. */
@@ -407,7 +444,6 @@ export class CarManager {
   private cheetahStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private dafTruckStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
-  private taxiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -630,6 +666,102 @@ export class CarManager {
     return null;
   }
 
+  /** Buses out on their lines: where each is, and the stop (index on its line) it is calling at, if any. */
+  getLineBuses(): LineBus[] {
+    const out: LineBus[] = [];
+    for (const car of this.cars) {
+      const sv = car.service;
+      if (!sv?.line || car.leaving >= 0 || car.retiring) continue;
+      const calling = sv.dwell > 0 && !sv.returning ? sv.line.stops.length - sv.stopsLeft : null;
+      out.push({ id: car.id, lineId: sv.line.id, x: car.x, z: car.z, stop: calling });
+    }
+    return out;
+  }
+
+  /** Keeps a line bus at its stop a little longer, while people get on or off. */
+  holdLineBus(id: number, seconds: number): void {
+    const sv = this.cars.find(car => car.id === id)?.service;
+    if (sv?.line && sv.dwell > 0) sv.dwell = Math.max(sv.dwell, seconds);
+  }
+
+  /** Whether the town has a taxi stand, so people may think of taking a cab. */
+  hasCabs(): boolean {
+    for (const depot of this.depots.values()) if (depot.kind === 'taxi' && depot.fleet > 0) return true;
+    return false;
+  }
+
+  /**
+   * Sends a cab for someone at kerb `from`, to take them to kerb `to`: the
+   * nearest free cab out on the road, else one from a stand with a cab to
+   * spare. Returns the cab's id, or null when none can come.
+   */
+  requestCab(from: CabKerb, to: CabKerb): number | null {
+    const net = this.network;
+    if (!net) return null;
+    const pick = this.kerbTile(net, from), drop = this.kerbTile(net, to);
+    if (!pick || !drop || pick === drop) return null;
+    // Pull up heading so that the passenger's kerb is on the right.
+    const fare: Fare = { stage: 'coming', pick, pickDir: (from.side + 3) & 3, drop, dropDir: (to.side + 3) & 3 };
+    const near = (x: number, z: number) => Math.abs(x - pick.x - 0.5) + Math.abs(z - pick.z - 0.5);
+    const free = this.cars
+      .filter(c => !c.manual && c.leaving < 0 && !c.retiring && c.service?.kind === 'taxi'
+        && !c.service.fare && !c.service.returning && !c.service.emergencyId && !c.service.line)
+      .sort((a, b) => near(a.x, a.z) - near(b.x, b.z));
+    for (const car of free.slice(0, 3)) if (this.sendCab(net, car, fare)) return car.id;
+
+    const out = new Map<string, number>();
+    let total = 0;
+    for (const car of this.cars) {
+      if (car.manual || !car.service) continue;
+      total++;
+      if (!car.service.line) out.set(car.service.home, (out.get(car.service.home) ?? 0) + 1);
+    }
+    if (total >= MAX_SERVICE_VEHICLES) return null;
+    const stands = [...this.depots.values()]
+      .filter(d => d.kind === 'taxi' && (out.get(d.id) ?? 0) < d.fleet)
+      .sort((a, b) => near(a.tile.x, a.tile.z) - near(b.tile.x, b.tile.z));
+    for (const depot of stands) {
+      const car = this.spawnService(net, depot, pick, fare.pickDir);
+      if (!car) continue;
+      car.service!.fare = fare;
+      this.cars.push(car);
+      return car.id;
+    }
+    return null;
+  }
+
+  /** A cab on a fare, or null once it has dropped the fare or left the road. */
+  getCab(id: number): CabState | null {
+    const car = this.cars.find(c => c.id === id);
+    const fare = car?.service?.fare;
+    if (!car || !fare || car.leaving >= 0 || car.retiring) return null;
+    return { id, x: car.x, z: car.z, stage: fare.stage };
+  }
+
+  /** The passenger is in: drive them on. */
+  cabBoarded(id: number): void {
+    const sv = this.cars.find(c => c.id === id)?.service;
+    if (sv?.fare?.stage !== 'waiting') return;
+    sv.fare.stage = 'carrying';
+    sv.dwell = Math.min(sv.dwell, 0.6);
+  }
+
+  /** The passenger is out: the cab is free again. */
+  cabReleased(id: number): void {
+    const sv = this.cars.find(c => c.id === id)?.service;
+    if (!sv?.fare) return;
+    sv.fare = undefined;
+    if (sv.dwell > 0) sv.dwell = Math.min(sv.dwell, 0.8);
+  }
+
+  /** The passenger no longer wants the cab. */
+  cancelCab(id: number): void {
+    const sv = this.cars.find(c => c.id === id)?.service;
+    if (!sv?.fare || sv.fare.stage === 'carrying' || sv.fare.stage === 'arrived') return;
+    sv.fare = undefined;
+    if (sv.dwell > 0) sv.dwell = Math.min(sv.dwell, 0.8);
+  }
+
   /** Positions of the traffic cars, in cells. */
   getCars(): readonly (Rideable & { readonly leaving: number })[] {
     return this.cars;
@@ -658,7 +790,6 @@ export class CarManager {
     if (this.cheetahStatus === 'failed') this.cheetahStatus = 'idle';
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
-    if (this.taxiStatus === 'failed') this.taxiStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.cars = [];
     this.riding = null;
@@ -1004,26 +1135,6 @@ export class CarManager {
     });
   }
 
-  private ensureTaxiModel(): void {
-    if (this.taxiStatus !== 'idle') return;
-    this.taxiStatus = 'loading';
-    void loadTaxi().then(() => {
-      this.taxiStatus = 'ready';
-      for (const car of this.cars) {
-        if (!car.taxi || car.mesh.name === 'yellow-cab') continue;
-        const mesh = createTaxi(createContactShadow)!;
-        mesh.position.copy(car.mesh.position);
-        mesh.quaternion.copy(car.mesh.quaternion);
-        mesh.scale.copy(car.mesh.scale);
-        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
-        car.mesh = mesh; this.scene.add(mesh);
-      }
-    }).catch(error => {
-      this.taxiStatus = 'failed';
-      console.warn('Taxi model unavailable; using the remaining imported fleet.', error);
-    });
-  }
-
   private ensureDafTruckModel(): void {
     if (this.dafTruckStatus !== 'idle') return;
     this.dafTruckStatus = 'loading';
@@ -1154,8 +1265,7 @@ export class CarManager {
       case 4: this.ensureFiestaModel(); return createFiesta(color, createContactShadow);
       case 5: this.ensureKansaiModel(); return createKansaiSpirit(color, createContactShadow);
       case 6: this.ensureKawasakiModel(); return createKawasakiNinja(createContactShadow);
-      case 7: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
-      default: this.ensureTaxiModel(); return createTaxi(createContactShadow);
+      default: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
     }
   }
 
@@ -1202,10 +1312,10 @@ export class CarManager {
 
       const color = pick(CAR_COLORS);
       // The fleet contains only detailed imported vehicles.
-      let slot = this.ambientSpawnCount % AMBIENT_SLOTS;
+      let slot = this.ambientSpawnCount % 8;
       let mesh: THREE.Group | null = null;
-      for (let i = 0; i < AMBIENT_SLOTS; i++) {
-        const candidate = (this.ambientSpawnCount + i) % AMBIENT_SLOTS;
+      for (let i = 0; i < 8; i++) {
+        const candidate = (this.ambientSpawnCount + i) % 8;
         mesh = this.createAmbientMesh(candidate, color);
         if (mesh) { slot = candidate; break; }
       }
@@ -1221,7 +1331,6 @@ export class CarManager {
         kansaiColor: slot === 5 ? color : undefined,
         kawasaki: slot === 6,
         dafTruck: slot === 7,
-        taxi: slot === 8,
       };
       return this.addAmbientCar(mesh, model, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
     }
@@ -1443,7 +1552,7 @@ export class CarManager {
   private sendVehicleHome(car: Car): boolean {
     if (car.manual) return false;
     const sv = car.service;
-    if (!sv || sv.emergencyId || sv.returning) return false;
+    if (!sv || sv.emergencyId || sv.returning || sv.fare) return false;
     if (sv.dwell > 0) {
       sv.stopsLeft = 1;
       sv.dwell = 0.01;
@@ -1607,6 +1716,33 @@ export class CarManager {
     const entry = this.garageEntryPath({ x: path.xs[last], z: path.zs[last], yaw: Math.atan2(-dz, dx) }, depot);
     if (!entry) return false;
     appendPoints(path, entry.xs.map((x, i) => [x, entry.zs[i]]), Math.min(speed, entry.speed[0]));
+    return true;
+  }
+
+  /** The road tile a cab can pull up on for a kerb, or null (junctions, roundabouts and level crossings will not do). */
+  private kerbTile(net: RoadNetwork, kerb: CabKerb): Tile | null {
+    const t = net.tileAt(kerb.x, kerb.z);
+    return t && !t.roundabout && !t.junction && !t.railCrossing && t.links ? t : null;
+  }
+
+  /** Turns a free cab towards a fare; false if it cannot get there. */
+  private sendCab(net: RoadNetwork, car: Car, fare: Fare): boolean {
+    const sv = car.service!;
+    if (sv.dwell > 0) {
+      // Parked at a stop: it sets off for the fare at once.
+      sv.fare = { ...fare };
+      sv.dwell = 0.01;
+      return true;
+    }
+    const step = this.currentStep(car);
+    const tile = car.tiles[step] ?? net.tileAt(Math.floor(car.x), Math.floor(car.z));
+    if (!tile) return false;
+    const trip = this.planTrip(net, tile, [car.dirs[step] ?? car.finalDir], fare.pick, car, fare.pickDir);
+    if (!trip) return false;
+    for (let k = 0; k < trip.path.speed.length; k++) trip.path.speed[k] *= SERVICE_PROFILES[sv.kind].speed;
+    car.path.events[car.ev]?.junction?.waiting.delete(car);
+    this.setPath(car, trip.path, trip.steps.map(st => st.tile), trip.steps.map(st => st.dir));
+    sv.fare = { ...fare };
     return true;
   }
 
@@ -2070,6 +2206,22 @@ export class CarManager {
     const profile = SERVICE_PROFILES[sv.kind];
     const lastDir = car.dirs[car.dirs.length - 1];
 
+    const fare = sv.fare;
+    if (fare && (fare.stage === 'coming' || fare.stage === 'carrying')) {
+      const [goal, dir] = fare.stage === 'coming' ? [fare.pick, fare.pickDir] : [fare.drop, fare.dropDir];
+      const trip = this.planTrip(net, start, [lastDir], goal, car, dir);
+      if (trip) {
+        for (let k = 0; k < trip.path.speed.length; k++) trip.path.speed[k] *= profile.speed;
+        this.setPath(car, trip.path, trip.steps.map(st => st.tile), trip.steps.map(st => st.dir));
+        return true;
+      }
+    }
+    if (fare) {
+      // The passenger never came, got out, or cannot be reached: back to cruising.
+      sv.fare = undefined;
+      sv.stopsLeft = Math.max(sv.stopsLeft, 2);
+    }
+
     sv.stopsLeft--;
     let trip: ReturnType<CarManager['planTrip']> = null;
     let depot: Depot | undefined;
@@ -2509,6 +2661,14 @@ export class CarManager {
         else {
           if (sv.emergencyId) this.notifyEmergencyArrived(sv.emergencyId);
           sv.dwell = rand(SERVICE_PROFILES[sv.kind].dwell); car.v = 0;
+          const fare = sv.fare;
+          if (fare?.stage === 'coming') {
+            fare.stage = 'waiting';
+            sv.dwell = CAB_PICKUP_WAIT;
+          } else if (fare?.stage === 'carrying') {
+            fare.stage = 'arrived';
+            sv.dwell = CAB_DROP_WAIT;
+          }
         }
       } else if (!sv && this.time >= (car.retryAt ?? 0)) {
         car.retryAt = this.time + ROUTE_RETRY_SECONDS;
@@ -2569,7 +2729,7 @@ export class CarManager {
     if (!gate || !this.border!.joined(gate)) return false;
     const model: AmbientModel = {
       pickupColor: car.pickupColor, cheetahColor: car.cheetahColor, miniColor: car.miniColor, civicColor: car.civicColor,
-      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck, taxi: car.taxi,
+      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck,
     };
     if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
     car.handedOff = true;

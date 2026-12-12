@@ -13,6 +13,7 @@ import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhous
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
+import { planFoundationRamp, rampGeometry, rampObstacles, type FoundationRamp } from './FoundationRamps.js';
 import { FLOOR_PLANS } from './floorplans/index.js';
 import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
 import { ZONE_PLANS, type ZonePlan, type ZoneUse } from './floorplans/zoneShapes.js';
@@ -606,8 +607,15 @@ export class CityBuildings {
         });
       }
     }
+    // Plinths are decks a walker stands on (or jumps onto), not walls they sink through.
+    for (const { x, z, w, d, top } of foundations) {
+      this.footprints.push({ x0: x, z0: z, x1: x + w, z1: z + d, top: top / CELL_SIZE, walkable: true });
+    }
+    const ramps = foundations.flatMap(f => planFoundationRamp(f, roads, options.ground) ?? []);
+    for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
     this.addUnits(units, options.style, this.group, true);
     this.addFoundations(foundations, options.style);
+    this.addRamps(ramps, options.style);
     this.addZoneTints(buildings, options.ground);
     this.known = new Set(units.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);
@@ -1737,6 +1745,19 @@ export class CityBuildings {
       mesh.setMatrixAt(i, this.transform);
     });
     mesh.computeBoundingSphere();
+    this.group.add(mesh);
+  }
+
+  /** Ramps from the street up onto raised lots (see FoundationRamps). */
+  private addRamps(ramps: readonly FoundationRamp[], style: CityStyle): void {
+    if (!ramps.length) return;
+    const mesh = new THREE.Mesh(
+      rampGeometry(ramps),
+      new THREE.MeshStandardMaterial({ color: style.concrete, roughness: 0.95, side: THREE.DoubleSide }),
+    );
+    mesh.name = 'foundation-ramps';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     this.group.add(mesh);
   }
 

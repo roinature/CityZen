@@ -65,6 +65,8 @@ import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../
 export interface BuildingCardCallbacks {
   getBuildingFootprint?: (building: PlacedBuilding) => { x: number; z: number; w: number; d: number };
   getDepotStatus: (buildingId: string) => DepotFleetStatus;
+  /** People aboard a bus line's buses, and waiting at its stops. */
+  getLineRidership?: (lineId: string) => { riding: number; waiting: number };
   getMaritimeStatus: (buildingId: string) => BuildingMaritimeStatus;
   getRailStatus?: (buildingId: string) => BuildingRailStatus;
   onSetFleetSize: (buildingId: string, fleetSize: number) => Promise<{ success: boolean; error?: string }>;
@@ -1749,7 +1751,10 @@ export class BuildingCard {
           <small class="${route?.ok ? 'ok' : 'warn'}"></small>
         </span>`;
       item.querySelector('strong')!.textContent = line.name;
-      item.querySelector('small:last-child')!.textContent = route?.ok ? 'Running' : `⚠ ${route?.error ?? 'Not running'}`;
+      const riders = route?.ok ? this.callbacks.getLineRidership?.(line.id) : undefined;
+      item.querySelector('small:last-child')!.textContent = route?.ok
+        ? `Running${riders ? ` · ${riders.riding} aboard · ${riders.waiting} waiting` : ''}`
+        : `⚠ ${route?.error ?? 'Not running'}`;
       if (!this.readOnly) {
         const edit = document.createElement('button');
         edit.type = 'button';

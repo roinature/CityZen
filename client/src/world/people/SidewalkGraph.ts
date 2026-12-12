@@ -33,6 +33,9 @@ export interface WalkDoor {
   x: number;
   z: number;
   building: PlacedBuilding;
+  /** The road cell the door fronts, and which way (0 east, 1 south, 2 west, 3 north) the door lies from it. */
+  road: { x: number; z: number };
+  side: number;
 }
 
 /** Whether a building is somewhere people walk to. */
@@ -53,6 +56,8 @@ const pointKey = (x: number, z: number) => `${Math.round(x * 1000)},${Math.round
 export class SidewalkGraph {
   readonly nodes: WalkNode[] = [];
   readonly doors: WalkDoor[] = [];
+  /** The sidewalks beside each road cell ("x,z"): the middle node of each, and which way it lies from the road. */
+  readonly kerbs = new Map<string, Array<{ node: number; dx: number; dz: number }>>();
   private byKey = new Map<string, number>();
 
   static build(
@@ -141,11 +146,14 @@ export class SidewalkGraph {
         }
         const mx = cx + dx * (0.5 + H), mz = cz + dz * (0.5 + H);
         const mid = g.node(mx, mz);
+        const kerbs = g.kerbs.get(`${x},${z}`) ?? [];
+        kerbs.push({ node: mid, dx, dz });
+        g.kerbs.set(`${x},${z}`, kerbs);
         g.link(ends[0], mid);
         g.link(mid, ends[1]);
         const lot = cells.get(`${lx},${lz}`);
         if (lot && isWalkDestination(lot)) {
-          g.doors.push({ node: mid, x: mx + dx * (H + DOORSTEP), z: mz + dz * (H + DOORSTEP), building: lot });
+          g.doors.push({ node: mid, x: mx + dx * (H + DOORSTEP), z: mz + dz * (H + DOORSTEP), building: lot, road: { x, z }, side: d });
         }
         // Round the outside corner of a dead end: on to the next side's sidewalk.
         const e = (d + 1) & 3;

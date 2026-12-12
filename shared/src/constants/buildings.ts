@@ -796,6 +796,20 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#66BB6A',
     height: 2,
   },
+  [BuildingType.TRANS_TAXI_STATION]: {
+    type: BuildingType.TRANS_TAXI_STATION,
+    label: 'Taxi Station',
+    cost: 600,
+    size: { w: 2, d: 2 },
+    effects: {
+      maintenance: 6, happiness: 4,
+      maslowContributions: [
+        { need: MaslowNeed.LOVE_BELONGING, value: 6, capacityServed: 150 },
+      ],
+    },
+    color: '#F6C324',
+    height: 2,
+  },
   [BuildingType.TRANS_TRAIN_STATION]: {
     type: BuildingType.TRANS_TRAIN_STATION,
     label: 'Train Station',

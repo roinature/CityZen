@@ -172,3 +172,20 @@ test('stops can be put in the order that makes the drive shortest', () => {
   // Already the shortest: left alone.
   assert.deepEqual(shortestStopOrder(room.state, { ...line, stops: order }), order);
 });
+
+test('a route says where the buses pull up for each stop, and from which way', () => {
+  const { room, depot } = town();
+  const route = routeBusLine(room.state, { id: 'L', ...draft(depot.id) });
+  assert.ok(route.ok && route.calls);
+  assert.deepEqual(route.calls!.map(c => ({ x: c.x, z: c.z })), [{ x: 15, z: 10 }, { x: 20, z: 18 }]);
+  // Out of the depot eastward to the first stop, then south down the side street.
+  assert.equal(route.calls![0].heading, 0);
+  assert.equal(route.calls![1].heading, 1);
+  // On an avenue the bus calls on the carriageway for its direction: the kerb on its right is the outer one.
+  const av = avenueTown();
+  const westbound = routeBusLine(av.room.state, { startDepotId: av.depot.id, endDepotId: av.depot.id, stops: [{ x: 25, z: 11 }, { x: 6, z: 11 }] });
+  assert.ok(westbound.ok && westbound.calls);
+  const last = westbound.calls![1];
+  assert.equal(last.heading, 2);
+  assert.equal(last.z, 10, 'westbound buses use the northern row, whose right-hand kerb is the north sidewalk');
+});

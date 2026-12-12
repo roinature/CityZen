@@ -344,6 +344,37 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
       hazardStripe: false,
     });
   },
+  [BuildingType.TRANS_TAXI_STATION]: (kit, w, d) => {
+    // Cab rank: dispatch office (-x), covered waiting rank (+x), cab garage bay & driveway onto +z
+    kit.box(w * 0.92, 0.016, d * 0.92, kit.style.asphalt, 0, 0.024, 0);
+    const office = kit.style.apartments[0];
+    kit.box(w * 0.3, 0.5, d * 0.5, office, -w * 0.3, 0.03, -d * 0.12);
+    kit.box(w * 0.32, 0.05, d * 0.52, 0x2b2b2b, -w * 0.3, 0.53, -d * 0.12);
+    // Yellow-and-black checker band under the office roofline
+    for (let i = 0; i < 6; i++) {
+      kit.box(w * 0.05, 0.05, 0.008, i % 2 ? 0x1b1b1b : kit.accent, -w * 0.3 + (i - 2.5) * w * 0.05, 0.42, -d * 0.12 + d * 0.25 + 0.004);
+    }
+    for (const x of [-0.36, -0.24]) kit.box(0.09, 0.14, 0.008, GLASS, x * w, 0.17, -d * 0.12 + d * 0.25 + 0.004);
+    // Waiting rank: canopy on posts over a kerbside bench
+    kit.box(w * 0.26, 0.03, d * 0.3, kit.accent, w * 0.33, 0.44, d * 0.08);
+    for (const [x, z] of [[0.22, -0.05], [0.44, -0.05], [0.22, 0.21], [0.44, 0.21]] as const) {
+      kit.cylinder(0.012, 0.012, 0.41, METAL, x * w, 0.03, z * d);
+    }
+    kit.box(w * 0.18, 0.04, 0.06, 0x6d4c41, w * 0.33, 0.1, -d * 0.02);
+    // TAXI totem by the driveway: dark post, lit sign box
+    kit.cylinder(0.01, 0.012, 0.62, 0x2b2b2b, w * 0.42, 0.03, d * 0.4);
+    kit.box(0.2, 0.1, 0.04, kit.accent, w * 0.42, 0.62, d * 0.4);
+    kit.box(0.16, 0.05, 0.045, 0x1b1b1b, w * 0.42, 0.645, d * 0.4);
+    addGarageBayToGroup(kit.group, {
+      axisDepth: d,
+      wallColor: office,
+      accentColor: kit.accent,
+      style: kit.style,
+      bayHeight: 0.5,
+      bayWidth: 0.7,
+      hazardStripe: false,
+    });
+  },
   [BuildingType.TRANS_TRAIN_STATION]: (kit, w, d) => {
     // Trackbed, sleepers & twin steel rails centered along dz = 0 (z = -0.5) so incoming tracks join seamlessly
     const trackZ = -d * 0.5 + 0.5;
@@ -777,11 +808,14 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   model.traverse(child => {
     if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
     box.setFromObject(child);
-    if (box.isEmpty() || box.max.y / CELL_SIZE - base < STEP_HEIGHT) return;
+    if (box.isEmpty()) return;
+    const top = box.max.y / CELL_SIZE - base;
     boxes.push({
       x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
       x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
-      top: box.max.y / CELL_SIZE - base, base,
+      top, base,
+      // Aprons, forecourts and kerbs too low to walk into are stood on.
+      walkable: top < STEP_HEIGHT || undefined,
     });
   });
   return boxes;

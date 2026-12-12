@@ -312,8 +312,12 @@ export class StreetFurniture {
   rebuild(
     buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, style: CityStyle, showTrees: boolean,
     isWater: (x: number, z: number) => boolean = () => false, streetNaming?: StreetNaming,
-    /** Road cells ("x,z") where a bus line stops: each gets a shelter on one sidewalk. */
-    busStops: ReadonlySet<string> = new Set(),
+    /**
+     * Road cells ("x,z") where a bus line stops, and the side (0 east, 1 south,
+     * 2 west, 3 north) whose kerb its buses pull up at, or -1 for any: each gets
+     * a shelter there.
+     */
+    busStops: ReadonlyMap<string, number> = new Map(),
   ): void {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
@@ -383,7 +387,8 @@ export class StreetFurniture {
         // A bus line stops here: a shelter on the first sidewalk with room for one.
         const cell = `${x},${z}`;
         const shelterAt = at(SIDEWALK * 0.62, 0.05);
-        const stop = busStops.has(cell) && !sheltered.has(cell) && clear(shelterAt);
+        const side = busStops.get(cell);
+        const stop = side !== undefined && (side < 0 || side === d) && !sheltered.has(cell) && clear(shelterAt);
         if (stop) {
           sheltered.add(cell);
           stops.push({ ...shelterAt, ...facing });

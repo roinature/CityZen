@@ -11,10 +11,10 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { prepareTaxi, createTaxi } = await import('../src/world/Taxi.ts');
+const { prepareTaxi, createTaxiBody } = await import('../src/world/Taxi.ts');
 const { advanceVehicleWheels } = await import('../src/world/VehicleWheels.ts');
 
-test('baked yellow cab is grounded, nose +X, and every wheel spins as tyre + rim + hubcap', async () => {
+test('the Taxi Station cab is grounded, nose +X, and every wheel spins as tyre + rim + hubcap', async () => {
   const bytes = await readFile(new URL('../public/models/taxi/taxi.glb', import.meta.url));
   const loader = new GLTFLoader();
   loader.register(parser => {
@@ -23,9 +23,7 @@ test('baked yellow cab is grounded, nose +X, and every wheel spins as tyre + rim
   });
   const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   const parts = prepareTaxi(scene);
-  const shadow = () => new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), new THREE.MeshBasicMaterial());
-  const group = createTaxi(shadow, parts)!;
-  group.scale.setScalar(1);
+  const group = createTaxiBody(parts)!;
   const body = new THREE.Box3();
   for (const p of parts) { p.geometry.computeBoundingBox(); body.union(p.geometry.boundingBox!); }
   const size = body.getSize(new THREE.Vector3());
@@ -44,5 +42,5 @@ test('baked yellow cab is grounded, nose +X, and every wheel spins as tyre + rim
     if (child instanceof THREE.Mesh) assert.ok(!/^taxi-(tyre-rubber|wheel-steel)$/.test((child.material as THREE.Material).name), (child.material as THREE.Material).name);
   advanceVehicleWheels(group, Math.PI * 2 * wheels[0].radius);
   assert.ok(Math.abs(wheels[0].spinner.rotation.z) < 1e-8, 'one circumference makes one revolution');
-  assert.equal(group.name, 'yellow-cab');
+  assert.equal(group.name, 'imported-taxi');
 });

@@ -23,11 +23,126 @@ const MAX_KERB_WAIT = 14;
 /** Seconds to step out of or into a building. */
 const DOOR_FADE = 0.8;
 const MAX_SPAWNS_PER_SECOND = 4;
+/** Share of trips that take the bus, where a line serves both ends. */
+const BUS_SHARE = 0.6;
+/** Farthest people walk to or from a bus stop, in cells as the crow flies. */
+const STOP_WALK = 9;
+/** Nearer than this, people walk instead of riding. */
+const MIN_BUS_TRIP = 9;
+/** Riders a bus carries at once. */
+export const BUS_CAPACITY = 40;
+/** Seconds people wait for a bus before giving up and walking back. */
+const GIVE_UP = 120;
+/** People hurry to catch a bus that is in. */
+const BOARDING_PACE = 2.2;
+/** Where people wait at a stop, and where they board: insets from the kerb into the sidewalk. */
+const WAIT_INSET = 0.07;
+const KERB_INSET = 0.03;
+/** Share of longer trips taken by cab, where the town has a taxi stand. */
+const CAB_SHARE = 0.12;
+/** Nearer than this (in cells as the crow flies), nobody takes a cab. */
+const MIN_CAB_TRIP = 8;
+const MAX_CAB_TRIP = 60;
+/** Seconds someone stands hailing before giving up on the cab and going back in. */
+const CAB_GIVE_UP = 60;
 
 export interface CrowdCar { readonly x: number; readonly z: number }
 
 /** Traffic lights for people: whether they may cross road cell (x, z) walking along x (or z); null where no lights stand. */
 export type PedestrianSignal = (x: number, z: number, walkAlongX: boolean) => 'walk' | 'wait' | null;
+
+/** A bus on its line, as the people at the stops see it. */
+export interface CrowdBus {
+  readonly id: number;
+  readonly lineId: string;
+  readonly x: number;
+  readonly z: number;
+  /** Index on its line of the stop it is calling at; null while driving. */
+  readonly stop: number | null;
+}
+
+/** The buses out on the lines, and a way to keep one at a stop while people get on or off. */
+export interface BusControl {
+  buses(): readonly CrowdBus[];
+  hold(id: number, seconds: number): void;
+}
+
+/** A cab on a fare, as its passenger sees it. */
+export interface CrowdCab {
+  readonly x: number;
+  readonly z: number;
+  /** coming to the kerb; waiting there; carrying its passenger; arrived at their kerb. */
+  readonly stage: 'coming' | 'waiting' | 'carrying' | 'arrived';
+}
+
+/** A kerb: the road cell and the side of it (0 east, 1 south, 2 west, 3 north) to stand on. */
+export interface CrowdKerb { x: number; z: number; side: number }
+
+/** The town's cabs: hail one, follow it, and get in and out. */
+export interface CabControl {
+  /** Whether there are cabs to hail at all. */
+  available(): boolean;
+  /** Sends a cab from kerb `from` to kerb `to`; its id, or null when none can come. */
+  request(from: CrowdKerb, to: CrowdKerb): number | null;
+  cab(id: number): CrowdCab | null;
+  boarded(id: number): void;
+  released(id: number): void;
+  cancel(id: number): void;
+}
+
+export interface CrowdBusLine {
+  id: string;
+  /** Where the buses pull up for each stop, and the side whose kerb they stop at (0 east, 1 south, 2 west, 3 north), when known. */
+  stops: readonly { x: number; z: number; side?: number }[];
+}
+
+const SIDE_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+
+/** A stop of a line, and the sidewalk beside it where people wait. */
+interface Stop {
+  key: string;
+  line: string;
+  index: number;
+  /** Middle of the stop's road cell. */
+  cx: number;
+  cz: number;
+  /** The waiting sidewalk lies this way from the road; along it runs (ex, ez). */
+  dx: number;
+  dz: number;
+  ex: number;
+  ez: number;
+  node: number;
+}
+
+interface Ride {
+  line: string;
+  board: string;
+  alight: string;
+  /** Building the trip ends at, and the one it started from (to walk back to on giving up). */
+  dest: string;
+  home: string;
+  stage: 'to-stop' | 'waiting' | 'boarding' | 'riding' | 'alighting';
+  /** The spot by the shelter where this person waits. */
+  wx: number;
+  wz: number;
+  bus?: number;
+  waited: number;
+  /** Seconds before stepping off, so riders leave one by one. */
+  delay: number;
+}
+
+interface CabTrip {
+  id: number;
+  stage: 'to-kerb' | 'hailing' | 'boarding' | 'riding' | 'alighting';
+  /** Building the trip ends at, and the one it started from. */
+  dest: string;
+  home: string;
+  /** Where they get in and out. */
+  from: CrowdKerb;
+  to: CrowdKerb;
+  waited: number;
+  delay: number;
+}
 
 interface Leg {
   ax: number; az: number; bx: number; bz: number;
@@ -70,6 +185,10 @@ interface Agent extends Walker {
   /** Smoothed sideways offset. */
   ox: number;
   oz: number;
+  /** Set on a trip that takes the bus. */
+  ride?: Ride;
+  /** Set on a trip by cab. */
+  cab?: CabTrip;
 }
 
 export interface CrowdDemand {
@@ -127,6 +246,14 @@ export class Crowd {
   private doorWeights: Array<{ door: WalkDoor; purpose: Purpose; weight: number }> = [];
 
   private signal: PedestrianSignal = () => null;
+  private lines: readonly CrowdBusLine[] = [];
+  private stops = new Map<string, Stop>();
+  /** Doors within walking distance of each stop. */
+  private stopDoors = new Map<string, Array<{ door: WalkDoor; purpose: Purpose; weight: number; dist: number }>>();
+  private busControl: BusControl | null = null;
+  /** Riders aboard each bus. */
+  private loads = new Map<number, number>();
+  private cabControl: CabControl | null = null;
 
   constructor(private random: () => number = Math.random) {}
 
@@ -138,12 +265,56 @@ export class Crowd {
     return this.agents;
   }
 
+  setBusControl(control: BusControl | null): void {
+    this.busControl = control;
+  }
+
+  setCabControl(control: CabControl | null): void {
+    this.cabControl = control;
+  }
+
+  /** People hailing a cab, and riding in one. */
+  cabRidership(): { riding: number; hailing: number } {
+    let riding = 0, hailing = 0;
+    for (const a of this.agents) {
+      if (!a.cab) continue;
+      if (a.cab.stage === 'riding' || a.cab.stage === 'alighting') riding++;
+      else hailing++;
+    }
+    return { riding, hailing };
+  }
+
+  /** The bus lines that run (with their stops in calling order). */
+  setBusLines(lines: readonly CrowdBusLine[]): void {
+    const sig = (l: CrowdBusLine) => `${l.id}:${l.stops.map(s => `${s.x},${s.z},${s.side ?? -1}`).join(';')}`;
+    const before = new Set(this.lines.map(sig));
+    const after = new Set(lines.map(sig));
+    this.lines = lines;
+    if (before.size === after.size && [...after].every(k => before.has(k))) return;
+    this.indexStops();
+    // People bound for a line that changed or went: those aboard get off out of
+    // sight, the rest give up on the bus.
+    this.agents = this.agents.filter(a => !a.ride || (this.stops.has(a.ride.board) && this.stops.has(a.ride.alight)) || a.ride.stage === 'alighting');
+  }
+
+  /** People aboard the buses of a line, and waiting at its stops. */
+  lineRidership(lineId: string): { riding: number; waiting: number } {
+    let riding = 0, waiting = 0;
+    for (const a of this.agents) {
+      if (a.ride?.line !== lineId) continue;
+      if (a.ride.stage === 'riding' || a.ride.stage === 'alighting') riding++;
+      else if (a.ride.stage === 'waiting' || a.ride.stage === 'boarding') waiting++;
+    }
+    return { riding, waiting };
+  }
+
   setGraph(graph: SidewalkGraph): void {
     this.graph = graph;
     // Keep the trips the new sidewalks still carry; the rest end at once.
     const buildings = new Set(graph.doors.map(d => d.building.id));
     this.agents = this.agents.filter(a => buildings.has(a.from) && buildings.has(a.to) && a.keys.every(k => graph.hasNode(k)));
     this.reweigh();
+    this.agents = this.agents.filter(a => !a.ride || (this.stops.has(a.ride.board) && this.stops.has(a.ride.alight)));
     this.seeded = this.agents.length > 0;
   }
 
@@ -154,6 +325,9 @@ export class Crowd {
 
   /** 0 by day, 1 at night. */
   setNight(amount: number): void {
+    // It fades in over many frames: weigh the town again only now and then.
+    const settled = amount === 0 || amount === 1;
+    if (Math.abs(amount - this.night) < 0.1 && !(settled && amount !== this.night)) return;
     this.night = amount;
     this.reweigh();
   }
@@ -163,6 +337,9 @@ export class Crowd {
     this.graph = null;
     this.doorWeights = [];
     this.onCrossings.clear();
+    this.stops.clear();
+    this.stopDoors.clear();
+    this.loads.clear();
     this.seeded = false;
   }
 
@@ -193,10 +370,15 @@ export class Crowd {
       if (!this.spawn(false)) break;
     }
 
+    const buses = this.busControl?.buses() ?? [];
+    this.loads.clear();
+    for (const a of this.agents) {
+      if (a.ride?.bus !== undefined && a.ride.stage !== 'alighting') this.loads.set(a.ride.bus, (this.loads.get(a.ride.bus) ?? 0) + 1);
+    }
     this.onCrossings.clear();
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
-      if (!this.step(a, dt, cars)) {
+      if (!this.step(a, dt, cars, buses)) {
         this.agents.splice(i, 1);
         continue;
       }
@@ -206,12 +388,34 @@ export class Crowd {
   }
 
   /** Moves one person on; false once they have gone in. */
-  private step(a: Agent, dt: number, cars: readonly CrowdCar[]): boolean {
+  private step(a: Agent, dt: number, cars: readonly CrowdCar[], buses: readonly CrowdBus[]): boolean {
+    const cab = a.cab;
+    if (cab && cab.stage !== 'to-kerb' && cab.stage !== 'boarding') return this.stepCab(a, cab, dt);
+    if (cab?.stage === 'boarding' && this.cabControl?.cab(cab.id)?.stage !== 'waiting') {
+      // It left without them: back to hailing where they stand.
+      this.hail(a, cab);
+      return true;
+    }
+    const ride = a.ride;
+    if (ride && ride.stage !== 'to-stop' && ride.stage !== 'boarding') return this.stepRide(a, ride, dt, buses);
+    if (ride?.stage === 'boarding') {
+      const bus = buses.find(b => b.id === ride.bus);
+      if (!bus || bus.stop !== this.stops.get(ride.board)?.index) {
+        // Missed it: back to the shelter to wait for the next one.
+        ride.stage = 'to-stop';
+        ride.bus = undefined;
+        a.legs = [{ ax: a.x, az: a.z, bx: ride.wx, bz: ride.wz, length: Math.hypot(ride.wx - a.x, ride.wz - a.z) }];
+        a.leg = 0;
+        a.t = 0;
+        if (a.legs[0].length < 1e-6) this.wait(a, ride);
+        return true;
+      }
+      this.busControl?.hold(bus.id, 1.2);
+    }
     let move = dt;
     a.idle = false;
-    while (move > 0) {
+    while (move > 0 && a.leg < a.legs.length) {
       const leg = a.legs[a.leg];
-      if (!leg) return false;
       if (leg.crossing && a.t === 0) {
         // Cross with the lights where they stand; elsewhere look both ways and
         // wait at the kerb while a car is near (but not forever).
@@ -225,7 +429,8 @@ export class Crowd {
         }
         a.wait = 0;
       }
-      const speed = a.speed * (leg.crossing ? CROSSING_PACE : 1);
+      const hurry = ride?.stage === 'boarding' || cab?.stage === 'boarding';
+      const speed = a.speed * (leg.crossing ? CROSSING_PACE : hurry ? BOARDING_PACE : 1);
       const left = leg.length - a.t;
       const go = speed * move;
       if (go < left) {
@@ -238,11 +443,340 @@ export class Crowd {
       }
     }
     this.place(a, dt);
-    return a.leg < a.legs.length;
+    if (a.leg < a.legs.length) return true;
+    if (ride?.stage === 'to-stop') {
+      this.wait(a, ride);
+      return true;
+    }
+    if (ride?.stage === 'boarding') {
+      ride.stage = 'riding';
+      ride.waited = 0;
+      a.presence = 0;
+      return true;
+    }
+    if (cab?.stage === 'to-kerb') {
+      this.hail(a, cab);
+      return true;
+    }
+    if (cab?.stage === 'boarding') {
+      cab.stage = 'riding';
+      a.presence = 0;
+      this.cabControl?.boarded(cab.id);
+      return true;
+    }
+    return false;
+  }
+
+  /** Hailing at the kerb, riding in the cab, or getting out of it. */
+  private stepCab(a: Agent, cab: CabTrip, dt: number): boolean {
+    const control = this.cabControl;
+    const state = control?.cab(cab.id) ?? null;
+    if (cab.stage === 'hailing') {
+      cab.waited += dt;
+      a.idle = true;
+      if (!state) {
+        // The cab went off elsewhere: hail another, or give up.
+        const id = cab.waited < CAB_GIVE_UP ? control?.request(cab.from, cab.to) ?? null : null;
+        if (id === null) return this.goBackIn(a, cab);
+        cab.id = id;
+        return true;
+      }
+      if (cab.waited > CAB_GIVE_UP) {
+        control?.cancel(cab.id);
+        return this.goBackIn(a, cab);
+      }
+      if (state.stage !== 'waiting') return true;
+      // It is in: step over to its door.
+      const kerb = kerbAt(cab.from, state, KERB_INSET);
+      cab.stage = 'boarding';
+      a.legs = [{ ax: a.x, az: a.z, bx: kerb.x, bz: kerb.z, length: Math.hypot(kerb.x - a.x, kerb.z - a.z) }];
+      a.leg = 0;
+      a.t = 0;
+      return true;
+    }
+    // The cab left town with them in it: they are taken on out of sight.
+    if (!state) return false;
+    a.x = state.x;
+    a.z = state.z;
+    a.presence = 0;
+    if (cab.stage === 'riding') {
+      if (state.stage !== 'arrived') return true;
+      cab.stage = 'alighting';
+      cab.delay = 0.4 + this.random() * 0.8;
+    }
+    cab.delay -= dt;
+    if (cab.delay > 0) return true;
+    const kerb = kerbAt(cab.to, state, KERB_INSET);
+    const dest = this.doorOf(cab.dest);
+    control?.released(cab.id);
+    if (!dest) return false;
+    const node = this.graph!.nodes[dest.node];
+    a.cab = undefined;
+    a.legs = [
+      { ax: kerb.x, az: kerb.z, bx: node.x, bz: node.z, length: Math.hypot(node.x - kerb.x, node.z - kerb.z) },
+      { ax: node.x, az: node.z, bx: dest.x, bz: dest.z, length: Math.hypot(dest.x - node.x, dest.z - node.z), door: 'in' as const },
+    ].filter(l => l.length > 1e-6);
+    a.leg = 0;
+    a.t = 0;
+    a.ox = a.oz = 0;
+    a.x = kerb.x;
+    a.z = kerb.z;
+    this.place(a, 0);
+    return true;
+  }
+
+  /** Stands at the kerb facing the road, waving for the cab. */
+  private hail(a: Agent, cab: CabTrip): void {
+    cab.stage = 'hailing';
+    a.legs = [{ ax: a.x, az: a.z, bx: a.x, bz: a.z, length: 0 }];
+    a.leg = 0;
+    a.t = 0;
+    a.ox = a.oz = 0;
+    const [dx, dz] = SIDE_DIRS[cab.from.side];
+    a.fx = -dx;
+    a.fz = -dz;
+    a.idle = true;
+    a.onRoad = false;
+    a.presence = 1;
+  }
+
+  /** No cab: back in at the door they came out of. */
+  private goBackIn(a: Agent, cab: CabTrip): boolean {
+    const home = this.doorOf(cab.home);
+    if (!home) return false;
+    const node = this.graph!.nodes[home.node];
+    a.cab = undefined;
+    a.to = home.building.id;
+    a.legs = [
+      { ax: a.x, az: a.z, bx: node.x, bz: node.z, length: Math.hypot(node.x - a.x, node.z - a.z) },
+      { ax: node.x, az: node.z, bx: home.x, bz: home.z, length: Math.hypot(home.x - node.x, home.z - node.z), door: 'in' as const },
+    ].filter(l => l.length > 1e-6);
+    a.leg = 0;
+    a.t = 0;
+    return a.legs.length > 0;
+  }
+
+  /**
+   * A trip by cab from `origin` to somewhere a fair way off: a cab is sent at
+   * once, and the person steps out to the kerb to wait for it. False when no
+   * cab can come.
+   */
+  private spawnCabRider(origin: { door: WalkDoor; purpose: Purpose }): boolean {
+    const control = this.cabControl;
+    if (!control) return false;
+    const ox = origin.door.x, oz = origin.door.z;
+    const options: Array<{ door: WalkDoor; weight: number }> = [];
+    for (const d of this.doorWeights) {
+      if (d.door.building.id === origin.door.building.id) continue;
+      const dist = Math.hypot(d.door.x - ox, d.door.z - oz);
+      if (dist < MIN_CAB_TRIP || dist > MAX_CAB_TRIP) continue;
+      const bias = origin.purpose === 'home' ? (d.purpose === 'home' ? 0.3 : 1) : d.purpose === 'home' ? 2.5 : 0.6;
+      options.push({ door: d.door, weight: d.weight * bias });
+    }
+    if (!options.length) return false;
+    const dest = options[this.pick(options)].door;
+    const from: CrowdKerb = { x: origin.door.road.x, z: origin.door.road.z, side: origin.door.side };
+    const to: CrowdKerb = { x: dest.road.x, z: dest.road.z, side: dest.side };
+    const id = control.request(from, to);
+    if (id === null) return false;
+    const graph = this.graph!;
+    const node = graph.nodes[origin.door.node];
+    // Out of the door and over to the kerb, somewhere along it.
+    const kerb = kerbAt(from, null, WAIT_INSET * (0.6 + this.random()), (this.random() - 0.5) * 0.6);
+    const legs: Leg[] = [
+      { ax: ox, az: oz, bx: node.x, bz: node.z, length: Math.hypot(node.x - ox, node.z - oz), door: 'out' },
+      { ax: node.x, az: node.z, bx: kerb.x, bz: kerb.z, length: Math.hypot(kerb.x - node.x, kerb.z - node.z) },
+    ];
+    const roll = this.random();
+    const scale = 0.9 + this.random() * 0.22;
+    const agent: Agent = {
+      x: ox, z: oz, fx: node.x - ox, fz: node.z - oz,
+      variant: Math.min(2, Math.floor(roll * 3)),
+      phase: Math.floor(this.random() * 4),
+      scale,
+      idle: false, onRoad: false, presence: 0,
+      legs: legs.filter(l => l.length > 1e-6), leg: 0, t: 0,
+      speed: WALK_SPEED * scale * (0.92 + this.random() * 0.16),
+      wait: 0,
+      keys: [node.key, graph.nodes[dest.node].key],
+      from: origin.door.building.id,
+      to: dest.building.id,
+      ox: 0, oz: 0,
+      cab: { id, stage: 'to-kerb', dest: dest.building.id, home: origin.door.building.id, from, to, waited: 0, delay: 0 },
+    };
+    const len = Math.hypot(agent.fx, agent.fz) || 1;
+    agent.fx /= len;
+    agent.fz /= len;
+    this.place(agent, 0);
+    this.agents.push(agent);
+    return true;
+  }
+
+  /** Waiting at a stop, aboard a bus, or stepping off it. */
+  private stepRide(a: Agent, ride: Ride, dt: number, buses: readonly CrowdBus[]): boolean {
+    const board = this.stops.get(ride.board), alight = this.stops.get(ride.alight);
+    if (!board || !alight) return ride.stage === 'waiting' ? this.giveUp(a, ride) : false;
+    if (ride.stage === 'waiting') {
+      ride.waited += dt;
+      a.idle = true;
+      const bus = buses.find(b => b.lineId === ride.line && b.stop === board.index && (this.loads.get(b.id) ?? 0) < BUS_CAPACITY);
+      if (bus) {
+        // A bus is in: hurry to the kerb beside it.
+        ride.stage = 'boarding';
+        ride.bus = bus.id;
+        this.loads.set(bus.id, (this.loads.get(bus.id) ?? 0) + 1);
+        const kerb = kerbBeside(board, bus);
+        a.legs = [{ ax: a.x, az: a.z, bx: kerb.x, bz: kerb.z, length: Math.hypot(kerb.x - a.x, kerb.z - a.z) }];
+        a.leg = 0;
+        a.t = 0;
+        this.busControl?.hold(bus.id, 1.5);
+        return true;
+      }
+      return ride.waited < GIVE_UP || this.giveUp(a, ride);
+    }
+    const bus = buses.find(b => b.id === ride.bus);
+    // The bus went out of service with them aboard: they are taken on out of sight.
+    if (!bus) return false;
+    if (ride.stage === 'riding') {
+      a.x = bus.x;
+      a.z = bus.z;
+      a.presence = 0;
+      if (bus.stop === null || bus.stop < alight.index) return true;
+      ride.stage = 'alighting';
+      ride.delay = 0.3 + this.random() * 2.2;
+    }
+    // Stepping off, one by one, while the bus waits.
+    this.busControl?.hold(bus.id, 1);
+    ride.delay -= dt;
+    if (ride.delay > 0) return true;
+    const kerb = kerbBeside(alight, bus);
+    const dest = this.doorOf(ride.dest);
+    const graph = this.graph!;
+    const nodes = dest && graph.route(alight.node, dest.node, STOP_WALK * 3);
+    if (!dest || !nodes) return false;
+    const node = graph.nodes[alight.node];
+    a.legs = [
+      { ax: kerb.x, az: kerb.z, bx: node.x, bz: node.z, length: Math.hypot(node.x - kerb.x, node.z - kerb.z) },
+      ...this.legsFor(null, nodes, dest),
+    ].filter(l => l.length > 1e-6);
+    a.leg = 0;
+    a.t = 0;
+    a.ox = a.oz = 0;
+    a.ride = undefined;
+    a.x = kerb.x;
+    a.z = kerb.z;
+    a.fx = node.x - kerb.x;
+    a.fz = node.z - kerb.z;
+    const len = Math.hypot(a.fx, a.fz) || 1;
+    a.fx /= len;
+    a.fz /= len;
+    this.place(a, 0);
+    return true;
+  }
+
+  /** Stands at the stop, facing the road, somewhere along the shelter. */
+  private wait(a: Agent, ride: Ride): void {
+    const stop = this.stops.get(ride.board);
+    ride.stage = 'waiting';
+    ride.bus = undefined;
+    if (!stop) return;
+    const x = ride.wx, z = ride.wz;
+    a.legs = [{ ax: x, az: z, bx: x, bz: z, length: 0 }];
+    a.leg = 0;
+    a.t = 0;
+    a.x = x;
+    a.z = z;
+    a.ox = a.oz = 0;
+    a.fx = -stop.dx;
+    a.fz = -stop.dz;
+    a.idle = true;
+    a.onRoad = false;
+    a.presence = 1;
+  }
+
+  /** No bus came: walk back to where the trip began. */
+  private giveUp(a: Agent, ride: Ride): boolean {
+    const stop = this.stops.get(ride.board);
+    const home = this.doorOf(ride.home);
+    const graph = this.graph!;
+    const nodes = stop && home && graph.route(stop.node, home.node, STOP_WALK * 3);
+    if (!stop || !home || !nodes) return false;
+    a.ride = undefined;
+    a.legs = this.legsFor({ x: a.x, z: a.z }, nodes, home);
+    a.leg = 0;
+    a.t = 0;
+    a.to = home.building.id;
+    return a.legs.length > 0;
+  }
+
+  private doorOf(buildingId: string): WalkDoor | undefined {
+    return this.graph?.doors.find(d => d.building.id === buildingId);
+  }
+
+  /** Where each line stops, and the doors in walking distance of each stop. */
+  private indexStops(): void {
+    this.stops.clear();
+    this.stopDoors.clear();
+    const graph = this.graph;
+    if (!graph) return;
+    for (const line of this.lines) {
+      line.stops.forEach((s, index) => {
+        // The sidewalk the buses pull up beside; any, if that one is missing.
+        const kerbs = graph.kerbs.get(`${s.x},${s.z}`) ?? [];
+        const want = s.side === undefined ? undefined : SIDE_DIRS[s.side];
+        const kerb = (want && kerbs.find(k => k.dx === want[0] && k.dz === want[1])) || kerbs[0];
+        if (!kerb) return;
+        const key = `${line.id}#${index}`;
+        const stop: Stop = {
+          key, line: line.id, index, cx: s.x + 0.5, cz: s.z + 0.5,
+          dx: kerb.dx, dz: kerb.dz, ex: -kerb.dz, ez: kerb.dx, node: kerb.node,
+        };
+        this.stops.set(key, stop);
+        const near: Array<{ door: WalkDoor; purpose: Purpose; weight: number; dist: number }> = [];
+        for (const d of this.doorWeights) {
+          const dist = Math.hypot(d.door.x - stop.cx, d.door.z - stop.cz);
+          if (dist <= STOP_WALK) near.push({ ...d, dist });
+        }
+        this.stopDoors.set(key, near);
+      });
+    }
+  }
+
+  /**
+   * A trip by bus from `origin`: walk to a stop near it, ride the line to a
+   * stop near somewhere worth going, and walk on. Null where no line serves it.
+   */
+  private planBusTrip(origin: { door: WalkDoor; purpose: Purpose }): { board: Stop; alight: Stop; dest: WalkDoor; toStop: number[]; } | null {
+    const graph = this.graph!;
+    const ox = origin.door.x, oz = origin.door.z;
+    const boards: Array<{ stop: Stop; weight: number }> = [];
+    for (const stop of this.stops.values()) {
+      const line = this.lines.find(l => l.id === stop.line);
+      if (!line || stop.index >= line.stops.length - 1) continue;
+      const d = Math.hypot(stop.cx - ox, stop.cz - oz);
+      if (d <= STOP_WALK) boards.push({ stop, weight: 1 / (1 + d) });
+    }
+    if (!boards.length) return null;
+    const board = boards[this.pick(boards)].stop;
+    const options: Array<{ door: WalkDoor; stop: Stop; weight: number }> = [];
+    for (const stop of this.stops.values()) {
+      if (stop.line !== board.line || stop.index <= board.index) continue;
+      for (const d of this.stopDoors.get(stop.key) ?? []) {
+        if (d.door.building.id === origin.door.building.id || Math.hypot(d.door.x - ox, d.door.z - oz) < MIN_BUS_TRIP) continue;
+        const bias = origin.purpose === 'home' ? (d.purpose === 'home' ? 0.3 : 1) : d.purpose === 'home' ? 2.5 : 0.6;
+        options.push({ door: d.door, stop, weight: d.weight * bias / (1 + d.dist) });
+      }
+    }
+    if (!options.length) return null;
+    const { door: dest, stop: alight } = options[this.pick(options)];
+    const toStop = graph.route(origin.door.node, board.node, STOP_WALK * 3);
+    if (!toStop || !graph.route(alight.node, dest.node, STOP_WALK * 3)) return null;
+    return { board, alight, dest, toStop };
   }
 
   private place(a: Agent, dt: number): void {
     const leg = a.legs[Math.min(a.leg, a.legs.length - 1)];
+    if (!leg) return;
     const u = leg.length > 0 ? Math.min(1, a.t / leg.length) : 1;
     const dx = leg.bx - leg.ax, dz = leg.bz - leg.az;
     const len = Math.hypot(dx, dz) || 1;
@@ -290,6 +824,7 @@ export class Crowd {
       weight /= perBuilding.get(b.id) ?? 1;
       if (weight > 0) this.doorWeights.push({ door, purpose, weight });
     }
+    this.indexStops();
   }
 
   private pick(choices: ReadonlyArray<{ weight: number }>): number {
@@ -310,6 +845,14 @@ export class Crowd {
     for (let attempt = 0; attempt < 4; attempt++) {
       const origin = this.doorWeights[this.pick(this.doorWeights)];
       const ox = origin.door.x, oz = origin.door.z;
+      if (!midway && this.cabControl?.available() && this.random() < CAB_SHARE && this.spawnCabRider(origin)) return true;
+      if (this.stops.size && this.random() < BUS_SHARE) {
+        const trip = this.planBusTrip(origin);
+        if (trip) {
+          this.spawnRider(origin.door, trip, midway);
+          return true;
+        }
+      }
       // Somewhere else worth going, nearer ones likelier; people leave home for
       // anywhere, and mostly head home from elsewhere.
       const options: Array<{ door: WalkDoor; weight: number }> = [];
@@ -324,7 +867,7 @@ export class Crowd {
       const dest = options[this.pick(options)].door;
       const nodes = graph.route(origin.door.node, dest.node, MAX_TRIP);
       if (!nodes) continue;
-      const legs = this.legsFor(origin.door, dest, nodes);
+      const legs = this.legsFor(origin.door, nodes, dest);
       const total = legs.reduce((n, l) => n + l.length, 0);
       if (total < MIN_TRIP) continue;
       const roll = this.random();
@@ -372,7 +915,57 @@ export class Crowd {
     return false;
   }
 
-  private legsFor(from: WalkDoor, to: WalkDoor, nodes: readonly number[]): Leg[] {
+  private spawnRider(origin: WalkDoor, trip: NonNullable<ReturnType<Crowd['planBusTrip']>>, midway: boolean): void {
+    const graph = this.graph!;
+    const legs = this.legsFor(origin, trip.toStop, null);
+    // On along the sidewalk to a spot by the shelter.
+    const { board } = trip;
+    // Spread over the sidewalk by the shelter, not in one queue.
+    const along = (this.random() - 0.5) * 0.84;
+    const inset = WAIT_INSET * (0.5 + this.random() * 1.4);
+    const wx = board.cx + board.dx * (0.5 + inset) + board.ex * along;
+    const wz = board.cz + board.dz * (0.5 + inset) + board.ez * along;
+    const stopNode = graph.nodes[board.node];
+    legs.push({ ax: stopNode.x, az: stopNode.z, bx: wx, bz: wz, length: Math.hypot(wx - stopNode.x, wz - stopNode.z) });
+    const roll = this.random();
+    const scale = 0.9 + this.random() * 0.22;
+    const agent: Agent = {
+      x: origin.x, z: origin.z, fx: 1, fz: 0,
+      variant: Math.min(2, Math.floor(roll * 3)),
+      phase: Math.floor(this.random() * 4),
+      scale,
+      idle: false, onRoad: false, presence: 0,
+      legs, leg: 0, t: 0,
+      speed: WALK_SPEED * scale * (0.92 + this.random() * 0.16),
+      wait: 0,
+      keys: [...trip.toStop.map(n => graph.nodes[n].key), graph.nodes[trip.alight.node].key],
+      from: origin.building.id,
+      to: trip.dest.building.id,
+      ox: 0, oz: 0,
+      ride: {
+        line: trip.board.line, board: trip.board.key, alight: trip.alight.key,
+        dest: trip.dest.building.id, home: origin.building.id,
+        stage: 'to-stop', waited: 0, delay: 0, wx, wz,
+      },
+    };
+    if (midway) {
+      // A town comes into view with people already waiting at its stops.
+      this.wait(agent, agent.ride!);
+      agent.ride!.waited = this.random() * GIVE_UP * 0.3;
+    } else {
+      const first = legs[0];
+      const len = first ? Math.hypot(first.bx - first.ax, first.bz - first.az) || 1 : 1;
+      if (first) {
+        agent.fx = (first.bx - first.ax) / len;
+        agent.fz = (first.bz - first.az) / len;
+      }
+      this.place(agent, 0);
+    }
+    this.agents.push(agent);
+  }
+
+  /** Legs along `nodes`, from a door (or a point) to a door (or, with null, ending at the last node). */
+  private legsFor(from: WalkDoor | { x: number; z: number } | null, nodes: readonly number[], to: WalkDoor | null): Leg[] {
     const graph = this.graph!;
     const legs: Leg[] = [];
     const add = (ax: number, az: number, bx: number, bz: number, extra?: Partial<Leg>) => {
@@ -380,7 +973,7 @@ export class Crowd {
       if (length > 1e-6) legs.push({ ax, az, bx, bz, length, ...extra });
     };
     const first = graph.nodes[nodes[0]];
-    add(from.x, from.z, first.x, first.z, { door: 'out' });
+    if (from) add(from.x, from.z, first.x, first.z, 'building' in from ? { door: 'out' } : undefined);
     for (let i = 1; i < nodes.length; i++) {
       const a = graph.nodes[nodes[i - 1]], b = graph.nodes[nodes[i]];
       const edge = graph.edge(nodes[i - 1], nodes[i])!;
@@ -393,9 +986,31 @@ export class Crowd {
       add(px, pz, b.x, b.z, edge.crossing ? { crossing: edge.crossing } : undefined);
     }
     const last = graph.nodes[nodes[nodes.length - 1]];
-    add(last.x, last.z, to.x, to.z, { door: 'in' });
+    if (to) add(last.x, last.z, to.x, to.z, { door: 'in' });
     return legs;
   }
+}
+
+/** The kerb beside a bus calling at a stop, on the stop's waiting side. */
+function kerbBeside(stop: Stop, bus: { x: number; z: number }): { x: number; z: number } {
+  const along = Math.max(-0.45, Math.min(0.45, (bus.x - stop.cx) * stop.ex + (bus.z - stop.cz) * stop.ez));
+  return {
+    x: stop.cx + stop.dx * (0.5 + KERB_INSET) + stop.ex * along,
+    z: stop.cz + stop.dz * (0.5 + KERB_INSET) + stop.ez * along,
+  };
+}
+
+/**
+ * A spot on the kerb of road cell `kerb`, `inset` in from the road edge:
+ * level with `beside` (a cab pulled up there) where given, else `along` the
+ * kerb from the cell's middle.
+ */
+function kerbAt(kerb: CrowdKerb, beside: { x: number; z: number } | null, inset: number, along = 0): { x: number; z: number } {
+  const [dx, dz] = SIDE_DIRS[kerb.side];
+  const ex = -dz, ez = dx;
+  const cx = kerb.x + 0.5, cz = kerb.z + 0.5;
+  const at = beside ? Math.max(-0.45, Math.min(0.45, (beside.x - cx) * ex + (beside.z - cz) * ez)) : along;
+  return { x: cx + dx * (0.5 + inset) + ex * at, z: cz + dz * (0.5 + inset) + ez * at };
 }
 
 /** Whether a car is close to a crossing: within the clearance of any point along it. */

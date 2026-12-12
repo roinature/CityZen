@@ -66,6 +66,7 @@ for (const [service, kind] of [
   [BuildingType.POLICE_STATION, 'police'],
   [BuildingType.HEALTH_CLINIC, 'ambulance'],
   [BuildingType.WATER_SEWAGE_PLANT, 'garbage'],
+  [BuildingType.TRANS_TAXI_STATION, 'taxi'],
 ] as const) {
   test(`${kind} vehicles leave their depot, drive out and come back`, () => {
     const scene = new THREE.Scene();

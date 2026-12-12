@@ -168,3 +168,148 @@ test('a rebuild keeps the trips the new sidewalks still carry', () => {
   crowd.setGraph(graphOf(more));
   assert.equal(crowd.walkers.length, before);
 });
+
+test('people wait at the stops, ride the bus and step off at their stop', () => {
+  const b = crossroads();
+  const crowd = new Crowd(makeRandom(11));
+  crowd.setGraph(graphOf(b));
+  crowd.setDemand({ population: 800, homes: new Map() });
+  crowd.setBusLines([{ id: 'L', stops: [{ x: 3, z: 10 }, { x: 17, z: 10 }] }]);
+  const bus = { id: 1, lineId: 'L', x: 10.5, z: 10.5, stop: null as number | null };
+  const holds: number[] = [];
+  crowd.setBusControl({ buses: () => [bus], hold: (id, seconds) => holds.push(seconds) });
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.25) crowd.update(0.25); };
+
+  run(20);
+  const before = crowd.lineRidership('L');
+  assert.ok(before.waiting > 0, 'people wait at the first stop');
+  // Waiting people stand still by the kerb of the stop, facing the road.
+  const waiting = crowd.walkers.filter(w => w.idle && Math.abs(w.x - 3.5) < 0.6 && Math.abs(w.z - 10.5) < 0.8);
+  assert.ok(waiting.length > 0);
+  for (const w of waiting) assert.ok(Math.abs(w.z - 10.5) > 0.5, 'on the sidewalk, not the road');
+
+  // The bus calls at stop 0: they board, and it waits for them.
+  bus.x = 3.5; bus.stop = 0;
+  run(8);
+  assert.ok(holds.length > 0, 'the bus was held while people boarded');
+  const aboard = crowd.lineRidership('L').riding;
+  assert.ok(aboard > 0 && aboard <= 40, `people aboard (${aboard})`);
+  assert.equal(crowd.lineRidership('L').waiting, 0, 'nobody left behind with room aboard');
+
+  // On the way, nobody aboard shows on the street.
+  bus.stop = null; bus.x = 10.5;
+  run(2);
+  const hidden = crowd.walkers.filter(w => w.presence === 0 && Math.abs(w.x - 10.5) < 0.01);
+  assert.equal(hidden.length, aboard);
+
+  // At the last stop everyone gets off, one by one, and walks on.
+  bus.x = 17.5; bus.stop = 1;
+  run(4);
+  assert.equal(crowd.lineRidership('L').riding, 0);
+  const off = crowd.walkers.filter(w => w.presence > 0 && Math.hypot(w.x - 17.5, w.z - 10.5) < 1.2);
+  assert.ok(off.length > 0, 'riders appear by the stop');
+});
+
+test('with no bus coming, people give up and walk back', () => {
+  const b = crossroads();
+  const crowd = new Crowd(makeRandom(13));
+  crowd.setGraph(graphOf(b));
+  crowd.setDemand({ population: 600, homes: new Map() });
+  crowd.setBusLines([{ id: 'L', stops: [{ x: 3, z: 10 }, { x: 17, z: 10 }] }]);
+  crowd.setBusControl({ buses: () => [], hold: () => {} });
+  for (let t = 0; t < 10; t += 0.5) crowd.update(0.5);
+  assert.ok(crowd.lineRidership('L').waiting > 0);
+  // New riders keep arriving, but nobody waits more than two minutes.
+  const waitedSince = new Map<object, number>();
+  for (let t = 0; t < 400; t += 0.5) {
+    crowd.update(0.5);
+    for (const w of crowd.walkers) {
+      if (!w.idle) { waitedSince.delete(w); continue; }
+      if (!waitedSince.has(w)) waitedSince.set(w, t);
+      assert.ok(t - waitedSince.get(w)! <= 125, 'gave up within two minutes');
+    }
+  }
+});
+
+/** A stand-in dispatcher: cabs appear where they are sent, and move on only when the test says. */
+function fakeCabs(limit: number) {
+  type Kerb = { x: number; z: number; side: number };
+  const cabs = new Map<number, { x: number; z: number; stage: 'coming' | 'waiting' | 'carrying' | 'arrived'; from: Kerb; to: Kerb; boarded: boolean }>();
+  const log: string[] = [];
+  let next = 1;
+  return {
+    cabs, log,
+    control: {
+      available: () => true,
+      request: (from: Kerb, to: Kerb) => {
+        if ([...cabs.values()].length >= limit) return null;
+        const id = next++;
+        cabs.set(id, { x: from.x + 0.5, z: from.z + 0.5, stage: 'coming' as const, from, to, boarded: false });
+        log.push(`request ${id}`);
+        return id;
+      },
+      cab: (id: number) => cabs.get(id) ?? null,
+      boarded: (id: number) => { const c = cabs.get(id); if (c?.stage === 'waiting') { c.stage = 'carrying'; c.boarded = true; } log.push(`boarded ${id}`); },
+      released: (id: number) => { cabs.delete(id); log.push(`released ${id}`); },
+      cancel: (id: number) => { cabs.delete(id); log.push(`cancel ${id}`); },
+    },
+  };
+}
+
+test('people hail a cab at the kerb outside, ride it and get out at the far door', () => {
+  const b = crossroads();
+  const crowd = new Crowd(makeRandom(21));
+  crowd.setGraph(graphOf(b));
+  crowd.setDemand({ population: 800, homes: new Map() });
+  const fake = fakeCabs(1);
+  crowd.setCabControl(fake.control);
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.25) crowd.update(0.25); };
+
+  run(30);
+  assert.equal(fake.cabs.size, 1, 'someone sent for a cab');
+  const [id, cab] = [...fake.cabs][0];
+  assert.equal(crowd.cabRidership().hailing, 1);
+  // They wait on their kerb, on the sidewalk, facing the road.
+  const [dx, dz] = [[1, 0], [0, 1], [-1, 0], [0, -1]][cab.from.side];
+  const hailer = crowd.walkers.find(w => w.idle && w.presence === 1
+    && Math.abs((w.x - cab.from.x - 0.5) * dx + (w.z - cab.from.z - 0.5) * dz - 0.57) < 0.06);
+  assert.ok(hailer, 'someone stands at the kerb of the cab\'s cell');
+  assert.ok(Math.abs(hailer.fx + dx) < 0.01 && Math.abs(hailer.fz + dz) < 0.01, 'facing the road');
+
+  // The cab pulls up: they get in and vanish into it.
+  cab.stage = 'waiting';
+  run(6);
+  assert.ok(fake.log.includes(`boarded ${id}`));
+  assert.equal(cab.stage, 'carrying');
+  assert.equal(hailer.presence, 0, 'inside the cab');
+  cab.x = 10.5; cab.z = 10.5;
+  run(1);
+  assert.ok(Math.abs(hailer.x - 10.5) < 1e-6, 'carried along with it');
+
+  // At the far kerb they get out and walk in at the door.
+  cab.x = cab.to.x + 0.5; cab.z = cab.to.z + 0.5; cab.stage = 'arrived';
+  run(2);
+  assert.ok(fake.log.includes(`released ${id}`));
+  assert.equal(crowd.cabRidership().riding, 0);
+  assert.ok(hailer.presence > 0 && Math.hypot(hailer.x - cab.x, hailer.z - cab.z) < 1, 'out beside the cab');
+  run(20);
+  assert.ok(!crowd.walkers.includes(hailer), 'gone in at the door');
+});
+
+test('with no cab coming, people give up and go back in', () => {
+  const b = crossroads();
+  const crowd = new Crowd(makeRandom(23));
+  crowd.setGraph(graphOf(b));
+  crowd.setDemand({ population: 800, homes: new Map() });
+  const fake = fakeCabs(2);
+  crowd.setCabControl(fake.control);
+  for (let t = 0; t < 30; t += 0.5) crowd.update(0.5);
+  assert.ok(crowd.cabRidership().hailing > 0);
+  for (let t = 0; t < 90; t += 0.5) crowd.update(0.5);
+  assert.ok(fake.log.some(l => l.startsWith('cancel')), 'cabs that never came were called off');
+  // A cab sent away (taken off its fare) leaves nobody waiting for nothing either.
+  for (const id of [...fake.cabs.keys()]) fake.cabs.delete(id);
+  fake.control.available = () => false;
+  for (let t = 0; t < 70; t += 0.5) crowd.update(0.5);
+  assert.equal(crowd.cabRidership().hailing, 0);
+});
