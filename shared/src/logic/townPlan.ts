@@ -1,7 +1,8 @@
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
 import type { Grid } from '../types/grid.js';
-import type { EdgeDirection } from '../types/world.js';
+import type { EdgeConnection, EdgeDirection, WorldCityEntry } from '../types/world.js';
+import { findAdjacentCity, getOppositeDirection } from './edgeConnections.js';
 import { getEffectiveSize, getWaterfrontFacing, setGridBuilding } from './placement.js';
 import { getStarterEntranceX } from './starterLayout.js';
 import { hasWaterSourceInFootprint } from './utilities.js';
@@ -77,6 +78,19 @@ export const DEFAULT_TOWN: TownSettings = {
 
 const EDGES: readonly EdgeDirection[] = ['north', 'east', 'south', 'west'];
 
+/** Neighbours' facing road crossings, expressed on this town's edges. */
+export function getTownNeighborConnections(cityId: string, cities: readonly WorldCityEntry[]): EdgeConnection[] {
+  const city = cities.find(c => c.cityId === cityId);
+  if (!city) return [];
+  const entries = [...cities];
+  return EDGES.flatMap(direction => {
+    const neighbor = findAdjacentCity(city.position, direction, entries);
+    if (!neighbor) return [];
+    const facing = neighbor.edgeConnections?.find(e => e.direction === getOppositeDirection(direction));
+    return [{ direction, positions: [...(facing?.positions ?? [])] }];
+  });
+}
+
 /** Clean up settings from an untrusted source. */
 export function normalizeTownSettings(input: unknown): TownSettings {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -134,7 +148,7 @@ class TownPlanner {
   private ru = 0;
   private rv = 0;
 
-  constructor(private grid: Grid, private s: TownSettings) {
+  constructor(private grid: Grid, private s: TownSettings, private neighbors: readonly EdgeConnection[]) {
     this.n = grid.length;
     this.rand = mulberry32(s.seed * 7919 + TOWN_CHARACTERS.indexOf(s.character) * 101);
     this.road = new Uint8Array(this.n * this.n);
@@ -148,9 +162,15 @@ class TownPlanner {
     this.findCentre();
     this.layMainStreets();
     this.layCore();
-    for (const edge of s.exits) this.layExit(edge);
+    for (const edge of s.exits) {
+      if (!this.neighbors.some(n => n.direction === edge)) this.layExit(edge);
+    }
     this.growStreets();
     this.pruneStranded();
+    // Route to the surviving street network before lots can occupy the corridors.
+    for (const neighbor of this.neighbors) {
+      for (const position of new Set(neighbor.positions)) this.layNeighborExit(neighbor.direction, position);
+    }
     this.emitStreets();
     if (s.services) this.placeServices();
     this.zoneLots();
@@ -530,8 +550,11 @@ class TownPlanner {
           if (state === first && turn) continue;
           const nd = (d + turn) & 3;
           const nx = x + DIRS[nd][0], nz = z + DIRS[nd][1];
-          // Stay off the map border so the road leaves at a single point.
-          if (!this.open(nx, nz) || nx < 1 || nz < 1 || nx >= this.n - 1 || nz >= this.n - 1) continue;
+          // Stay inside, except for the first step in from a corner crossing.
+          const cornerStep = state === first
+            && (start[0] === 0 || start[0] === this.n - 1)
+            && (start[1] === 0 || start[1] === this.n - 1);
+          if (!this.open(nx, nz) || (!cornerStep && (nx < 1 || nz < 1 || nx >= this.n - 1 || nz >= this.n - 1))) continue;
           const next = key(nx, nz, nd);
           const nextCost = c + (turn ? 4 : 1);
           if (nextCost >= cost[next]) continue;
@@ -544,6 +567,18 @@ class TownPlanner {
     return null;
   }
 
+  /** Match every reachable neighbour crossing exactly, even outside the chosen town extent. */
+  private layNeighborExit(edge: EdgeDirection, position: number): void {
+    if (!Number.isInteger(position) || position < 0 || position >= this.n) return;
+    const last = this.n - 1;
+    const start: [number, number] = edge === 'north' ? [position, 0]
+      : edge === 'south' ? [position, last] : edge === 'west' ? [0, position] : [last, position];
+    if (!this.open(...start)) return;
+    const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
+    const path = this.route(start, heading);
+    if (path) for (const [x, z] of path) this.setRoad(x, z, STREET);
+  }
+
   private emitStreets(): void {
     for (let x = 0; x < this.n; x++) {
       for (let z = 0; z < this.n; z++) {
@@ -551,7 +586,9 @@ class TownPlanner {
         if (kind !== STREET && kind !== MAIN_STREET) continue;
         const ns = this.roadAt(x, z - 1) || this.roadAt(x, z + 1);
         const ew = this.roadAt(x - 1, z) || this.roadAt(x + 1, z);
-        this.plan.push({ type: BuildingType.ROAD_STREET, position: { x, z }, orientation: ns && !ew ? 'NS' : 'EW' });
+        const orientation = z === 0 || z === this.n - 1 ? 'NS'
+          : x === 0 || x === this.n - 1 ? 'EW' : ns && !ew ? 'NS' : 'EW';
+        this.plan.push({ type: BuildingType.ROAD_STREET, position: { x, z }, orientation });
       }
     }
   }
@@ -835,12 +872,12 @@ export interface TownPlan {
 }
 
 /** Lay out a town on a grid that has its terrain applied. Existing buildings are ignored. */
-export function planTown(terrain: Grid, settings: TownSettings, idPrefix: string, ownerId: string): TownPlan {
+export function planTown(terrain: Grid, settings: TownSettings, idPrefix: string, ownerId: string, neighbors: readonly EdgeConnection[] = []): TownPlan {
   const grid: Grid = terrain.map(column => column.map(cell => ({
     ...(cell.terrain ? { terrain: cell.terrain } : {}),
     buildingId: null,
   })));
-  const buildings = new TownPlanner(grid, settings).run().map((item, index): PlacedBuilding => {
+  const buildings = new TownPlanner(grid, settings, neighbors).run().map((item, index): PlacedBuilding => {
     const { type, position, orientation, density, developmentLevel } = item;
     return {
       id: `${idPrefix}:${index}`,

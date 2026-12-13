@@ -763,6 +763,16 @@ function stopExploring(chosen = false): void {
 
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   onFinance: toggleFinancePanel,
+  onAutoFill: () => {
+    if (!cityState) return;
+    if (isReadOnlyCity || cityState.ownerId !== playerId) {
+      footerIndicator.toast('Only the city owner can use Auto fill', 2500);
+      return;
+    }
+    if (exploreMode.isActive() || explorePicking) stopExploring();
+    toolbar.close();
+    townPlanner.show(cityState);
+  },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
       stopExploring(true);
@@ -1667,13 +1677,6 @@ const gameMenu = new GameMenu(uiRoot, {
   onGallery: () => {
     modelGallery.show();
   },
-  onPlanTown: () => {
-    if (isReadOnlyCity) {
-      footerIndicator.toast('Read-only view — Town Planner unavailable', 2500);
-      return;
-    }
-    if (cityState) townPlanner.show(cityState);
-  },
   onInvite: shareWorldInvite,
   onExportBackup: async () => {
     if (!gameClient.exportBackup) return;
@@ -1793,7 +1796,7 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
   const built = await gameClient.generateTown(settings, playerId);
   if (built && cityState) cameraController.frameCity(cityState);
   return built;
-});
+}, () => worldState);
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
 const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {

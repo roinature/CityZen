@@ -1,7 +1,7 @@
 import {
   BuildingType, DEFAULT_TOWN, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, applySiteTerrain, createEmptyGrid,
-  getEffectiveSize, isRoad, isZone, normalizeTownSettings, planTown,
-  type CityState, type Grid, type TownCharacter, type TownSettings,
+  getEffectiveSize, getTownNeighborConnections, isRoad, isZone, normalizeTownSettings, planTown,
+  type CityState, type Grid, type WorldState, type TownCharacter, type TownSettings,
 } from '@cityzen/shared';
 
 const SETTINGS_KEY = 'cityzen_town_settings';
@@ -40,7 +40,7 @@ export class TownPlannerPanel {
   private busy = false;
   private previewQueued = false;
 
-  constructor(parent: HTMLElement, private onGenerate: (settings: TownSettings) => Promise<boolean>) {
+  constructor(parent: HTMLElement, private onGenerate: (settings: TownSettings) => Promise<boolean>, private getWorld: () => WorldState | null = () => null) {
     this.settings = this.load();
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
@@ -48,7 +48,7 @@ export class TownPlannerPanel {
     this.overlay.innerHTML = `
       <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="town-planner-title">
         <div class="town-planner-preview">
-          <h2 id="town-planner-title">Town Planner</h2>
+          <h2 id="town-planner-title">Auto fill</h2>
           <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned town"></canvas>
           <div class="town-planner-stats" aria-live="polite"></div>
           <div class="town-planner-legend">
@@ -81,10 +81,11 @@ export class TownPlannerPanel {
           <div class="option-row town-planner-exits"><span>Roads out</span>
             ${EXITS.map(edge => `<label><input type="checkbox" data-exit="${edge}" /> ${title(edge)}</label>`).join('')}
           </div>
+          <p class="town-planner-connection-hint">Neighbouring roads connect automatically where terrain allows. Roads out applies to edges without a neighbouring town.</p>
         </div>
         <div class="options-buttons">
           <button class="menu-btn" id="town-cancel">Cancel</button>
-          <button class="menu-btn menu-btn-confirm" id="town-build">Build this town</button>
+          <button class="menu-btn menu-btn-confirm" id="town-build">Auto fill</button>
         </div>
       </div>`;
     parent.appendChild(this.overlay);
@@ -180,8 +181,12 @@ export class TownPlannerPanel {
     }
     this.find<HTMLInputElement>('town-cross').checked = s.crossStreet;
     this.find<HTMLInputElement>('town-services').checked = s.services;
+    const neighbors = getTownNeighborConnections(this.city?.id ?? '', this.getWorld()?.cities ?? []);
     this.overlay.querySelectorAll<HTMLInputElement>('[data-exit]').forEach(box => {
-      box.checked = s.exits.some(edge => edge === box.dataset.exit);
+      const neighbor = neighbors.find(n => n.direction === box.dataset.exit);
+      box.disabled = !!neighbor;
+      box.checked = neighbor ? neighbor.positions.length > 0 : s.exits.some(edge => edge === box.dataset.exit);
+      box.title = neighbor ? 'Automatically matches neighbouring roads where terrain allows' : '';
     });
     if (this.previewQueued) return;
     this.previewQueued = true;
@@ -193,7 +198,7 @@ export class TownPlannerPanel {
 
   private preview(): void {
     if (!this.city || !this.baseTerrain) return;
-    const { grid, buildings } = planTown(this.baseTerrain, this.settings, 'preview', '');
+    const { grid, buildings } = planTown(this.baseTerrain, this.settings, 'preview', '', getTownNeighborConnections(this.city.id, this.getWorld()?.cities ?? []));
     const ctx = this.canvas.getContext('2d')!;
     grid.forEach((column, x) => column.forEach((cell, z) => {
       ctx.fillStyle = cell.terrain === 'water' ? '#447f99' : cell.terrain === 'steep' ? '#8f7f5c' : '#b9c79c';
@@ -220,7 +225,7 @@ export class TownPlannerPanel {
 
   private setConfirming(confirming: boolean): void {
     this.confirming = confirming;
-    this.buildButton.textContent = confirming ? 'Replace the current city? Click again' : 'Build this town';
+    this.buildButton.textContent = confirming ? 'Replace the current city? Click again' : 'Auto fill';
   }
 
   private async build(): Promise<void> {
@@ -231,7 +236,7 @@ export class TownPlannerPanel {
     }
     this.busy = true;
     this.buildButton.disabled = true;
-    this.buildButton.textContent = 'Building…';
+    this.buildButton.textContent = 'Filling…';
     const built = await this.onGenerate(this.settings);
     this.busy = false;
     this.buildButton.disabled = false;

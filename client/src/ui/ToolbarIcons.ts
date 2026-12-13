@@ -17,6 +17,7 @@ export const TOOL_ICONS = {
 
 /** Secondary right-side toolbar icons */
 export const SECONDARY_ICONS = {
+  autoFill: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),
   finance: svg(
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M12 7v10M14.8 9.5c0-1.1-1.2-1.8-2.8-1.8s-2.6.7-2.6 1.8c0 1.2 1.2 1.6 2.6 2 1.5.4 2.8.8 2.8 2.1 0 1.2-1.2 2-2.8 2s-2.8-.7-2.8-1.9"/>',

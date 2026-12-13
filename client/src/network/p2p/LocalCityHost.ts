@@ -36,6 +36,7 @@ import {
   isZone,
   newId,
   normalizeTownSettings,
+  getTownNeighborConnections,
   type UtilityExportKind,
 } from '@cityzen/shared';
 import type { OwnedCityRecord, OwnedWorldRecord } from './LocalStore.js';
@@ -617,8 +618,8 @@ export class LocalCityHost {
         return { success: true };
       }
       case 'generate': {
-        if (!isOwner) return { success: false, error: 'Only the city owner can run Town Planner', code: 'FORBIDDEN' };
-        room.generateTown(normalizeTownSettings(args.settings));
+        if (!isOwner) return { success: false, error: 'Only the city owner can use Auto fill', code: 'FORBIDDEN' };
+        room.generateTown(normalizeTownSettings(args.settings), getTownNeighborConnections(room.id, this.world.cities));
         this.markDirty();
         this.publishEdges();
         return { success: true, city: room.state, players: room.getPlayerList() };

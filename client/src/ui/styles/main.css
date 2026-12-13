@@ -3073,6 +3073,13 @@ body.read-only-city .toolbar {
   opacity: 0.8;
 }
 
+.town-planner-connection-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
 .town-planner-legend {
   display: flex;
   flex-wrap: wrap;

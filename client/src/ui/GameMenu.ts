@@ -8,7 +8,6 @@ export interface GameMenuCallbacks {
   onOptions: () => void;
   onStreetNames?: () => void;
   onGallery?: () => void;
-  onPlanTown: () => void;
   onInvite?: () => void;
   onResume: () => void;
   onExportBackup?: () => void | Promise<void>;
@@ -44,7 +43,6 @@ export class GameMenu {
           <div class="menu-grid">
             <button class="menu-btn" data-action="save">Save Game</button>
             <button class="menu-btn" data-action="load">Load City</button>
-            <button class="menu-btn" data-action="plan">Town Planner</button>
             <button class="menu-btn" data-action="options">Options</button>
             ${callbacks.onStreetNames ? '<button class="menu-btn" data-action="street-names">Street Atelier</button>' : ''}
             ${callbacks.onGallery ? '<button class="menu-btn" data-action="gallery">Model Gallery</button>' : ''}
@@ -104,7 +102,6 @@ export class GameMenu {
           case 'resume': this.hide(); this.callbacks.onResume(); break;
           case 'save': this.callbacks.onSave(); break;
           case 'load': void this.showLoadPanel(); break;
-          case 'plan': this.hide(); this.callbacks.onPlanTown(); break;
           case 'options': this.hide(); this.callbacks.onOptions(); break;
           case 'street-names': this.hide(); this.callbacks.onStreetNames?.(); break;
           case 'gallery': this.hide(); this.callbacks.onGallery?.(); break;
