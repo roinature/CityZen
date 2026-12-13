@@ -34,7 +34,7 @@ import { createStarterLayout } from '../logic/starterLayout.js';
 import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
-import type { TilePosition } from '../types/world.js';
+import type { EdgeConnection, TilePosition } from '../types/world.js';
 import type { StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
 import { validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
@@ -1085,11 +1085,11 @@ export class CityRoom {
   }
 
   /** Replace the city with a planned town. */
-  generateTown(settings: TownSettings): void {
+  generateTown(settings: TownSettings, neighbors: readonly EdgeConnection[] = []): void {
     this.lastEmergencySpawnTick = 0;
     const terrain = createEmptyGrid();
     applySiteTerrain(terrain, this.state.siteId, this.state.tile);
-    const plan = planTown(terrain, settings, newId(), this.state.ownerId);
+    const plan = planTown(terrain, settings, newId(), this.state.ownerId, neighbors);
     this.state = {
       ...this.state,
       ...plan,

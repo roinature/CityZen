@@ -208,7 +208,7 @@ export {
   resolveEmergencyOutcome,
 } from './logic/emergencies.js';
 export {
-  planTown, normalizeTownSettings, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, DEFAULT_TOWN,
+  planTown, getTownNeighborConnections, normalizeTownSettings, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, DEFAULT_TOWN,
 } from './logic/townPlan.js';
 export type { TownSettings, TownCharacter, TownPlan } from './logic/townPlan.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';

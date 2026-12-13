@@ -3,6 +3,7 @@ import { EXPLORE_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
+  onAutoFill: () => void;
   onExploreToggle: () => boolean;
   onExploreSelect: (kind: ExploreKind) => void;
   onPerspective: () => void;
@@ -69,6 +70,16 @@ export class SecondaryToolbar {
       },
     );
 
+    const autoFillBtn = this.createButton(
+      'Auto fill',
+      'Preview a town layout connected to neighbouring roads',
+      SECONDARY_ICONS.autoFill,
+      () => {
+        this.setExploreOpen(false);
+        this.callbacks.onAutoFill();
+      },
+    );
+
     this.exploreBtn = this.createButton(
       'Explore',
       'Drive, walk, fly or sail',
@@ -119,6 +130,7 @@ export class SecondaryToolbar {
 
     mainRail.append(
       financeBtn,
+      autoFillBtn,
       this.exploreBtn,
       sep1,
       perspectiveBtn,
