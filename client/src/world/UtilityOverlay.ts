@@ -210,18 +210,23 @@ export class UtilityOverlay {
         arms.setMatrixAt(i, transform);
 
         const st = report.powerLineState.get(line.id) ?? 'unenergized';
-        const armHex = st === 'energized'
-          ? (powerHighlight ? 0xffd54f : 0xcfd8dc)
-          : st === 'overloaded'
-            ? 0xff9800
-            : 0x607d8b;
+        // Grid state colours only show in the power view; in the city the hardware is plain steel.
+        const armHex = !powerHighlight
+          ? 0x8d9aa2
+          : st === 'energized'
+            ? 0xffd54f
+            : st === 'overloaded'
+              ? 0xff9800
+              : 0x607d8b;
         arms.setColorAt(i, color.setHex(armHex));
 
         // Perpendicular unit vector in XZ for the twin insulator bells
         const tLen = Math.hypot(tx, tz) || 1;
         const perpX = (-tz / tLen) * wireOffset;
         const perpZ = (tx / tLen) * wireOffset;
-        const insHex = st === 'energized' ? 0xffe082 : st === 'overloaded' ? 0xffab40 : 0x90a4ae;
+        const insHex = !powerHighlight
+          ? 0xb0bec5
+          : st === 'energized' ? 0xffe082 : st === 'overloaded' ? 0xffab40 : 0x90a4ae;
         color.setHex(insHex);
         for (let side = 0; side < 2; side++) {
           const s = side === 0 ? -1 : 1;
@@ -240,7 +245,8 @@ export class UtilityOverlay {
     // 2. Stretched Twin Catenary Overhead Cables (drooping gracefully across up to POWER_MAX_SPAN tiles)
     if (spans.length > 0) {
       const CATENARY_SEGS = 6;
-      const radius = (powerHighlight ? 0.012 : 0.005) * CELL_SIZE;
+      // A real conductor is a couple of centimetres across; the power view keeps them readable.
+      const radius = (powerHighlight ? 0.006 : 0.0018) * CELL_SIZE;
       const chordGeo = new THREE.CylinderGeometry(radius, radius, 1, 6);
       const wireMat = new THREE.MeshBasicMaterial({
         transparent: powerHighlight,
@@ -267,11 +273,13 @@ export class UtilityOverlay {
             ? 'energized'
             : 'unenergized';
 
-        const hex = state === 'energized'
-          ? (powerHighlight ? 0xffeb3b : 0x2f3e46)
-          : state === 'overloaded'
-            ? 0xff7043
-            : (powerHighlight ? 0x78909c : 0x546e7a);
+        const hex = !powerHighlight
+          ? 0x2f3e46
+          : state === 'energized'
+            ? 0xffeb3b
+            : state === 'overloaded'
+              ? 0xff7043
+              : 0x78909c;
         color.setHex(hex);
 
         const ax = sp.ax * CELL_SIZE;

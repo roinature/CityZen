@@ -292,7 +292,7 @@ function buildPowerPreviewOverlay(
       if (spans.length > 0) {
         const SEGS = 6;
         const wireY = POLE_WIRE_Y * CELL_SIZE;
-        const chordGeo = new THREE.CylinderGeometry(0.012 * CELL_SIZE, 0.012 * CELL_SIZE, 1, 6);
+        const chordGeo = new THREE.CylinderGeometry(0.006 * CELL_SIZE, 0.006 * CELL_SIZE, 1, 6);
         const chordMat = new THREE.MeshBasicMaterial({
           color: 0xffeb3b,
           transparent: true,
