@@ -179,6 +179,25 @@ export interface CityBuildingsOptions {
   ground?: HeightField | null;
 }
 
+/** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
+export interface Massing {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  base: number;
+  wall: number;
+  roof: number;
+  /** A house's hipped roof rather than a flat one. */
+  hip: boolean;
+  color: number;
+  roofColor: number;
+  /** The facade shader's kind, seed and facade type (see createFacadeMaterial). */
+  kind: number;
+  seed: number;
+  facade: number;
+}
+
 /** Foundations stop just under the ground so their bottom edge never shows. */
 const FOUNDATION_SINK = 0.04;
 /** A pad less than this above the lowest ground under it needs no foundation. */
@@ -248,7 +267,7 @@ function easeOutBack(t: number): number {
  * sun's (shadowed) glint come out of the standard lighting. After
  * manhattan-free-roam (MIT, see THIRD_PARTY_NOTICES.md).
  */
-function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
+export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
   material.customProgramCacheKey = () => 'cityzen-facade-v4';
   const varyings = `#include <common>
@@ -473,6 +492,7 @@ export class CityBuildings {
   private layerOpacity = 1;
   private transform = new THREE.Matrix4();
   private footprints: Obstacle[] = [];
+  private massing: Massing[] = [];
   private residentialModels = new Map<ResidentialModelId, ResidentialModel[]>();
   private juniperPreview?: ResidentialModel[];
   private liveDesigns = new Map<string, LiveDesign>();
@@ -534,6 +554,16 @@ export class CityBuildings {
     return this.footprints;
   }
 
+  /** Every building as plain masses with its colours, for drawing the town from afar (see TownImpostor). */
+  getMassing(): readonly Massing[] {
+    return this.massing;
+  }
+
+  /** How far into the night the windows are lit, shared with the town's impostor. */
+  get nightUniform(): { value: number } {
+    return this.night;
+  }
+
   /** The developed complex containing a zoning tile; simulation lots remain individual tiles. */
   getDevelopedLot(building: PlacedBuilding): GridRect | undefined {
     if (!isZone(building.type)) return undefined;
@@ -560,7 +590,17 @@ export class CityBuildings {
     const modelSites = buildings.filter(b => hasServiceModel(b.type))
       .map(b => ({ ...buildingFootprint(b), ...options.modelFront?.(b) }));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
-    this.footprints = units.flatMap((u): Obstacle[] => u.courtyard ? this.courtyardObstacles(u) : (u.blocks ?? [undefined]).map((block, i): Obstacle => {
+    const massing: Massing[] = [];
+    const mass = (u: Unit, box: Obstacle, roof: number) => {
+      const house = u.kind === HOUSE && roof > 0.15;
+      massing.push({
+        x0: box.x0, x1: box.x1, z0: box.z0, z1: box.z1, base: box.base ?? 0,
+        wall: Math.max(0.05, box.top - roof), roof, hip: house,
+        color: u.wall, roofColor: house ? pick(options.style.houseRoofs, u.seed) : u.accent ?? options.style.flatRoof,
+        kind: u.kind, seed: u.seed, facade: u.residential ? 1 : u.civic ? CIVIC_FACADE : 0,
+      });
+    };
+    this.footprints = units.flatMap((u): Obstacle[] => u.courtyard ? this.courtyardObstacles(u).map(box => (mass(u, box, 0), box)) : (u.blocks ?? [undefined]).map((block, i): Obstacle => {
       const { x, z, w, d } = block ?? u;
       const streetCorner = u.corner || u.chineseCorner;
       const pascalExterior = Boolean(u.liveDesign);
@@ -573,7 +613,7 @@ export class CityBuildings {
       const frontage = u.residential && !pascalExterior && !u.cottage && !streetCorner && block?.front !== false ? 0.1 : 0;
       const entranceDepth = (fx ? u.w : u.d) * (streetCorner ? CORNER_FRONT : 0.5) + 0.028;
       const footprintScale = streetCorner ? CORNER_FRONT * 2 : grow;
-      return {
+      const obstacle: Obstacle = {
         x0: x - w * footprintScale / 2 - trim + Math.min(0, fx) * frontage,
         x1: x + w * footprintScale / 2 + trim + Math.max(0, fx) * frontage,
         z0: z - d * footprintScale / 2 - trim + Math.min(0, fz) * frontage,
@@ -600,7 +640,10 @@ export class CityBuildings {
           liveBuilding: u.liveDesign?.building,
         } : undefined,
       };
+      mass(u, obstacle, roof);
+      return obstacle;
     }));
+    this.massing = massing;
     for (const { details, groundY } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
@@ -719,6 +762,7 @@ export class CityBuildings {
     this.latestBuild = undefined;
     this.disposeMeshes();
     this.footprints = [];
+    this.massing = [];
     this.known = null;
   }
 

@@ -426,8 +426,15 @@ export function findGridBuildingToDemolish(
     return surface && getBuildingUtilityLayer(surface.type) === 'power' ? surface : undefined;
   }
 
-  // Surface mode: rail track/crossing first (so a 1x1 crossing can be removed without tearing up a multi-lane road), then surface building, then overhead power line
-  return byId(cell.railId) ?? byId(cell.buildingId) ?? byId(cell.powerLineId);
+  // Surface mode: a power pole stands above the road or track it is strung over, so it is
+  // removed on its own first and the road/track takes a second pass. Otherwise rail
+  // track/crossing first (so a 1x1 crossing can be removed without tearing up a multi-lane
+  // road), then the surface building, then the overhead line.
+  const rail = byId(cell.railId);
+  const surface = byId(cell.buildingId);
+  const line = byId(cell.powerLineId);
+  if (line && (!surface || isRoad(surface.type))) return line;
+  return rail ?? surface ?? line;
 }
 
 /**

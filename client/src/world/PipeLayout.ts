@@ -1,7 +1,7 @@
 import { HUMAN_HEIGHT } from './HumanScale.js';
 
 // Match the pumping station's 0.46 m mains and 1.12 m header centreline.
-const METRES_TO_WORLD = HUMAN_HEIGHT / 1.75;
+export const METRES_TO_WORLD = HUMAN_HEIGHT / 1.75;
 export const PIPE_RADIUS = 0.46 * METRES_TO_WORLD;
 export const PIPE_HEIGHT = 1.12 * METRES_TO_WORLD;
 

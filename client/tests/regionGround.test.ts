@@ -244,3 +244,27 @@ test('towns near the focus run their traffic, and stop it once the focus moves a
     view.clear();
   }
 });
+
+test('from the overview the towns around are impostors until the camera looks at them; exploring keeps the town next door detailed', () => {
+  setTerrainRelief(100);
+  const { view, tiles } = setUp({ north: { tx: 0, tz: -1 } });
+  const distant = () => (tiles.find(t => t.dx === 0 && t.dz === -1)!.town as unknown as { renderer: { isDistant(): boolean } }).renderer.isDistant();
+  try {
+    view.setOverview(true);
+    view.update(0.016, false, { x: 32, z: 32 });
+    assert.equal(distant(), true, 'looking at the middle of the town on screen, the town next door is an impostor');
+    view.update(0.016, false, { x: 32, z: 8 });
+    assert.equal(distant(), true, 'near its edge, within the hysteresis, it stays one');
+    view.update(0.016, false, { x: 32, z: -10 });
+    assert.equal(distant(), false, 'looking at it, it is drawn in full');
+    view.update(0.016, false, { x: 32, z: 10 });
+    assert.equal(distant(), false, 'just past its edge, it stays in full');
+    view.update(0.016, false, { x: 32, z: 32 });
+    assert.equal(distant(), true);
+    view.setOverview(false);
+    view.update(0.016, false, { x: 32, z: 32 });
+    assert.equal(distant(), false, 'exploring, the town next door is drawn in full');
+  } finally {
+    view.clear();
+  }
+});

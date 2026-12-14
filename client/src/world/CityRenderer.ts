@@ -25,6 +25,8 @@ import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
+import { TownImpostor } from './TownImpostor.js';
+import type { Massing } from './CityBuildings.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -77,10 +79,11 @@ export class CityRenderer {
   private obstacles: ObstacleMap | null = null;
   private obstacleFootprints: readonly Obstacle[] | null = null;
   private selectionGroup: THREE.Group | null = null;
-  /** Seen from afar, each building is drawn as one plain block. */
+  /** Seen from afar, the town is drawn as its impostor (see TownImpostor). */
   private distant = false;
-  private blocks: THREE.InstancedMesh | null = null;
-  private blockFootprints: readonly Obstacle[] | null = null;
+  private impostor: TownImpostor | null = null;
+  /** What the impostor was built from, to build it again when the town changes. */
+  private impostorMassing: readonly Massing[] | null = null;
   private selectionId: string | null = null;
   private selectionVariant = '';
   private selectionPulse = 0;
@@ -251,49 +254,52 @@ export class CityRenderer {
     return this.furniture.crowd.isCrossing(x, z);
   }
 
-  /** Draws the town as seen from afar: simple trees, no people or small street props. */
+  /**
+   * Draws the town as seen from afar: its buildings and models as one
+   * impostor, simple trees, and no people, small street props or building
+   * sites. Nothing but the windows' night light changes from frame to frame.
+   */
   setDistant(distant: boolean): void {
+    if (distant === this.distant) return;
     this.onGround(() => {
       this.distant = distant;
       this.furniture.setDistant(distant);
-      this.syncBlocks();
+      this.syncImpostor();
     });
   }
 
-  /** Swap the town's buildings for one instanced block each while it is distant. */
-  private syncBlocks(): void {
-    const footprints = this.distant ? this.buildings.getFootprints() : null;
-    this.buildings.group.visible = !footprints;
-    if (footprints === this.blockFootprints) return;
-    this.blockFootprints = footprints;
-    this.disposeBlocks();
-    if (!footprints?.length) return;
-    const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const material = new THREE.MeshLambertMaterial();
-    const blocks = new THREE.InstancedMesh(geometry, material, footprints.length);
-    blocks.name = 'distant-blocks';
-    const matrix = new THREE.Matrix4();
-    const color = new THREE.Color();
-    footprints.forEach((box, i) => {
-      const w = (box.x1 - box.x0) * CELL_SIZE;
-      const d = (box.z1 - box.z0) * CELL_SIZE;
-      matrix.makeScale(w, box.top * CELL_SIZE, d).setPosition(
-        (box.x0 + box.x1) / 2 * CELL_SIZE, (box.base ?? 0) * CELL_SIZE, (box.z0 + box.z1) / 2 * CELL_SIZE);
-      blocks.setMatrixAt(i, matrix);
-      blocks.setColorAt(i, color.setHex(BLOCK_COLORS[Math.abs(Math.floor(box.x0 * 7 + box.z0 * 13)) % BLOCK_COLORS.length]));
-    });
-    blocks.receiveShadow = true;
-    this.blocks = blocks;
-    this.scene.add(blocks);
+  isDistant(): boolean {
+    return this.distant;
   }
 
-  private disposeBlocks(): void {
-    if (!this.blocks) return;
-    this.blocks.removeFromParent();
-    this.blocks.geometry.dispose();
-    (this.blocks.material as THREE.Material).dispose();
-    this.blocks.dispose();
-    this.blocks = null;
+  /** Show the impostor in place of the full town while distant, built from the town as it stands. */
+  private syncImpostor(): void {
+    const massing = this.distant ? this.buildings.getMassing() : null;
+    this.buildings.group.visible = !massing;
+    this.construction.group.visible = !massing;
+    for (const { group } of this.models.values()) group.visible = !massing;
+    if (massing === this.impostorMassing) return;
+    this.impostorMassing = massing;
+    this.disposeImpostor();
+    if (!massing) return;
+    const solids = this.buildings.getFootprints().filter(o => o.walkable);
+    const toLocal = this.scene.matrixWorld.clone().invert();
+    const box = new THREE.Box3();
+    for (const { group } of this.models.values()) {
+      box.setFromObject(group).applyMatrix4(toLocal);
+      if (box.isEmpty()) continue;
+      solids.push({
+        x0: box.min.x / CELL_SIZE, x1: box.max.x / CELL_SIZE, z0: box.min.z / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        base: box.min.y / CELL_SIZE, top: (box.max.y - box.min.y) / CELL_SIZE,
+      });
+    }
+    this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete);
+    this.scene.add(this.impostor.group);
+  }
+
+  private disposeImpostor(): void {
+    this.impostor?.dispose();
+    this.impostor = null;
   }
 
   private onGround<T>(fn: () => T): T {
@@ -501,7 +507,12 @@ export class CityRenderer {
       if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
-      if (this.distant) this.syncBlocks();
+      if (this.distant) {
+        // Seen from afar nothing moves: only the windows follow the night.
+        this.syncImpostor();
+        this.fadeNight(deltaTime, isNight);
+        return;
+      }
       if (this.construction.group.children.length && this.boundBuildings !== this.buildings.group.children[0]) {
         this.bindConstruction();
       }
@@ -529,14 +540,17 @@ export class CityRenderer {
         }
       }
 
-      const target = isNight ? 1 : 0;
-      if (this.night !== target) {
-        const step = deltaTime / NIGHT_FADE_SECONDS;
-        this.night = target > this.night ? Math.min(1, this.night + step) : Math.max(0, this.night - step);
-        this.buildings.setNight(this.night);
-        this.furniture.setNight(this.night);
-      }
+      this.fadeNight(deltaTime, isNight);
     });
+  }
+
+  private fadeNight(deltaTime: number, isNight: boolean): void {
+    const target = isNight ? 1 : 0;
+    if (this.night === target) return;
+    const step = deltaTime / NIGHT_FADE_SECONDS;
+    this.night = target > this.night ? Math.min(1, this.night + step) : Math.max(0, this.night - step);
+    this.buildings.setNight(this.night);
+    this.furniture.setNight(this.night);
   }
 
   /** What stands where, for walking, sailing and flying through the city. */
@@ -725,8 +739,8 @@ export class CityRenderer {
     this.railSurface.clear();
     this.bridges.clear();
     this.buildings.clear();
-    this.blockFootprints = null;
-    this.disposeBlocks();
+    this.impostorMassing = null;
+    this.disposeImpostor();
     this.furniture.clear();
     this.utilities.clear();
     this.emergencies.clear();
@@ -736,9 +750,6 @@ export class CityRenderer {
     this.syncModels([], CITY_STYLES[this.look.style]);
   }
 }
-
-/** Weathered facade tones for buildings seen from afar. */
-const BLOCK_COLORS = [0xd8d2c4, 0xc9c1b0, 0xb8b4ac, 0xe2dccd, 0xa9a49a, 0xcfc6b8];
 
 function disposeModel(group: THREE.Group): void {
   group.traverse(child => {

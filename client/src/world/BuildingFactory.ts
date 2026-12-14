@@ -1,4 +1,14 @@
 import { PIPE_HEIGHT, PIPE_RADIUS } from './PipeLayout.js';
+import {
+  POLE_ARM_LENGTH,
+  POLE_ARM_SECTION,
+  POLE_HEIGHT,
+  POLE_RADIUS_BASE,
+  POLE_RADIUS_TOP,
+  POLE_WIRE_OFFSET,
+  POLE_WIRE_Y,
+  POWER_POLE_NODE,
+} from './PowerPoles.js';
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
@@ -202,30 +212,27 @@ function buildConduitPreview(
   const hasNS = conn.n || conn.s;
 
   if (type === BuildingType.UTILITY_POWER_LINE) {
-    // Tall transmission pylon + braced crossarm + twin suspension insulators (cables stretch dynamically between pylons)
+    // Slim distribution pole at real-metre scale (see PowerPoles); cables stretch dynamically between poles.
+    // Grouped so placement can slide it onto the sidewalk when the tile is a road.
     const ns = (hasNS && !hasEW) || (!hasEW && !hasNS && orientation === 'NS');
-    add(new THREE.CylinderGeometry(0.11, 0.13, 0.05, 10), 0x607d8b, 0, 0.025, 0);
-    add(new THREE.CylinderGeometry(0.052, 0.072, 0.11, 8), 0x78909c, 0, 0.08, 0);
-    add(new THREE.CylinderGeometry(0.022, 0.042, 1.08, 8), 0x90a4ae, 0, 0.58, 0);
-    add(new THREE.ConeGeometry(0.024, 0.09, 6), 0xcfd8dc, 0, 1.16, 0);
-
-    if (ns) {
-      add(new THREE.BoxGeometry(0.56, 0.036, 0.055), 0xb0bec5, 0, 1.06, 0);
-      for (const s of [-0.18, 0.18]) {
-        const brace = new THREE.BoxGeometry(0.18, 0.022, 0.022);
-        brace.rotateZ(s > 0 ? 0.55 : -0.55);
-        add(brace, 0x90a4ae, s * 0.55, 0.99, 0);
-        add(new THREE.CylinderGeometry(0.022, 0.028, 0.08, 8), 0xffd54f, s, 1.01, 0);
-      }
-    } else {
-      add(new THREE.BoxGeometry(0.055, 0.036, 0.56), 0xb0bec5, 0, 1.06, 0);
-      for (const s of [-0.18, 0.18]) {
-        const brace = new THREE.BoxGeometry(0.022, 0.022, 0.18);
-        brace.rotateX(s > 0 ? -0.55 : 0.55);
-        add(brace, 0x90a4ae, 0, 0.99, s * 0.55);
-        add(new THREE.CylinderGeometry(0.022, 0.028, 0.08, 8), 0xffd54f, 0, 1.01, s);
-      }
+    const pole = new THREE.Group();
+    pole.name = POWER_POLE_NODE;
+    const part = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.28 }));
+      mesh.position.set(x, y, z);
+      pole.add(mesh);
+    };
+    part(new THREE.CylinderGeometry(POLE_RADIUS_BASE * 2.2, POLE_RADIUS_BASE * 2.6, 0.02, 10), 0x607d8b, 0, 0.01, 0);
+    part(new THREE.CylinderGeometry(POLE_RADIUS_TOP, POLE_RADIUS_BASE, POLE_HEIGHT, 8), 0x90a4ae, 0, POLE_HEIGHT / 2, 0);
+    const armY = POLE_WIRE_Y - POLE_ARM_SECTION;
+    part(ns
+      ? new THREE.BoxGeometry(POLE_ARM_LENGTH, POLE_ARM_SECTION, POLE_ARM_SECTION)
+      : new THREE.BoxGeometry(POLE_ARM_SECTION, POLE_ARM_SECTION, POLE_ARM_LENGTH), 0xb0bec5, 0, armY, 0);
+    for (const s of [-POLE_WIRE_OFFSET, POLE_WIRE_OFFSET]) {
+      const ins = new THREE.CylinderGeometry(0.4 * POLE_RADIUS_TOP, 0.6 * POLE_RADIUS_TOP, 2.5 * POLE_ARM_SECTION, 8);
+      part(ins, 0xffd54f, ns ? s : 0, POLE_WIRE_Y, ns ? 0 : s);
     }
+    group.add(pole);
   } else {
     const pipeColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x29b6f6 : 0x26a69a;
     const collarColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x0288d1 : 0x00796b;
@@ -544,6 +551,24 @@ export class BuildingFactory {
       : CityBuildings.createServiceModelMesh(type, style, orientation);
 
     return styleAsGhostPreview(model, valid, w, d);
+  }
+
+  /** A red column round a power pole, marking it for removal without the tile under it. */
+  createPowerPoleBulldozePreview(): THREE.Group {
+    const group = new THREE.Group();
+    const radius = Math.max(POLE_WIRE_OFFSET * 0.9, 0.06) * CELL_SIZE;
+    const height = (POLE_HEIGHT + 0.03) * CELL_SIZE;
+    const material = new THREE.MeshLambertMaterial({
+      color: 0xff3b30,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 16), material);
+    mesh.position.y = height / 2;
+    mesh.renderOrder = 22;
+    group.add(mesh);
+    return group;
   }
 
   createBulldozePreview(type: BuildingType, orientation?: RoadOrientation): THREE.Group {

@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { PIPE_HEIGHT, PIPE_RADIUS, pumpingStationConnection } from './PipeLayout.js';
 import { hasPumpingStation } from './PumpingStation.js';
+import {
+  POLE_ARM_LENGTH,
+  POLE_ARM_SECTION,
+  POLE_HEIGHT,
+  POLE_RADIUS_BASE,
+  POLE_RADIUS_TOP,
+  POLE_WIRE_OFFSET,
+  POLE_WIRE_Y,
+  createPoleSiter,
+} from './PowerPoles.js';
 import { getGround, groundAt } from './ground.js';
 import {
   BuildingType,
@@ -110,7 +120,22 @@ export class UtilityOverlay {
     if (!conductors.length) return;
 
     const lines = conductors.filter(b => b.type === BuildingType.UTILITY_POWER_LINE);
-    const spans = computePowerCableSpans(conductors, POWER_MAX_SPAN);
+    if (!lines.length && conductors.length < 2) return;
+
+    // Poles on a road stand on its sidewalk, so the cables run to where each pole actually is.
+    const siteOf = createPoleSiter(state);
+    const poleSites = new Map(lines.map(l => [l.id, siteOf(l.position.x, l.position.z)] as const));
+    const spans = computePowerCableSpans(conductors, POWER_MAX_SPAN).map(sp => {
+      const a = poleSites.get(sp.fromId);
+      const b = poleSites.get(sp.toId);
+      return {
+        ...sp,
+        ax: a?.x ?? sp.ax,
+        az: a?.z ?? sp.az,
+        bx: b?.x ?? sp.bx,
+        bz: b?.z ?? sp.bz,
+      };
+    });
     if (!lines.length && !spans.length) return;
 
     const powerHighlight = this.activeLayer === 'power';
@@ -143,15 +168,16 @@ export class UtilityOverlay {
       }
     }
 
-    const pylonHeight = 1.12 * CELL_SIZE;
-    const wireY = 1.02 * CELL_SIZE;
+    const pylonHeight = POLE_HEIGHT * CELL_SIZE;
+    const wireY = POLE_WIRE_Y * CELL_SIZE;
+    const wireOffset = POLE_WIRE_OFFSET * CELL_SIZE;
     const transform = new THREE.Matrix4();
     const rotMat = new THREE.Matrix4();
     const color = new THREE.Color();
 
-    // 1. Steel Pylons + Oriented Crossarms + Twin Insulator Bells
+    // 1. Distribution Poles + Oriented Crossarms + Twin Insulators
     if (lines.length > 0) {
-      const poleGeo = new THREE.CylinderGeometry(0.022 * CELL_SIZE, 0.042 * CELL_SIZE, pylonHeight, 8);
+      const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS_TOP * CELL_SIZE, POLE_RADIUS_BASE * CELL_SIZE, pylonHeight, 8);
       const poleMat = new THREE.MeshStandardMaterial({
         color: powerHighlight ? 0xe2e8f0 : 0x7e8a92,
         roughness: 0.55,
@@ -159,18 +185,19 @@ export class UtilityOverlay {
       });
       const poles = new THREE.InstancedMesh(poleGeo, poleMat, lines.length);
 
-      const armGeo = new THREE.BoxGeometry(0.055 * CELL_SIZE, 0.036 * CELL_SIZE, 0.54 * CELL_SIZE);
+      const armGeo = new THREE.BoxGeometry(POLE_ARM_SECTION * CELL_SIZE, POLE_ARM_SECTION * CELL_SIZE, POLE_ARM_LENGTH * CELL_SIZE);
       const armMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.3 });
       const arms = new THREE.InstancedMesh(armGeo, armMat, lines.length);
 
-      const insGeo = new THREE.CylinderGeometry(0.022 * CELL_SIZE, 0.028 * CELL_SIZE, 0.075 * CELL_SIZE, 8);
+      const insGeo = new THREE.CylinderGeometry(0.4 * POLE_RADIUS_TOP * CELL_SIZE, 0.6 * POLE_RADIUS_TOP * CELL_SIZE, 2.5 * POLE_ARM_SECTION * CELL_SIZE, 8);
       const insMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.1 });
       const insulators = new THREE.InstancedMesh(insGeo, insMat, lines.length * 2);
 
       lines.forEach((line, i) => {
-        const wx = (line.position.x + 0.5) * CELL_SIZE;
-        const wz = (line.position.z + 0.5) * CELL_SIZE;
-        const ground = groundAt(line.position.x + 0.5, line.position.z + 0.5);
+        const site = poleSites.get(line.id)!;
+        const wx = site.x * CELL_SIZE;
+        const wz = site.z * CELL_SIZE;
+        const ground = groundAt(site.x, site.z);
         transform.makeTranslation(wx, ground + pylonHeight * 0.5, wz);
         poles.setMatrixAt(i, transform);
 
@@ -179,7 +206,7 @@ export class UtilityOverlay {
         // Box local Z is the wide crossarm axis; rotate around Y so local X aligns with cable tangent (tx, tz)
         const yaw = Math.atan2(-tz, tx);
         rotMat.makeRotationY(yaw);
-        transform.makeTranslation(wx, ground + wireY + 0.045 * CELL_SIZE, wz).multiply(rotMat);
+        transform.makeTranslation(wx, ground + wireY - POLE_ARM_SECTION * CELL_SIZE, wz).multiply(rotMat);
         arms.setMatrixAt(i, transform);
 
         const st = report.powerLineState.get(line.id) ?? 'unenergized';
@@ -192,13 +219,13 @@ export class UtilityOverlay {
 
         // Perpendicular unit vector in XZ for the twin insulator bells
         const tLen = Math.hypot(tx, tz) || 1;
-        const perpX = (-tz / tLen) * 0.18 * CELL_SIZE;
-        const perpZ = (tx / tLen) * 0.18 * CELL_SIZE;
+        const perpX = (-tz / tLen) * wireOffset;
+        const perpZ = (tx / tLen) * wireOffset;
         const insHex = st === 'energized' ? 0xffe082 : st === 'overloaded' ? 0xffab40 : 0x90a4ae;
         color.setHex(insHex);
         for (let side = 0; side < 2; side++) {
           const s = side === 0 ? -1 : 1;
-          transform.makeTranslation(wx + s * perpX, ground + wireY + 0.01 * CELL_SIZE, wz + s * perpZ);
+          transform.makeTranslation(wx + s * perpX, ground + wireY, wz + s * perpZ);
           insulators.setMatrixAt(i * 2 + side, transform);
           insulators.setColorAt(i * 2 + side, color);
         }
@@ -213,7 +240,7 @@ export class UtilityOverlay {
     // 2. Stretched Twin Catenary Overhead Cables (drooping gracefully across up to POWER_MAX_SPAN tiles)
     if (spans.length > 0) {
       const CATENARY_SEGS = 6;
-      const radius = (powerHighlight ? 0.026 : 0.013) * CELL_SIZE;
+      const radius = (powerHighlight ? 0.012 : 0.005) * CELL_SIZE;
       const chordGeo = new THREE.CylinderGeometry(radius, radius, 1, 6);
       const wireMat = new THREE.MeshBasicMaterial({
         transparent: powerHighlight,
@@ -254,9 +281,9 @@ export class UtilityOverlay {
         const dx = bx - ax;
         const dz = bz - az;
         const horizLen = Math.hypot(dx, dz) || 0.001;
-        const perpX = (-dz / horizLen) * 0.18 * CELL_SIZE;
-        const perpZ = (dx / horizLen) * 0.18 * CELL_SIZE;
-        const sagMax = Math.min(0.32, 0.042 * Math.max(1, sp.distance)) * CELL_SIZE;
+        const perpX = (-dz / horizLen) * wireOffset;
+        const perpZ = (dx / horizLen) * wireOffset;
+        const sagMax = Math.min(0.2, 0.03 * Math.max(1, sp.distance)) * CELL_SIZE;
         const groundA = groundAt(sp.ax, sp.az);
         const groundB = groundAt(sp.bx, sp.bz);
 

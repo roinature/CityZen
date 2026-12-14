@@ -83,24 +83,32 @@ test('each town renderer stands on its own ground, whatever the town on screen s
   }
 });
 
-test('a distant town draws each building as one block, and its full detail comes back up close', () => {
+test('a distant town is drawn as its impostor, and its full detail comes back up close', () => {
   const root = new THREE.Group();
   const renderer = new CityRenderer(root, new THREE.Group());
   renderer.setGround(null);
   renderer.syncState(town());
   renderer.update(0.016, false);
-  const blocks = () => root.children.find(o => o.name === 'distant-blocks') as THREE.InstancedMesh | undefined;
-  const shown = () => root.children.filter(o => o.visible && o.name !== 'distant-blocks');
+  const impostor = () => root.children.find(o => o.name === 'town-impostor');
+  const shown = () => root.children.filter(o => o.visible && o.name !== 'town-impostor');
   const near = shown();
 
   renderer.setDistant(true);
   renderer.update(0.016, false);
-  const far = blocks();
-  assert.ok(far && far.count > 0, 'far away, the buildings are blocks');
+  const far = impostor();
+  assert.ok(far, 'far away, the town is its impostor');
+  const walls = far.getObjectByName('impostor-walls') as THREE.InstancedMesh;
+  assert.ok(walls.count > 0, 'every building is one mass');
+  assert.ok(walls.geometry.getAttribute('facade'), 'the masses carry the facade shader\'s windows');
+  assert.ok(far.children.length <= 3, 'the impostor is at most three draw calls');
   assert.ok(shown().length < near.length, 'the detailed buildings are hidden');
 
+  const built = far;
+  renderer.update(0.016, true);
+  assert.equal(impostor(), built, 'the impostor is not rebuilt while the town stands unchanged');
+
   renderer.setDistant(false);
-  assert.equal(blocks(), undefined, 'up close, the blocks are gone');
+  assert.equal(impostor(), undefined, 'up close, the impostor is gone');
   assert.deepEqual(shown(), near, 'every detailed group shows again');
   renderer.clear();
 });

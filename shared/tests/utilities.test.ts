@@ -200,6 +200,22 @@ test('multi-layer conduits coexist under roads/zones and layer-specific bulldoze
   assert.ok(cell.buildingId, 'Road still intact');
 });
 
+test('surface bulldoze removes a power pole without taking the road beneath it', () => {
+  const room = makeCleanRoom();
+  assert.equal(room.placeBuilding('p1', { x: 15, z: 15 }, BuildingType.ROAD_STREET).success, true);
+  assert.equal(room.placeBuilding('p1', { x: 15, z: 15 }, BuildingType.UTILITY_POWER_LINE).success, true);
+  const cell = room.state.grid[15][15];
+
+  // First pass takes only the pole
+  assert.equal(room.demolishBuilding({ x: 15, z: 15 }, 'surface').success, true);
+  assert.equal(cell.powerLineId, null);
+  assert.ok(cell.buildingId, 'Road survives bulldozing the pole');
+
+  // Second pass takes the road
+  assert.equal(room.demolishBuilding({ x: 15, z: 15 }, 'surface').success, true);
+  assert.equal(cell.buildingId, null);
+});
+
 test('zone upgrades enforce Electricity + Water for Level 2 and Sewage for Level 3', () => {
   const room = makeCleanRoom();
   room.state.resources.population = 500;

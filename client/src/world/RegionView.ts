@@ -41,11 +41,19 @@ const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 const TRAFFIC_ON = 32;
 const TRAFFIC_OFF = 48;
 /**
- * A town is drawn in less detail once the focus is two tiles or more away,
- * in cells from its edge, and in full again inside DETAIL_NEAR.
+ * Exploring, a town is drawn as its impostor once the focus is two tiles or
+ * more away, in cells from its edge, and in full again inside DETAIL_NEAR.
  */
 const DETAIL_FAR = DEFAULT_GRID_SIZE + 8;
 const DETAIL_NEAR = DEFAULT_GRID_SIZE - 8;
+/**
+ * From the overview camera, the towns around the one on screen are drawn as
+ * impostors unless the camera looks at them: in full once its target comes
+ * within OVERVIEW_NEAR cells of a town's edge, and as an impostor again past
+ * OVERVIEW_FAR.
+ */
+const OVERVIEW_FAR = 12;
+const OVERVIEW_NEAR = 4;
 /**
  * Cells past the draw distance before a town is hidden: covers the camera
  * standing a little behind the focus it follows.
@@ -123,6 +131,8 @@ export class RegionView {
   private homeGround: HeightField | null = null;
   /** Towns whose nearest edge is further than this from the focus are not drawn at all. */
   private drawDistance = Infinity;
+  /** Seen from the overview camera rather than exploring: see OVERVIEW_FAR. */
+  private overview = true;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
@@ -234,6 +244,11 @@ export class RegionView {
     this.drawDistance = cells;
   }
 
+  /** Whether the camera is the overview one, which shows the towns around in less detail; see OVERVIEW_FAR. */
+  setOverview(overview: boolean): void {
+    this.overview = overview;
+  }
+
   /** The Show Cars and Max Cars options; each town nearby runs a share of the cars. */
   setTraffic(enabled: boolean, maxCars: number): void {
     this.trafficEnabled = enabled;
@@ -260,8 +275,26 @@ export class RegionView {
     const refresh = this.refreshTimer >= REFRESH_SECONDS;
     if (refresh) this.refreshTimer = 0;
     if (refresh) for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
-    for (const tile of this.tiles) tile.town?.renderer.update(deltaTime, isNight);
+    this.chooseDetail(focus);
+    // A hidden town waits: it catches up on its changes when it comes into view.
+    for (const tile of this.tiles) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);
     this.runTraffic(deltaTime, focus, paused);
+  }
+
+  /** Hide the towns past the draw distance, and draw those the camera is not looking at as impostors. */
+  private chooseDetail(focus: { x: number; z: number } | null): void {
+    const [near, far] = this.overview ? [OVERVIEW_NEAR, OVERVIEW_FAR] : [DETAIL_NEAR, DETAIL_FAR];
+    for (const tile of this.tiles) {
+      const town = tile.town;
+      if (!town) continue;
+      const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      town.group.visible = away <= this.drawDistance + DRAW_MARGIN;
+      const distant = town.distant ? away > near : away > far;
+      if (distant !== !!town.distant) {
+        town.distant = distant;
+        town.renderer.setDistant(distant);
+      }
+    }
   }
 
   /** Starts traffic in the towns the focus is near, stops it in the rest, and moves the cars. */
@@ -271,12 +304,6 @@ export class RegionView {
       const town = tile.town;
       if (!town) continue;
       const away = focus ? this.distanceTo(tile, focus) : Infinity;
-      town.group.visible = away <= this.drawDistance + DRAW_MARGIN;
-      const distant = town.distant ? away > DETAIL_NEAR : away > DETAIL_FAR;
-      if (distant !== !!town.distant) {
-        town.distant = distant;
-        town.renderer.setDistant(distant);
-      }
       if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
         town.traffic = new CarManager(tile.group);
         town.traffic.setMaxCars(this.townCars());

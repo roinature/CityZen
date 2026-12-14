@@ -1957,6 +1957,7 @@ function gameLoop(): void {
     return { x: target.x / CELL_SIZE, z: target.z / CELL_SIZE };
   })();
   regionView.setDrawDistance(sceneManager.getDrawDistance() / CELL_SIZE);
+  regionView.setOverview(!exploreMode.isActive());
   regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
     carManager.update(deltaTime, cityRenderer.getOperatingCity());

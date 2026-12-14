@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { CELL_SIZE } from '@cityzen/shared';
+import { createFacadeMaterial, type Massing } from './CityBuildings.js';
+import type { Obstacle } from './explore/ObstacleMap.js';
+
+/** How deep a plinth reaches below its deck, enough to meet the ground on a slope. */
+const PLINTH_DEPTH = 1.5;
+
+/**
+ * A town as seen from afar, in three draw calls: its buildings as plain
+ * masses with the real facade shader (so windows still light up at night),
+ * their roofs, and the hipped roofs of houses. It is built once from what
+ * the full town drew, and does nothing per frame; CityRenderer shows it in
+ * place of the buildings, models and street life while the town is distant.
+ */
+export class TownImpostor {
+  readonly group = new THREE.Group();
+
+  /**
+   * `massing`: the buildings (see CityBuildings.getMassing). `solids`: other
+   * things drawn as plain concrete boxes, like service models and plinths.
+   * `night` is the buildings' own uniform, so the windows light up in step.
+   */
+  constructor(massing: readonly Massing[], solids: readonly Obstacle[], night: { value: number }, concrete: number) {
+    this.group.name = 'town-impostor';
+    const matrix = new THREE.Matrix4();
+    const color = new THREE.Color();
+    const place = (x0: number, x1: number, z0: number, z1: number, y: number, h: number) =>
+      matrix.makeScale((x1 - x0) * CELL_SIZE, h * CELL_SIZE, (z1 - z0) * CELL_SIZE)
+        .setPosition((x0 + x1) / 2 * CELL_SIZE, y * CELL_SIZE, (z0 + z1) / 2 * CELL_SIZE);
+
+    if (massing.length) {
+      const geometry = unitBox();
+      const facade = new Float32Array(massing.length * 3);
+      massing.forEach((m, i) => facade.set([m.kind, m.seed, m.facade], i * 3));
+      geometry.setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
+      const walls = this.add('impostor-walls', geometry, createFacadeMaterial(night), massing.length);
+      massing.forEach((m, i) => {
+        walls.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base, m.wall));
+        walls.setColorAt(i, color.setHex(m.color));
+      });
+    }
+
+    const flat = massing.filter(m => !m.hip && m.roof > 0);
+    const boxes = flat.length + solids.length;
+    if (boxes) {
+      const mesh = this.add('impostor-boxes', unitBox(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), boxes);
+      flat.forEach((m, i) => {
+        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof));
+        mesh.setColorAt(i, color.setHex(m.roofColor));
+      });
+      solids.forEach((o, i) => {
+        const base = o.walkable ? o.top - PLINTH_DEPTH : o.base ?? 0;
+        mesh.setMatrixAt(flat.length + i, place(o.x0, o.x1, o.z0, o.z1, base, o.walkable ? PLINTH_DEPTH : o.top));
+        mesh.setColorAt(flat.length + i, color.setHex(concrete));
+      });
+    }
+
+    const hips = massing.filter(m => m.hip);
+    if (hips.length) {
+      const geometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+      const mesh = this.add('impostor-hips', geometry, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), hips.length);
+      hips.forEach((m, i) => {
+        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof));
+        mesh.setColorAt(i, color.setHex(m.roofColor));
+      });
+    }
+
+    for (const child of this.group.children) {
+      const mesh = child as THREE.InstancedMesh;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
+
+  private add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, count: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    for (const child of this.group.children) {
+      const mesh = child as THREE.InstancedMesh;
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      mesh.dispose();
+    }
+    this.group.clear();
+  }
+}
+
+function unitBox(): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+}

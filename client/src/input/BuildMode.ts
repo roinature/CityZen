@@ -52,7 +52,7 @@ import {
 import type { GridRect } from '../world/CityBuildings.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { GridRaycaster } from './Raycaster.js';
-import { getGround, groundPad } from '../world/ground.js';
+import { getGround, groundAt, groundPad } from '../world/ground.js';
 import {
   computeWideRoadStroke,
   isWideRoadType,
@@ -60,6 +60,7 @@ import {
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
 import { drapeAt } from '../world/drape.js';
+import { POLE_WIRE_OFFSET, POLE_WIRE_Y, POWER_POLE_NODE, createPoleSiter } from '../world/PowerPoles.js';
 
 function disposePreviewGroup(group: THREE.Group): void {
   group.traverse((child) => {
@@ -274,13 +275,24 @@ function buildPowerPreviewOverlay(
       g => !hasConductorOnCell(state, g.position.x, g.position.z, ignoreBuildingId),
     );
     if (activeGhosts.length > 0) {
+      // Poles on a road stand on its sidewalk; run the preview cables to where they will be.
+      const siteOf = createPoleSiter(state);
+      const poleSite = (id: string) => {
+        const b = ghostIds.has(id) ? activeGhosts.find(g => g.id === id) : existingConductors.find(c => c.id === id);
+        return b?.type === BuildingType.UTILITY_POWER_LINE ? siteOf(b.position.x, b.position.z) : undefined;
+      };
       const spans = computePowerCableSpans([...existingConductors, ...activeGhosts], POWER_MAX_SPAN)
-        .filter(sp => ghostIds.has(sp.fromId) || ghostIds.has(sp.toId));
+        .filter(sp => ghostIds.has(sp.fromId) || ghostIds.has(sp.toId))
+        .map(sp => {
+          const a = poleSite(sp.fromId);
+          const b = poleSite(sp.toId);
+          return { ...sp, ax: a?.x ?? sp.ax, az: a?.z ?? sp.az, bx: b?.x ?? sp.bx, bz: b?.z ?? sp.bz };
+        });
 
       if (spans.length > 0) {
         const SEGS = 6;
-        const wireY = 1.02 * CELL_SIZE;
-        const chordGeo = new THREE.CylinderGeometry(0.022 * CELL_SIZE, 0.022 * CELL_SIZE, 1, 6);
+        const wireY = POLE_WIRE_Y * CELL_SIZE;
+        const chordGeo = new THREE.CylinderGeometry(0.012 * CELL_SIZE, 0.012 * CELL_SIZE, 1, 6);
         const chordMat = new THREE.MeshBasicMaterial({
           color: 0xffeb3b,
           transparent: true,
@@ -305,9 +317,9 @@ function buildPowerPreviewOverlay(
           const dx = bx - ax;
           const dz = bz - az;
           const len = Math.hypot(dx, dz) || 0.001;
-          const perpX = (-dz / len) * 0.18 * CELL_SIZE;
-          const perpZ = (dx / len) * 0.18 * CELL_SIZE;
-          const sagMax = Math.min(0.32, 0.042 * Math.max(1, sp.distance)) * CELL_SIZE;
+          const perpX = (-dz / len) * POLE_WIRE_OFFSET * CELL_SIZE;
+          const perpZ = (dx / len) * POLE_WIRE_OFFSET * CELL_SIZE;
+          const sagMax = Math.min(0.2, 0.03 * Math.max(1, sp.distance)) * CELL_SIZE;
 
           for (const side of [-1, 1]) {
             const ox = side * perpX;
@@ -996,6 +1008,13 @@ export class BuildMode {
       groundPad(activeType, orientation, hoverPos.x, hoverPos.z),
       hoverPos.z * CELL_SIZE + d / 2,
     );
+    if (activeType === BuildingType.UTILITY_POWER_LINE) {
+      // On a road the pole goes on the sidewalk; show it there.
+      const site = createPoleSiter(state)(hoverPos.x, hoverPos.z);
+      this.previewMesh.getObjectByName(POWER_POLE_NODE)?.position.set(
+        (site.x - hoverPos.x - 0.5) * CELL_SIZE, 0, (site.z - hoverPos.z - 0.5) * CELL_SIZE,
+      );
+    }
 
     // Show circular power range & live stretched snap cables when hovering power infrastructure
     const basePowerRange = getPowerRangeForType(activeType);
@@ -1649,6 +1668,7 @@ export class BuildMode {
     this.bulldozePreviewGroup = new THREE.Group();
     const half = Math.floor(this.brushSize / 2);
     const seen = new Set<string>();
+    let siteOf: ReturnType<typeof createPoleSiter> | undefined;
 
     for (let dx = -half; dx < this.brushSize - half; dx++) {
       for (let dz = -half; dz < this.brushSize - half; dz++) {
@@ -1659,6 +1679,15 @@ export class BuildMode {
         const building = findGridBuildingToDemolish(state.grid, state.buildings, { x, z }, this.activeLayer);
         if (!building || seen.has(building.id)) continue;
         seen.add(building.id);
+
+        if (building.type === BuildingType.UTILITY_POWER_LINE) {
+          // Mark just the pole, where it stands, so it reads apart from the road under it.
+          const site = (siteOf ??= createPoleSiter(state))(building.position.x, building.position.z);
+          const pole = this.factory.createPowerPoleBulldozePreview();
+          pole.position.set(site.x * CELL_SIZE, groundAt(site.x, site.z), site.z * CELL_SIZE);
+          this.bulldozePreviewGroup.add(pole);
+          continue;
+        }
 
         const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation);
         const w = effW * CELL_SIZE;
