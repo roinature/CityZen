@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { DX, DZ, isXAxis, rightOf, type Junction } from './RoadNetwork.js';
 import { groundAt } from '../ground.js';
+import { METRES_TO_WORLD } from '../PipeLayout.js';
 
 export type Light = 'green' | 'yellow' | 'red';
 
@@ -10,7 +11,21 @@ const MAX_GREEN = 10;
 const YELLOW = 1.6;
 const ALL_RED = 0.9;
 
-const POLE_HEIGHT = 0.95;
+// Real-metre sizes on the same scale as the pipes and power poles: a 4.2 m signal
+// post with a standard three-aspect head (300 mm lenses) bolted to its traffic side.
+const M = METRES_TO_WORLD;
+const POLE_HEIGHT = 4.2 * M;
+const POLE_RADIUS_TOP = 0.08 * M;
+const POLE_RADIUS_BASE = 0.1 * M;
+const HEAD_W = 0.36 * M;
+const HEAD_H = 1.0 * M;
+const HEAD_D = 0.28 * M;
+/** Centre of the head below the top of the post. */
+const HEAD_DROP = 0.5 * M;
+/** How far the head stands out from the post's centre, towards the traffic. */
+const HEAD_OUT = 0.1 * M + HEAD_D / 2;
+const LAMP_RADIUS = 0.11 * M;
+const LAMP_SPACING = 0.31 * M;
 const LAMP_COLORS: Record<Light, THREE.Color> = {
   red: new THREE.Color(0xff3b30),
   yellow: new THREE.Color(0xffc400),
@@ -77,9 +92,9 @@ export class TrafficLights {
 
     const count = this.heads.length;
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x3d4247 });
-    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.03, POLE_HEIGHT, 6), poleMat, count);
-    const housings = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.3, 0.1), poleMat, count);
-    const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.042, 8, 6), new THREE.MeshBasicMaterial(), count * 3);
+    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(POLE_RADIUS_TOP, POLE_RADIUS_BASE, POLE_HEIGHT, 6), poleMat, count);
+    const housings = new THREE.InstancedMesh(new THREE.BoxGeometry(HEAD_W, HEAD_H, HEAD_D), poleMat, count);
+    const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(LAMP_RADIUS, 8, 6), new THREE.MeshBasicMaterial(), count * 3);
     poles.castShadow = true;
     housings.castShadow = true;
 
@@ -100,13 +115,17 @@ export class TrafficLights {
       m.updateMatrix();
       poles.setMatrixAt(i, m.matrix);
 
-      m.position.set(px, ground + POLE_HEIGHT - 0.12, pz);
+      const headY = ground + POLE_HEIGHT - HEAD_DROP;
+      m.position.set(px - DX[d] * HEAD_OUT, headY, pz - DZ[d] * HEAD_OUT);
+      m.rotation.set(0, isXAxis(d) ? Math.PI / 2 : 0, 0); // Its face towards the traffic.
       m.updateMatrix();
       housings.setMatrixAt(i, m.matrix);
+      m.rotation.set(0, 0, 0);
 
-      // Lamps face the oncoming cars.
+      // Lamps face the oncoming cars, red on top, half proud of the head's face.
+      const face = HEAD_OUT + HEAD_D / 2;
       for (let k = 0; k < 3; k++) {
-        m.position.set(px - DX[d] * 0.055, ground + POLE_HEIGHT - 0.03 - k * 0.09, pz - DZ[d] * 0.055);
+        m.position.set(px - DX[d] * face, headY + (1 - k) * LAMP_SPACING, pz - DZ[d] * face);
         m.updateMatrix();
         lamps.setMatrixAt(i * 3 + k, m.matrix);
       }
