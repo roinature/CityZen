@@ -33,6 +33,7 @@ export function createMiniCountryman(color: number, createShadow: () => THREE.Me
     let material = part.material;
     if (material.name === 'mini-paint') {
       material = material.clone(); material.color.setHex(color); owned.push(material);
+      material.userData.paint = true; // The one thing that differs between cars: see CarBatches.
     }
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.receiveShadow = true;

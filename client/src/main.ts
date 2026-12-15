@@ -2025,6 +2025,8 @@ function gameLoop(): void {
     });
   }
 
+  carManager.prepareDraw(sceneManager.camera);
+  regionView.prepareDraw(sceneManager.camera);
   sceneManager.render();
   perfHud.frameDone();
 }

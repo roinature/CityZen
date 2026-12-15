@@ -48,6 +48,7 @@ import {
 } from './ServiceVehicles.js';
 import { computeDepotDriveway } from './DepotDriveway.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
+import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { placeOnGround } from './ground.js';
 
@@ -478,8 +479,11 @@ export class CarManager {
   /** Borders shared with neighbouring towns' traffic; null keeps every edge a dead end. */
   border: TrafficBorder | null = null;
 
+  private batches: CarBatches;
+
   constructor(scene: THREE.Object3D) {
     this.scene = scene;
+    this.batches = new CarBatches(scene);
     this.lights = new TrafficLights(scene);
   }
 
@@ -792,6 +796,7 @@ export class CarManager {
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
+    this.batches.clear();
     this.cars = [];
     this.riding = null;
     this.takenStalls.clear();
@@ -906,6 +911,26 @@ export class CarManager {
         m.emissiveIntensity = on && (tick + i) % 2 === 0 ? 2.2 : 0.15;
       });
     }
+  }
+
+  /**
+   * Call last before drawing each frame, paused or not. Ordinary cars are drawn
+   * in batches; a car with a driver, a job or a dent is drawn by itself.
+   */
+  prepareDraw(camera: THREE.Camera): void {
+    this.batches.begin(camera);
+    for (const car of this.cars) {
+      if (car.manual === 'driving') {
+        // The player's controller holds the mesh.
+        this.batches.release(car.mesh);
+      } else if (!car.service && car.mesh.userData.vehicleModel && !car.mesh.userData.damage) {
+        this.batches.add(car.mesh);
+      } else {
+        this.batches.release(car.mesh);
+        if (!car.mesh.parent) this.scene.add(car.mesh);
+      }
+    }
+    this.batches.end();
   }
 
   // ── Network ───────────────────────────────────────────────

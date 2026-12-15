@@ -33,6 +33,7 @@ export function createCivic(color: number, createShadow: () => THREE.Mesh): THRE
     let material = part.material;
     if (material.name === 'civic-paint') {
       material = material.clone(); material.color.setHex(color); owned.push(material);
+      material.userData.paint = true; // The one thing that differs between cars: see CarBatches.
     }
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.receiveShadow = true;
