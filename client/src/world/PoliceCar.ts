@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { simplifyGlass } from './Glass.js';
 import { rigVehicleWheels } from './VehicleWheels.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material; lights: boolean }
@@ -21,6 +22,7 @@ export function preparePoliceCar(scene: THREE.Object3D): PoliceCarModel {
     if (Array.isArray(child.material)) throw new Error('Expected one material per police car primitive');
     const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).applyMatrix4(rotation);
     geometry.computeBoundingBox(); bounds.union(geometry.boundingBox!);
+    simplifyGlass(child.material);
     parts.push({ geometry, material: child.material, lights: child.material.name === 'roof_lights' });
   });
   const size = bounds.getSize(new THREE.Vector3());

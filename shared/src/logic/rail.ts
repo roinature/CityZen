@@ -10,7 +10,7 @@ import {
   type RoadOrientation,
 } from '../types/building.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
-import { getEffectiveSize } from './placement.js';
+import { getEffectiveSize, getRailStationTrackRow } from './placement.js';
 
 export interface StationTrackCell {
   x: number;
@@ -46,25 +46,14 @@ export interface RailNetworkReport {
  * Returns the grid cells occupied by a rail station's integrated track row
  * (`TRANS_TRAIN_STATION`, `RAIL_DEPOT`, `RAIL_FREIGHT_YARD`).
  *
- * By convention:
- * - EW orientation (`w >= d`): track runs horizontally along the north row (`dz = 0`).
- * - NS orientation (`d > w` or explicit `'NS'`): track runs vertically along the west column (`dx = 0`).
+ * Station bodies stand south (EW) or east (NS) of their track, or north / west when `flipped`.
  */
-export function getRailStationTrackCells(building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation'>): StationTrackCell[] {
-  if (!isRailStation(building.type)) return [];
+export function getRailStationTrackCells(
+  building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'flipped'>,
+): StationTrackCell[] {
   const axis: RoadOrientation = building.orientation === 'NS' ? 'NS' : 'EW';
-  const { w, d } = getEffectiveSize(building.type, building.orientation);
-  const cells: StationTrackCell[] = [];
-  if (axis === 'EW') {
-    for (let dx = 0; dx < w; dx++) {
-      cells.push({ x: building.position.x + dx, z: building.position.z, axis: 'EW' });
-    }
-  } else {
-    for (let dz = 0; dz < d; dz++) {
-      cells.push({ x: building.position.x, z: building.position.z + dz, axis: 'NS' });
-    }
-  }
-  return cells;
+  return getRailStationTrackRow(building.type, building.position, building.orientation, building.flipped)
+    .map(c => ({ ...c, axis }));
 }
 
 /**

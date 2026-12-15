@@ -187,17 +187,22 @@ export function canRezone(type: BuildingType, density: ZoneDensity | undefined, 
 
 /**
  * Cells of a rail station's built-in track row: the north row when laid out EW, the west
- * column when NS. The station is built over existing track there, and its model's tracks
- * line up with the rails either side.
+ * column when NS, or the south row / east column when `flipped` to the other side of the
+ * line. The station is built over existing track there, and its model's tracks line up
+ * with the rails either side.
  */
-export function getRailStationTrackRow(type: BuildingType, pos: Position, orientation?: RoadOrientation): Position[] {
+export function getRailStationTrackRow(
+  type: BuildingType, pos: Position, orientation?: RoadOrientation, flipped = false,
+): Position[] {
   if (!isRailStation(type)) return [];
   const { w, d } = getEffectiveSize(type, orientation);
   const cells: Position[] = [];
   if (orientation === 'NS') {
-    for (let dz = 0; dz < d; dz++) cells.push({ x: pos.x, z: pos.z + dz });
+    const x = pos.x + (flipped ? w - 1 : 0);
+    for (let dz = 0; dz < d; dz++) cells.push({ x, z: pos.z + dz });
   } else {
-    for (let dx = 0; dx < w; dx++) cells.push({ x: pos.x + dx, z: pos.z });
+    const z = pos.z + (flipped ? d - 1 : 0);
+    for (let dx = 0; dx < w; dx++) cells.push({ x: pos.x + dx, z });
   }
   return cells;
 }
@@ -220,6 +225,34 @@ function railTrackAt(
   return undefined;
 }
 
+/** Cells of the track row a station being moved already stands on, as `x,z` keys. */
+function ownTrackRow(buildings: readonly PlacedBuilding[] | undefined, stationId?: string): Set<string> {
+  const own = stationId ? buildings?.find(b => b.id === stationId) : undefined;
+  return new Set(
+    own ? getRailStationTrackRow(own.type, own.position, own.orientation, own.flipped).map(c => `${c.x},${c.z}`) : [],
+  );
+}
+
+/**
+ * Which side of the line a rail station placed here stands on: flipped when the track runs
+ * along the far (south / east) edge of its footprint rather than the near one. A valid spot
+ * has track along only one of the two, so the position alone settles it.
+ */
+export function isRailStationFlipped(
+  grid: Grid,
+  pos: Position,
+  type: BuildingType,
+  orientation: RoadOrientation | undefined,
+  buildings: readonly PlacedBuilding[] | undefined,
+  ignoreBuildingId?: string,
+): boolean {
+  if (!isRailStation(type)) return false;
+  const ownRow = ownTrackRow(buildings, ignoreBuildingId);
+  const tracked = (flipped: boolean) => getRailStationTrackRow(type, pos, orientation, flipped)
+    .filter(c => ownRow.has(`${c.x},${c.z}`) || railTrackAt(grid, buildings, c.x, c.z, ignoreBuildingId)).length;
+  return tracked(true) > tracked(false);
+}
+
 export const STATION_NEEDS_TRACK = 'Build stations on a railway: lay a straight track, then place the station over it';
 
 /**
@@ -232,18 +265,16 @@ function railStationTrackProblem(
   pos: Position,
   type: BuildingType,
   orientation: RoadOrientation | undefined,
+  flipped: boolean,
   buildings: readonly PlacedBuilding[] | undefined,
   ignoreBuildingId?: string,
 ): string | null {
   const key = (x: number, z: number) => `${x},${z}`;
-  const own = ignoreBuildingId ? buildings?.find(b => b.id === ignoreBuildingId) : undefined;
-  const ownRow = new Set(
-    own ? getRailStationTrackRow(own.type, own.position, own.orientation).map(c => key(c.x, c.z)) : [],
-  );
+  const ownRow = ownTrackRow(buildings, ignoreBuildingId);
   const { w, d } = getEffectiveSize(type, orientation);
   const inside = (x: number, z: number) => x >= pos.x && x < pos.x + w && z >= pos.z && z < pos.z + d;
   const [px, pz] = orientation === 'NS' ? [1, 0] : [0, 1];
-  for (const c of getRailStationTrackRow(type, pos, orientation)) {
+  for (const c of getRailStationTrackRow(type, pos, orientation, flipped)) {
     const rail = railTrackAt(grid, buildings, c.x, c.z, ignoreBuildingId);
     if (!rail && !ownRow.has(key(c.x, c.z))) return STATION_NEEDS_TRACK;
     if (rail && (rail.type === BuildingType.RAIL_CROSSING || isLevelCrossingCell(grid, buildings, c.x, c.z))) {
@@ -303,7 +334,8 @@ export function getReplacedBuildings(
   }
   // A station is built over the track on its track row; those rails become its platform track.
   const stationRails = new Set<string>();
-  for (const c of getRailStationTrackRow(type, pos, orientation)) {
+  const flipped = isRailStationFlipped(grid, pos, type, orientation, buildings, ignoreBuildingId);
+  for (const c of getRailStationTrackRow(type, pos, orientation, flipped)) {
     const rail = railTrackAt(grid, buildings, c.x, c.z, ignoreBuildingId);
     if (rail) stationRails.add(rail.id);
   }
@@ -675,8 +707,9 @@ export function canPlaceBuilding(
   const canStraddleShore = waterfront || type === BuildingType.TRANS_HARBOR;
   const canSpanWater = canStraddleShore || roadOrRail;
   let hasWaterInFootprint = false;
+  const flipped = isRailStationFlipped(grid, pos, type, resolvedOrientation, buildings, ignoreBuildingId);
   const stationTrackCells = isRailStation(type)
-    ? new Set(getRailStationTrackRow(type, pos, resolvedOrientation).map(c => `${c.x},${c.z}`))
+    ? new Set(getRailStationTrackRow(type, pos, resolvedOrientation, flipped).map(c => `${c.x},${c.z}`))
     : null;
 
   for (let dx = 0; dx < w; dx++) {
@@ -752,7 +785,7 @@ export function canPlaceBuilding(
   }
 
   if (stationTrackCells) {
-    const problem = railStationTrackProblem(grid, pos, type, resolvedOrientation, buildings, ignoreBuildingId);
+    const problem = railStationTrackProblem(grid, pos, type, resolvedOrientation, flipped, buildings, ignoreBuildingId);
     if (problem) return { valid: false, reason: problem };
   }
 

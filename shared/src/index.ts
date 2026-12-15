@@ -161,7 +161,7 @@ export type { BuildingUpgradeTier } from './constants/upgrades.js';
 // Logic
 export {
   canPlaceBuilding, canReplace, canRezone, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
-  getPlacementCost, getRailStationTrackRow, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
+  getPlacementCost, getRailStationTrackRow, isRailStationFlipped, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
   getWaterfrontFacing, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';
 export type { PlacementCostQuote, PlacementResult, WaterfrontFacing } from './logic/placement.js';
@@ -211,6 +211,8 @@ export {
   planTown, getTownNeighborConnections, normalizeTownSettings, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, DEFAULT_TOWN,
 } from './logic/townPlan.js';
 export type { TownSettings, TownCharacter, TownPlan } from './logic/townPlan.js';
+export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES } from './logic/autoMaintain.js';
+export type { MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,

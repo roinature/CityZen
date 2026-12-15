@@ -23,6 +23,7 @@ import {
   isFleetBuilding,
   type DrivewayFacing,
 } from './DepotDriveway.js';
+import { ownOpacity } from './Glass.js';
 import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
@@ -198,6 +199,8 @@ export interface Massing {
   facade: number;
 }
 
+/** Height of the zone colours above the ground: just clear of the sidewalks. */
+export const ZONE_TINT_LIFT = WALK_Y + 0.015;
 /** Foundations stop just under the ground so their bottom edge never shows. */
 const FOUNDATION_SINK = 0.04;
 /** A pad less than this above the lowest ground under it needs no foundation. */
@@ -703,13 +706,14 @@ export class CityBuildings {
   }
 
   private applyLayerOpacity(): void {
-    const translucent = this.layerOpacity < 0.99;
     for (const child of this.group.children) {
       if (!(child instanceof THREE.InstancedMesh)) continue;
-      if (child.name === 'empty-lots' || child.name === 'zone-tints') continue;
+      if (child.name === 'zone-tints') continue;
       const mat = child.material as THREE.Material;
+      const opacity = this.layerOpacity * ownOpacity(mat);
+      const translucent = opacity < 0.99;
       mat.transparent = translucent;
-      mat.opacity = this.layerOpacity;
+      mat.opacity = opacity;
       mat.depthWrite = !translucent;
       mat.needsUpdate = true;
     }
@@ -1813,23 +1817,18 @@ export class CityBuildings {
     this.group.add(mesh);
   }
 
-  /** Zone colours (shaded light → dark by density): faint on empty lots, and over every lot while zoning. */
+  /** Zone colours (shaded light → dark by density) over every lot, shown only while the zone tool is selected. */
   private addZoneTints(buildings: readonly PlacedBuilding[], ground: HeightField | null | undefined): void {
     const zones = buildings.filter(b => isZone(b.type));
-    const add = (list: PlacedBuilding[], opacity: number, lift: number, size: number, name: string) => {
-      if (!list.length) return;
-      const mesh = new THREE.Mesh(
-        drapedLotGeometry(list, size, lift, ground),
-        new THREE.MeshLambertMaterial({ transparent: true, opacity, depthWrite: false, vertexColors: true }),
-      );
-      mesh.name = name;
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-      return mesh;
-    };
-    add(zones.filter(b => !b.developmentLevel), 0.2, 0.016, 0.96 * CELL_SIZE, 'empty-lots');
-    const tints = add(zones, 0.6, WALK_Y + 0.015, 0.98 * CELL_SIZE, 'zone-tints');
-    if (tints) tints.visible = this.highlighted;
+    if (!zones.length) return;
+    const tints = new THREE.Mesh(
+      drapedLotGeometry(zones, 0.98 * CELL_SIZE, ZONE_TINT_LIFT, ground),
+      new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.6, depthWrite: false, vertexColors: true }),
+    );
+    tints.name = 'zone-tints';
+    tints.receiveShadow = true;
+    tints.visible = this.highlighted;
+    this.group.add(tints);
   }
 
   private disposeMeshes(): void {

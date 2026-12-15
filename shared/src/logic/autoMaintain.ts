@@ -1,0 +1,1290 @@
+import { BUILDING_DEFS } from '../constants/buildings.js';
+import {
+  getNextUpgradeTier,
+  getUpgradeOutputMultiplier,
+  getUpgradeTierCost,
+} from '../constants/upgrades.js';
+import {
+  BuildingType,
+  UTILITY_PUMP_LEVELS,
+  getEffectivePumpLevel,
+  getPumpCapacityMultiplier,
+  getPumpPowerMultiplier,
+  isRailTrack,
+  isRoad,
+  isRoadDrivable,
+  isRoundabout,
+  isZone,
+  type PlacedBuilding,
+} from '../types/building.js';
+import type { CityState } from '../types/city.js';
+import type { Grid, Position } from '../types/grid.js';
+import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
+import { canPlaceBuilding, clearGridBuilding, getEffectiveSize, setGridBuilding } from './placement.js';
+import { calculateNetIncome } from './resources.js';
+import { getServiceCenter, getServiceRadius, getServiceRadiusAtLevel, getServiceSeries, type ServiceSeries } from './serviceCoverage.js';
+import {
+  CELL_FLAG_POWER,
+  CELL_FLAG_SEWAGE,
+  CELL_FLAG_WATER,
+  POWER_GENERATOR_RADIUS,
+  POWER_LINE_RADIUS,
+  POWER_MAX_SPAN,
+  SEWAGE_PIPE_RADIUS,
+  WATER_PIPE_RADIUS,
+  conductsDistrictPower,
+  evaluateCityUtilities,
+  getBuildingUtilityProfile,
+  getWaterSourceInfo,
+  isGeneratorBuilding,
+  isSewageFacilityBuilding,
+  isWaterFacilityBuilding,
+  type UtilityGridReport,
+  type UtilityNetworkInfo,
+} from './utilities.js';
+
+// ── Public types ─────────────────────────────────────────────
+
+export const MAINTENANCE_CATEGORIES = [
+  'power', 'water', 'sewage', 'police', 'fire', 'health', 'education', 'culture', 'parks',
+] as const;
+export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
+
+/** What a run covers unless the player opts into the extras (schools, arts and parks). */
+export const DEFAULT_MAINTENANCE_CATEGORIES: readonly MaintenanceCategory[] = [
+  'power', 'water', 'sewage', 'police', 'fire', 'health',
+];
+
+interface ActionBase {
+  category: MaintenanceCategory;
+  /** The building acted on. For `place`, an id that later actions in the same plan may refer to. */
+  buildingId: string;
+  type: BuildingType;
+  cost: number;
+}
+
+export type MaintenanceAction =
+  | (ActionBase & { kind: 'place'; position: Position })
+  | (ActionBase & { kind: 'upgrade'; tier: number })
+  | (ActionBase & { kind: 'pump'; level: number });
+
+export interface MaintenancePlan {
+  actions: MaintenanceAction[];
+  cost: number;
+  /** Net income per tick as the city stands, with anything under construction finished. */
+  incomeBefore: number;
+  /** Net income per tick once the plan is built. */
+  incomeAfter: number;
+  /** Empty zoned lots built over. Lots that have grown are never touched. */
+  clearedLots: number;
+  /** True if the budget left something out. */
+  limitedByBudget: boolean;
+  /** Problems the planner could not solve, per category. */
+  notes: Partial<Record<MaintenanceCategory, string>>;
+}
+
+export interface MaintenanceOptions {
+  categories?: readonly MaintenanceCategory[];
+  /** Most the plan may spend. */
+  budget: number;
+}
+
+// ── Tuning ───────────────────────────────────────────────────
+
+/** Expand a network once its load passes this share of capacity... */
+const LOAD_TRIGGER = 0.9;
+/** ...until load is back down to this share. */
+const LOAD_TARGET = 0.8;
+/** Ticks of upkeep counted alongside the purchase price when comparing options. */
+const UPKEEP_HORIZON = 20;
+const HAPPINESS_PRICE = 50;
+/** Rough price of generating one more MW, charged to pumps that draw it. */
+const MW_PRICE = 30;
+/** A new service must reach this many unserved residents, and this share of what it can handle. */
+const MIN_NEW_SERVICE_GAIN = 30;
+const MIN_NEW_SERVICE_USE = 0.1;
+const MIN_UPGRADE_SERVICE_GAIN = 15;
+/** What reaching a lot that nothing covers yet is worth when siting a service. */
+const NEW_COVERAGE_WORTH = 1.5;
+/** What covering a lot in the very centre a second, third and fourth time is worth; fades to nothing at the edge. */
+const OVERLAP_WORTH = [3, 2, 1] as const;
+/** Services of one kind want to be this share of their reach apart: scattered, with reaches that still overlap. */
+const SPACING = 0.8;
+const CROWDING_PENALTY = 300;
+/** Tiles to keep between services of different kinds. */
+const MIXED_SPACING = 7;
+const MIXED_PENALTY = 60;
+/** Times a set of new services is gone over, moving each to suit the others. */
+const SITING_PASSES = 4;
+/** Times the count is revisited once the sites have settled. */
+const SITING_ROUNDS = 3;
+const MAX_STEPS = 40;
+
+const GENERATOR_TYPES = [
+  BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM,
+  BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+] as const;
+
+const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true }> = [
+  { category: 'police', types: [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ], emergency: true },
+  { category: 'fire', types: [BuildingType.FIRE_STATION, BuildingType.FIRE_HQ], emergency: true },
+  { category: 'health', types: [BuildingType.HEALTH_CLINIC, BuildingType.HEALTH_HOSPITAL], emergency: true },
+  { category: 'education', types: [BuildingType.EDU_ELEMENTARY, BuildingType.EDU_LIBRARY, BuildingType.EDU_HIGH_SCHOOL] },
+  { category: 'culture', types: [BuildingType.ART_SCULPTURE_PARK, BuildingType.ART_GALLERY, BuildingType.ART_THEATER] },
+  { category: 'parks', types: [BuildingType.PARK] },
+];
+
+interface PipeSystem {
+  category: 'water' | 'sewage';
+  pipe: BuildingType;
+  slot: 'waterPipeId' | 'sewagePipeId';
+  radius: number;
+  flag: number;
+  /** Facilities that can start or extend a network, cheapest first. */
+  facilities: readonly BuildingType[];
+  isFacility: (type: BuildingType) => boolean;
+  network: (report: UtilityGridReport) => UtilityNetworkInfo;
+  demand: (b: PlacedBuilding) => number;
+  noSite: string;
+}
+
+const WATER: PipeSystem = {
+  category: 'water',
+  pipe: BuildingType.UTILITY_WATER_PIPE,
+  slot: 'waterPipeId',
+  radius: WATER_PIPE_RADIUS,
+  flag: CELL_FLAG_WATER,
+  facilities: [BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TOWER, BuildingType.WATER_TREATMENT],
+  isFacility: isWaterFacilityBuilding,
+  network: r => r.networks.water,
+  demand: b => getBuildingUtilityProfile(b).waterDemandM3,
+  noSite: 'No free water source can reach some lots',
+};
+
+const SEWAGE: PipeSystem = {
+  category: 'sewage',
+  pipe: BuildingType.UTILITY_SEWAGE_PIPE,
+  slot: 'sewagePipeId',
+  radius: SEWAGE_PIPE_RADIUS,
+  flag: CELL_FLAG_SEWAGE,
+  facilities: [BuildingType.SEWAGE_PUMP_STATION, BuildingType.WATER_SEWAGE_PLANT],
+  isFacility: isSewageFacilityBuilding,
+  network: r => r.networks.sewage,
+  demand: b => getBuildingUtilityProfile(b).sewageOutputM3,
+  noSite: 'No free land for sewage treatment can reach some lots',
+};
+
+// ── Cheapest-route search ────────────────────────────────────
+
+type Offset = readonly [dx: number, dz: number];
+const CARDINAL: readonly Offset[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function circleOffsets(radius: number): Offset[] {
+  const out: Offset[] = [];
+  const reach = Math.floor(radius);
+  for (let dx = -reach; dx <= reach; dx++) {
+    for (let dz = -reach; dz <= reach; dz++) {
+      if (dx * dx + dz * dz <= radius * radius + 1e-6) out.push([dx, dz]);
+    }
+  }
+  return out;
+}
+
+function squareOffsets(radius: number): Offset[] {
+  const out: Offset[] = [];
+  for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) out.push([dx, dz]);
+  return out;
+}
+
+// The grid's own coverage circles reach 0.35 tiles past their nominal radius.
+const POLE_REACH = circleOffsets(POWER_LINE_RADIUS + 0.35);
+const GENERATOR_REACH = circleOffsets(POWER_GENERATOR_RADIUS + 0.35);
+const SPAN = circleOffsets(POWER_MAX_SPAN);
+
+interface Field {
+  dist: Float64Array;
+  prev: Int32Array;
+}
+
+/** Dijkstra over grid cells. Entering a cell costs `cellCost` (Infinity blocks it). */
+function searchField(size: number, sources: ReadonlyMap<number, number>, steps: readonly Offset[], cellCost: Float64Array): Field {
+  const dist = new Float64Array(size * size).fill(Infinity);
+  const prev = new Int32Array(size * size).fill(-1);
+  const heap: Array<[number, number]> = [];
+  const push = (d: number, cell: number) => {
+    let i = heap.length;
+    heap.push([d, cell]);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent][0] <= heap[i][0]) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        let next = i;
+        for (const child of [2 * i + 1, 2 * i + 2]) {
+          if (child < heap.length && heap[child][0] < heap[next][0]) next = child;
+        }
+        if (next === i) break;
+        [heap[next], heap[i]] = [heap[i], heap[next]];
+        i = next;
+      }
+    }
+    return top;
+  };
+
+  for (const [cell, d] of sources) {
+    if (d < dist[cell]) {
+      dist[cell] = d;
+      push(d, cell);
+    }
+  }
+  while (heap.length) {
+    const [d, cell] = pop();
+    if (d > dist[cell]) continue;
+    const x = Math.floor(cell / size);
+    const z = cell % size;
+    for (const [dx, dz] of steps) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+      const next = nx * size + nz;
+      const nd = d + cellCost[next];
+      if (nd < dist[next]) {
+        dist[next] = nd;
+        prev[next] = cell;
+        push(nd, next);
+      }
+    }
+  }
+  return { dist, prev };
+}
+
+// ── Pipe layout ──────────────────────────────────────────────
+
+/** How strongly a branch's reach counts against its length; the cheapest resulting network wins. */
+const BRANCH_GREED = [1, 1.25, 1.6] as const;
+
+/**
+ * Plans the fewest pipes that bring every target within reach of a live network.
+ *
+ * Grows the network one branch at a time, always taking the branch that serves the most new
+ * targets for its cost, then removes every pipe the rest can do without. Returns the cells to
+ * lay, each joined to the network by those before it, and the targets no pipe can get to.
+ */
+function layoutPipes(
+  size: number,
+  live: readonly number[],
+  costs: Float64Array,
+  targets: readonly (readonly number[])[],
+  reach: readonly Offset[],
+): { cells: number[]; stranded: number[] } {
+  // Which targets a pipe in each cell would serve.
+  const serves: number[][] = Array.from({ length: size * size }, () => []);
+  targets.forEach((footprint, t) => {
+    for (const cell of footprint) {
+      const x = Math.floor(cell / size), z = cell % size;
+      for (const [dx, dz] of reach) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+        const near = serves[nx * size + nz];
+        if (near[near.length - 1] !== t) near.push(t);
+      }
+    }
+  });
+
+  let best: { cells: number[]; stranded: number[]; cost: number } | null = null;
+  for (const greed of BRANCH_GREED) {
+    const network = new Map(live.map(c => [c, 0]));
+    const laid: number[] = [];
+    const servedBy = new Int32Array(targets.length);
+    for (;;) {
+      const route = bestBranch(size, network, costs, serves, servedBy, greed);
+      if (!route) break;
+      for (const c of route) {
+        network.set(c, 0);
+        laid.push(c);
+        for (const t of serves[c]) servedBy[t]++;
+      }
+    }
+    const kept = prunePipes(size, live, laid, costs, serves, servedBy);
+    const cost = kept.reduce((sum, c) => sum + costs[c], 0);
+    const stranded = targets.flatMap((_, t) => servedBy[t] ? [] : [t]);
+    if (!best || cost < best.cost) best = { cells: kept, stranded, cost };
+  }
+  return best!;
+}
+
+/** The run of new cells that serves the most unserved targets for its cost, or null when none does. */
+function bestBranch(
+  size: number,
+  network: ReadonlyMap<number, number>,
+  costs: Float64Array,
+  serves: readonly number[][],
+  servedBy: Int32Array,
+  greed: number,
+): number[] | null {
+  const { dist, prev } = searchField(size, network, CARDINAL, costs);
+  const children = new Map<number, number[]>();
+  for (let c = 0; c < prev.length; c++) {
+    if (prev[c] < 0) continue;
+    const siblings = children.get(prev[c]);
+    if (siblings) siblings.push(c);
+    else children.set(prev[c], [c]);
+  }
+  // Walk the shortest-path tree, keeping count of what the path down to here would serve.
+  const hits = new Int32Array(servedBy.length);
+  let gain = 0;
+  let goal = -1;
+  let goalScore = 0;
+  const stack: number[] = [];
+  for (const root of network.keys()) for (const c of children.get(root) ?? []) stack.push(c);
+  while (stack.length) {
+    const c = stack.pop()!;
+    if (c < 0) {
+      for (const t of serves[~c]) if (!servedBy[t] && --hits[t] === 0) gain--;
+      continue;
+    }
+    for (const t of serves[c]) if (!servedBy[t] && hits[t]++ === 0) gain++;
+    if (gain > 0) {
+      const score = gain ** greed / Math.max(0.01, dist[c]);
+      if (score > goalScore) {
+        goalScore = score;
+        goal = c;
+      }
+    }
+    stack.push(~c);
+    for (const child of children.get(c) ?? []) stack.push(child);
+  }
+  if (goal < 0) return null;
+  const route: number[] = [];
+  for (let c = goal; c >= 0 && !network.has(c); c = prev[c]) route.push(c);
+  return route.reverse();
+}
+
+/** Drops pipes that serve nobody alone and that nothing depends on, and orders the rest from the source out. */
+function prunePipes(
+  size: number,
+  live: readonly number[],
+  laid: readonly number[],
+  costs: Float64Array,
+  serves: readonly number[][],
+  servedBy: Int32Array,
+): number[] {
+  const rank = new Map(laid.map((c, i) => [c, i]));
+  const sources = new Set(live);
+  /** Cells still joined to a source without `missing`, earliest branches first. */
+  const joined = (missing: number): number[] => {
+    const seen = new Set<number>();
+    const frontier: number[] = [];
+    const visit = (cell: number) => {
+      const x = Math.floor(cell / size), z = cell % size;
+      for (const [dx, dz] of CARDINAL) {
+        const nx = x + dx, nz = z + dz;
+        const next = nx * size + nz;
+        if (nx < 0 || nz < 0 || nx >= size || nz >= size || next === missing || seen.has(next) || !rank.has(next)) continue;
+        seen.add(next);
+        frontier.push(next);
+      }
+    };
+    for (const c of sources) visit(c);
+    const order: number[] = [];
+    while (frontier.length) {
+      let first = 0;
+      if (missing < 0) for (let i = 1; i < frontier.length; i++) if (rank.get(frontier[i])! < rank.get(frontier[first])!) first = i;
+      const [c] = frontier.splice(first, 1);
+      order.push(c);
+      visit(c);
+    }
+    return order;
+  };
+
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of [...rank.keys()].reverse()) {
+      if (costs[c] === 0 || serves[c].some(t => servedBy[t] < 2)) continue;
+      if (joined(c).length < rank.size - 1) continue;
+      rank.delete(c);
+      for (const t of serves[c]) servedBy[t]--;
+      changed = true;
+    }
+  }
+  return joined(-1);
+}
+
+// ── Draft city ───────────────────────────────────────────────
+
+interface OpenSite {
+  /** Cells covered, the building's own position first. */
+  cells: number[];
+  position: Position;
+  penalty: number;
+}
+
+/** A scratch copy of the city that the planner builds on, recording each action it takes. */
+class Draft {
+  readonly size: number;
+  grid: Grid;
+  buildings: PlacedBuilding[];
+  actions: MaintenanceAction[] = [];
+  spent = 0;
+  limitedByBudget = false;
+  clearedLots = 0;
+  private byId: Map<string, PlacedBuilding>;
+  private nextId = 0;
+  private cachedReport: UtilityGridReport | null = null;
+  private terrainReport?: UtilityGridReport;
+
+  constructor(readonly city: CityState, private readonly budget: number) {
+    this.size = city.grid.length;
+    this.grid = city.grid.map(column => column.map(cell => ({ ...cell })));
+    // Work already under way counts as finished, so a second run doesn't order it again.
+    this.buildings = city.buildings.map(b => b.construction ? { ...b, construction: undefined } : b);
+    this.byId = new Map(this.buildings.map(b => [b.id, b]));
+  }
+
+  state(): CityState {
+    return { ...this.city, grid: this.grid, buildings: this.buildings };
+  }
+
+  report(): UtilityGridReport {
+    // Nothing the planner builds changes the terrain.
+    this.cachedReport ??= evaluateCityUtilities(this.state(), this.terrainReport);
+    return this.terrainReport = this.cachedReport;
+  }
+
+  get(id: string | null | undefined): PlacedBuilding | undefined {
+    return id ? this.byId.get(id) : undefined;
+  }
+
+  afford(cost: number): boolean {
+    if (this.spent + cost <= this.budget) return true;
+    this.limitedByBudget = true;
+    return false;
+  }
+
+  /** Runs `work`; if it returns false everything it did is undone. */
+  attempt(work: () => boolean): boolean {
+    const saved = {
+      grid: this.grid.map(column => column.map(cell => ({ ...cell }))),
+      buildings: this.buildings.slice(),
+      actions: this.actions.length,
+      spent: this.spent,
+      clearedLots: this.clearedLots,
+      report: this.cachedReport,
+    };
+    if (work()) return true;
+    this.grid = saved.grid;
+    this.buildings = saved.buildings;
+    this.byId = new Map(this.buildings.map(b => [b.id, b]));
+    this.actions.length = saved.actions;
+    this.spent = saved.spent;
+    this.clearedLots = saved.clearedLots;
+    this.cachedReport = saved.report;
+    return false;
+  }
+
+  place(category: MaintenanceCategory, type: BuildingType, cell: number): PlacedBuilding | null {
+    const position = { x: Math.floor(cell / this.size), z: cell % this.size };
+    const { cost } = BUILDING_DEFS[type];
+    if (!this.afford(cost)) return null;
+    if (!canPlaceBuilding(this.grid, position, type, this.city.resources, true, this.buildings).valid) return null;
+
+    const building: PlacedBuilding = {
+      id: `plan-${this.nextId++}`, type, position, placedBy: this.city.ownerId, placedAt: this.city.tick,
+    };
+    if (type !== BuildingType.UTILITY_POWER_LINE && type !== BuildingType.UTILITY_WATER_PIPE && type !== BuildingType.UTILITY_SEWAGE_PIPE) {
+      const replaced = new Set(this.footprint(building).map(c => this.surfaceId(c)));
+      for (const id of replaced) {
+        const lot = this.get(id);
+        if (!lot) continue;
+        clearGridBuilding(this.grid, lot);
+        this.buildings = this.buildings.filter(b => b !== lot);
+        this.byId.delete(lot.id);
+        this.clearedLots++;
+      }
+    }
+    setGridBuilding(this.grid, building);
+    this.buildings.push(building);
+    this.byId.set(building.id, building);
+    this.record({ kind: 'place', category, buildingId: building.id, type, position, cost });
+    return building;
+  }
+
+  upgrade(category: MaintenanceCategory, building: PlacedBuilding): boolean {
+    const tier = getNextUpgradeTier(building);
+    if (!tier) return false;
+    const cost = getUpgradeTierCost(building.type, tier.tier);
+    if (!this.afford(cost)) return false;
+    this.swap(building, { ...building, upgradeLevel: tier.tier });
+    this.record({ kind: 'upgrade', category, buildingId: building.id, type: building.type, tier: tier.tier, cost });
+    return true;
+  }
+
+  raisePump(category: MaintenanceCategory, building: PlacedBuilding): boolean {
+    const level = getEffectivePumpLevel(building) + 1;
+    this.swap(building, { ...building, pumpLevel: level });
+    this.record({ kind: 'pump', category, buildingId: building.id, type: building.type, level, cost: 0 });
+    return true;
+  }
+
+  footprint(b: Pick<PlacedBuilding, 'type' | 'position' | 'orientation'>): number[] {
+    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    const cells: number[] = [];
+    for (let x = b.position.x; x < b.position.x + w; x++) {
+      for (let z = b.position.z; z < b.position.z + d; z++) {
+        if (x >= 0 && z >= 0 && x < this.size && z < this.size) cells.push(x * this.size + z);
+      }
+    }
+    return cells;
+  }
+
+  cell(index: number) {
+    return this.grid[Math.floor(index / this.size)][index % this.size];
+  }
+
+  surface(index: number): PlacedBuilding | undefined {
+    return this.get(this.surfaceId(index));
+  }
+
+  /** Every cell `offsets` reaches from `cells`. */
+  spread(cells: Iterable<number>, offsets: readonly Offset[]): Uint8Array {
+    const mask = new Uint8Array(this.size * this.size);
+    for (const c of cells) this.stamp(mask, c, offsets);
+    return mask;
+  }
+
+  stamp(mask: Uint8Array, cell: number, offsets: readonly Offset[]): void {
+    const x = Math.floor(cell / this.size), z = cell % this.size;
+    for (const [dx, dz] of offsets) {
+      const nx = x + dx, nz = z + dz;
+      if (nx >= 0 && nz >= 0 && nx < this.size && nz < this.size) mask[nx * this.size + nz] = 1;
+    }
+  }
+
+  /** The open site with the lowest score, or -1. */
+  findSite(type: BuildingType, score: (cells: number[], position: Position) => number): number {
+    let best = -1;
+    let bestScore = Infinity;
+    for (const site of this.openSites(type)) {
+      const total = score(site.cells, site.position) + site.penalty;
+      if (total < bestScore) {
+        best = site.cells[0];
+        bestScore = total;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Everywhere a building fits. Only vacant land and empty zoned lots qualify (lots at a
+   * penalty): nothing that has grown is ever cleared.
+   */
+  openSites(type: BuildingType, needsRoad = false): OpenSite[] {
+    const { w, d } = getEffectiveSize(type);
+    const sites: OpenSite[] = [];
+    for (let x = 0; x + w <= this.size; x++) {
+      for (let z = 0; z + d <= this.size; z++) {
+        const cells: number[] = [];
+        let lots = 0;
+        let open = true;
+        for (let cx = x; cx < x + w && open; cx++) {
+          for (let cz = z; cz < z + d; cz++) {
+            const cell = this.grid[cx][cz];
+            const occupant = this.get(cell.buildingId);
+            const emptyLot = occupant !== undefined && isZone(occupant.type) && !occupant.developmentLevel;
+            if (cell.terrain || cell.railId || (cell.buildingId && !emptyLot)) {
+              open = false;
+              break;
+            }
+            if (emptyLot) lots++;
+            cells.push(cx * this.size + cz);
+          }
+        }
+        if (!open) continue;
+        const onRoad = this.touchesRoad(x, z, w, d);
+        if (needsRoad && !onRoad) continue;
+        if (!canPlaceBuilding(this.grid, { x, z }, type, this.city.resources, true, this.buildings).valid) continue;
+        sites.push({ cells, position: { x, z }, penalty: lots * 3 + (onRoad ? 0 : 2) });
+      }
+    }
+    return sites;
+  }
+
+  private touchesRoad(x: number, z: number, w: number, d: number): boolean {
+    const road = (cx: number, cz: number) => {
+      const b = this.get(this.grid[cx]?.[cz]?.buildingId);
+      return b !== undefined && isRoadDrivable(b.type) && !isRoundabout(b.type);
+    };
+    for (let i = 0; i < w; i++) if (road(x + i, z - 1) || road(x + i, z + d)) return true;
+    for (let i = 0; i < d; i++) if (road(x - 1, z + i) || road(x + w, z + i)) return true;
+    return false;
+  }
+
+  private surfaceId(index: number): string | null {
+    return this.cell(index).buildingId;
+  }
+
+  private swap(old: PlacedBuilding, next: PlacedBuilding): void {
+    this.buildings = this.buildings.map(b => b.id === old.id ? next : b);
+    this.byId.set(next.id, next);
+  }
+
+  private record(action: MaintenanceAction): void {
+    this.actions.push(action);
+    this.spent += action.cost;
+    this.cachedReport = null;
+  }
+}
+
+// ── Planner ──────────────────────────────────────────────────
+
+interface Option {
+  gain: number;
+  price: number;
+  /** Can't be repeated: an upgrade or pump setting rather than a new building. */
+  once?: true;
+  run: () => boolean;
+}
+
+/** Price of owning something for a while, not just buying it. */
+function ownershipPrice(type: BuildingType): number {
+  const { cost, effects } = BUILDING_DEFS[type];
+  return cost + UPKEEP_HORIZON * (effects.maintenance ?? 0)
+    + HAPPINESS_PRICE * Math.max(0, -(effects.happiness ?? 0))
+    + MW_PRICE * (effects.powerDemandMW ?? 0);
+}
+
+function upgradePrice(b: PlacedBuilding): number {
+  const tier = getNextUpgradeTier(b);
+  if (!tier) return Infinity;
+  return getUpgradeTierCost(b.type, tier.tier) + UPKEEP_HORIZON * 0.3 * (BUILDING_DEFS[b.type].effects.maintenance ?? 0);
+}
+
+class Planner {
+  readonly notes: MaintenancePlan['notes'] = {};
+
+  constructor(private readonly draft: Draft, private readonly selected: ReadonlySet<MaintenanceCategory>) {}
+
+  run(): void {
+    if (this.selected.has('power')) {
+      this.connectPower('power', this.powerTargets());
+      this.growPower('power');
+    }
+    for (const system of [WATER, SEWAGE]) {
+      if (!this.selected.has(system.category)) continue;
+      this.extendPipes(system, system.category, this.pipeTargets(system));
+      this.growPipes(system, system.category);
+    }
+    for (const plan of SERVICE_PLANS) {
+      if (this.selected.has(plan.category)) this.planService(plan);
+    }
+  }
+
+  private note(category: MaintenanceCategory, text: string): void {
+    this.notes[category] ??= text;
+  }
+
+  /** Takes the option that would meet `need` for the least money overall, repeated as often as it takes. */
+  private choose(options: Option[], need: number): boolean {
+    const total = (o: Option) =>
+      !Number.isFinite(need) ? o.price / o.gain
+        : o.gain >= need ? o.price
+          : o.price * (o.once ? need / o.gain : Math.ceil(need / o.gain));
+    const ranked = options.filter(o => o.gain > 0 && Number.isFinite(o.price)).sort((a, b) => total(a) - total(b));
+    return ranked.some(option => this.draft.attempt(option.run));
+  }
+
+  // ── Power ──
+
+  /** Every lot and consumer that should have electricity. Street lamps go without. */
+  private powerTargets(): Set<string> {
+    return new Set(this.draft.buildings.filter(b =>
+      isZone(b.type) || (!isRoad(b.type) && !isRailTrack(b.type) && getBuildingUtilityProfile(b).powerDemandMW > 0),
+    ).map(b => b.id));
+  }
+
+  private unserved(ids: ReadonlySet<string>, flag: number): PlacedBuilding[] {
+    const { cellFlags } = this.draft.report();
+    return this.draft.buildings.filter(b => ids.has(b.id) && !this.draft.footprint(b).some(c => cellFlags[c] & flag));
+  }
+
+  private poleCosts(): Float64Array {
+    const costs = new Float64Array(this.draft.size ** 2);
+    for (let i = 0; i < costs.length; i++) {
+      const cell = this.draft.cell(i);
+      const surface = this.draft.get(cell.buildingId);
+      costs[i] = cell.powerLineId || (surface && isGeneratorBuilding(surface.type)) || surface?.type === BuildingType.ENERGY_SUBSTATION ? 0
+        : cell.terrain === 'water' ? Infinity
+          : 10 + (surface ? (isRoad(surface.type) ? 1 : 5) : 0) + (cell.railId ? 5 : 0);
+    }
+    return costs;
+  }
+
+  /** Where a pole line can start from electricity grid `cid` (or any live grid). */
+  private powerSources(costs: Float64Array, cid?: number): Map<number, number> {
+    const { draft } = this;
+    const report = draft.report();
+    const sources = new Map<number, number>();
+    const liveDistrict: number[] = [];
+    const { capacity, componentOf } = report.networks.power;
+    for (const b of draft.buildings) {
+      const own = componentOf.get(b.id);
+      if (own !== undefined) {
+        if (capacity[own] > 0 && (cid === undefined || own === cid)) for (const c of draft.footprint(b)) sources.set(c, 0);
+      } else if (conductsDistrictPower(b.type)) {
+        const sub = report.buildings.get(b.id)?.subgridId ?? null;
+        if (sub !== null && (cid === undefined || sub === cid)) liveDistrict.push(...draft.footprint(b));
+      }
+    }
+    // A pole standing close to a live district picks up its electricity.
+    draft.spread(liveDistrict, POLE_REACH).forEach((near, c) => {
+      if (near && !sources.has(c) && Number.isFinite(costs[c])) sources.set(c, costs[c]);
+    });
+    return sources;
+  }
+
+  private connectPower(category: MaintenanceCategory, ids: ReadonlySet<string>): boolean {
+    const { draft } = this;
+    const given = new Set<string>();
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const targets = this.unserved(ids, CELL_FLAG_POWER).filter(b => !given.has(b.id));
+      if (!targets.length) break;
+      const costs = this.poleCosts();
+      const sources = this.powerSources(costs);
+      if (!sources.size) {
+        if (this.buildFirstGenerator(category, targets)) continue;
+        if (!draft.limitedByBudget) this.note(category, 'No free land for a power plant');
+        return false;
+      }
+      const { dist, prev } = searchField(draft.size, sources, SPAN, costs);
+      const goal = nearest(draft.spread(targets.flatMap(b => draft.footprint(b)), POLE_REACH), dist);
+      if (goal < 0) {
+        this.note(category, 'Some lots are too far across water for a power line');
+        return false;
+      }
+      if (!draft.attempt(() => this.layPath(category, BuildingType.UTILITY_POWER_LINE, goal, prev, c => costs[c] === 0))) return false;
+      // Never retry a lot that its own line failed to reach.
+      const left = this.unserved(ids, CELL_FLAG_POWER);
+      if (left.length >= targets.length + given.size) for (const b of left) given.add(b.id);
+    }
+    return this.unserved(ids, CELL_FLAG_POWER).length === 0;
+  }
+
+  /** Places the cells of a route that don't already carry this conduit. */
+  private layPath(category: MaintenanceCategory, type: BuildingType, goal: number, prev: Int32Array, existing: (cell: number) => boolean): boolean {
+    const route: number[] = [];
+    for (let c = goal; c >= 0; c = prev[c]) if (!existing(c)) route.push(c);
+    if (!this.draft.afford(route.length * BUILDING_DEFS[type].cost)) return false;
+    return route.reverse().every(c => this.draft.place(category, type, c) !== null);
+  }
+
+  private buildFirstGenerator(category: MaintenanceCategory, targets: PlacedBuilding[]): boolean {
+    const { draft } = this;
+    const demand = draft.buildings.reduce((sum, b) => sum + getBuildingUtilityProfile(b).powerDemandMW, 0);
+    const near = draft.spread(targets.flatMap(b => draft.footprint(b)), GENERATOR_REACH);
+    const center = centroid(targets);
+    return this.choose(GENERATOR_TYPES.map(type => ({
+      gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
+      price: ownershipPrice(type),
+      run: () => {
+        const site = draft.findSite(type, (cells, p) =>
+          (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.nuisance(type, p));
+        return site >= 0 && draft.place(category, type, site) !== null;
+      },
+    })), Math.max(1, demand / LOAD_TARGET));
+  }
+
+  /** Adds generation to every overloaded grid. */
+  private growPower(category: MaintenanceCategory): boolean {
+    const { draft } = this;
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const { capacity, demand, componentOf } = draft.report().networks.power;
+      const cid = capacity.findIndex((mw, i) => mw > 0 && demand[i] > mw * LOAD_TRIGGER);
+      if (cid < 0) return true;
+      const options: Option[] = draft.buildings
+        .filter(b => componentOf.get(b.id) === cid && isGeneratorBuilding(b.type))
+        .map(b => ({ gain: upgradeGain(b, BUILDING_DEFS[b.type].effects.powerGenerationMW!), price: upgradePrice(b), once: true, run: () => draft.upgrade(category, b) }));
+      for (const type of GENERATOR_TYPES) {
+        options.push({
+          gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
+          price: ownershipPrice(type),
+          run: () => this.addGenerator(category, type, cid),
+        });
+      }
+      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid])) {
+        if (!draft.limitedByBudget) this.note(category, 'No free land for another power plant');
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private addGenerator(category: MaintenanceCategory, type: BuildingType, cid: number): boolean {
+    const { draft } = this;
+    const costs = this.poleCosts();
+    const field = searchField(draft.size, this.powerSources(costs, cid), SPAN, costs);
+    const site = draft.findSite(type, (cells, p) => Math.min(...cells.map(c => field.dist[c])) + this.nuisance(type, p));
+    if (site < 0 || !Number.isFinite(Math.min(...draft.footprint({ type, position: { x: Math.floor(site / draft.size), z: site % draft.size } }).map(c => field.dist[c])))) return false;
+    const anchor = draft.buildings.find(b => draft.report().networks.power.componentOf.get(b.id) === cid)!;
+    const plant = draft.place(category, type, site);
+    if (!plant) return false;
+
+    const joined = () => {
+      const { componentOf } = draft.report().networks.power;
+      return componentOf.get(plant.id) === componentOf.get(anchor.id);
+    };
+    if (joined()) return true;
+    // Too far to join by itself: run poles from the grid to within one span of the plant.
+    const goal = nearest(draft.spread(draft.footprint(plant), SPAN), field.dist);
+    return goal >= 0
+      && this.layPath(category, BuildingType.UTILITY_POWER_LINE, goal, field.prev, c => costs[c] === 0)
+      && joined();
+  }
+
+  /** Keeps smokestacks and treatment works away from homes where there's a choice. */
+  private nuisance(type: BuildingType, p: Position): number {
+    if ((BUILDING_DEFS[type].effects.happiness ?? 0) >= 0) return 0;
+    const reach = 4;
+    const { w, d } = getEffectiveSize(type);
+    let homes = 0;
+    for (let x = Math.max(0, p.x - reach); x < Math.min(this.draft.size, p.x + w + reach); x++) {
+      for (let z = Math.max(0, p.z - reach); z < Math.min(this.draft.size, p.z + d + reach); z++) {
+        if (this.draft.get(this.draft.grid[x][z].buildingId)?.type === BuildingType.ZONE_RESIDENTIAL) homes++;
+      }
+    }
+    return Math.min(8, homes * 0.5);
+  }
+
+  // ── Water & sewage ──
+
+  private pipeTargets(system: PipeSystem): Set<string> {
+    return new Set(this.draft.buildings.filter(b => isZone(b.type) || system.demand(b) > 0).map(b => b.id));
+  }
+
+  private pipeCosts(system: PipeSystem): Float64Array {
+    const costs = new Float64Array(this.draft.size ** 2);
+    for (let i = 0; i < costs.length; i++) {
+      const cell = this.draft.cell(i);
+      const surface = this.draft.get(cell.buildingId);
+      costs[i] = cell[system.slot] || (surface && system.isFacility(surface.type)) ? 0
+        : cell.terrain === 'water' ? Infinity
+          : surface && isRoad(surface.type) ? 4 : 5;
+    }
+    return costs;
+  }
+
+  private liveCells(system: PipeSystem, cid?: number): number[] {
+    const { capacity, componentOf } = system.network(this.draft.report());
+    return this.draft.buildings.flatMap(b => {
+      const own = componentOf.get(b.id);
+      return own !== undefined && capacity[own] > 0 && (cid === undefined || own === cid) ? this.draft.footprint(b) : [];
+    });
+  }
+
+  /** Runs pipes from working networks until every given building is in reach. */
+  private extendPipes(system: PipeSystem, category: MaintenanceCategory, ids: ReadonlySet<string>, mayFound = true): boolean {
+    const { draft } = this;
+    const reach = squareOffsets(system.radius);
+    for (let round = 0; round < MAX_STEPS; round++) {
+      let targets = this.unserved(ids, system.flag);
+      if (!targets.length) return true;
+      const before = targets.length;
+      const live = this.liveCells(system);
+      if (live.length) {
+        const costs = this.pipeCosts(system);
+        const { cells, stranded } = layoutPipes(draft.size, live, costs, targets.map(b => draft.footprint(b)), reach);
+        // Laid from the source out, so stopping at the budget still leaves working pipes.
+        for (const c of cells) {
+          if (costs[c] > 0 && !draft.place(category, system.pipe, c)) return false;
+        }
+        targets = stranded.map(t => targets[t]);
+      }
+
+      if (targets.length) {
+        if (!mayFound) return false;
+        if (!draft.attempt(() => this.foundNetwork(system, category, targets))) {
+          if (!draft.limitedByBudget) this.note(category, system.noSite);
+          return false;
+        }
+      } else if (this.unserved(ids, system.flag).length >= before) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** Builds a working water source or treatment site within pipe reach of `targets`. */
+  private foundNetwork(system: PipeSystem, category: MaintenanceCategory, targets: PlacedBuilding[]): boolean {
+    const { draft } = this;
+    const costs = this.pipeCosts(system);
+    const search = (buildings: PlacedBuilding[]) =>
+      searchField(draft.size, new Map(buildings.flatMap(b => draft.footprint(b)).map(c => [c, 0])), CARDINAL, costs).dist;
+    // Only count targets on this side of the water.
+    const mainland = search([targets[0]]);
+    const served = targets.filter(b => draft.footprint(b).some(c => Number.isFinite(mainland[c])));
+    const center = centroid(served);
+    // Close to the lots: water works central among them, sewage works out toward the edge of town.
+    const pull = system.category === 'water' ? 1 : -0.25;
+    const dist = search(served).map((d, c) =>
+      d + pull * Math.hypot(Math.floor(c / draft.size) - center.x, c % draft.size - center.z));
+    return system.facilities.some(type => draft.attempt(() => {
+      const plant = this.placePipeFacility(system, category, type, dist, true);
+      if (!plant) return false;
+      const { capacity, componentOf } = system.network(draft.report());
+      return capacity[componentOf.get(plant.id)!] > 0;
+    }));
+  }
+
+  private placePipeFacility(system: PipeSystem, category: MaintenanceCategory, type: BuildingType, dist: Float64Array, needsSource: boolean): PlacedBuilding | null {
+    const { draft } = this;
+    const reachable = (cells: number[]) => Math.min(...cells.map(c => dist[c]));
+    const site = draft.findSite(type, (cells, p) => {
+      if (system.category === 'water' && (needsSource || type === BuildingType.WATER_PUMP_STATION) && !this.richness(cells)) return Infinity;
+      return reachable(cells) + this.nuisance(type, p);
+    });
+    if (site < 0) return null;
+    const plant = draft.place(category, type, site);
+    if (!plant || !this.connectPower(category, new Set([plant.id]))) return null;
+    return this.settlePower() ? plant : null;
+  }
+
+  /** Best yield of a pumpable water source under these cells, or 0. */
+  private richness(cells: number[]): number {
+    const { draft } = this;
+    return Math.max(0, ...cells.map(c => {
+      const info = getWaterSourceInfo(draft.grid, Math.floor(c / draft.size), c % draft.size, draft.city.siteId);
+      return info.isWaterSource && info.kind !== 'open_water' ? info.richness : 0;
+    }));
+  }
+
+  /** Rated output of a facility before pump level and upgrades. */
+  private baseOutput(b: PlacedBuilding): number {
+    const { effects } = BUILDING_DEFS[b.type];
+    if (isSewageFacilityBuilding(b.type)) return effects.sewageCapacityM3 ?? 0;
+    const richness = this.richness(this.draft.footprint(b));
+    if (b.type === BuildingType.WATER_PUMP_STATION) return (effects.waterSupplyM3 ?? 0) * richness;
+    return (effects.waterSupplyM3 ?? 0) * (richness ? 1 : 0.8);
+  }
+
+  /** Raises pumps, upgrades or adds facilities on every overloaded network. */
+  private growPipes(system: PipeSystem, category: MaintenanceCategory): boolean {
+    const { draft } = this;
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const { capacity, demand, componentOf } = system.network(draft.report());
+      const cid = capacity.findIndex((m3, i) => m3 > 0 && demand[i] > m3 * LOAD_TRIGGER);
+      if (cid < 0) return true;
+      const options: Option[] = [];
+      for (const b of draft.buildings) {
+        if (componentOf.get(b.id) !== cid || !system.isFacility(b.type)) continue;
+        const base = this.baseOutput(b);
+        const pump = UTILITY_PUMP_LEVELS[b.type]!;
+        const level = getEffectivePumpLevel(b);
+        if (level < pump.maxLevel) {
+          const raised = { ...b, pumpLevel: level + 1 };
+          options.push({
+            gain: base * getUpgradeOutputMultiplier(b) * (getPumpCapacityMultiplier(raised) - getPumpCapacityMultiplier(b)),
+            price: UPKEEP_HORIZON * pump.upkeepPerLevel
+              + MW_PRICE * (BUILDING_DEFS[b.type].effects.powerDemandMW ?? 0) * (getPumpPowerMultiplier(raised) - getPumpPowerMultiplier(b)),
+            once: true,
+            run: () => draft.raisePump(category, b) && this.settlePower(),
+          });
+        }
+        options.push({
+          gain: upgradeGain(b, base * getPumpCapacityMultiplier(b)),
+          price: upgradePrice(b), once: true,
+          run: () => draft.upgrade(category, b) && this.settlePower(),
+        });
+      }
+      for (const type of system.facilities) {
+        const { effects } = BUILDING_DEFS[type];
+        options.push({
+          gain: 0.8 * (effects.waterSupplyM3 ?? effects.sewageCapacityM3 ?? 0),
+          price: ownershipPrice(type),
+          run: () => this.addPipeFacility(system, category, type, cid),
+        });
+      }
+      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid])) {
+        if (!draft.limitedByBudget) this.note(category, `No free land for more ${system.category} capacity`);
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private addPipeFacility(system: PipeSystem, category: MaintenanceCategory, type: BuildingType, cid: number): boolean {
+    const { draft } = this;
+    const costs = this.pipeCosts(system);
+    const { dist, prev } = searchField(draft.size, new Map(this.liveCells(system, cid).map(c => [c, 0])), CARDINAL, costs);
+    const plant = this.placePipeFacility(system, category, type, dist, false);
+    if (!plant) return false;
+    const own = new Set(draft.footprint(plant));
+    const goal = [...own].reduce((a, b) => dist[b] < dist[a] ? b : a);
+    return Number.isFinite(dist[goal])
+      && this.layPath(category, system.pipe, goal, prev, c => costs[c] === 0 || own.has(c));
+  }
+
+  /** Makes sure something just built doesn't black out its neighbours. */
+  private settlePower(): boolean {
+    return !this.selected.has('power') || this.growPower('power');
+  }
+
+  // ── Neighbourhood services ──
+
+  /**
+   * Decides how many services of a kind the city needs, then settles where they go as a set:
+   * reaches spread to cover the whole town and overlap toward its centre.
+   */
+  private planService({ category, types, emergency }: (typeof SERVICE_PLANS)[number]): void {
+    const { draft } = this;
+    const populations = new Map((draft.city.resources.zonePopulations ?? []).map(e => [e.buildingId, e.population]));
+    const lots = draft.buildings
+      .filter(b => b.type === BuildingType.ZONE_RESIDENTIAL)
+      .map(b => ({ x: b.position.x + 0.5, z: b.position.z + 0.5, residents: b.developmentLevel ? populations.get(b.id) ?? 0 : 0 }));
+    if (!lots.length) return;
+    const centrality = centralityOf(lots);
+    const otherKinds = draft.buildings
+      .filter(b => getServiceSeries(b.type) !== null && getServiceSeries(b.type) !== category && b.type !== BuildingType.PARK)
+      .map(b => getServiceCenter(b));
+    const sites = new Map(types.map(type => [type, draft.openSites(type, true)]));
+
+    const providers: Provider[] = draft.buildings
+      .filter(b => getServiceSeries(b.type) === category)
+      .map(building => ({ building, planned: false }));
+
+    const reaches = new Map<string, number[]>();
+    /** Indices of the lots a service reaches. */
+    const reachOf = (building: PlacedBuilding): number[] => {
+      const { x, z } = getServiceCenter(building), radius = getServiceRadius(building);
+      const key = `${x},${z},${radius}`;
+      let reached = reaches.get(key);
+      if (!reached) {
+        reached = [];
+        for (let i = 0; i < lots.length; i++) if ((lots[i].x - x) ** 2 + (lots[i].z - z) ** 2 <= radius * radius) reached.push(i);
+        reaches.set(key, reached);
+      }
+      return reached;
+    };
+
+    /** Residents still without this service, per lot, once `active` have filled up. */
+    const unserved = (active: readonly Provider[]): number[] => {
+      const left = lots.map(lot => lot.residents);
+      for (const { building } of active) {
+        const reached = reachOf(building);
+        const total = reached.reduce((sum, i) => sum + left[i], 0);
+        const share = total > 0 ? Math.min(1, serviceCapacity(building) / total) : 0;
+        for (const i of reached) left[i] -= left[i] * share;
+      }
+      return left;
+    };
+
+    /** The best place for `building` beside `others`, and how many unserved residents it would take on. */
+    const bestSite = (building: PlacedBuilding, others: readonly Provider[], minGain: number) => {
+      const radius = getServiceRadius(building);
+      const capacity = serviceCapacity(building);
+      const left = unserved(others);
+      const circles = others.map(o => ({ ...getServiceCenter(o.building), radius: getServiceRadius(o.building) }));
+      const times = new Uint8Array(lots.length);
+      for (const o of others) for (const i of reachOf(o.building)) times[i]++;
+      const worth = lots.map((_, i) =>
+        times[i] === 0 ? NEW_COVERAGE_WORTH + centrality[i] : (OVERLAP_WORTH[times[i] - 1] ?? 0) * centrality[i]);
+      // Scores are out of 100 for coverage and 100 for residents, whatever the building's size.
+      const fullWorth = [...worth].sort((a, b) => b - a).slice(0, Math.ceil(radius * radius)).reduce((a, b) => a + b, 0) || 1;
+      const fullGain = Math.min(capacity, left.reduce((a, b) => a + b, 0)) || 1;
+      const taken = new Set(others.filter(o => o.planned).flatMap(o => draft.footprint(o.building)));
+      const { w, d } = getEffectiveSize(building.type);
+
+      let best: { position: Position; gain: number; score: number } | null = null;
+      for (const site of sites.get(building.type) ?? []) {
+        if (site.cells.some(c => taken.has(c))) continue;
+        const x = site.position.x + w / 2, z = site.position.z + d / 2;
+        let reached = 0, value = 0;
+        for (let i = 0; i < lots.length; i++) {
+          const dx = lots[i].x - x, dz = lots[i].z - z;
+          if (dx * dx + dz * dz > radius * radius) continue;
+          reached += left[i];
+          value += worth[i];
+        }
+        const gain = Math.min(capacity, reached);
+        if (gain < minGain) continue;
+        let score = site.penalty - 100 * gain / fullGain - 100 * value / fullWorth;
+        for (const c of circles) {
+          const wanted = SPACING * (radius + c.radius) / 2;
+          score += CROWDING_PENALTY * Math.max(0, 1 - Math.hypot(c.x - x, c.z - z) / wanted);
+        }
+        for (const c of otherKinds) score += MIXED_PENALTY * Math.max(0, 1 - Math.hypot(c.x - x, c.z - z) / MIXED_SPACING);
+        if (!best || score < best.score) best = { position: site.position, gain, score };
+      }
+      return best;
+    };
+
+    const jobs: Array<{ provider: Provider; upgrade: boolean }> = [];
+    let blocked = false;
+    /** Adds services and upgrades until nobody worth reaching is left out. */
+    const addMissing = () => {
+      for (let step = jobs.length; step < MAX_STEPS; step++) {
+        const missing = unserved(providers).reduce((a, b) => a + b, 0);
+        // The first station answers emergencies as well, so it doesn't have to pay its way.
+        const first = emergency && !providers.some(p => types.includes(p.building.type))
+          && draft.buildings.filter(b => isZone(b.type) && b.developmentLevel).length >= EMERGENCY_MIN_DEVELOPED_ZONES;
+        if (!first && missing < MIN_UPGRADE_SERVICE_GAIN) break;
+
+        let pick: { value: number; commit: () => void } | null = null;
+        const consider = (gain: number, price: number, commit: () => void) => {
+          if (!pick || gain / price > pick.value) pick = { value: gain / price, commit };
+        };
+        for (const type of types) {
+          const building: PlacedBuilding = { id: `site-${step}`, type, position: { x: 0, z: 0 }, placedBy: '', placedAt: 0 };
+          const site = bestSite(building, providers, first ? 0 : Math.max(MIN_NEW_SERVICE_GAIN, MIN_NEW_SERVICE_USE * serviceCapacity(building)));
+          if (!sites.get(type)!.length) blocked = true;
+          if (!site) continue;
+          consider(Math.max(1, site.gain), ownershipPrice(type), () => {
+            const provider = { building: { ...building, position: site.position }, planned: true };
+            providers.push(provider);
+            jobs.push({ provider, upgrade: false });
+          });
+        }
+        if (!first) {
+          for (const provider of providers) {
+            const tier = getNextUpgradeTier(provider.building);
+            if (!tier) continue;
+            const upgraded = { ...provider.building, upgradeLevel: tier.tier };
+            const gain = missing - unserved(providers.map(p => p === provider ? { ...p, building: upgraded } : p)).reduce((a, b) => a + b, 0);
+            if (gain < MIN_UPGRADE_SERVICE_GAIN) continue;
+            consider(gain, upgradePrice(provider.building), () => {
+              provider.building = upgraded;
+              jobs.push({ provider, upgrade: true });
+            });
+          }
+        }
+        if (!pick) break;
+        (pick as { commit: () => void }).commit();
+      }
+    };
+    /** Moves every new service to suit the rest until none wants to move. */
+    const settleSites = () => {
+      for (let pass = 0; pass < SITING_PASSES; pass++) {
+        let moved = false;
+        for (const provider of providers) {
+          if (!provider.planned) continue;
+          const site = bestSite(provider.building, providers.filter(p => p !== provider), 0);
+          if (!site || (site.position.x === provider.building.position.x && site.position.z === provider.building.position.z)) continue;
+          provider.building = { ...provider.building, position: site.position };
+          moved = true;
+        }
+        if (!moved) break;
+      }
+    };
+    // Moving services can leave someone out, so count again until the plan stops growing.
+    addMissing();
+    for (let round = 0; round < SITING_ROUNDS; round++) {
+      const before = jobs.length;
+      settleSites();
+      addMissing();
+      if (jobs.length === before) break;
+    }
+    if (!jobs.length) {
+      if (blocked) this.note(category, 'No open land beside a road');
+      return;
+    }
+
+    for (const { provider, upgrade } of jobs) {
+      const done = draft.attempt(() => {
+        if (upgrade) {
+          const target = draft.get(provider.builtId ?? provider.building.id);
+          return target !== undefined && draft.upgrade(category, target) && this.hookUp(category, draft.get(target.id)!);
+        }
+        const { type, position } = provider.building;
+        const built = draft.place(category, type, position.x * draft.size + position.z);
+        if (!built || !this.hookUp(category, built)) return false;
+        provider.builtId = built.id;
+        return true;
+      });
+      if (!done && draft.limitedByBudget) return;
+    }
+  }
+
+  /** Connects a new building to whichever networks exist, and keeps them within capacity. */
+  private hookUp(category: MaintenanceCategory, building: PlacedBuilding): boolean {
+    const ids = new Set([building.id]);
+    const { powerDemandMW } = getBuildingUtilityProfile(building);
+    if (powerDemandMW > 0 && !this.connectPower(category, ids)) return false;
+    if (!this.settlePower()) return false;
+    for (const system of [WATER, SEWAGE]) {
+      if (system.demand(building) <= 0) continue;
+      // With no network to join, the building still opens, just below full efficiency.
+      this.extendPipes(system, category, ids, false);
+      if (this.selected.has(system.category) && !this.growPipes(system, system.category)) return false;
+    }
+    return true;
+  }
+}
+
+interface Provider {
+  building: PlacedBuilding;
+  /** Still only an idea, so free to move. */
+  planned: boolean;
+  /** Its id in the draft once placed. */
+  builtId?: string;
+}
+
+function serviceCapacity(b: PlacedBuilding): number {
+  return (BUILDING_DEFS[b.type].effects.maslowContributions?.[0]?.capacityServed ?? 0) * getUpgradeOutputMultiplier(b);
+}
+
+/** 1 in the middle of the given lots, fading towards 0 on the outskirts. */
+function centralityOf(lots: readonly Position[]): number[] {
+  const x = lots.reduce((sum, lot) => sum + lot.x, 0) / lots.length;
+  const z = lots.reduce((sum, lot) => sum + lot.z, 0) / lots.length;
+  const away = lots.map(lot => (lot.x - x) ** 2 + (lot.z - z) ** 2);
+  const spread = Math.max(1, away.reduce((a, b) => a + b, 0) / lots.length);
+  return away.map(d => Math.exp(-d / spread));
+}
+
+function upgradeGain(b: PlacedBuilding, base: number): number {
+  const tier = getNextUpgradeTier(b);
+  return tier ? base * (tier.outputMultiplier - getUpgradeOutputMultiplier(b)) : 0;
+}
+
+/** The masked cell with the lowest finite distance, or -1. */
+function nearest(mask: Uint8Array, dist: Float64Array): number {
+  let best = -1;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] && dist[i] < (best < 0 ? Infinity : dist[best])) best = i;
+  }
+  return best;
+}
+
+function centroid(buildings: readonly PlacedBuilding[]): Position {
+  return {
+    x: buildings.reduce((s, b) => s + b.position.x, 0) / buildings.length,
+    z: buildings.reduce((s, b) => s + b.position.z, 0) / buildings.length,
+  };
+}
+
+/**
+ * Works out what the city is missing (electricity, water, sewage, emergency services and
+ * optionally schools, arts and parks) and the cheapest sensible way to provide it within
+ * `budget`. Pure: the city passed in is left alone. Each step is all or nothing, so a tight
+ * budget never leaves a plant without its connection.
+ */
+export function planMaintenance(city: CityState, options: MaintenanceOptions): MaintenancePlan {
+  const draft = new Draft(city, Math.max(0, options.budget));
+  const incomeBefore = calculateNetIncome(draft.state());
+  const planner = new Planner(draft, new Set(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES));
+  planner.run();
+  return {
+    actions: draft.actions,
+    cost: draft.spent,
+    incomeBefore,
+    incomeAfter: calculateNetIncome(draft.state()),
+    clearedLots: draft.clearedLots,
+    limitedByBudget: draft.limitedByBudget,
+    notes: planner.notes,
+  };
+}

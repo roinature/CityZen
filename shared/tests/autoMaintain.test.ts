@@ -1,0 +1,184 @@
+import { finishConstruction } from './finishConstruction.ts';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BuildingType,
+  CityRoom,
+  DEFAULT_TOWN,
+  MAINTENANCE_CATEGORIES,
+  ZoneDensity,
+  createEmptyGrid,
+  evaluateCityUtilities,
+  getCellUtilityCoverage,
+  getServiceCenter,
+  getServiceSeries,
+  isCellInServiceRadius,
+  isZone,
+  planMaintenance,
+  type CityState,
+} from '../dist/index.js';
+
+const UTILITIES = ['power', 'water', 'sewage'] as const;
+
+function makeRoom(): CityRoom {
+  const room = new CityRoom('c-maintain', 'Fixville', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.state.resources.money = 100_000;
+  return room;
+}
+
+/** A half-built planned town with no services at all, and six people in every home. */
+function makeTown(): CityRoom {
+  const room = makeRoom();
+  room.generateTown({ ...DEFAULT_TOWN, services: false, built: 0.5, seed: 7 });
+  const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL && b.developmentLevel);
+  room.state.resources.population = homes.length * 6;
+  room.state.resources.zonePopulations = homes.map(b => ({
+    buildingId: b.id, population: 6, x: b.position.x, z: b.position.z,
+  })) as NonNullable<CityState['resources']['zonePopulations']>;
+  room.state.resources.money = 200_000;
+  return room;
+}
+
+function lotsMissing(state: CityState): number {
+  const report = evaluateCityUtilities(state);
+  return state.buildings.filter(b => {
+    if (!isZone(b.type)) return false;
+    const c = getCellUtilityCoverage(report, b.position.x, b.position.z);
+    return !c.power || !c.water || !c.sewage;
+  }).length;
+}
+
+test('planning leaves the city untouched and quotes what building it costs', () => {
+  const room = makeTown();
+  const before = JSON.stringify(room.state);
+  const plan = planMaintenance(room.state, { categories: UTILITIES, budget: room.state.resources.money });
+  assert.equal(JSON.stringify(room.state), before);
+  assert.equal(plan.cost, plan.actions.reduce((sum, a) => sum + a.cost, 0));
+
+  const result = room.autoMaintain('p1', UTILITIES, room.state.resources.money);
+  assert.equal(result.success, true);
+  assert.equal(result.cost, plan.cost);
+});
+
+test('a town with no services gets every lot connected within capacity, and keeps its buildings', () => {
+  const room = makeTown();
+  const grown = room.state.buildings.filter(b => b.developmentLevel).map(b => b.id);
+  assert.ok(lotsMissing(room.state) > 0);
+
+  room.autoMaintain('p1', MAINTENANCE_CATEGORIES, room.state.resources.money);
+  finishConstruction(room.state);
+
+  assert.equal(lotsMissing(room.state), 0);
+  const { summary } = evaluateCityUtilities(room.state);
+  assert.equal(summary.unpoweredBuildings + summary.brownoutBuildings, 0);
+  assert.equal(summary.unwateredBuildings + summary.backedUpBuildings, 0);
+  for (const type of [BuildingType.POLICE_STATION, BuildingType.FIRE_STATION, BuildingType.HEALTH_CLINIC]) {
+    assert.ok(room.state.buildings.some(b => b.type === type), `expected a ${type}`);
+  }
+  const left = new Set(room.state.buildings.map(b => b.id));
+  assert.ok(grown.every(id => left.has(id)), 'developed lots must never be cleared');
+});
+
+test('a second run right away orders nothing twice, even while the first is under construction', () => {
+  const room = makeTown();
+  room.autoMaintain('p1', UTILITIES, room.state.resources.money);
+  const again = planMaintenance(room.state, { categories: UTILITIES, budget: room.state.resources.money });
+  assert.deepEqual(again.actions, []);
+});
+
+test('the budget and the treasury both cap spending, and skipped work is reported', () => {
+  const room = makeTown();
+  const plan = planMaintenance(room.state, { categories: UTILITIES, budget: 3000 });
+  assert.ok(plan.cost > 0 && plan.cost <= 3000);
+  assert.equal(plan.limitedByBudget, true);
+
+  room.state.resources.money = 3000;
+  room.autoMaintain('p1', UTILITIES, 1_000_000);
+  assert.ok(room.state.resources.money >= 0);
+
+  const broke = makeTown();
+  broke.state.resources.money = 0;
+  assert.equal(broke.autoMaintain('p1', UTILITIES, 1_000_000).success, false);
+});
+
+test('only the chosen categories are planned', () => {
+  const room = makeTown();
+  const plan = planMaintenance(room.state, { categories: ['police'], budget: 100_000 });
+  assert.ok(plan.actions.some(a => a.type === BuildingType.POLICE_STATION));
+  assert.ok(plan.actions.every(a => a.category === 'police'));
+});
+
+test('lots on the far bank get a power line over the river and their own water and sewage works', () => {
+  const room = makeRoom();
+  for (let z = 0; z < 64; z++) for (const x of [30, 31, 32, 33]) room.state.grid[x][z].terrain = 'water';
+  for (const start of [12, 42]) {
+    for (let x = start; x < start + 10; x++) {
+      room.placeBuilding('p1', { x, z: 30 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.LOW);
+    }
+  }
+  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 100_000 });
+  assert.ok(actions.some(a => a.type === BuildingType.UTILITY_POWER_LINE));
+  assert.equal(actions.filter(a => a.type === BuildingType.SEWAGE_PUMP_STATION).length, 2);
+
+  room.autoMaintain('p1', UTILITIES, 100_000);
+  finishConstruction(room.state);
+  assert.equal(lotsMissing(room.state), 0);
+});
+
+test('an overloaded pump is boosted before another one is bought', () => {
+  const room = makeRoom();
+  room.placeBuilding('p1', { x: 30, z: 30 }, BuildingType.WATER_PUMP_STATION);
+  room.placeBuilding('p1', { x: 34, z: 30 }, BuildingType.ENERGY_COAL_PLANT);
+  for (let x = 25; x < 38; x++) {
+    for (const z of [27, 28]) room.placeBuilding('p1', { x, z }, BuildingType.ZONE_INDUSTRIAL, ZoneDensity.HIGH);
+  }
+  for (const b of room.state.buildings) if (isZone(b.type)) b.developmentLevel = 3;
+  const { actions } = planMaintenance(room.state, { categories: ['water'], budget: 100_000 });
+  assert.ok(actions.some(a => a.kind === 'pump' && a.type === BuildingType.WATER_PUMP_STATION));
+  assert.ok(!actions.some(a => a.kind === 'place' && a.type === BuildingType.WATER_PUMP_STATION));
+});
+
+test('pipes form a lean network: no pipe could be left out', () => {
+  const room = makeTown();
+  const lots = room.state.buildings.filter(b => isZone(b.type)).length;
+  room.autoMaintain('p1', UTILITIES, room.state.resources.money);
+  finishConstruction(room.state);
+  const served = (state: CityState) => evaluateCityUtilities(state).summary.unwateredBuildings === 0 && lotsMissing(state) === 0;
+  assert.ok(served(room.state));
+
+  const pipes = room.state.buildings.filter(b => b.type === BuildingType.UTILITY_WATER_PIPE);
+  assert.ok(pipes.length < lots * 0.45, `${pipes.length} pipes for ${lots} lots`);
+  for (const pipe of pipes.filter((_, i) => i % 10 === 0)) {
+    const without = { ...room.state, buildings: room.state.buildings.filter(b => b !== pipe) };
+    assert.ok(!served(without), `the pipe at ${pipe.position.x},${pipe.position.z} does nothing`);
+  }
+});
+
+test('services scatter across town, with their reaches overlapping in the centre', () => {
+  const room = makeTown();
+  room.autoMaintain('p1', ['police', 'fire', 'health'], room.state.resources.money);
+  finishConstruction(room.state);
+  const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
+  const cx = homes.reduce((sum, b) => sum + b.position.x, 0) / homes.length;
+  const cz = homes.reduce((sum, b) => sum + b.position.z, 0) / homes.length;
+  homes.sort((a, b) => Math.hypot(a.position.x - cx, a.position.z - cz) - Math.hypot(b.position.x - cx, b.position.z - cz));
+  const third = Math.floor(homes.length / 3);
+  let inner = 0, outer = 0;
+
+  for (const series of ['police', 'fire', 'health']) {
+    const stations = room.state.buildings.filter(b => getServiceSeries(b.type) === series);
+    assert.ok(stations.length > 1);
+    stations.forEach((a, i) => stations.slice(i + 1).forEach(b => {
+      const p = getServiceCenter(a), q = getServiceCenter(b);
+      assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 6, `two ${series} buildings are side by side`);
+    }));
+    const reaching = (home: typeof homes[number]) =>
+      stations.filter(s => isCellInServiceRadius(s, home.position.x, home.position.z)).length;
+    assert.ok(homes.filter(h => reaching(h) > 0).length > homes.length * 0.85);
+    for (const home of homes.slice(0, third)) inner += reaching(home);
+    for (const home of homes.slice(-third)) outer += reaching(home);
+  }
+  assert.ok(inner > outer * 1.15, `centre ${inner / third}, edge ${outer / third}`);
+});

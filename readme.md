@@ -136,6 +136,10 @@ On a touchscreen:
 
 Menu → **Town Planner** replaces the city with a planned town, with a live preview. Pick a character (city, crossroads, hill, river or village) and a seed, then adjust blocks, curves, cul-de-sacs, downtown, parks, parking and roads out. The same settings on the same site always give the same town.
 
+### Auto Maintain
+
+The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones.
+
 ### Looks
 
 **V** or the **View** button switches between skyline, isometric, top-down and street cameras. Options has city styles, skyline height, crosswalks and trees. Low-density homes grow as hipped-roof cottages, gabled porch houses, or flat-roof homes; medium-density apartments use balcony, corniced, or roof-terrace families. Entrances and balconies face an adjacent street, with repeatable designs for each lot. Building shading and the planner's vocabulary are adapted from [citygen](https://github.com/hxtnv/citygen); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -167,6 +171,7 @@ Press **ESC** or click the **Menu** button to access:
 - **Save Game**: Flush your city state to local IndexedDB immediately
 - **Load Game**: Switch between your cities and friends' cities in this world
 - **Town Planner**: Generate a procedural town layout with live preview
+- **Auto Maintain**: Plan and build missing utilities and services within a budget
 - **Export / Import Backup**: Save or restore your world as a `.json` file across devices
 - **Restart City**: Reset your city to a blank state
 - **End Game**: Save and return to the Earth map

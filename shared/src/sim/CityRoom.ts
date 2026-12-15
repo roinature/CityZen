@@ -24,6 +24,7 @@ import {
   findGridBuildingToDemolish,
   getPlacementCost,
   getRailStationTrackRow,
+  isRailStationFlipped,
   getReplacedBuildings,
   levelRoadTerrain,
   normalizeGridSlots,
@@ -32,6 +33,7 @@ import {
 } from '../logic/placement.js';
 import { createStarterLayout } from '../logic/starterLayout.js';
 import { planTown, type TownSettings } from '../logic/townPlan.js';
+import { planMaintenance, type MaintenanceCategory } from '../logic/autoMaintain.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
 import type { EdgeConnection, TilePosition } from '../types/world.js';
@@ -529,6 +531,8 @@ export class CityRoom {
       this.state.grid, position, type, density, effOrientation,
     );
 
+    const flipped = isRailStationFlipped(this.state.grid, position, type, effOrientation, this.state.buildings);
+
     // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; a different zone
     // type/density rezones a tile; electrified rail upgrades standard rail in-place.
     for (const replaced of getReplacedBuildings(
@@ -545,6 +549,7 @@ export class CityRoom {
       placedAt: this.state.tick,
       ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
       ...(effOrientation ? { orientation: effOrientation } : {}),
+      ...(flipped ? { flipped } : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break
@@ -617,7 +622,7 @@ export class CityRoom {
    * Electrified if the line either side of the platform was.
    */
   protected restoreStationTrack(station: PlacedBuilding): void {
-    const row = getRailStationTrackRow(station.type, station.position, station.orientation);
+    const row = getRailStationTrackRow(station.type, station.position, station.orientation, station.flipped);
     if (row.length === 0) return;
     const railAt = (x: number, z: number) => {
       const id = this.state.grid[x]?.[z]?.railId;
@@ -802,6 +807,10 @@ export class CityRoom {
       return { success: false, error: check.reason };
     }
 
+    const flipped = isRailStationFlipped(
+      this.state.grid, position, building.type, effOrientation, this.state.buildings, building.id,
+    );
+
     // Clear old grid cells first so partial overlaps with the previous footprint stay clean
     clearGridBuilding(this.state.grid, building);
 
@@ -825,6 +834,8 @@ export class CityRoom {
     if (!effOrientation) {
       delete moved.orientation;
     }
+    if (flipped) moved.flipped = true;
+    else delete moved.flipped;
 
     const currentIdx = this.state.buildings.findIndex(b => b.id === building.id);
     if (currentIdx === -1) {
@@ -1107,6 +1118,47 @@ export class CityRoom {
     });
 
     this.onMutated();
+  }
+
+  /**
+   * Builds what the city is missing in the given categories, spending at most `budget`.
+   * Plans against the live city, so a preview that has gone stale can't overspend.
+   */
+  autoMaintain(playerId: string, categories: readonly MaintenanceCategory[], budget: number): {
+    success: boolean; cost?: number; actionCount?: number; error?: string;
+  } {
+    const limit = this.unlimitedMoney ? budget : Math.min(budget, this.state.resources.money);
+    const plan = planMaintenance(this.state, { categories, budget: limit });
+    if (!plan.actions.length) {
+      return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
+    }
+
+    const realIds = new Map<string, string>();
+    const placed: PlacedBuilding[] = [];
+    for (const action of plan.actions) {
+      if (action.kind !== 'place') continue;
+      const result = this.addBuilding(playerId, action.position, action.type);
+      if (!result.success) continue;
+      realIds.set(action.buildingId, result.building.id);
+      placed.push(result.building);
+    }
+    if (placed.length) {
+      scheduleConstruction(placed, this.state.clock.gameTimeMs);
+      this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+      for (let start = 0; start < placed.length; start += 128) {
+        this.broadcast(S2C.BUILDINGS_PLACED, {
+          buildings: placed.slice(start, start + 128),
+          resources: this.state.resources,
+        });
+      }
+    }
+    for (const action of plan.actions) {
+      const id = realIds.get(action.buildingId) ?? action.buildingId;
+      if (action.kind === 'upgrade') this.upgradeBuilding(id);
+      else if (action.kind === 'pump') this.setBuildingPumpLevel(id, action.level);
+    }
+    this.onMutated();
+    return { success: true, cost: plan.cost, actionCount: plan.actions.length };
   }
 
   getPlayerList(): Player[] {

@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { CityBuildings } = await import('../src/world/CityBuildings.ts');
+const { CityBuildings, ZONE_TINT_LIFT } = await import('../src/world/CityBuildings.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads } = await import('../src/world/RoadSurface.ts');
 
@@ -79,11 +79,14 @@ test('lot tints lie on the ground', () => {
   const placed = [building('r1', BuildingType.ZONE_RESIDENTIAL, x, z, ZoneDensity.LOW)];
   const city = new CityBuildings();
   city.rebuild(placed, indexRoads(placed), { style: CITY_STYLES.classic, skyline: 1, ground: hills });
-  const lots = city.group.getObjectByName('empty-lots') as THREE.Mesh;
+  const lots = city.group.getObjectByName('zone-tints') as THREE.Mesh;
+  assert.equal(lots.visible, false, 'zone colours are hidden until the zone tool is selected');
+  city.highlightZones(true);
+  assert.equal(lots.visible, true);
   const position = lots.geometry.attributes.position;
   assert.ok(position.count > 4);
   for (let i = 0; i < position.count; i++) {
-    const expected = hills.heightAt(position.getX(i), position.getZ(i)) + 0.016;
+    const expected = hills.heightAt(position.getX(i), position.getZ(i)) + ZONE_TINT_LIFT;
     assert.ok(Math.abs(position.getY(i) - expected) < 1e-5);
   }
 });

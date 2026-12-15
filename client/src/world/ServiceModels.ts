@@ -712,11 +712,11 @@ export function facingToYaw(facing: WaterfrontFacing): number {
 }
 
 /** How far a service model is turned from its plan, which fronts +z: to its water, track or driveway. */
-function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, facing?: WaterfrontFacing, drivewayFacing?: DrivewayFacing): number {
+function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, facing?: WaterfrontFacing, drivewayFacing?: DrivewayFacing, flipped = false): number {
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
   const resolvedFacing = facing ?? (waterfront ? (orientation === 'NS' ? 'W' : 'N') : undefined);
   if (type === BuildingType.TRANS_TRAIN_STATION || type === BuildingType.RAIL_DEPOT || type === BuildingType.RAIL_FREIGHT_YARD) {
-    return orientation === 'NS' ? Math.PI / 2 : 0;
+    return (orientation === 'NS' ? Math.PI / 2 : 0) + (flipped ? Math.PI : 0);
   }
   if (resolvedFacing) return facingToYaw(resolvedFacing);
   if (type === BuildingType.TRANS_AIRPORT && orientation === 'NS') return Math.PI / 2;
@@ -742,7 +742,7 @@ export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: Road
     ? getWaterfrontFacing(grid, building.position, building.type, building.orientation, true) ?? undefined
     : undefined;
   const driveway = fleet ? findDepotDriveway(building, roads!) : undefined;
-  const yaw = serviceModelYaw(building.type, building.orientation, facing, driveway?.facing);
+  const yaw = serviceModelYaw(building.type, building.orientation, facing, driveway?.facing, building.flipped);
   // +z turned by yaw, as planEntrance does; adding zero turns -0 into 0.
   return {
     front: [Math.round(Math.sin(yaw)) + 0, Math.round(Math.cos(yaw)) + 0],
@@ -758,6 +758,7 @@ export function buildServiceModelMesh(
   facing?: WaterfrontFacing,
   drivewayFacing?: DrivewayFacing,
   level = 0,
+  flipped = false,
 ): THREE.Group {
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
   const resolvedFacing: WaterfrontFacing | undefined = facing
@@ -781,7 +782,7 @@ export function buildServiceModelMesh(
   }
   MODELS[type]?.(kit, w, d, level);
   if (!railStation && level > 0) TIERS[type]?.(kit, w, d, level);
-  kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing);
+  kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing, flipped);
   kit.group.scale.setScalar(CELL_SIZE);
   return kit.group;
 }
@@ -860,7 +861,7 @@ export function createServiceModel(
     ? findDepotDriveway(building, roads).facing
     : undefined;
   const group = buildServiceModelMesh(
-    building.type, style, building.orientation, facing, drivewayFacing, building.upgradeLevel ?? 0,
+    building.type, style, building.orientation, facing, drivewayFacing, building.upgradeLevel ?? 0, building.flipped,
   );
   group.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
   group.userData.entrance = planEntrance(building, group.rotation.y);

@@ -1,0 +1,262 @@
+import {
+  BUILDING_DEFS, BuildingType, DEFAULT_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORIES,
+  getEffectiveSize, isRoad, isUtilityConduit, isZone, planMaintenance,
+  type CityState, type MaintenanceAction, type MaintenanceCategory, type MaintenancePlan,
+} from '@cityzen/shared';
+
+const SETTINGS_KEY = 'cityzen_maintenance_categories';
+const SCALE = 5;
+
+const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string }> = {
+  power: { label: 'Power', color: '#ffd740' },
+  water: { label: 'Water', color: '#40c4ff' },
+  sewage: { label: 'Sewage', color: '#e0a868' },
+  police: { label: 'Police', color: '#5c8dff' },
+  fire: { label: 'Fire', color: '#ff5252' },
+  health: { label: 'Clinics', color: '#69f0ae' },
+  education: { label: 'Schools (optional)', color: '#ffab40' },
+  culture: { label: 'Arts (optional)', color: '#e040fb' },
+  parks: { label: 'Parks (optional)', color: '#9ccc65' },
+};
+
+const money = (amount: number) => `${amount < 0 ? '−' : ''}$${Math.round(Math.abs(amount)).toLocaleString()}`;
+
+/** "2 × Wind Turbine, 40 × Water Pipe, upgrade Coal Plant" */
+function describe(actions: readonly MaintenanceAction[]): string {
+  const counts = new Map<string, number>();
+  // Several upgrades or pump steps on one building read as one job.
+  const seen = new Set<string>();
+  for (const a of actions) {
+    const { label } = BUILDING_DEFS[a.type];
+    if (a.kind === 'place') {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+      continue;
+    }
+    const job = `${a.kind}:${a.buildingId}`;
+    if (seen.has(job)) continue;
+    seen.add(job);
+    const text = a.kind === 'upgrade' ? `${label} upgrade` : `${label} pump boost`;
+    counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  return [...counts].map(([text, n]) => `${n} × ${text}`).join(', ');
+}
+
+export interface MaintenanceResult {
+  success: boolean;
+  error?: string;
+}
+
+/** Surveys the city, previews the missing utilities and services, and builds them on request. */
+export class MaintenancePanel {
+  private overlay: HTMLDivElement;
+  private canvas: HTMLCanvasElement;
+  private stats: HTMLElement;
+  private hint: HTMLElement;
+  private buildButton: HTMLButtonElement;
+  private budgetRow: HTMLElement;
+  private budgetSlider: HTMLInputElement;
+  private selected: Set<MaintenanceCategory>;
+  private city: CityState | null = null;
+  private unlimited = false;
+  private busy = false;
+  private surveyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    parent: HTMLElement,
+    private onBuild: (categories: MaintenanceCategory[], budget: number) => Promise<MaintenanceResult>,
+  ) {
+    this.selected = this.load();
+    this.overlay = document.createElement('div');
+    this.overlay.className = 'menu-overlay';
+    this.overlay.style.display = 'none';
+    this.overlay.innerHTML = `
+      <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="maintenance-title">
+        <div class="town-planner-preview">
+          <h2 id="maintenance-title">Auto maintain</h2>
+          <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
+          <div class="town-planner-stats" aria-live="polite"></div>
+        </div>
+        <div class="town-planner-settings">
+          <fieldset class="maintenance-list" aria-label="What to maintain">
+            ${MAINTENANCE_CATEGORIES.map(c => `
+              <label class="maintenance-item" style="--swatch:${CATEGORY_META[c].color}">
+                <input type="checkbox" data-category="${c}" />
+                <strong>${CATEGORY_META[c].label}</strong>
+                <span class="maintenance-cost" data-cost="${c}"></span>
+                <small data-detail="${c}"></small>
+              </label>`).join('')}
+          </fieldset>
+          <div class="option-row" id="maintenance-budget-row">
+            <label for="maintenance-budget">Spend up to</label>
+            <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="80" />
+            <span class="option-value" id="maintenance-budget-val"></span>
+          </div>
+          <p class="town-planner-connection-hint"></p>
+        </div>
+        <div class="options-buttons">
+          <button type="button" class="menu-btn" id="maintenance-cancel">Cancel</button>
+          <button type="button" class="menu-btn menu-btn-primary" id="maintenance-build">Build</button>
+        </div>
+      </div>`;
+    parent.appendChild(this.overlay);
+    this.canvas = this.overlay.querySelector('canvas')!;
+    this.stats = this.overlay.querySelector('.town-planner-stats')!;
+    this.hint = this.overlay.querySelector('.town-planner-connection-hint')!;
+    this.buildButton = this.overlay.querySelector('#maintenance-build')!;
+    this.budgetRow = this.overlay.querySelector('#maintenance-budget-row')!;
+    this.budgetSlider = this.overlay.querySelector('#maintenance-budget')!;
+
+    this.overlay.addEventListener('click', (e) => {
+      if (e.target === this.overlay) this.hide();
+    });
+    this.overlay.querySelector('#maintenance-cancel')!.addEventListener('click', () => this.hide());
+    this.buildButton.addEventListener('click', () => void this.build());
+    this.overlay.querySelectorAll<HTMLInputElement>('[data-category]').forEach(box => {
+      const category = box.dataset.category as MaintenanceCategory;
+      box.checked = this.selected.has(category);
+      box.addEventListener('change', () => {
+        if (box.checked) this.selected.add(category);
+        else this.selected.delete(category);
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify([...this.selected]));
+        } catch { /* Not remembered; nothing else depends on it. */ }
+        this.survey(250);
+      });
+    });
+    this.budgetSlider.addEventListener('input', () => {
+      this.showBudget();
+      this.survey(200);
+    });
+  }
+
+  show(city: CityState, unlimitedMoney: boolean): void {
+    this.city = city;
+    this.unlimited = unlimitedMoney;
+    this.budgetRow.hidden = unlimitedMoney;
+    this.budgetRow.style.display = unlimitedMoney ? 'none' : '';
+    this.overlay.style.display = 'flex';
+    this.showBudget();
+    this.survey();
+  }
+
+  hide(): void {
+    if (this.surveyTimer) clearTimeout(this.surveyTimer);
+    this.surveyTimer = null;
+    this.overlay.style.display = 'none';
+  }
+
+  isVisible(): boolean {
+    return this.overlay.style.display !== 'none';
+  }
+
+  private load(): Set<MaintenanceCategory> {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
+      if (Array.isArray(saved)) return new Set(MAINTENANCE_CATEGORIES.filter(c => saved.includes(c)));
+    } catch { /* Fall through to the defaults. */ }
+    return new Set(DEFAULT_MAINTENANCE_CATEGORIES);
+  }
+
+  private budget(): number {
+    if (this.unlimited) return Number.MAX_SAFE_INTEGER;
+    return Math.max(0, Math.floor((this.city?.resources.money ?? 0) * this.budgetSlider.valueAsNumber / 100));
+  }
+
+  private showBudget(): void {
+    this.overlay.querySelector('#maintenance-budget-val')!.textContent = money(this.budget());
+  }
+
+  /** Plans after the next paint, since a big city takes a noticeable moment. */
+  private survey(delay = 30): void {
+    this.buildButton.disabled = true;
+    this.stats.textContent = 'Surveying the city…';
+    if (this.surveyTimer) clearTimeout(this.surveyTimer);
+    this.surveyTimer = setTimeout(() => {
+      this.surveyTimer = null;
+      if (!this.city) return;
+      const categories = [...this.selected];
+      const plan = planMaintenance(this.city, { categories, budget: this.budget() });
+      const fullCost = plan.limitedByBudget
+        ? planMaintenance(this.city, { categories, budget: Infinity }).cost
+        : plan.cost;
+      this.render(plan, fullCost);
+    }, delay);
+  }
+
+  private render(plan: MaintenancePlan, fullCost: number): void {
+    for (const category of MAINTENANCE_CATEGORIES) {
+      const on = this.selected.has(category);
+      const actions = plan.actions.filter(a => a.category === category);
+      const cost = actions.reduce((sum, a) => sum + a.cost, 0);
+      const note = plan.notes[category];
+      this.overlay.querySelector(`[data-cost="${category}"]`)!.textContent = actions.length ? money(cost) : '';
+      const idle = plan.limitedByBudget ? 'No work within this budget' : 'Nothing needed';
+      this.overlay.querySelector(`[data-detail="${category}"]`)!.textContent = !on ? ''
+        : [actions.length ? describe(actions) : note ? '' : idle, note].filter(Boolean).join('. ');
+    }
+    this.draw(plan);
+
+    const any = plan.actions.length > 0;
+    this.stats.textContent = any
+      ? `Cost ${money(plan.cost)} · Income ${money(plan.incomeBefore)} → ${money(plan.incomeAfter)} per tick`
+      : plan.limitedByBudget ? 'This budget is too small for any of the work'
+        : Object.keys(plan.notes).length ? 'No work can be done right now' : 'The city has everything it needs';
+    const hints: string[] = [];
+    if (plan.limitedByBudget) hints.push(`Doing everything would cost about ${money(fullCost)}. Utilities come first.`);
+    if (any && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
+      hints.push('Upkeep will leave the city losing money each tick.');
+    }
+    if (plan.clearedLots) hints.push(`Uses ${plan.clearedLots} empty zoned ${plan.clearedLots === 1 ? 'lot' : 'lots'}.`);
+    this.hint.textContent = hints.join(' ');
+    this.hint.classList.toggle('maintenance-warning', plan.limitedByBudget || (any && plan.incomeAfter < 0));
+    this.buildButton.disabled = !any;
+    this.buildButton.textContent = any ? `Build for ${money(plan.cost)}` : 'Build';
+  }
+
+  private draw(plan: MaintenancePlan): void {
+    const city = this.city!;
+    const ctx = this.canvas.getContext('2d')!;
+    city.grid.forEach((column, x) => column.forEach((cell, z) => {
+      ctx.fillStyle = cell.terrain === 'water' ? '#2f5568' : cell.terrain === 'steep' ? '#4d4636' : '#4a523f';
+      ctx.fillRect(x * SCALE, z * SCALE, SCALE, SCALE);
+    }));
+    for (const b of city.buildings) {
+      if (isUtilityConduit(b.type)) continue;
+      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      ctx.fillStyle = isRoad(b.type) ? '#22252a' : isZone(b.type) ? '#6d7862' : '#8d929a';
+      ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
+    }
+    const byId = new Map(city.buildings.map(b => [b.id, b]));
+    for (const action of plan.actions) {
+      ctx.fillStyle = ctx.strokeStyle = CATEGORY_META[action.category].color;
+      if (action.kind === 'place') {
+        const { w, d } = getEffectiveSize(action.type);
+        const { x, z } = action.position;
+        if (!isUtilityConduit(action.type)) ctx.fillRect(x * SCALE, z * SCALE, w * SCALE, d * SCALE);
+        else if (action.type === BuildingType.UTILITY_SEWAGE_PIPE) ctx.fillRect(x * SCALE + 3, z * SCALE + 3, 2, 2);
+        else ctx.fillRect(x * SCALE, z * SCALE, 3, 3);
+        continue;
+      }
+      const b = byId.get(action.buildingId);
+      if (!b) continue;
+      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.position.x * SCALE + 1, b.position.z * SCALE + 1, w * SCALE - 2, d * SCALE - 2);
+    }
+  }
+
+  private async build(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.buildButton.disabled = true;
+    this.buildButton.textContent = 'Building…';
+    const result = await this.onBuild([...this.selected], this.budget());
+    this.busy = false;
+    if (result.success) {
+      this.hide();
+      return;
+    }
+    this.buildButton.textContent = 'Build';
+    this.stats.textContent = result.error ?? 'The work could not be started';
+  }
+}

@@ -23,6 +23,7 @@ import {
   tileOf,
   tileWorldPosition,
   INITIAL_CITY_SEED,
+  MAINTENANCE_CATEGORIES,
   PopulationManager,
   S2C,
   WorldTickEngine,
@@ -623,6 +624,14 @@ export class LocalCityHost {
         this.markDirty();
         this.publishEdges();
         return { success: true, city: room.state, players: room.getPlayerList() };
+      }
+      case 'maintain': {
+        if (!isOwner) return { success: false, error: 'Only the city owner can use Auto maintain', code: 'FORBIDDEN' };
+        const budget = Number(args.budget);
+        if (!Array.isArray(args.categories) || !(budget >= 0)) return { success: false, error: 'Invalid maintenance request' };
+        const res = room.autoMaintain(playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget);
+        if (res.success) this.markDirty();
+        return res;
       }
       default:
         return { success: false, error: `Unknown command: ${op}` };

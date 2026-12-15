@@ -76,6 +76,8 @@ export class Toolbar {
     demand: HTMLElement,
     private onSelect: (type: BuildingType, density?: ZoneDensity) => void,
     private onOpen?: () => void,
+    /** Puts down the zone tool when its menu closes, so zone colours never outlast it. */
+    private onZonesClosed?: () => void,
   ) {
     this.dock = document.createElement('div');
     this.dock.className = 'build-dock';
@@ -203,7 +205,12 @@ export class Toolbar {
     this.tooltip.hidden = true;
   }
 
+  private dropZoneTool(): void {
+    if (this.activeType && isZone(this.activeType)) this.onZonesClosed?.();
+  }
+
   private showCategory(category: MainCategory): void {
+    if (category.label !== 'Zones') this.dropZoneTool();
     this.onOpen?.();
     this.openCategory = category.label;
     this.openServiceId = null;
@@ -454,6 +461,7 @@ export class Toolbar {
     this.itemButtons.clear();
     this.densityButtons.clear();
     this.updateCategories();
+    this.dropZoneTool();
     return true;
   }
 

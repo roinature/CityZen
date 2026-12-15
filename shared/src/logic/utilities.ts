@@ -318,6 +318,13 @@ export function isPowerConductorBuilding(type: BuildingType): boolean {
     || isGeneratorBuilding(type);
 }
 
+/** Whether a building passes electricity on to its neighbours without any power line. */
+export function conductsDistrictPower(type: BuildingType): boolean {
+  return isZone(type)
+    || type === BuildingType.RAIL_ELECTRIFIED
+    || (!isRoad(type) && !isRailTrack(type) && !isUtilityConduit(type) && !isPowerConductorBuilding(type));
+}
+
 export function isWaterFacilityBuilding(type: BuildingType): boolean {
   return type === BuildingType.WATER_TOWER
     || type === BuildingType.WATER_PUMP_STATION
@@ -604,16 +611,86 @@ export function computePowerCableSpans(
  * 2. Water Network: natural shoreline/aquifer source validation, pump power dependency,
  *    pipe pressurization, upland reservoir towers, and m³/h supply allocation.
  * 3. Sewage Network: sewer pipe drainage to powered sewage stations/plants and backup detection.
+ *
+ * Several parts of one tick ask for the same city, so recent reports are kept and
+ * returned again while nothing they depend on has changed. Reports are shared: never
+ * modify one.
+ *
+ * `sameTerrain`: an earlier report for identical terrain, to save surveying water sources
+ * again. For planners trying out many drafts of a city, whose reports are not kept.
  */
-export function evaluateCityUtilities(state: CityState): UtilityGridReport {
+export function evaluateCityUtilities(state: CityState, sameTerrain?: UtilityGridReport): UtilityGridReport {
   state = operatingCity(state);
+  if (sameTerrain) return computeCityUtilities(state, sameTerrain);
+
+  const terrain = terrainInputs(state);
+  const buildings = buildingInputs(state);
+  const kept = recentReports.get(state.id) ?? [];
+  const match = kept.find(r => sameInputs(r.terrain, terrain) && sameInputs(r.buildings, buildings));
+  const report = match?.report
+    ?? computeCityUtilities(state, kept.find(r => sameInputs(r.terrain, terrain))?.report);
+  // Most recently used first, for both the reports of a city and the cities.
+  const entry = match ?? { terrain, buildings, report };
+  recentReports.delete(state.id);
+  recentReports.set(state.id, [entry, ...kept.filter(r => r !== entry)].slice(0, REPORTS_PER_CITY));
+  if (recentReports.size > CITIES_WITH_REPORTS) recentReports.delete(recentReports.keys().next().value!);
+  return report;
+}
+
+interface KeptReport {
+  terrain: readonly unknown[];
+  buildings: readonly unknown[];
+  report: UtilityGridReport;
+}
+
+/** A tick sees a city before and after its zones grow. */
+const REPORTS_PER_CITY = 2;
+/** Enough for every town of a region. */
+const CITIES_WITH_REPORTS = 25;
+const recentReports = new Map<string, KeptReport[]>();
+
+/** Everything about the land that computeCityUtilities reads. */
+function terrainInputs(state: CityState): unknown[] {
+  const inputs: unknown[] = [state.siteId, state.grid.length, state.grid[0]?.length];
+  for (const column of state.grid) for (const cell of column) inputs.push(cell?.terrain);
+  return inputs;
+}
+
+/**
+ * Everything about the buildings that computeCityUtilities reads, in order, since order
+ * settles ties. Cities are edited in place, so values are compared rather than objects.
+ * A building property that starts to affect utilities must be added here.
+ */
+function buildingInputs(state: CityState): unknown[] {
+  const inputs: unknown[] = [];
+  for (const b of state.buildings) {
+    inputs.push(
+      b.id, b.type, b.position.x, b.position.z, b.orientation,
+      b.density, b.developmentLevel, b.pumpLevel, b.upgradeLevel,
+    );
+  }
+  return inputs;
+}
+
+function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** `state` must already be the operating city. */
+function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport): UtilityGridReport {
   const size = state.grid.length || DEFAULT_GRID_SIZE;
   const totalCells = size * size;
   const cellFlags = new Uint8Array(totalCells);
   const waterRichness = new Uint8Array(totalCells);
 
   // Precompute natural water sources across the grid
-  for (let x = 0; x < size; x++) {
+  if (sameTerrain) {
+    waterRichness.set(sameTerrain.waterRichness);
+    for (let i = 0; i < totalCells; i++) cellFlags[i] = sameTerrain.cellFlags[i] & CELL_FLAG_WATER_SOURCE;
+  }
+  for (let x = 0; x < size && !sameTerrain; x++) {
     for (let z = 0; z < size; z++) {
       const info = getWaterSourceInfo(state.grid, x, z, state.siteId);
       waterRichness[x * size + z] = Math.round(info.richness * 100);
@@ -684,10 +761,7 @@ export function evaluateCityUtilities(state: CityState): UtilityGridReport {
     // All zoned lots (even empty newly-zoned cells), electrified rail tracks (which carry
     // overhead catenary power along the line), and non-road/non-conduit buildings
     // pass electricity continuously across contiguous city districts.
-    const conductsDistrict = isZone(b.type)
-      || b.type === BuildingType.RAIL_ELECTRIFIED
-      || (!isRoad(b.type) && !isRailTrack(b.type) && !isUtilityConduit(b.type) && !isPowerConductorBuilding(b.type));
-    if (conductsDistrict) {
+    if (conductsDistrictPower(b.type)) {
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           const cx = b.position.x + dx, cz = b.position.z + dz;

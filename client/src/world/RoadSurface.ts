@@ -720,9 +720,11 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
       }
     } else if (isRailStation(b.type)) {
       // Forecourt only: the station's track row is railway, drawn by the rail surface.
+      const near = b.flipped ? 0 : 1;
+      const far = 1 - near;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
-      if (b.orientation === 'NS') mesh.rect(x + 1, z, x + w, z + d, 0.028, style.concrete);
-      else mesh.rect(x, z + 1, x + w, z + d, 0.028, style.concrete);
+      if (b.orientation === 'NS') mesh.rect(x + near, z, x + w - far, z + d, 0.028, style.concrete);
+      else mesh.rect(x, z + near, x + w, z + d - far, 0.028, style.concrete);
     } else if (!isRoad(b.type) && !isZone(b.type)) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       mesh.rect(x, z, x + w, z + d, 0.028, style.concrete);

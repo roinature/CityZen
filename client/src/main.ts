@@ -85,6 +85,7 @@ import { browserPascalConnection, localPascalConnection } from './desktop/pascal
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
+import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
 import { CityLoading } from './ui/CityLoading.js';
@@ -370,6 +371,7 @@ const toolbar = new Toolbar(
       setActiveLayer('surface');
     }
   },
+  () => setToolMode('pointer'),
 );
 const buildTools = new BuildTools(toolbar.controls, setToolMode, (size) => buildMode.setBrushSize(size));
 const mapInput = new MapInput(canvas, cameraController, buildMode, () => toolbar.dismissPicker());
@@ -460,9 +462,6 @@ function finishMoveMode(restoreSelection?: PlacedBuilding | null): void {
     moveAutoSwitchedLayer = false;
     setActiveLayer('surface');
   }
-  if (wasMoving && buildMode.getToolMode() !== 'build') {
-    cityRenderer.highlightZones(false);
-  }
   setGridEditing(gridHelper, buildMode.getToolMode() !== 'pointer' || cityRenderer.getActiveLayer() !== 'surface');
   footerIndicator.hide();
   if (restoreSelection && cityState) {
@@ -490,7 +489,6 @@ function beginMoveBuilding(building: PlacedBuilding): void {
   }
   buildingCard.hide();
   cityRenderer.setSelectedBuilding(building);
-  cityRenderer.highlightZones(isZone(building.type));
   setGridEditing(gridHelper, true);
   buildMode.startMove(building);
 }
@@ -506,12 +504,13 @@ function setToolMode(mode: ToolMode): void {
   }
   mapInput.cancel();
   buildMode.setToolMode(mode);
+  // Zone colours show only with the zone tool, which turns them on once it is picked.
+  cityRenderer.highlightZones(false);
   buildTools.setActiveMode(mode, cityRenderer.getActiveLayer() === 'surface');
   setGridEditing(gridHelper, mode !== 'pointer' || cityRenderer.getActiveLayer() !== 'surface');
   if (mode !== 'build') {
     toolbar.setActive(null);
     toolbar.close();
-    cityRenderer.highlightZones(false);
   }
   utilityLayerEditor.setActiveTool(mode, buildMode.getSelectedType());
 }
@@ -773,6 +772,17 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     toolbar.close();
     townPlanner.show(cityState);
   },
+  onAutoMaintain: () => {
+    if (!cityState) return;
+    if (isReadOnlyCity || cityState.ownerId !== playerId) {
+      footerIndicator.toast('Only the city owner can use Auto maintain', 2500);
+      return;
+    }
+    if (exploreMode.isActive() || explorePicking) stopExploring();
+    toolbar.close();
+    setToolMode('pointer');
+    maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney);
+  },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
       stopExploring(true);
@@ -945,6 +955,7 @@ function setReadOnlyCity(readOnly: boolean, reason?: string): void {
     toolbar.close();
     financePanel.hide();
     townPlanner.hide();
+    maintenancePanel.hide();
     streetAtelier.hide();
     if (reason) footerIndicator.toast(reason, 5000);
   } else if (wasReadOnly) {
@@ -1798,6 +1809,12 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
   return built;
 }, () => worldState);
 
+const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget) => {
+  const result = await gameClient.autoMaintain(categories, budget, playerId);
+  if (result.success) footerIndicator.toast(`Work has started: $${(result.cost ?? 0).toLocaleString()} spent`, 3500);
+  return result;
+});
+
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
 const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {
   if (isReadOnlyCity || !cityState || cityState.id !== cityId) return { success: false, error: 'The active city changed. Reopen Street Atelier.' };
@@ -1824,6 +1841,8 @@ window.addEventListener('keydown', (e) => {
     financePanel.hide();
   } else if (townPlanner.isVisible()) {
     townPlanner.hide();
+  } else if (maintenancePanel.isVisible()) {
+    maintenancePanel.hide();
   } else if (optionsPanel.isVisible()) {
     optionsPanel.hide();
     gameMenu.show();
@@ -1855,7 +1874,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const el = e.target as HTMLElement | null;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || streetAtelier.isVisible()) return;
+  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || streetAtelier.isVisible()) return;
 
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {

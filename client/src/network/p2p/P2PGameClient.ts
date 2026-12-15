@@ -951,6 +951,15 @@ export class P2PGameClient implements CityConnection {
     return false;
   }
 
+  async autoMaintain(
+    categories: readonly import('@cityzen/shared').MaintenanceCategory[],
+    budget: number,
+    playerId = this.playerId,
+  ): Promise<{ success: boolean; cost?: number; error?: string }> {
+    const res = await this.sendCityCommand('maintain', { categories: [...categories], budget }, playerId);
+    return { success: res.success, cost: typeof res.cost === 'number' ? res.cost : undefined, error: res.error };
+  }
+
   async setTaxRate(taxRate: number, playerId = this.playerId): Promise<void> {
     const result = await this.sendCityCommand('tax', { taxRate }, playerId);
     if (!result.success && result.error) {

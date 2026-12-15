@@ -509,6 +509,11 @@ export interface PlacedBuilding {
   developedAt?: number;
   density?: ZoneDensity;
   orientation?: RoadOrientation;
+  /**
+   * Rail stations only: the building stands on the north (EW) or west (NS) side of its
+   * track instead of the south / east side. Set by the host from where the track runs.
+   */
+  flipped?: boolean;
   /** Player-configured vehicle fleet count for service depots (overrides defaultFleet). */
   fleetSize?: number;
   /** Player-configured pump power level (1..maxLevel) for water & sewage facilities. */

@@ -453,6 +453,7 @@ export class BuildingFactory {
     conduitConnections?: ConduitConnections,
     crossingRailOrientation?: RoadOrientation,
     zoneInfo?: { density?: ZoneDensity; developmentLevel?: number },
+    flipped = false,
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -547,7 +548,7 @@ export class BuildingFactory {
     }
 
     const model = hasServiceModel(type)
-      ? buildServiceModelMesh(type, style, orientation, facing)
+      ? buildServiceModelMesh(type, style, orientation, facing, undefined, 0, flipped)
       : CityBuildings.createServiceModelMesh(type, style, orientation);
 
     return styleAsGhostPreview(model, valid, w, d);

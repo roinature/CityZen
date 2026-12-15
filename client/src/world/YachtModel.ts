@@ -84,8 +84,8 @@ export function buildYacht(group: THREE.Group, length: number, beam: number, gla
   const hull = new THREE.Mesh(hullGeo, new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.35, flatShading: true, side: THREE.DoubleSide,
   }));
+  // Nothing on a yacht casts a shadow: it moves, and a moving caster redraws the shadow map every frame (see ShadowCache).
   hull.name = 'yacht-hull';
-  hull.castShadow = true;
   group.add(hull);
 
   // ── Deck: teak inlay inside a white gunwale cap. ──
@@ -136,7 +136,6 @@ export function buildYacht(group: THREE.Group, length: number, beam: number, gla
   cabinGeo.translate(0, 0, -cabinW / 2);
   const cabin = new THREE.Mesh(cabinGeo, white);
   cabin.position.set(0, deckMid, 0);
-  cabin.castShadow = true;
   group.add(cabin);
 
   // Raked windshield: a dark pane laid along the cabin's sloped front.
@@ -206,7 +205,6 @@ export function buildYacht(group: THREE.Group, length: number, beam: number, gla
   }
   const roof = new THREE.Mesh(new THREE.BoxGeometry(L * 0.3, 0.008, B * 0.76), white);
   roof.position.set(archX - L * 0.07, deckMid + 0.114, 0);
-  roof.castShadow = true;
   group.add(roof);
   const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(L * 0.302, 0.003, B * 0.762), navy);
   roofTrim.position.set(roof.position.x, roof.position.y - 0.004, 0);

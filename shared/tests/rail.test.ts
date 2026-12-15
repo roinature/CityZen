@@ -247,8 +247,9 @@ test('rail stations are built over a straight run of existing track, which they 
   // A line along z = 10 from x = 5 to 15 (electrified)
   for (let x = 5; x <= 15; x++) assert.equal(ok(x, 10, BuildingType.RAIL_ELECTRIFIED), true);
 
-  // Track row must lie on the line: one row off (track inside the station body) is refused
-  assert.equal(check(8, 9, BuildingType.TRANS_TRAIN_STATION).valid, false);
+  // The line must run along an edge of the station: one clear of it is refused
+  assert.equal(check(8, 11, BuildingType.TRANS_TRAIN_STATION).valid, false);
+  assert.equal(check(8, 8, BuildingType.TRANS_TRAIN_STATION).valid, false);
   // Running across the line instead of along it is refused
   assert.equal(check(8, 10, BuildingType.TRANS_TRAIN_STATION, 'NS').valid, false);
   // Overhanging the end of the line is refused
@@ -284,8 +285,53 @@ test('rail stations are built over a straight run of existing track, which they 
     assert.equal(rail?.type, BuildingType.RAIL_ELECTRIFIED, `track at x=${x}`);
   }
 
-  // NS stations sit on their west column
+  // NS stations stand east of the line, with the track on their west column
   for (let z = 20; z <= 24; z++) assert.equal(ok(30, z, BuildingType.RAIL_TRACK, 'NS'), true);
   assert.equal(ok(30, 21, BuildingType.RAIL_DEPOT, 'NS'), true);
-  assert.equal(check(29, 20, BuildingType.RAIL_FREIGHT_YARD, 'NS').valid, false);
+  assert.equal(check(28, 20, BuildingType.RAIL_FREIGHT_YARD, 'NS').valid, false);
+});
+
+test('rail stations can stand on either side of the track and swap sides when moved', () => {
+  for (const type of [BuildingType.TRANS_TRAIN_STATION, BuildingType.RAIL_DEPOT, BuildingType.RAIL_FREIGHT_YARD]) {
+    for (const axis of ['EW', 'NS'] as const) {
+      const room = createRoom();
+      // `along` runs down the line, `across` from its north / west side to its south / east side
+      const at = (along: number, across: number) => (axis === 'EW' ? { x: along, z: across } : { x: across, z: along });
+      const railAt = (along: number) => {
+        const { x, z } = at(along, 20);
+        return room.state.grid[x][z].railId;
+      };
+      for (let a = 5; a <= 15; a++) {
+        assert.equal(room.placeBuilding('p1', at(a, 20), BuildingType.RAIL_TRACK, undefined, axis).success, true);
+      }
+      const find = () => room.state.buildings.find(b => b.type === type)!;
+      const onLine = () => {
+        const cells = getRailStationTrackCells(find());
+        assert.ok(cells.every(c => (axis === 'EW' ? c.z : c.x) === 20 && c.axis === axis), `${type} ${axis} track row`);
+        finishConstruction(room.state);
+        const info = evaluateRailNetwork(room.state).stations.get(find().id);
+        assert.equal(info?.connected, true);
+        assert.equal(info?.connectedTrackCount, 11 - cells.length);
+      };
+
+      // Far side: the body is north / west of the line
+      assert.equal(room.placeBuilding('p1', at(8, 19), type, undefined, axis).success, true);
+      assert.equal(find().flipped, true);
+      assert.ok(!railAt(8), 'platform track is absorbed');
+      onLine();
+
+      // Across the track and back again
+      assert.equal(room.moveBuilding(find().id, at(8, 20)).success, true);
+      assert.equal(find().flipped, undefined);
+      onLine();
+      assert.equal(room.moveBuilding(find().id, at(9, 19)).success, true);
+      assert.equal(find().flipped, true);
+      assert.ok(railAt(8), 'vacated platform cell gets its track back');
+      onLine();
+
+      // Removing it leaves the whole line
+      assert.equal(room.demolishBuilding(at(9, 19)).success, true);
+      for (let a = 5; a <= 15; a++) assert.ok(railAt(a), `${type} ${axis} track at ${a}`);
+    }
+  }
 });

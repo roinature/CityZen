@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL } from './JuniperCourt.js';
+import { simplifyGlass } from './Glass.js';
 import { METRES_PER_CELL } from './explore/PascalInterior.js';
 
 export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay'] as const;
@@ -28,6 +29,7 @@ export function prepareResidentialModel(scene: THREE.Object3D, facing: number, e
     const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).applyMatrix4(rotation);
     // GLTFLoader splits primitives into individual material meshes.
     if (Array.isArray(child.material)) throw new Error('Expected one material per residential primitive');
+    simplifyGlass(child.material);
     parts.push({ geometry, material: child.material });
   });
   const bounds = new THREE.Box3();

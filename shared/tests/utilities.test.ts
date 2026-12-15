@@ -389,3 +389,45 @@ test('overloaded sewage networks prioritize buildings closer to the pumping stat
   assert.equal(report.buildings.get(nearest.id)?.sewageState, 'drained', 'Nearest building should stay drained');
   assert.equal(report.buildings.get(farthest.id)?.sewageState, 'backed_up', 'Farthest downstream building should back up first');
 });
+
+test('utility reports are shared while a city is unchanged, and worked out again after any change that matters', () => {
+  const room = makeCleanRoom();
+  const { state } = room;
+  for (const [type, x, z] of [
+    [BuildingType.ENERGY_SOLAR_FARM, 3, 5], [BuildingType.ENERGY_SUBSTATION, 10, 5],
+    [BuildingType.WATER_PUMP_STATION, 31, 31], [BuildingType.ZONE_INDUSTRIAL, 14, 5],
+  ] as const) room.placeBuilding('p1', { x, z }, type);
+  finishConstruction(state);
+  const of = (type: BuildingType) => state.buildings.find(b => b.type === type)!;
+  const zone = of(BuildingType.ZONE_INDUSTRIAL);
+  assert.equal(state.buildings.length >= 4, true);
+
+  const first = evaluateCityUtilities(state);
+  assert.equal(evaluateCityUtilities(state), first);
+  assert.equal(evaluateCityUtilities(structuredClone(state)), first, 'A copy of the city, as the screen has, shares it too');
+  state.resources.money += 5;
+  state.tick++;
+  assert.equal(evaluateCityUtilities(state), first, 'Money and time do not matter');
+
+  const changes: Array<[string, () => void]> = [
+    ['level', () => { zone.developmentLevel = 3; }],
+    ['density', () => { zone.density = ZoneDensity.HIGH; }],
+    ['position', () => { zone.position.x += 1; }],
+    ['pump level', () => { of(BuildingType.WATER_PUMP_STATION).pumpLevel = 4; }],
+    ['upgrade', () => { of(BuildingType.ENERGY_SUBSTATION).upgradeLevel = 2; }],
+    ['orientation', () => { of(BuildingType.ENERGY_SOLAR_FARM).orientation = 'NS'; }],
+    ['terrain', () => { state.grid[40][40].terrain = 'water'; }],
+    ['site', () => { state.siteId = 'judean-hills'; }],
+    ['construction', () => { zone.construction = { start: 0, end: state.clock.gameTimeMs + 1e9 }; }],
+    ['demolition', () => { state.buildings.shift(); }],
+  ];
+  let previous = first;
+  for (const [name, change] of changes) {
+    change();
+    const report = evaluateCityUtilities(state);
+    assert.notEqual(report, previous, `${name} is noticed`);
+    // A city never seen before has no report to reuse.
+    assert.deepEqual(report, evaluateCityUtilities({ ...state, id: `fresh-${name}` }), `${name} gives an up-to-date report`);
+    previous = report;
+  }
+});

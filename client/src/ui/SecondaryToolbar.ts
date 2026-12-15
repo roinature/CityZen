@@ -4,6 +4,7 @@ import { EXPLORE_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
   onAutoFill: () => void;
+  onAutoMaintain: () => void;
   onExploreToggle: () => boolean;
   onExploreSelect: (kind: ExploreKind) => void;
   onPerspective: () => void;
@@ -80,6 +81,16 @@ export class SecondaryToolbar {
       },
     );
 
+    const autoMaintainBtn = this.createButton(
+      'Auto maintain',
+      'Find and fix missing power, water, sewage and services',
+      SECONDARY_ICONS.autoMaintain,
+      () => {
+        this.setExploreOpen(false);
+        this.callbacks.onAutoMaintain();
+      },
+    );
+
     this.exploreBtn = this.createButton(
       'Explore',
       'Drive, walk, fly or sail',
@@ -131,6 +142,7 @@ export class SecondaryToolbar {
     mainRail.append(
       financeBtn,
       autoFillBtn,
+      autoMaintainBtn,
       this.exploreBtn,
       sep1,
       perspectiveBtn,

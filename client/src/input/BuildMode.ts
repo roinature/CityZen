@@ -34,6 +34,7 @@ import {
   POWER_SUBSTATION_RADIUS,
   canPlaceBuilding,
   getRailStationTrackRow,
+  isRailStationFlipped,
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
@@ -567,7 +568,7 @@ export class BuildMode {
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
-      pos(this.currentHoverPos), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
+      pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
     ].join('|');
   }
@@ -713,9 +714,29 @@ export class BuildMode {
   }
 
   /**
+   * Whether the pointer is in the north (EW line) or west (NS line) half of the hovered
+   * cell: a station placed from there stands on that side of the track.
+   */
+  private pointerOnFarSide(cursor: Position, axis: RoadOrientation): boolean {
+    const world = this.currentHoverWorld;
+    if (!world) return false;
+    const offset = axis === 'EW' ? world.z / CELL_SIZE - cursor.z : world.x / CELL_SIZE - cursor.x;
+    return offset >= 0 && offset < 0.5;
+  }
+
+  /** The part of the preview key that follows the pointer within a cell, for rail stations. */
+  private stationSideKey(): string {
+    const type = this.movingBuilding?.type ?? this.selectedType;
+    const cursor = this.currentHoverPos;
+    if (!type || !cursor || !isRailStation(type)) return '';
+    return `${this.pointerOnFarSide(cursor, 'EW')},${this.pointerOnFarSide(cursor, 'NS')}`;
+  }
+
+  /**
    * Where a rail station would go for a hovered cell: its track row snapped onto the
-   * straight track under (or just above / left of) the cursor, centred along the line and
-   * turned to match it, so the model's platform tracks join the rails either side.
+   * straight track under or beside the cursor, centred along the line and turned to match
+   * it, so the model's platform tracks join the rails either side. The station stands on
+   * the cursor's side of the track, or on the other side when only that one is free.
    */
   private resolveStationPlacement(
     state: CityState,
@@ -746,23 +767,28 @@ export class BuildMode {
         if (centre - k >= 0) along.push(centre - k);
         if (centre + k < length) along.push(centre + k);
       }
-      // Across the line: the track row on the cursor, or the cursor on the station body behind it.
+      // Across the line: the track row on the cursor, or the cursor on the station body beside it.
       const depth = axis === 'EW' ? d : w;
-      for (let back = 0; back < depth; back++) {
-        const rowX = axis === 'EW' ? null : cursor.x - back;
-        const rowZ = axis === 'EW' ? cursor.z - back : null;
-        const lineX = rowX ?? cursor.x;
-        const lineZ = rowZ ?? cursor.z;
+      const far = this.pointerOnFarSide(cursor, axis);
+      const across = [{ back: 0, flipped: far }, { back: 0, flipped: !far }];
+      for (let back = 1; back < depth; back++) across.push({ back, flipped: far }, { back, flipped: !far });
+      for (const { back, flipped } of across) {
+        const step = flipped ? back : -back;
+        const lineX = axis === 'EW' ? cursor.x : cursor.x + step;
+        const lineZ = axis === 'EW' ? cursor.z + step : cursor.z;
+        // The footprint starts at the track row, or ends there when flipped.
+        const rowOffset = flipped ? depth - 1 : 0;
         if (!railAt(lineX, lineZ) && !this.isOwnStationRow(state, ignoreBuildingId, lineX, lineZ)) continue;
         for (const offset of along) {
           const pos = axis === 'EW'
-            ? { x: cursor.x - offset, z: lineZ }
-            : { x: lineX, z: cursor.z - offset };
+            ? { x: cursor.x - offset, z: lineZ - rowOffset }
+            : { x: lineX - rowOffset, z: cursor.z - offset };
           const ok = canPlaceBuilding(
             state.grid, pos, type, state.resources, true, state.buildings, undefined, axis, ignoreBuildingId,
           ).valid;
           if (ok) return { pos, orientation: axis };
-          fallback ??= { pos: axis === 'EW' ? { x: cursor.x - centre, z: lineZ } : { x: lineX, z: cursor.z - centre }, orientation: axis };
+          // `along` starts centred, so the first refused spot is the one to show.
+          fallback ??= { pos, orientation: axis };
         }
       }
     }
@@ -774,7 +800,7 @@ export class BuildMode {
     if (!stationId) return false;
     const station = state.buildings.find(b => b.id === stationId);
     if (!station) return false;
-    return getRailStationTrackRow(station.type, station.position, station.orientation)
+    return getRailStationTrackRow(station.type, station.position, station.orientation, station.flipped)
       .some(c => c.x === x && c.z === z);
   }
 
@@ -979,11 +1005,14 @@ export class BuildMode {
       state.resources, this.movingBuilding ? true : this.unlimitedMoney, state.buildings,
       activeDensity, orientation, ignoreBuildingId,
     );
+    const flipped = isRailStationFlipped(
+      state.grid, hoverPos, activeType, orientation, state.buildings, ignoreBuildingId,
+    );
     const crossingAxis = result.valid
       ? this.detectCrossingPreviewAxis(state, hoverPos, activeType, orientation)
       : undefined;
 
-    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}`;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
@@ -995,6 +1024,7 @@ export class BuildMode {
         conduitConnections,
         crossingAxis,
         zoneInfo,
+        flipped,
       );
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
@@ -1287,6 +1317,8 @@ export class BuildMode {
   tap(x: number, y: number): void {
     const cam = this.getCamera();
     const pos = this.raycaster.getGridPosition(x, y, cam);
+    // Stations go on the clicked side of the track, so use the click itself, not the last hover.
+    this.currentHoverWorld = this.raycaster.getWorldPosition(x, y, cam);
     if (this.movingBuilding) {
       if (pos) this.moveTo(pos);
       return;
