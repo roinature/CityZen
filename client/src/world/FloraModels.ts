@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { FLORA, floraFor, loadFlora, METRE, styleIdOf, type FloraModel, type FloraRole } from './Flora.js';
+import { PlantDetail } from './DetailLevels.js';
 import { getGround, groundAt, withGround } from './ground.js';
 
 /** A small plant in a park or garden, in grid cells. */
@@ -27,12 +28,16 @@ const CASTS_SHADOW: ReadonlySet<FloraRole> = new Set(['shrub', 'topiary']);
 
 /** Shrubs, topiary, flowers and grasses from the Flora set, instanced per species. */
 export class FloraModels {
-  readonly group = new THREE.Group();
+  private detail = new PlantDetail('flora');
+  readonly group = this.detail.group;
   private ground: HeightField | null = null;
   /** Counts rebuilds, so a download that finishes after the next rebuild is ignored. */
   private generation = 0;
 
-  constructor() { this.group.name = 'flora'; }
+  /** Call before drawing each frame: draws each plant as detailed as it looks from the camera. */
+  prepareDraw(camera: THREE.Camera): void {
+    this.detail.update(camera);
+  }
 
   rebuild(placements: readonly FloraPlacement[], style: CityStyle): void {
     this.clear();
@@ -62,7 +67,7 @@ export class FloraModels {
     const transform = new THREE.Object3D();
     const color = new THREE.Color();
     const shadow = CASTS_SHADOW.has(model.plant.role);
-    for (const part of model.parts) {
+    const meshes = model.parts.map(part => {
       const mesh = new THREE.InstancedMesh(part.geometry, part.material, at.length);
       mesh.name = `flora-${model.plant.id}-${part.foliage ? 'foliage' : 'wood'}`;
       mesh.castShadow = shadow;
@@ -78,17 +83,14 @@ export class FloraModels {
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      this.group.add(mesh);
-    }
+      return { mesh, foliage: part.foliage };
+    });
+    this.detail.add(meshes);
   }
 
   clear(): void {
     this.generation++;
     // Geometry and materials belong to the shared Flora cache.
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      if (child instanceof THREE.InstancedMesh) child.dispose();
-    }
+    this.detail.clear();
   }
 }

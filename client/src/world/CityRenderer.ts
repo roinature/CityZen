@@ -268,6 +268,11 @@ export class CityRenderer {
     });
   }
 
+  /** Call last before drawing each frame, paused or not: draws the plants as detailed as they look. */
+  prepareDraw(camera: THREE.Camera): void {
+    this.furniture.prepareDraw(camera);
+  }
+
   isDistant(): boolean {
     return this.distant;
   }

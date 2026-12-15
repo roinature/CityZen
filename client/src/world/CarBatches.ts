@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
+import { detailFor, ViewScale, type DetailLevel } from './DetailLevels.js';
+import { simplifySolid } from './SimpleMesh.js';
 
 /** Generous reach of any ambient vehicle from its middle, lorry and contact shadow included. */
 const CAR_RADIUS = 0.7 * CELL_SIZE;
 const FIRST_CAPACITY = 8;
+/** Length of an ordinary car, for judging how large it looks. */
+const CAR_LENGTH = 0.34 * CELL_SIZE;
+/** Finest detail kept at levels 1 and 2, in the models' own units: a car is about 0.52 long. */
+const CAR_STEPS = [0.0175, 0.037];
 
 /** One part of a model, drawn once for every car that shares it. */
 interface Batch {
@@ -22,7 +28,9 @@ interface CarPart {
 }
 
 interface CarEntry {
-  parts: CarPart[];
+  level: DetailLevel;
+  /** By level, once the car has been drawn at it. */
+  parts: CarPart[][];
   /** The pose the parts' matrices were last worked out for. */
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
@@ -40,9 +48,10 @@ interface CarEntry {
  * away, denting it) uses the group as usual and adds it back.
  */
 export class CarBatches {
-  /** By geometry, which all cars of a model share; contact shadows all share one. */
+  /** By geometry, which all cars of a model drawn at one level share; contact shadows all share one. */
   private batches = new Map<THREE.BufferGeometry | 'contact-shadow', Batch>();
   private entries = new WeakMap<THREE.Object3D, CarEntry>();
+  private view = new ViewScale();
   private frustum = new THREE.Frustum();
   private projection = new THREE.Matrix4();
   private sphere = new THREE.Sphere(new THREE.Vector3(), CAR_RADIUS);
@@ -56,6 +65,7 @@ export class CarBatches {
     // Cars are placed in the scene's own space, which for a neighbouring town is its tile's.
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.scene.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.projection);
+    this.view.set(camera, this.scene);
     for (const batch of this.batches.values()) {
       batch.used = 0;
       batch.changed = false;
@@ -71,9 +81,11 @@ export class CarBatches {
 
     let entry = this.entries.get(car);
     if (!entry) {
-      entry = this.enter(car);
+      // NaN matches no pose, so the matrices are worked out below.
+      entry = { level: 0, parts: [], position: new THREE.Vector3(NaN), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(), steer: 0 };
       this.entries.set(car, entry);
     }
+    entry.level = detailFor(this.view.span(CAR_LENGTH, car.position.x, car.position.y, car.position.z), entry.level);
     const steer = steerOf(car);
     if (steer !== entry.steer || !car.position.equals(entry.position)
       || !car.quaternion.equals(entry.quaternion) || !car.scale.equals(entry.scale)) {
@@ -84,7 +96,7 @@ export class CarBatches {
       // Out of the scene, a part's world matrix is its place in the scene's own space.
       car.updateMatrixWorld(true);
     }
-    for (const { object, batch, paint } of entry.parts) {
+    for (const { object, batch, paint } of entry.parts[entry.level] ??= this.partsOf(car, entry.level)) {
       const index = batch.used++;
       if (index >= batch.mesh.instanceMatrix.count) this.grow(batch);
       const { instanceMatrix, instanceColor } = batch.mesh;
@@ -119,28 +131,28 @@ export class CarBatches {
     this.entries = new WeakMap();
   }
 
-  private enter(car: THREE.Group): CarEntry {
+  private partsOf(car: THREE.Group, level: DetailLevel): CarPart[] {
     const parts: CarPart[] = [];
     car.traverse(object => {
       if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return;
       const material = object.material as THREE.MeshStandardMaterial;
       const painted = material.userData.paint === true;
-      parts.push({ object, batch: this.batchFor(object, material, painted), paint: painted ? material.color : null });
+      const geometry = carGeometry(object.geometry, level);
+      if (geometry) parts.push({ object, batch: this.batchFor(object, geometry, material, painted), paint: painted ? material.color : null });
     });
-    // NaN matches no pose, so the first add() works the matrices out.
-    return { parts, position: new THREE.Vector3(NaN), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(), steer: 0 };
+    return parts;
   }
 
-  private batchFor(part: THREE.Mesh, material: THREE.MeshStandardMaterial, painted: boolean): Batch {
+  private batchFor(part: THREE.Mesh, geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, painted: boolean): Batch {
     const shadow = part.name === 'contact-shadow';
-    const key = shadow ? 'contact-shadow' : part.geometry;
+    const key = shadow ? 'contact-shadow' : geometry;
     let batch = this.batches.get(key);
     if (batch) return batch;
     // Each car disposes of its own shadow and paint, so a batch takes copies of those.
     const ownsMaterial = shadow || painted;
     const shared = ownsMaterial ? material.clone() : material;
     if (painted) shared.color.set(0xffffff);
-    const mesh = this.createMesh(shadow ? part.geometry.clone() : part.geometry, shared, FIRST_CAPACITY, painted);
+    const mesh = this.createMesh(shadow ? geometry.clone() : geometry, shared, FIRST_CAPACITY, painted);
     mesh.name = part.name || 'car-batch';
     mesh.receiveShadow = part.receiveShadow;
     mesh.renderOrder = part.renderOrder;
@@ -172,6 +184,17 @@ export class CarBatches {
     batch.mesh = mesh;
     batch.changed = true;
   }
+}
+
+const carCopies = new WeakMap<THREE.BufferGeometry, Array<THREE.BufferGeometry | null>>();
+
+/** A car part as drawn at a level, shared like the part itself; null where nothing of it would show. */
+function carGeometry(source: THREE.BufferGeometry, level: DetailLevel): THREE.BufferGeometry | null {
+  if (level === 0) return source;
+  let copies = carCopies.get(source);
+  if (!copies) carCopies.set(source, copies = []);
+  if (copies[level] === undefined) copies[level] = simplifySolid(source, CAR_STEPS[level - 1]);
+  return copies[level];
 }
 
 /** Angle of the front wheels, which can straighten up while the car stands still. */

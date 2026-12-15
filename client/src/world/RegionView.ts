@@ -281,9 +281,13 @@ export class RegionView {
     this.runTraffic(deltaTime, focus, paused);
   }
 
-  /** Call last before drawing each frame: see CarManager.prepareDraw. */
+  /** Call last before drawing each frame: see CarManager.prepareDraw and CityRenderer.prepareDraw. */
   prepareDraw(camera: THREE.Camera): void {
-    for (const tile of this.tiles) tile.town?.traffic?.prepareDraw(camera);
+    for (const { town } of this.tiles) {
+      if (!town?.group.visible) continue;
+      town.renderer.prepareDraw(camera);
+      town.traffic?.prepareDraw(camera);
+    }
   }
 
   /** Hide the towns past the draw distance, and draw those the camera is not looking at as impostors. */

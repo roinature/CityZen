@@ -230,6 +230,12 @@ export class StreetFurniture {
     }
   }
 
+  /** Call last before drawing each frame. */
+  prepareDraw(camera: THREE.Camera): void {
+    this.importedTrees.prepareDraw(camera);
+    if (!this.distant) this.flora.prepareDraw(camera);
+  }
+
   private hideDetail(): void {
     for (const child of this.group.children) {
       const kept = child === this.streetlights.group || child.name === 'procedural-streetlight' || child === this.importedTrees.group;

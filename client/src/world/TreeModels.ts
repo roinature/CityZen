@@ -3,6 +3,7 @@ import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
+import { PlantDetail } from './DetailLevels.js';
 import type { CityStyleId } from './CityStyle.js';
 import { floraFor, loadFlora, styleIdOf, type FloraPlant } from './Flora.js';
 
@@ -178,8 +179,18 @@ export class TreeModels {
   /** Far from the camera, the same trees drawn as simple low-poly ones instead. */
   private distant = false;
   private simple: THREE.Group | null = null;
+  /** Near, each tree is drawn as detailed as it looks from the camera. */
+  private detail = new PlantDetail('detailed-trees');
 
-  constructor(private onReady: () => void) { this.group.name = 'imported-trees'; }
+  constructor(private onReady: () => void) {
+    this.group.name = 'imported-trees';
+    this.group.add(this.detail.group);
+  }
+
+  /** Call before drawing each frame. */
+  prepareDraw(camera: THREE.Camera): void {
+    if (!this.distant) this.detail.update(camera);
+  }
 
   setDistant(distant: boolean): void {
     if (distant === this.distant) return;
@@ -189,7 +200,8 @@ export class TreeModels {
 
   /** Shows the imported trees near, or the simple ones (built the first time) far. */
   private showDetail(): void {
-    for (const child of this.group.children) child.visible = child === this.simple ? this.distant : !this.distant;
+    this.detail.group.visible = !this.distant;
+    if (this.simple) this.simple.visible = this.distant;
     if (!this.distant || this.simple || !this.placements.length || !this.style) return;
     const leaves = this.style.leaves;
     const trees: CountryTree[] = withGround(this.ground, () => this.placements.map(tree => ({
@@ -236,7 +248,7 @@ export class TreeModels {
     this.templates.forEach((template, modelIndex) => {
       const trees = this.placements.filter((_, index) => chosen[index] === modelIndex);
       if (!trees.length) return;
-      for (const part of template.parts) {
+      const meshes = template.parts.map(part => {
         const material = part.material.clone();
         const mesh = new THREE.InstancedMesh(part.geometry, material, trees.length);
         mesh.name = part.foliage ? 'imported-tree-foliage' : 'imported-tree-detail';
@@ -259,8 +271,8 @@ export class TreeModels {
         });
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        this.group.add(mesh);
-      }
+        return { mesh, foliage: part.foliage };
+      });
 
       if (template.proceduralTrunk) {
         const trunks = new THREE.InstancedMesh(this.trunkGeometry, this.trunkMaterial, trees.length);
@@ -274,8 +286,9 @@ export class TreeModels {
           trunks.setMatrixAt(i, transform.matrix);
         });
         trunks.instanceMatrix.needsUpdate = true;
-        this.group.add(trunks);
+        meshes.push({ mesh: trunks, foliage: false });
       }
+      this.detail.add(meshes);
     });
   }
 
@@ -285,13 +298,11 @@ export class TreeModels {
       disposeTreeMeshes(this.simple);
       this.simple = null;
     }
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      if (child instanceof THREE.InstancedMesh) {
-        if (child.material !== this.trunkMaterial) (child.material as THREE.Material).dispose();
-        child.dispose();
-      }
+    for (const child of this.detail.group.children) {
+      const { material } = child as THREE.InstancedMesh;
+      if (material !== this.trunkMaterial) (material as THREE.Material).dispose();
     }
+    this.detail.clear();
     this.placements = [];
   }
 }
