@@ -4966,6 +4966,72 @@ body.driving .building-card {
   color: var(--hud-accent);
 }
 
+/* Zoomed out, each town's own label takes the place of the buttons leading to it */
+.towns-labelled .territory-button.is-travel {
+  display: none;
+}
+
+.town-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.town-labels[hidden] {
+  display: none;
+}
+
+.town-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 1px 6px;
+  justify-items: start;
+  max-width: 210px;
+  padding: 6px 11px;
+  pointer-events: auto;
+  border-color: var(--hud-edge);
+  background: color-mix(in srgb, var(--hud-surface) 92%, transparent);
+  line-height: 1.25;
+}
+
+.town-label:hover,
+.town-label:focus-visible {
+  z-index: 1;
+  border-color: var(--hud-accent);
+}
+
+.town-label.is-here {
+  border-color: var(--hud-accent);
+}
+
+.town-label-name,
+.town-label-people {
+  grid-column: 2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-label-people {
+  color: var(--hud-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.town-label-arrow {
+  display: none;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--hud-muted);
+}
+
+.town-label.is-away .town-label-arrow {
+  display: block;
+}
+
 .territory-dialog {
   position: fixed;
   pointer-events: auto;

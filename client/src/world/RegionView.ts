@@ -190,6 +190,12 @@ export class RegionView {
     return this.tiles.some(tile => tile.dx === dx && tile.dz === dz && tile.town);
   }
 
+  /** Ground height, in world units, at the middle of the tile at this offset; 0 where none is drawn. */
+  groundHeight(dx: number, dz: number): number {
+    const middle = DEFAULT_GRID_SIZE / 2;
+    return this.byOffset.get(`${dx},${dz}`)?.field?.heightAt(middle, middle) ?? 0;
+  }
+
   /** The player's town standing at a world point outside the active plot, if any. */
   townAt(x: number, z: number): WorldCityEntry | null {
     const dx = Math.floor(x / SIZE);

@@ -86,6 +86,7 @@ import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
 import { MaintenancePanel } from './ui/MaintenancePanel.js';
+import { TownLabels } from './ui/TownLabels.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
 import { CityLoading } from './ui/CityLoading.js';
@@ -324,6 +325,14 @@ const zoomControl = new ZoomControl(cityHud, cameraController);
 const territoryControls = new TerritoryControls(cityHud, {
   onExpand: (direction, name) => expandTerritory(direction, name),
   onTravel: town => travelToCity(town.cityId, town.name),
+});
+const townLabels = new TownLabels(cityHud, {
+  onTravel: town => travelToCity(town.cityId, town.name),
+  onHome: () => { if (cityState) cameraController.frameCity(cityState); },
+  groundHeight: (dx, dz) => dx || dz
+    ? regionView.groundHeight(dx, dz)
+    : groundAt(DEFAULT_GRID_SIZE / 2, DEFAULT_GRID_SIZE / 2),
+  onWheel: event => { canvas.dispatchEvent(new WheelEvent(event.type, event)); },
 });
 
 // --- Message System ---
@@ -1580,6 +1589,7 @@ function syncTerritoryControls(): void {
   const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
   const owned = !!entry && entry.ownerId === playerId;
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
+  townLabels.setTowns(exploring ? null : cityState, worldState);
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
   // The road out of the home town runs south across two tiles; a town on either stands across it.
   cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1) || regionView.hasTown(0, 2));
@@ -1999,7 +2009,9 @@ function gameLoop(): void {
   compassIndicator.update(cameraController.getRotationAngle());
   zoomControl.update();
   syncTerritoryControls();
+  territoryControls.setTownsLabelled(townLabels.setViewHeight(sceneManager.getFrustumSize()));
   territoryControls.update(sceneManager.camera, canvas);
+  townLabels.update(sceneManager.camera, canvas);
 
   syncBusLineOverlay();
 

@@ -143,6 +143,11 @@ export class TerritoryControls {
     this.closeDialog();
   }
 
+  /** While every town has a label of its own, only the edges still free need a button. */
+  setTownsLabelled(labelled: boolean): void {
+    this.container.classList.toggle('towns-labelled', labelled);
+  }
+
   /** Keep each button beside its edge of the town as the camera moves. */
   update(camera: THREE.Camera, canvas: HTMLCanvasElement): void {
     if (this.container.hidden) return;
