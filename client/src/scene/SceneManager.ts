@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AdaptiveResolution } from './AdaptiveResolution.js';
 import { PostProcessing } from './PostProcessing.js';
 import { ShadowCache } from './ShadowCache.js';
 
@@ -17,6 +18,10 @@ export class SceneManager {
   private drawingSize = new THREE.Vector2();
   /** Redraws the shadow maps only when a caster changes. */
   readonly shadows: ShadowCache;
+
+  /** Draws the scene at fewer pixels while frames are slow; null keeps it at full resolution. */
+  private adaptive: AdaptiveResolution | null = null;
+  private resolutionScale = 1;
 
   private frustumSize = 50;
   /** Close-up mode for a camera riding along at street level. */
@@ -59,7 +64,30 @@ export class SceneManager {
     this.updateProjection();
     this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
     this.renderer.getDrawingBufferSize(this.drawingSize);
-    this.post?.setSize(this.drawingSize.x, this.drawingSize.y);
+    this.sizeScene();
+  }
+
+  /** The canvas keeps its size, and everything laid over it stays sharp: only the scene is drawn smaller. */
+  private sizeScene(): void {
+    this.post?.setSize(this.drawingSize.x * this.resolutionScale, this.drawingSize.y * this.resolutionScale);
+  }
+
+  /** Whether the scene's resolution may drop to keep the game smooth. */
+  setAdaptiveResolution(on: boolean): void {
+    if (on === !!this.adaptive) return;
+    this.adaptive = on ? new AdaptiveResolution(this.renderer.getPixelRatio()) : null;
+    this.setResolutionScale(1);
+  }
+
+  /** Share of full width and height the scene is being drawn at. */
+  getResolutionScale(): number {
+    return this.resolutionScale;
+  }
+
+  private setResolutionScale(scale: number): void {
+    if (scale === this.resolutionScale) return;
+    this.resolutionScale = scale;
+    this.sizeScene();
   }
 
   get camera(): THREE.OrthographicCamera | THREE.PerspectiveCamera {
@@ -136,6 +164,7 @@ export class SceneManager {
   }
 
   render(): void {
+    if (this.adaptive) this.setResolutionScale(this.adaptive.frame(performance.now() / 1000));
     this.post.render(this.scene, this.camera);
   }
 }

@@ -10,6 +10,8 @@ export interface GameOptions {
   shadowsEnabled: boolean;
   /** Glow round lights, colour grading and lens falloff. */
   postEffects: boolean;
+  /** Draw the scene at a lower resolution while the game runs slowly. */
+  adaptiveResolution: boolean;
   cityStyle: CityStyleId;
   cameraView: CameraView;
   /** Building heights, percent. */
@@ -42,6 +44,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   cameraSpeed: 30,
   shadowsEnabled: true,
   postEffects: true,
+  adaptiveResolution: true,
   cityStyle: 'classic',
   cameraView: 'hero',
   skyline: 100,
@@ -119,6 +122,7 @@ export class OptionsPanel {
             <label class="option-toggle"><input type="checkbox" id="opt-trees" /><span>Trees</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-post" /><span>Glow &amp; Grading</span></label>
+            <label class="option-toggle" title="Softens the picture when the game runs slowly, to keep it smooth"><input type="checkbox" id="opt-resolution" /><span>Auto Resolution</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-unlimited" /><span>Unlimited Money</span></label>
           </div>
           <div class="menu-divider"></div>
@@ -181,6 +185,7 @@ export class OptionsPanel {
     this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
     this.bindCheckbox('opt-shadows', 'shadowsEnabled');
     this.bindCheckbox('opt-post', 'postEffects');
+    this.bindCheckbox('opt-resolution', 'adaptiveResolution');
     this.bindCheckbox('opt-unlimited', 'unlimitedMoney');
     this.bindCheckbox('opt-sound', 'soundEnabled');
     this.bindCheckbox('opt-music-on', 'musicEnabled');
@@ -227,6 +232,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-cars') as HTMLInputElement).checked = this.options.showCars;
     (this.overlay.querySelector('#opt-shadows') as HTMLInputElement).checked = this.options.shadowsEnabled;
     (this.overlay.querySelector('#opt-post') as HTMLInputElement).checked = this.options.postEffects;
+    (this.overlay.querySelector('#opt-resolution') as HTMLInputElement).checked = this.options.adaptiveResolution;
     (this.overlay.querySelector('#opt-unlimited') as HTMLInputElement).checked = this.options.unlimitedMoney;
     (this.overlay.querySelector('#opt-sound') as HTMLInputElement).checked = this.options.soundEnabled;
     (this.overlay.querySelector('#opt-music-on') as HTMLInputElement).checked = this.options.musicEnabled;

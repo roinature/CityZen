@@ -60,10 +60,13 @@ export class BoatSpray {
     this.points.name = 'boat-spray';
     this.points.frustumCulled = false;
     this.points.renderOrder = 2;
-    // Point sizes are in world units: scale them by the viewport height each frame.
+    // Point sizes are in world units: scale them each frame by the height of what is drawn to,
+    // which is smaller than the canvas while the resolution is lowered.
     const size = new THREE.Vector2();
     this.points.onBeforeRender = (renderer, _scene, camera) => {
-      renderer.getDrawingBufferSize(size);
+      const target = renderer.getRenderTarget();
+      if (target) size.set(target.width, target.height);
+      else renderer.getDrawingBufferSize(size);
       const proj = (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5] || 1;
       this.material.uniforms.uScale.value = size.y * 0.5 * proj;
     };

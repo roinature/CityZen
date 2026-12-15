@@ -5,7 +5,8 @@ const REFRESH_SECONDS = 0.5;
 
 /**
  * A small readout of how hard each frame is: frames per second, the slowest
- * frame, draw calls, triangles and how often the shadow map was redrawn.
+ * frame, draw calls, triangles, how often the shadow map was redrawn and the
+ * share of full resolution the scene is drawn at.
  * F3 shows and hides it; `?perf` in the address opens with it showing.
  *
  * three counts draw calls per render() call, and the post-processing makes
@@ -24,7 +25,7 @@ export class PerfHud {
   private lastShadowRedraws = 0;
   private lastFrame = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private shadowRedrawCount: () => number) {
+  constructor(private renderer: THREE.WebGLRenderer, private shadowRedrawCount: () => number, private resolutionScale: () => number) {
     Object.assign(this.element.style, {
       position: 'fixed', left: '8px', top: '8px', zIndex: '10000',
       padding: '6px 8px', borderRadius: '6px',
@@ -80,6 +81,7 @@ export class PerfHud {
       `${String(calls).padStart(4)} draw calls`,
       `${(triangles / 1e6).toFixed(2).padStart(4)}M triangles`,
       `${this.shadowRedraws.toFixed(1).padStart(4)} shadow redraws/s`,
+      `${(this.resolutionScale() * 100).toFixed(0).padStart(4)}% resolution`,
       `${info.memory.geometries} geometries  ${info.memory.textures} textures`,
     ].join('\n');
     this.elapsed = this.frames = this.worst = this.calls = this.triangles = 0;

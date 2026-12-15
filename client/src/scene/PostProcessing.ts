@@ -150,7 +150,7 @@ export class PostProcessing {
     this.quadScene.add(this.quad);
   }
 
-  /** Size of the drawing buffer, in real pixels. */
+  /** Size to draw the scene at, in real pixels. The canvas may be larger: the picture is stretched to fill it. */
   setSize(width: number, height: number): void {
     width = Math.max(2, Math.round(width));
     height = Math.max(2, Math.round(height));

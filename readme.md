@@ -184,6 +184,7 @@ Press **ESC** or click the **Menu** button to access:
 - City styles, skyline height, crosswalks, and trees
 - Camera pan speed and view presets
 - Toggle shadows and post-processing
+- Auto resolution: draws the scene at fewer pixels while frames are slow, and sharpens it again when there is room
 
 Options are persisted in `localStorage`.
 

@@ -182,7 +182,7 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root')!;
 
 const sceneManager = new SceneManager(canvas);
-const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws);
+const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField } = createTerrain(sceneManager.scene);
@@ -1790,6 +1790,7 @@ function applyOptions(options: GameOptions): void {
   // Shadows
   sceneManager.renderer.shadowMap.enabled = options.shadowsEnabled;
   sceneManager.post.enabled = options.postEffects;
+  sceneManager.setAdaptiveResolution(options.adaptiveResolution);
 
   // Sound
   soundManager.setEnabled(options.soundEnabled);
