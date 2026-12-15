@@ -10,6 +10,7 @@ import {
   type PlacedBuilding,
   BUILDING_DEFS,
   CELL_SIZE,
+  DEFAULT_GRID_SIZE,
   EMERGENCY_LABELS,
   canPlaceBuilding,
   clearGridBuilding,
@@ -89,6 +90,7 @@ import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { TownLabels } from './ui/TownLabels.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
+import { groundAt } from './world/ground.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
@@ -1580,9 +1582,15 @@ function expandTerritory(direction: EdgeDirection, name: string): void {
 
 // What the territory buttons were last drawn for; they only change when one of these does.
 let territoryKey = '';
+// The world the town labels were last drawn for: a new one arrives with every tick, as people come and go.
+let labelledWorld: WorldState | null = null;
 
 function syncTerritoryControls(): void {
   const exploring = exploreMode.isActive() || explorePicking !== null;
+  if (worldState !== labelledWorld) {
+    labelledWorld = worldState;
+    townLabels.setTowns(exploring ? null : cityState, worldState);
+  }
   const key = [cityState?.id, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring].join('|');
   if (key === territoryKey) return;
   territoryKey = key;

@@ -54,6 +54,8 @@ interface Label {
   people: HTMLSpanElement;
   dx: number;
   dz: number;
+  /** Out of view, so held at the edge of the screen. */
+  away: boolean;
   /** Size on screen, measured only when the text changes; 0 until measured. */
   width: number;
   height: number;
@@ -148,7 +150,12 @@ export class TownLabels {
     spreadApart(spots, top, bottom).forEach(({ x, y }, i) => {
       const { button, arrow } = labels[i];
       const { away, angle } = spots[i];
-      button.classList.toggle('is-away', away);
+      if (away !== labels[i].away) {
+        labels[i].away = away;
+        button.classList.toggle('is-away', away);
+        // The arrow takes room of its own.
+        labels[i].width = 0;
+      }
       if (away) arrow.style.transform = `rotate(${angle}rad)`;
       button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     });
@@ -167,7 +174,7 @@ export class TownLabels {
     const people = document.createElement('span');
     people.className = 'town-label-people';
     button.append(arrow, name, people);
-    const label: Label = { town, button, arrow, name, people, dx: 0, dz: 0, width: 0, height: 0 };
+    const label: Label = { town, button, arrow, name, people, dx: 0, dz: 0, away: false, width: 0, height: 0 };
     button.addEventListener('click', () => {
       if (label.town.cityId === this.homeId) this.options.onHome();
       else this.options.onTravel(label.town);

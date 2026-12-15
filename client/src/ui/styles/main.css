@@ -4988,7 +4988,7 @@ body.driving .building-card {
   top: 0;
   display: grid;
   grid-template-columns: auto auto;
-  gap: 1px 6px;
+  gap: 1px 0;
   justify-items: start;
   max-width: 210px;
   padding: 6px 11px;
@@ -5025,6 +5025,7 @@ body.driving .building-card {
   display: none;
   grid-row: 1 / span 2;
   align-self: center;
+  margin-right: 7px;
   color: var(--hud-muted);
 }
 
