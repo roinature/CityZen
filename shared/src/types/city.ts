@@ -4,6 +4,9 @@ import type { ResourceState } from './resources.js';
 import type { GameClock } from './time.js';
 import type { CityEmergency } from './emergencies.js';
 
+/** Longest name a city can have. */
+export const MAX_CITY_NAME_LENGTH = 40;
+
 export interface CityState {
   streetNaming?: import('../logic/streetNames.js').StreetNaming;
   siteId?: string;

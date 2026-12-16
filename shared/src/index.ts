@@ -26,7 +26,7 @@ export type {
   UtilityExportKind, UtilityExportDeal, UtilityExportSummary,
   UtilityContract, UtilityContractStatus, UtilityEntry, WaterImport,
 } from './types/resources.js';
-export type { CityState } from './types/city.js';
+export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
@@ -196,6 +196,8 @@ export { collectWaterImports, findWaterSuppliers, waterCost, waterImportCost, wi
 export type { TownSource, WaterDeal, WaterSupplier } from './logic/waterImports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
 export { summarizeZoning } from './logic/zoning.js';
+export { planZoneStreets } from './logic/zoneStreets.js';
+export type { ZoneStreet } from './logic/zoneStreets.js';
 export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
 export type { StarterEntrance } from './logic/starterLayout.js';
 export {

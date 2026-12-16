@@ -7,6 +7,7 @@ import {
 } from '@cityzen/shared';
 import { LOW_DEMAND, type DemandKind } from './demandAdvice.js';
 import { LOW_HAPPINESS } from './happinessAdvice.js';
+import { PENCIL_ICON } from './ToolbarIcons.js';
 
 const SPEED_LABELS = ['Ⅱ', '1×', '2×', '3×'];
 
@@ -17,6 +18,7 @@ export class ResourceBar {
   private popEl: HTMLSpanElement;
   private happyEl: HTMLSpanElement;
   private happinessButton: HTMLButtonElement;
+  private cityButton: HTMLButtonElement;
   private cityNameEl: HTMLSpanElement;
   readonly actions: HTMLDivElement;
   readonly demand: HTMLDivElement;
@@ -34,6 +36,7 @@ export class ResourceBar {
   onOpenDemandAdvisor: ((kind: DemandKind) => void) | null = null;
   onOpenAdvisor: (() => void) | null = null;
   onOpenFinance: (() => void) | null = null;
+  onRenameCity: (() => void) | null = null;
   private unlimited = false;
 
   constructor(parent: HTMLElement) {
@@ -41,10 +44,10 @@ export class ResourceBar {
     this.container.className = 'resource-bar';
     this.container.innerHTML = `
       <div class="resource-identity">
-        <div class="resource-city">
-          <span class="resource-label">CityZen</span>
+        <button type="button" class="resource-city" disabled>
+          <span class="resource-label">CityZen ${PENCIL_ICON}</span>
           <strong id="res-city-name"></strong>
-        </div>
+        </button>
       </div>
       <div class="resource-metrics">
         <div class="resource-stats">
@@ -94,6 +97,8 @@ export class ResourceBar {
       button.addEventListener('click', () => this.onOpenDemandAdvisor?.(button.dataset.zone as DemandKind));
     }
 
+    this.cityButton = this.container.querySelector('.resource-city')!;
+    this.cityButton.addEventListener('click', () => this.onRenameCity?.());
     this.cityNameEl = this.container.querySelector('#res-city-name')!;
     this.clockEl = this.container.querySelector('#res-clock')!;
     this.moneyEl = this.container.querySelector('#res-money')!;
@@ -122,6 +127,13 @@ export class ResourceBar {
       speedContainer.appendChild(btn);
       this.speedBtns.push(btn);
     }
+  }
+
+  /** Whether a click on the city's name renames it. */
+  setRenamable(enabled: boolean): void {
+    this.cityButton.disabled = !enabled;
+    const name = this.cityNameEl.textContent ?? '';
+    this.cityButton.title = enabled ? `Rename ${name}` : name;
   }
 
   setUnlimitedMoney(enabled: boolean): void {
@@ -183,7 +195,7 @@ export class ResourceBar {
 
     if (state) {
       this.cityNameEl.textContent = state.name;
-      this.cityNameEl.title = state.name;
+      this.cityButton.title = this.cityButton.disabled ? state.name : `Rename ${state.name}`;
       if (state.clock) this.updateClock(state.clock);
     }
 

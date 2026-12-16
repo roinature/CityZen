@@ -3,7 +3,7 @@ import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
 import { newId } from './id.js';
-import type { CityState } from '../types/city.js';
+import { MAX_CITY_NAME_LENGTH, type CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
@@ -12,6 +12,7 @@ import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, 
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { summarizeZoning } from '../logic/zoning.js';
+import { planZoneStreets } from '../logic/zoneStreets.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
@@ -499,15 +500,34 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     const buildings: PlacedBuilding[] = [];
     let error: string | undefined;
+
+    // Streets go first: they level the slopes beside them, and lots then fill what is left.
+    const zoneStreets = streets && isZone(type) ? planZoneStreets(this.state.grid, positions, this.state.buildings) : [];
+    const streetCells = new Set<string>();
+    for (const street of zoneStreets) {
+      const laid: PlacedBuilding[] = [];
+      for (const position of street.positions) {
+        streetCells.add(`${position.x},${position.z}`);
+        const result = this.addBuilding(playerId, position, BuildingType.ROAD_STREET, undefined, street.orientation);
+        if (result.success) laid.push(result.building);
+        else error ??= result.error;
+      }
+      // Each street is built from its own start, all at the same time.
+      scheduleConstruction(laid, this.state.clock.gameTimeMs);
+      buildings.push(...laid);
+    }
+
+    const placed: PlacedBuilding[] = [];
     for (const position of positions) {
+      if (streetCells.has(`${position.x},${position.z}`)) continue;
       const result = this.addBuilding(playerId, position, type, density, orientation);
       if (result.success) {
-        buildings.push(result.building);
+        placed.push(result.building);
       } else if (result.error === 'Not enough money') {
         error = result.error;
         break;
@@ -516,8 +536,9 @@ export class CityRoom {
       }
     }
 
+    scheduleConstruction(placed, this.state.clock.gameTimeMs);
+    buildings.push(...placed);
     if (buildings.length) {
-      scheduleConstruction(buildings, this.state.clock.gameTimeMs);
       this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
       // Keep realtime messages small even for a stroke covering the whole city.
       for (let start = 0; start < buildings.length; start += 128) {
@@ -888,6 +909,18 @@ export class CityRoom {
     });
     this.onMutated();
     return { success: true, building: moved };
+  }
+
+  rename(input: unknown): { success: boolean; error?: string } {
+    const name = typeof input === 'string' ? input.trim() : '';
+    if (!name || name.length > MAX_CITY_NAME_LENGTH || /[\x00-\x1f\x7f]/.test(name)) {
+      return { success: false, error: `City names must be 1–${MAX_CITY_NAME_LENGTH} characters` };
+    }
+    this.state.name = name;
+    this.state.updatedAt = Date.now();
+    this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
+    this.onMutated();
+    return { success: true };
   }
 
   setStreetNames(input: unknown): { success: boolean; error?: string } {

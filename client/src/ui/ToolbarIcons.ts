@@ -21,6 +21,9 @@ export const DICE_ICON = svg(
   '<path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/>',
 );
 
+/** Marks a name that can be changed */
+export const PENCIL_ICON = svg('<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19 4 20Z"/>');
+
 /** Secondary right-side toolbar icons */
 export const SECONDARY_ICONS = {
   planTown: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),

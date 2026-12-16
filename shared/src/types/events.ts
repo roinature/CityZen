@@ -81,6 +81,8 @@ export interface PlaceBuildingPayload {
 
 export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'position'> {
   positions: Position[];
+  /** Lay streets through a painted zone, so its lots can be reached. */
+  streets?: boolean;
 }
 
 export interface DemolishPayload {

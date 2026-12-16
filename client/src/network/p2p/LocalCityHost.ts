@@ -563,6 +563,16 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'rename': {
+        if (!isOwner) return { success: false, error: 'Only the city owner can rename it', code: 'FORBIDDEN' };
+        const res = room.rename(args.name);
+        if (res.success) {
+          this.markDirty();
+          // The map and the neighbours show the name too.
+          this.publishEdges();
+        }
+        return res;
+      }
       case 'streetNames': {
         const res = room.setStreetNames(args.naming);
         if (res.success) this.markDirty();

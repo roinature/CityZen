@@ -38,6 +38,7 @@ import {
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
+  planZoneStreets,
   getSubstationUpgradeRadiusBonus,
   getBaseServiceRadius,
   getWaterfrontFacing,
@@ -1141,12 +1142,38 @@ export class BuildMode {
     const blocked: Position[] = [];
     const unitCost = this.getUnitCost();
     let cost = 0;
+    let gradingCost = 0;
     let outOfMoney = false;
-    for (const position of this.getRectanglePositions(this.rectDragStart, this.currentHoverPos)) {
+    const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
+
+    // The streets the zone will come with are built, and paid for, before its lots.
+    const streets: Position[] = [];
+    const streetCells = new Set<string>();
+    const leveled = new Set<string>();
+    for (const { positions: cells, orientation } of planZoneStreets(state.grid, positions, state.buildings)) {
+      for (const position of cells) {
+        streetCells.add(`${position.x},${position.z}`);
+        const quote = getPlacementCost(state.grid, position, BuildingType.ROAD_STREET, undefined, orientation, leveled);
+        if (!this.canAfford(state, cost + quote.totalCost)) {
+          blocked.push(position);
+          outOfMoney = true;
+          continue;
+        }
+        streets.push(position);
+        cost += quote.totalCost;
+        gradingCost += quote.gradingCost;
+        for (const c of quote.gradedCells) leveled.add(`${c.x},${c.z}`);
+      }
+    }
+
+    for (const position of positions) {
+      const key = `${position.x},${position.z}`;
+      if (streetCells.has(key)) continue;
+      const cell = state.grid[position.x]?.[position.z];
       const free = canPlaceBuilding(
         state.grid, position, this.selectedType, state.resources, true, state.buildings,
         this.selectedDensity ?? undefined,
-      ).valid;
+      ).valid || (leveled.has(key) && !cell?.buildingId && !cell?.railId);
       if (free && this.canAfford(state, cost + unitCost)) {
         // Valid on an occupied tile means it rezones an existing zone.
         (state.grid[position.x]?.[position.z]?.buildingId ? rezoned : placeable).push(position);
@@ -1166,10 +1193,13 @@ export class BuildMode {
       [placeable, zoneColor, 0.5],
       [rezoned, zoneColor, 0.85],
       [blocked, 0xff0000, 0.5],
+      [streets, new THREE.Color(BUILDING_DEFS[BuildingType.ROAD_STREET].color).getHex(), 0.85],
     ] as const;
     for (const [positions, color, opacity] of groups) {
       if (!positions.length) continue;
-      const geometry = new THREE.BoxGeometry(CELL_SIZE * 0.85, 0.3, CELL_SIZE * 0.85);
+      // Streets join up; lots stay apart.
+      const width = CELL_SIZE * (positions === streets ? 1 : 0.85);
+      const geometry = new THREE.BoxGeometry(width, 0.3, width);
       const material = new THREE.MeshLambertMaterial({
         color,
         transparent: true,
@@ -1188,7 +1218,7 @@ export class BuildMode {
 
     this.scene.add(this.rectPreviewGroup);
 
-    this.onDragCostUpdate?.(cost, !outOfMoney);
+    this.onDragCostUpdate?.(cost, !outOfMoney, gradingCost);
   }
 
   canDraw(): boolean {
@@ -1297,7 +1327,7 @@ export class BuildMode {
         }
       } else if (this.rectDragStart && isRectDragType(type)) {
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
-        this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined });
+        this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined, streets: true });
       }
     }
   }

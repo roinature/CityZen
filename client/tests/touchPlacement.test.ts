@@ -2,7 +2,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, type PlaceBuildingsPayload, type Position } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, CityRoom, ZoneDensity, type PlaceBuildingsPayload, type Position } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -99,4 +99,32 @@ test('switching tools drops a pending touch placement', () => {
   build.confirmTouch();
   assert.equal(placed.length, 0);
   assert.equal(build.touchTap(at(3), at(3)), false);
+});
+
+test('zone preview quotes the streets and leveling the host then charges for', () => {
+  const { build, painted } = setup();
+  const room = new CityRoom('a', 'A', 'me', 'Me');
+  for (const column of room.state.grid) for (const cell of column) Object.assign(cell, { buildingId: null, terrain: undefined });
+  room.state.buildings = [];
+  // A slope beside the street: leveled with it, so its lots can be zoned in the same stroke.
+  for (let x = 12; x < 16; x++) room.state.grid[x][11].terrain = 'steep';
+  room.state.resources.money = 1e9;
+  let quoted: number | null = null;
+  let leveling = 0;
+  build.onDragCostUpdate = (cost, _affordable, gradingCost = 0) => { quoted = cost; leveling = gradingCost; };
+  build.setCityState(room.state);
+  build.select(BuildingType.ZONE_RESIDENTIAL);
+  build.setDensity(ZoneDensity.LOW);
+  build.touchTap(at(10), at(10));
+  build.touchTap(at(19), at(14));
+  build.updatePreview(room.state);
+  const preview = { quoted, leveling };
+  build.confirmTouch();
+
+  assert.equal(painted[0].streets, true);
+  const { buildings } = room.placeBuildings('me', painted[0]);
+  assert.ok(buildings.some(b => b.type === BuildingType.ROAD_STREET));
+  assert.equal(buildings.length, 50);
+  assert.ok(preview.leveling > 0);
+  assert.equal(preview.quoted, 1e9 - room.state.resources.money);
 });

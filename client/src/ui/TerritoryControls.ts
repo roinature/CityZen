@@ -12,8 +12,8 @@ import {
   type WorldCityEntry,
   type WorldState,
 } from '@cityzen/shared';
-import { DICE_ICON } from './ToolbarIcons.js';
-import { randomTownName, suggestTownName } from './townNames.js';
+import type { TownNameDialog } from './TownNameDialog.js';
+import { suggestTownName } from './townNames.js';
 
 export interface TerritoryControlsOptions {
   /** Found a town across this edge of the current one. */
@@ -63,17 +63,13 @@ export class TerritoryControls {
   private container = document.createElement('div');
   private buttons = new Map<EdgeDirection, HTMLButtonElement>();
   private states = new Map<EdgeDirection, EdgeState>();
-  private dialog = document.createElement('form');
-  private nameInput = document.createElement('input');
-  private dialogTitle = document.createElement('h3');
-  private pending: EdgeDirection | null = null;
   private city: CityState | null = null;
   private world: WorldState | null = null;
   private enabled = false;
   private far = false;
   private point = new THREE.Vector3();
 
-  constructor(parent: HTMLElement, private options: TerritoryControlsOptions) {
+  constructor(parent: HTMLElement, private nameDialog: TownNameDialog, private options: TerritoryControlsOptions) {
     this.container.className = 'territory-controls';
     this.container.hidden = true;
     for (const direction of DIRECTIONS) {
@@ -85,53 +81,7 @@ export class TerritoryControls {
       this.buttons.set(direction, button);
       this.container.appendChild(button);
     }
-
-    this.dialog.className = 'territory-dialog';
-    this.dialog.hidden = true;
-    this.nameInput.className = 'territory-name';
-    this.nameInput.maxLength = 40;
-    this.nameInput.required = true;
-    this.nameInput.setAttribute('aria-label', 'Town name');
-    const shuffle = document.createElement('button');
-    shuffle.type = 'button';
-    shuffle.className = 'hud-button territory-shuffle';
-    shuffle.innerHTML = DICE_ICON;
-    shuffle.title = 'Random name';
-    shuffle.setAttribute('aria-label', 'Random name');
-    shuffle.addEventListener('click', () => {
-      this.nameInput.value = randomTownName([...this.townNames(), this.nameInput.value]);
-    });
-    const nameRow = document.createElement('div');
-    nameRow.className = 'territory-name-row';
-    nameRow.append(this.nameInput, shuffle);
-    const actions = document.createElement('div');
-    actions.className = 'territory-actions';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'hud-button';
-    cancel.textContent = 'Cancel';
-    cancel.addEventListener('click', () => this.closeDialog());
-    const found = document.createElement('button');
-    found.type = 'submit';
-    found.className = 'hud-button territory-found';
-    found.textContent = 'Found town';
-    actions.append(cancel, found);
-    this.dialog.append(this.dialogTitle, nameRow, actions);
-    this.dialog.addEventListener('submit', event => {
-      event.preventDefault();
-      const name = this.nameInput.value.trim();
-      const direction = this.pending;
-      if (!name || !direction) return;
-      this.closeDialog();
-      this.options.onExpand(direction, name);
-    });
-    this.dialog.addEventListener('keydown', event => {
-      if (event.key === 'Escape') this.closeDialog();
-      // Keep typing out of the game's keyboard shortcuts.
-      event.stopPropagation();
-    });
-
-    parent.append(this.container, this.dialog);
+    parent.append(this.container);
   }
 
   /**
@@ -167,8 +117,10 @@ export class TerritoryControls {
   }
 
   hide(): void {
+    // Already away: the name dialog, if open, is renaming the town.
+    if (this.container.hidden) return;
     this.container.hidden = true;
-    this.closeDialog();
+    this.nameDialog.close();
   }
 
   /** While every town has a label of its own, only the edges still free need a button. */
@@ -206,21 +158,14 @@ export class TerritoryControls {
     if (state.kind === 'travel') {
       this.options.onTravel(state.town);
     } else if (state.kind === 'expand') {
-      this.pending = direction;
-      this.dialogTitle.textContent = `New town to the ${direction}`;
-      this.nameInput.value = suggestTownName(this.city?.name ?? '', direction, this.townNames());
-      this.dialog.hidden = false;
-      this.nameInput.focus();
-      this.nameInput.select();
+      const taken = (this.world?.cities ?? []).map(town => town.name);
+      this.nameDialog.open({
+        title: `New town to the ${direction}`,
+        value: suggestTownName(this.city?.name ?? '', direction, taken),
+        submitLabel: 'Found town',
+        taken,
+        onSubmit: name => this.options.onExpand(direction, name),
+      });
     }
-  }
-
-  private townNames(): string[] {
-    return (this.world?.cities ?? []).map(town => town.name);
-  }
-
-  private closeDialog(): void {
-    this.pending = null;
-    this.dialog.hidden = true;
   }
 }

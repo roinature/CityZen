@@ -124,7 +124,7 @@ Upkeep covers the building and its vehicles. Wages are charged for each resident
 ### Controls
 
 - **Left click**: Place selected building
-- **Left click + drag**: Draw a road or paint a zone rectangle, then release to build
+- **Left click + drag**: Draw a road or paint a zone rectangle, then release to build. Zones come with streets wherever lots would be more than two cells from a road; the preview shows them and the cost includes them
 - **Right click**: Demolish building under cursor
 - **WASD / Arrow keys**: Pan camera
 - **Scroll wheel**: Zoom in/out

@@ -909,6 +909,10 @@ export class P2PGameClient implements CityConnection {
     };
   }
 
+  async renameCity(name: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    return this.sendCityCommand('rename', { name }, playerId);
+  }
+
   async setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
     return this.sendCityCommand('streetNames', { naming }, playerId);
   }

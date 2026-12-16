@@ -56,6 +56,8 @@ export interface CityConnection {
   /** Creates a line, or replaces the one `line.id` names. */
   saveBusLine(line: import('@cityzen/shared').BusLineDraft, playerId?: string): Promise<{ success: boolean; lineId?: string; error?: string }>;
   deleteBusLine(lineId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  /** Gives the city on screen a new name; only its owner can. */
+  renameCity(name: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId?: string): Promise<{ success: boolean; error?: string }>;
   save(playerId?: string): Promise<void>;
   restart(playerId?: string): Promise<void>;

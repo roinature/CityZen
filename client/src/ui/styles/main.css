@@ -119,7 +119,18 @@ body.in-city {
   min-width: 72px;
   max-width: 170px;
   overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
 }
+
+.resource-city:enabled { cursor: pointer; }
+.resource-city:enabled:hover strong { text-decoration: underline; text-underline-offset: 2px; }
+.resource-city .toolbar-svg { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
+.resource-city:disabled .toolbar-svg { display: none; }
 
 .resource-metrics {
   display: flex;
@@ -185,6 +196,7 @@ body.in-city {
   text-decoration: underline;
 }
 
+.resource-city:focus-visible,
 .treasury-btn:focus-visible,
 .happiness-advisor:focus-visible {
   outline: 2px solid var(--hud-accent);

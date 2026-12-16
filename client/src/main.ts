@@ -55,6 +55,7 @@ import { CityRenderer } from './world/CityRenderer.js';
 import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
 import { ResourceBar } from './ui/ResourceBar.js';
+import { TownNameDialog } from './ui/TownNameDialog.js';
 import { CityAdvisor } from './ui/CityAdvisor.js';
 import { getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice } from './ui/happinessAdvice.js';
 import { Toolbar } from './ui/Toolbar.js';
@@ -330,7 +331,8 @@ const resourceBar = new ResourceBar(cityHud);
 const footerIndicator = new FooterIndicator(uiRoot, cityHud);
 const compassIndicator = new CompassIndicator(cityHud);
 const zoomControl = new ZoomControl(cityHud, cameraController);
-const territoryControls = new TerritoryControls(cityHud, {
+const townNameDialog = new TownNameDialog(cityHud);
+const territoryControls = new TerritoryControls(cityHud, townNameDialog, {
   onExpand: (direction, name) => expandTerritory(direction, name),
   onTravel: town => travelToCity(town.cityId, town.name),
 });
@@ -631,6 +633,21 @@ const toggleFinancePanel = () => {
 };
 
 resourceBar.onOpenFinance = toggleFinancePanel;
+resourceBar.onRenameCity = () => {
+  if (!cityState || isReadOnlyCity) return;
+  const { id, name: current } = cityState;
+  townNameDialog.open({
+    title: 'Rename city',
+    value: current,
+    submitLabel: 'Rename',
+    taken: (worldState?.cities ?? []).map(town => town.name),
+    onSubmit: async name => {
+      if (name === current || isReadOnlyCity || cityState?.id !== id) return;
+      const result = await gameClient.renameCity(name, playerId);
+      footerIndicator.toast(result.success ? `${current} is now ${name}` : result.error ?? 'Could not rename the city', 3000);
+    },
+  });
+};
 
 resourceBar.onOpenAdvisor = () => {
   if (!cityState) return;
@@ -1038,7 +1055,10 @@ connect({
   },
 
   onCityState: (city, players) => {
-    if (cityState && cityState.id !== city.id) streetAtelier.hide();
+    if (cityState && cityState.id !== city.id) {
+      streetAtelier.hide();
+      townNameDialog.close();
+    }
     // A fresh copy of the city on screen (a bus line saved, streets renamed) keeps its traffic moving.
     const sameCity = cityState?.id === city.id && !(city.tick === 0 && cityState.tick > 0);
     if (!sameCity) {
@@ -1612,6 +1632,7 @@ function syncTerritoryControls(): void {
   territoryKey = key;
   const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
   const owned = !!entry && entry.ownerId === playerId;
+  resourceBar.setRenamable(owned && !isReadOnlyCity);
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
   townLabels.setTowns(exploring ? null : cityState, worldState);
   if (travelling) return;
