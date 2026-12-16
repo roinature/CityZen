@@ -35,6 +35,7 @@ import {
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
 import type { UtilitySummary } from '../types/resources.js';
+import type { EdgeDirection } from '../types/world.js';
 
 // ── Coverage & Source Constants ──────────────────────────────
 
@@ -133,6 +134,8 @@ export interface UtilityNetworkInfo {
   demand: number[];
   /** Component index of every conductor, pipe or facility on this network. */
   componentOf: Map<string, number>;
+  /** Water only: capacity each component has without its neighbours' help, which is all it may sell on. */
+  own?: number[];
 }
 
 export interface UtilityGridReport {
@@ -272,6 +275,16 @@ export function hasWaterSourceInFootprint(
 }
 
 // ── Building Utility Demand & Supply Specs ───────────────────
+
+/** The grid cell `along` cells along an edge of the map. */
+export function edgeCellPosition(direction: EdgeDirection, along: number, size: number): Position {
+  switch (direction) {
+    case 'north': return { x: along, z: 0 };
+    case 'south': return { x: along, z: size - 1 };
+    case 'west': return { x: 0, z: along };
+    case 'east': return { x: size - 1, z: along };
+  }
+}
 
 function effectiveFootprint(type: BuildingType, orientation?: RoadOrientation): { w: number; d: number } {
   const def = BUILDING_DEFS[type];
@@ -634,6 +647,7 @@ function terrainInputs(state: CityState, inputs: unknown[]): unknown[] {
  * Everything about the buildings that computeCityUtilities reads, in order, since order
  * settles ties. Cities are edited in place, so values are compared rather than objects.
  * A building property that starts to affect utilities must be added here.
+ * Water bought from neighbours counts as one more source.
  */
 function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
   let n = 0;
@@ -647,6 +661,11 @@ function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
     inputs[n++] = b.developmentLevel;
     inputs[n++] = b.pumpLevel;
     inputs[n++] = b.upgradeLevel;
+  }
+  for (const i of state.resources.waterImports ?? []) {
+    inputs[n++] = i.direction;
+    inputs[n++] = i.along;
+    inputs[n++] = i.amount;
   }
   inputs.length = n;
   return inputs;
@@ -1152,6 +1171,20 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const waterSubnetHasSource: boolean[] = [];
   const waterSubnetCenters: Position[][] = [];
   let activeWaterSources = 0;
+  const waterSubnetOwn: number[] = [];
+
+  // Water from neighbouring towns comes in wherever the pipe on that edge cell leads.
+  const importsOfComp = new Map<number, { amount: number; centers: Position[] }>();
+  for (const { direction, along, amount } of state.resources.waterImports ?? []) {
+    const position = edgeCellPosition(direction, along, size);
+    const pipe = waterCellNodes[position.x * size + position.z]?.[0];
+    if (pipe === undefined || !(amount > 0)) continue;
+    const wid = waterComps.compOfBuilding.get(pipe)!;
+    const entry = importsOfComp.get(wid) ?? { amount: 0, centers: [] };
+    entry.amount += amount;
+    entry.centers.push(position);
+    importsOfComp.set(wid, entry);
+  }
 
   for (let wid = 0; wid < waterComps.compMembers.length; wid++) {
     let hasSource = false;
@@ -1218,6 +1251,15 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
           }
         }
       }
+    }
+
+    // Towers and works can store and treat a neighbour's water, but only a town's own may be sold on.
+    const imported = importsOfComp.get(wid);
+    waterSubnetOwn.push(hasSource ? rawSupply + reservoirSupply : 0);
+    if (imported) {
+      hasSource = true;
+      rawSupply += imported.amount;
+      centers.push(...imported.centers);
     }
 
     // Annotate upland towers/treatment plants if their subnet has no primary water source
@@ -1554,7 +1596,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     waterRichness,
     networks: {
       power: { capacity: subgridGenMW, demand: subgridDemandMW, componentOf: powerComps.compOfBuilding },
-      water: { capacity: waterSubnetSupply, demand: waterSubnetDemand, componentOf: waterComps.compOfBuilding },
+      water: { capacity: waterSubnetSupply, demand: waterSubnetDemand, componentOf: waterComps.compOfBuilding, own: waterSubnetOwn },
       sewage: { capacity: sewageSubnetCap, demand: sewageSubnetLoad, componentOf: sewageComps.compOfBuilding },
     },
   };

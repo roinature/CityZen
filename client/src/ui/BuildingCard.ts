@@ -1,4 +1,5 @@
-import { isUnderConstruction } from '@cityzen/shared';
+import {
+  formatMoney, formatYearly, isUnderConstruction } from '@cityzen/shared';
 import {
   BUILDING_DEFS,
   BuildingType,
@@ -667,11 +668,7 @@ export class BuildingCard {
     const def = BUILDING_DEFS[building.type];
     const paidCost = getBuildingTotalInvestedCost(building);
     const maint = getBuildingMaintenance(building);
-    const baseMaint = (def.effects.maintenance ?? 0) + (
-      isZone(building.type) && (building.developmentLevel ?? 0) > 0
-        ? getZoneLevelDef(building.type as ZoneType, building.density, building.developmentLevel!).maintenance
-        : 0
-    );
+    const baseMaint = def.effects.maintenance ?? 0;
     const upgradedBaseMaint = Math.round(baseMaint * getUpgradeUpkeepMultiplier(building) * 10) / 10;
     const upgradeMaintDelta = Math.round((upgradedBaseMaint - baseMaint) * 10) / 10;
 
@@ -688,16 +685,16 @@ export class BuildingCard {
       : 0;
     const fleetMaintDelta = Math.round((maint - upgradedBaseMaint - pumpMaintDelta) * 10) / 10;
     const deltaNotes: string[] = [];
-    if (upgradeMaintDelta !== 0) deltaNotes.push(`+$${upgradeMaintDelta} upgrade`);
-    if (fleetMaintDelta !== 0) deltaNotes.push(`${fleetMaintDelta > 0 ? '+' : ''}$${fleetMaintDelta} fleet`);
-    if (pumpMaintDelta !== 0) deltaNotes.push(`+$${pumpMaintDelta} pump`);
+    if (upgradeMaintDelta !== 0) deltaNotes.push(`+${formatYearly(upgradeMaintDelta)} upgrade`);
+    if (fleetMaintDelta !== 0) deltaNotes.push(`${fleetMaintDelta > 0 ? '+' : ''}${formatYearly(fleetMaintDelta)} fleet`);
+    if (pumpMaintDelta !== 0) deltaNotes.push(`+${formatYearly(pumpMaintDelta)} pump`);
     const MaintNote = deltaNotes.length > 0 ? ` (${deltaNotes.join(', ')})` : '';
 
     const grid = document.createElement('div');
     grid.className = 'building-stat-grid';
     const cells: Array<[string, string, string?]> = [
-      ['Value', `$${paidCost.toLocaleString()}`],
-      ['Upkeep', `$${maint}/tick${MaintNote}`, maint > 0 ? 'warn-soft' : undefined],
+      ['Value', `${formatMoney(paidCost)}`],
+      ['Upkeep', `${formatYearly(maint)}${MaintNote}`, maint > 0 ? 'warn-soft' : undefined],
       ['Happiness', `${happiness > 0 ? '+' : ''}${happiness}`, happiness > 0 ? 'positive' : happiness < 0 ? 'negative' : undefined],
       ['Footprint', `${w}×${d} (${w * d} tile${w * d === 1 ? '' : 's'})`],
     ];
@@ -811,7 +808,7 @@ export class BuildingCard {
       const beforeM = Math.round(baseMaint * prevUpkeepMult * 10) / 10;
       const afterM = Math.round(baseMaint * tier.upkeepMultiplier * 10) / 10;
       const diffM = Math.round((afterM - beforeM) * 10) / 10;
-      if (diffM > 0) deltas.push(`+$${diffM}/tick`);
+      if (diffM > 0) deltas.push(`+${formatYearly(diffM)}`);
     }
     return deltas;
   }
@@ -873,9 +870,9 @@ export class BuildingCard {
       if (unlocked) {
         statusEl.textContent = 'Installed';
       } else if (isNext) {
-        statusEl.textContent = `$${cost.toLocaleString()}`;
+        statusEl.textContent = `${formatMoney(cost)}`;
       } else {
-        statusEl.textContent = `Tier ${tier.tier} · $${cost.toLocaleString()}`;
+        statusEl.textContent = `Tier ${tier.tier} · ${formatMoney(cost)}`;
       }
       top.append(nameWrap, statusEl);
       item.appendChild(top);
@@ -907,7 +904,7 @@ export class BuildingCard {
         btn.disabled = this.busyUpgrade;
         btn.textContent = this.busyUpgrade
           ? 'Upgrading…'
-          : `Upgrade to ${tier.name} · $${cost.toLocaleString()}`;
+          : `Upgrade to ${tier.name} · ${formatMoney(cost)}`;
         btn.addEventListener('click', () => void this.purchaseUpgrade(building.id, tier.name));
         item.appendChild(btn);
       }
@@ -1043,7 +1040,7 @@ export class BuildingCard {
       minusBtn.type = 'button';
       minusBtn.className = 'hud-button fleet-step-btn';
       minusBtn.textContent = '−';
-      minusBtn.title = `Remove 1 ${fleetCfg.unitLabel} (-$${fleetCfg.upkeepPerUnit}/tick)`;
+      minusBtn.title = `Remove 1 ${fleetCfg.unitLabel} (-${formatYearly(fleetCfg.upkeepPerUnit)})`;
       minusBtn.disabled = this.readOnly || this.busyFleet || configured <= 0;
       minusBtn.addEventListener('click', () => void this.changeFleetSize(building.id, configured - 1));
 
@@ -1055,7 +1052,7 @@ export class BuildingCard {
       plusBtn.type = 'button';
       plusBtn.className = 'hud-button fleet-step-btn';
       plusBtn.textContent = '+';
-      plusBtn.title = `Add 1 ${fleetCfg.unitLabel} (+$${fleetCfg.upkeepPerUnit}/tick)`;
+      plusBtn.title = `Add 1 ${fleetCfg.unitLabel} (+${formatYearly(fleetCfg.upkeepPerUnit)})`;
       plusBtn.disabled = this.readOnly || this.busyFleet || configured >= fleetCfg.maxFleet;
       plusBtn.addEventListener('click', () => void this.changeFleetSize(building.id, configured + 1));
 
@@ -1595,7 +1592,7 @@ export class BuildingCard {
     minusBtn.type = 'button';
     minusBtn.className = 'hud-button fleet-step-btn';
     minusBtn.textContent = '−';
-    minusBtn.title = `Lower Pump Power Level (-$${cfg.upkeepPerLevel}/tick upkeep)`;
+    minusBtn.title = `Lower Pump Power Level (-${formatYearly(cfg.upkeepPerLevel)} upkeep)`;
     minusBtn.disabled = this.readOnly || this.busyPump || level <= 1;
     minusBtn.addEventListener('click', () => void this.changePumpLevel(building.id, level - 1));
 
@@ -1607,7 +1604,7 @@ export class BuildingCard {
     plusBtn.type = 'button';
     plusBtn.className = 'hud-button fleet-step-btn';
     plusBtn.textContent = '+';
-    plusBtn.title = `Raise Pump Power Level (+$${cfg.upkeepPerLevel}/tick upkeep, more MW & flow)`;
+    plusBtn.title = `Raise Pump Power Level (+${formatYearly(cfg.upkeepPerLevel)} upkeep, more MW & flow)`;
     plusBtn.disabled = this.readOnly || this.busyPump || level >= cfg.maxLevel;
     plusBtn.addEventListener('click', () => void this.changePumpLevel(building.id, level + 1));
 
@@ -1644,10 +1641,10 @@ export class BuildingCard {
     this.moveBtn.hidden = this.readOnly;
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
-      this.demolishBtn.textContent = `Confirm (+$${refund.toLocaleString()})`;
+      this.demolishBtn.textContent = `Confirm (+${formatMoney(refund)})`;
       this.demolishBtn.classList.add('confirm');
     } else {
-      this.demolishBtn.textContent = `Demolish (+$${refund.toLocaleString()})`;
+      this.demolishBtn.textContent = `Demolish (+${formatMoney(refund)})`;
       this.demolishBtn.classList.remove('confirm');
     }
   }

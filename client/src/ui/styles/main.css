@@ -4975,6 +4975,11 @@ body.driving .building-card {
   display: none;
 }
 
+/* Further out still, the buttons would run into the labels */
+.territory-controls.is-far .territory-button {
+  display: none;
+}
+
 .town-labels {
   position: fixed;
   inset: 0;

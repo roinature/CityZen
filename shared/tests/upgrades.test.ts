@@ -62,7 +62,7 @@ test('every non-zone, non-road, non-rail-track, non-conduit building has 3 uniqu
 
 test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep, and demolish refund', () => {
   const { room, events } = createTestRoom(false);
-  room.state.resources.money = 100_000;
+  room.state.resources.money = 100e9;
 
   const placed = room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.ENERGY_NUCLEAR_PLANT);
   assert.equal(placed.success, true);
@@ -80,7 +80,7 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
 
   assert.equal(baseUtil.summary.powerGenerationMW, ratedMW);
   assert.equal(baseMaslow[MaslowNeed.PHYSIOLOGICAL].totalCapacity, served);
-  assert.equal(baseMaint, 50);
+  assert.equal(baseMaint, effects.maintenance);
 
   // Upgrade to Tier 1, 2, 3
   let expectedInvested = baseCost;
@@ -106,7 +106,7 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
   const maslowAfter = calculateCityMaslowCapacity(room.state, utilAfter);
   assert.equal(utilAfter.summary.powerGenerationMW, ratedMW * 2.25);
   assert.equal(maslowAfter[MaslowNeed.PHYSIOLOGICAL].totalCapacity, Math.round(served * 2.25));
-  assert.equal(getBuildingMaintenance(upgraded), 50 * 1.9);
+  assert.ok(Math.abs(getBuildingMaintenance(upgraded) - baseMaint * 1.9) < 0.01);
   assert.ok(events.some(e => e.event === S2C.BUILDING_UPDATED));
 
   // Demolish should refund half of total invested cost (base + all 3 upgrades)
@@ -118,7 +118,7 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
 
 test('upgrading fails on excluded types or insufficient funds', () => {
   const { room } = createTestRoom(false);
-  room.state.resources.money = 1000;
+  room.state.resources.money = 100e6;
 
   const roadRes = room.placeBuilding('p1', { x: 5, z: 5 }, BuildingType.ROAD_STREET);
   assert.equal(roadRes.success, true);

@@ -96,17 +96,17 @@ test('a gas station fills the tank once the treasury pays', async () => {
   };
   driver.v = .5;
   driver.update(1 / 60, idle, world);
-  assert.match(driver.prompt()!, /stop here to fill up \(tank 25%\) · \$68/);
+  assert.match(driver.prompt()!, /stop here to fill up \(tank 25%\) · \$34/);
   driver.v = 0;
   driver.update(1 / 60, idle, world);
-  assert.match(driver.prompt()!, /paying \$68/);
+  assert.match(driver.prompt()!, /paying \$34/);
   await settle();
   for (let i = 0; i < 60; i++) driver.update(1 / 60, idle, world);
   assert.match(driver.prompt()!, /Refuelling/);
   for (let i = 0; i < 240; i++) driver.update(1 / 60, idle, world);
   assert.equal(vehicleFuel(car.mesh), 1);
   assert.match(driver.prompt()!, /tank full/);
-  assert.deepEqual(bills, [68]);
+  assert.deepEqual(bills, [34]);
   driver.dispose();
 });
 
@@ -117,12 +117,12 @@ test('the city sells fuel only at a gas station, and repairs only at a garage', 
     { id: 'garage', type: BT.AUTO_GARAGE, position: { x: 5, z: 3 }, placedBy: 'qa', placedAt: 0 },
   );
   room.state.resources.money = 1000;
-  assert.equal(carFuelCost(1), 90);
+  assert.equal(carFuelCost(1), 45);
   assert.equal(carFuelCost(.01), 5, 'minimum charge');
-  assert.deepEqual(room.payCarService('fuel', 'gas', .5), { success: true, cost: 45 });
-  assert.equal(room.state.resources.money, 955);
+  assert.deepEqual(room.payCarService('fuel', 'gas', .5), { success: true, cost: 23 });
+  assert.equal(room.state.resources.money, 977);
   assert.match(room.payCarService('fuel', 'garage', .5).error!, /No gas station/);
   assert.match(room.payCarService('repair', 'gas', .5).error!, /No repair garage/);
   assert.match(room.payCarService('fuel', 'gas', 0).error!, /already full/);
-  assert.equal(room.state.resources.money, 955);
+  assert.equal(room.state.resources.money, 977);
 });

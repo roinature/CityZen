@@ -1,6 +1,7 @@
 import { isUnderConstruction } from './construction.js';
 import { newId } from '../sim/id.js';
 import { BUILDING_DEFS } from '../constants/buildings.js';
+import { MONEY_ESTIMATES, formatMoney } from '../constants/money.js';
 import {
   isRoundabout,
   BuildingType,
@@ -22,6 +23,8 @@ import type { PopulationManager } from '../sim/PopulationManager.js';
 // ── Tuning Constants ─────────────────────────────────────────
 
 export const MAX_ACTIVE_EMERGENCIES = 3;
+/** Most a robbery takes from the treasury; the least is a fifth of it. */
+const ROBBERY_LOSS = MONEY_ESTIMATES.robberyLoss.value;
 /** Minimum city ticks between random emergency spawns in the same city. */
 export const EMERGENCY_SPAWN_COOLDOWN_TICKS = 8;
 /** Minimum developed buildings or residents before emergencies begin. */
@@ -309,7 +312,7 @@ export function failEmergency(
 
     case 'robbery': {
       // Unchecked robbery loots funds, damages/loots the property, and may cause a fatality!
-      moneyLost = Math.min(Math.max(150, Math.floor(Math.max(0, state.resources.money) * 0.06)), 1200);
+      moneyLost = Math.floor(Math.min(Math.max(ROBBERY_LOSS / 5, Math.max(0, state.resources.money) * 0.005), ROBBERY_LOSS));
       state.resources.money -= moneyLost;
 
       const fatal = state.resources.population > 3 && Math.random() < 0.45 ? 1 : 0;
@@ -328,8 +331,8 @@ export function failEmergency(
       }
       state.resources.happiness = Math.max(0, state.resources.happiness - 4);
       summary = deaths > 0
-        ? `Robbers looted $${moneyLost}, trashed the building, and killed ${deaths} citizen! Build a Police Station.`
-        : `Robbers escaped with $${moneyLost} and trashed the building! Build a Police Station to stop crime.`;
+        ? `Robbers looted ${formatMoney(moneyLost)}, trashed the building, and killed ${deaths} citizen! Build a Police Station.`
+        : `Robbers escaped with ${formatMoney(moneyLost)} and trashed the building! Build a Police Station to stop crime.`;
       break;
     }
 
@@ -351,7 +354,7 @@ export function failEmergency(
 
     case 'sewage_overflow': {
       // Toxic sewage backup ruins property, costs cleanup money, and causes disease deaths!
-      moneyLost = 250;
+      moneyLost = MONEY_ESTIMATES.sewageCleanup.value;
       state.resources.money -= moneyLost;
 
       const rawDeaths = state.resources.population > 2 ? Math.min(state.resources.population, 1 + Math.floor(Math.random() * 2)) : 0;
@@ -370,8 +373,8 @@ export function failEmergency(
       }
       state.resources.happiness = Math.max(0, state.resources.happiness - 5);
       summary = deaths > 0
-        ? `Toxic sewage overflow condemned a building, cost $${moneyLost} in cleanup, and killed ${deaths} ${deaths === 1 ? 'resident' : 'residents'}! Build a Sewage Station or Plant.`
-        : `Sewage overflow ruined a building and cost $${moneyLost} in emergency cleanup! Build a Sewage Station or Plant.`;
+        ? `Toxic sewage overflow condemned a building, cost ${formatMoney(moneyLost)} in cleanup, and killed ${deaths} ${deaths === 1 ? 'resident' : 'residents'}! Build a Sewage Station or Plant.`
+        : `Sewage overflow ruined a building and cost ${formatMoney(moneyLost)} in emergency cleanup! Build a Sewage Station or Plant.`;
       break;
     }
   }

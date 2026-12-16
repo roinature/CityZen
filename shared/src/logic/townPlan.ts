@@ -727,8 +727,8 @@ class TownPlanner {
       [BuildingType.ENERGY_SUBSTATION, 0.25],
       [BuildingType.ENERGY_SUBSTATION, 0.6],
       [BuildingType.WATER_TOWER, 0.55],
-      [BuildingType.WATER_SEWAGE_PLANT, 0.9],
-      [BuildingType.ENERGY_COAL_PLANT, 0.95],
+      [BuildingType.SEWAGE_PUMP_STATION, 0.9],
+      [BuildingType.ENERGY_SOLAR_FARM, 0.95],
       [BuildingType.ENERGY_SOLAR_FARM, 0.85],
     ];
     if (this.s.character === 'hill') services.shift();

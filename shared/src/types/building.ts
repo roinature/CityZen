@@ -1,5 +1,6 @@
 import type { Position, UtilityLayer } from './grid.js';
 import type { MaslowNeed } from './person.js';
+import { PUMP_LEVEL_COST, VEHICLE_COST } from '../constants/money.js';
 
 export enum BuildingType {
   // Zones (player places these; buildings grow inside them)
@@ -365,49 +366,49 @@ export interface ServiceFleetConfig {
 export const SERVICE_BUILDING_FLEETS: Partial<Record<BuildingType, ServiceFleetConfig>> = {
   [BuildingType.POLICE_STATION]: {
     kind: 'police', defaultFleet: 1, maxFleet: 4,
-    unitLabel: 'Police Cruiser', pluralLabel: 'Police Cruisers', upkeepPerUnit: 3,
+    unitLabel: 'Police Cruiser', pluralLabel: 'Police Cruisers', upkeepPerUnit: VEHICLE_COST.cruiser,
   },
   [BuildingType.POLICE_HQ]: {
     kind: 'police', defaultFleet: 2, maxFleet: 6,
-    unitLabel: 'Police Cruiser', pluralLabel: 'Police Cruisers', upkeepPerUnit: 3,
+    unitLabel: 'Police Cruiser', pluralLabel: 'Police Cruisers', upkeepPerUnit: VEHICLE_COST.cruiser,
   },
   [BuildingType.FIRE_STATION]: {
     kind: 'fire', defaultFleet: 1, maxFleet: 4,
-    unitLabel: 'Fire Engine', pluralLabel: 'Fire Engines', upkeepPerUnit: 3,
+    unitLabel: 'Fire Engine', pluralLabel: 'Fire Engines', upkeepPerUnit: VEHICLE_COST.fireEngine,
   },
   [BuildingType.FIRE_HQ]: {
     kind: 'fire', defaultFleet: 2, maxFleet: 6,
-    unitLabel: 'Fire Engine', pluralLabel: 'Fire Engines', upkeepPerUnit: 3,
+    unitLabel: 'Fire Engine', pluralLabel: 'Fire Engines', upkeepPerUnit: VEHICLE_COST.fireEngine,
   },
   [BuildingType.HEALTH_CLINIC]: {
     kind: 'ambulance', defaultFleet: 1, maxFleet: 4,
-    unitLabel: 'Ambulance', pluralLabel: 'Ambulances', upkeepPerUnit: 3,
+    unitLabel: 'Ambulance', pluralLabel: 'Ambulances', upkeepPerUnit: VEHICLE_COST.ambulance,
   },
   [BuildingType.HEALTH_HOSPITAL]: {
     kind: 'ambulance', defaultFleet: 2, maxFleet: 6,
-    unitLabel: 'Ambulance', pluralLabel: 'Ambulances', upkeepPerUnit: 3,
+    unitLabel: 'Ambulance', pluralLabel: 'Ambulances', upkeepPerUnit: VEHICLE_COST.ambulance,
   },
   [BuildingType.WATER_SEWAGE_PLANT]: {
     kind: 'garbage', defaultFleet: 2, maxFleet: 6,
-    unitLabel: 'Sanitation Truck', pluralLabel: 'Sanitation Trucks', upkeepPerUnit: 3,
+    unitLabel: 'Sanitation Truck', pluralLabel: 'Sanitation Trucks', upkeepPerUnit: VEHICLE_COST.garbageTruck,
   },
   [BuildingType.SEWAGE_PUMP_STATION]: {
     kind: 'garbage', defaultFleet: 1, maxFleet: 3,
-    unitLabel: 'Sanitation Truck', pluralLabel: 'Sanitation Trucks', upkeepPerUnit: 2,
+    unitLabel: 'Sanitation Truck', pluralLabel: 'Sanitation Trucks', upkeepPerUnit: VEHICLE_COST.garbageTruck,
   },
   // A bus depot keeps no roaming fleet: its buses belong to the bus lines run
   // from it (see logic/busLines.ts). It stays here for its garage driveway.
   [BuildingType.TRANS_BUS_DEPOT]: {
     kind: 'bus', defaultFleet: 0, maxFleet: 0,
-    unitLabel: 'Transit Bus', pluralLabel: 'Transit Buses', upkeepPerUnit: 2,
+    unitLabel: 'Transit Bus', pluralLabel: 'Transit Buses', upkeepPerUnit: VEHICLE_COST.bus,
   },
   [BuildingType.TRANS_TAXI_STATION]: {
     kind: 'taxi', defaultFleet: 2, maxFleet: 6,
-    unitLabel: 'Taxi', pluralLabel: 'Taxis', upkeepPerUnit: 2,
+    unitLabel: 'Taxi', pluralLabel: 'Taxis', upkeepPerUnit: VEHICLE_COST.taxi,
   },
   [BuildingType.TRANS_TRAIN_STATION]: {
     kind: 'bus', defaultFleet: 1, maxFleet: 4,
-    unitLabel: 'Shuttle Bus', pluralLabel: 'Shuttle Buses', upkeepPerUnit: 2,
+    unitLabel: 'Shuttle Bus', pluralLabel: 'Shuttle Buses', upkeepPerUnit: VEHICLE_COST.bus,
   },
 };
 
@@ -440,7 +441,7 @@ export const UTILITY_PUMP_LEVELS: Partial<Record<BuildingType, UtilityPumpConfig
     maxLevel: 3,
     capacityMultipliers: [1, 1.6, 2.2],
     powerMultipliers: [1, 1.7, 2.6],
-    upkeepPerLevel: 2,
+    upkeepPerLevel: PUMP_LEVEL_COST.tower,
   },
   [BuildingType.WATER_PUMP_STATION]: {
     kind: 'water',
@@ -448,7 +449,7 @@ export const UTILITY_PUMP_LEVELS: Partial<Record<BuildingType, UtilityPumpConfig
     maxLevel: 5,
     capacityMultipliers: STANDARD_PUMP_CAP_MULTS,
     powerMultipliers: STANDARD_PUMP_PWR_MULTS,
-    upkeepPerLevel: 4,
+    upkeepPerLevel: PUMP_LEVEL_COST.pumpStation,
   },
   [BuildingType.WATER_TREATMENT]: {
     kind: 'water',
@@ -456,7 +457,7 @@ export const UTILITY_PUMP_LEVELS: Partial<Record<BuildingType, UtilityPumpConfig
     maxLevel: 5,
     capacityMultipliers: STANDARD_PUMP_CAP_MULTS,
     powerMultipliers: STANDARD_PUMP_PWR_MULTS,
-    upkeepPerLevel: 8,
+    upkeepPerLevel: PUMP_LEVEL_COST.treatmentPlant,
   },
   [BuildingType.SEWAGE_PUMP_STATION]: {
     kind: 'sewage',
@@ -464,7 +465,7 @@ export const UTILITY_PUMP_LEVELS: Partial<Record<BuildingType, UtilityPumpConfig
     maxLevel: 5,
     capacityMultipliers: STANDARD_PUMP_CAP_MULTS,
     powerMultipliers: STANDARD_PUMP_PWR_MULTS,
-    upkeepPerLevel: 3,
+    upkeepPerLevel: PUMP_LEVEL_COST.sewageStation,
   },
   [BuildingType.WATER_SEWAGE_PLANT]: {
     kind: 'sewage',
@@ -472,7 +473,7 @@ export const UTILITY_PUMP_LEVELS: Partial<Record<BuildingType, UtilityPumpConfig
     maxLevel: 5,
     capacityMultipliers: STANDARD_PUMP_CAP_MULTS,
     powerMultipliers: STANDARD_PUMP_PWR_MULTS,
-    upkeepPerLevel: 10,
+    upkeepPerLevel: PUMP_LEVEL_COST.sewagePlant,
   },
 };
 

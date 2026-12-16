@@ -1,4 +1,5 @@
-import { ZoneDensity, ZONE_DENSITY_COSTS } from '@cityzen/shared';
+import {
+  formatMoney, ZoneDensity, ZONE_DENSITY_COSTS } from '@cityzen/shared';
 
 export class DensityPicker {
   private container: HTMLDivElement;
@@ -31,7 +32,7 @@ export class DensityPicker {
 
       const costSpan = document.createElement('span');
       costSpan.className = 'density-cost';
-      costSpan.textContent = `$${ZONE_DENSITY_COSTS[density]}`;
+      costSpan.textContent = formatMoney(ZONE_DENSITY_COSTS[density]);
 
       btn.appendChild(labelSpan);
       btn.appendChild(costSpan);

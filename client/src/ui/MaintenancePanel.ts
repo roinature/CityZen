@@ -1,6 +1,9 @@
+import { formatAmount } from './utilityFormat.js';
 import {
+  formatMoney, formatYearly,
   BUILDING_DEFS, BuildingType, DEFAULT_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORIES,
-  getEffectiveSize, isRoad, isUtilityConduit, isZone, planMaintenance,
+  getEffectiveSize, isRoad, isUtilityConduit, isZone, planMaintenance, waterCost,
+  type WaterSupplier,
   type CityState, type MaintenanceAction, type MaintenanceCategory, type MaintenancePlan,
 } from '@cityzen/shared';
 
@@ -20,7 +23,7 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string 
   parks: { label: 'Parks (optional)', color: '#9ccc65' },
 };
 
-const money = (amount: number) => `${amount < 0 ? '−' : ''}$${Math.round(Math.abs(amount)).toLocaleString()}`;
+const money = (amount: number) => formatMoney(amount);
 
 /** "2 × Nuclear Plant, 40 × Water Pipe, 1 × Pump Station upgrade, replaces 12 × Solar Farm" */
 function describe(actions: readonly MaintenanceAction[]): string {
@@ -28,7 +31,12 @@ function describe(actions: readonly MaintenanceAction[]): string {
   const replaced = new Map<string, number>();
   // Several upgrades or pump steps on one building read as one job.
   const seen = new Set<string>();
+  const deals: string[] = [];
   for (const a of actions) {
+    if (a.kind === 'import') {
+      deals.push(`buys ${formatAmount(a.amount)} m³/h of water from ${a.cityName} for ${formatYearly(waterCost(a.amount, a.price))}`);
+      continue;
+    }
     const { label } = BUILDING_DEFS[a.type];
     if (a.kind === 'place') {
       counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -45,7 +53,7 @@ function describe(actions: readonly MaintenanceAction[]): string {
     counts.set(text, (counts.get(text) ?? 0) + 1);
   }
   const list = (entries: Map<string, number>) => [...entries].map(([text, n]) => `${n} × ${text}`).join(', ');
-  return [list(counts), replaced.size ? `replaces ${list(replaced)}` : ''].filter(Boolean).join(', ');
+  return [list(counts), replaced.size ? `replaces ${list(replaced)}` : '', ...deals].filter(Boolean).join(', ');
 }
 
 export interface MaintenanceResult {
@@ -64,6 +72,7 @@ export class MaintenancePanel {
   private budgetSlider: HTMLInputElement;
   private selected: Set<MaintenanceCategory>;
   private city: CityState | null = null;
+  private suppliers: WaterSupplier[] = [];
   private modernize = true;
   private unlimited = false;
   private busy = false;
@@ -154,8 +163,10 @@ export class MaintenancePanel {
     });
   }
 
-  show(city: CityState, unlimitedMoney: boolean): void {
+  /** `suppliers`: neighbouring towns that water can be bought from. */
+  show(city: CityState, unlimitedMoney: boolean, suppliers: WaterSupplier[] = []): void {
     this.city = city;
+    this.suppliers = suppliers;
     this.unlimited = unlimitedMoney;
     this.budgetRow.hidden = unlimitedMoney;
     this.budgetRow.style.display = unlimitedMoney ? 'none' : '';
@@ -200,10 +211,10 @@ export class MaintenancePanel {
       this.surveyTimer = null;
       if (!this.city) return;
       const categories = [...this.selected];
-      const { modernize } = this;
-      const plan = planMaintenance(this.city, { categories, modernize, budget: this.budget() });
+      const { modernize, suppliers: waterSuppliers } = this;
+      const plan = planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: this.budget() });
       const fullCost = plan.limitedByBudget
-        ? planMaintenance(this.city, { categories, modernize, budget: Infinity }).cost
+        ? planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: Infinity }).cost
         : plan.cost;
       this.render(plan, fullCost);
     }, delay);
@@ -224,13 +235,13 @@ export class MaintenancePanel {
 
     const any = plan.actions.length > 0;
     this.stats.textContent = any
-      ? `Cost ${money(plan.cost)} · Income ${money(plan.incomeBefore)} → ${money(plan.incomeAfter)} per tick`
+      ? `Cost ${money(plan.cost)} · Income ${formatYearly(plan.incomeBefore)} → ${formatYearly(plan.incomeAfter)}`
       : plan.limitedByBudget ? 'This budget is too small for any of the work'
         : Object.keys(plan.notes).length ? 'No work can be done right now' : 'The city has everything it needs';
     const hints: string[] = [];
     if (plan.limitedByBudget) hints.push(`Doing everything would cost about ${money(fullCost)}. Utilities come first.`);
     if (any && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
-      hints.push('Upkeep will leave the city losing money each tick.');
+      hints.push('Upkeep will leave the city losing money each year.');
     }
     if (plan.refund) hints.push(`Replaced plants will refund ${money(plan.refund)}.`);
     if (plan.clearedLots) hints.push(`Uses ${plan.clearedLots} empty zoned ${plan.clearedLots === 1 ? 'lot' : 'lots'}.`);
@@ -264,6 +275,8 @@ export class MaintenancePanel {
         else ctx.fillRect(x * SCALE, z * SCALE, 3, 3);
         continue;
       }
+      // A deal shows as the pipe it comes through.
+      if (action.kind === 'import') continue;
       const b = byId.get(action.buildingId);
       if (!b) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);

@@ -7,6 +7,7 @@ import {
   calculateCreditRating,
   calculateTaxCompliance,
   evaluateMilestones,
+  waterImportCost,
   getEffectiveTaxRates,
   getAvailableCredit,
   getOutstandingDebt,
@@ -16,7 +17,9 @@ import {
   LOAN_MIN_AMOUNT,
   LOAN_AMOUNT_STEP,
   MAX_ACTIVE_LOANS,
-  TICKS_PER_GAME_DAY,
+  BUDGET_YEAR_TICKS,
+  formatMoney,
+  formatYearly,
   MIN_TAX_RATE,
   MAX_TAX_RATE,
   TAX_RATE_STEP,
@@ -32,23 +35,18 @@ export interface FinancePanelCallbacks {
 }
 
 type SectorKey = keyof TaxRates;
-type CadenceMode = 'tick' | 'day';
+type CadenceMode = 'tick' | 'year';
 
-function money(value: number, decimals = false): string {
-  const abs = Math.abs(value);
-  const formatted = decimals && abs < 100
-    ? abs.toFixed(1)
-    : Math.round(abs).toLocaleString();
-  return `${value < -0.005 ? '-' : ''}$${formatted}`;
+function money(value: number): string {
+  return formatMoney(value);
 }
 
-function signedMoney(value: number, decimals = false): string {
-  const abs = Math.abs(value);
-  const formatted = decimals && abs < 100
-    ? abs.toFixed(1)
-    : Math.round(abs).toLocaleString();
-  return `${value < -0.005 ? '-' : '+'}$${formatted}`;
+function signedMoney(value: number): string {
+  return `${value < 0 ? '' : '+'}${formatMoney(value)}`;
 }
+
+/** 0.0276 → "2.76%" */
+const percent = (rate: number): string => `${Number((rate * 100).toFixed(2))}%`;
 
 function describeTaxPolicy(rate: number): { text: string; cls: string } {
   if (rate < TAX_COMFORT_RATE) {
@@ -94,7 +92,7 @@ export class FinancePanel {
 
   private callbacks: FinancePanelCallbacks | null;
   private state: CityState | null = null;
-  private cadence: CadenceMode = 'day';
+  private cadence: CadenceMode = 'year';
   private selectedTermDays: number = LOAN_TERMS[1].days;
   private busy = false;
   private visible = false;
@@ -116,7 +114,7 @@ export class FinancePanel {
     const panel = document.createElement('div');
     panel.className = 'finance-panel';
 
-    // Header with Credit Rating badge + Per Tick / Per Day toggle
+    // Header with Credit Rating badge + Per Tick / Per Year toggle
     const headerRow = document.createElement('div');
     headerRow.className = 'finance-header-row';
     const titleWrap = document.createElement('div');
@@ -130,12 +128,13 @@ export class FinancePanel {
 
     const cadenceWrap = document.createElement('div');
     cadenceWrap.className = 'finance-cadence-toggle';
-    for (const [mode, label] of [['tick', '/tick'], ['day', '/day']] as const) {
+    for (const [mode, label] of [['tick', '/tick'], ['year', '/year']] as const) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'finance-cadence-btn';
       btn.dataset.mode = mode;
       btn.textContent = label;
+      btn.title = 'Each game day settles one year of the city budget';
       btn.addEventListener('click', () => {
         this.cadence = mode;
         this.syncCadenceButtons();
@@ -280,7 +279,7 @@ export class FinancePanel {
 
     const hint = document.createElement('p');
     hint.id = 'finance-tax-hint';
-    hint.textContent = `Under ${TAX_COMFORT_RATE}% boosts demand; above ${TAX_LAFFER_THRESHOLD}% triggers tax evasion.`;
+    hint.textContent = `Under ${TAX_COMFORT_RATE}% boosts demand; above ${TAX_LAFFER_THRESHOLD}% triggers tax evasion. One game day settles one year of the budget.`;
     controls.appendChild(hint);
 
     this.syncTaxModeUI();
@@ -349,10 +348,10 @@ export class FinancePanel {
       btn.dataset.days = String(term.days);
       const days = document.createElement('span');
       days.className = 'finance-term-days';
-      days.textContent = `${term.days}d`;
+      days.textContent = `${term.days} yr`;
       const rate = document.createElement('span');
       rate.className = 'finance-term-rate';
-      rate.textContent = `${Math.round(term.interestRate * 100)}%`;
+      rate.textContent = percent(term.interestRate);
       btn.append(days, rate);
       btn.addEventListener('click', () => {
         this.selectedTermDays = term.days;
@@ -421,14 +420,14 @@ export class FinancePanel {
       }
     }
 
-    // Scale revenue/expense figures by cadence (per-tick vs per-day)
-    const mult = this.cadence === 'day' ? TICKS_PER_GAME_DAY : 1;
-    const useDecimals = this.cadence === 'tick';
-    const unitLabel = this.cadence === 'day' ? '/day' : '/tick';
+    // Scale revenue/expense figures by cadence (per tick, or per budget year)
+    const mult = this.cadence === 'year' ? BUDGET_YEAR_TICKS : 1;
+    const unitLabel = this.cadence === 'year' ? '/year' : '/tick';
     // Contract income is reported net of shortfall penalties; show the two apart.
     const contractPenalties = res.utilityExports?.penalties ?? 0;
     const exportIncome = (res.utilityExports?.income ?? 0) + contractPenalties;
-    const totalOutflow = expenses.total + loanPayments + contractPenalties;
+    const waterBought = waterImportCost(state);
+    const totalOutflow = expenses.total + loanPayments + contractPenalties + waterBought;
     const totalRevenue = taxes.total + exportIncome;
     const net = totalRevenue - totalOutflow;
 
@@ -436,46 +435,56 @@ export class FinancePanel {
 
     // Revenue section
     this.bodyEl.appendChild(this.createSectionHeader(`Revenue (${unitLabel})`));
-    this.bodyEl.appendChild(this.createRow('Residential Tax', signedMoney(taxes.residents * mult, useDecimals), 'positive'));
-    this.bodyEl.appendChild(this.createRow('Commercial Tax', signedMoney(taxes.commercial * mult, useDecimals), 'positive'));
-    this.bodyEl.appendChild(this.createRow('Industrial Tax', signedMoney(taxes.industrial * mult, useDecimals), 'positive'));
+    this.bodyEl.appendChild(this.createRow('Residential Tax', signedMoney(taxes.residents * mult), 'positive'));
+    this.bodyEl.appendChild(this.createRow('Commercial Tax', signedMoney(taxes.commercial * mult), 'positive'));
+    this.bodyEl.appendChild(this.createRow('Industrial Tax', signedMoney(taxes.industrial * mult), 'positive'));
+    if (taxes.utilityBills > 0) {
+      this.bodyEl.appendChild(this.createRow('Utility Bills', signedMoney(taxes.utilityBills * mult), 'positive'));
+    }
+    if (taxes.aid > 0) {
+      this.bodyEl.appendChild(this.createRow('State & Federal Aid', signedMoney(taxes.aid * mult), 'positive'));
+    }
     if (taxes.subsidy > 0) {
-      this.bodyEl.appendChild(this.createRow('Small-Town Grant', signedMoney(taxes.subsidy * mult, useDecimals), 'positive'));
+      this.bodyEl.appendChild(this.createRow('Small-Town Grant', signedMoney(taxes.subsidy * mult), 'positive'));
     }
     if (exportIncome > 0) {
       const buyers = [...new Set((res.utilityExports?.deals ?? []).filter(d => d.income > 0).map(d => d.cityName))];
       this.bodyEl.appendChild(this.createRow(
         `Supply Contracts (${buyers.join(', ')})`,
-        signedMoney(exportIncome * mult, useDecimals),
+        signedMoney(exportIncome * mult),
         'positive',
       ));
     }
-    this.bodyEl.appendChild(this.createRow('Total Revenue', signedMoney(totalRevenue * mult, useDecimals), 'positive', true));
+    this.bodyEl.appendChild(this.createRow('Total Revenue', signedMoney(totalRevenue * mult), 'positive', true));
 
     // Expenses section
     this.bodyEl.appendChild(this.createSectionHeader(`Expenses (${unitLabel})`));
     if (expenses.utilities > 0) {
-      this.bodyEl.appendChild(this.createRow('Utilities (Power/Water/Sewage)', `-${money(expenses.utilities * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Utilities (Power/Water/Sewage)', `-${money(expenses.utilities * mult)}`, 'negative'));
     }
     if (expenses.safety > 0) {
-      this.bodyEl.appendChild(this.createRow('Safety (Police/Fire)', `-${money(expenses.safety * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Safety (Police/Fire)', `-${money(expenses.safety * mult)}`, 'negative'));
     }
     if (expenses.civic > 0) {
-      this.bodyEl.appendChild(this.createRow('Civic, Health & Education', `-${money(expenses.civic * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Civic, Health & Education', `-${money(expenses.civic * mult)}`, 'negative'));
     }
     if (expenses.roads > 0) {
-      this.bodyEl.appendChild(this.createRow('Roads & Transit', `-${money(expenses.roads * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Roads & Transit', `-${money(expenses.roads * mult)}`, 'negative'));
     }
     if (expenses.zones > 0) {
-      this.bodyEl.appendChild(this.createRow('District Servicing', `-${money(expenses.zones * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('General Services (Admin, Courts, Welfare)', `-${money(expenses.zones * mult)}`, 'negative'));
+    }
+    if (waterBought > 0) {
+      const sellers = (res.waterImports ?? []).map(i => i.cityName).join(', ');
+      this.bodyEl.appendChild(this.createRow(`Water Bought (${sellers})`, `-${money(waterBought * mult)}`, 'negative'));
     }
     if (contractPenalties > 0) {
-      this.bodyEl.appendChild(this.createRow('Contract Shortfall Penalties', `-${money(contractPenalties * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Contract Shortfall Penalties', `-${money(contractPenalties * mult)}`, 'negative'));
     }
     if (loanPayments > 0) {
-      this.bodyEl.appendChild(this.createRow('Loan Repayments', `-${money(loanPayments * mult, useDecimals)}`, 'negative'));
+      this.bodyEl.appendChild(this.createRow('Loan Repayments', `-${money(loanPayments * mult)}`, 'negative'));
     }
-    this.bodyEl.appendChild(this.createRow('Total Expenses', `-${money(totalOutflow * mult, useDecimals)}`, 'negative', true));
+    this.bodyEl.appendChild(this.createRow('Total Expenses', `-${money(totalOutflow * mult)}`, 'negative', true));
 
     // Summary section
     const sep = document.createElement('div');
@@ -483,7 +492,7 @@ export class FinancePanel {
     this.bodyEl.appendChild(sep);
 
     this.bodyEl.appendChild(
-      this.createRow(`Net Cashflow ${unitLabel}`, signedMoney(net * mult, useDecimals), net >= 0 ? 'positive' : 'negative', true),
+      this.createRow(`Net Cashflow ${unitLabel}`, signedMoney(net * mult), net >= 0 ? 'positive' : 'negative', true),
     );
     this.bodyEl.appendChild(this.createRow('Treasury', money(res.money), res.money < 0 ? 'negative' : undefined, true));
     this.bodyEl.appendChild(
@@ -566,11 +575,11 @@ export class FinancePanel {
       const main = document.createElement('div');
       main.className = 'finance-loan-main';
       main.textContent = `${money(loan.remaining)} left of ${money(loan.totalDue)}`;
-      const daysLeft = Math.ceil(loan.remaining / loan.paymentPerTick / TICKS_PER_GAME_DAY);
+      const yearsLeft = Math.ceil(loan.remaining / loan.paymentPerTick / BUDGET_YEAR_TICKS);
       const detail = document.createElement('div');
       detail.className = 'finance-loan-detail';
       detail.textContent =
-        `${money(loan.paymentPerTick * TICKS_PER_GAME_DAY)}/day · about ${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+        `${formatYearly(loan.paymentPerTick)} · about ${yearsLeft} year${yearsLeft === 1 ? '' : 's'} left`;
 
       const track = document.createElement('div');
       track.className = 'finance-loan-track';
@@ -615,7 +624,7 @@ export class FinancePanel {
       const q = quoteLoan(amount, days, this.state);
       const rateEl = btn.querySelector('.finance-term-rate');
       if (q && rateEl) {
-        rateEl.textContent = `${(q.interestRate * 100).toFixed(1).replace(/\.0$/, '')}%`;
+        rateEl.textContent = percent(q.interestRate);
       }
     }
 
@@ -626,9 +635,9 @@ export class FinancePanel {
     this.quoteEl.innerHTML = '';
     if (quote) {
       this.quoteEl.append(
-        this.createRow('Interest', `${money(quote.interest)} (${(quote.interestRate * 100).toFixed(1).replace(/\.0$/, '')}%)`),
+        this.createRow('Interest', `${money(quote.interest)} (${percent(quote.interestRate)} a year)`),
         this.createRow('Total to repay', money(quote.totalDue)),
-        this.createRow('Repayment', `${money(quote.paymentPerDay)}/day (${quote.paymentPerTick.toFixed(1)}/tick)`),
+        this.createRow('Repayment', formatYearly(quote.paymentPerTick)),
       );
     }
 

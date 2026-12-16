@@ -40,6 +40,18 @@ const ANCHOR: Record<EdgeDirection, THREE.Vector3> = {
  */
 const KEEP_CLEAR = { side: 160, top: 130, bottom: 90 };
 
+/**
+ * The buttons go once the view is this tall, in world units, where they would
+ * run into the towns' labels, and come back when it is under the second.
+ */
+const HIDE_AT = 122;
+const SHOW_AT = 114;
+
+/** Whether a view this tall is too far out for the buttons; `far` is whether it was until now. */
+export function tooFarToExpand(height: number, far: boolean): boolean {
+  return height >= (far ? SHOW_AT : HIDE_AT);
+}
+
 type EdgeState = { kind: 'expand' } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
 
 /**
@@ -56,6 +68,7 @@ export class TerritoryControls {
   private pending: EdgeDirection | null = null;
   private city: CityState | null = null;
   private enabled = false;
+  private far = false;
   private point = new THREE.Vector3();
 
   constructor(parent: HTMLElement, private options: TerritoryControlsOptions) {
@@ -148,9 +161,17 @@ export class TerritoryControls {
     this.container.classList.toggle('towns-labelled', labelled);
   }
 
+  /** Put the buttons away while the view is this many world units tall and too far out for them. */
+  setViewHeight(height: number): void {
+    const far = tooFarToExpand(height, this.far);
+    if (far === this.far) return;
+    this.far = far;
+    this.container.classList.toggle('is-far', far);
+  }
+
   /** Keep each button beside its edge of the town as the camera moves. */
   update(camera: THREE.Camera, canvas: HTMLCanvasElement): void {
-    if (this.container.hidden) return;
+    if (this.container.hidden || this.far) return;
     const rect = canvas.getBoundingClientRect();
     for (const direction of DIRECTIONS) {
       const button = this.buttons.get(direction)!;

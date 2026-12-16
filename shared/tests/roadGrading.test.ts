@@ -16,7 +16,7 @@ import {
 
 test('dragging an avenue across steep slope patches builds a continuous unbroken road and levels 1-tile shoulders', () => {
   const room = new CityRoom('hill-city', 'Hilltop', 'player-1', 'Builder');
-  room.state.resources.money = 5000;
+  room.state.resources.money = 100e6;
 
   // Carve two steep-slope bands across an NS avenue path (x = 20..21, z = 10..19),
   // matching the flat -> steep -> flat -> steep -> flat scenario.
@@ -104,7 +104,7 @@ test('roads and rail tracks can cross open water as bridges while preserving wat
   grid[12][10].terrain = 'water';
 
   const resources = {
-    money: 1000,
+    money: 100e6,
     population: 0,
     happiness: 50,
     taxRate: 10,
@@ -155,7 +155,7 @@ test('road placement enforces base + grading cost when funds are tight', () => {
     }
   }
 
-  const baseCost = BUILDING_DEFS[BuildingType.ROAD_STREET].cost; // 15
+  const baseCost = BUILDING_DEFS[BuildingType.ROAD_STREET].cost;
   const fullCost = baseCost + 9 * ROAD_GRADING_COST; // 15 + 90 = 105
 
   room.state.resources.money = fullCost - 1;

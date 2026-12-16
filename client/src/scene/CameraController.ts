@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL_SIZE, DEFAULT_GRID_SIZE, clamp, getEffectiveSize, getStarterEntranceX, type CityState } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, clamp, getEffectiveSize, getStarterEntranceX, type CityState } from '@cityzen/shared';
 import type { SceneManager } from './SceneManager.js';
 import { groundAt } from '../world/ground.js';
 
@@ -12,6 +12,8 @@ const MIN_ORTHOGRAPHIC_PITCH = THREE.MathUtils.degToRad(29);
 const KEY_ORBIT_SPEED = 1.6;
 /** How quickly the point in view rises and falls with the ground, per second. */
 const GROUND_FOLLOW_SPEED = 6;
+/** Tallest view, in world units: as wide as the whole region, so every town fits on screen. */
+const MAX_VIEW_HEIGHT = (2 * REGION_RADIUS + 1) * DEFAULT_GRID_SIZE * CELL_SIZE;
 /** The camera never comes closer than this above the ground beneath it. */
 const CAMERA_CLEARANCE = 0.4 * CELL_SIZE;
 
@@ -30,7 +32,7 @@ export class CameraController {
   private keys = new Set<string>();
   private panSpeed = 30;
   private minZoom = 5;
-  private maxZoom = 120;
+  private maxZoom = MAX_VIEW_HEIGHT;
   private openingZoom = 50;
   private targetZoom: number;
   private readonly zoomAnimSpeed = 12;

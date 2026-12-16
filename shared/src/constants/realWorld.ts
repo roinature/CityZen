@@ -2,8 +2,8 @@
  * Real US figures behind the city's economy: what things cost, use and serve.
  *
  * Reference data only, so a number is argued about in one place. Utility demand,
- * plant output and service capacities are worked out from it in capacity.ts;
- * the money figures are not used by the simulation yet.
+ * plant output and service capacities are worked out from it in capacity.ts,
+ * prices, upkeep and taxes in money.ts and buildCosts.ts.
  *
  * Rules:
  * - Every figure names its source. One without a source belongs in
@@ -77,16 +77,28 @@ export const REAL_SOURCES = {
   hrsaClinics: { title: 'HRSA: Impact of the Health Center Program', url: 'https://bphc.hrsa.gov/about-health-center-program/impact-health-center-program', checked: 'excerpt' },
   ncesEnrollment: { title: 'NCES Fast Facts: Back-to-school statistics, fall 2022 enrollment', url: 'https://nces.ed.gov/fastfacts/display.asp?id=372', checked: 'page' },
   nrpaParks: { title: 'NRPA Agency Performance Review, 2026', url: 'https://www.nrpa.org/globalassets/research/research-reports/2026-agency-performance-review.pdf', checked: 'page' },
+  eiaPlantCosts: { title: 'EIA Electric Power Annual, Table 8.4: Average power plant operating expenses', url: 'https://www.eia.gov/electricity/annual/html/epa_08_04.html', checked: 'page' },
+  eiaPrices: { title: 'EIA Electric Power Annual, Table 2.10: Average price of electricity by sector', url: 'https://www.eia.gov/electricity/annual/html/epa_02_10.html', checked: 'page' },
+  eiaDelivery: { title: 'EIA Today in Energy: Retail electricity prices, 2013-2023', url: 'https://www.eia.gov/todayinenergy/detail.php?id=63064', checked: 'page' },
+  waterTariffs: { title: 'Water Online: Tariff trends and affordability in America', url: 'https://www.wateronline.com/doc/tariff-trends-affordability-in-america-0001', checked: 'page' },
+  nacwaSurvey: { title: 'NACWA: Financial survey of clean water agencies, executive summary', url: 'https://www.nacwa.org/docs/default-source/Legal-Resources/2015-07-31finsurvey-execsum.pdf', checked: 'excerpt' },
+  brokenArrowTank: { title: 'WaterWorld: Broken Arrow brings $12.5M elevated water storage tank online', url: 'https://www.waterworld.com/drinking-water-treatment/distribution/news/55422238/broken-arrow-brings-125m-elevated-water-storage-tank-online', checked: 'page' },
+  cummingCosts: { title: 'Autodesk: Commercial construction cost per square foot (citing Cumming)', url: 'https://www.autodesk.com/blogs/construction/commercial-construction-cost-per-square-foot/', checked: 'excerpt' },
+  cummingHospital: { title: 'Cumming: The 12 most expensive US cities for construction', url: 'https://cumming-group.com/en/news-insights/news/the-12-most-expensive-us-cities-for-construction/', checked: 'excerpt' },
+  ulcLibraries: { title: 'BuilderMuse: Public library construction cost per square foot (citing the Urban Libraries Council)', url: 'https://buildermuse.com/public-works/public-library-construction-cost-per-square-foot/', checked: 'excerpt' },
+  nrcUpkeep: { title: 'National Research Council: Committing to the Cost of Ownership', url: 'https://nap.nationalacademies.org/read/9807', checked: 'excerpt' },
+  censusDebt: { title: 'Census Bureau: 2019 State and Local Government Finance Table', url: 'https://www.census.gov/newsroom/press-releases/2021/state-local-government-finance-table.html', checked: 'page' },
+  erefTipFees: { title: 'Waste Today: EREF study shows landfill tip fees rose sharply in 2022', url: 'https://www.wastetodaymagazine.com/news/eref-study-shows-msw-landfill-tip-fees-rose-sharply-in-2022', checked: 'excerpt' },
   nahbHome: { title: 'NAHB: Cost of constructing a home in 2024', url: 'https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/', checked: 'excerpt' },
 } as const satisfies Record<string, RealSource>;
 
 export type RealSourceId = keyof typeof REAL_SOURCES;
 
 /** Years the CPI table covers, so every figure in dollars can be restated. */
-export type RealYear = 2015 | 2018 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026;
+export type RealYear = 2013 | 2015 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026;
 
 /** Years with no price index here, so only for figures that are not money. */
-export type UnpricedYear = 2005 | 2009 | 2012;
+export type UnpricedYear = 1990 | 2005 | 2009 | 2012;
 
 export interface RealFigure {
   value: number;
@@ -135,12 +147,22 @@ export const REAL_WORLD = {
     localGeneralRevenue: fig(2.0e12, '$ per year, all US local governments', 2021, 'tpcLocalRevenue', 'national', 'Published rounded to $0.1 trillion. Includes school districts.'),
     localTransferShare: fig(0.37, 'share of local revenue from state and federal transfers', 2021, 'tpcLocalRevenue', 'national', 'Raised by pandemic aid.'),
     municipalBondYield30: fig(0.0424, 'yield per year', 2025, 'bondBuyer', 'national', '30-year AAA, MMD scale, last trading days of 2025. Lower-rated towns pay more.'),
+    municipalBondYield10: fig(0.0276, 'yield per year', 2025, 'bondBuyer', 'national', '10-year AAA, same scale.'),
+    municipalBondYield5: fig(0.0241, 'yield per year', 2025, 'bondBuyer', 'national', '5-year AAA, same scale.'),
+    stateAndLocalDebt: fig(3.17e12, '$ outstanding, all US state and local governments', 2019, 'censusDebt'),
+    localDebtShare: fig(0.63, 'share of that debt owed by local governments', 2019, 'censusDebt'),
   },
 
   power: {
     homeMonthlyUse: fig(865, 'kWh per household per month', 2024, 'eiaHomes', 'national', 'Per residential customer.'),
     homePrice: fig(0.165, '$ per kWh', 2024, 'eiaHomes'),
     commercialUsePerWorker: fig(13_700, 'kWh per worker per year', 2018, 'eiaCommercial'),
+    commercialPrice: fig(0.1275, '$ per kWh', 2024, 'eiaPrices'),
+    industrialPrice: fig(0.0813, '$ per kWh', 2024, 'eiaPrices'),
+    averagePrice: fig(0.1294, '$ per kWh', 2024, 'eiaPrices', 'national', 'All customers.'),
+    deliveryShare: fig(0.4, 'share of electric bills that pays for transmission and distribution', 2024, 'eiaDelivery', 'national', 'Published as "nearly 40%".'),
+    coalFuel: fig(30.62, '$ per MWh', 2025, 'eiaPlantCosts', 'national', 'All fossil steam plants, most of which burn coal.'),
+    nuclearFuel: fig(6.64, '$ per MWh', 2025, 'eiaPlantCosts'),
     windBuild: fig(1_489, '$ per kW', 2023, 'eiaPlants', 'national', 'Onshore, 200 MW farm.'),
     windFixedOperating: fig(33.06, '$ per kW per year', 2023, 'eiaPlants'),
     solarBuild: fig(1_502, '$ per kW', 2023, 'eiaPlants', 'national', '150 MW farm with single-axis tracking.'),
@@ -190,6 +212,11 @@ export const REAL_WORLD = {
     groundWaterPower: fig(1_824, 'kWh per million gallons', 2005, 'aceeeSupply'),
     sewagePower: fig(1_200, 'kWh per million gallons', 2009, 'aceeeWater', 'national', 'All plants. Measured in 1996.'),
     activatedSludgePower: fig(1_850, 'kWh per million gallons', 2009, 'aceeeWater', 'national', 'Middle of 1,300-2,400.'),
+    homeWaterBill: fig(44.77, '$ per month for 6,200 gallons', 2023, 'waterTariffs'),
+    homeSewerBill: fig(50.17, '$ per month for 6,200 gallons', 2023, 'waterTariffs'),
+    sewageOperating: fig(2_500, '$ per million gallons', 2013, 'nacwaSurvey', 'national', 'Published as "nearly $2,500". Operation and maintenance.'),
+    tankBuild: fig(12.5e6, '$', 2026, 'brokenArrowTank', 'project', 'Broken Arrow, Oklahoma.'),
+    tankSize: fig(2.5, 'million gallons', 2026, 'brokenArrowTank', 'project'),
     treatmentPlantBuild: fig(50e6, '$', 2025, 'seymourWater', 'project', 'Seymour, Indiana.'),
     treatmentPlantCapacity: fig(4.5, 'million gallons per day', 2025, 'seymourWater', 'project'),
     /** Large-plant branch of EPA's curve: cost = perMgd x capacity + base, for 0.6 to 5 million gallons per day. */
@@ -202,6 +229,18 @@ export const REAL_WORLD = {
 
   waste: {
     generated: fig(4.9, 'pounds per resident per day', 2018, 'epaWaste', 'national', 'All municipal waste, before recycling.'),
+    tipFee: fig(58.4, '$ per US ton', 2022, 'erefTipFees', 'national', 'Landfill gate fee, without collection.'),
+  },
+
+  /** Construction cost by what a building is for. */
+  buildings: {
+    officeBuild: fig(591, '$ per square foot', 2024, 'cummingCosts', 'national', 'Government administration. The article is undated; 2024 is assumed.'),
+    policeBuild: fig(580, '$ per square foot', 2024, 'cummingCosts', 'national', 'Police stations. Undated, as above.'),
+    cultureBuild: fig(892, '$ per square foot', 2024, 'cummingCosts', 'national', 'Performing arts centers and museums. Undated, as above.'),
+    clinicBuild: fig(619, '$ per square foot', 2024, 'cummingCosts', 'national', 'Specialty clinics. Undated, as above.'),
+    hospitalBuild: fig(779, '$ per square foot', 2024, 'cummingHospital', 'national', 'Acute care. Undated. Another guide gives $430-470.'),
+    libraryBuild: fig(808, '$ per square foot', 2024, 'ulcLibraries', 'national', 'Mean of 29 new branches.'),
+    yearlyUpkeep: fig(0.02, 'share of replacement cost per year', 1990, 'nrcUpkeep', 'opinion', 'Low end of the 2-4% guideline for maintenance and repair of public buildings.'),
   },
 
   roads: {
@@ -270,8 +309,10 @@ export const REAL_WORLD = {
 
 /** CPI-U annual averages (1982-84 = 100). */
 const CPI: Record<RealYear, number> = {
+  2013: 232.957,
   2015: 237.017,
   2018: 251.107,
+  2019: 255.657,
   2020: 258.811,
   2021: 270.97,
   2022: 292.655,
@@ -354,23 +395,35 @@ export const REAL_DERIVED = {
   highwayBuildPerCell: perCell(dollars2025(roads.highwayBuild)),
   elementaryOperating: dollars2025(education.spendingPerStudent) * education.elementaryEnrollment.value,
   highOperating: dollars2025(education.spendingPerStudent) * education.highEnrollment.value,
+  localDebtPerResident: dollars2025(finance.stateAndLocalDebt) * finance.localDebtShare.value / residents2020,
+  /** Students per resident, from 2022 enrollment and the 2021 resident count. */
+  youngerStudentsPerResident: education.lowerEnrollment.value / residents2021,
+  olderStudentsPerResident: education.upperEnrollment.value / residents2021,
+  /** $ per m³ a home pays, fixed charges included. */
+  waterPricePerM3: dollars2025(water.homeWaterBill) / (6_200 * M3_PER_GALLON),
+  sewerPricePerM3: dollars2025(water.homeSewerBill) / (6_200 * M3_PER_GALLON),
+  sewageOperatingPerM3: dollars2025(water.sewageOperating) / (1e6 * M3_PER_GALLON),
+  tankBuildPerMillionGallons: dollars2025(water.tankBuild) / water.tankSize.value,
+  /** Electricity each kind of user buys, in kWh per year. */
+  homeKwhPerResident: power.homeMonthlyUse.value * 12 / people.householdSize.value,
+  factoryKwhPerJob: power.factoryUse.value / power.factoryWorkers.value,
   houseBuildPerSqFt: dollars2025(homes.houseBuild) / homes.houseArea.value,
 } as const;
 
 /** Needed for the conversion, but no trustworthy figure was found. Fill these in, or mark the game value as an estimate (see CAPACITY_ESTIMATES). */
 export const REAL_WORLD_GAPS: readonly string[] = [
   'Age structure: shares under 18 and over 65',
-  'Power: substations, distribution lines, peak-to-average demand, fuel',
-  'Water: water towers, pump stations, mains per mile, plant operating cost, industrial use per job',
-  'Sewage and waste: sewer pipe per mile, plant operating cost, truck price and daily load',
-  'Roads: dirt roads, yearly upkeep per mile, parking, garages, gas stations',
-  'Rail: electrification, level crossings, stations, depots, freight yards, operating cost',
+  'Local spending outside the departments listed here: administration, welfare, pensions, interest',
+  'Power: substations, distribution lines, peak-to-average demand',
+  'Water: wells, pump stations, mains per mile, plant operating cost, industrial use per job',
+  'Sewage and waste: sewer pipe per mile, truck price, daily load and crew',
+  'Roads: dirt roads, yearly upkeep per mile besides resurfacing, parking, garages, gas stations',
+  'Rail: electrification, level crossings, depots, freight yards, track upkeep',
   'Transit: bus cost per service hour, depots, taxi stands, ferries',
-  'Safety: how many residents one police station covers, academies, staff per fire station, helicopters, vehicle prices',
-  'Health: hospital build cost per bed (published guides disagree by 7x), clinics, research centers, cemeteries',
-  'Education: university and library buildings, university operating cost',
-  'Government: city hall, courthouse, parliament, monuments',
-  'Culture and tourism: museums, theaters, concert halls, galleries, landmarks, amusement parks, stadium operating cost',
-  'Waterfront and air: docks, marinas, ports, harbors, runways, airport operating cost',
-  'Zones: apartment, shop and factory build cost, floor area per resident and per industrial job',
+  'Safety: how many residents one police station covers, academies, helicopters, vehicle prices',
+  'Health: hospital build cost (published guides disagree), research centers, cemeteries',
+  'Education: school and university build cost per square foot',
+  'Culture and tourism: landmarks, amusement parks',
+  'Waterfront and air: docks, marinas, ports, harbors, runways',
+  'Zones: what a city spends to open up a lot, floor area per resident and per industrial job',
 ];

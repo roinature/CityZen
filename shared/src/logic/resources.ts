@@ -4,6 +4,7 @@ import type { CityMilestone, ResourceState, TaxRates } from '../types/resources.
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
 import {
   getUpgradeHappinessBonus,
+  getUpgradeOutputMultiplier,
   getUpgradeUpkeepMultiplier,
 } from '../constants/upgrades.js';
 import {
@@ -23,7 +24,15 @@ import {
   SMALL_TOWN_SUBSIDY_MAX, SMALL_TOWN_SUBSIDY_FULL_POP, SMALL_TOWN_SUBSIDY_FADE_POP,
   CITY_MILESTONES,
   PLANNED_TOWN_MIN_MONEY, PLANNED_TOWN_MAX_MONEY, PLANNED_TOWN_RUNWAY_TICKS,
+  MAX_DEBT,
 } from '../constants/economy.js';
+import {
+  SEWAGE_SHARE, WATER_PER_COMMERCIAL_JOB_M3, WATER_PER_INDUSTRIAL_JOB_M3, WATER_PER_RESIDENT_M3,
+} from '../constants/capacity.js';
+import {
+  AID_PER_RESIDENT, DEPARTMENT_COST, FUEL_COST, GENERAL_SERVICES_COST, OLD_MONEY_WORTH, POWER_BILL, POWER_DELIVERY_COST,
+  SEWAGE_RUNNING_COST, SEWER_PRICE, WATER_PRICE, WATER_RUNNING_COST,
+} from '../constants/money.js';
 import { LifeStage } from '../types/person.js';
 import { calculateLaborStats } from './labor.js';
 import { evaluateCityUtilities } from './utilities.js';
@@ -45,6 +54,26 @@ const TRANSIT_BUILDING_SET = new Set<BuildingType>([
   BuildingType.PARKING,
 ]);
 
+/** Restates the treasury and loans of a city saved before money was in real dollars. */
+export function toRealMoney(resources: ResourceState): ResourceState {
+  if (resources.realMoney) return resources;
+  const worth = (amount: number): number => round2(amount * OLD_MONEY_WORTH);
+  return {
+    ...resources,
+    money: Math.max(-MAX_DEBT, worth(resources.money)),
+    ...(resources.loans ? {
+      loans: resources.loans.map(loan => ({
+        ...loan,
+        principal: worth(loan.principal),
+        totalDue: worth(loan.totalDue),
+        remaining: worth(loan.remaining),
+        paymentPerTick: worth(loan.paymentPerTick),
+      })),
+    } : {}),
+    realMoney: true,
+  };
+}
+
 export interface TaxBreakdown {
   /** Income + property-value tax paid by residents. */
   residents: number;
@@ -54,19 +83,25 @@ export interface TaxBreakdown {
   industrial: number;
   /** Combined commercial + industrial business taxes. */
   businesses: number;
-  /** Tapering municipal startup subsidy for small towns (< 150 pop). */
+  /** What residents and businesses pay for the electricity, water and sewer service they get. */
+  utilityBills: number;
+  /** State and federal aid, paid for each resident. */
+  aid: number;
+  /** Extra aid that carries small towns, tapering to nothing as they grow. */
   subsidy: number;
   /** Effective Laffer-curve collection efficiency (0.45–1.0) per sector. */
   compliance: TaxRates;
-  /** Exact total per-tick revenue (residents + businesses + subsidy). */
+  /** Exact total per-tick revenue. */
   total: number;
 }
 
 export interface ExpenseBreakdown {
+  /** Plants, lines and pipes, with fuel and treatment. */
   utilities: number;
   safety: number;
   civic: number;
   roads: number;
+  /** General services to residents: administration, welfare, courts. */
   zones: number;
   total: number;
 }
@@ -121,7 +156,7 @@ export function calculateTaxDemandEffect(rate: number): number {
 
 /**
  * Tapering municipal startup subsidy ($/tick) for small towns.
- * Cushions starter utilities & services until population reaches 150.
+ * Cushions starter utilities & services until the town can pay for them itself.
  */
 export function calculateSmallTownSubsidy(state: CityState): number {
   const pop = state.resources.population;
@@ -167,7 +202,8 @@ export function evaluateMilestones(
  * Where the city's per-tick revenue comes from:
  * - Residents pay income & property-value taxes (scaled by employment, zone tier, & compliance).
  * - Commercial & Industrial zones pay per filled job (scaled by sector rate, zone tier, utility efficiency, & compliance).
- * - Small towns (< 150 pop) receive a tapering municipal startup subsidy.
+ * - Everyone with working power, water and sewers pays for what they use.
+ * - State and federal aid comes per resident, with more for small towns.
  */
 export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   state = operatingCity(state);
@@ -197,6 +233,19 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   let comValueEffSum = 0;
   let indWeight = 0;
   let indValueEffSum = 0;
+  // Share of each sector that gets power, water and sewer service, weighted like its taxes.
+  const served = {
+    residential: { power: 0, water: 0, sewage: 0 },
+    commercial: { power: 0, water: 0, sewage: 0 },
+    industrial: { power: 0, water: 0, sewage: 0 },
+  };
+  const addServed = (sector: keyof typeof served, weight: number, b: PlacedBuilding) => {
+    const status = utilities.buildings.get(b.id);
+    if (!status) return;
+    if (status.powered) served[sector].power += weight * status.powerRatio;
+    if (status.watered) served[sector].water += weight * status.waterRatio;
+    if (status.drained) served[sector].sewage += weight * status.sewageRatio;
+  };
 
   for (const b of state.buildings) {
     if (!isZone(b.type) || (b.developmentLevel ?? 0) <= 0) continue;
@@ -208,14 +257,17 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
       const w = Math.max(1, levelDef.populationCapacity);
       resWeight += w;
       resValueSum += w * valMult;
+      addServed('residential', w, b);
     } else if (b.type === BuildingType.ZONE_COMMERCIAL) {
       const w = Math.max(1, levelDef.jobs);
       comWeight += w;
       comValueEffSum += w * valMult * eff;
+      addServed('commercial', w, b);
     } else if (b.type === BuildingType.ZONE_INDUSTRIAL) {
       const w = Math.max(1, levelDef.jobs);
       indWeight += w;
       indValueEffSum += w * valMult * eff;
+      addServed('industrial', w, b);
     }
   }
 
@@ -237,10 +289,19 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
     employedInd * INDUSTRIAL_INCOME_PER_JOB * indValueEffFactor * (rates.industrial / 100) * compliance.industrial,
   );
   const businesses = round2(commercial + industrial);
+  const population = Math.max(0, state.resources.population);
+  const users = [
+    { of: served.residential, weight: resWeight, count: population, power: POWER_BILL.resident, water: WATER_PER_RESIDENT_M3, drained: SEWAGE_SHARE.residential },
+    { of: served.commercial, weight: comWeight, count: employedCom, power: POWER_BILL.commercialJob, water: WATER_PER_COMMERCIAL_JOB_M3, drained: SEWAGE_SHARE.commercial },
+    { of: served.industrial, weight: indWeight, count: employedInd, power: POWER_BILL.industrialJob, water: WATER_PER_INDUSTRIAL_JOB_M3, drained: SEWAGE_SHARE.industrial },
+  ];
+  const utilityBills = round2(users.reduce((sum, u) => u.weight === 0 ? sum : sum + u.count / u.weight
+    * (u.of.power * u.power + u.of.water * u.water * WATER_PRICE + u.of.sewage * u.water * u.drained * SEWER_PRICE), 0));
+  const aid = round2(population * AID_PER_RESIDENT);
   const subsidy = calculateSmallTownSubsidy(state);
-  const total = round2(residents + businesses + subsidy);
+  const total = round2(residents + businesses + utilityBills + aid + subsidy);
 
-  return { residents, commercial, industrial, businesses, subsidy, compliance, total };
+  return { residents, commercial, industrial, businesses, utilityBills, aid, subsidy, compliance, total };
 }
 
 export function calculateTaxRevenue(state: CityState): number {
@@ -283,20 +344,18 @@ export function getBuildingMaintenance(b: PlacedBuilding): number {
   let maint = def?.effects?.maintenance ?? 0;
 
   if (isZone(b.type) && b.developmentLevel && b.developmentLevel > 0) {
-    const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel!);
-    maint += levelDef.maintenance;
   }
 
   const upgradeUpkeepMult = getUpgradeUpkeepMultiplier(b);
   if (upgradeUpkeepMult !== 1) {
-    maint = Math.round(maint * upgradeUpkeepMult * 10) / 10;
+    maint = round2(maint * upgradeUpkeepMult);
   }
 
   const fleetCfg = SERVICE_BUILDING_FLEETS[b.type];
   if (fleetCfg) {
     const effective = getEffectiveFleetSize(b);
     const delta = (effective - fleetCfg.defaultFleet) * fleetCfg.upkeepPerUnit;
-    maint = Math.max(Math.ceil(maint * 0.4), maint + delta);
+    maint = Math.max(round2(maint * 0.4), maint + delta);
   }
 
   const pumpCfg = UTILITY_PUMP_LEVELS[b.type];
@@ -305,7 +364,7 @@ export function getBuildingMaintenance(b: PlacedBuilding): number {
     maint += (level - pumpCfg.defaultLevel) * pumpCfg.upkeepPerLevel;
   }
 
-  return maint;
+  return round2(maint);
 }
 
 /** Categorized per-tick maintenance breakdown for transparent budgeting. */
@@ -315,15 +374,12 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
   let safety = 0;
   let civic = 0;
   let roads = 0;
-  let zones = 0;
 
   for (const b of state.buildings) {
     const maint = getBuildingMaintenance(b);
     if (maint <= 0) continue;
 
-    if (isZone(b.type)) {
-      zones += maint;
-    } else if (isRoad(b.type) || isRailTrack(b.type) || isRailStation(b.type) || TRANSIT_BUILDING_SET.has(b.type)) {
+    if (isRoad(b.type) || isRailTrack(b.type) || isRailStation(b.type) || TRANSIT_BUILDING_SET.has(b.type)) {
       roads += maint;
     } else if (isUtilityConduit(b.type) || UTILITY_BUILDING_SET.has(b.type)) {
       utilities += maint;
@@ -337,6 +393,12 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
   // Buses and stops of the city's bus lines count as transport.
   roads += getBusLineUpkeep(state);
 
+  const departments = calculateDepartmentCosts(state);
+  safety += departments.police + departments.fire;
+  civic += departments.education + departments.parks;
+  utilities += calculateUtilityRunningCost(state);
+  const zones = Math.max(0, state.resources.population) * GENERAL_SERVICES_COST;
+
   const total = round2(utilities + safety + civic + roads + zones);
   return {
     utilities: round2(utilities),
@@ -348,9 +410,69 @@ export function calculateExpenseBreakdown(state: CityState): ExpenseBreakdown {
   };
 }
 
-export function calculateMaintenance(state: CityState): number {
+/** Residents the buildings of one department have room for, up to the whole city. */
+function residentsServed(state: CityState, types: readonly BuildingType[]): number {
+  let room = 0;
+  for (const b of state.buildings) {
+    if (!types.includes(b.type)) continue;
+    const capacity = BUILDING_DEFS[b.type].effects.maslowContributions?.[0]?.capacityServed ?? 0;
+    room += capacity * getUpgradeOutputMultiplier(b);
+  }
+  return Math.min(Math.max(0, state.resources.population), room);
+}
+
+/**
+ * What the departments spend per tick on the people they serve. It is the same however
+ * many stations they share: an extra one adds its own upkeep, not another full crew.
+ */
+export function calculateDepartmentCosts(state: CityState): { police: number; fire: number; education: number; parks: number } {
   state = operatingCity(state);
-  return round2(state.buildings.reduce((sum, b) => sum + getBuildingMaintenance(b), 0) + getBusLineUpkeep(state));
+  return {
+    police: residentsServed(state, [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ]) * DEPARTMENT_COST.police,
+    fire: residentsServed(state, [BuildingType.FIRE_STATION, BuildingType.FIRE_HQ]) * DEPARTMENT_COST.fire,
+    education: residentsServed(state, [BuildingType.EDU_ELEMENTARY]) * DEPARTMENT_COST.elementary
+      + residentsServed(state, [BuildingType.EDU_HIGH_SCHOOL]) * DEPARTMENT_COST.highSchool
+      + residentsServed(state, [BuildingType.EDU_LIBRARY]) * DEPARTMENT_COST.library,
+    parks: residentsServed(state, [BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK]) * DEPARTMENT_COST.parks,
+  };
+}
+
+/** Fuel, delivery and treatment per tick, for what the city uses and what it sells to its neighbours. */
+function calculateUtilityRunningCost(state: CityState): number {
+  const { summary, buildings } = evaluateCityUtilities(state);
+  const occupied = Math.min(1, occupancy(state));
+  const sold = { power: 0, water: 0, sewage: 0 };
+  for (const deal of state.resources.utilityExports?.deals ?? []) {
+    if (deal.kind !== 'waste') sold[deal.kind] += deal.amount;
+  }
+
+  const bought = (state.resources.waterImports ?? []).reduce((sum, i) => sum + i.amount, 0);
+
+  const generated = { coal: 0, nuclear: 0 };
+  let capacity = 0;
+  for (const b of state.buildings) {
+    const mw = buildings.get(b.id) ? (BUILDING_DEFS[b.type].effects.powerGenerationMW ?? 0) * getUpgradeOutputMultiplier(b) : 0;
+    capacity += mw;
+    if (b.type === BuildingType.ENERGY_COAL_PLANT) generated.coal += mw;
+    if (b.type === BuildingType.ENERGY_NUCLEAR_PLANT) generated.nuclear += mw;
+  }
+  const used = Math.min(summary.powerDemandMW, summary.powerGenerationMW) * occupied;
+  const running = capacity > 0 ? Math.min(1, (used + sold.power) / capacity) : 0;
+  return used * POWER_DELIVERY_COST
+    + running * (generated.coal * FUEL_COST.coal + generated.nuclear * FUEL_COST.nuclear)
+    // Bought water comes ready to drink: its price covers pumping and treating it.
+    + (Math.max(0, Math.min(summary.waterDemandM3, summary.waterSupplyM3) * occupied - bought) + sold.water) * WATER_RUNNING_COST
+    + (Math.min(summary.sewageDemandM3, summary.sewageCapacityM3) * occupied + sold.sewage) * SEWAGE_RUNNING_COST;
+}
+
+/** Share of the city's homes that are lived in. Demand is worked out for full buildings. */
+function occupancy(state: CityState): number {
+  const capacity = calculateHousingCapacity(state);
+  return capacity > 0 ? state.resources.population / capacity : 1;
+}
+
+export function calculateMaintenance(state: CityState): number {
+  return calculateExpenseBreakdown(state).total;
 }
 
 export function calculateNetIncome(state: CityState): number {
@@ -360,7 +482,7 @@ export function calculateNetIncome(state: CityState): number {
 /** Compute an appropriate initial treasury for a pre-planned town based on its upkeep. */
 export function calculatePlannedTownMoney(buildings: PlacedBuilding[]): number {
   const initialUpkeep = buildings.reduce((sum, b) => sum + getBuildingMaintenance(b), 0);
-  const runway = Math.round((initialUpkeep * PLANNED_TOWN_RUNWAY_TICKS) / 1000) * 1000;
+  const runway = Math.round((initialUpkeep * PLANNED_TOWN_RUNWAY_TICKS) / 1e6) * 1e6;
   return clamp(runway, PLANNED_TOWN_MIN_MONEY, PLANNED_TOWN_MAX_MONEY);
 }
 
@@ -448,10 +570,10 @@ export function calculateHousingCapacity(state: CityState): number {
 }
 
 export function calculateCityScore(state: CityState): number {
-  // Simple score formula: Population + (Money/100) + (Happiness * 10)
+  // Simple score formula: Population + (Money/$500k) + (Happiness * 10)
   // This provides a growth metric based on overall city health and size
   const popScore = state.resources.population;
-  const moneyScore = Math.floor(state.resources.money / 100);
+  const moneyScore = Math.floor(state.resources.money / 500_000);
   const happinessScore = state.resources.happiness * 10;
 
   return popScore + moneyScore + happinessScore;

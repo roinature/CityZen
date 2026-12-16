@@ -3,19 +3,22 @@ import { ZoneDensity } from '../types/building.js';
 import {
   POWER_PER_RESIDENT_MW, SEWAGE_SHARE, WASTE_PER_RESIDENT_T, WASTE_PER_TRUCK_T, WATER_PER_RESIDENT_M3,
 } from './capacity.js';
+import {
+  BOND_RATES, BUDGET_YEAR_TICKS, LOCAL_DEBT_PER_RESIDENT, MONEY_ESTIMATES, TAXABLE, TRADE_PRICE, perTick,
+} from './money.js';
 import type { CityMilestone, CreditRating } from '../types/resources.js';
 
 /**
  * Initial founding capital for a new city.
  * Sized to cover starter roads, first R/C/I blocks, basic Power + Water + Sewage,
- * and starter Police/Fire with a healthy growth runway.
+ * and starter Police/Fire.
  */
-export const INITIAL_CITY_MONEY = 15_000;
+export const INITIAL_CITY_MONEY = MONEY_ESTIMATES.foundingCapital.value;
 /** Minimum starting treasury for a pre-planned town (scales up with initial upkeep). */
-export const PLANNED_TOWN_MIN_MONEY = 35_000;
-export const PLANNED_TOWN_MAX_MONEY = 90_000;
-/** Ticks of initial upkeep funded for a pre-planned town (15 game days). */
-export const PLANNED_TOWN_RUNWAY_TICKS = 360;
+export const PLANNED_TOWN_MIN_MONEY = 100e6;
+export const PLANNED_TOWN_MAX_MONEY = 300e6;
+/** Ticks of initial upkeep funded for a pre-planned town (15 budget years). */
+export const PLANNED_TOWN_RUNWAY_TICKS = 15 * BUDGET_YEAR_TICKS;
 
 /** Default neutral tax rate (%) for all sectors. */
 export const DEFAULT_TAX_RATE = 9;
@@ -23,14 +26,15 @@ export const DEFAULT_TAX_RATE = 9;
 /**
  * Municipal population milestones: one-time charter grants awarded automatically
  * as the city grows, rewarding sustainable expansion instead of front-loading cash.
+ * A design choice: real state grants cover part of a project, not a lump for reaching a size.
  */
 export const CITY_MILESTONES: readonly CityMilestone[] = [
-  { id: 'hamlet', label: 'Hamlet Charter', population: 25, grant: 2_500 },
-  { id: 'village', label: 'Village Incorporation', population: 75, grant: 5_000 },
-  { id: 'town', label: 'Town Charter', population: 150, grant: 8_000 },
-  { id: 'small_city', label: 'Small City Grant', population: 350, grant: 15_000 },
-  { id: 'city', label: 'Regional City Grant', population: 750, grant: 25_000 },
-  { id: 'metropolis', label: 'Metropolis Charter', population: 1_500, grant: 50_000 },
+  { id: 'hamlet', label: 'Hamlet Charter', population: 25, grant: 10e6 },
+  { id: 'village', label: 'Village Incorporation', population: 75, grant: 15e6 },
+  { id: 'town', label: 'Town Charter', population: 150, grant: 20e6 },
+  { id: 'small_city', label: 'Small City Grant', population: 350, grant: 25e6 },
+  { id: 'city', label: 'Regional City Grant', population: 750, grant: 35e6 },
+  { id: 'metropolis', label: 'Metropolis Charter', population: 1_500, grant: 50e6 },
 ];
 
 /**
@@ -38,25 +42,25 @@ export const CITY_MILESTONES: readonly CityMilestone[] = [
  * Cushions essential starter utilities & civic services while the early tax base forms,
  * then tapers smoothly to $0 once the city becomes self-sustaining.
  */
-export const SMALL_TOWN_SUBSIDY_MAX = 28;
-export const SMALL_TOWN_SUBSIDY_FULL_POP = 30;
-export const SMALL_TOWN_SUBSIDY_FADE_POP = 150;
+export const SMALL_TOWN_SUBSIDY_MAX = perTick(MONEY_ESTIMATES.smallTownAid.value);
+export const SMALL_TOWN_SUBSIDY_FULL_POP = 300;
+export const SMALL_TOWN_SUBSIDY_FADE_POP = 2_500;
 
 /**
- * Taxable income per person per tick, by life stage (revenue = income × rate × valueFactor × compliance).
+ * Taxable income per person per tick, in real dollars (see TAXABLE in money.ts), by life stage (revenue = income × rate × valueFactor × compliance).
  * Children and teens don't contribute taxes.
  * Working-age income shrinks with unemployment (see UNEMPLOYED_INCOME_SHARE).
  */
 export const TAX_PER_PERSON: Record<LifeStage, number> = {
   [LifeStage.CHILD]: 0,
   [LifeStage.TEEN]: 0,
-  [LifeStage.YOUNG_ADULT]: 8,
-  [LifeStage.ADULT]: 11,
-  [LifeStage.ELDER]: 4,
+  [LifeStage.YOUNG_ADULT]: TAXABLE.youngAdult,
+  [LifeStage.ADULT]: TAXABLE.adult,
+  [LifeStage.ELDER]: TAXABLE.elder,
 };
 
 /** Taxable income of a city without demographic data (legacy cities), per resident. */
-export const TAX_PER_PERSON_FALLBACK = 7.0;
+export const TAX_PER_PERSON_FALLBACK = TAXABLE.averageResident;
 
 /** Share of working-age residents who want a job. */
 export const WORKFORCE_PARTICIPATION = 0.85;
@@ -68,21 +72,19 @@ export const COMMUTER_JOBS = 20;
 export const UNEMPLOYED_INCOME_SHARE = 0.4;
 
 /** Taxable business output per filled job, per tick, by sector. */
-export const COMMERCIAL_INCOME_PER_JOB = 6.5;
-export const INDUSTRIAL_INCOME_PER_JOB = 5.5;
-/** Legacy alias (average business income per job). */
-export const BUSINESS_INCOME_PER_JOB = 6.0;
+export const COMMERCIAL_INCOME_PER_JOB = TAXABLE.commercialJob;
+export const INDUSTRIAL_INCOME_PER_JOB = TAXABLE.industrialJob;
 
 /**
  * Economic value scaling by zone development level (index 0 = L1, 1 = L2, 2 = L3)
  * and zone density. Higher-tier buildings have higher property/enterprise value,
- * making urban upgrading financially rewarding alongside higher maintenance.
+ * making urban upgrading financially rewarding. An ordinary building (L2, medium density) is 1.
  */
-export const ZONE_LEVEL_TAX_MULTIPLIER: readonly number[] = [1.0, 1.35, 1.75];
+export const ZONE_LEVEL_TAX_MULTIPLIER: readonly number[] = [0.75, 1.0, 1.3];
 export const ZONE_DENSITY_TAX_MULTIPLIER: Record<ZoneDensity, number> = {
-  [ZoneDensity.LOW]: 1.0,
-  [ZoneDensity.MEDIUM]: 1.1,
-  [ZoneDensity.HIGH]: 1.25,
+  [ZoneDensity.LOW]: 0.9,
+  [ZoneDensity.MEDIUM]: 1.0,
+  [ZoneDensity.HIGH]: 1.15,
 };
 
 /**
@@ -109,15 +111,16 @@ export const TAX_DEMAND_DRAG_PER_POINT = 0.045;
  * Deeper deficit = worse penalty, creating a cascading failure spiral:
  * deficit → lower Maslow → lower happiness → migration → less tax → deeper deficit
  */
-export const DEFICIT_MASLOW_PENALTY_RATE = 0.00025; // Per money unit of deficit, reduce Maslow multiplier
-export const MIN_BUDGET_MULTIPLIER = 0.5;           // Maslow targets never go below 50% even at the debt floor
 
 /**
  * The treasury may go this far into debt before it bottoms out. Without debt the
  * deficit penalty above could never trigger (money used to clamp at 0).
  * Construction is blocked while funds are below the building cost.
  */
-export const MAX_DEBT = 2000;
+export const MAX_DEBT = MONEY_ESTIMATES.debtFloor.value;
+export const MIN_BUDGET_MULTIPLIER = 0.5; // Maslow targets never go below 50% even at the debt floor
+/** How far each $ of deficit lowers the Maslow multiplier: down to the minimum at the debt floor. */
+export const DEFICIT_MASLOW_PENALTY_RATE = (1 - MIN_BUDGET_MULTIPLIER) / MAX_DEBT;
 
 /**
  * Residential tax happiness trade-off:
@@ -130,29 +133,25 @@ export const MAX_TAX_MASLOW_BONUS = 0.04;
 export const TAX_MASLOW_PENALTY_PER_POINT = 0.028;
 
 /**
- * City loans. Base interest rates are adjusted by the city's Credit Rating (AAA–B).
+ * City bonds, repaid in equal instalments. Rates are yearly, for an AAA city, and go up
+ * with a worse credit rating. A budget year is one game day, so a 30-day term is a 30-year bond.
  */
-export const LOAN_TERMS: ReadonlyArray<{ days: number; interestRate: number }> = [
-  { days: 30, interestRate: 0.05 },
-  { days: 90, interestRate: 0.10 },
-  { days: 180, interestRate: 0.18 },
-  { days: 365, interestRate: 0.30 },
-];
-export const LOAN_MIN_AMOUNT = 500;
-export const LOAN_AMOUNT_STEP = 500;
-export const LOAN_BASE_CREDIT_LIMIT = 5000;   // Any city can owe this much
-export const LOAN_CREDIT_PER_CITIZEN = 100;   // Extra credit per resident
-export const LOAN_CREDIT_REVENUE_MULT = 48;   // Extra credit = 2 game days of tax revenue
+export const LOAN_TERMS: ReadonlyArray<{ days: number; interestRate: number }> = BOND_RATES;
+export const LOAN_MIN_AMOUNT = 500_000;
+export const LOAN_AMOUNT_STEP = 500_000;
+export const LOAN_BASE_CREDIT_LIMIT = MONEY_ESTIMATES.creditBase.value;   // Any city can owe this much
+export const LOAN_CREDIT_PER_CITIZEN = LOCAL_DEBT_PER_RESIDENT; // What real local governments owe per resident
+export const LOAN_CREDIT_REVENUE_MULT = BUDGET_YEAR_TICKS; // Extra credit = a year of revenue
 export const MAX_ACTIVE_LOANS = 3;
 
-/** Interest rate multiplier by municipal credit rating. */
+/** Interest rate multiplier by municipal credit rating, against AAA. The spreads are estimates. */
 export const CREDIT_RATING_RATE_MULT: Record<CreditRating, number> = {
-  AAA: 0.80,
-  AA: 0.90,
-  A: 1.00,
-  BBB: 1.15,
-  BB: 1.30,
-  B: 1.50,
+  AAA: 1.00,
+  AA: 1.06,
+  A: 1.15,
+  BBB: 1.35,
+  BB: 1.75,
+  B: 2.20,
 };
 
 /**
@@ -161,16 +160,10 @@ export const CREDIT_RATING_RATE_MULT: Record<CreditRating, number> = {
  * water pipe or sewer pipe (or, for waste collection, a road) reaches the map
  * edge facing an adjacent town. The contract sets an amount per tick and a
  * price; the town buys up to what it wants at that price.
- * Market prices are per tick, per MW (power), per m³ (water, sewage treatment)
- * or per tonne (waste). They are set so that a resident's worth of service sells
- * for what it did before quantities became real: prices are not converted yet.
+ * Market prices are per MWh (power), per m³ (water, sewage treatment) or per
+ * tonne (waste). What a contract pays each tick is contractValue() in money.ts.
  */
-export const UTILITY_EXPORT_PRICE = {
-  power: 12.5,
-  water: 0.19,
-  sewage: 0.23,
-  waste: 54,
-} as const;
+export const UTILITY_EXPORT_PRICE = TRADE_PRICE;
 
 /** What a neighbouring town will buy at the market price, per resident: what their homes use. */
 export const UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT = {

@@ -120,3 +120,9 @@ test('labels move apart only where they would overlap', () => {
   assert.deepEqual(near, [154, 200, 246]);
   assert.equal(spreadApart([box(0, 10), box(0, 10)], 10, 100)[1].y, 56, 'never past the edge');
 });
+
+test('the expand buttons go when zoomed far out, without flickering at the limit', async () => {
+  const { tooFarToExpand } = await import('../src/ui/TerritoryControls.ts');
+  let far = false;
+  assert.deepEqual([60, 120, 125, 118, 320, 110, 118].map(h => far = tooFarToExpand(h, far)), [false, false, true, true, true, false, false]);
+});

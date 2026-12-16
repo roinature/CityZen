@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
+import {
+  formatMoney, BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import { CityBuildings } from '../world/CityBuildings.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
@@ -272,7 +273,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     if (def.effects.sewageCapacityM3) effects.push(`${formatFlow(def.effects.sewageCapacityM3)} sewage capacity`);
     if (def.effects.happiness) effects.push(`${def.effects.happiness > 0 ? '+' : ''}${def.effects.happiness} happiness`);
     models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings',
-      description: `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs $${def.cost.toLocaleString()} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`,
+      description: `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs ${formatMoney(def.cost)} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`,
       ...(def.type === BuildingType.WATER_PUMP_STATION
         ? { file: 'models/pumping-station/pumping-station.glb' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT

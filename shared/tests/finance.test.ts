@@ -12,6 +12,7 @@ import {
   calculateExpenseBreakdown,
   calculateMaintenance,
   calculateNetIncome,
+  getBuildingMaintenance,
   calculateSmallTownSubsidy,
   calculateTaxCompliance,
   calculateTaxDemandEffect,
@@ -81,8 +82,8 @@ function makeCity(overrides: {
   };
 }
 
-test('initial resources provide balanced $15k seed capital and 9% default sector tax rates', () => {
-  assert.equal(INITIAL_RESOURCES.money, 15_000);
+test('initial resources provide $75M founding capital and 9% default sector tax rates', () => {
+  assert.equal(INITIAL_RESOURCES.money, 75e6);
   assert.equal(INITIAL_RESOURCES.taxRate, 9);
   assert.deepEqual(INITIAL_RESOURCES.taxRates, {
     residential: 9,
@@ -97,19 +98,19 @@ test('initial resources provide balanced $15k seed capital and 9% default sector
   const bigTownBuildings = Array.from({ length: 12 }, (_, i) =>
     makeBuilding(`p-${i}`, BuildingType.POLICE_HQ, i * 3, 0),
   );
-  assert.ok(calculatePlannedTownMoney(smallTownBuildings) >= 35_000);
+  assert.ok(calculatePlannedTownMoney(smallTownBuildings) >= 100e6);
   assert.ok(calculatePlannedTownMoney(bigTownBuildings) > calculatePlannedTownMoney(smallTownBuildings));
 });
 
-test('small-town municipal subsidy cushions early towns and tapers to $0 by 150 pop', () => {
+test('small-town municipal subsidy cushions early towns and tapers to $0 by 2,500 pop', () => {
   assert.equal(calculateSmallTownSubsidy(makeCity({ population: 0 })), 0);
   assert.equal(calculateSmallTownSubsidy(makeCity({ population: 10 })), SMALL_TOWN_SUBSIDY_MAX);
-  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 30 })), SMALL_TOWN_SUBSIDY_MAX);
+  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 300 })), SMALL_TOWN_SUBSIDY_MAX);
 
-  const mid = calculateSmallTownSubsidy(makeCity({ population: 90 }));
-  assert.ok(mid > 0 && mid < SMALL_TOWN_SUBSIDY_MAX, `expected tapering subsidy at pop=90, got ${mid}`);
-  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 150 })), 0);
-  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 400 })), 0);
+  const mid = calculateSmallTownSubsidy(makeCity({ population: 1400 }));
+  assert.ok(mid > 0 && mid < SMALL_TOWN_SUBSIDY_MAX, `expected tapering subsidy at pop=1400, got ${mid}`);
+  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 2500 })), 0);
+  assert.equal(calculateSmallTownSubsidy(makeCity({ population: 8000 })), 0);
 });
 
 test('population milestone grants award once when thresholds are crossed', () => {
@@ -120,12 +121,12 @@ test('population milestone grants award once when thresholds are crossed', () =>
   assert.equal(eval1.nextMilestone?.id, CITY_MILESTONES[1].id);
 
   // simulateCityTick deposits the grant and marks the milestone claimed
-  const city = makeCity({ money: 10_000, population: 30, claimedMilestones: [] });
+  const city = makeCity({ money: 50e6, population: 30, claimedMilestones: [] });
   const expectedNet = calculateNetIncome(city);
   const afterTick1 = simulateCityTick(city);
   assert.ok(afterTick1.resources.claimedMilestones?.includes('hamlet'));
   assert.ok(
-    Math.abs(afterTick1.resources.money - (10_000 + expectedNet + CITY_MILESTONES[0].grant)) < 0.05,
+    Math.abs(afterTick1.resources.money - (50e6 + expectedNet + CITY_MILESTONES[0].grant)) < 0.05,
     'milestone grant should be deposited into treasury',
   );
 
@@ -228,6 +229,7 @@ test('sector tax rates affect R/C/I demand and residential happiness', () => {
 
 test('expense breakdown categorizes maintenance accurately and sums to total', () => {
   const city = makeCity({
+    population: 0,
     buildings: [
       makeBuilding('u1', BuildingType.ENERGY_WIND_TURBINE, 0, 0),
       makeBuilding('s1', BuildingType.POLICE_STATION, 2, 0),
@@ -238,18 +240,21 @@ test('expense breakdown categorizes maintenance accurately and sums to total', (
   });
 
   const exp = calculateExpenseBreakdown(city);
-  assert.equal(exp.utilities, 5);
-  assert.equal(exp.safety, 10);
-  assert.equal(exp.civic, 8);
-  assert.equal(exp.roads, 0.1);
-  assert.equal(exp.zones, 2);
+  // Nobody lives here yet, so this is the buildings alone.
+  const upkeep = (i: number) => getBuildingMaintenance(city.buildings[i]);
+  assert.equal(exp.utilities, upkeep(0));
+  assert.equal(exp.safety, upkeep(1));
+  assert.equal(exp.civic, upkeep(2));
+  assert.equal(exp.roads, upkeep(3));
+  assert.equal(exp.zones, 0);
+  assert.ok(exp.utilities > 0 && exp.safety > 0 && exp.civic > 0 && exp.roads > 0);
   assert.equal(exp.total, calculateMaintenance(city));
 });
 
 test('credit rating adjusts loan interest rates based on fiscal health', () => {
-  const thriving = makeCity({ money: 40_000, population: 500 });
+  const thriving = makeCity({ money: 100e6, population: 500 });
   const distressed = makeCity({
-    money: -1500,
+    money: -2e6,
     population: 40,
     buildings: [
       makeBuilding('p1', BuildingType.POLICE_HQ, 0, 0),
@@ -262,14 +267,14 @@ test('credit rating adjusts loan interest rates based on fiscal health', () => {
   const rBad = calculateCreditRating(distressed);
   assert.ok(rGood.score > rBad.score);
 
-  const qGood = quoteLoan(5000, 90, thriving)!;
-  const qBad = quoteLoan(5000, 90, distressed)!;
+  const qGood = quoteLoan(5e6, 30, thriving)!;
+  const qBad = quoteLoan(5e6, 30, distressed)!;
   assert.ok(qGood.interestRate < qBad.interestRate, 'thriving city should get lower interest rate than distressed city');
 });
 
 test('CityRoom setTaxRates updates sector rates and keeps average taxRate synced', () => {
   const room = new CityRoom('c1', 'Test', 'u1', 'Mayor');
-  assert.equal(room.state.resources.money, 15_000);
+  assert.equal(room.state.resources.money, 75e6);
   assert.equal(room.state.resources.taxRate, 9);
 
   const ok = room.setTaxRates({ commercial: 6, industrial: 12 });

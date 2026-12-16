@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
-import { BuildingType, carServiceCost, type CarService } from '@cityzen/shared';
+import {
+  formatMoney, BuildingType, carServiceCost, type CarService } from '@cityzen/shared';
 import { repairVehicle, vehicleDamage } from '../CarDamage.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 
@@ -179,8 +180,8 @@ export class ServiceStop {
     const need = spec.need(model);
     const owed = Math.max(0, need - (model.userData[creditKey(spec.service)] ?? 0));
     switch (this.status) {
-      case 'stop': return owed > 0 ? spec.stop(need, `$${carServiceCost(spec.service, owed).toLocaleString()}`) : spec.finish;
-      case 'paying': return `${spec.service === 'fuel' ? 'Gas station' : 'Garage'} · paying $${this.bill.toLocaleString()} from the treasury…`;
+      case 'stop': return owed > 0 ? spec.stop(need, formatMoney(carServiceCost(spec.service, owed))) : spec.finish;
+      case 'paying': return `${spec.service === 'fuel' ? 'Gas station' : 'Garage'} · paying ${formatMoney(this.bill)} from the treasury…`;
       case 'unpaid': return `${spec.service === 'fuel' ? 'Gas station' : 'Garage'} · ${this.error}`;
       case 'working': return spec.working(1 - need);
       case 'done': return spec.done;

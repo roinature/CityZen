@@ -1,4 +1,5 @@
 import {
+  formatMoney,
   BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
   ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
   type InfraCategory, type ZoneType,
@@ -39,8 +40,8 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
 function formatBuildingTooltipSub(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
   const price = isZone(type)
-    ? `$${ZONE_DENSITY_COSTS[ZoneDensity.LOW]}–$${ZONE_DENSITY_COSTS[ZoneDensity.HIGH]}`
-    : `$${def.cost.toLocaleString()}`;
+    ? `${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.LOW])}–${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.HIGH])}`
+    : formatMoney(def.cost);
   const sizeText = isUtilityConduit(type) || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
     ? 'drag'
     : `${def.size.w}×${def.size.d}`;
@@ -288,7 +289,7 @@ export class Toolbar {
       btn.className = 'tool-round-btn tool-round-btn-tinted';
       btn.style.setProperty('--btn-accent', getZoneColor(zoneType as ZoneType, density));
       btn.innerHTML = getDensityIcon(density);
-      const cost = `$${ZONE_DENSITY_COSTS[density]}`;
+      const cost = formatMoney(ZONE_DENSITY_COSTS[density]);
       btn.setAttribute('aria-label', `${def.label} — ${label} (${cost})`);
       btn.setAttribute(
         'aria-pressed',

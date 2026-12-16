@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {
+import { BUILDING_DEFS, SERVICE_BUILDING_FLEETS,
   BuildingType,
   CELL_SIZE,
   CityRoom,
@@ -84,7 +84,8 @@ test('fleet size customization updates upkeep, broadcasts BUILDING_UPDATED, and 
   const police = room.state.buildings.find(b => b.type === BuildingType.POLICE_STATION)!;
 
   assert.equal(getEffectiveFleetSize(police), 1);
-  assert.equal(getBuildingMaintenance(police), 10);
+  const upkeep = getBuildingMaintenance(police);
+  assert.equal(upkeep, BUILDING_DEFS[BuildingType.POLICE_STATION].effects.maintenance);
   assert.equal(hasOperationalResponder(room.state, 'robbery'), false, 'station is still under construction');
   finishConstruction(room.state);
   assert.equal(hasOperationalResponder(room.state, 'robbery'), true);
@@ -93,7 +94,7 @@ test('fleet size customization updates upkeep, broadcasts BUILDING_UPDATED, and 
   const up = room.setBuildingFleetSize(police.id, 99);
   assert.equal(up.success, true);
   assert.equal(getEffectiveFleetSize(police), 4, 'clamped to maxFleet');
-  assert.equal(getBuildingMaintenance(police), 10 + 3 * 3, 'adds $3/tick per extra cruiser');
+  assert.equal(getBuildingMaintenance(police), upkeep + 3 * SERVICE_BUILDING_FLEETS[BuildingType.POLICE_STATION]!.upkeepPerUnit, 'adds the cost of each extra cruiser');
   assert.ok(events.some(e => e.event === S2C.BUILDING_UPDATED), 'broadcasts BUILDING_UPDATED');
 
   // Ground fleet to 0
@@ -101,7 +102,7 @@ test('fleet size customization updates upkeep, broadcasts BUILDING_UPDATED, and 
   assert.equal(zero.success, true);
   assert.equal(getEffectiveFleetSize(police), 0);
   assert.equal(hasOperationalResponder(room.state, 'robbery'), false, '0-vehicle station cannot respond');
-  assert.ok(getBuildingMaintenance(police) < 10, 'grounded fleet reduces upkeep');
+  assert.ok(getBuildingMaintenance(police) < upkeep, 'grounded fleet reduces upkeep');
 });
 
 test('CarManager reports depot status, manually dispatches, and recalls patrol units', () => {

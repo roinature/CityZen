@@ -4,6 +4,7 @@ export const TICK_INTERVAL_MS = 2000;
 
 export const INITIAL_RESOURCES = {
   money: INITIAL_CITY_MONEY,
+  realMoney: true as const,
   population: 0,
   happiness: 50,
   taxRate: DEFAULT_TAX_RATE,

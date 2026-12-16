@@ -11,12 +11,14 @@ import {
   CREDIT_RATING_RATE_MULT,
 } from '../constants/economy.js';
 import { TICKS_PER_GAME_DAY } from '../constants/simulation.js';
-import { calculateNetIncome, calculateTaxRevenue } from './resources.js';
+import { BUDGET_YEAR_TICKS, formatMoney } from '../constants/money.js';
+import { annualDebtService } from '../constants/realWorld.js';
+import { calculateMaintenance, calculateTaxRevenue } from './resources.js';
 
 export interface LoanQuote {
   amount: number;
   termDays: number;
-  /** Flat interest over the whole term, e.g. 0.1 = 10%. Adjusted by credit rating when state is provided. */
+  /** Yearly interest, e.g. 0.04 = 4%. Adjusted by credit rating when state is provided. */
   interestRate: number;
   interest: number;
   totalDue: number;
@@ -38,17 +40,21 @@ export interface CreditAssessment {
 export function calculateCreditRating(state: CityState): CreditAssessment {
   let score = 70; // Baseline 'A'
 
-  const net = calculateNetIncome(state) - calculateLoanPayments(state.resources);
-  if (net >= 40) score += 15;
-  else if (net >= 10) score += 8;
-  else if (net < -20) score -= 22;
-  else if (net < 0) score -= 10;
+  const revenue = calculateTaxRevenue(state);
+  const spending = calculateMaintenance(state) + calculateLoanPayments(state.resources);
+  const margin = (revenue - spending) / Math.max(1, revenue);
+  if (margin >= 0.15) score += 15;
+  else if (margin >= 0.05) score += 8;
+  else if (margin < -0.1) score -= 22;
+  else if (margin < 0) score -= 10;
 
+  // Lenders look at how long the reserves would last.
+  const yearsInReserve = state.resources.money / Math.max(1, spending * BUDGET_YEAR_TICKS);
   if (state.resources.money < 0) {
     score -= 25;
-  } else if (state.resources.money >= 25_000) {
+  } else if (yearsInReserve >= 1) {
     score += 10;
-  } else if (state.resources.money >= 10_000) {
+  } else if (yearsInReserve >= 0.25) {
     score += 5;
   }
 
@@ -106,11 +112,12 @@ export function quoteLoan(amount: number, termDays: number, state?: CityState): 
 
   const credit = state ? calculateCreditRating(state) : null;
   const effectiveRate = credit
-    ? Math.round(term.interestRate * credit.rateMultiplier * 1000) / 1000
+    ? Math.round(term.interestRate * credit.rateMultiplier * 1e4) / 1e4
     : term.interestRate;
 
-  const interest = Math.round(amount * effectiveRate);
-  const totalDue = amount + interest;
+  const years = termDays * TICKS_PER_GAME_DAY / BUDGET_YEAR_TICKS;
+  const totalDue = Math.round(annualDebtService(amount, effectiveRate, years) * years);
+  const interest = totalDue - amount;
   const paymentPerTick = totalDue / (termDays * TICKS_PER_GAME_DAY);
 
   return {
@@ -131,7 +138,7 @@ export function validateLoanRequest(
   termDays: number,
 ): { valid: boolean; reason?: string } {
   if (!Number.isFinite(amount) || amount < LOAN_MIN_AMOUNT || amount % LOAN_AMOUNT_STEP !== 0) {
-    return { valid: false, reason: `Loans start at $${LOAN_MIN_AMOUNT} in steps of $${LOAN_AMOUNT_STEP}` };
+    return { valid: false, reason: `Loans start at ${formatMoney(LOAN_MIN_AMOUNT)} in steps of ${formatMoney(LOAN_AMOUNT_STEP)}` };
   }
   if (!quoteLoan(amount, termDays, state)) {
     return { valid: false, reason: 'That loan term is not offered' };

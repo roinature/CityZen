@@ -1,4 +1,5 @@
 import {
+  formatMoney,
   MAX_GAME_SPEED,
   type CityState,
   type GameClock,
@@ -20,6 +21,7 @@ export class ResourceBar {
   readonly actions: HTMLDivElement;
   readonly demand: HTMLDivElement;
   private lastMoney: number | null = null;
+  private lastTick: number | undefined;
   private demandResEl: HTMLDivElement;
   private demandComEl: HTMLDivElement;
   private demandIndEl: HTMLDivElement;
@@ -150,16 +152,17 @@ export class ResourceBar {
 
   update(resources: ResourceState, state?: CityState): void {
     const money = Math.floor(resources.money);
-    this.moneyEl.textContent = this.unlimited ? '\u221E' : `${money < 0 ? '−' : ''}$${Math.abs(money).toLocaleString()}`;
+    this.moneyEl.textContent = this.unlimited ? '\u221E' : formatMoney(money, 4);
     this.moneyEl.classList.toggle('budget-negative', !this.unlimited && money < 0);
     this.treasuryButton.title = money < 0
       ? 'In debt: city services are degrading. Click to open City Finances.'
       : 'Open City Finances';
-    // Flash on purchases and refunds (bigger jumps than the per-tick trickle)
-    if (!this.unlimited && this.lastMoney !== null && Math.abs(money - this.lastMoney) >= 5) {
+    // Flash on purchases and refunds: money that moves between ticks, not the budget's own trickle
+    if (!this.unlimited && this.lastMoney !== null && state?.tick === this.lastTick && Math.abs(money - this.lastMoney) >= 5) {
       this.flashMoney(money > this.lastMoney);
     }
     this.lastMoney = money;
+    this.lastTick = state?.tick;
 
     this.popEl.textContent = resources.population.toLocaleString();
     const happiness = Math.floor(resources.happiness);

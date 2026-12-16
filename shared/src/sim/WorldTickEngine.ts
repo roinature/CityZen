@@ -17,6 +17,7 @@ import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type Resident
 import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/immigration.js';
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
 import { findUtilityNeighbors, type CityTickContext } from '../logic/utilityExports.js';
+import { collectWaterImports, withWaterEntries } from '../logic/waterImports.js';
 import type { PopulationManager } from './PopulationManager.js';
 
 /** What the tick engine needs from each city it drives. */
@@ -218,8 +219,10 @@ export class WorldTickEngine {
 
       const summary = this.populationManager.getCityPopulationSummary(room.id);
       const zonePopulations = this.populationManager.getZonePopulations(room.id, operating.buildings);
-      const neighbors = findUtilityNeighbors(room.id, this.worldState.cities);
-      room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors });
+      const getTown = (cityId: string) => rooms.find(r => r.id === cityId)?.state ?? null;
+      const neighbors = withWaterEntries(room.state, findUtilityNeighbors(room.id, this.worldState.cities), getTown);
+      const waterImports = collectWaterImports(room.id, neighbors, getTown);
+      room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors, waterImports });
 
       // Update world city entry with latest population/happiness (including any emergency casualties)
       const finalSummary = room.state.resources.populationSummary ?? summary;

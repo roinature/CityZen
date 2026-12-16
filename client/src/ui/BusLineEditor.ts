@@ -1,4 +1,5 @@
 import {
+  formatMoney, formatYearly,
   BUS_LINE_COLORS,
   BUS_LINE_LIMITS,
   BUS_STOP_UPKEEP,
@@ -228,7 +229,7 @@ export class BusLineEditor {
         ${draft.stops.length ? `<ol class="bus-line-stops">${stops}</ol>` : '<p class="bus-line-empty">No stops yet.</p>'}
         ${draft.stops.length >= 3 ? '<button type="button" class="bus-line-link" data-act="order">Put stops in the shortest order</button>' : ''}
         <div class="bus-line-buses">
-          <span>Buses <small>$${BUS_UPKEEP_PER_BUS}/tick each</small></span>
+          <span>Buses <small>${formatYearly(BUS_UPKEEP_PER_BUS)} each</small></span>
           <span class="fleet-stepper">
             <button type="button" class="hud-button fleet-step-btn" data-act="buses-" ${draft.buses <= BUS_LINE_LIMITS.minBuses ? 'disabled' : ''} aria-label="One bus fewer">−</button>
             <span class="fleet-step-value">${draft.buses}</span>
@@ -269,8 +270,8 @@ export class BusLineEditor {
       <div class="bus-line-status ${problem ? 'warn' : 'ok'}">${problem ? `⚠ ${esc(problem)}` : '✓ Buses can drive this route'}</div>
       <dl>
         ${length ? `<dt>Route length</dt><dd>${length} tiles</dd>` : ''}
-        <dt>New stops</dt><dd>$${cost.toLocaleString()}</dd>
-        <dt>Upkeep</dt><dd>$${upkeep.toFixed(2)}/tick</dd>
+        <dt>New stops</dt><dd>${formatMoney(cost)}</dd>
+        <dt>Upkeep</dt><dd>${formatYearly(upkeep)}</dd>
         <dt>Homes within ${BUS_STOP_WALK_RADIUS} tiles</dt><dd>${homes}</dd>
       </dl>`;
     save.disabled = this.saving || !!problem;

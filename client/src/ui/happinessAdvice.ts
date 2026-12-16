@@ -1,4 +1,5 @@
 import {
+  BUDGET_YEAR_TICKS, formatMoney,
   BUILDING_DEFS, BuildingType, INFRA_CATEGORIES, MASLOW_NEEDS_ORDERED, MaslowNeed, TAX_COMFORT_RATE,
   calculateLocalMaslowTargets, calculateBudgetPenalty, calculateCityMaslowCapacity, calculateLoanPayments,
   calculateNetIncome, calculateTaxPenalty, canPlaceBuilding, evaluateCityUtilities, getEffectiveTaxRates,
@@ -57,7 +58,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
   if (money < 0) {
     return [{
       title: 'Restore the city budget',
-      detail: `The treasury is $${Math.ceil(-money).toLocaleString()} in debt, which reduces the benefit of city services. Review upkeep and income in Finance before adding more expenses.`,
+      detail: `The treasury is ${formatMoney(-money)} in debt, which reduces the benefit of city services. Review upkeep and income in Finance before adding more expenses.`,
       action: { kind: 'finance' },
     }];
   }
@@ -74,7 +75,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
       title: 'Review high residential taxes',
       detail: `Residential taxes are at ${resTaxRate}%. Rates above ${TAX_COMFORT_RATE}% reduce satisfaction across all needs. ` +
         (netAtLowerRate < 0
-          ? `At ${TAX_COMFORT_RATE}%, the city would lose about $${Math.ceil(-netAtLowerRate).toLocaleString()} per tick. Review expenses before cutting the rate.`
+          ? `At ${TAX_COMFORT_RATE}%, the city would lose about ${formatMoney(-netAtLowerRate * BUDGET_YEAR_TICKS)} a year. Review expenses before cutting the rate.`
           : `Try lowering residential tax toward ${TAX_COMFORT_RATE}% while the budget can support it.`),
       action: { kind: 'finance' },
     });
@@ -176,7 +177,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
     advice.push({
       title: `Build a ${def.label}`,
       detail: `${status} This could raise the satisfaction target by about ${Math.round(benefit)} points. ` +
-        `Costs $${def.cost.toLocaleString()} to build and $${def.effects.maintenance ?? 0} per tick to maintain.`,
+        `Costs ${formatMoney(def.cost)} to build and ${formatMoney((def.effects.maintenance ?? 0) * BUDGET_YEAR_TICKS)} a year to maintain.`,
       action: { kind: 'build', building: def.type },
     });
   }

@@ -1,4 +1,5 @@
 import {
+  contractValue, formatYearly,
   UTILITY_CONTRACT_SHORTFALL_PENALTY,
   UTILITY_EXPORT_KINDS,
   evaluateCityUtilities,
@@ -34,11 +35,11 @@ export interface ContractPanelPoint {
   direction: EdgeDirection;
 }
 
-const KIND_META: Record<UtilityExportKind, { label: string; icon: string; unit: string; carrier: string }> = {
-  power: { label: 'Power', icon: '⚡', unit: 'MW', carrier: 'power line' },
-  water: { label: 'Water', icon: '💧', unit: 'm³', carrier: 'water pipe' },
-  sewage: { label: 'Sewage', icon: '🚽', unit: 'm³', carrier: 'sewer pipe' },
-  waste: { label: 'Waste', icon: '🚛', unit: 't', carrier: 'road (for sanitation trucks)' },
+const KIND_META: Record<UtilityExportKind, { label: string; icon: string; unit: string; priceUnit: string; carrier: string }> = {
+  power: { label: 'Power', icon: '⚡', unit: 'MW', priceUnit: 'MWh', carrier: 'power line' },
+  water: { label: 'Water', icon: '💧', unit: 'm³/h', priceUnit: 'm³', carrier: 'water pipe' },
+  sewage: { label: 'Sewage', icon: '🚽', unit: 'm³/h', priceUnit: 'm³', carrier: 'sewer pipe' },
+  waste: { label: 'Waste', icon: '🚛', unit: 't/h', priceUnit: 'tonne', carrier: 'road (for sanitation trucks)' },
 };
 
 const STATUS_META: Record<UtilityContractStatus, { text: string; tone: '' | 'warn' | 'alert' | 'muted' }> = {
@@ -73,10 +74,6 @@ function roundDown(n: number): number {
   return Number((Math.floor(n / step + 1e-9) * step).toPrecision(6));
 }
 
-function fmtMoney(n: number): string {
-  return `$${n.toFixed(2)}`;
-}
-
 /**
  * The contracts panel for one connection point on the map edge: where a
  * power line, water pipe, sewer pipe or road reaches the edge facing a
@@ -100,6 +97,7 @@ export class ContractPanel {
   private readonly amountUnitEl: HTMLSpanElement;
   private readonly priceSlider: HTMLInputElement;
   private readonly priceInput: HTMLInputElement;
+  private readonly priceLabelEl: HTMLSpanElement;
   private readonly priceTagEl: HTMLSpanElement;
   private readonly estimateEl: HTMLDivElement;
   private readonly feedbackEl: HTMLDivElement;
@@ -168,14 +166,14 @@ export class ContractPanel {
     const amountHead = document.createElement('div');
     amountHead.className = 'contract-term-head';
     const amountLabel = document.createElement('span');
-    amountLabel.textContent = 'Amount per tick';
+    amountLabel.textContent = 'Amount per hour';
     const amountValue = document.createElement('span');
     amountValue.className = 'contract-term-value';
     this.amountInput = document.createElement('input');
     this.amountInput.type = 'number';
     this.amountInput.min = '0';
     this.amountInput.className = 'contract-number';
-    this.amountInput.setAttribute('aria-label', 'Amount per tick');
+    this.amountInput.setAttribute('aria-label', 'Amount per hour');
     this.amountUnitEl = document.createElement('span');
     amountValue.append(this.amountInput, this.amountUnitEl);
     amountHead.append(amountLabel, amountValue);
@@ -183,7 +181,7 @@ export class ContractPanel {
     this.amountSlider.type = 'range';
     this.amountSlider.min = '0';
     this.amountSlider.className = 'finance-loan-slider';
-    this.amountSlider.setAttribute('aria-label', 'Amount per tick');
+    this.amountSlider.setAttribute('aria-label', 'Amount per hour');
     amountRow.append(amountHead, this.amountSlider);
 
     // Price
@@ -191,8 +189,7 @@ export class ContractPanel {
     priceRow.className = 'contract-term';
     const priceHead = document.createElement('div');
     priceHead.className = 'contract-term-head';
-    const priceLabel = document.createElement('span');
-    priceLabel.textContent = 'Price per unit';
+    this.priceLabelEl = document.createElement('span');
     const priceValue = document.createElement('span');
     priceValue.className = 'contract-term-value';
     const dollar = document.createElement('span');
@@ -205,7 +202,7 @@ export class ContractPanel {
     this.priceTagEl = document.createElement('span');
     this.priceTagEl.className = 'contract-price-tag';
     priceValue.append(dollar, this.priceInput, this.priceTagEl);
-    priceHead.append(priceLabel, priceValue);
+    priceHead.append(this.priceLabelEl, priceValue);
     this.priceSlider = document.createElement('input');
     this.priceSlider.type = 'range';
     this.priceSlider.className = 'finance-loan-slider';
@@ -478,10 +475,10 @@ export class ContractPanel {
     grid.append(
       this.stat('Buyer', n.name),
       this.stat('Population', n.population.toLocaleString()),
-      this.stat('Market price', `$${fmtPrice(q.marketPrice)} / ${meta.unit}`),
-      this.stat('Wants at market', `${formatAmount(q.marketDemand)} ${meta.unit}/tick`),
-      this.stat('You can spare', `${formatAmount(q.available)} ${meta.unit}/tick`, q.available > 0 ? 'positive' : 'warn-soft'),
-      this.stat('Pays at most', `$${fmtPrice(q.maxPrice)} / ${meta.unit}`),
+      this.stat('Market price', `$${fmtPrice(q.marketPrice)} / ${meta.priceUnit}`),
+      this.stat('Wants at market', `${formatAmount(q.marketDemand)} ${meta.unit}`),
+      this.stat('You can spare', `${formatAmount(q.available)} ${meta.unit}`, q.available > 0 ? 'positive' : 'warn-soft'),
+      this.stat('Pays at most', `$${fmtPrice(q.maxPrice)} / ${meta.priceUnit}`),
     );
     this.marketEl.appendChild(grid);
     if (!q.connected) {
@@ -490,7 +487,7 @@ export class ContractPanel {
       const w = this.state?.resources.utilityExports?.waste;
       if (w) {
         this.marketEl.appendChild(this.note(
-          `Your sanitation trucks collect ${formatAmount(w.capacity)} t/tick and your residents produce ${formatAmount(w.generated)} t/tick. Add trucks at a sewage plant or pump station to take more waste.`,
+          `Your sanitation trucks collect ${formatAmount(w.capacity)} t/h and your residents produce ${formatAmount(w.generated)} t/h. Add trucks at a sewage plant or pump station to take more waste.`,
         ));
       }
     }
@@ -504,12 +501,15 @@ export class ContractPanel {
     const grid = document.createElement('div');
     grid.className = 'building-stat-grid';
     grid.append(
-      this.stat('Terms', `${formatAmount(contract.amount)} ${unit} @ $${fmtPrice(contract.price)}`),
+      this.stat('Terms', `${formatAmount(contract.amount)} ${unit} @ $${fmtPrice(contract.price)} / ${KIND_META[this.point.kind].priceUnit}`),
       this.stat('Delivered', deal ? `${formatAmount(deal.amount)} / ${formatAmount(deal.requested)} ${unit}` : 'From next tick'),
-      this.stat('Income', deal ? `+${fmtMoney(deal.income)}/tick` : '—', 'positive'),
-      this.stat('Penalty', deal && deal.penalty > 0 ? `−${fmtMoney(deal.penalty)}/tick` : 'None', deal && deal.penalty > 0 ? 'negative' : undefined),
+      this.stat('Income', deal ? `+${formatYearly(deal.income)}` : '—', 'positive'),
+      this.stat('Penalty', deal && deal.penalty > 0 ? `−${formatYearly(deal.penalty)}` : 'None', deal && deal.penalty > 0 ? 'negative' : undefined),
     );
     this.currentEl.appendChild(grid);
+    if (contract.entry) {
+      this.currentEl.appendChild(this.note('This town asked for the water: it really receives it and pays for what is delivered. Cancelling cuts it off.'));
+    }
     if (deal?.status === 'no-buyer') {
       this.currentEl.appendChild(this.note(`${deal.cityName} buys nothing at this price. Lower it to sell.`));
     } else if (deal?.status === 'buyer-limited') {
@@ -544,6 +544,7 @@ export class ContractPanel {
       this.priceInput.max = String(q.maxPrice);
     }
     this.amountUnitEl.textContent = ` ${meta.unit}`;
+    this.priceLabelEl.textContent = `Price per ${meta.priceUnit}`;
     // Keep what the player is typing; move only the control that did not change.
     if (syncInputs || document.activeElement !== this.amountInput) this.amountInput.value = String(this.draft.amount);
     if (syncInputs || document.activeElement !== this.priceInput) this.priceInput.value = fmtPrice(this.draft.price);
@@ -584,17 +585,18 @@ export class ContractPanel {
     const takes = Math.min(amount, q.buyerDemand);
     const delivered = Math.min(takes, q.available);
     const shortfall = Math.max(0, takes - delivered);
-    const income = delivered * price;
-    const penalty = shortfall * price * UTILITY_CONTRACT_SHORTFALL_PENALTY;
+    const income = contractValue(delivered, price);
+    // Water a neighbour asked for is simply paid for as delivered.
+    const penalty = this.contract()?.entry ? 0 : contractValue(shortfall, price) * UTILITY_CONTRACT_SHORTFALL_PENALTY;
     const net = income - penalty;
 
     const rows: Array<[string, string, string?]> = [
-      ['Town takes at this price', `${formatAmount(takes)} ${unit}/tick${q.buyerDemand < amount ? ` (wants ${formatAmount(q.buyerDemand)})` : ''}`],
-      ['You can deliver now', `${formatAmount(delivered)} ${unit}/tick`],
-      ['Income', `+${fmtMoney(income)}/tick`, 'positive'],
+      ['Town takes at this price', `${formatAmount(takes)} ${unit}${q.buyerDemand < amount ? ` (wants ${formatAmount(q.buyerDemand)})` : ''}`],
+      ['You can deliver now', `${formatAmount(delivered)} ${unit}`],
+      ['Income', `+${formatYearly(income)}`, 'positive'],
     ];
-    if (penalty > 0) rows.push(['Shortfall penalty', `−${fmtMoney(penalty)}/tick`, 'negative']);
-    rows.push(['Net', `${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))}/tick`, net >= 0 ? 'positive' : 'negative']);
+    if (penalty > 0) rows.push(['Shortfall penalty', `−${formatYearly(penalty)}`, 'negative']);
+    rows.push(['Net', `${net >= 0 ? '+' : '−'}${formatYearly(Math.abs(net))}`, net >= 0 ? 'positive' : 'negative']);
     for (const [k, v, tone] of rows) {
       const row = document.createElement('div');
       row.className = 'contract-estimate-row';
@@ -608,7 +610,7 @@ export class ContractPanel {
     }
     if (q.buyerDemand <= 0) {
       this.estimateEl.appendChild(this.note('No town pays this much. Lower the price.'));
-    } else if (shortfall > 0) {
+    } else if (penalty > 0) {
       this.estimateEl.appendChild(this.note(
         `You can't supply all of it now. Each ${unit} short costs ${Math.round(UTILITY_CONTRACT_SHORTFALL_PENALTY * 100)}% of the price as a penalty.`,
       ));

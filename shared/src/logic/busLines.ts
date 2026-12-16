@@ -4,6 +4,7 @@ import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import { getUpgradeOutputMultiplier, getUpgradeQualityMultiplier } from '../constants/upgrades.js';
 import { RESIDENTS_PER_BUS } from '../constants/capacity.js';
+import { MONEY_ESTIMATES, VEHICLE_COST, perTick } from '../constants/money.js';
 import { getEffectiveSize } from './placement.js';
 
 /**
@@ -47,11 +48,11 @@ export const BUS_LINE_LIMITS = {
 } as const;
 
 /** One-off cost of each new stop on a line. */
-export const BUS_STOP_COST = 40;
+export const BUS_STOP_COST = MONEY_ESTIMATES.busStopBuild.value;
 /** Upkeep per tick of each bus on a line. */
-export const BUS_UPKEEP_PER_BUS = 2;
+export const BUS_UPKEEP_PER_BUS = VEHICLE_COST.bus;
 /** Upkeep per tick of each stop. */
-export const BUS_STOP_UPKEEP = 0.25;
+export const BUS_STOP_UPKEEP = perTick(MONEY_ESTIMATES.busStop.value);
 /** How far (tiles) people walk to a stop. */
 export const BUS_STOP_WALK_RADIUS = 6;
 /** Residents a single bus serves, before depot upgrades. */
