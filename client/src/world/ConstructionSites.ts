@@ -117,8 +117,13 @@ export class ConstructionSites {
     }
   }
 
-  bind(root: THREE.Object3D, layer: 'surface' | 'rail' | 'bridge' = 'surface'): void {
+  /** Call when the town has been moved: the mask is laid out from its corner. */
+  place(): void {
     this.group.getWorldPosition(this.origin);
+  }
+
+  bind(root: THREE.Object3D, layer: 'surface' | 'rail' | 'bridge' = 'surface'): void {
+    this.place();
     const mask = this.mask;
     if (!mask) return;
     root.traverse(object => {

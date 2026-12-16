@@ -10,6 +10,7 @@ import {
   createEmptyGrid,
   evaluateCityUtilities,
   getCellUtilityCoverage,
+  getEffectiveSize,
   getServiceCenter,
   getServiceSeries,
   isCellInServiceRadius,
@@ -181,4 +182,57 @@ test('services scatter across town, with their reaches overlapping in the centre
     for (const home of homes.slice(-third)) outer += reaching(home);
   }
   assert.ok(inner > outer * 1.15, `centre ${inner / third}, edge ${outer / third}`);
+});
+
+/** Two rows of homes and a block of factories, all grown, drawing far more than one clean plant gives. */
+function makeIndustrialTown(): CityRoom {
+  const room = makeRoom();
+  for (let x = 20; x < 36; x++) {
+    for (const z of [20, 21]) room.placeBuilding('p1', { x, z }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.HIGH);
+  }
+  for (let x = 20; x < 36; x++) {
+    for (let z = 32; z < 40; z++) room.placeBuilding('p1', { x, z }, BuildingType.ZONE_INDUSTRIAL, ZoneDensity.LOW);
+  }
+  for (const b of room.state.buildings) if (b.type === BuildingType.ZONE_RESIDENTIAL) b.developmentLevel = 3;
+  return room;
+}
+
+const CLEAN: readonly BuildingType[] = [BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_WIND_TURBINE];
+
+test('power is clean when the budget and the land allow it, however much the city needs', () => {
+  for (const room of [makeTown(), makeIndustrialTown()]) {
+    const { actions, notes } = planMaintenance(room.state, { categories: UTILITIES, budget: 200_000 });
+    const plants = actions.filter(a => a.kind === 'place' && a.type.startsWith('energy_'));
+    assert.ok(plants.length > 1);
+    assert.ok(plants.every(a => CLEAN.includes(a.type)), plants.map(a => a.type).join());
+    assert.equal(notes.power, undefined);
+  }
+});
+
+test('coal is only used, and owned up to, when the budget cannot stretch to clean power', () => {
+  const room = makeIndustrialTown();
+  const need = evaluateCityUtilities(room.state).summary.powerDemandMW / 0.8;
+  const solar = Math.ceil(need / 22) * 800, coal = Math.ceil(need / 80) * 2000;
+  assert.ok(coal + 400 < solar, `coal at $${coal} should undercut solar at $${solar}`);
+  const plan = planMaintenance(room.state, { categories: ['power'], budget: coal + 400 });
+  assert.ok(plan.actions.some(a => a.type === BuildingType.ENERGY_COAL_PLANT));
+  assert.match(plan.notes.power ?? '', /coal/);
+});
+
+test('power plants and sewage works go in or beside industry, and leave most of it for factories', () => {
+  const room = makeIndustrialTown();
+  const lots = room.state.buildings.filter(b => b.type === BuildingType.ZONE_INDUSTRIAL);
+  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 200_000 });
+  const sited = actions.filter(a => a.type.startsWith('energy_') || a.type.includes('sewage_p') && !a.type.includes('pipe'));
+  assert.ok(sited.some(a => !a.type.startsWith('energy_')), 'expected sewage works');
+  const used = new Set<string>();
+  for (const a of sited) {
+    if (a.kind !== 'place') continue;
+    const { w, d } = getEffectiveSize(a.type);
+    const gap = (p: { x: number; z: number }) => Math.max(
+      a.position.x - p.x, p.x - (a.position.x + w - 1), a.position.z - p.z, p.z - (a.position.z + d - 1), 0);
+    assert.ok(lots.some(b => gap(b.position) <= 2), `${a.type} at ${a.position.x},${a.position.z} is away from industry`);
+    for (const b of lots) if (gap(b.position) === 0) used.add(b.id);
+  }
+  assert.ok(used.size <= lots.length / 2, `${used.size} of ${lots.length} industrial lots used`);
 });

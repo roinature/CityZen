@@ -219,6 +219,13 @@ export class CityRenderer {
     this.onGround(() => this.refreshGround());
   }
 
+  /** The object this town is drawn in has moved, as when the player goes to the town next door. */
+  moved(): void {
+    // The impostor is measured in world space, against this (see syncImpostor).
+    this.scene.updateWorldMatrix(true, true);
+    this.construction.place();
+  }
+
   getGround(): HeightField | null {
     return this.ground;
   }

@@ -256,7 +256,11 @@ function setInCity(inCity: boolean): void {
 // arrives a moment later and fills it in.
 const cityLoading = new CityLoading(uiRoot);
 
-function beginCityLoad(label: string): void {
+/** Going from one town straight to another keeps the camera's angle and zoom, and the region around them. */
+let keepViewOnArrival = false;
+
+function beginCityLoad(label: string, keepView = false): void {
+  keepViewOnArrival = keepView;
   stopExploring();
   lobby.hide();
   worldMap.hide();
@@ -1042,7 +1046,8 @@ connect({
       exploreMode.stop();
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
-      cameraController.frameCity(city);
+      cameraController.frameCity(city, keepViewOnArrival);
+      keepViewOnArrival = false;
       if (arrivalLook?.cityId === city.id) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
       arrivalLook = null;
     }
@@ -1075,6 +1080,8 @@ connect({
     saveSession(city.id, currentPlayerName);
     // Re-apply options to the new server room (unlimited money, etc.)
     applyOptions(optionsPanel.getOptions());
+    // Now rather than next frame, so the region never spends a frame laid out around the town just left.
+    syncTerritoryControls();
     console.log(`Joined city: ${city.name} with ${players.length} players`);
   },
 
@@ -1560,7 +1567,7 @@ buildMode.onEdgeRoadClick = (direction: EdgeDirection, position: number): boolea
 
 /** Leave the town on screen for another. */
 function travelToCity(cityId: string, name: string): void {
-  beginCityLoad(`Traveling to ${name}…`);
+  beginCityLoad(`Traveling to ${name}…`, true);
   (async () => {
     await gameClient.leave(playerId);
     await gameClient.joinCity(cityId, currentPlayerName, playerId);
@@ -1571,7 +1578,7 @@ function travelToCity(cityId: string, name: string): void {
 function expandTerritory(direction: EdgeDirection, name: string): void {
   const from = cityState;
   if (!from || !gameClient.expandTerritory) return;
-  beginCityLoad(`Founding ${name}…`);
+  beginCityLoad(`Founding ${name}…`, true);
   (async () => {
     await gameClient.leave(playerId);
     await gameClient.expandTerritory!(from.id, direction, name, currentPlayerName, playerId);
@@ -1593,13 +1600,16 @@ function syncTerritoryControls(): void {
     labelledWorld = worldState;
     townLabels.setTowns(exploring ? null : cityState, worldState);
   }
-  const key = [cityState?.id, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring].join('|');
+  // On the way from one town to another there is no town on screen, but the region stays up.
+  const travelling = !cityState && keepViewOnArrival;
+  const key = [cityState?.id, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring, travelling].join('|');
   if (key === territoryKey) return;
   territoryKey = key;
   const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
   const owned = !!entry && entry.ownerId === playerId;
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
   townLabels.setTowns(exploring ? null : cityState, worldState);
+  if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
   // The road out of the home town runs south across two tiles; a town on either stands across it.
   cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1) || regionView.hasTown(0, 2));
@@ -1938,6 +1948,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- Show world map helper ---
 function showWorldMap(): void {
+  keepViewOnArrival = false;
   pascalEditor.setCity(null);
   stopExploring();
   cityAdvisor.hide();

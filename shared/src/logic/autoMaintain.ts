@@ -119,11 +119,23 @@ const SITING_PASSES = 4;
 /** Times the count is revisited once the sites have settled. */
 const SITING_ROUNDS = 3;
 const MAX_STEPS = 40;
+/** Clean plants are small, so a big city needs many of them. */
+const MAX_POWER_STEPS = 250;
 
-const GENERATOR_TYPES = [
-  BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM,
-  BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
-] as const;
+/** Power plants from cleanest to dirtiest. A dirtier kind is only for what the cleaner ones can't supply. */
+const GENERATOR_TIERS: ReadonlyArray<readonly BuildingType[]> = [
+  [BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
+  [BuildingType.ENERGY_NUCLEAR_PLANT],
+  [BuildingType.ENERGY_COAL_PLANT],
+];
+
+/** What standing wholly on industrial lots, or right beside some, is worth to a plant, against distance to its network. */
+const INDUSTRIAL_WORTH = 60;
+const BESIDE_INDUSTRY_WORTH = 35;
+/** Share of a city's industrial lots that plants must leave for factories, so there are still jobs. */
+const INDUSTRY_KEPT = 0.5;
+/** Plots by industry that power plants leave for sewage works, which pollute more than clean power does. */
+const SEWAGE_PLOTS = 3;
 
 const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true }> = [
   { category: 'police', types: [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ], emergency: true },
@@ -439,6 +451,8 @@ class Draft {
   private nextId = 0;
   private cachedReport: UtilityGridReport | null = null;
   private terrainReport?: UtilityGridReport;
+  private industryOf: PlacedBuilding[] | null = null;
+  private industry = 0;
 
   constructor(readonly city: CityState, private readonly budget: number) {
     this.size = city.grid.length;
@@ -446,6 +460,15 @@ class Draft {
     // Work already under way counts as finished, so a second run doesn't order it again.
     this.buildings = city.buildings.map(b => b.construction ? { ...b, construction: undefined } : b);
     this.byId = new Map(this.buildings.map(b => [b.id, b]));
+  }
+
+  /** Industrial lots, built on or not. */
+  industrialLots(): number {
+    if (this.industryOf !== this.buildings) {
+      this.industryOf = this.buildings;
+      this.industry = this.buildings.filter(b => b.type === BuildingType.ZONE_INDUSTRIAL).length;
+    }
+    return this.industry;
   }
 
   state(): CityState {
@@ -460,6 +483,10 @@ class Draft {
 
   get(id: string | null | undefined): PlacedBuilding | undefined {
     return id ? this.byId.get(id) : undefined;
+  }
+
+  remaining(): number {
+    return this.budget - this.spent;
   }
 
   afford(cost: number): boolean {
@@ -647,6 +674,8 @@ class Draft {
 interface Option {
   gain: number;
   price: number;
+  /** Money to pay now, without the upkeep and drawbacks that `price` counts too. */
+  cost?: number;
   /** Can't be repeated: an upgrade or pump setting rather than a new building. */
   once?: true;
   run: () => boolean;
@@ -660,18 +689,26 @@ function ownershipPrice(type: BuildingType): number {
     + MW_PRICE * (effects.powerDemandMW ?? 0);
 }
 
-function upgradePrice(b: PlacedBuilding): number {
+function upgradeCost(b: PlacedBuilding): number {
   const tier = getNextUpgradeTier(b);
-  if (!tier) return Infinity;
-  return getUpgradeTierCost(b.type, tier.tier) + UPKEEP_HORIZON * 0.3 * (BUILDING_DEFS[b.type].effects.maintenance ?? 0);
+  return tier ? getUpgradeTierCost(b.type, tier.tier) : Infinity;
+}
+
+function upgradePrice(b: PlacedBuilding): number {
+  return upgradeCost(b) + UPKEEP_HORIZON * 0.3 * (BUILDING_DEFS[b.type].effects.maintenance ?? 0);
 }
 
 class Planner {
   readonly notes: MaintenancePlan['notes'] = {};
+  private readonly industrialLots: number;
+  private readonly sewagePlots = new Set<number>();
 
-  constructor(private readonly draft: Draft, private readonly selected: ReadonlySet<MaintenanceCategory>) {}
+  constructor(private readonly draft: Draft, private readonly selected: ReadonlySet<MaintenanceCategory>) {
+    this.industrialLots = draft.industrialLots();
+  }
 
   run(): void {
+    if (this.selected.has('sewage')) this.reserveSewagePlots();
     if (this.selected.has('power')) {
       this.connectPower('power', this.powerTargets());
       this.growPower('power');
@@ -684,6 +721,8 @@ class Planner {
     for (const plan of SERVICE_PLANS) {
       if (this.selected.has(plan.category)) this.planService(plan);
     }
+    const coal = this.draft.actions.find(a => a.type === BuildingType.ENERGY_COAL_PLANT);
+    if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
   }
 
   private note(category: MaintenanceCategory, text: string): void {
@@ -698,6 +737,18 @@ class Planner {
           : o.price * (o.once ? need / o.gain : Math.ceil(need / o.gain));
     const ranked = options.filter(o => o.gain > 0 && Number.isFinite(o.price)).sort((a, b) => total(a) - total(b));
     return ranked.some(option => this.draft.attempt(option.run));
+  }
+
+  /**
+   * Takes from the cleanest tier that can meet the whole need with the money left. If none can,
+   * the cleanest that can be built at all does what it can.
+   */
+  private chooseCleanest(tiers: Option[][], need: number): boolean {
+    const money = this.draft.remaining();
+    const covers = (options: Option[]) => options.some(o => o.gain > 0
+      && (o.once ? o.gain >= need && o.cost! <= money : Math.ceil(need / o.gain) * o.cost! <= money));
+    const order = [...tiers.filter(covers), ...tiers.filter(t => !covers(t))];
+    return order.some(options => this.choose(options, need));
   }
 
   // ── Power ──
@@ -789,35 +840,46 @@ class Planner {
     const demand = draft.buildings.reduce((sum, b) => sum + getBuildingUtilityProfile(b).powerDemandMW, 0);
     const near = draft.spread(targets.flatMap(b => draft.footprint(b)), GENERATOR_REACH);
     const center = centroid(targets);
-    return this.choose(GENERATOR_TYPES.map(type => ({
+    return this.chooseCleanest(GENERATOR_TIERS.map(types => types.map(type => ({
       gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
       price: ownershipPrice(type),
+      cost: BUILDING_DEFS[type].cost,
       run: () => {
         const site = draft.findSite(type, (cells, p) =>
-          (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.nuisance(type, p));
+          (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
         return site >= 0 && draft.place(category, type, site) !== null;
       },
-    })), Math.max(1, demand / LOAD_TARGET));
+    }))), Math.max(1, demand / LOAD_TARGET));
   }
 
   /** Adds generation to every overloaded grid. */
   private growPower(category: MaintenanceCategory): boolean {
     const { draft } = this;
-    for (let step = 0; step < MAX_STEPS; step++) {
+    for (let step = 0; step < MAX_POWER_STEPS; step++) {
       const { capacity, demand, componentOf } = draft.report().networks.power;
       const cid = capacity.findIndex((mw, i) => mw > 0 && demand[i] > mw * LOAD_TRIGGER);
       if (cid < 0) return true;
-      const options: Option[] = draft.buildings
-        .filter(b => componentOf.get(b.id) === cid && isGeneratorBuilding(b.type))
-        .map(b => ({ gain: upgradeGain(b, BUILDING_DEFS[b.type].effects.powerGenerationMW!), price: upgradePrice(b), once: true, run: () => draft.upgrade(category, b) }));
-      for (const type of GENERATOR_TYPES) {
-        options.push({
-          gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
-          price: ownershipPrice(type),
-          run: () => this.addGenerator(category, type, cid),
-        });
-      }
-      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid])) {
+      const tiers = GENERATOR_TIERS.map(types => {
+        const options: Option[] = draft.buildings
+          .filter(b => componentOf.get(b.id) === cid && types.includes(b.type))
+          .map(b => ({
+            gain: upgradeGain(b, BUILDING_DEFS[b.type].effects.powerGenerationMW!),
+            price: upgradePrice(b),
+            cost: upgradeCost(b),
+            once: true,
+            run: () => draft.upgrade(category, b),
+          }));
+        for (const type of types) {
+          options.push({
+            gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
+            price: ownershipPrice(type),
+            cost: BUILDING_DEFS[type].cost,
+            run: () => this.addGenerator(category, type, cid),
+          });
+        }
+        return options;
+      });
+      if (!this.chooseCleanest(tiers, demand[cid] / LOAD_TARGET - capacity[cid])) {
         if (!draft.limitedByBudget) this.note(category, 'No free land for another power plant');
         return false;
       }
@@ -829,7 +891,7 @@ class Planner {
     const { draft } = this;
     const costs = this.poleCosts();
     const field = searchField(draft.size, this.powerSources(costs, cid), SPAN, costs);
-    const site = draft.findSite(type, (cells, p) => Math.min(...cells.map(c => field.dist[c])) + this.nuisance(type, p));
+    const site = draft.findSite(type, (cells, p) => Math.min(...cells.map(c => field.dist[c])) + this.siting(type, cells, p));
     if (site < 0 || !Number.isFinite(Math.min(...draft.footprint({ type, position: { x: Math.floor(site / draft.size), z: site % draft.size } }).map(c => field.dist[c])))) return false;
     const anchor = draft.buildings.find(b => draft.report().networks.power.componentOf.get(b.id) === cid)!;
     const plant = draft.place(category, type, site);
@@ -845,6 +907,55 @@ class Planner {
     return goal >= 0
       && this.layPath(category, BuildingType.UTILITY_POWER_LINE, goal, field.prev, c => costs[c] === 0)
       && joined();
+  }
+
+  /** Sewage works are sited after power plants, so plots by industry are set aside for them first. */
+  private reserveSewagePlots(): void {
+    const { draft } = this;
+    for (const type of [BuildingType.WATER_SEWAGE_PLANT, BuildingType.SEWAGE_PUMP_STATION]) {
+      const plots = draft.openSites(type)
+        .map(site => ({ cells: site.cells, score: this.siting(type, site.cells, site.position) + site.penalty }))
+        .filter(plot => plot.score < 0)
+        .sort((a, b) => a.score - b.score);
+      let found = 0;
+      for (const { cells } of plots) {
+        if (cells.some(c => this.sewagePlots.has(c))) continue;
+        for (const c of cells) this.sewagePlots.add(c);
+        if (++found === SEWAGE_PLOTS) break;
+      }
+      if (found) return;
+    }
+  }
+
+  /** Puts power plants and anything that pollutes in or beside industrial zones, and away from homes. */
+  private siting(type: BuildingType, cells: readonly number[], p: Position): number {
+    if (!isGeneratorBuilding(type) && (BUILDING_DEFS[type].effects.happiness ?? 0) >= 0) return 0;
+    const { draft } = this;
+    const industrial = (cell: number) => draft.surface(cell)?.type === BuildingType.ZONE_INDUSTRIAL;
+    const taken = cells.filter(industrial).length;
+    const held = isGeneratorBuilding(type) ? this.sewagePlots : null;
+    if (held && cells.some(c => held.has(c))) return 2 * INDUSTRIAL_WORTH;
+    const spoken = held ? [...held].filter(industrial).length : 0;
+    let worth = 0;
+    if (taken && draft.industrialLots() - taken - spoken >= this.industrialLots * INDUSTRY_KEPT) {
+      worth = INDUSTRIAL_WORTH * taken / cells.length;
+    } else if (taken) {
+      worth = -INDUSTRIAL_WORTH;
+    }
+    if (worth >= 0 && worth < BESIDE_INDUSTRY_WORTH) {
+      const own = new Set(cells);
+      const beside = cells.some(c => {
+        const x = Math.floor(c / draft.size), z = c % draft.size;
+        // Two tiles out, so across the street counts.
+        return CARDINAL.some(([dx, dz]) => [1, 2].some(k => {
+          const nx = x + dx * k, nz = z + dz * k;
+          const next = nx * draft.size + nz;
+          return nx >= 0 && nz >= 0 && nx < draft.size && nz < draft.size && !own.has(next) && industrial(next);
+        }));
+      });
+      if (beside) worth = BESIDE_INDUSTRY_WORTH;
+    }
+    return this.nuisance(type, p) - worth;
   }
 
   /** Keeps smokestacks and treatment works away from homes where there's a choice. */
@@ -946,7 +1057,7 @@ class Planner {
     const reachable = (cells: number[]) => Math.min(...cells.map(c => dist[c]));
     const site = draft.findSite(type, (cells, p) => {
       if (system.category === 'water' && (needsSource || type === BuildingType.WATER_PUMP_STATION) && !this.richness(cells)) return Infinity;
-      return reachable(cells) + this.nuisance(type, p);
+      return reachable(cells) + this.siting(type, cells, p);
     });
     if (site < 0) return null;
     const plant = draft.place(category, type, site);

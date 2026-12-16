@@ -93,3 +93,33 @@ test('a low street view never stands inside a hill', () => {
     setGround(null);
   }
 });
+
+test('travelling to another town keeps the angle and zoom, a fresh start resets them', () => {
+  setGround(null);
+  const scene = fakeScene(30);
+  const camera = new CameraController(scene as never);
+  const town = { grid: Array.from({ length: 64 }, () => []), buildings: [] } as never;
+  camera.frameCity(town);
+  const angle = camera.getRotationAngle();
+  const zoom = scene.getFrustumSize();
+
+  camera.orbit(1, 0.3);
+  camera.setZoomPercent(80);
+  for (let i = 0; i < 200; i++) camera.update(1 / 30);
+  const turned = camera.getRotationAngle();
+  const zoomed = scene.getFrustumSize();
+  const height = scene.camera.position.y;
+  assert.notEqual(turned, angle);
+  assert.notEqual(zoomed, zoom);
+
+  camera.lookAt(5, 5);
+  camera.frameCity(town, true);
+  assert.equal(camera.getRotationAngle(), turned);
+  assert.equal(scene.getFrustumSize(), zoomed);
+  assert.ok(Math.abs(scene.camera.position.y - height) < 1e-6, 'the tilt stays too');
+  assert.notEqual(camera.getTarget().x, 5, 'but the view moves to the town');
+
+  camera.frameCity(town);
+  assert.equal(camera.getRotationAngle(), angle);
+  assert.equal(scene.getFrustumSize(), zoom);
+});

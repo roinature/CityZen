@@ -138,7 +138,7 @@ Menu → **Town Planner**, or its button on the right toolbar, replaces the city
 
 ### Auto Maintain
 
-The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones.
+The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. It builds the cleanest power it can: wind and solar first, then nuclear, and coal only when nothing cleaner covers the need within the budget and land. Power plants and sewage works go in or beside industrial zones where they can, leaving at least half the industrial lots for factories. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones.
 
 ### Looks
 

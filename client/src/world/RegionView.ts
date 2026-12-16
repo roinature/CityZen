@@ -66,6 +66,11 @@ const REFRESH_SECONDS = 4;
 /** The middle of the road out of the town on screen, which runs south (see Terrain). */
 const ENTRANCE_X = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
 
+/** Whether a tile at this offset is beyond the eight next door to the town on screen. */
+function isOuter(dx: number, dz: number): boolean {
+  return Math.max(Math.abs(dx), Math.abs(dz)) >= 2;
+}
+
 interface NeighbourTile {
   key: string;
   dx: number;
@@ -155,22 +160,16 @@ export class RegionView {
     const home = tileOf(city);
     const key = `${city.id}:${tileKey(site.id, home)}`;
     if (key !== this.activeKey) {
-      this.clear();
-      this.activeKey = key;
-      this.siteId = site.id;
-      this.home = home;
-      this.scale = terrainScale();
-      for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
-        for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
-          const dx = tx - home.tx;
-          const dz = tz - home.tz;
-          if (dx || dz) this.tiles.push(this.createTile(site.id, { tx, tz }, dx, dz));
-        }
+      if (this.siteId !== site.id) {
+        this.clear();
+        this.siteId = site.id;
+        this.scale = terrainScale();
       }
-      for (const tile of this.tiles) this.byOffset.set(`${tile.dx},${tile.dz}`, tile);
+      this.activeKey = key;
+      this.centreOn(site.id, home);
       if (!hasSiteRegion(site.id)) {
         void loadSiteRegion(site.id).then(() => {
-          if (this.activeKey !== key) return;
+          if (this.siteId !== site.id) return;
           for (const tile of this.tiles) tile.open = undefined;
           this.repaintGrounds(site.id);
           this.raiseTiles();
@@ -180,6 +179,51 @@ export class RegionView {
     }
     this.syncTowns(site.id, world);
     this.plantTrees();
+  }
+
+  /**
+   * Lay the region's tiles out around the one at `home`. Going from town to
+   * town in a region, the tiles already drawn are only moved: just the tile
+   * entered is taken away, and the one left is added.
+   */
+  private centreOn(siteId: SiteId, home: TilePosition): void {
+    this.home = home;
+    const drawn = new Map(this.tiles.map(tile => [tile.key, tile]));
+    this.tiles = [];
+    this.byOffset.clear();
+    for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
+      for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
+        const dx = tx - home.tx;
+        const dz = tz - home.tz;
+        if (!dx && !dz) continue;
+        const key = tileKey(siteId, { tx, tz });
+        let tile = drawn.get(key);
+        if (tile) {
+          drawn.delete(key);
+          this.moveTile(tile, dx, dz);
+        } else {
+          tile = this.createTile(siteId, { tx, tz }, dx, dz);
+        }
+        this.tiles.push(tile);
+        this.byOffset.set(`${dx},${dz}`, tile);
+      }
+    }
+    for (const tile of drawn.values()) this.removeTile(tile);
+  }
+
+  /** Move a tile, and everything drawn on it, to another offset from the town on screen. */
+  private moveTile(tile: NeighbourTile, dx: number, dz: number): void {
+    if (tile.dx === dx && tile.dz === dz) return;
+    tile.dx = dx;
+    tile.dz = dz;
+    tile.outer = isOuter(dx, dz);
+    tile.group.position.set(dx * SIZE, 0, dz * SIZE);
+    tile.group.visible = !tile.outer || tile.field !== null;
+    const town = tile.town;
+    if (!town) return;
+    town.renderer.moved();
+    if (town.traffic) town.traffic.border = this.border(dx, dz);
+    if (town.trains) town.trains.border = this.railBorder(dx, dz);
   }
 
   setLook(look: CityLook): void {
@@ -441,19 +485,21 @@ export class RegionView {
   }
 
   clear(): void {
-    for (const tile of this.tiles) {
-      this.removeTown(tile);
-      this.group.remove(tile.group);
-      tile.ground.geometry.dispose();
-      tile.ground.material.map?.dispose();
-      tile.ground.material.dispose();
-    }
+    for (const tile of this.tiles) this.removeTile(tile);
     this.tiles = [];
     this.byOffset.clear();
     this.activeKey = '';
     this.siteId = null;
     this.home = null;
     this.plantTrees();
+  }
+
+  private removeTile(tile: NeighbourTile): void {
+    this.removeTown(tile);
+    this.group.remove(tile.group);
+    tile.ground.geometry.dispose();
+    tile.ground.material.map?.dispose();
+    tile.ground.material.dispose();
   }
 
   private createTile(siteId: SiteId, tile: TilePosition, dx: number, dz: number): NeighbourTile {
@@ -469,8 +515,9 @@ export class RegionView {
     ground.receiveShadow = true;
     group.add(ground);
     this.group.add(group);
-    const outer = Math.max(Math.abs(dx), Math.abs(dz)) >= 2;
-    const neighbour: NeighbourTile = { key: tileKey(siteId, tile), dx, dz, tile, group, ground, field: null, outer };
+    const neighbour: NeighbourTile = {
+      key: tileKey(siteId, tile), dx, dz, tile, group, ground, field: null, outer: isOuter(dx, dz),
+    };
     this.paintGround(siteId, neighbour);
     this.raiseTile(siteId, neighbour);
     return neighbour;
@@ -508,7 +555,7 @@ export class RegionView {
    */
   private plantTrees(): void {
     const open = this.tiles.filter(tile => tile.outer && tile.field && !tile.town);
-    const key = this.siteId && this.home && open.length ? `${this.scale}:${open.map(tile => tile.key).join('|')}` : '';
+    const key = this.siteId && this.home && open.length ? `${tileKey(this.siteId, this.home)}:${this.scale}:${open.map(tile => tile.key).join('|')}` : '';
     if (key === this.treesKey) return;
     this.treesKey = key;
     if (this.trees) {
@@ -550,12 +597,12 @@ export class RegionView {
         tile.town.entry = entry;
         continue;
       }
-      this.removeTown(tile);
-      const state = entry ? this.getTown(entry.cityId) : null;
-      if (!entry || !state) {
+      if (tile.town) {
+        this.removeTown(tile);
         this.paintGround(siteId, tile);
-        continue;
       }
+      const state = entry ? this.getTown(entry.cityId) : null;
+      if (!entry || !state) continue;
       // Each town renderer owns its ground: this tile's.
       const group = new THREE.Group();
       group.name = `town-${tile.key}`;

@@ -268,3 +268,43 @@ test('from the overview the towns around are impostors until the camera looks at
     view.clear();
   }
 });
+
+test('going to the town next door keeps the rest of the region as drawn, around the new town', () => {
+  setTerrainRelief(100);
+  const places: Record<string, TilePosition> = { home: { tx: 0, tz: 0 }, north: { tx: 0, tz: -1 }, east: { tx: 1, tz: 0 } };
+  const towns = new Map(Object.entries(places).map(([id, tile]) => [id, town(id, tile)]));
+  const world = {
+    cities: Object.entries(places).map(([cityId, tile]) => ({ cityId, name: cityId, ownerId: 'p', siteId: SITE, tile })),
+  } as unknown as WorldState;
+  const go = (view: InstanceType<typeof RegionView>, id: string) => view.setActive(towns.get(id)!, world, other => towns.get(other) ?? null);
+  const tilesOf = (view: InstanceType<typeof RegionView>) => (view as unknown as { tiles: Tile[] }).tiles;
+  const view = new RegionView(new THREE.Group());
+  const fresh = new RegionView(new THREE.Group());
+  try {
+    go(view, 'home');
+    const before = new Map(tilesOf(view).map(t => [`${t.tile.tx},${t.tile.tz}`, t]));
+    const eastRenderer = before.get('1,0')!.town!.renderer;
+    go(view, 'north');
+    go(fresh, 'north');
+
+    assert.equal(tilesOf(view).length, 24);
+    assert.equal(tilesOf(view).filter(t => before.get(`${t.tile.tx},${t.tile.tz}`) === t).length, 23, 'only the town left is new');
+    assert.equal(view.townAt(0.5 * 64, 1.5 * 64)?.cityId, 'home');
+    assert.equal(view.townAt(1.5 * 64, 1.5 * 64)?.cityId, 'east');
+    assert.equal(tilesOf(view).find(t => t.dx === 1 && t.dz === 1)!.town!.renderer, eastRenderer, 'the other town is not built again');
+
+    // It ends up just as it would be drawn from nothing.
+    const layout = (v: InstanceType<typeof RegionView>) => tilesOf(v).map(t => ({
+      dx: t.dx, dz: t.dz, tile: t.tile, at: t.group.position.toArray(), visible: t.group.visible, town: !!t.town,
+    }));
+    assert.deepEqual(layout(view), layout(fresh));
+    assert.deepEqual(treePoints(view), treePoints(fresh));
+
+    go(view, 'home');
+    assert.equal(view.townAt(0.5 * 64, -0.5 * 64)?.cityId, 'north');
+    assert.equal(view.townAt(0.5 * 64, 1.5 * 64), null);
+  } finally {
+    view.clear();
+    fresh.clear();
+  }
+});

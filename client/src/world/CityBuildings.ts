@@ -10,6 +10,7 @@ import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial,
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { InstanceDetail } from './DetailLevels.js';
+import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
@@ -72,6 +73,11 @@ interface Block {
   front: boolean;
   /** Where the door sits across this block's frontage, for the block that has it. */
   door?: number;
+  /** Set where the blocks of one building differ in these. */
+  h?: number;
+  roof?: number;
+  color?: number;
+  roofColor?: number;
 }
 
 /** Shaped lots as a share of those that could take a shape. */
@@ -129,8 +135,10 @@ interface Unit {
   bareRoof?: boolean;
   /** Windowless ornament placed in the world, carried by one unit of its building. */
   details?: PlanDetail[];
-  /** Blocks of an L or U shaped lot; the first carries the door. Without them the unit is one block. */
+  /** Blocks of an L or U shaped lot, whose first carries the door, or of a works. Without them the unit is one block. */
   blocks?: Block[];
+  /** Everything drawn of an industrial building, unless it is a plain box. */
+  works?: WorksPart[];
   /** Public door of a building with a floor plan; `fx, fz` is its outward normal. */
   planDoor?: { x: number; z: number; fx: number; fz: number; width: number; plan: FloorPlan; name: string };
   importedResidential?: ResidentialModelId;
@@ -158,6 +166,8 @@ interface Part {
   d: number;
   /** Full-size world matrix of a kit module; growth then scales it up from the ground. */
   matrix?: THREE.Matrix4;
+  /** The facade shader's kind and facade type, where they are not the unit's. */
+  facade?: readonly [kind: number, type: number];
 }
 
 /** A part before it has a place in a mesh. Without a colour it keeps its material's. */
@@ -638,12 +648,12 @@ export class CityBuildings {
       .map(b => ({ ...buildingFootprint(b), ...options.modelFront?.(b) }));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     const massing: Massing[] = [];
-    const mass = (u: Unit, box: Obstacle, roof: number) => {
+    const mass = (u: Unit, box: Obstacle, roof: number, block?: Block) => {
       const house = u.kind === HOUSE && roof > 0.15;
       massing.push({
         x0: box.x0, x1: box.x1, z0: box.z0, z1: box.z1, base: box.base ?? 0,
         wall: Math.max(0.05, box.top - roof), roof, hip: house,
-        color: u.wall, roofColor: house ? pick(options.style.houseRoofs, u.seed) : u.accent ?? options.style.flatRoof,
+        color: block?.color ?? u.wall, roofColor: block?.roofColor ?? (house ? pick(options.style.houseRoofs, u.seed) : u.accent ?? options.style.flatRoof),
         kind: u.kind, seed: u.seed, facade: u.residential ? 1 : u.civic ? CIVIC_FACADE : 0,
       });
     };
@@ -652,7 +662,7 @@ export class CityBuildings {
       const streetCorner = u.corner || u.chineseCorner;
       const pascalExterior = Boolean(u.liveDesign);
       const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(w, d) * 0.46;
-      const roof = pascalExterior || u.haussmann || u.rowhouse || u.cottage || streetCorner ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12;
+      const roof = block?.roof ?? (pascalExterior || u.haussmann || u.rowhouse || u.cottage || streetCorner ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12);
       const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse && !u.cottage ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = streetCorner ? 0 : u.rowhouse ? 0.028 : u.cottage ? 0.012 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
@@ -665,7 +675,7 @@ export class CityBuildings {
         x1: x + w * footprintScale / 2 + trim + Math.max(0, fx) * frontage,
         z0: z - d * footprintScale / 2 - trim + Math.min(0, fz) * frontage,
         z1: z + d * footprintScale / 2 + trim + Math.max(0, fz) * frontage,
-        top: 0.03 + u.h + roof,
+        top: 0.03 + (block?.h ?? u.h) + roof,
         base: u.groundY ?? 0,
         // Every residential unit has a street-facing entrance, including imported complexes.
         entrance: i ? undefined : u.planDoor ? {
@@ -687,10 +697,21 @@ export class CityBuildings {
           liveBuilding: u.liveDesign?.building,
         } : undefined,
       };
-      mass(u, obstacle, roof);
+      mass(u, obstacle, roof, block);
       return obstacle;
     }));
     this.massing = massing;
+    for (const { works, groundY, kind, seed } of units) {
+      for (const part of works ?? []) {
+        if (!part.solid) continue;
+        const box = {
+          x0: part.x - part.w / 2, x1: part.x + part.w / 2, z0: part.z - part.d / 2, z1: part.z + part.d / 2, base: groundY ?? 0,
+        };
+        this.footprints.push({ ...box, top: 0.03 + part.y + part.h });
+        // Nearly all roof, which has no windows from afar.
+        massing.push({ ...box, wall: 0.05, roof: part.h, hip: false, color: part.color, roofColor: part.color, kind, seed, facade: 0 });
+      }
+    }
     for (const { details, groundY } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
@@ -1083,8 +1104,12 @@ export class CityBuildings {
         }
         return true;
       };
-      const shapes: Array<[number, number]> = density === ZoneDensity.HIGH ? [[2, 2], [2, 1], [1, 2]]
-        : density === ZoneDensity.MEDIUM || lot.type === BuildingType.ZONE_INDUSTRIAL
+      // Works come in more sizes, so that an estate is not a grid of equal boxes.
+      const industrial = lot.type === BuildingType.ZONE_INDUSTRIAL;
+      const shapes: Array<[number, number]> = industrial && roll < (density === ZoneDensity.HIGH ? 0.6 : 0.25) ? [[2, 2], [2, 1], [1, 2]]
+        : industrial ? (hash(x, z, 203) < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]])
+        : density === ZoneDensity.HIGH ? [[2, 2], [2, 1], [1, 2]]
+        : density === ZoneDensity.MEDIUM
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
       const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
         ? RESIDENTIAL_MODELS[Math.floor(hash(x, z, 43) * 5)] : undefined;
@@ -1452,6 +1477,16 @@ export class CityBuildings {
       shaped = { blocks: laid.blocks, planDoor: { ...laid.door, plan: shape.plan, name: shape.name } };
     }
 
+    let works: WorksPart[] | undefined;
+    const family = kind === WORKS ? worksFamily(x, z, hash) : 'classic';
+    if (family !== 'classic') {
+      const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+      const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
+      const laid = layoutWorks(family, { x: cx, z: cz, w: bw, d: bd, h, level, front: SIDES[side] }, channel => hash(x, z, 210 + channel));
+      works = laid.parts;
+      shaped = { blocks: laid.blocks.map(block => ({ ...block, front: false })) };
+    }
+
     const key = `${lot.id}:${level}`;
     const pascalTarget = isResidential || office ? {
       id: lot.id, key, cottage: residential?.family === 'cottage', office,
@@ -1461,7 +1496,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, ...shaped,
     };
   }
 
@@ -1480,6 +1515,8 @@ export class CityBuildings {
     const complexEntries: RoofDraft[] = [];
     const serviceEntries: RoofDraft[] = [];
     const balconies: RoofDraft[] = [];
+    const saws: RoofDraft[] = [];
+    const vaults: RoofDraft[] = [];
     const stacks: RoofDraft[] = [];
     /** Rooftop plant: boxes, then round things (fans, tanks, vents), then the caps on water towers. */
     const kit: RoofDraft[] = [];
@@ -1528,6 +1565,17 @@ export class CityBuildings {
       if (u.residential) {
         const lists = { walls, slabs, hips, gablesX, gablesZ, entries, balconies, stacks };
         for (const block of u.blocks ?? [undefined]) this.addResidential(u, style, lists, block);
+        continue;
+      }
+      if (u.works) {
+        for (const { shape, x, y, z, w, h, d, color, yaw } of u.works) {
+          const draft: RoofDraft = { unit: u, x, y: foot + y, z, w, h, d, color };
+          if (yaw !== undefined) {
+            draft.matrix = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(w, h, d)).setPosition(x, foot + y, z);
+          }
+          if (shape === 'office') draft.facade = [SHOP, CIVIC_FACADE];
+          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults })[shape].push(draft);
+        }
         continue;
       }
       if (u.planDoor) {
@@ -1668,11 +1716,11 @@ export class CityBuildings {
 
     const wallGeometry: BatchLook['geometry'] = parts => {
       const facade = new Float32Array(parts.length * 3);
-      parts.forEach(({ unit }, i) => {
-        facade[i * 3] = unit.kind;
+      parts.forEach(({ unit, facade: own }, i) => {
+        facade[i * 3] = own?.[0] ?? unit.kind;
         facade[i * 3 + 1] = unit.seed;
         // 0 commercial, CIVIC_FACADE plain public building, 1 residential.
-        facade[i * 3 + 2] = unit.residential ? 1 : unit.civic ? CIVIC_FACADE : 0;
+        facade[i * 3 + 2] = own ? own[1] : unit.residential ? 1 : unit.civic ? CIVIC_FACADE : 0;
       });
       return box().setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
     };
@@ -1687,6 +1735,8 @@ export class CityBuildings {
     };
     add('gable-roofs-z', gable, plain, gablesZ);
     add('gable-roofs-x', () => gable().rotateY(Math.PI / 2), plain, gablesX);
+    add('sawtooth-roofs', () => worksRoofGeometry('saw'), plain, saws);
+    add('vault-roofs', () => worksRoofGeometry('vault'), plain, vaults);
     add('residential-entries', box, plain, entries);
     add('complex-entries', box, plain, complexEntries);
     add('service-entries', box, plain, serviceEntries);

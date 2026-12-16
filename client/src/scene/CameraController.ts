@@ -63,11 +63,14 @@ export class CameraController {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
-  frameCity(city: CityState): void {
+  /** Centre the view on a city. `keepView` holds the current angle and zoom instead of starting afresh. */
+  frameCity(city: CityState, keepView = false): void {
     this.plotSize = city.grid.length * CELL_SIZE;
     this.keys.clear();
-    this.rotationAngle = START_ANGLE;
-    this.targetRotation = START_ANGLE;
+    if (!keepView) {
+      this.rotationAngle = START_ANGLE;
+      this.targetRotation = START_ANGLE;
+    }
 
     let span = 0;
     if (city.buildings.length === 0) {
@@ -94,9 +97,13 @@ export class CameraController {
     const groundTilt = Math.sin(this.pitch);
     // Reserve room for the status bar, dock, and the tops of buildings.
     this.openingZoom = Math.max(30, span * groundTilt * 0.85 + 6, (span + 4) / aspect);
-    const { maxZoom } = CAMERA_VIEWS[this.view];
-    this.zoomBeforeStreet = this.openingZoom;
-    this.targetZoom = maxZoom ? Math.min(maxZoom, this.openingZoom) : this.openingZoom;
+    if (keepView) {
+      this.targetZoom = Math.min(this.targetZoom, this.getZoomOutLimit());
+    } else {
+      const { maxZoom } = CAMERA_VIEWS[this.view];
+      this.zoomBeforeStreet = this.openingZoom;
+      this.targetZoom = maxZoom ? Math.min(maxZoom, this.openingZoom) : this.openingZoom;
+    }
     this.sceneManager.setFrustumSize(this.targetZoom);
     this.update(0);
   }
