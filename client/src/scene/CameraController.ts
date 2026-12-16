@@ -65,16 +65,20 @@ export class CameraController {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
-  /** Centre the view on a city. `keepView` holds the current angle and zoom instead of starting afresh. */
-  frameCity(city: CityState, keepView = false): void {
+  /**
+   * Centre the view on a city and zoom so it fills the screen. `keep` holds the current
+   * angle, or the angle and the zoom, instead of starting afresh.
+   */
+  frameCity(city: CityState, keep: 'nothing' | 'angle' | 'angle-and-zoom' = 'nothing'): void {
     this.plotSize = city.grid.length * CELL_SIZE;
     this.keys.clear();
-    if (!keepView) {
+    if (keep === 'nothing') {
       this.rotationAngle = START_ANGLE;
       this.targetRotation = START_ANGLE;
     }
 
-    let span = 0;
+    // The city's extent across the screen and away from the viewer, as seen from this angle.
+    let across = 0, away = 0;
     if (city.buildings.length === 0) {
       // Start near the foreground edge with space to lay out the first streets.
       const entranceX = (getStarterEntranceX(city.grid.length) + 0.5) * CELL_SIZE;
@@ -92,21 +96,26 @@ export class CameraController {
       }
       this.target.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
       this.target.y = this.groundUnder(this.target);
-      span = ((maxX - minX) + (maxZ - minZ)) / Math.SQRT2;
+      const sin = Math.abs(Math.sin(this.targetRotation)), cos = Math.abs(Math.cos(this.targetRotation));
+      across = (maxX - minX) * cos + (maxZ - minZ) * sin;
+      away = (maxX - minX) * sin + (maxZ - minZ) * cos;
     }
 
     const aspect = window.innerWidth / window.innerHeight;
-    const groundTilt = Math.sin(this.pitch);
+    const groundTilt = Math.sin(this.targetPitch);
     // Reserve room for the status bar, dock, and the tops of buildings.
-    this.openingZoom = Math.max(30, span * groundTilt * 0.85 + 6, (span + 4) / aspect);
-    if (keepView) {
+    // Looking steeply down, distance shrinks the far side less, so it needs more.
+    const margin = 0.7 + 0.4 * groundTilt;
+    this.openingZoom = Math.max(30, away * groundTilt * margin + 6, (across + 4) / aspect);
+    if (keep === 'angle-and-zoom') {
       this.targetZoom = Math.min(this.targetZoom, this.getZoomOutLimit());
     } else {
       const { maxZoom } = CAMERA_VIEWS[this.view];
       this.zoomBeforeStreet = this.openingZoom;
       this.targetZoom = maxZoom ? Math.min(maxZoom, this.openingZoom) : this.openingZoom;
     }
-    this.sceneManager.setFrustumSize(this.targetZoom);
+    // Coming from a neighbouring town the zoom glides to the new one; otherwise it starts there.
+    if (keep !== 'angle') this.sceneManager.setFrustumSize(this.targetZoom);
     this.update(0);
   }
 

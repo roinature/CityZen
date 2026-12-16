@@ -258,7 +258,7 @@ function setInCity(inCity: boolean): void {
 // arrives a moment later and fills it in.
 const cityLoading = new CityLoading(uiRoot);
 
-/** Going from one town straight to another keeps the camera's angle and zoom, and the region around them. */
+/** Going from one town straight to another keeps the camera's angle, and the region around them. */
 let keepViewOnArrival = false;
 
 function beginCityLoad(label: string, keepView = false): void {
@@ -1049,9 +1049,11 @@ connect({
       exploreMode.stop();
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
-      cameraController.frameCity(city, keepViewOnArrival);
+      // A trip that ended here keeps its zoom on the spot; otherwise the city fills the screen.
+      const endsTrip = arrivalLook?.cityId === city.id;
+      cameraController.frameCity(city, !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle');
       keepViewOnArrival = false;
-      if (arrivalLook?.cityId === city.id) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
+      if (arrivalLook && endsTrip) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
       arrivalLook = null;
     }
     normalizeGridSlots(city.grid, city.buildings);

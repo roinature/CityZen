@@ -118,20 +118,51 @@ test('right mouse dragging orbits without drawing rail', () => {
   assert.equal(s.painted.length, 0);
 });
 
+test('a drag move that reports no buttons just before the release does not drop the stroke', () => {
+  for (const type of [BuildingType.RAIL_TRACK, BuildingType.ROAD_STREET, BuildingType.ZONE_RESIDENTIAL]) {
+    const s = setup(type);
+    s.pointer('down', 2, 3, 'mouse');
+    s.pointer('move', 10, 3, 'mouse');
+    // WebKit: the button is already up by the time this queued drag move is delivered.
+    s.pointer('move', 12, 3, 'mouse', 1, -1, 0);
+    s.pointer('up', 14, 3, 'mouse');
+    assert.equal(s.painted.length, 1);
+    assert.deepEqual(s.painted[0].positions.at(-1), { x: 14, z: 3 });
+  }
+});
 
-test('a missed mouse release cancels drawing before hover can extend the rail', () => {
+test('a missed mouse release builds the stroke to where it was last held, without following hover', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const s = setup();
   s.pointer('down', 2, 3, 'mouse');
   s.pointer('move', 14, 3, 'mouse');
   // The webview lost pointerup; the next hover reports that no button is held.
   s.pointer('move', 20, 3, 'mouse', 1, -1, 0);
-  assert.equal(s.painted.length, 0);
+  t.mock.timers.tick(1000);
+  assert.equal(s.painted.length, 1);
+  assert.deepEqual(s.painted[0].positions, Array.from({ length: 13 }, (_, i) => ({ x: i + 2, z: 3 })));
+  // A late release and further hovering add nothing.
+  s.pointer('up', 20, 3, 'mouse');
+  s.pointer('move', 22, 3, 'mouse', 1, -1, 0);
+  t.mock.timers.tick(1000);
+  assert.equal(s.painted.length, 1);
   // A fresh drag must start here, rather than extending the old stroke.
   s.pointer('down', 5, 8, 'mouse');
   s.pointer('move', 17, 8, 'mouse');
   s.pointer('up', 17, 8, 'mouse');
-  assert.equal(s.painted.length, 1);
-  assert.deepEqual(s.painted[0].positions, Array.from({ length: 13 }, (_, i) => ({ x: i + 5, z: 8 })));
+  assert.equal(s.painted.length, 2);
+  assert.deepEqual(s.painted[1].positions, Array.from({ length: 13 }, (_, i) => ({ x: i + 5, z: 8 })));
+});
+
+test('cancelling while waiting for a release builds nothing', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  s.pointer('move', 15, 3, 'mouse', 1, -1, 0);
+  s.input.cancel();
+  t.mock.timers.tick(1000);
+  assert.equal(s.painted.length, 0);
 });
 
 test('a missed mouse release stops panning the city on hover', () => {
@@ -151,8 +182,9 @@ test('a new press recovers from a missed release even without an intervening hov
   s.pointer('down', 5, 8, 'mouse');
   s.pointer('move', 17, 8, 'mouse');
   s.pointer('up', 17, 8, 'mouse');
-  assert.equal(s.painted.length, 1);
-  assert.deepEqual(s.painted[0].positions[0], { x: 5, z: 8 });
+  assert.equal(s.painted.length, 2);
+  assert.deepEqual(s.painted[0].positions.at(-1), { x: 14, z: 3 });
+  assert.deepEqual(s.painted[1].positions[0], { x: 5, z: 8 });
 });
 
 test('window pointer cancellation clears rail drawing without placing it', () => {

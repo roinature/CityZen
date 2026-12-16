@@ -2,6 +2,8 @@ import type { CameraController } from '../scene/CameraController.js';
 import type { BuildMode } from './BuildMode.js';
 
 const TAP_SLOP = 8;
+/** How long to wait for the release after a move reports that no button is held. */
+const RELEASE_GRACE_MS = 120;
 /** Radians turned by dragging the height of the map. */
 const ORBIT_SPEED = Math.PI * 1.2;
 
@@ -14,6 +16,8 @@ export class MapInput {
   private orbiting = false;
   /** A one-finger touch drag is sliding a pending placement instead of panning. */
   private adjusting = false;
+  /** Set once a move says the button is up but its pointerup has not arrived. */
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   /** When set, a left-click tap on the map goes here instead of the build tools. */
   onTap: ((clientX: number, clientY: number) => void) | null = null;
   /** Off while the player is exploring the city: the map is not being edited or panned. */
@@ -54,7 +58,20 @@ export class MapInput {
     this.reset();
   }
 
+  /** Ends a gesture whose pointerup never came: a stroke is built up to where it was last held. */
+  private finishMissedRelease(): void {
+    const last = this.start && this.pointers.get(this.start.pointerId);
+    if (this.drawing && last) this.build.finishDraw(last.clientX, last.clientY);
+    this.cancel();
+  }
+
+  private clearReleaseTimer(): void {
+    if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+  }
+
   private reset(): void {
+    this.clearReleaseTimer();
     this.start = null;
     this.orbiting = false;
     this.drawing = false;
@@ -68,8 +85,8 @@ export class MapInput {
   private onDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
     if (event.button < 0 || event.button > 2) return;
-    // A fresh mouse/pen press cannot belong to an unfinished previous gesture.
-    if (this.start && event.pointerType !== 'touch' && this.start.pointerId === event.pointerId) this.cancel();
+    // A fresh mouse/pen press means the previous one was released, even if we never heard.
+    if (this.start && event.pointerType !== 'touch' && this.start.pointerId === event.pointerId) this.finishMissedRelease();
     if (this.start && (event.pointerType !== 'touch' || this.start.pointerType !== 'touch')) return;
     if (event.button === 1) event.preventDefault();
     this.pointers.set(event.pointerId, event);
@@ -110,10 +127,17 @@ export class MapInput {
 
   private onMove = (event: PointerEvent): void => {
     if (!this.enabled) return;
-    // Recover from a release lost outside the webview. Hover must never keep drawing
-    // or moving the camera, and an interrupted stroke must not be built by accident.
-    if (this.start && event.pointerType !== 'touch' && event.buttons === 0
-      && this.pointers.has(event.pointerId)) this.cancel();
+    // No button held mid-gesture: the release is either lost or still on its way. WebKit
+    // reports the buttons held now, not when the move happened, so a drag move queued
+    // behind a quick release gets here first. Freeze the gesture and give pointerup a
+    // moment to supply the real end point; hover must not keep drawing or panning.
+    if (this.start && event.pointerType !== 'touch' && this.pointers.has(event.pointerId)) {
+      if (event.buttons === 0) {
+        this.releaseTimer ??= setTimeout(() => this.finishMissedRelease(), RELEASE_GRACE_MS);
+        return;
+      }
+      this.clearReleaseTimer();
+    }
     if (!this.start) {
       if (event.pointerType !== 'touch') this.build.hover(event.clientX, event.clientY);
       return;

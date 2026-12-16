@@ -2,7 +2,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { TRUE_TERRAIN_SCALE, buildHeightField } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, TRUE_TERRAIN_SCALE, buildHeightField } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -94,7 +94,7 @@ test('a low street view never stands inside a hill', () => {
   }
 });
 
-test('travelling to another town keeps the angle and zoom, a fresh start resets them', () => {
+test('ending a trip in another town keeps the angle and zoom, a fresh start resets them', () => {
   setGround(null);
   const scene = fakeScene(30);
   const camera = new CameraController(scene as never);
@@ -113,7 +113,7 @@ test('travelling to another town keeps the angle and zoom, a fresh start resets 
   assert.notEqual(zoomed, zoom);
 
   camera.lookAt(5, 5);
-  camera.frameCity(town, true);
+  camera.frameCity(town, 'angle-and-zoom');
   assert.equal(camera.getRotationAngle(), turned);
   assert.equal(scene.getFrustumSize(), zoomed);
   assert.ok(Math.abs(scene.camera.position.y - height) < 1e-6, 'the tilt stays too');
@@ -122,4 +122,32 @@ test('travelling to another town keeps the angle and zoom, a fresh start resets 
   camera.frameCity(town);
   assert.equal(camera.getRotationAngle(), angle);
   assert.equal(scene.getFrustumSize(), zoom);
+});
+
+test('switching to a nearby town keeps the angle and glides to a zoom where the town fills the screen', () => {
+  setGround(null);
+  const homes = [{ x: 4, z: 20 }, { x: 58, z: 40 }].map(position => ({ type: BuildingType.ROAD_STREET, orientation: 0, position }));
+  const town = { grid: Array.from({ length: 64 }, () => []), buildings: homes } as never;
+  for (const [percent, tilt] of [[0, 0], [95, 0.3], [50, 0.9]]) {
+    const scene = fakeScene(30);
+    const camera = new CameraController(scene as never);
+    camera.orbit(0.6, tilt);
+    camera.setZoomPercent(percent);
+    for (let i = 0; i < 200; i++) camera.update(1 / 30);
+    const angle = camera.getRotationAngle();
+    const before = scene.getFrustumSize();
+
+    camera.frameCity(town, 'angle');
+    assert.equal(scene.getFrustumSize(), before, 'no jump');
+    for (let i = 0; i < 200; i++) camera.update(1 / 30);
+    assert.equal(camera.getRotationAngle(), angle);
+
+    // Share of the screen the town takes, across and up, at this angle and tilt.
+    const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle));
+    const height = scene.getFrustumSize();
+    const across = (55 * cos + 21 * sin) * CELL_SIZE / (height * 1280 / 800);
+    const up = (55 * sin + 21 * cos) * CELL_SIZE * Math.sin(THREE.MathUtils.degToRad(27) + tilt) / height;
+    const filled = Math.max(across, up);
+    assert.ok(filled > 0.7 && filled <= 1, `town fills ${filled} of the screen`);
+  }
 });
