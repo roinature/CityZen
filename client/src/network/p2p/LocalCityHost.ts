@@ -122,7 +122,7 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
  * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
  */
 const SAVE_DEBOUNCE_MS = 4_500;
-const PERIODIC_SAVE_TICKS = 5; // Save tick progress roughly every 10s when running
+const PERIODIC_SAVE_TICKS = 10; // Save tick progress roughly every 10s when running
 
 /**
  * Owner-authoritative local simulation host for one player's owned cities in a
@@ -360,7 +360,7 @@ export class LocalCityHost {
     const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
-    this.population.seedCity(cityId, INITIAL_CITY_SEED);
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
 
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
@@ -410,7 +410,7 @@ export class LocalCityHost {
     const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
-    this.population.seedCity(cityId, INITIAL_CITY_SEED);
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
 
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());

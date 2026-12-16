@@ -1053,6 +1053,7 @@ connect({
   onWorldState: (world) => {
     worldState = world;
     worldMap.updateWorld(world);
+    resourceBar.updateWorld(world);
     // Refresh edge road indicators so connection status stays current
     // (e.g. neighbor placed/demolished a road, or worldState arrived after cityState)
     if (cityState) {

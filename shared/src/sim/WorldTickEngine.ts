@@ -163,7 +163,7 @@ export class WorldTickEngine {
       this.growWorldPool(rooms.length);
     }
     let edgesChanged = false;
-    for (const room of rooms) {
+    for (const [index, room] of rooms.entries()) {
       yield;
       const operating = operatingCity(room.state, clock.gameTimeMs);
       const segmentOpened = room.state.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && b.construction
@@ -203,11 +203,14 @@ export class WorldTickEngine {
 
         this.populationManager.updateCityMaslow(room.id, local.unhoused, local.byZone);
 
-        // Immigration: vacant housing attracts people from the unassigned world pool
+        // Immigration: vacant housing attracts people from the unassigned world pool.
+        // Each city may take an even share of who is left, or the first cities would
+        // empty the pool every tick. What one doesn't use goes to those after it.
+        const share = Math.ceil(this.populationManager.getUnassignedCount() / (rooms.length - index));
         const arrivals = calculateImmigrationCount(
           calculateHousingCapacity(operating) - popCount,
           operating.resources.happiness,
-          this.populationManager.getUnassignedCount(),
+          share,
         );
         if (arrivals > 0) {
           this.populationManager.seedCity(room.id, arrivals);

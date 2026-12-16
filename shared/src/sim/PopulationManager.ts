@@ -125,6 +125,12 @@ export class PopulationManager {
     return seeded;
   }
 
+  /** Give a new city its first residents, adding people to the world pool if it has too few. */
+  foundCity(cityId: string, count: number, tick: number): Person[] {
+    this.growWorldPool(count - this.unassigned.size, tick);
+    return this.seedCity(cityId, count);
+  }
+
   /**
    * Add newcomers to the unassigned world pool (the countryside growing by itself).
    * Returns how many were added.

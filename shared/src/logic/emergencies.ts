@@ -26,21 +26,26 @@ import type { PopulationManager } from '../sim/PopulationManager.js';
 export const MAX_ACTIVE_EMERGENCIES = 3;
 /** Most a robbery takes from the treasury; the least is a fifth of it. */
 const ROBBERY_LOSS = MONEY_ESTIMATES.robberyLoss.value;
+// Service vehicles drive in real time, so these counts are set for the real seconds they last:
+// change them along with TICK_INTERVAL_MS.
 /** Minimum city ticks between random emergency spawns in the same city. */
-export const EMERGENCY_SPAWN_COOLDOWN_TICKS = 8;
+export const EMERGENCY_SPAWN_COOLDOWN_TICKS = 16;
 /** Minimum developed buildings or residents before emergencies begin. */
 export const EMERGENCY_MIN_DEVELOPED_ZONES = 3;
 
-/** How many city ticks (at 2 s/tick) the service has to arrive on scene before catastrophe. */
+/** How many city ticks (at 1 s/tick) the service has to arrive on scene before catastrophe. */
 export const EMERGENCY_DEADLINE_TICKS: Record<CityEmergencyKind, number> = {
-  robbery: 22,          // ~44s
-  fire: 26,             // ~52s
-  medical: 22,          // ~44s
-  sewage_overflow: 28,  // ~56s
+  robbery: 44,          // ~44s
+  fire: 52,             // ~52s
+  medical: 44,          // ~44s
+  sewage_overflow: 56,  // ~56s
 };
 
 /** Fallback auto-resolve ticks if a service building covers the city (e.g. headless server ticks without a viewer). */
-export const EMERGENCY_AUTO_RESPONSE_TICKS = 16;
+export const EMERGENCY_AUTO_RESPONSE_TICKS = 32;
+
+/** How long a responder on scene can hold off the deadline before the incident resolves by itself. */
+export const EMERGENCY_ON_SCENE_TICKS = 24;
 
 const KIND_SERVICE_BUILDINGS: Record<CityEmergencyKind, readonly BuildingType[]> = {
   robbery: [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ],
@@ -193,9 +198,9 @@ export function maybeSpawnEmergency(
     return null;
   }
 
-  // Base per-tick probability scales mildly with city size (~5% to ~11% per tick when off cooldown)
+  // Base per-tick probability scales mildly with city size (~2.5% to ~5.5% per tick when off cooldown)
   const scale = Math.min(1, developedZones.length / 40);
-  const spawnChance = 0.05 + 0.06 * scale;
+  const spawnChance = 0.025 + 0.03 * scale;
   if (rng() >= spawnChance) return null;
 
   const utilities = evaluateCityUtilities(state);

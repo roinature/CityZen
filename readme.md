@@ -154,7 +154,7 @@ The wrench on the right toolbar surveys the city and plans what it is missing: p
 
 ### Resources
 
-Resources update every 2-second simulation tick:
+Resources update every simulation tick, one second apart:
 - **Money**: Real 2025 US dollars. Earned from taxes, utility bills, and state and federal aid; spent on construction, upkeep and public services. Each game day settles one year of the city's budget, so a 30-year bond is repaid over 30 days. The figures and their sources are in `shared/src/constants/realWorld.ts`; estimates are listed in `money.ts` and `buildCosts.ts`. Cities saved before this are converted when they load
 - **Population**: Grows based on available housing capacity and citizen needs
 - **Happiness**: Affected by parks (+), services, taxes, and factories (-)

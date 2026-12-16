@@ -1,5 +1,5 @@
 import {
-  formatMoney, formatYearly, isUnderConstruction } from '@cityzen/shared';
+  formatMoney, formatYearly, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   BUILDING_DEFS,
   BuildingType,
@@ -660,7 +660,7 @@ export class BuildingCard {
     const ticksLeft = Math.max(0, em.deadlineTick - state.tick);
     const statusLine = em.respondingAtTick
       ? 'Emergency crew is on scene resolving the incident.'
-      : `Unit needed within ~${ticksLeft * 2}s (${ticksLeft} ticks) before severe damage!`;
+      : `Unit needed within ~${Math.round(ticksLeft * TICK_INTERVAL_MS / 1000)}s before severe damage!`;
     this.alertEl.innerHTML = `
       <strong>${icon} ${EMERGENCY_LABELS[em.kind]}</strong>
       <span>${statusLine}</span>

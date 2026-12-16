@@ -2821,6 +2821,7 @@ body:not(.in-city) .density-picker {
   .resource-city strong { font-size: 14px; }
   .resource-actions .hud-button:not(.hud-icon-button) { padding-inline: 7px; font-size: 11px; }
   .resource-label { font-size: 10px; }
+  .resource-label-rest { display: none; }
   .happiness-advisor, .treasury-btn { align-content: center; }
   .clock-item { display: flex; align-items: center; gap: 5px; }
   #res-clock { max-width: 64px; white-space: normal; font-size: 11px; }
@@ -2973,15 +2974,8 @@ body:not(.in-city) .density-picker {
   .worldmap-city-owner, .worldmap-city-pop { font-size: 8px; }
 }
 
-@media (max-width: 350px) {
-  .hud-label-full { display: none; }
-  .hud-label-compact { display: inline; }
-
-  .footer-indicator {
-    grid-row: 3;
-    grid-column: 1 / -1;
-  }
-
+/* Stack the date over the speed, so both fit beside the city's figures. */
+@media (max-width: 480px) {
   .clock-item {
     display: grid;
     justify-items: end;
@@ -2991,6 +2985,16 @@ body:not(.in-city) .density-picker {
   #res-clock {
     max-width: none;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 350px) {
+  .hud-label-full { display: none; }
+  .hud-label-compact { display: inline; }
+
+  .footer-indicator {
+    grid-row: 3;
+    grid-column: 1 / -1;
   }
 
   .resource-stats {

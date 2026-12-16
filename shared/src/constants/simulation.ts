@@ -1,6 +1,6 @@
 import { INITIAL_CITY_MONEY, DEFAULT_TAX_RATE } from './economy.js';
 
-export const TICK_INTERVAL_MS = 2000;
+export const TICK_INTERVAL_MS = 1000;
 
 export const INITIAL_RESOURCES = {
   money: INITIAL_CITY_MONEY,
@@ -23,7 +23,7 @@ export const TAX_RATE_STEP = 1;
 
 export const AUTO_SAVE_INTERVAL_MS = 30000;
 /** Ticks between counts of a town's zones for its label: about 10 seconds. */
-export const ZONE_SUMMARY_TICKS = 5;
+export const ZONE_SUMMARY_TICKS = 10;
 
 // Game clock
 export const GAME_MS_PER_TICK = 3_600_000; // 1 tick = 1 game hour

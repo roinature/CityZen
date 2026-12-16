@@ -57,6 +57,8 @@ import { CITY_MILESTONES, UTILITY_CONTRACT_MAX_COUNT } from '../constants/econom
 import { evaluateCityUtilities } from '../logic/utilities.js';
 import {
   EMERGENCY_AUTO_RESPONSE_TICKS,
+  EMERGENCY_DEADLINE_TICKS,
+  EMERGENCY_ON_SCENE_TICKS,
   failEmergency,
   hasOperationalResponder,
   maybeSpawnEmergency,
@@ -353,8 +355,8 @@ export class CityRoom {
         continue;
       }
 
-      // A responder already on scene holds off the deadline while working; safety-cap at +12 ticks
-      const effectiveDeadline = em.respondingAtTick ? em.respondingAtTick + 12 : em.deadlineTick;
+      // A responder already on scene holds off the deadline while working; up to a limit
+      const effectiveDeadline = em.respondingAtTick ? em.respondingAtTick + EMERGENCY_ON_SCENE_TICKS : em.deadlineTick;
       if (this.state.tick >= effectiveDeadline) {
         if (em.respondingAtTick) {
           const outcome = resolveEmergencyOutcome(em);
@@ -408,7 +410,7 @@ export class CityRoom {
       buildingId: b.id,
       position: { ...b.position },
       startedAtTick: this.state.tick,
-      deadlineTick: this.state.tick + 24,
+      deadlineTick: this.state.tick + EMERGENCY_DEADLINE_TICKS[kind],
     };
     this.state.emergencies = [...(this.state.emergencies ?? []), em];
     this.lastEmergencySpawnTick = this.state.tick;
