@@ -10,6 +10,7 @@ import {
   getBuildingSvgIcon,
   getDensityIcon,
 } from './ToolbarIcons.js';
+import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface MainCategory {
   label: string;
@@ -44,11 +45,11 @@ function formatBuildingTooltipSub(type: BuildingType): string {
     ? 'drag'
     : `${def.size.w}×${def.size.d}`;
   const spec = def.effects.powerGenerationMW
-    ? ` · ${def.effects.powerGenerationMW} MW`
+    ? ` · ${formatPower(def.effects.powerGenerationMW)}`
     : def.effects.waterSupplyM3
-      ? ` · ${def.effects.waterSupplyM3} m³/h`
+      ? ` · ${formatFlow(def.effects.waterSupplyM3)}`
       : def.effects.sewageCapacityM3
-        ? ` · ${def.effects.sewageCapacityM3} m³/h`
+        ? ` · ${formatFlow(def.effects.sewageCapacityM3)}`
         : '';
   return `${price} · ${sizeText}${spec}`;
 }

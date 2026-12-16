@@ -70,7 +70,7 @@ function contract(
   return { id: `k${contractSeq++}`, kind, cityId, cityName: 'Eastbury', amount, price, signedAtTick };
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
+const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 test('nothing is sold without a contract', () => {
@@ -87,7 +87,7 @@ test('a contract delivers its amount at the agreed price through a line on the f
   powerToEastEdge(state);
   const report = evaluateCityUtilities(state);
   const want = getNeighborUtilityDemand('power', 100);
-  const amount = Math.floor(want);
+  const amount = r4(want / 2);
 
   const result = calculateUtilityExports(state, report, [east(100)], [contract('power', amount)]);
   assert.equal(result.deals.length, 1);
@@ -115,7 +115,7 @@ test('the buyer takes less as the price rises, and nothing at the price ceiling'
   const result = calculateUtilityExports(state, report, [east(100)], [contract('power', 10_000, pricey)]);
   const deal = result.deals[0];
   assert.equal(deal.status, 'buyer-limited');
-  assert.equal(deal.amount, r1(wants));
+  assert.equal(deal.amount, r4(wants));
   assert.equal(deal.penalty, 0, 'what the buyer does not order is not a shortfall');
 
   const tooPricey = calculateUtilityExports(state, report, [east(100)],
@@ -136,7 +136,7 @@ test('only spare capacity is sold, and the shortfall costs a penalty', () => {
   const result = calculateUtilityExports(state, report, [east(1_000_000)], [contract('power', spare + 10, price)]);
   const deal = result.deals[0];
   assert.equal(deal.status, 'short');
-  assert.equal(deal.amount, r1(spare));
+  assert.equal(deal.amount, r4(spare));
   assert.equal(deal.penalty, r2(10 * price * UTILITY_CONTRACT_SHORTFALL_PENALTY));
   assert.equal(result.penalties, deal.penalty);
   assert.equal(result.income, r2(deal.income - deal.penalty));
@@ -184,7 +184,7 @@ test('contracts share spare capacity oldest first and never sell it twice', () =
   const second = { ...contract('power', joinedSpare, undefined, 'n-north', 2), cityName: 'Northam' };
   const result = calculateUtilityExports(state, joined, [east(1_000_000), north], [second, first]);
   const byCity = Object.fromEntries(result.deals.map(d => [d.cityId, d]));
-  assert.equal(byCity['n-east'].amount, r1(joinedSpare), 'the older contract is served first');
+  assert.equal(byCity['n-east'].amount, r4(joinedSpare), 'the older contract is served first');
   assert.equal(byCity['n-north'].amount, 0);
   assert.equal(byCity['n-north'].status, 'short');
 });
@@ -198,7 +198,7 @@ test('sewage treatment is sold through a sewer pipe on the edge', () => {
   for (let x = x0 + w; x < size; x++) put(state, BuildingType.UTILITY_SEWAGE_PIPE, x, 30);
 
   const report = evaluateCityUtilities(state);
-  const result = calculateUtilityExports(state, report, [east(200)], [contract('sewage', 20)]);
+  const result = calculateUtilityExports(state, report, [east(200)], [contract('sewage', 2)]);
   const sewage = result.deals.find(d => d.kind === 'sewage');
   assert.ok(sewage, 'expected a sewage deal');
   assert.equal(sewage.status, 'delivering');
@@ -220,25 +220,25 @@ test('waste collection is sold over a road on the edge, from spare truck capacit
 
   // No road to the edge yet: nothing reaches the town.
   let report = evaluateCityUtilities(state);
-  let result = calculateUtilityExports(state, report, [east(200)], [contract('waste', 5)]);
+  let result = calculateUtilityExports(state, report, [east(200)], [contract('waste', 0.02)]);
   assert.equal(result.deals[0].status, 'no-connection');
 
   for (let x = x0 + w; x < size; x++) put(state, BuildingType.ROAD_STREET, x, 32);
   report = evaluateCityUtilities(state);
-  result = calculateUtilityExports(state, report, [east(200)], [contract('waste', 5)]);
+  result = calculateUtilityExports(state, report, [east(200)], [contract('waste', 0.02)]);
   assert.equal(result.deals[0].status, 'delivering');
-  assert.equal(result.deals[0].amount, 5);
+  assert.equal(result.deals[0].amount, 0.02);
   assert.equal(result.waste?.capacity, balance.capacity);
 
   result = calculateUtilityExports(state, report, [east(1_000_000)], [contract('waste', spare + 4)]);
-  assert.equal(result.deals[0].amount, r1(spare));
+  assert.equal(result.deals[0].amount, r4(spare));
   assert.equal(result.deals[0].status, 'short');
 });
 
 test('the tick pays contract income into the treasury and records it', () => {
   const state = cleanState();
   powerToEastEdge(state);
-  state.resources.utilityContracts = [contract('power', 5)];
+  state.resources.utilityContracts = [contract('power', 0.08)];
 
   const without = simulateCityTick(structuredClone(state));
   const withSale = simulateCityTick(structuredClone(state), { neighbors: [east(100)] });
@@ -246,7 +246,7 @@ test('the tick pays contract income into the treasury and records it', () => {
   assert.equal(without.resources.utilityExports?.deals[0].status, 'no-town');
   assert.equal(without.resources.utilityExports?.income, 0);
   const income = withSale.resources.utilityExports?.income ?? 0;
-  assert.equal(income, r2(5 * UTILITY_EXPORT_PRICE.power));
+  assert.equal(income, r2(0.08 * UTILITY_EXPORT_PRICE.power));
   assert.equal(r2(withSale.resources.money - without.resources.money), income);
 });
 
@@ -260,8 +260,8 @@ test('a quote counts only the spare left after the city\'s other contracts', () 
 
   const free = quoteUtilityContract(state, report, east(100), neighbors, 'power', UTILITY_EXPORT_PRICE.power);
   assert.equal(free.connected, true);
-  assert.equal(free.available, r1(spare));
-  assert.equal(free.marketDemand, r1(getNeighborUtilityDemand('power', 100)));
+  assert.equal(free.available, r4(spare));
+  assert.equal(free.marketDemand, r4(getNeighborUtilityDemand('power', 100)));
 
   // Another town's contract on the same network takes 10 MW first.
   state.resources.utilityContracts = [{ ...contract('power', 10, undefined, 'n-north'), cityName: 'Northam' }];
@@ -271,12 +271,12 @@ test('a quote counts only the spare left after the city\'s other contracts', () 
   const joined = evaluateCityUtilities(state);
   const joinedSpare = joined.networks.power.capacity[0] - joined.networks.power.demand[0];
   const shared = quoteUtilityContract(state, joined, east(100), neighbors, 'power', UTILITY_EXPORT_PRICE.power);
-  assert.equal(shared.available, r1(joinedSpare - 10));
+  assert.equal(shared.available, r4(joinedSpare - 10));
 
   // Amending the east contract does not count its own current share against it.
   state.resources.utilityContracts.push(contract('power', 7));
   const amend = quoteUtilityContract(state, joined, east(100), neighbors, 'power', UTILITY_EXPORT_PRICE.power);
-  assert.equal(amend.available, r1(joinedSpare - 10));
+  assert.equal(amend.available, r4(joinedSpare - 10));
 
   const west: UtilityNeighbor = { cityId: 'n-west', name: 'Westham', direction: 'west', population: 100 };
   const cut = quoteUtilityContract(state, joined, west, [...neighbors, west], 'power', UTILITY_EXPORT_PRICE.power);
@@ -347,4 +347,25 @@ test('edge cells list each service crossing once, at the right position along th
     cells.map(c => `${c.kind}:${c.direction}:${c.along}`).sort(),
     ['power:east:20', 'sewage:west:9', 'waste:south:12', 'water:north:7'],
   );
+});
+
+test('contracts saved in the old units are converted once, keeping their terms and income', () => {
+  const room = cleanRoom();
+  // Signed for 4 MW at market price, half of what a town of 100 then wanted.
+  const old = { ...contract('power', 4, 0.15), kind: 'power' as const };
+  room.state.resources.utilityContracts = [old, contract('waste', 2.5, 0.5)];
+  const loaded = new CityRoom('c-exp', 'Sellerton', 'p1', 'Mayor', structuredClone(room.state));
+  const [power, waste] = loaded.state.resources.utilityContracts!;
+  const near = (a: number, b: number) => assert.ok(Math.abs(a / b - 1) < 0.02, `${a} is not close to ${b}`);
+
+  near(power.amount, getNeighborUtilityDemand('power', 100) / 2);
+  near(power.price, UTILITY_EXPORT_PRICE.power);
+  near(power.amount * power.price, 4 * 0.15);
+  near(waste.price, UTILITY_EXPORT_PRICE.waste * 2);
+  near(waste.amount * waste.price, 2.5 * 0.5);
+
+  const again = new CityRoom('c-exp', 'Sellerton', 'p1', 'Mayor', structuredClone(loaded.state));
+  assert.deepEqual(again.state.resources.utilityContracts, [power, waste]);
+
+  assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 1, 0.2).contract?.realUnits, true);
 });

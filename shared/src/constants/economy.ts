@@ -1,5 +1,8 @@
 import { LifeStage } from '../types/person.js';
 import { ZoneDensity } from '../types/building.js';
+import {
+  POWER_PER_RESIDENT_MW, SEWAGE_SHARE, WASTE_PER_RESIDENT_T, WASTE_PER_TRUCK_T, WATER_PER_RESIDENT_M3,
+} from './capacity.js';
 import type { CityMilestone, CreditRating } from '../types/resources.js';
 
 /**
@@ -159,27 +162,29 @@ export const CREDIT_RATING_RATE_MULT: Record<CreditRating, number> = {
  * edge facing an adjacent town. The contract sets an amount per tick and a
  * price; the town buys up to what it wants at that price.
  * Market prices are per tick, per MW (power), per m³ (water, sewage treatment)
- * or per tonne (waste).
+ * or per tonne (waste). They are set so that a resident's worth of service sells
+ * for what it did before quantities became real: prices are not converted yet.
  */
 export const UTILITY_EXPORT_PRICE = {
-  power: 0.15,
-  water: 0.01,
-  sewage: 0.012,
-  waste: 0.25,
+  power: 12.5,
+  water: 0.19,
+  sewage: 0.23,
+  waste: 54,
 } as const;
 
-/** What a neighbouring town will buy at the market price: a base amount plus a share per resident. */
-export const UTILITY_EXPORT_NEIGHBOR_BASE = {
-  power: 4,
-  water: 15,
-  sewage: 12,
-  waste: 3,
-} as const;
+/** What a neighbouring town will buy at the market price, per resident: what their homes use. */
 export const UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT = {
-  power: 0.04,
-  water: 0.25,
-  sewage: 0.2,
-  waste: 0.02,
+  power: POWER_PER_RESIDENT_MW,
+  water: WATER_PER_RESIDENT_M3,
+  sewage: WATER_PER_RESIDENT_M3 * SEWAGE_SHARE.residential,
+  waste: WASTE_PER_RESIDENT_T,
+} as const;
+/** On top of that, shops and workshops that use as much as this many residents. */
+export const UTILITY_EXPORT_NEIGHBOR_BASE = {
+  power: 100 * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT.power,
+  water: 60 * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT.water,
+  sewage: 60 * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT.sewage,
+  waste: 150 * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT.waste,
 } as const;
 
 /**
@@ -197,6 +202,6 @@ export const UTILITY_CONTRACT_MAX_AMOUNT = 100_000;
 export const UTILITY_CONTRACT_MAX_COUNT = 32;
 
 /** Waste a resident produces each tick, in tonnes. */
-export const WASTE_PER_RESIDENT = 0.02;
+export const WASTE_PER_RESIDENT = WASTE_PER_RESIDENT_T;
 /** Waste one sanitation truck collects each tick, in tonnes. */
-export const WASTE_PER_TRUCK = 10;
+export const WASTE_PER_TRUCK = WASTE_PER_TRUCK_T;

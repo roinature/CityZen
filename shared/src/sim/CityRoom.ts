@@ -39,7 +39,7 @@ import { isHomeTile } from '../terrain/regions.js';
 import type { EdgeConnection, TilePosition } from '../types/world.js';
 import type { StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
-import { validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
+import { toRealUnits, validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
 import {
   calculatePlannedTownMoney,
@@ -128,6 +128,8 @@ export class CityRoom {
     }
     if (existingState) {
       this.migrateLegacyRailGridSlots();
+      const { resources } = this.state;
+      if (resources?.utilityContracts) resources.utilityContracts = resources.utilityContracts.map(toRealUnits);
     }
   }
 
@@ -976,7 +978,7 @@ export class CityRoom {
       if (contracts.length >= UTILITY_CONTRACT_MAX_COUNT) {
         return { success: false, error: 'Too many contracts: cancel one first' };
       }
-      contract = { id: newId(), kind, cityId, cityName: name, amount, price, signedAtTick: this.state.tick };
+      contract = { id: newId(), kind, cityId, cityName: name, amount, price, signedAtTick: this.state.tick, realUnits: true };
       this.state.resources.utilityContracts = [...contracts, contract];
     }
     this.state.updatedAt = Date.now();

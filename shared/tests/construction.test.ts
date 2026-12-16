@@ -37,16 +37,17 @@ test('accepted road segments open in draw order, including after reloading a pau
 
 test('a power plant starts producing and incurring upkeep on its completion tick', () => {
   const room = emptyRoom();
+  const output = BUILDING_DEFS[BuildingType.ENERGY_WIND_TURBINE].effects.powerGenerationMW!;
   const { buildings } = room.placeBuildings('owner', { type: BuildingType.ENERGY_WIND_TURBINE, positions: [{ x: 10, z: 10 }] });
   const end = buildings[0].construction!.end;
   room.worldTick({ ...room.state.clock, gameTimeMs: end - GAME_MS_PER_TICK });
   assert.equal(room.state.resources.utilities?.powerGenerationMW, 0);
   assert.equal(calculateMaintenance(room.state), 0);
   room.worldTick({ ...room.state.clock, gameTimeMs: end });
-  assert.equal(room.state.resources.utilities?.powerGenerationMW, 8);
+  assert.equal(room.state.resources.utilities?.powerGenerationMW, output);
   assert.ok(calculateMaintenance(room.state) > 0);
   assert.equal(room.state.buildings[0].construction, undefined);
-  assert.equal(evaluateCityUtilities(room.state).summary.powerGenerationMW, 8);
+  assert.equal(evaluateCityUtilities(room.state).summary.powerGenerationMW, output);
 });
 
 test('housing opens after first development and legacy buildings are immediately available', () => {

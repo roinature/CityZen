@@ -62,6 +62,7 @@ import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { DepotFleetStatus, DepotVehicleStatus } from '../world/CarManager.js';
 import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatManager.js';
 import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
+import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
 export interface BuildingCardCallbacks {
   getBuildingFootprint?: (building: PlacedBuilding) => { x: number; z: number; w: number; d: number };
@@ -761,10 +762,8 @@ export class BuildingCard {
     const deltas: string[] = [];
 
     if (def.effects.powerGenerationMW) {
-      const before = Math.round(def.effects.powerGenerationMW * prevMult * 10) / 10;
-      const after = Math.round(def.effects.powerGenerationMW * tier.outputMultiplier * 10) / 10;
-      const diff = Math.round((after - before) * 10) / 10;
-      if (diff > 0) deltas.push(`+${diff} MW`);
+      const diff = def.effects.powerGenerationMW * (tier.outputMultiplier - prevMult);
+      if (diff > 0) deltas.push(`+${formatPower(diff)}`);
     }
     if (building.type === BuildingType.ENERGY_SUBSTATION) {
       deltas.push('+2 tiles reach');
@@ -1402,17 +1401,17 @@ export class BuildingCard {
     // A. Power Generators & Substations
     if (isGeneratorBuilding(building.type) || building.type === BuildingType.ENERGY_SUBSTATION) {
       const baseGenMW = def.effects.powerGenerationMW ?? 0;
-      const genMW = Math.round(baseGenMW * getUpgradeOutputMultiplier(building) * 10) / 10;
+      const genMW = baseGenMW * getUpgradeOutputMultiplier(building);
       const lineState = utilities.powerLineState.get(building.id) ?? 'energized';
       const rows: Array<[string, string, string?]> = [];
       if (genMW > 0) {
-        rows.push(['Power Output', `+${genMW} MW`, 'positive']);
+        rows.push(['Power Output', `+${formatPower(genMW)}`, 'positive']);
       } else {
         const radius = POWER_SUBSTATION_RADIUS + getSubstationUpgradeRadiusBonus(building);
         rows.push(['Distribution Radius', `${radius} tiles (Substation)`]);
       }
       rows.push(
-        ['City Grid Load', `${s.powerDemandMW.toFixed(1)} / ${s.powerGenerationMW.toFixed(1)} MW (${s.powerLoadPct}%)`, s.powerLoadPct > 100 ? 'negative' : undefined],
+        ['City Grid Load', `${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)} (${s.powerLoadPct}%)`, s.powerLoadPct > 100 ? 'negative' : undefined],
         ['Grid Status', lineState === 'overloaded' ? 'Overloaded' : lineState === 'unenergized' ? 'Unenergized' : 'Energized',
           lineState === 'energized' ? 'positive' : 'warn-soft'],
         ['Powered Buildings', `${s.poweredBuildings} / ${s.poweredBuildings + s.unpoweredBuildings}`],
@@ -1433,8 +1432,8 @@ export class BuildingCard {
       this.appendPumpPowerControl(building);
       const rows: Array<[string, string, string?]> = [
         ['Supply Capacity', `+${supply.toLocaleString()} m³/h`, pipeState === 'dry' ? 'negative' : 'positive'],
-        ['City Water Load', `${s.waterDemandM3.toLocaleString()} / ${s.waterSupplyM3.toLocaleString()} m³/h (${s.waterLoadPct}%)`, s.waterLoadPct > 100 ? 'negative' : undefined],
-        ['Pump Electricity', `${(bStatus?.powerDemandMW ?? ((def.effects.powerDemandMW ?? 0) * getPumpPowerMultiplier(building))).toFixed(1)} MW · ${powerOk ? 'Powered' : 'No Power'}`, powerOk ? 'positive' : 'negative'],
+        ['City Water Load', `${formatAmount(s.waterDemandM3)} / ${formatFlow(s.waterSupplyM3)} (${s.waterLoadPct}%)`, s.waterLoadPct > 100 ? 'negative' : undefined],
+        ['Pump Electricity', `${formatPower(bStatus?.powerDemandMW ?? ((def.effects.powerDemandMW ?? 0) * getPumpPowerMultiplier(building)))} · ${powerOk ? 'Powered' : 'No Power'}`, powerOk ? 'positive' : 'negative'],
         ['Facility Status', pipeState === 'dry' ? 'Dry / Offline' : pipeState === 'low_pressure' ? 'Low Pressure' : 'Pressurized',
           pipeState === 'pressurized' ? 'positive' : 'negative'],
       ];
@@ -1461,8 +1460,8 @@ export class BuildingCard {
       this.appendPumpPowerControl(building);
       const rows: Array<[string, string, string?]> = [
         ['Treatment Capacity', `+${cap.toLocaleString()} m³/h`, sewerState === 'disconnected' ? 'negative' : 'positive'],
-        ['City Sewage Load', `${s.sewageDemandM3.toLocaleString()} / ${s.sewageCapacityM3.toLocaleString()} m³/h (${s.sewageLoadPct}%)`, s.sewageLoadPct > 100 ? 'negative' : undefined],
-        ['Plant Electricity', `${(bStatus?.powerDemandMW ?? ((def.effects.powerDemandMW ?? 0) * getPumpPowerMultiplier(building))).toFixed(1)} MW · ${powerOk ? 'Powered' : 'No Power'}`, powerOk ? 'positive' : 'negative'],
+        ['City Sewage Load', `${formatAmount(s.sewageDemandM3)} / ${formatFlow(s.sewageCapacityM3)} (${s.sewageLoadPct}%)`, s.sewageLoadPct > 100 ? 'negative' : undefined],
+        ['Plant Electricity', `${formatPower(bStatus?.powerDemandMW ?? ((def.effects.powerDemandMW ?? 0) * getPumpPowerMultiplier(building)))} · ${powerOk ? 'Powered' : 'No Power'}`, powerOk ? 'positive' : 'negative'],
         ['Drainage Status', sewerState === 'disconnected' ? 'Offline' : sewerState === 'backed_up' ? 'Overloaded' : 'Draining Cleanly',
           sewerState === 'draining' ? 'positive' : 'negative'],
       ];
@@ -1502,36 +1501,36 @@ export class BuildingCard {
     `;
     this.usageEl.appendChild(effRow);
 
-    const formatPower = (): [string, string] => {
+    const powerStatus = (): [string, string] => {
       if (bStatus.powerState === 'not_needed') return ['0 MW · Not needed', ''];
-      const mw = `${bStatus.powerDemandMW.toFixed(1)} MW`;
+      const mw = formatPower(bStatus.powerDemandMW);
       if (bStatus.powerState === 'powered') return [`${mw} · Powered`, 'positive'];
       if (bStatus.powerState === 'brownout') return [`${mw} · Brownout (${Math.round(bStatus.powerRatio * 100)}%)`, 'warn-soft'];
       if (bStatus.powerState === 'blackout') return [`${mw} · Blackout`, 'negative'];
       return [`${mw} · Unconnected`, 'negative'];
     };
 
-    const formatWater = (): [string, string] => {
+    const waterStatus = (): [string, string] => {
       if (bStatus.waterState === 'not_needed') return ['0 m³/h · Not needed', ''];
-      const m3 = `${bStatus.waterDemandM3} m³/h`;
+      const m3 = formatFlow(bStatus.waterDemandM3);
       if (bStatus.waterState === 'supplied') return [`${m3} · ${bStatus.waterTreated ? 'Treated' : 'Supplied'}`, 'positive'];
       if (bStatus.waterState === 'low_pressure') return [`${m3} · Low Pressure`, 'warn-soft'];
       if (bStatus.waterState === 'dry_pipe') return [`${m3} · Dry Pipe`, 'negative'];
       return [`${m3} · Unconnected`, 'negative'];
     };
 
-    const formatSewage = (): [string, string] => {
+    const sewageStatus = (): [string, string] => {
       if (bStatus.sewageState === 'not_needed') return ['0 m³/h · Not needed', ''];
-      const m3 = `${bStatus.sewageOutputM3} m³/h`;
+      const m3 = formatFlow(bStatus.sewageOutputM3);
       if (bStatus.sewageState === 'drained') return [`${m3} · Draining`, 'positive'];
       if (bStatus.sewageState === 'backed_up') return [`${m3} · Backed Up`, 'negative'];
       if (bStatus.sewageState === 'disconnected_pipe') return [`${m3} · Disconnected`, 'negative'];
       return [`${m3} · No Sewer`, 'warn-soft'];
     };
 
-    const [pVal, pCls] = formatPower();
-    const [wVal, wCls] = formatWater();
-    const [sVal, sCls] = formatSewage();
+    const [pVal, pCls] = powerStatus();
+    const [wVal, wCls] = waterStatus();
+    const [sVal, sCls] = sewageStatus();
 
     this.appendKvRows([
       ['⚡ Electricity', pVal, pCls],

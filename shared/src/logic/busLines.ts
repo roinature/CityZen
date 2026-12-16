@@ -3,6 +3,7 @@ import { BuildingType, isRoadDrivable, isRoundabout, type PlacedBuilding } from 
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import { getUpgradeOutputMultiplier, getUpgradeQualityMultiplier } from '../constants/upgrades.js';
+import { RESIDENTS_PER_BUS } from '../constants/capacity.js';
 import { getEffectiveSize } from './placement.js';
 
 /**
@@ -54,7 +55,7 @@ export const BUS_STOP_UPKEEP = 0.25;
 /** How far (tiles) people walk to a stop. */
 export const BUS_STOP_WALK_RADIUS = 6;
 /** Residents a single bus serves, before depot upgrades. */
-export const BUS_RIDERS_PER_BUS = 90;
+export const BUS_RIDERS_PER_BUS = RESIDENTS_PER_BUS;
 /** Love/Belonging quality of a running line, before depot upgrades. */
 export const BUS_LINE_QUALITY = 10;
 /** Share of a depot's own citywide capacity it keeps when no line runs from it. */

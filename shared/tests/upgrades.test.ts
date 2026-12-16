@@ -71,12 +71,15 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
 
   const baseCost = BUILDING_DEFS[BuildingType.ENERGY_NUCLEAR_PLANT].cost;
   const baseMaint = getBuildingMaintenance(nuclear);
+  const { effects } = BUILDING_DEFS[BuildingType.ENERGY_NUCLEAR_PLANT];
+  const ratedMW = effects.powerGenerationMW!;
+  const served = effects.maslowContributions![0].capacityServed;
   finishConstruction(room.state);
   const baseUtil = evaluateCityUtilities(room.state);
   const baseMaslow = calculateCityMaslowCapacity(room.state, baseUtil);
 
-  assert.equal(baseUtil.summary.powerGenerationMW, 280);
-  assert.equal(baseMaslow[MaslowNeed.PHYSIOLOGICAL].totalCapacity, 2000);
+  assert.equal(baseUtil.summary.powerGenerationMW, ratedMW);
+  assert.equal(baseMaslow[MaslowNeed.PHYSIOLOGICAL].totalCapacity, served);
   assert.equal(baseMaint, 50);
 
   // Upgrade to Tier 1, 2, 3
@@ -101,8 +104,8 @@ test('upgrading a Nuclear Plant charges cost, scales MW, Maslow capacity, upkeep
   const upgraded = room.state.buildings.find(b => b.id === nuclearId)!;
   const utilAfter = evaluateCityUtilities(room.state);
   const maslowAfter = calculateCityMaslowCapacity(room.state, utilAfter);
-  assert.equal(utilAfter.summary.powerGenerationMW, 280 * 2.25);
-  assert.equal(maslowAfter[MaslowNeed.PHYSIOLOGICAL].totalCapacity, Math.round(2000 * 2.25));
+  assert.equal(utilAfter.summary.powerGenerationMW, ratedMW * 2.25);
+  assert.equal(maslowAfter[MaslowNeed.PHYSIOLOGICAL].totalCapacity, Math.round(served * 2.25));
   assert.equal(getBuildingMaintenance(upgraded), 50 * 1.9);
   assert.ok(events.some(e => e.event === S2C.BUILDING_UPDATED));
 

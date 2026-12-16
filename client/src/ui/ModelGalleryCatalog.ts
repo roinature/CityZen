@@ -8,6 +8,7 @@ import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
+import { formatFlow, formatPower } from './utilityFormat.js';
 
 export interface GalleryModel {
   id: string;
@@ -266,9 +267,9 @@ export function createGalleryCatalog(): GalleryModel[] {
     const infrastructure = /^(road_|rail_track|rail_electrified|rail_crossing|utility_)/.test(def.type);
     const effects: string[] = [];
     if (def.effects.jobs) effects.push(`${def.effects.jobs} jobs`);
-    if (def.effects.powerGenerationMW) effects.push(`${def.effects.powerGenerationMW} MW generation`);
-    if (def.effects.waterSupplyM3) effects.push(`${def.effects.waterSupplyM3} m³ water supply`);
-    if (def.effects.sewageCapacityM3) effects.push(`${def.effects.sewageCapacityM3} m³ sewage capacity`);
+    if (def.effects.powerGenerationMW) effects.push(`${formatPower(def.effects.powerGenerationMW)} generation`);
+    if (def.effects.waterSupplyM3) effects.push(`${formatFlow(def.effects.waterSupplyM3)} water supply`);
+    if (def.effects.sewageCapacityM3) effects.push(`${formatFlow(def.effects.sewageCapacityM3)} sewage capacity`);
     if (def.effects.happiness) effects.push(`${def.effects.happiness > 0 ? '+' : ''}${def.effects.happiness} happiness`);
     models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings',
       description: `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs $${def.cost.toLocaleString()} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`,

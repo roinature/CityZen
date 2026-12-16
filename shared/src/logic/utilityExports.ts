@@ -57,7 +57,8 @@ const NETWORK_KINDS = ['power', 'water', 'sewage'] as const;
 const DIRECTIONS: readonly EdgeDirection[] = ['north', 'south', 'west', 'east'];
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
-const round1 = (n: number): number => Math.round(n * 10) / 10;
+/** Small towns trade a few kilowatts or kilograms, so amounts keep four decimals. */
+const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
 /** Towns on the plots directly north, south, east and west of `cityId`. */
 export function findUtilityNeighbors(cityId: string, cities: WorldCityEntry[]): UtilityNeighbor[] {
@@ -292,9 +293,9 @@ function allocateContracts(
     deals.push({
       ...base,
       direction: neighbor.direction,
-      requested: round1(requested),
-      amount: round1(delivered),
-      neighborDemand: round1(buyerWants),
+      requested: round4(requested),
+      amount: round4(delivered),
+      neighborDemand: round4(buyerWants),
       income: round2(delivered * contract.price),
       penalty: round2(shortfall * contract.price * UTILITY_CONTRACT_SHORTFALL_PENALTY),
       status,
@@ -323,7 +324,7 @@ export function calculateUtilityExports(
 ): UtilityExportSummary {
   state = operatingCity(state);
   const waste = calculateWasteBalance(state);
-  const wasteSummary = { capacity: round1(waste.capacity), generated: round1(waste.generated) };
+  const wasteSummary = { capacity: round4(waste.capacity), generated: round4(waste.generated) };
   if (contracts.length === 0) return { deals: [], income: 0, penalties: 0, waste: wasteSummary };
 
   const { deals } = allocateContracts(state, report, neighbors, contracts);
@@ -382,10 +383,10 @@ export function quoteUtilityContract(
     cityId: neighbor.cityId,
     direction: neighbor.direction,
     connected: !!comps && comps.size > 0,
-    available: round1(available),
+    available: round4(available),
     marketPrice,
-    marketDemand: round1(getNeighborUtilityDemand(kind, neighbor.population)),
-    buyerDemand: round1(getBuyerDemandAtPrice(kind, neighbor.population, price)),
+    marketDemand: round4(getNeighborUtilityDemand(kind, neighbor.population)),
+    buyerDemand: round4(getBuyerDemandAtPrice(kind, neighbor.population, price)),
     maxPrice: marketPrice * UTILITY_CONTRACT_MAX_PRICE_RATIO,
   };
 }
@@ -409,4 +410,27 @@ export function validateUtilityContract(req: UtilityContractRequest): string | n
   if (!Number.isFinite(req.price) || req.price <= 0) return 'Price must be more than zero';
   if (req.price > maxPrice + 1e-9) return `No town pays more than $${maxPrice.toFixed(3)} per unit`;
   return null;
+}
+
+/** Amount bought per resident and market price before quantities were made real. */
+const OLD_SCALE: Record<UtilityExportKind, { perResident: number; price: number }> = {
+  power: { perResident: 0.04, price: 0.15 },
+  water: { perResident: 0.25, price: 0.01 },
+  sewage: { perResident: 0.2, price: 0.012 },
+  waste: { perResident: 0.02, price: 0.25 },
+};
+
+/**
+ * Restates a contract signed before quantities were made real: the same share of the buyer's
+ * demand, at the same price against the market. Contracts already in real units are unchanged.
+ */
+export function toRealUnits(contract: UtilityContract): UtilityContract {
+  if (contract.realUnits) return contract;
+  const { kind } = contract;
+  return {
+    ...contract,
+    amount: round4(contract.amount * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT[kind] / OLD_SCALE[kind].perResident),
+    price: round4(contract.price * UTILITY_EXPORT_PRICE[kind] / OLD_SCALE[kind].price),
+    realUnits: true,
+  };
 }

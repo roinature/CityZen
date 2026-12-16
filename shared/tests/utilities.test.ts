@@ -2,6 +2,7 @@ import { finishConstruction } from './finishConstruction.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUILDING_DEFS,
   BuildingType,
   CELL_FLAG_POWER,
   CityRoom,
@@ -31,35 +32,35 @@ function makeCleanRoom(): CityRoom {
 test('power grid models subgrid islands, MW load vs generation, priority dispatch, and brownouts/blackouts', () => {
   const room = makeCleanRoom();
 
-  // Place 3 high-density L3 industrial factories at (5, 5), (6, 5), (7, 5) -> 12 MW each = 36 MW demand
-  for (const x of [5, 6, 7]) {
-    room.placeBuilding('p1', { x, z: 5 }, BuildingType.ZONE_INDUSTRIAL, ZoneDensity.HIGH);
-    const b = room.state.buildings.find(item => item.position.x === x && item.position.z === 5)!;
+  // Place 6 medium-density L3 industrial factories in a block -> 35 jobs, 0.28 MW each = 1.68 MW demand
+  for (const [x, z] of [[5, 5], [6, 5], [7, 5], [5, 6], [6, 6], [7, 6]]) {
+    room.placeBuilding('p1', { x, z }, BuildingType.ZONE_INDUSTRIAL, ZoneDensity.MEDIUM);
+    const b = room.state.buildings.find(item => item.position.x === x && item.position.z === z)!;
     b.developmentLevel = 3;
     b.developedAt = 0;
   }
 
-  // Place a Wind Turbine (8 MW) far away at (45, 45) — isolated island, does not reach (5, 5)
-  room.placeBuilding('p1', { x: 45, z: 45 }, BuildingType.ENERGY_WIND_TURBINE);
+  // Place a Solar Farm (5.1 MW) far away at (45, 45) — isolated island, does not reach (5, 5)
+  room.placeBuilding('p1', { x: 45, z: 45 }, BuildingType.ENERGY_SOLAR_FARM);
   finishConstruction(room.state);
   let report = evaluateCityUtilities(room.state);
-  assert.equal(report.summary.powerGenerationMW, 8);
+  assert.equal(report.summary.powerGenerationMW, 5.1);
   assert.equal(report.summary.poweredBuildings, 0);
-  assert.equal(report.summary.unpoweredBuildings, 3);
+  assert.equal(report.summary.unpoweredBuildings, 6);
 
-  // Place a Solar Farm (22 MW) near the factories at (3, 5) -> 22 MW < 36 MW demand!
-  // Two separate subgrids now exist (22 MW + 8 MW = 30 MW total, 2 subgrids)
-  room.placeBuilding('p1', { x: 3, z: 5 }, BuildingType.ENERGY_SOLAR_FARM);
+  // Place a Wind Turbine (1.17 MW) near the factories at (3, 5) -> 1.17 MW < 1.68 MW demand!
+  // Two separate subgrids now exist (1.17 MW + 5.1 MW = 6.27 MW total, 2 subgrids)
+  room.placeBuilding('p1', { x: 3, z: 5 }, BuildingType.ENERGY_WIND_TURBINE);
   finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
   assert.equal(report.summary.powerSubgrids, 2);
-  assert.equal(report.summary.powerGenerationMW, 30);
-  // 22 MW covers 1 factory fully (12 MW), 2nd enters brownout (24 MW <= 27.5 MW), 3rd suffers blackout (36 MW > 27.5 MW)
-  assert.equal(report.summary.poweredBuildings, 2);
+  assert.equal(report.summary.powerGenerationMW, 6.27);
+  // 1.17 MW covers 4 factories (1.12 MW), the 5th browns out (1.40 MW <= 1.46 MW), the 6th blacks out (1.68 MW > 1.46 MW)
+  assert.equal(report.summary.poweredBuildings, 5);
   assert.equal(report.summary.brownoutBuildings, 1);
   assert.equal(report.summary.unpoweredBuildings, 1);
 
-  // Add a Coal Plant (80 MW) at (22, 5) — 15 tiles away from the factories — and bridge the gap
+  // Add a Coal Plant (34.1 MW) at (22, 5) — 15 tiles away from the factories — and bridge the gap
   // with just TWO spaced Power Line pylons at (11, 5) and (17, 5) (6-tile stretched spans, no 1-tile chain!)
   room.placeBuilding('p1', { x: 22, z: 5 }, BuildingType.ENERGY_COAL_PLANT);
   finishConstruction(room.state);
@@ -78,8 +79,8 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
 
   finishConstruction(room.state);
   report = evaluateCityUtilities(room.state);
-  assert.equal(report.summary.powerSubgrids, 2, 'Coal Plant and Solar Farm merge through stretched spans + zoned factories');
-  assert.equal(report.summary.poweredBuildings, 3);
+  assert.equal(report.summary.powerSubgrids, 2, 'Coal Plant and Wind Turbine merge through stretched spans + zoned factories');
+  assert.equal(report.summary.poweredBuildings, 6);
   assert.equal(report.summary.brownoutBuildings, 0);
   assert.equal(report.summary.unpoweredBuildings, 0);
 });
@@ -87,7 +88,7 @@ test('power grid models subgrid islands, MW load vs generation, priority dispatc
 test('zoned districts pass electricity automatically across blocks and streets without internal power lines', () => {
   const room = makeCleanRoom();
 
-  // Place a Wind Turbine (8 MW) on the West edge at (4, 10)
+  // Place a Wind Turbine on the West edge at (4, 10)
   room.placeBuilding('p1', { x: 4, z: 10 }, BuildingType.ENERGY_WIND_TURBINE);
 
   // Lay a long zoned neighborhood from x = 9 to x = 29, including empty (level 0) zones
@@ -302,12 +303,12 @@ test('water and sewage demand stay realistic and sewage never exceeds water cons
     }
   }
 
-  // Even 27 mixed buildings (including high-density L3) should stay well below a single Sewage Plant (1400 m³/h)
+  // 350 residents and 500 jobs are a small fraction of a single Sewage Plant (790 m³/h)
   finishConstruction(room.state);
   const report = evaluateCityUtilities(room.state);
   assert.ok(
-    report.summary.sewageDemandM3 < 200,
-    `Expected realistic 27-building sewage load < 200 m³/h, got ${report.summary.sewageDemandM3}`,
+    report.summary.sewageDemandM3 > 5 && report.summary.sewageDemandM3 < 20,
+    `Expected realistic 27-building sewage load of 5-20 m³/h, got ${report.summary.sewageDemandM3}`,
   );
 });
 
@@ -361,9 +362,14 @@ test('water pumps and sewage pumping stations support Power Levels 1-5 scaling c
   assert.equal(waterPump.pumpLevel, undefined);
 });
 
-test('overloaded sewage networks prioritize buildings closer to the pumping station', () => {
+test('overloaded sewage networks prioritize buildings closer to the pumping station', t => {
+  // A station far too small for 20 factories: real ones cope with thousands of residents.
+  const { effects } = BUILDING_DEFS[BuildingType.SEWAGE_PUMP_STATION];
+  const rated = effects.sewageCapacityM3;
+  effects.sewageCapacityM3 = 15;
+  t.after(() => { effects.sewageCapacityM3 = rated; });
   const room = makeCleanRoom();
-  // Power + Sewage Station (300 m³/h) at (10, 10)
+  // Power + Sewage Station (15 m³/h) at (10, 10)
   room.placeBuilding('p1', { x: 6, z: 10 }, BuildingType.ENERGY_SOLAR_FARM);
   room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.SEWAGE_PUMP_STATION);
 
@@ -372,7 +378,7 @@ test('overloaded sewage networks prioritize buildings closer to the pumping stat
   for (let x = 12; x <= 35; x++) pipes.push({ x, z: 10 });
   room.placeBuildings('p1', { positions: pipes, type: BuildingType.UTILITY_SEWAGE_PIPE });
 
-  // Place 20 high-density L3 industrial buildings (20.4 m³/h sewage each => 408 m³/h > 300 m³/h)
+  // Place 20 high-density L3 industrial buildings (65 jobs, 1.1 m³/h sewage each => 23 m³/h > 15 m³/h)
   // Insert them far-to-near so array order would otherwise favor far buildings!
   const factories = [];
   for (let x = 34; x >= 15; x--) {

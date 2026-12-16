@@ -185,7 +185,7 @@ export type {
 export {
   findUtilityNeighbors, calculateUtilityExports, getUtilityExportEdges, getUtilityEdgeCells, getNeighborUtilityDemand,
   UTILITY_EXPORT_KINDS, getBuyerAppetite, getBuyerDemandAtPrice, calculateWasteBalance, quoteUtilityContract,
-  validateUtilityContract,
+  validateUtilityContract, toRealUnits,
 } from './logic/utilityExports.js';
 export type {
   UtilityNeighbor, CityTickContext, UtilityEdgeCell, UtilityContractQuote, UtilityContractRequest,

@@ -1,5 +1,18 @@
 import { operatingCity } from './construction.js';
-import { BUILDING_DEFS } from '../constants/buildings.js';
+import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
+import {
+  CELL_POWER_MW,
+  OPEN_SPACE_WATER_M3,
+  POWER_PER_COMMERCIAL_JOB_MW,
+  POWER_PER_INDUSTRIAL_JOB_MW,
+  POWER_PER_RESIDENT_MW,
+  SEWAGE_SHARE,
+  WATERWORKS_M3,
+  WATER_PER_COMMERCIAL_JOB_M3,
+  WATER_PER_INDUSTRIAL_JOB_M3,
+  WATER_PER_RESIDENT_M3,
+  getPublicBuildingUse,
+} from '../constants/capacity.js';
 import {
   getSubstationUpgradeRadiusBonus,
   getUpgradeDemandMultiplier,
@@ -8,7 +21,6 @@ import {
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import {
   BuildingType,
-  ZoneDensity,
   getEffectivePumpLevel,
   getPumpCapacityMultiplier,
   getPumpPowerMultiplier,
@@ -18,6 +30,7 @@ import {
   isZone,
   type PlacedBuilding,
   type RoadOrientation,
+  type ZoneType,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
@@ -276,37 +289,9 @@ export interface UtilityResourceProfile {
   countedConsumer: boolean;
 }
 
-const RES_POWER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [0.2, 0.35, 0.5],
-  [ZoneDensity.MEDIUM]: [0.5, 1.0, 1.8],
-  [ZoneDensity.HIGH]: [1.2, 2.5, 4.5],
-};
-const COM_POWER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [0.3, 0.6, 1.0],
-  [ZoneDensity.MEDIUM]: [0.8, 1.6, 2.8],
-  [ZoneDensity.HIGH]: [2.0, 4.0, 7.0],
-};
-const IND_POWER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [0.6, 1.2, 2.0],
-  [ZoneDensity.MEDIUM]: [1.5, 3.0, 5.0],
-  [ZoneDensity.HIGH]: [3.5, 7.0, 12.0],
-};
-
-const RES_WATER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [0.8, 1.5, 2.4],
-  [ZoneDensity.MEDIUM]: [2.0, 4.5, 8.0],
-  [ZoneDensity.HIGH]: [4.0, 9.5, 18.0],
-};
-const COM_WATER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [0.6, 1.2, 2.0],
-  [ZoneDensity.MEDIUM]: [1.6, 3.2, 5.5],
-  [ZoneDensity.HIGH]: [3.5, 7.0, 12.0],
-};
-const IND_WATER: Record<ZoneDensity, [number, number, number]> = {
-  [ZoneDensity.LOW]: [1.5, 3.0, 5.0],
-  [ZoneDensity.MEDIUM]: [3.5, 7.0, 12.0],
-  [ZoneDensity.HIGH]: [7.5, 15.0, 24.0],
-};
+/** Demand is kept to the watt and the litre, so thousands of small homes still add up. */
+const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+const round3 = (n: number): number => Math.round(n * 1e3) / 1e3;
 
 export function isGeneratorBuilding(type: BuildingType): boolean {
   return (BUILDING_DEFS[type]?.effects?.powerGenerationMW ?? 0) > 0;
@@ -344,15 +329,15 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
 
   if (isRoad(type)) {
     const streetMW = type === BuildingType.ROAD_DIRT ? 0
-      : type === BuildingType.ROAD_HIGHWAY ? 0.05
-      : type === BuildingType.ROAD_AVENUE ? 0.03
-      : 0.015;
+      : type === BuildingType.ROAD_HIGHWAY ? CELL_POWER_MW.highway
+      : type === BuildingType.ROAD_AVENUE ? CELL_POWER_MW.avenue
+      : CELL_POWER_MW.street;
     return { powerDemandMW: streetMW, waterDemandM3: 0, sewageOutputM3: 0, priority: 4, countedConsumer: false };
   }
 
   if (isRailTrack(type)) {
-    const railMW = type === BuildingType.RAIL_ELECTRIFIED ? 0.04
-      : type === BuildingType.RAIL_CROSSING ? 0.02
+    const railMW = type === BuildingType.RAIL_ELECTRIFIED ? CELL_POWER_MW.electrifiedRail
+      : type === BuildingType.RAIL_CROSSING ? CELL_POWER_MW.railCrossing
       : 0;
     return { powerDemandMW: railMW, waterDemandM3: 0, sewageOutputM3: 0, priority: 4, countedConsumer: false };
   }
@@ -362,34 +347,18 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
     if (level <= 0) {
       return { powerDemandMW: 0, waterDemandM3: 0, sewageOutputM3: 0, priority: 3, countedConsumer: false };
     }
-    const d = building.density ?? ZoneDensity.MEDIUM;
-    const idx = Math.min(2, Math.max(0, level - 1));
-    if (type === BuildingType.ZONE_RESIDENTIAL) {
-      const w = RES_WATER[d][idx];
-      return {
-        powerDemandMW: RES_POWER[d][idx],
-        waterDemandM3: w,
-        sewageOutputM3: Math.round(w * 0.8 * 10) / 10,
-        priority: 2,
-        countedConsumer: true,
-      };
-    }
-    if (type === BuildingType.ZONE_COMMERCIAL) {
-      const w = COM_WATER[d][idx];
-      return {
-        powerDemandMW: COM_POWER[d][idx],
-        waterDemandM3: w,
-        sewageOutputM3: Math.round(w * 0.75 * 10) / 10,
-        priority: 3,
-        countedConsumer: true,
-      };
-    }
-    const w = IND_WATER[d][idx];
+    // Sized for a full building: every home lived in and every job filled.
+    const { populationCapacity, jobs } = getZoneLevelDef(type as ZoneType, building.density, Math.min(3, level));
+    const [people, powerEach, waterEach, sewageShare, priority] =
+      type === BuildingType.ZONE_RESIDENTIAL ? [populationCapacity, POWER_PER_RESIDENT_MW, WATER_PER_RESIDENT_M3, SEWAGE_SHARE.residential, 2]
+        : type === BuildingType.ZONE_COMMERCIAL ? [jobs, POWER_PER_COMMERCIAL_JOB_MW, WATER_PER_COMMERCIAL_JOB_M3, SEWAGE_SHARE.commercial, 3]
+          : [jobs, POWER_PER_INDUSTRIAL_JOB_MW, WATER_PER_INDUSTRIAL_JOB_M3, SEWAGE_SHARE.industrial, 3];
+    const waterDemandM3 = round3(people * waterEach);
     return {
-      powerDemandMW: IND_POWER[d][idx],
-      waterDemandM3: w,
-      sewageOutputM3: Math.round(w * 0.85 * 10) / 10,
-      priority: 3,
+      powerDemandMW: round6(people * powerEach),
+      waterDemandM3,
+      sewageOutputM3: round3(waterDemandM3 * sewageShare),
+      priority,
       countedConsumer: true,
     };
   }
@@ -397,16 +366,16 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
   // Water & sewage facilities need electricity to run pumps/aerators, scaling with Pump Power Level & Upgrades
   const upgradeDemandMult = getUpgradeDemandMultiplier(building);
   if (isWaterFacilityBuilding(type) || isSewageFacilityBuilding(type)) {
-    const baseMW = BUILDING_DEFS[type]?.effects?.powerDemandMW ?? 1.5;
-    const mw = Math.round(baseMW * getPumpPowerMultiplier(building) * upgradeDemandMult * 10) / 10;
+    const baseMW = BUILDING_DEFS[type]?.effects?.powerDemandMW ?? 0;
+    const mw = round6(baseMW * getPumpPowerMultiplier(building) * upgradeDemandMult);
     return { powerDemandMW: mw, waterDemandM3: 0, sewageOutputM3: 0, priority: 0, countedConsumer: false };
   }
 
   if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK || type === BuildingType.PARKING || type === BuildingType.HEALTH_CEMETERY || type === BuildingType.GOV_MONUMENT) {
     const isPark = type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK;
     return {
-      powerDemandMW: Math.round(0.15 * upgradeDemandMult * 100) / 100,
-      waterDemandM3: isPark ? Math.round(1 * upgradeDemandMult * 10) / 10 : 0,
+      powerDemandMW: round6(CELL_POWER_MW.openSpace * upgradeDemandMult),
+      waterDemandM3: isPark ? round3(OPEN_SPACE_WATER_M3 * upgradeDemandMult) : 0,
       sewageOutputM3: 0,
       priority: 3,
       countedConsumer: false,
@@ -415,7 +384,7 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
 
   // Civic, Emergency, Health, Education, Transport, Waterfront, Culture, Tourism
   const def = BUILDING_DEFS[type];
-  const area = def.size.w * def.size.d;
+  const use = getPublicBuildingUse(type);
   const critical = type === BuildingType.HEALTH_HOSPITAL
     || type === BuildingType.HEALTH_CLINIC
     || type === BuildingType.FIRE_STATION
@@ -423,13 +392,10 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
     || type === BuildingType.POLICE_STATION
     || type === BuildingType.POLICE_HQ;
 
-  const basePowerMW = def.effects.powerDemandMW ?? Math.round((0.35 * area + (def.cost / 2500)) * 10) / 10;
-  const baseWaterM3 = def.effects.waterDemandM3 ?? Math.max(1, Math.round((1.0 * area + (def.cost / 2000)) * 10) / 10);
-  const baseSewageM3 = def.effects.sewageOutputM3 ?? Math.round(baseWaterM3 * 0.8 * 10) / 10;
-
-  const powerDemandMW = Math.round(basePowerMW * upgradeDemandMult * 10) / 10;
-  const waterDemandM3 = Math.round(baseWaterM3 * upgradeDemandMult * 10) / 10;
-  const sewageOutputM3 = Math.round(baseSewageM3 * upgradeDemandMult * 10) / 10;
+  const baseWaterM3 = def.effects.waterDemandM3 ?? use.waterM3;
+  const powerDemandMW = round6((def.effects.powerDemandMW ?? use.powerMW) * upgradeDemandMult);
+  const waterDemandM3 = round3(baseWaterM3 * upgradeDemandMult);
+  const sewageOutputM3 = round3((def.effects.sewageOutputM3 ?? baseWaterM3 * SEWAGE_SHARE.commercial) * upgradeDemandMult);
 
   return {
     powerDemandMW,
@@ -1148,7 +1114,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         st.powered = true;
         st.powerState = 'powered';
       } else if (usedMW <= brownoutCeiling) {
-        st.powerRatio = Math.max(0.35, Math.round((genMW / Math.max(demandMW, 0.1)) * 100) / 100);
+        st.powerRatio = Math.max(0.35, Math.round((genMW / demandMW) * 100) / 100);
         st.powered = true;
         st.powerState = 'brownout';
       } else {
@@ -1161,8 +1127,8 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     if (genMW > 0 || consumers.length > 0) {
       subgrids.push({
         id: cid + 1,
-        generationMW: Math.round(genMW * 10) / 10,
-        demandMW: Math.round(demandMW * 10) / 10,
+        generationMW: round3(genMW),
+        demandMW: round3(demandMW),
         loadPct,
         overloaded,
         generatorCount: subgridGenCount[cid],
@@ -1220,7 +1186,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         } else {
           hasSource = true;
           activeWaterSources++;
-          rawSupply += 450 * capMult * maxSourceRichness * st.powerRatio;
+          rawSupply += WATERWORKS_M3.pumpStation * capMult * maxSourceRichness * st.powerRatio;
           centers.push(b.position);
         }
       } else if (b.type === BuildingType.WATER_TOWER) {
@@ -1228,13 +1194,13 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         if (onSource) {
           hasSource = true;
           activeWaterSources++;
-          rawSupply += 150 * capMult * effPower;
+          rawSupply += WATERWORKS_M3.tower * capMult * effPower;
           centers.push(b.position);
           if (st.powerRatio <= 0) {
             facilityNotes.set(b.id, 'Gravity reserve only (35%): connect Power Grid for full pressure');
           }
         } else {
-          reservoirSupply += 120 * capMult * effPower;
+          reservoirSupply += 0.8 * WATERWORKS_M3.tower * capMult * effPower;
           centers.push(b.position);
         }
       } else if (b.type === BuildingType.WATER_TREATMENT) {
@@ -1246,9 +1212,9 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
           if (onSource) {
             hasSource = true;
             activeWaterSources++;
-            rawSupply += 1000 * capMult * st.powerRatio;
+            rawSupply += WATERWORKS_M3.treatmentPlant * capMult * st.powerRatio;
           } else {
-            reservoirSupply += 900 * capMult * st.powerRatio;
+            reservoirSupply += 0.9 * WATERWORKS_M3.treatmentPlant * capMult * st.powerRatio;
           }
         }
       }
@@ -1386,7 +1352,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
       const b = byId.get(bid)!;
       if (!isSewageFacilityBuilding(b.type)) continue;
       const st = statusMap.get(b.id)!;
-      const rated = (BUILDING_DEFS[b.type]?.effects?.sewageCapacityM3 ?? 300)
+      const rated = (BUILDING_DEFS[b.type]?.effects?.sewageCapacityM3 ?? WATERWORKS_M3.sewageStation)
         * getPumpCapacityMultiplier(b)
         * getUpgradeOutputMultiplier(b);
       const effPower = b.type === BuildingType.SEWAGE_PUMP_STATION
@@ -1552,26 +1518,24 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const totalWaterSupply = waterSubnetSupply.reduce((s, v) => s + v, 0);
   const totalSewageCap = sewageSubnetCap.reduce((s, v) => s + v, 0);
 
-  const round1 = (n: number) => Math.round(n * 10) / 10;
-
   const summary: UtilitySummary = {
-    powerGenerationMW: round1(totalGenMW),
-    powerDemandMW: round1(totalPowerDemand),
+    powerGenerationMW: round3(totalGenMW),
+    powerDemandMW: round3(totalPowerDemand),
     powerLoadPct: totalGenMW > 0 ? Math.round((totalPowerDemand / totalGenMW) * 100) : (totalPowerDemand > 0 ? 100 : 0),
     poweredBuildings,
     unpoweredBuildings,
     brownoutBuildings,
     powerSubgrids: subgrids.filter(g => g.generationMW > 0).length,
 
-    waterSupplyM3: Math.round(totalWaterSupply),
-    waterDemandM3: Math.round(totalWaterDemand),
+    waterSupplyM3: round3(totalWaterSupply),
+    waterDemandM3: round3(totalWaterDemand),
     waterLoadPct: totalWaterSupply > 0 ? Math.round((totalWaterDemand / totalWaterSupply) * 100) : (totalWaterDemand > 0 ? 100 : 0),
     wateredBuildings,
     unwateredBuildings,
     activeWaterSources,
 
-    sewageCapacityM3: Math.round(totalSewageCap),
-    sewageDemandM3: Math.round(totalSewageDemand),
+    sewageCapacityM3: round3(totalSewageCap),
+    sewageDemandM3: round3(totalSewageDemand),
     sewageLoadPct: totalSewageCap > 0 ? Math.round((totalSewageDemand / totalSewageCap) * 100) : (totalSewageDemand > 0 ? 100 : 0),
     drainedBuildings,
     backedUpBuildings,

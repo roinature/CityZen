@@ -120,10 +120,10 @@ const RETIRE_LOAD = 0.7;
 /** What being rid of a coal plant is worth, beyond its land, upkeep and effect on happiness. */
 const CLEAN_AIR_WORTH = 1500;
 /** Rough price of generating one more MW, charged to pumps that draw it. */
-const MW_PRICE = 30;
-/** A new service must reach this many unserved residents, and this share of what it can handle. */
+const MW_PRICE = 130;
+/** A new service must reach this many unserved residents, and this many for each $ of its upkeep. */
 const MIN_NEW_SERVICE_GAIN = 30;
-const MIN_NEW_SERVICE_USE = 0.1;
+const MIN_SERVED_PER_UPKEEP = 3;
 const MIN_UPGRADE_SERVICE_GAIN = 15;
 /** What reaching a lot that nothing covers yet is worth when siting a service. */
 const NEW_COVERAGE_WORTH = 1.5;
@@ -1006,7 +1006,7 @@ class Planner {
           (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
         return site >= 0 && draft.place(category, type, site) !== null;
       },
-    }))), Math.max(1, demand / LOAD_TARGET), 0);
+    }))), Math.max(0.1, demand / LOAD_TARGET), 0);
   }
 
   /** Adds generation to every overloaded grid. */
@@ -1540,7 +1540,7 @@ class Planner {
         };
         for (const type of types) {
           const building: PlacedBuilding = { id: `site-${step}`, type, position: { x: 0, z: 0 }, placedBy: '', placedAt: 0 };
-          const site = bestSite(building, providers, first ? 0 : Math.max(MIN_NEW_SERVICE_GAIN, MIN_NEW_SERVICE_USE * serviceCapacity(building)));
+          const site = bestSite(building, providers, first ? 0 : Math.max(MIN_NEW_SERVICE_GAIN, MIN_SERVED_PER_UPKEEP * (BUILDING_DEFS[type].effects.maintenance ?? 0)));
           if (!sites.get(type)!.length) blocked = true;
           if (!site) continue;
           consider(Math.max(1, site.gain), ownershipPrice(type), () => {

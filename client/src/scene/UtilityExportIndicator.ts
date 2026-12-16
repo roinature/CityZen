@@ -13,6 +13,7 @@ import {
   getUtilityEdgeCells,
 } from '@cityzen/shared';
 import { PIPE_HEIGHT, PIPE_RADIUS } from '../world/PipeLayout.js';
+import { formatAmount } from '../ui/utilityFormat.js';
 
 const KIND_COLOR: Record<UtilityExportKind, number> = {
   power: 0xffd54f,
@@ -295,7 +296,7 @@ export class UtilityExportIndicator {
     const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
     const lines: Array<{ text: string; color: string }> = [{ text: `→ ${townName}`, color: '#ffffff' }];
     if (deal) {
-      lines.push({ text: `${KIND_LABEL[kind]}: ${deal.amount} / ${deal.contracted} ${KIND_UNIT[kind]} contracted`, color });
+      lines.push({ text: `${KIND_LABEL[kind]}: ${formatAmount(deal.amount)} / ${formatAmount(deal.contracted)} ${KIND_UNIT[kind]} contracted`, color });
       lines.push({ text: `+$${deal.income.toFixed(2)}/tick`, color: '#a5d6a7' });
       if (deal.penalty > 0) lines.push({ text: `−$${deal.penalty.toFixed(2)}/tick shortfall`, color: '#ff9e93' });
     } else {

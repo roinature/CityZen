@@ -5,6 +5,7 @@ import {
   getZoneLevelHappinessRequirement, isUtilityConduit, isZone,
   type CityMaslowProfile, type CityState, type ResidentCluster, type UtilityLayer,
 } from '@cityzen/shared';
+import { formatPower } from './utilityFormat.js';
 
 export const LOW_HAPPINESS = 40;
 
@@ -86,7 +87,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
     if (u.unpoweredBuildings > 0 || u.brownoutBuildings > 0) {
       advice.push({
         title: u.powerDemandMW > u.powerGenerationMW
-          ? `Expand power generation (${u.powerDemandMW.toFixed(1)} / ${u.powerGenerationMW.toFixed(1)} MW)`
+          ? `Expand power generation (${formatPower(u.powerDemandMW)} / ${formatPower(u.powerGenerationMW)})`
           : 'Connect buildings to the Power Grid',
         detail: u.powerDemandMW > u.powerGenerationMW
           ? 'Electricity demand exceeds generator capacity, causing brownouts and blackouts. Add a generator and link it with Power Lines.'

@@ -27,6 +27,7 @@ import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHapp
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
+import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
 /** Map layers in the switcher: the utility layers plus the view-only Services layer. */
 export type MapLayer = UtilityLayer | 'services';
@@ -119,9 +120,9 @@ function formatBuildingSpec(type: BuildingType): string {
   } else {
     parts.push(`${def.size.w}×${def.size.d}`);
   }
-  if (e.powerGenerationMW) parts.push(`+${e.powerGenerationMW} MW`, 'range 6');
-  if (e.waterSupplyM3) parts.push(`${e.waterSupplyM3} m³/h`);
-  if (e.sewageCapacityM3) parts.push(`${e.sewageCapacityM3} m³/h`);
+  if (e.powerGenerationMW) parts.push(`+${formatPower(e.powerGenerationMW)}`, 'range 6');
+  if (e.waterSupplyM3) parts.push(formatFlow(e.waterSupplyM3));
+  if (e.sewageCapacityM3) parts.push(formatFlow(e.sewageCapacityM3));
   if (e.requiresWaterSource) parts.push('source');
   if (type === BuildingType.ENERGY_SUBSTATION) parts.push('range 9');
   return parts.join(' · ');
@@ -781,7 +782,7 @@ export class UtilityLayerEditor {
       s.unpoweredBuildings > 0 ? 'alert'
         : s.brownoutBuildings > 0 || s.powerLoadPct > 90 ? 'warn'
         : consumers > 0 || s.powerGenerationMW > 0 ? 'ok' : 'idle',
-      `${s.powerDemandMW.toFixed(1)} / ${s.powerGenerationMW.toFixed(1)} MW` +
+      `${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)}` +
         (s.unpoweredBuildings > 0 ? ` (${s.unpoweredBuildings} unpowered)` : '') +
         ' · Press L',
     );
@@ -790,7 +791,7 @@ export class UtilityLayerEditor {
       s.unwateredBuildings > 0 ? 'alert'
         : s.waterLoadPct > 90 ? 'warn'
         : consumers > 0 || s.waterSupplyM3 > 0 ? 'ok' : 'idle',
-      `${s.waterDemandM3} / ${s.waterSupplyM3} m³/h` +
+      `${formatAmount(s.waterDemandM3)} / ${formatFlow(s.waterSupplyM3)}` +
         (s.unwateredBuildings > 0 ? ` (${s.unwateredBuildings} dry)` : '') +
         ' · Press L',
     );
@@ -799,7 +800,7 @@ export class UtilityLayerEditor {
       s.backedUpBuildings > 0 ? 'alert'
         : s.sewageLoadPct > 90 ? 'warn'
         : consumers > 0 || s.sewageCapacityM3 > 0 ? 'ok' : 'idle',
-      `${s.sewageDemandM3} / ${s.sewageCapacityM3} m³/h` +
+      `${formatAmount(s.sewageDemandM3)} / ${formatFlow(s.sewageCapacityM3)}` +
         (s.backedUpBuildings > 0 ? ` (${s.backedUpBuildings} backed up)` : '') +
         ' · Press L',
     );
@@ -824,8 +825,8 @@ export class UtilityLayerEditor {
     if (this.activeLayer === 'power') {
       const totalBld = s.poweredBuildings + s.unpoweredBuildings;
       this.renderStatRows([
-        ['Generation', `${s.powerGenerationMW.toFixed(1)} MW`],
-        ['Consumption', `${s.powerDemandMW.toFixed(1)} MW (${s.powerLoadPct}%)`],
+        ['Generation', formatPower(s.powerGenerationMW)],
+        ['Consumption', `${formatPower(s.powerDemandMW)} (${s.powerLoadPct}%)`],
         ['Powered Buildings', `${s.poweredBuildings} / ${totalBld}`],
         ['Active Subgrids', `${s.powerSubgrids}`],
         ...this.exportRows('power', 'MW'),
@@ -835,7 +836,7 @@ export class UtilityLayerEditor {
       if (s.powerGenerationMW <= 0 && totalBld > 0) {
         this.hintEl.textContent = 'No power generation! Build a Wind Turbine, Solar Farm, or Coal Plant and wire Power Lines.';
       } else if (s.powerDemandMW > s.powerGenerationMW) {
-        this.hintEl.textContent = `Grid overloaded (${s.powerDemandMW.toFixed(1)} / ${s.powerGenerationMW.toFixed(1)} MW)! Add generators to stop brownouts and blackouts.`;
+        this.hintEl.textContent = `Grid overloaded (${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)})! Add generators to stop brownouts and blackouts.`;
       } else if (s.unpoweredBuildings > 0) {
         this.hintEl.textContent = `${s.unpoweredBuildings} building${s.unpoweredBuildings === 1 ? ' is' : 's are'} outside grid reach. Stretch Power Lines to the edge of your zoned district (zones pass electricity automatically).`;
       } else if (s.powerSubgrids > 1) {
@@ -846,8 +847,8 @@ export class UtilityLayerEditor {
     } else if (this.activeLayer === 'water') {
       const totalBld = s.wateredBuildings + s.unwateredBuildings;
       this.renderStatRows([
-        ['Water Supply', `${s.waterSupplyM3} m³/h`],
-        ['Water Demand', `${s.waterDemandM3} m³/h (${s.waterLoadPct}%)`],
+        ['Water Supply', formatFlow(s.waterSupplyM3)],
+        ['Water Demand', `${formatFlow(s.waterDemandM3)} (${s.waterLoadPct}%)`],
         ['Supplied Buildings', `${s.wateredBuildings} / ${totalBld}`],
         ['Active Sources', `${s.activeWaterSources}`],
         ...this.exportRows('water', 'm³/h'),
@@ -869,8 +870,8 @@ export class UtilityLayerEditor {
     } else if (this.activeLayer === 'sewage') {
       const totalBld = s.drainedBuildings + s.backedUpBuildings;
       this.renderStatRows([
-        ['Treatment Cap.', `${s.sewageCapacityM3} m³/h`],
-        ['Wastewater Load', `${s.sewageDemandM3} m³/h (${s.sewageLoadPct}%)`],
+        ['Treatment Cap.', formatFlow(s.sewageCapacityM3)],
+        ['Wastewater Load', `${formatFlow(s.sewageDemandM3)} (${s.sewageLoadPct}%)`],
         ['Drained Buildings', `${s.drainedBuildings} / ${totalBld}`],
         ...this.exportRows('sewage', 'm³/h'),
       ]);
@@ -969,11 +970,11 @@ export class UtilityLayerEditor {
     if (this.activeLayer === 'services') {
       parts.push(`radius ${Math.round(getServiceRadius(b) * 10) / 10}`);
     } else if (this.activeLayer === 'power' && e.powerGenerationMW) {
-      parts.push(`+${e.powerGenerationMW} MW`);
+      parts.push(`+${formatPower(e.powerGenerationMW)}`);
     } else if (this.activeLayer === 'water' && e.waterSupplyM3) {
-      parts.push(`${e.waterSupplyM3} m³/h`);
+      parts.push(formatFlow(e.waterSupplyM3));
     } else if (this.activeLayer === 'sewage' && e.sewageCapacityM3) {
-      parts.push(`${e.sewageCapacityM3} m³/h`);
+      parts.push(formatFlow(e.sewageCapacityM3));
     }
     if (b.upgradeLevel) parts.push(`tier ${b.upgradeLevel}`);
     if (b.pumpLevel && b.pumpLevel > 1) parts.push(`power lv ${b.pumpLevel}`);

@@ -1,8 +1,9 @@
 /**
  * Real US figures behind the city's economy: what things cost, use and serve.
  *
- * Reference data only. Nothing in the simulation reads this file yet; game
- * values are to be derived from it, so a number is argued about in one place.
+ * Reference data only, so a number is argued about in one place. Utility demand,
+ * plant output and service capacities are worked out from it in capacity.ts;
+ * the money figures are not used by the simulation yet.
  *
  * Rules:
  * - Every figure names its source. One without a source belongs in
@@ -61,6 +62,21 @@ export const REAL_SOURCES = {
   imlsLibraries: { title: 'IMLS Public Libraries Survey, FY 2018 tables', url: 'https://www.imls.gov/sites/default/files/2021-02/fy2018_pls_tables.pdf', checked: 'page' },
   tplParks: { title: 'Axios: 2025 ParkScore (Trust for Public Land)', url: 'https://www.axios.com/local/washington-dc/2025/05/21/best-public-parks-in-us-dc', checked: 'excerpt' },
   kcStadium: { title: "Front Office Sports: Kansas City's $117M soccer stadium", url: 'https://frontofficesports.com/kansas-citys-117m-made-for-soccer-stadium-nearly-complete', checked: 'page' },
+  eiaFossilFactors: { title: 'EIA Electric Power Annual, Table 4.8.A: Capacity factors, fossil fuels', url: 'https://www.eia.gov/electricity/annual/html/epa_04_08_a.html', checked: 'page' },
+  eiaCleanFactors: { title: 'EIA Electric Power Annual, Table 4.8.B: Capacity factors, other sources', url: 'https://www.eia.gov/electricity/annual/html/epa_04_08_b.html', checked: 'page' },
+  doeWind: { title: 'DOE: Land-Based Wind Market Report, 2024 edition', url: 'https://www.energy.gov/cmei/systems/land-based-wind-market-report-2024-edition', checked: 'page' },
+  eiaFactories: { title: 'EIA MECS 2018, Table 11.1: Electricity components of net demand', url: 'https://www.eia.gov/consumption/manufacturing/data/2018/pdf/Table11_1.pdf', checked: 'page' },
+  blsFactories: { title: 'BLS Current Employment Statistics, Table 6a, 2018', url: 'https://www.bls.gov/ces/data/employment-and-earnings/2018/table6a_201812.pdf', checked: 'excerpt' },
+  eiaBuildings: { title: 'EIA CBECS 2018, Table C22', url: 'https://www.eia.gov/consumption/commercial/data/2018/ce/pdf/c22.pdf', checked: 'page' },
+  eiaBuildingWater: { title: 'EIA CBECS 2012: Water consumption in large buildings', url: 'https://www.eia.gov/consumption/commercial/reports/2012/water/', checked: 'page' },
+  aceeeWater: { title: 'ACEEE 2009: Energy use of water and wastewater plants (citing EPRI)', url: 'https://www.aceee.org/files/proceedings/2009/data/papers/6_83.pdf', checked: 'page' },
+  aceeeSupply: { title: 'ACEEE 2005: Saving energy in the municipal water and wastewater sector (citing EPRI)', url: 'https://www.aceee.org/files/proceedings/2005/data/papers/SS05_Panel05_Paper05.pdf', checked: 'page' },
+  bjsPolice: { title: 'BJS: Census of State and Local Law Enforcement Agencies, 2018', url: 'https://bjs.ojp.gov/sites/g/files/xyckuh236/files/media/document/csllea18st.pdf', checked: 'page' },
+  bjsJails: { title: 'BJS: Jail Inmates in 2023', url: 'https://bjs.ojp.gov/document/ji23st.pdf', checked: 'page' },
+  ahaHospitals: { title: 'AHA: Fast Facts on US Hospitals, 2026', url: 'https://www.aha.org/statistics/fast-facts-us-hospitals', checked: 'page' },
+  hrsaClinics: { title: 'HRSA: Impact of the Health Center Program', url: 'https://bphc.hrsa.gov/about-health-center-program/impact-health-center-program', checked: 'excerpt' },
+  ncesEnrollment: { title: 'NCES Fast Facts: Back-to-school statistics, fall 2022 enrollment', url: 'https://nces.ed.gov/fastfacts/display.asp?id=372', checked: 'page' },
+  nrpaParks: { title: 'NRPA Agency Performance Review, 2026', url: 'https://www.nrpa.org/globalassets/research/research-reports/2026-agency-performance-review.pdf', checked: 'page' },
   nahbHome: { title: 'NAHB: Cost of constructing a home in 2024', url: 'https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/', checked: 'excerpt' },
 } as const satisfies Record<string, RealSource>;
 
@@ -69,11 +85,14 @@ export type RealSourceId = keyof typeof REAL_SOURCES;
 /** Years the CPI table covers, so every figure in dollars can be restated. */
 export type RealYear = 2015 | 2018 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026;
 
+/** Years with no price index here, so only for figures that are not money. */
+export type UnpricedYear = 2005 | 2009 | 2012;
+
 export interface RealFigure {
   value: number;
   unit: string;
   /** Year the figure describes; for money, also the year of its dollars. */
-  year: RealYear;
+  year: RealYear | UnpricedYear;
   source: RealSourceId;
   /**
    * `national`: a US-wide statistic or engineering study.
@@ -85,7 +104,7 @@ export interface RealFigure {
 }
 
 const fig = (
-  value: number, unit: string, year: RealYear, source: RealSourceId,
+  value: number, unit: string, year: RealFigure['year'], source: RealSourceId,
   basis: RealFigure['basis'] = 'national', note?: string,
 ): RealFigure => ({ value, unit, year, source, basis, ...(note ? { note } : {}) });
 
@@ -132,11 +151,45 @@ export const REAL_WORLD = {
     nuclearBuild: fig(7_861, '$ per kW', 2023, 'eiaPlants', 'national', 'Two AP1000 units, 2,156 MW. Excludes financing.'),
     nuclearFixedOperating: fig(156.2, '$ per kW per year', 2023, 'eiaPlants'),
     nuclearVariableOperating: fig(2.52, '$ per MWh', 2023, 'eiaPlants', 'national', 'Excludes fuel.'),
+    windTurbineSize: fig(3.4, 'MW per turbine', 2023, 'doeWind', 'national', 'Average of those installed in 2023.'),
+    windCapacityFactor: fig(0.343, 'average output as a share of rated output', 2024, 'eiaCleanFactors'),
+    solarCapacityFactor: fig(0.232, 'average output as a share of rated output', 2024, 'eiaCleanFactors'),
+    nuclearCapacityFactor: fig(0.908, 'average output as a share of rated output', 2024, 'eiaCleanFactors'),
+    coalCapacityFactor: fig(0.426, 'average output as a share of rated output', 2024, 'eiaFossilFactors'),
+    factoryUse: fig(894_476e6, 'kWh per year, all US manufacturing', 2018, 'eiaFactories', 'national', 'Net demand, including power made on site.'),
+    factoryWorkers: fig(12_749_000, 'manufacturing employees', 2018, 'blsFactories', 'national', 'Mean of July to October 2018.'),
+    /** Electricity per square foot of floor, by what a building is for. */
+    educationIntensity: fig(9.1, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Schools, K-12.'),
+    collegeIntensity: fig(12.6, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    clinicIntensity: fig(18.9, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    hospitalIntensity: fig(28.8, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    laboratoryIntensity: fig(32.1, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    officeIntensity: fig(12.8, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Government offices.'),
+    courthouseIntensity: fig(11.6, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    stationIntensity: fig(12.8, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Fire and police stations.'),
+    jailIntensity: fig(17.3, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Public order buildings other than stations and courthouses.'),
+    libraryIntensity: fig(15.7, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    cultureIntensity: fig(13.2, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Entertainment and culture.'),
+    recreationIntensity: fig(13.0, 'kWh per square foot per year', 2018, 'eiaBuildings'),
+    vehicleIntensity: fig(5.1, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Vehicle storage and maintenance.'),
+    repairIntensity: fig(6.1, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Vehicle service and repair.'),
+    warehouseIntensity: fig(5.9, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Distribution and shipping centers.'),
+    convenienceIntensity: fig(50.7, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Convenience stores, with or without gas.'),
+    otherIntensity: fig(27.8, 'kWh per square foot per year', 2018, 'eiaBuildings', 'national', 'Buildings that fit no other group.'),
     smallNuclearBuild: fig(8_936, '$ per kW', 2023, 'eiaPlants', 'national', 'Six 80 MW modules: closest to the 280 MW plant in the game.'),
   },
 
   water: {
     homeUse: fig(82, 'gallons per resident per day', 2015, 'usgsWater'),
+    commercialUse: fig(50.1, 'gallons per worker per day', 2012, 'eiaBuildingWater', 'national', 'Buildings over 200,000 square feet only.'),
+    buildingUse: fig(20, 'gallons per square foot per year', 2012, 'eiaBuildingWater', 'national', 'Buildings over 200,000 square feet only.'),
+    hospitalUse: fig(50, 'gallons per square foot per year', 2012, 'eiaBuildingWater', 'national', 'Published as "almost 50".'),
+    publicOrderUse: fig(42, 'gallons per square foot per year', 2012, 'eiaBuildingWater', 'national', 'Includes prisons.'),
+    warehouseUse: fig(3.4, 'gallons per square foot per year', 2012, 'eiaBuildingWater'),
+    surfaceWaterPower: fig(1_450, 'kWh per million gallons', 2005, 'aceeeSupply', 'national', 'Middle of 1,400-1,500.'),
+    groundWaterPower: fig(1_824, 'kWh per million gallons', 2005, 'aceeeSupply'),
+    sewagePower: fig(1_200, 'kWh per million gallons', 2009, 'aceeeWater', 'national', 'All plants. Measured in 1996.'),
+    activatedSludgePower: fig(1_850, 'kWh per million gallons', 2009, 'aceeeWater', 'national', 'Middle of 1,300-2,400.'),
     treatmentPlantBuild: fig(50e6, '$', 2025, 'seymourWater', 'project', 'Seymour, Indiana.'),
     treatmentPlantCapacity: fig(4.5, 'million gallons per day', 2025, 'seymourWater', 'project'),
     /** Large-plant branch of EPA's curve: cost = perMgd x capacity + base, for 0.6 to 5 million gallons per day. */
@@ -175,11 +228,18 @@ export const REAL_WORLD = {
     elementaryBuild: fig(154_187_997 / 3, '$ per school', 2025, 'ncSchools', 'state', 'Mean of 3 schools. Excludes land, furniture and design.'),
     highBuild: fig(210_974_120 / 2, '$ per school', 2025, 'ncSchools', 'state', 'Mean of 2 schools. Excludes land, furniture and design.'),
     spendingPerStudent: fig(16_560, '$ per student per year', 2023, 'ncesSpending', 'national', 'Current spending, 2022-23, by fall enrollment.'),
+    lowerEnrollment: fig(34.1e6, 'public students, pre-K to grade 8', 2022, 'ncesEnrollment'),
+    upperEnrollment: fig(15.5e6, 'public students, grades 9 to 12', 2022, 'ncesEnrollment'),
+    libraries: fig(16_589, 'central and branch libraries', 2018, 'imlsLibraries'),
+    libraryArea: fig(12_677.8, 'square feet per library', 2018, 'imlsLibraries'),
     librarySpending: fig(40.75, '$ per resident per year', 2018, 'imlsLibraries'),
   },
 
   safety: {
     policeSpending: fig(135e9, '$ per year, state and local', 2021, 'tpcPolice'),
+    policeAgencies: fig(17_541, 'state and local law enforcement agencies', 2018, 'bjsPolice'),
+    policeOfficers: fig(2.41, 'full-time sworn officers per 1,000 residents', 2018, 'bjsPolice'),
+    usJailBeds: fig(915_800, 'jail beds', 2023, 'bjsJails'),
     policeHqBuild: fig(50e6, '$', 2025, 'lynchburgPolice', 'project', 'Lynchburg, Virginia: 96,000 sq ft.'),
     jailBuild: fig(84.5e6, '$', 2025, 'penobscotJail', 'project', 'Penobscot County, Maine: top of a $72.7-84.5M estimate.'),
     jailBeds: fig(258, 'beds', 2025, 'penobscotJail', 'project'),
@@ -189,10 +249,14 @@ export const REAL_WORLD = {
   },
 
   health: {
+    hospitals: fig(5_121, 'community hospitals', 2024, 'ahaHospitals'),
+    clinicPatients: fig(32.4e6, 'patients per year at federally funded health centers', 2024, 'hrsaClinics'),
+    clinicSites: fig(16_200, 'health center sites', 2024, 'hrsaClinics'),
     hospitalDay: fig(3_297.26, '$ per adjusted inpatient day', 2024, 'kffDay'),
   },
 
   leisure: {
+    residentsPerPark: fig(2_437, 'residents per park', 2025, 'nrpaParks', 'national', 'Typical agency, surveyed 2023-2025.'),
     parkSpending: fig(133, '$ per resident per year', 2025, 'tplParks', 'national', 'Average of large cities.'),
     stadiumBuild: fig(117e6, '$', 2023, 'kcStadium', 'project', 'Kansas City women\'s soccer stadium.'),
     stadiumSeats: fig(11_500, 'seats', 2023, 'kcStadium', 'project'),
@@ -222,7 +286,9 @@ const CPI: Record<RealYear, number> = {
 /** A dollar figure restated in 2025 dollars, by general inflation (construction has risen faster). */
 export function dollars2025(figure: RealFigure): number {
   if (!figure.unit.startsWith('$')) throw new Error(`Not a dollar figure: ${figure.unit}`);
-  return figure.value * (CPI[2025] / CPI[figure.year]);
+  const index = (CPI as Partial<Record<number, number>>)[figure.year];
+  if (index === undefined) throw new Error(`No price index for ${figure.year}`);
+  return figure.value * (CPI[2025] / index);
 }
 
 export const METRES_PER_MILE = 1609.344;
@@ -242,7 +308,7 @@ export function annualDebtService(principal: number, rate: number, years: number
   return principal * rate / (1 - (1 + rate) ** -years);
 }
 
-const { people, income, finance, power, water, waste, roads, education, safety, homes } = REAL_WORLD;
+const { people, income, finance, power, water, waste, roads, education, safety, health, homes } = REAL_WORLD;
 
 /** US residents, from the hospital bed count and rate (the Census site blocks automated reading). */
 const residents2020 = people.hospitalBeds2020.value / people.hospitalBedsPer1000In2020.value * 1000;
@@ -268,6 +334,18 @@ export const REAL_DERIVED = {
   homePowerKwPerResident: power.homeMonthlyUse.value * 12 / HOURS_PER_YEAR / people.householdSize.value,
   /** Average draw per commercial job, in kW. */
   workPowerKwPerJob: power.commercialUsePerWorker.value / HOURS_PER_YEAR,
+  /** Average draw per factory job, in kW. */
+  factoryPowerKwPerJob: power.factoryUse.value / HOURS_PER_YEAR / power.factoryWorkers.value,
+  workWaterM3PerJobDay: water.commercialUse.value * M3_PER_GALLON,
+  /** The resident count is from 2020, against 2018 counts of agencies and libraries. */
+  residentsPerPoliceAgency: residents2020 / safety.policeAgencies.value,
+  residentsPerLibrary: residents2020 / education.libraries.value,
+  residentsPerJailBed: residents2024 / safety.usJailBeds.value,
+  residentsPerHospital: residents2024 / health.hospitals.value,
+  patientsPerClinic: health.clinicPatients.value / health.clinicSites.value,
+  /** Residents whose children fill one average school. The resident count is from 2021, against 2022 enrollment. */
+  residentsPerElementary: education.elementaryEnrollment.value * residents2021 / education.lowerEnrollment.value,
+  residentsPerHighSchool: education.highEnrollment.value * residents2021 / education.upperEnrollment.value,
   homeWaterM3PerResidentDay: water.homeUse.value * M3_PER_GALLON,
   wasteKgPerResidentDay: waste.generated.value * KG_PER_POUND,
   waterPlantBuildPerMgd: dollars2025(water.treatmentPlantBuild) / water.treatmentPlantCapacity.value,
@@ -279,16 +357,16 @@ export const REAL_DERIVED = {
   houseBuildPerSqFt: dollars2025(homes.houseBuild) / homes.houseArea.value,
 } as const;
 
-/** Needed for the conversion, but no trustworthy figure was found. Fill these in, or mark the game value as a design choice. */
+/** Needed for the conversion, but no trustworthy figure was found. Fill these in, or mark the game value as an estimate (see CAPACITY_ESTIMATES). */
 export const REAL_WORLD_GAPS: readonly string[] = [
-  'Age structure: shares under 18 and over 65, and students per resident',
-  'Power: substations, distribution lines, capacity factors, peak-to-average demand, industrial use per job, fuel',
-  'Water: water towers, pump stations, mains per mile, plant operating cost, industrial and commercial use per job',
+  'Age structure: shares under 18 and over 65',
+  'Power: substations, distribution lines, peak-to-average demand, fuel',
+  'Water: water towers, pump stations, mains per mile, plant operating cost, industrial use per job',
   'Sewage and waste: sewer pipe per mile, plant operating cost, truck price and daily load',
   'Roads: dirt roads, yearly upkeep per mile, parking, garages, gas stations',
   'Rail: electrification, level crossings, stations, depots, freight yards, operating cost',
   'Transit: bus cost per service hour, depots, taxi stands, ferries',
-  'Safety: officers per resident, local police stations, academies, staff per fire station, helicopters, vehicle prices',
+  'Safety: how many residents one police station covers, academies, staff per fire station, helicopters, vehicle prices',
   'Health: hospital build cost per bed (published guides disagree by 7x), clinics, research centers, cemeteries',
   'Education: university and library buildings, university operating cost',
   'Government: city hall, courthouse, parliament, monuments',

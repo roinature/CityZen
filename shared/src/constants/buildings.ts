@@ -1,5 +1,6 @@
 import { BuildingType, ZoneDensity, type BuildingDef, type ZoneType } from '../types/building.js';
 import { MaslowNeed } from '../types/person.js';
+import { CELL_POWER_MW, PLANT_OUTPUT_MW, RESIDENTS_SERVED, WATERWORKS_M3, WATERWORKS_POWER_MW } from './capacity.js';
 
 /** Treasury cost of repairing a car from wrecked (damage 1) to new at an Auto Repair Garage. */
 export const CAR_REPAIR_FULL_COST = 600;
@@ -152,7 +153,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     label: 'Electrified Rail',
     cost: 50,
     size: { w: 1, d: 1 },
-    effects: { maintenance: 0.3, powerDemandMW: 0.04 },
+    effects: { maintenance: 0.3, powerDemandMW: CELL_POWER_MW.electrifiedRail },
     color: '#546E7A',
     height: 0.9,
     speedMultiplier: 2.4,
@@ -162,7 +163,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     label: 'Level Crossing',
     cost: 60,
     size: { w: 1, d: 1 },
-    effects: { maintenance: 0.25, powerDemandMW: 0.02 },
+    effects: { maintenance: 0.25, powerDemandMW: CELL_POWER_MW.railCrossing },
     color: '#D84315',
     height: 0.4,
     speedMultiplier: 1.0,
@@ -177,7 +178,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       jobs: 16,
       happiness: 3,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 8, capacityServed: 250 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 8, capacityServed: RESIDENTS_SERVED[BuildingType.RAIL_DEPOT] },
       ],
     },
     color: '#8D4E3B',
@@ -193,7 +194,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       jobs: 32,
       happiness: -1,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 10, capacityServed: 400 },
+        { need: MaslowNeed.ESTEEM, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.RAIL_FREIGHT_YARD] },
       ],
     },
     color: '#E65100',
@@ -209,8 +210,8 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       happiness: 10, maintenance: 3,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 8, capacityServed: 100 },
-        { need: MaslowNeed.LOVE_BELONGING, value: 5, capacityServed: 80 },
+        { need: MaslowNeed.AESTHETIC, value: 8, capacityServed: RESIDENTS_SERVED[BuildingType.PARK] },
+        { need: MaslowNeed.LOVE_BELONGING, value: 5, capacityServed: RESIDENTS_SERVED[BuildingType.PARK] },
       ],
     },
     color: '#8BC34A',
@@ -296,9 +297,9 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 1, d: 1 },
     effects: {
       maintenance: 5, happiness: 2,
-      powerGenerationMW: 8,
+      powerGenerationMW: PLANT_OUTPUT_MW.wind,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 10, capacityServed: 100 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_WIND_TURBINE] },
       ],
     },
     color: '#E0E0E0',
@@ -311,9 +312,9 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 2, d: 2 },
     effects: {
       maintenance: 8, happiness: 1,
-      powerGenerationMW: 22,
+      powerGenerationMW: PLANT_OUTPUT_MW.solar,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 12, capacityServed: 250 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_SOLAR_FARM] },
       ],
     },
     color: '#1565C0',
@@ -326,9 +327,9 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, d: 3 },
     effects: {
       maintenance: 25, happiness: -10,
-      powerGenerationMW: 80,
+      powerGenerationMW: PLANT_OUTPUT_MW.coal,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 18, capacityServed: 800 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_COAL_PLANT] },
       ],
     },
     color: '#424242',
@@ -341,9 +342,9 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 4, d: 4 },
     effects: {
       maintenance: 50, happiness: -5,
-      powerGenerationMW: 280,
+      powerGenerationMW: PLANT_OUTPUT_MW.nuclear,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 25, capacityServed: 2000 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_NUCLEAR_PLANT] },
       ],
     },
     color: '#7B1FA2',
@@ -358,10 +359,10 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 1, d: 1 },
     effects: {
       maintenance: 3,
-      powerDemandMW: 0.5,
-      waterSupplyM3: 150,
+      powerDemandMW: WATERWORKS_POWER_MW.tower,
+      waterSupplyM3: WATERWORKS_M3.tower,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 10, capacityServed: 150 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.WATER_TOWER] },
       ],
     },
     color: '#4FC3F7',
@@ -374,11 +375,11 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 2, d: 2 },
     effects: {
       maintenance: 8,
-      powerDemandMW: 2.0,
-      waterSupplyM3: 450,
+      powerDemandMW: WATERWORKS_POWER_MW.pumpStation,
+      waterSupplyM3: WATERWORKS_M3.pumpStation,
       requiresWaterSource: true,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 14, capacityServed: 400 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 14, capacityServed: RESIDENTS_SERVED[BuildingType.WATER_PUMP_STATION] },
       ],
     },
     color: '#0288D1',
@@ -391,10 +392,10 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, d: 3 },
     effects: {
       maintenance: 20,
-      powerDemandMW: 5.0,
-      waterSupplyM3: 1000,
+      powerDemandMW: WATERWORKS_POWER_MW.treatmentPlant,
+      waterSupplyM3: WATERWORKS_M3.treatmentPlant,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 20, capacityServed: 1000 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 20, capacityServed: RESIDENTS_SERVED[BuildingType.WATER_TREATMENT] },
       ],
     },
     color: '#00ACC1',
@@ -407,10 +408,10 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 2, d: 2 },
     effects: {
       maintenance: 6, happiness: -4,
-      powerDemandMW: 1.5,
-      sewageCapacityM3: 300,
+      powerDemandMW: WATERWORKS_POWER_MW.sewageStation,
+      sewageCapacityM3: WATERWORKS_M3.sewageStation,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 11, capacityServed: 300 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 11, capacityServed: RESIDENTS_SERVED[BuildingType.SEWAGE_PUMP_STATION] },
       ],
     },
     color: '#6D4C41',
@@ -423,10 +424,10 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     size: { w: 3, d: 3 },
     effects: {
       maintenance: 25, happiness: -8,
-      powerDemandMW: 6.0,
-      sewageCapacityM3: 1400,
+      powerDemandMW: WATERWORKS_POWER_MW.sewagePlant,
+      sewageCapacityM3: WATERWORKS_M3.sewagePlant,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 18, capacityServed: 1400 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.WATER_SEWAGE_PLANT] },
       ],
     },
     color: '#5D4037',
@@ -442,7 +443,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 10, happiness: 5,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 12, capacityServed: 300 },
+        { need: MaslowNeed.SAFETY, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.POLICE_STATION] },
       ],
     },
     color: '#1E88E5',
@@ -456,7 +457,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 25, happiness: 10,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 20, capacityServed: 800 },
+        { need: MaslowNeed.SAFETY, value: 20, capacityServed: RESIDENTS_SERVED[BuildingType.POLICE_HQ] },
       ],
     },
     color: '#1565C0',
@@ -470,7 +471,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 20, happiness: -3,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 8, capacityServed: 500 },
+        { need: MaslowNeed.SAFETY, value: 8, capacityServed: RESIDENTS_SERVED[BuildingType.POLICE_JAIL] },
       ],
     },
     color: '#546E7A',
@@ -484,7 +485,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 15, happiness: 3,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 10, capacityServed: 400 },
+        { need: MaslowNeed.SAFETY, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.POLICE_ACADEMY] },
       ],
     },
     color: '#283593',
@@ -500,7 +501,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 10, happiness: 5,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 12, capacityServed: 300 },
+        { need: MaslowNeed.SAFETY, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.FIRE_STATION] },
       ],
     },
     color: '#E53935',
@@ -514,7 +515,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 25, happiness: 8,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 18, capacityServed: 800 },
+        { need: MaslowNeed.SAFETY, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.FIRE_HQ] },
       ],
     },
     color: '#C62828',
@@ -528,7 +529,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 30, happiness: 4,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 15, capacityServed: 600 },
+        { need: MaslowNeed.SAFETY, value: 15, capacityServed: RESIDENTS_SERVED[BuildingType.FIRE_HELICOPTER] },
       ],
     },
     color: '#FF7043',
@@ -542,7 +543,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 12, happiness: 2,
       maslowContributions: [
-        { need: MaslowNeed.SAFETY, value: 8, capacityServed: 400 },
+        { need: MaslowNeed.SAFETY, value: 8, capacityServed: RESIDENTS_SERVED[BuildingType.FIRE_TRAINING] },
       ],
     },
     color: '#D84315',
@@ -558,7 +559,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 8, happiness: 6,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 10, capacityServed: 200 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.HEALTH_CLINIC] },
       ],
     },
     color: '#80CBC4',
@@ -572,7 +573,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 25, happiness: 15,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 20, capacityServed: 600 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 20, capacityServed: RESIDENTS_SERVED[BuildingType.HEALTH_HOSPITAL] },
       ],
     },
     color: '#009688',
@@ -586,7 +587,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 50, happiness: 20,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 25, capacityServed: 1500 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.HEALTH_RESEARCH_CENTER] },
       ],
     },
     color: '#004D40',
@@ -600,7 +601,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 3, happiness: -2,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 5, capacityServed: 500 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 5, capacityServed: RESIDENTS_SERVED[BuildingType.HEALTH_CEMETERY] },
       ],
     },
     color: '#455A64',
@@ -616,7 +617,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 8, happiness: 8,
       maslowContributions: [
-        { need: MaslowNeed.COGNITIVE, value: 15, capacityServed: 150 },
+        { need: MaslowNeed.COGNITIVE, value: 15, capacityServed: RESIDENTS_SERVED[BuildingType.EDU_ELEMENTARY] },
       ],
     },
     color: '#FDD835',
@@ -630,7 +631,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 15, happiness: 10,
       maslowContributions: [
-        { need: MaslowNeed.COGNITIVE, value: 18, capacityServed: 300 },
+        { need: MaslowNeed.COGNITIVE, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.EDU_HIGH_SCHOOL] },
       ],
     },
     color: '#F9A825',
@@ -644,7 +645,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 40, happiness: 20,
       maslowContributions: [
-        { need: MaslowNeed.COGNITIVE, value: 25, capacityServed: 800 },
+        { need: MaslowNeed.COGNITIVE, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.EDU_UNIVERSITY] },
       ],
     },
     color: '#F57F17',
@@ -658,7 +659,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 5, happiness: 6,
       maslowContributions: [
-        { need: MaslowNeed.COGNITIVE, value: 10, capacityServed: 200 },
+        { need: MaslowNeed.COGNITIVE, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.EDU_LIBRARY] },
       ],
     },
     color: '#FFB300',
@@ -674,7 +675,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 20, happiness: 15,
       maslowContributions: [
-        { need: MaslowNeed.SELF_ACTUALIZATION, value: 15, capacityServed: 500 },
+        { need: MaslowNeed.SELF_ACTUALIZATION, value: 15, capacityServed: RESIDENTS_SERVED[BuildingType.GOV_CITY_HALL] },
       ],
     },
     color: '#ECEFF1',
@@ -688,7 +689,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 15, happiness: 8,
       maslowContributions: [
-        { need: MaslowNeed.SELF_ACTUALIZATION, value: 12, capacityServed: 400 },
+        { need: MaslowNeed.SELF_ACTUALIZATION, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.GOV_COURTHOUSE] },
       ],
     },
     color: '#CFD8DC',
@@ -702,7 +703,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 50, happiness: 25,
       maslowContributions: [
-        { need: MaslowNeed.SELF_ACTUALIZATION, value: 25, capacityServed: 2000 },
+        { need: MaslowNeed.SELF_ACTUALIZATION, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.GOV_PARLIAMENT] },
       ],
     },
     color: '#B0BEC5',
@@ -716,7 +717,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 5, happiness: 12,
       maslowContributions: [
-        { need: MaslowNeed.SELF_ACTUALIZATION, value: 10, capacityServed: 300 },
+        { need: MaslowNeed.SELF_ACTUALIZATION, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.GOV_MONUMENT] },
       ],
     },
     color: '#90A4AE',
@@ -732,7 +733,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 15, happiness: 20,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 18, capacityServed: 400 },
+        { need: MaslowNeed.ESTEEM, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.TOUR_LANDMARK] },
       ],
     },
     color: '#FF8A65',
@@ -746,7 +747,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 20, happiness: 18,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 16, capacityServed: 350 },
+        { need: MaslowNeed.ESTEEM, value: 16, capacityServed: RESIDENTS_SERVED[BuildingType.TOUR_MUSEUM] },
       ],
     },
     color: '#A1887F',
@@ -760,7 +761,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 40, happiness: 30,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 25, capacityServed: 1500 },
+        { need: MaslowNeed.ESTEEM, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.TOUR_STADIUM] },
       ],
     },
     color: '#4DB6AC',
@@ -774,7 +775,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 35, happiness: 35,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 22, capacityServed: 1200 },
+        { need: MaslowNeed.ESTEEM, value: 22, capacityServed: RESIDENTS_SERVED[BuildingType.TOUR_AMUSEMENT] },
       ],
     },
     color: '#FF4081',
@@ -790,7 +791,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 8, happiness: 5,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 8, capacityServed: 200 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 8, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_BUS_DEPOT] },
       ],
     },
     color: '#66BB6A',
@@ -804,7 +805,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 6, happiness: 4,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 6, capacityServed: 150 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 6, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_TAXI_STATION] },
       ],
     },
     color: '#F6C324',
@@ -818,7 +819,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 20, happiness: 12,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 15, capacityServed: 600 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 15, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_TRAIN_STATION] },
       ],
     },
     color: '#78909C',
@@ -832,7 +833,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 60, happiness: 15,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 20, capacityServed: 2000 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 20, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_AIRPORT] },
       ],
     },
     color: '#B0BEC5',
@@ -846,7 +847,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 25, happiness: 10,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 12, capacityServed: 1000 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_HARBOR] },
       ],
     },
     color: '#0097A7',
@@ -862,7 +863,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 12, happiness: 12,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 15, capacityServed: 200 },
+        { need: MaslowNeed.AESTHETIC, value: 15, capacityServed: RESIDENTS_SERVED[BuildingType.ART_GALLERY] },
       ],
     },
     color: '#E040FB',
@@ -876,7 +877,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 18, happiness: 16,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 20, capacityServed: 400 },
+        { need: MaslowNeed.AESTHETIC, value: 20, capacityServed: RESIDENTS_SERVED[BuildingType.ART_THEATER] },
       ],
     },
     color: '#CE93D8',
@@ -890,7 +891,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 35, happiness: 25,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 25, capacityServed: 1000 },
+        { need: MaslowNeed.AESTHETIC, value: 25, capacityServed: RESIDENTS_SERVED[BuildingType.ART_CONCERT_HALL] },
       ],
     },
     color: '#AB47BC',
@@ -904,7 +905,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     effects: {
       maintenance: 5, happiness: 8,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 10, capacityServed: 150 },
+        { need: MaslowNeed.AESTHETIC, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.ART_SCULPTURE_PARK] },
       ],
     },
     color: '#BA68C8',
@@ -922,7 +923,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       maintenance: 6,
       happiness: 5,
       maslowContributions: [
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 12, capacityServed: 250 },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_DOCK] },
       ],
     },
     color: '#8D6E63',
@@ -938,8 +939,8 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       maintenance: 14,
       happiness: 16,
       maslowContributions: [
-        { need: MaslowNeed.AESTHETIC, value: 16, capacityServed: 350 },
-        { need: MaslowNeed.ESTEEM, value: 12, capacityServed: 300 },
+        { need: MaslowNeed.AESTHETIC, value: 16, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_MARINA] },
+        { need: MaslowNeed.ESTEEM, value: 12, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_MARINA] },
       ],
     },
     color: '#0288D1',
@@ -955,7 +956,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       maintenance: 18,
       happiness: 14,
       maslowContributions: [
-        { need: MaslowNeed.LOVE_BELONGING, value: 18, capacityServed: 750 },
+        { need: MaslowNeed.LOVE_BELONGING, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_FERRY] },
       ],
     },
     color: '#00897B',
@@ -971,8 +972,8 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       maintenance: 30,
       happiness: 6,
       maslowContributions: [
-        { need: MaslowNeed.ESTEEM, value: 18, capacityServed: 1100 },
-        { need: MaslowNeed.PHYSIOLOGICAL, value: 14, capacityServed: 900 },
+        { need: MaslowNeed.ESTEEM, value: 18, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_PORT] },
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 14, capacityServed: RESIDENTS_SERVED[BuildingType.WATERFRONT_PORT] },
       ],
     },
     color: '#006064',

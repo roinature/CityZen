@@ -84,6 +84,8 @@ export interface UtilityContract {
   /** Agreed price per unit. */
   price: number;
   signedAtTick: number;
+  /** Missing on contracts saved before quantities were made real; those are converted when the city loads. */
+  realUnits?: true;
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   type UtilityNeighbor,
   type WorldState,
 } from '@cityzen/shared';
+import { formatAmount } from './utilityFormat.js';
 
 type ActionResult = { success: boolean; error?: string };
 
@@ -57,8 +58,19 @@ function fmtPrice(p: number): string {
   return p.toFixed(4);
 }
 
-function fmtAmount(n: number): string {
-  return n >= 100 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toString();
+/** Smallest amount a contract can be set to. */
+const AMOUNT_STEP = 0.0001;
+
+/** A round step that gives the slider at least a hundred stops. */
+function stepFor(max: number): number {
+  return Math.max(AMOUNT_STEP, 10 ** Math.floor(Math.log10(max) - 2));
+}
+
+/** Drops to three significant digits without ever promising more than `n`. */
+function roundDown(n: number): number {
+  if (n < AMOUNT_STEP) return 0;
+  const step = stepFor(n);
+  return Number((Math.floor(n / step + 1e-9) * step).toPrecision(6));
 }
 
 function fmtMoney(n: number): string {
@@ -385,7 +397,7 @@ export class ContractPanel {
       ? Math.min(supply, getBuyerDemandAtPrice(this.point.kind, n.population, price))
       : best.amount;
     this.draft.price = price;
-    this.draft.amount = Math.max(0, Math.floor(take * 10) / 10);
+    this.draft.amount = roundDown(take);
     if (render) this.renderTerms(true);
   }
 
@@ -467,8 +479,8 @@ export class ContractPanel {
       this.stat('Buyer', n.name),
       this.stat('Population', n.population.toLocaleString()),
       this.stat('Market price', `$${fmtPrice(q.marketPrice)} / ${meta.unit}`),
-      this.stat('Wants at market', `${fmtAmount(q.marketDemand)} ${meta.unit}/tick`),
-      this.stat('You can spare', `${fmtAmount(q.available)} ${meta.unit}/tick`, q.available > 0 ? 'positive' : 'warn-soft'),
+      this.stat('Wants at market', `${formatAmount(q.marketDemand)} ${meta.unit}/tick`),
+      this.stat('You can spare', `${formatAmount(q.available)} ${meta.unit}/tick`, q.available > 0 ? 'positive' : 'warn-soft'),
       this.stat('Pays at most', `$${fmtPrice(q.maxPrice)} / ${meta.unit}`),
     );
     this.marketEl.appendChild(grid);
@@ -478,7 +490,7 @@ export class ContractPanel {
       const w = this.state?.resources.utilityExports?.waste;
       if (w) {
         this.marketEl.appendChild(this.note(
-          `Your sanitation trucks collect ${fmtAmount(w.capacity)} t/tick and your residents produce ${fmtAmount(w.generated)} t/tick. Add trucks at a sewage plant or pump station to take more waste.`,
+          `Your sanitation trucks collect ${formatAmount(w.capacity)} t/tick and your residents produce ${formatAmount(w.generated)} t/tick. Add trucks at a sewage plant or pump station to take more waste.`,
         ));
       }
     }
@@ -492,8 +504,8 @@ export class ContractPanel {
     const grid = document.createElement('div');
     grid.className = 'building-stat-grid';
     grid.append(
-      this.stat('Terms', `${fmtAmount(contract.amount)} ${unit} @ $${fmtPrice(contract.price)}`),
-      this.stat('Delivered', deal ? `${fmtAmount(deal.amount)} / ${fmtAmount(deal.requested)} ${unit}` : 'From next tick'),
+      this.stat('Terms', `${formatAmount(contract.amount)} ${unit} @ $${fmtPrice(contract.price)}`),
+      this.stat('Delivered', deal ? `${formatAmount(deal.amount)} / ${formatAmount(deal.requested)} ${unit}` : 'From next tick'),
       this.stat('Income', deal ? `+${fmtMoney(deal.income)}/tick` : '—', 'positive'),
       this.stat('Penalty', deal && deal.penalty > 0 ? `−${fmtMoney(deal.penalty)}/tick` : 'None', deal && deal.penalty > 0 ? 'negative' : undefined),
     );
@@ -501,7 +513,7 @@ export class ContractPanel {
     if (deal?.status === 'no-buyer') {
       this.currentEl.appendChild(this.note(`${deal.cityName} buys nothing at this price. Lower it to sell.`));
     } else if (deal?.status === 'buyer-limited') {
-      this.currentEl.appendChild(this.note(`${deal.cityName} only wants ${fmtAmount(deal.neighborDemand)} ${unit} at this price. Lower the price to sell more.`));
+      this.currentEl.appendChild(this.note(`${deal.cityName} only wants ${formatAmount(deal.neighborDemand)} ${unit} at this price. Lower the price to sell more.`));
     } else if (deal?.status === 'no-town') {
       this.currentEl.appendChild(this.note('The buying town is no longer next to this one. Cancel the contract.'));
     }
@@ -518,9 +530,10 @@ export class ContractPanel {
     const disabled = this.readOnly || this.busy || !n || !q;
 
     if (q) {
-      const maxAmount = Math.max(1, Math.ceil(Math.max(q.marketDemand * 1.6, q.available, this.draft.amount, contract?.amount ?? 0)));
-      const amountStep = maxAmount <= 50 ? 0.1 : 1;
-      this.amountSlider.max = String(maxAmount);
+      // Spare capacity can be a hundred times what a small town buys, so it doesn't stretch the slider.
+      const maxAmount = Math.max(q.marketDemand * 1.6, this.draft.amount, contract?.amount ?? 0, AMOUNT_STEP);
+      const amountStep = stepFor(maxAmount);
+      this.amountSlider.max = String(Math.ceil(maxAmount / amountStep) * amountStep);
       this.amountSlider.step = String(amountStep);
       this.amountInput.step = String(amountStep);
       const priceStep = q.marketPrice / 100;
@@ -576,8 +589,8 @@ export class ContractPanel {
     const net = income - penalty;
 
     const rows: Array<[string, string, string?]> = [
-      ['Town takes at this price', `${fmtAmount(takes)} ${unit}/tick${q.buyerDemand < amount ? ` (wants ${fmtAmount(q.buyerDemand)})` : ''}`],
-      ['You can deliver now', `${fmtAmount(delivered)} ${unit}/tick`],
+      ['Town takes at this price', `${formatAmount(takes)} ${unit}/tick${q.buyerDemand < amount ? ` (wants ${formatAmount(q.buyerDemand)})` : ''}`],
+      ['You can deliver now', `${formatAmount(delivered)} ${unit}/tick`],
       ['Income', `+${fmtMoney(income)}/tick`, 'positive'],
     ];
     if (penalty > 0) rows.push(['Shortfall penalty', `−${fmtMoney(penalty)}/tick`, 'negative']);
