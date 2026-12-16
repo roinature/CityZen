@@ -1,3 +1,4 @@
+import type { DemandState } from './resources.js';
 import type { GameClock } from './time.js';
 
 export interface WorldPosition {
@@ -22,6 +23,14 @@ export interface EdgeConnection {
   rails?: number[];
 }
 
+/** Cells of a town's land in each zone, and those still free to be zoned. */
+export interface ZoningSummary {
+  residential: number;
+  commercial: number;
+  industrial: number;
+  unzoned: number;
+}
+
 export interface WorldCityEntry {
   siteId?: string;
   /** Offset from the region's home site; absent means the home tile. */
@@ -34,6 +43,9 @@ export interface WorldCityEntry {
   population: number;
   happiness: number;
   edgeConnections?: EdgeConnection[]; // Roads at plot edges
+  /** Absent for a town last heard from before these were shared. */
+  zoning?: ZoningSummary;
+  demand?: DemandState;
   /** Optional distributed P2P presence metadata (ignored by central server). */
   online?: boolean;
   /** True when a local read-only cached snapshot exists for an offline peer's city. */

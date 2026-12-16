@@ -21,7 +21,7 @@ class FakeElement {
   addEventListener(name: string, run: (event: unknown) => void) { this.listeners.set(name, run); }
 }
 (globalThis as { document?: unknown }).document = { createElement: () => new FakeElement() };
-const { TownLabels, spreadApart } = await import('../src/ui/TownLabels.ts');
+const { TownLabels, spreadApart, zonesInDemand, zoningCircle } = await import('../src/ui/TownLabels.ts');
 
 const SITE = 'jezreel-valley';
 function fixture() {
@@ -36,7 +36,7 @@ function fixture() {
     onTravel: t => calls.push(t.cityId), onHome: () => calls.push('look home'), groundHeight: () => 0, onWheel: () => calls.push('wheel'),
   });
   const buttons = () => parent.children[0].children;
-  const texts = () => buttons().map(b => b.children.slice(1).map(c => c.textContent).join(': '));
+  const texts = () => buttons().map(b => b.children.slice(1, 3).map(c => c.textContent).join(': '));
   return { city, world, labels, calls, parent, buttons, texts };
 }
 
@@ -58,6 +58,31 @@ test('counts follow the world, and towns that go take their labels with them', (
   assert.equal(f.buttons()[1], west, 'the same button, so a click on it is never lost');
   f.labels.setTowns(f.city, { ...f.world, cities: f.world.cities.slice(0, 1) });
   assert.equal(f.buttons().length, 0, 'a lone town needs no label');
+});
+
+test('a label has a dot for each zone in demand and a circle of how the land is zoned', () => {
+  const f = fixture();
+  const west = f.world.cities[1];
+  west.demand = { residential: 0.8, commercial: 0.1, industrial: 0.5 };
+  west.zoning = { residential: 50, commercial: 25, industrial: 0, unzoned: 25 };
+  f.labels.setTowns(f.city, f.world);
+  const [home, button] = f.buttons();
+  const shown = (b: FakeElement) => b.children[3].children.map(dot => !dot.hidden);
+  assert.deepEqual(shown(button), [true, false, true]);
+  assert.equal(button.children[4].hidden, false);
+  assert.equal(button.children[4].style.background, 'conic-gradient(#66BB6A 0.0% 50.0%, #42A5F5 50.0% 75.0%, #8A9590 75.0% 100.0%)');
+  assert.equal(button.title, 'Go to Town west\nIn demand: residential, industrial\nLand: 50% residential, 25% commercial, 25% unzoned');
+  assert.deepEqual(shown(home), [false, false, false], 'nothing known, nothing shown');
+  assert.equal(home.children[4].hidden, true);
+  button.title = 'untouched';
+  west.demand = { residential: 0.7, commercial: 0.2, industrial: 0.6 };
+  f.labels.setTowns(f.city, f.world);
+  assert.equal(button.title, 'untouched', 'the same zones in demand, so nothing is drawn again');
+  west.demand = { residential: -1, commercial: 0.9, industrial: 0 };
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(shown(button), [false, true, false]);
+  assert.deepEqual(zonesInDemand(home as unknown as WorldCityEntry), []);
+  assert.equal(zoningCircle({ residential: 0, commercial: 0, industrial: 0, unzoned: 0 }), null);
 });
 
 test('labels show only when zoomed out, without flickering at the limit', () => {

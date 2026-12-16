@@ -277,6 +277,7 @@ export class LocalCityHost {
         population: pop,
         happiness: room.state.resources.happiness,
         edgeConnections: calculateEdgeConnections(operatingCity(room.state).buildings),
+        ...room.getZoneSummary(),
         online: true,
         hasCachedSnapshot: true,
         lastSeen: Date.now(),

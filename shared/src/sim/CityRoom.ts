@@ -10,7 +10,8 @@ import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, UtilityContract, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
 import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
-import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED } from '../constants/simulation.js';
+import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
+import { summarizeZoning } from '../logic/zoning.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
@@ -36,7 +37,7 @@ import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { planMaintenance, type MaintenanceCategory } from '../logic/autoMaintain.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
-import type { EdgeConnection, TilePosition } from '../types/world.js';
+import type { EdgeConnection, TilePosition, WorldCityEntry } from '../types/world.js';
 import type { StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
 import { toRealUnits, validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
@@ -99,6 +100,8 @@ export class CityRoom {
   ownerName = 'Unknown';
   protected messageManager: CityMessageSink | null = null;
   private lastEmergencySpawnTick = 0;
+  private zoneSummary: Required<Pick<WorldCityEntry, 'zoning' | 'demand'>> | null = null;
+  private zoneSummaryAge = 0;
 
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
@@ -200,6 +203,18 @@ export class CityRoom {
     }
   }
 
+  /**
+   * How the land is zoned and which zones are wanted, for the town's label.
+   * Counting walks the whole grid, so the answer is kept for a few ticks.
+   */
+  getZoneSummary(): Required<Pick<WorldCityEntry, 'zoning' | 'demand'>> {
+    if (!this.zoneSummary || this.zoneSummaryAge >= ZONE_SUMMARY_TICKS) {
+      this.zoneSummary = { zoning: summarizeZoning(this.state), demand: { ...this.state.resources.demand } };
+      this.zoneSummaryAge = 0;
+    }
+    return this.zoneSummary;
+  }
+
   /** Called by WorldTickEngine each world tick with the shared clock. */
   worldTick(
     worldClock: GameClock,
@@ -208,6 +223,7 @@ export class CityRoom {
     populationManager?: PopulationManager,
     context?: CityTickContext,
   ): void {
+    this.zoneSummaryAge++;
     // Copy world clock to city state
     this.state.clock = { ...worldClock };
 

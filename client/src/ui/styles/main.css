@@ -4991,10 +4991,10 @@ body.driving .building-card {
   left: 0;
   top: 0;
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto auto auto 1fr;
   gap: 1px 0;
   justify-items: start;
-  max-width: 210px;
+  max-width: 250px;
   padding: 6px 11px;
   pointer-events: auto;
   border-color: var(--hud-edge);
@@ -5014,7 +5014,7 @@ body.driving .building-card {
 
 .town-label-name,
 .town-label-people {
-  grid-column: 2;
+  grid-column: 3;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5025,9 +5025,51 @@ body.driving .building-card {
   font-variant-numeric: tabular-nums;
 }
 
+.town-label-name {
+  grid-row: 1;
+  grid-column: 3 / span 2;
+}
+
+.town-label-people {
+  grid-row: 2;
+}
+
+/* The zones a town wants more of, a dot each, next to its count */
+.town-label-demand {
+  grid-row: 2;
+  grid-column: 4;
+  align-self: center;
+  display: flex;
+}
+
+.town-label-dot {
+  width: 9px;
+  height: 9px;
+  margin-left: 5px;
+  border-radius: 50%;
+}
+
+/* How the town's land is zoned */
+.town-label-zoning {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--hud-edge);
+}
+
+.town-label-dot[hidden],
+.town-label-zoning[hidden] {
+  display: none;
+}
+
 .town-label-arrow {
   display: none;
   grid-row: 1 / span 2;
+  grid-column: 1;
   align-self: center;
   margin-right: 7px;
   color: var(--hud-muted);

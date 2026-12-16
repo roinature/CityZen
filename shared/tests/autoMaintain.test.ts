@@ -205,7 +205,9 @@ const CLEAN: readonly BuildingType[] = [
 ];
 
 test('power is clean when the budget and the land allow it, however much the city needs', () => {
-  for (const room of [makeTown(), makeIndustrialTown()]) {
+  const factories = makeIndustrialTown();
+  for (const b of factories.state.buildings) if (b.type === BuildingType.ZONE_INDUSTRIAL) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
+  for (const room of [makeTown(), factories]) {
     const { actions, notes } = planMaintenance(room.state, { categories: UTILITIES, budget: 200_000 });
     const plants = actions.filter(a => a.kind === 'place' && a.type.startsWith('energy_'));
     assert.ok(plants.length > 0);
@@ -216,8 +218,9 @@ test('power is clean when the budget and the land allow it, however much the cit
 
 test('coal is only used, and owned up to, when the budget cannot stretch to clean power', () => {
   const room = makeIndustrialTown();
+  // Half of them big factories: too much for a few solar farms, but within reach of two coal plants.
   for (const b of room.state.buildings) {
-    if (b.type === BuildingType.ZONE_INDUSTRIAL) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
+    if (b.type === BuildingType.ZONE_INDUSTRIAL && b.position.z < 36) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
   }
   const plants = (type: BuildingType, mw: number) =>
     Math.ceil(mw / BUILDING_DEFS[type].effects.powerGenerationMW!) * BUILDING_DEFS[type].cost;
@@ -329,8 +332,8 @@ test('a small budget is shared between the services instead of all going to the 
 
 test('water towers without electricity are wired up before any more are bought', () => {
   const room = makeSprawl();
-  // Two towers are enough for 9,600 residents, but only with electricity.
-  room.state.buildings = room.state.buildings.filter(b => b.type !== BuildingType.WATER_TOWER || [29, 30].includes(b.position.x));
+  // One tower is enough for 9,600 residents, but only with electricity.
+  room.state.buildings = room.state.buildings.filter(b => b.type !== BuildingType.WATER_TOWER || b.position.x === 30);
   const lines = room.state.buildings.filter(b => b.type === BuildingType.UTILITY_POWER_LINE);
   for (const line of lines) room.demolishBuilding(line.position, 'power');
   assert.ok(shortages(room.state) > 0);

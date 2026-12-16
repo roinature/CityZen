@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUILDING_DEFS,
   BuildingType, CityRoom, GAME_MS_PER_TICK, createEmptyGrid, operatingCity,
   evaluateCityUtilities, calculateHousingCapacity, calculateMaintenance, scheduleConstruction,
 } from '../dist/index.js';

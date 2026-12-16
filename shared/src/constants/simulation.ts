@@ -21,6 +21,8 @@ export const MAX_TAX_RATE = 25;
 export const TAX_RATE_STEP = 1;
 
 export const AUTO_SAVE_INTERVAL_MS = 30000;
+/** Ticks between counts of a town's zones for its label: about 10 seconds. */
+export const ZONE_SUMMARY_TICKS = 5;
 
 // Game clock
 export const GAME_MS_PER_TICK = 3_600_000; // 1 tick = 1 game hour

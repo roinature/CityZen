@@ -1,6 +1,6 @@
 import { calculateEdgeConnections } from '../logic/edgeConnections.js';
 import { operatingCity } from '../logic/construction.js';
-import type { WorldState } from '../types/world.js';
+import type { WorldCityEntry, WorldState } from '../types/world.js';
 import type { CityState } from '../types/city.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, ZonePopulationEntry } from '../types/resources.js';
@@ -30,6 +30,7 @@ export interface TickRoom {
     populationManager?: PopulationManager,
     context?: CityTickContext,
   ): void;
+  getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand'>;
 }
 
 /** Where world-level events go: everyone, or one city's players. */
@@ -233,6 +234,7 @@ export class WorldTickEngine {
         }
         cityEntry.population = finalSummary.total;
         cityEntry.happiness = finalSummary.averageHappiness;
+        Object.assign(cityEntry, room.getZoneSummary());
       }
     }
 

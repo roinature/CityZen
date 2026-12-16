@@ -30,7 +30,7 @@ export type { CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
-export type { WorldState, WorldCityEntry, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
+export type { WorldState, WorldCityEntry, ZoningSummary, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
 
 // Person & Maslow
 export {
@@ -191,6 +191,7 @@ export type {
   UtilityNeighbor, CityTickContext, UtilityEdgeCell, UtilityContractQuote, UtilityContractRequest,
 } from './logic/utilityExports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
+export { summarizeZoning } from './logic/zoning.js';
 export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
 export type { StarterEntrance } from './logic/starterLayout.js';
 export {
