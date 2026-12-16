@@ -43,7 +43,8 @@ export class SceneManager {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     const coarse = matchMedia('(pointer: coarse)').matches;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
-    this.post = new PostProcessing(this.renderer, coarse ? 2 : 4);
+    // Where the pixels themselves are small, two samples each look as smooth as four and cost far less.
+    this.post = new PostProcessing(this.renderer, coarse || this.renderer.getPixelRatio() >= 1.5 ? 2 : 4);
     this.onResize();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;

@@ -623,14 +623,14 @@ export function evaluateCityUtilities(state: CityState, sameTerrain?: UtilityGri
   state = operatingCity(state);
   if (sameTerrain) return computeCityUtilities(state, sameTerrain);
 
-  const terrain = terrainInputs(state);
-  const buildings = buildingInputs(state);
+  const terrain = terrainInputs(state, terrainNow);
+  const buildings = buildingInputs(state, buildingsNow);
   const kept = recentReports.get(state.id) ?? [];
   const match = kept.find(r => sameInputs(r.terrain, terrain) && sameInputs(r.buildings, buildings));
   const report = match?.report
     ?? computeCityUtilities(state, kept.find(r => sameInputs(r.terrain, terrain))?.report);
   // Most recently used first, for both the reports of a city and the cities.
-  const entry = match ?? { terrain, buildings, report };
+  const entry = match ?? { terrain: terrain.slice(), buildings: buildings.slice(), report };
   recentReports.delete(state.id);
   recentReports.set(state.id, [entry, ...kept.filter(r => r !== entry)].slice(0, REPORTS_PER_CITY));
   if (recentReports.size > CITIES_WITH_REPORTS) recentReports.delete(recentReports.keys().next().value!);
@@ -649,10 +649,18 @@ const REPORTS_PER_CITY = 2;
 const CITIES_WITH_REPORTS = 25;
 const recentReports = new Map<string, KeptReport[]>();
 
-/** Everything about the land that computeCityUtilities reads. */
-function terrainInputs(state: CityState): unknown[] {
-  const inputs: unknown[] = [state.siteId, state.grid.length, state.grid[0]?.length];
-  for (const column of state.grid) for (const cell of column) inputs.push(cell?.terrain);
+/** Filled in afresh for each question, as most are answered by a kept report. */
+const terrainNow: unknown[] = [];
+const buildingsNow: unknown[] = [];
+
+/** Everything about the land that computeCityUtilities reads, written into `inputs`. */
+function terrainInputs(state: CityState, inputs: unknown[]): unknown[] {
+  let n = 0;
+  inputs[n++] = state.siteId;
+  inputs[n++] = state.grid.length;
+  inputs[n++] = state.grid[0]?.length;
+  for (const column of state.grid) for (const cell of column) inputs[n++] = cell?.terrain;
+  inputs.length = n;
   return inputs;
 }
 
@@ -661,14 +669,20 @@ function terrainInputs(state: CityState): unknown[] {
  * settles ties. Cities are edited in place, so values are compared rather than objects.
  * A building property that starts to affect utilities must be added here.
  */
-function buildingInputs(state: CityState): unknown[] {
-  const inputs: unknown[] = [];
+function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
+  let n = 0;
   for (const b of state.buildings) {
-    inputs.push(
-      b.id, b.type, b.position.x, b.position.z, b.orientation,
-      b.density, b.developmentLevel, b.pumpLevel, b.upgradeLevel,
-    );
+    inputs[n++] = b.id;
+    inputs[n++] = b.type;
+    inputs[n++] = b.position.x;
+    inputs[n++] = b.position.z;
+    inputs[n++] = b.orientation;
+    inputs[n++] = b.density;
+    inputs[n++] = b.developmentLevel;
+    inputs[n++] = b.pumpLevel;
+    inputs[n++] = b.upgradeLevel;
   }
+  inputs.length = n;
   return inputs;
 }
 

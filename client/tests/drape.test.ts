@@ -14,7 +14,7 @@ registerHooks({
 
 const { drapeAt, drapeGeometry } = await import('../src/world/drape.ts');
 const { setGround } = await import('../src/world/ground.ts');
-const { createRoadSurface, indexRoads } = await import('../src/world/RoadSurface.ts');
+const { createRoadSurface, indexRoads, RoadSurface } = await import('../src/world/RoadSurface.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 
 const hills = buildHeightField('judean-hills', undefined, { scale: TRUE_TERRAIN_SCALE });
@@ -113,5 +113,38 @@ test('drapeAt keeps a piece in its owner\'s coordinates while it lies on the gro
     const wx = p.getX(i) + owner.x, wz = p.getZ(i) + owner.z;
     assert.ok(Math.hypot(p.getX(i), p.getZ(i)) <= 6 + 1e-4);
     assert.ok(Math.abs(p.getY(i) + owner.y - hills.heightAt(wx, wz)) < 1e-4);
+  }
+});
+
+test('a surface kept as its town changes is the same as one built afresh', () => {
+  const at = (type: BuildingType, x: number, z: number, more: Partial<PlacedBuilding> = {}): PlacedBuilding =>
+    ({ id: `${type}${x},${z}`, type, position: { x, z }, placedBy: 'p', placedAt: 0, orientation: 'EW', ...more });
+  /** Triangles in any order: pieces are kept in the order they were first needed. */
+  const triangles = (mesh: THREE.Mesh) => {
+    const { position, normal, color } = mesh.geometry.attributes;
+    const list: string[] = [];
+    for (let i = 0; i < position.count; i += 3) {
+      list.push([position, normal, color].map(a => Array.from(a.array.slice(i * 3, i * 3 + 9), n => n.toFixed(4)).join()).join('|'));
+    }
+    return list.sort();
+  };
+  const street = Array.from({ length: 20 }, (_, i) => at(BuildingType.ROAD_STREET, 10 + i, 20));
+  const shops = Array.from({ length: 8 }, (_, i) => at(BuildingType.ZONE_COMMERCIAL, 12 + i, 21, { developmentLevel: 0 }));
+  const town = [...street, ...shops, at(BuildingType.PARK, 12, 19)];
+  const opened = town.map(b => b === shops[3] ? { ...b, developmentLevel: 1 } : b);
+  const extended = [...opened, at(BuildingType.ROAD_STREET, 15, 22, { orientation: 'NS' }), at(BuildingType.ROAD_STREET, 30, 20)];
+  const cleared = extended.filter(b => b.id !== shops[3].id && b.id !== street[2].id);
+  const options = { style: CITY_STYLES.classic, crossings: true };
+  const kept = new RoadSurface();
+  try {
+    for (const ground of [hills, null]) {
+      setGround(ground);
+      for (const [name, buildings] of Object.entries({ town, opened, extended, cleared, town2: town })) {
+        const roads = indexRoads(buildings);
+        assert.deepEqual(triangles(kept.build(buildings, roads, 64, options)), triangles(createRoadSurface(buildings, roads, 64, options)), name);
+      }
+    }
+  } finally {
+    setGround(null);
   }
 });

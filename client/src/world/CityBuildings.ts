@@ -9,6 +9,7 @@ import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseC
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
+import { InstanceDetail } from './DetailLevels.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
@@ -159,7 +160,39 @@ interface Part {
   matrix?: THREE.Matrix4;
 }
 
-type RoofDraft = Omit<Part, 'mesh' | 'index'> & { color: number };
+/** A part before it has a place in a mesh. Without a colour it keeps its material's. */
+type Draft = Omit<Part, 'mesh' | 'index'> & { color?: number };
+
+/** How to make what a batch's mesh is drawn with. */
+interface BatchLook {
+  /** With `perPart`, made again for every change of parts, of which it holds something. */
+  geometry(parts: readonly Draft[]): THREE.BufferGeometry;
+  material(): THREE.Material;
+  perPart?: boolean;
+  /** The geometry at levels 1 and 2, for batches drawn as detailed as they look. */
+  simpler?(): THREE.BufferGeometry[];
+}
+
+/** Like parts of many buildings, drawn together; the mesh's name is the batch's. */
+interface Batch {
+  mesh: THREE.InstancedMesh;
+  /** By index in the mesh. */
+  parts: Part[];
+  look: BatchLook;
+}
+
+/** Whether two plans are the same throughout. Models and the like are the same only if they are one object. */
+function samePlan(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const kind = Object.getPrototypeOf(a);
+  if (kind !== Object.getPrototypeOf(b) || (kind !== Object.prototype && kind !== Array.prototype)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every(key => Object.hasOwn(b, key) && samePlan((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
+type RoofDraft = Draft & { color: number };
 interface RoofLists {
   part: (list: RoofDraft[], y: number, w: number, h: number, d: number, color: number, x?: number, z?: number) => void;
   slabs: RoofDraft[];
@@ -486,6 +519,8 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
 export class CityBuildings {
   readonly group = new THREE.Group();
   private night = { value: 0 };
+  /** The rowhouses' facades, drawn only as detailed as they look from the camera. */
+  private facades = new InstanceDetail(CELL_SIZE);
   private known: Set<string> | null = null;
   private growing: Array<{ unit: Unit; parts: Part[]; age: number }> = [];
   private zoneUnitParts: Array<{ cells: GridRect; unit: Unit; parts: Part[] }> = [];
@@ -502,6 +537,15 @@ export class CityBuildings {
   private requestedModels = new Set<ResidentialModelId>();
   private haussmannKit?: HaussmannKit;
   private haussmannRequested = false;
+  /** Every building as it is drawn now, by key. */
+  private drawn = new Map<string, { unit: Unit; parts: Part[] }>();
+  private drawnStyle?: CityStyle;
+  private batches = new Map<string, Batch>();
+  /** The Paris blocks' materials, each shared by several batches. */
+  private haussmannMaterials?: Map<string, THREE.Material>;
+  private zoneTints?: { key: string; ground: HeightField | null | undefined };
+  /** Counts rebuilds, after which some meshes are new. */
+  revision = 0;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   private requestResidentialModels(featuredApartment = false): void {
@@ -587,7 +631,7 @@ export class CityBuildings {
     }
     if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
-    this.disposeMeshes();
+    this.revision++;
     const units = this.layOut(buildings, roads, options);
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
     const modelSites = buildings.filter(b => hasServiceModel(b.type))
@@ -667,7 +711,8 @@ export class CityBuildings {
       return planFoundationRamp(door ? { ...f, front: [door.fx, door.fz] } : f, roads, options.ground) ?? [];
     });
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
-    this.addUnits(units, options.style, this.group, true);
+    this.drawUnits(units, options.style);
+    this.disposeNamed('foundations', 'foundation-ramps');
     this.addFoundations(foundations, options.style);
     this.addRamps(ramps, options.style);
     this.addZoneTints(buildings, options.ground);
@@ -698,6 +743,132 @@ export class CityBuildings {
     });
   }
 
+  /** Draw these buildings in place of the last ones. Only the batches that have a part of one that changed are made again. */
+  private drawUnits(units: readonly Unit[], style: CityStyle): void {
+    // Batches are copied from full-size buildings.
+    for (const { unit, parts } of this.growing) if (!this.hiddenUnits.has(unit)) this.placeParts(parts, 1);
+    this.growing = [];
+    this.applyPreviewClearance(null);
+    if (this.drawnStyle !== style) this.disposeBatches();
+    this.drawnStyle = style;
+
+    const before = this.drawn;
+    this.drawn = new Map();
+    const fresh: Unit[] = [];
+    for (const unit of units) {
+      let key = unit.key;
+      while (this.drawn.has(key)) key += '+';
+      const last = before.get(key);
+      if (last && samePlan(last.unit, unit)) {
+        this.drawn.set(key, last);
+        before.delete(key);
+      } else {
+        this.drawn.set(key, { unit, parts: [] });
+        fresh.push(unit);
+      }
+    }
+    const gone = new Set<Unit>();
+    const thinned = new Set<string>();
+    for (const { unit, parts } of before.values()) {
+      gone.add(unit);
+      for (const { mesh } of parts) thinned.add(mesh.name);
+    }
+    const staying = new Map([...thinned].map(name => [name, this.batches.get(name)!.parts.filter(part => !gone.has(part.unit))]));
+
+    const partsOf = new Map([...this.drawn.values()].map(({ unit, parts }) => [unit, parts]));
+    for (const [name, { look, drafts }] of this.draftUnits(fresh, style)) {
+      const added = this.drawBatch(name, staying.get(name) ?? this.batches.get(name)?.parts ?? [], drafts, look);
+      staying.delete(name);
+      for (const part of added) partsOf.get(part.unit)!.push(part);
+    }
+    for (const [name, parts] of staying) this.drawBatch(name, parts, [], this.batches.get(name)!.look);
+
+    this.zoneUnitParts = [];
+    for (const { unit, parts } of this.drawn.values()) {
+      if (!parts.length) continue;
+      if (unit.cells) this.zoneUnitParts.push({ cells: unit.cells, unit, parts });
+      if (this.known && !this.known.has(unit.key)) this.growing.push({ unit, parts, age: 0 });
+    }
+    for (const { parts } of this.growing) this.placeParts(parts, 0.02);
+  }
+
+  /** Make a batch's mesh anew from parts it has already and new ones, which are returned in their places. */
+  private drawBatch(name: string, kept: Part[], drafts: readonly Draft[], look: BatchLook): Part[] {
+    const old = this.batches.get(name);
+    if (old && !kept.length) this.disposeBatch(old);
+    if (!kept.length && !drafts.length) return [];
+    const last = kept.length ? old!.mesh : undefined;
+
+    const geometry = last && !look.perPart ? last.geometry : look.geometry([...kept, ...drafts]);
+    const mesh = new THREE.InstancedMesh(geometry, last ? last.material : look.material(), kept.length + drafts.length);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if ((last ? last.instanceColor : drafts[0].color !== undefined)) {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);
+    }
+    const copy = (to: THREE.InstancedBufferAttribute | null, from: THREE.InstancedBufferAttribute | null, index: number, part: Part) => {
+      if (to && from) to.array.set(from.array.subarray(part.index * to.itemSize, (part.index + 1) * to.itemSize), index * to.itemSize);
+    };
+    kept.forEach((part, index) => {
+      copy(mesh.instanceMatrix, last!.instanceMatrix, index, part);
+      copy(mesh.instanceColor, last!.instanceColor, index, part);
+      part.mesh = mesh;
+      part.index = index;
+    });
+    const color = new THREE.Color();
+    const added = drafts.map((draft, i): Part => {
+      const index = kept.length + i;
+      if (draft.color !== undefined) mesh.setColorAt(index, color.setHex(draft.color));
+      return { ...draft, mesh, index };
+    });
+    this.placeParts(added, 1);
+    mesh.computeBoundingSphere();
+    this.group.add(mesh);
+    if (look.simpler) {
+      if (last) this.facades.replace(last, mesh);
+      else this.facades.add(mesh, look.simpler());
+    }
+    if (last) {
+      this.group.remove(last);
+      last.dispose();
+      if (look.perPart) last.geometry.dispose();
+    }
+    this.batches.set(name, { mesh, parts: [...kept, ...added], look });
+    return added;
+  }
+
+  private disposeBatch({ mesh, look }: Batch): void {
+    if (look.simpler) this.facades.remove(mesh);
+    this.group.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.dispose();
+    const material = mesh.material as THREE.Material;
+    // Other batches may still be using it.
+    if (![...this.haussmannMaterials?.values() ?? []].includes(material)) material.dispose();
+    this.batches.delete(mesh.name);
+  }
+
+  private disposeBatches(): void {
+    for (const batch of [...this.batches.values()]) this.disposeBatch(batch);
+    for (const material of this.haussmannMaterials?.values() ?? []) material.dispose();
+    this.haussmannMaterials = undefined;
+    this.drawn.clear();
+    this.growing = [];
+    this.zoneUnitParts = [];
+    this.hiddenUnits.clear();
+  }
+
+  private disposeNamed(...names: string[]): void {
+    for (const child of this.group.children.filter(child => names.includes(child.name))) {
+      this.group.remove(child);
+      const mesh = child as THREE.Mesh;
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
+    }
+  }
+
   /** Fades surface buildings into translucent silhouettes during underground utility editing. */
   setLayerOpacity(opacity: number): void {
     if (this.layerOpacity === opacity) return;
@@ -717,6 +888,11 @@ export class CityBuildings {
       mat.depthWrite = !translucent;
       mat.needsUpdate = true;
     }
+  }
+
+  /** Call before drawing each frame, after update(). Without it every building is drawn in full. */
+  prepareDraw(camera: THREE.Camera): void {
+    this.facades.update(camera);
   }
 
   update(deltaTime: number): void {
@@ -764,7 +940,10 @@ export class CityBuildings {
 
   clear(): void {
     this.latestBuild = undefined;
-    this.disposeMeshes();
+    this.revision++;
+    this.disposeBatches();
+    this.disposeNamed('foundations', 'foundation-ramps', 'zone-tints');
+    this.zoneTints = undefined;
     this.footprints = [];
     this.massing = [];
     this.known = null;
@@ -787,7 +966,8 @@ export class CityBuildings {
     );
     plaza.position.y = 0.014 * CELL_SIZE;
     group.add(plaza);
-    builder.addUnits(units, style, group, false);
+    builder.drawUnits(units, style);
+    group.add(...builder.group.children);
     if (isFleetBuilding(type)) {
       group.add(buildCivicGarageBayMesh(type, style, drivewayFacing, orientation));
     }
@@ -1287,23 +1467,24 @@ export class CityBuildings {
 
   // ── Meshes ────────────────────────────────────────────────
 
-  private addUnits(units: Unit[], style: CityStyle, targetGroup: THREE.Group, trackZones: boolean): void {
-    if (!units.length) return;
-    type Draft = Omit<Part, 'mesh' | 'index'> & { color: number };
-    const walls: Draft[] = [];
-    const slabs: Draft[] = [];
-    const hips: Draft[] = [];
-    const gablesX: Draft[] = [];
-    const gablesZ: Draft[] = [];
-    const entries: Draft[] = [];
-    const complexEntries: Draft[] = [];
-    const serviceEntries: Draft[] = [];
-    const balconies: Draft[] = [];
-    const stacks: Draft[] = [];
+  /** Every part of these buildings, by the batch it belongs to. */
+  private draftUnits(units: readonly Unit[], style: CityStyle): Map<string, { look: BatchLook; drafts: Draft[] }> {
+    const batches = new Map<string, { look: BatchLook; drafts: Draft[] }>();
+    if (!units.length) return batches;
+    const walls: RoofDraft[] = [];
+    const slabs: RoofDraft[] = [];
+    const hips: RoofDraft[] = [];
+    const gablesX: RoofDraft[] = [];
+    const gablesZ: RoofDraft[] = [];
+    const entries: RoofDraft[] = [];
+    const complexEntries: RoofDraft[] = [];
+    const serviceEntries: RoofDraft[] = [];
+    const balconies: RoofDraft[] = [];
+    const stacks: RoofDraft[] = [];
     /** Rooftop plant: boxes, then round things (fans, tanks, vents), then the caps on water towers. */
-    const kit: Draft[] = [];
-    const drums: Draft[] = [];
-    const caps: Draft[] = [];
+    const kit: RoofDraft[] = [];
+    const drums: RoofDraft[] = [];
+    const caps: RoofDraft[] = [];
     const foot = BUILDING_BASE;
     /** Kit modules of Paris blocks, by module name. */
     const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
@@ -1342,7 +1523,7 @@ export class CityBuildings {
         front(0, 0.03, WALK_Y, 0.34, 0.008, 0.14, style.walk);
         continue;
       }
-      const part = (list: Draft[], y: number, w: number, h: number, d: number, color: number, x = u.x, z = u.z) =>
+      const part = (list: RoofDraft[], y: number, w: number, h: number, d: number, color: number, x = u.x, z = u.z) =>
         list.push({ unit: u, x, y, z, w, h, d, color });
       if (u.residential) {
         const lists = { walls, slabs, hips, gablesX, gablesZ, entries, balconies, stacks };
@@ -1400,40 +1581,23 @@ export class CityBuildings {
     }
 
     const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const hip = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+    const hip = () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
     const plain = () => new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
-    const byUnit = new Map<Unit, Part[]>();
-    const color = new THREE.Color();
 
-    const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, drafts: Draft[]) => {
-      if (!drafts.length) {
-        geometry.dispose();
-        material.dispose();
-        return;
-      }
-      const mesh = new THREE.InstancedMesh(geometry, material, drafts.length);
-      mesh.name = name;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      drafts.forEach((draft, index) => {
-        mesh.setColorAt(index, color.setHex(draft.color));
-        const part: Part = { ...draft, mesh, index };
-        const list = byUnit.get(draft.unit);
-        if (list) list.push(part);
-        else byUnit.set(draft.unit, [part]);
-      });
-      targetGroup.add(mesh);
-      return mesh;
+    const add = (
+      name: string, geometry: BatchLook['geometry'], material: () => THREE.Material, drafts: RoofDraft[], more: Partial<BatchLook> = {},
+    ) => {
+      if (drafts.length) batches.set(name, { look: { geometry, material, ...more }, drafts });
     };
 
-    const chineseCorners = new Map<Parameters<typeof chineseCornerGeometry>[0], Draft[]>();
-    const corners = new Map<Parameters<typeof cornerGeometry>[0], Draft[]>();
-    const courts = new Map<Parameters<typeof courtyardGeometry>[0], Draft[]>();
-    const cottages = new Map<Parameters<typeof cottageGeometry>[0], Draft[]>();
-    const rows = new Map<Parameters<typeof rowhouseModuleGeometry>[0], Draft[]>();
+    const chineseCorners = new Map<Parameters<typeof chineseCornerGeometry>[0], RoofDraft[]>();
+    const corners = new Map<Parameters<typeof cornerGeometry>[0], RoofDraft[]>();
+    const courts = new Map<Parameters<typeof courtyardGeometry>[0], RoofDraft[]>();
+    const cottages = new Map<Parameters<typeof cottageGeometry>[0], RoofDraft[]>();
+    const rows = new Map<Parameters<typeof rowhouseModuleGeometry>[0], RoofDraft[]>();
     function batchModules<Module>(unit: Unit, parts: Array<{
       module: Module; x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: number;
-    }>, batches: Map<Module, Draft[]>) {
+    }>, batches: Map<Module, RoofDraft[]>) {
       const facing = unit.residential!.facing;
       const alongX = SIDES[facing][0] !== 0;
       const home = new THREE.Matrix4().makeRotationY((1 - facing) * Math.PI / 2)
@@ -1455,23 +1619,24 @@ export class CityBuildings {
       if (unit.cottage) batchModules(unit, layoutCottage(unit.cottage.design, unit.cottage.stage), cottages);
     }
     for (const [module, drafts] of rows)
-      add('brick-rowhouse-' + module, rowhouseModuleGeometry(module), rowhouseMaterial(this.night), drafts);
+      add('brick-rowhouse-' + module, () => rowhouseModuleGeometry(module), () => rowhouseMaterial(this.night), drafts,
+        { simpler: () => [rowhouseModuleGeometry(module, 1), rowhouseModuleGeometry(module, 2)] });
     for (const [module, drafts] of chineseCorners)
-      add('chinese-corner-' + module, chineseCornerGeometry(module),
-        chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts);
+      add('chinese-corner-' + module, () => chineseCornerGeometry(module),
+        () => chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts);
     for (const [module, drafts] of corners)
-      add('new-york-corner-' + module, cornerGeometry(module), cornerMaterial(module === 'brick'), drafts);
+      add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts);
     for (const [module, drafts] of courts)
-      add('courtyard-' + module, courtyardGeometry(module), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts);
+      add('courtyard-' + module, () => courtyardGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts);
     for (const [module, drafts] of cottages)
-      add('garden-cottage-' + module, cottageGeometry(module), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts);
+      add('garden-cottage-' + module, () => cottageGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts);
 
     for (const id of ALL_RESIDENTIAL_MODELS) for (let facing = 0; facing < 4; facing++) {
       const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
       if (!selected.length) continue;
       const model = this.residentialModels.get(id)![facing];
       model.parts.forEach(({ geometry, material }, i) => {
-        add(`${id}-${facing}-${i}`, geometry.clone(), material.clone(), selected.map(unit => ({
+        add(`${id}-${facing}-${i}`, () => geometry.clone(), () => material.clone(), selected.map(unit => ({
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,
         })));
       });
@@ -1481,73 +1646,56 @@ export class CityBuildings {
       const model = unit.liveDesign?.models[unit.residential?.facing ?? 1];
       if (!model) continue;
       model.parts.forEach(({ geometry, material }, i) => {
-        add(`pascal-building-${unit.lotId}-${i}`, geometry.clone(), material.clone(), [{
+        add(`pascal-building-${unit.lotId}-${i}`, () => geometry.clone(), () => material.clone(), [{
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,
         }]);
       });
     }
 
     if (haussmann.size && this.haussmannKit) {
-      const materials = createHaussmannMaterials(this.haussmannKit, this.night);
+      const materials = this.haussmannMaterials ??= createHaussmannMaterials(this.haussmannKit, this.night);
       for (const [key, list] of haussmann) {
         for (const { geometry, material } of this.haussmannKit.modules.get(key) ?? []) {
           const mat = materials.get(material);
           if (!mat) continue;
-          const mesh = new THREE.InstancedMesh(geometry.clone(), mat, list.length);
-          mesh.name = `haussmann-${key}-${material}`;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          list.forEach(({ unit, matrix }, index) => {
-            const part: Part = { mesh, index, unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d };
-            const parts = byUnit.get(unit);
-            if (parts) parts.push(part);
-            else byUnit.set(unit, [part]);
+          batches.set(`haussmann-${key}-${material}`, {
+            look: { geometry: () => geometry.clone(), material: () => mat },
+            drafts: list.map(({ unit, matrix }) => ({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d })),
           });
-          targetGroup.add(mesh);
         }
       }
     }
 
-    const wallGeometry = box();
-    const facade = new Float32Array(walls.length * 3);
-    walls.forEach(({ unit }, i) => {
-      facade[i * 3] = unit.kind;
-      facade[i * 3 + 1] = unit.seed;
-      // 0 commercial, CIVIC_FACADE plain public building, 1 residential.
-      facade[i * 3 + 2] = unit.residential ? 1 : unit.civic ? CIVIC_FACADE : 0;
-    });
-    wallGeometry.setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
-    add('walls', wallGeometry, createFacadeMaterial(this.night), walls);
-    add('roofs', box(), plain(), slabs);
-    add('house-roofs', hip, plain(), hips);
+    const wallGeometry: BatchLook['geometry'] = parts => {
+      const facade = new Float32Array(parts.length * 3);
+      parts.forEach(({ unit }, i) => {
+        facade[i * 3] = unit.kind;
+        facade[i * 3 + 1] = unit.seed;
+        // 0 commercial, CIVIC_FACADE plain public building, 1 residential.
+        facade[i * 3 + 2] = unit.residential ? 1 : unit.civic ? CIVIC_FACADE : 0;
+      });
+      return box().setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
+    };
+    add('walls', wallGeometry, () => createFacadeMaterial(this.night), walls, { perPart: true });
+    add('roofs', box, plain, slabs);
+    add('house-roofs', hip, plain, hips);
     // Triangular prism, ridge along local Z; use two batches to avoid rotating facade instances.
     const gable = () => {
       const shape = new THREE.Shape();
       shape.moveTo(-0.5, 0); shape.lineTo(0.5, 0); shape.lineTo(0, 1); shape.closePath();
       return new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, steps: 1 }).translate(0, 0, -0.5);
     };
-    add('gable-roofs-z', gable(), plain(), gablesZ);
-    add('gable-roofs-x', gable().rotateY(Math.PI / 2), plain(), gablesX);
-    add('residential-entries', box(), plain(), entries);
-    add('complex-entries', box(), plain(), complexEntries);
-    add('service-entries', box(), plain(), serviceEntries);
-    add('residential-balconies', box(), plain(), balconies);
-    add('chimneys', box(), plain(), stacks);
-    add('roof-kit', box(), plain(), kit);
-    add('roof-drums', new THREE.CylinderGeometry(0.5, 0.5, 1, 12).translate(0, 0.5, 0), plain(), drums);
-    add('roof-caps', new THREE.ConeGeometry(0.5, 1, 12).translate(0, 0.5, 0), plain(), caps);
-
-    for (const [unit, parts] of byUnit) {
-      this.placeParts(parts, 1);
-      if (trackZones) {
-        if (unit.cells) this.zoneUnitParts.push({ cells: unit.cells, unit, parts });
-        if (this.known && !this.known.has(unit.key)) this.growing.push({ unit, parts, age: 0 });
-      }
-    }
-    for (const child of targetGroup.children) if (child instanceof THREE.InstancedMesh) child.computeBoundingSphere();
-    if (trackZones) {
-      for (const { parts } of this.growing) this.placeParts(parts, 0.02);
-    }
+    add('gable-roofs-z', gable, plain, gablesZ);
+    add('gable-roofs-x', () => gable().rotateY(Math.PI / 2), plain, gablesX);
+    add('residential-entries', box, plain, entries);
+    add('complex-entries', box, plain, complexEntries);
+    add('service-entries', box, plain, serviceEntries);
+    add('residential-balconies', box, plain, balconies);
+    add('chimneys', box, plain, stacks);
+    add('roof-kit', box, plain, kit);
+    add('roof-drums', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 12).translate(0, 0.5, 0), plain, drums);
+    add('roof-caps', () => new THREE.ConeGeometry(0.5, 1, 12).translate(0, 0.5, 0), plain, caps);
+    return batches;
   }
 
   /** Residential parts share their unit's growth, preview clearance and disposal lifecycle. */
@@ -1704,7 +1852,7 @@ export class CityBuildings {
       return;
     }
 
-    // The plant room laid down in addUnits.
+    // The plant room laid down in draftUnits.
     claim(u.x + (u.seed - 0.5) * w * 0.4, u.z + (0.5 - u.seed) * d * 0.4, w * 0.15, d * 0.14);
 
     if (u.kind === TOWER && u.h > 3.2) {
@@ -1820,6 +1968,10 @@ export class CityBuildings {
   /** Zone colours (shaded light → dark by density) over every lot, shown only while the zone tool is selected. */
   private addZoneTints(buildings: readonly PlacedBuilding[], ground: HeightField | null | undefined): void {
     const zones = buildings.filter(b => isZone(b.type));
+    const key = zones.map(b => `${b.position.x},${b.position.z},${b.type},${b.density}`).join(';');
+    if (this.zoneTints?.key === key && this.zoneTints.ground === ground) return;
+    this.disposeNamed('zone-tints');
+    this.zoneTints = { key, ground };
     if (!zones.length) return;
     const tints = new THREE.Mesh(
       drapedLotGeometry(zones, 0.98 * CELL_SIZE, ZONE_TINT_LIFT, ground),
@@ -1829,18 +1981,5 @@ export class CityBuildings {
     tints.receiveShadow = true;
     tints.visible = this.highlighted;
     this.group.add(tints);
-  }
-
-  private disposeMeshes(): void {
-    this.growing = [];
-    this.zoneUnitParts = [];
-    this.hiddenUnits.clear();
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      if (!(child instanceof THREE.Mesh)) continue;
-      child.geometry.dispose();
-      (child.material as THREE.Material).dispose();
-      if (child instanceof THREE.InstancedMesh) child.dispose();
-    }
   }
 }

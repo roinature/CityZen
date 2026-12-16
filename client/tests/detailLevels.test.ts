@@ -7,8 +7,9 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const { simplifySolid, thinLeaves } = await import('../src/world/SimpleMesh.ts');
-const { detailFor, PlantDetail, ViewScale } = await import('../src/world/DetailLevels.ts');
+const { detailFor, InstanceDetail, PlantDetail, ViewScale } = await import('../src/world/DetailLevels.ts');
 const { CarBatches } = await import('../src/world/CarBatches.ts');
+const { rowhouseModuleGeometry } = await import('../src/world/BrickRowhouse.ts');
 
 const triangles = (g: THREE.BufferGeometry) => (g.index?.count ?? g.getAttribute('position').count) / 3;
 const size = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!.getSize(new THREE.Vector3()); };
@@ -98,16 +99,18 @@ test('each plant is drawn once, where it stands, as detailed as it looks', () =>
   })).sort((a, b) => a - b);
   const all = Array.from({ length: 20 }, (_, i) => i);
   f.detail.update(f.camera, 0);
-  assert.equal(f.meshes().length, 3);
-  assert.ok(f.meshes().every(m => m.count > 0 && m.castShadow));
+  assert.equal(f.meshes().length, 4);
+  assert.ok(f.meshes().every(m => m.castShadow));
+  assert.ok(f.meshes().slice(0, 3).every(m => m.count > 0));
   assert.deepEqual(places(), all);
-  const [full, middle, far] = f.meshes();
-  assert.ok(triangles(full.geometry) > triangles(middle.geometry) && triangles(middle.geometry) > triangles(far.geometry));
+  const counts = f.meshes().map(m => triangles(m.geometry));
+  assert.ok(counts.every((n, i) => !i || n < counts[i - 1]), `${counts}`);
+  assert.ok(counts[3] <= 60, 'a plant a few pixels tall takes few triangles however many leaves it has');
 
   f.camera.position.z = 4000;
   f.detail.update(f.camera, 10);
-  assert.deepEqual(f.meshes().map(m => m.count), [0, 0, 20]);
-  assert.deepEqual(f.meshes().map(m => m.visible), [false, false, true]);
+  assert.deepEqual(f.meshes().map(m => m.count), [0, 0, 0, 20]);
+  assert.deepEqual(f.meshes().map(m => m.visible), [false, false, false, true]);
   assert.deepEqual(places(), all);
 });
 
@@ -145,4 +148,86 @@ test('a far car is drawn with a simpler copy of its model, and the model again u
   const middle = triangles(drawn(15)), far = triangles(drawn(60));
   assert.ok(triangles(body) > middle && middle > far, `${triangles(body)} > ${middle} > ${far}`);
   assert.equal(drawn(2), body);
+});
+
+test('each house part is drawn once, at the level its distance asks for, and follows its source', () => {
+  const group = new THREE.Group(), source = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3);
+  [0, -60, -400].forEach((z, i) => {
+    source.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, z));
+    source.setColorAt(i, new THREE.Color(i / 4, 0, 0));
+  });
+  group.add(source);
+  const detail = new InstanceDetail(1), simpler = [new THREE.BoxGeometry(), new THREE.BoxGeometry()];
+  detail.add(source, simpler);
+  const meshes = group.children.filter(o => o !== source) as THREE.InstancedMesh[];
+  assert.deepEqual(meshes.map(m => m.geometry), [source.geometry, ...simpler]);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
+  const counts = () => meshes.map(m => m.visible ? m.count : 0);
+
+  camera.position.z = 5;
+  detail.update(camera, 1);
+  assert.equal(source.visible, false, 'the source itself is not drawn as well');
+  assert.equal(counts().reduce((a, b) => a + b), 3);
+  assert.equal(counts()[0], 1, 'only the near one is drawn in full');
+  assert.equal(meshes[0].instanceMatrix.array[14], 0);
+
+  camera.position.z = 2000;
+  detail.update(camera, 2);
+  assert.deepEqual(counts(), [0, 0, 3]);
+  assert.equal(meshes[2].instanceColor!.array[6], 0.5, 'colours go with their instances');
+
+  source.setMatrixAt(1, new THREE.Matrix4().makeTranslation(7, 0, -60));
+  source.instanceMatrix.needsUpdate = true;
+  detail.update(camera, 2.01);
+  assert.equal(meshes[2].instanceMatrix.array[16 + 12], 7, 'a moved instance is moved at once');
+
+  const next = new THREE.InstancedMesh(source.geometry, source.material, 1);
+  next.setMatrixAt(0, new THREE.Matrix4().makeTranslation(9, 0, 0));
+  group.add(next);
+  detail.replace(source, next);
+  detail.update(camera, 2.02);
+  const drawn = (group.children as THREE.InstancedMesh[]).filter(m => m !== source && m.visible && m.count);
+  assert.deepEqual(drawn.map(m => [m.geometry, m.count, m.instanceMatrix.array[12]]), [[simpler[1], 1, 9]], 'the new mesh is drawn instead, at the same level');
+
+  detail.remove(next);
+  assert.deepEqual(group.children, [source, next]);
+  assert.doesNotThrow(() => detail.update(camera, 3));
+});
+
+test('distant rowhouse parts are simpler but keep their outline and their roofs', () => {
+  for (const module of ['sash', 'arch', 'oriel', 'portico', 'cornice', 'balcony', 'attic', 'mansard', 'window-wall'] as const) {
+    const [full, mid, far] = ([0, 1, 2] as const).map(level => rowhouseModuleGeometry(module, level));
+    assert.ok(triangles(mid) <= triangles(full) && triangles(far) <= triangles(mid), module);
+    for (const g of [mid, far]) {
+      assert.deepEqual(Object.keys(g.attributes).sort(), Object.keys(full.attributes).sort());
+      assert.ok(size(g).distanceTo(size(full)) < 0.05, `${module} changed size`);
+    }
+  }
+  assert.ok(triangles(rowhouseModuleGeometry('sash', 2)) < triangles(rowhouseModuleGeometry('sash')) / 2);
+  // The highest broad surface seen from above is the same slate at every level.
+  const roof = (level: 0 | 1 | 2) => {
+    const mesh = new THREE.Mesh(rowhouseModuleGeometry('attic', level), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const [hit] = new THREE.Raycaster(new THREE.Vector3(0.031, 5, 0.017), new THREE.Vector3(0, -1, 0)).intersectObject(mesh);
+    const c = mesh.geometry.getAttribute('color');
+    return [0, 1, 2].map(k => c.getComponent(hit.face!.a, k).toFixed(3));
+  };
+  assert.deepEqual(roof(1), roof(0));
+  assert.deepEqual(roof(2), roof(0));
+});
+
+test('leaves and blossom share one allowance of triangles', () => {
+  const detail = new PlantDetail('plants');
+  const plain = () => new THREE.InstancedMesh(bush(1000), new THREE.MeshBasicMaterial(), 1);
+  const meshes = [plain(), plain()];
+  detail.add(meshes.map(mesh => ({ mesh, foliage: true })));
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
+  const drawn = (distance: number, now: number) => {
+    camera.position.z = distance;
+    detail.update(camera, now);
+    return (detail.group.children as THREE.InstancedMesh[]).reduce((sum, m) => sum + m.count * triangles(m.geometry), 0);
+  };
+  assert.equal(drawn(3, 0), 4000);
+  assert.ok(Math.abs(drawn(40, 1) - 1200) <= 8);
+  assert.ok(Math.abs(drawn(100, 2) - 300) <= 8);
+  assert.ok(drawn(1000, 3) <= 100, 'each keeps its fewest leaves');
 });

@@ -54,8 +54,11 @@ export const EMERGENCY_LABELS: Record<CityEmergencyKind, string> = {
 
 // ── Helpers ──────────────────────────────────────────────────
 
-/** Whether a building fronts at least one non-roundabout road tile so a vehicle can reach it. */
-export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
+/**
+ * Whether a building fronts at least one non-roundabout road tile so a vehicle can reach it.
+ * `byId`: the city's buildings, for callers that ask about many of them.
+ */
+export function hasRoadFrontage(state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>): boolean {
   const { w, d } = getEffectiveSize(b.type, b.orientation);
   const size = state.grid.length;
   const isReachableRoad = (x: number, z: number): boolean => {
@@ -63,7 +66,7 @@ export function hasRoadFrontage(state: CityState, b: PlacedBuilding): boolean {
     const cell = state.grid[x]?.[z];
     const bid = cell?.buildingId ?? cell?.railId;
     if (!bid) return false;
-    const rb = state.buildings.find(item => item.id === bid);
+    const rb = byId ? byId.get(bid) : state.buildings.find(item => item.id === bid);
     return !!rb && !isUnderConstruction(rb, state.clock?.gameTimeMs ?? 0) && isRoadDrivable(rb.type) && !isRoundabout(rb.type);
   };
 
@@ -105,11 +108,12 @@ function getTargetCandidates(
   utilities?: UtilityGridReport,
 ): PlacedBuilding[] {
   const candidates: PlacedBuilding[] = [];
+  const byId = new Map(state.buildings.map(b => [b.id, b]));
   for (const b of state.buildings) {
     if (activeBuildingIds.has(b.id)) continue;
     if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
     if (isZone(b.type) && (b.developmentLevel ?? 0) <= 0) continue;
-    if (!hasRoadFrontage(state, b)) continue;
+    if (!hasRoadFrontage(state, b, byId)) continue;
 
     if (kind === 'robbery') {
       // Commercial shops, residential homes, and civic offices

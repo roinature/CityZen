@@ -112,6 +112,8 @@ export class RegionView {
   private tiles: NeighbourTile[] = [];
   private byOffset = new Map<string, NeighbourTile>();
   private activeKey = '';
+  /** Towns still to be brought up to date since the last time they all were due. */
+  private toRefresh: NeighbourTile[] = [];
   private refreshTimer = 0;
   private look: CityLook | null = null;
   private getTown: (cityId: string) => CityState | null = () => null;
@@ -280,7 +282,10 @@ export class RegionView {
     this.refreshTimer += deltaTime;
     const refresh = this.refreshTimer >= REFRESH_SECONDS;
     if (refresh) this.refreshTimer = 0;
-    if (refresh) for (const tile of this.tiles) if (tile.town) this.refreshTown(tile);
+    if (refresh) this.toRefresh = this.tiles.filter(tile => tile.town);
+    // One a frame: a town that has grown is built again, which takes a while.
+    const next = this.toRefresh.shift();
+    if (next?.town) this.refreshTown(next);
     this.chooseDetail(focus);
     // A hidden town waits: it catches up on its changes when it comes into view.
     for (const tile of this.tiles) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);

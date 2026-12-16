@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { getGround, groundAt, withGround } from './ground.js';
@@ -101,6 +102,12 @@ function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proce
   });
 
   if (!parts.length) throw new Error('Tree model contains no mesh geometry');
+  // Taking the parts out gave every triangle corners of its own; alike ones are worked out once when shared.
+  for (const part of parts) {
+    const separate = part.geometry;
+    part.geometry = mergeVertices(separate, 1e-5);
+    separate.dispose();
+  }
   return { parts, proceduralTrunk, tint: !flora, height: 1 };
 }
 

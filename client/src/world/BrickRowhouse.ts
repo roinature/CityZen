@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { DetailLevel } from './DetailLevels.js';
 
 // Front is local +Z. Facade modules are drawn in a .30-wide bay and fitted to the address.
 const BAY = 0.30, FLOOR = 0.35;
@@ -102,17 +103,39 @@ export function layoutRowhouse(plan: RowhousePlan, stage: number) {
 
 // Geometry recipes are shared by all addresses. Instance colours affect only the paintable
 // surfaces, so a limestone reveal, brass knob and glazed pane can share one draw call.
-const templates = new Map<Module, THREE.BufferGeometry>();
-export function rowhouseModuleGeometry(module: Module) {
-  let template = templates.get(module);
+const templates = new Map<string, THREE.BufferGeometry>();
+export function rowhouseModuleGeometry(module: Module, level: DetailLevel = 0) {
+  const key = `${module}:${level}`;
+  let template = templates.get(key);
   if (!template) {
-    template = buildModule(module);
-    templates.set(module, template);
+    template = buildModule(module, level);
+    templates.set(key, template);
   }
   return template.clone();
 }
 
-function buildModule(module: Module) {
+/** Width or height below which a piece is thinner than a pixel from where levels 1 and 2 are drawn. */
+const THIN = [0, 0.0095, 0.0135];
+/** Modules that are the body of the house: drawn whole at every level, as they cast its shadow. */
+const BODY: ReadonlySet<Module> = new Set(['brick', 'stone', 'metal', 'attic', 'mansard', 'chimney']);
+/** Walls stand the same way round on both fronts, so they are seen from either side. */
+const WALLS: ReadonlySet<Module> = new Set(['window-wall', 'entry-wall']);
+
+/** A box without the faces a distant camera cannot make out: BoxGeometry lists its sides as +x -x +y -y +z -z. */
+function openBox(w: number, h: number, d: number, sides: boolean, wall: boolean): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(w, h, d);
+  const index = Array.from(box.index!.array);
+  box.setIndex([...(sides ? index.slice(0, 12) : []), ...(wall ? [] : index.slice(12, 18)), ...index.slice(24, wall ? 36 : 30)]);
+  box.clearGroups();
+  return box;
+}
+
+/**
+ * Levels 1 and 2 are for the middle distance and far off: the same module
+ * without its window bars, slats and pickets, or the backs of its pieces.
+ */
+function buildModule(module: Module, level: DetailLevel) {
+  const round = [12, 6, 4][level];
   const pieces: THREE.BufferGeometry[] = [];
   const white = 0xffffff, cream = 0xd2c4ad, iron = 0x343c3c, slate = 0x4c5865, sash = 0x504b45;
   function piece(g: THREE.BufferGeometry, tint: number, paint: number, surface: number) {
@@ -127,8 +150,13 @@ function buildModule(module: Module) {
     pieces.push(geom);
   }
   function box(x: number, y: number, z: number, w: number, h: number, d: number, tint: number,
-    paint = 0, surface = 0, rz = 0, ry = 0) {
-    piece(new THREE.BoxGeometry(w, h, d).rotateZ(rz).rotateY(ry).translate(x, y + h / 2, z), tint, paint, surface);
+    paint = 0, surface = 0, rz = 0, ry = 0, keep = false) {
+    // A thin sheet laid over a roof is as wide as the roof, seen from above.
+    const sheet = Math.min(w, d) > 0.2;
+    if (!keep && !sheet && Math.min(w, h) < THIN[level] && surface !== 2) return;
+    const whole = level === 0 || BODY.has(module);
+    // A piece turned sideways shows its side, not its front.
+    piece((whole ? new THREE.BoxGeometry(w, h, d) : openBox(w, h, d, level === 1 || ry !== 0, WALLS.has(module))).rotateZ(rz).rotateY(ry).translate(x, y + h / 2, z), tint, paint, surface);
   }
   function profile(points: number[][], z: number, depth: number, tint: number, paint = 0, surface = 0) {
     const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -145,30 +173,32 @@ function buildModule(module: Module) {
   }
   function arch(x: number, y: number, radius: number, z: number, frame: number) {
     const arc = (r: number, angle: number) => [x + r * Math.cos(angle), y + r * Math.sin(angle)];
-    const segments = 11;
+    const segments = [11, 5, 3][level];
     profile(Array.from({ length: segments + 1 }, (_, i) => arc(radius, Math.PI * i / segments)), z, 0.009, 0x68808a, 0, 2);
     for (const a of [-Math.PI / 4, 0, Math.PI / 4])
       box(x - Math.sin(a) * radius / 2, y + (Math.cos(a) - 1) * radius / 2, z + 0.014,
         0.004, radius, 0.008, sash, 0, 0, a);
     for (let i = 0; i < segments; i++) {
       const a = Math.PI * (i + 0.035) / segments, b = Math.PI * (i + 0.965) / segments;
-      const outer = radius + (i === 5 ? 0.024 : 0.017);
+      const outer = radius + (i === (segments - 1) / 2 ? 0.024 : 0.017);
       profile([arc(radius, a), arc(outer, a), arc(outer, b), arc(radius, b)], z, 0.031, frame, frame === white ? 1 : 0);
     }
   }
   function glazing(x: number, y: number, z: number, width: number, height: number) {
-    box(x, y, z, width, height, 0.008, 0x607b88, 0, 2);
+    // Without its bars, a pane takes on some of their colour.
+    box(x, y, z, width, height, 0.008, level ? 0x5d717b : 0x607b88, 0, 2);
     for (const edge of [-1, 1]) box(x + edge * width * 0.5, y, z + 0.011, 0.009, height, 0.023, sash);
     box(x, y, z + 0.009, 0.005, height, 0.015, cream);
     for (const fraction of [0, 0.49, 0.76, 1]) box(x, y + fraction * height, z + 0.012, width, 0.007, 0.017, sash);
   }
+  const leaf = (radius: number) => level ? new THREE.OctahedronGeometry(radius) : new THREE.IcosahedronGeometry(radius);
   function pickets(width: number, z: number) {
     for (let i = 0; i <= 8; i++) {
       const x = width * (i / 8 - 0.5);
       box(x, 0.015, z, 0.004, 0.091, 0.006, iron);
       if (i % 2 === 0) box(x, 0.055, z, 0.011, 0.011, 0.009, iron, 0, 0, Math.PI / 4);
     }
-    for (const y of [0.025, 0.10]) box(0, y, z, width + 0.008, 0.007, 0.01, iron);
+    for (const y of [0.025, 0.10]) box(0, y, z, width + 0.008, 0.007, 0.01, iron, 0, 0, 0, 0, true);
   }
   switch (module) {
     case 'window-wall': case 'entry-wall': {
@@ -217,7 +247,7 @@ function buildModule(module: Module) {
       break;
     }
     case 'fanlight': case 'portico': case 'transom': {
-      const round = module === 'fanlight';
+      const arched = module === 'fanlight';
       box(0, 0.037, -0.009, 0.192, 0.247, 0.032, white, 1);
       for (const x of [-0.042, 0.042]) for (const y of [0.058, 0.145]) {
         box(x, y, 0.013, 0.064, 0.067, 0.013, 0xc9c4b7, 1);
@@ -228,11 +258,11 @@ function buildModule(module: Module) {
         const x = edge * 0.106;
         box(x, 0.036, 0.003, 0.025, 0.231, 0.044, cream);
         if (module === 'portico') {
-          piece(new THREE.CylinderGeometry(0.015, 0.020, 0.223, 12).translate(x, 0.155, 0.07), cream, 0, 0);
+          piece(new THREE.CylinderGeometry(0.015, 0.020, 0.223, round).translate(x, 0.155, 0.07), cream, 0, 0);
           box(x, 0.256, 0.07, 0.052, 0.017, 0.052, cream);
         }
       }
-      if (round) arch(0, 0.238, 0.089, 0.009, cream);
+      if (arched) arch(0, 0.238, 0.089, 0.009, cream);
       else {
         glazing(0, 0.241, 0.006, 0.18, 0.043);
         box(0, 0.292, 0.019, 0.25, 0.017, module === 'portico' ? 0.17 : 0.057, cream);
@@ -252,8 +282,8 @@ function buildModule(module: Module) {
       box(0, 0.033, 0.024, 0.217, 0.008, 0.066, 0xb47754);
       for (let i = 0; i < 9; i++) {
         const x = (i - 4) * 0.022, y = 0.047 + 0.008 * Math.cos(i * 7);
-        piece(new THREE.IcosahedronGeometry(0.022).scale(1, 0.83, 0.87).translate(x, y, 0.022), i % 2 ? 0x536842 : 0x6d8054, 0, 0);
-        if (i % 2) piece(new THREE.IcosahedronGeometry(0.009).translate(x, y + 0.015, 0.034), 0xc46c5e, 0, 0);
+        piece(leaf(0.022).scale(1, 0.83, 0.87).translate(x, y, 0.022), i % 2 ? 0x536842 : 0x6d8054, 0, 0);
+        if (i % 2) piece(leaf(0.009).translate(x, y + 0.015, 0.034), 0xc46c5e, 0, 0);
       }
       break;
     case 'balcony': case 'rail':
@@ -295,8 +325,8 @@ function buildModule(module: Module) {
       box(0, 0, 0, 0.13, 0.11, 0.12, white, 1, 1);
       box(0, 0.11, 0, 0.15, 0.021, 0.14, cream);
       for (const x of [-0.039, 0.039]) {
-        piece(new THREE.CylinderGeometry(0.021, 0.029, 0.038, 12).translate(x, 0.149, 0), 0x92583e, 0, 0);
-        piece(new THREE.CylinderGeometry(0.026, 0.026, 0.009, 12).translate(x, 0.168, 0), 0x653f32, 0, 0);
+        piece(new THREE.CylinderGeometry(0.021, 0.029, 0.038, round).translate(x, 0.149, 0), 0x92583e, 0, 0);
+        piece(new THREE.CylinderGeometry(0.026, 0.026, 0.009, round).translate(x, 0.168, 0), 0x653f32, 0, 0);
       }
       break;
     case 'mansard': {

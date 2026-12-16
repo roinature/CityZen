@@ -83,9 +83,17 @@ function deserializePerson(t: SerializedPerson): Person {
 
 // ── PopulationManager ───────────────────────────────────────
 
+/** Who lives in a city, and what has been counted about them since anyone last moved or changed. */
+interface Residents {
+  people: Map<string, Person>;
+  /** How many live in each residential zone. */
+  byZone: Map<string, number> | null;
+  summary: PopulationSummary | null;
+}
+
 export class PopulationManager {
   private persons: Map<string, Person> = new Map();
-  private cityIndex: Map<string, Set<string>> = new Map();
+  private cityIndex: Map<string, Residents> = new Map();
   private unassigned: Set<string> = new Set();
 
   /** Generate the initial world population (unassigned to any city). */
@@ -135,13 +143,13 @@ export class PopulationManager {
    * They start over with neutral needs. Returns how many left.
    */
   leaveCity(cityId: string, count: number): number {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds || count <= 0) return 0;
+    const residents = this.cityIndex.get(cityId);
+    if (!residents || count <= 0) return 0;
 
-    const leavers = Array.from(personIds)
-      .map(id => this.persons.get(id)!)
-      .sort((a, b) => getPersonHappiness(a.maslow) - getPersonHappiness(b.maslow))
-      .slice(0, count);
+    const leavers = Array.from(residents.people.values(), person => ({ person, happiness: getPersonHappiness(person.maslow) }))
+      .sort((a, b) => a.happiness - b.happiness)
+      .slice(0, count)
+      .map(({ person }) => person);
 
     for (const person of leavers) {
       this.removeFromCityIndex(cityId, person.id);
@@ -179,20 +187,20 @@ export class PopulationManager {
     for (const person of this.persons.values()) {
       person.age += 1;
     }
+    for (const residents of this.cityIndex.values()) residents.summary = null;
   }
 
   /** Process deaths for a specific city. Returns removed persons. */
   processCityDeaths(cityId: string): Person[] {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds) return [];
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return [];
 
     const deceased: Person[] = [];
-    for (const pid of Array.from(personIds)) {
-      const person = this.persons.get(pid)!;
+    for (const person of Array.from(residents.people.values())) {
       const prob = getDeathProbability(person);
       if (prob >= 1 || Math.random() < prob) {
         deceased.push(person);
-        this.death(pid);
+        this.death(person.id);
       }
     }
     return deceased;
@@ -258,21 +266,27 @@ export class PopulationManager {
     return admitted;
   }
 
-  /** Get all persons in a city. */
+  /** Get all persons in a city. Callers may change how satisfied they are, but not where they live. */
   getCityPopulation(cityId: string): Person[] {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds) return [];
-    return Array.from(personIds).map(id => this.persons.get(id)!);
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return [];
+    residents.summary = null;
+    return Array.from(residents.people.values());
   }
 
   /** Get population count for a city. */
   getCityPopulationCount(cityId: string): number {
-    return this.cityIndex.get(cityId)?.size ?? 0;
+    return this.cityIndex.get(cityId)?.people.size ?? 0;
   }
 
-  /** Compute demographic summary for a city. */
+  /** Demographic summary for a city. Shared until something changes: don't modify it. */
   getCityPopulationSummary(cityId: string): PopulationSummary {
-    const persons = this.getCityPopulation(cityId);
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return this.summarize(new Map());
+    return residents.summary ??= this.summarize(residents.people);
+  }
+
+  private summarize(people: ReadonlyMap<string, Person>): PopulationSummary {
 
     let children = 0, teens = 0, youngAdults = 0, adults = 0, elders = 0;
     let totalHappiness = 0;
@@ -283,7 +297,7 @@ export class PopulationManager {
       avgMaslow[need] = 0;
     }
 
-    for (const p of persons) {
+    for (const p of people.values()) {
       const stage = getLifeStage(p.age);
       switch (stage) {
         case LifeStage.CHILD: children++; break;
@@ -298,7 +312,7 @@ export class PopulationManager {
       }
     }
 
-    const total = persons.length;
+    const total = people.size;
     if (total > 0) {
       for (const need of MASLOW_NEEDS_ORDERED) {
         avgMaslow[need] = Math.round(avgMaslow[need] / total);
@@ -334,11 +348,10 @@ export class PopulationManager {
 
   /** Get fertile count (young adults + adults) for a city. */
   getCityFertileCount(cityId: string): number {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds) return 0;
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return 0;
     let count = 0;
-    for (const pid of personIds) {
-      const person = this.persons.get(pid)!;
+    for (const person of residents.people.values()) {
       const stage = getLifeStage(person.age);
       if (stage === LifeStage.YOUNG_ADULT || stage === LifeStage.ADULT) {
         count++;
@@ -349,13 +362,13 @@ export class PopulationManager {
 
   /** Get average Maslow need value for a city's population. */
   getCityAverageMaslowNeed(cityId: string, need: MaslowNeed): number {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds || personIds.size === 0) return 50;
+    const people = this.cityIndex.get(cityId)?.people;
+    if (!people?.size) return 50;
     let total = 0;
-    for (const pid of personIds) {
-      total += this.persons.get(pid)!.maslow[need];
+    for (const person of people.values()) {
+      total += person.maslow[need];
     }
-    return total / personIds.size;
+    return total / people.size;
   }
 
   /**
@@ -372,14 +385,18 @@ export class PopulationManager {
     baseTargets: Record<MaslowNeed, number>,
     zoneTargets?: ReadonlyMap<string, Record<MaslowNeed, number>>,
   ): void {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds) return;
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return;
+    residents.summary = null;
 
-    for (const pid of personIds) {
-      const person = this.persons.get(pid)!;
+    // Neighbours at the same stage of life share their targets.
+    const adjusted = new Map<Record<MaslowNeed, number>, Partial<Record<LifeStage, Record<MaslowNeed, number>>>>();
+    for (const person of residents.people.values()) {
       const lifeStage = getLifeStage(person.age);
-      const zoneBase = person.residenceZoneId ? zoneTargets?.get(person.residenceZoneId) : undefined;
-      const targets = adjustTargetsForLifeStage(zoneBase ?? baseTargets, lifeStage);
+      const base = (person.residenceZoneId ? zoneTargets?.get(person.residenceZoneId) : undefined) ?? baseTargets;
+      let byStage = adjusted.get(base);
+      if (!byStage) adjusted.set(base, byStage = {});
+      const targets = byStage[lifeStage] ??= adjustTargetsForLifeStage(base, lifeStage);
 
       for (const need of MASLOW_NEEDS_ORDERED) {
         const current = person.maslow[need];
@@ -401,8 +418,8 @@ export class PopulationManager {
    * into zones with available capacity.
    */
   assignPeopleToZones(cityId: string, buildings: PlacedBuilding[]): void {
-    const personIds = this.cityIndex.get(cityId);
-    if (!personIds || personIds.size === 0) return;
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return;
 
     // Build lookup of residential zones with their capacities
     const residentialZones: Array<{ id: string; capacity: number }> = [];
@@ -417,29 +434,27 @@ export class PopulationManager {
     const zoneCounts = new Map<string, number>();
 
     // First pass: validate existing assignments and count
-    for (const pid of personIds) {
-      const person = this.persons.get(pid)!;
+    const homeless: Person[] = [];
+    for (const person of residents.people.values()) {
       if (person.residenceZoneId && validZoneIds.has(person.residenceZoneId)) {
         zoneCounts.set(person.residenceZoneId, (zoneCounts.get(person.residenceZoneId) || 0) + 1);
       } else {
         person.residenceZoneId = null;
+        homeless.push(person);
       }
     }
 
-    // Second pass: assign unassigned people to zones with available capacity
-    for (const pid of personIds) {
-      const person = this.persons.get(pid)!;
-      if (person.residenceZoneId) continue; // already assigned
-
-      for (const zone of residentialZones) {
-        const current = zoneCounts.get(zone.id) || 0;
-        if (current < zone.capacity) {
-          person.residenceZoneId = zone.id;
-          zoneCounts.set(zone.id, current + 1);
-          break;
-        }
-      }
+    // Second pass: fill the zones with room to spare, in order. One that is full stays full.
+    let next = 0;
+    for (const person of homeless) {
+      while (next < residentialZones.length
+        && (zoneCounts.get(residentialZones[next].id) || 0) >= residentialZones[next].capacity) next++;
+      if (next === residentialZones.length) break;
+      const { id } = residentialZones[next];
+      person.residenceZoneId = id;
+      zoneCounts.set(id, (zoneCounts.get(id) || 0) + 1);
     }
+    residents.byZone = zoneCounts;
   }
 
   /**
@@ -447,19 +462,8 @@ export class PopulationManager {
    * For residential: actual person count. For commercial/industrial: derived from development level.
    */
   getZonePopulations(cityId: string, buildings: PlacedBuilding[]): ZonePopulationEntry[] {
-    const personIds = this.cityIndex.get(cityId);
     const entries: ZonePopulationEntry[] = [];
-
-    // Count residential zone populations from person assignments
-    const zoneCounts = new Map<string, number>();
-    if (personIds) {
-      for (const pid of personIds) {
-        const person = this.persons.get(pid)!;
-        if (person.residenceZoneId) {
-          zoneCounts.set(person.residenceZoneId, (zoneCounts.get(person.residenceZoneId) || 0) + 1);
-        }
-      }
-    }
+    const zoneCounts = this.countByZone(cityId);
 
     for (const b of buildings) {
       if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
@@ -509,6 +513,17 @@ export class PopulationManager {
 
   // ── Private helpers ────────────────────────────────────────
 
+  private countByZone(cityId: string): ReadonlyMap<string, number> {
+    const residents = this.cityIndex.get(cityId);
+    if (residents?.byZone) return residents.byZone;
+    const counts = new Map<string, number>();
+    if (!residents) return counts;
+    for (const { residenceZoneId } of residents.people.values()) {
+      if (residenceZoneId) counts.set(residenceZoneId, (counts.get(residenceZoneId) || 0) + 1);
+    }
+    return residents.byZone = counts;
+  }
+
   private createPerson(cityId: string | null, age: number, tick: number): Person {
     return {
       id: uuid(),
@@ -520,19 +535,21 @@ export class PopulationManager {
   }
 
   private addToCityIndex(cityId: string, personId: string): void {
-    let set = this.cityIndex.get(cityId);
-    if (!set) {
-      set = new Set();
-      this.cityIndex.set(cityId, set);
+    let residents = this.cityIndex.get(cityId);
+    if (!residents) {
+      residents = { people: new Map(), byZone: null, summary: null };
+      this.cityIndex.set(cityId, residents);
     }
-    set.add(personId);
+    residents.people.set(personId, this.persons.get(personId)!);
+    residents.byZone = residents.summary = null;
   }
 
   private removeFromCityIndex(cityId: string, personId: string): void {
-    const set = this.cityIndex.get(cityId);
-    if (set) {
-      set.delete(personId);
-      if (set.size === 0) this.cityIndex.delete(cityId);
+    const residents = this.cityIndex.get(cityId);
+    if (residents) {
+      residents.people.delete(personId);
+      residents.byZone = residents.summary = null;
+      if (residents.people.size === 0) this.cityIndex.delete(cityId);
     }
   }
 }

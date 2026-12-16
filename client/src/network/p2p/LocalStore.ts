@@ -203,10 +203,13 @@ export class LocalStore {
     }
   }
 
+  /** The database, or failing that memory, takes its own copy of the record. */
   async saveOwnedWorld(record: OwnedWorldRecord): Promise<void> {
-    this.memOwned.set(record.worldId, record);
     const db = await this.dbPromise;
-    if (!db) return;
+    if (!db) {
+      this.memOwned.set(record.worldId, structuredClone(record));
+      return;
+    }
     try {
       const tx = db.transaction(STORE_OWNED, 'readwrite');
       tx.objectStore(STORE_OWNED).put(record);

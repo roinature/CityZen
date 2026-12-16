@@ -57,7 +57,7 @@ export interface CityEventSink {
   onOwnedSummariesChanged(entries: WorldCityEntry[]): void;
   /** Called when residents of an owned city want to migrate to a remote peer's city. */
   onRemoteMigration(fromCityId: string, toCityId: string, personIds: string[]): void;
-  /** Persist our owned world state to IndexedDB. */
+  /** Persist our owned world state to IndexedDB. The record holds the live cities: copy it before waiting for anything slow. */
   persist(record: OwnedWorldRecord): Promise<void>;
 }
 
@@ -111,7 +111,11 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
   };
 }
 
-const SAVE_DEBOUNCE_MS = 2_000;
+/**
+ * A growing world asks to be saved on every tick, and saving a large one takes a few frames. Not a
+ * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
+ */
+const SAVE_DEBOUNCE_MS = 4_500;
 const PERIODIC_SAVE_TICKS = 5; // Save tick progress roughly every 10s when running
 
 /**
@@ -282,13 +286,18 @@ export class LocalCityHost {
     return entries;
   }
 
-  /** Build the persistable IndexedDB record for all owned cities + local population. */
+  /** A copy of all owned cities + local population, as saved. */
   toOwnedWorldRecord(): OwnedWorldRecord {
+    return structuredClone(this.liveRecord());
+  }
+
+  /** The same without copying the cities, which go on changing. */
+  private liveRecord(): OwnedWorldRecord {
     const now = Date.now();
     const cities: OwnedCityRecord[] = [];
     for (const room of this.rooms.values()) {
       cities.push({
-        city: structuredClone(room.state),
+        city: room.state,
         createdAt: this.createdAtByCity.get(room.id) ?? room.state.createdAt ?? now,
         savedAt: now,
       });
@@ -296,7 +305,7 @@ export class LocalCityHost {
     return {
       version: 2,
       worldId: this.worldId,
-      clock: structuredClone(this.world.clock),
+      clock: this.world.clock,
       population: this.population.serialize(),
       cities,
       savedAt: now,
@@ -310,7 +319,7 @@ export class LocalCityHost {
       this.saveTimer = null;
     }
     this.dirty = false;
-    await this.sink.persist(this.toOwnedWorldRecord());
+    await this.sink.persist(this.liveRecord());
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */

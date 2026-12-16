@@ -46,8 +46,14 @@ export interface WorldTickEngineOptions {
   onRemoteMigration?: (fromCityId: string, toCityId: string, personIds: string[]) => void;
 }
 
+/** Time between one city's part of a tick and the next, for the game to draw a frame or two. */
+const PART_GAP_MS = 30;
+
 export class WorldTickEngine {
   private interval: ReturnType<typeof setInterval> | null = null;
+  /** What is left of the tick being worked through, and the timer for its next part. */
+  private parts: Generator<void, void> | null = null;
+  private partTimer: ReturnType<typeof setTimeout> | null = null;
   private lastGameYear: number;
   private lastGameDay: number;
 
@@ -62,14 +68,21 @@ export class WorldTickEngine {
     this.lastGameDay = worldState.clock.gameDay;
   }
 
-  /** Advance the world by one tick. start() calls this on a timer. */
+  /** Advance the world by one whole tick. */
   step(): void {
-    this.tick();
+    this.finishTick();
+    this.parts = this.tick();
+    this.finishTick();
   }
 
   start(): void {
     if (this.interval) return;
-    this.interval = setInterval(() => this.tick(), TICK_INTERVAL_MS);
+    this.interval = setInterval(() => {
+      // In a background tab timers are slow, and some of the last tick may be left.
+      this.finishTick();
+      this.parts = this.tick();
+      this.nextPart();
+    }, TICK_INTERVAL_MS);
     console.log('World tick engine started');
   }
 
@@ -78,6 +91,27 @@ export class WorldTickEngine {
       clearInterval(this.interval);
       this.interval = null;
     }
+    this.finishTick();
+  }
+
+  private nextPart(): void {
+    this.partTimer = null;
+    if (!this.parts) return;
+    let done: boolean | undefined = true;
+    try {
+      done = this.parts.next().done;
+    } finally {
+      if (done) this.parts = null;
+    }
+    if (this.parts) this.partTimer = setTimeout(() => this.nextPart(), PART_GAP_MS);
+  }
+
+  private finishTick(): void {
+    if (this.partTimer) clearTimeout(this.partTimer);
+    this.partTimer = null;
+    const { parts } = this;
+    this.parts = null;
+    if (parts) while (!parts.next().done);
   }
 
   setGameSpeed(speed: number): { success: boolean; error?: string } {
@@ -92,14 +126,19 @@ export class WorldTickEngine {
     return this.worldState.clock.speed;
   }
 
-  private tick(): void {
+  /**
+   * One tick of the world, a city at a time: it stops between cities, so that a
+   * world of many never holds up the game for longer than its largest city takes.
+   */
+  private *tick(): Generator<void, void> {
     const prevYear = this.worldState.clock.gameYear;
     const prevDay = this.worldState.clock.gameDay;
 
     // Advance world clock
     this.advanceWorldClock();
 
-    const clock = this.worldState.clock;
+    // The speed may be changed between cities; this tick is the same length for all of them.
+    const clock = { ...this.worldState.clock };
     const yearChanged = clock.gameYear !== prevYear;
     const dayChanged = clock.gameDay !== prevDay;
 
@@ -123,6 +162,7 @@ export class WorldTickEngine {
     }
     let edgesChanged = false;
     for (const room of rooms) {
+      yield;
       const operating = operatingCity(room.state, clock.gameTimeMs);
       const segmentOpened = room.state.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && b.construction
         && b.construction.end > room.state.clock.gameTimeMs && b.construction.end <= clock.gameTimeMs);
@@ -208,7 +248,7 @@ export class WorldTickEngine {
 
     // Broadcast world tick to all clients
     this.broadcaster.toAll(S2C.WORLD_TICK, {
-      clock,
+      clock: this.worldState.clock,
       totalPopulation: this.worldState.totalPopulation,
       citySummaries: this.worldState.cities.map(c => ({
         cityId: c.cityId,

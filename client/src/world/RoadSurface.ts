@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
   BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
-  type PlacedBuilding,
+  type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
@@ -831,15 +831,87 @@ function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
 export function createRoadSurface(
   buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, options: RoadSurfaceOptions,
 ): THREE.Mesh {
-  const builder = new RoadSurfaceBuilder(roads, gridSize, options);
-  addLots(builder.mesh, buildings, roads, options.style);
-  builder.build(buildings);
-  const flat = builder.mesh.build();
+  return new RoadSurface().build(buildings, roads, gridSize, options);
+}
+
+const SURFACE_ATTRIBUTES = ['position', 'normal', 'color'] as const;
+/** The values of each of SURFACE_ATTRIBUTES, for one part of the surface as it lies on the ground. */
+type SurfacePiece = readonly Float32Array[];
+
+/**
+ * Builds one town's surface again and again as it grows. Laying it over hills is
+ * slow, so the street network and every lot are kept as they were laid, and only
+ * the ones that have changed since are done again.
+ */
+export class RoadSurface {
+  private pieces = new Map<string, SurfacePiece>();
+  private ground: HeightField | null = null;
+  private style: CityStyle | null = null;
+
+  build(buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, options: RoadSurfaceOptions): THREE.Mesh {
+    if (this.ground !== getGround() || this.style !== options.style) this.clear();
+    this.ground = getGround();
+    this.style = options.style;
+    const before = this.pieces;
+    this.pieces = new Map();
+    const keep = (key: string, draw: () => MeshBuilder) => {
+      if (!this.pieces.has(key)) this.pieces.set(key, before.get(key) ?? layOnGround(draw()));
+    };
+
+    let streets = `${gridSize}:${options.crossings}`;
+    for (const b of buildings) {
+      if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}`;
+    }
+    keep(streets, () => {
+      const builder = new RoadSurfaceBuilder(roads, gridSize, options);
+      builder.build(buildings);
+      return builder.mesh;
+    });
+    for (const b of buildings) {
+      // Everything addLots draws a lot from: the lot itself, and which of the cells around it are paved.
+      let lot = `${footprintKey(b)},${b.flipped ? 1 : 0},${b.density ?? ''},${b.developmentLevel ? 1 : 0},`;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) lot += isPaved(roads.get(`${b.position.x + dx},${b.position.z + dz}`)?.type) ? 1 : 0;
+      }
+      keep(lot, () => {
+        const mesh = new MeshBuilder();
+        addLots(mesh, [b], roads, options.style);
+        return mesh;
+      });
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    SURFACE_ATTRIBUTES.forEach((name, i) => {
+      let length = 0;
+      for (const piece of this.pieces.values()) length += piece[i].length;
+      const values = new Float32Array(length);
+      let at = 0;
+      for (const piece of this.pieces.values()) {
+        values.set(piece[i], at);
+        at += piece[i].length;
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
+    });
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, createRoadSurfaceMaterial());
+    mesh.name = 'road-surface';
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  clear(): void {
+    this.pieces = new Map();
+  }
+}
+
+const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}`;
+
+const NOTHING: SurfacePiece = SURFACE_ATTRIBUTES.map(() => new Float32Array(0));
+
+function layOnGround(mesh: MeshBuilder): SurfacePiece {
+  const flat = mesh.build();
+  if (!flat.getAttribute('position').count) return NOTHING;
   flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
-  const geometry = drapeGeometry(flat, getGround());
-  if (geometry !== flat) flat.dispose();
-  const mesh = new THREE.Mesh(geometry, createRoadSurfaceMaterial());
-  mesh.name = 'road-surface';
-  mesh.receiveShadow = true;
-  return mesh;
+  const laid = drapeGeometry(flat, getGround());
+  return SURFACE_ATTRIBUTES.map(name => laid.getAttribute(name).array as Float32Array);
 }

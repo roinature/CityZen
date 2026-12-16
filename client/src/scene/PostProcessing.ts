@@ -159,6 +159,8 @@ export class PostProcessing {
     this.dispose();
     this.sceneTarget = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true,
+      // Only the colours are used afterwards.
+      resolveDepthBuffer: false,
     });
     for (let i = 0, w = width, h = height; i < LEVELS; i++) {
       w = Math.max(1, Math.round(w / 2));

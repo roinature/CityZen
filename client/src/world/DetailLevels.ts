@@ -6,7 +6,6 @@ import { simplifySolid, thinLeaves } from './SimpleMesh.js';
  * the middle distance and one for far off, where it covers a few pixels.
  */
 export type DetailLevel = 0 | 1 | 2;
-export const DETAIL_LEVELS: readonly DetailLevel[] = [0, 1, 2];
 
 /** Share of the view's height a model spans when it changes to level 1, and to level 2. */
 const CHANGE_AT = [0.05, 0.02];
@@ -15,9 +14,14 @@ const SLACK = 1.15;
 
 /** The level for something spanning this share of the view's height, drawn at `now` until then. */
 export function detailFor(span: number, now: DetailLevel): DetailLevel {
+  return levelFor(span, now, CHANGE_AT) as DetailLevel;
+}
+
+/** The same for models with a level more than there are places in `changeAt`. */
+function levelFor(span: number, now: number, changeAt: readonly number[]): number {
   let level = 0;
-  while (level < CHANGE_AT.length && span < CHANGE_AT[level] * (now > level ? SLACK : 1)) level++;
-  return level as DetailLevel;
+  while (level < changeAt.length && span < changeAt[level] * (now > level ? SLACK : 1)) level++;
+  return level;
 }
 
 /** Works out how large things look to a camera. */
@@ -41,23 +45,28 @@ export class ViewScale {
   }
 }
 
-/** Grid steps across a plant's wood or solid foliage, for levels 1 and 2. */
-const PLANT_STEPS = [24, 10];
-/** One leaf in this many is kept, for levels 1 and 2. */
-const LEAVES_KEPT = [3, 7];
+/** As CHANGE_AT, with one more for plants: at level 3 they are a few pixels tall, as flower beds are in most views. */
+const PLANT_CHANGE_AT = [...CHANGE_AT, 0.008];
+/** Grid steps across a plant's wood or solid foliage, for levels 1 to 3. */
+const PLANT_STEPS = [24, 10, 5];
+/** Most triangles a plant's leaves take, for levels 1 to 3. However many it has, they cover the same few pixels. */
+const LEAF_TRIANGLES = [1200, 300, 60];
 const plantCopies = new WeakMap<THREE.BufferGeometry, Array<THREE.BufferGeometry | null>>();
 
-/** A plant part as drawn at a level; null where nothing of it would show. */
-function plantGeometry(source: THREE.BufferGeometry, foliage: boolean, size: number, level: DetailLevel): THREE.BufferGeometry | null {
+/** A plant part as drawn at a level; null where nothing of it would show. `leaves` is the triangles of all the plant's foliage. */
+function plantGeometry(source: THREE.BufferGeometry, foliage: boolean, leaves: number, size: number, level: number): THREE.BufferGeometry | null {
   if (level === 0) return source;
   let copies = plantCopies.get(source);
   if (!copies) plantCopies.set(source, copies = []);
   if (copies[level] === undefined) {
-    copies[level] = (foliage ? thinLeaves(source, LEAVES_KEPT[level - 1]) : null)
-      ?? simplifySolid(source, size / PLANT_STEPS[level - 1]);
+    const every = leaves / LEAF_TRIANGLES[level - 1];
+    copies[level] = foliage && every <= 1 ? source
+      : (foliage ? thinLeaves(source, every) : null) ?? simplifySolid(source, size / PLANT_STEPS[level - 1]);
   }
   return copies[level];
 }
+
+const triangleCount = (geometry: THREE.BufferGeometry) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
 
 /** One part of a species: its plants' places and colours, and a mesh for each different copy of it. */
 interface PlantPart {
@@ -108,12 +117,13 @@ export class PlantDetail {
       meshes[0].mesh.getMatrixAt(i, matrix);
       sizes[i] = size * matrix.getMaxScaleOnAxis();
     }
+    const leaves = meshes.reduce((sum, { mesh, foliage }) => sum + (foliage ? triangleCount(mesh.geometry) : 0), 0);
     const parts = meshes.map(({ mesh, foliage }): PlantPart => {
       // Worked out over every plant, and kept while some are drawn by another mesh.
       mesh.computeBoundingSphere();
       const byGeometry = new Map<THREE.BufferGeometry, THREE.InstancedMesh>([[mesh.geometry, mesh]]);
-      const byLevel = DETAIL_LEVELS.map(level => {
-        const geometry = plantGeometry(mesh.geometry, foliage, size, level);
+      const byLevel = [0, 1, 2, 3].map(level => {
+        const geometry = plantGeometry(mesh.geometry, foliage, leaves, size, level);
         if (!geometry) return null;
         let copy = byGeometry.get(geometry);
         if (!copy) byGeometry.set(geometry, copy = like(mesh, geometry));
@@ -146,35 +156,16 @@ export class PlantDetail {
       for (let i = 0; i < species.levels.length; i++) {
         const at = i * 16 + 12;
         const span = this.view.span(species.sizes[i], matrices[at], matrices[at + 1], matrices[at + 2]);
-        const level = detailFor(span, species.levels[i] as DetailLevel);
+        const level = levelFor(span, species.levels[i], PLANT_CHANGE_AT);
         if (level === species.levels[i]) continue;
         species.levels[i] = level;
         changed = true;
       }
-      if (changed) this.share(species);
+      if (!changed) continue;
+      for (const { matrices, colors, meshes } of species.parts) shareOut(matrices, colors, species.levels, meshes);
     }
     this.added = false;
     this.changedAt = now;
-  }
-
-  /** Hand each plant to the mesh of its level. */
-  private share({ parts, levels }: Species): void {
-    for (const { matrices, colors, meshes } of parts) {
-      for (const mesh of meshes) if (mesh) mesh.count = 0;
-      for (let i = 0; i < levels.length; i++) {
-        const mesh = meshes[levels[i]];
-        if (!mesh) continue;
-        const to = mesh.count++;
-        (mesh.instanceMatrix.array as Float32Array).set(matrices.subarray(i * 16, i * 16 + 16), to * 16);
-        if (colors) (mesh.instanceColor!.array as Float32Array).set(colors.subarray(i * 3, i * 3 + 3), to * 3);
-      }
-      for (const mesh of new Set(meshes)) {
-        if (!mesh) continue;
-        mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      }
-    }
   }
 
   /** Take every plant out. The caller disposes of geometry and materials it owns. */
@@ -187,7 +178,118 @@ export class PlantDetail {
   }
 }
 
-/** An empty mesh for the same plants with other geometry. */
+interface Instances {
+  /** Holds every instance where its owner put it, and is not drawn itself. */
+  source: THREE.InstancedMesh;
+  /** By level. */
+  meshes: THREE.InstancedMesh[];
+  levels: Uint8Array;
+  /** The source's matrices when last shared out. */
+  version: number;
+}
+
+/**
+ * Draws instanced meshes at the level each instance's distance calls for,
+ * from models made for each level. The owner goes on moving the instances of
+ * its own mesh, which is only hidden; until the first update it shows as usual.
+ */
+export class InstanceDetail {
+  private entries: Instances[] = [];
+  private view = new ViewScale();
+  private seen = new THREE.Matrix4();
+  private changedAt = -Infinity;
+
+  /** `size`: how large an instance counts as, in world units, when choosing its level. */
+  constructor(private size: number) {}
+
+  /** `simpler` is the model at levels 1 and 2. The new meshes join the source's parent, for it to dispose of. */
+  add(source: THREE.InstancedMesh, simpler: readonly THREE.BufferGeometry[]): void {
+    if (!source.boundingSphere) source.computeBoundingSphere();
+    const meshes = [source.geometry, ...simpler].map(geometry => like(source, geometry));
+    source.parent!.add(...meshes);
+    this.entries.push({ source, meshes, levels: new Uint8Array(source.count), version: -1 });
+  }
+
+  /** Draw `by` instead of `source`, at the same levels. It must share the source's geometry. */
+  replace(source: THREE.InstancedMesh, by: THREE.InstancedMesh): void {
+    const entry = this.take(source);
+    if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh.geometry));
+  }
+
+  /** Stop drawing `source`, and dispose of its simpler models. */
+  remove(source: THREE.InstancedMesh): void {
+    for (const mesh of this.take(source)?.meshes.slice(1) ?? []) mesh.geometry.dispose();
+  }
+
+  private take(source: THREE.InstancedMesh): Instances | undefined {
+    const at = this.entries.findIndex(entry => entry.source === source);
+    if (at < 0) return undefined;
+    const [entry] = this.entries.splice(at, 1);
+    for (const mesh of entry.meshes) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    return entry;
+  }
+
+  /** Call before drawing each frame. `now` is in seconds. */
+  update(camera: THREE.Camera, now = performance.now() / 1000): void {
+    const space = this.entries[0]?.source.parent;
+    if (!space) return;
+    let moved = false;
+    if (now - this.changedAt >= CHANGE_SECONDS) {
+      camera.updateMatrixWorld();
+      space.updateWorldMatrix(true, false);
+      const seen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(space.matrixWorld);
+      moved = !seen.equals(this.seen);
+      if (moved) {
+        this.seen.copy(seen);
+        this.view.set(camera, space);
+        this.changedAt = now;
+      }
+    }
+    for (const entry of this.entries) {
+      const { source, levels } = entry;
+      const placed = source.instanceMatrix.version !== entry.version;
+      if (!moved && !placed) continue;
+      const matrices = source.instanceMatrix.array;
+      let changed = placed;
+      for (let i = 0; i < levels.length; i++) {
+        const at = i * 16 + 12;
+        const level = detailFor(this.view.span(this.size, matrices[at], matrices[at + 1], matrices[at + 2]), levels[i] as DetailLevel);
+        if (level === levels[i]) continue;
+        levels[i] = level;
+        changed = true;
+      }
+      if (!changed) continue;
+      entry.version = source.instanceMatrix.version;
+      source.visible = false;
+      shareOut(source.instanceMatrix.array as Float32Array, source.instanceColor?.array as Float32Array ?? null, levels, entry.meshes);
+    }
+  }
+}
+
+/** Hand each instance to the mesh of its level; a null mesh draws nothing, and levels may share one. */
+function shareOut(
+  matrices: Float32Array, colors: Float32Array | null, levels: Uint8Array, meshes: ReadonlyArray<THREE.InstancedMesh | null>,
+): void {
+  for (const mesh of meshes) if (mesh) mesh.count = 0;
+  for (let i = 0; i < levels.length; i++) {
+    const mesh = meshes[levels[i]];
+    if (!mesh) continue;
+    const to = mesh.count++;
+    (mesh.instanceMatrix.array as Float32Array).set(matrices.subarray(i * 16, i * 16 + 16), to * 16);
+    if (colors) (mesh.instanceColor!.array as Float32Array).set(colors.subarray(i * 3, i * 3 + 3), to * 3);
+  }
+  for (const mesh of new Set(meshes)) {
+    if (!mesh) continue;
+    mesh.visible = mesh.count > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** An empty mesh for the same instances with other geometry. */
 function like(mesh: THREE.InstancedMesh, geometry: THREE.BufferGeometry): THREE.InstancedMesh {
   const copy = new THREE.InstancedMesh(geometry, mesh.material, mesh.count);
   if (mesh.instanceColor) copy.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);

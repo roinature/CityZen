@@ -12,7 +12,7 @@ import {
 } from '@cityzen/shared';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
-import { createRoadSurface, indexRoads, type RoadMap } from './RoadSurface.js';
+import { indexRoads, RoadSurface, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
 import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
@@ -48,7 +48,7 @@ export class CityRenderer {
   private clockSample = -1;
   private clockFraction = 0;
   private nextOpening = Infinity;
-  private boundBuildings?: THREE.Object3D;
+  private boundBuildings?: number;
   private buildings = new CityBuildings();
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
@@ -62,6 +62,7 @@ export class CityRenderer {
   private emergencies = new EmergencyEffects();
   private serviceReactions = new ServiceReactionEffects();
   private surface: THREE.Mesh | null = null;
+  private roadSurface = new RoadSurface();
   private helipadLoading = false;
   private pumpLoading = false;
   private airportLoading = false;
@@ -268,8 +269,9 @@ export class CityRenderer {
     });
   }
 
-  /** Call last before drawing each frame, paused or not: draws the plants as detailed as they look. */
+  /** Call last before drawing each frame, paused or not: draws plants and houses as detailed as they look. */
   prepareDraw(camera: THREE.Camera): void {
+    if (!this.distant) this.buildings.prepareDraw(camera);
     this.furniture.prepareDraw(camera);
   }
 
@@ -378,7 +380,7 @@ export class CityRenderer {
 
   private bindConstruction(): void {
     this.construction.bind(this.buildings.group);
-    this.boundBuildings = this.buildings.group.children[0];
+    this.boundBuildings = this.buildings.revision;
     if (this.surface) this.construction.bind(this.surface);
     this.construction.bind(this.railSurface.group, 'rail');
     this.construction.bind(this.bridges.group, 'bridge');
@@ -518,7 +520,7 @@ export class CityRenderer {
         this.fadeNight(deltaTime, isNight);
         return;
       }
-      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.group.children[0]) {
+      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
         this.bindConstruction();
       }
       const clock = this.state?.clock;
@@ -602,7 +604,7 @@ export class CityRenderer {
       this.surfaceKey = key;
       this.clearSurface();
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
-      this.surface = createRoadSurface(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
+      this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
       this.scene.add(this.surface);
       this.railSurface.rebuild(state.buildings, state.grid.length, style);
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
@@ -741,6 +743,7 @@ export class CityRenderer {
     this.surfaceKey = '';
     this.entranceRoad.visible = false;
     this.clearSurface();
+    this.roadSurface.clear();
     this.railSurface.clear();
     this.bridges.clear();
     this.buildings.clear();
