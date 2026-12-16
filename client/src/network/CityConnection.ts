@@ -60,8 +60,8 @@ export interface CityConnection {
   save(playerId?: string): Promise<void>;
   restart(playerId?: string): Promise<void>;
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;
-  /** Builds the utilities and services the city is missing, spending at most `budget`. */
-  autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** Builds the utilities and services the city is missing, spending at most `budget`. With `modernize`, old plants make way for new ones. */
+  autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, modernize: boolean, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;
   setTaxRates(taxRates: Partial<TaxRates>, playerId?: string): Promise<void>;
   takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }>;

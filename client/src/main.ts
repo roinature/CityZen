@@ -1841,8 +1841,8 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
   return built;
 }, () => worldState);
 
-const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget) => {
-  const result = await gameClient.autoMaintain(categories, budget, playerId);
+const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
+  const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
   if (result.success) footerIndicator.toast(`Work has started: $${(result.cost ?? 0).toLocaleString()} spent`, 3500);
   return result;
 });

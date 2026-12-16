@@ -1,5 +1,6 @@
 import { BUILDING_DEFS } from '../constants/buildings.js';
 import {
+  getBuildingTotalInvestedCost,
   getNextUpgradeTier,
   getUpgradeOutputMultiplier,
   getUpgradeTierCost,
@@ -21,7 +22,7 @@ import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
 import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
 import { canPlaceBuilding, clearGridBuilding, getEffectiveSize, setGridBuilding } from './placement.js';
-import { calculateNetIncome } from './resources.js';
+import { calculateNetIncome, getBuildingMaintenance } from './resources.js';
 import { getServiceCenter, getServiceRadius, getServiceRadiusAtLevel, getServiceSeries, type ServiceSeries } from './serviceCoverage.js';
 import {
   CELL_FLAG_POWER,
@@ -66,11 +67,15 @@ interface ActionBase {
 export type MaintenanceAction =
   | (ActionBase & { kind: 'place'; position: Position })
   | (ActionBase & { kind: 'upgrade'; tier: number })
-  | (ActionBase & { kind: 'pump'; level: number });
+  | (ActionBase & { kind: 'pump'; level: number })
+  /** Takes down an outdated building once what replaces it is running. */
+  | (ActionBase & { kind: 'retire'; refund: number });
 
 export interface MaintenancePlan {
   actions: MaintenanceAction[];
   cost: number;
+  /** Money that comes back from retired buildings. Not counted towards the budget. */
+  refund: number;
   /** Net income per tick as the city stands, with anything under construction finished. */
   incomeBefore: number;
   /** Net income per tick once the plan is built. */
@@ -87,6 +92,8 @@ export interface MaintenanceOptions {
   categories?: readonly MaintenanceCategory[];
   /** Most the plan may spend. */
   budget: number;
+  /** Replace old or small plants with modern ones. On unless turned off. */
+  modernize?: boolean;
 }
 
 // ── Tuning ───────────────────────────────────────────────────
@@ -98,6 +105,20 @@ const LOAD_TARGET = 0.8;
 /** Ticks of upkeep counted alongside the purchase price when comparing options. */
 const UPKEEP_HORIZON = 20;
 const HAPPINESS_PRICE = 50;
+/** What a tile of land is worth: room that small plants would take from the city's growth. */
+const LAND_PRICE = 250;
+/** Each building of a kind a network already has makes another one this much less attractive. */
+const SPRAWL_PENALTY = 0.25;
+/** Growth to build for, as a share of today's demand: a plant bigger than that is only worth what will be used. */
+const GROWTH_HORIZON = 0.5;
+/** Most of the money left that may go on a plant far larger than today's shortfall. */
+const INVEST_SHARE = 0.85;
+/** Buying this many small power plants at once is worth a word about saving for a big one. */
+const MANY_SMALL_PLANTS = 3;
+/** Old plants go when the rest can carry the load at this share of capacity, leaving room to grow. */
+const RETIRE_LOAD = 0.7;
+/** What being rid of a coal plant is worth, beyond its land, upkeep and effect on happiness. */
+const CLEAN_AIR_WORTH = 1500;
 /** Rough price of generating one more MW, charged to pumps that draw it. */
 const MW_PRICE = 30;
 /** A new service must reach this many unserved residents, and this share of what it can handle. */
@@ -122,11 +143,21 @@ const MAX_STEPS = 40;
 /** Clean plants are small, so a big city needs many of them. */
 const MAX_POWER_STEPS = 250;
 
-/** Power plants from cleanest to dirtiest. A dirtier kind is only for what the cleaner ones can't supply. */
+/** Clean power plants, then dirty ones, which are only for what the clean ones can't supply. */
 const GENERATOR_TIERS: ReadonlyArray<readonly BuildingType[]> = [
-  [BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
-  [BuildingType.ENERGY_NUCLEAR_PLANT],
+  [BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_NUCLEAR_PLANT],
   [BuildingType.ENERGY_COAL_PLANT],
+];
+
+/** Plants that a modern one can take over from, the first to go listed first. */
+const MODERN_TECH: ReadonlyArray<{ category: 'power' | 'water' | 'sewage'; old: readonly BuildingType[]; modern: readonly BuildingType[] }> = [
+  {
+    category: 'power',
+    old: [BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
+    modern: [BuildingType.ENERGY_NUCLEAR_PLANT],
+  },
+  { category: 'water', old: [BuildingType.WATER_TOWER], modern: [BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT] },
+  { category: 'sewage', old: [BuildingType.SEWAGE_PUMP_STATION], modern: [BuildingType.WATER_SEWAGE_PLANT] },
 ];
 
 /** What standing wholly on industrial lots, or right beside some, is worth to a plant, against distance to its network. */
@@ -454,11 +485,12 @@ class Draft {
   private industryOf: PlacedBuilding[] | null = null;
   private industry = 0;
 
-  constructor(readonly city: CityState, private readonly budget: number) {
+  constructor(readonly city: CityState, private budget: number) {
     this.size = city.grid.length;
     this.grid = city.grid.map(column => column.map(cell => ({ ...cell })));
     // Work already under way counts as finished, so a second run doesn't order it again.
-    this.buildings = city.buildings.map(b => b.construction ? { ...b, construction: undefined } : b);
+    // Buildings already due to be retired are as good as gone, though their land is still taken.
+    this.buildings = city.buildings.filter(b => b.retireAt === undefined).map(b => b.construction ? { ...b, construction: undefined } : b);
     this.byId = new Map(this.buildings.map(b => [b.id, b]));
   }
 
@@ -495,12 +527,39 @@ class Draft {
     return false;
   }
 
+  /** Runs `work` with at most `share` to spend, and returns whether that held it back. */
+  within(share: number, work: () => void): boolean {
+    const { budget, limitedByBudget } = this;
+    this.budget = Math.min(budget, this.spent + share);
+    this.limitedByBudget = false;
+    work();
+    const heldBack = this.limitedByBudget;
+    this.budget = budget;
+    this.limitedByBudget = limitedByBudget;
+    return heldBack;
+  }
+
+  /** What `work` would spend if money were no object. Nothing it does is kept. */
+  quote(work: () => void): number {
+    const { budget, limitedByBudget, spent } = this;
+    let cost = 0;
+    this.budget = Infinity;
+    this.attempt(() => {
+      work();
+      cost = this.spent - spent;
+      return false;
+    });
+    this.budget = budget;
+    this.limitedByBudget = limitedByBudget;
+    return cost;
+  }
+
   /** Runs `work`; if it returns false everything it did is undone. */
   attempt(work: () => boolean): boolean {
     const saved = {
       grid: this.grid.map(column => column.map(cell => ({ ...cell }))),
       buildings: this.buildings.slice(),
-      actions: this.actions.length,
+      actions: this.actions.slice(),
       spent: this.spent,
       clearedLots: this.clearedLots,
       report: this.cachedReport,
@@ -509,7 +568,7 @@ class Draft {
     this.grid = saved.grid;
     this.buildings = saved.buildings;
     this.byId = new Map(this.buildings.map(b => [b.id, b]));
-    this.actions.length = saved.actions;
+    this.actions = saved.actions;
     this.spent = saved.spent;
     this.clearedLots = saved.clearedLots;
     this.cachedReport = saved.report;
@@ -551,6 +610,38 @@ class Draft {
     this.swap(building, { ...building, upgradeLevel: tier.tier });
     this.record({ kind: 'upgrade', category, buildingId: building.id, type: building.type, tier: tier.tier, cost });
     return true;
+  }
+
+  /**
+   * Does without a building. Whatever this plan was going to spend on it is called off, and if
+   * it already stands it is taken down. Its land stays taken, since it runs until its
+   * replacement does.
+   */
+  retire(category: MaintenanceCategory, building: PlacedBuilding): void {
+    const calledOff = this.actions.filter(a => a.buildingId === building.id);
+    this.actions = this.actions.filter(a => a.buildingId !== building.id);
+    this.spent -= calledOff.reduce((sum, a) => sum + a.cost, 0);
+    this.buildings = this.buildings.filter(b => b.id !== building.id);
+    this.byId.delete(building.id);
+    this.cachedReport = null;
+
+    const standing = this.city.buildings.find(b => b.id === building.id);
+    if (standing) {
+      const refund = Math.floor(getBuildingTotalInvestedCost(standing) / 2);
+      this.record({ kind: 'retire', category, buildingId: building.id, type: building.type, cost: 0, refund });
+      return;
+    }
+    // Never built, so the empty lots it would have replaced are still there.
+    clearGridBuilding(this.grid, building);
+    const kept = new Set(this.footprint(building)
+      .map(c => this.city.grid[Math.floor(c / this.size)][c % this.size].buildingId));
+    for (const lot of this.city.buildings) {
+      if (!kept.has(lot.id)) continue;
+      setGridBuilding(this.grid, lot);
+      this.buildings.push(lot);
+      this.byId.set(lot.id, lot);
+      this.clearedLots--;
+    }
   }
 
   raisePump(category: MaintenanceCategory, building: PlacedBuilding): boolean {
@@ -673,6 +764,8 @@ class Draft {
 
 interface Option {
   gain: number;
+  /** What it can be turned up to later, if more than `gain`. */
+  potential?: number;
   price: number;
   /** Money to pay now, without the upkeep and drawbacks that `price` counts too. */
   cost?: number;
@@ -683,10 +776,19 @@ interface Option {
 
 /** Price of owning something for a while, not just buying it. */
 function ownershipPrice(type: BuildingType): number {
-  const { cost, effects } = BUILDING_DEFS[type];
-  return cost + UPKEEP_HORIZON * (effects.maintenance ?? 0)
+  const { cost, effects, size } = BUILDING_DEFS[type];
+  return cost + LAND_PRICE * size.w * size.d + UPKEEP_HORIZON * (effects.maintenance ?? 0)
     + HAPPINESS_PRICE * Math.max(0, -(effects.happiness ?? 0))
     + MW_PRICE * (effects.powerDemandMW ?? 0);
+}
+
+/** What taking a building down gives back over the same while: money, land, upkeep and cleaner air. */
+function releasedWorth(b: PlacedBuilding): number {
+  const { effects, size } = BUILDING_DEFS[b.type];
+  return Math.floor(getBuildingTotalInvestedCost(b) / 2) + LAND_PRICE * size.w * size.d
+    + UPKEEP_HORIZON * getBuildingMaintenance(b)
+    + HAPPINESS_PRICE * Math.max(0, -(effects.happiness ?? 0))
+    + (b.type === BuildingType.ENERGY_COAL_PLANT ? CLEAN_AIR_WORTH : 0);
 }
 
 function upgradeCost(b: PlacedBuilding): number {
@@ -702,39 +804,85 @@ class Planner {
   readonly notes: MaintenancePlan['notes'] = {};
   private readonly industrialLots: number;
   private readonly sewagePlots = new Set<number>();
+  private powerCanWait = false;
+  /** Pipe layouts are slow to work out, and planning on a tight budget asks for the same ones again. */
+  private readonly layouts = new Map<string, ReturnType<typeof layoutPipes>>();
 
-  constructor(private readonly draft: Draft, private readonly selected: ReadonlySet<MaintenanceCategory>) {
+  constructor(private readonly draft: Draft, private readonly selected: ReadonlySet<MaintenanceCategory>, private readonly modernizing: boolean, private readonly budget: number) {
     this.industrialLots = draft.industrialLots();
   }
 
   run(): void {
     if (this.selected.has('sewage')) this.reserveSewagePlots();
-    if (this.selected.has('power')) {
+    this.planUtilities();
+    // Each service gets its share first, so one can't use up what the others need.
+    const services = SERVICE_PLANS.filter(plan => this.selected.has(plan.category));
+    const heldBack = services.filter((plan, i) =>
+      this.draft.within(this.draft.remaining() / (services.length - i), () => this.planService(plan)));
+    for (const plan of heldBack) this.planService(plan);
+    if (this.modernizing) this.modernize();
+    const { old, modern: [flagship] } = MODERN_TECH[0];
+    const { cost, label } = BUILDING_DEFS[flagship];
+    const small = this.draft.actions.filter(a => a.kind === 'place' && a.category === 'power' && old.includes(a.type));
+    if (this.draft.limitedByBudget && small.length >= MANY_SMALL_PLANTS && this.budget * INVEST_SHARE < cost) {
+      const enough = Math.ceil(cost / INVEST_SHARE / 1000) * 1000;
+      this.note('power', `With $${enough.toLocaleString('en-US')} or more to spend, this could start on a ${label} instead of small plants`);
+    }
+    const coal = this.draft.actions.find(a => a.kind !== 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT);
+    if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
+  }
+
+  /**
+   * Power, water and sewage. When there isn't the money for all of it, power leaves enough for
+   * the water and sewage work, or half the budget if that is less, rather than starving them.
+   */
+  private planUtilities(): void {
+    const { draft } = this;
+    const power = () => {
+      if (!this.selected.has('power')) return;
       this.connectPower('power', this.powerTargets());
       this.growPower('power');
-    }
-    for (const system of [WATER, SEWAGE]) {
-      if (!this.selected.has(system.category)) continue;
-      this.extendPipes(system, system.category, this.pipeTargets(system));
-      this.growPipes(system, system.category);
-    }
-    for (const plan of SERVICE_PLANS) {
-      if (this.selected.has(plan.category)) this.planService(plan);
-    }
-    const coal = this.draft.actions.find(a => a.type === BuildingType.ENERGY_COAL_PLANT);
-    if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
+    };
+    const pipes = () => {
+      // Both networks reach everyone before either gets more capacity.
+      const systems = [WATER, SEWAGE].filter(system => this.selected.has(system.category));
+      for (const system of systems) this.extendPipes(system, system.category, this.pipeTargets(system));
+      for (const system of systems) this.growPipes(system, system.category);
+    };
+    const all = () => { power(); pipes(); };
+    if (!this.selected.has('power') || !(this.selected.has('water') || this.selected.has('sewage'))) return all();
+
+    const notes = { ...this.notes };
+    if (draft.attempt(() => !draft.within(Infinity, power) && !draft.within(Infinity, pipes))) return;
+    this.restoreNotes(notes);
+
+    // Pumps are served before homes, so they are worth boosting even while power is short.
+    this.powerCanWait = true;
+    const money = draft.remaining();
+    const reserve = draft.quote(pipes);
+    this.restoreNotes(notes);
+    draft.within(Math.max(money / 2, money - reserve), power);
+    pipes();
+    this.powerCanWait = false;
+    power();
+    draft.limitedByBudget = true;
+  }
+
+  private restoreNotes(notes: MaintenancePlan['notes']): void {
+    for (const category of MAINTENANCE_CATEGORIES) delete this.notes[category];
+    Object.assign(this.notes, notes);
   }
 
   private note(category: MaintenanceCategory, text: string): void {
     this.notes[category] ??= text;
   }
 
-  /** Takes the option that would meet `need` for the least money overall, repeated as often as it takes. */
-  private choose(options: Option[], need: number): boolean {
-    const total = (o: Option) =>
-      !Number.isFinite(need) ? o.price / o.gain
-        : o.gain >= need ? o.price
-          : o.price * (o.once ? need / o.gain : Math.ceil(need / o.gain));
+  /**
+   * Takes the option with the lowest price for what the city will use of it: `need` now, and
+   * up to `horizon` as it grows.
+   */
+  private choose(options: Option[], need: number, horizon: number): boolean {
+    const total = (o: Option) => o.price / Math.min(o.potential ?? o.gain, Math.max(need, horizon));
     const ranked = options.filter(o => o.gain > 0 && Number.isFinite(o.price)).sort((a, b) => total(a) - total(b));
     return ranked.some(option => this.draft.attempt(option.run));
   }
@@ -743,12 +891,21 @@ class Planner {
    * Takes from the cleanest tier that can meet the whole need with the money left. If none can,
    * the cleanest that can be built at all does what it can.
    */
-  private chooseCleanest(tiers: Option[][], need: number): boolean {
+  private chooseCleanest(tiers: Option[][], need: number, horizon: number): boolean {
     const money = this.draft.remaining();
-    const covers = (options: Option[]) => options.some(o => o.gain > 0
-      && (o.once ? o.gain >= need && o.cost! <= money : Math.ceil(need / o.gain) * o.cost! <= money));
-    const order = [...tiers.filter(covers), ...tiers.filter(t => !covers(t))];
-    return order.some(options => this.choose(options, need));
+    const split = tiers.map(options => {
+      // Safe options leave enough money to meet the rest of the need from the same tier.
+      const safe = options.filter(o => {
+        if (o.gain <= 0 || o.cost! > money) return false;
+        if (o.gain > 2 * need && o.cost! > money * INVEST_SHARE) return false;
+        const rest = Math.max(0, need - o.gain);
+        return rest === 0 || options.some(r => !r.once && o.cost! + Math.ceil(rest / r.gain) * r.cost! <= money);
+      });
+      return { safe, all: options };
+    });
+    // Without the money to meet the need, what counts is how far the money goes.
+    return split.some(({ safe }) => this.choose(safe, need, horizon))
+      || split.some(({ all }) => this.choose(all.map(o => ({ ...o, price: o.cost! })), 0, Infinity));
   }
 
   // ── Power ──
@@ -849,7 +1006,7 @@ class Planner {
           (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
         return site >= 0 && draft.place(category, type, site) !== null;
       },
-    }))), Math.max(1, demand / LOAD_TARGET));
+    }))), Math.max(1, demand / LOAD_TARGET), 0);
   }
 
   /** Adds generation to every overloaded grid. */
@@ -872,19 +1029,24 @@ class Planner {
         for (const type of types) {
           options.push({
             gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
-            price: ownershipPrice(type),
+            price: ownershipPrice(type) * this.sprawl(type, componentOf, cid),
             cost: BUILDING_DEFS[type].cost,
             run: () => this.addGenerator(category, type, cid),
           });
         }
         return options;
       });
-      if (!this.chooseCleanest(tiers, demand[cid] / LOAD_TARGET - capacity[cid])) {
+      if (!this.chooseCleanest(tiers, demand[cid] / LOAD_TARGET - capacity[cid], demand[cid] * GROWTH_HORIZON)) {
         if (!draft.limitedByBudget) this.note(category, 'No free land for another power plant');
         return false;
       }
     }
     return false;
+  }
+
+  /** How much dearer another building of a kind gets with those the network already has. */
+  private sprawl(type: BuildingType, componentOf: ReadonlyMap<string, number>, cid: number): number {
+    return 1 + SPRAWL_PENALTY * this.draft.buildings.filter(b => b.type === type && componentOf.get(b.id) === cid).length;
   }
 
   private addGenerator(category: MaintenanceCategory, type: BuildingType, cid: number): boolean {
@@ -1009,7 +1171,11 @@ class Planner {
       const live = this.liveCells(system);
       if (live.length) {
         const costs = this.pipeCosts(system);
-        const { cells, stranded } = layoutPipes(draft.size, live, costs, targets.map(b => draft.footprint(b)), reach);
+        const footprints = targets.map(b => draft.footprint(b));
+        const key = [system.category, live.join(), costs.join(), footprints.join(';')].join('|');
+        const layout = this.layouts.get(key) ?? layoutPipes(draft.size, live, costs, footprints, reach);
+        this.layouts.set(key, layout);
+        const { cells, stranded } = layout;
         // Laid from the source out, so stopping at the budget still leaves working pipes.
         for (const c of cells) {
           if (costs[c] > 0 && !draft.place(category, system.pipe, c)) return false;
@@ -1080,12 +1246,14 @@ class Planner {
     if (isSewageFacilityBuilding(b.type)) return effects.sewageCapacityM3 ?? 0;
     const richness = this.richness(this.draft.footprint(b));
     if (b.type === BuildingType.WATER_PUMP_STATION) return (effects.waterSupplyM3 ?? 0) * richness;
-    return (effects.waterSupplyM3 ?? 0) * (richness ? 1 : 0.8);
+    return (effects.waterSupplyM3 ?? 0) * (richness ? 1 : b.type === BuildingType.WATER_TREATMENT ? 0.9 : 0.8);
   }
 
   /** Raises pumps, upgrades or adds facilities on every overloaded network. */
   private growPipes(system: PipeSystem, category: MaintenanceCategory): boolean {
     const { draft } = this;
+    // Works without electricity give little or nothing, so wire them up before buying more.
+    this.connectPower(category, new Set(draft.buildings.filter(b => system.isFacility(b.type)).map(b => b.id)));
     for (let step = 0; step < MAX_STEPS; step++) {
       const { capacity, demand, componentOf } = system.network(draft.report());
       const cid = capacity.findIndex((m3, i) => m3 > 0 && demand[i] > m3 * LOAD_TRIGGER);
@@ -1114,13 +1282,18 @@ class Planner {
       }
       for (const type of system.facilities) {
         const { effects } = BUILDING_DEFS[type];
+        const gain = 0.8 * (effects.waterSupplyM3 ?? effects.sewageCapacityM3 ?? 0);
+        const pump = UTILITY_PUMP_LEVELS[type]!;
         options.push({
-          gain: 0.8 * (effects.waterSupplyM3 ?? effects.sewageCapacityM3 ?? 0),
-          price: ownershipPrice(type),
+          gain,
+          potential: gain * pump.capacityMultipliers[pump.maxLevel - 1],
+          price: this.sprawl(type, componentOf, cid) * (ownershipPrice(type)
+            + UPKEEP_HORIZON * pump.upkeepPerLevel * (pump.maxLevel - 1)
+            + MW_PRICE * (effects.powerDemandMW ?? 0) * (pump.powerMultipliers[pump.maxLevel - 1] - 1)),
           run: () => this.addPipeFacility(system, category, type, cid),
         });
       }
-      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid])) {
+      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid], demand[cid] * GROWTH_HORIZON)) {
         if (!draft.limitedByBudget) this.note(category, `No free land for more ${system.category} capacity`);
         return false;
       }
@@ -1142,7 +1315,123 @@ class Planner {
 
   /** Makes sure something just built doesn't black out its neighbours. */
   private settlePower(): boolean {
-    return !this.selected.has('power') || this.growPower('power');
+    return this.powerCanWait || !this.selected.has('power') || this.growPower('power');
+  }
+
+  // ── Modernisation ──
+
+  /**
+   * Lets modern plants take over from old and small ones. A network that has spare modern
+   * capacity just sheds the old plants; otherwise a modern plant is built when the land,
+   * upkeep and refunds it frees up are worth its price.
+   */
+  private modernize(): void {
+    const { draft } = this;
+    for (const tech of MODERN_TECH) {
+      if (!this.selected.has(tech.category)) continue;
+      const system = tech.category === 'water' ? WATER : tech.category === 'sewage' ? SEWAGE : null;
+      const network = () => system ? system.network(draft.report()) : draft.report().networks.power;
+
+      const done = new Set<number>();
+      for (const b of draft.buildings.filter(x => tech.modern.includes(x.type))) {
+        const cid = network().componentOf.get(b.id);
+        if (cid === undefined || done.has(cid)) continue;
+        this.retireOld(tech, b.id, RETIRE_LOAD);
+        done.add(network().componentOf.get(b.id)!);
+      }
+
+      for (let step = 0; step < MAX_STEPS; step++) {
+        const { capacity, demand, componentOf } = network();
+        const replaced = capacity.some((total, cid) => {
+          if (total <= 0) return false;
+          const old = this.outdated(tech, cid);
+          const worth = old.reduce((sum, b) => sum + releasedWorth(b), 0);
+          // Never let the network end up more heavily loaded than it already is.
+          const load = Math.max(RETIRE_LOAD, Math.min(LOAD_TRIGGER, demand[cid] / total));
+          return tech.modern.some(type => {
+            const price = ownershipPrice(type);
+            if (worth < price) return false;
+            const { cost, label, size } = BUILDING_DEFS[type];
+            if (!draft.afford(cost)) return false;
+            if (!draft.openSites(type).length) {
+              this.note(tech.category, `A ${label} could replace older plants, but needs ${size.w}×${size.d} open tiles`);
+              return false;
+            }
+            return draft.attempt(() => {
+              const before = draft.actions.length;
+              const built = system ? this.addPipeFacility(system, tech.category, type, cid) : this.addGenerator(tech.category, type, cid);
+              if (!built) return false;
+              const plant = draft.actions.slice(before).find(a => a.kind === 'place' && a.type === type)!;
+              const extras = draft.actions.slice(before).reduce((sum, a) => sum + a.cost, 0) - cost;
+              return this.retireOld(tech, plant.buildingId, load) >= price + extras;
+            });
+          });
+        });
+        if (!replaced) break;
+      }
+    }
+  }
+
+  /** Old plants on a network, the least worth keeping first. */
+  private outdated({ old }: (typeof MODERN_TECH)[number], cid: number): PlacedBuilding[] {
+    const { draft } = this;
+    const { power, water, sewage } = draft.report().networks;
+    return draft.buildings
+      .filter(b => old.includes(b.type)
+        && (power.componentOf.get(b.id) ?? water.componentOf.get(b.id) ?? sewage.componentOf.get(b.id)) === cid)
+      .sort((a, b) => old.indexOf(a.type) - old.indexOf(b.type)
+        || getUpgradeOutputMultiplier(a) * getPumpCapacityMultiplier(a) - getUpgradeOutputMultiplier(b) * getPumpCapacityMultiplier(b));
+  }
+
+  /**
+   * Retires the old plants that the network of `anchorId` can do without at `load`, turning up
+   * modern pumps and patching lines where that is all it takes. Returns what that is worth.
+   */
+  private retireOld(tech: (typeof MODERN_TECH)[number], anchorId: string, load: number): number {
+    const { draft } = this;
+    const { category } = tech;
+    const system = category === 'water' ? WATER : category === 'sewage' ? SEWAGE : null;
+    const network = () => system ? system.network(draft.report()) : draft.report().networks.power;
+    const overloaded = () => Object.values(draft.report().networks)
+      .reduce((sum, { capacity, demand }) => sum + capacity.filter((c, i) => demand[i] > c * LOAD_TRIGGER + 1e-6).length, 0);
+    const targets = () => system ? this.pipeTargets(system) : this.powerTargets();
+    const flag = system?.flag ?? CELL_FLAG_POWER;
+
+    const start = network().componentOf.get(anchorId);
+    if (start === undefined) return 0;
+    let worth = 0;
+    for (const b of this.outdated(tech, start)) {
+      const notes = { ...this.notes };
+      const { limitedByBudget } = draft;
+      const missing = this.unserved(targets(), flag).length;
+      const strained = overloaded();
+      const gone = draft.attempt(() => {
+        draft.retire(category, b);
+        // Its going may cut off some lots: run new lines or pipes to them.
+        if (this.unserved(targets(), flag).length > missing) {
+          if (system) this.extendPipes(system, category, targets(), false);
+          else this.connectPower(category, targets());
+          if (this.unserved(targets(), flag).length > missing) return false;
+        }
+        for (;;) {
+          const { capacity, demand, componentOf } = network();
+          const cid = componentOf.get(anchorId)!;
+          if (demand[cid] <= capacity[cid] * load + 1e-6) break;
+          const pump = draft.buildings.find(p => tech.modern.includes(p.type) && componentOf.get(p.id) === cid
+            && getEffectivePumpLevel(p) < (UTILITY_PUMP_LEVELS[p.type]?.maxLevel ?? 1));
+          if (!pump || !draft.raisePump(category, pump)) return false;
+        }
+        return overloaded() <= strained;
+      });
+      if (gone) {
+        worth += releasedWorth(b);
+      } else {
+        // Keeping an old plant is not a problem to report.
+        this.restoreNotes(notes);
+        draft.limitedByBudget = limitedByBudget;
+      }
+    }
+    return worth;
   }
 
   // ── Neighbourhood services ──
@@ -1381,17 +1670,18 @@ function centroid(buildings: readonly PlacedBuilding[]): Position {
 /**
  * Works out what the city is missing (electricity, water, sewage, emergency services and
  * optionally schools, arts and parks) and the cheapest sensible way to provide it within
- * `budget`. Pure: the city passed in is left alone. Each step is all or nothing, so a tight
+ * `budget`, then replaces outdated plants with modern ones where that pays. Pure: the city passed in is left alone. Each step is all or nothing, so a tight
  * budget never leaves a plant without its connection.
  */
 export function planMaintenance(city: CityState, options: MaintenanceOptions): MaintenancePlan {
   const draft = new Draft(city, Math.max(0, options.budget));
   const incomeBefore = calculateNetIncome(draft.state());
-  const planner = new Planner(draft, new Set(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES));
+  const planner = new Planner(draft, new Set(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES), options.modernize ?? true, options.budget);
   planner.run();
   return {
     actions: draft.actions,
     cost: draft.spent,
+    refund: draft.actions.reduce((sum, a) => sum + (a.kind === 'retire' ? a.refund : 0), 0),
     incomeBefore,
     incomeAfter: calculateNetIncome(draft.state()),
     clearedLots: draft.clearedLots,

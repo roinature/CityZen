@@ -226,6 +226,7 @@ export class CityRoom {
 
     const prevMilestones = new Set(this.state.resources.claimedMilestones ?? []);
     this.state = simulateCityTick(this.state, context);
+    this.removeRetired();
 
     // Notify players when a new population milestone charter grant is awarded
     if (this.messageManager) {
@@ -1124,11 +1125,11 @@ export class CityRoom {
    * Builds what the city is missing in the given categories, spending at most `budget`.
    * Plans against the live city, so a preview that has gone stale can't overspend.
    */
-  autoMaintain(playerId: string, categories: readonly MaintenanceCategory[], budget: number): {
+  autoMaintain(playerId: string, categories: readonly MaintenanceCategory[], budget: number, modernize = true): {
     success: boolean; cost?: number; actionCount?: number; error?: string;
   } {
     const limit = this.unlimitedMoney ? budget : Math.min(budget, this.state.resources.money);
-    const plan = planMaintenance(this.state, { categories, budget: limit });
+    const plan = planMaintenance(this.state, { categories, budget: limit, modernize });
     if (!plan.actions.length) {
       return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
     }
@@ -1157,8 +1158,29 @@ export class CityRoom {
       if (action.kind === 'upgrade') this.upgradeBuilding(id);
       else if (action.kind === 'pump') this.setBuildingPumpLevel(id, action.level);
     }
+    // Old plants run until everything being built is ready, so the city never goes dark.
+    // If part of the plan could not be built they are still needed, and stay.
+    if (placed.length === plan.actions.filter(a => a.kind === 'place').length) {
+      const now = this.state.clock.gameTimeMs;
+      const readyAt = this.state.buildings.reduce((at, b) => Math.max(at, b.construction?.end ?? 0), now);
+      const retired = new Set(plan.actions.filter(a => a.kind === 'retire').map(a => a.buildingId));
+      for (const building of this.state.buildings) {
+        if (!retired.has(building.id)) continue;
+        building.retireAt = readyAt;
+        this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+      }
+      this.removeRetired();
+    }
     this.onMutated();
     return { success: true, cost: plan.cost, actionCount: plan.actions.length };
+  }
+
+  /** Takes down buildings whose replacements are now running. */
+  private removeRetired(): void {
+    const now = this.state.clock.gameTimeMs;
+    for (const b of this.state.buildings.filter(x => x.retireAt !== undefined && x.retireAt <= now)) {
+      this.demolishBuildingByEntity(b);
+    }
   }
 
   getPlayerList(): Player[] {

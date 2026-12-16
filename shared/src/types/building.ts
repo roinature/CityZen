@@ -505,6 +505,8 @@ export interface PlacedBuilding {
   position: Position;
   placedBy: string;
   placedAt: number;
+  /** Game time at which this building comes down, when what replaces it is running. */
+  retireAt?: number;
   developmentLevel?: number;
   developedAt?: number;
   density?: ZoneDensity;

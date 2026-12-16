@@ -5,6 +5,7 @@ import {
 } from '@cityzen/shared';
 
 const SETTINGS_KEY = 'cityzen_maintenance_categories';
+const MODERNIZE_KEY = 'cityzen_maintenance_modernize';
 const SCALE = 5;
 
 const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string }> = {
@@ -21,9 +22,10 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string 
 
 const money = (amount: number) => `${amount < 0 ? '−' : ''}$${Math.round(Math.abs(amount)).toLocaleString()}`;
 
-/** "2 × Wind Turbine, 40 × Water Pipe, upgrade Coal Plant" */
+/** "2 × Nuclear Plant, 40 × Water Pipe, 1 × Pump Station upgrade, replaces 12 × Solar Farm" */
 function describe(actions: readonly MaintenanceAction[]): string {
   const counts = new Map<string, number>();
+  const replaced = new Map<string, number>();
   // Several upgrades or pump steps on one building read as one job.
   const seen = new Set<string>();
   for (const a of actions) {
@@ -32,13 +34,18 @@ function describe(actions: readonly MaintenanceAction[]): string {
       counts.set(label, (counts.get(label) ?? 0) + 1);
       continue;
     }
+    if (a.kind === 'retire') {
+      replaced.set(label, (replaced.get(label) ?? 0) + 1);
+      continue;
+    }
     const job = `${a.kind}:${a.buildingId}`;
     if (seen.has(job)) continue;
     seen.add(job);
     const text = a.kind === 'upgrade' ? `${label} upgrade` : `${label} pump boost`;
     counts.set(text, (counts.get(text) ?? 0) + 1);
   }
-  return [...counts].map(([text, n]) => `${n} × ${text}`).join(', ');
+  const list = (entries: Map<string, number>) => [...entries].map(([text, n]) => `${n} × ${text}`).join(', ');
+  return [list(counts), replaced.size ? `replaces ${list(replaced)}` : ''].filter(Boolean).join(', ');
 }
 
 export interface MaintenanceResult {
@@ -57,13 +64,14 @@ export class MaintenancePanel {
   private budgetSlider: HTMLInputElement;
   private selected: Set<MaintenanceCategory>;
   private city: CityState | null = null;
+  private modernize = true;
   private unlimited = false;
   private busy = false;
   private surveyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     parent: HTMLElement,
-    private onBuild: (categories: MaintenanceCategory[], budget: number) => Promise<MaintenanceResult>,
+    private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<MaintenanceResult>,
   ) {
     this.selected = this.load();
     this.overlay = document.createElement('div');
@@ -86,6 +94,11 @@ export class MaintenancePanel {
                 <small data-detail="${c}"></small>
               </label>`).join('')}
           </fieldset>
+          <label class="maintenance-item">
+            <input type="checkbox" id="maintenance-modernize" />
+            <strong class="maintenance-plain">Replace outdated plants</strong>
+            <small>Modern plants take over from small or dirty ones, which come down once the new ones are running. Half their cost is refunded.</small>
+          </label>
           <div class="option-row" id="maintenance-budget-row">
             <label for="maintenance-budget">Spend up to</label>
             <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="80" />
@@ -122,6 +135,18 @@ export class MaintenancePanel {
         } catch { /* Not remembered; nothing else depends on it. */ }
         this.survey(250);
       });
+    });
+    const modernizeBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-modernize')!;
+    try {
+      this.modernize = localStorage.getItem(MODERNIZE_KEY) !== 'false';
+    } catch { /* Keep the default. */ }
+    modernizeBox.checked = this.modernize;
+    modernizeBox.addEventListener('change', () => {
+      this.modernize = modernizeBox.checked;
+      try {
+        localStorage.setItem(MODERNIZE_KEY, String(this.modernize));
+      } catch { /* Not remembered; nothing else depends on it. */ }
+      this.survey(250);
     });
     this.budgetSlider.addEventListener('input', () => {
       this.showBudget();
@@ -175,9 +200,10 @@ export class MaintenancePanel {
       this.surveyTimer = null;
       if (!this.city) return;
       const categories = [...this.selected];
-      const plan = planMaintenance(this.city, { categories, budget: this.budget() });
+      const { modernize } = this;
+      const plan = planMaintenance(this.city, { categories, modernize, budget: this.budget() });
       const fullCost = plan.limitedByBudget
-        ? planMaintenance(this.city, { categories, budget: Infinity }).cost
+        ? planMaintenance(this.city, { categories, modernize, budget: Infinity }).cost
         : plan.cost;
       this.render(plan, fullCost);
     }, delay);
@@ -206,6 +232,7 @@ export class MaintenancePanel {
     if (any && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
       hints.push('Upkeep will leave the city losing money each tick.');
     }
+    if (plan.refund) hints.push(`Replaced plants will refund ${money(plan.refund)}.`);
     if (plan.clearedLots) hints.push(`Uses ${plan.clearedLots} empty zoned ${plan.clearedLots === 1 ? 'lot' : 'lots'}.`);
     this.hint.textContent = hints.join(' ');
     this.hint.classList.toggle('maintenance-warning', plan.limitedByBudget || (any && plan.incomeAfter < 0));
@@ -242,6 +269,12 @@ export class MaintenancePanel {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       ctx.lineWidth = 2;
       ctx.strokeRect(b.position.x * SCALE + 1, b.position.z * SCALE + 1, w * SCALE - 2, d * SCALE - 2);
+      if (action.kind !== 'retire') continue;
+      // Crossed out: it comes down.
+      ctx.beginPath();
+      ctx.moveTo(b.position.x * SCALE + 1, b.position.z * SCALE + 1);
+      ctx.lineTo((b.position.x + w) * SCALE - 1, (b.position.z + d) * SCALE - 1);
+      ctx.stroke();
     }
   }
 
@@ -250,7 +283,7 @@ export class MaintenancePanel {
     this.busy = true;
     this.buildButton.disabled = true;
     this.buildButton.textContent = 'Building…';
-    const result = await this.onBuild([...this.selected], this.budget());
+    const result = await this.onBuild([...this.selected], this.budget(), this.modernize);
     this.busy = false;
     if (result.success) {
       this.hide();

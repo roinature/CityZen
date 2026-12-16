@@ -3204,6 +3204,10 @@ body.read-only-city .toolbar {
   background: var(--swatch);
 }
 
+.maintenance-item .maintenance-plain::before {
+  content: none;
+}
+
 .maintenance-item small {
   grid-column: 2 / -1;
   font-size: 12px;
