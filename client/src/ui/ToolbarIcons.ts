@@ -15,6 +15,12 @@ export const TOOL_ICONS = {
   ),
 } as const;
 
+/** Rolls another random town name */
+export const DICE_ICON = svg(
+  '<rect x="4" y="4" width="16" height="16" rx="3.5" fill="currentColor" fill-opacity="0.14"/>' +
+  '<path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/>',
+);
+
 /** Secondary right-side toolbar icons */
 export const SECONDARY_ICONS = {
   planTown: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),

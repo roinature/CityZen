@@ -12,6 +12,8 @@ import {
   type WorldCityEntry,
   type WorldState,
 } from '@cityzen/shared';
+import { DICE_ICON } from './ToolbarIcons.js';
+import { randomTownName, suggestTownName } from './townNames.js';
 
 export interface TerritoryControlsOptions {
   /** Found a town across this edge of the current one. */
@@ -21,7 +23,6 @@ export interface TerritoryControlsOptions {
 }
 
 const DIRECTIONS: readonly EdgeDirection[] = ['north', 'east', 'south', 'west'];
-const LABEL: Record<EdgeDirection, string> = { north: 'North', east: 'East', south: 'South', west: 'West' };
 const ARROW: Record<EdgeDirection, string> = { north: '↑', east: '→', south: '↓', west: '←' };
 
 /** Just outside the middle of each edge, in world units. */
@@ -67,6 +68,7 @@ export class TerritoryControls {
   private dialogTitle = document.createElement('h3');
   private pending: EdgeDirection | null = null;
   private city: CityState | null = null;
+  private world: WorldState | null = null;
   private enabled = false;
   private far = false;
   private point = new THREE.Vector3();
@@ -90,6 +92,18 @@ export class TerritoryControls {
     this.nameInput.maxLength = 40;
     this.nameInput.required = true;
     this.nameInput.setAttribute('aria-label', 'Town name');
+    const shuffle = document.createElement('button');
+    shuffle.type = 'button';
+    shuffle.className = 'hud-button territory-shuffle';
+    shuffle.innerHTML = DICE_ICON;
+    shuffle.title = 'Random name';
+    shuffle.setAttribute('aria-label', 'Random name');
+    shuffle.addEventListener('click', () => {
+      this.nameInput.value = randomTownName([...this.townNames(), this.nameInput.value]);
+    });
+    const nameRow = document.createElement('div');
+    nameRow.className = 'territory-name-row';
+    nameRow.append(this.nameInput, shuffle);
     const actions = document.createElement('div');
     actions.className = 'territory-actions';
     const cancel = document.createElement('button');
@@ -102,7 +116,7 @@ export class TerritoryControls {
     found.className = 'hud-button territory-found';
     found.textContent = 'Found town';
     actions.append(cancel, found);
-    this.dialog.append(this.dialogTitle, this.nameInput, actions);
+    this.dialog.append(this.dialogTitle, nameRow, actions);
     this.dialog.addEventListener('submit', event => {
       event.preventDefault();
       const name = this.nameInput.value.trim();
@@ -126,6 +140,7 @@ export class TerritoryControls {
    */
   setCity(city: CityState | null, world: WorldState | null, enabled: boolean): void {
     this.city = city;
+    this.world = world;
     this.enabled = enabled && !!city && !!getSite(city.siteId);
     if (!this.enabled || !city?.siteId) {
       this.hide();
@@ -193,11 +208,15 @@ export class TerritoryControls {
     } else if (state.kind === 'expand') {
       this.pending = direction;
       this.dialogTitle.textContent = `New town to the ${direction}`;
-      this.nameInput.value = `${this.city?.name ?? 'New'} ${LABEL[direction]}`.slice(0, 40);
+      this.nameInput.value = suggestTownName(this.city?.name ?? '', direction, this.townNames());
       this.dialog.hidden = false;
       this.nameInput.focus();
       this.nameInput.select();
     }
+  }
+
+  private townNames(): string[] {
+    return (this.world?.cities ?? []).map(town => town.name);
   }
 
   private closeDialog(): void {

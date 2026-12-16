@@ -1,6 +1,8 @@
 import { EARTH_SITES, distanceKm, type EarthSite, type WorldState, type SiteId } from '@cityzen/shared';
 import { drawSiteMap } from '../world/SiteMap.js';
 import { estimateUserLocation, hasGeolocationPermission, requestPreciseLocation, type UserLocation } from '../world/userLocation.js';
+import { DICE_ICON } from './ToolbarIcons.js';
+import { randomTownName } from './townNames.js';
 import { EarthGlobe, type PinState } from './EarthGlobe.js';
 
 interface WorldMapCallbacks {
@@ -103,10 +105,13 @@ export class WorldMap {
               <p class="worldmap-claim-site-meta"></p>
             </div>
           </div>
-          <label class="worldmap-claim-label">
-            <span>Name your new city</span>
-            <input class="worldmap-city-name" aria-label="City name" placeholder="e.g. New Horizon" maxlength="80" required />
-          </label>
+          <div class="worldmap-claim-label">
+            <label for="worldmap-city-name">Name your new city</label>
+            <div class="worldmap-city-name-row">
+              <input id="worldmap-city-name" class="worldmap-city-name" placeholder="e.g. New Horizon" maxlength="80" required />
+              <button type="button" class="worldmap-shuffle-btn" title="Random name" aria-label="Random name">${DICE_ICON}</button>
+            </div>
+          </div>
           <div class="worldmap-claim-buttons">
             <button type="button" class="worldmap-cancel-btn">Choose another site</button>
             <button type="submit" class="worldmap-claim-btn">Found City</button>
@@ -150,6 +155,9 @@ export class WorldMap {
     this.form.onsubmit = event => {
       event.preventDefault();
       if (this.selected && this.cityName.value.trim()) this.callbacks.onClaimPlot(this.selected, this.cityName.value.trim());
+    };
+    (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
+      this.cityName.value = randomTownName([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
     };
     (this.claimModal.querySelector('.worldmap-claim-close') as HTMLButtonElement).onclick = () => this.closeClaimModal();
     (this.claimModal.querySelector('.worldmap-cancel-btn') as HTMLButtonElement).onclick = () => this.closeClaimModal();

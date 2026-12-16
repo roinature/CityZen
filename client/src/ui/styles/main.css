@@ -1164,6 +1164,29 @@ body.in-city {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+.worldmap-city-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.worldmap-shuffle-btn {
+  display: inline-flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(148, 208, 147, 0.32);
+  border-radius: 10px;
+  color: #dfece6;
+  background: rgba(9, 17, 26, 0.78);
+  cursor: pointer;
+}
+
+.worldmap-shuffle-btn:hover,
+.worldmap-shuffle-btn:focus-visible {
+  border-color: #7cd67b;
+  color: #ffffff;
+}
+
 .worldmap-city-name::placeholder {
   color: rgba(200, 214, 207, 0.45);
 }
@@ -5108,7 +5131,18 @@ body.driving .building-card {
   font-weight: 600;
 }
 
+.territory-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.territory-shuffle {
+  flex: none;
+}
+
 .territory-name {
+  flex: 1;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--hud-edge);
   border-radius: 7px;
