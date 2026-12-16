@@ -25,6 +25,9 @@ const ALONG_SHIFT = -0.42;
 /** How far to look across a wide road for a kerb. */
 const MAX_REACH = 4;
 
+/** Centre line of a road bridge's parapet, from the middle of its tile (see BridgeStructures). */
+const PARAPET = 0.468;
+
 /** Name of the pole node in a power line's ghost, which placement moves onto the sidewalk. */
 export const POWER_POLE_NODE = 'power-pole';
 
@@ -33,15 +36,47 @@ export type PoleSiter = (x: number, z: number) => { x: number; z: number };
 /**
  * Returns where the pole for a power line on tile (x, z) stands, in tile coordinates.
  * Off the road it stands in the middle of its tile; on a road it moves to the
- * nearest sidewalk instead of the carriageway.
+ * nearest sidewalk instead of the carriageway, and on a road bridge to its parapet.
  */
 export function createPoleSiter(state: CityState): PoleSiter {
   const roads = indexRoads(state.buildings);
   const size = state.grid.length;
   const road = (cx: number, cz: number) => roads.has(`${cx},${cz}`);
-  const kerbside = (cx: number, cz: number) =>
-    cx >= 0 && cz >= 0 && cx < size && cz < size && !road(cx, cz) && state.grid[cx]?.[cz]?.terrain !== 'water';
-  return (x, z) => poleSite(x, z, road, kerbside);
+  const water = (cx: number, cz: number) => state.grid[cx]?.[cz]?.terrain === 'water';
+  const beside = (cx: number, cz: number) =>
+    cx >= 0 && cz >= 0 && cx < size && cz < size && !road(cx, cz);
+  const kerbside = (cx: number, cz: number) => beside(cx, cz) && !water(cx, cz);
+  return (x, z) => road(x, z) && water(x, z) ? bridgePoleSite(x, z, beside) : poleSite(x, z, road, kerbside);
+}
+
+function bridgePoleSite(
+  x: number,
+  z: number,
+  beside: (x: number, z: number) => boolean,
+): { x: number; z: number } {
+  const cx = x + 0.5;
+  const cz = z + 0.5;
+  const onParapet = (dx: number, dz: number, reach: number) => {
+    const out = reach - 1 + PARAPET;
+    return { x: cx + dx * out + Math.abs(dz) * ALONG_SHIFT, z: cz + dz * out + Math.abs(dx) * ALONG_SHIFT };
+  };
+
+  for (const [dx, dz] of SIDES) {
+    if (beside(x + dx, z + dz)) return onParapet(dx, dz, 1);
+  }
+  // A junction: the corner where the parapets of two arms meet.
+  for (const dx of [1, -1]) {
+    for (const dz of [1, -1]) {
+      if (beside(x + dx, z + dz)) return { x: cx + dx * PARAPET, z: cz + dz * PARAPET };
+    }
+  }
+  // Inside a wide bridge: the nearest parapet across it.
+  for (let reach = 2; reach <= MAX_REACH; reach++) {
+    for (const [dx, dz] of SIDES) {
+      if (beside(x + dx * reach, z + dz * reach)) return onParapet(dx, dz, reach);
+    }
+  }
+  return { x: cx, z: cz };
 }
 
 function poleSite(

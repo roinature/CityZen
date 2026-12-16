@@ -528,4 +528,8 @@ export interface PlacedBuilding {
   pumpLevel?: number;
   /** Player-purchased facility upgrade tier (1..3; omitted when 0). */
   upgradeLevel?: number;
+  /** Roads over water only: the bridge's upgrade tier (1..3), look and paint; each is omitted at its default. */
+  bridgeLevel?: number;
+  bridgeStyle?: import('../constants/bridges.js').BridgeStyle;
+  bridgePaint?: import('../constants/bridges.js').BridgePaint;
 }

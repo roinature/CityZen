@@ -567,6 +567,16 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'bridgeUpgrade': {
+        const res = room.upgradeBridge(String(args.buildingId || ''));
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'bridgeStyle': {
+        const res = room.styleBridge(String(args.buildingId || ''), { style: args.style, paint: args.paint });
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'buildingMove': {
         const res = room.moveBuilding(String(args.buildingId || ''), args.position, args.orientation);
         if (res.success) this.markDirty();

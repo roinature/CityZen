@@ -4330,6 +4330,59 @@ body.driving .building-card {
   border: 1px solid rgba(167, 223, 184, 0.25);
 }
 
+/* Bridge style and paint */
+.bridge-style-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.bridge-style-btn {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  height: auto;
+  min-width: 0;
+  padding: 6px 3px;
+  font-size: 10.5px;
+  border-radius: 7px;
+}
+
+.bridge-style-btn svg {
+  width: 44px;
+  height: 18px;
+}
+
+.bridge-style-btn[aria-pressed='true'] {
+  background: rgba(138, 245, 191, 0.18);
+  border-color: rgba(138, 245, 191, 0.55);
+  color: #8af5bf;
+}
+
+.bridge-paint-list {
+  display: flex;
+  gap: 8px;
+  padding: 2px;
+}
+
+.bridge-paint-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.bridge-paint-btn[aria-pressed='true'] {
+  outline: 2px solid #8af5bf;
+  outline-offset: 2px;
+}
+
+.bridge-paint-btn:disabled {
+  cursor: default;
+}
+
 /* Building Upgrades */
 .building-upgrade-summary {
   display: flex;

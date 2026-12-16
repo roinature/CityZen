@@ -941,7 +941,7 @@ class Planner {
       const cell = this.draft.cell(i);
       const surface = this.draft.get(cell.buildingId);
       costs[i] = cell.powerLineId || (surface && isGeneratorBuilding(surface.type)) || surface?.type === BuildingType.ENERGY_SUBSTATION ? 0
-        : cell.terrain === 'water' ? Infinity
+        : cell.terrain === 'water' && !(surface && isRoad(surface.type)) ? Infinity
           : 10 + (surface ? (isRoad(surface.type) ? 1 : 5) : 0) + (cell.railId ? 5 : 0);
     }
     return costs;

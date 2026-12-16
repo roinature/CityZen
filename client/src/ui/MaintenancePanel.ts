@@ -56,11 +56,6 @@ function describe(actions: readonly MaintenanceAction[]): string {
   return [list(counts), replaced.size ? `replaces ${list(replaced)}` : '', ...deals].filter(Boolean).join(', ');
 }
 
-export interface MaintenanceResult {
-  success: boolean;
-  error?: string;
-}
-
 /** Surveys the city, previews the missing utilities and services, and builds them on request. */
 export class MaintenancePanel {
   private overlay: HTMLDivElement;
@@ -80,7 +75,7 @@ export class MaintenancePanel {
 
   constructor(
     parent: HTMLElement,
-    private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<MaintenanceResult>,
+    private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<void>,
   ) {
     this.selected = this.load();
     this.overlay = document.createElement('div');
@@ -291,18 +286,19 @@ export class MaintenancePanel {
     }
   }
 
+  /** Closes first and builds after the next paint, since the work blocks the page in a big city. */
   private async build(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    this.buildButton.disabled = true;
-    this.buildButton.textContent = 'Building…';
-    const result = await this.onBuild([...this.selected], this.budget(), this.modernize);
-    this.busy = false;
-    if (result.success) {
-      this.hide();
-      return;
+    const categories = [...this.selected];
+    const budget = this.budget();
+    const { modernize } = this;
+    this.hide();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    try {
+      await this.onBuild(categories, budget, modernize);
+    } finally {
+      this.busy = false;
     }
-    this.buildButton.textContent = 'Build';
-    this.stats.textContent = result.error ?? 'The work could not be started';
   }
 }

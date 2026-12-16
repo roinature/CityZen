@@ -411,7 +411,7 @@ function roadSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
     if (isRoadDrivable(b.type) || isRailTrack(b.type)) {
-      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''};`;
+      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''}${b.bridgeLevel ?? ''};`;
     }
   }
   return sig;

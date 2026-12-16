@@ -579,6 +579,8 @@ const buildingCard = new BuildingCard(uiRoot, {
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
   onSetPumpLevel: (buildingId, pumpLevel) => gameClient.setBuildingPumpLevel(buildingId, pumpLevel, playerId),
   onUpgradeBuilding: (buildingId) => gameClient.upgradeBuilding(buildingId, playerId),
+  onUpgradeBridge: (buildingId) => gameClient.upgradeBridge(buildingId, playerId),
+  onStyleBridge: (buildingId, look) => gameClient.styleBridge(buildingId, look, playerId),
   onDispatchVehicle: (buildingId) => carManager.dispatchDepotVehicle(buildingId, cityRenderer.getOperatingCity()),
   onRecallVehicles: (buildingId) => carManager.recallDepotVehicles(buildingId),
   onDispatchVessel: (buildingId) => boatManager.dispatchVesselToBuilding(buildingId, cityState),
@@ -1186,6 +1188,17 @@ connect({
     if (buildingCard.getBuildingId() === payload.building.id) {
       cityRenderer.setSelectedBuilding(payload.building);
     }
+    if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
+  },
+
+  onBuildingsUpdated: ({ buildings, resources }) => {
+    if (!cityState) return;
+    const updated = new Map(buildings.map(b => [b.id, b]));
+    cityState.buildings = cityState.buildings.map(b => updated.get(b.id) ?? b);
+    cityState.resources = resources;
+    cityRenderer.syncState(cityState);
+    resourceBar.update(cityState.resources, cityState);
+    if (financePanel.isVisible()) financePanel.update(cityState);
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
   },
 
@@ -1906,8 +1919,10 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
 
 const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
   const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
-  if (result.success) footerIndicator.toast(`Work has started: ${formatMoney(result.cost ?? 0)} spent`, 3500);
-  return result;
+  // The panel has already closed, so a failure is reported here too.
+  footerIndicator.toast(result.success
+    ? `Work has started: ${formatMoney(result.cost ?? 0)} spent`
+    : result.error ?? 'The work could not be started', 3500);
 });
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);

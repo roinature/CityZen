@@ -9,7 +9,9 @@ import {
   type BuildingDemolishedPayload,
   type BuildingPlacedPayload,
   type BuildingsPlacedPayload,
+  type BridgeLook,
   type BuildingUpdatedPayload,
+  type BuildingsUpdatedPayload,
   type BuildingType,
   type CityListItem,
   type CityState,
@@ -544,6 +546,14 @@ export class P2PGameClient implements CityConnection {
         this.persistActiveRemoteCache(false);
         break;
       }
+      case S2C.BUILDINGS_UPDATED: {
+        const { buildings, resources } = data as BuildingsUpdatedPayload;
+        const updated = new Map(buildings.map(b => [b.id, b]));
+        this.activeRemoteCity.buildings = this.activeRemoteCity.buildings.map(b => clone(updated.get(b.id) ?? b));
+        this.activeRemoteCity.resources = clone(resources);
+        this.persistActiveRemoteCache(false);
+        break;
+      }
       case S2C.BUILDING_DEMOLISHED: {
         const { buildingId, resources } = data as BuildingDemolishedPayload;
         const target = this.activeRemoteCity.buildings.find((b: PlacedBuilding) => b.id === buildingId);
@@ -717,6 +727,9 @@ export class P2PGameClient implements CityConnection {
         break;
       case S2C.BUILDING_UPDATED:
         cb.onBuildingUpdated?.(data as BuildingUpdatedPayload);
+        break;
+      case S2C.BUILDINGS_UPDATED:
+        cb.onBuildingsUpdated?.(data as BuildingsUpdatedPayload);
         break;
       case S2C.BUILDING_DEMOLISHED:
         cb.onBuildingDemolished(data as BuildingDemolishedPayload);
@@ -927,6 +940,14 @@ export class P2PGameClient implements CityConnection {
 
   async upgradeBuilding(buildingId: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
     return this.sendCityCommand('buildingUpgrade', { buildingId }, playerId);
+  }
+
+  async upgradeBridge(buildingId: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    return this.sendCityCommand('bridgeUpgrade', { buildingId }, playerId);
+  }
+
+  async styleBridge(buildingId: string, look: Partial<BridgeLook>, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    return this.sendCityCommand('bridgeStyle', { buildingId, ...look }, playerId);
   }
 
   async moveBuilding(

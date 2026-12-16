@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import {
   BuildingType,
   CELL_SIZE,
+  findBridges,
   getEffectiveSize,
   isRailTrack,
   isRoad,
   isRoadDrivable,
+  type Bridge,
   type PlacedBuilding,
 } from '@cityzen/shared';
 import { groundAt } from './ground.js';
+import { addDeckRun, bridgePaintColor, findDeckRuns } from './BridgeSpans.js';
 import type { CityStyle } from './CityStyle.js';
 
 /** East, south, west, north as [dx, dz]. */
@@ -27,10 +30,13 @@ interface BridgeTile {
  * - Timber trestle decks & pilings for dirt roads
  * - Reinforced concrete decks, guardrails, bridge piers, shoreline abutments,
  *   and cable-stayed towers for streets, avenues, and highways
+ * - The style, paint and upgrades chosen for a road bridge (see BridgeSpans)
  * - Riveted steel Pratt truss spans, plate-girder curves, and concrete piers for railroads
  */
 export class BridgeStructures {
   readonly group = new THREE.Group();
+  private lights: THREE.MeshStandardMaterial[] = [];
+  private night = 0;
 
   constructor() {
     this.group.name = 'bridge-structures';
@@ -85,7 +91,19 @@ export class BridgeStructures {
 
     if (bridgeTiles.size === 0) return;
 
+    const bridgeOf = new Map<string, Bridge>();
+    const bridges = findBridges(buildings, isWater);
+    for (const bridge of bridges) for (const piece of bridge.pieces) bridgeOf.set(piece.id, bridge);
+
     // Shared materials (disposed on clear)
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xa99c86, roughness: 0.95 });
+    const paintMats = new Map<number, THREE.MeshStandardMaterial>();
+    const paintMat = (bridge: Bridge): THREE.MeshStandardMaterial => {
+      const color = bridgePaintColor(bridge);
+      let mat = paintMats.get(color);
+      if (!mat) paintMats.set(color, mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.3 }));
+      return mat;
+    };
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.85, metalness: 0.05 });
     const pierMat = new THREE.MeshStandardMaterial({ color: 0x676e75, roughness: 0.9, metalness: 0.04 });
     const footingMat = new THREE.MeshStandardMaterial({ color: 0x4f565c, roughness: 0.92 });
@@ -144,6 +162,9 @@ export class BridgeStructures {
       const cx = x + 0.5;
       const cz = z + 0.5;
       const isDirt = type === BuildingType.ROAD_DIRT;
+      const bridge = bridgeOf.get(tile.building.id);
+      const deckMat = bridge?.style === 'stone' ? stoneMat : concreteMat;
+      const handrailMat = bridge ? paintMat(bridge) : railPostMat;
       const isWideRoad = type === BuildingType.ROAD_AVENUE || type === BuildingType.ROAD_HIGHWAY;
 
       const cellGroup = new THREE.Group();
@@ -158,7 +179,7 @@ export class BridgeStructures {
         addBox(cellGroup, timberMat, 1.0, 0.03, 1.0, 0, 0.004, 0);
       } else {
         // Reinforced concrete bridge deck slab under the asphalt
-        addBox(cellGroup, concreteMat, 1.0, 0.032, 1.0, 0, 0.003, 0);
+        addBox(cellGroup, deckMat, 1.0, 0.032, 1.0, 0, 0.003, 0);
       }
 
       // ── 2. Exposed Edges: Guardrails, Parapets & Shoreline Abutments ─
@@ -188,10 +209,10 @@ export class BridgeStructures {
             addBox(edgeGroup, timberMat, 0.03, 0.025, 1.02, 0.475, 0.15, 0);
           } else {
             // Concrete bridge parapet + steel top handrail + support posts
-            addBox(edgeGroup, concreteMat, 0.065, 0.085, 1.02, 0.468, 0.055, 0);
-            addBox(edgeGroup, railPostMat, 0.026, 0.022, 1.02, 0.468, 0.145, 0);
+            addBox(edgeGroup, deckMat, 0.065, 0.085, 1.02, 0.468, 0.055, 0);
+            addBox(edgeGroup, handrailMat, 0.026, 0.022, 1.02, 0.468, 0.145, 0);
             for (const pz of [-0.38, -0.13, 0.13, 0.38]) {
-              addBox(edgeGroup, railPostMat, 0.024, 0.065, 0.024, 0.468, 0.115, pz);
+              addBox(edgeGroup, handrailMat, 0.024, 0.065, 0.024, 0.468, 0.115, pz);
             }
           }
           cellGroup.add(edgeGroup);
@@ -200,8 +221,10 @@ export class BridgeStructures {
           const abutGroup = new THREE.Group();
           abutGroup.rotation.y = -d * (Math.PI / 2);
           const abutMat = isDirt ? darkTimberMat : pierMat;
-          addBox(abutGroup, abutMat, 0.16, 0.22, 1.12, 0.48, -0.07, 0);
+          // Kept below the road surface, with wing walls only at the road's outer edges.
+          addBox(abutGroup, abutMat, 0.16, 0.22, 1.12, 0.48, -0.1, 0);
           for (const side of [-1, 1]) {
+            if (connected[(d + side + 4) % 4]) continue;
             addBox(abutGroup, concreteMat, 0.18, 0.14, 0.09, 0.46, 0.04, side * 0.5);
           }
           cellGroup.add(abutGroup);
@@ -266,7 +289,7 @@ export class BridgeStructures {
       }
 
       // ── 5. Cable-Stayed Bridge Pylons on Wide Bridges (Avenue/Highway)
-      if (kind === 'road' && isWideRoad) {
+      if (kind === 'road' && isWideRoad && (!bridge || bridge.style === 'standard')) {
         const ew = (tile.building.orientation ?? 'EW') === 'EW';
         const spanIndex = ew ? x : z;
         // Place iconic twin towers every 4 tiles along an exposed outer lane edge
@@ -316,11 +339,31 @@ export class BridgeStructures {
       root.add(cellGroup);
     }
 
+    // ── 6. Chosen Style & Upgrade Fittings, Built Over Whole Spans ──────
+    const isRoadway = (x: number, z: number) => allRoadCells.has(`${x},${z}`);
+    const isRail = (x: number, z: number) => allRailCells.has(`${x},${z}`);
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffd89a, roughness: 0.4 });
+    lightMat.name = 'bridge-light';
+    this.lights = [lightMat];
+    this.setNight(this.night);
+    for (const bridge of bridges) {
+      if (bridge.style === 'standard' && !bridge.pieces.some(b => b.bridgeLevel)) continue;
+      const mats = { paint: paintMat(bridge), cable: cableMat, stone: stoneMat, light: lightMat };
+      for (const run of findDeckRuns(bridge, isWater, isRoadway, isRail)) addDeckRun(root, run, bridge, mats);
+    }
+
     root.scale.setScalar(CELL_SIZE);
     this.group.add(root);
   }
 
+  /** Lamps and light strips come on as night falls (0 by day, 1 at night). */
+  setNight(amount: number): void {
+    this.night = amount;
+    for (const mat of this.lights) mat.emissiveIntensity = 0.05 + amount * 2.4;
+  }
+
   clear(): void {
+    this.lights = [];
     const mats = new Set<THREE.Material>();
     this.group.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;

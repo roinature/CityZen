@@ -1478,7 +1478,7 @@ export class CityBuildings {
     }
 
     let works: WorksPart[] | undefined;
-    const family = kind === WORKS ? worksFamily(x, z, hash) : 'classic';
+    const family = kind === WORKS ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
@@ -1517,6 +1517,8 @@ export class CityBuildings {
     const balconies: RoofDraft[] = [];
     const saws: RoofDraft[] = [];
     const vaults: RoofDraft[] = [];
+    const belts: RoofDraft[] = [];
+    const spheres: RoofDraft[] = [];
     const stacks: RoofDraft[] = [];
     /** Rooftop plant: boxes, then round things (fans, tanks, vents), then the caps on water towers. */
     const kit: RoofDraft[] = [];
@@ -1574,7 +1576,7 @@ export class CityBuildings {
             draft.matrix = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(w, h, d)).setPosition(x, foot + y, z);
           }
           if (shape === 'office') draft.facade = [SHOP, CIVIC_FACADE];
-          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults })[shape].push(draft);
+          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults, belt: belts, sphere: spheres })[shape].push(draft);
         }
         continue;
       }
@@ -1737,6 +1739,8 @@ export class CityBuildings {
     add('gable-roofs-x', () => gable().rotateY(Math.PI / 2), plain, gablesX);
     add('sawtooth-roofs', () => worksRoofGeometry('saw'), plain, saws);
     add('vault-roofs', () => worksRoofGeometry('vault'), plain, vaults);
+    add('conveyors', () => worksRoofGeometry('belt'), plain, belts);
+    add('round-tanks', () => new THREE.SphereGeometry(0.5, 14, 9).translate(0, 0.5, 0), plain, spheres);
     add('residential-entries', box, plain, entries);
     add('complex-entries', box, plain, complexEntries);
     add('service-entries', box, plain, serviceEntries);

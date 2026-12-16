@@ -19,6 +19,8 @@ import {
   getNextUpgradeTier,
   getUpgradeTierCost,
 } from '../constants/upgrades.js';
+import { BRIDGE_PAINTS, BRIDGE_STYLES } from '../constants/bridges.js';
+import { getAdjoiningBridgeLook, getBridge, getBridgeUpgradeSpend, getNextBridgeUpgrade, type BridgeLook } from '../logic/bridges.js';
 import {
   canPlaceBuilding,
   clearGridBuilding,
@@ -597,6 +599,7 @@ export class CityRoom {
       ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
       ...(effOrientation ? { orientation: effOrientation } : {}),
       ...(flipped ? { flipped } : {}),
+      ...(isRoad(type) ? getAdjoiningBridgeLook(this.state.grid, this.state.buildings, { position, type, orientation: effOrientation }) : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break
@@ -616,7 +619,10 @@ export class CityRoom {
     this.state.updatedAt = Date.now();
 
     // A roundabout can cover only part of a wide road it replaces.
-    for (const replaced of replacedBuildings) this.rezoneFreedLand(replaced);
+    for (const replaced of replacedBuildings) {
+      this.removeStrandedPoles(replaced);
+      this.rezoneFreedLand(replaced);
+    }
 
     return { success: true, building };
   }
@@ -657,7 +663,23 @@ export class CityRoom {
     if (!building) {
       return { success: false, error: 'No building here' };
     }
-    return this.demolishBuildingByEntity(building, position);
+    const result = this.demolishBuildingByEntity(building, position);
+    this.removeStrandedPoles(building);
+    return result;
+  }
+
+  /** Takes down power poles left standing in open water where a removed or moved road bridge used to be. */
+  private removeStrandedPoles(old: PlacedBuilding): void {
+    if (!isRoad(old.type)) return;
+    const { w, d } = getEffectiveSize(old.type, old.orientation);
+    for (let x = old.position.x; x < old.position.x + w; x++) {
+      for (let z = old.position.z; z < old.position.z + d; z++) {
+        const cell = this.state.grid[x]?.[z];
+        if (cell?.terrain !== 'water' || cell.buildingId || !cell.powerLineId) continue;
+        const pole = this.state.buildings.find(b => b.id === cell.powerLineId);
+        if (pole) this.demolishBuildingByEntity(pole);
+      }
+    }
   }
 
   protected demolishBuildingByEntity(building: PlacedBuilding, position: Position = building.position): { success: boolean; error?: string } {
@@ -669,7 +691,7 @@ export class CityRoom {
     // Remove building, refund half of what was actually paid (including any purchased upgrades)
     this.state.buildings = this.state.buildings.filter((b: PlacedBuilding) => b.id !== buildingId);
     if (!this.unlimitedMoney) {
-      const paid = getBuildingTotalInvestedCost(building);
+      const paid = getBuildingTotalInvestedCost(building) + getBridgeUpgradeSpend(this.state.grid, building);
       this.state.resources.money += Math.floor(paid / 2);
     }
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
@@ -829,6 +851,50 @@ export class CityRoom {
     return { success: true, building: updated };
   }
 
+  /** Buys the next upgrade for the whole bridge `buildingId` is part of. Pieces that already have it are not charged again. */
+  upgradeBridge(buildingId: string): { success: boolean; error?: string } {
+    const road = this.state.buildings.find(b => b.id === buildingId);
+    const bridge = road && getBridge(this.state.grid, this.state.buildings, road);
+    if (!bridge) return { success: false, error: 'This is not a bridge' };
+    const next = getNextBridgeUpgrade(this.state.grid, bridge);
+    if (!next) return { success: false, error: 'This bridge is already fully upgraded' };
+    if (!this.unlimitedMoney) {
+      if (this.state.resources.money < next.cost) {
+        return { success: false, error: `Insufficient funds (need ${formatMoney(next.cost)})` };
+      }
+      this.state.resources.money -= next.cost;
+    }
+    const { tier } = next.tier;
+    this.updateBuildings(bridge.pieces, b => ({ ...b, bridgeLevel: Math.max(b.bridgeLevel ?? 0, tier) }));
+    return { success: true };
+  }
+
+  /** Restyles or repaints the whole bridge `buildingId` is part of. */
+  styleBridge(buildingId: string, look: Partial<BridgeLook>): { success: boolean; error?: string } {
+    const road = this.state.buildings.find(b => b.id === buildingId);
+    const bridge = road && getBridge(this.state.grid, this.state.buildings, road);
+    if (!bridge) return { success: false, error: 'This is not a bridge' };
+    const { style = bridge.style, paint = bridge.paint } = look;
+    if (!BRIDGE_STYLES.includes(style) || !BRIDGE_PAINTS.includes(paint)) {
+      return { success: false, error: 'Unknown bridge style' };
+    }
+    this.updateBuildings(bridge.pieces, ({ bridgeStyle: _style, bridgePaint: _paint, ...b }) => ({
+      ...b,
+      ...(style === 'standard' ? {} : { bridgeStyle: style }),
+      ...(paint === 'steel' ? {} : { bridgePaint: paint }),
+    }));
+    return { success: true };
+  }
+
+  /** Swaps buildings for changed copies, so persistence sees them, and tells every player. */
+  private updateBuildings(targets: readonly PlacedBuilding[], change: (building: PlacedBuilding) => PlacedBuilding): void {
+    const updated = new Map(targets.map(b => [b.id, change(b)]));
+    this.state.buildings = this.state.buildings.map(b => updated.get(b.id) ?? b);
+    this.state.updatedAt = Date.now();
+    this.broadcast(S2C.BUILDINGS_UPDATED, { buildings: [...updated.values()], resources: this.state.resources });
+    this.onMutated();
+  }
+
   /**
    * Relocates an existing non-road, non-conduit building to `position` (and optional `orientation`),
    * preserving its ID, upgrades, fleet size, pump level, zone development level, and resident assignments.
@@ -943,6 +1009,7 @@ export class CityRoom {
       building: moved,
       resources: this.state.resources,
     });
+    this.removeStrandedPoles(building);
     this.rezoneFreedLand(building);
     this.onMutated();
     return { success: true, building: moved };

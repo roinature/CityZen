@@ -578,6 +578,7 @@ export class CityRenderer {
     this.night = target > this.night ? Math.min(1, this.night + step) : Math.max(0, this.night - step);
     this.buildings.setNight(this.night);
     this.furniture.setNight(this.night);
+    this.bridges.setNight(this.night);
   }
 
   /** What stands where, for walking, sailing and flying through the city. */
@@ -618,7 +619,7 @@ export class CityRenderer {
     }
     let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     for (const b of state.buildings) {
-      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}`;
+      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
     }
     if (key !== this.surfaceKey) {
       this.surfaceKey = key;

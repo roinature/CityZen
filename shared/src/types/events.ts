@@ -34,6 +34,7 @@ export const S2C = {
   BUILDING_PLACED: 'building:placed',
   BUILDINGS_PLACED: 'buildings:placed',
   BUILDING_UPDATED: 'building:updated',
+  BUILDINGS_UPDATED: 'buildings:updated',
   BUILDING_DEMOLISHED: 'building:demolished',
   RESOURCES_UPDATE: 'city:resources',
   ZONE_GROWTH: 'zone:growth',
@@ -149,6 +150,11 @@ export interface BuildingPlacedPayload {
 
 export interface BuildingUpdatedPayload {
   building: PlacedBuilding;
+  resources: ResourceState;
+}
+
+export interface BuildingsUpdatedPayload {
+  buildings: PlacedBuilding[];
   resources: ResourceState;
 }
 

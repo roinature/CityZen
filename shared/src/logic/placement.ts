@@ -688,7 +688,11 @@ export function canPlaceBuilding(
     }
     const cell = grid[pos.x][pos.z];
     if (cell.terrain === 'water') {
-      return { valid: false, reason: 'Open water' };
+      // Power poles can stand on a road bridge; pipes have no ground to run through.
+      const surface = cell.buildingId ? buildings?.find(b => b.id === cell.buildingId) : undefined;
+      if (type !== BuildingType.UTILITY_POWER_LINE || !surface || !isRoad(surface.type)) {
+        return { valid: false, reason: 'Open water' };
+      }
     }
     const conduitOccupant = getConduitCellId(cell, type);
     if (conduitOccupant !== null && conduitOccupant !== ignoreBuildingId) {

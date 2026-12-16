@@ -11,6 +11,7 @@ export interface GameCallbacks {
   onCityState: (city: CityState, players: Player[]) => void;
   onBuildingsPlaced: (payload: BuildingsPlacedPayload) => void;
   onBuildingUpdated?: (payload: BuildingUpdatedPayload) => void;
+  onBuildingsUpdated?: (payload: import('@cityzen/shared').BuildingsUpdatedPayload) => void;
   onBuildingDemolished: (payload: BuildingDemolishedPayload) => void;
   onResourcesUpdate: (resources: ResourceState, tick: number, clock: GameClock) => void;
   onZoneGrowth: (payload: ZoneGrowthPayload) => void;
@@ -54,6 +55,9 @@ export interface CityConnection {
   setBuildingFleet(buildingId: string, fleetSize: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setBuildingPumpLevel(buildingId: string, pumpLevel: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   upgradeBuilding(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  /** Both act on the whole bridge the road `buildingId` is part of. */
+  upgradeBridge(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  styleBridge(buildingId: string, look: Partial<import('@cityzen/shared').BridgeLook>, playerId?: string): Promise<{ success: boolean; error?: string }>;
   moveBuilding(buildingId: string, position: Position, playerId?: string, orientation?: RoadOrientation): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }>;
   /** Creates a line, or replaces the one `line.id` names. */
   saveBusLine(line: import('@cityzen/shared').BusLineDraft, playerId?: string): Promise<{ success: boolean; lineId?: string; error?: string }>;

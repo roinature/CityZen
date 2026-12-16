@@ -60,6 +60,7 @@ export {
   type BuildingPlacedPayload,
   type BuildingsPlacedPayload,
   type BuildingUpdatedPayload,
+  type BuildingsUpdatedPayload,
   type BuildingDemolishedPayload,
   type ResourcesUpdatePayload,
   type ZoneGrowthPayload,
@@ -160,7 +161,15 @@ export {
 } from './constants/upgrades.js';
 export type { BuildingUpgradeTier } from './constants/upgrades.js';
 
+export {
+  BRIDGE_PAINTS, BRIDGE_PAINT_DEFS, BRIDGE_STYLES, BRIDGE_STYLE_LABELS, BRIDGE_UPGRADES,
+  getBridgeLevel, getBridgeSpeedMultiplier, getBridgeUpkeepMultiplier,
+} from './constants/bridges.js';
+export type { BridgePaint, BridgeStyle, BridgeUpgradeTier } from './constants/bridges.js';
+
 // Logic
+export { findBridges, getBridge, getBridgeUpgradeSpend, getNextBridgeUpgrade } from './logic/bridges.js';
+export type { Bridge, BridgeLook } from './logic/bridges.js';
 export {
   canPlaceBuilding, canReplace, canRezone, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getRailStationTrackRow, isRailStationFlipped, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
