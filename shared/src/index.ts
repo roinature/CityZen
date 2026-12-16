@@ -195,7 +195,7 @@ export type {
 export { collectWaterImports, findWaterSuppliers, waterCost, waterImportCost, withWaterEntries } from './logic/waterImports.js';
 export type { TownSource, WaterDeal, WaterSupplier } from './logic/waterImports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
-export { summarizeZoning } from './logic/zoning.js';
+export { getAdjacentZone, summarizeZoning } from './logic/zoning.js';
 export { findUnconnectedRoadCells, roadCellKey } from './logic/unconnectedRoads.js';
 export { planZoneStreets } from './logic/zoneStreets.js';
 export type { ZoneStreet } from './logic/zoneStreets.js';

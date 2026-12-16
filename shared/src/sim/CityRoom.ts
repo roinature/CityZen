@@ -11,7 +11,7 @@ import type { PopulationSummary, TaxRates, UtilityContract, UtilityEntry, Utilit
 import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
-import { summarizeZoning } from '../logic/zoning.js';
+import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
@@ -22,6 +22,7 @@ import {
 import {
   canPlaceBuilding,
   clearGridBuilding,
+  getEffectiveSize,
   createEmptyGrid,
   findGridBuildingToDemolish,
   getPlacementCost,
@@ -580,11 +581,10 @@ export class CityRoom {
 
     // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; a different zone
     // type/density rezones a tile; electrified rail upgrades standard rail in-place.
-    for (const replaced of getReplacedBuildings(
+    const replacedBuildings = getReplacedBuildings(
       this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density,
-    )) {
-      this.demolishBuildingByEntity(replaced);
-    }
+    );
+    for (const replaced of replacedBuildings) this.demolishBuildingByEntity(replaced);
 
     const building: PlacedBuilding = {
       id: newId(),
@@ -613,7 +613,41 @@ export class CityRoom {
     }
     this.state.updatedAt = Date.now();
 
+    // A roundabout can cover only part of a wide road it replaces.
+    for (const replaced of replacedBuildings) this.rezoneFreedLand(replaced);
+
     return { success: true, building };
+  }
+
+  /**
+   * Zones land that replaced or moved infrastructure left bare like the lots beside it, at the usual
+   * price per lot. Does nothing without a zone next to it, or the money for all of it.
+   */
+  private rezoneFreedLand(old: PlacedBuilding): void {
+    if (isZone(old.type) || isUtilityConduit(old.type)) return;
+    const { w, d } = getEffectiveSize(old.type, old.orientation);
+    const area: Position[] = [];
+    for (let x = old.position.x; x < old.position.x + w; x++) {
+      for (let z = old.position.z; z < old.position.z + d; z++) {
+        if (this.state.grid[x]?.[z] && !this.state.grid[x][z].buildingId) area.push({ x, z });
+      }
+    }
+    const zone = getAdjacentZone(this.state, area);
+    if (!zone) return;
+    const { type, density } = zone;
+    const lots = area.filter(position => canPlaceBuilding(
+      this.state.grid, position, type, this.state.resources, true, this.state.buildings, density,
+    ).valid);
+    if (!lots.length) return;
+    if (!this.unlimitedMoney && this.state.resources.money < lots.length * ZONE_DENSITY_COSTS[density]) return;
+
+    const buildings = lots.flatMap(position => {
+      const result = this.addBuilding(old.placedBy, position, type, density);
+      return result.success ? [result.building] : [];
+    });
+    this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+    this.broadcast(S2C.BUILDINGS_PLACED, { buildings, resources: this.state.resources });
+    this.onMutated();
   }
 
   demolishBuilding(position: Position, layer: UtilityLayer = 'surface'): { success: boolean; error?: string } {
@@ -907,6 +941,7 @@ export class CityRoom {
       building: moved,
       resources: this.state.resources,
     });
+    this.rezoneFreedLand(building);
     this.onMutated();
     return { success: true, building: moved };
   }
@@ -1269,9 +1304,9 @@ export class CityRoom {
   /** Takes down buildings whose replacements are now running. */
   private removeRetired(): void {
     const now = this.state.clock.gameTimeMs;
-    for (const b of this.state.buildings.filter(x => x.retireAt !== undefined && x.retireAt <= now)) {
-      this.demolishBuildingByEntity(b);
-    }
+    const retired = this.state.buildings.filter(x => x.retireAt !== undefined && x.retireAt <= now);
+    for (const b of retired) this.demolishBuildingByEntity(b);
+    for (const b of retired) this.rezoneFreedLand(b);
   }
 
   getPlayerList(): Player[] {
