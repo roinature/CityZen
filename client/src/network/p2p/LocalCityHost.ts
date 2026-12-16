@@ -97,6 +97,11 @@ function createInitialClock(): GameClock {
   return { gameTimeMs: 0, speed: 1, gameDay: 0, gameYear: 1 };
 }
 
+/** What to save for a player starting the world over, having deleted these towns. */
+export function createEmptyWorldRecord(worldId: string, removedCityIds: string[]): OwnedWorldRecord {
+  return { version: 2, worldId, clock: createInitialClock(), population: [], cities: [], removedCityIds, savedAt: Date.now() };
+}
+
 function createWorldState(worldId: string, clock: GameClock): WorldState {
   return {
     id: worldId,
@@ -139,6 +144,9 @@ export class LocalCityHost {
   private readonly population: PopulationManager;
   private readonly engine: WorldTickEngine;
 
+  /** Towns this player deleted; see `OwnedWorldRecord`. */
+  readonly removedCityIds: readonly string[];
+  private discarded = false;
   private dirty = false;
   private ticksSinceSave = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -152,6 +160,7 @@ export class LocalCityHost {
     private readonly sink: CityEventSink,
   ) {
     const clock = initialRecord?.clock ? structuredClone(initialRecord.clock) : createInitialClock();
+    this.removedCityIds = [...initialRecord?.removedCityIds ?? []];
     this.world = createWorldState(worldId, clock);
 
     if (initialRecord?.population?.length) {
@@ -212,6 +221,14 @@ export class LocalCityHost {
       this.saveTimer = null;
     }
     void this.flushSave();
+  }
+
+  /** Stop for good without saving, because what is in storage is about to be replaced. */
+  discard(): void {
+    this.discarded = true;
+    this.engine.stop();
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
   }
 
   ownsCity(cityId: string): boolean {
@@ -310,12 +327,14 @@ export class LocalCityHost {
       clock: this.world.clock,
       population: this.population.serialize(),
       cities,
+      ...(this.removedCityIds.length ? { removedCityIds: [...this.removedCityIds] } : {}),
       savedAt: now,
     };
   }
 
   /** Immediately persist owned state to IndexedDB (safe to call on background/pagehide). */
   async flushSave(): Promise<void> {
+    if (this.discarded) return;
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -694,7 +713,7 @@ export class LocalCityHost {
 
   private markDirty(): void {
     this.dirty = true;
-    if (this.saveTimer) return;
+    if (this.saveTimer || this.discarded) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       if (this.dirty) void this.flushSave();

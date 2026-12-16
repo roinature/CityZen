@@ -57,6 +57,7 @@ import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
 import { ResourceBar } from './ui/ResourceBar.js';
 import { TownNameDialog } from './ui/TownNameDialog.js';
+import { UpdateNotice, watchForUpdates } from './ui/UpdateNotice.js';
 import { CityAdvisor } from './ui/CityAdvisor.js';
 import { getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice } from './ui/happinessAdvice.js';
 import { Toolbar } from './ui/Toolbar.js';
@@ -1320,6 +1321,9 @@ connect({
     }
   },
 
+  // This tab's world is gone, and it no longer saves.
+  onWorldReset: () => window.location.reload(),
+
   onReadOnlyChange: (readOnly, reason) => {
     setReadOnlyCity(readOnly, reason);
   },
@@ -1689,6 +1693,35 @@ const worldMap = new WorldMap(uiRoot, {
   },
 });
 
+/** Clears the town on screen and goes back to the globe. */
+function closeCity(): void {
+  exploreMode.stop();
+  setReadOnlyCity(false);
+  cityState = null;
+  cityRenderer.clear();
+  edgeRoadIndicator.clear();
+  unconnectedRoadOverlay.clear();
+  utilityExportIndicator.clear();
+  contractPanel.hide();
+  carManager.clear();
+  boatManager.clear();
+  trainManager.clear();
+  clearSession();
+  showWorldMap();
+}
+
+// --- New versions ---
+if (!__DESKTOP_BUILD__ && 'serviceWorker' in navigator) {
+  const updateNotice = new UpdateNotice(uiRoot, async () => {
+    try {
+      await gameClient?.flush?.();
+    } finally {
+      window.location.reload();
+    }
+  });
+  watchForUpdates(navigator.serviceWorker, () => updateNotice.show());
+}
+
 // --- Game Menu ---
 const gameMenu = new GameMenu(uiRoot, {
   onSave: () => {
@@ -1729,18 +1762,14 @@ const gameMenu = new GameMenu(uiRoot, {
   onEndGame: async () => {
     await gameClient.save(playerId);
     await gameClient.leave(playerId);
-    setReadOnlyCity(false);
-    cityState = null;
-    cityRenderer.clear();
-    edgeRoadIndicator.clear();
-    unconnectedRoadOverlay.clear();
-    utilityExportIndicator.clear();
-    contractPanel.hide();
-    carManager.clear();
-    boatManager.clear();
-    trainManager.clear();
-    clearSession();
-    showWorldMap();
+    closeCity();
+  },
+  getOwnTownNames: () => (worldState?.cities ?? []).filter(town => town.ownerId === playerId).map(town => town.name),
+  onResetMap: async () => {
+    await gameClient.leave(playerId);
+    await gameClient.resetWorld();
+    closeCity();
+    footerIndicator.toast('The map has been reset', 3000);
   },
   onOptions: () => {
     optionsPanel.show();

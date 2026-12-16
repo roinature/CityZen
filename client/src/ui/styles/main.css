@@ -767,6 +767,49 @@ body.in-city {
   background: rgba(239, 83, 80, 0.18);
 }
 
+.menu-btn-wide {
+  grid-column: 1 / -1;
+}
+
+.reset-panel {
+  width: min(400px, calc(100% - 24px));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reset-panel p {
+  margin: 0 0 12px;
+}
+
+.update-notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 290; /* above the lobby, globe and menu */
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--hud-accent);
+  border-radius: 10px;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.update-notice[hidden] {
+  display: none;
+}
+
+.update-notice-reload {
+  color: var(--hud-accent);
+}
+
 .menu-btn-confirm {
   background: rgba(255, 152, 0, 0.28) !important;
   border-color: rgba(255, 183, 77, 0.6) !important;

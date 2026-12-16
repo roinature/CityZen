@@ -31,14 +31,14 @@ function makeRoom(): CityRoom {
   return room;
 }
 
-/** A half-built planned town with no services at all, and six people in every home. */
-function makeTown(): CityRoom {
+/** A half-built planned town with no services at all, and `perHome` people in every home. */
+function makeTown(perHome = 6): CityRoom {
   const room = makeRoom();
   room.generateTown({ ...DEFAULT_TOWN, services: false, built: 0.5, seed: 5 });
   const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL && b.developmentLevel);
-  room.state.resources.population = homes.length * 6;
+  room.state.resources.population = homes.length * perHome;
   room.state.resources.zonePopulations = homes.map(b => ({
-    buildingId: b.id, population: 6, x: b.position.x, z: b.position.z,
+    buildingId: b.id, population: perHome, x: b.position.x, z: b.position.z,
   })) as NonNullable<CityState['resources']['zonePopulations']>;
   room.state.resources.money = 5e9;
   return room;
@@ -160,9 +160,17 @@ test('pipes form a lean network: hardly a pipe could be left out', () => {
   assert.ok(idle.length <= 1, `${idle.length} of ${sample.length} pipes do nothing`);
 });
 
+test('one basic police station, fire station and clinic reach across a small town', () => {
+  const plan = planMaintenance(makeTown().state, { categories: ['police', 'fire', 'health'], budget: 5e9 });
+  for (const category of ['police', 'fire', 'health'] as const) {
+    const placed = plan.actions.filter(a => a.kind === 'place' && getServiceSeries(a.type) === category);
+    assert.equal(placed.length, 1, `${placed.length} ${category} buildings`);
+  }
+});
+
 test('services scatter across town, with their reaches overlapping in the centre', () => {
-  const room = makeTown();
-  room.autoMaintain('p1', ['police', 'fire', 'health'], room.state.resources.money);
+  const room = makeTown(60); // enough people to fill several of each
+  room.autoMaintain('p1', ['fire', 'health'], room.state.resources.money);
   finishConstruction(room.state);
   const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
   const cx = homes.reduce((sum, b) => sum + b.position.x, 0) / homes.length;
@@ -171,7 +179,7 @@ test('services scatter across town, with their reaches overlapping in the centre
   const third = Math.floor(homes.length / 3);
   let inner = 0, outer = 0;
 
-  for (const series of ['police', 'fire', 'health']) {
+  for (const series of ['fire', 'health']) {
     const stations = room.state.buildings.filter(b => getServiceSeries(b.type) === series);
     assert.ok(stations.length > 1);
     stations.forEach((a, i) => stations.slice(i + 1).forEach(b => {

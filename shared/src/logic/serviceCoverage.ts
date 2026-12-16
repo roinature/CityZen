@@ -17,27 +17,28 @@ interface ServiceRadiusDef {
   radius: number;
 }
 
+/** A basic station, clinic or school reaches across a whole small town; capacity, not range, is what calls for more. */
 export const SERVICE_RADIUS_DEFS: Partial<Record<BuildingType, ServiceRadiusDef>> = {
   // Police
-  [BuildingType.POLICE_STATION]: { series: 'police', radius: 10 },
-  [BuildingType.POLICE_HQ]: { series: 'police', radius: 16 },
-  [BuildingType.POLICE_JAIL]: { series: 'police', radius: 7 },
-  [BuildingType.POLICE_ACADEMY]: { series: 'police', radius: 8 },
+  [BuildingType.POLICE_STATION]: { series: 'police', radius: 24 },
+  [BuildingType.POLICE_HQ]: { series: 'police', radius: 32 },
+  [BuildingType.POLICE_JAIL]: { series: 'police', radius: 16 },
+  [BuildingType.POLICE_ACADEMY]: { series: 'police', radius: 18 },
   // Fire
-  [BuildingType.FIRE_STATION]: { series: 'fire', radius: 10 },
-  [BuildingType.FIRE_HQ]: { series: 'fire', radius: 16 },
-  [BuildingType.FIRE_HELICOPTER]: { series: 'fire', radius: 22 },
-  [BuildingType.FIRE_TRAINING]: { series: 'fire', radius: 8 },
+  [BuildingType.FIRE_STATION]: { series: 'fire', radius: 24 },
+  [BuildingType.FIRE_HQ]: { series: 'fire', radius: 32 },
+  [BuildingType.FIRE_HELICOPTER]: { series: 'fire', radius: 40 },
+  [BuildingType.FIRE_TRAINING]: { series: 'fire', radius: 18 },
   // Health
-  [BuildingType.HEALTH_CLINIC]: { series: 'health', radius: 9 },
-  [BuildingType.HEALTH_HOSPITAL]: { series: 'health', radius: 15 },
-  [BuildingType.HEALTH_RESEARCH_CENTER]: { series: 'health', radius: 20 },
-  [BuildingType.HEALTH_CEMETERY]: { series: 'health', radius: 8 },
+  [BuildingType.HEALTH_CLINIC]: { series: 'health', radius: 24 },
+  [BuildingType.HEALTH_HOSPITAL]: { series: 'health', radius: 32 },
+  [BuildingType.HEALTH_RESEARCH_CENTER]: { series: 'health', radius: 40 },
+  [BuildingType.HEALTH_CEMETERY]: { series: 'health', radius: 16 },
   // Education
-  [BuildingType.EDU_ELEMENTARY]: { series: 'education', radius: 8 },
-  [BuildingType.EDU_HIGH_SCHOOL]: { series: 'education', radius: 12 },
-  [BuildingType.EDU_UNIVERSITY]: { series: 'education', radius: 20 },
-  [BuildingType.EDU_LIBRARY]: { series: 'education', radius: 6 },
+  [BuildingType.EDU_ELEMENTARY]: { series: 'education', radius: 24 },
+  [BuildingType.EDU_HIGH_SCHOOL]: { series: 'education', radius: 28 },
+  [BuildingType.EDU_UNIVERSITY]: { series: 'education', radius: 40 },
+  [BuildingType.EDU_LIBRARY]: { series: 'education', radius: 16 },
   // Art & culture
   [BuildingType.ART_GALLERY]: { series: 'culture', radius: 9 },
   [BuildingType.ART_THEATER]: { series: 'culture', radius: 12 },

@@ -132,7 +132,7 @@ Upkeep covers the building and its vehicles. Wages are charged for each resident
 - **Q / E**: Rotate camera · **R / F**: Tilt
 - **Space**: Pause / resume · **1-3**: Game speed
 - **B**: Toggle bulldozer
-- **ESC**: Open/close game menu (or deselect building)
+- **ESC**: Open/close game menu (or deselect building). **Restart City** there clears the town on screen; **Reset Map** deletes all your towns in this world, after offering a backup
 
 On a touchscreen:
 

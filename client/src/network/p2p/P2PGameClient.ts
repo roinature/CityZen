@@ -38,7 +38,7 @@ import {
 } from '@cityzen/shared';
 import type { CityConnection, GameCallbacks } from '../CityConnection.js';
 import { LocalStore } from './LocalStore.js';
-import { LocalCityHost, type CommandResult } from './LocalCityHost.js';
+import { LocalCityHost, createEmptyWorldRecord, type CommandResult } from './LocalCityHost.js';
 import { buildIceConfig } from './rtcConfig.js';
 
 const APP_ID = 'cityzen-p2p-v2';
@@ -47,10 +47,17 @@ const MIGRATION_TIMEOUT_MS = 10_000;
 const PEER_CITY_DISCOVERY_TIMEOUT_MS = 10_000;
 const ANNOUNCE_THROTTLE_MS = 10_000;
 const REMOTE_CACHE_SAVE_MS = 15_000;
+/** Time for other tabs to stop saving before the world is reset. */
+const RESET_NOTICE_MS = 200;
 
 interface AnnounceMessage {
   cities: WorldCityEntry[];
+  /** Towns the sender has deleted. */
+  removed?: string[];
 }
+
+/** Between tabs with the same world open: one is about to reset it, or has. */
+type TabMessage = 'resetting' | 'reset';
 
 interface CommandMessage {
   cityId: string;
@@ -122,6 +129,7 @@ export class P2PGameClient implements CityConnection {
   private warnedSiteConflicts = new Set<string>();
   private cleanupListeners: Array<() => void> = [];
   private pendingCityWaiters = new Map<string, Array<(found: boolean) => void>>();
+  private tabs: BroadcastChannel | null = null;
 
   static async create(worldId: string, playerId: string, callbacks: GameCallbacks): Promise<P2PGameClient> {
     const client = new P2PGameClient(worldId, playerId, callbacks);
@@ -170,6 +178,17 @@ export class P2PGameClient implements CityConnection {
 
     this.connectRoom();
     this.bindLifecycleHandlers();
+    this.listenToTabs();
+  }
+
+  /** Every tab saves all the towns, so one left open would bring back a world reset in another. */
+  private listenToTabs(): void {
+    if (typeof BroadcastChannel === 'undefined') return;
+    this.tabs = new BroadcastChannel(`cityzen-world:${this.worldId}`);
+    this.tabs.onmessage = ({ data }: MessageEvent<TabMessage>) => {
+      if (data === 'resetting') this.host.discard();
+      else if (data === 'reset') this.callbacks.onWorldReset?.();
+    };
   }
 
   private createHost(ownedRecord: Awaited<ReturnType<LocalStore['loadOwnedWorld']>>): LocalCityHost {
@@ -214,7 +233,7 @@ export class P2PGameClient implements CityConnection {
     this.announceAction.onMessage((wire, { peerId }) => {
       try {
         const msg = JSON.parse(wire) as AnnounceMessage;
-        if (Array.isArray(msg?.cities)) this.onPeerAnnounce(peerId, msg.cities);
+        if (Array.isArray(msg?.cities)) this.onPeerAnnounce(peerId, msg.cities, Array.isArray(msg.removed) ? msg.removed : []);
       } catch (err) {
         console.warn('[p2p] Malformed announce message:', err);
       }
@@ -319,11 +338,12 @@ export class P2PGameClient implements CityConnection {
     if (!targetPeerId) this.lastAnnounceAt = now;
 
     const cities = this.host.getOwnedEntries();
-    const wire = JSON.stringify({ cities } satisfies AnnounceMessage);
+    const removed = [...this.host.removedCityIds];
+    const wire = JSON.stringify({ cities, ...(removed.length ? { removed } : {}) } satisfies AnnounceMessage);
     void this.announceAction.send(wire, targetPeerId ? { target: targetPeerId } : undefined);
   }
 
-  private onPeerAnnounce(peerId: string, announcedCities: WorldCityEntry[]): void {
+  private onPeerAnnounce(peerId: string, announcedCities: WorldCityEntry[], removedCityIds: string[]): void {
     const now = Date.now();
     const announcedIds = new Set<string>();
 
@@ -352,6 +372,20 @@ export class P2PGameClient implements CityConnection {
       if (record.ownerPeerId === peerId && !announcedIds.has(cityId)) {
         record.ownerPeerId = null;
         record.entry = { ...record.entry, online: false };
+      }
+    }
+
+    for (const cityId of removedCityIds) {
+      const record = this.peerCities.get(cityId);
+      // Not a town that someone else is hosting right now.
+      if (!record || announcedIds.has(cityId) || (record.ownerPeerId && record.ownerPeerId !== peerId)) continue;
+      this.peerCities.delete(cityId);
+      void this.store.deletePeerCity(this.worldId, cityId);
+      if (this.activeVisit?.cityId === cityId) {
+        this.activeVisit = null;
+        this.activeRemoteCity = null;
+        this.callbacks.onReadOnlyChange?.(false);
+        this.callbacks.onError({ message: 'The owner deleted this city', code: 'NOT_FOUND' });
       }
     }
 
@@ -1080,7 +1114,25 @@ export class P2PGameClient implements CityConnection {
     return true;
   }
 
+  async resetWorld(): Promise<void> {
+    this.tabs?.postMessage('resetting' satisfies TabMessage);
+    await new Promise(resolve => setTimeout(resolve, RESET_NOTICE_MS));
+
+    const removed = [...this.host.removedCityIds, ...this.host.getOwnedCityIds()];
+    this.host.discard();
+    if (this.activeVisit?.mode === 'owned') this.activeVisit = null;
+    const record = createEmptyWorldRecord(this.worldId, removed);
+    await this.store.saveOwnedWorld(record);
+    this.host = this.createHost(record);
+    this.syncRemoteCitiesToHost();
+    this.host.start();
+    this.callbacks.onWorldState(clone(this.host.world));
+    this.announceOwned(true);
+    this.tabs?.postMessage('reset' satisfies TabMessage);
+  }
+
   disconnect(): void {
+    this.tabs?.close();
     for (const cleanup of this.cleanupListeners) cleanup();
     this.cleanupListeners = [];
     for (const waiters of this.pendingCityWaiters.values()) {

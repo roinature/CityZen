@@ -28,6 +28,8 @@ export interface GameCallbacks {
   onReadOnlyChange?: (readOnly: boolean, reason?: string) => void;
   /** Fired when connected WebRTC peer count changes (P2P mode). */
   onPeerStatusChange?: (peerCount: number) => void;
+  /** Fired when another tab deleted all of this player's towns, so this one shows a world that is gone. */
+  onWorldReset?: () => void;
 }
 
 /**
@@ -88,4 +90,6 @@ export interface CityConnection {
   exportBackup?(): Promise<string>;
   /** Optional local backup import (P2P mode). Returns true if applied. */
   importBackup?(rawJson: string): Promise<boolean>;
+  /** Deletes every town the player owns in this world and starts its clock again. Friends' towns stay. */
+  resetWorld(): Promise<void>;
 }
