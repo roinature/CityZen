@@ -24,7 +24,7 @@ function makeCleanRoom(): CityRoom {
   const room = new CityRoom('c-util', 'UtilVille', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 100_000;
+  room.state.resources.money = 10e9;
   room.state.tick = 100;
   return room;
 }

@@ -33,7 +33,7 @@ function town() {
   assert.ok(room.placeBuilding('p1', { x: 5, z: 8 }, BuildingType.TRANS_BUS_DEPOT).success);
   const depot = room.state.buildings.find(b => b.type === BuildingType.TRANS_BUS_DEPOT)!;
   room.unlimitedMoney = false;
-  room.state.resources.money = 10_000;
+  room.state.resources.money = 10e9;
   finishConstruction(room.state);
   return { room, depot };
 }

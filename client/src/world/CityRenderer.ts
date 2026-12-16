@@ -6,7 +6,7 @@ import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isStarterEntranceRoad,
+  operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -54,6 +54,7 @@ export class CityRenderer {
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
   private utilities = new UtilityOverlay();
+  private waterImports = '[]';
   /** See setGround. */
   private ground: HeightField | null = null;
   private serviceCoverage = new ServiceCoverageOverlay();
@@ -265,7 +266,8 @@ export class CityRenderer {
   /**
    * Draws the town as seen from afar: its buildings and models as one
    * impostor, simple trees, and no people, small street props or building
-   * sites. Nothing but the windows' night light changes from frame to frame.
+   * sites. Nothing but the windows' night light, and roads and track
+   * being laid, changes from frame to frame.
    */
   setDistant(distant: boolean): void {
     if (distant === this.distant) return;
@@ -299,13 +301,19 @@ export class CityRenderer {
     const solids = this.buildings.getFootprints().filter(o => o.walkable);
     const toLocal = this.scene.matrixWorld.clone().invert();
     const box = new THREE.Box3();
-    for (const { group } of this.models.values()) {
-      box.setFromObject(group).applyMatrix4(toLocal);
-      if (box.isEmpty()) continue;
+    const addSolid = (object: THREE.Object3D) => {
+      box.setFromObject(object);
+      if (box.isEmpty()) return;
+      box.applyMatrix4(toLocal);
       solids.push({
         x0: box.min.x / CELL_SIZE, x1: box.max.x / CELL_SIZE, z0: box.min.z / CELL_SIZE, z1: box.max.z / CELL_SIZE,
         base: box.min.y / CELL_SIZE, top: (box.max.y - box.min.y) / CELL_SIZE,
       });
+    };
+    for (const { group, type } of this.models.values()) {
+      // One box would bury the line running through a station, depot or yard: box each of its parts.
+      if (isRailStation(type)) group.traverse(part => { if (part instanceof THREE.Mesh) addSolid(part); });
+      else addSolid(group);
     }
     this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete);
     this.scene.add(this.impostor.group);
@@ -363,6 +371,10 @@ export class CityRenderer {
   }
 
   updateConstructionClock(state: CityState): void {
+    // Water starting or ceasing to come in from a neighbour changes which lots have any.
+    const imports = JSON.stringify(state.resources.waterImports ?? []);
+    const waterChanged = this.state?.id === state.id && imports !== this.waterImports;
+    this.waterImports = imports;
     if (this.operating === this.state) this.operating = state;
     this.state = state;
     if (state.clock && state.clock.gameTimeMs >= this.nextOpening) {
@@ -375,6 +387,7 @@ export class CityRenderer {
     } else if (this.operating && this.operating !== state) {
       Object.assign(this.operating, { resources: state.resources, tick: state.tick, clock: state.clock, emergencies: state.emergencies });
     }
+    if (waterChanged && this.operating) this.onGround(() => this.utilities.rebuild(this.operating!));
   }
 
   clearConstruction(): void {
@@ -521,15 +534,6 @@ export class CityRenderer {
       if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
-      if (this.distant) {
-        // Seen from afar nothing moves: only the windows follow the night.
-        this.syncImpostor();
-        this.fadeNight(deltaTime, isNight);
-        return;
-      }
-      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
-        this.bindConstruction();
-      }
       const clock = this.state?.clock;
       if (clock) {
         if (this.clockSample !== clock.gameTimeMs) {
@@ -538,6 +542,15 @@ export class CityRenderer {
         }
         if (clock.speed) this.clockFraction = Math.min(1, this.clockFraction + deltaTime * 1000 / TICK_INTERVAL_MS);
         this.construction.update(clock.gameTimeMs + this.clockFraction * clock.speed * GAME_MS_PER_TICK, clock.gameTimeMs);
+      }
+      if (this.distant) {
+        // Seen from afar nothing moves: only the windows follow the night, and roads and track being laid grow.
+        this.syncImpostor();
+        this.fadeNight(deltaTime, isNight);
+        return;
+      }
+      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
+        this.bindConstruction();
       }
       this.buildings.update(deltaTime);
       this.furniture.update(deltaTime);

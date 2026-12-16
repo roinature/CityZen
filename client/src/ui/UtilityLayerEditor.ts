@@ -1,4 +1,5 @@
 import {
+  formatMoney, formatYearly,
   BUILDING_DEFS,
   BuildingType,
   INFRA_ENERGY_TYPES,
@@ -8,6 +9,7 @@ import {
   SERVICE_SERIES_META,
   SERVICE_SERIES_ORDER,
   evaluateCityUtilities,
+  waterCost,
   evaluateServiceCoverage,
   getEffectiveSize,
   getServiceRadius,
@@ -109,10 +111,7 @@ function seriesCoveragePct(report: ServiceCoverageReport, series: (typeof SERVIC
 function formatBuildingSpec(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
   const e = def.effects;
-  const costLabel = def.cost >= 10_000 && def.cost % 1000 === 0
-    ? `$${def.cost / 1000}k`
-    : `$${def.cost.toLocaleString()}`;
-  const parts = [costLabel];
+  const parts = [formatMoney(def.cost)];
   if (type === BuildingType.UTILITY_POWER_LINE) {
     parts.push('span 6', 'range 4');
   } else if (isUtilityConduit(type)) {
@@ -851,6 +850,9 @@ export class UtilityLayerEditor {
         ['Water Demand', `${formatFlow(s.waterDemandM3)} (${s.waterLoadPct}%)`],
         ['Supplied Buildings', `${s.wateredBuildings} / ${totalBld}`],
         ['Active Sources', `${s.activeWaterSources}`],
+        ...(this.lastState?.resources.waterImports ?? []).map((i): [string, string] => [
+          `Bought from ${i.cityName}`, `${formatFlow(i.amount)} · −${formatYearly(waterCost(i.amount, i.price))}`,
+        ]),
         ...this.exportRows('water', 'm³/h'),
       ]);
       this.setMeter(s.waterLoadPct, '#29b6f6');
@@ -858,7 +860,7 @@ export class UtilityLayerEditor {
       const dryNote = [...report.facilityNotes.values()][0];
       if (dryNote) {
         this.hintEl.textContent = dryNote;
-      } else if (s.activeWaterSources === 0) {
+      } else if (s.activeWaterSources === 0 && !this.lastState?.resources.waterImports?.length) {
         this.hintEl.textContent = 'Blue tiles mark shorelines and underground aquifers. Place a Pump Station or Water Tower on a blue source, then drag Water Pipes.';
       } else if (s.waterDemandM3 > s.waterSupplyM3) {
         this.hintEl.textContent = 'Water demand exceeds pumping supply! Click a Pump Station or Plant to raise its Power Level, or add another source.';
@@ -1106,7 +1108,7 @@ export class UtilityLayerEditor {
     }
     return deals.map((d): [string, string] => [
       `Contract: ${d.cityName}`,
-      `${d.amount} / ${d.contracted} ${unit} · +$${d.income.toFixed(2)}${d.penalty > 0 ? ` −$${d.penalty.toFixed(2)}` : ''}/tick`,
+      `${d.amount} / ${d.contracted} ${unit} · +${formatYearly(d.income)}${d.penalty > 0 ? ` −${formatYearly(d.penalty)}` : ''}`,
     ]);
   }
 

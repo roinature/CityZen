@@ -24,7 +24,7 @@ export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
   Loan, UtilitySummary, TaxRates, CreditRating, CityMilestone,
   UtilityExportKind, UtilityExportDeal, UtilityExportSummary,
-  UtilityContract, UtilityContractStatus,
+  UtilityContract, UtilityContractStatus, UtilityEntry, WaterImport,
 } from './types/resources.js';
 export type { CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
@@ -103,6 +103,8 @@ export {
   MASLOW_LERP_RATE,
   MIGRATION_HAPPINESS_THRESHOLD, MIGRATION_HAPPINESS_DELTA, MIGRATION_MAX_RATE,
 } from './constants/simulation.js';
+export { BUDGET_YEAR_TICKS, MONEY_ESTIMATES, OLD_MONEY_WORTH, contractValue, formatMoney, formatYearly, perTick } from './constants/money.js';
+export { BUILD_ESTIMATES } from './constants/buildCosts.js';
 export { WORLD_MAP_SIZE, DEFAULT_WORLD_NAME } from './constants/world.js';
 export {
   INITIAL_CITY_MONEY, PLANNED_TOWN_MIN_MONEY, PLANNED_TOWN_MAX_MONEY, PLANNED_TOWN_RUNWAY_TICKS,
@@ -112,7 +114,7 @@ export {
   MAX_DEBT, TAX_COMFORT_RATE, TAX_MASLOW_PENALTY_PER_POINT, TAX_MASLOW_BONUS_PER_POINT, MAX_TAX_MASLOW_BONUS,
   TAX_PER_PERSON_FALLBACK, WORKFORCE_PARTICIPATION, WORKFORCE_SHARE_FALLBACK,
   COMMUTER_JOBS, UNEMPLOYED_INCOME_SHARE,
-  COMMERCIAL_INCOME_PER_JOB, INDUSTRIAL_INCOME_PER_JOB, BUSINESS_INCOME_PER_JOB,
+  COMMERCIAL_INCOME_PER_JOB, INDUSTRIAL_INCOME_PER_JOB,
   ZONE_LEVEL_TAX_MULTIPLIER, ZONE_DENSITY_TAX_MULTIPLIER,
   TAX_LAFFER_THRESHOLD, TAX_LAFFER_DECAY, MIN_TAX_COMPLIANCE,
   TAX_DEMAND_BOOST_PER_POINT, TAX_DEMAND_DRAG_PER_POINT,
@@ -190,6 +192,8 @@ export {
 export type {
   UtilityNeighbor, CityTickContext, UtilityEdgeCell, UtilityContractQuote, UtilityContractRequest,
 } from './logic/utilityExports.js';
+export { collectWaterImports, findWaterSuppliers, waterCost, waterImportCost, withWaterEntries } from './logic/waterImports.js';
+export type { TownSource, WaterDeal, WaterSupplier } from './logic/waterImports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
 export { summarizeZoning } from './logic/zoning.js';
 export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
@@ -220,7 +224,7 @@ export {
   calculateTaxCompliance, calculateTaxDemandEffect, calculateSmallTownSubsidy,
   getZoneTaxValueMultiplier, evaluateMilestones, calculatePlannedTownMoney,
   calculateTaxBreakdown, calculateTaxRevenue, calculateExpenseBreakdown,
-  calculateMaintenance, calculateNetIncome, calculatePopulationGrowth,
+  calculateMaintenance, calculateDepartmentCosts, calculateNetIncome, calculatePopulationGrowth,
   calculateHappiness, calculateHousingCapacity, calculateBudgetPenalty,
   calculateTaxPenalty, clamp, calculateCityScore,
 } from './logic/resources.js';

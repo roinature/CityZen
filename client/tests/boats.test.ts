@@ -25,7 +25,7 @@ function buildCoastalCity() {
   const room = new CityRoom('c-boats', 'Port Zen', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 500_000;
+  room.state.resources.money = 100e9;
 
   // West ocean: x = 0..21 is water, x = 22..63 is buildable shore
   for (let x = 0; x < 22; x++) {

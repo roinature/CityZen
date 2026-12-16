@@ -27,7 +27,7 @@ export interface Loan {
   id: string;
   /** Amount paid into the treasury when the loan was taken. */
   principal: number;
-  /** Flat interest over the whole term (0.1 = 10%). */
+  /** Yearly interest (0.04 = 4%). On loans from before prices were real, flat interest over the whole term. */
   interestRate: number;
   termDays: number;
   /** principal + interest. */
@@ -86,6 +86,33 @@ export interface UtilityContract {
   signedAtTick: number;
   /** Missing on contracts saved before quantities were made real; those are converted when the city loads. */
   realUnits?: true;
+  /** Missing on contracts whose price was set before prices were real dollars; converted on load too. */
+  realMoney?: true;
+  /**
+   * Where the pipe crosses into the buying town, as seen from the seller. Set on deals the
+   * buying town asked for: it really receives the water and pays for it. Any other contract
+   * sells to the buyer's residents at large, and changes nothing in that town.
+   */
+  entry?: UtilityEntry;
+}
+
+/** A cell on a town's map edge: x along north and south edges, z along west and east ones. */
+export interface UtilityEntry {
+  direction: 'north' | 'south' | 'east' | 'west';
+  along: number;
+}
+
+/** Water a town is receiving from a neighbour, through its pipe on the edge they share. */
+export interface WaterImport {
+  cityId: string;
+  cityName: string;
+  /** Edge of the receiving town, and the cell on it, where the water comes in. */
+  direction: UtilityEntry['direction'];
+  along: number;
+  /** m³ per tick. */
+  amount: number;
+  /** Price per m³. */
+  price: number;
 }
 
 /**
@@ -123,6 +150,8 @@ export interface UtilityExportDeal {
   /** Penalty paid per tick for what was requested but not delivered. */
   penalty: number;
   status: UtilityContractStatus;
+  /** Set when the buying town really receives this; see UtilityContract. */
+  entry?: UtilityEntry;
 }
 
 export interface UtilityExportSummary {
@@ -152,6 +181,8 @@ export interface CityMilestone {
 
 export interface ResourceState {
   money: number;
+  /** Missing on cities saved before money was in real dollars; those are converted when the city loads. */
+  realMoney?: true;
   population: number;
   happiness: number;
   /** Average / legacy unified tax rate (1-25). Kept in sync with taxRates. */
@@ -169,4 +200,6 @@ export interface ResourceState {
   utilityContracts?: UtilityContract[];
   /** How each supply contract went in the last tick. */
   utilityExports?: UtilityExportSummary;
+  /** Water coming in from neighbouring towns this tick. */
+  waterImports?: WaterImport[];
 }

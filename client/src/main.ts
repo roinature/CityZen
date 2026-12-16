@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  formatMoney,
   collectStreets,
   type CityState,
   BuildingType,
@@ -20,6 +21,7 @@ import {
   normalizeGridSlots,
   setGridBuilding,
   findAdjacentCity,
+  findWaterSuppliers,
   getOppositeDirection,
   isZone,
   isRoad,
@@ -798,7 +800,8 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     if (exploreMode.isActive() || explorePicking) stopExploring();
     toolbar.close();
     setToolMode('pointer');
-    maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney);
+    maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney,
+      findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null));
   },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
@@ -1512,13 +1515,13 @@ buildMode.onPreviewClearance = (rect) => {
 
 buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidReason) => {
   if (cost !== null) {
-    const levelingNote = gradingCost > 0 ? ` (includes $${gradingCost.toLocaleString()} leveling)` : '';
+    const levelingNote = gradingCost > 0 ? ` (includes ${formatMoney(gradingCost)} leveling)` : '';
     if (!affordable) {
-      footerIndicator.show(`Cost: $${cost.toLocaleString()}${levelingNote} — not enough money`, 'warn');
+      footerIndicator.show(`Cost: ${formatMoney(cost)}${levelingNote} — not enough money`, 'warn');
     } else if (invalidReason) {
-      footerIndicator.show(`Cost: $${cost.toLocaleString()}${levelingNote} — ${invalidReason.toLowerCase()}`, 'warn');
+      footerIndicator.show(`Cost: ${formatMoney(cost)}${levelingNote} — ${invalidReason.toLowerCase()}`, 'warn');
     } else {
-      footerIndicator.show(`Cost: $${cost.toLocaleString()}${levelingNote}`, 'info');
+      footerIndicator.show(`Cost: ${formatMoney(cost)}${levelingNote}`, 'info');
     }
   } else {
     footerIndicator.hide();
@@ -1843,7 +1846,7 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
 
 const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
   const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
-  if (result.success) footerIndicator.toast(`Work has started: $${(result.cost ?? 0).toLocaleString()} spent`, 3500);
+  if (result.success) footerIndicator.toast(`Work has started: ${formatMoney(result.cost ?? 0)} spent`, 3500);
   return result;
 });
 
@@ -2031,6 +2034,7 @@ function gameLoop(): void {
   compassIndicator.update(cameraController.getRotationAngle());
   zoomControl.update();
   syncTerritoryControls();
+  territoryControls.setViewHeight(sceneManager.getFrustumSize());
   territoryControls.setTownsLabelled(townLabels.setViewHeight(sceneManager.getFrustumSize()));
   territoryControls.update(sceneManager.camera, canvas);
   townLabels.update(sceneManager.camera, canvas);
@@ -2097,9 +2101,9 @@ function generateAdvisorHints(city: CityState): void {
   const happiness = Math.round(res.happiness);
   if (res.money < 0 && !needsHappinessAdvice(city)) {
     advise('debt', 'The city is in debt',
-      `The treasury is at -$${Math.abs(Math.floor(res.money)).toLocaleString()}. Review expenses and income in Finance to restore city services.`,
+      `The treasury is at ${formatMoney(res.money)}. Review expenses and income in Finance to restore city services.`,
       city, MessagePriority.HIGH);
-  } else if (res.money >= 0 && res.population > 0 && calculateNetIncome(city) < 0 && res.money < 2000) {
+  } else if (res.money >= 0 && res.population > 0 && calculateNetIncome(city) < 0 && res.money < 10e6) {
     advise('deficit', 'Running a deficit',
       'Upkeep costs more than taxes bring in. Zone more housing and workplaces or review expenses in Finance.',
       city);
@@ -2135,14 +2139,14 @@ function generateAdvisorHints(city: CityState): void {
 // --- Message Generation Functions ---
 function generateResourceMessages(previousState: any, currentResources: any, city: CityState): void {
   // Check for low funds (cooldown: 60 s to avoid oscillation spam)
-  if (currentResources.money < 1000 && previousState.money >= 1000 && canNotify('low_funds', 60_000)) {
+  if (currentResources.money < 5e6 && previousState.money >= 5e6 && canNotify('low_funds', 60_000)) {
     const message = {
       id: `low_funds_${Date.now()}`,
       type: MessageType.LOW_FUNDS,
       category: MessageCategory.ECONOMY,
       priority: MessagePriority.HIGH,
       title: 'Low Funds Alert',
-      content: `Your city treasury is critically low at $${Math.floor(currentResources.money)}! Consider adjusting tax rates or cutting expenses.`,
+      content: `Your city treasury is critically low at ${formatMoney(currentResources.money)}! Consider adjusting tax rates or cutting expenses.`,
       cityId: city.id,
       playerId,
       createdAt: Date.now(),
@@ -2154,14 +2158,14 @@ function generateResourceMessages(previousState: any, currentResources: any, cit
   }
 
   // Check for budget surplus (cooldown: 60 s)
-  if (currentResources.money > 10000 && previousState.money <= 10000 && canNotify('budget_surplus', 60_000)) {
+  if (currentResources.money > 100e6 && previousState.money <= 100e6 && calculateNetIncome(city) > 0 && canNotify('budget_surplus', 60_000)) {
     const message = {
       id: `surplus_${Date.now()}`,
       type: MessageType.BUDGET_SURPLUS,
       category: MessageCategory.ECONOMY,
       priority: MessagePriority.MEDIUM,
       title: 'Budget Surplus!',
-      content: `Excellent! Your city has a budget surplus of $${Math.floor(currentResources.money)}.`,
+      content: `Excellent! Your city has a budget surplus of ${formatMoney(currentResources.money)}.`,
       cityId: city.id,
       playerId,
       createdAt: Date.now(),

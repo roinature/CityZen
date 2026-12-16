@@ -24,7 +24,7 @@ test('service buildings, parks, and roundabouts can be placed on zoned areas and
   // Clear starter layout for deterministic grid coordinates
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 50_000;
+  room.state.resources.money = 10e9;
 
   // Paint a 4x4 residential zone block at (10, 10)..(13, 13) and mark some as developed apartments
   const zonePositions = [];
@@ -110,7 +110,7 @@ test('service buildings, parks, and roundabouts can be placed on zoned areas and
 
   // Every land service category type is valid over empty + zoned tiles when funded;
   // waterfront buildings require shoreline access.
-  room.state.resources.money = 1_000_000;
+  room.state.resources.money = 10e9;
   for (const category of INFRA_CATEGORIES) {
     for (const type of category.types) {
       const def = BUILDING_DEFS[type];
@@ -140,7 +140,7 @@ test('waterfront buildings require shoreline, auto-orient to face open water, an
   const room = new CityRoom('c-coast', 'Harbor Bay', 'p1', 'Mayor', undefined, 'san-gregorio');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 500_000;
+  room.state.resources.money = 10e9;
 
   // Create a North-South coastline: x < 20 is open ocean, x >= 20 is flat shore
   for (let x = 0; x < 20; x++) {
@@ -207,7 +207,7 @@ test('CityRoom.moveBuilding relocates buildings cleanly, supports self-overlap &
   const room = new CityRoom('c-move', 'Move City', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 100_000;
+  room.state.resources.money = 10e9;
 
   // Place a 3x3 Police HQ at (10, 10), upgrade it twice, customize fleet size, and attach an active emergency
   assert.equal(room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.POLICE_HQ).success, true);
@@ -294,7 +294,7 @@ test('painting a different zone type or density over existing zones rezones them
   const room = new CityRoom('c-rezone', 'Rezone City', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 50_000;
+  room.state.resources.money = 10e9;
 
   const positions = [{ x: 10, z: 10 }, { x: 11, z: 10 }, { x: 12, z: 10 }];
   assert.equal(room.placeBuildings('p1', {

@@ -19,7 +19,7 @@ function roomWith(buildings: PlacedBuilding[]) {
   const room = new CityRoom('test', 'Test', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = buildings;
-  room.state.resources.money = 10_000;
+  room.state.resources.money = 100e6;
   for (const b of buildings) setGridBuilding(room.state.grid, b);
   return room;
 }
@@ -45,7 +45,7 @@ for (const [roadType, roundaboutType, width] of cases) {
       assert.equal(placed.type, roundaboutType);
       assert.deepEqual(placed.position, resolved.pos);
       assert.deepEqual(getEffectiveSize(placed.type), { w: width, d: width });
-      assert.equal(room.state.resources.money, 10_000 + Math.floor(BUILDING_DEFS[roadType].cost / 2) - BUILDING_DEFS[roundaboutType].cost);
+      assert.equal(room.state.resources.money, 100e6 + Math.floor(BUILDING_DEFS[roadType].cost / 2) - BUILDING_DEFS[roundaboutType].cost);
       for (let dx = 0; dx < width; dx++) for (let dz = 0; dz < width; dz++) {
         assert.equal(room.state.grid[resolved.pos.x + dx][resolved.pos.z + dz].buildingId, placed.id);
       }
@@ -82,7 +82,7 @@ test('expanded footprint rejects occupied land, rail, map edges, and insufficien
   const edge = roomWith([road(BT.ROAD_HIGHWAY, 0, 0)]);
   assert.equal(edge.placeBuilding('p1', { x: 0, z: 0 }, BT.ROAD_ROUNDABOUT).success, false);
   const poor = roomWith([road(BT.ROAD_HIGHWAY)]);
-  poor.state.resources.money = 120;
+  poor.state.resources.money = 800_000;
   assert.equal(poor.placeBuilding('p1', { x: 10, z: 10 }, BT.ROAD_ROUNDABOUT).success, false);
   assert.equal(poor.state.buildings[0].type, BT.ROAD_HIGHWAY);
 });

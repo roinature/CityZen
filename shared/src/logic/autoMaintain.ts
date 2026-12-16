@@ -20,9 +20,13 @@ import {
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
+import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
+import type { WaterImport } from '../types/resources.js';
 import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
+import { CARDINAL, searchField, type Field, type Offset } from './gridSearch.js';
 import { canPlaceBuilding, clearGridBuilding, getEffectiveSize, setGridBuilding } from './placement.js';
 import { calculateNetIncome, getBuildingMaintenance } from './resources.js';
+import { BUDGET_YEAR_TICKS, FUEL_COST, WATER_RUNNING_COST } from '../constants/money.js';
 import { getServiceCenter, getServiceRadius, getServiceRadiusAtLevel, getServiceSeries, type ServiceSeries } from './serviceCoverage.js';
 import {
   CELL_FLAG_POWER,
@@ -34,6 +38,7 @@ import {
   SEWAGE_PIPE_RADIUS,
   WATER_PIPE_RADIUS,
   conductsDistrictPower,
+  edgeCellPosition,
   evaluateCityUtilities,
   getBuildingUtilityProfile,
   getWaterSourceInfo,
@@ -43,6 +48,7 @@ import {
   type UtilityGridReport,
   type UtilityNetworkInfo,
 } from './utilities.js';
+import { waterCost, waterImportCost, type WaterSupplier } from './waterImports.js';
 
 // ── Public types ─────────────────────────────────────────────
 
@@ -69,7 +75,9 @@ export type MaintenanceAction =
   | (ActionBase & { kind: 'upgrade'; tier: number })
   | (ActionBase & { kind: 'pump'; level: number })
   /** Takes down an outdated building once what replaces it is running. */
-  | (ActionBase & { kind: 'retire'; refund: number });
+  | (ActionBase & { kind: 'retire'; refund: number })
+  /** Buys water from a neighbouring town. `cost` is the pipe the neighbour needs to reach the shared edge. */
+  | (ActionBase & { kind: 'import' } & Pick<WaterImport, 'cityId' | 'cityName' | 'along' | 'amount' | 'price'>);
 
 export interface MaintenancePlan {
   actions: MaintenanceAction[];
@@ -94,6 +102,8 @@ export interface MaintenanceOptions {
   budget: number;
   /** Replace old or small plants with modern ones. On unless turned off. */
   modernize?: boolean;
+  /** Neighbouring towns that water can be bought from; see findWaterSuppliers. */
+  waterSuppliers?: readonly WaterSupplier[];
 }
 
 // ── Tuning ───────────────────────────────────────────────────
@@ -102,11 +112,12 @@ export interface MaintenanceOptions {
 const LOAD_TRIGGER = 0.9;
 /** ...until load is back down to this share. */
 const LOAD_TARGET = 0.8;
-/** Ticks of upkeep counted alongside the purchase price when comparing options. */
-const UPKEEP_HORIZON = 20;
-const HAPPINESS_PRICE = 50;
+/** Ticks of upkeep counted alongside the purchase price when comparing options: 20 budget years. */
+const UPKEEP_HORIZON = 20 * BUDGET_YEAR_TICKS;
+/** What a point of happiness is worth, in dollars like the prices below. */
+const HAPPINESS_PRICE = 500_000;
 /** What a tile of land is worth: room that small plants would take from the city's growth. */
-const LAND_PRICE = 250;
+const LAND_PRICE = 1_500_000;
 /** Each building of a kind a network already has makes another one this much less attractive. */
 const SPRAWL_PENALTY = 0.25;
 /** Growth to build for, as a share of today's demand: a plant bigger than that is only worth what will be used. */
@@ -115,15 +126,17 @@ const GROWTH_HORIZON = 0.5;
 const INVEST_SHARE = 0.85;
 /** Buying this many small power plants at once is worth a word about saving for a big one. */
 const MANY_SMALL_PLANTS = 3;
+/** ...in a city that would use at least this share of it. */
+const BIG_PLANT_USE = 0.5;
 /** Old plants go when the rest can carry the load at this share of capacity, leaving room to grow. */
 const RETIRE_LOAD = 0.7;
 /** What being rid of a coal plant is worth, beyond its land, upkeep and effect on happiness. */
-const CLEAN_AIR_WORTH = 1500;
+const CLEAN_AIR_WORTH = 15_000_000;
 /** Rough price of generating one more MW, charged to pumps that draw it. */
-const MW_PRICE = 130;
-/** A new service must reach this many unserved residents, and this many for each $ of its upkeep. */
+const MW_PRICE = 7_000_000;
+/** A new service must reach this many unserved residents, and one for each this many $ of its price unless the town has none yet. An upgrade must too. */
 const MIN_NEW_SERVICE_GAIN = 30;
-const MIN_SERVED_PER_UPKEEP = 3;
+const MAX_PRICE_PER_SERVED = 100_000;
 const MIN_UPGRADE_SERVICE_GAIN = 15;
 /** What reaching a lot that nothing covers yet is worth when siting a service. */
 const NEW_COVERAGE_WORTH = 1.5;
@@ -140,6 +153,8 @@ const SITING_PASSES = 4;
 /** Times the count is revisited once the sites have settled. */
 const SITING_ROUNDS = 3;
 const MAX_STEPS = 40;
+/** A neighbour must cover this share of the water a network lacks to be worth a deal. */
+const MIN_IMPORT_SHARE = 0.1;
 /** Clean plants are small, so a big city needs many of them. */
 const MAX_POWER_STEPS = 250;
 
@@ -150,11 +165,21 @@ const GENERATOR_TIERS: ReadonlyArray<readonly BuildingType[]> = [
 ];
 
 /** Plants that a modern one can take over from, the first to go listed first. */
-const MODERN_TECH: ReadonlyArray<{ category: 'power' | 'water' | 'sewage'; old: readonly BuildingType[]; modern: readonly BuildingType[] }> = [
+const MODERN_TECH: ReadonlyArray<{
+  category: 'power' | 'water' | 'sewage'; old: readonly BuildingType[]; modern: readonly BuildingType[];
+  /** The new plants are the smaller ones, so it takes several to stand in for an old one. */
+  several?: true;
+}> = [
   {
     category: 'power',
     old: [BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
     modern: [BuildingType.ENERGY_NUCLEAR_PLANT],
+  },
+  {
+    category: 'power',
+    old: [BuildingType.ENERGY_COAL_PLANT],
+    modern: [BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_WIND_TURBINE],
+    several: true,
   },
   { category: 'water', old: [BuildingType.WATER_TOWER], modern: [BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT] },
   { category: 'sewage', old: [BuildingType.SEWAGE_PUMP_STATION], modern: [BuildingType.WATER_SEWAGE_PLANT] },
@@ -217,10 +242,7 @@ const SEWAGE: PipeSystem = {
   noSite: 'No free land for sewage treatment can reach some lots',
 };
 
-// ── Cheapest-route search ────────────────────────────────────
-
-type Offset = readonly [dx: number, dz: number];
-const CARDINAL: readonly Offset[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// ── Reaches ──────────────────────────────────────────────────
 
 function circleOffsets(radius: number): Offset[] {
   const out: Offset[] = [];
@@ -243,70 +265,6 @@ function squareOffsets(radius: number): Offset[] {
 const POLE_REACH = circleOffsets(POWER_LINE_RADIUS + 0.35);
 const GENERATOR_REACH = circleOffsets(POWER_GENERATOR_RADIUS + 0.35);
 const SPAN = circleOffsets(POWER_MAX_SPAN);
-
-interface Field {
-  dist: Float64Array;
-  prev: Int32Array;
-}
-
-/** Dijkstra over grid cells. Entering a cell costs `cellCost` (Infinity blocks it). */
-function searchField(size: number, sources: ReadonlyMap<number, number>, steps: readonly Offset[], cellCost: Float64Array): Field {
-  const dist = new Float64Array(size * size).fill(Infinity);
-  const prev = new Int32Array(size * size).fill(-1);
-  const heap: Array<[number, number]> = [];
-  const push = (d: number, cell: number) => {
-    let i = heap.length;
-    heap.push([d, cell]);
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (heap[parent][0] <= heap[i][0]) break;
-      [heap[parent], heap[i]] = [heap[i], heap[parent]];
-      i = parent;
-    }
-  };
-  const pop = (): [number, number] => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      for (let i = 0; ;) {
-        let next = i;
-        for (const child of [2 * i + 1, 2 * i + 2]) {
-          if (child < heap.length && heap[child][0] < heap[next][0]) next = child;
-        }
-        if (next === i) break;
-        [heap[next], heap[i]] = [heap[i], heap[next]];
-        i = next;
-      }
-    }
-    return top;
-  };
-
-  for (const [cell, d] of sources) {
-    if (d < dist[cell]) {
-      dist[cell] = d;
-      push(d, cell);
-    }
-  }
-  while (heap.length) {
-    const [d, cell] = pop();
-    if (d > dist[cell]) continue;
-    const x = Math.floor(cell / size);
-    const z = cell % size;
-    for (const [dx, dz] of steps) {
-      const nx = x + dx, nz = z + dz;
-      if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
-      const next = nx * size + nz;
-      const nd = d + cellCost[next];
-      if (nd < dist[next]) {
-        dist[next] = nd;
-        prev[next] = cell;
-        push(nd, next);
-      }
-    }
-  }
-  return { dist, prev };
-}
 
 // ── Pipe layout ──────────────────────────────────────────────
 
@@ -478,6 +436,8 @@ class Draft {
   spent = 0;
   limitedByBudget = false;
   clearedLots = 0;
+  /** Water bought from neighbours, counting deals signed but not yet delivering. */
+  imports: readonly WaterImport[];
   private byId: Map<string, PlacedBuilding>;
   private nextId = 0;
   private cachedReport: UtilityGridReport | null = null;
@@ -485,13 +445,16 @@ class Draft {
   private industryOf: PlacedBuilding[] | null = null;
   private industry = 0;
 
-  constructor(readonly city: CityState, private budget: number) {
+  constructor(readonly city: CityState, private budget: number, readonly suppliers?: readonly WaterSupplier[]) {
     this.size = city.grid.length;
     this.grid = city.grid.map(column => column.map(cell => ({ ...cell })));
     // Work already under way counts as finished, so a second run doesn't order it again.
     // Buildings already due to be retired are as good as gone, though their land is still taken.
     this.buildings = city.buildings.filter(b => b.retireAt === undefined).map(b => b.construction ? { ...b, construction: undefined } : b);
     this.byId = new Map(this.buildings.map(b => [b.id, b]));
+    this.imports = suppliers
+      ? suppliers.flatMap(s => s.current ? [{ cityId: s.cityId, cityName: s.name, direction: s.direction, price: s.price, ...s.current }] : [])
+      : city.resources.waterImports ?? [];
   }
 
   /** Industrial lots, built on or not. */
@@ -504,13 +467,53 @@ class Draft {
   }
 
   state(): CityState {
-    return { ...this.city, grid: this.grid, buildings: this.buildings };
+    return {
+      ...this.city, grid: this.grid, buildings: this.buildings,
+      resources: { ...this.city.resources, waterImports: [...this.imports] },
+    };
   }
 
   report(): UtilityGridReport {
     // Nothing the planner builds changes the terrain.
-    this.cachedReport ??= evaluateCityUtilities(this.state(), this.terrainReport);
+    this.cachedReport ??= this.withExports(evaluateCityUtilities(this.state(), this.terrainReport));
     return this.terrainReport = this.cachedReport;
+  }
+
+  /** Counts water promised to neighbouring towns as demand, so their supply is never planned away. */
+  private withExports(report: UtilityGridReport): UtilityGridReport {
+    const promised = (this.city.resources.utilityContracts ?? []).filter(c => c.entry && c.kind === 'water');
+    if (!promised.length) return report;
+    const { water } = report.networks;
+    const demand = water.demand.slice();
+    for (const { entry, amount } of promised) {
+      const cid = this.waterNetworkAt(report, edgeCellPosition(entry!.direction, entry!.along, this.size));
+      if (cid !== undefined) demand[cid] += amount;
+    }
+    return { ...report, networks: { ...report.networks, water: { ...water, demand } } };
+  }
+
+  waterNetworkAt(report: UtilityGridReport, { x, z }: Position): number | undefined {
+    const { waterPipeId, buildingId } = this.grid[x][z];
+    const { componentOf } = report.networks.water;
+    return componentOf.get(waterPipeId ?? '') ?? componentOf.get(buildingId ?? '');
+  }
+
+  /** Signs a water deal with a neighbour, or raises the one already held, to `amount` m³ per tick. */
+  signImport(category: MaintenanceCategory, supplier: WaterSupplier, along: number, amount: number): boolean {
+    const { cityId, name: cityName, direction, price } = supplier;
+    const pipes = this.imports.some(i => i.cityId === cityId) ? 0 : supplier.pipeCost[along];
+    if (!this.afford(pipes)) return false;
+    amount = Math.ceil(amount * 1e4) / 1e4;
+    this.imports = [...this.imports.filter(i => i.cityId !== cityId), { cityId, cityName, direction, along, amount, price }];
+    // One deal per town, however many times it was raised.
+    const earlier = this.actions.find(a => a.kind === 'import' && a.cityId === cityId)?.cost ?? 0;
+    this.actions = this.actions.filter(a => a.kind !== 'import' || a.cityId !== cityId);
+    this.spent -= earlier;
+    this.record({
+      kind: 'import', category, buildingId: `import-${cityId}`, type: BuildingType.UTILITY_WATER_PIPE,
+      cityId, cityName, along, amount, price, cost: earlier + pipes,
+    });
+    return true;
   }
 
   get(id: string | null | undefined): PlacedBuilding | undefined {
@@ -562,6 +565,7 @@ class Draft {
       actions: this.actions.slice(),
       spent: this.spent,
       clearedLots: this.clearedLots,
+      imports: this.imports,
       report: this.cachedReport,
     };
     if (work()) return true;
@@ -571,6 +575,7 @@ class Draft {
     this.actions = saved.actions;
     this.spent = saved.spent;
     this.clearedLots = saved.clearedLots;
+    this.imports = saved.imports;
     this.cachedReport = saved.report;
     return false;
   }
@@ -779,14 +784,20 @@ function ownershipPrice(type: BuildingType): number {
   const { cost, effects, size } = BUILDING_DEFS[type];
   return cost + LAND_PRICE * size.w * size.d + UPKEEP_HORIZON * (effects.maintenance ?? 0)
     + HAPPINESS_PRICE * Math.max(0, -(effects.happiness ?? 0))
-    + MW_PRICE * (effects.powerDemandMW ?? 0);
+    + MW_PRICE * (effects.powerDemandMW ?? 0) + fuelPrice(type);
+}
+
+/** Fuel a plant burns over the same while, running at the load networks are built for. */
+function fuelPrice(type: BuildingType): number {
+  const perMW = type === BuildingType.ENERGY_COAL_PLANT ? FUEL_COST.coal : type === BuildingType.ENERGY_NUCLEAR_PLANT ? FUEL_COST.nuclear : 0;
+  return UPKEEP_HORIZON * perMW * LOAD_TARGET * (BUILDING_DEFS[type].effects.powerGenerationMW ?? 0);
 }
 
 /** What taking a building down gives back over the same while: money, land, upkeep and cleaner air. */
 function releasedWorth(b: PlacedBuilding): number {
   const { effects, size } = BUILDING_DEFS[b.type];
   return Math.floor(getBuildingTotalInvestedCost(b) / 2) + LAND_PRICE * size.w * size.d
-    + UPKEEP_HORIZON * getBuildingMaintenance(b)
+    + UPKEEP_HORIZON * getBuildingMaintenance(b) + fuelPrice(b.type)
     + HAPPINESS_PRICE * Math.max(0, -(effects.happiness ?? 0))
     + (b.type === BuildingType.ENERGY_COAL_PLANT ? CLEAN_AIR_WORTH : 0);
 }
@@ -822,11 +833,13 @@ class Planner {
     for (const plan of heldBack) this.planService(plan);
     if (this.modernizing) this.modernize();
     const { old, modern: [flagship] } = MODERN_TECH[0];
-    const { cost, label } = BUILDING_DEFS[flagship];
+    const { cost, label, effects } = BUILDING_DEFS[flagship];
+    const demand = this.draft.report().networks.power.demand.reduce((sum, mw) => sum + mw, 0);
     const small = this.draft.actions.filter(a => a.kind === 'place' && a.category === 'power' && old.includes(a.type));
-    if (this.draft.limitedByBudget && small.length >= MANY_SMALL_PLANTS && this.budget * INVEST_SHARE < cost) {
-      const enough = Math.ceil(cost / INVEST_SHARE / 1000) * 1000;
-      this.note('power', `With $${enough.toLocaleString('en-US')} or more to spend, this could start on a ${label} instead of small plants`);
+    if (this.draft.limitedByBudget && small.length >= MANY_SMALL_PLANTS
+      && demand >= effects.powerGenerationMW! * BIG_PLANT_USE && this.budget * INVEST_SHARE < cost) {
+      const enough = Math.ceil(cost / INVEST_SHARE / 1e8) / 10;
+      this.note('power', `With $${enough} billion or more to spend, this could start on a ${label} instead of small plants`);
     }
     const coal = this.draft.actions.find(a => a.kind !== 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT);
     if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
@@ -1186,7 +1199,7 @@ class Planner {
       if (targets.length) {
         if (!mayFound) return false;
         if (!draft.attempt(() => this.foundNetwork(system, category, targets))) {
-          if (!draft.limitedByBudget) this.note(category, system.noSite);
+          if (!draft.limitedByBudget) this.note(category, system.noSite + this.noDeal(system));
           return false;
         }
       } else if (this.unserved(ids, system.flag).length >= before) {
@@ -1210,12 +1223,58 @@ class Planner {
     const pull = system.category === 'water' ? 1 : -0.25;
     const dist = search(served).map((d, c) =>
       d + pull * Math.hypot(Math.floor(c / draft.size) - center.x, c % draft.size - center.z));
+    // A neighbour that can spare all of it saves building waterworks; one that can't is the last resort.
+    const need = Math.max(1, served.reduce((sum, b) => sum + system.demand(b), 0) / LOAD_TARGET);
+    const deals = system === WATER
+      ? this.importOptions(category, searchField(draft.size, new Map(served.flatMap(b => draft.footprint(b)).map(c => [c, 0])), CARDINAL, costs), costs, need)
+      : [];
+    if (this.choose(deals.filter(o => o.gain >= need - 1e-6), need, 0)) return true;
     return system.facilities.some(type => draft.attempt(() => {
       const plant = this.placePipeFacility(system, category, type, dist, true);
       if (!plant) return false;
       const { capacity, componentOf } = system.network(draft.report());
       return capacity[componentOf.get(plant.id)!] > 0;
-    }));
+    })) || this.choose(deals, need, 0);
+  }
+
+  /**
+   * Ways to buy up to `need` m³ per tick from neighbouring towns, piped in along `field`:
+   * from water network `cid`, or from lots that have none yet.
+   */
+  private importOptions(category: MaintenanceCategory, field: Field, costs: Float64Array, need: number, cid?: number): Option[] {
+    const { draft } = this;
+    return (draft.suppliers ?? []).flatMap((supplier): Option[] => {
+      const cellAt = (along: number) => {
+        const p = edgeCellPosition(supplier.direction, along, draft.size);
+        return p.x * draft.size + p.z;
+      };
+      const held = draft.imports.find(i => i.cityId === supplier.cityId);
+      let along = held?.along ?? -1;
+      // Undefined for a new deal, or one whose pipe on this side has gone and must be laid again.
+      const feeds = held && draft.waterNetworkAt(draft.report(), edgeCellPosition(supplier.direction, along, draft.size));
+      // Each town sells through one pipe, so it can't feed a second network.
+      if (feeds !== undefined && feeds !== cid) return [];
+      if (!held) {
+        const price = (a: number) => field.dist[cellAt(a)] + supplier.pipeCost[a];
+        for (let a = 0; a < draft.size; a++) if (price(a) < (along < 0 ? Infinity : price(along))) along = a;
+        if (along < 0) return [];
+      }
+      const most = Math.min(UTILITY_CONTRACT_MAX_AMOUNT, (supplier.current?.amount ?? 0) + supplier.available);
+      const used = held && feeds !== undefined ? held.amount : 0;
+      const gain = Math.min(need, most - used);
+      if (gain <= 1e-6 || gain < need * MIN_IMPORT_SHARE) return [];
+      const goal = cellAt(along);
+      const route = feeds !== undefined ? 0 : field.dist[goal] + (held ? 0 : supplier.pipeCost[along]);
+      if (!Number.isFinite(route)) return [];
+      return [{
+        gain,
+        // Its own waterworks would have to pump and treat the water too, so only the difference counts.
+        price: UPKEEP_HORIZON * Math.max(0, waterCost(gain, supplier.price) - gain * WATER_RUNNING_COST) + route,
+        once: true,
+        run: () => (feeds !== undefined || this.layPath(category, WATER.pipe, goal, field.prev, c => costs[c] === 0))
+          && draft.signImport(category, supplier, along, Math.max(held?.amount ?? 0, used + gain)),
+      }];
+    });
   }
 
   private placePipeFacility(system: PipeSystem, category: MaintenanceCategory, type: BuildingType, dist: Float64Array, needsSource: boolean): PlacedBuilding | null {
@@ -1229,6 +1288,10 @@ class Planner {
     const plant = draft.place(category, type, site);
     if (!plant || !this.connectPower(category, new Set([plant.id]))) return null;
     return this.settlePower() ? plant : null;
+  }
+
+  private noDeal(system: PipeSystem): string {
+    return system === WATER && this.draft.suppliers ? ', and no neighbouring town of yours can spare enough' : '';
   }
 
   /** Best yield of a pumpable water source under these cells, or 0. */
@@ -1280,6 +1343,12 @@ class Planner {
           run: () => draft.upgrade(category, b) && this.settlePower(),
         });
       }
+      const need = demand[cid] / LOAD_TARGET - capacity[cid];
+      if (system === WATER && draft.suppliers?.length) {
+        const costs = this.pipeCosts(system);
+        const field = searchField(draft.size, new Map(this.liveCells(system, cid).map(c => [c, 0])), CARDINAL, costs);
+        options.push(...this.importOptions(category, field, costs, need, cid));
+      }
       for (const type of system.facilities) {
         const { effects } = BUILDING_DEFS[type];
         const gain = 0.8 * (effects.waterSupplyM3 ?? effects.sewageCapacityM3 ?? 0);
@@ -1293,8 +1362,8 @@ class Planner {
           run: () => this.addPipeFacility(system, category, type, cid),
         });
       }
-      if (!this.choose(options, demand[cid] / LOAD_TARGET - capacity[cid], demand[cid] * GROWTH_HORIZON)) {
-        if (!draft.limitedByBudget) this.note(category, `No free land for more ${system.category} capacity`);
+      if (!this.choose(options, need, demand[cid] * GROWTH_HORIZON)) {
+        if (!draft.limitedByBudget) this.note(category, `No free land for more ${system.category} capacity${this.noDeal(system)}`);
         return false;
       }
     }
@@ -1349,9 +1418,12 @@ class Planner {
           // Never let the network end up more heavily loaded than it already is.
           const load = Math.max(RETIRE_LOAD, Math.min(LOAD_TRIGGER, demand[cid] / total));
           return tech.modern.some(type => {
-            const price = ownershipPrice(type);
-            if (worth < price) return false;
-            const { cost, label, size } = BUILDING_DEFS[type];
+            const { label, size, effects } = BUILDING_DEFS[type];
+            const count = !tech.several ? 1 : old.length
+              ? Math.max(1, Math.ceil((demand[cid] / load - total + BUILDING_DEFS[old[0].type].effects.powerGenerationMW! * getUpgradeOutputMultiplier(old[0])) / effects.powerGenerationMW!)) : 0;
+            const price = ownershipPrice(type) * count;
+            if (!count || worth < price) return false;
+            const cost = BUILDING_DEFS[type].cost * count;
             if (!draft.afford(cost)) return false;
             if (!draft.openSites(type).length) {
               this.note(tech.category, `A ${label} could replace older plants, but needs ${size.w}×${size.d} open tiles`);
@@ -1359,8 +1431,10 @@ class Planner {
             }
             return draft.attempt(() => {
               const before = draft.actions.length;
-              const built = system ? this.addPipeFacility(system, tech.category, type, cid) : this.addGenerator(tech.category, type, cid);
-              if (!built) return false;
+              for (let i = 0; i < count; i++) {
+                const built = system ? this.addPipeFacility(system, tech.category, type, cid) : this.addGenerator(tech.category, type, cid);
+                if (!built) return false;
+              }
               const plant = draft.actions.slice(before).find(a => a.kind === 'place' && a.type === type)!;
               const extras = draft.actions.slice(before).reduce((sum, a) => sum + a.cost, 0) - cost;
               return this.retireOld(tech, plant.buildingId, load) >= price + extras;
@@ -1530,7 +1604,8 @@ class Planner {
       for (let step = jobs.length; step < MAX_STEPS; step++) {
         const missing = unserved(providers).reduce((a, b) => a + b, 0);
         // The first station answers emergencies as well, so it doesn't have to pay its way.
-        const first = emergency && !providers.some(p => types.includes(p.building.type))
+        const none = !providers.some(p => types.includes(p.building.type));
+        const first = emergency && none
           && draft.buildings.filter(b => isZone(b.type) && b.developmentLevel).length >= EMERGENCY_MIN_DEVELOPED_ZONES;
         if (!first && missing < MIN_UPGRADE_SERVICE_GAIN) break;
 
@@ -1540,7 +1615,7 @@ class Planner {
         };
         for (const type of types) {
           const building: PlacedBuilding = { id: `site-${step}`, type, position: { x: 0, z: 0 }, placedBy: '', placedAt: 0 };
-          const site = bestSite(building, providers, first ? 0 : Math.max(MIN_NEW_SERVICE_GAIN, MIN_SERVED_PER_UPKEEP * (BUILDING_DEFS[type].effects.maintenance ?? 0)));
+          const site = bestSite(building, providers, first ? 0 : Math.max(MIN_NEW_SERVICE_GAIN, none ? 0 : BUILDING_DEFS[type].cost / MAX_PRICE_PER_SERVED));
           if (!sites.get(type)!.length) blocked = true;
           if (!site) continue;
           consider(Math.max(1, site.gain), ownershipPrice(type), () => {
@@ -1555,7 +1630,7 @@ class Planner {
             if (!tier) continue;
             const upgraded = { ...provider.building, upgradeLevel: tier.tier };
             const gain = missing - unserved(providers.map(p => p === provider ? { ...p, building: upgraded } : p)).reduce((a, b) => a + b, 0);
-            if (gain < MIN_UPGRADE_SERVICE_GAIN) continue;
+            if (gain < Math.max(MIN_UPGRADE_SERVICE_GAIN, upgradeCost(provider.building) / MAX_PRICE_PER_SERVED)) continue;
             consider(gain, upgradePrice(provider.building), () => {
               provider.building = upgraded;
               jobs.push({ provider, upgrade: true });
@@ -1674,8 +1749,9 @@ function centroid(buildings: readonly PlacedBuilding[]): Position {
  * budget never leaves a plant without its connection.
  */
 export function planMaintenance(city: CityState, options: MaintenanceOptions): MaintenancePlan {
-  const draft = new Draft(city, Math.max(0, options.budget));
-  const incomeBefore = calculateNetIncome(draft.state());
+  const draft = new Draft(city, Math.max(0, options.budget), options.waterSuppliers);
+  const income = () => calculateNetIncome(draft.state()) - waterImportCost(draft.state());
+  const incomeBefore = income();
   const planner = new Planner(draft, new Set(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES), options.modernize ?? true, options.budget);
   planner.run();
   return {
@@ -1683,7 +1759,7 @@ export function planMaintenance(city: CityState, options: MaintenanceOptions): M
     cost: draft.spent,
     refund: draft.actions.reduce((sum, a) => sum + (a.kind === 'retire' ? a.refund : 0), 0),
     incomeBefore,
-    incomeAfter: calculateNetIncome(draft.state()),
+    incomeAfter: income(),
     clearedLots: draft.clearedLots,
     limitedByBudget: draft.limitedByBudget,
     notes: planner.notes,

@@ -7,7 +7,7 @@ import type { CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
-import type { PopulationSummary, TaxRates, UtilityContract, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
+import type { PopulationSummary, TaxRates, UtilityContract, UtilityEntry, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
 import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
@@ -35,6 +35,9 @@ import {
 import { createStarterLayout } from '../logic/starterLayout.js';
 import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { planMaintenance, type MaintenanceCategory } from '../logic/autoMaintain.js';
+import { formatMoney } from '../constants/money.js';
+import type { WaterDeal, WaterSupplier } from '../logic/waterImports.js';
+import { getOppositeDirection } from '../logic/edgeConnections.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
 import type { EdgeConnection, TilePosition, WorldCityEntry } from '../types/world.js';
@@ -44,6 +47,7 @@ import { toRealUnits, validateUtilityContract, type CityTickContext } from '../l
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
 import {
   calculatePlannedTownMoney,
+  toRealMoney,
   getAverageTaxRate,
   getEffectiveTaxRates,
 } from '../logic/resources.js';
@@ -131,6 +135,7 @@ export class CityRoom {
     }
     if (existingState) {
       this.migrateLegacyRailGridSlots();
+      if (this.state.resources) this.state.resources = toRealMoney(this.state.resources);
       const { resources } = this.state;
       if (resources?.utilityContracts) resources.utilityContracts = resources.utilityContracts.map(toRealUnits);
     }
@@ -257,7 +262,7 @@ export class CityRoom {
               'achievement',
               'high',
               `${m.label} Reached!`,
-              `${this.state.name} reached ${m.population.toLocaleString()} citizens and received a $${m.grant.toLocaleString()} municipal grant!`,
+              `${this.state.name} reached ${m.population.toLocaleString()} citizens and received a ${formatMoney(m.grant)} municipal grant!`,
               this.id,
               undefined,
               'banner',
@@ -743,7 +748,7 @@ export class CityRoom {
     }
     const cost = getUpgradeTierCost(building.type, nextTier.tier);
     if (!this.unlimitedMoney && this.state.resources.money < cost) {
-      return { success: false, error: `Insufficient funds (need $${cost.toLocaleString()})` };
+      return { success: false, error: `Insufficient funds (need ${formatMoney(cost)})` };
     }
 
     if (!this.unlimitedMoney) {
@@ -914,7 +919,7 @@ export class CityRoom {
     const index = lines.findIndex(l => l.id === line.id);
     const cost = getBusLineCost(line, index >= 0 ? lines[index] : undefined);
     if (!this.unlimitedMoney && this.state.resources.money < cost) {
-      return { success: false, error: `Insufficient funds (need $${cost.toLocaleString()})` };
+      return { success: false, error: `Insufficient funds (need ${formatMoney(cost)})` };
     }
     if (!this.unlimitedMoney) this.state.resources.money -= cost;
     this.state.busLines = index >= 0 ? lines.map((l, i) => (i === index ? line : l)) : [...lines, line];
@@ -978,6 +983,7 @@ export class CityRoom {
     cityName: string,
     amount: number,
     price: number,
+    entry?: UtilityEntry,
   ): { success: boolean; error?: string; contract?: UtilityContract } {
     const refused = validateUtilityContract({ kind, cityId, amount, price });
     if (refused) return { success: false, error: refused };
@@ -988,13 +994,13 @@ export class CityRoom {
     const name = String(cityName || existing?.cityName || 'Neighbouring town').slice(0, 60);
     let contract: UtilityContract;
     if (existing) {
-      contract = { ...existing, cityName: name, amount, price };
+      contract = { ...existing, cityName: name, amount, price, ...(entry ? { entry } : {}) };
       this.state.resources.utilityContracts = contracts.map(c => c.id === existing.id ? contract : c);
     } else {
       if (contracts.length >= UTILITY_CONTRACT_MAX_COUNT) {
         return { success: false, error: 'Too many contracts: cancel one first' };
       }
-      contract = { id: newId(), kind, cityId, cityName: name, amount, price, signedAtTick: this.state.tick, realUnits: true };
+      contract = { id: newId(), kind, cityId, cityName: name, amount, price, signedAtTick: this.state.tick, realUnits: true, realMoney: true, ...(entry ? { entry } : {}) };
       this.state.resources.utilityContracts = [...contracts, contract];
     }
     this.state.updatedAt = Date.now();
@@ -1045,7 +1051,7 @@ export class CityRoom {
     const cost = carServiceCost(service, amount);
     if (cost <= 0) return { success: false, error: service === 'fuel' ? 'The tank is already full' : 'Nothing to repair' };
     if (!this.unlimitedMoney && this.state.resources.money < cost) {
-      return { success: false, cost, error: `Insufficient funds (need $${cost.toLocaleString()})` };
+      return { success: false, cost, error: `Insufficient funds (need ${formatMoney(cost)})` };
     }
     if (!this.unlimitedMoney) this.state.resources.money -= cost;
     this.state.updatedAt = Date.now();
@@ -1142,12 +1148,14 @@ export class CityRoom {
   /**
    * Builds what the city is missing in the given categories, spending at most `budget`.
    * Plans against the live city, so a preview that has gone stale can't overspend.
+   * `waterDeals` are for the caller to pass on to the towns that will supply the water.
    */
-  autoMaintain(playerId: string, categories: readonly MaintenanceCategory[], budget: number, modernize = true): {
-    success: boolean; cost?: number; actionCount?: number; error?: string;
-  } {
+  autoMaintain(
+    playerId: string, categories: readonly MaintenanceCategory[], budget: number, modernize = true,
+    waterSuppliers?: readonly WaterSupplier[],
+  ): { success: boolean; cost?: number; actionCount?: number; waterDeals?: WaterDeal[]; error?: string } {
     const limit = this.unlimitedMoney ? budget : Math.min(budget, this.state.resources.money);
-    const plan = planMaintenance(this.state, { categories, budget: limit, modernize });
+    const plan = planMaintenance(this.state, { categories, budget: limit, modernize, waterSuppliers });
     if (!plan.actions.length) {
       return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
     }
@@ -1189,8 +1197,40 @@ export class CityRoom {
       }
       this.removeRetired();
     }
+    const waterDeals = plan.actions.flatMap((action): WaterDeal[] => {
+      const supplier = action.kind === 'import' && waterSuppliers?.find(s => s.cityId === action.cityId);
+      if (!supplier) return [];
+      const { cityId, cityName, along, amount, price, cost } = action;
+      if (!this.unlimitedMoney) this.state.resources.money -= cost;
+      return [{
+        cityId, cityName, along, amount, price,
+        direction: getOppositeDirection(supplier.direction),
+        pipes: supplier.current ? [] : supplier.pipesTo(along),
+      }];
+    });
+    if (waterDeals.length) this.broadcastResources();
     this.onMutated();
-    return { success: true, cost: plan.cost, actionCount: plan.actions.length };
+    return { success: true, cost: plan.cost, actionCount: plan.actions.length, waterDeals };
+  }
+
+  /** Takes on a deal to supply a neighbouring town with water. The buyer has paid for the pipes it needs. */
+  supplyWater(playerId: string, buyer: { id: string; name: string }, deal: WaterDeal): { success: boolean; error?: string } {
+    const { unlimitedMoney } = this;
+    const placed: PlacedBuilding[] = [];
+    this.unlimitedMoney = true;
+    try {
+      for (const position of deal.pipes) {
+        const result = this.addBuilding(playerId, position, BuildingType.UTILITY_WATER_PIPE);
+        if (result.success) placed.push(result.building);
+      }
+    } finally {
+      this.unlimitedMoney = unlimitedMoney;
+    }
+    if (placed.length) {
+      this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+      this.broadcast(S2C.BUILDINGS_PLACED, { buildings: placed, resources: this.state.resources });
+    }
+    return this.signUtilityContract('water', buyer.id, buyer.name, deal.amount, deal.price, { direction: deal.direction, along: deal.along });
   }
 
   /** Takes down buildings whose replacements are now running. */

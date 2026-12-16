@@ -6,6 +6,7 @@ import {
   UTILITY_CONTRACT_MAX_PRICE_RATIO,
   UTILITY_CONTRACT_SHORTFALL_PENALTY,
   UTILITY_EXPORT_PRICE,
+  contractValue,
   WASTE_PER_RESIDENT,
   WASTE_PER_TRUCK,
   calculateUtilityExports,
@@ -39,7 +40,7 @@ function cleanRoom(): CityRoom {
   const room = new CityRoom('c-exp', 'Sellerton', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 10_000;
+  room.state.resources.money = 10e9;
   room.state.resources.population = 0;
   room.state.clock.speed = 1;
   return room;
@@ -97,7 +98,7 @@ test('a contract delivers its amount at the agreed price through a line on the f
   assert.equal(deal.direction, 'east');
   assert.equal(deal.amount, amount);
   assert.equal(deal.penalty, 0);
-  assert.equal(result.income, r2(amount * UTILITY_EXPORT_PRICE.power));
+  assert.equal(result.income, contractValue(amount, UTILITY_EXPORT_PRICE.power));
 });
 
 test('the buyer takes less as the price rises, and nothing at the price ceiling', () => {
@@ -137,7 +138,7 @@ test('only spare capacity is sold, and the shortfall costs a penalty', () => {
   const deal = result.deals[0];
   assert.equal(deal.status, 'short');
   assert.equal(deal.amount, r4(spare));
-  assert.equal(deal.penalty, r2(10 * price * UTILITY_CONTRACT_SHORTFALL_PENALTY));
+  assert.equal(deal.penalty, r2(contractValue(10, price) * UTILITY_CONTRACT_SHORTFALL_PENALTY));
   assert.equal(result.penalties, deal.penalty);
   assert.equal(result.income, r2(deal.income - deal.penalty));
 });
@@ -246,7 +247,7 @@ test('the tick pays contract income into the treasury and records it', () => {
   assert.equal(without.resources.utilityExports?.deals[0].status, 'no-town');
   assert.equal(without.resources.utilityExports?.income, 0);
   const income = withSale.resources.utilityExports?.income ?? 0;
-  assert.equal(income, r2(0.08 * UTILITY_EXPORT_PRICE.power));
+  assert.equal(income, contractValue(0.08, UTILITY_EXPORT_PRICE.power));
   assert.equal(r2(withSale.resources.money - without.resources.money), income);
 });
 
@@ -286,25 +287,25 @@ test('a quote counts only the spare left after the city\'s other contracts', () 
 
 test('the room signs, amends and cancels contracts, and refuses bad terms', () => {
   const room = cleanRoom();
-  const signed = room.signUtilityContract('water', 'n-east', 'Eastbury', 40, 0.012);
+  const signed = room.signUtilityContract('water', 'n-east', 'Eastbury', 40, 1.2);
   assert.equal(signed.success, true);
   assert.equal(room.state.resources.utilityContracts?.length, 1);
   const id = room.state.resources.utilityContracts![0].id;
 
   // Signing again for the same service and town amends the one contract.
-  assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 55, 0.011).success, true);
+  assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 55, 1.1).success, true);
   assert.equal(room.state.resources.utilityContracts?.length, 1);
   assert.equal(room.state.resources.utilityContracts![0].id, id);
   assert.equal(room.state.resources.utilityContracts![0].amount, 55);
-  assert.equal(room.state.resources.utilityContracts![0].price, 0.011);
+  assert.equal(room.state.resources.utilityContracts![0].price, 1.1);
 
   // A different service with the same town is a second contract.
-  assert.equal(room.signUtilityContract('waste', 'n-east', 'Eastbury', 3, 0.3).success, true);
+  assert.equal(room.signUtilityContract('waste', 'n-east', 'Eastbury', 3, 190).success, true);
   assert.equal(room.state.resources.utilityContracts?.length, 2);
 
   assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 0, 0.01).success, false);
   assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 10, 0).success, false);
-  assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 10, 1).success, false, 'above the price ceiling');
+  assert.equal(room.signUtilityContract('water', 'n-east', 'Eastbury', 10, 1000).success, false, 'above the price ceiling');
   assert.equal(room.signUtilityContract('gold' as UtilityExportKind, 'n-east', 'Eastbury', 10, 0.01).success, false);
   assert.equal(room.signUtilityContract('water', '', 'Eastbury', 10, 0.01).success, false);
   assert.equal(room.signUtilityContract('water', room.state.id, 'Me', 10, 0.01).success, false);
@@ -349,7 +350,7 @@ test('edge cells list each service crossing once, at the right position along th
   );
 });
 
-test('contracts saved in the old units are converted once, keeping their terms and income', () => {
+test('contracts saved in the old units are converted once, keeping the same share of demand and of the market price', () => {
   const room = cleanRoom();
   // Signed for 4 MW at market price, half of what a town of 100 then wanted.
   const old = { ...contract('power', 4, 0.15), kind: 'power' as const };
@@ -360,9 +361,7 @@ test('contracts saved in the old units are converted once, keeping their terms a
 
   near(power.amount, getNeighborUtilityDemand('power', 100) / 2);
   near(power.price, UTILITY_EXPORT_PRICE.power);
-  near(power.amount * power.price, 4 * 0.15);
   near(waste.price, UTILITY_EXPORT_PRICE.waste * 2);
-  near(waste.amount * waste.price, 2.5 * 0.5);
 
   const again = new CityRoom('c-exp', 'Sellerton', 'p1', 'Mayor', structuredClone(loaded.state));
   assert.deepEqual(again.state.resources.utilityContracts, [power, waste]);

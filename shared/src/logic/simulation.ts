@@ -8,6 +8,7 @@ import { MAX_DEBT } from '../constants/economy.js';
 import { applyLoanPayments } from './loans.js';
 import { evaluateCityUtilities } from './utilities.js';
 import { calculateUtilityExports, type CityTickContext } from './utilityExports.js';
+import { waterImportCost } from './waterImports.js';
 import { GAME_MS_PER_TICK, TICKS_PER_GAME_DAY, DAYS_PER_GAME_YEAR } from '../constants/simulation.js';
 
 export function advanceClock(state: CityState): CityState {
@@ -33,6 +34,10 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
   // If paused, skip simulation
   if (state.clock.speed === 0) {
     return { ...state, tick: state.tick + 1, updatedAt: Date.now() };
+  }
+
+  if (context?.waterImports) {
+    state = { ...state, resources: { ...state.resources, waterImports: context.waterImports } };
   }
 
   // Update demand first
@@ -75,7 +80,7 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
 
   // Loan instalments come out after the regular budget. They can't push the
   // treasury past the debt floor; whatever can't be paid stays on the loan.
-  const moneyAfterBudget = working.resources.money + netIncome + utilityExports.income + milestoneEval.totalGrant;
+  const moneyAfterBudget = working.resources.money + netIncome + utilityExports.income - waterImportCost(working) + milestoneEval.totalGrant;
   const { loans, paid: loanPayments } = applyLoanPayments(
     working.resources.loans ?? [],
     moneyAfterBudget + MAX_DEBT,

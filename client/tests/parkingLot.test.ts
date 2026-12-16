@@ -209,12 +209,12 @@ const { carRepairCost } = await import('@cityzen/shared');
 test('the city room charges the treasury for garage repairs', () => {
   const room = new CityRoom('garage', 'Garage', 'qa', 'QA');
   room.state.buildings.push({ id: 'g:1', type: BT.AUTO_GARAGE, position: { x: 3, z: 3 }, placedBy: 'qa', placedAt: 0 });
-  room.state.resources.money = 1000;
-  assert.equal(carRepairCost(1), 600);
-  assert.equal(carRepairCost(0.01), 25, 'minimum charge');
+  room.state.resources.money = 10_000;
+  assert.equal(carRepairCost(1), 6000);
+  assert.equal(carRepairCost(0.01), 100, 'minimum charge');
   assert.equal(carRepairCost(0), 0);
-  assert.deepEqual(room.payCarService('repair', 'g:1', 0.5), { success: true, cost: 300 });
-  assert.equal(room.state.resources.money, 700);
+  assert.deepEqual(room.payCarService('repair', 'g:1', 0.5), { success: true, cost: 3000 });
+  assert.equal(room.state.resources.money, 7000);
   assert.equal(room.payCarService('repair', 'nope', 0.5).success, false, 'must be a real garage');
   assert.equal(room.payCarService('repair', 'g:1', 0).success, false, 'nothing to repair');
   room.state.resources.money = 100;

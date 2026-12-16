@@ -30,6 +30,7 @@ import {
   ZoneDensity,
   calculateEdgeConnections, operatingCity,
   findGridBuildingToDemolish,
+  findWaterSuppliers,
   getSite,
   isRailTrack,
   isRoad,
@@ -639,7 +640,11 @@ export class LocalCityHost {
         if (!isOwner) return { success: false, error: 'Only the city owner can use Auto maintain', code: 'FORBIDDEN' };
         const budget = Number(args.budget);
         if (!Array.isArray(args.categories) || !(budget >= 0)) return { success: false, error: 'Invalid maintenance request' };
-        const res = room.autoMaintain(playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false);
+        const res = room.autoMaintain(playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false,
+          findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id)));
+        for (const deal of res.waterDeals ?? []) {
+          this.rooms.get(deal.cityId)?.supplyWater(playerId, { id: room.id, name: room.state.name }, deal);
+        }
         if (res.success) this.markDirty();
         return res;
       }

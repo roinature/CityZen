@@ -27,7 +27,7 @@ function makeRoom(): CityRoom {
   const room = new CityRoom('c-maintain', 'Fixville', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();
   room.state.buildings = [];
-  room.state.resources.money = 100_000;
+  room.state.resources.money = 5e9;
   return room;
 }
 
@@ -40,7 +40,7 @@ function makeTown(): CityRoom {
   room.state.resources.zonePopulations = homes.map(b => ({
     buildingId: b.id, population: 6, x: b.position.x, z: b.position.z,
   })) as NonNullable<CityState['resources']['zonePopulations']>;
-  room.state.resources.money = 200_000;
+  room.state.resources.money = 5e9;
   return room;
 }
 
@@ -93,22 +93,22 @@ test('a second run right away orders nothing twice, even while the first is unde
 
 test('the budget and the treasury both cap spending, and skipped work is reported', () => {
   const room = makeTown();
-  const plan = planMaintenance(room.state, { categories: UTILITIES, budget: 3000 });
-  assert.ok(plan.cost > 0 && plan.cost <= 3000);
+  const plan = planMaintenance(room.state, { categories: UTILITIES, budget: 60e6 });
+  assert.ok(plan.cost > 0 && plan.cost <= 60e6);
   assert.equal(plan.limitedByBudget, true);
 
-  room.state.resources.money = 3000;
-  room.autoMaintain('p1', UTILITIES, 1_000_000);
+  room.state.resources.money = 60e6;
+  room.autoMaintain('p1', UTILITIES, 5e9);
   assert.ok(room.state.resources.money >= 0);
 
   const broke = makeTown();
   broke.state.resources.money = 0;
-  assert.equal(broke.autoMaintain('p1', UTILITIES, 1_000_000).success, false);
+  assert.equal(broke.autoMaintain('p1', UTILITIES, 5e9).success, false);
 });
 
 test('only the chosen categories are planned', () => {
   const room = makeTown();
-  const plan = planMaintenance(room.state, { categories: ['police'], budget: 100_000 });
+  const plan = planMaintenance(room.state, { categories: ['police'], budget: 5e9 });
   assert.ok(plan.actions.some(a => a.type === BuildingType.POLICE_STATION));
   assert.ok(plan.actions.every(a => a.category === 'police'));
 });
@@ -121,11 +121,11 @@ test('lots on the far bank get a power line over the river and their own water a
       room.placeBuilding('p1', { x, z: 30 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.LOW);
     }
   }
-  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 100_000 });
+  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 5e9 });
   assert.ok(actions.some(a => a.type === BuildingType.UTILITY_POWER_LINE));
   assert.equal(actions.filter(a => a.type === BuildingType.SEWAGE_PUMP_STATION).length, 2);
 
-  room.autoMaintain('p1', UTILITIES, 100_000);
+  room.autoMaintain('p1', UTILITIES, 5e9);
   finishConstruction(room.state);
   assert.equal(lotsMissing(room.state), 0);
 });
@@ -140,7 +140,7 @@ test('an overloaded pump is boosted before another one is bought', () => {
     for (let z = 19; z < 28; z++) room.placeBuilding('p1', { x, z }, BuildingType.ZONE_INDUSTRIAL, ZoneDensity.HIGH);
   }
   for (const b of room.state.buildings) if (isZone(b.type)) b.developmentLevel = 3;
-  const { actions } = planMaintenance(room.state, { categories: ['water'], budget: 100_000 });
+  const { actions } = planMaintenance(room.state, { categories: ['water'], budget: 5e9 });
   assert.ok(actions.some(a => a.kind === 'pump' && a.type === BuildingType.WATER_PUMP_STATION));
   assert.ok(!actions.some(a => a.kind === 'place' && a.type === BuildingType.WATER_PUMP_STATION));
 });
@@ -208,7 +208,7 @@ test('power is clean when the budget and the land allow it, however much the cit
   const factories = makeIndustrialTown();
   for (const b of factories.state.buildings) if (b.type === BuildingType.ZONE_INDUSTRIAL) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
   for (const room of [makeTown(), factories]) {
-    const { actions, notes } = planMaintenance(room.state, { categories: UTILITIES, budget: 200_000 });
+    const { actions, notes } = planMaintenance(room.state, { categories: UTILITIES, budget: 5e9 });
     const plants = actions.filter(a => a.kind === 'place' && a.type.startsWith('energy_'));
     assert.ok(plants.length > 0);
     assert.ok(plants.every(a => CLEAN.includes(a.type)), plants.map(a => a.type).join());
@@ -216,26 +216,23 @@ test('power is clean when the budget and the land allow it, however much the cit
   }
 });
 
-test('coal is only used, and owned up to, when the budget cannot stretch to clean power', () => {
+test('a tight budget still buys clean power, which costs less than coal for each MW', () => {
   const room = makeIndustrialTown();
-  // Half of them big factories: too much for a few solar farms, but within reach of two coal plants.
-  for (const b of room.state.buildings) {
-    if (b.type === BuildingType.ZONE_INDUSTRIAL && b.position.z < 36) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
+  for (const b of room.state.buildings) if (b.type === BuildingType.ZONE_INDUSTRIAL) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
+  const perMW = (type: BuildingType) => BUILDING_DEFS[type].cost / BUILDING_DEFS[type].effects.powerGenerationMW!;
+  assert.ok(perMW(BuildingType.ENERGY_SOLAR_FARM) < perMW(BuildingType.ENERGY_COAL_PLANT));
+  for (const budget of [20e6, 100e6, 400e6]) {
+    const plan = planMaintenance(room.state, { categories: ['power'], budget });
+    const plants = plan.actions.filter(a => a.kind === 'place' && a.type.startsWith('energy_'));
+    assert.ok(plants.length > 0 && plants.every(a => CLEAN.includes(a.type)), plants.map(a => a.type).join());
+    assert.ok(plan.cost <= budget);
   }
-  const plants = (type: BuildingType, mw: number) =>
-    Math.ceil(mw / BUILDING_DEFS[type].effects.powerGenerationMW!) * BUILDING_DEFS[type].cost;
-  const need = evaluateCityUtilities(room.state).summary.powerDemandMW / 0.8;
-  const solar = plants(BuildingType.ENERGY_SOLAR_FARM, need), coal = plants(BuildingType.ENERGY_COAL_PLANT, need);
-  assert.ok(coal + 400 < solar, `coal at $${coal} should undercut solar at $${solar}`);
-  const plan = planMaintenance(room.state, { categories: ['power'], budget: coal + 400 });
-  assert.ok(plan.actions.some(a => a.type === BuildingType.ENERGY_COAL_PLANT));
-  assert.match(plan.notes.power ?? '', /coal/);
 });
 
 test('power plants and sewage works go in or beside industry, and leave most of it for factories', () => {
   const room = makeIndustrialTown();
   const lots = room.state.buildings.filter(b => b.type === BuildingType.ZONE_INDUSTRIAL);
-  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 200_000 });
+  const { actions } = planMaintenance(room.state, { categories: UTILITIES, budget: 5e9 });
   const sited = actions.filter(a => a.type.startsWith('energy_') || a.type.includes('sewage_p') && !a.type.includes('pipe'));
   assert.ok(sited.some(a => !a.type.startsWith('energy_')), 'expected sewage works');
   const used = new Set<string>();
@@ -250,7 +247,7 @@ test('power plants and sewage works go in or beside industry, and leave most of 
   assert.ok(used.size <= lots.length / 2, `${used.size} of ${lots.length} industrial lots used`);
 });
 
-/** A grown town run on rows of solar farms and water towers, as if topped up one at a time. */
+/** A grown town run on an old coal plant and rows of water towers, as if topped up one at a time. */
 function makeSprawl(): CityRoom {
   const room = makeRoom();
   const put = (x: number, z: number, type: BuildingType, density?: ZoneDensity) =>
@@ -258,7 +255,7 @@ function makeSprawl(): CityRoom {
   room.unlimitedMoney = true;
   for (let x = 20; x < 44; x++) for (const z of [20, 21, 23, 24]) put(x, z, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.HIGH);
   for (let x = 20; x < 44; x++) put(x, 22, BuildingType.ROAD_STREET);
-  for (let i = 0; i < 24; i++) put(20 + (i % 12) * 2, 14 + 2 * Math.floor(i / 12), BuildingType.ENERGY_SOLAR_FARM);
+  put(26, 17, BuildingType.ENERGY_COAL_PLANT);
   // Over the aquifer in the middle of the map, joined up by touching each other.
   for (let i = 0; i < 14; i++) put(25 + i, 29, BuildingType.WATER_TOWER);
   for (let x = 20; x < 44; x++) put(x, 22, BuildingType.UTILITY_WATER_PIPE);
@@ -278,16 +275,16 @@ const shortages = (state: CityState) => {
 
 test('modern plants take over from sprawling old ones, which run until the new ones are ready', () => {
   const room = makeSprawl();
-  room.state.resources.money = 60_000;
+  room.state.resources.money = 5e9;
   assert.equal(shortages(room.state), 0);
-  const plan = planMaintenance(room.state, { categories: ['power', 'water'], budget: 60_000 });
+  const plan = planMaintenance(room.state, { categories: ['power', 'water'], budget: 5e9 });
   assert.ok(plan.refund > 0);
-  assert.ok(plan.actions.some(a => a.kind === 'retire' && a.type === BuildingType.ENERGY_SOLAR_FARM));
+  assert.ok(plan.actions.some(a => a.kind === 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT));
   assert.ok(plan.actions.some(a => a.kind === 'retire' && a.type === BuildingType.WATER_TOWER));
 
-  assert.equal(room.autoMaintain('p1', ['power', 'water'], 60_000).success, true);
-  assert.equal(countOf(room, BuildingType.ENERGY_SOLAR_FARM), 24, 'old plants stay while the new ones go up');
-  assert.deepEqual(planMaintenance(room.state, { categories: ['power', 'water'], budget: 60_000 }).actions, [], 'nothing is ordered twice');
+  assert.equal(room.autoMaintain('p1', ['power', 'water'], 5e9).success, true);
+  assert.equal(countOf(room, BuildingType.ENERGY_COAL_PLANT), 1, 'old plants stay while the new ones go up');
+  assert.deepEqual(planMaintenance(room.state, { categories: ['power', 'water'], budget: 5e9 }).actions, [], 'nothing is ordered twice');
 
   const money = room.state.resources.money;
   for (let tick = 0; tick < 5; tick++) {
@@ -295,9 +292,10 @@ test('modern plants take over from sprawling old ones, which run until the new o
     room.worldTick({ ...room.state.clock, gameTimeMs: room.state.clock.gameTimeMs + GAME_MS_PER_TICK });
   }
   assert.equal(shortages(room.state), 0);
-  assert.ok(countOf(room, BuildingType.ENERGY_SOLAR_FARM) <= 12);
+  assert.equal(countOf(room, BuildingType.ENERGY_COAL_PLANT), 0);
   assert.ok(countOf(room, BuildingType.WATER_TOWER) <= 5);
-  assert.ok(countOf(room, BuildingType.ENERGY_NUCLEAR_PLANT) >= 1);
+  assert.ok(countOf(room, BuildingType.ENERGY_SOLAR_FARM) + countOf(room, BuildingType.ENERGY_WIND_TURBINE) >= 1);
+  assert.equal(countOf(room, BuildingType.ENERGY_NUCLEAR_PLANT), 0, 'far too big for a town');
   assert.ok(room.state.resources.money > money, 'the refund is paid');
   assert.ok(room.state.buildings.every(b => b.retireAt === undefined));
 });
@@ -306,27 +304,28 @@ test('nothing is taken down when replacing is turned off, or when it cannot be p
   const room = makeSprawl();
   const retired = (options: { budget: number; modernize?: boolean }) =>
     planMaintenance(room.state, { categories: ['power', 'water'], ...options }).actions.filter(a => a.kind === 'retire');
-  assert.deepEqual(retired({ budget: 60_000, modernize: false }), []);
-  assert.deepEqual(retired({ budget: 400 }), []);
+  assert.deepEqual(retired({ budget: 5e9, modernize: false }), []);
+  assert.deepEqual(retired({ budget: 1e6 }), []);
 });
 
 test('a growing city is not given ever more small plants', () => {
   const room = makeTown();
   for (let year = 0; year < 6; year++) {
-    room.state.resources.money = 40_000;
-    room.autoMaintain('p1', UTILITIES, 40_000);
+    room.state.resources.money = 1e9;
+    room.autoMaintain('p1', UTILITIES, 1e9);
     finishConstruction(room.state);
     assert.equal(shortages(room.state), 0);
     const grown = room.state.buildings.filter(b => isZone(b.type));
     grown.forEach((b, i) => { if (i % 3 === year % 3) b.developmentLevel = Math.min(3, (b.developmentLevel ?? 0) + 1); });
   }
   const small = [BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_WIND_TURBINE, BuildingType.WATER_TOWER];
-  assert.ok(small.reduce((sum, type) => sum + countOf(room, type), 0) <= 4);
+  // Real turbines and solar farms are small: ten or so run a town of this size.
+  assert.ok(small.reduce((sum, type) => sum + countOf(room, type), 0) <= 12);
 });
 
 test('a small budget is shared between the services instead of all going to the first', () => {
   const room = makeTown();
-  const { actions } = planMaintenance(room.state, { categories: ['police', 'fire', 'health'], budget: 6000 });
+  const { actions } = planMaintenance(room.state, { categories: ['police', 'fire', 'health'], budget: 60e6 });
   for (const category of ['police', 'fire', 'health']) assert.ok(actions.some(a => a.category === category), category);
 });
 
@@ -337,7 +336,7 @@ test('water towers without electricity are wired up before any more are bought',
   const lines = room.state.buildings.filter(b => b.type === BuildingType.UTILITY_POWER_LINE);
   for (const line of lines) room.demolishBuilding(line.position, 'power');
   assert.ok(shortages(room.state) > 0);
-  const { actions } = planMaintenance(room.state, { categories: ['water'], budget: 60_000, modernize: false });
+  const { actions } = planMaintenance(room.state, { categories: ['water'], budget: 5e9, modernize: false });
   assert.ok(actions.some(a => a.type === BuildingType.UTILITY_POWER_LINE));
   assert.ok(!actions.some(a => a.kind === 'place' && a.type === BuildingType.WATER_TOWER));
 });
@@ -345,9 +344,28 @@ test('water towers without electricity are wired up before any more are bought',
 test('when power is short of money, water and sewage still get their share', () => {
   const room = makeTown();
   for (const b of room.state.buildings) if (isZone(b.type)) b.developmentLevel = 2;
-  room.state.resources.money = 8000;
-  room.autoMaintain('p1', UTILITIES, 8000);
+  room.state.resources.money = 60e6;
+  room.autoMaintain('p1', UTILITIES, 60e6);
   finishConstruction(room.state);
   const { summary } = evaluateCityUtilities(room.state);
   assert.ok(summary.powerGenerationMW > 0 && summary.waterSupplyM3 > 0 && summary.sewageCapacityM3 > 0);
+});
+
+test('a service is upgraded only for enough people to be worth its price', () => {
+  const upgradesFor = (extra: number) => {
+    const room = makeRoom();
+    room.placeBuilding('p1', { x: 30, z: 32 }, BuildingType.HEALTH_CLINIC);
+    for (let x = 26; x < 36; x++) room.placeBuilding('p1', { x, z: 30 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.HIGH);
+    finishConstruction(room.state);
+    const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
+    for (const b of homes) b.developmentLevel = 3;
+    const capacity = BUILDING_DEFS[BuildingType.HEALTH_CLINIC].effects.maslowContributions![0].capacityServed;
+    room.state.resources.population = capacity + extra;
+    room.state.resources.zonePopulations = homes.map(b => ({
+      buildingId: b.id, population: (capacity + extra) / homes.length, x: b.position.x, z: b.position.z,
+    })) as NonNullable<CityState['resources']['zonePopulations']>;
+    return planMaintenance(room.state, { categories: ['health'], budget: 5e9 }).actions.length;
+  };
+  assert.equal(upgradesFor(20), 0, 'twenty people are not worth millions');
+  assert.ok(upgradesFor(2000) > 0);
 });

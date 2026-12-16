@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import {
+  formatYearly,
   type CityState,
   type EdgeDirection,
   type UtilityExportDeal,
   type UtilityExportKind,
   type UtilityNeighbor,
+  type WaterImport,
   type WorldState,
   CELL_SIZE,
   UTILITY_EXPORT_KINDS,
   findUtilityNeighbors,
   getOppositeDirection,
   getUtilityEdgeCells,
+  waterCost,
 } from '@cityzen/shared';
 import { PIPE_HEIGHT, PIPE_RADIUS } from '../world/PipeLayout.js';
 import { formatAmount } from '../ui/utilityFormat.js';
@@ -162,6 +165,7 @@ export class UtilityExportIndicator {
       cells.map(c => `${c.kind}${c.direction}${c.along}`),
       incoming.map(c => `${c.kind}${c.direction}${c.along}`),
       [...buying],
+      state.resources.waterImports,
       deals.map(d => [d.kind, d.direction, d.amount, d.requested, d.contracted, d.income, d.penalty, d.status]),
     ]);
     if (key === this.lastKey) return;
@@ -207,7 +211,8 @@ export class UtilityExportIndicator {
       const alongs = edgeCells.map(c => c.along);
       const mid = (Math.min(...alongs) + Math.max(...alongs) + 1) / 2;
       const deal = deals.find(d => d.direction === direction && d.kind === labelKind);
-      const label = this.createLabel(neighbor.name, labelKind, deal);
+      const label = this.createLabel(neighbor.name, labelKind, deal,
+        labelKind === 'water' ? state.resources.waterImports?.find(i => i.direction === direction) : undefined);
       const { x, z } = this.outsidePoint(direction, mid, 3, gridSize);
       label.position.set(x, CELL_SIZE * 2.2, z);
       this.group.add(label);
@@ -292,14 +297,18 @@ export class UtilityExportIndicator {
     return material;
   }
 
-  private createLabel(townName: string, kind: UtilityExportKind, deal: UtilityExportDeal | undefined): THREE.Sprite {
+  private createLabel(townName: string, kind: UtilityExportKind, deal: UtilityExportDeal | undefined, bought?: WaterImport): THREE.Sprite {
     const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
-    const lines: Array<{ text: string; color: string }> = [{ text: `→ ${townName}`, color: '#ffffff' }];
+    const lines: Array<{ text: string; color: string }> = [{ text: `${bought ? '←' : '→'} ${townName}`, color: '#ffffff' }];
+    if (bought) {
+      lines.push({ text: `Water: buying ${formatAmount(bought.amount)} ${KIND_UNIT.water}`, color });
+      lines.push({ text: `−${formatYearly(waterCost(bought.amount, bought.price))}`, color: '#ff9e93' });
+    }
     if (deal) {
       lines.push({ text: `${KIND_LABEL[kind]}: ${formatAmount(deal.amount)} / ${formatAmount(deal.contracted)} ${KIND_UNIT[kind]} contracted`, color });
-      lines.push({ text: `+$${deal.income.toFixed(2)}/tick`, color: '#a5d6a7' });
-      if (deal.penalty > 0) lines.push({ text: `−$${deal.penalty.toFixed(2)}/tick shortfall`, color: '#ff9e93' });
-    } else {
+      lines.push({ text: `+${formatYearly(deal.income)}`, color: '#a5d6a7' });
+      if (deal.penalty > 0) lines.push({ text: `−${formatYearly(deal.penalty)} shortfall`, color: '#ff9e93' });
+    } else if (!bought) {
       lines.push({ text: `${KIND_LABEL[kind]}: no contract`, color: '#9e9e9e' });
       lines.push({ text: 'Tap the beacon to sell', color: '#9e9e9e' });
     }

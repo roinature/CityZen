@@ -10,6 +10,7 @@ import {
   WASTE_PER_RESIDENT,
   WASTE_PER_TRUCK,
 } from '../constants/economy.js';
+import { contractValue } from '../constants/money.js';
 import {
   BuildingType,
   SERVICE_BUILDING_FLEETS,
@@ -24,6 +25,7 @@ import type {
   UtilityExportDeal,
   UtilityExportKind,
   UtilityExportSummary,
+  WaterImport,
 } from '../types/resources.js';
 import type { EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { getNeighborDirection } from './edgeConnections.js';
@@ -42,11 +44,15 @@ export interface UtilityNeighbor {
   /** Edge of the selling city's map that faces this town. */
   direction: EdgeDirection;
   population: number;
+  /** Cells on the shared edge where its own water pipes are ready to receive; unknown when absent. */
+  waterEntries?: readonly number[];
 }
 
 /** World facts a city needs for one simulation tick. */
 export interface CityTickContext {
   neighbors?: UtilityNeighbor[];
+  /** Water neighbouring towns deliver to this one. */
+  waterImports?: WaterImport[];
 }
 
 /** Every service a city can sell, in the order contracts are served. */
@@ -211,13 +217,13 @@ export function getBuyerDemandAtPrice(kind: UtilityExportKind, population: numbe
   return getNeighborUtilityDemand(kind, population) * getBuyerAppetite(kind, price);
 }
 
-/** The spare capacity of each network component, and for waste the city-wide pool. */
+/** The spare capacity of each network component, and for waste the city-wide pool. Water bought in is never spare. */
 function spareCapacity(state: CityState, report: UtilityGridReport): Record<UtilityExportKind, number[]> {
   const waste = calculateWasteBalance(state);
   const spare = {} as Record<UtilityExportKind, number[]>;
   for (const kind of NETWORK_KINDS) {
     const net = report.networks[kind];
-    spare[kind] = net.capacity.map((cap, i) => Math.max(0, cap - (net.demand[i] ?? 0)));
+    spare[kind] = (net.own ?? net.capacity).map((cap, i) => Math.max(0, cap - (net.demand[i] ?? 0)));
   }
   spare.waste = [Math.max(0, waste.capacity - waste.generated)];
   return spare;
@@ -238,7 +244,7 @@ interface Allocation {
   edges: Record<UtilityExportKind, Map<EdgeDirection, Set<number>>>;
 }
 
-function allocateContracts(
+export function allocateContracts(
   state: CityState,
   report: UtilityGridReport,
   neighbors: readonly UtilityNeighbor[],
@@ -259,15 +265,19 @@ function allocateContracts(
       cityName: neighbor?.name ?? contract.cityName,
       contracted: contract.amount,
       price: contract.price,
+      ...(contract.entry ? { entry: contract.entry } : {}),
     };
     if (!neighbor) {
       deals.push({ ...base, requested: 0, amount: 0, neighborDemand: 0, income: 0, penalty: 0, status: 'no-town' });
       continue;
     }
 
-    const buyerWants = getBuyerDemandAtPrice(kind, neighbor.population, contract.price);
+    // A town that asked for the water takes all of it, as long as its own pipe is there.
+    const { entry } = contract;
+    const cut = entry !== undefined && neighbor.waterEntries !== undefined && !neighbor.waterEntries.includes(entry.along);
+    const buyerWants = entry ? contract.amount : getBuyerDemandAtPrice(kind, neighbor.population, contract.price);
     const requested = Math.min(contract.amount, buyerWants);
-    const comps = edges[kind].get(neighbor.direction);
+    const comps = cut ? undefined : edges[kind].get(neighbor.direction);
 
     let delivered = 0;
     if (comps) {
@@ -296,8 +306,9 @@ function allocateContracts(
       requested: round4(requested),
       amount: round4(delivered),
       neighborDemand: round4(buyerWants),
-      income: round2(delivered * contract.price),
-      penalty: round2(shortfall * contract.price * UTILITY_CONTRACT_SHORTFALL_PENALTY),
+      income: contractValue(delivered, contract.price),
+      // A town that really receives the water simply pays for less of it.
+      penalty: entry ? 0 : round2(contractValue(shortfall, contract.price) * UTILITY_CONTRACT_SHORTFALL_PENALTY),
       status,
     });
   }
@@ -378,6 +389,7 @@ export function quoteUtilityContract(
   let available = 0;
   for (const comp of comps ?? []) available += spare[kind][comp] ?? 0;
   const marketPrice = UTILITY_EXPORT_PRICE[kind];
+  const held = state.resources.utilityContracts?.find(c => c.kind === kind && c.cityId === neighbor.cityId);
   return {
     kind,
     cityId: neighbor.cityId,
@@ -386,7 +398,8 @@ export function quoteUtilityContract(
     available: round4(available),
     marketPrice,
     marketDemand: round4(getNeighborUtilityDemand(kind, neighbor.population)),
-    buyerDemand: round4(getBuyerDemandAtPrice(kind, neighbor.population, price)),
+    // A town that asked for the water takes whatever the deal says.
+    buyerDemand: held?.entry ? UTILITY_CONTRACT_MAX_AMOUNT : round4(getBuyerDemandAtPrice(kind, neighbor.population, price)),
     maxPrice: marketPrice * UTILITY_CONTRACT_MAX_PRICE_RATIO,
   };
 }
@@ -408,7 +421,7 @@ export function validateUtilityContract(req: UtilityContractRequest): string | n
   if (req.amount > UTILITY_CONTRACT_MAX_AMOUNT) return `Amount can be at most ${UTILITY_CONTRACT_MAX_AMOUNT.toLocaleString()}`;
   const maxPrice = UTILITY_EXPORT_PRICE[req.kind] * UTILITY_CONTRACT_MAX_PRICE_RATIO;
   if (!Number.isFinite(req.price) || req.price <= 0) return 'Price must be more than zero';
-  if (req.price > maxPrice + 1e-9) return `No town pays more than $${maxPrice.toFixed(3)} per unit`;
+  if (req.price > maxPrice + 1e-9) return `No town pays more than $${maxPrice.toFixed(2)} per unit`;
   return null;
 }
 
@@ -419,18 +432,23 @@ const OLD_SCALE: Record<UtilityExportKind, { perResident: number; price: number 
   sewage: { perResident: 0.2, price: 0.012 },
   waste: { perResident: 0.02, price: 0.25 },
 };
+/** Market price between then and when prices became real dollars. */
+const OLD_PRICE: Record<UtilityExportKind, number> = { power: 12.5, water: 0.19, sewage: 0.23, waste: 54 };
 
 /**
- * Restates a contract signed before quantities were made real: the same share of the buyer's
- * demand, at the same price against the market. Contracts already in real units are unchanged.
+ * Restates a contract signed before quantities or prices were made real: the same share of the
+ * buyer's demand, at the same price against the market. Contracts already real are unchanged.
  */
 export function toRealUnits(contract: UtilityContract): UtilityContract {
-  if (contract.realUnits) return contract;
+  if (contract.realUnits && contract.realMoney) return contract;
   const { kind } = contract;
+  const old = OLD_SCALE[kind];
   return {
     ...contract,
-    amount: round4(contract.amount * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT[kind] / OLD_SCALE[kind].perResident),
-    price: round4(contract.price * UTILITY_EXPORT_PRICE[kind] / OLD_SCALE[kind].price),
+    amount: contract.realUnits ? contract.amount
+      : round4(contract.amount * UTILITY_EXPORT_NEIGHBOR_PER_RESIDENT[kind] / old.perResident),
+    price: round4(contract.price * UTILITY_EXPORT_PRICE[kind] / (contract.realUnits ? OLD_PRICE[kind] : old.price)),
     realUnits: true,
+    realMoney: true,
   };
 }

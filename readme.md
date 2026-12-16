@@ -105,13 +105,21 @@ CityZen/
 
 ### Buildings
 
-| Type        | Cost | Size | Effects                                |
-|-------------|------|------|----------------------------------------|
-| House       | $100 | 1x1  | +10 population capacity, -$2 income    |
-| Shop        | $200 | 1x1  | +5 jobs, +$10 income, +2 happiness     |
-| Factory     | $300 | 2x2  | +20 jobs, +$25 income, -5 happiness    |
-| Road        | $10  | 1x1  | Enables car traffic                    |
-| Park        | $50  | 1x1  | +10 happiness                          |
+Prices are real 2025 US dollars. A few examples:
+
+| Building          | Cost   | Upkeep a year | Size |
+|-------------------|--------|---------------|------|
+| Street            | $25k   | $288          | 1x1  |
+| Wind Turbine      | $5.3M  | $118k         | 1x1  |
+| Police Station    | $5.7M  | $88k          | 2x2  |
+| Fire Station      | $9.7M  | $198k         | 2x2  |
+| Clinic            | $11M   | $170k         | 2x2  |
+| Elementary School | $30M   | $312k         | 2x2  |
+| Solar Farm        | $35M   | $480k         | 2x2  |
+| Hospital          | $210M  | $2.2M         | 3x3  |
+| Nuclear Plant     | $2.6B  | $46M          | 4x4  |
+
+Upkeep covers the building and its vehicles. Wages are charged for each resident a department serves.
 
 ### Controls
 
@@ -138,7 +146,7 @@ Menu → **Town Planner**, or its button on the right toolbar, replaces the city
 
 ### Auto Maintain
 
-The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. It plans for the city's size and growth: existing plants are upgraded, and a big plant is built rather than ever more small ones once the city can use it. Power is clean, with coal only when nothing cleaner covers the need within the budget and land. With **Replace outdated plants** on, nuclear plants take over from coal, wind and solar, pump stations and treatment plants from water towers, and sewage plants from sewage stations, wherever the land, upkeep and refunds that frees are worth the price. Old plants keep running until the new ones are ready. When money is short, water and sewage keep their share, and police, fire and clinics split what is left. Power plants and sewage works go in or beside industrial zones where they can, leaving at least half the industrial lots for factories. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones.
+The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. It plans for the city's size and growth: existing plants are upgraded, and a big plant is built rather than ever more small ones once the city can use it. Power is clean: at real prices, wind and solar cost less for each MW than coal. With **Replace outdated plants** on, wind and solar take over from coal, nuclear plants from wind and solar in cities big enough to use one, pump stations and treatment plants from water towers, and sewage plants from sewage stations, wherever the land, upkeep and refunds that frees are worth the price. Old plants keep running until the new ones are ready. When money is short, water and sewage keep their share, and police, fire and clinics split what is left. Power plants and sewage works go in or beside industrial zones where they can, leaving at least half the industrial lots for factories. Water can also come from your adjoining towns: when one produces more than it needs, the plan may sign a deal with it, lay the pipes to the shared edge, and pay for what is delivered each tick. The seller keeps a reserve and never goes short for it. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones.
 
 ### Looks
 
@@ -147,7 +155,7 @@ The wrench on the right toolbar surveys the city and plans what it is missing: p
 ### Resources
 
 Resources update every 2-second simulation tick:
-- **Money**: Earned from commercial/industrial buildings, spent on construction
+- **Money**: Real 2025 US dollars. Earned from taxes, utility bills, and state and federal aid; spent on construction, upkeep and public services. Each game day settles one year of the city's budget, so a 30-year bond is repaid over 30 days. The figures and their sources are in `shared/src/constants/realWorld.ts`; estimates are listed in `money.ts` and `buildCosts.ts`. Cities saved before this are converted when they load
 - **Population**: Grows based on available housing capacity and citizen needs
 - **Happiness**: Affected by parks (+), services, taxes, and factories (-)
 
