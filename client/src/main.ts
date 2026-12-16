@@ -1267,6 +1267,7 @@ connect({
         building.construction = update.construction;
         building.developmentLevel = update.developmentLevel;
         building.developedAt = update.developedAt;
+        if (update.density) building.density = update.density;
         const label = building.type.replace(/_/g, ' ').replace(/^zone /i, '');
         typeCounts.set(label, (typeCounts.get(label) || 0) + 1);
       }

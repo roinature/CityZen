@@ -580,6 +580,7 @@ export class P2PGameClient implements CityConnection {
           if (b) {
             b.developmentLevel = u.developmentLevel;
             b.developedAt = u.developedAt;
+            if (u.density) b.density = u.density;
             b.construction = u.construction;
           }
         }

@@ -6,16 +6,20 @@ import {
   BuildingType,
   CityRoom,
   DEFAULT_TOWN,
+  DENSIFIED_ZONE_LEVEL,
   GAME_MS_PER_TICK,
   MAINTENANCE_CATEGORIES,
   ZoneDensity,
   createEmptyGrid,
   evaluateCityUtilities,
   getCellUtilityCoverage,
+  getNextZoneDensity,
+  getZoneLevelDef,
   getEffectiveSize,
   getServiceCenter,
   getServiceSeries,
   isCellInServiceRadius,
+  isGeneratorBuilding,
   isZone,
   planMaintenance,
   type CityState,
@@ -376,4 +380,92 @@ test('a service is upgraded only for enough people to be worth its price', () =>
   };
   assert.equal(upgradesFor(20), 0, 'twenty people are not worth millions');
   assert.ok(upgradesFor(2000) > 0);
+});
+
+/** A serviced town where every lot is fully grown and the homes are full, so people want more of everything. */
+function makeGrownTown(density: ZoneDensity): CityRoom {
+  const room = makeTown();
+  for (const b of room.state.buildings) if (isZone(b.type)) Object.assign(b, { density, developmentLevel: 3 });
+  room.autoMaintain('p1', UTILITIES, 5e9);
+  finishConstruction(room.state);
+  const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
+  const perHome = getZoneLevelDef(BuildingType.ZONE_RESIDENTIAL, density, 3).populationCapacity;
+  Object.assign(room.state.resources, {
+    money: 5e9, happiness: 80, population: homes.length * perHome,
+    demand: { residential: 1, commercial: 1, industrial: 1 },
+  });
+  return room;
+}
+
+const densified = (plan: ReturnType<typeof planMaintenance>) => plan.actions.filter(a => a.kind === 'densify');
+
+test('the next density always has room for everyone in a fully grown lot', () => {
+  for (const type of [BuildingType.ZONE_RESIDENTIAL, BuildingType.ZONE_COMMERCIAL, BuildingType.ZONE_INDUSTRIAL] as const) {
+    for (const density of [ZoneDensity.LOW, ZoneDensity.MEDIUM]) {
+      const next = getNextZoneDensity({ type, density, developmentLevel: 3 })!;
+      const old = getZoneLevelDef(type, density, 3), now = getZoneLevelDef(type, next, DENSIFIED_ZONE_LEVEL);
+      assert.ok(now.populationCapacity + now.jobs > old.populationCapacity + old.jobs, `${type} ${density}`);
+    }
+    assert.equal(getNextZoneDensity({ type, density: ZoneDensity.LOW, developmentLevel: 2 }), null);
+    assert.equal(getNextZoneDensity({ type, density: ZoneDensity.HIGH, developmentLevel: 3 }), null);
+  }
+});
+
+test('grown zones move up a density in place, only when asked, at the quoted price', () => {
+  const room = makeGrownTown(ZoneDensity.LOW);
+  assert.equal(densified(planMaintenance(room.state, { categories: UTILITIES, budget: 5e9 })).length, 0);
+
+  const categories = [...UTILITIES, 'zones'] as const;
+  const plan = planMaintenance(room.state, { categories, budget: 5e9, modernize: false });
+  const ids = new Set(densified(plan).map(a => a.buildingId));
+  assert.ok(ids.size > 0);
+  const before = room.state.buildings.filter(b => isZone(b.type)).map(b => b.id);
+  const result = room.autoMaintain('p1', categories, 5e9, false);
+  assert.equal(result.cost, plan.cost);
+  assert.equal(room.state.resources.money, 5e9 - plan.cost);
+  for (const b of room.state.buildings) {
+    if (!isZone(b.type)) continue;
+    assert.equal(b.density, ids.has(b.id) ? ZoneDensity.MEDIUM : ZoneDensity.LOW);
+    assert.equal(b.developmentLevel, ids.has(b.id) ? 2 : 3);
+  }
+  const left = new Set(room.state.buildings.map(b => b.id));
+  assert.ok([...ids].every(id => left.has(id) && before.includes(id)));
+  finishConstruction(room.state);
+  assert.equal(shortages(room.state), 0);
+});
+
+test('grown zones wait for demand, happiness and utilities, and say so', () => {
+  const plan = (change: (room: CityRoom) => void) => {
+    const room = makeGrownTown(ZoneDensity.MEDIUM);
+    change(room);
+    const result = planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false });
+    assert.equal(result.actions.length, 0);
+    return result.notes.zones ?? '';
+  };
+  assert.match(plan(r => { r.state.resources.demand = { residential: 0, commercial: 0, industrial: 0 }; }), /demand/);
+  assert.match(plan(r => { r.state.resources.happiness = 20; }), /unhappy/);
+  assert.match(plan(r => { for (const b of r.state.buildings) if (isZone(b.type)) b.developmentLevel = 2; }), /fully grown/);
+  assert.match(plan(r => {
+    for (const b of r.state.buildings.filter(b => isGeneratorBuilding(b.type))) r.demolishBuilding(b.position);
+  }), /need power/);
+});
+
+test('without the utilities ticked, zones only use what the networks can spare', () => {
+  const room = makeGrownTown(ZoneDensity.MEDIUM);
+  const plan = planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false });
+  assert.ok(plan.actions.every(a => a.kind === 'densify'));
+  if (plan.actions.length) room.autoMaintain('p1', ['zones'], 5e9, false);
+  assert.equal(shortages(room.state), 0);
+
+  const all = planMaintenance(room.state, { categories: [...UTILITIES, 'zones'], budget: 5e9, modernize: false });
+  assert.ok(densified(all).length > 0);
+});
+
+test('a small budget upgrades the zones it can pay for', () => {
+  const room = makeGrownTown(ZoneDensity.LOW);
+  const full = densified(planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false }));
+  const budget = full[0].cost * 3;
+  const plan = planMaintenance(room.state, { categories: ['zones'], budget, modernize: false });
+  assert.equal(plan.actions.length, 3);
+  assert.equal(plan.limitedByBudget, true);
 });

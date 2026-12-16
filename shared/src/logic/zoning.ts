@@ -1,4 +1,6 @@
 import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '../types/building.js';
+import { ZONE_DENSITY_COSTS } from '../constants/buildings.js';
+import { getBuildingTotalInvestedCost } from '../constants/upgrades.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import type { ZoningSummary } from '../types/world.js';
@@ -51,4 +53,29 @@ export function getAdjacentZone(
   let best: { type: ZoneType; density: ZoneDensity; length: number } | null = null;
   for (const zone of zones.values()) if (!best || zone.length > best.length) best = zone;
   return best && { type: best.type, density: best.density };
+}
+
+/** Development level at which a lot is fully grown. */
+export const MATURE_ZONE_LEVEL = 3;
+/**
+ * Level a fully grown lot restarts from at the next density. Level 2 there always holds a little
+ * more than level 3 of the density below, so nobody loses a home or a job.
+ */
+export const DENSIFIED_ZONE_LEVEL = 2;
+
+const NEXT_DENSITY: Record<ZoneDensity, ZoneDensity | null> = {
+  [ZoneDensity.LOW]: ZoneDensity.MEDIUM,
+  [ZoneDensity.MEDIUM]: ZoneDensity.HIGH,
+  [ZoneDensity.HIGH]: null,
+};
+
+/** The density a fully grown lot can move up to, or null if it isn't one or is as dense as can be. */
+export function getNextZoneDensity(b: Pick<PlacedBuilding, 'type' | 'density' | 'developmentLevel'>): ZoneDensity | null {
+  if (!isZone(b.type) || (b.developmentLevel ?? 0) < MATURE_ZONE_LEVEL) return null;
+  return NEXT_DENSITY[b.density ?? ZoneDensity.MEDIUM];
+}
+
+/** Price of moving a lot up to `density`: what rezoning it by hand costs, less the half refunded for the old lot. */
+export function getDensifyCost(b: PlacedBuilding, density: ZoneDensity): number {
+  return ZONE_DENSITY_COSTS[density] - Math.floor(getBuildingTotalInvestedCost(b) / 2);
 }

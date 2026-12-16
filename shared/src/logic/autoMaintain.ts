@@ -1,4 +1,4 @@
-import { BUILDING_DEFS } from '../constants/buildings.js';
+import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
   getNextUpgradeTier,
@@ -8,6 +8,7 @@ import {
 import {
   BuildingType,
   UTILITY_PUMP_LEVELS,
+  ZoneDensity,
   getEffectivePumpLevel,
   getPumpCapacityMultiplier,
   getPumpPowerMultiplier,
@@ -17,11 +18,14 @@ import {
   isRoundabout,
   isZone,
   type PlacedBuilding,
+  type ZoneType,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
 import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
 import type { WaterImport } from '../types/resources.js';
+import { MIN_DEMAND_TO_GROW } from '../constants/simulation.js';
+import { calculateGrowthBudget, getZoneLevelHappinessRequirement } from './demand.js';
 import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
 import { CARDINAL, searchField, type Field, type Offset } from './gridSearch.js';
 import { canPlaceBuilding, clearGridBuilding, getEffectiveSize, setGridBuilding } from './placement.js';
@@ -48,16 +52,17 @@ import {
   type UtilityGridReport,
   type UtilityNetworkInfo,
 } from './utilities.js';
+import { DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getDensifyCost, getNextZoneDensity } from './zoning.js';
 import { waterCost, waterImportCost, type WaterSupplier } from './waterImports.js';
 
 // ── Public types ─────────────────────────────────────────────
 
 export const MAINTENANCE_CATEGORIES = [
-  'power', 'water', 'sewage', 'police', 'fire', 'health', 'education', 'culture', 'parks',
+  'power', 'water', 'sewage', 'police', 'fire', 'health', 'education', 'culture', 'parks', 'zones',
 ] as const;
 export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
 
-/** What a run covers unless the player opts into the extras (schools, arts and parks). */
+/** What a run covers unless the player opts into the extras (schools, arts, parks and denser zones). */
 export const DEFAULT_MAINTENANCE_CATEGORIES: readonly MaintenanceCategory[] = [
   'power', 'water', 'sewage', 'police', 'fire', 'health',
 ];
@@ -74,6 +79,8 @@ export type MaintenanceAction =
   | (ActionBase & { kind: 'place'; position: Position })
   | (ActionBase & { kind: 'upgrade'; tier: number })
   | (ActionBase & { kind: 'pump'; level: number })
+  /** Moves a fully grown lot up to the next density, with everyone in it staying. */
+  | (ActionBase & { kind: 'densify'; density: ZoneDensity })
   /** Takes down an outdated building once what replaces it is running. */
   | (ActionBase & { kind: 'retire'; refund: number })
   /** Buys water from a neighbouring town. `cost` is the pipe the neighbour needs to reach the shared edge. */
@@ -649,6 +656,17 @@ class Draft {
     }
   }
 
+  /** Moves a fully grown lot up to the next density. */
+  densify(category: MaintenanceCategory, building: PlacedBuilding): boolean {
+    const density = getNextZoneDensity(building);
+    if (!density) return false;
+    const cost = getDensifyCost(building, density);
+    if (!this.afford(cost)) return false;
+    this.swap(building, { ...building, density, developmentLevel: DENSIFIED_ZONE_LEVEL });
+    this.record({ kind: 'densify', category, buildingId: building.id, type: building.type, density, cost });
+    return true;
+  }
+
   raisePump(category: MaintenanceCategory, building: PlacedBuilding): boolean {
     const level = getEffectivePumpLevel(building) + 1;
     this.swap(building, { ...building, pumpLevel: level });
@@ -831,6 +849,8 @@ class Planner {
     const heldBack = services.filter((plan, i) =>
       this.draft.within(this.draft.remaining() / (services.length - i), () => this.planService(plan)));
     for (const plan of heldBack) this.planService(plan);
+    // Before replacing plants, so the new ones are sized for the denser city.
+    if (this.selected.has('zones')) this.planZones();
     if (this.modernizing) this.modernize();
     const { old, modern: [flagship] } = MODERN_TECH[0];
     const { cost, label, effects } = BUILDING_DEFS[flagship];
@@ -1684,6 +1704,119 @@ class Planner {
     }
   }
 
+  // ── Zones ──
+
+  /**
+   * Moves fully grown lots up to the next density, from the centre of town outwards. Like any
+   * growth it takes demand, a reasonably happy city, and power, water and sewage. Utilities that
+   * are part of the run grow to carry the extra load; otherwise only what they can spare is used.
+   */
+  private planZones(): void {
+    const { draft } = this;
+    const zones = draft.buildings.filter(b => isZone(b.type));
+    if (!zones.length) return;
+    const ready = zones.filter(b => getNextZoneDensity(b) !== null);
+    if (!ready.length) {
+      if (!zones.some(b => (b.developmentLevel ?? 0) >= MATURE_ZONE_LEVEL)) this.note('zones', 'No lots are fully grown yet');
+      return;
+    }
+    const { demand, happiness } = draft.city.resources;
+    if (happiness < getZoneLevelHappinessRequirement(DENSIFIED_ZONE_LEVEL)) {
+      this.note('zones', 'The city is too unhappy for bigger buildings');
+      return;
+    }
+
+    const centrality = centralityOf(zones.map(b => b.position));
+    const central = new Map(zones.map((b, i) => [b.id, centrality[i]]));
+    ready.sort((a, b) => central.get(b.id)! - central.get(a.id)!);
+
+    const wanted = calculateGrowthBudget(draft.state());
+    const { buildings: served } = draft.report();
+    const lots: PlacedBuilding[] = [];
+    let unserved = 0;
+    for (const lot of ready) {
+      const kind = lot.type === BuildingType.ZONE_RESIDENTIAL ? 'residential'
+        : lot.type === BuildingType.ZONE_COMMERCIAL ? 'commercial' : 'industrial';
+      if (demand[kind] <= MIN_DEMAND_TO_GROW || wanted[kind] <= 0) continue;
+      const status = served.get(lot.id);
+      if (!status?.powered || !status.watered || !status.drained) {
+        unserved++;
+        continue;
+      }
+      const room = (density: ZoneDensity | undefined, level: number) => {
+        const { populationCapacity, jobs } = getZoneLevelDef(lot.type as ZoneType, density, level);
+        return kind === 'residential' ? populationCapacity : jobs;
+      };
+      wanted[kind] -= room(getNextZoneDensity(lot)!, DENSIFIED_ZONE_LEVEL) - room(lot.density, lot.developmentLevel!);
+      lots.push(lot);
+    }
+    if (!lots.length) {
+      this.note('zones', unserved ? 'Fully grown lots need power, water and sewage first'
+        : 'Lots are ready, but there is no demand for more homes or jobs yet');
+      return;
+    }
+
+    let affordable = 0;
+    for (let cost = 0; affordable < lots.length; affordable++) {
+      cost += getDensifyCost(lots[affordable], getNextZoneDensity(lots[affordable])!);
+      if (!draft.afford(cost)) break;
+    }
+
+    const before = this.strain();
+    const upgrade = (count: number, grow: boolean) => {
+      const notes = { ...this.notes };
+      const done = draft.attempt(() => {
+        for (const lot of lots.slice(0, count)) if (!draft.densify('zones', lot)) return false;
+        if (grow) {
+          if (this.selected.has('power') && !this.growPower('power')) return false;
+          for (const system of [WATER, SEWAGE]) {
+            if (this.selected.has(system.category) && !this.growPipes(system, system.category)) return false;
+          }
+        }
+        const after = this.strain();
+        return after.short <= before.short && after.load <= Math.max(LOAD_TRIGGER, before.load);
+      });
+      if (!done) this.restoreNotes(notes);
+      return done;
+    };
+    for (const share of [1, 0.5, 0.25]) {
+      const count = Math.floor(affordable * share);
+      if (!count || !upgrade(count, true)) continue;
+      if (count < affordable) this.note('zones', 'More lots are ready, but the utilities cannot carry them yet');
+      return;
+    }
+    // No room to grow the utilities, so take as many lots as they can carry as they are.
+    let fits = 0;
+    for (let low = 1, high = affordable; low <= high;) {
+      const count = (low + high) >> 1;
+      let carried = false;
+      draft.attempt(() => {
+        carried = upgrade(count, false);
+        return false;
+      });
+      if (carried) {
+        fits = count;
+        low = count + 1;
+      } else high = count - 1;
+    }
+    if (fits) upgrade(fits, false);
+    if (affordable) {
+      this.note('zones', fits ? 'More lots are ready, but the utilities cannot carry them yet'
+        : 'Lots are ready, but the utilities cannot carry them yet');
+    }
+  }
+
+  /** How hard the utilities are working: the load on the busiest network, and buildings going short. */
+  private strain(): { load: number; short: number } {
+    const { networks, summary } = this.draft.report();
+    let load = 0;
+    for (const { capacity, demand } of [networks.power, networks.water, networks.sewage]) {
+      capacity.forEach((most, i) => { if (most > 0) load = Math.max(load, demand[i] / most); });
+    }
+    const { unpoweredBuildings, brownoutBuildings, unwateredBuildings, backedUpBuildings } = summary;
+    return { load, short: unpoweredBuildings + brownoutBuildings + unwateredBuildings + backedUpBuildings };
+  }
+
   /** Connects a new building to whichever networks exist, and keeps them within capacity. */
   private hookUp(category: MaintenanceCategory, building: PlacedBuilding): boolean {
     const ids = new Set([building.id]);
@@ -1745,7 +1878,7 @@ function centroid(buildings: readonly PlacedBuilding[]): Position {
 /**
  * Works out what the city is missing (electricity, water, sewage, emergency services and
  * optionally schools, arts and parks) and the cheapest sensible way to provide it within
- * `budget`, then replaces outdated plants with modern ones where that pays. Pure: the city passed in is left alone. Each step is all or nothing, so a tight
+ * `budget`, optionally moves fully grown lots up a density, then replaces outdated plants with modern ones where that pays. Pure: the city passed in is left alone. Each step is all or nothing, so a tight
  * budget never leaves a plant without its connection.
  */
 export function planMaintenance(city: CityState, options: MaintenanceOptions): MaintenancePlan {

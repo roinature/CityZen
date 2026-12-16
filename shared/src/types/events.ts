@@ -180,6 +180,8 @@ export interface ZoneGrowthPayload {
     id: string;
     developmentLevel: number;
     developedAt: number;
+    /** Only when the lot moved to another density. */
+    density?: ZoneDensity;
     construction?: PlacedBuilding['construction'];
   }>;
 }
