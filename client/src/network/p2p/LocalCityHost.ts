@@ -628,7 +628,7 @@ export class LocalCityHost {
         return { success: true };
       }
       case 'generate': {
-        if (!isOwner) return { success: false, error: 'Only the city owner can use Auto fill', code: 'FORBIDDEN' };
+        if (!isOwner) return { success: false, error: 'Only the city owner can use the Town Planner', code: 'FORBIDDEN' };
         room.generateTown(normalizeTownSettings(args.settings), getTownNeighborConnections(room.id, this.world.cities));
         this.markDirty();
         this.publishEdges();

@@ -1,6 +1,6 @@
 import {
   BuildingType, DEFAULT_TOWN, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, applySiteTerrain, createEmptyGrid,
-  getEffectiveSize, getTownNeighborConnections, isRoad, isZone, normalizeTownSettings, planTown,
+  getEffectiveSize, getTownNeighborConnections, isRoad, isUtilityConduit, isZone, normalizeTownSettings, planTown,
   type CityState, type Grid, type WorldState, type TownCharacter, type TownSettings,
 } from '@cityzen/shared';
 
@@ -18,7 +18,7 @@ const SLIDERS: ReadonlyArray<{ key: SliderKey; label: string; hint: string; min:
   { key: 'culdesacs', label: 'Cul-de-sacs', hint: 'Streets that end instead of joining up', min: 0, max: 1, step: 0.05 },
   { key: 'density', label: 'Street density', hint: 'How much land around downtown gets streets', min: 0, max: 1, step: 0.05 },
   { key: 'downtown', label: 'Tower reach', hint: 'How far out downtown towers go', min: 0, max: 1, step: 0.05 },
-  { key: 'lots', label: 'Lots', hint: 'Share of suburban frontage with a lot', min: 0, max: 1, step: 0.05 },
+  { key: 'lots', label: 'Lots', hint: 'Share of suburban land near streets that gets a lot', min: 0, max: 1, step: 0.05 },
   { key: 'parks', label: 'Parks', hint: 'Share of residential land kept green', min: 0, max: 0.5, step: 0.05 },
   { key: 'parking', label: 'Parking', hint: 'Parking lots among shops and industry', min: 0, max: 1, step: 0.05 },
   { key: 'built', label: 'Already built', hint: 'Lots that start with a building. Buildings cost upkeep before anyone moves in.', min: 0, max: 1, step: 0.05 },
@@ -48,11 +48,11 @@ export class TownPlannerPanel {
     this.overlay.innerHTML = `
       <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="town-planner-title">
         <div class="town-planner-preview">
-          <h2 id="town-planner-title">Auto fill</h2>
+          <h2 id="town-planner-title">Town Planner</h2>
           <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned town"></canvas>
           <div class="town-planner-stats" aria-live="polite"></div>
           <div class="town-planner-legend">
-            <span style="--swatch:#8fbf7f">Homes</span><span style="--swatch:#d99a5f">Shops</span>
+            <span style="--swatch:#33363b">Streets</span><span style="--swatch:#8fbf7f">Homes</span><span style="--swatch:#d99a5f">Shops</span>
             <span style="--swatch:#6f8fb5">Downtown</span><span style="--swatch:#a39a7c">Industry</span>
             <span style="--swatch:#4f8f3f">Parks</span><span style="--swatch:#c65f8f">Services</span>
           </div>
@@ -85,7 +85,7 @@ export class TownPlannerPanel {
         </div>
         <div class="options-buttons">
           <button class="menu-btn" id="town-cancel">Cancel</button>
-          <button class="menu-btn menu-btn-confirm" id="town-build">Auto fill</button>
+          <button class="menu-btn menu-btn-confirm" id="town-build">Build town</button>
         </div>
       </div>`;
     parent.appendChild(this.overlay);
@@ -206,6 +206,8 @@ export class TownPlannerPanel {
     }));
     let streets = 0, lots = 0, parks = 0;
     for (const b of buildings) {
+      // Mains run under the streets, and would hide them.
+      if (isUtilityConduit(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       if (isRoad(b.type)) streets++;
       else if (isZone(b.type)) lots++;
@@ -225,7 +227,7 @@ export class TownPlannerPanel {
 
   private setConfirming(confirming: boolean): void {
     this.confirming = confirming;
-    this.buildButton.textContent = confirming ? 'Replace the current city? Click again' : 'Auto fill';
+    this.buildButton.textContent = confirming ? 'Replace the current city? Click again' : 'Build town';
   }
 
   private async build(): Promise<void> {
@@ -236,7 +238,7 @@ export class TownPlannerPanel {
     }
     this.busy = true;
     this.buildButton.disabled = true;
-    this.buildButton.textContent = 'Filling…';
+    this.buildButton.textContent = 'Building…';
     const built = await this.onGenerate(this.settings);
     this.busy = false;
     this.buildButton.disabled = false;

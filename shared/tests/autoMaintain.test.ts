@@ -31,7 +31,7 @@ function makeRoom(): CityRoom {
 /** A half-built planned town with no services at all, and six people in every home. */
 function makeTown(): CityRoom {
   const room = makeRoom();
-  room.generateTown({ ...DEFAULT_TOWN, services: false, built: 0.5, seed: 7 });
+  room.generateTown({ ...DEFAULT_TOWN, services: false, built: 0.5, seed: 5 });
   const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL && b.developmentLevel);
   room.state.resources.population = homes.length * 6;
   room.state.resources.zonePopulations = homes.map(b => ({

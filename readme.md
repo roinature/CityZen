@@ -134,7 +134,7 @@ On a touchscreen:
 
 ### Town Planner
 
-Menu → **Town Planner** replaces the city with a planned town, with a live preview. Pick a character (city, crossroads, hill, river or village) and a seed, then adjust blocks, curves, cul-de-sacs, downtown, parks, parking and roads out. The same settings on the same site always give the same town.
+Menu → **Town Planner**, or its button on the right toolbar, replaces the city with a planned town, with a live preview. Streets reach every buildable pocket of the town, and blocks are zoned all the way through so neighbourhoods can grow. Pick a character (city, crossroads, hill, river or village) and a seed, then adjust blocks, curves, cul-de-sacs, downtown, parks, parking and roads out. The same settings on the same site always give the same town.
 
 ### Auto Maintain
 

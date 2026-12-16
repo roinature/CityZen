@@ -17,7 +17,7 @@ export const TOOL_ICONS = {
 
 /** Secondary right-side toolbar icons */
 export const SECONDARY_ICONS = {
-  autoFill: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),
+  planTown: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),
   autoMaintain: svg(
     '<path d="M14.6 6.2a4.2 4.2 0 0 1 5.2-1.6l-2.7 2.7.4 2.2 2.2.4 2.7-2.7" transform="translate(-1.6 0)" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M20.8 7.2a4.2 4.2 0 0 1-5.6 4.8l-7.4 7.4a2 2 0 0 1-2.9-2.9l7.4-7.4"/>',

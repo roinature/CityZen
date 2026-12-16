@@ -41,7 +41,7 @@ export interface TownSettings {
   exits: EdgeDirection[];
   /** How far out downtown towers reach. */
   downtown: number;
-  /** Share of suburban street frontage that gets a lot. */
+  /** Share of suburban land near streets that gets a lot. */
   lots: number;
   parks: number;
   parking: number;
@@ -69,7 +69,7 @@ export const DEFAULT_TOWN: TownSettings = {
   block: 4,
   ...TOWN_CHARACTER_KNOBS.city,
   exits: ['south'],
-  lots: 0.9,
+  lots: 1,
   parks: 0.1,
   parking: 0.15,
   services: true,
@@ -133,9 +133,13 @@ function mulberry32(seed: number): () => number {
 }
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+/** How far from a street lots are zoned: as deep as street water and sewage mains reach. */
+const LOT_DEPTH = 3;
 const NONE = 0, STREET = 1, MAIN_STREET = 2, AVENUE = 3;
 
 type Plan = Array<Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'density' | 'developmentLevel'>>;
+
+type UtilityAnchor = { type: BuildingType; x: number; z: number };
 
 class TownPlanner {
   private n = DEFAULT_GRID_SIZE;
@@ -171,8 +175,14 @@ class TownPlanner {
     for (const neighbor of this.neighbors) {
       for (const position of new Set(neighbor.positions)) this.layNeighborExit(neighbor.direction, position);
     }
+    // Big service plots are claimed first; the streets that fill the town go round them.
+    const utilityAnchors = s.services ? this.placeServices() : [];
+    this.fillStreets();
     this.emitStreets();
-    if (s.services) this.placeServices();
+    if (s.services) {
+      this.layUtilities(utilityAnchors);
+      this.placeWaterfront();
+    }
     this.zoneLots();
     return this.plan;
   }
@@ -506,6 +516,99 @@ class TownPlanner {
     }
   }
 
+  /** Steps over buildable land from each cell to the nearest street; -1 where there is no way. */
+  private streetDistance(passable: (x: number, z: number) => boolean): Int16Array {
+    const distance = new Int16Array(this.n * this.n).fill(-1);
+    const queue: number[] = [];
+    this.road.forEach((kind, i) => {
+      if (!kind) return;
+      distance[i] = 0;
+      queue.push(i);
+    });
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head];
+      const x = Math.floor(i / this.n), z = i % this.n;
+      for (const [dx, dz] of DIRS) {
+        const next = (x + dx) * this.n + z + dz;
+        if (!this.inside(x + dx, z + dz) || distance[next] >= 0 || !passable(x + dx, z + dz)) continue;
+        distance[next] = distance[i] + 1;
+        queue.push(next);
+      }
+    }
+    return distance;
+  }
+
+  /**
+   * Run side streets into every pocket of land too far from a street to build on,
+   * so neighbourhoods fill in between the streets that grew at random. Each round
+   * lays the streets that open up the most land first.
+   */
+  private fillStreets(): void {
+    const { s } = this;
+    const depth = Math.max(2, Math.ceil((s.block - 1) / 2));
+    const limit = Math.min(1, 0.45 + s.density);
+    const maxLength = s.block * 4 + 4;
+    const unserved = new Uint8Array(this.n * this.n);
+
+    /** Straight street from a road cell, cut off where it stops opening up land. */
+    const survey = (x: number, z: number, dir: number): { cells: Array<[number, number]>; served: number[]; score: number } | null => {
+      const [dx, dz] = DIRS[dir];
+      const [lx, lz] = DIRS[(dir + 1) & 3];
+      const cells: Array<[number, number]> = [];
+      const served: number[] = [];
+      let useful = 0;
+      let joins = false;
+      for (let step = 1; step <= maxLength; step++) {
+        const px = x + dx * step, pz = z + dz * step;
+        if (this.roadAt(px, pz)) { joins = step > 1; break; }
+        if (px < 2 || pz < 2 || px >= this.n - 2 || pz >= this.n - 2) break;
+        if (!this.free(px, pz) || !this.clear(px, pz, dir, 2, [])) break;
+        cells.push([px, pz]);
+        const before = served.length;
+        if (unserved[px * this.n + pz]) served.push(px * this.n + pz);
+        for (const side of [1, -1]) {
+          for (let k = 1; k <= depth; k++) {
+            const sx = px + lx * k * side, sz = pz + lz * k * side;
+            if (!this.free(sx, sz)) break;
+            if (unserved[sx * this.n + sz]) served.push(sx * this.n + sz);
+          }
+        }
+        if (served.length > before) useful = step;
+      }
+      // Through streets are worth more than dead ends, unless the town likes cul-de-sacs.
+      if (!joins) cells.length = useful;
+      else if (cells.length >= 6 && this.noise(x, z, 41 + dir) < s.culdesacs) cells.length -= 2;
+      if (cells.length < 3 || served.length < 4 || served.length < cells.length * 0.8) return null;
+      return { cells, served, score: served.length / (cells.length + 2) * (joins ? 1.3 : 1) + this.noise(x, z, 43 + dir) * 0.2 };
+    };
+
+    for (let round = 0; round < 16; round++) {
+      const distance = this.streetDistance((x, z) => this.free(x, z));
+      for (let i = 0; i < unserved.length; i++) {
+        unserved[i] = distance[i] > depth && this.reach(Math.floor(i / this.n), i % this.n) <= limit ? 1 : 0;
+      }
+      const candidates: Array<{ x: number; z: number; dir: number; score: number }> = [];
+      for (let x = 0; x < this.n; x++) {
+        for (let z = 0; z < this.n; z++) {
+          if (!this.roadAt(x, z)) continue;
+          for (let dir = 0; dir < 4; dir++) {
+            const street = survey(x, z, dir);
+            if (street) candidates.push({ x, z, dir, score: street.score });
+          }
+        }
+      }
+      if (!candidates.length) return;
+      candidates.sort((a, b) => b.score - a.score);
+      for (const { x, z, dir, score } of candidates) {
+        // Streets laid earlier this round may have taken its land; leave those for the next.
+        const street = survey(x, z, dir);
+        if (!street || street.score < score * 0.8) continue;
+        for (const [px, pz] of street.cells) this.setRoad(px, pz, STREET);
+        for (const i of street.served) unserved[i] = 0;
+      }
+    }
+  }
+
   /** Straightest route from the map edge to the streets, over open land. */
   private layExit(edge: EdgeDirection): void {
     const last = this.n - 1;
@@ -603,13 +706,18 @@ class TownPlanner {
     return DIRS.some(([dx, dz]) => kinds.includes(this.roadAt(x + dx, z + dz)));
   }
 
-  private placeServices(): void {
-    // A village's taxes only carry the basics.
+  /** Claim plots for public services, and return where they went. */
+  private placeServices(): UtilityAnchor[] {
+    // A village's taxes only carry the basics, but without care and safety people leave.
     const services: Array<[BuildingType, number]> = this.s.character === 'village' ? [
       [BuildingType.WATER_TOWER, 0.55],
       [BuildingType.SEWAGE_PUMP_STATION, 0.8],
       [BuildingType.ENERGY_SOLAR_FARM, 0.85],
       [BuildingType.ENERGY_SUBSTATION, 0.3],
+      [BuildingType.HEALTH_CLINIC, 0.35],
+      [BuildingType.EDU_ELEMENTARY, 0.45],
+      [BuildingType.POLICE_STATION, 0.4],
+      [BuildingType.FIRE_STATION, 0.5],
     ] : [
       [BuildingType.GOV_CITY_HALL, 0.35],
       [BuildingType.POLICE_STATION, 0.5],
@@ -625,7 +733,7 @@ class TownPlanner {
     ];
     if (this.s.character === 'hill') services.shift();
 
-    const utilityAnchors: Array<{ type: BuildingType; x: number; z: number }> = [];
+    const utilityAnchors: UtilityAnchor[] = [];
 
     // Place a Water Pump Station on a valid water source (coastline or aquifer)
     {
@@ -683,8 +791,14 @@ class TownPlanner {
       utilityAnchors.push({ type, x, z });
     }
 
-    // Lay underground water & sewage mains under streets; zoned neighborhoods conduct
-    // electricity automatically, so only stretch spaced power pylons to outlying utilities.
+    return utilityAnchors;
+  }
+
+  /**
+   * Lay underground water & sewage mains under streets; zoned neighborhoods conduct
+   * electricity automatically, so only stretch spaced power pylons to outlying utilities.
+   */
+  private layUtilities(utilityAnchors: readonly UtilityAnchor[]): void {
     const waterSet = new Set<number>();
     const sewageSet = new Set<number>();
     const powerSet = new Set<number>();
@@ -778,8 +892,10 @@ class TownPlanner {
         }
       }
     }
+  }
 
-    // On coastal or river plots, add waterfront docks/marina where streets approach the shore.
+  /** On coastal or river plots, add waterfront docks/marina where streets approach the shore. */
+  private placeWaterfront(): void {
     const waterfrontTypes: BuildingType[] = this.s.character === 'village'
       ? [BuildingType.WATERFRONT_DOCK]
       : [BuildingType.WATERFRONT_MARINA, BuildingType.WATERFRONT_DOCK];
@@ -816,17 +932,27 @@ class TownPlanner {
   private zoneLots(): void {
     const { s } = this;
     const industry = Math.floor(this.rand() * 4) * Math.PI / 2 + Math.PI / 4;
-    const hasIndustry = s.character !== 'village';
+    // Without industrial jobs nobody moves in, so a village gets a corner of small workshops.
+    const village = s.character === 'village';
+    // It has the countryside around it, and few taxpayers to keep up parks.
+    const parks = village ? s.parks / 2 : s.parks;
+
+    const depth = this.streetDistance((x, z) => this.free(x, z));
 
     for (let x = 0; x < this.n; x++) {
       for (let z = 0; z < this.n; z++) {
         if (!this.free(x, z)) continue;
         const d = this.reach(x, z);
         const central = d < s.downtown * 1.5;
-        const front = this.fronts(x, z);
-        // Downtown fills its blocks; elsewhere lots line the streets.
-        const second = DIRS.some(([dx, dz]) => this.free(x + dx, z + dz) && this.fronts(x + dx, z + dz));
-        if (!front && !(central && second)) continue;
+        // Blocks fill to the middle in town; roads leading out of it are only lined with lots.
+        const back = depth[x * this.n + z];
+        if (back < 1 || back > (d <= 1.02 ? LOT_DEPTH + 1 : 1)) continue;
+        if (back > LOT_DEPTH) {
+          if (d > 0.9 || !s.parks) continue;
+          // Too far in for the mains, so the middle of a large block is a green.
+          this.plan.push({ type: BuildingType.PARK, position: { x, z } });
+          continue;
+        }
         if (!central && this.rand() >= s.lots) continue;
 
         const onMain = this.fronts(x, z, [MAIN_STREET, AVENUE]);
@@ -837,9 +963,9 @@ class TownPlanner {
         if (d < s.downtown) {
           type = onMain || block < 0.5 ? BuildingType.ZONE_COMMERCIAL : BuildingType.ZONE_RESIDENTIAL;
           density = s.character !== 'village' && d < s.downtown * 0.65 ? ZoneDensity.HIGH : ZoneDensity.MEDIUM;
-        } else if (hasIndustry && d > 0.55 && sector > 0.82) {
+        } else if (d > 0.55 && sector > (village ? 0.88 : 0.82)) {
           type = BuildingType.ZONE_INDUSTRIAL;
-          density = block < 0.5 ? ZoneDensity.LOW : ZoneDensity.MEDIUM;
+          density = village || block < 0.5 ? ZoneDensity.LOW : ZoneDensity.MEDIUM;
         } else if ((onMain && d < 0.85) || (central && block < 0.35)) {
           type = BuildingType.ZONE_COMMERCIAL;
           density = central ? ZoneDensity.MEDIUM : ZoneDensity.LOW;
@@ -848,7 +974,7 @@ class TownPlanner {
         }
 
         const green = this.noise(Math.floor(x / 3), Math.floor(z / 3), 11);
-        if (type === BuildingType.ZONE_RESIDENTIAL && !onMain && green < s.parks) {
+        if (type === BuildingType.ZONE_RESIDENTIAL && !onMain && green < parks) {
           this.plan.push({ type: BuildingType.PARK, position: { x, z } });
           continue;
         }

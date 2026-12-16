@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CityRoom, DEFAULT_TOWN, calculateEdgeConnections, createEmptyGrid,
   getEffectiveSize, getTownNeighborConnections, isRoad, planTown,
+  TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, BuildingType, isZone, isUtilityConduit,
   type EdgeConnection, type WorldCityEntry,
 } from '../dist/index.js';
 
@@ -14,7 +15,7 @@ const crossings: EdgeConnection[] = [
   { direction: 'west', positions: [13, 53] },
 ];
 
-test('auto fill joins every neighbouring road to one street network, even beyond town extent', () => {
+test('town planner joins every neighbouring road to one street network, even beyond town extent', () => {
   const plan = planTown(createEmptyGrid(), settings, 'test', 'owner', crossings);
   const edges = calculateEdgeConnections(plan.buildings);
   for (const crossing of crossings) {
@@ -40,7 +41,7 @@ test('auto fill joins every neighbouring road to one street network, even beyond
   assert.equal(reached.size, cells.size);
 });
 
-test('auto fill skips blocked neighbour crossings instead of moving them to an unmatched position', () => {
+test('town planner skips blocked neighbour crossings instead of moving them to an unmatched position', () => {
   const terrain = createEmptyGrid();
   terrain[11][0].terrain = 'water';
   // The other crossing is on dry land, but cut off from the town by water.
@@ -93,5 +94,44 @@ test('corner crossings can turn inward and reach the town', () => {
     const positions = edges.find(e => e.direction === direction)?.positions ?? [];
     assert.ok(positions.includes(0));
     assert.ok(positions.includes(63));
+  }
+});
+
+test('every kind of town fills in: streets reach all its land, and lots fill the blocks between them', () => {
+  for (const character of TOWN_CHARACTERS) {
+    for (const block of [3, 4, 6, 8]) {
+      const town = { ...DEFAULT_TOWN, character, ...TOWN_CHARACTER_KNOBS[character], block };
+      const { buildings } = planTown(createEmptyGrid(), town, 'test', 'owner');
+      const size = createEmptyGrid().length;
+      const taken = new Set<number>();
+      for (const b of buildings) {
+        if (isUtilityConduit(b.type)) continue;
+        const { w, d } = getEffectiveSize(b.type, b.orientation);
+        for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
+          const cell = (b.position.x + dx) * size + b.position.z + dz;
+          assert.ok(!taken.has(cell), `${character}/${block}: overlap`);
+          taken.add(cell);
+        }
+      }
+      // Well inside the town, whatever its shape.
+      let land = 0, empty = 0;
+      for (let x = 0; x < size; x++) for (let z = 0; z < size; z++) {
+        if (Math.hypot((x - size / 2) / 18, (z - size / 2) / 10) > 1) continue;
+        land++;
+        if (!taken.has(x * size + z)) empty++;
+      }
+      assert.ok(empty / land < 0.05, `${character}/${block}: ${empty} of ${land} cells empty`);
+    }
+  }
+});
+
+test('every kind of town has homes, shops and industry, so that people can find work', () => {
+  for (const character of TOWN_CHARACTERS) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const { buildings } = planTown(createEmptyGrid(), { ...DEFAULT_TOWN, character, ...TOWN_CHARACTER_KNOBS[character], seed }, 'test', 'owner');
+      for (const type of [BuildingType.ZONE_RESIDENTIAL, BuildingType.ZONE_COMMERCIAL, BuildingType.ZONE_INDUSTRIAL]) {
+        assert.ok(buildings.filter(b => isZone(b.type) && b.type === type).length >= 10, `${character}/${seed}: ${type}`);
+      }
+    }
   }
 });

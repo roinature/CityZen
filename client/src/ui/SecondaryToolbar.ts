@@ -3,7 +3,7 @@ import { EXPLORE_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
-  onAutoFill: () => void;
+  onPlanTown: () => void;
   onAutoMaintain: () => void;
   onExploreToggle: () => boolean;
   onExploreSelect: (kind: ExploreKind) => void;
@@ -71,13 +71,13 @@ export class SecondaryToolbar {
       },
     );
 
-    const autoFillBtn = this.createButton(
-      'Auto fill',
-      'Preview a town layout connected to neighbouring roads',
-      SECONDARY_ICONS.autoFill,
+    const planTownBtn = this.createButton(
+      'Town Planner',
+      'Plan streets and neighbourhoods for the whole city',
+      SECONDARY_ICONS.planTown,
       () => {
         this.setExploreOpen(false);
-        this.callbacks.onAutoFill();
+        this.callbacks.onPlanTown();
       },
     );
 
@@ -141,7 +141,7 @@ export class SecondaryToolbar {
 
     mainRail.append(
       financeBtn,
-      autoFillBtn,
+      planTownBtn,
       autoMaintainBtn,
       this.exploreBtn,
       sep1,

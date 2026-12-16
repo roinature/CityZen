@@ -771,18 +771,20 @@ function stopExploring(chosen = false): void {
   exploreMode.stop(chosen);
 }
 
+function openTownPlanner(): void {
+  if (!cityState) return;
+  if (isReadOnlyCity || cityState.ownerId !== playerId) {
+    footerIndicator.toast('Only the city owner can use the Town Planner', 2500);
+    return;
+  }
+  if (exploreMode.isActive() || explorePicking) stopExploring();
+  toolbar.close();
+  townPlanner.show(cityState);
+}
+
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   onFinance: toggleFinancePanel,
-  onAutoFill: () => {
-    if (!cityState) return;
-    if (isReadOnlyCity || cityState.ownerId !== playerId) {
-      footerIndicator.toast('Only the city owner can use Auto fill', 2500);
-      return;
-    }
-    if (exploreMode.isActive() || explorePicking) stopExploring();
-    toolbar.close();
-    townPlanner.show(cityState);
-  },
+  onPlanTown: openTownPlanner,
   onAutoMaintain: () => {
     if (!cityState) return;
     if (isReadOnlyCity || cityState.ownerId !== playerId) {
@@ -1666,6 +1668,7 @@ const gameMenu = new GameMenu(uiRoot, {
   fetchCities: async () => {
     return gameClient.listCities();
   },
+  onPlanTown: openTownPlanner,
   onRestart: () => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — cannot restart', 2500);
