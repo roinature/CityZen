@@ -328,7 +328,9 @@ export class StreetFurniture {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
     const driveways: DepotDriveway[] = [];
+    const rails = new Set<string>();
     for (const b of buildings) {
+      if (isRailTrack(b.type)) rails.add(`${b.position.x},${b.position.z}`);
       if (!isRoad(b.type) && !isRailTrack(b.type)) {
         lots.set(`${b.position.x},${b.position.z}`, b);
         if (isFleetBuilding(b.type)) {
@@ -402,7 +404,8 @@ export class StreetFurniture {
           const binAt = at(0.06, -0.26);
           if (clear(binAt)) stopBins.push({ ...binAt, ...facing });
         }
-        if (phase === 0 && !stop) {
+        // No street trees where the next cell is railway: they would stand on or over the track.
+        if (phase === 0 && !stop && !rails.has(`${lx},${lz}`)) {
           const pt = at(SIDEWALK * 0.7, 0);
           if (clear(pt)) trees.push({ ...pt, scale: 0.62 + roll(x, z, d) * 0.2, roll: roll(x, z, d + 7), pit: true });
         }

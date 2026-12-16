@@ -280,6 +280,11 @@ export function isRailBuilding(type: BuildingType): boolean {
   return isRailTrack(type) || isRailStation(type);
 }
 
+/** Open green space, which roads and rail tracks may be built straight over. */
+export function isPark(type: BuildingType): boolean {
+  return type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK;
+}
+
 /** Whether road vehicles can drive across this tile (roads + rail level crossings). */
 export function isRoadDrivable(type: BuildingType): boolean {
   return isRoad(type) || type === BuildingType.RAIL_CROSSING;
