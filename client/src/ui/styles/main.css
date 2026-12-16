@@ -4114,7 +4114,8 @@ body.driving .building-card {
   animation: building-card-in 0.16s ease-out;
 }
 
-.building-card[hidden] {
+.building-card[hidden],
+.building-card [hidden] {
   display: none;
 }
 

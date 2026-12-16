@@ -62,6 +62,7 @@ import {
   isUpgradableBuilding,
   isUtilityConduit,
   isRailStation,
+  isRoad,
   isWaterFacilityBuilding,
   isZone,
   type BuildingUpgradeTier,
@@ -578,7 +579,11 @@ export class BuildingCard {
     this.renderAlert(building, state);
     this.renderCardData(building, state, utilities);
     this.renderUpgrades(building, state);
-    if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
+    const onBridge = isRoad(building.type);
+    for (const el of [this.fleetEl, this.occupancyEl, this.usageEl]) el.parentElement!.hidden = onBridge;
+    if (onBridge) {
+      // Nobody lives or works on a bridge.
+    } else if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
       this.fleetEl.textContent = 'Opens when construction finishes.';
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
@@ -608,7 +613,7 @@ export class BuildingCard {
     const bridge = getBridge(state.grid, state.buildings, building);
     this.titleEl.textContent = this.callbacks.getDesignName?.(building) ?? (bridge ? `${def.label} Bridge` : def.label);
 
-    const subParts = [cat.label];
+    const subParts = [bridge ? `${bridge.cells}-tile span` : cat.label];
     if (isZone(building.type)) {
       const densityLabel = (building.density ?? ZoneDensity.MEDIUM);
       subParts[0] = `${densityLabel.charAt(0).toUpperCase() + densityLabel.slice(1)} Density`;
@@ -658,6 +663,8 @@ export class BuildingCard {
     } else if (fleetCfg && !vehicleAccess) {
       badgeText = noAccessText;
       badgeTone = 'warn';
+    } else if (isRoad(building.type)) {
+      badgeText = 'Open';
     } else if (isWaterFacilityBuilding(building.type)) {
       const ps = utilities.waterPipeState.get(building.id);
       if (ps === 'dry') { badgeText = 'Dry / Offline'; badgeTone = 'alert'; }
@@ -1783,13 +1790,13 @@ export class BuildingCard {
     const paid = getBuildingTotalInvestedCost(building) + (this.lastState ? getBridgeUpgradeSpend(this.lastState.grid, building) : 0);
     const refund = Math.floor(paid / 2);
     this.designBtn.hidden = this.readOnly || !this.callbacks.canEditDesign?.(building);
-    this.moveBtn.hidden = this.readOnly;
+    this.moveBtn.hidden = this.readOnly || isRoad(building.type);
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
       this.demolishBtn.textContent = `Confirm (+${formatMoney(refund)})`;
       this.demolishBtn.classList.add('confirm');
     } else {
-      this.demolishBtn.textContent = `Demolish (+${formatMoney(refund)})`;
+      this.demolishBtn.textContent = `${isRoad(building.type) ? 'Demolish Tile' : 'Demolish'} (+${formatMoney(refund)})`;
       this.demolishBtn.classList.remove('confirm');
     }
   }

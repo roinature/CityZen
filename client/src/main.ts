@@ -502,7 +502,7 @@ function finishMoveMode(restoreSelection?: PlacedBuilding | null): void {
 }
 
 function beginMoveBuilding(building: PlacedBuilding): void {
-  if (isReadOnlyCity || !cityState) return;
+  if (isReadOnlyCity || !cityState || isRoad(building.type)) return;
   setToolMode('pointer');
   const targetLayer = getBuildingUtilityLayer(building.type);
   if (targetLayer !== 'surface' && cityRenderer.getActiveLayer() === 'surface') {

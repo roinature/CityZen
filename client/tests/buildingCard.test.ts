@@ -172,7 +172,7 @@ test('BoatManager reports waterfront berth status and dispatches inbound vessels
   assert.equal(status1.vessels[0].phase, 'cruising');
 });
 
-test('GridRaycaster.pickBuilding selects 3D buildings and ignores roads', () => {
+test('GridRaycaster.pickBuilding selects 3D buildings and bridges, and ignores roads on land', () => {
   const { room } = createTestRoom();
   room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.ROAD_STREET);
   room.placeBuilding('p1', { x: 12, z: 10 }, BuildingType.HEALTH_HOSPITAL);
@@ -204,6 +204,10 @@ test('GridRaycaster.pickBuilding selects 3D buildings and ignores roads', () => 
   const roadSx = ((roadVec.x + 1) / 2) * 800;
   const roadSy = ((-roadVec.y + 1) / 2) * 600;
   assert.equal(raycaster.pickBuilding(roadSx, roadSy, cam, room.state), null);
+
+  // The same road over water is a bridge, which can be selected
+  room.state.grid[10][10].terrain = 'water';
+  assert.equal(raycaster.pickBuilding(roadSx, roadSy, cam, room.state)?.type, BuildingType.ROAD_STREET);
 
   // Project commercial tower (18.5, 10.5) to screen -> selects zone
   const zoneVec = new THREE.Vector3(18.5 * CELL_SIZE, 0, 10.5 * CELL_SIZE).project(cam);
