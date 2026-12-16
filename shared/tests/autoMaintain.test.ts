@@ -312,6 +312,62 @@ test('modern plants take over from sprawling old ones, which run until the new o
   assert.ok(room.state.buildings.every(b => b.retireAt === undefined));
 });
 
+/** A fully grown, high-density town that needs more than half a nuclear plant's output. */
+function makeMetropolis(): CityRoom {
+  const room = makeRoom();
+  room.generateTown({ ...DEFAULT_TOWN, services: false, built: 1, seed: 5 });
+  for (const b of room.state.buildings) if (isZone(b.type)) Object.assign(b, { density: ZoneDensity.HIGH, developmentLevel: 3 });
+  finishConstruction(room.state);
+  room.state.resources.money = 5e9;
+  return room;
+}
+const nuclearIn = (plan: ReturnType<typeof planMaintenance>) =>
+  plan.actions.filter(a => a.kind === 'place' && a.type === BuildingType.ENERGY_NUCLEAR_PLANT).length;
+
+test('a large city without power starts on a nuclear plant, and orders only one', () => {
+  const room = makeMetropolis();
+  room.autoMaintain('p1', UTILITIES, 5e9);
+  finishConstruction(room.state);
+  assert.equal(shortages(room.state), 0);
+  assert.equal(countOf(room, BuildingType.ENERGY_NUCLEAR_PLANT), 1);
+  room.state.resources.money = 5e9;
+  assert.equal(nuclearIn(planMaintenance(room.state, { categories: UTILITIES, budget: 5e9 })), 0);
+});
+
+test('a large city run on small plants moves to nuclear, unless replacing is turned off', () => {
+  const room = makeMetropolis();
+  room.autoMaintain('p1', ['power'], 2.5e9);
+  finishConstruction(room.state);
+  const small = () => countOf(room, BuildingType.ENERGY_WIND_TURBINE) + countOf(room, BuildingType.ENERGY_SOLAR_FARM);
+  const before = small();
+  assert.ok(before > 10);
+  assert.equal(countOf(room, BuildingType.ENERGY_NUCLEAR_PLANT), 0);
+  const { unpoweredBuildings, brownoutBuildings } = evaluateCityUtilities(room.state).summary;
+  assert.equal(unpoweredBuildings + brownoutBuildings, 0);
+
+  room.state.resources.money = 5e9;
+  assert.deepEqual(planMaintenance(room.state, { categories: ['power'], budget: 5e9, modernize: false }).actions, []);
+  assert.equal(room.autoMaintain('p1', ['power'], 5e9).success, true);
+  for (let tick = 0; tick < 5; tick++) {
+    room.worldTick({ ...room.state.clock, gameTimeMs: room.state.clock.gameTimeMs + GAME_MS_PER_TICK });
+    const { summary } = evaluateCityUtilities(room.state);
+    assert.equal(summary.unpoweredBuildings + summary.brownoutBuildings, 0, `short of power at tick ${tick}`);
+  }
+  assert.equal(countOf(room, BuildingType.ENERGY_NUCLEAR_PLANT), 1);
+  assert.ok(small() < before / 2, `${small()} of ${before} small plants left`);
+});
+
+test('the budget quoted for a nuclear plant really does buy one', () => {
+  const room = makeMetropolis();
+  for (const categories of [['power'], UTILITIES] as const) {
+    const plan = planMaintenance(room.state, { categories, budget: 5e8 });
+    assert.equal(nuclearIn(plan), 0);
+    const quoted = Number(/With \$([\d.]+) billion/.exec(plan.notes.power ?? '')?.[1]);
+    assert.ok(quoted > 0, plan.notes.power);
+    assert.equal(nuclearIn(planMaintenance(room.state, { categories, budget: quoted * 1e9 })), 1, `at $${quoted} billion`);
+  }
+});
+
 test('nothing is taken down when replacing is turned off, or when it cannot be paid for', () => {
   const room = makeSprawl();
   const retired = (options: { budget: number; modernize?: boolean }) =>

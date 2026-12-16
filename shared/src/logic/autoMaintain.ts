@@ -133,8 +133,9 @@ const GROWTH_HORIZON = 0.5;
 const INVEST_SHARE = 0.85;
 /** Buying this many small power plants at once is worth a word about saving for a big one. */
 const MANY_SMALL_PLANTS = 3;
-/** ...in a city that would use at least this share of it. */
+/** A grid moves to a big plant once it would use this share of one, though small plants cost less per MW. */
 const BIG_PLANT_USE = 0.5;
+const BIG_PLANT = BuildingType.ENERGY_NUCLEAR_PLANT;
 /** Old plants go when the rest can carry the load at this share of capacity, leaving room to grow. */
 const RETIRE_LOAD = 0.7;
 /** What being rid of a coal plant is worth, beyond its land, upkeep and effect on happiness. */
@@ -834,6 +835,8 @@ class Planner {
   private readonly industrialLots: number;
   private readonly sewagePlots = new Set<number>();
   private powerCanWait = false;
+  /** How much more budget a big plant would have taken, where one was wanted. */
+  private bigPlantShortfall = 0;
   /** Pipe layouts are slow to work out, and planning on a tight budget asks for the same ones again. */
   private readonly layouts = new Map<string, ReturnType<typeof layoutPipes>>();
 
@@ -852,14 +855,13 @@ class Planner {
     // Before replacing plants, so the new ones are sized for the denser city.
     if (this.selected.has('zones')) this.planZones();
     if (this.modernizing) this.modernize();
-    const { old, modern: [flagship] } = MODERN_TECH[0];
-    const { cost, label, effects } = BUILDING_DEFS[flagship];
-    const demand = this.draft.report().networks.power.demand.reduce((sum, mw) => sum + mw, 0);
-    const small = this.draft.actions.filter(a => a.kind === 'place' && a.category === 'power' && old.includes(a.type));
-    if (this.draft.limitedByBudget && small.length >= MANY_SMALL_PLANTS
-      && demand >= effects.powerGenerationMW! * BIG_PLANT_USE && this.budget * INVEST_SHARE < cost) {
-      const enough = Math.ceil(cost / INVEST_SHARE / 1e8) / 10;
-      this.note('power', `With $${enough} billion or more to spend, this could start on a ${label} instead of small plants`);
+    const small = this.draft.actions.filter(a =>
+      a.kind === 'place' && a.category === 'power' && isGeneratorBuilding(a.type) && a.type !== BIG_PLANT);
+    if (this.bigPlantShortfall > 0 && small.length >= MANY_SMALL_PLANTS
+      && this.draft.report().networks.power.demand.some((_, cid) => this.needsBigPlant(cid))
+      && this.draft.openSites(BIG_PLANT).length) {
+      const enough = Math.ceil((this.budget + this.bigPlantShortfall) / 1e8) / 10;
+      this.note('power', `With $${enough} billion or more to spend, this could start on a ${BUILDING_DEFS[BIG_PLANT].label} instead of small plants`);
     }
     const coal = this.draft.actions.find(a => a.kind !== 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT);
     if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
@@ -1025,20 +1027,44 @@ class Planner {
     return route.reverse().every(c => this.draft.place(category, type, c) !== null);
   }
 
+  /** Whether a grid uses enough, beyond what its big plants supply, to be worth another. */
+  private needsBigPlant(cid: number): boolean {
+    const { demand, componentOf } = this.draft.report().networks.power;
+    const output = BUILDING_DEFS[BIG_PLANT].effects.powerGenerationMW!;
+    const supplied = this.draft.buildings
+      .filter(b => b.type === BIG_PLANT && componentOf.get(b.id) === cid)
+      .reduce((sum, b) => sum + output * getUpgradeOutputMultiplier(b), 0);
+    return demand[cid] - supplied >= output * BIG_PLANT_USE;
+  }
+
+  /** Whether a big plant leaves enough money for the rest of the work. Notes what is missing if not. */
+  private canFundBigPlant(): boolean {
+    const { draft } = this;
+    const short = BUILDING_DEFS[BIG_PLANT].cost / INVEST_SHARE - draft.remaining();
+    if (short <= 0) return true;
+    // The big plant would have been bought instead of the small ones, not on top of them.
+    const instead = draft.actions.filter(a => isGeneratorBuilding(a.type)).reduce((sum, a) => sum + a.cost, 0);
+    this.bigPlantShortfall = Math.max(this.bigPlantShortfall, short - instead);
+    return false;
+  }
+
   private buildFirstGenerator(category: MaintenanceCategory, targets: PlacedBuilding[]): boolean {
     const { draft } = this;
     const demand = draft.buildings.reduce((sum, b) => sum + getBuildingUtilityProfile(b).powerDemandMW, 0);
     const near = draft.spread(targets.flatMap(b => draft.footprint(b)), GENERATOR_REACH);
     const center = centroid(targets);
+    const build = (type: BuildingType) => {
+      const site = draft.findSite(type, (cells, p) =>
+        (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
+      return site >= 0 && draft.place(category, type, site) !== null;
+    };
+    if (demand >= BUILDING_DEFS[BIG_PLANT].effects.powerGenerationMW! * BIG_PLANT_USE
+      && this.canFundBigPlant() && draft.attempt(() => build(BIG_PLANT))) return true;
     return this.chooseCleanest(GENERATOR_TIERS.map(types => types.map(type => ({
       gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
       price: ownershipPrice(type),
       cost: BUILDING_DEFS[type].cost,
-      run: () => {
-        const site = draft.findSite(type, (cells, p) =>
-          (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
-        return site >= 0 && draft.place(category, type, site) !== null;
-      },
+      run: () => build(type),
     }))), Math.max(0.1, demand / LOAD_TARGET), 0);
   }
 
@@ -1049,6 +1075,8 @@ class Planner {
       const { capacity, demand, componentOf } = draft.report().networks.power;
       const cid = capacity.findIndex((mw, i) => mw > 0 && demand[i] > mw * LOAD_TRIGGER);
       if (cid < 0) return true;
+      if (this.needsBigPlant(cid) && this.canFundBigPlant()
+        && draft.attempt(() => this.addGenerator(category, BIG_PLANT, cid))) continue;
       const tiers = GENERATOR_TIERS.map(types => {
         const options: Option[] = draft.buildings
           .filter(b => componentOf.get(b.id) === cid && types.includes(b.type))
@@ -1412,7 +1440,8 @@ class Planner {
   /**
    * Lets modern plants take over from old and small ones. A network that has spare modern
    * capacity just sheds the old plants; otherwise a modern plant is built when the land,
-   * upkeep and refunds it frees up are worth its price.
+   * upkeep and refunds it frees up are worth its price. A city big enough for a nuclear plant
+   * gets one whatever it frees up, to stop small plants taking over its land.
    */
   private modernize(): void {
     const { draft } = this;
@@ -1442,7 +1471,9 @@ class Planner {
             const count = !tech.several ? 1 : old.length
               ? Math.max(1, Math.ceil((demand[cid] / load - total + BUILDING_DEFS[old[0].type].effects.powerGenerationMW! * getUpgradeOutputMultiplier(old[0])) / effects.powerGenerationMW!)) : 0;
             const price = ownershipPrice(type) * count;
-            if (!count || worth < price) return false;
+            const outgrown = type === BIG_PLANT && old.length > 0 && this.needsBigPlant(cid);
+            if (!count || (!outgrown && worth < price)) return false;
+            if (outgrown && !this.canFundBigPlant()) return false;
             const cost = BUILDING_DEFS[type].cost * count;
             if (!draft.afford(cost)) return false;
             if (!draft.openSites(type).length) {
@@ -1457,7 +1488,8 @@ class Planner {
               }
               const plant = draft.actions.slice(before).find(a => a.kind === 'place' && a.type === type)!;
               const extras = draft.actions.slice(before).reduce((sum, a) => sum + a.cost, 0) - cost;
-              return this.retireOld(tech, plant.buildingId, load) >= price + extras;
+              const freed = this.retireOld(tech, plant.buildingId, load);
+              return outgrown ? freed > 0 : freed >= price + extras;
             });
           });
         });
