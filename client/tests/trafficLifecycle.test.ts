@@ -200,3 +200,32 @@ test('garage arrivals face forward from either direction at normal and low frame
     assert.ok(Math.hypot(f.car.x-depot.bayX,f.car.z-depot.bayZ)<.05);
   }
 });
+
+test('an unconnected road never gets cars, and loses those on it when it is cut off',()=>{
+  const f=fixture(true);
+  const street=(x:number,z:number)=>({id:`cut-${id++}`,type:BT.ROAD_STREET,position:{x,z},placedBy:'qa',placedAt:0} as PlacedBuilding);
+  const island=Array.from({length:30},(_,i)=>street(15+i,30));
+  const link=Array.from({length:19},(_,i)=>street(20,11+i));
+  const station={id:'cut-police',type:BT.POLICE_STATION,position:{x:25,z:31},placedBy:'qa',placedAt:0} as PlacedBuilding;
+  const main=f.state.buildings;
+  const onIsland=()=>f.m.cars.filter((c:any)=>c.z>=30).length;
+
+  f.state.buildings=[...main,...island,station];
+  f.manager.setMaxCars(12);
+  for(let i=0;i<60*60;i++){f.manager.update(1/60,f.state);assert.equal(onIsland(),0);}
+  assert.ok(f.m.cars.length>0,'the connected road keeps its traffic');
+  assert.equal(f.manager.getDepotFleetStatus(station.id,f.state).hasRoadAccess,false);
+
+  f.state.buildings=[...main,...island,...link,station];
+  for(let i=0;i<180*60&&!onIsland();i++)f.manager.update(1/60,f.state);
+  assert.ok(onIsland()>0,'cars use the road once it is joined up');
+  assert.equal(f.manager.getDepotFleetStatus(station.id,f.state).hasRoadAccess,true);
+
+  const riding=f.m.cars.find((c:any)=>c.z>=30);
+  f.manager.setRiding(riding);
+  f.state.buildings=[...main,...island,station];
+  f.manager.update(1/60,f.state);
+  assert.deepEqual(f.m.cars.filter((c:any)=>c.z>=30),[riding],'only the car the player rides in stays');
+  f.manager.setRiding(null);f.manager.update(1/60,f.state);
+  assert.equal(onIsland(),0);
+});

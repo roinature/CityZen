@@ -214,4 +214,8 @@ Pure TypeScript modules in `shared/` handle placement validation, economy, Maslo
 
 ### Car System
 
-The client-side `CarManager` spawns animated cars on road tiles. Cars navigate by preferring to continue straight, turning at intersections, and reversing at dead ends. Car count scales with the number of road tiles placed. Press **C** or tap **Drive** to take a car for a drive yourself.
+The client-side `CarManager` spawns animated cars on road tiles. Cars navigate by preferring to continue straight, turning at intersections, and reversing at dead ends. Car count scales with the number of connected road tiles.
+
+An **unconnected road** has no drive to the map edge (or, in a town whose roads never reach the edge, to its largest road network). It has no cars, its depots cannot send vehicles out, and each of its tiles is tinted red with a no-entry sign until it is joined up.
+
+Press **C** or tap **Drive** to take a car for a drive yourself.

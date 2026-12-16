@@ -1,4 +1,5 @@
 import { operatingCity } from './construction.js';
+import { findUnconnectedRoadCells, roadCellKey } from './unconnectedRoads.js';
 import { BuildingType, isRoadDrivable, isRoundabout, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
@@ -388,8 +389,12 @@ function planRoute(state: CityState, line: Pick<BusLine, 'startDepotId' | 'endDe
   const end = roads.byId.get(line.endDepotId);
   if (start?.type !== BuildingType.TRANS_BUS_DEPOT) return { ok: false, path: [], error: 'Its starting depot is gone' };
   if (end?.type !== BuildingType.TRANS_BUS_DEPOT) return { ok: false, path: [], error: 'Its final depot is gone' };
-  const startAccess = getBuildingRoadAccess(state, start, roads);
-  if (!startAccess.length) return { ok: false, path: [], error: 'The starting depot has no road beside it' };
+  const startRoads = getBuildingRoadAccess(state, start, roads);
+  if (!startRoads.length) return { ok: false, path: [], error: 'The starting depot has no road beside it' };
+  // Every later leg stays on the network it sets off from.
+  const unconnected = findUnconnectedRoadCells([...roads.byId.values()], roads.size);
+  const startAccess = startRoads.filter(p => !unconnected.has(roadCellKey(p.x, p.z, roads.size)));
+  if (!startAccess.length) return { ok: false, path: [], error: 'The starting depot is on an unconnected road' };
   const endAccess = getBuildingRoadAccess(state, end, roads);
   if (!endAccess.length) return { ok: false, path: [], error: 'The final depot has no road beside it' };
   for (let i = 0; i < line.stops.length; i++) {

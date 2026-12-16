@@ -49,6 +49,7 @@ import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
 import { ContractPanel } from './ui/ContractPanel.js';
 import { BusLineEditor } from './ui/BusLineEditor.js';
 import { BusLineOverlay } from './scene/BusLineOverlay.js';
+import { UnconnectedRoadOverlay } from './scene/UnconnectedRoadOverlay.js';
 import { createTerrain } from './world/Terrain.js';
 import { setTerrainRelief } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
@@ -198,6 +199,7 @@ onHeightFieldChange(field => {
   GridRaycaster.setGround(field);
 });
 const edgeRoadIndicator = new EdgeRoadIndicator(sceneManager.scene);
+const unconnectedRoadOverlay = new UnconnectedRoadOverlay(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 utilityExportIndicator.setTownSource(id => gameClient?.getTownState?.(id) ?? null);
 
@@ -206,6 +208,7 @@ const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 onHeightFieldChange(field => {
   cityRenderer.setGround(field);
   edgeRoadIndicator.refresh();
+  unconnectedRoadOverlay.refresh();
 });
 // The player's other towns and open land on the tiles around the town on screen.
 const regionView = new RegionView(sceneManager.scene);
@@ -276,6 +279,7 @@ function beginCityLoad(label: string, keepView = false): void {
   setToolMode('pointer');
   cityRenderer.clear();
   edgeRoadIndicator.clear();
+  unconnectedRoadOverlay.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
   busLineEditor.close();
@@ -959,8 +963,9 @@ const contractPanel = new ContractPanel(uiRoot, {
   },
 });
 
-/** Redraw the connection point beacons and update an open contracts panel. */
+/** Redraw the connection point beacons and unconnected road markings, and update an open contracts panel. */
 function refreshConnectionPoints(state: CityState): void {
+  unconnectedRoadOverlay.update(state);
   state = cityRenderer.getOperatingCity() ?? state;
   edgeRoadIndicator.update(state.buildings, worldState, state.id);
   utilityExportIndicator.update(state, worldState);
@@ -1713,6 +1718,7 @@ const gameMenu = new GameMenu(uiRoot, {
     exploreMode.stop();
     cityRenderer.clear();
     edgeRoadIndicator.clear();
+    unconnectedRoadOverlay.clear();
     utilityExportIndicator.clear();
     contractPanel.hide();
     carManager.clear();
@@ -1727,6 +1733,7 @@ const gameMenu = new GameMenu(uiRoot, {
     cityState = null;
     cityRenderer.clear();
     edgeRoadIndicator.clear();
+    unconnectedRoadOverlay.clear();
     utilityExportIndicator.clear();
     contractPanel.hide();
     carManager.clear();

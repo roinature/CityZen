@@ -1,3 +1,4 @@
+import { findUnconnectedRoadCells, roadCellKey } from './unconnectedRoads.js';
 import { isUnderConstruction } from './construction.js';
 import { newId } from '../sim/id.js';
 import { BUILDING_DEFS } from '../constants/buildings.js';
@@ -58,14 +59,31 @@ export const EMERGENCY_LABELS: Record<CityEmergencyKind, string> = {
 // ── Helpers ──────────────────────────────────────────────────
 
 /**
- * Whether a building fronts at least one non-roundabout road tile so a vehicle can reach it.
+ * Whether a building fronts at least one non-roundabout road tile, connected or not.
  * `byId`: the city's buildings, for callers that ask about many of them.
  */
 export function hasRoadFrontage(state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>): boolean {
+  return frontsRoad(state, b, byId);
+}
+
+/**
+ * Whether vehicles can reach a building: it fronts a road that is not unconnected.
+ * `unconnected`: the city's unconnected road cells, for callers that ask about many buildings.
+ */
+export function hasVehicleAccess(
+  state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>,
+  unconnected: ReadonlySet<number> = findUnconnectedRoadCells(state.buildings, state.grid.length),
+): boolean {
+  return frontsRoad(state, b, byId, unconnected);
+}
+
+function frontsRoad(
+  state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>, except?: ReadonlySet<number>,
+): boolean {
   const { w, d } = getEffectiveSize(b.type, b.orientation);
   const size = state.grid.length;
   const isReachableRoad = (x: number, z: number): boolean => {
-    if (x < 0 || z < 0 || x >= size || z >= size) return false;
+    if (x < 0 || z < 0 || x >= size || z >= size || except?.has(roadCellKey(x, z, size))) return false;
     const cell = state.grid[x]?.[z];
     const bid = cell?.buildingId ?? cell?.railId;
     if (!bid) return false;
@@ -91,10 +109,12 @@ export function hasOperationalResponder(
   utilities?: UtilityGridReport,
 ): boolean {
   const allowed = KIND_SERVICE_BUILDINGS[kind];
+  let unconnected: ReadonlySet<number> | undefined;
   for (const b of state.buildings) {
     if (!allowed.includes(b.type) || isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) continue;
     if (getEffectiveFleetSize(b) <= 0) continue;
-    if (!hasRoadFrontage(state, b)) continue;
+    unconnected ??= findUnconnectedRoadCells(state.buildings, state.grid.length);
+    if (!hasVehicleAccess(state, b, undefined, unconnected)) continue;
     if (utilities) {
       const st = utilities.buildings.get(b.id);
       if (st && st.efficiency <= 0) continue;
@@ -112,11 +132,12 @@ function getTargetCandidates(
 ): PlacedBuilding[] {
   const candidates: PlacedBuilding[] = [];
   const byId = new Map(state.buildings.map(b => [b.id, b]));
+  const unconnected = findUnconnectedRoadCells(state.buildings, state.grid.length);
   for (const b of state.buildings) {
     if (activeBuildingIds.has(b.id)) continue;
     if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
     if (isZone(b.type) && (b.developmentLevel ?? 0) <= 0) continue;
-    if (!hasRoadFrontage(state, b, byId)) continue;
+    if (!hasVehicleAccess(state, b, byId, unconnected)) continue;
 
     if (kind === 'robbery') {
       // Commercial shops, residential homes, and civic offices

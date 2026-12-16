@@ -1000,7 +1000,7 @@ export class CarManager {
   // ── Population ────────────────────────────────────────────
 
   private adjustCarCount(net: RoadNetwork, dt: number): void {
-    const desired = Math.min(this.maxCarLimit, Math.floor(net.tiles.length * CARS_PER_ROAD * this.trafficFactor));
+    const desired = Math.min(this.maxCarLimit, Math.floor(net.connectedCount * CARS_PER_ROAD * this.trafficFactor));
     let active = 0, present = 0;
     for (const car of this.cars) {
       if (car.service || car.leaving >= 0 || car.lotSlot) continue;
@@ -1463,7 +1463,7 @@ export class CarManager {
   private refreshDepots(net: RoadNetwork, buildings: readonly PlacedBuilding[]): void {
     const isUsableRoad = (x: number, z: number): boolean => {
       const t = net.tileAt(x, z);
-      return Boolean(t && !t.roundabout && !t.junction && !t.railCrossing && t.links);
+      return Boolean(t?.connected && !t.roundabout && !t.junction && !t.railCrossing && t.links);
     };
     const next = new Map<string, Depot>();
     for (const b of buildings) {
@@ -1634,7 +1634,7 @@ export class CarManager {
     let bestScore = Infinity;
     const visit = (x: number, z: number, side: number) => {
       const t = net.tileAt(x, z);
-      if (!t || t.roundabout || t.junction || t.railCrossing || !t.links) return;
+      if (!t?.connected || t.roundabout || t.junction || t.railCrossing || !t.links) return;
       const score = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
       if (score < bestScore) {
         bestScore = score;
@@ -1749,7 +1749,7 @@ export class CarManager {
   /** The road tile a cab can pull up on for a kerb, or null (junctions, roundabouts and level crossings will not do). */
   private kerbTile(net: RoadNetwork, kerb: CabKerb): Tile | null {
     const t = net.tileAt(kerb.x, kerb.z);
-    return t && !t.roundabout && !t.junction && !t.railCrossing && t.links ? t : null;
+    return t?.connected && !t.roundabout && !t.junction && !t.railCrossing && t.links ? t : null;
   }
 
   /** Turns a free cab towards a fare; false if it cannot get there. */
@@ -2582,7 +2582,15 @@ export class CarManager {
     return false;
   }
 
-  /** Advances one car; only removes it beyond the map or fully inside a garage. */
+  /** Whether a car is on a road that has since become unconnected (not one the player is in or has driven). */
+  private isCutOff(car: Car): boolean {
+    if (car.manual || car.lotSlot || car === this.riding || !this.network) return false;
+    // On a depot's driveway, the road it is leaving or heading for decides.
+    const at = this.network.tileAt(Math.floor(car.x), Math.floor(car.z)) ?? car.tiles[this.currentStep(car)];
+    return !!at && !at.connected;
+  }
+
+  /** Advances one car; only removes it beyond the map, fully inside a garage, or on an unconnected road. */
   private move(car: Car, dt: number): boolean {
     if (car.manual) {
       car.age += dt;
@@ -2591,6 +2599,7 @@ export class CarManager {
       return car.wreckedAt === undefined || this.time - car.wreckedAt < WRECK_SECONDS
         || car === this.riding || this.driverNear(car.x, car.z, WRECK_TOW_DISTANCE);
     }
+    if (this.isCutOff(car)) return false;
     const sv = car.service;
     car.mesh.scale.setScalar(sv ? 1 : CAR_SCALE);
     if (car.leaving >= 0) {
@@ -2610,7 +2619,7 @@ export class CarManager {
       if (!this.planDeparture(car) && car.routeInvalid) this.extendRide(car, true);
     }
     if (car.routeInvalid) {
-      // A bulldozed/disconnected road cannot justify deleting a visible car.
+      // A bulldozed road cannot justify deleting a visible car.
       car.v = 0; car.age += dt;
       return true;
     }

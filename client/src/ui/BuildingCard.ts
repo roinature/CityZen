@@ -45,6 +45,7 @@ import {
   getZoneLevelHappinessRequirement,
   hasOperationalResponder,
   hasRoadFrontage,
+  hasVehicleAccess,
   isGeneratorBuilding,
   isSewageFacilityBuilding,
   isUpgradableBuilding,
@@ -606,6 +607,8 @@ export class BuildingCard {
     const uStatus = utilities.buildings.get(building.id);
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
     const roadConnected = hasRoadFrontage(state, building);
+    const vehicleAccess = hasVehicleAccess(state, building);
+    const noAccessText = roadConnected ? 'Unconnected Road' : 'No Road Access';
 
     let badgeText = 'Operational';
     let badgeTone: 'ok' | 'warn' | 'alert' | 'muted' = 'ok';
@@ -621,13 +624,13 @@ export class BuildingCard {
       badgeTone = roadConnected ? 'muted' : 'warn';
     } else if (building.type === BuildingType.TRANS_BUS_DEPOT) {
       const lines = (state.busLines ?? []).filter(l => l.startDepotId === building.id || l.endDepotId === building.id);
-      if (!roadConnected) { badgeText = 'No Road Access'; badgeTone = 'warn'; }
+      if (!vehicleAccess) { badgeText = noAccessText; badgeTone = 'warn'; }
       else if (!lines.length) { badgeText = 'No Bus Lines'; badgeTone = 'muted'; }
     } else if (fleetCfg && getEffectiveFleetSize(building) === 0) {
       badgeText = 'Fleet Suspended';
       badgeTone = 'warn';
-    } else if (fleetCfg && !roadConnected) {
-      badgeText = 'No Road Access';
+    } else if (fleetCfg && !vehicleAccess) {
+      badgeText = noAccessText;
       badgeTone = 'warn';
     } else if (isWaterFacilityBuilding(building.type)) {
       const ps = utilities.waterPipeState.get(building.id);
@@ -1060,10 +1063,12 @@ export class BuildingCard {
       controlRow.append(meta, stepper);
       this.fleetEl.appendChild(controlRow);
 
-      if (!depotStatus.hasRoadAccess && !hasRoadFrontage(state, building)) {
+      if (!depotStatus.hasRoadAccess && !hasVehicleAccess(state, building)) {
         const warn = document.createElement('div');
         warn.className = 'building-card-note warn';
-        warn.textContent = '⚠️ Place a street, avenue, or highway adjacent to this building so vehicles can exit the bay.';
+        warn.textContent = hasRoadFrontage(state, building)
+          ? '⚠️ This building is on an unconnected road. Join it to the road network so vehicles can leave.'
+          : '⚠️ Place a street, avenue, or highway adjacent to this building so vehicles can exit the bay.';
         this.fleetEl.appendChild(warn);
         return;
       }
@@ -1204,7 +1209,7 @@ export class BuildingCard {
     }
 
     // 4. Non-depot buildings: Show Road Access & Municipal Fleet Coverage
-    const roadOk = hasRoadFrontage(state, building);
+    const roadOk = hasVehicleAccess(state, building);
     const accessRow = document.createElement('div');
     accessRow.className = 'building-kv-row';
     accessRow.innerHTML = `
@@ -1783,10 +1788,12 @@ export class BuildingCard {
     }
     if (lines.length) this.fleetEl.appendChild(list);
 
-    if (!hasRoadFrontage(state, building)) {
+    if (!hasVehicleAccess(state, building)) {
       const warn = document.createElement('div');
       warn.className = 'building-card-note warn';
-      warn.textContent = '⚠️ Build a street beside the depot so buses can leave it.';
+      warn.textContent = hasRoadFrontage(state, building)
+        ? '⚠️ The depot is on an unconnected road. Join it to the road network so buses can leave it.'
+        : '⚠️ Build a street beside the depot so buses can leave it.';
       this.fleetEl.appendChild(warn);
       return;
     }

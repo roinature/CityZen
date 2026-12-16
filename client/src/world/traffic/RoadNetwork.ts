@@ -2,10 +2,12 @@ import {
   isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS,
   BuildingType,
+  findUnconnectedRoadCells,
   getEffectiveSize,
   isRailTrack,
   isRoad,
   isRoadDrivable,
+  roadCellKey,
   type PlacedBuilding,
 } from '@cityzen/shared';
 
@@ -59,6 +61,8 @@ export interface Tile {
   roundabout: boolean;
   /** True when a railroad track crosses this road cell at grade. */
   railCrossing: boolean;
+  /** False on an unconnected road, which cars never use. */
+  connected: boolean;
   /** Bitmask of directions a car may move from this cell. */
   links: number;
   /** Bitmask of directions connected (either way) to a different road. */
@@ -209,10 +213,13 @@ export class RoadNetwork {
   endpoints: Tile[] = [];
   readonly entries: EdgeGate[] = [];
   readonly exits: EdgeGate[] = [];
+  /** How many road cells cars can use. */
+  readonly connectedCount: number;
   private grid: Int32Array;
 
   constructor(buildings: readonly PlacedBuilding[], readonly size: number) {
     this.grid = new Int32Array(size * size).fill(-1);
+    const unconnected = findUnconnectedRoadCells(buildings, size);
     const byBuilding = new Map<string, Tile[]>();
     const railCells = new Set<string>();
     for (const b of buildings) {
@@ -249,6 +256,7 @@ export class RoadNetwork {
             row: axisX ? dz : dx,
             roundabout,
             railCrossing: b.type === BuildingType.RAIL_CROSSING || railCells.has(`${x},${z}`),
+            connected: !unconnected.has(roadCellKey(x, z, size)),
             links: 0, adj: 0, junction: null,
           };
           this.grid[x * size + z] = tile.idx;
@@ -261,6 +269,8 @@ export class RoadNetwork {
         this.roundabouts.set(b.id, { radius: getRoundaboutGeometry(b.type).laneRadius, building: b.id, cx: b.position.x + w / 2, cz: b.position.z + d / 2 });
       }
     }
+
+    this.connectedCount = this.tiles.filter(t => t.connected).length;
 
     this.computeLinks(byBuilding);
     this.findJunctions();
@@ -455,7 +465,7 @@ export class RoadNetwork {
     }
   }
 
-  /** Road cells fronting lots; trips start and end there. */
+  /** Connected road cells fronting lots; trips start and end there. */
   setEndpoints(buildings: readonly PlacedBuilding[]): void {
     const found = new Set<Tile>();
     for (const b of buildings) {
@@ -463,7 +473,7 @@ export class RoadNetwork {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const visit = (x: number, z: number) => {
         const t = this.tileAt(x, z);
-        if (t && !t.roundabout && !t.junction && !t.railCrossing && t.links) found.add(t);
+        if (t?.connected && !t.roundabout && !t.junction && !t.railCrossing && t.links) found.add(t);
       };
       for (let dx = 0; dx < w; dx++) {
         visit(b.position.x + dx, b.position.z - 1);
@@ -476,7 +486,7 @@ export class RoadNetwork {
     }
     this.endpoints = found.size
       ? [...found]
-      : this.tiles.filter(t => !t.roundabout && !t.junction && !t.railCrossing && t.links);
+      : this.tiles.filter(t => t.connected && !t.roundabout && !t.junction && !t.railCrossing && t.links);
   }
 
   // ── Routing ───────────────────────────────────────────────
