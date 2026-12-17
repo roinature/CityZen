@@ -13,6 +13,7 @@ import {
   type WorldState,
 } from '@cityzen/shared';
 import type { TownNameDialog } from './TownNameDialog.js';
+import type { Box } from './TownLabels.js';
 import { suggestTownName } from './townNames.js';
 
 export interface TerritoryControlsOptions {
@@ -53,6 +54,17 @@ export function tooFarToExpand(height: number, far: boolean): boolean {
   return height >= (far ? SHOW_AT : HIDE_AT);
 }
 
+/** Space kept between a button and a point it stepped aside for, in pixels. */
+const ASIDE = 14;
+
+/** Where the middle of a button goes so that it covers none of `points`: beside the one in its way. */
+export function stepAside(box: Box, points: ReadonlyArray<{ x: number; y: number }>): number {
+  const reach = box.width / 2 + ASIDE;
+  const covered = points.find(p => Math.abs(p.x - box.x) < reach && Math.abs(p.y - box.y) < box.height / 2 + ASIDE);
+  if (!covered) return box.x;
+  return box.x > covered.x ? covered.x + reach : covered.x - reach;
+}
+
 type EdgeState = { kind: 'expand' } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
 
 /**
@@ -67,6 +79,10 @@ export class TerritoryControls {
   private world: WorldState | null = null;
   private enabled = false;
   private far = false;
+  private labelled = false;
+  /** Size of each button, measured only when its text changes. */
+  private sizes = new Map<EdgeDirection, { width: number; height: number }>();
+  private placed: Box[] = [];
   private point = new THREE.Vector3();
 
   constructor(parent: HTMLElement, private nameDialog: TownNameDialog, private options: TerritoryControlsOptions) {
@@ -113,6 +129,7 @@ export class TerritoryControls {
         button.title = `Found a new town to the ${direction}`;
       }
     }
+    this.sizes.clear();
     this.container.hidden = false;
   }
 
@@ -125,6 +142,8 @@ export class TerritoryControls {
 
   /** While every town has a label of its own, only the edges still free need a button. */
   setTownsLabelled(labelled: boolean): void {
+    if (labelled === this.labelled) return;
+    this.labelled = labelled;
     this.container.classList.toggle('towns-labelled', labelled);
   }
 
@@ -136,20 +155,30 @@ export class TerritoryControls {
     this.container.classList.toggle('is-far', far);
   }
 
-  /** Keep each button beside its edge of the town as the camera moves. */
-  update(camera: THREE.Camera, canvas: HTMLCanvasElement): void {
+  /** Keep each button beside its edge of the town as the camera moves, off any of the `points` (pixels) it would cover. */
+  update(camera: THREE.Camera, canvas: HTMLCanvasElement, points: ReadonlyArray<{ x: number; y: number }> = []): void {
+    this.placed = [];
     if (this.container.hidden || this.far) return;
     const rect = canvas.getBoundingClientRect();
     for (const direction of DIRECTIONS) {
       const button = this.buttons.get(direction)!;
-      if (button.hidden) continue;
+      if (button.hidden || (this.labelled && this.states.get(direction)?.kind === 'travel')) continue;
       this.point.copy(ANCHOR[direction]).project(camera);
       const x = rect.left + (this.point.x + 1) / 2 * rect.width;
       const y = rect.top + (1 - this.point.y) / 2 * rect.height;
       const clampedX = Math.min(rect.right - KEEP_CLEAR.side, Math.max(rect.left + KEEP_CLEAR.side, x));
       const clampedY = Math.min(rect.bottom - KEEP_CLEAR.bottom, Math.max(rect.top + KEEP_CLEAR.top, y));
-      button.style.transform = `translate(${clampedX}px, ${clampedY}px) translate(-50%, -50%)`;
+      let size = this.sizes.get(direction);
+      if (!size) this.sizes.set(direction, size = { width: button.offsetWidth, height: button.offsetHeight });
+      const asideX = stepAside({ x: clampedX, y: clampedY, ...size }, points);
+      button.style.transform = `translate(${asideX}px, ${clampedY}px) translate(-50%, -50%)`;
+      this.placed.push({ x: asideX, y: clampedY, ...size });
     }
+  }
+
+  /** Where the buttons on screen were last put, by their middles. */
+  getBoxes(): readonly Box[] {
+    return this.placed;
   }
 
   private activate(direction: EdgeDirection): void {

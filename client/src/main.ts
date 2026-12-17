@@ -45,7 +45,8 @@ import { setupLighting } from './scene/LightingSetup.js';
 import { Ocean } from './world/Ocean.js';
 import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
-import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
+import { ConnectionMarkers } from './ui/ConnectionMarkers.js';
+import { UtilityExportIndicator, type ConnectionPointHit } from './scene/UtilityExportIndicator.js';
 import { ContractPanel } from './ui/ContractPanel.js';
 import { BusLineEditor } from './ui/BusLineEditor.js';
 import { BusLineOverlay } from './scene/BusLineOverlay.js';
@@ -982,11 +983,19 @@ buildMode.onPointerPick = (clientX, clientY) => {
   pickNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
   const hit = utilityExportIndicator.pick(pickNdc, sceneManager.camera);
   if (!hit) return false;
-  buildingCard.hide();
-  cityRenderer.setSelectedBuilding(null);
-  contractPanel.show(hit, cityState, worldState, cityRenderer.getUtilityReport());
+  openContracts(hit);
   return true;
 };
+
+function openContracts(point: ConnectionPointHit): void {
+  if (!cityState) return;
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  contractPanel.show(point, cityState, worldState, cityRenderer.getUtilityReport());
+}
+
+const connectionMarkers = new ConnectionMarkers(cityHud, ({ kind, direction }) => openContracts({ kind, direction }));
+utilityExportIndicator.onMarkers = markers => connectionMarkers.setMarkers(markers);
 
 function setReadOnlyCity(readOnly: boolean, reason?: string): void {
   const wasReadOnly = isReadOnlyCity;
@@ -2111,8 +2120,12 @@ function gameLoop(): void {
   zoomControl.update();
   syncTerritoryControls();
   territoryControls.setViewHeight(sceneManager.getFrustumSize());
-  territoryControls.setTownsLabelled(townLabels.setViewHeight(sceneManager.getFrustumSize()));
-  territoryControls.update(sceneManager.camera, canvas);
+  const townsLabelled = townLabels.setViewHeight(sceneManager.getFrustumSize());
+  territoryControls.setTownsLabelled(townsLabelled);
+  connectionMarkers.setHidden(exploreMode.isActive() || explorePicking !== null);
+  connectionMarkers.setCompact(townsLabelled);
+  territoryControls.update(sceneManager.camera, canvas, connectionMarkers.locate(sceneManager.camera, canvas));
+  connectionMarkers.update(canvas, territoryControls.getBoxes());
   townLabels.update(sceneManager.camera, canvas);
 
   syncBusLineOverlay();

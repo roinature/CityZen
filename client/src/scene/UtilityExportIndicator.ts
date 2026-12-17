@@ -17,6 +17,7 @@ import {
 } from '@cityzen/shared';
 import { PIPE_HEIGHT, PIPE_RADIUS } from '../world/PipeLayout.js';
 import { formatAmount } from '../ui/utilityFormat.js';
+import type { ConnectionMarker } from '../ui/ConnectionMarkers.js';
 
 const KIND_COLOR: Record<UtilityExportKind, number> = {
   power: 0xffd54f,
@@ -58,6 +59,9 @@ const STUB_CELLS = 2.5;
 /** Height of the cable on a power line stub, matching the crossarm of a pylon. */
 const CABLE_HEIGHT = CELL_SIZE * 1.04;
 
+/** Height of the ball on top of a beacon. */
+const CAP_HEIGHT = CELL_SIZE * 0.78;
+
 /** A connection point the player tapped: one service on one edge facing a neighbouring town. */
 export interface ConnectionPointHit {
   kind: UtilityExportKind;
@@ -69,15 +73,16 @@ export interface ConnectionPointHit {
  * roads cross the map edge toward a neighbouring town: the connection points
  * where supply contracts are signed.
  *  - A beacon in the service's colour stands just outside each crossing cell:
- *    bright while a contract is delivering that service, faded otherwise.
- *    Beacons can be tapped (see pick) to open the contracts for that point.
+ *    glowing while a contract is delivering that service. The open layer's
+ *    beacons show through buildings. Beacons can be tapped (see pick) to open
+ *    the contracts for that point.
  *  - The pipe or line itself is drawn a little way into the neighbouring plot,
  *    for crossings of this town and for the neighbour's own crossings that
  *    reach this edge, so either side can see where to join up. Power lines
  *    always show; pipes run underground and show only on their own layer.
- *  - While the power, water or sewage layer is open, a floating label per
- *    neighbouring town names it and shows what it buys of that service and
- *    the income per tick. Labels are hidden on the surface view.
+ *  - While the power, water or sewage layer is open, one marker per
+ *    neighbouring town is handed to onMarkers, naming it and what it buys of
+ *    that service. There are none on the surface view.
  */
 export class UtilityExportIndicator {
   private group = new THREE.Group();
@@ -95,6 +100,8 @@ export class UtilityExportIndicator {
   private pickRay = new THREE.Raycaster();
   /** Live state of a neighbouring town, when the connection can provide it. */
   private getTown: (cityId: string) => CityState | null = () => null;
+  /** Told what to mark on screen whenever that changes. */
+  onMarkers: ((markers: ConnectionMarker[]) => void) | null = null;
   private lastKey = '';
   /** The service whose labels are shown, or null on the surface view. */
   private labelKind: UtilityExportKind | null = null;
@@ -105,8 +112,8 @@ export class UtilityExportIndicator {
     this.scene.add(this.group);
     this.postGeometry = new THREE.CylinderGeometry(CELL_SIZE * 0.06, CELL_SIZE * 0.08, CELL_SIZE * 0.7, 8);
     this.postGeometry.translate(0, CELL_SIZE * 0.35, 0);
-    this.capGeometry = new THREE.SphereGeometry(CELL_SIZE * 0.16, 12, 8);
-    this.capGeometry.translate(0, CELL_SIZE * 0.78, 0);
+    this.capGeometry = new THREE.SphereGeometry(CELL_SIZE * 0.2, 16, 12);
+    this.capGeometry.translate(0, CAP_HEIGHT, 0);
     this.hitGeometry = new THREE.CylinderGeometry(CELL_SIZE * 0.22, CELL_SIZE * 0.22, CELL_SIZE * 1.1, 8);
     this.hitGeometry.translate(0, CELL_SIZE * 0.55, 0);
     // Stubs lie along +Z from the map edge; they are turned to face out of each edge.
@@ -186,15 +193,16 @@ export class UtilityExportIndicator {
       const flowing = selling.has(`${cell.kind}:${cell.direction}`) || buying.has(`${cell.kind}:${cell.direction}`);
       this.addStub(cell.kind, cell.direction, cell.along, gridSize, flowing);
     }
-    if (cells.length === 0) return;
     for (const cell of cells) {
       const active = selling.has(`${cell.kind}:${cell.direction}`);
       const { x, z } = this.outsidePoint(cell.direction, cell.along + 0.5, KIND_OFFSET[cell.kind], gridSize);
-      const material = this.getMaterial(cell.kind, active);
+      const onTop = cell.kind === this.labelKind;
+      const material = this.getMaterial(cell.kind, active, onTop);
       const post = new THREE.Mesh(this.postGeometry, material);
       const cap = new THREE.Mesh(this.capGeometry, material);
       post.position.set(x, 0, z);
       cap.position.set(x, 0, z);
+      if (onTop) post.renderOrder = cap.renderOrder = 10;
       const hit = new THREE.Mesh(this.hitGeometry, this.hitMaterial);
       hit.position.set(x, 0, z);
       hit.userData.connectionPoint = { kind: cell.kind, direction: cell.direction } satisfies ConnectionPointHit;
@@ -202,26 +210,32 @@ export class UtilityExportIndicator {
       this.group.add(post, cap, hit);
     }
 
-    // One label per town for the open layer's service, centred on its crossings.
-    const labelKind = this.labelKind;
-    if (!labelKind) return;
-    for (const [direction, neighbor] of neighborByDir) {
-      const edgeCells = cells.filter(c => c.direction === direction && c.kind === labelKind);
-      if (edgeCells.length === 0) continue;
-      const alongs = edgeCells.map(c => c.along);
-      const mid = (Math.min(...alongs) + Math.max(...alongs) + 1) / 2;
-      const deal = deals.find(d => d.direction === direction && d.kind === labelKind);
-      const label = this.createLabel(neighbor.name, labelKind, deal,
-        labelKind === 'water' ? state.resources.waterImports?.find(i => i.direction === direction) : undefined);
-      const { x, z } = this.outsidePoint(direction, mid, 3, gridSize);
-      label.position.set(x, CELL_SIZE * 2.2, z);
-      this.group.add(label);
+    // One marker per town for the open layer's service, on the middle one of its crossings.
+    const markers: ConnectionMarker[] = [];
+    const kind = this.labelKind;
+    if (kind) {
+      for (const [direction, neighbor] of neighborByDir) {
+        const alongs = cells.filter(c => c.direction === direction && c.kind === kind).map(c => c.along).sort((a, b) => a - b);
+        if (alongs.length === 0) continue;
+        const { x, z } = this.outsidePoint(direction, alongs[alongs.length >> 1] + 0.5, KIND_OFFSET[kind], gridSize);
+        markers.push({
+          kind,
+          direction,
+          color: `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`,
+          anchor: new THREE.Vector3(x, CAP_HEIGHT, z),
+          ...this.describe(neighbor.name, kind, deals.find(d => d.direction === direction && d.kind === kind),
+            kind === 'water' ? state.resources.waterImports?.find(i => i.direction === direction) : undefined),
+        });
+      }
     }
+    this.onMarkers?.(markers);
   }
 
   clear(): void {
     this.lastKey = '';
+    this.last = null;
     this.clearMeshes();
+    this.onMarkers?.([]);
   }
 
   /**
@@ -281,78 +295,41 @@ export class UtilityExportIndicator {
     }
   }
 
-  private getMaterial(kind: UtilityExportKind, active: boolean): THREE.MeshStandardMaterial {
-    const key = `${kind}:${active}`;
+  private getMaterial(kind: UtilityExportKind, active: boolean, onTop = false): THREE.MeshStandardMaterial {
+    const key = `${kind}:${active}:${onTop}`;
     let material = this.materials.get(key);
     if (!material) {
       material = new THREE.MeshStandardMaterial({
         color: KIND_COLOR[kind],
         emissive: KIND_COLOR[kind],
-        emissiveIntensity: active ? 0.9 : 0.05,
-        transparent: !active,
-        opacity: active ? 1 : 0.4,
+        emissiveIntensity: active ? 0.9 : 0.35,
+        // Drawn with the see-through things, after the buildings it has to show over.
+        transparent: onTop,
+        depthTest: !onTop,
       });
       this.materials.set(key, material);
     }
     return material;
   }
 
-  private createLabel(townName: string, kind: UtilityExportKind, deal: UtilityExportDeal | undefined, bought?: WaterImport): THREE.Sprite {
-    const color = `#${KIND_COLOR[kind].toString(16).padStart(6, '0')}`;
-    const lines: Array<{ text: string; color: string }> = [{ text: `${bought ? '←' : '→'} ${townName}`, color: '#ffffff' }];
+  /** What a marker says about the trade with a town. */
+  private describe(townName: string, kind: UtilityExportKind, deal: UtilityExportDeal | undefined, bought?: WaterImport): Pick<ConnectionMarker, 'title' | 'details'> {
+    const details: ConnectionMarker['details'] = [];
     if (bought) {
-      lines.push({ text: `Water: buying ${formatAmount(bought.amount)} ${KIND_UNIT.water}`, color });
-      lines.push({ text: `−${formatYearly(waterCost(bought.amount, bought.price))}`, color: '#ff9e93' });
+      details.push({ text: `Buying ${formatAmount(bought.amount)} ${KIND_UNIT.water}`, tone: 'muted' });
+      details.push({ text: `−${formatYearly(waterCost(bought.amount, bought.price))}`, tone: 'bad' });
     }
     if (deal) {
-      lines.push({ text: `${KIND_LABEL[kind]}: ${formatAmount(deal.amount)} / ${formatAmount(deal.contracted)} ${KIND_UNIT[kind]} contracted`, color });
-      lines.push({ text: `+${formatYearly(deal.income)}`, color: '#a5d6a7' });
-      if (deal.penalty > 0) lines.push({ text: `−${formatYearly(deal.penalty)} shortfall`, color: '#ff9e93' });
-    } else if (!bought) {
-      lines.push({ text: `${KIND_LABEL[kind]}: no contract`, color: '#9e9e9e' });
-      lines.push({ text: 'Tap the beacon to sell', color: '#9e9e9e' });
+      details.push({ text: `Selling ${formatAmount(deal.amount)} / ${formatAmount(deal.contracted)} ${KIND_UNIT[kind]}`, tone: 'muted' });
+      details.push({ text: `+${formatYearly(deal.income)}`, tone: 'good' });
+      if (deal.penalty > 0) details.push({ text: `−${formatYearly(deal.penalty)} shortfall`, tone: 'bad' });
     }
-
-    const font = '600 26px system-ui, sans-serif';
-    const lineH = 34;
-    const pad = 14;
-    const measure = document.createElement('canvas').getContext('2d')!;
-    measure.font = font;
-    const width = Math.ceil(Math.max(...lines.map(l => measure.measureText(l.text).width)) + pad * 2);
-    const height = lines.length * lineH + pad * 2 - 8;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = 'rgba(18, 22, 30, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, width, height, 12);
-    ctx.fill();
-    ctx.font = font;
-    ctx.textBaseline = 'top';
-    lines.forEach((line, i) => {
-      ctx.fillStyle = line.color;
-      ctx.fillText(line.text, pad, pad + i * lineH);
-    });
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
-    const worldPerPx = (CELL_SIZE * 1.6) / lineH;
-    sprite.scale.set(width * worldPerPx, height * worldPerPx, 1);
-    sprite.renderOrder = 10;
-    return sprite;
+    if (details.length > 0) return { title: `${KIND_LABEL[kind]} · ${townName}`, details };
+    return { title: `Sell ${KIND_LABEL[kind].toLowerCase()} to ${townName}`, details: [{ text: 'No contract yet', tone: 'muted' }] };
   }
 
   private clearMeshes(): void {
     this.hitTargets = [];
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      if (child instanceof THREE.Sprite) {
-        child.material.map?.dispose();
-        child.material.dispose();
-      }
-    }
+    this.group.clear();
   }
 }

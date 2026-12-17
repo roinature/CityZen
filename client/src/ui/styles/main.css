@@ -5116,6 +5116,117 @@ body.driving .building-card {
   display: none;
 }
 
+/* --- Connection points: sell or buy a service where it crosses the map edge --- */
+.connection-markers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.connection-markers[hidden],
+.connection-marker[hidden],
+.connection-stem[hidden] {
+  display: none;
+}
+
+.connection-stem {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  background: var(--service);
+  transform-origin: 50% 0;
+}
+
+.connection-stem::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--hud-surface);
+  border-radius: 50%;
+  background: var(--service);
+  transform: translateX(-50%);
+}
+
+.connection-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: 280px;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 12px 6px 7px;
+  border-color: var(--service);
+  background: var(--hud-surface);
+  text-align: left;
+}
+
+.connection-marker:hover,
+.connection-marker:focus-visible {
+  border-color: var(--hud-text);
+  background: color-mix(in srgb, var(--hud-surface) 85%, white);
+}
+
+.connection-marker-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--service);
+  color: var(--hud-surface);
+}
+
+.connection-marker-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.connection-marker-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.connection-marker-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-marker-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--hud-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connection-marker-details .is-good { color: var(--hud-accent); }
+.connection-marker-details .is-bad { color: #ff9e93; }
+
+.connection-markers.is-compact .connection-marker {
+  padding: 6px;
+  border-radius: 50%;
+}
+
+.connection-markers.is-compact .connection-marker-text {
+  display: none;
+}
+
 .town-labels {
   position: fixed;
   inset: 0;
