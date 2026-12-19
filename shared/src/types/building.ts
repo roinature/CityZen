@@ -280,6 +280,11 @@ export function isRailBuilding(type: BuildingType): boolean {
   return isRailTrack(type) || isRailStation(type);
 }
 
+/** Open green space, which roads and rail tracks may be built straight over. */
+export function isPark(type: BuildingType): boolean {
+  return type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK;
+}
+
 /** Whether road vehicles can drive across this tile (roads + rail level crossings). */
 export function isRoadDrivable(type: BuildingType): boolean {
   return isRoad(type) || type === BuildingType.RAIL_CROSSING;
@@ -523,4 +528,8 @@ export interface PlacedBuilding {
   pumpLevel?: number;
   /** Player-purchased facility upgrade tier (1..3; omitted when 0). */
   upgradeLevel?: number;
+  /** Roads over water only: the bridge's upgrade tier (1..3), look and paint; each is omitted at its default. */
+  bridgeLevel?: number;
+  bridgeStyle?: import('../constants/bridges.js').BridgeStyle;
+  bridgePaint?: import('../constants/bridges.js').BridgePaint;
 }

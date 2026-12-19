@@ -97,6 +97,11 @@ function createInitialClock(): GameClock {
   return { gameTimeMs: 0, speed: 1, gameDay: 0, gameYear: 1 };
 }
 
+/** What to save for a player starting the world over, having deleted these towns. */
+export function createEmptyWorldRecord(worldId: string, removedCityIds: string[]): OwnedWorldRecord {
+  return { version: 2, worldId, clock: createInitialClock(), population: [], cities: [], removedCityIds, savedAt: Date.now() };
+}
+
 function createWorldState(worldId: string, clock: GameClock): WorldState {
   return {
     id: worldId,
@@ -117,7 +122,7 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
  * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
  */
 const SAVE_DEBOUNCE_MS = 4_500;
-const PERIODIC_SAVE_TICKS = 5; // Save tick progress roughly every 10s when running
+const PERIODIC_SAVE_TICKS = 10; // Save tick progress roughly every 10s when running
 
 /**
  * Owner-authoritative local simulation host for one player's owned cities in a
@@ -139,6 +144,9 @@ export class LocalCityHost {
   private readonly population: PopulationManager;
   private readonly engine: WorldTickEngine;
 
+  /** Towns this player deleted; see `OwnedWorldRecord`. */
+  readonly removedCityIds: readonly string[];
+  private discarded = false;
   private dirty = false;
   private ticksSinceSave = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -152,6 +160,7 @@ export class LocalCityHost {
     private readonly sink: CityEventSink,
   ) {
     const clock = initialRecord?.clock ? structuredClone(initialRecord.clock) : createInitialClock();
+    this.removedCityIds = [...initialRecord?.removedCityIds ?? []];
     this.world = createWorldState(worldId, clock);
 
     if (initialRecord?.population?.length) {
@@ -212,6 +221,14 @@ export class LocalCityHost {
       this.saveTimer = null;
     }
     void this.flushSave();
+  }
+
+  /** Stop for good without saving, because what is in storage is about to be replaced. */
+  discard(): void {
+    this.discarded = true;
+    this.engine.stop();
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
   }
 
   ownsCity(cityId: string): boolean {
@@ -310,12 +327,14 @@ export class LocalCityHost {
       clock: this.world.clock,
       population: this.population.serialize(),
       cities,
+      ...(this.removedCityIds.length ? { removedCityIds: [...this.removedCityIds] } : {}),
       savedAt: now,
     };
   }
 
   /** Immediately persist owned state to IndexedDB (safe to call on background/pagehide). */
   async flushSave(): Promise<void> {
+    if (this.discarded) return;
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -341,7 +360,7 @@ export class LocalCityHost {
     const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
-    this.population.seedCity(cityId, INITIAL_CITY_SEED);
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
 
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
@@ -391,7 +410,7 @@ export class LocalCityHost {
     const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
-    this.population.seedCity(cityId, INITIAL_CITY_SEED);
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
 
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
@@ -548,6 +567,16 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'bridgeUpgrade': {
+        const res = room.upgradeBridge(String(args.buildingId || ''));
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'bridgeStyle': {
+        const res = room.styleBridge(String(args.buildingId || ''), { style: args.style, paint: args.paint });
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'buildingMove': {
         const res = room.moveBuilding(String(args.buildingId || ''), args.position, args.orientation);
         if (res.success) this.markDirty();
@@ -694,7 +723,7 @@ export class LocalCityHost {
 
   private markDirty(): void {
     this.dirty = true;
-    if (this.saveTimer) return;
+    if (this.saveTimer || this.discarded) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       if (this.dirty) void this.flushSave();

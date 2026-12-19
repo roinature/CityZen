@@ -1,5 +1,5 @@
 import {
-  formatMoney, formatYearly, isUnderConstruction } from '@cityzen/shared';
+  formatMoney, formatYearly, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   BUILDING_DEFS,
   BuildingType,
@@ -21,6 +21,17 @@ import {
   evaluateCityUtilities,
   getBuildingMaintenance,
   getBuildingTotalInvestedCost,
+  BRIDGE_PAINTS,
+  BRIDGE_PAINT_DEFS,
+  BRIDGE_STYLES,
+  BRIDGE_STYLE_LABELS,
+  BRIDGE_UPGRADES,
+  getBridge,
+  getBridgeUpgradeSpend,
+  getNextBridgeUpgrade,
+  type Bridge,
+  type BridgeLook,
+  type BridgeStyle,
   getBuildingUpgradeTiers,
   getEffectiveFleetSize,
   getEffectivePumpLevel,
@@ -51,6 +62,7 @@ import {
   isUpgradableBuilding,
   isUtilityConduit,
   isRailStation,
+  isRoad,
   isWaterFacilityBuilding,
   isZone,
   type BuildingUpgradeTier,
@@ -76,6 +88,8 @@ export interface BuildingCardCallbacks {
   onSetFleetSize: (buildingId: string, fleetSize: number) => Promise<{ success: boolean; error?: string }>;
   onSetPumpLevel: (buildingId: string, pumpLevel: number) => Promise<{ success: boolean; error?: string }>;
   onUpgradeBuilding: (buildingId: string) => Promise<{ success: boolean; error?: string }>;
+  onUpgradeBridge?: (buildingId: string) => Promise<{ success: boolean; error?: string }>;
+  onStyleBridge?: (buildingId: string, look: Partial<BridgeLook>) => Promise<{ success: boolean; error?: string }>;
   onDispatchVehicle: (buildingId: string) => boolean;
   onRecallVehicles: (buildingId: string) => number;
   onDispatchVessel: (buildingId: string) => boolean;
@@ -93,6 +107,18 @@ export interface BuildingCardCallbacks {
   onEditBusLine?: (lineId: string) => void;
   onDeleteBusLine?: (lineId: string) => Promise<{ success: boolean; error?: string }>;
 }
+
+const bridgeIcon = (paths: string): string =>
+  `<svg viewBox="0 0 48 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const BRIDGE_STYLE_ICONS: Record<BridgeStyle, string> = {
+  standard: bridgeIcon('<path d="M2 12h44M10 12v6M24 12v6M38 12v6"/>'),
+  stone: bridgeIcon('<path d="M2 10h44M2 18V10M46 18V10M6 18a8 6 0 0 1 16 0M26 18a8 6 0 0 1 16 0M24 10v8"/>'),
+  arch: bridgeIcon('<path d="M2 16h44M4 16Q24-8 44 16M14 16V8M24 16V4M34 16V8"/>'),
+  truss: bridgeIcon('<path d="M2 16h44M8 5h32M2 16 8 5l8 11 8-11 8 11 8-11 6 11"/>'),
+  suspension: bridgeIcon('<path d="M2 16h44M13 2v16M35 2v16M2 15Q9 12 13 3q11 18 22 0 4 9 11 12M19 11v5M24 12v4M29 11v5"/>'),
+  cable_stayed: bridgeIcon('<path d="M2 16h44M24 1v17M24 2 5 16M24 5l-13 11M24 8l-7 8M24 2l19 14M24 5l13 11M24 8l7 8"/>'),
+};
 
 const MASLOW_LABELS: Record<MaslowNeed, string> = {
   [MaslowNeed.PHYSIOLOGICAL]: 'Physiological',
@@ -553,7 +579,11 @@ export class BuildingCard {
     this.renderAlert(building, state);
     this.renderCardData(building, state, utilities);
     this.renderUpgrades(building, state);
-    if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
+    const onBridge = isRoad(building.type);
+    for (const el of [this.fleetEl, this.occupancyEl, this.usageEl]) el.parentElement!.hidden = onBridge;
+    if (onBridge) {
+      // Nobody lives or works on a bridge.
+    } else if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
       this.fleetEl.textContent = 'Opens when construction finishes.';
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
@@ -580,9 +610,10 @@ export class BuildingCard {
       this.iconEl.textContent = cat.icon;
     }
 
-    this.titleEl.textContent = this.callbacks.getDesignName?.(building) ?? def.label;
+    const bridge = getBridge(state.grid, state.buildings, building);
+    this.titleEl.textContent = this.callbacks.getDesignName?.(building) ?? (bridge ? `${def.label} Bridge` : def.label);
 
-    const subParts = [cat.label];
+    const subParts = [bridge ? `${bridge.cells}-tile span` : cat.label];
     if (isZone(building.type)) {
       const densityLabel = (building.density ?? ZoneDensity.MEDIUM);
       subParts[0] = `${densityLabel.charAt(0).toUpperCase() + densityLabel.slice(1)} Density`;
@@ -590,7 +621,7 @@ export class BuildingCard {
       subParts.push(lvl > 0 ? `Level ${lvl}/3` : 'Empty Lot');
     } else {
       subParts.push(`${w}×${d}`);
-      const upgradeLvl = getEffectiveUpgradeLevel(building);
+      const upgradeLvl = bridge ? bridge.level : getEffectiveUpgradeLevel(building);
       if (upgradeLvl > 0) {
         subParts.push(`Tier ${upgradeLvl}/${MAX_BUILDING_UPGRADE_LEVEL}`);
       }
@@ -632,6 +663,8 @@ export class BuildingCard {
     } else if (fleetCfg && !vehicleAccess) {
       badgeText = noAccessText;
       badgeTone = 'warn';
+    } else if (isRoad(building.type)) {
+      badgeText = 'Open';
     } else if (isWaterFacilityBuilding(building.type)) {
       const ps = utilities.waterPipeState.get(building.id);
       if (ps === 'dry') { badgeText = 'Dry / Offline'; badgeTone = 'alert'; }
@@ -660,7 +693,7 @@ export class BuildingCard {
     const ticksLeft = Math.max(0, em.deadlineTick - state.tick);
     const statusLine = em.respondingAtTick
       ? 'Emergency crew is on scene resolving the incident.'
-      : `Unit needed within ~${ticksLeft * 2}s (${ticksLeft} ticks) before severe damage!`;
+      : `Unit needed within ~${Math.round(ticksLeft * TICK_INTERVAL_MS / 1000)}s before severe damage!`;
     this.alertEl.innerHTML = `
       <strong>${icon} ${EMERGENCY_LABELS[em.kind]}</strong>
       <span>${statusLine}</span>
@@ -669,7 +702,7 @@ export class BuildingCard {
 
   private renderCardData(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     const def = BUILDING_DEFS[building.type];
-    const paidCost = getBuildingTotalInvestedCost(building);
+    const paidCost = getBuildingTotalInvestedCost(building) + getBridgeUpgradeSpend(state.grid, building);
     const maint = getBuildingMaintenance(building);
     const baseMaint = def.effects.maintenance ?? 0;
     const upgradedBaseMaint = Math.round(baseMaint * getUpgradeUpkeepMultiplier(building) * 10) / 10;
@@ -818,6 +851,13 @@ export class BuildingCard {
 
   private renderUpgrades(building: PlacedBuilding, state: CityState): void {
     const section = this.upgradesEl.parentElement!;
+    const bridge = getBridge(state.grid, state.buildings, building);
+    section.querySelector('.building-card-section-title')!.textContent = bridge ? 'Bridge' : 'Upgrades';
+    if (bridge) {
+      section.hidden = false;
+      this.renderBridge(building, bridge, state);
+      return;
+    }
     if (!isUpgradableBuilding(building.type)) {
       section.hidden = true;
       this.upgradesEl.replaceChildren();
@@ -916,6 +956,113 @@ export class BuildingCard {
     }
 
     this.upgradesEl.appendChild(list);
+  }
+
+  /** Style, paint and upgrades, which all apply to the whole bridge. */
+  private renderBridge(building: PlacedBuilding, bridge: Bridge, state: CityState): void {
+    const locked = this.readOnly || this.busyUpgrade;
+    const row = (label: string, value: string) => {
+      const el = document.createElement('div');
+      el.className = 'building-upgrade-summary';
+      el.innerHTML = `<span>${label}</span><strong>${value}</strong>`;
+      return el;
+    };
+    const picker = (label: string, className: string) => {
+      const el = document.createElement('div');
+      el.className = className;
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', label);
+      return el;
+    };
+    const option = (label: string, active: boolean, look: Partial<BridgeLook>) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.disabled = locked;
+      btn.addEventListener('click', () => {
+        if (!active) void this.changeBridge(() => this.callbacks.onStyleBridge?.(building.id, look), `${label} applied to the whole bridge.`);
+      });
+      return btn;
+    };
+
+    const styles = picker('Bridge style', 'bridge-style-list');
+    for (const style of BRIDGE_STYLES) {
+      const btn = option(BRIDGE_STYLE_LABELS[style], bridge.style === style, { style });
+      btn.className = 'hud-button bridge-style-btn';
+      btn.innerHTML = `${BRIDGE_STYLE_ICONS[style]}<span>${BRIDGE_STYLE_LABELS[style]}</span>`;
+      styles.appendChild(btn);
+    }
+    const paints = picker('Bridge paint', 'bridge-paint-list');
+    for (const paint of BRIDGE_PAINTS) {
+      const { label, color } = BRIDGE_PAINT_DEFS[paint];
+      const btn = option(label, bridge.paint === paint, { paint });
+      btn.className = 'bridge-paint-btn';
+      btn.style.backgroundColor = `#${color.toString(16).padStart(6, '0')}`;
+      paints.appendChild(btn);
+    }
+
+    const list = document.createElement('div');
+    list.className = 'building-upgrade-list';
+    const next = getNextBridgeUpgrade(state.grid, bridge);
+    for (const tier of BRIDGE_UPGRADES) {
+      const unlocked = bridge.level >= tier.tier;
+      const isNext = next?.tier === tier;
+      const cost = isNext ? next.cost : bridge.cells * tier.costPerCell;
+      const item = document.createElement('div');
+      item.className = `building-upgrade-item ${unlocked ? 'unlocked' : isNext ? 'next' : 'locked'}`;
+      item.innerHTML = `
+        <div class="building-upgrade-top">
+          <div class="building-upgrade-name">
+            <span class="building-upgrade-tier-badge">${unlocked ? '✓' : `T${tier.tier}`}</span>
+            <strong>${tier.name}</strong>
+          </div>
+          <span class="building-upgrade-status">${unlocked ? 'Installed' : formatMoney(cost)}</span>
+        </div>
+        ${unlocked || isNext ? `<div class="building-upgrade-desc">${tier.description}</div>` : ''}
+        ${unlocked ? '' : `<div class="building-upgrade-deltas">
+          <span class="building-upgrade-chip gain">+${Math.round((tier.speedMultiplier - 1) * 100)}% traffic speed</span>
+          <span class="building-upgrade-chip cost">+${Math.round((tier.upkeepMultiplier - 1) * 100)}% upkeep</span>
+        </div>`}
+      `;
+      if (isNext && !this.readOnly) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `hud-button building-upgrade-btn${state.resources.money >= cost ? '' : ' low-funds'}`;
+        btn.disabled = this.busyUpgrade;
+        btn.textContent = `Upgrade whole bridge · ${formatMoney(cost)}`;
+        btn.addEventListener('click', () => void this.changeBridge(
+          () => this.callbacks.onUpgradeBridge?.(building.id), `Upgraded: ${tier.name} installed.`,
+        ));
+        item.appendChild(btn);
+      }
+      list.appendChild(item);
+    }
+
+    this.upgradesEl.replaceChildren(
+      row('Span over water', `${bridge.cells} tile${bridge.cells === 1 ? '' : 's'}`),
+      row('Style', BRIDGE_STYLE_LABELS[bridge.style]), styles,
+      row('Paint', BRIDGE_PAINT_DEFS[bridge.paint].label), paints,
+      row('Bridge Tier', `${bridge.level} / ${BRIDGE_UPGRADES.length}${next ? '' : ' · Maxed'}`), list,
+    );
+  }
+
+  private async changeBridge(
+    send: () => Promise<{ success: boolean; error?: string }> | undefined, done: string,
+  ): Promise<void> {
+    if (this.busyUpgrade || this.readOnly) return;
+    this.busyUpgrade = true;
+    if (this.lastState) this.refresh(this.lastState);
+    try {
+      const res = await send();
+      this.setFeedback(res?.success ? done : res?.error ?? 'Could not change the bridge', !res?.success);
+    } catch {
+      this.setFeedback('Could not reach city host.', true);
+    } finally {
+      this.busyUpgrade = false;
+      if (this.lastState) this.refresh(this.lastState);
+    }
   }
 
   private renderRailSection(building: PlacedBuilding, state: CityState): void {
@@ -1640,16 +1787,16 @@ export class BuildingCard {
   }
 
   private renderFooter(building: PlacedBuilding): void {
-    const paid = getBuildingTotalInvestedCost(building);
+    const paid = getBuildingTotalInvestedCost(building) + (this.lastState ? getBridgeUpgradeSpend(this.lastState.grid, building) : 0);
     const refund = Math.floor(paid / 2);
     this.designBtn.hidden = this.readOnly || !this.callbacks.canEditDesign?.(building);
-    this.moveBtn.hidden = this.readOnly;
+    this.moveBtn.hidden = this.readOnly || isRoad(building.type);
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
       this.demolishBtn.textContent = `Confirm (+${formatMoney(refund)})`;
       this.demolishBtn.classList.add('confirm');
     } else {
-      this.demolishBtn.textContent = `Demolish (+${formatMoney(refund)})`;
+      this.demolishBtn.textContent = `${isRoad(building.type) ? 'Demolish Tile' : 'Demolish'} (+${formatMoney(refund)})`;
       this.demolishBtn.classList.remove('confirm');
     }
   }

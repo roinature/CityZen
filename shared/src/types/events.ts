@@ -34,6 +34,7 @@ export const S2C = {
   BUILDING_PLACED: 'building:placed',
   BUILDINGS_PLACED: 'buildings:placed',
   BUILDING_UPDATED: 'building:updated',
+  BUILDINGS_UPDATED: 'buildings:updated',
   BUILDING_DEMOLISHED: 'building:demolished',
   RESOURCES_UPDATE: 'city:resources',
   ZONE_GROWTH: 'zone:growth',
@@ -152,6 +153,11 @@ export interface BuildingUpdatedPayload {
   resources: ResourceState;
 }
 
+export interface BuildingsUpdatedPayload {
+  buildings: PlacedBuilding[];
+  resources: ResourceState;
+}
+
 export interface BuildingsPlacedPayload {
   buildings: PlacedBuilding[];
   resources: ResourceState;
@@ -174,6 +180,8 @@ export interface ZoneGrowthPayload {
     id: string;
     developmentLevel: number;
     developedAt: number;
+    /** Only when the lot moved to another density. */
+    density?: ZoneDensity;
     construction?: PlacedBuilding['construction'];
   }>;
 }

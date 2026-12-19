@@ -767,6 +767,49 @@ body.in-city {
   background: rgba(239, 83, 80, 0.18);
 }
 
+.menu-btn-wide {
+  grid-column: 1 / -1;
+}
+
+.reset-panel {
+  width: min(400px, calc(100% - 24px));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reset-panel p {
+  margin: 0 0 12px;
+}
+
+.update-notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 290; /* above the lobby, globe and menu */
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--hud-accent);
+  border-radius: 10px;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.update-notice[hidden] {
+  display: none;
+}
+
+.update-notice-reload {
+  color: var(--hud-accent);
+}
+
 .menu-btn-confirm {
   background: rgba(255, 152, 0, 0.28) !important;
   border-color: rgba(255, 183, 77, 0.6) !important;
@@ -2778,6 +2821,7 @@ body:not(.in-city) .density-picker {
   .resource-city strong { font-size: 14px; }
   .resource-actions .hud-button:not(.hud-icon-button) { padding-inline: 7px; font-size: 11px; }
   .resource-label { font-size: 10px; }
+  .resource-label-rest { display: none; }
   .happiness-advisor, .treasury-btn { align-content: center; }
   .clock-item { display: flex; align-items: center; gap: 5px; }
   #res-clock { max-width: 64px; white-space: normal; font-size: 11px; }
@@ -2930,15 +2974,8 @@ body:not(.in-city) .density-picker {
   .worldmap-city-owner, .worldmap-city-pop { font-size: 8px; }
 }
 
-@media (max-width: 350px) {
-  .hud-label-full { display: none; }
-  .hud-label-compact { display: inline; }
-
-  .footer-indicator {
-    grid-row: 3;
-    grid-column: 1 / -1;
-  }
-
+/* Stack the date over the speed, so both fit beside the city's figures. */
+@media (max-width: 480px) {
   .clock-item {
     display: grid;
     justify-items: end;
@@ -2948,6 +2985,16 @@ body:not(.in-city) .density-picker {
   #res-clock {
     max-width: none;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 350px) {
+  .hud-label-full { display: none; }
+  .hud-label-compact { display: inline; }
+
+  .footer-indicator {
+    grid-row: 3;
+    grid-column: 1 / -1;
   }
 
   .resource-stats {
@@ -4067,7 +4114,8 @@ body.driving .building-card {
   animation: building-card-in 0.16s ease-out;
 }
 
-.building-card[hidden] {
+.building-card[hidden],
+.building-card [hidden] {
   display: none;
 }
 
@@ -4281,6 +4329,59 @@ body.driving .building-card {
   background: rgba(167, 223, 184, 0.12);
   color: var(--hud-text);
   border: 1px solid rgba(167, 223, 184, 0.25);
+}
+
+/* Bridge style and paint */
+.bridge-style-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.bridge-style-btn {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  height: auto;
+  min-width: 0;
+  padding: 6px 3px;
+  font-size: 10.5px;
+  border-radius: 7px;
+}
+
+.bridge-style-btn svg {
+  width: 44px;
+  height: 18px;
+}
+
+.bridge-style-btn[aria-pressed='true'] {
+  background: rgba(138, 245, 191, 0.18);
+  border-color: rgba(138, 245, 191, 0.55);
+  color: #8af5bf;
+}
+
+.bridge-paint-list {
+  display: flex;
+  gap: 8px;
+  padding: 2px;
+}
+
+.bridge-paint-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.bridge-paint-btn[aria-pressed='true'] {
+  outline: 2px solid #8af5bf;
+  outline-offset: 2px;
+}
+
+.bridge-paint-btn:disabled {
+  cursor: default;
 }
 
 /* Building Upgrades */
@@ -5012,6 +5113,117 @@ body.driving .building-card {
 
 /* Further out still, the buttons would run into the labels */
 .territory-controls.is-far .territory-button {
+  display: none;
+}
+
+/* --- Connection points: sell or buy a service where it crosses the map edge --- */
+.connection-markers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.connection-markers[hidden],
+.connection-marker[hidden],
+.connection-stem[hidden] {
+  display: none;
+}
+
+.connection-stem {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  background: var(--service);
+  transform-origin: 50% 0;
+}
+
+.connection-stem::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--hud-surface);
+  border-radius: 50%;
+  background: var(--service);
+  transform: translateX(-50%);
+}
+
+.connection-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: 280px;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 12px 6px 7px;
+  border-color: var(--service);
+  background: var(--hud-surface);
+  text-align: left;
+}
+
+.connection-marker:hover,
+.connection-marker:focus-visible {
+  border-color: var(--hud-text);
+  background: color-mix(in srgb, var(--hud-surface) 85%, white);
+}
+
+.connection-marker-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--service);
+  color: var(--hud-surface);
+}
+
+.connection-marker-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.connection-marker-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.connection-marker-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-marker-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--hud-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connection-marker-details .is-good { color: var(--hud-accent); }
+.connection-marker-details .is-bad { color: #ff9e93; }
+
+.connection-markers.is-compact .connection-marker {
+  padding: 6px;
+  border-radius: 50%;
+}
+
+.connection-markers.is-compact .connection-marker-text {
   display: none;
 }
 

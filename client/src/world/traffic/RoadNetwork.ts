@@ -3,6 +3,7 @@ import {
   BUILDING_DEFS,
   BuildingType,
   findUnconnectedRoadCells,
+  getBridgeSpeedMultiplier,
   getEffectiveSize,
   isRailTrack,
   isRoad,
@@ -249,7 +250,7 @@ export class RoadNetwork {
           const tile: Tile = {
             idx: this.tiles.length, x, z,
             building: b.id, type: b.type,
-            speed: BUILDING_DEFS[b.type].speedMultiplier ?? 1,
+            speed: (BUILDING_DEFS[b.type].speedMultiplier ?? 1) * getBridgeSpeedMultiplier(b),
             bx: b.position.x, bz: b.position.z, bw: w, bd: d,
             wide, axisX,
             width: axisX ? d : w,

@@ -45,7 +45,8 @@ import { setupLighting } from './scene/LightingSetup.js';
 import { Ocean } from './world/Ocean.js';
 import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
-import { UtilityExportIndicator } from './scene/UtilityExportIndicator.js';
+import { ConnectionMarkers } from './ui/ConnectionMarkers.js';
+import { UtilityExportIndicator, type ConnectionPointHit } from './scene/UtilityExportIndicator.js';
 import { ContractPanel } from './ui/ContractPanel.js';
 import { BusLineEditor } from './ui/BusLineEditor.js';
 import { BusLineOverlay } from './scene/BusLineOverlay.js';
@@ -57,6 +58,7 @@ import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
 import { ResourceBar } from './ui/ResourceBar.js';
 import { TownNameDialog } from './ui/TownNameDialog.js';
+import { UpdateNotice, watchForUpdates } from './ui/UpdateNotice.js';
 import { CityAdvisor } from './ui/CityAdvisor.js';
 import { getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice } from './ui/happinessAdvice.js';
 import { Toolbar } from './ui/Toolbar.js';
@@ -501,7 +503,7 @@ function finishMoveMode(restoreSelection?: PlacedBuilding | null): void {
 }
 
 function beginMoveBuilding(building: PlacedBuilding): void {
-  if (isReadOnlyCity || !cityState) return;
+  if (isReadOnlyCity || !cityState || isRoad(building.type)) return;
   setToolMode('pointer');
   const targetLayer = getBuildingUtilityLayer(building.type);
   if (targetLayer !== 'surface' && cityRenderer.getActiveLayer() === 'surface') {
@@ -578,6 +580,8 @@ const buildingCard = new BuildingCard(uiRoot, {
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
   onSetPumpLevel: (buildingId, pumpLevel) => gameClient.setBuildingPumpLevel(buildingId, pumpLevel, playerId),
   onUpgradeBuilding: (buildingId) => gameClient.upgradeBuilding(buildingId, playerId),
+  onUpgradeBridge: (buildingId) => gameClient.upgradeBridge(buildingId, playerId),
+  onStyleBridge: (buildingId, look) => gameClient.styleBridge(buildingId, look, playerId),
   onDispatchVehicle: (buildingId) => carManager.dispatchDepotVehicle(buildingId, cityRenderer.getOperatingCity()),
   onRecallVehicles: (buildingId) => carManager.recallDepotVehicles(buildingId),
   onDispatchVessel: (buildingId) => boatManager.dispatchVesselToBuilding(buildingId, cityState),
@@ -979,11 +983,19 @@ buildMode.onPointerPick = (clientX, clientY) => {
   pickNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
   const hit = utilityExportIndicator.pick(pickNdc, sceneManager.camera);
   if (!hit) return false;
-  buildingCard.hide();
-  cityRenderer.setSelectedBuilding(null);
-  contractPanel.show(hit, cityState, worldState, cityRenderer.getUtilityReport());
+  openContracts(hit);
   return true;
 };
+
+function openContracts(point: ConnectionPointHit): void {
+  if (!cityState) return;
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  contractPanel.show(point, cityState, worldState, cityRenderer.getUtilityReport());
+}
+
+const connectionMarkers = new ConnectionMarkers(cityHud, ({ kind, direction }) => openContracts({ kind, direction }));
+utilityExportIndicator.onMarkers = markers => connectionMarkers.setMarkers(markers);
 
 function setReadOnlyCity(readOnly: boolean, reason?: string): void {
   const wasReadOnly = isReadOnlyCity;
@@ -1052,6 +1064,7 @@ connect({
   onWorldState: (world) => {
     worldState = world;
     worldMap.updateWorld(world);
+    resourceBar.updateWorld(world);
     // Refresh edge road indicators so connection status stays current
     // (e.g. neighbor placed/demolished a road, or worldState arrived after cityState)
     if (cityState) {
@@ -1187,6 +1200,17 @@ connect({
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
   },
 
+  onBuildingsUpdated: ({ buildings, resources }) => {
+    if (!cityState) return;
+    const updated = new Map(buildings.map(b => [b.id, b]));
+    cityState.buildings = cityState.buildings.map(b => updated.get(b.id) ?? b);
+    cityState.resources = resources;
+    cityRenderer.syncState(cityState);
+    resourceBar.update(cityState.resources, cityState);
+    if (financePanel.isVisible()) financePanel.update(cityState);
+    if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
+  },
+
   onBuildingDemolished: (payload) => {
     if (!cityState) return;
     const building = cityState.buildings.find((b: PlacedBuilding) => b.id === payload.buildingId);
@@ -1252,6 +1276,7 @@ connect({
         building.construction = update.construction;
         building.developmentLevel = update.developmentLevel;
         building.developedAt = update.developedAt;
+        if (update.density) building.density = update.density;
         const label = building.type.replace(/_/g, ' ').replace(/^zone /i, '');
         typeCounts.set(label, (typeCounts.get(label) || 0) + 1);
       }
@@ -1319,6 +1344,9 @@ connect({
       showWorldMap();
     }
   },
+
+  // This tab's world is gone, and it no longer saves.
+  onWorldReset: () => window.location.reload(),
 
   onReadOnlyChange: (readOnly, reason) => {
     setReadOnlyCity(readOnly, reason);
@@ -1689,6 +1717,35 @@ const worldMap = new WorldMap(uiRoot, {
   },
 });
 
+/** Clears the town on screen and goes back to the globe. */
+function closeCity(): void {
+  exploreMode.stop();
+  setReadOnlyCity(false);
+  cityState = null;
+  cityRenderer.clear();
+  edgeRoadIndicator.clear();
+  unconnectedRoadOverlay.clear();
+  utilityExportIndicator.clear();
+  contractPanel.hide();
+  carManager.clear();
+  boatManager.clear();
+  trainManager.clear();
+  clearSession();
+  showWorldMap();
+}
+
+// --- New versions ---
+if (!__DESKTOP_BUILD__ && 'serviceWorker' in navigator) {
+  const updateNotice = new UpdateNotice(uiRoot, async () => {
+    try {
+      await gameClient?.flush?.();
+    } finally {
+      window.location.reload();
+    }
+  });
+  watchForUpdates(navigator.serviceWorker, () => updateNotice.show());
+}
+
 // --- Game Menu ---
 const gameMenu = new GameMenu(uiRoot, {
   onSave: () => {
@@ -1729,18 +1786,14 @@ const gameMenu = new GameMenu(uiRoot, {
   onEndGame: async () => {
     await gameClient.save(playerId);
     await gameClient.leave(playerId);
-    setReadOnlyCity(false);
-    cityState = null;
-    cityRenderer.clear();
-    edgeRoadIndicator.clear();
-    unconnectedRoadOverlay.clear();
-    utilityExportIndicator.clear();
-    contractPanel.hide();
-    carManager.clear();
-    boatManager.clear();
-    trainManager.clear();
-    clearSession();
-    showWorldMap();
+    closeCity();
+  },
+  getOwnTownNames: () => (worldState?.cities ?? []).filter(town => town.ownerId === playerId).map(town => town.name),
+  onResetMap: async () => {
+    await gameClient.leave(playerId);
+    await gameClient.resetWorld();
+    closeCity();
+    footerIndicator.toast('The map has been reset', 3000);
   },
   onOptions: () => {
     optionsPanel.show();
@@ -1876,8 +1929,10 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
 
 const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
   const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
-  if (result.success) footerIndicator.toast(`Work has started: ${formatMoney(result.cost ?? 0)} spent`, 3500);
-  return result;
+  // The panel has already closed, so a failure is reported here too.
+  footerIndicator.toast(result.success
+    ? `Work has started: ${formatMoney(result.cost ?? 0)} spent`
+    : result.error ?? 'The work could not be started', 3500);
 });
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
@@ -2031,7 +2086,7 @@ function gameLoop(): void {
 
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
-  ocean.update(deltaTime, sceneManager.camera, lighting);
+  ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
@@ -2065,8 +2120,12 @@ function gameLoop(): void {
   zoomControl.update();
   syncTerritoryControls();
   territoryControls.setViewHeight(sceneManager.getFrustumSize());
-  territoryControls.setTownsLabelled(townLabels.setViewHeight(sceneManager.getFrustumSize()));
-  territoryControls.update(sceneManager.camera, canvas);
+  const townsLabelled = townLabels.setViewHeight(sceneManager.getFrustumSize());
+  territoryControls.setTownsLabelled(townsLabelled);
+  connectionMarkers.setHidden(exploreMode.isActive() || explorePicking !== null);
+  connectionMarkers.setCompact(townsLabelled);
+  territoryControls.update(sceneManager.camera, canvas, connectionMarkers.locate(sceneManager.camera, canvas));
+  connectionMarkers.update(canvas, territoryControls.getBoxes());
   townLabels.update(sceneManager.camera, canvas);
 
   syncBusLineOverlay();

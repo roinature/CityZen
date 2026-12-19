@@ -193,3 +193,40 @@ test('visible berth markers match navigation for every waterfront building on a 
     }
   }
 });
+
+test('vessels under way stir the sea while it is drawn, and the flat wake steps aside', () => {
+  const room = buildCoastalCity();
+  const scene = new THREE.Scene();
+  const manager = new BoatManager(scene);
+  const stirred = new Map<number, { id: number; v: number; halfLength: number; halfBeam: number }>();
+  let visible = true;
+  manager.setOcean({
+    isVisible: () => visible,
+    heightAt: () => 0.012,
+    drawsWakeAt: () => visible,
+    stir: (hull: { id: number; v: number; halfLength: number; halfBeam: number }) => stirred.set(hull.id, hull),
+  } as never);
+  for (let i = 0; i < 200; i++) manager.update(0.05, room.state);
+
+  assert.ok(stirred.size > 0);
+  for (const hull of stirred.values()) {
+    assert.ok(hull.id > 0, 'id 0 is the player’s own boat');
+    assert.ok(hull.halfLength > hull.halfBeam && hull.v >= 0);
+  }
+  const flatWakes = () => {
+    let count = 0;
+    scene.traverse(child => { if (child.name === 'wake' && child.visible) count++; });
+    return count;
+  };
+  assert.equal(flatWakes(), 0);
+  assert.equal(scene.getObjectByName('boat-spray')?.visible, true);
+
+  visible = false;
+  stirred.clear();
+  manager.update(0.05, room.state);
+  assert.equal(stirred.size, 0);
+  assert.ok(flatWakes() > 0);
+  assert.equal(scene.getObjectByName('boat-spray')?.visible, false);
+  manager.clear();
+  assert.equal(scene.getObjectByName('boat-spray'), undefined);
+});

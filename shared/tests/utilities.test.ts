@@ -437,3 +437,33 @@ test('utility reports are shared while a city is unchanged, and worked out again
     previous = report;
   }
 });
+
+test('power poles can stand on a road bridge, but not in open water or on a rail bridge', () => {
+  const room = makeCleanRoom();
+  for (let x = 10; x < 20; x++) for (let z = 10; z < 20; z++) room.state.grid[x][z].terrain = 'water';
+  const place = (x: number, type: BuildingType) => room.placeBuilding('p1', { x, z: 15 }, type, undefined, 'EW');
+
+  assert.equal(place(12, BuildingType.UTILITY_POWER_LINE).error, 'Open water');
+  assert.equal(place(13, BuildingType.RAIL_TRACK).success, true);
+  assert.equal(place(13, BuildingType.UTILITY_POWER_LINE).error, 'Open water');
+
+  assert.equal(place(15, BuildingType.ROAD_STREET).success, true);
+  assert.equal(place(15, BuildingType.UTILITY_POWER_LINE).success, true);
+  assert.equal(place(15, BuildingType.UTILITY_WATER_PIPE).error, 'Open water');
+  assert.ok(room.state.grid[15][15].powerLineId);
+});
+
+test('removing a wide road bridge takes the power poles on it down too', () => {
+  const room = makeCleanRoom();
+  for (let x = 10; x < 20; x++) for (let z = 10; z < 20; z++) room.state.grid[x][z].terrain = 'water';
+  assert.equal(room.placeBuilding('p1', { x: 15, z: 15 }, BuildingType.ROAD_AVENUE, undefined, 'EW').success, true);
+  const road = room.state.buildings.find(b => b.type === BuildingType.ROAD_AVENUE)!;
+  const cells = room.state.grid.flatMap((col, x) => col.flatMap((c, z) => c.buildingId === road.id ? [{ x, z }] : []));
+  assert.ok(cells.length > 1);
+  assert.equal(room.placeBuilding('p1', cells[0], BuildingType.UTILITY_POWER_LINE).success, true);
+
+  // Bulldozed from a tile without the pole
+  assert.equal(room.demolishBuilding(cells[1], 'surface').success, true);
+  assert.equal(room.state.grid[cells[0].x][cells[0].z].powerLineId, null);
+  assert.ok(!room.state.buildings.some(b => b.type === BuildingType.UTILITY_POWER_LINE));
+});

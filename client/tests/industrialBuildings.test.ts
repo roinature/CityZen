@@ -19,13 +19,14 @@ const noise = (x: number, z: number, salt: number) => {
 const lot = (x: number, z: number, density: ZoneDensity, developmentLevel: number): PlacedBuilding =>
   ({ id: `i${x},${z}`, type: BuildingType.ZONE_INDUSTRIAL, position: { x, z }, placedBy: 'p', placedAt: 0, density, developmentLevel });
 
-test('an estate mixes every family, and lots side by side in a patch never match', () => {
+test('an estate mixes every family, and the same one never stands within three cells', () => {
   const seen = new Set<string>();
-  for (let x = 0; x < 24; x++) for (let z = 0; z < 24; z++) {
-    const family = worksFamily(x, z, noise);
+  for (let x = -13; x < 13; x++) for (let z = -13; z < 13; z++) {
+    const family = worksFamily(x, z);
     seen.add(family);
-    if (x % 4 < 3) assert.notEqual(worksFamily(x + 1, z, noise), family);
-    if (z % 4 < 3) assert.notEqual(worksFamily(x, z + 1, noise), family);
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+      if ((dx || dz) && Math.hypot(dx, dz) <= 3) assert.notEqual(worksFamily(x + dx, z + dz), family);
+    }
   }
   assert.equal(seen.size, WORKS_FAMILIES.length);
 });
@@ -56,7 +57,7 @@ test('every family fits its lot at every size, level and direction', () => {
 
 test('silos block the way, and stand in the town seen from afar', () => {
   const buildings: PlacedBuilding[] = [];
-  for (let x = 0; x < 16; x++) for (let z = 0; z < 12; z++) {
+  for (let x = 0; x < 28; x++) for (let z = 0; z < 28; z++) {
     if (x % 4 && z % 3) buildings.push(lot(x, z, ZoneDensity.HIGH, 3));
     else buildings.push({ id: `r${x},${z}`, type: BuildingType.ROAD_STREET, position: { x, z }, placedBy: 'p', placedAt: 0 });
   }
@@ -76,7 +77,7 @@ test('silos block the way, and stand in the town seen from afar', () => {
     }
   }
   assert.ok(silos > 0);
-  for (const name of ['sawtooth-roofs', 'vault-roofs', 'gable-roofs-z']) assert.ok(city.group.getObjectByName(name), name);
+  for (const name of ['sawtooth-roofs', 'vault-roofs', 'gable-roofs-z', 'conveyors', 'round-tanks']) assert.ok(city.group.getObjectByName(name), name);
   city.clear();
   assert.equal(city.group.children.length, 0);
 });

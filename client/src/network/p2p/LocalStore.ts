@@ -18,6 +18,8 @@ export interface OwnedWorldRecord {
   clock: GameClock;
   population: unknown[];
   cities: OwnedCityRecord[];
+  /** Towns the player deleted, so that friends who were away still hear about it. */
+  removedCityIds?: string[];
   savedAt: number;
 }
 

@@ -16,6 +16,9 @@ export interface GameMenuCallbacks {
   /** A native file picker, if there is one. Resolves null on cancel; returns null to use the browser's. */
   pickNativeBackup?: () => Promise<string | null> | null;
   fetchCities: () => Promise<CityListItem[]>;
+  /** Names of the towns a map reset would delete. */
+  getOwnTownNames: () => string[];
+  onResetMap: () => void;
 }
 
 export class GameMenu {
@@ -24,6 +27,7 @@ export class GameMenu {
   private statusEl: HTMLDivElement;
   private menuPanel: HTMLDivElement;
   private loadPanel: HTMLDivElement;
+  private resetPanel: HTMLDivElement;
   private confirmingAction: 'restart' | 'end' | null = null;
 
   constructor(parent: HTMLElement, callbacks: GameMenuCallbacks) {
@@ -56,6 +60,7 @@ export class GameMenu {
           <div class="menu-grid menu-danger-row">
             <button class="menu-btn menu-btn-danger" data-action="restart">Restart City</button>
             <button class="menu-btn menu-btn-danger" data-action="end">Exit to Earth</button>
+            <button class="menu-btn menu-btn-danger menu-btn-wide" data-action="reset-map">Reset Map…</button>
           </div>
         </div>
         <div class="menu-footer">
@@ -75,12 +80,26 @@ export class GameMenu {
           <button class="menu-btn" id="load-back-btn" style="width:100%">Back</button>
         </div>
       </div>
+      <div class="menu-panel reset-panel" id="menu-reset-panel" style="display:none">
+        <div class="menu-header"><h2>Reset the whole map?</h2></div>
+        <div class="menu-status" id="reset-status"></div>
+        <p id="reset-towns"></p>
+        <p>You start again from the globe. This can't be undone, except from a backup. Friends keep their own towns.</p>
+        <div class="menu-buttons">
+          ${callbacks.onExportBackup ? '<button class="menu-btn" data-action="export-backup">Export Backup First</button>' : ''}
+          <div class="menu-grid">
+            <button class="menu-btn" data-action="reset-cancel">Cancel</button>
+            <button class="menu-btn menu-btn-danger" data-action="reset-confirm">Delete All Towns</button>
+          </div>
+        </div>
+      </div>
     `;
     parent.appendChild(this.overlay);
 
     this.statusEl = this.overlay.querySelector('#menu-status')!;
     this.menuPanel = this.overlay.querySelector('#menu-main-panel')!;
     this.loadPanel = this.overlay.querySelector('#menu-load-panel')!;
+    this.resetPanel = this.overlay.querySelector('#menu-reset-panel')!;
 
     this.overlay.querySelector('#load-back-btn')!.addEventListener('click', () => {
       this.loadPanel.style.display = 'none';
@@ -111,6 +130,9 @@ export class GameMenu {
           case 'invite': this.hide(); this.callbacks.onInvite?.(); break;
           case 'export-backup': void this.callbacks.onExportBackup?.(); break;
           case 'import-backup': this.promptImportBackup(); break;
+          case 'reset-map': this.showResetPanel(); break;
+          case 'reset-cancel': this.show(); break;
+          case 'reset-confirm': this.hide(); this.callbacks.onResetMap(); break;
           case 'restart': this.handleConfirmAction('restart', 'Confirm Restart', () => this.callbacks.onRestart()); break;
           case 'end': this.handleConfirmAction('end', 'Confirm Exit', () => this.callbacks.onEndGame()); break;
         }
@@ -123,6 +145,7 @@ export class GameMenu {
     this.overlay.style.display = 'flex';
     this.menuPanel.style.display = '';
     this.loadPanel.style.display = 'none';
+    this.resetPanel.style.display = 'none';
     this.statusEl.textContent = '';
   }
 
@@ -133,6 +156,19 @@ export class GameMenu {
 
   isVisible(): boolean {
     return this.overlay.style.display !== 'none';
+  }
+
+  private showResetPanel(): void {
+    const names = this.callbacks.getOwnTownNames();
+    if (!names.length) {
+      this.showStatus('You have no towns to reset');
+      return;
+    }
+    this.menuPanel.style.display = 'none';
+    this.resetPanel.style.display = '';
+    this.resetPanel.querySelector('#reset-towns')!.textContent = names.length === 1
+      ? `This deletes your town, ${names[0]}, and everything in it.`
+      : `This deletes your ${names.length} towns and everything in them: ${names.join(', ')}.`;
   }
 
   private async showLoadPanel(): Promise<void> {
@@ -170,10 +206,13 @@ export class GameMenu {
   }
 
   showStatus(message: string): void {
-    this.statusEl.textContent = message;
+    const statusEl = this.resetPanel.style.display === 'none'
+      ? this.statusEl
+      : this.resetPanel.querySelector<HTMLDivElement>('#reset-status')!;
+    statusEl.textContent = message;
     setTimeout(() => {
-      if (this.statusEl.textContent === message) {
-        this.statusEl.textContent = '';
+      if (statusEl.textContent === message) {
+        statusEl.textContent = '';
       }
     }, 3000);
   }

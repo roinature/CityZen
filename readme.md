@@ -132,7 +132,7 @@ Upkeep covers the building and its vehicles. Wages are charged for each resident
 - **Q / E**: Rotate camera · **R / F**: Tilt
 - **Space**: Pause / resume · **1-3**: Game speed
 - **B**: Toggle bulldozer
-- **ESC**: Open/close game menu (or deselect building)
+- **ESC**: Open/close game menu (or deselect building). **Restart City** there clears the town on screen; **Reset Map** deletes all your towns in this world, after offering a backup
 
 On a touchscreen:
 
@@ -146,7 +146,7 @@ Menu → **Town Planner**, or its button on the right toolbar, replaces the city
 
 ### Auto Maintain
 
-The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. The panel previews the work on a map with its cost and effect on income. It plans for the city's size and growth: existing plants are upgraded, and a big plant is built rather than ever more small ones once the city can use it. Power is clean: at real prices, wind and solar cost less for each MW than coal. With **Replace outdated plants** on, wind and solar take over from coal, nuclear plants from wind and solar in cities big enough to use one, pump stations and treatment plants from water towers, and sewage plants from sewage stations, wherever the land, upkeep and refunds that frees are worth the price. Old plants keep running until the new ones are ready. When money is short, water and sewage keep their share, and police, fire and clinics split what is left. Power plants and sewage works go in or beside industrial zones where they can, leaving at least half the industrial lots for factories. Water can also come from your adjoining towns: when one produces more than it needs, the plan may sign a deal with it, lay the pipes to the shared edge, and pay for what is delivered each tick. The seller keeps a reserve and never goes short for it. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones. Land an old plant leaves behind is zoned like the lots beside it, at the usual price per lot; the same goes for the old site of a building you move. Land you bulldoze stays clear.
+The wrench on the right toolbar surveys the city and plans what it is missing: power plants, lines and upgrades, water and sewage works and pipes to every zoned lot, and police, fire and clinics where residents lack them. Schools, arts and parks are optional. So is **Upgrade grown zones**, which moves fully grown lots up to the next density (low to medium, medium to high), from the centre outwards. It needs demand for more homes or jobs, a reasonably happy city, and power, water and sewage with room to spare; utilities ticked in the same run are expanded to match. It costs the same as rezoning by hand, but the people and businesses stay. The panel previews the work on a map with its cost and effect on income. It plans for the city's size and growth: existing plants are upgraded, and a big plant is built rather than ever more small ones once the city can use it. Power is clean: at real prices, wind and solar cost less for each MW than coal. With **Replace outdated plants** on, wind and solar take over from coal, nuclear plants from wind and solar in cities big enough to use one, pump stations and treatment plants from water towers, and sewage plants from sewage stations, wherever the land, upkeep and refunds that frees are worth the price. Old plants keep running until the new ones are ready. When money is short, water and sewage keep their share, and police, fire and clinics split what is left. Power plants and sewage works go in or beside industrial zones where they can, leaving at least half the industrial lots for factories. Water can also come from your adjoining towns: when one produces more than it needs, the plan may sign a deal with it, lay the pipes to the shared edge, and pay for what is delivered each tick. The seller keeps a reserve and never goes short for it. Pick the categories and a spending limit, then build. Developed lots are never cleared, though services may use empty ones. Land an old plant leaves behind is zoned like the lots beside it, at the usual price per lot; the same goes for the old site of a building you move. Land you bulldoze stays clear.
 
 ### Looks
 
@@ -154,7 +154,7 @@ The wrench on the right toolbar surveys the city and plans what it is missing: p
 
 ### Resources
 
-Resources update every 2-second simulation tick:
+Resources update every simulation tick, one second apart:
 - **Money**: Real 2025 US dollars. Earned from taxes, utility bills, and state and federal aid; spent on construction, upkeep and public services. Each game day settles one year of the city's budget, so a 30-year bond is repaid over 30 days. The figures and their sources are in `shared/src/constants/realWorld.ts`; estimates are listed in `money.ts` and `buildCosts.ts`. Cities saved before this are converted when they load
 - **Population**: Grows based on available housing capacity and citizen needs
 - **Happiness**: Affected by parks (+), services, taxes, and factories (-)

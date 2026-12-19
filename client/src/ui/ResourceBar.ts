@@ -4,6 +4,7 @@ import {
   type CityState,
   type GameClock,
   type ResourceState,
+  type WorldState,
 } from '@cityzen/shared';
 import { LOW_DEMAND, type DemandKind } from './demandAdvice.js';
 import { LOW_HAPPINESS } from './happinessAdvice.js';
@@ -16,6 +17,7 @@ export class ResourceBar {
   private moneyEl: HTMLSpanElement;
   private treasuryButton: HTMLButtonElement;
   private popEl: HTMLSpanElement;
+  private worldPopEl: HTMLSpanElement;
   private happyEl: HTMLSpanElement;
   private happinessButton: HTMLButtonElement;
   private cityButton: HTMLButtonElement;
@@ -58,6 +60,10 @@ export class ResourceBar {
           <div class="resource-item">
             <span class="resource-label">Population</span>
             <span class="resource-value" id="res-pop"></span>
+          </div>
+          <div class="resource-item">
+            <span class="resource-label">World<span class="resource-label-rest"> population</span></span>
+            <span class="resource-value" id="res-world-pop"></span>
           </div>
           <button type="button" class="resource-item happiness-advisor" aria-haspopup="dialog" aria-controls="city-advisor">
             <span class="resource-label">Happiness</span>
@@ -105,6 +111,7 @@ export class ResourceBar {
     this.treasuryButton = this.container.querySelector('.treasury-btn')!;
     this.treasuryButton.addEventListener('click', () => this.onOpenFinance?.());
     this.popEl = this.container.querySelector('#res-pop')!;
+    this.worldPopEl = this.container.querySelector('#res-world-pop')!;
     this.happyEl = this.container.querySelector('#res-happy')!;
     this.happinessButton = this.container.querySelector('.happiness-advisor')!;
     this.happinessButton.addEventListener('click', () => this.onOpenAdvisor?.());
@@ -140,6 +147,13 @@ export class ResourceBar {
     this.unlimited = enabled;
   }
 
+  /** Everyone living in a town. People still waiting to move into one are not counted. */
+  updateWorld(world: WorldState): void {
+    const population = world.cities.reduce((sum, city) => sum + city.population, 0);
+    this.worldPopEl.textContent = population.toLocaleString();
+    this.worldPopEl.title = `Residents of all ${world.cities.length} towns in this world`;
+  }
+
   updateClock(clock: GameClock): void {
     this.clockEl.textContent = `Day ${clock.gameDay + 1}, Year ${clock.gameYear}`;
     if (this.requestedSpeed && (this.requestedSpeed.speed === clock.speed || Date.now() >= this.requestedSpeed.expiresAt)) {
@@ -153,7 +167,7 @@ export class ResourceBar {
   }
 
   private requestGameSpeed(speed: number): void {
-    // Reflect the click immediately; the server clock is broadcast every 2s.
+    // Reflect the click immediately; the server clock is broadcast every tick.
     this.requestedSpeed = { speed, expiresAt: Date.now() + 5000 };
     this.speedSelect.value = String(speed);
     for (let i = 0; i < this.speedBtns.length; i++) {

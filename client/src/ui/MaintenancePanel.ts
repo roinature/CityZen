@@ -11,7 +11,8 @@ const SETTINGS_KEY = 'cityzen_maintenance_categories';
 const MODERNIZE_KEY = 'cityzen_maintenance_modernize';
 const SCALE = 5;
 
-const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string }> = {
+/** `about` says what an option does while it is off. */
+const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string; about?: string }> = {
   power: { label: 'Power', color: '#ffd740' },
   water: { label: 'Water', color: '#40c4ff' },
   sewage: { label: 'Sewage', color: '#e0a868' },
@@ -21,6 +22,10 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string 
   education: { label: 'Schools (optional)', color: '#ffab40' },
   culture: { label: 'Arts (optional)', color: '#e040fb' },
   parks: { label: 'Parks (optional)', color: '#9ccc65' },
+  zones: {
+    label: 'Upgrade grown zones (optional)', color: '#ff80ab',
+    about: 'Moves fully grown lots up to the next density where there is demand. Nobody has to move out.',
+  },
 };
 
 const money = (amount: number) => formatMoney(amount);
@@ -46,6 +51,11 @@ function describe(actions: readonly MaintenanceAction[]): string {
       replaced.set(label, (replaced.get(label) ?? 0) + 1);
       continue;
     }
+    if (a.kind === 'densify') {
+      const text = `${label} to ${a.density} density`;
+      counts.set(text, (counts.get(text) ?? 0) + 1);
+      continue;
+    }
     const job = `${a.kind}:${a.buildingId}`;
     if (seen.has(job)) continue;
     seen.add(job);
@@ -54,11 +64,6 @@ function describe(actions: readonly MaintenanceAction[]): string {
   }
   const list = (entries: Map<string, number>) => [...entries].map(([text, n]) => `${n} × ${text}`).join(', ');
   return [list(counts), replaced.size ? `replaces ${list(replaced)}` : '', ...deals].filter(Boolean).join(', ');
-}
-
-export interface MaintenanceResult {
-  success: boolean;
-  error?: string;
 }
 
 /** Surveys the city, previews the missing utilities and services, and builds them on request. */
@@ -80,7 +85,7 @@ export class MaintenancePanel {
 
   constructor(
     parent: HTMLElement,
-    private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<MaintenanceResult>,
+    private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<void>,
   ) {
     this.selected = this.load();
     this.overlay = document.createElement('div');
@@ -228,7 +233,7 @@ export class MaintenancePanel {
       const note = plan.notes[category];
       this.overlay.querySelector(`[data-cost="${category}"]`)!.textContent = actions.length ? money(cost) : '';
       const idle = plan.limitedByBudget ? 'No work within this budget' : 'Nothing needed';
-      this.overlay.querySelector(`[data-detail="${category}"]`)!.textContent = !on ? ''
+      this.overlay.querySelector(`[data-detail="${category}"]`)!.textContent = !on ? CATEGORY_META[category].about ?? ''
         : [actions.length ? describe(actions) : note ? '' : idle, note].filter(Boolean).join('. ');
     }
     this.draw(plan);
@@ -280,6 +285,10 @@ export class MaintenancePanel {
       const b = byId.get(action.buildingId);
       if (!b) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
+      if (action.kind === 'densify') {
+        ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
+        continue;
+      }
       ctx.lineWidth = 2;
       ctx.strokeRect(b.position.x * SCALE + 1, b.position.z * SCALE + 1, w * SCALE - 2, d * SCALE - 2);
       if (action.kind !== 'retire') continue;
@@ -291,18 +300,19 @@ export class MaintenancePanel {
     }
   }
 
+  /** Closes first and builds after the next paint, since the work blocks the page in a big city. */
   private async build(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    this.buildButton.disabled = true;
-    this.buildButton.textContent = 'Building…';
-    const result = await this.onBuild([...this.selected], this.budget(), this.modernize);
-    this.busy = false;
-    if (result.success) {
-      this.hide();
-      return;
+    const categories = [...this.selected];
+    const budget = this.budget();
+    const { modernize } = this;
+    this.hide();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    try {
+      await this.onBuild(categories, budget, modernize);
+    } finally {
+      this.busy = false;
     }
-    this.buildButton.textContent = 'Build';
-    this.stats.textContent = result.error ?? 'The work could not be started';
   }
 }

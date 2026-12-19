@@ -6,6 +6,7 @@ import {
   type PlacedBuilding,
 } from '../types/building.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from './buildings.js';
+import { getBridgeUpkeepMultiplier } from './bridges.js';
 
 export interface BuildingUpgradeTier {
   tier: 1 | 2 | 3;
@@ -391,8 +392,8 @@ export function getUpgradeQualityMultiplier(building: Pick<PlacedBuilding, 'type
   return getActiveUpgradeTier(building)?.qualityMultiplier ?? 1;
 }
 
-export function getUpgradeUpkeepMultiplier(building: Pick<PlacedBuilding, 'type' | 'upgradeLevel'>): number {
-  return getActiveUpgradeTier(building)?.upkeepMultiplier ?? 1;
+export function getUpgradeUpkeepMultiplier(building: Pick<PlacedBuilding, 'type' | 'upgradeLevel' | 'bridgeLevel'>): number {
+  return getActiveUpgradeTier(building)?.upkeepMultiplier ?? getBridgeUpkeepMultiplier(building);
 }
 
 export function getUpgradeDemandMultiplier(building: Pick<PlacedBuilding, 'type' | 'upgradeLevel'>): number {

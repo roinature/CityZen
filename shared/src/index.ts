@@ -60,6 +60,7 @@ export {
   type BuildingPlacedPayload,
   type BuildingsPlacedPayload,
   type BuildingUpdatedPayload,
+  type BuildingsUpdatedPayload,
   type BuildingDemolishedPayload,
   type ResourcesUpdatePayload,
   type ZoneGrowthPayload,
@@ -160,7 +161,15 @@ export {
 } from './constants/upgrades.js';
 export type { BuildingUpgradeTier } from './constants/upgrades.js';
 
+export {
+  BRIDGE_PAINTS, BRIDGE_PAINT_DEFS, BRIDGE_STYLES, BRIDGE_STYLE_LABELS, BRIDGE_UPGRADES,
+  getBridgeLevel, getBridgeSpeedMultiplier, getBridgeUpkeepMultiplier,
+} from './constants/bridges.js';
+export type { BridgePaint, BridgeStyle, BridgeUpgradeTier } from './constants/bridges.js';
+
 // Logic
+export { findBridges, getBridge, getBridgeUpgradeSpend, getNextBridgeUpgrade } from './logic/bridges.js';
+export type { Bridge, BridgeLook } from './logic/bridges.js';
 export {
   canPlaceBuilding, canReplace, canRezone, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getRailStationTrackRow, isRailStationFlipped, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
@@ -195,7 +204,9 @@ export type {
 export { collectWaterImports, findWaterSuppliers, waterCost, waterImportCost, withWaterEntries } from './logic/waterImports.js';
 export type { TownSource, WaterDeal, WaterSupplier } from './logic/waterImports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
-export { getAdjacentZone, summarizeZoning } from './logic/zoning.js';
+export {
+  DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getAdjacentZone, getDensifyCost, getNextZoneDensity, summarizeZoning,
+} from './logic/zoning.js';
 export { findUnconnectedRoadCells, roadCellKey } from './logic/unconnectedRoads.js';
 export { planZoneStreets } from './logic/zoneStreets.js';
 export type { ZoneStreet } from './logic/zoneStreets.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BuildingType, CityRoom, EARTH_SITES, PopulationManager, S2C, WorldTickEngine, ZoneDensity,
+  BuildingType, CityRoom, EARTH_SITES, PopulationManager, S2C, TICK_INTERVAL_MS, WorldTickEngine, ZoneDensity,
   type CityState, type PlacedBuilding, type WorldState,
 } from '../dist/index.js';
 
@@ -25,7 +25,7 @@ test('a running world ticks one city at a time, and all by the same amount', t =
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   const w = world(['a', 'b', 'c']);
   w.engine.start();
-  t.mock.timers.tick(2000);
+  t.mock.timers.tick(TICK_INTERVAL_MS);
   assert.deepEqual(w.hours(), [0, 0, 0]);
   t.mock.timers.tick(30);
   assert.deepEqual(w.hours(), [1, 0, 0]);
@@ -36,11 +36,11 @@ test('a running world ticks one city at a time, and all by the same amount', t =
   t.mock.timers.tick(30);
   assert.deepEqual(w.hours(), [1, 1, 1]);
   assert.equal(w.worldTicks(), 1);
-  t.mock.timers.tick(1910);
+  t.mock.timers.tick(TICK_INTERVAL_MS - 90);
   for (let i = 0; i < 3; i++) t.mock.timers.tick(30);
   assert.deepEqual(w.hours(), [4, 4, 4], 'a new speed counts from the next tick');
 
-  t.mock.timers.tick(1910);
+  t.mock.timers.tick(TICK_INTERVAL_MS - 90);
   assert.deepEqual(w.hours(), [4, 4, 4]);
   t.mock.timers.tick(30);
   w.engine.stop();
@@ -88,4 +88,30 @@ test('the unhappiest leave first', () => {
   for (const person of sad) for (const need of Object.keys(person.maslow) as Array<keyof typeof person.maslow>) person.maslow[need] = 5;
   assert.equal(people.leaveCity('a', 2), 2);
   assert.ok(sad.every(person => person.cityId === null));
+});
+
+test('newcomers are shared between towns, so the last one founded fills up too', () => {
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  const rooms = names.map((name, i) => {
+    const room = new CityRoom(name, name, 'owner', 'Mayor', undefined, EARTH_SITES[i].id);
+    room.state.buildings = Array.from({ length: 400 }, (_, n) => ({ ...home(`${name}${n}`), position: { x: n % 20, z: Math.floor(n / 20) } }));
+    return room;
+  });
+  const people = new PopulationManager();
+  const state = { id: 'w', name: 'w', gridSize: 8, maxCities: 9, cities: [], clock: clock(), totalPopulation: 0, initialPopulation: 0, createdAt: 1, updatedAt: 1 } as WorldState;
+  const engine = new WorldTickEngine(state, () => rooms, people, { toAll() {}, toCity() {} });
+  for (let i = 0; i < 5; i++) engine.step();
+  const counts = names.map(name => people.getCityPopulationCount(name));
+  assert.ok(Math.min(...counts) > 0, `every town gets newcomers: ${counts}`);
+  assert.ok(Math.max(...counts) - Math.min(...counts) <= 5, `in even shares: ${counts}`);
+});
+
+test('a new town gets its first residents even when nobody is waiting to move', () => {
+  const people = new PopulationManager();
+  people.initWorldPopulation(3, 0);
+  assert.equal(people.foundCity('a', 10, 0).length, 10);
+  assert.equal(people.getUnassignedCount(), 0);
+  people.initWorldPopulation(20, 0);
+  people.foundCity('b', 10, 0);
+  assert.equal(people.getUnassignedCount(), 10, 'and takes those waiting first');
 });

@@ -42,9 +42,9 @@ test('citywide buildings have no radius', () => {
 });
 
 test('radius is measured from the footprint centre', () => {
-  const station = building(BuildingType.POLICE_STATION, 10, 10); // 2x2, centre (11, 11), radius 10
-  assert.ok(isCellInServiceRadius(station, 20, 10));
-  assert.ok(!isCellInServiceRadius(station, 22, 11));
+  const station = building(BuildingType.POLICE_STATION, 10, 10); // 2x2, centre (11, 11), radius 24
+  assert.ok(isCellInServiceRadius(station, 34, 10));
+  assert.ok(!isCellInServiceRadius(station, 36, 11));
 });
 
 test('evaluateServiceCoverage reports which homes each series reaches', () => {

@@ -50,6 +50,7 @@ export const CAPACITY_ESTIMATES = {
   fireTraining: est(50_000, 'residents', 'Trains crews for several stations.'),
   policeHq: est(4, 'police stations', 'Covers a city that also has local stations.'),
   policeAcademy: est(100_000, 'residents', 'Shared by a county.'),
+  clinicPatientShare: est(0.2, 'patients per resident', 'Design choice: a fifth of the town visits its clinic in a year, so one serves a small town.'),
   researchCenter: est(250_000, 'residents', 'A teaching hospital serving a region.'),
   cemetery: est(20_000, 'residents', 'About one per town.'),
   university: est(100_000, 'residents', 'A campus of about 6,000 students.'),
@@ -192,7 +193,7 @@ export const RESIDENTS_SERVED = {
   [BuildingType.FIRE_HELICOPTER]: E.fireHelicopter.value,
   [BuildingType.FIRE_TRAINING]: E.fireTraining.value,
 
-  [BuildingType.HEALTH_CLINIC]: tidy(REAL_DERIVED.patientsPerClinic),
+  [BuildingType.HEALTH_CLINIC]: tidy(REAL_DERIVED.patientsPerClinic / E.clinicPatientShare.value),
   [BuildingType.HEALTH_HOSPITAL]: tidy(REAL_DERIVED.residentsPerHospital),
   [BuildingType.HEALTH_RESEARCH_CENTER]: E.researchCenter.value,
   [BuildingType.HEALTH_CEMETERY]: E.cemetery.value,

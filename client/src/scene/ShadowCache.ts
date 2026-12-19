@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+type ShadowLight = THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+
 /**
  * Redraws shadow maps only when something that casts a shadow has changed.
  *
@@ -29,10 +31,10 @@ export class ShadowCache {
     const mix = (value: number) => {
       h = (Math.imul(h, 31) + (Math.round(value * 1000) | 0)) | 0;
     };
-    const lights: THREE.Light[] = [];
+    const lights: ShadowLight[] = [];
     this.scene.traverseVisible(object => {
       if ((object as THREE.Light).isLight && object.castShadow) {
-        lights.push(object as THREE.Light);
+        lights.push(object as ShadowLight);
         mix(object.id);
         this.add(object, mix);
         const target = (object as THREE.DirectionalLight).target;
@@ -53,7 +55,7 @@ export class ShadowCache {
     this.fingerprint = h;
     if (changed && lights.length) this.redraws++;
     for (const light of lights) {
-      const shadow = light.shadow!;
+      const shadow = light.shadow;
       shadow.autoUpdate = false;
       if (changed) shadow.needsUpdate = true;
     }

@@ -8,6 +8,7 @@ import {
   ZoneDensity,
   canCrossRail,
   getBuildingUtilityLayer,
+  isPark,
   isRailStation,
   isRailTrack,
   isRoad,
@@ -160,11 +161,13 @@ export function replacesRoads(type: BuildingType): boolean {
  * Whether placing `type` may clear an existing `occupant` out of the way:
  * a roundabout replaces plain roads, and any non-zone building (roads, parks,
  * parking, services) may be built over zoned tiles (the zone, and whatever
- * grew on it, is removed).
+ * grew on it, is removed). Roads and rail tracks also run over parks, clearing
+ * their planting; roundabouts only take the place of roads and zones.
  */
 export function canReplace(type: BuildingType, occupant: BuildingType): boolean {
   if (isZone(occupant) && !isZone(type)) return true;
   if (replacesRoads(type)) return isRoad(occupant) && !replacesRoads(occupant);
+  if ((isRoad(type) || isRailTrack(type)) && isPark(occupant)) return true;
   if (type === BuildingType.RAIL_CROSSING && occupant === BuildingType.RAIL_TRACK) {
     return true;
   }
@@ -299,7 +302,7 @@ function isLevelCrossingCell(grid: Grid, buildings: readonly PlacedBuilding[] | 
   return Boolean(surface && isRoad(surface.type));
 }
 
-/** Existing buildings (roads under a roundabout, zones under a road, service building or rezoned tile, or standard rail upgraded in-place) a placement would replace. */
+/** Existing buildings (roads under a roundabout, zones or parks under a road, service building or rezoned tile, or standard rail upgraded in-place) a placement would replace. */
 export function getReplacedBuildings(
   grid: Grid,
   pos: Position,
@@ -685,7 +688,11 @@ export function canPlaceBuilding(
     }
     const cell = grid[pos.x][pos.z];
     if (cell.terrain === 'water') {
-      return { valid: false, reason: 'Open water' };
+      // Power poles can stand on a road bridge; pipes have no ground to run through.
+      const surface = cell.buildingId ? buildings?.find(b => b.id === cell.buildingId) : undefined;
+      if (type !== BuildingType.UTILITY_POWER_LINE || !surface || !isRoad(surface.type)) {
+        return { valid: false, reason: 'Open water' };
+      }
     }
     const conduitOccupant = getConduitCellId(cell, type);
     if (conduitOccupant !== null && conduitOccupant !== ignoreBuildingId) {

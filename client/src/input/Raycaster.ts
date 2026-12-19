@@ -162,9 +162,12 @@ export class GridRaycaster {
 
     const pos = this.getGridPosition(screenX, screenY, camera);
     if (!pos) return null;
-    const bid = state.grid[pos.x]?.[pos.z]?.buildingId;
+    const cell = state.grid[pos.x]?.[pos.z];
+    const bid = cell?.buildingId;
     if (!bid) return null;
     const b = state.buildings.find(item => item.id === bid);
+    // Of the roads, only bridges have anything to inspect.
+    if (b && isRoad(b.type) && cell.terrain === 'water') return b;
     if (!b || isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) return null;
     return b;
   }

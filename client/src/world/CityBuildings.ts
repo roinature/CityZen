@@ -315,7 +315,7 @@ function easeOutBack(t: number): number {
  */
 export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
-  material.customProgramCacheKey = () => 'cityzen-facade-v4';
+  material.customProgramCacheKey = () => 'cityzen-facade-v5';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
@@ -515,7 +515,11 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
           normal = normalize((viewMatrix * vec4(tilted, 0.0)).xyz);
         }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        if (facadeGlass > 0.0) material.specularColor = mix(material.specularColor, vec3(0.09, 0.11, 0.13), facadeGlass);`)
+        if (facadeGlass > 0.0) {
+          // three lights reflections with the first and the sun's glint with the second
+          material.specularColor = mix(material.specularColor, vec3(0.09, 0.11, 0.13), facadeGlass);
+          material.specularColorBlended = mix(material.specularColorBlended, vec3(0.09, 0.11, 0.13), facadeGlass);
+        }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         if (facadeGlass > 0.5) {
           vec3 mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
@@ -1478,7 +1482,7 @@ export class CityBuildings {
     }
 
     let works: WorksPart[] | undefined;
-    const family = kind === WORKS ? worksFamily(x, z, hash) : 'classic';
+    const family = kind === WORKS ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
@@ -1517,6 +1521,8 @@ export class CityBuildings {
     const balconies: RoofDraft[] = [];
     const saws: RoofDraft[] = [];
     const vaults: RoofDraft[] = [];
+    const belts: RoofDraft[] = [];
+    const spheres: RoofDraft[] = [];
     const stacks: RoofDraft[] = [];
     /** Rooftop plant: boxes, then round things (fans, tanks, vents), then the caps on water towers. */
     const kit: RoofDraft[] = [];
@@ -1574,7 +1580,7 @@ export class CityBuildings {
             draft.matrix = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(w, h, d)).setPosition(x, foot + y, z);
           }
           if (shape === 'office') draft.facade = [SHOP, CIVIC_FACADE];
-          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults })[shape].push(draft);
+          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults, belt: belts, sphere: spheres })[shape].push(draft);
         }
         continue;
       }
@@ -1737,6 +1743,8 @@ export class CityBuildings {
     add('gable-roofs-x', () => gable().rotateY(Math.PI / 2), plain, gablesX);
     add('sawtooth-roofs', () => worksRoofGeometry('saw'), plain, saws);
     add('vault-roofs', () => worksRoofGeometry('vault'), plain, vaults);
+    add('conveyors', () => worksRoofGeometry('belt'), plain, belts);
+    add('round-tanks', () => new THREE.SphereGeometry(0.5, 14, 9).translate(0, 0.5, 0), plain, spheres);
     add('residential-entries', box, plain, entries);
     add('complex-entries', box, plain, complexEntries);
     add('service-entries', box, plain, serviceEntries);
