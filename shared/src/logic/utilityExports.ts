@@ -26,6 +26,7 @@ import type {
   UtilityExportKind,
   UtilityExportSummary,
   WaterImport,
+  CommuteLink,
 } from '../types/resources.js';
 import type { EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { getNeighborDirection } from './edgeConnections.js';
@@ -53,6 +54,8 @@ export interface CityTickContext {
   neighbors?: UtilityNeighbor[];
   /** Water neighbouring towns deliver to this one. */
   waterImports?: WaterImport[];
+  /** People travelling to work to and from other towns. */
+  commuting?: CommuteLink[];
 }
 
 /** Every service a city can sell, in the order contracts are served. */

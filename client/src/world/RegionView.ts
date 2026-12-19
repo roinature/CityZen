@@ -380,8 +380,10 @@ export class RegionView {
         this.stopTraffic(tile);
       }
       if (!town.traffic || paused) continue;
-      const state = town.renderer.getOperatingCity();
-      if (!state) continue;
+      const drawn = town.renderer.getOperatingCity();
+      if (!drawn) continue;
+      // The drawn town is only renewed when its buildings change; its commuters change every tick.
+      const state = { ...drawn, resources: this.getTown(town.entry.cityId)?.resources ?? drawn.resources };
       // Emergencies are answered by the town on screen; here the cars only drive.
       const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
       withGround(tile.field, () => {

@@ -57,7 +57,7 @@ import {
   getEffectiveTaxRates,
 } from '../logic/resources.js';
 import { CITY_MILESTONES, UTILITY_CONTRACT_MAX_COUNT } from '../constants/economy.js';
-import { evaluateCityUtilities } from '../logic/utilities.js';
+import { evaluateCityUtilities, getUtilityWarnings } from '../logic/utilities.js';
 import {
   EMERGENCY_AUTO_RESPONSE_TICKS,
   EMERGENCY_DEADLINE_TICKS,
@@ -225,6 +225,12 @@ export class CityRoom {
       this.zoneSummaryAge = 0;
     }
     return this.zoneSummary;
+  }
+
+  /** The utilities in trouble, for the town's label; nothing known before the first tick. */
+  getUtilityWarnings(): Pick<WorldCityEntry, 'utilityWarnings'> {
+    const { utilities } = this.state.resources;
+    return utilities ? { utilityWarnings: getUtilityWarnings(utilities) } : {};
   }
 
   /** Called by WorldTickEngine each world tick with the shared clock. */
@@ -1290,12 +1296,16 @@ export class CityRoom {
    */
   autoMaintain(
     playerId: string, categories: readonly MaintenanceCategory[], budget: number, modernize = true,
-    waterSuppliers?: readonly WaterSupplier[],
+    waterSuppliers?: readonly WaterSupplier[], keepSolvent = false,
   ): { success: boolean; cost?: number; actionCount?: number; waterDeals?: WaterDeal[]; error?: string } {
     const limit = this.unlimitedMoney ? budget : Math.min(budget, this.state.resources.money);
     const plan = planMaintenance(this.state, { categories, budget: limit, modernize, waterSuppliers });
     if (!plan.actions.length) {
       return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
+    }
+
+    if (keepSolvent && !this.unlimitedMoney && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
+      return { success: false, error: 'The upkeep would leave the city losing money' };
     }
 
     const realIds = new Map<string, string>();

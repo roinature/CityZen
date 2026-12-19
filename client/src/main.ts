@@ -826,7 +826,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     toolbar.close();
     setToolMode('pointer');
     maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney,
-      findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null));
+      () => cityState ? findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null) : []);
   },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
@@ -1439,8 +1439,12 @@ connect({
       footerIndicator.toast(`✅ ${outcome.summary}`, 3500);
     }
   },
+  onAutoMaintained: (cityName, cost) => {
+    footerIndicator.toast(`Auto maintain: work worth ${formatMoney(cost)} started in ${cityName}`, 3500);
+  },
 }).then((client) => {
   gameClient = client;
+  syncAutoMaintenance();
 
   // Check for deep-link: ?cityId=xxx
   const urlParams = new URLSearchParams(window.location.search);
@@ -1651,12 +1655,14 @@ function expandTerritory(direction: EdgeDirection, name: string): void {
 let territoryKey = '';
 // The world the town labels were last drawn for: a new one arrives with every tick, as people come and go.
 let labelledWorld: WorldState | null = null;
+/** Whether Auto maintain runs by itself in the player's towns, which their labels show. */
+let autoMaintaining = false;
 
 function syncTerritoryControls(): void {
   const exploring = exploreMode.isActive() || explorePicking !== null;
   if (worldState !== labelledWorld) {
     labelledWorld = worldState;
-    townLabels.setTowns(exploring ? null : cityState, worldState);
+    townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
   }
   // On the way from one town to another there is no town on screen, but the region stays up.
   const travelling = !cityState && keepViewOnArrival;
@@ -1667,7 +1673,7 @@ function syncTerritoryControls(): void {
   const owned = !!entry && entry.ownerId === playerId;
   resourceBar.setRenamable(owned && !isReadOnlyCity);
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
-  townLabels.setTowns(exploring ? null : cityState, worldState);
+  townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
   if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
   // The road out of the home town runs south across two tiles; a town on either stands across it.
@@ -1901,6 +1907,7 @@ function applyOptions(options: GameOptions): void {
 
   // Unlimited money (gameClient may not be ready during initial OptionsPanel construction)
   gameClient?.setUnlimitedMoney(options.unlimitedMoney, playerId);
+  syncAutoMaintenance();
   resourceBar.setUnlimitedMoney(options.unlimitedMoney);
   buildMode.setUnlimitedMoney(options.unlimitedMoney);
 
@@ -1933,7 +1940,16 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
   footerIndicator.toast(result.success
     ? `Work has started: ${formatMoney(result.cost ?? 0)} spent`
     : result.error ?? 'The work could not be started', 3500);
-});
+}, syncAutoMaintenance);
+
+function syncAutoMaintenance(): void {
+  if (!gameClient) return;
+  const settings = maintenancePanel.getAutomatic(optionsPanel.getOptions().unlimitedMoney);
+  gameClient.setAutoMaintenance(settings);
+  autoMaintaining = !!settings?.categories.length;
+  // Draw the labels again on the next frame.
+  labelledWorld = null;
+}
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
 const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {

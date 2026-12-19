@@ -9,6 +9,7 @@ import {
   SERVICE_SERIES_META,
   SERVICE_SERIES_ORDER,
   evaluateCityUtilities,
+  getUtilityWarnings,
   waterCost,
   evaluateServiceCoverage,
   getEffectiveSize,
@@ -776,29 +777,24 @@ export class UtilityLayerEditor {
     }
 
     const consumers = s.poweredBuildings + s.unpoweredBuildings;
+    const warnings = getUtilityWarnings(s);
     setTabStatus(
       'power',
-      s.unpoweredBuildings > 0 ? 'alert'
-        : s.brownoutBuildings > 0 || s.powerLoadPct > 90 ? 'warn'
-        : consumers > 0 || s.powerGenerationMW > 0 ? 'ok' : 'idle',
+      warnings.power ?? (consumers > 0 || s.powerGenerationMW > 0 ? 'ok' : 'idle'),
       `${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)}` +
         (s.unpoweredBuildings > 0 ? ` (${s.unpoweredBuildings} unpowered)` : '') +
         ' · Press L',
     );
     setTabStatus(
       'water',
-      s.unwateredBuildings > 0 ? 'alert'
-        : s.waterLoadPct > 90 ? 'warn'
-        : consumers > 0 || s.waterSupplyM3 > 0 ? 'ok' : 'idle',
+      warnings.water ?? (consumers > 0 || s.waterSupplyM3 > 0 ? 'ok' : 'idle'),
       `${formatAmount(s.waterDemandM3)} / ${formatFlow(s.waterSupplyM3)}` +
         (s.unwateredBuildings > 0 ? ` (${s.unwateredBuildings} dry)` : '') +
         ' · Press L',
     );
     setTabStatus(
       'sewage',
-      s.backedUpBuildings > 0 ? 'alert'
-        : s.sewageLoadPct > 90 ? 'warn'
-        : consumers > 0 || s.sewageCapacityM3 > 0 ? 'ok' : 'idle',
+      warnings.sewage ?? (consumers > 0 || s.sewageCapacityM3 > 0 ? 'ok' : 'idle'),
       `${formatAmount(s.sewageDemandM3)} / ${formatFlow(s.sewageCapacityM3)}` +
         (s.backedUpBuildings > 0 ? ` (${s.backedUpBuildings} backed up)` : '') +
         ' · Press L',

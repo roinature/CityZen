@@ -86,6 +86,15 @@ export type MaintenanceAction =
   /** Buys water from a neighbouring town. `cost` is the pipe the neighbour needs to reach the shared edge. */
   | (ActionBase & { kind: 'import' } & Pick<WaterImport, 'cityId' | 'cityName' | 'along' | 'amount' | 'price'>);
 
+/** What to do when Auto maintain runs by itself in all of a player's towns. */
+export interface AutoMaintenance {
+  categories: readonly MaintenanceCategory[];
+  modernize: boolean;
+  /** Share of a town's treasury (0..1) that one run may spend. */
+  budgetShare: number;
+  unlimitedMoney: boolean;
+}
+
 export interface MaintenancePlan {
   actions: MaintenanceAction[];
   cost: number;

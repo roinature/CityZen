@@ -66,8 +66,17 @@ export const TAX_PER_PERSON_FALLBACK = TAXABLE.averageResident;
 export const WORKFORCE_PARTICIPATION = 0.85;
 /** Workers per resident when a city has no demographic data yet. */
 export const WORKFORCE_SHARE_FALLBACK = 0.55;
-/** Residents who can find work outside the city, so a brand-new town isn't jobless. */
+/** Residents who can find work beyond the player's towns, so a brand-new town isn't jobless. */
 export const COMMUTER_JOBS = 20;
+/**
+ * Workers two connected towns swap even when both have jobs for all their own, as a share
+ * of the jobs filled in the smaller one.
+ */
+export const COMMUTE_EXCHANGE_SHARE = 0.1;
+/** A town connected to more others than this swaps fewer with each, so most people still work at home. */
+export const COMMUTE_EXCHANGE_FULL_LINKS = 4;
+/** Share of commuters who take the train between towns that have both a road and a rail line. */
+export const RAIL_COMMUTE_SHARE = 0.4;
 /** A jobless worker still earns this share of a normal income (savings, odd jobs). */
 export const UNEMPLOYED_INCOME_SHARE = 0.4;
 

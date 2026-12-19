@@ -18,6 +18,7 @@ import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/im
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
 import { findUtilityNeighbors, type CityTickContext } from '../logic/utilityExports.js';
 import { collectWaterImports, withWaterEntries } from '../logic/waterImports.js';
+import { calculateCommuting } from '../logic/commuting.js';
 import type { PopulationManager } from './PopulationManager.js';
 
 /** What the tick engine needs from each city it drives. */
@@ -32,6 +33,7 @@ export interface TickRoom {
     context?: CityTickContext,
   ): void;
   getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand'>;
+  getUtilityWarnings(): Pick<WorldCityEntry, 'utilityWarnings'>;
 }
 
 /** Where world-level events go: everyone, or one city's players. */
@@ -162,6 +164,9 @@ export class WorldTickEngine {
     if (clock.speed > 0) {
       this.growWorldPool(rooms.length);
     }
+    // Counted for all towns at once, so that both ends of a commute agree.
+    const commuting = clock.speed > 0
+      ? calculateCommuting(rooms.map(r => r.state), this.worldState.cities) : undefined;
     let edgesChanged = false;
     for (const [index, room] of rooms.entries()) {
       yield;
@@ -225,7 +230,9 @@ export class WorldTickEngine {
       const getTown = (cityId: string) => rooms.find(r => r.id === cityId)?.state ?? null;
       const neighbors = withWaterEntries(room.state, findUtilityNeighbors(room.id, this.worldState.cities), getTown);
       const waterImports = collectWaterImports(room.id, neighbors, getTown);
-      room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors, waterImports });
+      room.worldTick(clock, summary, zonePopulations, this.populationManager, {
+        neighbors, waterImports, commuting: commuting?.get(room.id),
+      });
 
       // Update world city entry with latest population/happiness (including any emergency casualties)
       const finalSummary = room.state.resources.populationSummary ?? summary;
@@ -240,7 +247,7 @@ export class WorldTickEngine {
         }
         cityEntry.population = finalSummary.total;
         cityEntry.happiness = finalSummary.averageHappiness;
-        Object.assign(cityEntry, room.getZoneSummary());
+        Object.assign(cityEntry, room.getZoneSummary(), room.getUtilityWarnings());
       }
     }
 

@@ -47,6 +47,7 @@ import {
   type ServiceKind,
 } from './ServiceVehicles.js';
 import { computeDepotDriveway } from './DepotDriveway.js';
+import { commuterFlow, enteringChance, leavingChance, pickWeighted, type CommuterFlow } from './commuterFlow.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
@@ -63,6 +64,8 @@ const CAR_COLORS = [
   0x455a64, // slate grey
 ];
 const CARS_PER_ROAD = 0.15; // one car per ~7 road tiles
+/** People driving to or from work in another town for each car they add to the streets. */
+const COMMUTERS_PER_CAR = 20;
 const CAR_Y = 0.03; // wheels sit just above the road surface (road at 0.02)
 
 // All distances in cells, speeds in cells per second.
@@ -83,6 +86,10 @@ const CAB_DROP_WAIT = 10;
 /** Yield and roundabout entries are decided this close to the line. */
 const DECIDE = 1.0;
 const SPAWN_CLEARANCE = 0.8;
+/** How long a town that sent a car next door waits for one to come back before putting a new one on its streets. */
+const RETURN_SECONDS = 45;
+/** Share of the cars coming into a town that only drive through; the rest have business there. */
+const THROUGH_SHARE = 0.1;
 const BOARDING_AGE = 0.35;
 const ROUTE_RETRY_SECONDS = 3;
 /** A car blocked this long by something other than a light or a give-way is in a deadlock. */
@@ -462,6 +469,10 @@ export class CarManager {
   private busLineNext = new Map<string, number>();
   /** Share of car trips still made by car once riders take the bus (1 = no buses). */
   private trafficFactor = 1;
+  /** Commuters driving over the town's borders; null when they are not known. */
+  private commuters: CommuterFlow | null = null;
+  /** When to stop waiting for a car in return for each one driven into the next town, soonest first. */
+  private expected: number[] = [];
   private trafficFactorKey = '';
   private reportedResponding = new Set<string>();
   private reportedResolved = new Set<string>();
@@ -798,6 +809,7 @@ export class CarManager {
     for (const car of this.cars) this.removeMesh(car);
     this.batches.clear();
     this.cars = [];
+    this.expected = [];
     this.riding = null;
     this.takenStalls.clear();
     this.parkingAge = Infinity;
@@ -826,6 +838,7 @@ export class CarManager {
     this.syncNetwork(state, dt);
     const net = this.network;
     if (!net) return;
+    this.commuters = commuterFlow(state, 'road');
     this.syncBusLines(state);
 
     this.lights.update(dt);
@@ -1000,7 +1013,8 @@ export class CarManager {
   // ── Population ────────────────────────────────────────────
 
   private adjustCarCount(net: RoadNetwork, dt: number): void {
-    const desired = Math.min(this.maxCarLimit, Math.floor(net.connectedCount * CARS_PER_ROAD * this.trafficFactor));
+    const desired = Math.min(this.maxCarLimit, Math.floor(net.connectedCount * CARS_PER_ROAD * this.trafficFactor)
+      + Math.ceil((this.commuters?.total ?? 0) / COMMUTERS_PER_CAR));
     let active = 0, present = 0;
     for (const car of this.cars) {
       if (car.service || car.leaving >= 0 || car.lotSlot) continue;
@@ -1016,7 +1030,8 @@ export class CarManager {
     }
 
     this.spawnCooldown -= dt;
-    if (present >= desired || this.spawnCooldown > 0) return;
+    while (this.expected.length && this.expected[0] <= this.time) this.expected.shift();
+    if (present + this.expected.length >= desired || this.spawnCooldown > 0) return;
     this.spawnCooldown = 0.1;
     const car = this.spawnCar(net);
     if (car) this.cars.push(car);
@@ -1296,16 +1311,37 @@ export class CarManager {
     }
   }
 
+  /**
+   * One of the ways in or out of town, the busier with commuters the likelier. On an
+   * edge where some roads carry on into the town next door, commuters take those.
+   */
+  private pickGate(gates: readonly EdgeGate[], way: 'entry' | 'exit'): EdgeGate {
+    const flow = this.commuters;
+    if (!flow?.total) return pick(gates);
+    const roads = gates.map(gate => ({
+      gate, heading: way === 'exit' ? gate.dir : gate.dir ^ 2, joined: !!this.border?.joined(gate),
+    }));
+    return pickWeighted(roads, road => {
+      const edge = roads.filter(r => r.heading === road.heading);
+      const joined = edge.filter(r => r.joined).length;
+      const share = !joined ? 1 / edge.length : road.joined ? 1 / joined : 0;
+      return 1 + flow.byHeading[road.heading] * share;
+    }).gate;
+  }
+
   private spawnCar(net: RoadNetwork): Car | null {
     // Cars come in through a joined gate only by driving across from the town next door.
     const entries = this.border ? net.entries.filter(gate => !this.border!.joined(gate)) : net.entries;
     if (!net.endpoints.length && !entries.length) return null;
 
+    const flow = this.commuters;
+    const through = flow ? THROUGH_SHARE : 0.35;
     let start: Tile;
     let startDirs: number[];
-    const entering = entries.length > 0 && (net.endpoints.length === 0 || Math.random() < 0.3);
+    const entering = entries.length > 0 && (net.endpoints.length === 0
+      || Math.random() < (flow ? enteringChance(flow, new Set(entries.map(gate => gate.dir ^ 2))) : 0.3));
     if (entering) {
-      const gate = pick(entries);
+      const gate = this.pickGate(entries, 'entry');
       start = gate.tile;
       startDirs = [gate.dir];
     } else {
@@ -1315,9 +1351,9 @@ export class CarManager {
 
     for (let attempt = 0; attempt < 4; attempt++) {
       let goal: { tile: Tile; exitDir: number };
-      const leaveMap = net.exits.length > 0 && (net.endpoints.length === 0 || Math.random() < (entering ? 0.35 : 0.2));
+      const leaveMap = net.exits.length > 0 && (net.endpoints.length === 0 || Math.random() < (entering ? through : flow ? leavingChance(flow) : 0.2));
       if (leaveMap) {
-        const gate = pick(net.exits);
+        const gate = this.pickGate(net.exits, 'exit');
         if (gate.tile === start) continue;
         goal = { tile: gate.tile, exitDir: gate.dir };
       } else {
@@ -1424,8 +1460,8 @@ export class CarManager {
     const gate = net.entries.find(g => g.tile.x === tileX && g.tile.z === tileZ && g.dir === dir);
     if (!gate) return false;
     for (let attempt = 0; attempt < 4; attempt++) {
-      const leaveMap = net.exits.length > 0 && (net.endpoints.length === 0 || Math.random() < 0.35);
-      const goal = leaveMap ? (() => { const g = pick(net.exits); return { tile: g.tile, exitDir: g.dir }; })()
+      const leaveMap = net.exits.length > 0 && (net.endpoints.length === 0 || Math.random() < (this.commuters ? THROUGH_SHARE : 0.35));
+      const goal = leaveMap ? (() => { const g = this.pickGate(net.exits, 'exit'); return { tile: g.tile, exitDir: g.dir }; })()
         : net.endpoints.length ? { tile: pick(net.endpoints), exitDir: -1 } : null;
       if (!goal || goal.tile === gate.tile) continue;
       const steps = net.findRoute(gate.tile, [gate.dir], goal);
@@ -1443,6 +1479,7 @@ export class CarManager {
       if (!best) continue;
       if (this.isOccupied(best.xs[1], best.zs[1], HALF)) return false;
       this.cars.push(this.addAmbientCar(crossing.mesh, crossing.model, steps, best, goal.exitDir, true, best.ss[1], crossing.v));
+      this.expected.shift();
       return true;
     }
     return false;
@@ -2542,6 +2579,18 @@ export class CarManager {
     this.setPath(car, path, tiles, dirs);
   }
 
+  /** Sends a car on from where it is and off the map through `gate`, if it can get there. */
+  private driveOut(net: RoadNetwork, car: Car, from: Tile, dir: number, gate: EdgeGate): boolean {
+    const steps = from === gate.tile ? [{ tile: from, dir }]
+      : net.findRoute(from, [dir], { tile: gate.tile, exitDir: gate.dir }, car);
+    if (!steps) return false;
+    const path = net.buildPath({ steps, entering: false, exitDir: gate.dir }, net.lanePreference(from, dir, car.x, car.z), car);
+    this.continueFromHere(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
+    car.exiting = true; car.entering = false;
+    car.garage = undefined; car.departurePlanned = false;
+    return true;
+  }
+
   /** A departure is valid only at an actual map boundary or enclosed garage. */
   private planDeparture(car: Car): boolean {
     const net = this.network;
@@ -2569,12 +2618,8 @@ export class CarManager {
     const exits = [...net.exits].sort((a, b) =>
       Math.hypot(a.tile.x - car.x, a.tile.z - car.z) - Math.hypot(b.tile.x - car.x, b.tile.z - car.z));
     for (const gate of exits) {
-      const steps = from === gate.tile ? [{ tile: from, dir }]
-        : net.findRoute(from, [dir], { tile: gate.tile, exitDir: gate.dir }, car);
-      if (!steps) continue;
-      const path = net.buildPath({ steps, entering: false, exitDir: gate.dir }, net.lanePreference(from, dir, car.x, car.z), car);
-      this.continueFromHere(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
-      car.exiting = true; car.garage = undefined; car.departurePlanned = true;
+      if (!this.driveOut(net, car, from, dir, gate)) continue;
+      car.departurePlanned = true;
       if (car.service) car.service.dwell = 0;
       return true;
     }
@@ -2723,6 +2768,9 @@ export class CarManager {
     const from = fromCurrent ? net?.tileAt(Math.floor(car.x), Math.floor(car.z)) : last ? net?.tileAt(last.x, last.z) : null;
     if (!net || !from || !net.endpoints.length) return false;
     const dir = car.dirs[fromCurrent ? this.currentStep(car) : car.dirs.length - 1] ?? car.finalDir;
+    // A car stays in town for trip after trip, until one of them is a commute; not with the player aboard.
+    if (this.commuters && net.exits.length && car !== this.riding && Math.random() < leavingChance(this.commuters)
+      && this.driveOut(net, car, from, dir, this.pickGate(net.exits, 'exit'))) return true;
     for (let attempt = 0; attempt < 6; attempt++) {
       const goal = pick(net.endpoints);
       if (goal === from || (attempt < 4 && Math.abs(goal.x - from.x) + Math.abs(goal.z - from.z) < 6)) continue;
@@ -2770,6 +2818,7 @@ export class CarManager {
     };
     if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
     car.handedOff = true;
+    this.expected.push(this.time + RETURN_SECONDS);
     return true;
   }
 

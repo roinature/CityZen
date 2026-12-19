@@ -22,6 +22,8 @@ export interface GameCallbacks {
   onPopulationUpdate?: (summary: PopulationSummary) => void;
   onMigrationEvent?: (payload: MigrationEventPayload) => void;
   onWorldTick?: (payload: WorldTickPayload) => void;
+  /** Auto maintain, running by itself, has ordered work in one of the player's towns. */
+  onAutoMaintained?: (cityName: string, cost: number) => void;
   onEmergencyStarted?: (payload: EmergencyStartedPayload) => void;
   onEmergencyResponding?: (payload: EmergencyRespondingPayload) => void;
   onEmergencyOutcome?: (payload: EmergencyOutcomePayload) => void;
@@ -70,6 +72,8 @@ export interface CityConnection {
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;
   /** Builds the utilities and services the city is missing, spending at most `budget`. With `modernize`, old plants make way for new ones. */
   autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, modernize: boolean, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** Has Auto maintain run by itself in all of the player's towns, or stops it with null. */
+  setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenance | null): void;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;
   setTaxRates(taxRates: Partial<TaxRates>, playerId?: string): Promise<void>;
   takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }>;

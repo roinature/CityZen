@@ -358,6 +358,7 @@ export class CityRenderer {
   getOperatingCity(): CityState | null {
     if (this.state && this.operating && this.state !== this.operating) {
       this.operating.emergencies = this.state.emergencies;
+      this.operating.resources = this.state.resources;
     }
     return this.operating;
   }

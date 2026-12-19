@@ -1,4 +1,4 @@
-import type { DemandState } from './resources.js';
+import type { DemandState, UtilityWarnings } from './resources.js';
 import type { GameClock } from './time.js';
 
 export interface WorldPosition {
@@ -46,6 +46,7 @@ export interface WorldCityEntry {
   /** Absent for a town last heard from before these were shared. */
   zoning?: ZoningSummary;
   demand?: DemandState;
+  utilityWarnings?: UtilityWarnings;
   /** Optional distributed P2P presence metadata (ignored by central server). */
   online?: boolean;
   /** True when a local read-only cached snapshot exists for an offline peer's city. */

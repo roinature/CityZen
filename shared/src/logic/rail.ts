@@ -9,6 +9,7 @@ import {
   type PlacedBuilding,
   type RoadOrientation,
 } from '../types/building.js';
+import type { EdgeDirection } from '../types/world.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { getEffectiveSize, getRailStationTrackRow } from './placement.js';
 
@@ -33,7 +34,16 @@ export interface RailStationNetworkInfo {
   connectedTrackCount: number;
 }
 
+/** One connected stretch of track in a town, with the stations on it. */
+export interface RailLine {
+  /** Passenger stations on the line; depots and freight yards don't count. */
+  passengerStations: number;
+  /** Where its track runs off the map: the edge, and the cell along it. */
+  borders: Array<{ direction: EdgeDirection; along: number }>;
+}
+
 export interface RailNetworkReport {
+  lines: RailLine[];
   totalTracks: number;
   electrifiedTracks: number;
   crossingCount: number;
@@ -111,6 +121,7 @@ export function evaluateRailNetwork(
 
   const visited = new Set<string>();
   const stations = new Map<string, RailStationNetworkInfo>();
+  const lines: RailLine[] = [];
   let edgePortalCount = 0;
 
   // Check if two adjacent rail cells can connect (station track cells only connect along their track axis)
@@ -129,6 +140,21 @@ export function evaluateRailNetwork(
 
   const DIRS: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+  /** The edges this track runs straight off, as trains do; track along an edge doesn't leave the map. */
+  const bordersAt = (cell: { x: number; z: number }): RailLine['borders'] => {
+    const { x, z } = cell;
+    const leaves = (dx: number, dz: number): boolean => {
+      const inward = trackCells.get(`${x + dx},${z + dz}`);
+      return !!inward && canStep(cell, inward, dx, dz);
+    };
+    const borders: RailLine['borders'] = [];
+    if (z === 0 && leaves(0, 1)) borders.push({ direction: 'north', along: x });
+    if (z === size - 1 && leaves(0, -1)) borders.push({ direction: 'south', along: x });
+    if (x === 0 && leaves(1, 0)) borders.push({ direction: 'west', along: z });
+    if (x === size - 1 && leaves(-1, 0)) borders.push({ direction: 'east', along: z });
+    return borders;
+  };
+
   for (const [key, start] of trackCells) {
     if (visited.has(key)) continue;
     const queue = [start];
@@ -136,6 +162,7 @@ export function evaluateRailNetwork(
 
     const compStations = new Set<string>();
     const stationTypes = new Map<string, BuildingType>();
+    const borders: RailLine['borders'] = [];
     let compTracks = 0;
     let compElectrified = 0;
     let compEdgePortals = 0;
@@ -148,6 +175,7 @@ export function evaluateRailNetwork(
         if (cur.type === BuildingType.RAIL_ELECTRIFIED) compElectrified++;
         if (cur.x === 0 || cur.z === 0 || cur.x === size - 1 || cur.z === size - 1) {
           compEdgePortals++;
+          borders.push(...bordersAt(cur));
         }
       } else if (isRailStation(cur.type)) {
         compStations.add(cur.buildingId);
@@ -165,6 +193,10 @@ export function evaluateRailNetwork(
     }
 
     edgePortalCount += compEdgePortals;
+    lines.push({
+      passengerStations: [...stationTypes.values()].filter(t => t === BuildingType.TRANS_TRAIN_STATION).length,
+      borders,
+    });
     const connected = compTracks > 0;
     const electrified = compTracks > 0 && compElectrified * 2 >= compTracks;
 
@@ -182,6 +214,7 @@ export function evaluateRailNetwork(
   }
 
   return {
+    lines,
     totalTracks,
     electrifiedTracks,
     crossingCount,

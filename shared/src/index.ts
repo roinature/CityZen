@@ -22,9 +22,9 @@ export type {
 } from './types/building.js';
 export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,
-  Loan, UtilitySummary, TaxRates, CreditRating, CityMilestone,
+  Loan, UtilitySummary, UtilityWarningLevel, UtilityWarnings, TaxRates, CreditRating, CityMilestone,
   UtilityExportKind, UtilityExportDeal, UtilityExportSummary,
-  UtilityContract, UtilityContractStatus, UtilityEntry, WaterImport,
+  UtilityContract, UtilityContractStatus, UtilityEntry, WaterImport, CommuteLink,
 } from './types/resources.js';
 export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
@@ -114,7 +114,7 @@ export {
   TAX_PER_PERSON, DEFICIT_MASLOW_PENALTY_RATE, MIN_BUDGET_MULTIPLIER,
   MAX_DEBT, TAX_COMFORT_RATE, TAX_MASLOW_PENALTY_PER_POINT, TAX_MASLOW_BONUS_PER_POINT, MAX_TAX_MASLOW_BONUS,
   TAX_PER_PERSON_FALLBACK, WORKFORCE_PARTICIPATION, WORKFORCE_SHARE_FALLBACK,
-  COMMUTER_JOBS, UNEMPLOYED_INCOME_SHARE,
+  COMMUTER_JOBS, COMMUTE_EXCHANGE_SHARE, RAIL_COMMUTE_SHARE, UNEMPLOYED_INCOME_SHARE,
   COMMERCIAL_INCOME_PER_JOB, INDUSTRIAL_INCOME_PER_JOB,
   ZONE_LEVEL_TAX_MULTIPLIER, ZONE_DENSITY_TAX_MULTIPLIER,
   TAX_LAFFER_THRESHOLD, TAX_LAFFER_DECAY, MIN_TAX_COMPLIANCE,
@@ -127,6 +127,7 @@ export {
 export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
 export { calculateLaborStats } from './logic/labor.js';
 export type { LaborStats } from './logic/labor.js';
+export { calculateCommuting } from './logic/commuting.js';
 export {
   LOAN_TERMS, LOAN_MIN_AMOUNT, LOAN_AMOUNT_STEP, LOAN_BASE_CREDIT_LIMIT,
   LOAN_CREDIT_PER_CITIZEN, LOAN_CREDIT_REVENUE_MULT, MAX_ACTIVE_LOANS,
@@ -185,7 +186,7 @@ export {
   CELL_FLAG_POWER, CELL_FLAG_WATER, CELL_FLAG_SEWAGE, CELL_FLAG_WATER_SOURCE,
   getWaterSourceInfo, hasWaterSourceInFootprint,
   isGeneratorBuilding, isPowerConductorBuilding, isWaterFacilityBuilding, isSewageFacilityBuilding,
-  computePowerCableSpans, getBuildingUtilityProfile, evaluateCityUtilities, getCellUtilityCoverage,
+  computePowerCableSpans, getBuildingUtilityProfile, evaluateCityUtilities, getCellUtilityCoverage, getUtilityWarnings,
 } from './logic/utilities.js';
 export type {
   WaterSourceKind, WaterSourceInfo,
@@ -232,7 +233,7 @@ export {
 } from './logic/townPlan.js';
 export type { TownSettings, TownCharacter, TownPlan } from './logic/townPlan.js';
 export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES } from './logic/autoMaintain.js';
-export type { MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
+export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,
