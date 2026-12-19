@@ -1121,6 +1121,11 @@ export class P2PGameClient implements CityConnection {
     return this.store.exportBackup(this.worldId);
   }
 
+  /** This world as it was before people were saved packed, as a file `importBackup` can read; null if there is none. */
+  async exportOldSave(): Promise<string | null> {
+    return this.store.exportOldSave(this.worldId);
+  }
+
   async importBackup(rawJson: string): Promise<boolean> {
     const imported = await this.store.importBackup(rawJson, this.worldId);
     if (!imported) return false;

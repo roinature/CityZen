@@ -2,6 +2,7 @@ import {
   type AutoMaintenance,
   type CityState,
   type MaintenanceCategory,
+  type PackedPopulation,
   type EdgeDirection,
   type GameClock,
   type StarterEntrance,
@@ -35,6 +36,7 @@ import {
   findGridBuildingToDemolish,
   findWaterSuppliers,
   getSite,
+  isPackedPopulation,
   isRailTrack,
   isRoad,
   isUtilityConduit,
@@ -127,7 +129,9 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
  * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
  */
 const SAVE_DEBOUNCE_MS = 4_500;
-/** After a slow save, wait at least this many times as long as it took: copying a million people holds up the page for most of a second. */
+/** Between parts of a save, for the game to draw a frame. */
+const SAVE_PART_GAP_MS = 20;
+/** After a slow save, wait at least this many times as long as it took. */
 const SAVE_REST = 40;
 /** But never let more than this go unsaved. */
 const MAX_SAVE_DELAY_MS = 60_000;
@@ -168,6 +172,8 @@ export class LocalCityHost {
   private maintainQueue: string[] = [];
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
+  /** Counts saves, so that one still being prepared gives way to the next. */
+  private savesStarted = 0;
   /** Scopes CITY_STATE emitted inside CityRoom.addPlayer() solely to the joining peer. */
   private pendingJoinTarget: string | 'local' | null = null;
 
@@ -181,8 +187,9 @@ export class LocalCityHost {
     this.removedCityIds = [...initialRecord?.removedCityIds ?? []];
     this.world = createWorldState(worldId, clock);
 
-    if (initialRecord?.population?.length) {
-      this.population = PopulationManager.deserialize(initialRecord.population);
+    const people = initialRecord?.population;
+    if (people && (isPackedPopulation(people) ? people.count : people.length)) {
+      this.population = PopulationManager.deserialize(people);
     } else {
       this.population = new PopulationManager();
       this.population.initWorldPopulation(this.world.initialPopulation, clock.gameTimeMs);
@@ -362,13 +369,13 @@ export class LocalCityHost {
     return entries;
   }
 
-  /** A copy of all owned cities + local population, as saved. */
+  /** A copy of all owned cities + local population, with the people one by one. */
   toOwnedWorldRecord(): OwnedWorldRecord {
-    return structuredClone(this.liveRecord());
+    return structuredClone(this.liveRecord(this.population.serialize()));
   }
 
   /** The same without copying the cities, which go on changing. */
-  private liveRecord(): OwnedWorldRecord {
+  private liveRecord(population: unknown[] | PackedPopulation): OwnedWorldRecord {
     const now = Date.now();
     const cities: OwnedCityRecord[] = [];
     for (const room of this.rooms.values()) {
@@ -382,7 +389,7 @@ export class LocalCityHost {
       version: 2,
       worldId: this.worldId,
       clock: this.world.clock,
-      population: this.population.serialize(),
+      population,
       cities,
       ...(this.removedCityIds.length ? { removedCityIds: [...this.removedCityIds] } : {}),
       savedAt: now,
@@ -396,9 +403,32 @@ export class LocalCityHost {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    this.savesStarted++;
     this.dirty = false;
+    const packing = this.population.packing();
+    let part = packing.next();
+    while (!part.done) part = packing.next();
+    await this.persist(part.value);
+  }
+
+  /** The same without holding up the game: a large population is packed over several frames. */
+  private async save(): Promise<void> {
+    const save = ++this.savesStarted;
+    this.dirty = false;
+    const packing = this.population.packing();
+    let part = packing.next();
+    while (!part.done) {
+      await new Promise(resolve => setTimeout(resolve, SAVE_PART_GAP_MS));
+      // Another save has overtaken this one, or there is nothing left to save.
+      if (save !== this.savesStarted || this.discarded) return;
+      part = packing.next();
+    }
+    await this.persist(part.value);
+  }
+
+  private async persist(population: PackedPopulation): Promise<void> {
     const started = performance.now();
-    await this.sink.persist(this.liveRecord());
+    await this.sink.persist(this.liveRecord(population));
     this.saveDelay = Math.min(MAX_SAVE_DELAY_MS, Math.max(SAVE_DEBOUNCE_MS, (performance.now() - started) * SAVE_REST));
   }
 
@@ -779,7 +809,7 @@ export class LocalCityHost {
     if (this.saveTimer || this.discarded) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      if (this.dirty) void this.flushSave();
+      if (this.dirty) void this.save();
     }, this.saveDelay);
   }
 

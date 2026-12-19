@@ -15,6 +15,7 @@ import {
 import { MASLOW_LERP_RATE } from '../constants/simulation.js';
 import { getZoneLevelDef } from '../constants/buildings.js';
 import { getDeathProbability } from '../logic/death.js';
+import { isPackedPopulation, packPopulation, unpackPopulation, type PackedPopulation } from './packedPopulation.js';
 import { adjustTargetsForLifeStage } from '../logic/maslow.js';
 
 // ── Age distribution for generating initial population ──────
@@ -554,10 +555,16 @@ export class PopulationManager {
     return Array.from(this.persons.values()).map(serializePerson);
   }
 
-  static deserialize(data: unknown[]): PopulationManager {
+  /** Everyone in the form they are saved in, packed a part at a time. */
+  packing(): Generator<void, PackedPopulation> {
+    return packPopulation(this.persons);
+  }
+
+  /** Accepts a packed population, or one person after another as `serialize` gives them. */
+  static deserialize(data: unknown[] | PackedPopulation): PopulationManager {
     const pm = new PopulationManager();
-    for (const tuple of data) {
-      const person = deserializePerson(tuple as SerializedPerson);
+    for (const item of isPackedPopulation(data) ? unpackPopulation(data) : data) {
+      const person = Array.isArray(item) ? deserializePerson(item as SerializedPerson) : item as Person;
       pm.persons.set(person.id, person);
       if (person.cityId) {
         pm.addToCityIndex(person.cityId, person.id);

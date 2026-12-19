@@ -1,7 +1,12 @@
-import type { CityState, GameClock, WorldCityEntry } from '@cityzen/shared';
+import { PopulationManager, isPackedPopulation, type CityState, type GameClock, type PackedPopulation, type WorldCityEntry } from '@cityzen/shared';
 
 const DB_NAME = 'cityzen_p2p_v2';
 const DB_VERSION = 1;
+/**
+ * Worlds as they were before people were saved packed, once each and never overwritten.
+ * In a database of its own, so that adding it can't be held up by another tab or touch the saves.
+ */
+const OLD_SAVES_DB = 'cityzen_old_saves';
 const STORE_OWNED = 'ownedWorlds';
 const STORE_PEER_CACHE = 'peerCache';
 const LEGACY_SAVE_PREFIX = 'cityzen_p2p_';
@@ -16,7 +21,8 @@ export interface OwnedWorldRecord {
   version: 2;
   worldId: string;
   clock: GameClock;
-  population: unknown[];
+  /** Packed since December 2026; older saves and exported files list the people one by one. */
+  population: unknown[] | PackedPopulation;
   cities: OwnedCityRecord[];
   /** Towns the player deleted, so that friends who were away still hear about it. */
   removedCityIds?: string[];
@@ -68,6 +74,13 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/** The record with its people one by one, as older versions and JSON files have them. */
+function withPeopleListed(record: OwnedWorldRecord): OwnedWorldRecord {
+  const { population } = record;
+  return isPackedPopulation(population)
+    ? { ...record, population: PopulationManager.deserialize(population).serialize() } : record;
+}
+
 /**
  * Validate and parse a JSON backup string exported from CityZen P2P mode.
  * Returns null if the payload is malformed.
@@ -105,6 +118,8 @@ export class LocalStore {
   private dbPromise: Promise<IDBDatabase | null>;
   private memOwned = new Map<string, OwnedWorldRecord>();
   private memPeerCache = new Map<string, PeerCityCacheRecord>();
+  /** Worlds whose old save could not be copied, which go on being saved the old way. */
+  private keepUnpacked = new Set<string>();
 
   constructor() {
     this.dbPromise = this.openDb();
@@ -170,7 +185,13 @@ export class LocalStore {
       record = this.memOwned.get(worldId) ?? null;
     }
 
-    if (record) return record;
+    if (record) {
+      if (db && Array.isArray(record.population) && record.population.length) {
+        if (await this.keepOldSave(record)) this.keepUnpacked.delete(worldId);
+        else this.keepUnpacked.add(worldId);
+      }
+      return record;
+    }
 
     // One-time migration from prototype localStorage format if present
     const migrated = this.tryMigrateLegacySnapshot(worldId);
@@ -179,6 +200,45 @@ export class LocalStore {
       return migrated;
     }
     return null;
+  }
+
+  private openOldSaves(): Promise<IDBDatabase> {
+    const req = indexedDB.open(OLD_SAVES_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE_OWNED, { keyPath: 'worldId' });
+    return reqToPromise(req);
+  }
+
+  /** Copy a save from before people were packed, unless there is a copy. Returns whether there is one now. */
+  private async keepOldSave(record: OwnedWorldRecord): Promise<boolean> {
+    try {
+      const db = await this.openOldSaves();
+      try {
+        const found = await reqToPromise(db.transaction(STORE_OWNED, 'readonly').objectStore(STORE_OWNED).count(record.worldId));
+        if (found) return true;
+        const tx = db.transaction(STORE_OWNED, 'readwrite', { durability: 'strict' });
+        tx.objectStore(STORE_OWNED).add(record);
+        await txDone(tx);
+        return true;
+      } finally {
+        db.close();
+      }
+    } catch (err) {
+      console.warn('[p2p] Could not copy the old save; still saving this world the old way:', err);
+      return false;
+    }
+  }
+
+  /** The world as it was before people were saved packed, as a backup file; null if it never was. */
+  async exportOldSave(worldId: string): Promise<string | null> {
+    if (!await this.dbPromise) return null;
+    const db = await this.openOldSaves();
+    try {
+      const owned = await reqToPromise(db.transaction(STORE_OWNED, 'readonly').objectStore(STORE_OWNED).get(worldId)) as OwnedWorldRecord | undefined;
+      if (!owned) return null;
+      return JSON.stringify({ format: 'cityzen-p2p-backup', version: 2, exportedAt: owned.savedAt, worldId, owned, peerCities: [] } satisfies CityZenBackup);
+    } finally {
+      db.close();
+    }
   }
 
   private tryMigrateLegacySnapshot(worldId: string): OwnedWorldRecord | null {
@@ -208,6 +268,7 @@ export class LocalStore {
   /** The database, or failing that memory, takes its own copy of the record. */
   async saveOwnedWorld(record: OwnedWorldRecord): Promise<void> {
     const db = await this.dbPromise;
+    if (this.keepUnpacked.has(record.worldId)) record = withPeopleListed(record);
     if (!db) {
       this.memOwned.set(record.worldId, structuredClone(record));
       return;
@@ -298,10 +359,11 @@ export class LocalStore {
       version: 2,
       exportedAt: Date.now(),
       worldId,
-      owned,
+      owned: owned && withPeopleListed(owned),
       peerCities,
     };
-    return JSON.stringify(backup, null, 2);
+    // Not indented: with a million people that alone could make it too long for a string.
+    return JSON.stringify(backup);
   }
 
   async importBackup(raw: string, targetWorldId: string): Promise<CityZenBackup | null> {

@@ -295,6 +295,7 @@ export * from './terrain/height.js';
 export { newId } from './sim/id.js';
 export { PopulationManager } from './sim/PopulationManager.js';
 export type { SerializedPerson } from './sim/PopulationManager.js';
+export { isPackedPopulation, type PackedPopulation } from './sim/packedPopulation.js';
 export { CityRoom } from './sim/CityRoom.js';
 export type { CityMessageSink } from './sim/CityRoom.js';
 export { WorldTickEngine } from './sim/WorldTickEngine.js';

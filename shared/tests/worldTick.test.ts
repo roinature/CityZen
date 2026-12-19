@@ -107,6 +107,26 @@ test('a town too large to update at once gets round to everyone, as far as if it
   assert.ok(people.viewCityPopulation('big').every(person => person.maslow.safety > 85), 'nobody is left out');
 });
 
+test('a packed population comes back as it was saved', () => {
+  const people = new PopulationManager();
+  people.foundCity('a', 30_000, 5);
+  people.initWorldPopulation(50, 1_700_000_000_000);
+  people.assignPeopleToZones('a', [home('h1')]);
+  people.admitPersons('b', [['not-a-uuid', 34, 'x', 1.23, 100, 0, 33.33, 4, 5, 6.5, 7, 'z']]);
+  for (const [i, person] of people.getCityPopulation('a').entries()) person.maslow.safety = i / 300;
+  const packing = people.packing();
+  packing.next();
+  // Someone is born, and someone dies, while a large population is being packed.
+  people.birth('a', 9);
+  people.death(people.viewCityPopulation('a')[29_000].id);
+  let part = packing.next();
+  while (!part.done) part = packing.next();
+  const back = PopulationManager.deserialize(structuredClone(part.value));
+  assert.deepEqual(back.serialize(), people.serialize());
+  assert.equal(back.getUnassignedCount(), 50);
+  assert.equal(PopulationManager.deserialize(people.serialize()).getTotalPopulation(), people.getTotalPopulation(), 'old saves still load');
+});
+
 test('the unhappiest leave first', () => {
   const people = new PopulationManager();
   people.initWorldPopulation(10, 0);
