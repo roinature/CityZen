@@ -47,7 +47,7 @@ export class SceneManager {
     this.post = new PostProcessing(this.renderer, coarse || this.renderer.getPixelRatio() >= 1.5 ? 2 : 4);
     this.onResize();
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Shadow maps are redrawn only when a caster changes. This runs after
     // three has updated every matrix and before it draws the shadow maps.
     const shadows = this.shadows = new ShadowCache(this.renderer, this.scene);

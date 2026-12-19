@@ -746,7 +746,7 @@ export class Ocean {
     const size = u.uCellsSize.value as THREE.Vector2;
     let open = 1;
     if (this.cells) {
-      const { data, width, height } = this.cells.image;
+      const { data, width, height } = this.cells.image as { data: Uint8Array; width: number; height: number };
       const fx = (x - origin.x) / size.x * width - 0.5;
       const fz = (z - origin.y) / size.y * height - 0.5;
       const x0 = Math.floor(fx), z0 = Math.floor(fz);

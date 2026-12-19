@@ -376,7 +376,7 @@ export function rowhouseMaterial(night: { value: number }) {
     shader.vertexShader = `attribute float paint; attribute float surface;
       varying float vSurface; varying float vRoom; varying vec2 vMasonry; varying vec2 vPane;
       ` + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
-      vColor = color * mix(vec3(1.), instanceColor, paint);
+      vColor.rgb = color * mix(vec3(1.), instanceColor, paint);
       vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
       vec3 n = mat3(instanceMatrix) * normal;
       vMasonry = vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y);
