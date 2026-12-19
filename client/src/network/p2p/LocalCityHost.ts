@@ -127,6 +127,10 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
  * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
  */
 const SAVE_DEBOUNCE_MS = 4_500;
+/** After a slow save, wait at least this many times as long as it took: copying a million people holds up the page for most of a second. */
+const SAVE_REST = 40;
+/** But never let more than this go unsaved. */
+const MAX_SAVE_DELAY_MS = 60_000;
 /** Ticks between towns that Auto maintain looks at by itself: one at a time, as planning holds up the page. */
 const AUTO_MAINTAIN_TICKS = 5;
 /** After a slow look, wait at least this many times as long as it took. */
@@ -163,6 +167,7 @@ export class LocalCityHost {
   /** The towns still to be looked at on this round. */
   private maintainQueue: string[] = [];
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveDelay = SAVE_DEBOUNCE_MS;
   /** Scopes CITY_STATE emitted inside CityRoom.addPlayer() solely to the joining peer. */
   private pendingJoinTarget: string | 'local' | null = null;
 
@@ -392,7 +397,9 @@ export class LocalCityHost {
       this.saveTimer = null;
     }
     this.dirty = false;
+    const started = performance.now();
     await this.sink.persist(this.liveRecord());
+    this.saveDelay = Math.min(MAX_SAVE_DELAY_MS, Math.max(SAVE_DEBOUNCE_MS, (performance.now() - started) * SAVE_REST));
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */
@@ -773,7 +780,7 @@ export class LocalCityHost {
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       if (this.dirty) void this.flushSave();
-    }, SAVE_DEBOUNCE_MS);
+    }, this.saveDelay);
   }
 
   private publishEdges(): void {

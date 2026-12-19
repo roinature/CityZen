@@ -80,6 +80,33 @@ test('counts of residents follow every move, birth, death and change of home', (
   check('shaken by a disaster');
 });
 
+test('a town too large to update at once gets round to everyone, as far as if it had been', () => {
+  const people = new PopulationManager();
+  const size = 20_000;
+  people.foundCity('big', size, 0);
+  people.foundCity('small', 100, 0);
+  const homes = [home('h1'), home('h2')];
+  const targets = { ...people.getCityPopulation('small')[0].maslow };
+  for (const need of Object.keys(targets) as Array<keyof typeof targets>) targets[need] = 90;
+  for (let tick = 0; tick < 12; tick++) {
+    for (const city of ['big', 'small']) people.updateCityMaslow(city, targets);
+    people.assignPeopleToZones('big', homes);
+    people.birth('big', 0);
+    people.migrate(people.viewCityPopulation('big')[tick].id, 'big', 'small');
+  }
+  const happiness = (city: string) => people.getCityPopulationSummary(city).averageHappiness;
+  assert.ok(Math.abs(happiness('big') - happiness('small')) <= 6, `${happiness('big')} and ${happiness('small')}`);
+
+  const { averageMaslow: _, averageHappiness: __, ...seen } = people.getCityPopulationSummary('big');
+  const fresh = PopulationManager.deserialize(people.serialize());
+  const { averageMaslow: ___, averageHappiness: ____, ...expected } = fresh.getCityPopulationSummary('big');
+  assert.deepEqual(seen, expected);
+  assert.deepEqual(people.getZonePopulations('big', homes), fresh.getZonePopulations('big', homes));
+
+  for (let tick = 0; tick < 300; tick++) people.updateCityMaslow('big', targets);
+  assert.ok(people.viewCityPopulation('big').every(person => person.maslow.safety > 85), 'nobody is left out');
+});
+
 test('the unhappiest leave first', () => {
   const people = new PopulationManager();
   people.initWorldPopulation(10, 0);

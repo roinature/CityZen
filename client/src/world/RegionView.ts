@@ -228,6 +228,7 @@ export class RegionView {
 
   setLook(look: CityLook): void {
     this.look = look;
+    if (this.trees) this.trees.visible = look.trees;
     for (const tile of this.tiles) tile.town?.renderer.setLook(look);
   }
 
@@ -570,6 +571,7 @@ export class RegionView {
     const trees = scatterTrees(this.siteId!, this.home!, ground, (x, z) => z >= SIZE && Math.abs(x - ENTRANCE_X) < 2.4);
     // Far enough out that their shadows would mostly fall outside the shadow map; they only receive.
     this.trees = treeMeshes(trees, 'region-trees', false);
+    this.trees.visible = this.look?.trees ?? true;
     this.group.add(this.trees);
   }
 

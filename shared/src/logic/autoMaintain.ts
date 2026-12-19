@@ -157,6 +157,8 @@ const MAX_PRICE_PER_SERVED = 100_000;
 const MIN_UPGRADE_SERVICE_GAIN = 15;
 /** What reaching a lot that nothing covers yet is worth when siting a service. */
 const NEW_COVERAGE_WORTH = 1.5;
+/** What reaching every lot still without a required service is worth when siting one. */
+const REQUIRED_COVERAGE_WORTH = 300;
 /** What covering a lot in the very centre a second, third and fourth time is worth; fades to nothing at the edge. */
 const OVERLAP_WORTH = [3, 2, 1] as const;
 /** Services of one kind want to be this share of their reach apart: scattered, with reaches that still overlap. */
@@ -210,9 +212,12 @@ const INDUSTRY_KEPT = 0.5;
 /** Plots by industry that power plants leave for sewage works, which pollute more than clean power does. */
 const SEWAGE_PLOTS = 3;
 
-const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true }> = [
-  { category: 'police', types: [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ], emergency: true },
-  { category: 'fire', types: [BuildingType.FIRE_STATION, BuildingType.FIRE_HQ], emergency: true },
+const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true;
+  /** Every zoned lot must be in reach of one, whatever its kind and even with nobody living there. */
+  everyZone?: true;
+}> = [
+  { category: 'police', types: [BuildingType.POLICE_STATION, BuildingType.POLICE_HQ], emergency: true, everyZone: true },
+  { category: 'fire', types: [BuildingType.FIRE_STATION, BuildingType.FIRE_HQ], emergency: true, everyZone: true },
   { category: 'health', types: [BuildingType.HEALTH_CLINIC, BuildingType.HEALTH_HOSPITAL], emergency: true },
   { category: 'education', types: [BuildingType.EDU_ELEMENTARY, BuildingType.EDU_LIBRARY, BuildingType.EDU_HIGH_SCHOOL] },
   { category: 'culture', types: [BuildingType.ART_SCULPTURE_PARK, BuildingType.ART_GALLERY, BuildingType.ART_THEATER] },
@@ -1573,13 +1578,14 @@ class Planner {
 
   /**
    * Decides how many services of a kind the city needs, then settles where they go as a set:
-   * reaches spread to cover the whole town and overlap toward its centre.
+   * reaches spread to cover the whole town and overlap toward its centre. Police and fire must
+   * reach every zone, lived in or not; beyond that, residents decide how many are worth having.
    */
-  private planService({ category, types, emergency }: (typeof SERVICE_PLANS)[number]): void {
+  private planService({ category, types, emergency, everyZone }: (typeof SERVICE_PLANS)[number]): void {
     const { draft } = this;
     const populations = new Map((draft.city.resources.zonePopulations ?? []).map(e => [e.buildingId, e.population]));
     const lots = draft.buildings
-      .filter(b => b.type === BuildingType.ZONE_RESIDENTIAL)
+      .filter(b => everyZone ? isZone(b.type) : b.type === BuildingType.ZONE_RESIDENTIAL)
       .map(b => ({ x: b.position.x + 0.5, z: b.position.z + 0.5, residents: b.developmentLevel ? populations.get(b.id) ?? 0 : 0 }));
     if (!lots.length) return;
     const centrality = centralityOf(lots);
@@ -1618,8 +1624,22 @@ class Planner {
       return left;
     };
 
-    /** The best place for `building` beside `others`, and how many unserved residents it would take on. */
-    const bestSite = (building: PlacedBuilding, others: readonly Provider[], minGain: number) => {
+    /** For each lot, 1 if it must have this service but no station among `active` reaches it. */
+    const uncovered = (active: readonly Provider[]): Uint8Array => {
+      const open = new Uint8Array(lots.length).fill(everyZone ? 1 : 0);
+      if (!everyZone) return open;
+      for (const { building } of active) if (types.includes(building.type)) for (const i of reachOf(building)) open[i] = 0;
+      return open;
+    };
+    const count = (flags: Uint8Array) => flags.reduce((a, b) => a + b, 0);
+
+    /**
+     * The best place for `building` beside `others`, how many unserved residents it would take on,
+     * and how many lots that must be covered it would be the first to reach.
+     */
+    const bestSite = (building: PlacedBuilding, others: readonly Provider[], minGain: number, minCovers = 0) => {
+      const open = uncovered(others);
+      const fullCovers = count(open) || 1;
       const radius = getServiceRadius(building);
       const capacity = serviceCapacity(building);
       const left = unserved(others);
@@ -1634,35 +1654,70 @@ class Planner {
       const taken = new Set(others.filter(o => o.planned).flatMap(o => draft.footprint(o.building)));
       const { w, d } = getEffectiveSize(building.type);
 
-      let best: { position: Position; gain: number; score: number } | null = null;
+      let best: { position: Position; gain: number; covers: number; score: number } | null = null;
       for (const site of sites.get(building.type) ?? []) {
         if (site.cells.some(c => taken.has(c))) continue;
         const x = site.position.x + w / 2, z = site.position.z + d / 2;
-        let reached = 0, value = 0;
+        let reached = 0, value = 0, covers = 0;
         for (let i = 0; i < lots.length; i++) {
           const dx = lots[i].x - x, dz = lots[i].z - z;
           if (dx * dx + dz * dz > radius * radius) continue;
           reached += left[i];
           value += worth[i];
+          covers += open[i];
         }
         const gain = Math.min(capacity, reached);
-        if (gain < minGain) continue;
-        let score = site.penalty - 100 * gain / fullGain - 100 * value / fullWorth;
+        if (gain < minGain || covers < minCovers) continue;
+        let score = site.penalty - 100 * gain / fullGain - 100 * value / fullWorth - REQUIRED_COVERAGE_WORTH * covers / fullCovers;
         for (const c of circles) {
           const wanted = SPACING * (radius + c.radius) / 2;
           score += CROWDING_PENALTY * Math.max(0, 1 - Math.hypot(c.x - x, c.z - z) / wanted);
         }
         for (const c of otherKinds) score += MIXED_PENALTY * Math.max(0, 1 - Math.hypot(c.x - x, c.z - z) / MIXED_SPACING);
-        if (!best || score < best.score) best = { position: site.position, gain, score };
+        if (!best || score < best.score) best = { position: site.position, gain, covers, score };
       }
       return best;
     };
 
     const jobs: Array<{ provider: Provider; upgrade: boolean }> = [];
     let blocked = false;
-    /** Adds services and upgrades until nobody worth reaching is left out. */
+    /** Adds the cheapest service or upgrade for each lot newly covered. False if no more lots can be. */
+    const coverMore = (id: string): boolean => {
+      const open = count(uncovered(providers));
+      if (!open) return false;
+      let pick: { value: number; commit: () => void } | undefined;
+      for (const type of types) {
+        const building: PlacedBuilding = { id, type, position: { x: 0, z: 0 }, placedBy: '', placedAt: 0 };
+        const site = bestSite(building, providers, 0, 1);
+        if (!sites.get(type)!.length) blocked = true;
+        if (!site) continue;
+        const value = site.covers / ownershipPrice(type);
+        if (pick && value <= pick.value) continue;
+        pick = { value, commit: () => {
+          const provider = { building: { ...building, position: site.position }, planned: true };
+          providers.push(provider);
+          jobs.push({ provider, upgrade: false });
+        } };
+      }
+      for (const provider of providers) {
+        const tier = getNextUpgradeTier(provider.building);
+        if (!tier) continue;
+        const upgraded = { ...provider.building, upgradeLevel: tier.tier };
+        const covers = open - count(uncovered(providers.map(p => p === provider ? { ...p, building: upgraded } : p)));
+        const value = covers / upgradePrice(provider.building);
+        if (covers <= 0 || (pick && value <= pick.value)) continue;
+        pick = { value, commit: () => {
+          provider.building = upgraded;
+          jobs.push({ provider, upgrade: true });
+        } };
+      }
+      pick?.commit();
+      return pick !== undefined;
+    };
+    /** Adds services and upgrades until every lot that must be is covered, and nobody worth reaching is left out. */
     const addMissing = () => {
       for (let step = jobs.length; step < MAX_STEPS; step++) {
+        if (coverMore(`site-${step}`)) continue;
         const missing = unserved(providers).reduce((a, b) => a + b, 0);
         // The first station answers emergencies as well, so it doesn't have to pay its way.
         const none = !providers.some(p => types.includes(p.building.type));
@@ -1708,7 +1763,10 @@ class Planner {
         let moved = false;
         for (const provider of providers) {
           if (!provider.planned) continue;
-          const site = bestSite(provider.building, providers.filter(p => p !== provider), 0);
+          const others = providers.filter(p => p !== provider);
+          // A move must not leave more lots without a service they must have.
+          const covers = count(uncovered(others)) - count(uncovered(providers));
+          const site = bestSite(provider.building, others, 0, covers);
           if (!site || (site.position.x === provider.building.position.x && site.position.z === provider.building.position.z)) continue;
           provider.building = { ...provider.building, position: site.position };
           moved = true;
@@ -1726,6 +1784,7 @@ class Planner {
     }
     if (!jobs.length) {
       if (blocked) this.note(category, 'No open land beside a road');
+      else if (count(uncovered(providers))) this.note(category, 'Some zones have no open land beside a road in reach');
       return;
     }
 

@@ -1,9 +1,13 @@
 /** Share of full width and height the scene may be drawn at, from best to fastest. */
 const STEPS = [1, 0.85, 0.7, 0.6, 0.5];
-/** Slower than this, in seconds per frame, the resolution drops. */
-const TOO_SLOW = 1 / 45;
+/**
+ * Slower than this, in seconds per frame, the resolution drops. Close to the 60 a second
+ * of most screens: an average of 50 is one frame in five shown twice as long, which makes
+ * everything that moves stutter.
+ */
+const TOO_SLOW = 1 / 54;
 /** Faster than this, there may be room to raise it again. */
-const FAST_ENOUGH = 1 / 55;
+const FAST_ENOUGH = 1 / 57;
 /** Each judgement is made over at least this long and this many frames. */
 const WINDOW_SECONDS = 1.5;
 const WINDOW_FRAMES = 8;

@@ -3,6 +3,7 @@ import type { PopulationSummary, ZonePopulationEntry } from '../types/resources.
 import type { PlacedBuilding, ZoneType } from '../types/building.js';
 import { BuildingType, isZone } from '../types/building.js';
 import {
+  type MaslowState,
   type Person,
   LifeStage,
   MaslowNeed,
@@ -86,9 +87,66 @@ function deserializePerson(t: SerializedPerson): Person {
 /** Who lives in a city, and what has been counted about them since anyone last moved or changed. */
 interface Residents {
   people: Map<string, Person>;
-  /** How many live in each residential zone. */
+  /** How many live in each residential zone, and who has no home; null until counted, then kept up to date. */
   byZone: Map<string, number> | null;
+  homeless: Set<Person>;
+  /** How many are at each stage of life; null until counted, then kept up to date. */
+  stages: Record<LifeStage, number> | null;
+  /** How satisfied they are; in a large town, as of the last time everyone had been updated. */
+  averages: Averages | null;
   summary: PopulationSummary | null;
+  /** In a large town, whose turn it is to be updated, and the averages of those updated on this round. */
+  round: { next: Iterator<Person>; sums: Sums } | null;
+}
+
+interface Averages {
+  happiness: number;
+  /** The happiness of the least happy. */
+  lowest: number;
+  maslow: MaslowState;
+}
+
+interface Sums extends Averages {
+  count: number;
+}
+
+/**
+ * How many residents of a town have their needs updated in one tick. A larger town takes
+ * several ticks to get round to everyone, each moving as far as they would have in that
+ * time: updating every one of a million people every second would leave no time to draw.
+ */
+export const MASLOW_UPDATES_PER_TICK = 8_000;
+
+const newStages = (): Record<LifeStage, number> => ({
+  [LifeStage.CHILD]: 0, [LifeStage.TEEN]: 0, [LifeStage.YOUNG_ADULT]: 0, [LifeStage.ADULT]: 0, [LifeStage.ELDER]: 0,
+});
+
+function newSums(): Sums {
+  const maslow = createDefaultMaslow();
+  for (const need of MASLOW_NEEDS_ORDERED) maslow[need] = 0;
+  return { count: 0, happiness: 0, lowest: Infinity, maslow };
+}
+
+function addTo(sums: Sums, person: Person): void {
+  const happiness = getPersonHappiness(person.maslow);
+  sums.count++;
+  sums.happiness += happiness;
+  if (happiness < sums.lowest) sums.lowest = happiness;
+  for (const need of MASLOW_NEEDS_ORDERED) sums.maslow[need] += person.maslow[need];
+}
+
+/** Null if nobody was counted. */
+function toAverages({ count, happiness, lowest, maslow }: Sums): Averages | null {
+  if (!count) return null;
+  const average = createDefaultMaslow();
+  for (const need of MASLOW_NEEDS_ORDERED) average[need] = maslow[need] / count;
+  return { happiness: happiness / count, lowest, maslow: average };
+}
+
+function averagesOf(people: Iterable<Person>): Averages | null {
+  const sums = newSums();
+  for (const person of people) addTo(sums, person);
+  return toAverages(sums);
 }
 
 export class PopulationManager {
@@ -193,7 +251,7 @@ export class PopulationManager {
     for (const person of this.persons.values()) {
       person.age += 1;
     }
-    for (const residents of this.cityIndex.values()) residents.summary = null;
+    for (const residents of this.cityIndex.values()) residents.stages = residents.summary = null;
   }
 
   /** Process deaths for a specific city. Returns removed persons. */
@@ -276,8 +334,20 @@ export class PopulationManager {
   getCityPopulation(cityId: string): Person[] {
     const residents = this.cityIndex.get(cityId);
     if (!residents) return [];
-    residents.summary = null;
+    residents.averages = residents.summary = null;
     return Array.from(residents.people.values());
+  }
+
+  /** Everyone in a city, only to look at. */
+  viewCityPopulation(cityId: string): readonly Person[] {
+    return Array.from(this.cityIndex.get(cityId)?.people.values() ?? []);
+  }
+
+  /** How happy the least happy resident is, as of the last update; Infinity where nobody lives. */
+  getLowestHappiness(cityId: string): number {
+    const residents = this.cityIndex.get(cityId);
+    if (!residents) return Infinity;
+    return (residents.averages ??= averagesOf(residents.people.values()))?.lowest ?? Infinity;
   }
 
   /** Get population count for a city. */
@@ -288,58 +358,33 @@ export class PopulationManager {
   /** Demographic summary for a city. Shared until something changes: don't modify it. */
   getCityPopulationSummary(cityId: string): PopulationSummary {
     const residents = this.cityIndex.get(cityId);
-    if (!residents) return this.summarize(new Map());
-    return residents.summary ??= this.summarize(residents.people);
+    if (!residents) return this.summarize(undefined);
+    return residents.summary ??= this.summarize(residents);
   }
 
-  private summarize(people: ReadonlyMap<string, Person>): PopulationSummary {
-
-    let children = 0, teens = 0, youngAdults = 0, adults = 0, elders = 0;
-    let totalHappiness = 0;
-    const avgMaslow = createDefaultMaslow();
-
-    // Zero out the defaults before accumulating
-    for (const need of MASLOW_NEEDS_ORDERED) {
-      avgMaslow[need] = 0;
-    }
-
-    for (const p of people.values()) {
-      const stage = getLifeStage(p.age);
-      switch (stage) {
-        case LifeStage.CHILD: children++; break;
-        case LifeStage.TEEN: teens++; break;
-        case LifeStage.YOUNG_ADULT: youngAdults++; break;
-        case LifeStage.ADULT: adults++; break;
-        case LifeStage.ELDER: elders++; break;
-      }
-      totalHappiness += getPersonHappiness(p.maslow);
-      for (const need of MASLOW_NEEDS_ORDERED) {
-        avgMaslow[need] += p.maslow[need];
-      }
-    }
-
-    const total = people.size;
-    if (total > 0) {
-      for (const need of MASLOW_NEEDS_ORDERED) {
-        avgMaslow[need] = Math.round(avgMaslow[need] / total);
-      }
-    } else {
-      // Reset to default 50 for empty cities
-      for (const need of MASLOW_NEEDS_ORDERED) {
-        avgMaslow[need] = 50;
-      }
-    }
-
+  private summarize(residents: Residents | undefined): PopulationSummary {
+    const total = residents?.people.size ?? 0;
+    const stages = residents ? residents.stages ?? this.countStages(residents) : newStages();
+    const { happiness, maslow } = (residents && total > 0 ? residents.averages ??= averagesOf(residents.people.values()) : null)
+      ?? { happiness: 50, maslow: createDefaultMaslow() };
+    const averageMaslow = createDefaultMaslow();
+    for (const need of MASLOW_NEEDS_ORDERED) averageMaslow[need] = Math.round(maslow[need]);
     return {
       total,
-      children,
-      teens,
-      youngAdults,
-      adults,
-      elders,
-      averageHappiness: total > 0 ? Math.round(totalHappiness / total) : 50,
-      averageMaslow: avgMaslow,
+      children: stages[LifeStage.CHILD],
+      teens: stages[LifeStage.TEEN],
+      youngAdults: stages[LifeStage.YOUNG_ADULT],
+      adults: stages[LifeStage.ADULT],
+      elders: stages[LifeStage.ELDER],
+      averageHappiness: Math.round(happiness),
+      averageMaslow,
     };
+  }
+
+  private countStages(residents: Residents): Record<LifeStage, number> {
+    const stages = newStages();
+    for (const person of residents.people.values()) stages[getLifeStage(person.age)]++;
+    return residents.stages = stages;
   }
 
   /** Total persons in the world (all cities + unassigned). */
@@ -356,14 +401,8 @@ export class PopulationManager {
   getCityFertileCount(cityId: string): number {
     const residents = this.cityIndex.get(cityId);
     if (!residents) return 0;
-    let count = 0;
-    for (const person of residents.people.values()) {
-      const stage = getLifeStage(person.age);
-      if (stage === LifeStage.YOUNG_ADULT || stage === LifeStage.ADULT) {
-        count++;
-      }
-    }
-    return count;
+    const stages = residents.stages ?? this.countStages(residents);
+    return stages[LifeStage.YOUNG_ADULT] + stages[LifeStage.ADULT];
   }
 
   /** Get average Maslow need value for a city's population. */
@@ -378,13 +417,10 @@ export class PopulationManager {
   }
 
   /**
-   * Lerp each person's Maslow satisfaction toward the city-provided targets.
-   * Call once per tick — the lerp rate ensures gradual convergence.
-   */
-  /**
    * Move each resident's Maslow levels toward their targets. `zoneTargets`
    * gives per-residential-zone targets (neighbourhood service coverage);
    * residents without a zone, or in a zone not listed, use `baseTargets`.
+   * Call once per tick; see MASLOW_UPDATES_PER_TICK for what it does in a large town.
    */
   updateCityMaslow(
     cityId: string,
@@ -394,10 +430,25 @@ export class PopulationManager {
     const residents = this.cityIndex.get(cityId);
     if (!residents) return;
     residents.summary = null;
+    const { size } = residents.people;
+    const inTurns = size > MASLOW_UPDATES_PER_TICK;
+    if (!inTurns) residents.averages = residents.round = null;
+    const round = inTurns ? residents.round ??= { next: residents.people.values(), sums: newSums() } : null;
+    const people = round?.next ?? residents.people.values();
+    const rate = round ? 1 - (1 - MASLOW_LERP_RATE) ** Math.ceil(size / MASLOW_UPDATES_PER_TICK) : MASLOW_LERP_RATE;
 
     // Neighbours at the same stage of life share their targets.
     const adjusted = new Map<Record<MaslowNeed, number>, Partial<Record<LifeStage, Record<MaslowNeed, number>>>>();
-    for (const person of residents.people.values()) {
+    for (let updated = 0; !round || updated < MASLOW_UPDATES_PER_TICK; updated++) {
+      const turn = people.next();
+      if (turn.done) {
+        if (round) {
+          residents.averages = toAverages(round.sums);
+          residents.round = null;
+        }
+        break;
+      }
+      const person = turn.value;
       const lifeStage = getLifeStage(person.age);
       const base = (person.residenceZoneId ? zoneTargets?.get(person.residenceZoneId) : undefined) ?? baseTargets;
       let byStage = adjusted.get(base);
@@ -410,9 +461,10 @@ export class PopulationManager {
         // Lerp toward target, snapping once close. Without the snap, needs whose
         // target is 0 decay into subnormal floats (e.g. 5e-324) that Postgres
         // JSONB stores as ~1,000-digit decimals, bloating the saved population.
-        const next = current + (target - current) * MASLOW_LERP_RATE;
+        const next = current + (target - current) * rate;
         person.maslow[need] = Math.abs(target - next) < 0.01 ? target : next;
       }
+      if (round) addTo(round.sums, person);
     }
   }
 
@@ -437,30 +489,28 @@ export class PopulationManager {
     }
 
     const validZoneIds = new Set(residentialZones.map(z => z.id));
-    const zoneCounts = new Map<string, number>();
+    let zoneCounts = this.countByZone(residents);
 
-    // First pass: validate existing assignments and count
-    const homeless: Person[] = [];
-    for (const person of residents.people.values()) {
-      if (person.residenceZoneId && validZoneIds.has(person.residenceZoneId)) {
-        zoneCounts.set(person.residenceZoneId, (zoneCounts.get(person.residenceZoneId) || 0) + 1);
-      } else {
-        person.residenceZoneId = null;
-        homeless.push(person);
+    // First pass: empty the homes that are gone
+    if ([...zoneCounts.keys()].some(id => !validZoneIds.has(id))) {
+      for (const person of residents.people.values()) {
+        if (person.residenceZoneId && !validZoneIds.has(person.residenceZoneId)) person.residenceZoneId = null;
       }
+      residents.byZone = null;
+      zoneCounts = this.countByZone(residents);
     }
 
     // Second pass: fill the zones with room to spare, in order. One that is full stays full.
     let next = 0;
-    for (const person of homeless) {
+    for (const person of residents.homeless) {
       while (next < residentialZones.length
         && (zoneCounts.get(residentialZones[next].id) || 0) >= residentialZones[next].capacity) next++;
       if (next === residentialZones.length) break;
       const { id } = residentialZones[next];
       person.residenceZoneId = id;
+      residents.homeless.delete(person);
       zoneCounts.set(id, (zoneCounts.get(id) || 0) + 1);
     }
-    residents.byZone = zoneCounts;
   }
 
   /**
@@ -469,7 +519,8 @@ export class PopulationManager {
    */
   getZonePopulations(cityId: string, buildings: PlacedBuilding[]): ZonePopulationEntry[] {
     const entries: ZonePopulationEntry[] = [];
-    const zoneCounts = this.countByZone(cityId);
+    const residents = this.cityIndex.get(cityId);
+    const zoneCounts: ReadonlyMap<string, number> = residents ? this.countByZone(residents) : new Map();
 
     for (const b of buildings) {
       if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
@@ -519,13 +570,14 @@ export class PopulationManager {
 
   // ── Private helpers ────────────────────────────────────────
 
-  private countByZone(cityId: string): ReadonlyMap<string, number> {
-    const residents = this.cityIndex.get(cityId);
-    if (residents?.byZone) return residents.byZone;
+  private countByZone(residents: Residents): Map<string, number> {
+    if (residents.byZone) return residents.byZone;
     const counts = new Map<string, number>();
-    if (!residents) return counts;
-    for (const { residenceZoneId } of residents.people.values()) {
+    residents.homeless.clear();
+    for (const person of residents.people.values()) {
+      const { residenceZoneId } = person;
       if (residenceZoneId) counts.set(residenceZoneId, (counts.get(residenceZoneId) || 0) + 1);
+      else residents.homeless.add(person);
     }
     return residents.byZone = counts;
   }
@@ -543,19 +595,39 @@ export class PopulationManager {
   private addToCityIndex(cityId: string, personId: string): void {
     let residents = this.cityIndex.get(cityId);
     if (!residents) {
-      residents = { people: new Map(), byZone: null, summary: null };
+      residents = { people: new Map(), byZone: null, homeless: new Set(), stages: null, averages: null, summary: null, round: null };
       this.cityIndex.set(cityId, residents);
     }
-    residents.people.set(personId, this.persons.get(personId)!);
-    residents.byZone = residents.summary = null;
+    const person = this.persons.get(personId)!;
+    residents.people.set(personId, person);
+    this.recount(residents, person, 1);
   }
 
   private removeFromCityIndex(cityId: string, personId: string): void {
     const residents = this.cityIndex.get(cityId);
-    if (residents) {
+    const person = residents?.people.get(personId);
+    if (residents && person) {
       residents.people.delete(personId);
-      residents.byZone = residents.summary = null;
+      this.recount(residents, person, -1);
       if (residents.people.size === 0) this.cityIndex.delete(cityId);
     }
+  }
+
+  /** Keep the counts right as someone moves in (1) or out (-1), still with the home they have or had here. */
+  private recount(residents: Residents, person: Person, change: 1 | -1): void {
+    residents.summary = null;
+    // One person among thousands hardly changes the averages, which the next round works out anyway.
+    if (residents.people.size <= MASLOW_UPDATES_PER_TICK) residents.averages = null;
+    if (residents.stages) residents.stages[getLifeStage(person.age)] += change;
+    if (!residents.byZone) return;
+    const home = person.residenceZoneId;
+    if (!home) {
+      if (change > 0) residents.homeless.add(person);
+      else residents.homeless.delete(person);
+      return;
+    }
+    const left = (residents.byZone.get(home) ?? 0) + change;
+    if (left > 0) residents.byZone.set(home, left);
+    else residents.byZone.delete(home);
   }
 }

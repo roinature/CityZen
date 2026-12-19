@@ -35,6 +35,14 @@ test('a smooth game stays at full resolution, hitches and loading included', () 
 test('it lowers the resolution only as far as it takes', () => {
   const game = play(2);
   game.run(40, gpu(0.005, 0.03));
+  // At 70% a frame still takes a little longer than the screen's.
+  assert.equal(game.scale(), 0.6);
+});
+
+test('a game that misses one frame in four is slow, though it averages close to 50 a second', () => {
+  const game = play(2);
+  let frame = 0;
+  game.run(40, scale => scale > 0.7 && ++frame % 4 === 0 ? 1 / 30 : 1 / 60);
   assert.equal(game.scale(), 0.7);
 });
 

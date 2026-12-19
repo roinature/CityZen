@@ -7,7 +7,7 @@ import type { PopulationSummary, ZonePopulationEntry } from '../types/resources.
 import { type MigrationEventPayload, S2C } from '../types/events.js';
 import {
   TICK_INTERVAL_MS, GAME_MS_PER_TICK, TICKS_PER_GAME_DAY, DAYS_PER_GAME_YEAR, MAX_GAME_SPEED,
-  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
+  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY, MIGRATION_HAPPINESS_THRESHOLD,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
 import { BuildingType, isRoad, isRailTrack } from '../types/building.js';
@@ -290,7 +290,10 @@ export class WorldTickEngine {
       const connectedCities = findConnectedCities(cityEntry, cities);
       if (connectedCities.length === 0) continue;
 
-      const persons = this.populationManager.getCityPopulation(cityEntry.cityId);
+      // Where everyone is content, there is no need to ask each of them.
+      if (this.populationManager.getLowestHappiness(cityEntry.cityId) >= MIGRATION_HAPPINESS_THRESHOLD) continue;
+
+      const persons = this.populationManager.viewCityPopulation(cityEntry.cityId);
       const candidates = evaluateMigration(cityEntry, persons, connectedCities);
 
       for (const candidate of candidates) {

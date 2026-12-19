@@ -194,7 +194,7 @@ const sceneManager = new SceneManager(canvas);
 const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -1060,6 +1060,12 @@ let currentPlayerName = 'Player';
 // --- Network ---
 let gameClient!: CityConnection;
 
+/**
+ * What the HUD still has to do about the last tick, one piece a frame: done at once,
+ * on top of the tick itself, it would hold up a frame every second.
+ */
+let tickWork: Array<() => void> = [];
+
 connect({
   onWorldState: (world) => {
     worldState = world;
@@ -1246,23 +1252,26 @@ connect({
     cityState.tick = tick;
     cityState.clock = clock;
     cityRenderer.updateConstructionClock(cityState);
-    resourceBar.update(resources, cityState);
-    utilityLayerEditor.update(cityState, cityRenderer.getUtilityReport());
-    refreshConnectionPoints(cityState);
-    refreshCityAdvisor(cityState);
-    if (financePanel.isVisible()) {
-      financePanel.update(cityState);
-    }
-    if (maslowPanel.isVisible() && resources.populationSummary) {
-      maslowPanel.update(resources.populationSummary);
-    }
-    if (buildingCard.isVisible()) {
-      buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
-    }
 
-    // Generate messages based on resource changes
-    generateResourceMessages(previousState, resources, cityState);
-    generateAdvisorHints(cityState);
+    // Nothing is drawn in a hidden tab, so the last tick's work may still be waiting.
+    for (const work of tickWork) work();
+    const cityId = cityState.id;
+    const pieces: Array<(city: CityState) => void> = [
+      city => resourceBar.update(resources, city),
+      city => utilityLayerEditor.update(city, cityRenderer.getUtilityReport()),
+      refreshConnectionPoints,
+      refreshCityAdvisor,
+      city => {
+        if (financePanel.isVisible()) financePanel.update(city);
+        if (maslowPanel.isVisible() && resources.populationSummary) maslowPanel.update(resources.populationSummary);
+        if (buildingCard.isVisible()) buildingCard.refresh(city, cityRenderer.getUtilityReport());
+      },
+      // Generate messages based on resource changes
+      city => generateResourceMessages(previousState, resources, city),
+      generateAdvisorHints,
+    ];
+    // Dropped if the player has gone to another town meanwhile.
+    tickWork = pieces.map(piece => () => { if (cityState?.id === cityId) piece(cityState); });
   },
 
   onZoneGrowth: (payload) => {
@@ -1897,6 +1906,7 @@ function applyOptions(options: GameOptions): void {
   };
   cityRenderer.setLook(look);
   regionView.setLook(look);
+  setTreesVisible(options.trees);
   setTerrainRelief(options.terrainRelief);
   refreshHeightField();
   buildMode.setStyle(options.cityStyle);
@@ -2087,12 +2097,16 @@ function syncPlacementFocus(): void {
   cityRenderer.setPlacementFocus(type, moving?.id ?? null);
 }
 
-function gameLoop(): void {
+/**
+ * `now` is the frame's own time, not the time this code gets to run. That varies with
+ * whatever the page did just before, and measuring by it makes everything that moves
+ * jump ahead and fall back, even at a full frame rate.
+ */
+function gameLoop(now = performance.now()): void {
   requestAnimationFrame(gameLoop);
 
-  const now = performance.now();
   // Clamp so a backgrounded tab doesn't come back with one giant step
-  const deltaTime = Math.min((now - lastTime) / 1000, 0.1);
+  const deltaTime = Math.min(Math.max(0, now - lastTime) / 1000, 0.1);
   lastTime = now;
 
   if (modelGallery.isVisible()) {
@@ -2174,6 +2188,7 @@ function gameLoop(): void {
   regionView.prepareDraw(sceneManager.camera);
   sceneManager.render();
   perfHud.frameDone();
+  tickWork.shift()?.();
 }
 
 gameLoop();
