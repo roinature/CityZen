@@ -272,7 +272,10 @@ export function createFigure(people: People, index: number, capacity: number, bl
     ? new Uint16Array(bin, figure.index, figure.indexCount)
     : new Uint32Array(bin, figure.index, figure.indexCount), 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, figure.position, n * 3), 3));
-  geometry.setAttribute('crowdNormal', new THREE.BufferAttribute(new Int8Array(bin, figure.normal, n * 4), 4, true));
+  const normal = new THREE.BufferAttribute(new Int8Array(bin, figure.normal, n * 4), 4, true);
+  geometry.setAttribute('crowdNormal', normal);
+  // The shader reads only crowdNormal, but three shades a geometry without a `normal` flat.
+  geometry.setAttribute('normal', normal);
   geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, figure.uv, n * 2), 2));
   geometry.setAttribute('crowdJoints', new THREE.BufferAttribute(new Uint8Array(bin, figure.joints, n * 4), 4));
   geometry.setAttribute('crowdWeights', new THREE.BufferAttribute(new Uint8Array(bin, figure.weights, n * 4), 4, true));

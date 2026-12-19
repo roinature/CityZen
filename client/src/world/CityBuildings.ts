@@ -315,7 +315,7 @@ function easeOutBack(t: number): number {
  */
 export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
-  material.customProgramCacheKey = () => 'cityzen-facade-v4';
+  material.customProgramCacheKey = () => 'cityzen-facade-v5';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
@@ -515,7 +515,11 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
           normal = normalize((viewMatrix * vec4(tilted, 0.0)).xyz);
         }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        if (facadeGlass > 0.0) material.specularColor = mix(material.specularColor, vec3(0.09, 0.11, 0.13), facadeGlass);`)
+        if (facadeGlass > 0.0) {
+          // three lights reflections with the first and the sun's glint with the second
+          material.specularColor = mix(material.specularColor, vec3(0.09, 0.11, 0.13), facadeGlass);
+          material.specularColorBlended = mix(material.specularColorBlended, vec3(0.09, 0.11, 0.13), facadeGlass);
+        }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         if (facadeGlass > 0.5) {
           vec3 mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
