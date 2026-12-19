@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CELL_SIZE, TRUE_TERRAIN_SCALE } from '@cityzen/shared';
 import { SKY_GLSL } from '../scene/skyShader.js';
 import type { LightingControls } from '../scene/LightingSetup.js';
+import { WakeField, type WakeHull } from './WakeField.js';
+import { waterGrain } from './waterGrain.js';
 
 /*
  * The sea in explore mode, adapted from WaterThreeJS
@@ -22,6 +24,11 @@ import type { LightingControls } from '../scene/LightingSetup.js';
  * taken as so many metres of depth per cell. The same map hides the surface
  * over land (so towns stand clear of it, even drawn flat) and stills the waves
  * along the shore.
+ *
+ * Round the camera a finer grid carries what boats do to the water (see
+ * WakeField). Foam of every kind, the aerated water under it and the dark pool
+ * beside a hull are shaded after WateryJS's offshore study
+ * (https://github.com/MaxLiebscher/WateryJS, MIT).
  */
 
 /** Metres in one world unit. */
@@ -58,7 +65,6 @@ export const OCEAN_LOOK = {
   crestFoamStart: 1.4,
   shoreFoamWidth: 3.4,   // metres of depth over which shore foam builds
   foamCoverage: 1.0,
-  foamEdge: 0.2,
   foamOpacity: 0.95,
   /** Metres of depth gained per cell away from the shore. */
   depthPerCell: 6.0,
@@ -68,6 +74,7 @@ export const OCEAN_LOOK = {
   foamColor: new THREE.Color(0.95, 0.98, 1.0),
   sssColor: new THREE.Color(0.1, 0.52, 0.46),
   seabedColor: new THREE.Color(0.42, 0.36, 0.24),
+  airColor: new THREE.Color(0.1, 0.42, 0.46),
 };
 
 /* Hashing + value noise with analytic derivatives (after Inigo Quilez). */
@@ -214,12 +221,26 @@ const CELLS = /* glsl */ `
   vec2 cellUv(vec2 xz){ return (xz - uCellsOrigin) / uCellsSize; }
 `;
 
+/* The wake field: height, foam, air and hull shade round the camera. */
+const WAKES = /* glsl */ `
+  uniform sampler2D uWakes;
+  uniform vec2 uWakeOrigin;
+  uniform float uWakeSpan;
+  vec4 wakeAt(vec2 xz){
+    vec2 uv = (xz - uWakeOrigin) / uWakeSpan;
+    vec2 in2 = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+    return texture2D(uWakes, uv) * in2.x * in2.y;
+  }
+`;
+
 const VERTEX = /* glsl */ `
   uniform float uTime;
+  uniform vec3 uFine;       // centre and half size of the fine grid
   uniform float uMetres;
   uniform float uSurfaceY;
   uniform float uTroughY;
   ${CELLS}
+  ${WAKES}
   ${NOISE}
   ${GERSTNER}
 
@@ -240,6 +261,10 @@ const VERTEX = /* glsl */ `
 
     WaveSample w = sampleOcean(worldPos.xz * uMetres);
     vec3 displaced = worldPos + w.displacement * (open / uMetres);
+    // Wakes have real height where the grid is fine enough to show them.
+    vec2 fromFine = abs(worldPos.xz - uFine.xy);
+    float fine = 1.0 - smoothstep(0.75, 0.97, max(fromFine.x, fromFine.y) / uFine.z);
+    if (fine > 0.0) displaced.y += wakeAt(displaced.xz).x * fine;
     displaced.y = max(displaced.y, uTroughY);
 
     vWorldPos = displaced;
@@ -274,7 +299,6 @@ const FRAGMENT = /* glsl */ `
   uniform float uCrestFoamStart;
   uniform float uShoreFoamWidth;
   uniform float uFoamCoverage;
-  uniform float uFoamEdge;
   uniform float uFoamOpacity;
   uniform float uDepthPerCell;
   uniform float uMaxDepth;
@@ -283,7 +307,11 @@ const FRAGMENT = /* glsl */ `
   uniform vec3  uFoamColor;
   uniform vec3  uSSSColor;
   uniform vec3  uSeabedColor;
+  uniform vec3  uAirColor;
+  uniform sampler2D uGrain;
+  uniform float uWakeTexel;
   ${CELLS}
+  ${WAKES}
   ${NOISE}
   ${SKY_GLSL}
   ${DETAIL_NORMAL}
@@ -334,7 +362,16 @@ const FRAGMENT = /* glsl */ `
     vec3 dN3 = detailNormal(pm * uDetailScale * 11.0 + 31.0, uTime * 1.9, 1.0);
     dsum += dN3.xz * uDetailStrength * 0.28 * detFade;
     #endif
-    N = normalize(vec3(N.x + dsum.x, N.y, N.z + dsum.y));
+    // The wake's own slopes, and the fine ripples of the disturbed water in it.
+    vec4 wake = wakeAt(vWorldPos.xz);
+    vec2 wakeSlope = vec2(
+      wakeAt(vWorldPos.xz + vec2(uWakeTexel, 0.0)).x - wakeAt(vWorldPos.xz - vec2(uWakeTexel, 0.0)).x,
+      wakeAt(vWorldPos.xz + vec2(0.0, uWakeTexel)).x - wakeAt(vWorldPos.xz - vec2(0.0, uWakeTexel)).x
+    ) / (2.0 * uWakeTexel);
+    vec2 churn = (texture2D(uGrain, pm / 7.6 - uWindDir * uTime * 0.09).xy
+                + texture2D(uGrain, vec2(0.72 * pm.x + 0.69 * pm.y, 0.72 * pm.y - 0.69 * pm.x) / 2.75 + vec2(0.064, 0.113) * uTime).xy - 1.0)
+               * 0.5 * smoothstep(0.02, 0.5, wake.z + wake.y * 0.5);
+    N = normalize(vec3(N.x + dsum.x + churn.x - wakeSlope.x, N.y, N.z + dsum.y + churn.y - wakeSlope.y));
     vec3 Ns = N.y >= 0.0 ? N : -N;      // geometric up (points to the air)
     if (dot(N, V) < 0.0) N = -N;         // shading normal faces the viewer
 
@@ -360,6 +397,8 @@ const FRAGMENT = /* glsl */ `
     vec3 waterCol = mix(uShallowColor, uDeepColor, 1.0 - exp(-thickness * uDepthFalloff)) * light;
     vec3 seabed = uSeabedColor * light * (0.6 + 0.4 * sunElev);
     vec3 transmitted = seabed * T + waterCol * (1.0 - T);
+    // Entrained air scatters light back out: churned water glows turquoise.
+    transmitted = mix(transmitted, uAirColor * light, 1.0 - exp(-wake.z * 1.1));
 
     vec3 color = mix(transmitted, reflection, fres);
 
@@ -367,6 +406,9 @@ const FRAGMENT = /* glsl */ `
     float shore = smoothstep(uShoreFoamWidth, 0.12, thickness);
     float sTex = fbm(pm * 0.5 - uWindDir * uTime * 0.6, 4);
     float shoreFoam = shore * smoothstep(0.15, 0.55, sTex);
+
+    // Beside a hull the water mirrors its side instead of the sky.
+    color *= 1.0 - 0.5 * wake.w;
 
     // Subsurface translucency: a glow through thin, back-lit crests.
     float back  = pow(max(dot(V, -sunDir), 0.0), 4.0);
@@ -387,48 +429,60 @@ const FRAGMENT = /* glsl */ `
     // Foam: from breaking folds, whitecap crests and the shoreline band.
     float breakE = smoothstep(uFoamThreshold, uFoamThreshold - uFoamSoftness, vFold);
     float crestE = smoothstep(uCrestFoamStart, uCrestFoamStart + 1.6, vHeight);
-    float energy = clamp((breakE + crestE * 0.7 + shoreFoam) * uFoamCoverage, 0.0, 1.2);
+    float wakeE = 0.75 * smoothstep(0.02, 0.085, wake.x);
+    float energy = clamp((breakE + crestE * 0.7 + shoreFoam + wakeE) * uFoamCoverage, 0.0, 1.2);
 
-    vec2 flow = uWindDir * uTime * 0.4;
-    // Stretch the noise along the wind so foam forms streaks.
-    vec2 wperp = vec2(-uWindDir.y, uWindDir.x);
-    vec2 sp = vec2(dot(pm, uWindDir), dot(pm, wperp) * 3.0);
-    float tCoarse = fbm(sp * 0.12 + flow, FOAM_OCTAVES);
-    float tMid    = fbm(pm * 0.8 - flow * 1.3, 4);
-    #ifdef OCEAN_LOW
-    float tex = tCoarse * 0.64 + tMid * 0.36;
-    #else
-    float tFine   = fbm(pm * 2.6 + flow * 0.7, 4);
-    float tex = tCoarse * 0.58 + tMid * 0.30 + tFine * 0.12;
-    #endif
+    // Foam is a film on the water: long fibres drawn out down the wind, torn
+    // threads across them, and bubbles up close. It rides the slopes it is on.
+    vec2 m = 0.6 * pm - uWindDir * uTime * 0.25 - wakeSlope * 0.6;
+    vec2 band = vec2(dot(m, uWindDir), dot(m, vec2(-uWindDir.y, uWindDir.x)));
+    vec2 shear = vec2(0.58 * m.x + 0.82 * m.y, 0.82 * m.x - 0.58 * m.y);
+    vec4 nB = texture2D(uGrain, m / 13.0 + vec2(0.37, 0.71));
+    vec4 broad = texture2D(uGrain, shear / vec2(58.0, 24.0));
+    vec2 warp = (nB.xy - 0.5) * 0.49 + (broad.xy - 0.5) * 0.68;
+    vec4 nA = texture2D(uGrain, (band + warp) / vec2(39.0, 6.35));
+    vec4 torn = texture2D(uGrain, (shear + warp * 0.59) / vec2(37.0, 4.24));
+    vec4 nC = texture2D(uGrain, (m + warp * 0.25) / 3.2 + vec2(0.11, 0.53));
+    float streak = smoothstep(0.38, 0.77, nA.z * 0.78 + nB.z * 0.22);
+    float shred = smoothstep(0.32, 0.77, torn.z + 0.27 * (nB.z - 0.5));
+    float fibres = 0.29 * nC.z + 0.14 * nB.z + 0.24 * nA.z + 0.28 * torn.z + 0.05 * nC.w;
 
-    // Dissolve: a dense cap where energy is high; only the highest noise
-    // peaks survive as it fades, so foam feathers out in layers.
-    float thr  = 1.0 - clamp(energy, 0.0, 1.0);
-    float foam = smoothstep(thr - uFoamEdge, thr + uFoamEdge, tex);
-    foam *= smoothstep(0.0, 0.12, energy);
-
-    // The brightest fresh foam on strong breaks.
-    float fresh = smoothstep(0.62, 0.95, tMid) * smoothstep(0.5, 1.0, breakE + shoreFoam);
-    foam = max(foam, fresh);
+    float ribbon = clamp(energy * (0.22 + 0.36 * shred + 0.28 * streak), 0.0, 1.0);
+    float film = clamp(wake.y * (0.18 + 0.53 * nB.z + 0.31 * shred), 0.0, 1.0);
+    float cover = 1.0 - (1.0 - ribbon) * (1.0 - film);
+    // Far off a pixel covers many threads: let them blur together.
+    float soft = 0.15 + 0.17 * smoothstep(30.0, 400.0, dist);
+    float thr = 0.49 - (1.82 + 0.75 * film) * (fibres - 0.47);
+    float foam = clamp(cover * (0.124 + 0.18 * streak)
+      + smoothstep(thr - soft, thr + soft, cover) * smoothstep(0.035, 0.43, cover) * 0.68, 0.0, 1.0);
 
     // Foam is diffuse: shaded by the sun so it has form, thin foam translucent.
-    float bubbles = 0.74 + 0.34 * fbm(pm * 4.5 - flow, 3);
+    float bubbles = 0.62 + 0.3 * nC.w + 0.34 * nC.z;
     float foamLight = (0.55 + 0.5 * max(dot(Ns, sunDir), 0.0)) * mix(1.0, 0.3, uNight);
-    vec3 foamCol = uFoamColor * bubbles * foamLight;
-    float density = smoothstep(0.05, 0.75, foam);
-    foamCol = mix(mix(color, uFoamColor * foamLight, 0.5), foamCol, density);
-    color = mix(color, foamCol, clamp(foam, 0.0, 1.0) * uFoamOpacity);
+    color = mix(color, uFoamColor * min(bubbles, 1.0) * foamLight, foam * uFoamOpacity);
 
     gl_FragColor = vec4(color, 1.0);
     #include <fog_fragment>
   }
 `;
 
-/** A square grid of `segments` quads a side, `size` across, in the xz plane. */
-function gridGeometry(size: number, segments: number): THREE.BufferGeometry {
+/**
+ * A square grid of `segments` quads a side, `size` across, in the xz plane.
+ * Vertices along its rim are gathered onto the corners of the coarser grid
+ * round it, whose quads are `pitch` across, so no gap opens between the two.
+ */
+function fineGeometry(size: number, segments: number, pitch: number): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
   geometry.rotateX(-Math.PI / 2);
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const gather = (v: number) => Math.round((v + size / 2) / pitch) * pitch - size / 2;
+  for (let j = 0; j <= segments; j++) {
+    for (let i = 0; i <= segments; i++) {
+      if (i && j && i < segments && j < segments) continue;
+      const k = j * (segments + 1) + i;
+      pos.setXYZ(k, gather(pos.getX(k)), 0, gather(pos.getZ(k)));
+    }
+  }
   return geometry;
 }
 
@@ -506,6 +560,9 @@ export class Ocean {
   readonly group = new THREE.Group();
   private material: THREE.ShaderMaterial;
   private uniforms: Record<string, THREE.IUniform>;
+  private wakes: WakeField;
+  private fine: THREE.Mesh;
+  private fineSize: number;
   private near: THREE.Mesh;
   private far: THREE.Mesh;
   /** Grid pitch of the far sea: the group snaps to it so vertices stay put as the camera moves. */
@@ -513,6 +570,7 @@ export class Ocean {
   private cells: THREE.DataTexture | null = null;
   private time = 0;
   private sunDir = new THREE.Vector3(0, 1, 0);
+  private ahead = new THREE.Vector3();
 
   /** `low` halves the grid and drops the finest ripples and foam, for phones. */
   constructor(scene: THREE.Scene, low = false) {
@@ -545,7 +603,6 @@ export class Ocean {
       uCrestFoamStart: { value: c.crestFoamStart },
       uShoreFoamWidth: { value: c.shoreFoamWidth },
       uFoamCoverage: { value: c.foamCoverage },
-      uFoamEdge: { value: c.foamEdge },
       uFoamOpacity: { value: c.foamOpacity },
       uDepthPerCell: { value: c.depthPerCell },
       uMaxDepth: { value: c.maxDepth },
@@ -554,6 +611,13 @@ export class Ocean {
       uFoamColor: { value: c.foamColor.clone() },
       uSSSColor: { value: c.sssColor.clone() },
       uSeabedColor: { value: c.seabedColor.clone() },
+      uAirColor: { value: c.airColor.clone() },
+      uGrain: { value: null },
+      uWakes: { value: null },
+      uWakeOrigin: { value: new THREE.Vector2() },
+      uWakeSpan: { value: 1 },
+      uWakeTexel: { value: 1 },
+      uFine: { value: new THREE.Vector3(0, 0, 1) },
       uCells: { value: null },
       uCellsOrigin: { value: new THREE.Vector2() },
       uCellsSize: { value: new THREE.Vector2(1, 1) },
@@ -565,7 +629,7 @@ export class Ocean {
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: this.uniforms,
-      defines: { DETAIL_OCTAVES: low ? 4 : 6, FOAM_OCTAVES: low ? 3 : 5, ...(low ? { OCEAN_LOW: 1 } : {}) },
+      defines: { DETAIL_OCTAVES: low ? 4 : 6, ...(low ? { OCEAN_LOW: 1 } : {}) },
       side: THREE.DoubleSide,
       fog: true,
       // Drawn in favour of the flat water painted on the terrain just beneath.
@@ -574,14 +638,21 @@ export class Ocean {
       polygonOffsetUnits: -1,
     });
 
-    // A dense grid under the camera, and a coarse one to the horizon around it.
+    this.wakes = new WakeField(low);
+    this.uniforms.uWakeSpan.value = this.wakes.span;
+    this.uniforms.uWakeTexel.value = this.wakes.span / this.wakes.texels;
+
+    // A fine grid round the camera for wakes, a dense one about it, and a coarse one to the horizon.
     const nearSize = 128 * CELL_SIZE;
+    const nearSegments = low ? 128 : 256;
+    this.fineSize = (low ? 16 : 24) * CELL_SIZE;
     const farSize = 2048 * CELL_SIZE;
     const farSegments = low ? 128 : 256;
     this.snap = farSize / farSegments;
-    this.near = new THREE.Mesh(gridGeometry(nearSize, low ? 128 : 256), this.material);
+    this.fine = new THREE.Mesh(fineGeometry(this.fineSize, low ? 160 : 384, nearSize / nearSegments), this.material);
+    this.near = new THREE.Mesh(ringGeometry(nearSize, nearSegments, this.fineSize), this.material);
     this.far = new THREE.Mesh(ringGeometry(farSize, farSegments, nearSize), this.material);
-    for (const mesh of [this.near, this.far]) {
+    for (const mesh of [this.fine, this.near, this.far]) {
       mesh.frustumCulled = false;
       mesh.receiveShadow = false;
       this.group.add(mesh);
@@ -602,11 +673,25 @@ export class Ocean {
     this.uniforms.uCells.value = this.cells;
     (this.uniforms.uCellsOrigin.value as THREE.Vector2).set(originX * CELL_SIZE, originZ * CELL_SIZE);
     (this.uniforms.uCellsSize.value as THREE.Vector2).set(width * CELL_SIZE, height * CELL_SIZE);
-    if (!water) this.group.visible = false;
+    this.wakes.reset();
+    if (water) this.uniforms.uGrain.value = waterGrain();
+    else this.group.visible = false;
   }
 
   setVisible(visible: boolean): void {
-    this.group.visible = visible && !!this.cells;
+    const show = visible && !!this.cells;
+    if (show !== this.group.visible) this.wakes.reset();
+    this.group.visible = show;
+  }
+
+  /** A vessel under way: its bow wave, wake and foam are drawn from the next update on. */
+  stir(hull: WakeHull): void {
+    if (this.group.visible) this.wakes.stir(hull);
+  }
+
+  /** Whether the sea itself draws the wake of a boat at this point. */
+  drawsWakeAt(x: number, z: number): boolean {
+    return this.group.visible && this.wakes.covers(x, z);
   }
 
   isVisible(): boolean {
@@ -614,8 +699,8 @@ export class Ocean {
   }
 
   /** Advance the waves and keep the grid under the camera. Call once per frame. */
-  update(dt: number, camera: THREE.Camera, lighting: LightingControls): void {
-    if (!this.group.visible) return;
+  update(dt: number, camera: THREE.Camera, lighting: LightingControls, renderer: THREE.WebGLRenderer): void {
+    if (!this.group.visible || !this.cells) return;
     this.time += dt;
     this.uniforms.uTime.value = this.time;
     this.uniforms.uNight.value = lighting.getNight();
@@ -623,6 +708,15 @@ export class Ocean {
     const snap = this.snap;
     this.group.position.x = Math.round(camera.position.x / snap) * snap;
     this.group.position.z = Math.round(camera.position.z / snap) * snap;
+    this.uniforms.uFine.value.set(this.group.position.x, this.group.position.z, this.fineSize / 2);
+
+    // From high up, the water in view lies ahead of the camera rather than under it.
+    camera.getWorldDirection(this.ahead).setY(0);
+    const reach = Math.min(this.wakes.span, Math.max(0, camera.position.y - 1) * 1.2);
+    this.wakes.update(renderer, dt, camera.position.x + this.ahead.x * reach, camera.position.z + this.ahead.z * reach,
+      { map: this.cells, origin: this.uniforms.uCellsOrigin.value, size: this.uniforms.uCellsSize.value });
+    this.uniforms.uWakes.value = this.wakes.texture;
+    (this.uniforms.uWakeOrigin.value as THREE.Vector2).copy(this.wakes.origin);
   }
 
   /**
@@ -668,7 +762,9 @@ export class Ocean {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.fine.geometry.dispose();
     this.near.geometry.dispose();
+    this.wakes.dispose();
     this.far.geometry.dispose();
     this.material.dispose();
     this.cells?.dispose();

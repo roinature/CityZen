@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { waterGrain } from '../waterGrain.js';
 
 const MAX = 900;
 const GRAVITY = 3.4;
@@ -6,29 +7,39 @@ const GRAVITY = 3.4;
 const VERT = /* glsl */`
   attribute float aSize;
   attribute float aAlpha;
+  attribute float aSeed;
   uniform float uScale;
   varying float vAlpha;
+  varying float vSeed;
   void main() {
+    vSeed = aSeed;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = aSize * uScale / max(0.05, -mv.z);
-    vAlpha = aAlpha;
+    // A puff drifting into the lens thins out instead of filling the view.
+    vAlpha = aAlpha * smoothstep(0.35, 1.5, -mv.z);
   }
 `;
 
+/* Torn puffs rather than round dots, after the spray sheets of WateryJS (MIT). */
 const FRAG = /* glsl */`
+  uniform sampler2D uGrain;
   varying float vAlpha;
+  varying float vSeed;
   void main() {
-    vec2 d = gl_PointCoord - 0.5;
-    float r = dot(d, d) * 4.0;
-    if (r > 1.0) discard;
-    float soft = 1.0 - r;
-    gl_FragColor = vec4(mix(vec3(0.78, 0.88, 0.94), vec3(1.0), soft), vAlpha * soft);
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    vec4 cloud = texture2D(uGrain, p * 0.3 + vSeed * vec2(7.23, 2.77));
+    float r = length(p * 1.15 + (cloud.xy - 0.5) * 1.3);
+    float core = (1.0 - smoothstep(0.0, 0.94, r)) * (1.0 - smoothstep(0.8, 1.0, length(p)));
+    float grain = 0.08 + 1.1 * smoothstep(0.32, 0.85, cloud.z) + 0.2 * cloud.w;
+    float alpha = vAlpha * min(1.0, core * grain * 1.15);
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(mix(vec3(0.74, 0.85, 0.92), vec3(1.0), core), alpha);
   }
 `;
 
 /**
- * Spray thrown up by a boat: the outboards' rooster tail, bow spray at speed,
+ * Spray thrown up by boats: the outboards' rooster tail, bow spray at speed,
  * and the burst of water from a collision. Particles live in world space, so
  * a stream hangs in the air behind the boat as it moves on.
  */
@@ -49,10 +60,11 @@ export class BoatSpray {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: MAX }, () => Math.random()), 1));
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uScale: { value: 500 } },
+      uniforms: { uScale: { value: 500 }, uGrain: { value: waterGrain() } },
       transparent: true,
       depthWrite: false,
     });

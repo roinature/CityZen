@@ -8,6 +8,8 @@ import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller } from './types.js';
 
 const WATER_Y = 0.012;
+/** Our hull's id in the wake field; the traffic's count up from 1. */
+const PLAYER_HULL = 0;
 const HALF_LEN = 0.34;
 const HALF_BEAM = 0.11;
 const THRUST = 1.3;
@@ -386,7 +388,8 @@ export class BoatTraveller implements Traveller {
     this.hull.rotation.z += (pitch - this.hull.rotation.z) * ease;
     this.roll += (roll - this.roll) * ease;
     this.hull.rotation.x = this.roll + this.lurch;
-    this.wake.visible = speed > 0.05 && this.v > 0;
+    if (dt) ocean?.stir({ id: PLAYER_HULL, x: cx, z: cz, yaw: this.yaw, halfLength: HALF_LEN, halfBeam: HALF_BEAM, v: this.v });
+    this.wake.visible = speed > 0.05 && this.v > 0 && !ocean?.drawsWakeAt(cx, cz);
     this.wake.scale.set(0.45 + speed * 1.1, 1, 0.7 + speed * 0.5);
     (this.wake.material as THREE.MeshBasicMaterial).opacity = 0.2 + speed * 0.3;
   }

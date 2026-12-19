@@ -2086,7 +2086,7 @@ function gameLoop(): void {
 
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
-  ocean.update(deltaTime, sceneManager.camera, lighting);
+  ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);

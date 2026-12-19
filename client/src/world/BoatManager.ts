@@ -4,6 +4,7 @@ import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import { buildYacht } from './YachtModel.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
+import { BoatSpray } from './explore/BoatSpray.js';
 import {
   BuildingType,
   CELL_SIZE,
@@ -541,6 +542,8 @@ export class BoatManager {
   private nextId = 1;
   private time = 0;
   private ocean: Ocean | null = null;
+  /** Spray off the bows of every vessel near the camera; made when the sea is first shown. */
+  private spray: BoatSpray | null = null;
   private spawnCooldown = 0;
   private cargoStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private nightMaterial = new THREE.MeshStandardMaterial({
@@ -711,6 +714,8 @@ export class BoatManager {
   clear(): void {
     for (const boat of this.boats) this.removeBoatMesh(boat);
     this.boats = [];
+    this.spray?.dispose();
+    this.spray = null;
     this.riding = null;
     this.occupiedBerths.clear();
     this.network = null;
@@ -737,6 +742,45 @@ export class BoatManager {
         this.boats.splice(i, 1);
       }
     }
+    this.throwSpray(dt);
+  }
+
+  /** Water thrown aside by the bows, where the sea is drawn close enough to see it. */
+  private throwSpray(dt: number): void {
+    const ocean = this.ocean?.isVisible() ? this.ocean : null;
+    if (!ocean) {
+      if (this.spray) this.spray.points.visible = false;
+      return;
+    }
+    if (!this.spray) {
+      this.spray = new BoatSpray();
+      this.scene.add(this.spray.points);
+    }
+    const spray = this.spray;
+    spray.points.visible = true;
+    for (const boat of this.boats) {
+      if (boat.v < 0.35 || boat.leaving >= 0 || boat.age < FADE_SECONDS || !ocean.drawsWakeAt(boat.x * CELL_SIZE, boat.z * CELL_SIZE)) continue;
+      const { length, beam } = boat.spec;
+      // It comes in bursts, as the bow meets one crest after another.
+      const burst = Math.max(0, Math.sin(this.time * boat.spec.bobFreq * 1.3 + boat.bobSeed)) ** 2;
+      const rate = 70 * boat.v * (0.25 + burst);
+      const count = Math.floor(rate * dt + Math.random());
+      const fx = Math.cos(boat.yaw), fz = -Math.sin(boat.yaw);
+      const tall = Math.sqrt(beam / 0.22);
+      for (let i = 0; i < count; i++) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const along = length * (0.36 + Math.random() * 0.12);
+        const out = beam * (0.15 + Math.random() * 0.2) * side;
+        const x = (boat.x + fx * along - fz * out) * CELL_SIZE, z = (boat.z + fz * along + fx * out) * CELL_SIZE;
+        const away = side * (0.12 + Math.random() * 0.25) * tall;
+        spray.emit(
+          x, WATER_Y + 0.015, z,
+          fx * boat.v * 0.6 - fz * away, (0.2 + Math.random() * 0.35 * (0.5 + burst)) * tall, fz * boat.v * 0.6 + fx * away,
+          (0.014 + Math.random() * 0.02) * tall, 0.35 + Math.random() * 0.35,
+        );
+      }
+    }
+    spray.update(dt, () => WATER_Y);
   }
 
   private syncNetwork(state: CityState): void {
@@ -1183,7 +1227,15 @@ export class BoatManager {
     const speedRatio = Math.min(1, boat.v / spec.speed);
     const wakeMat = boat.wake.material as THREE.MeshBasicMaterial;
     wakeMat.opacity = speedRatio * 0.36;
-    boat.wake.visible = speedRatio > 0.06;
+    const afloat = boat.leaving < 0 && boat.age >= FADE_SECONDS;
+    if (ocean && afloat) {
+      ocean.stir({
+        id: boat.id, x: cx, z: cz, yaw: boat.yaw, v: boat.v * CELL_SIZE,
+        halfLength: halfLen, halfBeam: spec.beam * CELL_SIZE / 2,
+      });
+    }
+    // The sea draws the wakes near the camera; further off this flat one stands in.
+    boat.wake.visible = speedRatio > 0.06 && !ocean?.drawsWakeAt(cx, cz);
     boat.wake.scale.set(0.45 + speedRatio * 0.85, 1, 0.7 + speedRatio * 0.35);
   }
 
