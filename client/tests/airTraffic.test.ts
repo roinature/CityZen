@@ -1,0 +1,156 @@
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BuildingType, createEmptyGrid, type CityState, type PlacedBuilding } from '@cityzen/shared';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    // What Vite does that Node does not: plain JSON imports, and the base path.
+    if (url.endsWith('.json')) {
+      return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
+    }
+    const loaded = nextLoad(url, context);
+    return url.includes('/client/src/')
+      ? { ...loaded, source: String(loaded.source).replaceAll('import.meta.env.BASE_URL', '"http://localhost/"') }
+      : loaded;
+  },
+});
+
+(globalThis as { document?: unknown }).document ??= {
+  createElement: () => ({
+    width: 0, height: 0,
+    getContext: () => ({ createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' }),
+  }),
+};
+(globalThis as { ProgressEvent?: unknown }).ProgressEvent ??= class extends Event {};
+globalThis.fetch = async () => new Response(readFileSync(new URL('../public/models/airport/airport.glb', import.meta.url)));
+
+const { loadAirport, createAirport } = await import('../src/world/Airport.ts');
+const { AirTraffic } = await import('../src/world/AirTraffic.ts');
+const { CityRenderer } = await import('../src/world/CityRenderer.ts');
+await loadAirport();
+
+const DT = 1 / 30;
+
+function site(yaw = 0, x = 20) {
+  const model = new THREE.Group();
+  model.add(createAirport());
+  model.position.set(x, 0, 20);
+  model.rotation.y = yaw;
+  return { id: 'a', model, level: 0 };
+}
+
+const parkedIn = (model: THREE.Object3D) => model.getObjectByName('parked-aircraft')!;
+const planesOf = (traffic: { group: THREE.Group }) =>
+  traffic.group.children[0].children.filter((o): o is THREE.Group => (o as THREE.Group).isGroup);
+
+test('planes take off from the runway, fly away, and come back to land and park', () => {
+  const traffic = new AirTraffic(() => 0);
+  const airport = site();
+  traffic.sync([airport]);
+  assert.equal(parkedIn(airport.model).visible, false);
+  const planes = planesOf(traffic);
+  assert.equal(planes.length, 3);
+
+  const landings = planes.map(() => 0), takeoffs = planes.map(() => 0);
+  const last = planes.map(p => ({ visible: p.visible, at: p.position.clone(), yaw: p.rotation.y }));
+  for (let t = 0; t < 400; t += DT) {
+    traffic.update(DT);
+    planes.forEach((p, i) => {
+      const was = last[i];
+      if (p.visible && was.visible) {
+        const step = p.position.distanceTo(was.at);
+        assert.ok(step < 2, `plane ${i} jumped ${step} m`);
+        const turn = Math.abs(Math.atan2(Math.sin(p.rotation.y - was.yaw), Math.cos(p.rotation.y - was.yaw)));
+        assert.ok(turn < 0.2, `plane ${i} snapped round ${turn} rad`);
+        if (was.at.y === 0 && p.position.y > 0) takeoffs[i]++;
+        if (was.at.y > 0 && p.position.y === 0) landings[i]++;
+        // Only ever off the ground over the runway's line.
+        if (p.position.y > 0) assert.ok(Math.abs(p.position.z - 30) < 0.01);
+      }
+      was.visible = p.visible; was.at.copy(p.position); was.yaw = p.rotation.y;
+    });
+    const grounded = planes.filter(p => p.visible && p.position.y < 5);
+    for (const a of grounded) for (const b of grounded) {
+      if (a !== b) assert.ok(a.position.distanceTo(b.position) > 14, 'two planes on the ground are too close');
+    }
+  }
+  assert.ok(landings.every(n => n >= 1), `landings ${landings}`);
+  assert.ok(takeoffs.every(n => n >= 1), `takeoffs ${takeoffs}`);
+});
+
+test('planes climb more steeply over towers, whichever way the airport is turned', () => {
+  /** Highest a plane on its way in gets over the point 150 m out from the runway's middle. */
+  const heightOverTown = (yaw: number, tower: number): number => {
+    const along = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const traffic = new AirTraffic((x, z) => {
+      const far = Math.abs((x - 20) * along.x + (z - 20) * along.z);
+      assert.ok(far > 5, 'the airport itself is not an obstacle');
+      return far > 12 && far < 13 ? tower : 0;
+    });
+    traffic.sync([site(yaw)]);
+    let height = 0;
+    for (let t = 0; t < 20; t += DT) {
+      traffic.update(DT);
+      for (const p of planesOf(traffic)) if (p.visible && Math.abs(Math.abs(p.position.x) - 150) < 3) height = Math.max(height, p.position.y);
+    }
+    return height;
+  };
+  for (const yaw of [0, Math.PI / 2]) {
+    const open = heightOverTown(yaw, 0), over = heightOverTown(yaw, 3);
+    assert.ok(open > 20 && open < 36, `${open} m over open ground`);
+    assert.ok(over > 36, `${over} m over a 36 m tower`);
+  }
+});
+
+test('an upgraded airport keeps its flights; a moved or removed one does not', () => {
+  const traffic = new AirTraffic(() => 0);
+  traffic.sync([site()]);
+  const group = traffic.group.children[0];
+  const upgraded = site();
+  traffic.sync([upgraded]);
+  assert.equal(traffic.group.children[0], group);
+  assert.equal(parkedIn(upgraded.model).visible, false);
+  traffic.sync([site(0, 30)]);
+  assert.notEqual(traffic.group.children[0], group);
+  traffic.sync([]);
+  assert.equal(traffic.group.children.length, 0);
+});
+
+test('the city flies planes only from a finished airport, and holds them while paused', () => {
+  const scene = new THREE.Group();
+  const renderer = new CityRenderer(scene, new THREE.Group());
+  const airport = {
+    id: 'air', type: BuildingType.TRANS_AIRPORT, position: { x: 20, z: 20 }, orientation: 'EW', placedBy: 'p', placedAt: 0,
+    construction: { start: 0, end: 1000 },
+  } as unknown as PlacedBuilding;
+  const state = (gameTimeMs: number, speed: number) => ({
+    id: 'town', name: 'Town', ownerId: 'p', resources: {}, grid: createEmptyGrid(), buildings: [airport], clock: { gameTimeMs, speed },
+  }) as unknown as CityState;
+  const traffic = scene.getObjectByName('air-traffic') as THREE.Group;
+
+  renderer.syncState(state(0, 1));
+  renderer.update(DT, false);
+  assert.equal(traffic.children.length, 0);
+
+  renderer.updateConstructionClock(state(1000, 1));
+  renderer.update(DT, false);
+  assert.equal(traffic.children.length, 1);
+
+  for (let t = 0; t < 3; t += DT) renderer.update(DT, false);
+  const flying = planesOf({ group: traffic }).find(p => p.position.y > 0)!;
+  const at = flying.position.clone();
+  renderer.updateConstructionClock(state(1000, 0));
+  renderer.update(DT, false);
+  assert.ok(flying.position.equals(at));
+  renderer.updateConstructionClock(state(1001, 1));
+  renderer.update(DT, false);
+  assert.ok(!flying.position.equals(at));
+});

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasAirport, loadAirport } from './Airport.js';
+import { AirTraffic } from './AirTraffic.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
@@ -68,6 +69,8 @@ export class CityRenderer {
   private helipadLoading = false;
   private pumpLoading = false;
   private airportLoading = false;
+  private airTraffic = new AirTraffic((x, z, radius) =>
+    Math.max(this.getObstacles().heightNear(x, z, radius), this.ground?.heightAt(x, z) ?? 0));
   private nuclearLoading = false;
   private rotors: THREE.Object3D[] = [];
   private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
@@ -107,6 +110,7 @@ export class CityRenderer {
       this.seriesFocus.group,
       this.emergencies.group,
       this.serviceReactions.group,
+      this.airTraffic.group,
     );
   }
 
@@ -196,6 +200,7 @@ export class CityRenderer {
 
   /** Fades models for the active layer view; buildings that belong to the open utility layer stay solid. */
   private applyModelsOpacity(layerOpacity: number): void {
+    this.airTraffic.setOpacity(layerOpacity);
     for (const { group: model, type } of this.models.values()) {
       const ownLayer = this.activeLayer !== 'surface' && getBuildingUtilityLayer(type) === this.activeLayer;
       const opacity = ownLayer ? 1 : layerOpacity;
@@ -310,6 +315,7 @@ export class CityRenderer {
     this.buildings.group.visible = !massing && !transport;
     this.buildings.transportPlinths.visible = transport;
     this.construction.group.visible = !this.distant;
+    this.airTraffic.group.visible = !this.distant;
     this.furniture.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
@@ -401,6 +407,7 @@ export class CityRenderer {
     if (state.clock && state.clock.gameTimeMs >= this.nextOpening) {
       this.refreshOperatingCity(state);
       this.onGround(() => {
+        this.syncAirTraffic();
         this.refreshSeriesFocus();
         this.utilities.rebuild(this.operating!);
         if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(this.operating!);
@@ -578,6 +585,7 @@ export class CityRenderer {
       this.furniture.update(deltaTime);
       this.emergencies.update(deltaTime, this.state);
       this.serviceReactions.update(deltaTime);
+      this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
       for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
       if (this.selectionGroup) {
         this.selectionPulse += deltaTime * 3.2;
@@ -671,6 +679,7 @@ export class CityRenderer {
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
+    this.syncAirTraffic();
     const sites = state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
     this.construction.start(sites, state.grid.length, b => {
       const rect = this.getBuildingFootprint(b);
@@ -772,6 +781,14 @@ export class CityRenderer {
     this.rotors = [...this.models.values()].flatMap(({ group: model }) => model.getObjectByName('rotor') ?? []);
   }
 
+  /** Planes fly from every finished airport. */
+  private syncAirTraffic(): void {
+    this.airTraffic.sync((this.operating?.buildings ?? []).flatMap(b => {
+      const model = b.type === BuildingType.TRANS_AIRPORT && this.models.get(b.id)?.group;
+      return model ? [{ id: b.id, model, level: b.upgradeLevel ?? 0 }] : [];
+    }));
+  }
+
   private clearSurface(): void {
     if (!this.surface) return;
     this.scene.remove(this.surface);
@@ -801,6 +818,7 @@ export class CityRenderer {
     this.clearSelectionHighlight();
     this.seriesFocus.clear();
     this.syncModels([], CITY_STYLES[this.look.style]);
+    this.airTraffic.sync([]);
   }
 }
 

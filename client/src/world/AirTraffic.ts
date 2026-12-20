@@ -1,0 +1,372 @@
+import * as THREE from 'three';
+import { CELL_SIZE } from '@cityzen/shared';
+import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, showParkedAircraft } from './Airport.js';
+import { createContactShadow } from './CarManager.js';
+
+/**
+ * Planes at work at a town's airports: each pushes back from its gate, taxis
+ * out, takes off, flies away, and some time later lands and taxis back in.
+ *
+ * Everything is worked out in the airport model's own metres, where the
+ * terminal is at -z, the runway runs along x and the gates lie between them.
+ */
+
+const RUNWAY_Z = 30;
+const TAXIWAY_Z = 18.5;
+/** The taxiways joining the runway are this far either side of the middle. */
+const LINK_X = 45;
+/** Wheels meet the runway this far before its middle, and leave it this far after. */
+const TOUCHDOWN = 30;
+const LIFTOFF = 20;
+/** How far past the runway a plane is drawn, and over how much of that it fades. */
+const FLIGHT = 520;
+const FADE = 90;
+/** Distance over which a plane rounds out between level and its climb or descent. */
+const FLARE = 24;
+const TURN_RADIUS = 5;
+
+const FLY_SPEED = 40;
+const TAXI_SPEED = 9;
+const PUSH_SPEED = 3.5;
+const STOPPING = 5;
+
+const MIN_SLOPE = 0.24;
+const MAX_SLOPE = 0.5;
+/** Room kept over the rooftops on the way in and out. */
+const CLEARANCE = 8;
+const WINGSPAN = 20;
+
+/** Seconds at the gate and out of town, before upgrades shorten them. */
+const GATE_WAIT: [number, number] = [10, 24];
+const AWAY_WAIT: [number, number] = [5, 14];
+
+type Point = readonly [x: number, z: number];
+type Phase = 'parked' | 'pushback' | 'taxi' | 'takeoff' | 'away' | 'landing';
+
+interface Route {
+  points: Point[];
+  /** Distance along the route at each point. */
+  at: number[];
+  length: number;
+}
+
+interface Plane {
+  model: THREE.Group;
+  shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  beacon: THREE.Mesh;
+  materials: THREE.Material[];
+  gate: { x: number; z: number };
+  phase: Phase;
+  route: Route | null;
+  s: number;
+  v: number;
+  slope: number;
+  /** Which way along the runway this flight goes: 1 for +x. */
+  dir: number;
+  /** Seconds left standing still: at the gate, out of town, or between two parts of a departure. */
+  wait: number;
+  opacity: number;
+}
+
+interface Airport {
+  group: THREE.Group;
+  model: THREE.Group;
+  planes: Plane[];
+  level: number;
+  /** The plane using the runway and taxiways: one at a time. */
+  moving: Plane | null;
+}
+
+export interface AirportSite {
+  id: string;
+  model: THREE.Group;
+  level: number;
+}
+
+const between = ([low, high]: [number, number]): number => low + Math.random() * (high - low);
+
+/** A route through these corners, with the turns rounded. */
+function makeRoute(corners: readonly Point[]): Route {
+  const points: Point[] = [corners[0]];
+  for (let i = 1; i < corners.length - 1; i++) {
+    const [a, b, c] = [corners[i - 1], corners[i], corners[i + 1]];
+    const before = Math.hypot(b[0] - a[0], b[1] - a[1]), after = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const r = Math.min(TURN_RADIUS, before / 2, after / 2);
+    const from = [b[0] + (a[0] - b[0]) * r / before, b[1] + (a[1] - b[1]) * r / before];
+    const to = [b[0] + (c[0] - b[0]) * r / after, b[1] + (c[1] - b[1]) * r / after];
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8, u = 1 - t;
+      points.push([u * u * from[0] + 2 * u * t * b[0] + t * t * to[0], u * u * from[1] + 2 * u * t * b[1] + t * t * to[1]]);
+    }
+  }
+  points.push(corners[corners.length - 1]);
+  const at = [0];
+  for (let i = 1; i < points.length; i++) {
+    at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  }
+  return { points, at, length: at[at.length - 1] };
+}
+
+function pointAt({ points, at, length }: Route, s: number): Point {
+  const d = THREE.MathUtils.clamp(s, 0, length);
+  let i = 1;
+  while (i < at.length - 1 && at[i] < d) i++;
+  const t = (d - at[i - 1]) / (at[i] - at[i - 1] || 1);
+  return [
+    THREE.MathUtils.lerp(points[i - 1][0], points[i][0], t),
+    THREE.MathUtils.lerp(points[i - 1][1], points[i][1], t),
+  ];
+}
+
+/** Height and steepness `d` metres from where the wheels touch the runway, rounded out near it. */
+function flightHeight(d: number, slope: number): { y: number; grade: number } {
+  if (d <= 0) return { y: 0, grade: 0 };
+  if (d < FLARE) return { y: slope * d * d / (2 * FLARE), grade: slope * d / FLARE };
+  return { y: slope * (d - FLARE / 2), grade: slope };
+}
+
+export class AirTraffic {
+  readonly group = new THREE.Group();
+  private airports = new Map<string, Airport>();
+  private opacity = 1;
+  private time = 0;
+
+  /** `topNear` gives the highest thing, ground included, within a radius of a point in the town's cells. */
+  constructor(private topNear: (x: number, z: number, radius: number) => number) {
+    this.group.name = 'air-traffic';
+  }
+
+  /** Fly from these airports. Flights under way carry on unless their airport was moved or removed. */
+  sync(sites: readonly AirportSite[]): void {
+    const current = new Set(sites.map(site => site.id));
+    for (const [id, airport] of this.airports) if (!current.has(id)) this.remove(id, airport);
+    for (const { id, model, level } of sites) {
+      let airport = this.airports.get(id);
+      if (airport && airport.model !== model) {
+        // An upgrade builds a new model on the same spot.
+        if (airport.model.position.equals(model.position) && airport.model.quaternion.equals(model.quaternion)) {
+          airport.model = model;
+        } else {
+          this.remove(id, airport);
+          airport = undefined;
+        }
+      }
+      airport ??= this.open(id, model);
+      if (!airport) continue;
+      airport.level = level;
+      showParkedAircraft(model, false);
+    }
+  }
+
+  /** Fades the planes with the town's buildings when a utility layer is open. */
+  setOpacity(opacity: number): void {
+    this.opacity = opacity;
+  }
+
+  update(deltaTime: number): void {
+    const dt = Math.min(deltaTime, 0.1);
+    this.time += dt;
+    for (const airport of this.airports.values()) {
+      for (const plane of airport.planes) {
+        this.advance(airport, plane, dt);
+        this.draw(airport, plane);
+      }
+    }
+  }
+
+  private open(id: string, model: THREE.Group): Airport | undefined {
+    const fleet = createAircraft();
+    // The airport's own model has not loaded yet.
+    if (!fleet.length) return undefined;
+    const group = new THREE.Group();
+    group.position.copy(model.position);
+    group.position.y += AIRPORT_LIFT * CELL_SIZE;
+    group.quaternion.copy(model.quaternion);
+    group.scale.setScalar(METRES_TO_TILES * CELL_SIZE);
+    group.updateMatrix();
+    const planes = fleet.map(({ model: aircraft, gate }, i): Plane => {
+      aircraft.rotation.order = 'YXZ';
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+      beacon.position.set(0, 3.1, 0);
+      const materials = (aircraft.children as THREE.Mesh[]).map(mesh => mesh.material as THREE.Material);
+      materials.push(beacon.material as THREE.Material);
+      aircraft.add(beacon);
+      const shadow = createContactShadow() as Plane['shadow'];
+      shadow.scale.set(WINGSPAN / 0.72, 1, 15 / 0.4);
+      group.add(aircraft, shadow);
+      // One plane starts on its way in, so a new airport has traffic at once.
+      const away = i === 1 || fleet.length === 1;
+      return {
+        model: aircraft, shadow, beacon, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
+        phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: away ? 0 : 1,
+      };
+    });
+    const airport: Airport = { group, model, planes, level: 0, moving: null };
+    this.airports.set(id, airport);
+    this.group.add(group);
+    for (const plane of planes) this.draw(airport, plane);
+    return airport;
+  }
+
+  private remove(id: string, airport: Airport): void {
+    showParkedAircraft(airport.model, true);
+    this.group.remove(airport.group);
+    for (const { shadow, beacon, materials } of airport.planes) {
+      shadow.geometry.dispose();
+      shadow.material.dispose();
+      beacon.geometry.dispose();
+      for (const material of materials) material.dispose();
+    }
+    this.airports.delete(id);
+  }
+
+  private advance(airport: Airport, plane: Plane, dt: number): void {
+    if (plane.wait > 0) {
+      plane.wait -= dt;
+      return;
+    }
+    const { gate } = plane;
+    if (plane.phase === 'parked' || plane.phase === 'away') {
+      if (airport.moving) return;
+      airport.moving = plane;
+      const ways = this.clearWays(airport);
+      plane.dir = ways.dir;
+      plane.s = plane.v = 0;
+      if (plane.phase === 'parked') {
+        plane.phase = 'pushback';
+        plane.slope = ways.out;
+        // Tail first, swinging round to face the taxiway it leaves by.
+        plane.route = makeRoute([[gate.x, gate.z], [gate.x, TAXIWAY_Z], [gate.x + 8 * plane.dir, TAXIWAY_Z]]);
+      } else {
+        plane.phase = 'landing';
+        plane.slope = ways.in;
+        plane.v = FLY_SPEED;
+        plane.route = makeRoute([
+          [-(TOUCHDOWN + FLIGHT) * plane.dir, RUNWAY_Z], [LINK_X * plane.dir, RUNWAY_Z],
+          [LINK_X * plane.dir, TAXIWAY_Z], [gate.x, TAXIWAY_Z], [gate.x, gate.z],
+        ]);
+      }
+      return;
+    }
+
+    const route = plane.route!;
+    const left = route.length - plane.s;
+    const stopping = Math.sqrt(2 * STOPPING * left) + 0.3;
+    if (plane.phase === 'takeoff') {
+      const roll = LINK_X - 8 + LIFTOFF;
+      plane.v = Math.min(FLY_SPEED, plane.v + FLY_SPEED ** 2 / (2 * roll) * dt);
+    } else if (plane.phase === 'landing') {
+      // Brakes from the touchdown to taxiing pace at the turn off the runway.
+      const roll = TOUCHDOWN + LINK_X - TURN_RADIUS;
+      const toTurn = THREE.MathUtils.clamp(FLIGHT + roll - plane.s, 0, roll);
+      plane.v = Math.min(stopping, Math.sqrt(TAXI_SPEED ** 2 + (FLY_SPEED ** 2 - TAXI_SPEED ** 2) * toTurn / roll));
+    } else {
+      plane.v = Math.min(plane.phase === 'pushback' ? PUSH_SPEED : TAXI_SPEED, plane.v + 5 * dt, stopping);
+    }
+    plane.s = Math.min(route.length, plane.s + plane.v * dt);
+
+    // Well clear of the runway: the next plane may move.
+    if (plane.phase === 'takeoff' && airport.moving === plane && plane.s > LINK_X + 60) airport.moving = null;
+    if (plane.s < route.length) return;
+    const pace = 1 + airport.level * 0.4;
+    const lineUp = -(LINK_X - 8) * plane.dir;
+    switch (plane.phase) {
+      case 'pushback':
+        this.follow(plane, 'taxi', [
+          [gate.x + 8 * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, RUNWAY_Z], [lineUp, RUNWAY_Z],
+        ]);
+        break;
+      case 'taxi':
+        this.follow(plane, 'takeoff', [[lineUp, RUNWAY_Z], [(LIFTOFF + FLIGHT) * plane.dir, RUNWAY_Z]]);
+        break;
+      case 'takeoff':
+        plane.phase = 'away';
+        plane.wait = between(AWAY_WAIT) / pace;
+        break;
+      case 'landing':
+        plane.phase = 'parked';
+        plane.wait = between(GATE_WAIT) / pace;
+        airport.moving = null;
+        break;
+    }
+  }
+
+  private follow(plane: Plane, phase: Phase, corners: readonly Point[]): void {
+    plane.phase = phase;
+    plane.route = makeRoute(corners);
+    plane.s = plane.v = 0;
+    plane.wait = 1.2;
+  }
+
+  /** How steeply planes must come in and go out to clear the rooftops, flying whichever way along the runway needs least. */
+  private clearWays(airport: Airport): { dir: number; in: number; out: number } {
+    const at = new THREE.Vector3();
+    /** The slope that clears everything past the runway's end on `side`, for wheels that meet it at `wheels`. */
+    const slope = (side: number, wheels: number): number => {
+      let steepest = MIN_SLOPE;
+      // From beyond the airport's own lot, whose model is one tall box.
+      for (let x = 78; x < FLIGHT; x += 12) {
+        at.set(side * x, 0, RUNWAY_Z).applyMatrix4(airport.group.matrix);
+        const top = (this.topNear(at.x / CELL_SIZE, at.z / CELL_SIZE, 1) - airport.group.position.y) / airport.group.scale.y;
+        if (top > 0) steepest = Math.max(steepest, (top + CLEARANCE) / (x - wheels - FLARE / 2));
+      }
+      return Math.min(MAX_SLOPE, steepest);
+    };
+    const ways = [1, -1].map(dir => ({ dir, in: slope(-dir, TOUCHDOWN), out: slope(dir, LIFTOFF) }));
+    const worst = ways.map(way => Math.max(way.in, way.out));
+    return worst[1] < worst[0] ? ways[1] : ways[0];
+  }
+
+  private draw(airport: Airport, plane: Plane): void {
+    const { model, shadow, gate, phase, route } = plane;
+    model.visible = phase !== 'away';
+    shadow.visible = false;
+    if (phase === 'away') return;
+
+    let x = gate.x, z = gate.z, y = 0, yaw = 0, pitch = 0;
+    let opacity = this.opacity;
+    if (phase !== 'parked' && route) {
+      [x, z] = pointAt(route, plane.s);
+      const behind = pointAt(route, plane.s - 1), ahead = pointAt(route, plane.s + 1);
+      const sign = phase === 'pushback' ? -1 : 1;
+      yaw = Math.atan2(-(ahead[0] - behind[0]) * sign, -(ahead[1] - behind[1]) * sign);
+      if (phase === 'takeoff') {
+        const past = x * plane.dir - LIFTOFF;
+        const { y: height, grade } = flightHeight(past, plane.slope);
+        y = height;
+        // The nose comes up just before the wheels do.
+        pitch = Math.atan(grade) + 0.12 * THREE.MathUtils.smoothstep(past, -14, 0) * (1 - grade / plane.slope);
+        opacity *= Math.min(1, (route.length - plane.s) / FADE);
+      } else if (phase === 'landing') {
+        const before = FLIGHT - plane.s;
+        const { y: height, grade } = flightHeight(before, plane.slope);
+        y = height;
+        // Nose down on the glide, up in the flare, and lowered once the wheels are on.
+        pitch = -0.5 * Math.atan(grade) + 0.1 * (1 - grade / plane.slope) * THREE.MathUtils.smoothstep(before, -25, 0);
+        opacity *= Math.min(1, plane.s / FADE);
+      }
+    }
+    model.position.set(x, y, z);
+    model.rotation.set(pitch, yaw, 0);
+    plane.beacon.visible = phase !== 'parked' && this.time % 1.1 < 0.18;
+    if (opacity !== plane.opacity) {
+      plane.opacity = opacity;
+      for (const material of plane.materials) {
+        const transparent = opacity < 0.99;
+        if (material.transparent !== transparent) {
+          material.transparent = transparent;
+          material.depthWrite = !transparent;
+          material.needsUpdate = true;
+        }
+        material.opacity = opacity;
+      }
+    }
+
+    // Fainter the higher the plane, and only over the airport itself, which is flat.
+    const strength = Math.abs(x) < 58 ? 0.45 * Math.max(0, 1 - y / 25) * opacity : 0;
+    shadow.visible = strength > 0.01;
+    shadow.position.set(x, 0.3, z);
+    shadow.rotation.y = yaw;
+    shadow.material.opacity = strength;
+  }
+}
