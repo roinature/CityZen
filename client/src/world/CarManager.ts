@@ -632,7 +632,7 @@ export class CarManager {
     car.z += k.vz * dt;
     car.yaw += k.spin * dt;
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
-    advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0);
+    advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0, dt);
     if (!along && !side && !k.spin) car.knock = undefined;
   }
 
@@ -956,7 +956,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && car.mesh.userData.vehicleModel && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
+      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
         this.batches.release(car.mesh);
@@ -2741,7 +2741,7 @@ export class CarManager {
     if (car.exiting && this.border && this.crossBorder(car)) return false;
     const travelled = car.s - previousS;
     const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
-    advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer);
+    advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer, dt);
     if (car.s >= path.length - 1e-3) {
       if (car === this.riding && !sv && this.extendRide(car)) return true;
       if (car.exiting) {

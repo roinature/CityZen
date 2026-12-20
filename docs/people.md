@@ -64,9 +64,11 @@ a full run. Raising `WALK` past about 0.173 cells/s starts mixing in the jog.
 Phase advances with the distance actually moved, so walls and jumps hold the stride.
 The jump clip follows the vertical speed, so the legs tuck on the way up and reach for
 the ground on the way down; a landing dips at the knees, less so on the move.
-From behind, dragging circles the camera round the character (`heading`) and the
-keys walk relative to the camera; the body (`yaw`) turns to face the way it goes, so
-walking towards the camera shows the face. Through the eyes, S backs up and A/D
+From behind, the keys set off relative to the camera (`heading`), the body (`yaw`)
+turns to face that way and the camera swings round behind it. The way is fixed when the
+keys change, so the swing does not bend the path. Dragging steers while walking and
+circles the camera round a standing figure. Scrolling or pinching zooms
+(`CameraOrbit.ts`, which also orbits the vehicles' outside cameras). Through the eyes, S backs up and A/D
 sidestep. The procedural stand-in shows
 until loading finishes, and stays if it fails.
 

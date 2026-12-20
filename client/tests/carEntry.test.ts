@@ -95,3 +95,34 @@ test('repair snapshots release an occupied car\'s temporary glass after a crash'
   repairVehicle(root, 1);
   assert.equal(mesh.material, original, 'repair restores the fleet material, not disposed occupied glass');
 });
+
+test('motorcycle entry raises the far leg over the saddle and reverses to the exact walking pose', async () => {
+  const { sampleBikeEntry } = await import('../src/world/explore/BikeEntryMotion.ts');
+  for (const side of [-1, 1]) {
+    const start = new THREE.Vector3(-.02, -.01, side * .13);
+    const seat = new THREE.Vector3(-.033, .01, 0);
+    const out = { ...frame(), swing: 0 };
+    sampleBikeEntry(0, start, seat, side, .7, out);
+    assert.ok(out.position.distanceTo(start) < 1e-10); assert.equal(out.seated, 0);
+    sampleBikeEntry(.55, start, seat, side, .7, out);
+    assert.ok(out.swing > .9); assert.ok(out.position.y > start.y);
+    sampleBikeEntry(1, start, seat, side, .7, out);
+    assert.ok(out.position.distanceTo(seat) < 1e-10); assert.equal(out.seated, 1);
+    assert.ok(Math.abs(out.swing) < 1e-10); assert.ok(Math.abs(out.yaw) < 1e-10);
+    sampleBikeEntry(-1, start, seat, side, .7, out);
+    assert.ok(out.position.distanceTo(start) < 1e-10); assert.equal(out.yaw, .7);
+  }
+});
+
+test('motorcycle skeleton straddles the tank, folds feet back and lifts only the far thigh', () => {
+  const root = skeleton(), rig = new CharacterCarPose(root);
+  const at = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  rig.bikePose(1, 0, 1);
+  const knee = at('Bip01_L_Calf'), foot = at('Bip01_L_Foot');
+  assert.ok(knee.x > 0 && knee.y < rig.hipHeight);
+  assert.ok(foot.x < knee.x && foot.y < knee.y);
+  const nearKnee = at('Bip01_R_Calf');
+  rig.reset(); rig.bikePose(1, 1, 1);
+  assert.ok(at('Bip01_L_Calf').y > knee.y);
+  assert.ok(at('Bip01_R_Calf').distanceTo(nearKnee) < 1e-10);
+});

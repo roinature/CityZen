@@ -34,3 +34,18 @@ test('separating wheels retains every triangle, UV, normalized colour and the or
   advanceVehicleWheels(group, Math.PI * 2 * wheel.radius);
   assert.ok(Math.abs(wheel.spinner.rotation.z) < 1e-8, 'one circumference makes one revolution');
 });
+
+test('motorcycle rolling uses the axle axis, nested scale, signed travel and front-only steering', () => {
+  const root = new THREE.Group(), bank = new THREE.Group(); root.scale.setScalar(.65); root.add(bank);
+  rigVehicleWheels(bank, 'kawasaki');
+  const [front, rear] = bank.userData.vehicleWheels;
+  const distance = front.radius * .65 * Math.PI / 2;
+  advanceVehicleWheels(root, distance, .3);
+  assert.ok(Math.abs(front.spinner.rotation.z + Math.PI / 2) < 1e-10);
+  assert.equal(front.spinner.rotation.x, 0); assert.equal(front.spinner.rotation.y, 0);
+  assert.equal(front.steering.rotation.y, .3); assert.equal(rear.steering.rotation.y, 0);
+  advanceVehicleWheels(root, -distance, 0);
+  assert.ok(Math.abs(front.spinner.rotation.z) < 1e-10);
+  advanceVehicleWheels(root, 0, 0);
+  assert.ok(Math.abs(front.spinner.rotation.z) < 1e-10);
+});

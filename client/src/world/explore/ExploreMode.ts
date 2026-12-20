@@ -16,6 +16,8 @@ import { FlyTraveller } from './FlyTraveller.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
+import { groundAt } from '../ground.js';
+import { CameraOrbit, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
 
@@ -47,32 +49,32 @@ interface ModeInfo {
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string }> = {
   drive: {
     label: 'Drive', key: 'C', pick: 'Click a road on the map to start driving', none: 'No road there. Click closer to a road',
-    hint: 'W/↑ accelerate · S/↓ brake/reverse · A/D steer · Space handbrake/drift · E get out · V camera · Esc exit',
+    hint: 'W/↑ accelerate · S/↓ brake/reverse · A/D steer · Space handbrake/drift · E get out · drag to look · scroll to zoom · V camera · Esc exit',
     exit: 'Exit car', touch: [['Handbrake', 'action'], ['Get out', 'use']],
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to move the camera · Shift run · Space jump · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
+    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
-    hint: 'W/S fly · A/D turn · Space climb · Shift descend · V camera · Esc exit',
+    hint: 'W/S fly · A/D turn · Space climb · Shift descend · drag to look · scroll to zoom · V camera · Esc exit',
     exit: 'Land and exit', touch: [['Up', 'action'], ['Down', 'shift']],
   },
   boat: {
     label: 'Boat', key: 'N', pick: 'Click on water to launch the boat', none: 'No open water there. Click closer to water',
-    hint: 'W/S throttle · A/D steer · Space stop · V camera · Esc exit',
+    hint: 'W/S throttle · A/D steer · Space stop · drag to look · scroll to zoom · V camera · Esc exit',
     exit: 'Leave boat', touch: [['Stop', 'action']],
   },
   ride: {
     label: 'Ride along', key: 'J', pick: 'Click a car, bus, truck or boat to ride along', none: 'No vehicle there. Click right on one',
-    hint: 'Drag to look · Space jump to the next vehicle · E get out · V camera · Esc exit',
+    hint: 'Drag to look · scroll to zoom · Space jump to the next vehicle · E get out · V camera · Esc exit',
     exit: 'Stop riding', touch: [['Jump', 'action'], ['Get out', 'use']],
   },
   train: {
     label: 'Ride the train', key: 'T', pick: 'Click a train or a station to climb aboard', none: 'No train or station there. Click closer to the railway',
-    hint: 'Drag to look · Space hop to a passing train · E get off · V camera · Esc exit',
+    hint: 'Drag to look · scroll to zoom · Space hop to a passing train · E get off · V camera · Esc exit',
     exit: 'Leave the train', touch: [['Hop', 'action'], ['Get off', 'use']],
   },
 };
@@ -96,8 +98,9 @@ export class ExploreMode {
   /** E was pressed (or the touch button tapped) since the last frame. */
   private usePending = false;
   private doorPending = false;
-  private dragging: number | null = null;
-  private dragFrom = { x: 0, y: 0 };
+  /** Pointers down on the view: one looks round, two pinch to zoom. */
+  private pointers = new Map<number, { x: number; y: number }>();
+  private orbit = new CameraOrbit();
 
   private view = 0;
   private camPos = new THREE.Vector3();
@@ -221,23 +224,48 @@ export class ExploreMode {
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     window.addEventListener('blur', () => this.releaseControls());
-    // Drag on the view to look around on foot.
+    // Drag on the view to look around; scroll or pinch to zoom.
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.traveller || this.dragging !== null) return;
-      this.dragging = e.pointerId;
-      this.dragFrom = { x: e.clientX, y: e.clientY };
+      if (!this.traveller || this.pointers.size >= 2) return;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Keep the drag when it passes over the HUD or leaves the window.
+      canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.dragging) return;
-      this.look.x += e.clientX - this.dragFrom.x;
-      this.look.y += e.clientY - this.dragFrom.y;
-      this.dragFrom = { x: e.clientX, y: e.clientY };
+      const from = this.pointers.get(e.pointerId);
+      if (!from) return;
+      const spread = this.pinchSpread();
+      if (!spread) {
+        this.look.x += e.clientX - from.x;
+        this.look.y += e.clientY - from.y;
+      }
+      from.x = e.clientX;
+      from.y = e.clientY;
+      if (spread) this.zoomBy(spread / Math.max(1, this.pinchSpread()));
     });
-    const release = (e: PointerEvent) => {
-      if (e.pointerId === this.dragging) this.dragging = null;
-    };
+    const release = (e: PointerEvent) => { this.pointers.delete(e.pointerId); };
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.traveller) return;
+      e.preventDefault();
+      // A trackpad pinch arrives as small ctrl+wheel steps.
+      const delta = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * (e.ctrlKey ? 6 : 1);
+      this.zoomBy(Math.exp(THREE.MathUtils.clamp(delta, -300, 300) * 0.0015));
+    }, { passive: false });
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
+  }
+
+  /** Pixels between two fingers on the view; 0 with fewer down. */
+  private pinchSpread(): number {
+    if (this.pointers.size < 2) return 0;
+    const [a, b] = [...this.pointers.values()];
+    return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  }
+
+  /** Moves the camera farther (above 1) or nearer; a view from inside has no distance to change. */
+  private zoomBy(factor: number): void {
+    const outside = this.traveller?.kind === 'walk' ? this.view === 0 : !this.shot.rigid;
+    if (outside) this.orbit.zoom = clampZoom(this.orbit.zoom * factor);
   }
 
   private touchButton(label: string, key: keyof Held | 'use' | 'door', cls: string): HTMLButtonElement {
@@ -526,6 +554,10 @@ export class ExploreMode {
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
+    // On foot and as a passenger, the traveller itself turns the view.
+    if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat') {
+      if (!this.shot.rigid) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
+    }
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
@@ -565,6 +597,7 @@ export class ExploreMode {
 
   private setView(view: number): void {
     this.view = view;
+    this.orbit.reset();
     this.snapCamera = true;
     this.traveller?.setView?.(view);
   }
@@ -603,7 +636,7 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
-    this.dragging = null;
+    this.pointers.clear();
   }
 
   // ── Presentation ──────────────────────────────────────────
@@ -734,8 +767,15 @@ export class ExploreMode {
 
   private updateCamera(dt: number): void {
     const camera = this.sceneManager.camera;
-    this.traveller!.shot(this.view, this.shot);
+    const traveller = this.traveller!;
+    this.shot.zoom = this.orbit.zoom;
+    traveller.shot(this.view, this.shot);
     const { position, look, rigid } = this.shot;
+    // The walker places its own camera, clear of walls.
+    if (!rigid && traveller.kind !== 'walk') {
+      this.orbit.apply(this.shot, traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
+      position.y = Math.max(position.y, groundAt(position.x / CELL_SIZE, position.z / CELL_SIZE) + 0.1);
+    }
     const ease = this.snapCamera || rigid ? 1 : 1 - Math.exp(-dt * 10);
     this.camPos.lerp(position, ease);
     this.camLook.lerp(look, ease);

@@ -49,6 +49,22 @@ export class CharacterCarPose {
     }
   }
 
+  /** Sport riding: hips straddle the saddle, feet fold back onto the pegs. */
+  bikePose(amount: number, swing: number, side: number, steer = 0): void {
+    amount = THREE.MathUtils.clamp(amount, 0, 1);
+    this.root.updateWorldMatrix(true, true);
+    this.aim('Bip01Spine1', 'Bip01Spine2', .7, 1, 0, amount);
+    for (const [name, spread] of [['L', -1], ['R', 1]] as const) {
+      const prefix = `Bip01${name}`;
+      const lift = spread === -side ? swing : 0;
+      this.aim(prefix + 'Thigh', prefix + 'Calf', .7, -.65 + lift * 1.5, spread * (.45 + lift), amount);
+      this.aim(prefix + 'Calf', prefix + 'Foot', -.55, -1, spread * .08, amount);
+      this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
+      this.aim(prefix + 'UpperArm', prefix + 'Forearm', .7, -1.1, spread * .2, amount);
+      this.aim(prefix + 'Forearm', prefix + 'Hand', 1, -.65 + spread * steer * .3, 0, amount);
+    }
+  }
+
   private aim(name: string, childName: string, x: number, y: number, z: number, weight: number): void {
     if (weight <= 0) return;
     const bone = this.bones.get(name), child = this.bones.get(childName);

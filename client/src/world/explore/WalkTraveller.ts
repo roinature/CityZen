@@ -17,6 +17,9 @@ const BACKWARD = 0.12;
 const ACCEL = 1.5;
 /** How fast the body turns to the way it is told to walk, in radians per second. */
 const TURN_RATE = 9;
+/** How quickly the camera swings round behind the walker, and its top speed in radians per second. */
+const FOLLOW_RATE = 4;
+const FOLLOW_MAX = 3;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
@@ -34,6 +37,8 @@ const MIN_REACH = 0.12;
 /** The camera behind circles a point just over the head, this far up and this far off, in world units. */
 const PIVOT = 0.224 * BODY_SCALE;
 const BOOM = 0.75 * BODY_SCALE;
+/** Radians it tips down as it zooms all the way out, to look over trees and parked cars. */
+const ZOOM_TILT = 0.6;
 /** Lowest that camera goes above the feet. */
 const CAMERA_FLOOR = 0.04 * BODY_SCALE;
 /** Steepest looks down and up: from behind, and through the eyes. */
@@ -60,8 +65,13 @@ export class WalkTraveller implements Traveller {
   z = 0;
   /** Where the body faces. */
   yaw = 0;
-  /** Where the camera looks; walking goes by it. */
+  /** Where the camera looks; a newly pressed direction goes by it. */
   heading = 0;
+  /** Where the held keys lead. Fixed when they change, so the camera can swing round without bending the path. */
+  private way: number | null = null;
+  private wayKeys = 0;
+  /** The camera is swinging round behind the body. */
+  private following = false;
   /** The way the last step went. */
   private course = 0;
   private world: ExploreWorld | null = null;
@@ -154,6 +164,8 @@ export class WalkTraveller implements Traveller {
   /** Turns the body and the camera behind it to `yaw`. */
   face(yaw: number): void {
     this.yaw = this.heading = this.course = yaw;
+    this.way = null;
+    this.following = false;
   }
 
   /**
@@ -218,7 +230,7 @@ export class WalkTraveller implements Traveller {
       const destination = this.interior.liftDestination(this.x, this.z);
       if (destination) return `E: take lift to ${destination}`;
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
-        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to move the camera · E at the door to leave`;
+        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side) ? 'close' : 'open'} door · E: drive this car`;
@@ -320,14 +332,23 @@ export class WalkTraveller implements Traveller {
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
 
-    // The keys walk relative to the camera; the body turns to go that way, so
-    // walking towards the camera shows the face.
+    // The keys set off relative to the camera. The body turns to go that way and
+    // the camera comes round behind it; dragging steers, or circles a standing figure.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
     const eyes = this.view === 1;
+    const keys = ahead * 3 + aside;
+    if (eyes || !keys) {
+      this.way = null;
+    } else if (this.way === null || keys !== this.wayKeys) {
+      this.way = this.heading + Math.atan2(aside, ahead);
+    } else {
+      this.way -= input.lookX * LOOK_RATE;
+    }
+    this.wayKeys = keys;
     if (eyes) this.yaw = this.heading;
     let target = 0;
     if (ahead || aside) {
-      const way = this.heading + Math.atan2(aside, ahead);
+      const way = this.way ?? this.heading + Math.atan2(aside, ahead);
       const steep = world.surfaceAt(this.x, this.z) === 'steep';
       target = (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
       if (eyes) {
@@ -338,6 +359,13 @@ export class WalkTraveller implements Traveller {
         // Turn round on the spot rather than in an arc.
         target *= Math.max(0, Math.cos(angleDelta(this.yaw, way)));
       }
+    }
+    if (this.way !== null) this.following = true;
+    else if (eyes || input.lookX) this.following = false;
+    if (this.following) {
+      const off = angleDelta(this.heading, this.way ?? this.yaw);
+      const most = FOLLOW_MAX * dt;
+      this.heading += THREE.MathUtils.clamp(off * (1 - Math.exp(-dt * FOLLOW_RATE)), -most, most);
     }
     this.v = approach(this.v, target, ACCEL * dt);
 
@@ -443,18 +471,24 @@ export class WalkTraveller implements Traveller {
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const zoom = out.zoom ?? 1;
+    const tilt = view === 1 || this.outside ? 0 : ZOOM_TILT * Math.max(0, 1 - 1 / zoom);
+    const pitch = Math.max(PITCH_DOWN, this.pitch - tilt);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, this.v / RUN);
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,
     // the camera comes in along the ground instead of sinking into it.
     const pivot = this.y + PIVOT;
-    const boom = sp > 0 ? Math.min(BOOM, (PIVOT - CAMERA_FLOOR) / sp) : BOOM;
+    const length = BOOM * zoom;
+    const boom = sp > 0 ? Math.min(length, (PIVOT - CAMERA_FLOOR) / sp) : length;
     const wanted = boom * cp;
     let reach = wanted;
     if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot - sp * boom) * CELL_SIZE;
     let y = pivot - sp * boom * reach / wanted;
     if (this.outside) y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
+    // Far back on a slope, the ground there can be higher than here.
+    else if (this.world) y = Math.max(y, this.world.groundY(this.x - fx * reach / CELL_SIZE, this.z - fz * reach / CELL_SIZE) + CAMERA_FLOOR);
     // With a wall right behind, the over-the-shoulder camera would sit inside
     // the head: look through the eyes until there is room again.
     const eyes = view === 1 || reach < MIN_REACH * CELL_SIZE;
@@ -479,7 +513,7 @@ export class WalkTraveller implements Traveller {
    * see-through from inside, and the walker should stay in sight.
    */
   private clearReach(fx: number, fz: number, wanted: number, y: number): number {
-    const steps = 12;
+    const steps = Math.max(12, Math.ceil(wanted / 0.04));
     let clear = 0;
     for (let i = 1; i <= steps; i++) {
       const d = (wanted * i) / steps;

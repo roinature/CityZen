@@ -53,7 +53,7 @@ export class PersonAvatar {
   private landTime = 0;
   private disposed = false;
   private carRig?: CharacterCarPose;
-  private seated: { amount: number; duck: number; steer: number } | null = null;
+  private seated: { amount: number; duck: number; steer: number; bike?: boolean; swing?: number; side?: number } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
@@ -142,6 +142,11 @@ export class PersonAvatar {
     if (this.figure) this.pose();
   }
 
+  bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
+    this.seated = { amount, duck: 0, steer, bike: true, swing, side };
+    if (this.figure) this.pose();
+  }
+
   /** Where `speed` falls among the gaits' own paces, as a fractional index. */
   private gaitFor(speed: number): number {
     const g = this.gaits;
@@ -166,7 +171,8 @@ export class PersonAvatar {
       this.idle!.setEffectiveWeight(1);
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
       this.mixer!.update(0);
-      this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer);
+      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer);
+      else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer);
       return;
     }
     const loop = this.phase % 1;

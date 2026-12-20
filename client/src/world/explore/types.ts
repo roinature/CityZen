@@ -71,6 +71,8 @@ export interface CameraShot {
   look: THREE.Vector3;
   /** Follow the target without easing (first-person views). */
   rigid: boolean;
+  /** Set by the caller: how far off the player wants the camera, 1 the view's own distance. */
+  zoom?: number;
 }
 
 /** Something the player can take through the city: a car, a person, a helicopter, a boat. */

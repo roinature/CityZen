@@ -70,6 +70,19 @@ export class PlayerFigure {
     this.avatar.carPose(seated, duck, steer);
   }
 
+  bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
+    this.resetFallback();
+    this.hips.forEach((hip, i) => {
+      hip.rotation.z = amount * .8;
+      hip.rotation.x = (i ? 1 : -1) * amount * (.35 + swing);
+    });
+    for (const knee of this.knees) knee.rotation.z = -amount * 1.5;
+    this.torso.rotation.z = -amount * .55;
+    for (const arm of this.arms) arm.rotation.z = amount * .75;
+    for (const elbow of this.elbows) elbow.rotation.z = amount * .5;
+    this.avatar.bikePose(amount, swing, side, steer);
+  }
+
   reset(): void {
     this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.visible = true;
     this.walk(1 / 60, 0, null);
