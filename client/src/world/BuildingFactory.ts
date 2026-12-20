@@ -17,6 +17,7 @@ import {
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
+import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
 
 const VALID_BORDER = 0x4ade80;
@@ -547,6 +548,8 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
     }
 
+    // Until its model arrives, a building's preview is the frame of its lot.
+    void loadBuildingModel(type);
     const model = hasServiceModel(type)
       ? buildServiceModelMesh(type, style, orientation, facing, undefined, 0, flipped)
       : CityBuildings.createServiceModelMesh(type, style, orientation);

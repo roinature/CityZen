@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   formatMoney, BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
+import { isBuildingModelReady, loadBuildingModel } from '../world/ImportedBuildings.js';
 import { CityBuildings } from '../world/CityBuildings.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
@@ -11,13 +12,15 @@ import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
+interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
+
 export interface GalleryModel {
   id: string;
   name: string;
   category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Props' | 'People' | 'Flora';
   description: string;
   file?: string;
-  create?: () => { object: THREE.Object3D; dispose?: () => void };
+  create?: () => GalleryObject | Promise<GalleryObject>;
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
@@ -255,9 +258,10 @@ export function createGalleryCatalog(): GalleryModel[] {
         ZONE_LEVELS[def.type as ZoneType][density].forEach((level, i) => {
           models.push({ id: `${def.type}-${density}-${i + 1}`, name: `${def.label.replace(' Zone', '')} · ${density} · level ${i + 1}`, category: 'Buildings',
             description: `${density[0].toUpperCase() + density.slice(1)} density development at growth level ${i + 1}. ${level.populationCapacity} resident capacity and ${level.jobs} jobs.`,
-            create: () => {
+            create: async () => {
               const buildings = new CityBuildings();
               buildings.rebuild([{ id: 'gallery', type: def.type, position: { x: 4, z: 4 }, placedBy: 'gallery', placedAt: 0, density, developmentLevel: i + 1 }], new Map(), { style: CITY_STYLES.classic, skyline: 1 });
+              await buildings.whenDrawn();
               buildings.update(1);
               return { object: buildings.group, dispose: () => buildings.clear() };
             },
@@ -279,7 +283,9 @@ export function createGalleryCatalog(): GalleryModel[] {
         ? { file: 'models/pumping-station/pumping-station.glb' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT
           ? { file: 'models/nuclear-plant/nuclear-plant.glb' }
-          : { create: () => ({ object: factory.createGalleryModel(def.type) }) }),
+          : { create: () => isBuildingModelReady(def.type)
+            ? { object: factory.createGalleryModel(def.type) }
+            : loadBuildingModel(def.type).then(() => ({ object: factory.createGalleryModel(def.type) })) }),
     });
   }
   return models;

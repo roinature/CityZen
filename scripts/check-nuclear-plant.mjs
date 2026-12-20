@@ -12,16 +12,16 @@ try {
   await page.route('**/models/nuclear-plant/*.glb',r=>r.abort());
   await page.goto(process.env.QA_URL || 'http://localhost:5173');
   await page.waitForFunction(()=>window.qa);
+  const failed=page.waitForEvent('console',m=>m.text().includes('trying again'));
   await page.evaluate(()=>{
     const q=window.qa;q.scene=new q.THREE.Scene();q.city=new q.CityRenderer(q.scene,new q.THREE.Group());
     q.lot={id:'nuclear',type:'energy_nuclear_plant',position:{x:0,z:0},placedBy:'qa',placedAt:0};
     q.city.syncModels([q.lot],q.CITY_STYLES.classic);
   });
-  await page.waitForFunction(()=>!window.qa.city.nuclearLoading);
-  assert.equal(await page.evaluate(()=>window.qa.hasNuclearPlant()),false,'Failed load preserves fallback');
-  assert.ok(await page.evaluate(()=>window.qa.city.models.get('nuclear').group.children.length>0));
+  await failed;
+  assert.equal(await page.evaluate(()=>window.qa.hasNuclearPlant()),false,'Failed load leaves no model');
+  assert.ok(await page.evaluate(()=>window.qa.city.models.get('nuclear').group.children.length===0));
   await page.unroute('**/models/nuclear-plant/*.glb');
-  await page.evaluate(()=>window.qa.city.syncModels([window.qa.lot],window.qa.CITY_STYLES.classic));
   await page.waitForFunction(()=>window.qa.hasNuclearPlant());
   const result=await page.evaluate(()=>{
     const q=window.qa, T=q.THREE;
@@ -59,7 +59,7 @@ try {
     renderer.render(scene,camera);
     return {variant,levels,triangles,removed,galleryFile:gallery.file,drawCalls:renderer.info.render.calls,doorWorld:2.1*q.NUCLEAR_METRES_TO_WORLD,adultWorld:.142};
   });
-  assert.ok(result.variant.startsWith('forma:'));
+  assert.ok(!result.variant.startsWith('loading:'));
   assert.ok(result.removed);
   for(const l of result.levels){assert.ok(l.size[0]<4&&l.size[2]<4);assert.ok(Math.abs(l.min[1])<1e-6);assert.ok(l.tiers.every(t=>t<=l.level));assert.ok(l.count<=18);}
   assert.ok(result.levels[3].count>result.levels[0].count);

@@ -1,11 +1,9 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl } from './people/Crowd.js';
 import * as THREE from 'three';
-import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
-import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
-import { hasAirport, loadAirport } from './Airport.js';
+import { hasAirport } from './Airport.js';
+import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
-import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
@@ -66,11 +64,9 @@ export class CityRenderer {
   private serviceReactions = new ServiceReactionEffects();
   private surface: THREE.Mesh | null = null;
   private roadSurface = new RoadSurface();
-  private helipadLoading = false;
-  private pumpLoading = false;
-  private airportLoading = false;
+  /** Building types whose lots are bare while their model is fetched. */
+  private modelsLoading = new Set<BuildingType>();
   readonly airTraffic = new AirTraffic((x, z, radius) => this.topNear(x, z, radius));
-  private nuclearLoading = false;
   private rotors: THREE.Object3D[] = [];
   private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
   private state: CityState | null = null;
@@ -723,29 +719,13 @@ export class CityRenderer {
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
-    if (!hasPubgHelipad() && !this.helipadLoading && buildings.some(b => b.type === BuildingType.FIRE_HELICOPTER)) {
-      this.helipadLoading = true;
-      void loadPubgHelipad().then(() => { this.needsSync = true; })
-        .catch(error => console.warn('Helipad unavailable; keeping the original pad.', error))
-        .finally(() => { this.helipadLoading = false; });
-    }
-    if (!hasNuclearPlant() && !this.nuclearLoading && buildings.some(b => b.type === BuildingType.ENERGY_NUCLEAR_PLANT)) {
-      this.nuclearLoading = true;
-      void loadNuclearPlant().then(() => { this.needsSync = true; })
-        .catch(error => console.warn('Nuclear plant unavailable; keeping the original model.', error))
-        .finally(() => { this.nuclearLoading = false; });
-    }
-    if (!hasPumpingStation() && !this.pumpLoading && buildings.some(b => b.type === BuildingType.WATER_PUMP_STATION)) {
-      this.pumpLoading = true;
-      void loadPumpingStation().then(() => { this.needsSync = true; })
-        .catch(error => console.warn('Pumping station unavailable; keeping the original model.', error))
-        .finally(() => { this.pumpLoading = false; });
-    }
-    if (!hasAirport() && !this.airportLoading && buildings.some(b => b.type === BuildingType.TRANS_AIRPORT)) {
-      this.airportLoading = true;
-      void loadAirport().then(() => { this.needsSync = true; })
-        .catch(error => console.warn('Airport asset unavailable; keeping the original model.', error))
-        .finally(() => { this.airportLoading = false; });
+    for (const type of new Set(buildings.map(b => b.type))) {
+      if (isBuildingModelReady(type) || this.modelsLoading.has(type)) continue;
+      this.modelsLoading.add(type);
+      void loadBuildingModel(type).then(() => {
+        this.modelsLoading.delete(type);
+        if (isBuildingModelReady(type)) this.needsSync = true;
+      });
     }
     const current = new Set<string>();
     for (const building of buildings) {
@@ -757,7 +737,7 @@ export class CityRenderer {
       const drivewayFacing = roads && isFleetBuilding(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
-      const variant = `${building.type === BuildingType.ENERGY_NUCLEAR_PLANT && hasNuclearPlant() ? 'forma:' : ''}${building.type === BuildingType.WATER_PUMP_STATION && hasPumpingStation() ? 'forma:' : ''}${building.type === BuildingType.TRANS_AIRPORT && hasAirport() ? 'forma:' : ''}${building.type === BuildingType.FIRE_HELICOPTER && hasPubgHelipad() ? 'imported:' : ''}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
+      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
