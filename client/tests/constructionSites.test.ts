@@ -1,0 +1,86 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { BuildingType, DEFAULT_GRID_SIZE, type PlacedBuilding } from '@cityzen/shared';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+
+const { ConstructionSites } = await import('../src/world/ConstructionSites.ts');
+
+const SIZE = DEFAULT_GRID_SIZE;
+
+/** A town on the tile at `tx`, laying one road cell and drawing with `material`. */
+function town(tx: number, cell: number, material: THREE.Material) {
+  const tile = new THREE.Group();
+  tile.position.x = tx * SIZE;
+  const sites = new ConstructionSites();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  tile.add(sites.group, mesh);
+  const road = {
+    id: `road-${tx}`, type: BuildingType.ROAD_STREET, position: { x: cell, z: 0 }, orientation: 'EW',
+    placedBy: 'p', placedAt: 0, construction: { start: 0, end: 100, dx: 1, dz: 0 },
+  } as unknown as PlacedBuilding;
+  sites.start([road], () => ({ rect: { x: cell, z: 0, w: 1, d: 1 }, height: 0, base: 0 }));
+  sites.bind(mesh);
+  sites.update(50, 50);
+  return { tile, sites };
+}
+
+function compile(material: THREE.Material) {
+  const shader = {
+    uniforms: {} as Record<string, THREE.IUniform>,
+    vertexShader: '#include <project_vertex>', fragmentShader: '#include <clipping_planes_fragment>',
+  };
+  material.onBeforeCompile(shader as never, null as never);
+  return shader;
+}
+
+/** What kind of work the shared mask holds at a cell of the tile at `tx`: 0 for none. */
+function workAt(mask: THREE.DataArrayTexture, tx: number, cell: number): number {
+  const layer = THREE.MathUtils.euclideanModulo(tx, 5);
+  return (mask.image.data as Float32Array)[(layer * 2 * SIZE * SIZE + cell) * 4 + 3];
+}
+
+test('towns building at once share one patch of a shared material, each with its own mask', () => {
+  const material = new THREE.MeshStandardMaterial();
+  const original = material.onBeforeCompile;
+  const west = town(-1, 3, material), home = town(0, 8, material);
+
+  const { uniforms, vertexShader, fragmentShader } = compile(material);
+  assert.equal(vertexShader.match(/uniform vec3 workOrigin/g)?.length, 1);
+  assert.equal(fragmentShader.match(/uniform sampler2DArray workMask/g)?.length, 1);
+  const mask = uniforms.workMask.value as THREE.DataArrayTexture;
+  assert.deepEqual([workAt(mask, -1, 3), workAt(mask, -1, 8)], [1, 0]);
+  assert.deepEqual([workAt(mask, 0, 3), workAt(mask, 0, 8)], [0, 1]);
+
+  // The town that patched the material finishes first: the other is still building.
+  west.sites.clear();
+  assert.notEqual(material.onBeforeCompile, original);
+  assert.equal(workAt(mask, -1, 3), 0);
+  assert.equal(workAt(mask, 0, 8), 1);
+
+  home.sites.clear();
+  assert.equal(material.onBeforeCompile, original);
+  assert.equal(uniforms.workMask.value, null);
+});
+
+test('the work of towns that trade places moves with them', () => {
+  const material = new THREE.MeshStandardMaterial();
+  const a = town(0, 3, material), b = town(1, 8, material);
+  a.tile.position.x = SIZE;
+  b.tile.position.x = 0;
+  a.sites.place();
+  b.sites.place();
+  const mask = compile(material).uniforms.workMask.value as THREE.DataArrayTexture;
+  assert.deepEqual([workAt(mask, 0, 3), workAt(mask, 0, 8)], [0, 1]);
+  assert.deepEqual([workAt(mask, 1, 3), workAt(mask, 1, 8)], [1, 0]);
+  a.sites.clear();
+  b.sites.clear();
+});

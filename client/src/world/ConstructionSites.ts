@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  buildingFootprint, isRoad, isRailTrack,
+  CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, buildingFootprint, isRoad, isRailTrack,
   type Footprint, type PlacedBuilding,
 } from '@cityzen/shared';
 import { groundAt, groundPitch } from './ground.js';
@@ -78,24 +78,100 @@ function scaffold(site: Site): void {
   }
 }
 
+type Layer = 'surface' | 'rail' | 'bridge';
+
+const SIZE = DEFAULT_GRID_SIZE;
+const SPAN = REGION_RADIUS * 2 + 1;
+const LAYER_VALUES = 2 * SIZE * SIZE * 4;
+
+/**
+ * The work going on in every town of the region: one texture layer per town, by
+ * its tile. Towns draw with the same materials (street props, imported models),
+ * so a material is patched once and finds the mask of whichever town it is
+ * drawing from the position. Tiles repeat every SPAN, which no region exceeds.
+ */
+const works = {
+  origin: { value: new THREE.Vector3() },
+  mask: { value: null as THREE.DataArrayTexture | null },
+  owners: new Map<number, ConstructionSites>(),
+  patches: new Map<THREE.Material, { users: Set<ConstructionSites>; restore: () => void }>(),
+};
+
+function writeLayer(layer: number, pixels: Float32Array | null): void {
+  const mask = works.mask.value ??= new THREE.DataArrayTexture(
+    new Float32Array(LAYER_VALUES * SPAN * SPAN), SIZE, SIZE * 2, SPAN * SPAN);
+  mask.format = THREE.RGBAFormat;
+  mask.type = THREE.FloatType;
+  const data = mask.image.data as Float32Array;
+  if (pixels) data.set(pixels, layer * LAYER_VALUES);
+  else data.fill(0, layer * LAYER_VALUES, (layer + 1) * LAYER_VALUES);
+  mask.addLayerUpdate(layer);
+  mask.needsUpdate = true;
+}
+
+function patch(mat: THREE.Material, layer: Layer): Set<ConstructionSites> {
+  const users = new Set<ConstructionSites>();
+  const compile = mat.onBeforeCompile;
+  const cacheKey = mat.customProgramCacheKey;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + '-construction-' + layer;
+  mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
+    compile.call(mat, shader, renderer);
+    shader.uniforms.workOrigin = works.origin;
+    shader.uniforms.workMask = works.mask;
+    shader.vertexShader = 'uniform vec3 workOrigin; varying vec3 workPosition;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      vec4 workVertex = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        workVertex = instanceMatrix * workVertex;
+      #endif
+      workPosition = (modelMatrix * workVertex).xyz - workOrigin;
+    `);
+    shader.fragmentShader = 'uniform sampler2DArray workMask; varying vec3 workPosition;\n' +
+      shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        vec2 workTile = floor(workPosition.xz / ${SIZE}.);
+        vec2 workAt = workPosition.xz - workTile * ${SIZE}.;
+        ivec2 workSlot = ivec2(mod(workTile, ${SPAN}.));
+        ivec3 workCell = ivec3(min(ivec2(workAt), ivec2(${SIZE - 1})), workSlot.y * ${SPAN} + workSlot.x);
+        vec4 work = texelFetch(workMask, workCell, 0);
+        ${layer === 'surface' ? '' : `
+        vec4 rail = texelFetch(workMask, workCell + ivec3(0, ${SIZE}, 0), 0);
+        if (rail.a == 1. && dot(rail.xy, workAt) > rail.z) discard;`}
+        ${layer === 'rail' ? '' : 'if (work.a == 1. && dot(work.xy, workAt) > work.z) discard;'}
+        if (work.a == 2. && workPosition.y > work.z) discard;
+      `);
+  };
+  mat.needsUpdate = true;
+  const restore = () => {
+    mat.onBeforeCompile = compile;
+    mat.customProgramCacheKey = cacheKey;
+    mat.removeEventListener('dispose', restore);
+    mat.needsUpdate = true;
+    works.patches.delete(mat);
+  };
+  mat.addEventListener('dispose', restore);
+  works.patches.set(mat, { users, restore });
+  return users;
+}
+
 /** A tile mask clips the existing batched meshes without rebuilding the city as work advances. */
 export class ConstructionSites {
   readonly group = new THREE.Group();
   /** Show only work on roads, railways and transport buildings. */
   transportOnly = false;
   private sites = new Map<string, Site>();
-  private pixels = new Float32Array(0);
-  private mask?: THREE.DataTexture;
-  private origin = new THREE.Vector3();
+  private pixels?: Float32Array;
+  /** Where this town's work is in the shared mask; -1 while it has none. */
+  private slot = -1;
   private depth = {
     surface: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
     rail: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
     bridge: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
   };
   private casters = new Set<THREE.Mesh>();
-  private restore = new Map<THREE.Material, () => void>();
 
-  start(buildings: readonly PlacedBuilding[], size: number,
+  start(buildings: readonly PlacedBuilding[],
     bounds: (b: PlacedBuilding) => { rect: Footprint; height: number; base: number }): void {
     const lotKey = (rect: Footprint) => [rect.x, rect.z, rect.w, rect.d].join(',');
     const lots = new Set([...this.sites.values()].map(site => lotKey(site.rect)));
@@ -114,21 +190,36 @@ export class ConstructionSites {
       this.group.add(site.prop);
       this.sites.set(building.id, site);
     }
-    if (this.sites.size && !this.mask) {
-      this.pixels = new Float32Array(2 * size * size * 4);
-      this.mask = new THREE.DataTexture(this.pixels, size, size * 2, THREE.RGBAFormat, THREE.FloatType);
-    }
-  }
-
-  /** Call when the town has been moved: the mask is laid out from its corner. */
-  place(): void {
-    this.group.getWorldPosition(this.origin);
-  }
-
-  bind(root: THREE.Object3D, layer: 'surface' | 'rail' | 'bridge' = 'surface'): void {
+    if (this.sites.size) this.pixels ??= new Float32Array(LAYER_VALUES);
     this.place();
-    const mask = this.mask;
-    if (!mask) return;
+  }
+
+  /** Call when the town has been moved: its work goes to the mask of the tile it now stands on. */
+  place(): void {
+    if (!this.pixels) return;
+    const at = this.group.getWorldPosition(new THREE.Vector3()).divideScalar(CELL_SIZE);
+    const tx = Math.round(at.x / SIZE), tz = Math.round(at.z / SIZE);
+    works.origin.value.set(at.x - tx * SIZE, at.y, at.z - tz * SIZE);
+    const slot = THREE.MathUtils.euclideanModulo(tz, SPAN) * SPAN + THREE.MathUtils.euclideanModulo(tx, SPAN);
+    if (slot === this.slot) return;
+    this.leaveSlot();
+    this.slot = slot;
+    works.owners.set(slot, this);
+    writeLayer(slot, this.pixels);
+  }
+
+  /** Empty this town's layer, unless a town that moved here has already taken it. */
+  private leaveSlot(): void {
+    if (works.owners.get(this.slot) === this) {
+      works.owners.delete(this.slot);
+      writeLayer(this.slot, null);
+    }
+    this.slot = -1;
+  }
+
+  bind(root: THREE.Object3D, layer: Layer = 'surface'): void {
+    this.place();
+    if (!this.pixels) return;
     root.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
       const materials: THREE.Material[] = ([] as THREE.Material[]).concat(object.material);
@@ -138,47 +229,8 @@ export class ConstructionSites {
       }
       if (object.customDepthMaterial) materials.push(object.customDepthMaterial);
       for (const mat of materials) {
-        if (this.restore.has(mat) || mat instanceof THREE.ShaderMaterial) continue;
-        const compile = mat.onBeforeCompile;
-        const cacheKey = mat.customProgramCacheKey;
-        const key = mat.customProgramCacheKey();
-        mat.customProgramCacheKey = () => key + '-construction-' + layer;
-        mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
-          compile.call(mat, shader, renderer);
-          shader.uniforms.workOrigin = { value: this.origin };
-          shader.uniforms.workMask = { value: mask };
-          shader.vertexShader = 'uniform vec3 workOrigin; varying vec3 workPosition;\n' + shader.vertexShader.replace('#include <project_vertex>', `
-            #include <project_vertex>
-            vec4 workVertex = vec4(transformed, 1.);
-            #ifdef USE_INSTANCING
-              workVertex = instanceMatrix * workVertex;
-            #endif
-            workPosition = (modelMatrix * workVertex).xyz - workOrigin;
-          `);
-          shader.fragmentShader = 'uniform sampler2D workMask; varying vec3 workPosition;\n' +
-            shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
-              #include <clipping_planes_fragment>
-              ivec2 workCell = ivec2(floor(workPosition.xz));
-              if (all(greaterThanEqual(workCell, ivec2(0))) && all(lessThan(workCell, ivec2(textureSize(workMask, 0).x)))) {
-                vec4 work = texelFetch(workMask, workCell, 0);
-                ${layer === 'surface' ? '' : `
-                vec4 rail = texelFetch(workMask, workCell + ivec2(0, textureSize(workMask, 0).x), 0);
-                if (rail.a == 1. && dot(rail.xy, workPosition.xz) > rail.z) discard;`}
-                ${layer === 'rail' ? '' : 'if (work.a == 1. && dot(work.xy, workPosition.xz) > work.z) discard;'}
-                if (work.a == 2. && workPosition.y > work.z) discard;
-              }
-            `);
-        };
-        mat.needsUpdate = true;
-        const release = () => {
-          mat.onBeforeCompile = compile;
-          mat.customProgramCacheKey = cacheKey;
-          mat.removeEventListener('dispose', release);
-          mat.needsUpdate = true;
-          this.restore.delete(mat);
-        };
-        mat.addEventListener('dispose', release);
-        this.restore.set(mat, release);
+        if (mat instanceof THREE.ShaderMaterial) continue;
+        (works.patches.get(mat)?.users ?? patch(mat, layer)).add(this);
       }
     });
   }
@@ -196,9 +248,9 @@ export class ConstructionSites {
   }
 
   update(now: number, confirmed: number): void {
-    if (!this.mask) return;
-    const { width } = this.mask.image;
-    this.pixels.fill(0);
+    const { pixels } = this;
+    if (!pixels) return;
+    pixels.fill(0);
     for (const [id, site] of this.sites) {
       const { dx, dz, rect, prop, height, base } = site;
       const p = THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
@@ -226,26 +278,29 @@ export class ConstructionSites {
         prop.scale.y = Math.min(1, (1 - p) / 0.075);
       }
       // The upper half holds track progress independently of the street at a level crossing.
-      const rowOffset = isRailTrack(site.building.type) ? width : 0;
+      const rowOffset = isRailTrack(site.building.type) ? SIZE : 0;
       for (let j = rect.z; j < rect.z + rect.d; j++) for (let i = rect.x; i < rect.x + rect.w; i++) {
-        this.pixels.set([dx, dz, cutoff, segment ? 1 : 2], 4 * ((j + rowOffset) * width + i));
+        pixels.set([dx, dz, cutoff, segment ? 1 : 2], 4 * ((j + rowOffset) * SIZE + i));
       }
     }
-    this.mask.needsUpdate = true;
-    if (!this.sites.size) this.releaseMask();
+    if (this.sites.size) writeLayer(this.slot, pixels);
+    else this.releaseMask();
   }
 
   private releaseMask(): void {
-    // Three caches uniforms per material. Release its compiled programs as well as
-    // the texture so a later stroke can bind a fresh mask to this same material.
-    for (const [material, release] of this.restore) {
-      release();
+    // Once no town builds with a material, draw it with its own program again.
+    for (const [material, { users, restore }] of works.patches) {
+      if (!users.delete(this) || users.size) continue;
+      restore();
       material.dispose();
     }
     for (const mesh of this.casters) mesh.customDepthMaterial = undefined;
     this.casters.clear();
-    this.mask?.dispose();
-    this.mask = undefined;
+    this.leaveSlot();
+    this.pixels = undefined;
+    if (works.owners.size) return;
+    works.mask.value?.dispose();
+    works.mask.value = null;
   }
 
   clear(): void {
