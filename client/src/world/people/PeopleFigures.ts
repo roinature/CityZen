@@ -7,7 +7,8 @@ import * as THREE from 'three';
  * crowd and the explore avatar.
  */
 
-const BASE = `${import.meta.env.BASE_URL}models/people/`;
+/** Read when a file is loaded, not with the module: tests run this without Vite. */
+const url = (file: string): string => `${import.meta.env.BASE_URL}models/people/${file}`;
 
 /** What people wear and look like; each person draws from these by their `look`. */
 const SKIN = [0xf6d3b8, 0xeac2a0, 0xd9a47c, 0xc68a5e, 0xa66c44, 0x8a5434, 0x6b3e26, 0x4c2a1a];
@@ -75,13 +76,13 @@ let pending: Promise<People> | undefined;
 export function loadPeople(height: number): Promise<People> {
   return pending ??= (async () => {
     const [data, bin] = await Promise.all([
-      fetch(`${BASE}people.json`).then(r => { if (!r.ok) throw new Error(`people.json: ${r.status}`); return r.json() as Promise<PeopleData>; }),
-      fetch(`${BASE}people.bin`).then(r => { if (!r.ok) throw new Error(`people.bin: ${r.status}`); return r.arrayBuffer(); }),
+      fetch(url('people.json')).then(r => { if (!r.ok) throw new Error(`people.json: ${r.status}`); return r.json() as Promise<PeopleData>; }),
+      fetch(url('people.bin')).then(r => { if (!r.ok) throw new Error(`people.bin: ${r.status}`); return r.arrayBuffer(); }),
     ]);
     const loader = new THREE.TextureLoader();
     const textures: Record<string, THREE.Texture> = {};
     await Promise.all(Object.entries(data.textures).map(async ([key, file]) => {
-      const texture = await loader.loadAsync(BASE + file);
+      const texture = await loader.loadAsync(url(file));
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.flipY = false;
       textures[key] = texture;

@@ -1,12 +1,22 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BuildingType, DEFAULT_TAX_RATE, MaslowNeed, ZONE_LEVEL_MIN_HAPPINESS,
   type CityState, type GridTile,
 } from '@cityzen/shared';
-import {
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   LOW_HAPPINESS, getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice,
-} from '../src/ui/happinessAdvice.ts';
+} = await import('../src/ui/happinessAdvice.ts');
 
 function makeGrid(size = 8): GridTile[][] {
   return Array.from({ length: size }, (_, x) =>

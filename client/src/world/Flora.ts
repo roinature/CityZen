@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import manifest from './floraManifest.json';
+import manifest from './floraManifest.json' with { type: 'json' };
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { HUMAN_HEIGHT } from './HumanScale.js';
 

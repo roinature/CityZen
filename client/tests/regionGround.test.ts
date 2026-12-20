@@ -47,7 +47,7 @@ function town(id: string, tile: TilePosition): CityState {
     buildings.push(road);
     setGridBuilding(grid, road);
   }
-  return { id, name: id, ownerId: 'p', siteId: SITE, tile, grid, buildings } as unknown as CityState;
+  return { id, name: id, ownerId: 'p', siteId: SITE, tile, resources: {}, grid, buildings } as unknown as CityState;
 }
 
 function setUp(others: Record<string, TilePosition> = { north: { tx: 0, tz: -1 } }) {
