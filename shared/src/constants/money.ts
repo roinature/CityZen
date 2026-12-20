@@ -38,6 +38,8 @@ export const MONEY_ESTIMATES = {
   busStop: est(1_500, '$ per year', 'Cleaning and repairs.'),
   busStopBuild: est(15_000, '$', 'Pad, sign and shelter.'),
 
+  touristSpending: est(200, '$ per visitor per day', 'Room, meals, shopping and tickets.'),
+
   foundingCapital: est(75e6, '$', 'Design choice: enough for the first streets, wind power, a well, sewage works, police, fire and a clinic.'),
   smallTownAid: est(1.5e6, '$ per year', 'Design choice: carries the standing cost of the first public buildings until there are enough taxpayers.'),
   creditBase: est(20e6, '$', 'Design choice: what lenders allow a town with no track record.'),
@@ -80,6 +82,8 @@ export const TAXABLE = {
   averageResident: perTick(ADULT_TAX_BASE * TYPICAL_RESIDENT_WEIGHT),
   commercialJob: perTick(JOB_TAX_BASE * 1.08),
   industrialJob: perTick(JOB_TAX_BASE * 0.92),
+  /** What one visitor, there all year round, spends. */
+  tourist: perTick(E.touristSpending.value * 365),
 } as const;
 
 /** State and federal money for each resident, $ per tick. */

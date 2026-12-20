@@ -33,6 +33,11 @@ export interface LaborStats {
   housingCapacity: number;
 }
 
+/** Tourists in town who flew in from the player's other towns. */
+export function countTourists(state: CityState): number {
+  return (state.resources.commuting ?? []).reduce((sum, l) => sum + (l.touristsIn ?? 0), 0);
+}
+
 /** Jobs, workers and housing of a city: the numbers demand and taxes are both built on. */
 export function calculateLaborStats(state: CityState, includeConstruction = false): LaborStats {
   if (!includeConstruction) state = operatingCity(state);

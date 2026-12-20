@@ -438,6 +438,9 @@ export class FinancePanel {
     this.bodyEl.appendChild(this.createRow('Residential Tax', signedMoney(taxes.residents * mult), 'positive'));
     this.bodyEl.appendChild(this.createRow('Commercial Tax', signedMoney(taxes.commercial * mult), 'positive'));
     this.bodyEl.appendChild(this.createRow('Industrial Tax', signedMoney(taxes.industrial * mult), 'positive'));
+    if (taxes.tourists > 0) {
+      this.bodyEl.appendChild(this.createRow('Tourist Spending Tax', signedMoney(taxes.tourists * mult), 'positive'));
+    }
     if (taxes.utilityBills > 0) {
       this.bodyEl.appendChild(this.createRow('Utility Bills', signedMoney(taxes.utilityBills * mult), 'positive'));
     }
@@ -511,18 +514,19 @@ export class FinancePanel {
     const row = (label: string, value: number, colorClass?: string, bold = false): void => {
       this.bodyEl.appendChild(this.createRow(label, count(value), colorClass, bold));
     };
-    const commuters = (label: string, people: number, byRail = 0): void => {
+    const commuters = (label: string, people: number, byRail = 0, byAir = 0): void => {
       if (people <= 0) return;
-      const all = byRail >= people;
-      this.bodyEl.appendChild(this.createRow(all ? `${label} (by train)` : label,
-        byRail > 0 && !all ? `${count(people)} (${count(byRail)} by train)` : count(people)));
+      const ways = ([[byRail, 'by train'], [byAir, 'by plane']] as const).filter(([n]) => n > 0);
+      const all = ways.find(([n]) => n >= people);
+      this.bodyEl.appendChild(this.createRow(all ? `${label} (${all[1]})` : label,
+        ways.length && !all ? `${count(people)} (${ways.map(([n, way]) => `${count(n)} ${way}`).join(', ')})` : count(people)));
     };
     const { workers, jobs, employed, employedLocally, commutersIn, commutersOut, commutersElsewhere } = labor;
 
     this.bodyEl.appendChild(this.createSectionHeader('Where Residents Work'));
     row('Workers Living Here', workers, undefined, true);
     row('Work in Town', employedLocally);
-    for (const link of links) commuters(`Commute to ${link.cityName}`, link.outgoing, link.outgoingByRail);
+    for (const link of links) commuters(`Commute to ${link.cityName}`, link.outgoing, link.outgoingByRail, link.outgoingByAir);
     if (Math.round(commutersElsewhere) > 0) row('Commute Elsewhere', commutersElsewhere);
     row('Out of Work', workers - employedLocally - commutersOut - commutersElsewhere,
       labor.employmentRate < 0.87 ? 'negative' : undefined);
@@ -530,13 +534,21 @@ export class FinancePanel {
     this.bodyEl.appendChild(this.createSectionHeader('Who Works Here'));
     row('Jobs in Town', jobs, undefined, true);
     row('Filled by Residents', employedLocally);
-    for (const link of links) commuters(`Commute from ${link.cityName}`, link.incoming, link.incomingByRail);
+    for (const link of links) commuters(`Commute from ${link.cityName}`, link.incoming, link.incomingByRail, link.incomingByAir);
     row('Vacant', jobs - employed);
+
+    if (links.some(link => link.touristsIn || link.touristsOut)) {
+      this.bodyEl.appendChild(this.createSectionHeader('Tourists by Plane'));
+      for (const link of links) {
+        if (link.touristsIn) row(`Visiting from ${link.cityName}`, link.touristsIn);
+        if (link.touristsOut) row(`Away in ${link.cityName}`, link.touristsOut);
+      }
+    }
 
     if (commutersIn === 0 && commutersOut === 0) {
       const hint = document.createElement('div');
       hint.className = 'finance-loan-empty';
-      hint.textContent = 'People commute to neighbouring towns whose roads meet at the border, and by train to any town with a station on the same line.';
+      hint.textContent = 'People commute to neighbouring towns whose roads meet at the border, by train to any town with a station on the same line, and by plane between any towns with airports.';
       this.bodyEl.appendChild(hint);
     }
   }

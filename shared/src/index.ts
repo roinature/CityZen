@@ -125,7 +125,8 @@ export {
   UTILITY_CONTRACT_MAX_AMOUNT, UTILITY_CONTRACT_MAX_COUNT, WASTE_PER_RESIDENT, WASTE_PER_TRUCK,
 } from './constants/economy.js';
 export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
-export { calculateLaborStats } from './logic/labor.js';
+export { AIR_TRAVELLERS_PER_DAY } from './constants/capacity.js';
+export { calculateLaborStats, countTourists } from './logic/labor.js';
 export type { LaborStats } from './logic/labor.js';
 export { calculateCommuting } from './logic/commuting.js';
 export {

@@ -91,6 +91,11 @@ function tidy(value: number, digits = 2): number {
   return value === 0 ? 0 : Number(value.toPrecision(digits));
 }
 
+// ── Air travel ───────────────────────────────────────────────
+
+/** People an airport can fly out and back again each day, before upgrades. */
+export const AIR_TRAVELLERS_PER_DAY = tidy(REAL_WORLD.transport.airportTerminalPassengers.value / 365 / 2);
+
 // ── Homes and jobs ───────────────────────────────────────────
 
 /** Average MW drawn per resident or job, at home and at work. */

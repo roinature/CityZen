@@ -17,7 +17,7 @@ import {
 import {
   TAX_PER_PERSON, TAX_PER_PERSON_FALLBACK, DEFICIT_MASLOW_PENALTY_RATE, MIN_BUDGET_MULTIPLIER,
   TAX_COMFORT_RATE, TAX_MASLOW_PENALTY_PER_POINT, TAX_MASLOW_BONUS_PER_POINT, MAX_TAX_MASLOW_BONUS,
-  UNEMPLOYED_INCOME_SHARE, COMMERCIAL_INCOME_PER_JOB, INDUSTRIAL_INCOME_PER_JOB,
+  UNEMPLOYED_INCOME_SHARE, COMMERCIAL_INCOME_PER_JOB, INDUSTRIAL_INCOME_PER_JOB, TOURIST_SPENDING,
   ZONE_LEVEL_TAX_MULTIPLIER, ZONE_DENSITY_TAX_MULTIPLIER,
   TAX_LAFFER_THRESHOLD, TAX_LAFFER_DECAY, MIN_TAX_COMPLIANCE,
   TAX_DEMAND_BOOST_PER_POINT, TAX_DEMAND_DRAG_PER_POINT,
@@ -34,7 +34,7 @@ import {
   SEWAGE_RUNNING_COST, SEWER_PRICE, WATER_PRICE, WATER_RUNNING_COST,
 } from '../constants/money.js';
 import { LifeStage } from '../types/person.js';
-import { calculateLaborStats } from './labor.js';
+import { calculateLaborStats, countTourists } from './labor.js';
 import { evaluateCityUtilities } from './utilities.js';
 import { getBusLineUpkeep } from './busLines.js';
 
@@ -81,6 +81,8 @@ export interface TaxBreakdown {
   commercial: number;
   /** Tax paid by industrial businesses (factories/warehouses). */
   industrial: number;
+  /** Sales and hotel tax on what visiting tourists spend, at the commercial rate. */
+  tourists: number;
   /** Combined commercial + industrial business taxes. */
   businesses: number;
   /** What residents and businesses pay for the electricity, water and sewer service they get. */
@@ -203,6 +205,7 @@ export function evaluateMilestones(
  * - Residents pay income & property-value taxes (scaled by employment, zone tier, & compliance).
  * - Commercial & Industrial zones pay per filled job (scaled by sector rate, zone tier, utility efficiency, & compliance).
  * - Everyone with working power, water and sewers pays for what they use.
+ * - Tourists who flew in pay tax on what they spend.
  * - State and federal aid comes per resident, with more for small towns.
  */
 export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
@@ -288,6 +291,7 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   const industrial = round2(
     employedInd * INDUSTRIAL_INCOME_PER_JOB * indValueEffFactor * (rates.industrial / 100) * compliance.industrial,
   );
+  const tourists = round2(countTourists(state) * TOURIST_SPENDING * (rates.commercial / 100) * compliance.commercial);
   const businesses = round2(commercial + industrial);
   const population = Math.max(0, state.resources.population);
   const users = [
@@ -299,9 +303,9 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
     * (u.of.power * u.power + u.of.water * u.water * WATER_PRICE + u.of.sewage * u.water * u.drained * SEWER_PRICE), 0));
   const aid = round2(population * AID_PER_RESIDENT);
   const subsidy = calculateSmallTownSubsidy(state);
-  const total = round2(residents + businesses + utilityBills + aid + subsidy);
+  const total = round2(residents + businesses + tourists + utilityBills + aid + subsidy);
 
-  return { residents, commercial, industrial, businesses, utilityBills, aid, subsidy, compliance, total };
+  return { residents, commercial, industrial, tourists, businesses, utilityBills, aid, subsidy, compliance, total };
 }
 
 export function calculateTaxRevenue(state: CityState): number {

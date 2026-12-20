@@ -77,12 +77,24 @@ export const COMMUTE_EXCHANGE_SHARE = 0.1;
 export const COMMUTE_EXCHANGE_FULL_LINKS = 4;
 /** Share of commuters who take the train between towns that have both a road and a rail line. */
 export const RAIL_COMMUTE_SHARE = 0.4;
+/** Share of an airport's seats that people flying to work may take; tourists get the rest. */
+export const AIR_WORKER_SHARE = 0.5;
+/** Share of commuters who fly between towns that also have a road or rail line. */
+export const AIR_COMMUTE_SHARE = 0.1;
+/** Like COMMUTE_EXCHANGE_SHARE, but shared out over all the towns an airport flies to. */
+export const AIR_EXCHANGE_SHARE = 0.05;
+/** Share of a town's residents away in each town they can fly to, when there is nothing special to see there. */
+export const TOURIST_SHARE = 0.01;
+/** Each landmark, museum, theatre and the like draws as many again, up to this many times TOURIST_SHARE. */
+export const MAX_TOURIST_APPEAL = 6;
 /** A jobless worker still earns this share of a normal income (savings, odd jobs). */
 export const UNEMPLOYED_INCOME_SHARE = 0.4;
 
 /** Taxable business output per filled job, per tick, by sector. */
 export const COMMERCIAL_INCOME_PER_JOB = TAXABLE.commercialJob;
 export const INDUSTRIAL_INCOME_PER_JOB = TAXABLE.industrialJob;
+/** Taxable spending per tourist in town, per tick. */
+export const TOURIST_SPENDING = TAXABLE.tourist;
 
 /**
  * Economic value scaling by zone development level (index 0 = L1, 1 = L2, 2 = L3)

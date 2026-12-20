@@ -241,6 +241,7 @@ const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)
 exploreMode.setOcean(ocean);
 boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
+regionView.setHomeTown(cityRenderer);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));

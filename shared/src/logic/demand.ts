@@ -6,11 +6,11 @@ import { getZoneLevelDef, type ZoneLevelDef } from '../constants/buildings.js';
 import {
   DEMAND_GROWTH_RATE, MIN_DEMAND_TO_GROW, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE,
   ZONE_LEVEL_MIN_HAPPINESS, DEMAND_UNHAPPY_BELOW,
-  COMMERCIAL_JOBS_PER_WORKER, INDUSTRIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED,
+  COMMERCIAL_JOBS_PER_TOURIST, COMMERCIAL_JOBS_PER_WORKER, INDUSTRIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED,
   HOUSING_BUFFER_RATIO, HOUSING_BUFFER_MIN,
 } from '../constants/simulation.js';
 import { clamp, getEffectiveTaxRates, calculateTaxDemandEffect } from './resources.js';
-import { calculateLaborStats, type LaborStats } from './labor.js';
+import { calculateLaborStats, countTourists, type LaborStats } from './labor.js';
 import { evaluateCityUtilities, getCellUtilityCoverage } from './utilities.js';
 
 function housingTarget(population: number): number {
@@ -23,12 +23,12 @@ function housingTarget(population: number): number {
  * industry, so a town can live off factories staffed by its neighbours; commerce wants no
  * more than its usual share of them, and neither sector wants those the other already has.
  * Residents who work elsewhere still count, so a town next to a big employer can open
- * workplaces of its own.
+ * workplaces of its own. Tourists only want shops, hotels and restaurants.
  */
-function jobTargets(labor: LaborStats): { commercial: number; industrial: number } {
+function jobTargets(labor: LaborStats, tourists: number): { commercial: number; industrial: number } {
   const commuters = Math.max(0, labor.commutersIn - labor.commutersOut) + labor.commutersAvailable;
   const forCommuters = commuters * (COMMERCIAL_JOBS_PER_WORKER + INDUSTRIAL_JOBS_PER_WORKER);
-  const commercial = labor.workers * COMMERCIAL_JOBS_PER_WORKER;
+  const commercial = labor.workers * COMMERCIAL_JOBS_PER_WORKER + tourists * COMMERCIAL_JOBS_PER_TOURIST;
   const industrial = labor.workers * INDUSTRIAL_JOBS_PER_WORKER;
   const left = (jobs: number, ownTarget: number): number =>
     Math.max(0, forCommuters - Math.max(0, jobs - ownTarget));
@@ -67,7 +67,7 @@ export function calculateDemandTargets(state: CityState): DemandState {
   // Mood: below DEMAND_UNHAPPY_BELOW the city's reputation drags demand down.
   const moodPenalty = Math.max(0, (DEMAND_UNHAPPY_BELOW - state.resources.happiness) / DEMAND_UNHAPPY_BELOW);
 
-  const wanted = jobTargets(labor);
+  const wanted = jobTargets(labor, countTourists(state));
   const rates = getEffectiveTaxRates(state.resources);
 
   // Apply sector tax elasticity:
@@ -140,7 +140,7 @@ export function calculateGrowthBudget(state: CityState): DemandState {
   const labor = calculateLaborStats(state, true);
   const { commercialJobs, industrialJobs, housingCapacity } = labor;
   const pop = state.resources.population;
-  const wanted = jobTargets(labor);
+  const wanted = jobTargets(labor, countTourists(state));
 
   return {
     residential: housingTarget(pop) - housingCapacity,

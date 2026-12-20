@@ -38,6 +38,7 @@ globalThis.fetch = async input => {
 
 const { loadAirport, createAirport } = await import('../src/world/Airport.ts');
 const { AirTraffic } = await import('../src/world/AirTraffic.ts');
+const { AirRoutes } = await import('../src/world/AirRoutes.ts');
 const { CityRenderer } = await import('../src/world/CityRenderer.ts');
 await loadAirport();
 
@@ -229,4 +230,103 @@ test('the city flies planes only from a finished airport, and holds them while p
   renderer.updateConstructionClock(state(1001, 1));
   renderer.update(DT, false);
   assert.ok(!flying.position.equals(at));
+});
+
+/** Two or more airports with planes flying between them, as RegionView runs them. */
+function network(places: { x: number; z: number; yaw?: number; level?: number }[], ground: (x: number, z: number) => number = () => 0) {
+  const world = new THREE.Group();
+  const routes = new AirRoutes(ground);
+  world.add(routes.group);
+  const towns = places.map(({ x, z, yaw = 0, level = 0 }) => {
+    const town = new THREE.Group();
+    town.position.set(x, 0, z);
+    const traffic = new AirTraffic(() => 0);
+    town.add(traffic.group);
+    world.add(town);
+    traffic.sync([site(yaw, 20, level)]);
+    return traffic;
+  });
+  const run = (dt = DT, flying = towns) => {
+    for (const t of flying) t.update(dt);
+    routes.update(dt, flying);
+  };
+  const planes = towns.flatMap(planesOf);
+  return { world, routes, towns, planes, run };
+}
+
+for (const places of [
+  [{ x: 0, z: 0 }, { x: 64, z: 0 }],
+  [{ x: 0, z: 0 }, { x: 0, z: -64, yaw: Math.PI / 2 }],
+  [{ x: 0, z: 0, level: 2 }, { x: 128, z: 64, yaw: Math.PI / 2 }, { x: -64, z: 0, level: 3 }],
+]) test(`planes fly between ${places.length} airports without a jump (${JSON.stringify(places.at(-1))})`, () => {
+  const { routes, towns, planes, run } = network(places);
+  const homeOf = (p: THREE.Object3D) => towns.findIndex(t => t.group.children[0] === p.parent);
+  const last = planes.map(p => ({ visible: false, at: new THREE.Vector3(), facing: new THREE.Vector3(), home: homeOf(p) }));
+  const arrivals = towns.map(() => 0);
+  let flying = 0;
+  for (let t = 0; t < 900; t += DT) {
+    run();
+    planes.forEach((p, i) => {
+      const was = last[i], at = p.getWorldPosition(new THREE.Vector3()), facing = p.getWorldDirection(new THREE.Vector3());
+      if (p.visible && was.visible) {
+        // 64 m a second at most, at 12 m to a cell.
+        assert.ok(at.distanceTo(was.at) < 0.2, `plane ${i} jumped ${at.distanceTo(was.at)} cells at ${t}`);
+        assert.ok(p.parent !== routes.group || Math.abs(p.rotation.x) < 0.7, `plane ${i} pitched ${p.rotation.x} at ${t}`);
+        assert.ok(facing.angleTo(was.facing) < 0.2, `plane ${i} snapped round ${facing.angleTo(was.facing)} at ${t}`);
+      }
+      if (p.parent === routes.group) {
+        flying++;
+        assert.ok(p.visible && at.y > 3, `${at.y} cells up`);
+      } else if (homeOf(p) !== was.home && p.visible) {
+        arrivals[homeOf(p)]++;
+        was.home = homeOf(p);
+      }
+      was.visible = p.visible; was.at.copy(at); was.facing.copy(facing);
+    });
+    for (const town of towns) {
+      const down = planesOf(town).filter(p => p.visible && p.position.y < 5);
+      for (const a of down) for (const b of down) if (a !== b) assert.ok(a.position.distanceTo(b.position) > 14, 'too close on the ground');
+    }
+  }
+  assert.ok(flying > 0);
+  assert.ok(arrivals.every(n => n >= 4), `arrivals ${arrivals}`);
+});
+
+test('planes on their way climb over the hills between two towns', () => {
+  const { routes, run } = network([{ x: 0, z: 0 }, { x: 128, z: 0 }], x => x > 82 && x < 92 ? 14 : 0);
+  let over = 0;
+  for (let t = 0; t < 400; t += DT) {
+    run();
+    for (const p of routes.group.children) {
+      const at = p.getWorldPosition(new THREE.Vector3());
+      if (at.x > 82 && at.x < 92) { over++; assert.ok(at.y > 14, `${at.y} over a hill of 14`); }
+    }
+  }
+  assert.ok(over > 0);
+});
+
+test('a flight is dropped when its destination goes, and both airports carry on', () => {
+  for (const how of ['removed', 'hidden', 'reset'] as const) {
+    const { routes, towns, run } = network([{ x: 0, z: 0 }, { x: 64, z: 0 }]);
+    for (let t = 0; t < 600 && !routes.group.children.length; t += DT) run();
+    assert.ok(routes.group.children.length > 0);
+    if (how === 'removed') for (const t of towns) t.sync([]);
+    if (how === 'reset') routes.reset();
+    run(DT, how === 'hidden' ? [towns[0]] : towns);
+    if (how === 'hidden') run(DT, [towns[1]]);
+    assert.equal(routes.group.children.length, 0, how);
+    if (how === 'removed') continue;
+    for (const t of towns) assert.equal(planesOf(t).length, 3);
+    let again = 0;
+    for (let t = 0; t < 600; t += DT) { run(); again += routes.group.children.length; }
+    assert.ok(again > 0, `${how}: they fly again`);
+  }
+});
+
+test('a lone airport flies elsewhere', () => {
+  const { routes, planes, run } = network([{ x: 0, z: 0 }]);
+  let away = 0;
+  for (let t = 0; t < 200; t += DT) { run(); away += planes.filter(p => !p.visible).length; }
+  assert.ok(away > 0);
+  assert.equal(routes.group.children.length, 0);
 });

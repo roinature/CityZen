@@ -1,11 +1,15 @@
+import { AIR_TRAVELLERS_PER_DAY } from '../constants/capacity.js';
+import { getUpgradeOutputMultiplier } from '../constants/upgrades.js';
 import {
+  AIR_COMMUTE_SHARE, AIR_EXCHANGE_SHARE, AIR_WORKER_SHARE, MAX_TOURIST_APPEAL, TOURIST_SHARE,
   COMMUTE_EXCHANGE_FULL_LINKS, COMMUTE_EXCHANGE_SHARE, RAIL_COMMUTE_SHARE,
 } from '../constants/economy.js';
-import { isRailTrack } from '../types/building.js';
+import { BuildingType, INFRA_ART_TYPES, INFRA_TOUR_TYPES, isRailTrack } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { CommuteLink } from '../types/resources.js';
 import type { EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { findAdjacentCity, getNeighborDirection, getOppositeDirection } from './edgeConnections.js';
+import { operatingCity } from './construction.js';
 import { findConnectedCities } from './migration.js';
 import { evaluateRailNetwork } from './rail.js';
 import { calculateLaborStats } from './labor.js';
@@ -14,7 +18,14 @@ interface Town {
   workers: number;
   jobs: number;
   links: Map<string, CommuteLink>;
+  population: number;
+  /** People its airports can fly out and back each day; 0 without one. */
+  seats: number;
+  /** How many times the usual number of tourists want to see it. */
+  appeal: number;
 }
+
+const SIGHTS: ReadonlySet<BuildingType> = new Set([...INFRA_TOUR_TYPES, ...INFRA_ART_TYPES]);
 
 /**
  * The towns each town can reach by train: both need a train station, on track that joins
@@ -61,8 +72,9 @@ function findRailConnections(
 
 /**
  * Who works in which town this tick, for every town given. People drive between
- * neighbouring towns whose roads meet at the border, and take the train between
- * any towns with stations on the same line.
+ * neighbouring towns whose roads meet at the border, take the train between any
+ * towns with stations on the same line, and fly between any towns with airports,
+ * however far apart. Planes carry tourists as well.
  *
  * Some people always work in another town: each pair of towns swaps equally many, which
  * leaves both with as many filled jobs as before. On top of that, workers with no
@@ -75,7 +87,15 @@ export function calculateCommuting(
   const towns = new Map<string, Town>();
   for (const state of states) {
     const { workers, jobs } = calculateLaborStats(state);
-    towns.set(state.id, { workers: Math.floor(workers), jobs: Math.floor(jobs), links: new Map() });
+    let seats = 0, appeal = 1;
+    for (const b of operatingCity(state).buildings) {
+      if (b.type === BuildingType.TRANS_AIRPORT) seats += AIR_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b);
+      else if (SIGHTS.has(b.type)) appeal += getUpgradeOutputMultiplier(b);
+    }
+    towns.set(state.id, {
+      workers: Math.floor(workers), jobs: Math.floor(jobs), links: new Map(),
+      population: state.resources.population, seats, appeal: Math.min(MAX_TOURIST_APPEAL, appeal),
+    });
   }
 
   const local = entries.filter(e => towns.has(e.cityId));
@@ -117,29 +137,73 @@ export function calculateCommuting(
 
   // Spread the jobless over the vacancies around them in proportion, so that no town is
   // served first; rounding and lopsided regions leave some over, who take what is left.
-  const offers: Array<{ from: string; to: string; count: number }> = [];
-  const offered = new Map<string, number>();
-  for (const [from, { links }] of towns) {
-    const open = [...links.keys()].reduce((sum, to) => sum + vacancies.get(to)!, 0);
-    if (!open || !jobless.get(from)) continue;
-    for (const to of links.keys()) {
-      const count = jobless.get(from)! * vacancies.get(to)! / open;
-      offers.push({ from, to, count });
-      offered.set(to, (offered.get(to) ?? 0) + count);
+  // `room` is how many more can make each trip.
+  const spread = (reach: ReadonlyMap<string, readonly string[]>, room: (from: string, to: string) => number): void => {
+    const offers: Array<{ from: string; to: string; count: number }> = [];
+    const offered = new Map<string, number>();
+    for (const [from, others] of reach) {
+      const open = others.reduce((sum, to) => sum + vacancies.get(to)!, 0);
+      if (!open || !jobless.get(from)) continue;
+      for (const to of others) {
+        const count = Math.min(room(from, to), jobless.get(from)! * vacancies.get(to)! / open);
+        offers.push({ from, to, count });
+        offered.set(to, (offered.get(to) ?? 0) + count);
+      }
+    }
+    const accepted = offers.map(({ from, to, count }) => ({
+      from, to, count: count > 0 ? Math.floor(count * Math.min(1, vacancies.get(to)! / offered.get(to)!)) : 0,
+    }));
+    for (const { from, to, count } of accepted) send(from, to, count);
+    for (const { from, to } of offers) send(from, to, Math.min(jobless.get(from)!, vacancies.get(to)!, room(from, to)));
+  };
+  spread(new Map([...towns].map(([id, { links }]) => [id, [...links.keys()]])), () => Infinity);
+
+  // Planes. Each airport shares its seats out evenly over the towns it flies to, and a
+  // pair of towns gets no more than both ends have for it.
+  const airports = local.filter(e => towns.get(e.cityId)!.seats > 0);
+  const partners = airports.length - 1;
+  const seatsFor = (a: string, b: string, share: number): number =>
+    Math.floor(Math.min(towns.get(a)!.seats, towns.get(b)!.seats) * share / partners);
+  const onlyByAir = new Map<string, string[]>();
+  for (const { cityId } of partners > 0 ? airports : []) {
+    const { links, workers, jobs } = towns.get(cityId)!;
+    const others = airports.filter(e => e.cityId !== cityId);
+    onlyByAir.set(cityId, others.filter(e => !links.has(e.cityId)).map(e => e.cityId));
+    for (const { cityId: to, name } of others) {
+      if (links.has(to)) continue;
+      const other = towns.get(to)!;
+      const swap = Math.floor(Math.min(AIR_EXCHANGE_SHARE / partners * Math.min(workers, jobs, other.workers, other.jobs),
+        seatsFor(cityId, to, AIR_WORKER_SHARE) / 4));
+      links.set(to, { cityId: to, cityName: name, incoming: swap, outgoing: swap });
     }
   }
-  const accepted = offers.map(({ from, to, count }) => ({
-    from, to, count: count > 0 ? Math.floor(count * Math.min(1, vacancies.get(to)! / offered.get(to)!)) : 0,
-  }));
-  for (const { from, to, count } of accepted) send(from, to, count);
-  for (const { from, to } of offers) send(from, to, Math.min(jobless.get(from)!, vacancies.get(to)!));
+  spread(onlyByAir, (from, to) => {
+    const link = towns.get(from)!.links.get(to)!;
+    return Math.max(0, seatsFor(from, to, AIR_WORKER_SHARE) - link.incoming - link.outgoing);
+  });
+  for (const { cityId } of partners > 0 ? airports : []) {
+    const town = towns.get(cityId)!;
+    for (const { cityId: to } of airports) {
+      if (to === cityId) continue;
+      const link = town.links.get(to)!, other = towns.get(to)!;
+      const most = Math.floor(seatsFor(cityId, to, AIR_WORKER_SHARE) / 2);
+      const flying = (people: number) => link.roadDirection || link.railDirection
+        ? Math.min(most, Math.round(people * AIR_COMMUTE_SHARE)) : people;
+      link.incomingByAir = flying(link.incoming);
+      link.outgoingByAir = flying(link.outgoing);
+      const tourists = (from: Town, at: Town) =>
+        Math.min(Math.floor(seatsFor(cityId, to, 1 - AIR_WORKER_SHARE) / 2), Math.floor(from.population * TOURIST_SHARE * at.appeal));
+      link.touristsIn = tourists(other, town);
+      link.touristsOut = tourists(town, other);
+    }
+  }
 
   for (const { links } of towns.values()) {
     for (const link of links.values()) {
       if (!link.railDirection) continue;
       const share = link.roadDirection ? RAIL_COMMUTE_SHARE : 1;
-      link.incomingByRail = Math.round(link.incoming * share);
-      link.outgoingByRail = Math.round(link.outgoing * share);
+      link.incomingByRail = Math.round((link.incoming - (link.incomingByAir ?? 0)) * share);
+      link.outgoingByRail = Math.round((link.outgoing - (link.outgoingByAir ?? 0)) * share);
     }
   }
 
@@ -148,9 +212,13 @@ export function calculateCommuting(
   for (const [from, { links }] of towns) {
     const share = Math.floor(jobless.get(from)! / links.size);
     if (!(share > 0)) continue;
-    for (const to of links.keys()) towns.get(to)!.links.get(from)!.available = share;
+    for (const [to, link] of links) {
+      const seats = link.roadDirection || link.railDirection ? Infinity
+        : seatsFor(from, to, AIR_WORKER_SHARE) - link.incoming - link.outgoing;
+      if (seats > 0) towns.get(to)!.links.get(from)!.available = Math.min(share, seats);
+    }
   }
 
   return new Map([...towns].map(([id, { links }]) =>
-    [id, [...links.values()].filter(link => link.incoming > 0 || link.outgoing > 0 || link.available)]));
+    [id, [...links.values()].filter(link => link.incoming > 0 || link.outgoing > 0 || link.available || link.touristsIn || link.touristsOut)]));
 }

@@ -45,6 +45,8 @@ export const MIN_DEMAND_TO_GROW = 0;           // Any strictly positive demand (
  */
 export const COMMERCIAL_JOBS_PER_WORKER = 0.45;
 export const INDUSTRIAL_JOBS_PER_WORKER = 0.60;
+/** Jobs in shops, hotels and restaurants that each tourist in town keeps busy. */
+export const COMMERCIAL_JOBS_PER_TOURIST = 0.4;
 /** Homes get built ahead of demand up to this multiple of the population, plus a few spare. */
 export const HOUSING_BUFFER_RATIO = 1.25;
 export const HOUSING_BUFFER_MIN = 20;
