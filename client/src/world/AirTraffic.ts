@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, createTruck, setAirportNight, showParkedAircraft } from './Airport.js';
+import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, createTruck, hasAirport, setAirportNight, showParkedAircraft, standCount } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
 
 /**
@@ -12,6 +12,10 @@ import { createContactShadow } from './CarManager.js';
  */
 
 const RUNWAY_Z = 30;
+/** From this upgrade level on there are two runways, narrower and closer together. */
+const TWIN_LEVEL = 2;
+const TAKEOFF_Z = 26;
+const LANDING_Z = 34.3;
 const TAXIWAY_Z = 18.5;
 /** The taxiways joining the runway are this far either side of the middle. */
 const LINK_X = 45;
@@ -90,6 +94,8 @@ interface Plane {
   s: number;
   v: number;
   slope: number;
+  /** The runway this flight uses. */
+  runway: number;
   /** Which way along the runway this flight goes: 1 for +x. */
   dir: number;
   /** Seconds left standing still: at the gate, out of town, or between two parts of a departure. */
@@ -196,9 +202,11 @@ export class AirTraffic {
           airport = undefined;
         }
       }
-      airport ??= this.open(id, model);
+      airport ??= this.open(id, model, level);
       if (!airport) continue;
       airport.level = level;
+      // An upgrade opened more gates: their planes fly in.
+      if (airport.planes.length < standCount(level)) this.addPlanes(airport, true);
       showParkedAircraft(model, false);
     }
   }
@@ -226,17 +234,27 @@ export class AirTraffic {
     }
   }
 
-  private open(id: string, model: THREE.Group): Airport | undefined {
-    const fleet = createAircraft();
+  private open(id: string, model: THREE.Group, level: number): Airport | undefined {
     // The airport's own model has not loaded yet.
-    if (!fleet.length) return undefined;
+    if (!hasAirport()) return undefined;
     const group = new THREE.Group();
     group.position.copy(model.position);
     group.position.y += AIRPORT_LIFT * CELL_SIZE;
     group.quaternion.copy(model.quaternion);
     group.scale.setScalar(METRES_TO_TILES * CELL_SIZE);
     group.updateMatrix();
-    const planes = fleet.map(({ model: aircraft, gate }, i): Plane => {
+    const airport: Airport = { group, model, planes: [], level, moving: null };
+    this.airports.set(id, airport);
+    this.group.add(group);
+    this.addPlanes(airport, false);
+    return airport;
+  }
+
+  /** Bring an airport's fleet up to its level: standing at the gates, or, when it has just been upgraded, on their way. */
+  private addPlanes(airport: Airport, arriving: boolean): void {
+    const { group, planes } = airport;
+    createAircraft(airport.level).forEach(({ model: aircraft, gate }, i) => {
+      if (i < planes.length) return;
       aircraft.name = 'plane';
       aircraft.rotation.order = 'YXZ';
       const gear = aircraft.getObjectByName('gear')!;
@@ -253,17 +271,14 @@ export class AirTraffic {
       group.add(aircraft, shadow);
       const truck = this.createTruck(group, gate);
       // One plane starts on its way in, so a new airport has traffic at once.
-      const away = i === 1 || fleet.length === 1;
-      return {
-        model: aircraft, shadow, lights, gear, truck, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
-        phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: away ? 0 : 1,
+      const away = arriving || i === 1;
+      const plane: Plane = {
+        model: aircraft, shadow, lights, gear, truck, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
+        phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: 1,
       };
+      planes.push(plane);
+      this.draw(airport, plane);
     });
-    const airport: Airport = { group, model, planes, level: 0, moving: null };
-    this.airports.set(id, airport);
-    this.group.add(group);
-    for (const plane of planes) this.draw(airport, plane);
-    return airport;
   }
 
   private remove(id: string, airport: Airport): void {
@@ -317,9 +332,11 @@ export class AirTraffic {
     }
     const { gate } = plane;
     if (plane.phase === 'parked' || plane.phase === 'away') {
-      if (airport.moving) return;
+      if (airport.moving && !(plane.phase === 'away' && this.canFollow(airport, airport.moving))) return;
       airport.moving = plane;
-      const ways = this.clearWays(airport);
+      const twin = airport.level >= TWIN_LEVEL;
+      plane.runway = !twin ? RUNWAY_Z : plane.phase === 'parked' ? TAKEOFF_Z : LANDING_Z;
+      const ways = this.clearWays(airport, plane.runway);
       plane.dir = ways.dir;
       plane.s = plane.v = 0;
       if (plane.phase === 'parked') {
@@ -332,7 +349,7 @@ export class AirTraffic {
         plane.slope = ways.in;
         plane.v = FLY_SPEED;
         plane.route = makeRoute([
-          [-(TOUCHDOWN + FLIGHT) * plane.dir, RUNWAY_Z], [LINK_X * plane.dir, RUNWAY_Z],
+          [-(TOUCHDOWN + FLIGHT) * plane.dir, plane.runway], [LINK_X * plane.dir, plane.runway],
           [LINK_X * plane.dir, TAXIWAY_Z], [gate.x, TAXIWAY_Z], [gate.x, gate.z],
         ]);
       }
@@ -363,11 +380,11 @@ export class AirTraffic {
     switch (plane.phase) {
       case 'pushback':
         this.follow(plane, 'taxi', [
-          [gate.x + 8 * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, RUNWAY_Z], [lineUp, RUNWAY_Z],
+          [gate.x + 8 * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, TAXIWAY_Z], [-LINK_X * plane.dir, plane.runway], [lineUp, plane.runway],
         ]);
         break;
       case 'taxi':
-        this.follow(plane, 'takeoff', [[lineUp, RUNWAY_Z], [(LIFTOFF + FLIGHT) * plane.dir, RUNWAY_Z]]);
+        this.follow(plane, 'takeoff', [[lineUp, plane.runway], [(LIFTOFF + FLIGHT) * plane.dir, plane.runway]]);
         break;
       case 'takeoff':
         plane.phase = 'away';
@@ -381,6 +398,15 @@ export class AirTraffic {
     }
   }
 
+  /**
+   * With two runways a plane may start its approach while another is lining up on the other one: the one leaving is
+   * off the ground well before the one landing has slowed down and crosses to the taxiway.
+   */
+  private canFollow(airport: Airport, { phase, route, s, runway }: Plane): boolean {
+    if (airport.level < TWIN_LEVEL || runway !== TAKEOFF_Z) return false;
+    return phase === 'takeoff' || (phase === 'taxi' && route!.length - s < 45);
+  }
+
   private follow(plane: Plane, phase: Phase, corners: readonly Point[]): void {
     plane.phase = phase;
     plane.route = makeRoute(corners);
@@ -389,14 +415,14 @@ export class AirTraffic {
   }
 
   /** How steeply planes must come in and go out to clear the rooftops, flying whichever way along the runway needs least. */
-  private clearWays(airport: Airport): { dir: number; in: number; out: number } {
+  private clearWays(airport: Airport, runway: number): { dir: number; in: number; out: number } {
     const at = new THREE.Vector3();
     /** The slope that clears everything past the runway's end on `side`, for wheels that meet it at `wheels`. */
     const slope = (side: number, wheels: number): number => {
       let steepest = MIN_SLOPE;
       // From beyond the airport's own lot, whose model is one tall box.
       for (let x = 78; x < FLIGHT; x += 12) {
-        at.set(side * x, 0, RUNWAY_Z).applyMatrix4(airport.group.matrix);
+        at.set(side * x, 0, runway).applyMatrix4(airport.group.matrix);
         const top = (this.topNear(at.x / CELL_SIZE, at.z / CELL_SIZE, 1) - airport.group.position.y) / airport.group.scale.y;
         if (top > 0) steepest = Math.max(steepest, (top + CLEARANCE) / (x - wheels - FLARE / 2));
       }

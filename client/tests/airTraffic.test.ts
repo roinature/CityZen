@@ -43,12 +43,12 @@ await loadAirport();
 
 const DT = 1 / 30;
 
-function site(yaw = 0, x = 20) {
+function site(yaw = 0, x = 20, level = 0) {
   const model = new THREE.Group();
-  model.add(createAirport());
+  model.add(createAirport(level));
   model.position.set(x, 0, 20);
   model.rotation.y = yaw;
-  return { id: 'a', model, level: 0 };
+  return { id: 'a', model, level };
 }
 
 const parkedIn = (model: THREE.Object3D) => model.getObjectByName('parked-aircraft')!;
@@ -56,17 +56,19 @@ const named = (traffic: { group: THREE.Group }, name: string) =>
   traffic.group.children[0].children.filter((o): o is THREE.Group => o.name === name);
 const planesOf = (traffic: { group: THREE.Group }) => named(traffic, 'plane');
 
-test('planes take off from the runway, fly away, and come back to land and park', () => {
+for (const level of [0, 1, 2, 3]) test(`level ${level}: planes take off, fly away, and come back to land and park`, () => {
   const traffic = new AirTraffic(() => 0);
-  const airport = site();
+  const airport = site(0, 20, level);
   traffic.sync([airport]);
   assert.equal(parkedIn(airport.model).visible, false);
   const planes = planesOf(traffic);
-  assert.equal(planes.length, 3);
+  assert.equal(planes.length, level ? 5 : 3);
+  // One runway, or one to take off from and another to land on.
+  const lanes = { up: level < 2 ? 30 : 26, down: level < 2 ? 30 : 34.3 };
 
   const landings = planes.map(() => 0), takeoffs = planes.map(() => 0);
   const last = planes.map(p => ({ visible: p.visible, at: p.position.clone(), yaw: p.rotation.y }));
-  for (let t = 0; t < 400; t += DT) {
+  for (let t = 0; t < 600; t += DT) {
     traffic.update(DT);
     planes.forEach((p, i) => {
       const was = last[i];
@@ -78,7 +80,8 @@ test('planes take off from the runway, fly away, and come back to land and park'
         if (was.at.y === 0 && p.position.y > 0) takeoffs[i]++;
         if (was.at.y > 0 && p.position.y === 0) landings[i]++;
         // Only ever off the ground over the runway's line.
-        if (p.position.y > 0) assert.ok(Math.abs(p.position.z - 30) < 0.01);
+        if (p.position.y > was.at.y) assert.ok(Math.abs(p.position.z - lanes.up) < 0.01);
+        if (p.position.y < was.at.y) assert.ok(Math.abs(p.position.z - lanes.down) < 0.01);
       }
       was.visible = p.visible; was.at.copy(p.position); was.yaw = p.rotation.y;
     });
@@ -163,6 +166,38 @@ test('an upgraded airport keeps its flights; a moved or removed one does not', (
   assert.notEqual(traffic.group.children[0], group);
   traffic.sync([]);
   assert.equal(traffic.group.children.length, 0);
+});
+
+test('an upgrade that opens gates brings their planes in by air', () => {
+  const traffic = new AirTraffic(() => 0);
+  traffic.sync([site()]);
+  const before = planesOf(traffic);
+  traffic.sync([site(0, 20, 1)]);
+  const after = planesOf(traffic);
+  assert.deepEqual(after.slice(0, 3), before);
+  assert.equal(after.length, 5);
+  assert.ok(after.slice(3).every(p => !p.visible));
+  assert.equal(named(traffic, 'truck').length, 5);
+});
+
+test('two runways get more planes through', () => {
+  const landings = (level: number): number => {
+    const traffic = new AirTraffic(() => 0);
+    traffic.sync([site(0, 20, level)]);
+    const planes = planesOf(traffic), was = planes.map(() => 0);
+    let count = 0;
+    for (let t = 0; t < 1200; t += DT) {
+      traffic.update(DT);
+      planes.forEach((p, i) => {
+        const y = p.visible ? p.position.y : 0;
+        if (was[i] > 0 && p.visible && y === 0) count++;
+        was[i] = y;
+      });
+    }
+    return count;
+  };
+  const one = landings(1), two = landings(2);
+  assert.ok(two > one * 1.15, `${one} landings on one runway, ${two} on two`);
 });
 
 test('the city flies planes only from a finished airport, and holds them while paused', () => {

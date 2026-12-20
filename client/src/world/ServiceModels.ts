@@ -456,9 +456,9 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.box(w * 0.3, 0.46, d * 0.42, kit.style.industry[0], w * 0.32, 0.03, d * 0.22);
     kit.box(w * 0.32, 0.05, d * 0.44, kit.accent, w * 0.32, 0.49, d * 0.22);
   },
-  [BuildingType.TRANS_AIRPORT]: (kit, w, d) => {
+  [BuildingType.TRANS_AIRPORT]: (kit, w, d, level) => {
     if (hasAirport()) {
-      kit.group.add(createAirport());
+      kit.group.add(createAirport(level));
       return;
     }
     kit.box(w * 0.92, 0.02, d * 0.2, kit.style.asphalt, 0, 0.04, -d * 0.28);
