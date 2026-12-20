@@ -7,9 +7,17 @@ export const METRES_TO_TILES = 1 / 12;
 export const AIRPORT_LIFT = 0.02;
 /** The group of parked aircraft in an airport model, hidden while AirTraffic flies them. */
 const PARKED = 'parked-aircraft';
+/** The stands in use, in the airport's metres, and the paint of the plane at home on each. */
+const STANDS = [
+  { x: -38, z: 1, livery: 0x2452b8 },
+  { x: 0, z: 2.6, livery: 0xc23a22 },
+  { x: 38, z: 1, livery: 0x0f7a5c },
+];
+/** How brightly cabin windows are lit, 0 to 1; shared by every plane. */
+const night = { value: 0 };
 let template: THREE.Group | undefined;
-/** The aircraft apart from the airport: in metres, nose to -z, centred over the origin, with the gate each parks at. */
-let aircraft: { model: THREE.Group; gate: { x: number; z: number } }[] = [];
+/** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top. */
+let airliner: THREE.Group | undefined;
 let pending: Promise<void> | undefined;
 
 export const hasAirport = (): boolean => Boolean(template);
@@ -17,34 +25,32 @@ export const hasAirport = (): boolean => Boolean(template);
 export function loadAirport(): Promise<void> {
   if (template) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/airport/airport.glb`);
-    scene.updateMatrixWorld(true);
-    const site: THREE.Mesh[] = [];
-    const planes = new Map<string, THREE.Mesh[]>();
-    scene.traverse(child => {
+    const load = async (path: string) => {
+      const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${path}`);
+      scene.updateMatrixWorld(true);
+      return scene;
+    };
+    const [site, plane] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb')]);
+    if (!plane.getObjectByName('body') || !plane.getObjectByName('gear')) throw new Error('Airliner is missing a part');
+    const parts: THREE.Mesh[] = [];
+    site.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       if (Array.isArray(child.material)) throw new Error('Expected one material per airport part');
       child.geometry.applyMatrix4(child.matrixWorld);
-      const plane = /^aircraft_\d+/.exec(child.name)?.[0];
-      if (!plane) site.push(child);
-      else planes.set(plane, [...planes.get(plane) ?? [], child]);
+      parts.push(child);
     });
-    const result = batchByMaterial(site);
-    const parked = batchByMaterial([...planes.values()].flat());
+    if (!parts.length) throw new Error('Airport contains no meshes');
+    const result = batchByMaterial(parts);
+    for (const part of parts) part.geometry.dispose();
+    airliner = plane;
+    const parked = new THREE.Group();
     parked.name = PARKED;
+    for (const { model, gate } of createAircraft()) {
+      model.position.set(gate.x, 0, gate.z);
+      model.traverse(child => { child.castShadow = true; });
+      parked.add(model);
+    }
     result.add(parked);
-    aircraft = [...planes.values()].map(parts => {
-      const model = batchByMaterial(parts);
-      const centre = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
-      for (const mesh of model.children as THREE.Mesh[]) {
-        mesh.geometry.translate(-centre.x, 0, -centre.z);
-        // Moving things cast no shadow map shadow: see ShadowCache.
-        mesh.castShadow = false;
-      }
-      return { model, gate: { x: centre.x, z: centre.z } };
-    });
-    for (const part of [...site, ...[...planes.values()].flat()]) part.geometry.dispose();
-    if (!result.children.length) throw new Error('Airport contains no meshes');
     template = result;
   }).catch(error => { pending = undefined; throw error; });
 }
@@ -67,12 +73,56 @@ function batchByMaterial(parts: readonly THREE.Mesh[]): THREE.Group {
   return group;
 }
 
-/** The airport's aircraft, each with materials of its own; the geometry is shared, so don't dispose it. */
+/**
+ * Repaint the airliner's blue tail and engines, and light its cabin windows at
+ * night. The windows are found by where they are in the texture.
+ */
+function paint(material: THREE.Material, livery: number): void {
+  material.userData.livery = livery;
+  material.customProgramCacheKey = () => 'airliner';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.livery = { value: new THREE.Color(livery) };
+    shader.uniforms.cabinNight = night;
+    shader.fragmentShader = 'uniform vec3 livery; uniform float cabinNight;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', `
+        #include <map_fragment>
+        float painted = smoothstep(0.1, 0.35, diffuseColor.b - diffuseColor.r);
+        float dark = 1. - smoothstep(0.1, 0.25, diffuseColor.r);
+        float cabin = (1. - painted) * dark * step(0.35, vMapUv.x) * step(vMapUv.x, 0.82) * step(0.9, vMapUv.y) * step(vMapUv.y, 0.926);
+        // The lighter blues of the engines and the tail's rings stay lighter.
+        diffuseColor.rgb = mix(diffuseColor.rgb, livery * (1. + 4. * diffuseColor.r), painted);
+      `)
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(1., 0.72, 0.38) * cabin * cabinNight;
+      `);
+  };
+}
+
+/** Clones a material; three leaves shader patches behind, so a plane's paint is put back on. */
+function cloneMaterial(source: THREE.Material): THREE.Material {
+  const material = source.clone();
+  if (material.userData.livery !== undefined) paint(material, material.userData.livery);
+  return material;
+}
+
+/** Light the planes' cabins: 0 by day, 1 by night. */
+export function setAircraftNight(amount: number): void {
+  night.value = amount;
+}
+
+/** The airport's aircraft, each with a material of its own; the geometry is shared, so don't dispose it. */
 export function createAircraft(): { model: THREE.Group; gate: { x: number; z: number } }[] {
-  return aircraft.map(({ model, gate }) => {
-    const copy = model.clone();
-    for (const mesh of copy.children as THREE.Mesh[]) mesh.material = (mesh.material as THREE.Material).clone();
-    return { model: copy, gate };
+  if (!airliner) return [];
+  return STANDS.map(({ x, z, livery }) => {
+    const model = airliner!.clone();
+    let material: THREE.Material | undefined;
+    model.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (!material) paint(material = child.material.clone() as THREE.Material, livery);
+      child.material = material;
+    });
+    return { model, gate: { x, z } };
   });
 }
 
@@ -89,7 +139,7 @@ export function createAirport(): THREE.Group {
   group.traverse(mesh => {
     if (!(mesh instanceof THREE.Mesh)) return;
     mesh.geometry = mesh.geometry.clone();
-    mesh.material = mesh.material.clone();
+    mesh.material = cloneMaterial(mesh.material);
   });
   group.scale.setScalar(METRES_TO_TILES);
   group.position.y = AIRPORT_LIFT;

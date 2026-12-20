@@ -609,6 +609,7 @@ export class CityRenderer {
     this.buildings.setNight(this.night);
     this.furniture.setNight(this.night);
     this.bridges.setNight(this.night);
+    this.airTraffic.setNight(this.night);
   }
 
   /** What stands where, for walking, sailing and flying through the city. */

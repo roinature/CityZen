@@ -66,18 +66,7 @@ box('tower_roof', 49, 27.5, 6, 9.8, 9.8, .3, 'roof');
 cyl('tower_shaft', 49, 27.5, 9.9, 2, 7.3, 'z', 'wall');
 cyl('tower_cab', 49, 27.5, 14, 3.4, 1.2, 'z', 'glass');
 cyl('tower_cap', 49, 27.5, 14.7, 3.8, .24, 'z', 'roof');
-// Parked narrowbody aircraft: fuselage aligned with each gate stand.
-for (const [i, x] of [-38, 0, 38].entries()) {
-  const y = i === 1 ? -1.8 : -1;
-  box(`aircraft_${i}_fuselage`, x, y, .9, 2.5, 14, 2, 'white');
-  box(`aircraft_${i}_cockpit`, x, y + 6.8, 1.6, 2.1, 1.4, .24, 'dark');
-  box(`aircraft_${i}_wing`, x, y - 1.8, 1.55, 19, 2.1, .23, 'white');
-  box(`aircraft_${i}_wing_left_tip`, x - 9.6, y - 2, 1.55, 1.2, 1.5, .32, 'white');
-  box(`aircraft_${i}_wing_right_tip`, x + 9.6, y - 2, 1.55, 1.2, 1.5, .32, 'white');
-  box(`aircraft_${i}_tailplane`, x, y - 6, 1.8, 7, 1.1, .2, 'white');
-  box(`aircraft_${i}_fin`, x, y - 6, 2.5, .4, 2.6, 2.5, i === 1 ? 'red' : 'blue');
-  for (const side of [-1, 1]) cyl(`aircraft_${i}_engine_${side < 0 ? 'left' : 'right'}`, x + side * 4.2, y - 2.4, 1.05, .65, 2.3, 'y', 'dark');
-}
+// The aircraft are a model of their own (scripts/build-airliner.mjs), parked by client/src/world/Airport.ts.
 const source = lines.join('\n') + '\n';
 await fs.writeFile(new URL('airport.forma', directory), source);
 const session = (await loadForma()).createSession();

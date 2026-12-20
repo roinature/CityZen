@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, showParkedAircraft } from './Airport.js';
+import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, setAircraftNight, showParkedAircraft } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
 
 /**
@@ -34,7 +34,19 @@ const MIN_SLOPE = 0.24;
 const MAX_SLOPE = 0.5;
 /** Room kept over the rooftops on the way in and out. */
 const CLEARANCE = 8;
-const WINGSPAN = 20;
+const WINGSPAN = 15;
+/** The gear folds away between these heights. */
+const GEAR_DOWN = 6, GEAR_UP = 16;
+
+/** Lights on the airliner: red to port, green to starboard, white at the tail, and the two that flash. */
+const LIGHTS: { at: [number, number, number]; color: number; flash?: number }[] = [
+  { at: [-7.42, 1.73, 1.3], color: 0xff2818 },
+  { at: [7.42, 1.73, 1.3], color: 0x18ff50 },
+  { at: [0, 2.6, 6.15], color: 0xfff4e0 },
+  { at: [0, 3.02, 0.2], color: 0xff2010, flash: 0 },
+  { at: [0, 0.87, 0.2], color: 0xff2010, flash: 0.55 },
+];
+const lamp = new THREE.SphereGeometry(0.1, 8, 6);
 
 /** Seconds at the gate and out of town, before upgrades shorten them. */
 const GATE_WAIT: [number, number] = [10, 24];
@@ -53,7 +65,8 @@ interface Route {
 interface Plane {
   model: THREE.Group;
   shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  beacon: THREE.Mesh;
+  lights: THREE.Mesh[];
+  gear: THREE.Object3D;
   materials: THREE.Material[];
   gate: { x: number; z: number };
   phase: Phase;
@@ -130,6 +143,7 @@ export class AirTraffic {
   private airports = new Map<string, Airport>();
   private opacity = 1;
   private time = 0;
+  private night = 0;
 
   /** `topNear` gives the highest thing, ground included, within a radius of a point in the town's cells. */
   constructor(private topNear: (x: number, z: number, radius: number) => number) {
@@ -163,6 +177,12 @@ export class AirTraffic {
     this.opacity = opacity;
   }
 
+  /** 0 by day, 1 by night: cabins light up and the planes' lamps show from further off. */
+  setNight(amount: number): void {
+    this.night = amount;
+    setAircraftNight(amount);
+  }
+
   update(deltaTime: number): void {
     const dt = Math.min(deltaTime, 0.1);
     this.time += dt;
@@ -186,18 +206,22 @@ export class AirTraffic {
     group.updateMatrix();
     const planes = fleet.map(({ model: aircraft, gate }, i): Plane => {
       aircraft.rotation.order = 'YXZ';
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
-      beacon.position.set(0, 3.1, 0);
-      const materials = (aircraft.children as THREE.Mesh[]).map(mesh => mesh.material as THREE.Material);
-      materials.push(beacon.material as THREE.Material);
-      aircraft.add(beacon);
+      const gear = aircraft.getObjectByName('gear')!;
+      const materials = [(gear as THREE.Mesh).material as THREE.Material];
+      const lights = LIGHTS.map(({ at, color }) => {
+        const light = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color }));
+        light.position.set(...at);
+        materials.push(light.material);
+        return light;
+      });
+      aircraft.add(...lights);
       const shadow = createContactShadow() as Plane['shadow'];
-      shadow.scale.set(WINGSPAN / 0.72, 1, 15 / 0.4);
+      shadow.scale.set(WINGSPAN / 0.72, 1, 16 / 0.4);
       group.add(aircraft, shadow);
       // One plane starts on its way in, so a new airport has traffic at once.
       const away = i === 1 || fleet.length === 1;
       return {
-        model: aircraft, shadow, beacon, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
+        model: aircraft, shadow, lights, gear, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
         phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: away ? 0 : 1,
       };
     });
@@ -211,10 +235,9 @@ export class AirTraffic {
   private remove(id: string, airport: Airport): void {
     showParkedAircraft(airport.model, true);
     this.group.remove(airport.group);
-    for (const { shadow, beacon, materials } of airport.planes) {
+    for (const { shadow, materials } of airport.planes) {
       shadow.geometry.dispose();
       shadow.material.dispose();
-      beacon.geometry.dispose();
       for (const material of materials) material.dispose();
     }
     this.airports.delete(id);
@@ -348,7 +371,14 @@ export class AirTraffic {
     }
     model.position.set(x, y, z);
     model.rotation.set(pitch, yaw, 0);
-    plane.beacon.visible = phase !== 'parked' && this.time % 1.1 < 0.18;
+    const gear = 1 - THREE.MathUtils.smoothstep(y, GEAR_DOWN, GEAR_UP);
+    plane.gear.visible = gear > 0.02;
+    plane.gear.scale.y = Math.max(0.02, gear);
+    plane.lights.forEach((light, i) => {
+      const { flash } = LIGHTS[i];
+      light.visible = phase !== 'parked' && (flash === undefined || (this.time + flash) % 1.1 < 0.16);
+      light.scale.setScalar(1 + this.night);
+    });
     if (opacity !== plane.opacity) {
       plane.opacity = opacity;
       for (const material of plane.materials) {

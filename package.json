@@ -27,6 +27,7 @@
     "models:nuclear-plant": "node scripts/build-nuclear-plant.mjs",
     "models:pumping-station": "node scripts/build-pumping-station.mjs",
     "models:airport": "node scripts/build-airport.mjs",
+    "models:airliner": "node scripts/build-airliner.mjs",
     "models:street-sign": "node scripts/build-street-sign.mjs",
     "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",
     "models:taxi": "node scripts/bake-img2threejs.mjs taxi",
