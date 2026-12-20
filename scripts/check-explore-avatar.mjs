@@ -155,6 +155,55 @@ try {
   const output = process.env.QA_OUTPUT || '/tmp/cityzen-explore-avatar-qa';
   await fs.mkdir(output, { recursive: true });
   await page.screenshot({ path: `${output}/avatar.png` });
+  // A standing and a running jump from the side, as a strip, with the knees and soles measured.
+  const jumps = await page.evaluate(() => {
+    const q = window.qa, T = q.T, t = q.walker, dt = 1 / 60, out = {};
+    const canvas = document.createElement('canvas'); canvas.width = 2400; canvas.height = 800;
+    const ctx = canvas.getContext('2d');
+    q.renderer.setSize(300, 400); q.camera.aspect = 300 / 400; q.camera.fov = 40; q.camera.updateProjectionMatrix();
+    ['standing', 'running'].forEach((name, row) => {
+      const input = row ? { forward: true, shift: true } : {};
+      t.place(q.world, 5, 5, true);
+      for (let i = 0; i < 90; i++) t.update(dt, { ...q.idle, ...input }, q.world);
+      const at = n => t.avatar.group.getObjectByName(n).getWorldPosition(new T.Vector3());
+      const knee = side => {
+        const k = at(`Bip01_${side}_Calf`);
+        return at(`Bip01_${side}_Thigh`).sub(k).angleTo(at(`Bip01_${side}_Foot`).sub(k)) * 180 / Math.PI;
+      };
+      const frames = [];
+      for (let i = 0, shot = 0; i < 66; i++) {
+        t.update(dt, { ...q.idle, ...input, action: i === 0 }, q.world);
+        q.scene.updateMatrixWorld(true);
+        const soles = new T.Box3().setFromObject(t.avatar.group, true).min.y - t.ground;
+        frames.push({ air: t.airborne, knees: Math.min(knee('L'), knee('R')), soles });
+        if ([1, 5, 12, 20, 28, 32, 40, 58][shot] !== i) continue;
+        const p = t.object.position;
+        const sx = Math.sin(t.yaw), sz = Math.cos(t.yaw), fx = Math.cos(t.yaw), fz = -Math.sin(t.yaw);
+        q.camera.position.set(p.x + sx * 0.5 + fx * 0.2, t.ground + 0.16, p.z + sz * 0.5 + fz * 0.2);
+        q.camera.lookAt(p.x, t.ground + 0.14, p.z);
+        q.renderer.render(q.scene, q.camera);
+        ctx.drawImage(q.renderer.domElement, shot++ * 300, row * 400, 300, 400);
+      }
+      const air = frames.filter(f => f.air), after = frames.slice(frames.findLastIndex(f => f.air) + 1);
+      out[name] = {
+        airFrames: air.length, tuck: Math.min(...air.map(f => f.knees)), reach: air.at(-1).knees,
+        dip: Math.min(...after.slice(0, 15).map(f => f.knees)), end: frames.at(-1).knees,
+        lowest: Math.min(...frames.map(f => f.soles)), highestLanding: Math.max(...after.map(f => f.soles)),
+      };
+    });
+    q.renderer.setSize(1280, 900); q.camera.aspect = 1280 / 900; q.camera.updateProjectionMatrix();
+    return { ...out, strip: canvas.toDataURL('image/png') };
+  });
+  await fs.writeFile(`${output}/jump.png`, Buffer.from(jumps.strip.split(',')[1], 'base64'));
+  delete jumps.strip;
+  for (const [name, jump] of Object.entries(jumps)) {
+    const told = `${name}: ${JSON.stringify(jump)}`;
+    assert.ok(jump.tuck < 70, `The knees tuck in the air, ${told}`);
+    assert.ok(jump.reach > 130, `The legs reach for the ground, ${told}`);
+    assert.ok(jump.dip < 120, `The knees take the landing, ${told}`);
+    assert.ok(jump.lowest > -0.006 && jump.highestLanding < 0.012, `The soles meet the ground, ${told}`);
+  }
+  assert.ok(jumps.standing.end > 155, 'A standing jump ends standing up straight');
   // Towards the Behind camera, after a drag: the face, through the game's own shot.
   await page.evaluate(() => {
     const q = window.qa, t = q.walker, shot = { position: new q.T.Vector3(), look: new q.T.Vector3(), rigid: false };
@@ -186,7 +235,7 @@ try {
   await page.evaluate(() => window.qa.next.dispose());
   const unexpected = errors.filter(e => !/explorer\.glb|ERR_FAILED|Failed to load resource/.test(e));
   assert.deepEqual(unexpected, []);
-  const summary = { ...loaded, ...movement, loadFailureFallback: true, disposedDuringLoad: true, reentry: true, errors: unexpected };
+  const summary = { ...loaded, ...movement, jumps, loadFailureFallback: true, disposedDuringLoad: true, reentry: true, errors: unexpected };
   await fs.writeFile(`${output}/results.json`, JSON.stringify(summary, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));
 } finally {

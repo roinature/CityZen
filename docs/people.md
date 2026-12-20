@@ -34,6 +34,9 @@ Put these files there, flat, from github.com/microsoft/Microsoft-Rocketbox:
   `m_run_neutral_01` and `m_run_fast_01` (`.max.fbx`).
 - `Assets/Animations/all_animations_max_motextr_static/m_idle_breathe_01.max.fbx`.
 
+Rocketbox has no jump, so the jump and landing are retargeted from the crowd's
+Quaternius library, with the feet held to the ground through the landing.
+
 All Rocketbox adults share a skeleton, so another person only needs `CHARACTER` and
 `TEXTURES` changed in `scripts/build-explorer.py`. Gaits are baked on the spot, all
 starting on the same footfall, with the metres per loop in the scene's extras.
@@ -59,6 +62,8 @@ natural paces, the walk up to 1.35× its own) and the standing idle. The speeds 
 `WalkTraveller.ts` are set to land on those gaits: `WALK` on a pure walk, `RUN` on
 a full run. Raising `WALK` past about 0.173 cells/s starts mixing in the jog.
 Phase advances with the distance actually moved, so walls and jumps hold the stride.
+The jump clip follows the vertical speed, so the legs tuck on the way up and reach for
+the ground on the way down; a landing dips at the knees, less so on the move.
 From behind, dragging circles the camera round the character (`heading`) and the
 keys walk relative to the camera; the body (`yaw`) turns to face the way it goes, so
 walking towards the camera shows the face. Through the eyes, S backs up and A/D

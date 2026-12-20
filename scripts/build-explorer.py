@@ -7,6 +7,11 @@ and writes client/public/models/explorer/explorer.glb. Every Rocketbox adult sha
 one skeleton, so their motion clips move onto the character bone for bone. Gaits
 are made to walk on the spot, start on the same footfall so that they can be
 blended, and carry the metres one loop covers (the scene's `stride_*` extras).
+
+Rocketbox has no jump, so `jump` and `land` are moved over from Quaternius' CC0
+Universal Animation Library (client/assets-src/quaternius) by how far each bone
+has turned from its rest pose. `jump` runs from push-off (0) to touchdown (1), to
+be played by the progress of the flight rather than by the clock.
 """
 import cmath
 import math
@@ -18,6 +23,7 @@ from mathutils import Matrix, Vector
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / 'client/assets-src/rocketbox'
+LIBRARY = ROOT / 'client/assets-src/quaternius/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb'
 OUT = ROOT / 'client/public/models/explorer/explorer.glb'
 CHARACTER = 'Male_Adult_07'
 TEXTURES = 'm013'
@@ -29,6 +35,29 @@ CLIPS = [
 ]
 PELVIS = 'Bip01 Pelvis'
 FEET = ('Bip01 L Foot', 'Bip01 R Foot')
+
+# Frames of the library's clips that make the flight and the landing.
+JUMP_FRAMES = [3, 5, 7, 9, 11, 14, 18, 22, 25, 28, 31]
+JUMP_REACH = 5  # More frames to get from the last of those to the landing pose.
+LAND_FRAMES = [0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 26]
+LAND_DEPTH = 0.55  # The library drops into a deep squat; this much of it, the rest standing.
+
+LIBRARY_BONES = {
+    'Bip01 Pelvis': 'pelvis', 'Bip01 Spine': 'spine_01', 'Bip01 Spine1': 'spine_02', 'Bip01 Spine2': 'spine_03',
+    'Bip01 Neck': 'neck_01', 'Bip01 Head': 'Head',
+}
+# Arms rest straight out in the library and hang in Rocketbox: each such bone, and the joint it points to.
+ARM_JOINTS = {}
+for side in 'LR':
+    s = side.lower()
+    LIBRARY_BONES |= {f'Bip01 {side} {ours}': f'{theirs}_{s}' for ours, theirs in [
+        ('Clavicle', 'clavicle'), ('UpperArm', 'upperarm'), ('Forearm', 'lowerarm'), ('Hand', 'hand'),
+        ('Thigh', 'thigh'), ('Calf', 'calf'), ('Foot', 'foot'), ('Toe0', 'ball')]}
+    ARM_JOINTS |= {
+        f'Bip01 {side} UpperArm': (f'Bip01 {side} Forearm', f'lowerarm_{s}'),
+        f'Bip01 {side} Forearm': (f'Bip01 {side} Hand', f'hand_{s}'),
+        f'Bip01 {side} Hand': (f'Bip01 {side} Finger2', f'middle_01_{s}'),
+    }
 
 scene = None
 
@@ -69,6 +98,98 @@ def on_the_spot(frames):
     start = round(-cmath.phase(swing) / (2 * math.pi) * count) % count
     loop = loop[start:] + loop[:start]
     return loop + loop[:1], travel.length
+
+
+def sample_library(wanted):
+    """The library's rest pose, and the wanted frames of its clips, as world matrices."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(LIBRARY))
+    added = [o for o in bpy.data.objects if o not in before]
+    armature = next(o for o in added if o.type == 'ARMATURE')
+    for track in armature.animation_data.nla_tracks:
+        track.mute = True
+    world = armature.matrix_world
+    rest = {b.name: world @ b.matrix_local for b in armature.data.bones}
+    clips = {}
+    for name, frames in wanted.items():
+        action = next(a for a in bpy.data.actions if a.name.startswith(name))
+        armature.animation_data.action = action
+        armature.animation_data.action_slot = action.slots[0]
+        clips[name] = []
+        for frame in frames:
+            scene.frame_set(frame)
+            clips[name].append({b.name: world @ b.matrix for b in armature.pose.bones})
+    for o in added:
+        bpy.data.objects.remove(o)
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action)
+    return rest, clips
+
+
+class Poser:
+    """Poses the character by the turn of each bone and the place of the hips, all in world space."""
+
+    def __init__(self, character, standing):
+        world = character.matrix_world
+        self.bones = character.data.bones
+        self.rest = {b.name: (world @ b.matrix_local).normalized() for b in self.bones}
+        self.standing = {name: m.normalized() for name, m in standing.items()}
+        self.ground = min(self.standing[f].translation.z for f in FEET)
+
+    def pose(self, turns, hips):
+        """World matrices from some bones' turns; the others hold still against their parents, as when standing."""
+        out = {}
+        for bone in self.bones:
+            name, parent = bone.name, bone.parent and bone.parent.name
+            if name in turns:
+                turn = turns[name]
+            else:
+                still = (self.standing if name in self.standing else self.rest)
+                turn = out[parent].to_quaternion() @ still[parent].to_quaternion().inverted() @ still[name].to_quaternion()
+            place = out[parent] @ self.rest[parent].inverted() @ self.rest[name].translation if parent else hips
+            out[name] = Matrix.Translation(place) @ turn.to_matrix().to_4x4()
+        return out
+
+    def retarget(self, source_rest, source):
+        turns = {}
+        for ours, theirs in LIBRARY_BONES.items():
+            rest = self.rest[ours].to_quaternion()
+            if ours in ARM_JOINTS:
+                joint, their_joint = ARM_JOINTS[ours]
+                here = self.rest[joint].translation - self.rest[ours].translation
+                there = source_rest[their_joint].translation - source_rest[theirs].translation
+                rest = here.rotation_difference(there) @ rest
+            turns[ours] = source[theirs].to_quaternion() @ source_rest[theirs].to_quaternion().inverted() @ rest
+        scale = self.rest[PELVIS].translation.z / source_rest['pelvis'].translation.z
+        moved = (source['pelvis'].translation - source_rest['pelvis'].translation) * scale
+        return self.pose(turns, self.rest[PELVIS].translation + moved)
+
+    def mix(self, a, b, t):
+        turns = {name: a[name].to_quaternion().slerp(b[name].to_quaternion(), t) for name in a if name in b}
+        return self.pose(turns, a[PELVIS].translation.lerp(b[PELVIS].translation, t))
+
+    def plant(self, pose):
+        """Moves a whole pose so that its feet stand where they do when standing."""
+        def middle(p):
+            return (p[FEET[0]].translation + p[FEET[1]].translation) / 2
+        shift = middle(self.standing) - middle(pose)
+        shift.z = self.ground - min(pose[f].translation.z for f in FEET)
+        return {name: Matrix.Translation(shift) @ m for name, m in pose.items()}
+
+
+def jump_and_land(poser, rest, clips):
+    standing = poser.mix(poser.standing, poser.standing, 0)
+    count = len(LAND_FRAMES)
+    land = []
+    for i, source in enumerate(clips['Jump_Land']):
+        # The depth holds through the squat, then eases out into standing.
+        rise = max(0, (i / (count - 1) - 0.45) / 0.55)
+        depth = LAND_DEPTH * (1 - rise * rise * (3 - 2 * rise))
+        land.append(poser.plant(poser.mix(standing, poser.retarget(rest, source), depth)))
+    jump = [poser.retarget(rest, source) for source in clips['Jump_Start']]
+    last = jump[-1]
+    jump += [poser.mix(last, land[0], (i + 1) / JUMP_REACH) for i in range(JUMP_REACH)]
+    return jump, land
 
 
 def animate(character, name, frames):
@@ -153,6 +274,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.fps = 30
 clips = [(name, sample(f'{file}.max.fbx'), gait) for name, file, gait in CLIPS]
+library = sample_library({'Jump_Start': JUMP_FRAMES, 'Jump_Land': LAND_FRAMES})
 
 character, parts = load(f'{CHARACTER}.fbx')
 character.animation_data_clear()
@@ -166,6 +288,10 @@ for o in parts:
     if o.type == 'EMPTY':
         bpy.data.objects.remove(o)
 scene['height'] = round(max((body.matrix_world @ v.co).z for v in body.data.vertices), 4)
+
+idle = next(frames for name, frames, _ in clips if name == 'idle')
+jump, land = jump_and_land(Poser(character, idle[0]), *library)
+clips += [('jump', jump, False), ('land', land, False)]
 
 for name, frames, gait in clips:
     if gait:

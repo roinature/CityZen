@@ -7,6 +7,8 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
  */
 const GAITS = [{ clip: 'walk', hurry: 1.35 }, { clip: 'jog', hurry: 1 }, { clip: 'run', hurry: 1 }] as const;
 const IDLE = 'idle';
+const JUMP = 'jump';
+const LAND = 'land';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
@@ -23,8 +25,9 @@ function loadExplorer(): Promise<Explorer> {
 
 /**
  * The explore character (Microsoft Rocketbox, baked by scripts/build-explorer.py),
- * with three poses blended: the two gaits nearest its speed, and standing.
- * Feet stay planted: the gait advances with the ground covered.
+ * with its poses blended: the two gaits nearest its speed, standing, and the
+ * jump and the landing over them. Feet stay planted: the gait advances with the
+ * ground covered.
  */
 export class PersonAvatar {
   readonly group = new THREE.Group();
@@ -38,6 +41,15 @@ export class PersonAvatar {
   private moving = 0;
   /** Fractional index into the gaits. */
   private gait = 0;
+  private jump?: THREE.AnimationAction;
+  private land?: THREE.AnimationAction;
+  /** How much of the pose is the flight's, 0 to 1, and how far through it is: 0.5 at the top. */
+  private flying = 0;
+  private flight = 0;
+  private leapt = false;
+  /** How much of the pose is the landing's, and the seconds since touchdown. */
+  private landing = 0;
+  private landTime = 0;
   private disposed = false;
 
   constructor(onReady: () => void) {
@@ -57,6 +69,8 @@ export class PersonAvatar {
         return { action, stride, speed: stride / action.getClip().duration * hurry };
       });
       this.idle = play(IDLE);
+      this.jump = play(JUMP);
+      this.land = play(LAND);
 
       figure.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -74,13 +88,38 @@ export class PersonAvatar {
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
   }
 
-  update(dt: number, signedDistance: number, grounded: boolean): void {
+  /**
+   * `distance` is the ground covered; `rise` the upward speed in the air as a
+   * share of a jump's at take-off, so 1 down to -1 over a jump, or null on the ground.
+   */
+  update(dt: number, distance: number, rise: number | null): void {
     if (!this.figure || dt <= 0) return;
-    const moving = grounded && Math.abs(signedDistance) > 1e-7;
-    this.moving = THREE.MathUtils.damp(this.moving, moving ? 1 : 0, 12, dt);
-    if (moving) this.gait = THREE.MathUtils.damp(this.gait, this.gaitFor(Math.abs(signedDistance) / dt), 8, dt);
-    if (grounded) this.phase += signedDistance / this.strideAt(this.gait);
+    const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
+    if (rise !== null) {
+      // The gait waits where it was, to carry on from there after landing.
+      if (!this.flying) this.leapt = rise > 0;
+      // A step off a kerb is over before the legs have tucked far.
+      this.flying = damp(this.flying, 1, this.leapt ? 25 : 5, dt);
+      this.flight = clamp((1 - rise) / 2, 0, 1);
+      this.landing = damp(this.landing, 0, 25, dt);
+      this.pose();
+      return;
+    }
+    const moving = distance > 1e-7;
+    if (this.flying) {
+      // The landing starts in the pose the flight ends in, so it takes straight over.
+      this.landing = this.flying;
+      this.landTime = this.flying = 0;
+    } else if (this.landing) {
+      this.landTime += dt;
+      // On the move the legs run on out of the landing; standing, it plays out.
+      if (moving) this.landing = damp(this.landing, 0, 9, dt);
+      if (this.landTime >= this.land!.getClip().duration || this.landing < 0.001) this.landing = 0;
+    }
+    this.moving = damp(this.moving, moving ? 1 : 0, 12, dt);
+    if (moving) this.gait = damp(this.gait, this.gaitFor(distance / dt), 8, dt);
+    this.phase += distance / this.strideAt(this.gait);
     this.pose();
   }
 
@@ -101,13 +140,18 @@ export class PersonAvatar {
   }
 
   private pose(): void {
-    const loop = THREE.MathUtils.euclideanModulo(this.phase, 1);
+    const loop = this.phase % 1;
+    const upright = (1 - this.flying) * (1 - this.landing);
     this.gaits.forEach(({ action }, i) => {
       action.time = loop * action.getClip().duration;
-      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving);
+      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving * upright);
     });
     this.idle!.time = this.idleTime % this.idle!.getClip().duration;
-    this.idle!.setEffectiveWeight(1 - this.moving);
+    this.idle!.setEffectiveWeight((1 - this.moving) * upright);
+    this.jump!.time = this.flight * this.jump!.getClip().duration;
+    this.jump!.setEffectiveWeight(this.flying);
+    this.land!.time = Math.min(this.landTime, this.land!.getClip().duration);
+    this.land!.setEffectiveWeight((1 - this.flying) * this.landing);
     this.mixer!.update(0);
   }
 

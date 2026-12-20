@@ -367,7 +367,7 @@ export class WalkTraveller implements Traveller {
     this.legs[1].rotation.z = -swing;
     this.arms[0].rotation.z = -swing * 0.8;
     this.arms[1].rotation.z = swing * 0.8;
-    this.avatar.update(dt, moved * CELL_SIZE, !this.airborne);
+    this.avatar.update(dt, moved * CELL_SIZE, this.airborne ? this.vy / JUMP_SPEED : null);
     this.pose();
     this.footsteps(world, dt, speed, input.shift, landedFrom);
 

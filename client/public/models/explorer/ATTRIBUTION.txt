@@ -2,6 +2,8 @@ Explore character
 Model and animations: Microsoft Rocketbox Avatar Library (Male_Adult_07; m_walk_fast_01,
 m_run_neutral_01, m_run_fast_01, m_idle_breathe_01)
 https://github.com/microsoft/Microsoft-Rocketbox
+Jump and landing: Universal Animation Library (Standard) by Quaternius, CC0 1.0
+https://quaternius.com  ·  https://creativecommons.org/publicdomain/zero/1.0/
 Baked for CityZen by scripts/build-explorer.py (one GLB, gaits in place, shrunk textures).
 
 MIT License
