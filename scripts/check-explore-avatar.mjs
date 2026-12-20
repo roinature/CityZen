@@ -18,10 +18,10 @@ await page.route('**/src/main.ts*', r => r.fulfill({ contentType: 'text/javascri
   const T = await import(source.match(/from "([^"]*three\\.js[^"]*)"/)[1]);
   window.qa = { WalkTraveller, T };
 ` }));
-const PEOPLE = '**/models/people/people.json';
+const MODEL = '**/models/explorer/explorer.glb';
 try {
   // A failed load keeps the procedural stand-in.
-  await page.route(PEOPLE, r => r.abort());
+  await page.route(MODEL, r => r.abort());
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:5173');
   await page.waitForFunction(() => window.qa);
   await page.evaluate(() => {
@@ -39,12 +39,12 @@ try {
   await page.waitForTimeout(300);
   assert.ok(await page.evaluate(() => window.qa.failed.fallback.visible && !window.qa.failed.avatar.figure), 'Failed load keeps the fallback');
   await page.evaluate(() => window.qa.failed.dispose());
-  await page.unroute(PEOPLE);
+  await page.unroute(MODEL);
 
   // Delayed load, with one traveller abandoned mid-load and one already out in the city.
   let release;
   const held = new Promise(r => { release = r; });
-  await page.route(PEOPLE, async r => { await held; await r.continue(); });
+  await page.route(MODEL, async r => { await held; await r.continue(); });
   await page.evaluate(() => {
     const q = window.qa;
     q.scene = new q.T.Scene();
@@ -60,26 +60,27 @@ try {
     const q = window.qa, t = q.walker, a = t.avatar;
     q.scene.updateMatrixWorld(true);
     const at = a.group.getWorldPosition(new q.T.Vector3());
-    const wrapper = a.group.children[0];
-    const mesh = wrapper.children[0];
-    // The baked figure stands data.height * crowdScale tall before the wrapper's scale.
-    const shader = mesh.material;
+    const bounds = new q.T.Box3().setFromObject(a.group, true);
+    const meshes = [];
+    a.group.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     return {
       fallbackHidden: !t.fallback.visible,
       firstPersonHidden: !t.figure.visible,
       abandonedEmpty: q.abandoned.avatar.group.children.length === 0,
       playerOffset: Math.hypot(at.x - t.x, at.z - t.z),
       groundedError: Math.abs(at.y - t.object.position.y),
-      wrapperScale: wrapper.scale.x,
-      castsShadow: mesh.castShadow,
-      blended: 'CROWD_BLEND' in shader.defines,
+      height: bounds.max.y - bounds.min.y,
+      soles: bounds.min.y - at.y,
+      castsShadow: meshes.some(m => m.castShadow),
+      meshes: meshes.length,
     };
   });
   assert.ok(loaded.fallbackHidden && loaded.firstPersonHidden && loaded.abandonedEmpty, JSON.stringify(loaded));
   assert.ok(loaded.playerOffset < 0.03, `The figure stays at the player after delayed loading, offset=${loaded.playerOffset}`);
   assert.ok(loaded.groundedError < 0.03, `The figure stands at the player, error=${loaded.groundedError}`);
-  assert.ok(Math.abs(loaded.wrapperScale - 1.1) < 1e-6, 'Explore height is the crowd height times 1.1');
-  assert.ok(loaded.blended && !loaded.castsShadow);
+  assert.ok(Math.abs(loaded.height - 0.142 * 1.1) < 0.004, `Explore height is the crowd height times 1.1, got ${loaded.height}`);
+  assert.ok(Math.abs(loaded.soles) < 0.003, `Soles on the ground, off by ${loaded.soles}`);
+  assert.ok(loaded.meshes > 0 && !loaded.castsShadow);
 
   const movement = await page.evaluate(() => {
     const q = window.qa, t = q.walker, a = t.avatar, dt = 1 / 120;
@@ -110,6 +111,8 @@ try {
   });
   assert.ok(movement.run.moved > movement.walk.moved * 2);
   assert.ok(movement.walk.phase > 0, 'Walking forward advances the gait');
+  assert.ok(movement.walk.gait < 0.01, `Walking is a pure walk, with no jog mixed in (${movement.walk.gait})`);
+  assert.ok(movement.run.gait > 1.9, `Shift is a full run (${movement.run.gait})`);
   assert.ok(movement.run.gait > movement.walk.gait, `Running picks a faster gait (${movement.walk.gait} -> ${movement.run.gait})`);
   assert.ok(movement.reverse.phase < 0, 'Walking backward reverses the gait');
   assert.ok(movement.stopped.moving < 0.01, 'Stopping settles into standing');
@@ -137,13 +140,27 @@ try {
   const output = process.env.QA_OUTPUT || '/tmp/cityzen-explore-avatar-qa';
   await fs.mkdir(output, { recursive: true });
   await page.screenshot({ path: `${output}/avatar.png` });
+  // Close-ups from the front quarter: standing, walking and running.
+  for (const [name, input] of [['idle', {}], ['walk', { forward: true }], ['run', { forward: true, shift: true }]]) {
+    await page.evaluate(input => {
+      const q = window.qa, t = q.walker;
+      q.walker.place(q.world, 5, 5, true);
+      for (let i = 0; i < 100; i++) t.update(1 / 60, { ...q.idle, ...input }, q.world);
+      const at = t.avatar.group.getWorldPosition(new q.T.Vector3());
+      const fx = Math.cos(t.yaw), fz = -Math.sin(t.yaw);
+      q.camera.position.set(at.x + fx * 0.2 - fz * 0.2, at.y + 0.12, at.z + fz * 0.2 + fx * 0.2);
+      q.camera.lookAt(at.x, at.y + 0.078, at.z);
+      q.renderer.render(q.scene, q.camera);
+    }, input);
+    await page.screenshot({ path: `${output}/${name}.png` });
+  }
 
-  // Re-entering Explore reuses the shared, already loaded people.
+  // Re-entering Explore reuses the shared, already loaded character.
   await page.evaluate(() => { const q = window.qa; q.walker.dispose(); q.next = new q.WalkTraveller(); });
   await page.waitForFunction(() => window.qa.next.avatar.figure);
-  assert.ok(await page.evaluate(() => !window.qa.next.fallback.visible), 'Re-entry reuses the shared people');
+  assert.ok(await page.evaluate(() => !window.qa.next.fallback.visible), 'Re-entry reuses the shared character');
   await page.evaluate(() => window.qa.next.dispose());
-  const unexpected = errors.filter(e => !/people\.json|ERR_FAILED|Failed to load resource/.test(e));
+  const unexpected = errors.filter(e => !/explorer\.glb|ERR_FAILED|Failed to load resource/.test(e));
   assert.deepEqual(unexpected, []);
   const summary = { ...loaded, ...movement, loadFailureFallback: true, disposedDuringLoad: true, reentry: true, errors: unexpected };
   await fs.writeFile(`${output}/results.json`, JSON.stringify(summary, null, 2) + '\n');

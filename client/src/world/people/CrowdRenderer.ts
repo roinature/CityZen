@@ -104,7 +104,7 @@ export class CrowdRenderer {
   private build(): void {
     const people = this.people!;
     this.walks = people.data.clips.filter(c => c.walk);
-    this.idles = people.data.clips.filter(c => !c.walk && !c.run);
+    this.idles = people.data.clips.filter(c => !c.walk);
     people.data.figures.forEach((_, i) => {
       const figure = createFigure(people, i, MAX_CROWD);
       figure.mesh.name = figure.mesh.name.replace('person-', 'crowd-');

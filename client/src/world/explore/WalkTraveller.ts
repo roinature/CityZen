@@ -9,10 +9,11 @@ import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { METRES_PER_CELL, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
 
-const WALK = 0.55;
-const RUN = 1.35;
-const BACKWARD = 0.35;
-const ACCEL = 4;
+/** Cells per second: a brisk walk and a fast run at the figure's size (about 2 and 6.4 m/s). */
+const WALK = 0.17;
+const RUN = 0.55;
+const BACKWARD = 0.12;
+const ACCEL = 1.5;
 const TURN_RATE = 2.6;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
@@ -156,12 +157,13 @@ export class WalkTraveller implements Traveller {
       return;
     }
     if (this.airborne) return;
-    if (speed < 0.05) {
+    if (speed < 0.02) {
       // The next step after standing still comes promptly.
       this.footPhase = Math.ceil(this.footPhase) - 0.15;
       return;
     }
-    const cadence = speed <= WALK ? 1.3 + 0.7 * speed / WALK : 2 + 0.9 * Math.min(1, (speed - WALK) / (RUN - WALK));
+    // In time with the figure's feet: 2.5 steps a second walking, 3.65 running.
+    const cadence = speed <= WALK ? 1.3 + 1.2 * speed / WALK : 2.5 + 1.15 * Math.min(1, (speed - WALK) / (RUN - WALK));
     const before = Math.floor(this.footPhase);
     this.footPhase += cadence * dt;
     if (Math.floor(this.footPhase) === before) return;
@@ -324,7 +326,7 @@ export class WalkTraveller implements Traveller {
     }
 
     const speed = Math.abs(this.v);
-    this.stride += speed * dt * (input.shift ? 16 : 20);
+    this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
     this.legs[0].rotation.z = swing;
     this.legs[1].rotation.z = -swing;
@@ -387,7 +389,7 @@ export class WalkTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, Math.abs(this.v));
+    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, Math.abs(this.v) / RUN);
     // Look down the street from over the shoulder, with the horizon and sky
     // in view. Stand back enough to keep the full character below the horizon.
     const back = 0.75 * BODY_SCALE, head = this.y + 0.2 * BODY_SCALE;

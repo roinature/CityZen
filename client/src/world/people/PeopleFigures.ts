@@ -3,8 +3,7 @@ import * as THREE from 'three';
 /**
  * The CC0 Quaternius people, as scripts/build-crowd-people.mjs bakes them:
  * figures (a body with its hair) skinned on the GPU from per-frame bone
- * matrices, and dressed per person by the shader. Shared by the sidewalk
- * crowd and the explore avatar.
+ * matrices, and dressed per person by the shader. Drawn by CrowdRenderer.
  */
 
 /** Read when a file is loaded, not with the module: tests run this without Vite. */
@@ -27,8 +26,8 @@ interface FigureData {
   position: number; normal: number; uv: number; joints: number; weights: number;
 }
 export interface ClipData {
-  name: string; walk: boolean; run?: boolean; duration: number; frames: number; row: number;
-  /** Metres covered by one loop, for walks and runs. */
+  name: string; walk: boolean; duration: number; frames: number; row: number;
+  /** Metres covered by one loop, for walks. */
   stride?: number;
 }
 interface PeopleData {
@@ -55,11 +54,8 @@ type LookSlot = 'skin' | 'top' | 'bottom' | 'hair';
 /** One kind of person, drawn for everyone who looks like it in a single instanced draw. */
 export interface Figure {
   mesh: THREE.InstancedMesh;
-  /** Per instance: the pose, and (crowd) the look, or (blend) two more poses. */
-  attributes: { frame: THREE.InstancedBufferAttribute }
-    & Partial<Record<LookSlot | 'frame2' | 'frame3', THREE.InstancedBufferAttribute>>;
-  /** A blended figure's single look, as uniforms. */
-  look?: Record<LookSlot, THREE.Vector4>;
+  /** Per instance: the pose and the look. */
+  attributes: Record<'frame' | LookSlot, THREE.InstancedBufferAttribute>;
 }
 
 /** How one person is dressed: colours as hex, lengths along the arm and leg (0 to 1). */
@@ -127,7 +123,7 @@ export function outfitOf(r: readonly number[]): Outfit {
 
 /**
  * Vertex shader: skin on the GPU from the baked bone matrices, between two
- * frames of a clip; with CROWD_BLEND, a weighted mix of three such poses.
+ * frames of a clip.
  * Attributes are tight (WebGL guarantees 16): the region rides in the normal's w.
  */
 const SKINNING = /* glsl */`
@@ -147,29 +143,14 @@ mat4 crowdBoneAt(int bone, int row) {
 mat4 crowdPose(int bone, vec3 frame) {
   return crowdBoneAt(bone, int(frame.x)) * (1.0 - frame.z) + crowdBoneAt(bone, int(frame.y)) * frame.z;
 }
-#ifdef CROWD_BLEND
-attribute vec4 crowdFrame2; // a second pose, and its weight
-attribute vec4 crowdFrame3; // a third pose, and its weight
-#endif
 mat4 crowdBone(float joint) {
-  int j = int(joint + 0.5);
-#ifdef CROWD_BLEND
-  return crowdPose(j, crowdFrame) * (1.0 - crowdFrame2.w - crowdFrame3.w)
-    + crowdPose(j, crowdFrame2.xyz) * crowdFrame2.w + crowdPose(j, crowdFrame3.xyz) * crowdFrame3.w;
-#else
-  return crowdPose(j, crowdFrame);
-#endif
+  return crowdPose(int(joint + 0.5), crowdFrame);
 }
 #ifdef CROWD_COLOURS
-#ifdef CROWD_BLEND
-// One person (the avatar): their look is uniform, which also spares attributes.
-uniform vec4 crowdSkin, crowdTop, crowdBottom, crowdHair;
-#else
 attribute vec4 crowdSkin;   // rgb, sleeve length
 attribute vec4 crowdTop;    // rgb, trouser length
 attribute vec4 crowdBottom; // rgb, shoe grey
 attribute vec4 crowdHair;
-#endif
 varying vec4 vCrowdSkin;
 varying vec4 vCrowdTop;
 varying vec4 vCrowdBottom;
@@ -240,8 +221,8 @@ const TINT = /* glsl */`
 `;
 
 /** Makes a material pose its vertices from the bone texture, and colour them if `colours`. */
-function skinOnGpu(material: THREE.Material, bones: THREE.Texture, scale: number, colours: boolean, blend: boolean, extra: Record<string, THREE.IUniform> = {}): void {
-  material.defines = { ...material.defines, ...(colours && { CROWD_COLOURS: '' }), ...(blend && { CROWD_BLEND: '' }) };
+function skinOnGpu(material: THREE.Material, bones: THREE.Texture, scale: number, colours: boolean, extra: Record<string, THREE.IUniform> = {}): void {
+  material.defines = { ...material.defines, ...(colours && { CROWD_COLOURS: '' }) };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { crowdBones: { value: bones }, crowdScale: { value: scale }, ...extra });
     shader.vertexShader = shader.vertexShader
@@ -255,16 +236,14 @@ function skinOnGpu(material: THREE.Material, bones: THREE.Texture, scale: number
         .replace('#include <map_fragment>', TINT);
     }
   };
-  material.customProgramCacheKey = () => `crowd-gpu-skin-${colours}-${blend}`;
+  material.customProgramCacheKey = () => `crowd-gpu-skin-${colours}`;
 }
 
 /**
- * An instanced mesh of figure `index` for up to `capacity` people. With
- * `blend`, each instance mixes three clip poses (crowdFrame, 2 and 3; the
- * last two carry their weights in w) instead of one. Geometry and materials are the caller's to
- * dispose; textures stay with the shared People.
+ * An instanced mesh of figure `index` for up to `capacity` people.
+ * Geometry and materials are the caller's to dispose; textures stay with the shared People.
  */
-export function createFigure(people: People, index: number, capacity: number, blend = false): Figure {
+export function createFigure(people: People, index: number, capacity: number): Figure {
   const { data, bin, textures } = people;
   const figure = data.figures[index];
   const n = figure.vertices;
@@ -285,37 +264,29 @@ export function createFigure(people: People, index: number, capacity: number, bl
     attribute.setUsage(THREE.DynamicDrawUsage);
     return attribute;
   };
-  const attributes: Figure['attributes'] = blend
-    ? { frame: instanced(3), frame2: instanced(4), frame3: instanced(4) }
-    : { frame: instanced(3), skin: instanced(4), top: instanced(4), bottom: instanced(4), hair: instanced(4) };
-  const look = blend
-    ? { skin: new THREE.Vector4(), top: new THREE.Vector4(), bottom: new THREE.Vector4(), hair: new THREE.Vector4() }
-    : undefined;
-  const names: Record<string, string> = {
-    frame: 'crowdFrame', frame2: 'crowdFrame2', frame3: 'crowdFrame3',
-    skin: 'crowdSkin', top: 'crowdTop', bottom: 'crowdBottom', hair: 'crowdHair',
+  const attributes: Figure['attributes'] = {
+    frame: instanced(3), skin: instanced(4), top: instanced(4), bottom: instanced(4), hair: instanced(4),
   };
-  for (const [slot, attribute] of Object.entries(attributes)) if (attribute) geometry.setAttribute(names[slot], attribute);
+  const names: Record<string, string> = {
+    frame: 'crowdFrame', skin: 'crowdSkin', top: 'crowdTop', bottom: 'crowdBottom', hair: 'crowdHair',
+  };
+  for (const [slot, attribute] of Object.entries(attributes)) geometry.setAttribute(names[slot], attribute);
   const height = data.height * people.scale;
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, height / 2, 0), height * 1.2);
 
   const bones = people.bones[figure.body];
   const l = data.bodies[figure.body].landmarks;
   const material = new THREE.MeshStandardMaterial({ map: textures[figure.body], roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
-  skinOnGpu(material, bones, people.scale, true, blend, {
+  skinOnGpu(material, bones, people.scale, true, {
     crowdHair1: { value: textures.hair1 },
     crowdHair2: { value: textures.hair2 },
     crowdLandmarks: { value: new THREE.Vector4(l.shoulder, l.wrist, l.neck, l.ankle) },
     crowdLandmarks2: { value: new THREE.Vector2(l.waist, l.hip) },
-    ...(look && {
-      crowdSkin: { value: look.skin }, crowdTop: { value: look.top },
-      crowdBottom: { value: look.bottom }, crowdHair: { value: look.hair },
-    }),
   });
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  skinOnGpu(depth, bones, people.scale, false, blend);
+  skinOnGpu(depth, bones, people.scale, false);
   const distance = new THREE.MeshDistanceMaterial();
-  skinOnGpu(distance, bones, people.scale, false, blend);
+  skinOnGpu(distance, bones, people.scale, false);
 
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.customDepthMaterial = depth;
@@ -323,7 +294,7 @@ export function createFigure(people: People, index: number, capacity: number, bl
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.name = `person-${figure.name}`;
   mesh.frustumCulled = false;
-  return { mesh, attributes, look };
+  return { mesh, attributes };
 }
 
 /** Releases what createFigure made (not the shared textures). */
@@ -338,13 +309,11 @@ export function disposeFigure({ mesh }: Figure): void {
 
 const color = new THREE.Color();
 
-/** Dresses instance `n` of a figure (a blended figure has one look, whatever `n`). */
+/** Dresses instance `n` of a figure. */
 export function dress(figure: Figure, n: number, outfit: Outfit): void {
   const put = (slot: LookSlot, hex: number, w: number) => {
     color.setHex(hex);
-    const uniform = figure.look?.[slot];
-    if (uniform) { uniform.set(color.r, color.g, color.b, w); return; }
-    const array = figure.attributes[slot]!.array as Float32Array;
+    const array = figure.attributes[slot].array as Float32Array;
     array[n * 4] = color.r;
     array[n * 4 + 1] = color.g;
     array[n * 4 + 2] = color.b;
@@ -356,11 +325,8 @@ export function dress(figure: Figure, n: number, outfit: Outfit): void {
   put('hair', outfit.hair, 0);
 }
 
-/**
- * Poses instance `n` at `phase` (0 to 1, wrapping) through `clip`, into a
- * frame attribute; a four-wide (blend) attribute also takes the pose's weight.
- */
-export function setFrame(attribute: THREE.InstancedBufferAttribute, n: number, clip: ClipData, phase: number, weight = 1): void {
+/** Poses instance `n` at `phase` (0 to 1, wrapping) through `clip`, into a frame attribute. */
+export function setFrame(attribute: THREE.InstancedBufferAttribute, n: number, clip: ClipData, phase: number): void {
   const at = (((phase % 1) + 1) % 1) * clip.frames;
   const a = Math.min(clip.frames - 1, Math.floor(at));
   const array = attribute.array as Float32Array;
@@ -368,7 +334,6 @@ export function setFrame(attribute: THREE.InstancedBufferAttribute, n: number, c
   array[o] = clip.row + a;
   array[o + 1] = clip.row + (a + 1) % clip.frames;
   array[o + 2] = at - a;
-  if (attribute.itemSize === 4) array[o + 3] = weight;
 }
 
 /** Uploads the first `count` instances' attributes. */
@@ -377,7 +342,6 @@ export function upload(figure: Figure, count: number): void {
   figure.mesh.instanceMatrix.needsUpdate = true;
   if (!count) return;
   for (const attribute of Object.values(figure.attributes)) {
-    if (!attribute) continue;
     attribute.clearUpdateRanges();
     attribute.addUpdateRange(0, count * attribute.itemSize);
     attribute.needsUpdate = true;

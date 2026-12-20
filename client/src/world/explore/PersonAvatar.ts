@@ -1,29 +1,37 @@
 import * as THREE from 'three';
-import { EXPLORE_HUMAN_HEIGHT, HUMAN_HEIGHT } from '../HumanScale.js';
-import {
-  createFigure, disposeFigure, dress, loadPeople, setFrame, upload,
-  type ClipData, type Figure, type Outfit,
-} from '../people/PeopleFigures.js';
-
-/** The explorer: one of the crowd's figures, in fixed clothes. */
-const FIGURE = 'man-parted';
-const OUTFIT: Outfit = { skin: 0xd9a47c, hair: 0x2e1f16, top: 0x2f6fb0, bottom: 0x37465e, shoes: 0.01, sleeve: 0.34, legs: 1 };
-/** Gaits from slowest to fastest; the avatar blends the two either side of its speed. */
-const GAITS = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'];
-const IDLE = 'Idle_Loop';
-
-interface Gait { clip: ClipData; /** World units per loop. */ stride: number; /** World units per second at the clip's own pace. */ speed: number }
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 
 /**
- * The explore character, drawn like the sidewalk crowd (GPU-skinned Quaternius
- * figure) with three poses blended: the two gaits nearest its speed, and
- * standing. Feet stay planted: the gait advances with the ground covered.
+ * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
+ * gait is played before the next one starts to blend in.
+ */
+const GAITS = [{ clip: 'walk', hurry: 1.35 }, { clip: 'jog', hurry: 1 }, { clip: 'run', hurry: 1 }] as const;
+const IDLE = 'idle';
+
+interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
+interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
+
+let pending: Promise<Explorer> | undefined;
+
+/** Loads the character once; every avatar clones it and shares its geometry and textures. */
+function loadExplorer(): Promise<Explorer> {
+  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    const { scene, animations } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/explorer/explorer.glb`);
+    return { scene, clips: animations, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
+  }).catch(error => { pending = undefined; throw error; });
+}
+
+/**
+ * The explore character (Microsoft Rocketbox, baked by scripts/build-explorer.py),
+ * with three poses blended: the two gaits nearest its speed, and standing.
+ * Feet stay planted: the gait advances with the ground covered.
  */
 export class PersonAvatar {
   readonly group = new THREE.Group();
-  private figure?: Figure;
+  private figure?: THREE.Object3D;
+  private mixer?: THREE.AnimationMixer;
   private gaits: Gait[] = [];
-  private idle?: ClipData;
+  private idle?: THREE.AnimationAction;
   private phase = 0;
   private idleTime = 0;
   /** 0 standing, 1 on the move. */
@@ -34,28 +42,33 @@ export class PersonAvatar {
 
   constructor(onReady: () => void) {
     this.group.name = 'explore-person';
-    void loadPeople(HUMAN_HEIGHT).then(people => {
+    void Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]).then(([explorer, { clone }]) => {
       if (this.disposed) return;
-      const index = people.data.figures.findIndex(f => f.name === FIGURE);
-      const clip = (name: string) => people.data.clips.find(c => c.name === name);
-      const unit = people.scale * EXPLORE_HUMAN_HEIGHT / HUMAN_HEIGHT; // world units per metre
-      this.gaits = GAITS.map(clip).filter((c): c is ClipData => Boolean(c?.stride)).map(c => ({
-        clip: c, stride: c.stride! * unit, speed: c.stride! / c.duration * unit,
-      }));
-      this.idle = clip(IDLE);
-      if (index < 0 || !this.gaits.length || !this.idle) throw new Error('The explore figure or its clips are missing');
+      const figure = clone(explorer.scene);
+      const mixer = new THREE.AnimationMixer(figure);
+      const play = (name: string) => {
+        const clip = THREE.AnimationClip.findByName(explorer.clips, name);
+        if (!clip) throw new Error(`The explore character has no ${name} clip`);
+        return mixer.clipAction(clip).play();
+      };
+      this.gaits = GAITS.map(({ clip, hurry }) => {
+        const action = play(clip);
+        const stride = (explorer.scene.userData[`stride_${clip}`] as number) * explorer.unit;
+        return { action, stride, speed: stride / action.getClip().duration * hurry };
+      });
+      this.idle = play(IDLE);
 
-      const figure = createFigure(people, index, 1, true);
-      figure.mesh.castShadow = false; // The traveller draws a contact shadow.
-      figure.mesh.receiveShadow = true;
-      figure.mesh.setMatrixAt(0, new THREE.Matrix4());
-      dress(figure, 0, OUTFIT);
-      const wrapper = new THREE.Group();
-      wrapper.scale.setScalar(EXPLORE_HUMAN_HEIGHT / HUMAN_HEIGHT);
-      wrapper.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
-      wrapper.add(figure.mesh);
-      this.group.add(wrapper);
+      figure.traverse(child => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = false; // The traveller draws a contact shadow.
+        child.receiveShadow = true;
+        child.frustumCulled = false;
+      });
+      figure.scale.setScalar(explorer.unit);
+      figure.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
+      this.group.add(figure);
       this.figure = figure;
+      this.mixer = mixer;
       this.pose();
       onReady();
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
@@ -88,18 +101,24 @@ export class PersonAvatar {
   }
 
   private pose(): void {
-    const figure = this.figure!;
-    const i = Math.floor(this.gait), t = this.gait - i;
-    const j = Math.min(i + 1, this.gaits.length - 1);
-    setFrame(figure.attributes.frame, 0, this.gaits[i].clip, this.phase);
-    setFrame(figure.attributes.frame2!, 0, this.gaits[j].clip, this.phase, t * this.moving);
-    setFrame(figure.attributes.frame3!, 0, this.idle!, this.idleTime / this.idle!.duration, 1 - this.moving);
-    upload(figure, 1);
+    const loop = THREE.MathUtils.euclideanModulo(this.phase, 1);
+    this.gaits.forEach(({ action }, i) => {
+      action.time = loop * action.getClip().duration;
+      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving);
+    });
+    this.idle!.time = this.idleTime % this.idle!.getClip().duration;
+    this.idle!.setEffectiveWeight(1 - this.moving);
+    this.mixer!.update(0);
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.figure) disposeFigure(this.figure);
+    if (this.figure) {
+      this.mixer!.stopAllAction();
+      this.mixer!.uncacheRoot(this.figure);
+      // Geometry and materials stay with the shared character.
+      this.figure.traverse(child => { if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose(); });
+    }
     this.figure = undefined;
     this.group.clear();
   }

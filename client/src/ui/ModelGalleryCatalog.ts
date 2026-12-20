@@ -24,6 +24,7 @@ export interface GalleryModel {
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
+  ['explorer/explorer', 'Explorer', 'People', 'The character you walk as in Explore, from the Microsoft Rocketbox avatar library.'],
   ['renderpeople/nathan', 'Nathan · walking', 'People', 'Renderpeople animated citizen scan.'],
   ['renderpeople/sophia', 'Sophia · idling', 'People', 'Renderpeople animated citizen scan.'],
   ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen scan.'],
