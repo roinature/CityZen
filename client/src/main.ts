@@ -4,7 +4,6 @@ import {
   collectStreets,
   type CityState,
   BuildingType,
-  type UtilityLayer,
   type ZoneDensity,
   type WorldState,
   type EdgeDirection,
@@ -98,7 +97,8 @@ import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
 import { groundAt } from './world/ground.js';
 import { CityLoading } from './ui/CityLoading.js';
-import { UtilityLayerEditor, type MapLayer } from './ui/UtilityLayerEditor.js';
+import { isTransportType } from './world/transportView.js';
+import { UtilityLayerEditor, placementLayer, type MapLayer } from './ui/UtilityLayerEditor.js';
 import { BuildingCard } from './ui/BuildingCard.js';
 import { PerfHud } from './ui/PerfHud.js';
 
@@ -379,6 +379,9 @@ const toolbar = new Toolbar(
     const targetLayer = getBuildingUtilityLayer(type);
     if (targetLayer !== 'surface') {
       setActiveLayer(targetLayer);
+    } else if (utilityLayerEditor.getLayer() === 'transport' && !isTransportType(type)) {
+      // It would be hidden as soon as it was built.
+      setActiveLayer('surface');
     }
     setToolMode('build');
     buildMode.select(type);
@@ -415,8 +418,7 @@ const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
     setActiveLayer(layer);
     const selected = buildMode.getSelectedType();
-    const placementLayer = layer === 'services' ? 'surface' : layer;
-    if (selected && getBuildingUtilityLayer(selected) !== placementLayer) {
+    if (selected && getBuildingUtilityLayer(selected) !== placementLayer(layer)) {
       setToolMode('pointer');
     }
   },
@@ -462,20 +464,38 @@ let moveAutoSwitchedLayer = false;
 /**
  * Switch the map layer. The Services layer is a view on top of the surface:
  * placement stays on the surface (service buildings are surface buildings),
- * but every service building's radius of effect is drawn.
+ * but every service building's radius of effect is drawn. The Transport layer
+ * is one too, with everything but the transport networks hidden.
  */
 function setActiveLayer(layer: MapLayer): void {
   if (layer !== 'surface') {
     toolbar.close();
   }
-  const utilityLayer: UtilityLayer = layer === 'services' ? 'surface' : layer;
+  const utilityLayer = placementLayer(layer);
+  const transport = layer === 'transport';
+  if (transport) {
+    // Nothing hidden may stay selected, in hand, or in the way of the bulldozer.
+    const selectedType = buildMode.getSelectedType();
+    const moving = buildMode.getMovingBuilding();
+    if (buildMode.getToolMode() === 'bulldoze' || (selectedType && !isTransportType(selectedType))
+      || (moving && !isTransportType(moving.type))) setToolMode('pointer');
+    const shownId = buildingCard.isVisible() ? buildingCard.getBuildingId() : null;
+    const shown = shownId ? cityState?.buildings.find(b => b.id === shownId) : undefined;
+    if (shown && !isTransportType(shown.type)) {
+      buildingCard.hide();
+      cityRenderer.setSelectedBuilding(null);
+    }
+  }
+  buildMode.pickable = transport ? isTransportType : null;
   buildMode.setActiveLayer(utilityLayer);
   buildTools.setActiveMode(buildMode.getToolMode(), utilityLayer === 'surface');
   const report = cityRenderer.setActiveLayer(utilityLayer);
   cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
+  cityRenderer.setTransportView(transport);
+  regionView.setTransportView(transport);
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
-  utilityExportIndicator.setLayer(utilityLayer);
+  utilityExportIndicator.setLayer(layer);
   if (cityState && buildingCard.isVisible()) buildingCard.refresh(cityState, report);
   setGridEditing(gridHelper, utilityLayer !== 'surface' || buildMode.getToolMode() !== 'pointer' || buildMode.isMoving());
 }
@@ -527,6 +547,8 @@ function setToolMode(mode: ToolMode): void {
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
   }
+  // Never bulldoze buildings that are hidden.
+  if (mode === 'bulldoze' && utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
   mapInput.cancel();
   buildMode.setToolMode(mode);
   // Zone colours show only with the zone tool, which turns them on once it is picked.
@@ -768,6 +790,8 @@ function pickExploreStart(clientX: number, clientY: number): void {
     footerIndicator.toast(EXPLORE_MODES[kind].none);
     return;
   }
+  // A trip runs into buildings, so they have to be seen.
+  if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
   setExplorePicking(null);
   mapInput.enabled = false;
   refreshExploreButton();
@@ -943,19 +967,20 @@ function pickBusStop(clientX: number, clientY: number): void {
   busLineEditor.tapCell(x, z, id ? cityState.buildings.find(b => b.id === id) : undefined);
 }
 
-/** Lines show while one is drawn (all of them, the draft on top) and for a selected Bus Depot. */
+/** Lines show while one is drawn (all of them, the draft on top), for a selected Bus Depot, and on the Transport layer (all). */
 function syncBusLineOverlay(): void {
   const lines = cityState?.busLines ?? [];
   const cardId = buildingCard.isVisible() ? buildingCard.getBuildingId() : null;
   const depot = cardId ? cityState?.buildings.find(b => b.id === cardId && b.type === BuildingType.TRANS_BUS_DEPOT) : undefined;
   const editing = busLineEditor.isOpen();
-  const mode = editing ? 'edit' : depot ? `depot:${depot.id}` : '';
+  const all = !depot && utilityLayerEditor.getLayer() === 'transport';
+  const mode = editing ? 'edit' : depot ? `depot:${depot.id}` : all ? 'all' : '';
   // Cheap to build each frame: a handful of short lines.
   const key = mode && `${mode}|${cityState?.id}|${cityState?.buildings.length}|${JSON.stringify(lines)}|${JSON.stringify(busLineDraft)}`;
   if (key === busOverlayKey) return;
   busOverlayKey = key;
   if (!cityState || !mode) return busLineOverlay.clear();
-  const shown = editing ? lines : lines.filter(l => l.startDepotId === depot!.id || l.endDepotId === depot!.id);
+  const shown = editing || all ? lines : lines.filter(l => l.startDepotId === depot!.id || l.endDepotId === depot!.id);
   const focus = new Set(editing ? [] : shown.map(l => l.id));
   busLineOverlay.show(cityState, shown, focus, editing ? busLineDraft : null);
 }
@@ -2010,7 +2035,7 @@ window.addEventListener('keydown', (e) => {
   } else if (cityState) {
     if (buildMode.getSelectedType() || buildMode.getToolMode() === 'bulldoze') {
       setToolMode('pointer');
-    } else if (cityRenderer.getActiveLayer() !== 'surface' || cityRenderer.isServiceViewActive()) {
+    } else if (utilityLayerEditor.getLayer() !== 'surface') {
       setActiveLayer('surface');
     } else if (!toolbar.close()) {
       gameMenu.show();

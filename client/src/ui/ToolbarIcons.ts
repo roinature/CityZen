@@ -163,6 +163,14 @@ export const LAYER_ICONS = {
     '<circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.16"/>' +
     '<circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
   ),
+  transport: svg(
+    '<path d="M6 19C6 12 18 12 18 5"/>' +
+    '<path d="M6 5v3.5M18 15.5V19"/>' +
+    '<circle cx="6" cy="5" r="2" fill="currentColor" fill-opacity="0.24"/>' +
+    '<circle cx="18" cy="5" r="2" fill="currentColor" fill-opacity="0.24"/>' +
+    '<circle cx="6" cy="19" r="2" fill="currentColor" fill-opacity="0.24"/>' +
+    '<circle cx="18" cy="19" r="2" fill="currentColor" fill-opacity="0.24"/>',
+  ),
   inspector: svg(
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M8.5 15.5v-3M12 15.5V8.5M15.5 15.5v-5"/>',

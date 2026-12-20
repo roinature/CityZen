@@ -414,6 +414,8 @@ export class BuildMode {
    * true when it handled the tap (a connection point beacon on the map edge).
    */
   onPointerPick: ((clientX: number, clientY: number) => boolean) | null = null;
+  /** Types the pointer tool may select; null for all. */
+  pickable: ((type: BuildingType) => boolean) | null = null;
   onSelectBuilding: ((building: PlacedBuilding | null) => void) | null = null;
   /** Reports the cost of what is about to be placed (null = nothing), whether affordable, any terrain-leveling fee included, and optional invalid placement hint. */
   onDragCostUpdate: ((cost: number | null, affordable?: boolean, gradingCost?: number, invalidReason?: string) => void) | null = null;
@@ -1363,7 +1365,7 @@ export class BuildMode {
       }
       if (this.checkEdgeRoadClick(pos)) return;
       const picked = this.currentCityState
-        ? this.raycaster.pickBuilding(x, y, cam, this.currentCityState)
+        ? this.raycaster.pickBuilding(x, y, cam, this.currentCityState, this.pickable ?? undefined)
         : null;
       this.onSelectBuilding?.(picked);
       return;

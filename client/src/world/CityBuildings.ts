@@ -15,6 +15,7 @@ import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhous
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
+import { isTransportType } from './transportView.js';
 import { planFoundationRamp, rampGeometry, rampObstacles, type Foundation, type FoundationRamp } from './FoundationRamps.js';
 import { FLOOR_PLANS } from './floorplans/index.js';
 import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
@@ -532,6 +533,8 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
 /** All zone buildings, instanced, so the whole city keeps its detail at every zoom. */
 export class CityBuildings {
   readonly group = new THREE.Group();
+  /** The foundations and ramps of transport buildings alone, shown in place of `group` on the Transport layer. */
+  readonly transportPlinths = new THREE.Group();
   private night = { value: 0 };
   /** The rowhouses' facades, drawn only as detailed as they look from the camera. */
   private facades = new InstanceDetail(CELL_SIZE);
@@ -589,6 +592,8 @@ export class CityBuildings {
 
   constructor() {
     this.group.name = 'city-buildings';
+    this.transportPlinths.name = 'transport-plinths';
+    this.transportPlinths.visible = false;
   }
 
   setPascalDesign(lotId: string, building: PascalBuilding): void {
@@ -731,15 +736,20 @@ export class CityBuildings {
     }
     // A building's own street door fronts its lot; models bring their front with their site.
     const doors = this.footprints.flatMap(o => o.entrance ? [o.entrance] : []);
-    const ramps = foundations.flatMap(f => {
+    const planRamps = (lots: typeof foundations) => lots.flatMap(f => {
       const door = f.front ? undefined : doors.find(e => e.x >= f.x - 0.1 && e.x <= f.x + f.w + 0.1 && e.z >= f.z - 0.1 && e.z <= f.z + f.d + 0.1);
       return planFoundationRamp(door ? { ...f, front: [door.fx, door.fz] } : f, roads, options.ground) ?? [];
     });
+    const ramps = planRamps(foundations);
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
     this.drawUnits(units, options.style);
     this.disposeNamed('foundations', 'foundation-ramps');
-    this.addFoundations(foundations, options.style);
-    this.addRamps(ramps, options.style);
+    this.addFoundations(this.group, foundations, options.style);
+    this.addRamps(this.group, ramps, options.style);
+    const transportLots = new Set(buildings.filter(b => isTransportType(b.type)).map(b => `${b.position.x},${b.position.z}`));
+    const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
+    this.addFoundations(this.transportPlinths, transportFoundations, options.style);
+    this.addRamps(this.transportPlinths, planRamps(transportFoundations), options.style);
     this.addZoneTints(buildings, options.ground);
     this.known = new Set(units.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);
@@ -885,8 +895,8 @@ export class CityBuildings {
   }
 
   private disposeNamed(...names: string[]): void {
-    for (const child of this.group.children.filter(child => names.includes(child.name))) {
-      this.group.remove(child);
+    for (const child of [...this.group.children, ...this.transportPlinths.children].filter(child => names.includes(child.name))) {
+      child.removeFromParent();
       const mesh = child as THREE.Mesh;
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
@@ -1990,7 +2000,7 @@ export class CityBuildings {
   }
 
   /** Plinths under buildings on sloping ground, from their pad down into the ground. */
-  private addFoundations(foundations: Array<GridRect & { top: number; bottom: number }>, style: CityStyle): void {
+  private addFoundations(parent: THREE.Group, foundations: Array<GridRect & { top: number; bottom: number }>, style: CityStyle): void {
     if (!foundations.length) return;
     const mesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
@@ -2007,11 +2017,11 @@ export class CityBuildings {
       mesh.setMatrixAt(i, this.transform);
     });
     mesh.computeBoundingSphere();
-    this.group.add(mesh);
+    parent.add(mesh);
   }
 
   /** Ramps from the street up onto raised lots (see FoundationRamps). */
-  private addRamps(ramps: readonly FoundationRamp[], style: CityStyle): void {
+  private addRamps(parent: THREE.Group, ramps: readonly FoundationRamp[], style: CityStyle): void {
     if (!ramps.length) return;
     const mesh = new THREE.Mesh(
       rampGeometry(ramps),
@@ -2020,7 +2030,7 @@ export class CityBuildings {
     mesh.name = 'foundation-ramps';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.group.add(mesh);
+    parent.add(mesh);
   }
 
   /** Zone colours (shaded light → dark by density) over every lot, shown only while the zone tool is selected. */

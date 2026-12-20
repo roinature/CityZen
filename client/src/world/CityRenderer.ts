@@ -25,6 +25,7 @@ import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
+import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
 
@@ -86,6 +87,8 @@ export class CityRenderer {
   private impostor: TownImpostor | null = null;
   /** What the impostor was built from, to build it again when the town changes. */
   private impostorMassing: readonly Massing[] | null = null;
+  /** The Transport layer: only roads, railways and the buildings that serve them are drawn. */
+  private transportView = false;
   private selectionId: string | null = null;
   private selectionVariant = '';
   private selectionPulse = 0;
@@ -94,6 +97,7 @@ export class CityRenderer {
     scene.add(
       this.construction.group,
       this.buildings.group,
+      this.buildings.transportPlinths,
       this.railSurface.group,
       this.bridges.group,
       this.furniture.group,
@@ -127,6 +131,16 @@ export class CityRenderer {
         this.buildings.setLayerOpacity(opacity);
         this.applyModelsOpacity(opacity);
       }
+    });
+  }
+
+  /** Show/hide the Transport map layer: the town's roads and railways without the buildings, trees and street props. */
+  setTransportView(active: boolean): void {
+    if (active === this.transportView) return;
+    this.onGround(() => {
+      this.transportView = active;
+      this.construction.transportOnly = active;
+      this.syncImpostor();
     });
   }
 
@@ -290,10 +304,16 @@ export class CityRenderer {
 
   /** Show the impostor in place of the full town while distant, built from the town as it stands. */
   private syncImpostor(): void {
-    const massing = this.distant ? this.buildings.getMassing() : null;
-    this.buildings.group.visible = !massing;
-    this.construction.group.visible = !massing;
-    for (const { group } of this.models.values()) group.visible = !massing;
+    const transport = this.transportView;
+    // The Transport layer hides what the impostor stands in for.
+    const massing = this.distant && !transport ? this.buildings.getMassing() : null;
+    this.buildings.group.visible = !massing && !transport;
+    this.buildings.transportPlinths.visible = transport;
+    this.construction.group.visible = !this.distant;
+    this.furniture.group.visible = !transport;
+    this.utilities.powerLinesGroup.visible = !transport;
+    this.emergencies.group.visible = !transport;
+    for (const { group, type } of this.models.values()) group.visible = !massing && (!transport || isTransportType(type));
     if (massing === this.impostorMassing) return;
     this.impostorMassing = massing;
     this.disposeImpostor();
@@ -401,6 +421,7 @@ export class CityRenderer {
 
   private bindConstruction(): void {
     this.construction.bind(this.buildings.group);
+    this.construction.bind(this.buildings.transportPlinths);
     this.boundBuildings = this.buildings.revision;
     if (this.surface) this.construction.bind(this.surface);
     this.construction.bind(this.railSurface.group, 'rail');
@@ -668,6 +689,8 @@ export class CityRenderer {
     if (this.construction.group.children.length) this.bindConstruction();
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
+    // Models made just now follow the Transport layer too.
+    if (this.transportView) this.syncImpostor();
     this.utilities.rebuild(this.operating ?? state);
     if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(this.operating ?? state);
     if (this.selectionId) {

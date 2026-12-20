@@ -4,6 +4,7 @@ import {
   type Footprint, type PlacedBuilding,
 } from '@cityzen/shared';
 import { groundAt, groundPitch } from './ground.js';
+import { isTransportType } from './transportView.js';
 
 interface Site {
   building: PlacedBuilding;
@@ -80,6 +81,8 @@ function scaffold(site: Site): void {
 /** A tile mask clips the existing batched meshes without rebuilding the city as work advances. */
 export class ConstructionSites {
   readonly group = new THREE.Group();
+  /** Show only work on roads, railways and transport buildings. */
+  transportOnly = false;
   private sites = new Map<string, Site>();
   private pixels = new Float32Array(0);
   private mask?: THREE.DataTexture;
@@ -209,7 +212,7 @@ export class ConstructionSites {
       const z = rect.z + rect.d * (0.5 + dz * (p - 0.5));
       const facade = THREE.MathUtils.clamp((p - 0.28) / 0.65, 0, 1);
       const cutoff = segment ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
-      prop.visible = confirmed >= site.start;
+      prop.visible = confirmed >= site.start && (!this.transportOnly || isTransportType(site.building.type));
       prop.position.set(x, segment ? groundAt(x, z) + 0.04 : base, z);
       if (segment) {
         const yaw = Math.atan2(-dz, dx);

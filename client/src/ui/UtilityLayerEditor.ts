@@ -8,7 +8,9 @@ import {
   SERVICE_RADIUS_DEFS,
   SERVICE_SERIES_META,
   SERVICE_SERIES_ORDER,
+  evaluateBusNetwork,
   evaluateCityUtilities,
+  getTransitCoverageShare,
   getUtilityWarnings,
   waterCost,
   evaluateServiceCoverage,
@@ -16,6 +18,8 @@ import {
   getServiceRadius,
   getServiceSeries,
   hasServiceRadius,
+  isRailTrack,
+  isRoad,
   isUtilityConduit,
   isZone,
   type CityState,
@@ -27,14 +31,20 @@ import {
 } from '@cityzen/shared';
 import type { ServiceFilter } from '../world/ServiceCoverageOverlay.js';
 import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHappiness } from '../world/zoneHappiness.js';
+import { isTransportType } from '../world/transportView.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
-/** Map layers in the switcher: the utility layers plus the view-only Services layer. */
-export type MapLayer = UtilityLayer | 'services';
+/** Map layers in the switcher: the utility layers plus the Services and Transport layers, which are views of the surface. */
+export type MapLayer = UtilityLayer | 'services' | 'transport';
+
+/** The layer that building on this map layer happens on. */
+export function placementLayer(layer: MapLayer): UtilityLayer {
+  return layer === 'services' || layer === 'transport' ? 'surface' : layer;
+}
 
 export interface UtilityLayerCallbacks {
   onSelectLayer: (layer: MapLayer) => void;
@@ -91,6 +101,14 @@ const LAYER_META: ReadonlyArray<{
     title: 'Service Coverage',
     accent: '#b39ddb',
     icon: LAYER_ICONS.services,
+    types: [],
+  },
+  {
+    id: 'transport',
+    label: 'Transport',
+    title: 'Transport Networks',
+    accent: '#ffb74d',
+    icon: LAYER_ICONS.transport,
     types: [],
   },
 ];
@@ -222,10 +240,11 @@ export class UtilityLayerEditor {
       btn.setAttribute('aria-selected', String(meta.id === 'surface'));
       btn.setAttribute('aria-pressed', String(meta.id === 'surface'));
       btn.dataset.tooltipTitle = meta.title;
-      btn.dataset.tooltipSub = meta.id === 'surface' ? 'Normal city view (L)' : 'Click to edit (L)';
+      btn.dataset.tooltipSub = meta.id === 'surface' ? 'Normal city view (L)'
+        : meta.id === 'transport' ? 'Roads, rail and bus lines without the buildings (L)' : 'Click to edit (L)';
       btn.innerHTML = meta.icon;
 
-      if (meta.id !== 'surface') {
+      if (meta.id !== 'surface' && meta.id !== 'transport') {
         const dot = document.createElement('span');
         dot.className = 'utility-layer-dot';
         btn.appendChild(dot);
@@ -371,7 +390,7 @@ export class UtilityLayerEditor {
   }
 
   cycleLayer(): MapLayer {
-    const order: MapLayer[] = ['surface', 'power', 'water', 'sewage', 'services'];
+    const order: MapLayer[] = ['surface', 'power', 'water', 'sewage', 'services', 'transport'];
     const next = order[(order.indexOf(this.activeLayer) + 1) % order.length];
     this.callbacks.onSelectLayer(next);
     return next;
@@ -399,6 +418,8 @@ export class UtilityLayerEditor {
       if (layer === 'services') {
         this.renderServiceTools();
         this.renderServiceLegend();
+      } else if (layer === 'transport') {
+        this.renderTransportTools();
       } else {
         this.renderLayerTools(layer);
         this.renderLegend(layer);
@@ -466,6 +487,65 @@ export class UtilityLayerEditor {
     this.updateStatusDots();
     if (!this.panel.hidden) {
       this.refreshStats();
+    }
+  }
+
+  /** Nothing is built from this view's own rail: it holds the stats and legend. */
+  private renderTransportTools(): void {
+    const meta = LAYER_META.find(m => m.id === 'transport')!;
+    this.titleEl.textContent = meta.title;
+    this.titleEl.style.color = meta.accent;
+    this.toolsRail.replaceChildren();
+    this.toolButtons.clear();
+    this.filterButtons.clear();
+    this.serviceBuildings = null;
+    this.bulldozeBtn = null;
+    this.legendEl.replaceChildren();
+    this.appendInspectorButton('transport', meta.title);
+    this.inspectorDot?.remove();
+    this.inspectorDot = null;
+  }
+
+  private refreshTransportStats(): void {
+    const state = this.lastState;
+    if (!state) {
+      this.statsEl.textContent = '';
+      this.hintEl.textContent = '';
+      this.legendEl.replaceChildren();
+      return;
+    }
+    const lines = state.busLines ?? [];
+    const report = evaluateBusNetwork(state);
+    const coverage = Math.round(getTransitCoverageShare(state, report) * 100);
+    const roads = state.buildings.filter(b => isRoad(b.type)).length;
+    const broken = lines.filter(line => !report.routes.get(line.id)?.ok).length;
+    this.renderStatRows([
+      ['Road Tiles', `${roads}`],
+      ['Rail Tiles', `${state.buildings.filter(b => isRailTrack(b.type)).length}`],
+      ['Bus Lines', `${lines.length}`],
+      ['Bus Stops', `${new Set(lines.flatMap(line => line.stops.map(s => `${s.x},${s.z}`))).size}`],
+      ['Homes Near a Bus Stop', `${coverage}%`],
+    ]);
+    // More is better here, so a full meter is not an overload.
+    this.setMeter(coverage, '#ffb74d');
+    this.meterFillEl.style.backgroundColor = '#ffb74d';
+    this.hintEl.textContent = roads === 0
+      ? 'No roads yet. Build some to start the network.'
+      : broken > 0
+        ? `${broken} bus line${broken === 1 ? ' has' : 's have'} no complete route. Check that roads join ${broken === 1 ? 'its' : 'their'} stops and depots.`
+        : lines.length === 0
+          ? 'No bus lines yet. Build a Bus Depot and open its card to draw one.'
+          : 'Numbered pins mark bus stops. Select a Bus Depot to edit its lines.';
+
+    this.legendEl.replaceChildren();
+    for (const line of lines) {
+      const chip = document.createElement('span');
+      chip.className = 'utility-legend-item';
+      const swatch = document.createElement('i');
+      swatch.style.background = line.color;
+      // Line names are typed by players: text, never HTML.
+      chip.append(swatch, line.name);
+      this.legendEl.appendChild(chip);
     }
   }
 
@@ -822,6 +902,10 @@ export class UtilityLayerEditor {
       this.refreshServiceStats();
       return;
     }
+    if (this.activeLayer === 'transport') {
+      this.refreshTransportStats();
+      return;
+    }
     const report = this.lastReport;
     if (!report || !this.lastState) {
       this.statsEl.textContent = '';
@@ -964,6 +1048,8 @@ export class UtilityLayerEditor {
       const filter = this.serviceFilter;
       if (filter === 'happiness') return [];
       list = state.buildings.filter(b => hasServiceRadius(b.type) && getServiceSeries(b.type) === filter);
+    } else if (this.activeLayer === 'transport') {
+      list = state.buildings.filter(b => isTransportType(b.type) && !isRoad(b.type) && !isRailTrack(b.type));
     } else {
       const types = new Set(LAYER_META.find(m => m.id === this.activeLayer)!.types);
       list = state.buildings.filter(b => types.has(b.type) && !isUtilityConduit(b.type));
