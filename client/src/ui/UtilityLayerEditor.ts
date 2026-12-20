@@ -30,6 +30,7 @@ import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHapp
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
+import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
 /** Map layers in the switcher: the utility layers plus the view-only Services layer. */
@@ -186,6 +187,8 @@ export class UtilityLayerEditor {
   private inspectorBtn: HTMLButtonElement | null = null;
   private inspectorDot: HTMLSpanElement | null = null;
 
+  /** What the city can spend; Infinity with unlimited money. */
+  private funds = Infinity;
   private activeLayer: MapLayer = 'surface';
   private activeBuilding: BuildingType | null = null;
   private activeToolMode: ToolMode = 'pointer';
@@ -558,7 +561,9 @@ export class UtilityLayerEditor {
       btn.dataset.tooltipTitle = def.label;
       btn.dataset.tooltipSub = `${formatBuildingSpec(type)} · reach ${SERVICE_RADIUS_DEFS[type]!.radius}`;
       applyBuildingRoundIcon(btn, type);
-      btn.addEventListener('click', () => this.callbacks.onSelectBuilding(type, 'services'));
+      btn.addEventListener('click', () => {
+        if (!isClickBlocked(btn)) this.callbacks.onSelectBuilding(type, 'services');
+      });
       group.appendChild(btn);
       this.toolButtons.set(type, btn);
     }
@@ -658,7 +663,9 @@ export class UtilityLayerEditor {
       btn.dataset.tooltipTitle = def.label;
       btn.dataset.tooltipSub = formatBuildingSpec(type);
       applyBuildingRoundIcon(btn, type);
-      btn.addEventListener('click', () => this.callbacks.onSelectBuilding(type, layer));
+      btn.addEventListener('click', () => {
+        if (!isClickBlocked(btn)) this.callbacks.onSelectBuilding(type, layer);
+      });
       this.toolsRail.appendChild(btn);
       this.toolButtons.set(type, btn);
     }
@@ -696,8 +703,14 @@ export class UtilityLayerEditor {
       : this.inspectorOpen ? 'Hide stats & legend' : 'Show stats & legend';
   }
 
+  setFunds(funds: number): void {
+    this.funds = funds;
+    this.syncToolSelection();
+  }
+
   private syncToolSelection(): void {
     for (const [type, btn] of this.toolButtons) {
+      setAffordable(btn, this.funds >= getMinimumBuildCost(type));
       btn.setAttribute('aria-pressed', String(this.activeToolMode === 'build' && this.activeBuilding === type));
     }
     if (this.bulldozeBtn) {

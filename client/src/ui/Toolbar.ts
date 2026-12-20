@@ -11,6 +11,7 @@ import {
   getBuildingSvgIcon,
   getDensityIcon,
 } from './ToolbarIcons.js';
+import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface MainCategory {
@@ -67,6 +68,8 @@ export class Toolbar {
   private itemButtons = new Map<BuildingType, HTMLButtonElement>();
   private densityButtons = new Map<ZoneDensity, HTMLButtonElement>();
 
+  /** What the city can spend; Infinity with unlimited money. */
+  private funds = Infinity;
   private activeType: BuildingType | null = null;
   private activeDensity: ZoneDensity | null = null;
   private openCategory: string | null = null;
@@ -299,6 +302,7 @@ export class Toolbar {
       btn.dataset.tooltipSub = `${def.label} · ${cost}`;
 
       btn.addEventListener('click', () => {
+        if (isClickBlocked(btn)) return;
         if (this.activeType === zoneType && this.activeDensity === density) {
           this.activeDensity = null;
           this.onSelect(zoneType);
@@ -313,6 +317,7 @@ export class Toolbar {
       this.level3Rail.appendChild(btn);
     }
 
+    this.syncAffordability();
     this.level3Rail.scrollTop = 0;
     this.syncZoneExpanded();
   }
@@ -358,6 +363,7 @@ export class Toolbar {
         btn.setAttribute('aria-controls', 'build-catalog-l3');
         btn.setAttribute('aria-expanded', String(this.openZoneType === type));
         btn.addEventListener('click', () => {
+          if (isClickBlocked(btn)) return;
           if (this.openZoneType === type) {
             this.closeLevel3();
             return;
@@ -366,7 +372,7 @@ export class Toolbar {
         });
       } else {
         btn.addEventListener('click', () => {
-          this.onSelect(type);
+          if (!isClickBlocked(btn)) this.onSelect(type);
         });
       }
 
@@ -374,6 +380,7 @@ export class Toolbar {
       container.appendChild(btn);
     }
 
+    this.syncAffordability();
     container.scrollTop = 0;
   }
 
@@ -439,6 +446,16 @@ export class Toolbar {
         String(this.openZoneType !== null && this.activeType === this.openZoneType && this.activeDensity === density),
       );
     }
+  }
+
+  setFunds(funds: number): void {
+    this.funds = funds;
+    this.syncAffordability();
+  }
+
+  private syncAffordability(): void {
+    for (const [type, btn] of this.itemButtons) setAffordable(btn, this.funds >= getMinimumBuildCost(type));
+    for (const [density, btn] of this.densityButtons) setAffordable(btn, this.funds >= ZONE_DENSITY_COSTS[density]);
   }
 
   dismissPicker(): boolean {

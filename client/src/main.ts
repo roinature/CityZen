@@ -641,6 +641,10 @@ const toggleFinancePanel = () => {
 };
 
 resourceBar.onOpenFinance = toggleFinancePanel;
+resourceBar.onFundsChange = funds => {
+  toolbar.setFunds(funds);
+  utilityLayerEditor.setFunds(funds);
+};
 resourceBar.onRenameCity = () => {
   if (!cityState || isReadOnlyCity) return;
   const { id, name: current } = cityState;
