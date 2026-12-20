@@ -1,9 +1,19 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { TRUE_TERRAIN_SCALE, buildHeightField, loadSiteRegion, setSiteRegionLoader, terrainCell } from '@cityzen/shared';
-import { scatterTrees } from '../src/world/countryTrees.ts';
+import { TRUE_TERRAIN_SCALE, buildHeightField, createEmptyGrid, loadSiteRegion, setSiteRegionLoader, terrainCell } from '@cityzen/shared';
+import { scatterTrees, unbuilt } from '../src/world/countryTrees.ts';
 import { REGION_GROUND_LIFT, type GroundTile } from '../src/world/regionGround.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+const { LAND_MAP_SIZE, landPixels } = await import('../src/world/LandMap.ts');
 
 setSiteRegionLoader(async id => new Uint8Array(await readFile(new URL(`../public/terrain/${id}.bin`, import.meta.url))));
 const N = 64;
@@ -56,4 +66,35 @@ test('land kept clear grows no trees, and the rest stay where they were', async 
   assert.ok(kept.length < all.length);
   assert.ok(kept.every(tree => !clear(tree.x, tree.z)));
   assert.deepEqual(kept, all.filter(tree => !clear(tree.x, tree.z)));
+});
+
+test('trees make way for what is built, by a crown\'s width', () => {
+  const grid = createEmptyGrid(N);
+  assert.ok(unbuilt(grid, 10.5, 10.5));
+  grid[10][10].buildingId = 'home';
+  assert.equal(unbuilt(grid, 10.5, 10.5), false);
+  assert.equal(unbuilt(grid, 11.2, 10.5), false, 'its crown would reach into the wall');
+  assert.ok(unbuilt(grid, 11.6, 10.5));
+  grid[20][20].waterPipeId = 'pipe';
+  assert.ok(unbuilt(grid, 20.5, 20.5), 'pipes run under the trees');
+});
+
+test('the ground is painted as sea only where there is sea, with no blue on the land', async () => {
+  const site = 'tel-aviv-coast';
+  await loadSiteRegion(site);
+  const pixels = landPixels(site);
+  const perCell = LAND_MAP_SIZE / N;
+  let sea = 0, land = 0;
+  for (let z = 1; z < N - 1; z++) {
+    for (let x = 1; x < N - 1; x++) {
+      const around = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dz => terrainCell(site, x + dx, z + dz).water));
+      if (around.some(water => water !== around[0])) continue; // The shore itself may go either way.
+      const at = ((z * perCell + 2) * LAND_MAP_SIZE + x * perCell + 2) * 4;
+      const blue = pixels[at + 2] > pixels[at + 1];
+      assert.equal(blue, around[0], `cell ${x}, ${z}`);
+      if (blue) sea++;
+      else land++;
+    }
+  }
+  assert.ok(sea > 100 && land > 1000, `${sea} of sea, ${land} of land`);
 });

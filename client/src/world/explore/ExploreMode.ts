@@ -384,7 +384,7 @@ export class ExploreMode {
         ? candidate.board(this.world, handoff.target)
         : candidate instanceof RideTraveller && handoff.target
         ? (candidate.board(this.world, handoff.target, !!handoff.vessel), true)
-        : candidate.place(this.world, handoff.x, handoff.z, true);
+        : candidate.place(this.world, handoff.x, handoff.z, true, handoff.exact ? { yaw: handoff.yaw } : undefined);
       if (ok) {
         next = candidate;
         break;
@@ -392,6 +392,12 @@ export class ExploreMode {
       candidate.dispose();
     }
     if (!next) return;
+    if (old instanceof WalkTraveller && next instanceof CarTraveller && next.supportsDriver) {
+      next.enterCharacter(old.takeCharacter());
+    } else if (old instanceof CarTraveller && next instanceof WalkTraveller) {
+      const character = old.takeCharacter();
+      if (character) next.acceptCharacter(character);
+    }
     this.scene.remove(old.object);
     old.dispose();
     this.world.traffic.setPlayer(null);

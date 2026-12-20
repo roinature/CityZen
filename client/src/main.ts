@@ -502,6 +502,7 @@ function setActiveLayer(layer: MapLayer): void {
   cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
   cityRenderer.setTransportView(transport);
   regionView.setTransportView(transport);
+  regionView.setHomeWooded(layer === 'surface');
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
   utilityExportIndicator.setLayer(layer);

@@ -20,18 +20,18 @@ interface TreeKind {
 }
 
 const LEAFY: TreeKind[] = [
-  { plant: 'small-leaved-lime', pine: false, gain: 1.8 },
-  { plant: 'field-maple', pine: false, gain: 1.8 },
-  { plant: 'silver-birch', pine: false, gain: 1.8 },
-  { plant: 'chinese-pistache', pine: false, gain: 1.8 },
-  { plant: 'pine', pine: true, gain: 1.4 },
+  { plant: 'small-leaved-lime', pine: false, gain: 1.55 },
+  { plant: 'field-maple', pine: false, gain: 1.55 },
+  { plant: 'silver-birch', pine: false, gain: 1.55 },
+  { plant: 'chinese-pistache', pine: false, gain: 1.55 },
+  { plant: 'pine', pine: true, gain: 0.85 },
 ];
 const MEDITERRANEAN: TreeKind[] = [
-  { plant: 'chinese-pistache', pine: false, gain: 1.8 },
-  { plant: 'field-maple', pine: false, gain: 1.8 },
-  { plant: 'mediterranean-olive', pine: false, gain: 1.8 },
-  { plant: 'pine', pine: true, gain: 1.4 },
-  { plant: 'italian-cypress', pine: true, gain: 1.8 },
+  { plant: 'chinese-pistache', pine: false, gain: 1.55 },
+  { plant: 'field-maple', pine: false, gain: 1.55 },
+  { plant: 'mediterranean-olive', pine: false, gain: 1.55 },
+  { plant: 'pine', pine: true, gain: 0.85 },
+  { plant: 'italian-cypress', pine: true, gain: 1.55 },
 ];
 const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
   'Israel', 'Spain', 'Greece', 'Italy', 'Turkey', 'Morocco', 'Egypt', 'United Arab Emirates',
@@ -56,40 +56,132 @@ interface WoodModel {
   radius: number;
 }
 
-/** A pine the models lack: whorls of drooping boughs around a trunk. */
+/** A spray of needles on an alpha mask: the twig runs up the middle, from its foot at v = 0. */
+function needleTexture(): THREE.DataTexture {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  // Green even where nothing is drawn, so smaller copies don't darken at the edges.
+  for (let i = 0; i < data.length; i += 4) data.set([78, 112, 62, 0], i);
+  let seed = 4711;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const stroke = (x: number, y: number, angle: number, length: number, width: number, color: readonly number[]) => {
+    for (let t = 0; t < length; t += 0.5) {
+      const thick = Math.max(0.6, width * (1 - t / length));
+      for (let w = -thick; w <= thick; w += 0.5) {
+        const px = Math.round(x + Math.sin(angle) * t + Math.cos(angle) * w);
+        const py = Math.round(y + Math.cos(angle) * t - Math.sin(angle) * w);
+        if (px < 0 || py < 0 || px >= size || py >= size) continue;
+        data.set([color[0], color[1], color[2], 255], (py * size + px) * 4);
+      }
+    }
+  };
+  const bark = [84, 66, 46];
+  const needles = (x: number, y: number, angle: number, length: number) => {
+    for (let t = 0; t < length; t += 1.6) {
+      for (const side of [-1, 1]) {
+        const light = 0.75 + random() * 0.6;
+        stroke(x + Math.sin(angle) * t, y + Math.cos(angle) * t, angle + side * (0.55 + random() * 0.5), 11 + random() * 9, 1.1, [78 * light, 112 * light, 62 * light]);
+      }
+    }
+  };
+  needles(size / 2, 0, 0, size - 20);
+  for (let y = 12; y < size - 30; y += 15) {
+    for (const side of [-1, 1]) {
+      // Twigs are longest low on the bough, which makes it a leaf shape.
+      const length = (size / 2 - 14) * Math.min(1, 0.45 + y / 90) * (1 - (y / size) ** 1.8) * (0.8 + random() * 0.3);
+      const angle = side * (0.85 + random() * 0.2);
+      stroke(size / 2, y, angle, length, 1.2, bark);
+      needles(size / 2, y, angle, length);
+    }
+  }
+  stroke(size / 2, 0, 0, size - 24, 2.4, bark);
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** A pine, which the models lack: whorls of drooping needle sprays around a trunk. */
 function pineParts(): WoodPart[] {
   const random = (i: number) => Math.abs(Math.sin(i * 127.1) * 43758.5) % 1;
   const positions: number[] = [];
-  const colors: number[] = [];
-  const WHORLS = 13, BOUGHS = 11;
-  const put = (x: number, y: number, z: number, light: number) => {
-    positions.push(x, y, z);
-    colors.push(0.12 * light, 0.23 * light, 0.1 * light);
-  };
+  const uvs: number[] = [];
+  const WHORLS = 24;
   for (let w = 0; w < WHORLS; w++) {
     const t = w / (WHORLS - 1);
-    const y = 0.16 + t * 0.7;
-    const reach = 0.215 * (1 - t) ** 0.8 + 0.022;
-    const top = y + 0.1 + 0.05 * (1 - t);
-    for (let b = 0; b < BOUGHS; b++) {
-      const angle = ((b + (w % 2) * 0.5 + (random(w * 31 + b) - 0.5) * 0.5) / BOUGHS) * Math.PI * 2;
-      const length = reach * (0.72 + random(w * 17 + b * 3) * 0.42);
-      const half = (Math.PI / BOUGHS) * 1.15;
-      const at = (a: number, out: number, height: number, light: number) => put(Math.cos(a) * out, height, Math.sin(a) * out, light);
-      const tip = y - 0.03 - random(w + b * 7) * 0.025;
-      // Each bough is a ridge, lighter at its tip, dark where it meets the trunk.
-      at(angle + half, length * 0.5, y + 0.012, 0.6); at(angle, length, tip, 1.5); at(angle, 0, top, 0.5);
-      at(angle, 0, top, 0.5); at(angle, length, tip, 1.5); at(angle - half, length * 0.5, y + 0.012, 0.6);
+    const boughs = Math.round(8 - t * 3);
+    const reach = 0.235 * (1 - t) ** 0.85 + 0.03;
+    for (let b = 0; b < boughs; b++) {
+      const angle = ((b + (w % 2) * 0.5 + (random(w * 31 + b) - 0.5) * 0.6) / boughs) * Math.PI * 2;
+      const length = reach * (0.8 + random(w * 17 + b * 3) * 0.35);
+      const half = length * (0.42 + t * 0.2);
+      const y = 0.13 + t * 0.83 + (random(w * 5 + b * 11) - 0.5) * 0.03;
+      const droop = length * (0.6 - t * 0.5);
+      const tilt = (random(w * 3 + b * 13) - 0.5) * 0.6;
+      // Three points across and two along, folded down either side of the twig.
+      const at = (out: number, across: number) => {
+        const side = across * half;
+        positions.push(
+          Math.cos(angle) * out * length - Math.sin(angle) * side,
+          y - droop * out * out - Math.abs(side) * 0.45 + side * tilt,
+          Math.sin(angle) * out * length + Math.cos(angle) * side,
+        );
+        uvs.push(0.5 + across * 0.5, out);
+      };
+      for (const [from, to] of [[0, 0.5], [0.5, 1]]) {
+        for (const side of [-1, 1]) {
+          at(from, 0); at(to, 0); at(to, side);
+          at(from, 0); at(to, side); at(from, side);
+        }
+      }
     }
   }
   const boughs = new THREE.BufferGeometry();
   boughs.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  boughs.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  boughs.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   boughs.computeVertexNormals();
+  const needles = new THREE.MeshStandardMaterial({ map: needleTexture(), alphaTest: 0.4, roughness: 0.9, side: THREE.DoubleSide });
   return [
-    { geometry: boughs, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), foliage: true },
-    { geometry: new THREE.CylinderGeometry(0.008, 0.022, 0.9, 6).translate(0, 0.45, 0), material: new THREE.MeshStandardMaterial({ color: 0x5c4434, roughness: 1 }), foliage: false },
+    { geometry: boughs, material: needles, foliage: true },
+    { geometry: new THREE.CylinderGeometry(0.006, 0.02, 0.95, 7).translate(0, 0.475, 0), material: new THREE.MeshStandardMaterial({ color: 0x5c4434, roughness: 1 }), foliage: false },
   ];
+}
+
+/** Foliage that takes the light as one rounded crown: each leaf lit by its own face leaves half of them black. */
+function crownMaterial(source: THREE.Material): THREE.Material {
+  const material = source.clone() as THREE.MeshStandardMaterial;
+  material.normalMap = null;
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  material.customProgramCacheKey = () => 'cityzen-crown-v1';
+  return material;
+}
+
+/** Turn a crown's normals outward from its middle and up, keeping a little of each leaf's own. */
+function roundNormals(geometry: THREE.BufferGeometry): void {
+  const position = geometry.getAttribute('position');
+  const own = geometry.getAttribute('normal');
+  const normals = new Float32Array(position.count * 3);
+  const out = new THREE.Vector3();
+  const leaf = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    out.fromBufferAttribute(position, i);
+    // The underside counts as side, not as facing the ground, or it would be black.
+    out.y = Math.max(0, out.y - 0.5);
+    out.normalize();
+    leaf.fromBufferAttribute(own, i);
+    if (leaf.dot(out) < 0) leaf.negate();
+    out.addScaledVector(leaf, 0.4);
+    out.y += 0.45;
+    out.normalize().toArray(normals, i * 3);
+  }
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
 }
 
 async function loadParts(plant: string): Promise<WoodPart[]> {
@@ -105,7 +197,8 @@ const models = new Map<string, Promise<WoodModel>>();
 function loadModel(kind: TreeKind): Promise<WoodModel> {
   let pending = models.get(kind.plant);
   if (!pending) {
-    pending = loadParts(kind.plant).then(parts => {
+    pending = loadParts(kind.plant).then(source => {
+      const parts = source.map(part => part.foliage ? { ...part, material: crownMaterial(part.material) } : part);
       const bounds = new THREE.Box3();
       for (const { geometry } of parts) {
         geometry.computeBoundingBox();
@@ -126,6 +219,7 @@ function loadModel(kind: TreeKind): Promise<WoodModel> {
           radius = Math.max(radius, Math.hypot(point.x, point.y - 0.5, point.z));
         }
       }
+      for (const { geometry, foliage } of parts) if (foliage) roundNormals(geometry);
       const leaves = parts.reduce((sum, { geometry, foliage }) => sum
         + (foliage ? (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 : 0), 0);
       const extent = Math.max(size.x, size.y, size.z) / size.y;
@@ -264,7 +358,7 @@ const warmth = (tree: CountryTree) => (tree.angle * 7.3) % 1;
 
 /** Cells from the camera within which trees are models, and where each level of their detail ends. */
 const NEAR = 13 * CELL_SIZE;
-const LEVEL_ENDS = [3.5 * CELL_SIZE, 7 * CELL_SIZE, NEAR];
+const LEVEL_ENDS = [2.5 * CELL_SIZE, 6 * CELL_SIZE, NEAR];
 /** The models are chosen again once the camera has gone this far, and this many seconds have passed. */
 const EYE_STEP = 0.7 * CELL_SIZE;
 const EYE_SECONDS = 0.15;

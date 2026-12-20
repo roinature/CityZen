@@ -57,6 +57,8 @@ export interface Handoff {
   x: number;
   z: number;
   yaw: number;
+  /** Keep the landing position of a completed character animation. */
+  exact?: boolean;
   /** The existing vehicle to drive or ride. */
   target?: Rideable;
   vessel?: boolean;

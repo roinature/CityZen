@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
+import { CharacterCarPose } from './CharacterCarPose.js';
 
 /**
  * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
@@ -51,6 +52,10 @@ export class PersonAvatar {
   private landing = 0;
   private landTime = 0;
   private disposed = false;
+  private carRig?: CharacterCarPose;
+  private seated: { amount: number; duck: number; steer: number } | null = null;
+
+  get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
   constructor(onReady: () => void) {
     this.group.name = 'explore-person';
@@ -83,6 +88,12 @@ export class PersonAvatar {
       this.group.add(figure);
       this.figure = figure;
       this.mixer = mixer;
+      // Sample the standing hips before applying any seated pose requested while loading.
+      const seated = this.seated;
+      this.seated = null;
+      this.pose();
+      this.carRig = new CharacterCarPose(this.group);
+      this.seated = seated;
       this.pose();
       onReady();
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
@@ -93,6 +104,8 @@ export class PersonAvatar {
    * share of a jump's at take-off, so 1 down to -1 over a jump, or null on the ground.
    */
   update(dt: number, distance: number, rise: number | null): void {
+    if (this.seated) this.carRig?.reset();
+    this.seated = null;
     if (!this.figure || dt <= 0) return;
     const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
@@ -123,6 +136,12 @@ export class PersonAvatar {
     this.pose();
   }
 
+  /** Blend the same skinned character into the seat without swapping models or clips. */
+  carPose(amount: number, duck: number, steer = 0): void {
+    this.seated = { amount, duck, steer };
+    if (this.figure) this.pose();
+  }
+
   /** Where `speed` falls among the gaits' own paces, as a fractional index. */
   private gaitFor(speed: number): number {
     const g = this.gaits;
@@ -140,6 +159,16 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    if (this.seated) {
+      this.carRig?.reset();
+      for (const { action } of this.gaits) action.setEffectiveWeight(0);
+      this.idle!.time = 0;
+      this.idle!.setEffectiveWeight(1);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
+      this.mixer!.update(0);
+      this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer);
+      return;
+    }
     const loop = this.phase % 1;
     const upright = (1 - this.flying) * (1 - this.landing);
     this.gaits.forEach(({ action }, i) => {

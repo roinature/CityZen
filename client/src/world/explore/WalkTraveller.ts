@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { BuildingInterior } from './BuildingInterior.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
-import { PersonAvatar } from './PersonAvatar.js';
+import { PlayerFigure } from './PlayerFigure.js';
 import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
@@ -43,7 +43,6 @@ const MAX_PICK_DISTANCE = 4;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 const BOARD_CAR = 0.7;
 const BOARD_BOAT = 1.6;
-const SHIRTS = [0x2f6fb0, 0xc2453a, 0x3c8d5a, 0xe0a23a, 0x6b4fa0, 0x2d2f33];
 
 /** A pedestrian on foot: sidewalks, parks, plazas and crossings. Traffic stops for you. */
 export class WalkTraveller implements Traveller {
@@ -77,52 +76,34 @@ export class WalkTraveller implements Traveller {
   private footPhase = 0;
   private distance = 0;
   private view = 0;
-  private legs: THREE.Object3D[] = [];
-  private arms: THREE.Object3D[] = [];
-  private figure = new THREE.Group();
-  private fallback = new THREE.Group();
-  private avatar: PersonAvatar;
+  private character = new PlayerFigure();
+  private ownsCharacter = true;
+  private get figure(): THREE.Group { return this.character.group; }
+  private get fallback(): THREE.Group { return this.character.fallback; }
+  private get avatar() { return this.character.avatar; }
   private carDoor: { target: Rideable; side: DoorSide } | null = null;
   private boarding: { target: Rideable; elapsed: number } | null = null;
 
   constructor() {
-    const shirt = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
-    const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
-    const skin = mat(0xd9a77f), cloth = mat(shirt), trousers = mat(0x30353d), shoe = mat(0x1d1d1f), hair = mat(0x3a2a1f);
-    const box = (w: number, h: number, d: number, m: THREE.Material, y: number, parent: THREE.Object3D, x = 0, z = 0) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
-    };
-    // The figure faces +x like the vehicles do.
-    for (const side of [-1, 1]) {
-      const hip = new THREE.Group();
-      hip.position.set(0, 0.09, side * 0.017);
-      box(0.026, 0.085, 0.026, trousers, -0.042, hip);
-      box(0.04, 0.012, 0.026, shoe, -0.084, hip, 0.007);
-      this.fallback.add(hip);
-      this.legs.push(hip);
-      const shoulder = new THREE.Group();
-      shoulder.position.set(0, 0.155, side * 0.04);
-      box(0.018, 0.07, 0.018, cloth, -0.032, shoulder);
-      box(0.016, 0.014, 0.016, skin, -0.072, shoulder);
-      this.fallback.add(shoulder);
-      this.arms.push(shoulder);
-    }
-    box(0.038, 0.075, 0.064, cloth, 0.125, this.fallback);
-    box(0.034, 0.036, 0.032, skin, 0.183, this.fallback);
-    box(0.036, 0.012, 0.034, hair, 0.204, this.fallback, -0.002);
-    this.fallback.traverse(child => {
-      if (child instanceof THREE.Mesh) child.castShadow = false;
-    });
     const shadow = createContactShadow();
     shadow.scale.set(0.3 * BODY_SCALE, 1, 0.5 * BODY_SCALE);
-    this.fallback.scale.setScalar(BODY_SCALE);
-    this.figure.add(this.fallback);
-    this.avatar = new PersonAvatar(() => { this.fallback.visible = false; });
-    this.figure.add(this.avatar.group);
     this.object.add(shadow, this.figure);
+  }
+
+  /** Move the actual skeleton into the car, retaining its loaded mesh and materials. */
+  takeCharacter(): { character: PlayerFigure; position: THREE.Vector3; yaw: number } {
+    this.pose();
+    this.ownsCharacter = false;
+    this.figure.removeFromParent();
+    return { character: this.character, position: new THREE.Vector3(this.x * CELL_SIZE, this.y, this.z * CELL_SIZE), yaw: this.yaw };
+  }
+
+  acceptCharacter(character: PlayerFigure): void {
+    this.character.dispose();
+    this.character = character;
+    this.ownsCharacter = true;
+    character.reset();
+    this.object.add(character.group);
   }
 
   place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
@@ -280,6 +261,7 @@ export class WalkTraveller implements Traveller {
         || Math.hypot(this.x - boarding.target.x, this.z - boarding.target.z) > BOARD_CAR) {
         this.boarding = null;
       } else {
+        this.character.walk(dt, 0, null);
         boarding.elapsed += dt;
         if (boarding.elapsed >= .4) {
           this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target: boarding.target };
@@ -405,11 +387,7 @@ export class WalkTraveller implements Traveller {
     const speed = this.v;
     this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
-    this.legs[0].rotation.z = swing;
-    this.legs[1].rotation.z = -swing;
-    this.arms[0].rotation.z = -swing * 0.8;
-    this.arms[1].rotation.z = swing * 0.8;
-    this.avatar.update(dt, moved * CELL_SIZE, this.airborne ? this.vy / JUMP_SPEED : null);
+    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? this.vy / JUMP_SPEED : null, swing);
     this.pose();
     this.footsteps(world, dt, speed, input.shift, landedFrom);
 
@@ -518,7 +496,7 @@ export class WalkTraveller implements Traveller {
       this.z = this.outside.z;
     }
     this.interior.dispose();
-    this.avatar.dispose();
+    if (this.ownsCharacter) this.character.dispose();
     this.object.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       child.geometry.dispose();

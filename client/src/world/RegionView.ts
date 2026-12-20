@@ -147,6 +147,7 @@ export class RegionView {
   private groves = new Map<string, { trees: CountryTree[]; scale: number; cleared: string }>();
   private clearTimer = 0;
   private homeGrid: () => Grid | null = () => null;
+  private homeWooded = true;
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
   private transportView = false;
@@ -267,6 +268,12 @@ export class RegionView {
   /** Where to read what stands in the town on screen, so the woods there make way for it. */
   setHomeGrid(grid: () => Grid | null): void {
     this.homeGrid = grid;
+  }
+
+  /** Hide the woods of the town on screen, as while looking at its pipes, wires or roads alone. */
+  setHomeWooded(wooded: boolean): void {
+    this.homeWooded = wooded;
+    if (this.siteId && this.home) this.woods.showPlot(tileKey(this.siteId, this.home), wooded);
   }
 
   /** Whether one of the player's towns is drawn on the tile at this offset. */
@@ -665,6 +672,7 @@ export class RegionView {
             && (!grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE))));
         }
         this.woods.movePlot(key, dx * SIZE, dz * SIZE);
+        this.woods.showPlot(key, !!dx || !!dz || this.homeWooded);
       }
     }
     for (const key of [...this.groves.keys()]) {

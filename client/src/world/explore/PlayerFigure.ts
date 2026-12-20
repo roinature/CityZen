@@ -1,0 +1,95 @@
+import * as THREE from 'three';
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
+import { PersonAvatar } from './PersonAvatar.js';
+
+const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / .21;
+const SHIRTS = [0x2f6fb0, 0xc2453a, 0x3c8d5a, 0xe0a23a, 0x6b4fa0, 0x2d2f33];
+
+/** One owned character, handed between the walking and driving controllers. */
+export class PlayerFigure {
+  readonly group = new THREE.Group();
+  readonly fallback = new THREE.Group();
+  readonly avatar: PersonAvatar;
+  private hips: THREE.Group[] = [];
+  private knees: THREE.Group[] = [];
+  private arms: THREE.Group[] = [];
+  private elbows: THREE.Group[] = [];
+  private torso = new THREE.Group();
+  private disposed = false;
+
+  constructor() {
+    this.group.name = 'player-figure';
+    const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: .8 });
+    const skin = mat(0xd9a77f), cloth = mat(SHIRTS[Math.floor(Math.random() * SHIRTS.length)]);
+    const trousers = mat(0x30353d), shoe = mat(0x1d1d1f), hair = mat(0x3a2a1f);
+    const box = (w: number, h: number, d: number, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z = 0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z); parent.add(mesh);
+    };
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Group(), knee = new THREE.Group();
+      hip.position.set(0, .09, side * .017);
+      box(.026, .0425, .026, trousers, hip, 0, -.02125);
+      knee.position.y = -.0425; hip.add(knee);
+      box(.026, .0425, .026, trousers, knee, 0, -.02125);
+      box(.04, .012, .026, shoe, knee, .007, -.0415);
+      this.fallback.add(hip); this.hips.push(hip); this.knees.push(knee);
+      const shoulder = new THREE.Group(), elbow = new THREE.Group();
+      shoulder.position.set(0, .065, side * .04);
+      box(.018, .035, .018, cloth, shoulder, 0, -.0175);
+      elbow.position.y = -.035; shoulder.add(elbow);
+      box(.018, .035, .018, cloth, elbow, 0, -.0175);
+      box(.016, .014, .016, skin, elbow, 0, -.037);
+      this.torso.add(shoulder); this.arms.push(shoulder); this.elbows.push(elbow);
+    }
+    this.torso.position.y = .09; this.fallback.add(this.torso);
+    box(.038, .075, .064, cloth, this.torso, 0, .035);
+    box(.034, .036, .032, skin, this.torso, 0, .093);
+    box(.036, .012, .034, hair, this.torso, -.002, .114);
+    this.fallback.scale.setScalar(BODY_SCALE);
+    this.avatar = new PersonAvatar(() => { this.fallback.visible = false; });
+    this.group.add(this.fallback, this.avatar.group);
+  }
+
+  get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
+
+  walk(dt: number, distance: number, rise: number | null, swing = 0): void {
+    this.resetFallback();
+    this.hips[0].rotation.z = swing; this.hips[1].rotation.z = -swing;
+    this.arms[0].rotation.z = -swing * .8; this.arms[1].rotation.z = swing * .8;
+    this.avatar.update(dt, distance, rise);
+  }
+
+  carPose(seated: number, duck: number, steer = 0): void {
+    this.resetFallback();
+    for (const hip of this.hips) hip.rotation.z = seated * Math.PI / 2;
+    for (const knee of this.knees) knee.rotation.z = -seated * Math.PI / 2;
+    this.torso.rotation.z = -(.1 * seated + .6 * duck);
+    for (const arm of this.arms) arm.rotation.z = seated * .5;
+    for (const elbow of this.elbows) elbow.rotation.z = seated * .9;
+    this.avatar.carPose(seated, duck, steer);
+  }
+
+  reset(): void {
+    this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.visible = true;
+    this.walk(1 / 60, 0, null);
+  }
+
+  private resetFallback(): void {
+    for (const part of [...this.hips, ...this.knees, ...this.arms, ...this.elbows, this.torso]) part.rotation.set(0, 0, 0);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.avatar.dispose();
+    const materials = new Set<THREE.Material>();
+    this.fallback.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.geometry.dispose();
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) materials.add(material);
+    });
+    for (const material of materials) material.dispose();
+    this.group.removeFromParent(); this.group.clear();
+  }
+}

@@ -66,22 +66,57 @@ try {
   await page.screenshot({ path: output + '/right-door-open.png' });
   await page.getByRole('button', { name: 'Car door', exact: true }).tap();
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
+  // Retain the very same loaded skin and skeleton across the walking/driving handoffs.
+  await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.avatar.figure);
+  await page.evaluate(() => {
+    const q = window.__doorsQA;
+    q.character = q.exploreMode.traveller.character;
+    q.skin = q.character.avatar.figure.getObjectByProperty('isSkinnedMesh', true);
+    q.skeleton = q.skin.skeleton;
+  });
   // E first opens the approached door, then transfers the same car to the driver.
   await page.keyboard.press('e');
   await page.waitForFunction(() => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, -1));
   assert.equal(await page.evaluate(() => window.__doorsQA.exploreMode.traveller.kind), 'walk');
   await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.kind === 'drive');
+  const entering = await page.evaluate(() => {
+    const q = window.__doorsQA, t = q.exploreMode.traveller;
+    q.entryPosition = [t.x, t.z];
+    return { sameCharacter: t.driver === q.character, entering: !!t.entering,
+      sameSkeleton: t.driver.avatar.figure.getObjectByProperty('isSkinnedMesh', true).skeleton === q.skeleton };
+  });
+  assert.ok(entering.sameCharacter && entering.entering && entering.sameSkeleton, JSON.stringify(entering));
+  await page.keyboard.down('w');
+  await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.entryFrame.seated > .4);
+  const midEntry = await page.evaluate(() => {
+    const q = window.__doorsQA, t = q.exploreMode.traveller;
+    return { stopped: t.v === 0 && t.x === q.entryPosition[0] && t.z === q.entryPosition[1],
+      duck: t.entryFrame.duck, doorOpen: q.doors.vehicleDoorIsOpen(q.mesh, t.driverSide) };
+  });
+  await page.keyboard.up('w');
+  assert.ok(midEntry.stopped && midEntry.duck > .3 && midEntry.doorOpen, JSON.stringify(midEntry));
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
+  const seated = await page.evaluate(() => {
+    const q = window.__doorsQA, t = q.exploreMode.traveller, a = t.driver.avatar;
+    const at = name => a.group.worldToLocal(a.group.getObjectByName(name).getWorldPosition(a.group.position.clone()));
+    const hip = at('Bip01_L_Thigh'), knee = at('Bip01_L_Calf'), foot = at('Bip01_L_Foot');
+    return { seated: t.entryFrame.seated === 1, kneeForward: knee.x > hip.x + .025,
+      bentLegs: foot.y < knee.y - .01, sameSkin: a.figure.getObjectByProperty('isSkinnedMesh', true) === q.skin };
+  });
+  assert.ok(Object.values(seated).every(Boolean), JSON.stringify(seated));
+
   assert.equal(await page.evaluate(() => window.__doorsQA.exploreMode.traveller.target.mesh === window.__doorsQA.mesh), true);
   await page.keyboard.down('w');
   await page.waitForFunction(() => Math.abs(window.__doorsQA.exploreMode.traveller.v) > .05);
   await page.keyboard.up('w');
-  // Exit opens the driver door before handing back to the walker and parking.
+  // Exit reverses the character motion through the occupied side before parking.
   await page.keyboard.press('e');
-  await page.waitForFunction(() => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, 1));
+  await page.waitForFunction(() => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, -1));
   assert.equal(await page.evaluate(() => window.__doorsQA.exploreMode.traveller.kind), 'drive');
   await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.kind === 'walk');
   assert.equal(await page.evaluate(() => window.__doorsQA.car.manual), 'parked');
+  assert.equal(await page.evaluate(() => window.__doorsQA.exploreMode.traveller.character === window.__doorsQA.character), true, 'same character returns to walking');
+  assert.equal(await page.evaluate(() => window.__doorsQA.character.avatar.seated), null, 'walking clears the seated pose');
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
   // Re-entry and the HUD Exit button use the same animation path.
   await page.evaluate(() => window.__doorsQA.stand(1));
@@ -94,5 +129,5 @@ try {
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
   assert.equal(await page.evaluate(() => window.__doorsQA.car.mesh === window.__doorsQA.mesh), true);
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ keyboard: true, touch: true, automaticEntry: true, automaticExit: true, reentry: true, hudExit: true, pausedCity: true, errors }, null, 2));
+  console.log(JSON.stringify({ keyboard: true, touch: true, automaticEntry: true, automaticExit: true, reentry: true, hudExit: true, pausedCity: true, seatedAnimation: true, sameSkeleton: true, stationaryDuringEntry: true, errors }, null, 2));
 } finally { await browser.close(); }
