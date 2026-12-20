@@ -133,8 +133,9 @@ export class UtilityExportIndicator {
     this.getTown = getTown;
   }
 
-  /** Show labels for the open utility layer; any other layer hides them. */
+  /** Show labels for the open utility layer; any other layer hides them, and the Transport layer the beacons too. */
   setLayer(layer: string): void {
+    this.group.visible = layer !== 'transport';
     const kind = (LAYER_KINDS as readonly string[]).includes(layer) ? layer as UtilityExportKind : null;
     if (kind === this.labelKind) return;
     this.labelKind = kind;
@@ -243,7 +244,7 @@ export class UtilityExportIndicator {
    * `ndc` is the pointer in normalised device coordinates (-1..1).
    */
   pick(ndc: THREE.Vector2, camera: THREE.Camera): ConnectionPointHit | null {
-    if (this.hitTargets.length === 0) return null;
+    if (!this.group.visible || this.hitTargets.length === 0) return null;
     this.group.updateMatrixWorld();
     this.pickRay.setFromCamera(ndc, camera);
     const hit = this.pickRay.intersectObjects(this.hitTargets, false)[0];

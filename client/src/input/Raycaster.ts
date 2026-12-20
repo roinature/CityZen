@@ -126,9 +126,9 @@ export class GridRaycaster {
   /**
    * Picks the closest non-road, non-conduit building under `(screenX, screenY)`
    * using 3D bounding-box raycasting (so clicking upper floors of tall buildings works)
-   * with a ground-cell fallback.
+   * with a ground-cell fallback. `pickable` leaves out types that are not drawn.
    */
-  pickBuilding(screenX: number, screenY: number, camera: THREE.Camera, state: CityState): PlacedBuilding | null {
+  pickBuilding(screenX: number, screenY: number, camera: THREE.Camera, state: CityState, pickable?: (type: BuildingType) => boolean): PlacedBuilding | null {
     this.setRayFromScreen(screenX, screenY, camera);
     const ray = this.raycaster.ray;
 
@@ -137,6 +137,7 @@ export class GridRaycaster {
 
     for (const b of state.buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
+      if (pickable && !pickable(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const x0 = b.position.x * CELL_SIZE;
       const z0 = b.position.z * CELL_SIZE;
@@ -169,6 +170,7 @@ export class GridRaycaster {
     // Of the roads, only bridges have anything to inspect.
     if (b && isRoad(b.type) && cell.terrain === 'water') return b;
     if (!b || isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) return null;
+    if (pickable && !pickable(b.type)) return null;
     return b;
   }
 

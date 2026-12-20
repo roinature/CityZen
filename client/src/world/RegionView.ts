@@ -129,6 +129,7 @@ export class RegionView {
   private treesKey = '';
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
+  private transportView = false;
   private trafficEnabled = true;
   private maxCars = 20;
   /** The traffic and trains of the town on screen, which main runs; they cross to the towns around. */
@@ -230,6 +231,12 @@ export class RegionView {
     this.look = look;
     if (this.trees) this.trees.visible = look.trees;
     for (const tile of this.tiles) tile.town?.renderer.setLook(look);
+  }
+
+  /** Draw the towns around without their buildings too: see CityRenderer.setTransportView. */
+  setTransportView(active: boolean): void {
+    this.transportView = active;
+    for (const tile of this.tiles) tile.town?.renderer.setTransportView(active);
   }
 
   /** Whether one of the player's towns is drawn on the tile at this offset. */
@@ -614,6 +621,7 @@ export class RegionView {
       const renderer = new CityRenderer(group, new THREE.Group());
       renderer.setGround(tile.field);
       if (this.look) renderer.setLook(this.look);
+      renderer.setTransportView(this.transportView);
       tile.town = { entry, renderer, group, signature: '', buildings: state.buildings.length };
       this.paintGround(siteId, tile, state.grid);
       this.refreshTown(tile);
