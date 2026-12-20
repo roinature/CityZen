@@ -1,3 +1,4 @@
+import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
 import * as THREE from 'three';
 import { CAR_SCALE } from './CarScale.js';
 import { advanceVehicleWheels } from './VehicleWheels.js';
@@ -955,7 +956,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && car.mesh.userData.vehicleModel && !car.mesh.userData.damage) {
+      } else if (!car.service && car.mesh.userData.vehicleModel && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
         this.batches.release(car.mesh);
@@ -2656,6 +2657,8 @@ export class CarManager {
 
   /** Advances one car; only removes it beyond the map, fully inside a garage, or on an unconnected road. */
   private move(car: Car, dt: number): boolean {
+    // A pedestrian may be standing in the doorway. Keep traffic stopped until it shuts.
+    if (!car.manual && vehicleDoorsInUse(car.mesh)) { car.v = 0; return true; }
     if (car.manual) {
       car.age += dt;
       if (car.manual === 'parked' && car.knock) this.slide(car, car.knock, dt);
@@ -2893,6 +2896,7 @@ export function createContactShadow(): THREE.Mesh {
 }
 
 export function disposeCarMesh(group: THREE.Group): void {
+  disposeVehicleDoors(group);
   disposeVehicleDamage(group);
   if (typeof group.userData.disposeVehicle === 'function') { group.userData.disposeVehicle(); return; }
   if (typeof group.userData.disposePickup === 'function') { group.userData.disposePickup(); return; }

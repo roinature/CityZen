@@ -662,6 +662,7 @@ export class CityRenderer {
       this.railSurface.rebuild(state.buildings, state.grid.length, style);
       this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
       this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
+      this.furniture.alignStreetlightGlow(this.surface.geometry);
     }
     // People ride the lines that have buses on them.
     this.furniture.crowd.setBusLines((state.busLines ?? []).filter(line => line.buses > 0 && line.stops.length > 1).map(line => ({

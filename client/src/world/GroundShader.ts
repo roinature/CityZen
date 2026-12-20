@@ -35,6 +35,47 @@ export interface GroundShaderOptions {
   seed?: THREE.Vector2;
 }
 
+/** Cells that one copy of the grass covers. */
+const GRASS_CELLS = 1.7;
+let grassTexture: THREE.DataTexture | undefined;
+
+/**
+ * Tufts of grass seen from above, as light and shade around mid grey, that
+ * tile. One copy serves every ground, and it is made without a canvas.
+ */
+function grassDetail(): THREE.DataTexture {
+  if (grassTexture) return grassTexture;
+  const size = 256;
+  const values = new Float32Array(size * size).fill(0.5);
+  let seed = 90127;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9000; i++) {
+    let x = random() * size, z = random() * size;
+    const angle = random() * Math.PI * 2;
+    const length = 4 + random() * 9;
+    const light = (random() - 0.5) * 0.5;
+    // Each blade is dark at its root and catches the light at its tip.
+    for (let step = 0; step < length; step++) {
+      const at = (Math.floor(z) & (size - 1)) * size + (Math.floor(x) & (size - 1));
+      const shade = 0.5 + light + (step / length - 0.55) * 0.45;
+      values[at] += (shade - values[at]) * 0.7;
+      x += Math.cos(angle);
+      z += Math.sin(angle);
+    }
+  }
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const data = new Uint8Array(size * size * 4);
+  values.forEach((value, i) => data.fill(Math.min(255, Math.max(0, (value - mean + 0.5) * 255)), i * 4, i * 4 + 4));
+  grassTexture = new THREE.DataTexture(data, size, size);
+  grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+  grassTexture.magFilter = THREE.LinearFilter;
+  grassTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  grassTexture.generateMipmaps = true;
+  grassTexture.anisotropy = 8;
+  grassTexture.needsUpdate = true;
+  return grassTexture;
+}
+
 export type GroundUniforms = ReturnType<typeof createGroundUniforms>;
 
 function createGroundUniforms(options: GroundShaderOptions) {
@@ -47,6 +88,7 @@ function createGroundUniforms(options: GroundShaderOptions) {
     uGroundWetRoughness: { value: options.wetRoughness ?? 0.55 },
     uGroundReliefScale: { value: options.reliefScale ?? 0.18 },
     uGroundReliefStrength: { value: options.reliefStrength ?? 0.12 },
+    uGroundGrass: { value: grassDetail() },
     uGroundSeed: { value: options.seed?.clone() ?? new THREE.Vector2(8.3, 2.1) },
   };
 }
@@ -62,6 +104,7 @@ uniform float uGroundWetRoughness;
 uniform float uGroundReliefScale;
 uniform float uGroundReliefStrength;
 uniform vec2 uGroundSeed;
+uniform sampler2D uGroundGrass;
 
 // Ashima 2D simplex noise.
 vec3 groundPermute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
@@ -116,7 +159,7 @@ export function applyGroundShader(
   options: GroundShaderOptions = {},
 ): GroundUniforms {
   const uniforms = createGroundUniforms(options);
-  material.customProgramCacheKey = () => `cityzen-ground-v1-${material.type}`;
+  material.customProgramCacheKey = () => `cityzen-ground-v2-${material.type}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -141,7 +184,13 @@ export function applyGroundShader(
         float groundWetEdge = 0.12;
         float groundWetT = mix(1.0 + groundWetEdge, -groundWetEdge, uGroundMoisture);
         float groundWet = smoothstep(groundWetT - groundWetEdge, groundWetT + groundWetEdge, groundWetN);
-        diffuseColor.rgb *= mix(1.0, uGroundWetDarken, groundWet);`)
+        diffuseColor.rgb *= mix(1.0, uGroundWetDarken, groundWet);
+
+        // Grass at two sizes, so neither repeats visibly; mipmaps fade it out with
+        // distance. Not on the sea, the one ground more blue than green.
+        float groundGrass = texture2D(uGroundGrass, groundXZ / ${GRASS_CELLS.toFixed(2)}).r * 0.6
+          + texture2D(uGroundGrass, groundXZ.yx / ${(GRASS_CELLS * 4.3).toFixed(2)}).r * 0.4 - 0.5;
+        diffuseColor.rgb *= 1.0 + groundGrass * 1.5 * step(diffuseColor.b, diffuseColor.g);`)
       // Absent from Lambert, where this replace does nothing.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, uGroundWetRoughness, groundWet);`)

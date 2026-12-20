@@ -4,6 +4,12 @@ import type { Rideable } from '../CarManager.js';
 
 export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
 
+/** A stationary pose to resume after reloading; height is in world units. */
+export interface ExplorePose {
+  yaw: number;
+  y?: number;
+}
+
 /** The engine of the vehicle being driven, for its sound. */
 export type EngineState =
   | {
@@ -38,6 +44,8 @@ export interface ExploreInput {
   shift: boolean;
   /** E pressed this frame: enter a building or get into or out of a vehicle. */
   use: boolean;
+  /** F pressed this frame: open or close a nearby vehicle door. */
+  door?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
   lookY: number;
@@ -82,7 +90,7 @@ export interface Traveller {
   /** What its engine is doing, for its sound; absent for a traveller without one. */
   engineState?(): EngineState;
   /** Finds a starting spot near (x, z); false if there is none close enough. */
-  place(world: ExploreWorld, x: number, z: number, strict: boolean): boolean;
+  place(world: ExploreWorld, x: number, z: number, strict: boolean, resume?: ExplorePose): boolean;
   update(dt: number, input: ExploreInput, world: ExploreWorld): void;
   /** Number and unit for the HUD gauge. */
   gauge(): [value: string, unit: string];

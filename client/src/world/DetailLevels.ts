@@ -54,7 +54,7 @@ const LEAF_TRIANGLES = [1200, 300, 60];
 const plantCopies = new WeakMap<THREE.BufferGeometry, Array<THREE.BufferGeometry | null>>();
 
 /** A plant part as drawn at a level; null where nothing of it would show. `leaves` is the triangles of all the plant's foliage. */
-function plantGeometry(source: THREE.BufferGeometry, foliage: boolean, leaves: number, size: number, level: number): THREE.BufferGeometry | null {
+export function plantGeometry(source: THREE.BufferGeometry, foliage: boolean, leaves: number, size: number, level: number): THREE.BufferGeometry | null {
   if (level === 0) return source;
   let copies = plantCopies.get(source);
   if (!copies) plantCopies.set(source, copies = []);

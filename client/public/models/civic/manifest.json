@@ -9,5 +9,16 @@
   ],
   "axis": "Y-up, +X nose, grounded",
   "license": "CC-BY-NC-SA-4.0",
-  "notes": "Cabin removed; geometry simplified; transmission shaders replaced with opaque miniature PBR; no textures/decoders; static wheels/doors."
+  "notes": "Cabin removed; geometry simplified; transmission shaders replaced with opaque miniature PBR; no textures/decoders; static wheels/doors.",
+  "interactive": {
+    "file": "civic-doors.glb",
+    "triangles": 34112,
+    "bytes": 987756,
+    "doors": [
+      "left",
+      "right"
+    ],
+    "notes": "Derived from civic.glb; front-hinged side doors and simple cabin; animation is controlled at runtime.",
+    "build": "Blender -b --python scripts/rig-civic-doors.py"
+  }
 }

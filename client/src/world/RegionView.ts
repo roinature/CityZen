@@ -12,6 +12,7 @@ import {
   tileKey,
   tileOf,
   type CityState,
+  type Grid,
   type HeightField,
   type SiteId,
   type TilePosition,
@@ -29,10 +30,12 @@ import { AirRoutes } from './AirRoutes.js';
 import { getGround, withGround } from './ground.js';
 import { lotSlabY } from './RoadSurface.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
-import { disposeTreeMeshes, scatterTrees, treeMeshes } from './countryTrees.js';
-import { drawSiteMap } from './SiteMap.js';
+import { scatterTrees, unbuilt, type CountryTree } from './countryTrees.js';
+import { applyGroundShader } from './GroundShader.js';
+import { landTexture } from './LandMap.js';
 import { terrainScale } from './terrainScale.js';
 import { tileField } from './tileFields.js';
+import { Woods } from './Woods.js';
 
 const SIZE = DEFAULT_GRID_SIZE * CELL_SIZE;
 /**
@@ -65,12 +68,25 @@ const DRAW_MARGIN = 16;
 const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
 const REFRESH_SECONDS = 4;
+/** How often the woods are checked against what has been built among them. */
+const CLEAR_SECONDS = 0.4;
+/** Half the width, in world units, of the gap the woods leave for the road out of town. */
+const ROAD_GAP = 1.6;
 /** The middle of the road out of the town on screen, which runs south (see Terrain). */
 const ENTRANCE_X = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
 
 /** Whether a tile at this offset is beyond the eight next door to the town on screen. */
 function isOuter(dx: number, dz: number): boolean {
   return Math.max(Math.abs(dx), Math.abs(dz)) >= 2;
+}
+
+/** A number that changes whenever something is built on or cleared from the ground. */
+function builtHash(grid: Grid): number {
+  let hash = 0;
+  for (const column of grid) {
+    for (const cell of column) hash = (Math.imul(hash, 31) + (cell.buildingId || cell.railId || cell.powerLineId ? 1 : 2)) | 0;
+  }
+  return hash;
 }
 
 interface NeighbourTile {
@@ -110,8 +126,8 @@ interface NeighbourTile {
 
 /**
  * The other tiles of the town on screen's region, drawn in place: the
- * player's other towns as they stand, and open land as a map of what could be
- * built, wooded beyond the eight tiles next door. Read-only; clicking a town
+ * player's other towns as they stand, and open land between. Woods grow over
+ * all of it, the town on screen's own land too, wherever nothing is built. Read-only; clicking a town
  * is how the player moves across.
  */
 export class RegionView {
@@ -126,9 +142,11 @@ export class RegionView {
   private getTown: (cityId: string) => CityState | null = () => null;
   private siteId: SiteId | null = null;
   private home: TilePosition | null = null;
-  private trees: THREE.Group | null = null;
-  /** What the woods were last grown for, so they are only grown again when that changes. */
-  private treesKey = '';
+  private woods = new Woods();
+  /** Each tile's trees before any were felled, and what the ones drawn were last cleared for. */
+  private groves = new Map<string, { trees: CountryTree[]; scale: number; cleared: string }>();
+  private clearTimer = 0;
+  private homeGrid: () => Grid | null = () => null;
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
   private transportView = false;
@@ -149,6 +167,7 @@ export class RegionView {
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
+    this.group.add(this.woods.group);
     parent.add(this.group, this.airRoutes.group);
   }
 
@@ -235,7 +254,7 @@ export class RegionView {
 
   setLook(look: CityLook): void {
     this.look = look;
-    if (this.trees) this.trees.visible = look.trees;
+    this.woods.group.visible = look.trees;
     for (const tile of this.tiles) tile.town?.renderer.setLook(look);
   }
 
@@ -243,6 +262,11 @@ export class RegionView {
   setTransportView(active: boolean): void {
     this.transportView = active;
     for (const tile of this.tiles) tile.town?.renderer.setTransportView(active);
+  }
+
+  /** Where to read what stands in the town on screen, so the woods there make way for it. */
+  setHomeGrid(grid: () => Grid | null): void {
+    this.homeGrid = grid;
   }
 
   /** Whether one of the player's towns is drawn on the tile at this offset. */
@@ -370,6 +394,11 @@ export class RegionView {
       this.raiseTiles();
       this.plantTrees();
     }
+    this.clearTimer += deltaTime;
+    if (this.clearTimer >= CLEAR_SECONDS) {
+      this.clearTimer = 0;
+      this.plantTrees();
+    }
     this.refreshTimer += deltaTime;
     const refresh = this.refreshTimer >= REFRESH_SECONDS;
     if (refresh) this.refreshTimer = 0;
@@ -385,7 +414,8 @@ export class RegionView {
   }
 
   /** Call last before drawing each frame: see CarManager.prepareDraw and CityRenderer.prepareDraw. */
-  prepareDraw(camera: THREE.Camera): void {
+  prepareDraw(camera: THREE.Camera, renderer?: THREE.WebGLRenderer): void {
+    if (renderer) this.woods.prepareDraw(camera, renderer);
     for (const { town } of this.tiles) {
       if (!town?.group.visible) continue;
       town.renderer.prepareDraw(camera);
@@ -560,8 +590,9 @@ export class RegionView {
     // One segment per cell, triangulated like the active plot, so the ground matches HeightField.heightAt.
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(SIZE, SIZE, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05 }),
     );
+    applyGroundShader(ground.material);
     ground.position.set(SIZE / 2, REGION_GROUND_LIFT, SIZE / 2);
     ground.receiveShadow = true;
     group.add(ground);
@@ -600,38 +631,54 @@ export class RegionView {
   }
 
   /**
-   * Grow woods on the outer tiles that are open land, standing on their
-   * ground, and clear of the road out of the town on screen. The tiles next
-   * door stay open for building.
+   * Grow the woods of every tile that has its real ground, the town on
+   * screen's too, and fell those where something has been built since. The
+   * road out of the town on screen runs through a gap in them.
    */
   private plantTrees(): void {
-    const open = this.tiles.filter(tile => tile.outer && tile.field && !tile.town);
-    const key = this.siteId && this.home && open.length ? `${tileKey(this.siteId, this.home)}:${this.scale}:${open.map(tile => tile.key).join('|')}` : '';
-    if (key === this.treesKey) return;
-    this.treesKey = key;
-    if (this.trees) {
-      this.group.remove(this.trees);
-      disposeTreeMeshes(this.trees);
-      this.trees = null;
+    const wanted = new Set<string>();
+    if (this.siteId && this.home && this.scale > 0 && hasSiteRegion(this.siteId)) {
+      const siteId = this.siteId;
+      this.woods.setSite(siteId);
+      const plots = [
+        { key: tileKey(siteId, this.home), dx: 0, dz: 0, tile: this.home, grid: this.homeGrid() },
+        ...this.tiles.map(tile => ({
+          key: tile.key, dx: tile.dx, dz: tile.dz, tile: tile.tile,
+          grid: tile.town ? this.getTown(tile.town.entry.cityId)?.grid ?? null : null,
+        })),
+      ];
+      for (const { key, dx, dz, tile, grid } of plots) {
+        wanted.add(key);
+        let grove = this.groves.get(key);
+        if (grove?.scale !== this.scale) {
+          // In the tile's own cells, so going to another town only moves them.
+          const ground = { dx: 0, dz: 0, field: tileField(siteId, tile, this.scale), lift: REGION_GROUND_LIFT };
+          grove = { trees: scatterTrees(siteId, tile, [ground]), scale: this.scale, cleared: '' };
+          this.groves.set(key, grove);
+        }
+        const road = dx === 0 && dz > 0;
+        const cleared = `${road}:${grid ? builtHash(grid) : ''}`;
+        if (cleared !== grove.cleared) {
+          grove.cleared = cleared;
+          this.woods.setPlot(key, grove.trees.filter(tree =>
+            !(road && Math.abs(tree.x - ENTRANCE_X) < ROAD_GAP)
+            && (!grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE))));
+        }
+        this.woods.movePlot(key, dx * SIZE, dz * SIZE);
+      }
     }
-    if (!key) return;
-    const ground = open.map(tile => ({ dx: tile.dx, dz: tile.dz, field: tile.field!, lift: REGION_GROUND_LIFT }));
-    const trees = scatterTrees(this.siteId!, this.home!, ground, (x, z) => z >= SIZE && Math.abs(x - ENTRANCE_X) < 2.4);
-    // Far enough out that their shadows would mostly fall outside the shadow map; they only receive.
-    this.trees = treeMeshes(trees, 'region-trees', false);
-    this.trees.visible = this.look?.trees ?? true;
-    this.group.add(this.trees);
+    for (const key of [...this.groves.keys()]) {
+      if (wanted.has(key)) continue;
+      this.groves.delete(key);
+      this.woods.removePlot(key);
+    }
   }
 
-  /** Open land is shown a little paler than a town, so the two read differently. */
   private paintGround(siteId: string, tile: NeighbourTile, grid?: CityState['grid']): void {
     const site = getSite(siteId);
     if (!site) return;
-    const texture = new THREE.CanvasTexture(drawSiteMap(site.id, grid, tile.tile).canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
     tile.ground.material.map?.dispose();
-    tile.ground.material.map = texture;
-    tile.ground.material.color.set(grid ? 0xffffff : 0xdfe6d6);
+    tile.ground.material.map = landTexture(site.id, grid, tile.tile);
     tile.ground.material.needsUpdate = true;
   }
 

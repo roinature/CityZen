@@ -17,6 +17,7 @@ import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
+import type { ExploreSession } from './ExploreSession.js';
 
 export type { ExploreKind } from './types.js';
 
@@ -40,7 +41,7 @@ interface ModeInfo {
   hint: string;
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use']>;
+  touch: Array<[string, 'action' | 'shift' | 'use' | 'door']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string }> = {
@@ -51,8 +52,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to move the camera · Shift run · Space jump · E enter a home / drive / ride a boat · V camera · Esc exit',
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use']],
+    hint: 'W/A/S/D walk · drag to move the camera · Shift run · Space jump · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
+    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
@@ -79,7 +80,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
 const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, select, textarea, [contenteditable="true"]');
 
-type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use'>;
+type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
 const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false });
 
 /**
@@ -94,6 +95,7 @@ export class ExploreMode {
   private look = { x: 0, y: 0 };
   /** E was pressed (or the touch button tapped) since the last frame. */
   private usePending = false;
+  private doorPending = false;
   private dragging: number | null = null;
   private dragFrom = { x: 0, y: 0 };
 
@@ -172,7 +174,7 @@ export class ExploreMode {
     this.exitEl = document.createElement('button');
     this.exitEl.className = 'hud-button drive-exit';
     this.exitEl.addEventListener('click', () => {
-      if (this.traveller instanceof CarTraveller) this.switchTo(this.traveller.getOut());
+      if (this.traveller instanceof CarTraveller) this.usePending = true;
       else this.stop(true);
     });
 
@@ -238,14 +240,15 @@ export class ExploreMode {
     canvas.addEventListener('pointercancel', release);
   }
 
-  private touchButton(label: string, key: keyof Held | 'use', cls: string): HTMLButtonElement {
+  private touchButton(label: string, key: keyof Held | 'use' | 'door', cls: string): HTMLButtonElement {
     const b = document.createElement('button');
     b.className = `drive-touch-button ${cls}`;
     b.textContent = label;
-    b.setAttribute('aria-label', key === 'use' ? label : key);
+    b.setAttribute('aria-label', key === 'use' || key === 'door' ? label : key);
     const set = (on: boolean) => (e: PointerEvent) => {
       e.preventDefault();
       if (key === 'use') this.usePending ||= on;
+      else if (key === 'door') this.doorPending ||= on;
       else this.touch[key] = on;
       if (on) b.setPointerCapture(e.pointerId);
     };
@@ -288,6 +291,25 @@ export class ExploreMode {
     return this.traveller?.kind ?? null;
   }
 
+  getSession(cityId: string): ExploreSession | null {
+    const t = this.traveller;
+    if (!t) return null;
+    const position = t instanceof WalkTraveller ? t.getResumePosition() : { x: t.x, z: t.z, yaw: t.yaw };
+    return { cityId, kind: t.kind, ...position,
+      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller ? t.y : undefined };
+  }
+
+  restore(session: ExploreSession, state: CityState): boolean {
+    if (session.cityId !== state.id) return false;
+    this.helicopter = session.helicopter;
+    this.aircraftPicker.querySelector('select')!.value = this.helicopter;
+    // Traffic is regenerated on reload. If the former ride is gone, resume on foot nearby.
+    const started = this.start(session.kind, state, session, session)
+      || this.start('walk', state, session, session);
+    if (started) this.setView(Math.min(session.view, this.traveller!.views.length - 1));
+    return started;
+  }
+
   /** Whether this kind of trip is possible in the city at all. */
   canStart(kind: ExploreKind, state: CityState): boolean {
     if (kind === 'drive') return state.buildings.some(b => isRoad(b.type)) || !!this.fleets?.().length;
@@ -301,7 +323,7 @@ export class ExploreMode {
    * Sets off near a ground point (in cells), or near the view without one.
    * Returns false if there is nowhere suitable close enough.
    */
-  start(kind: ExploreKind, state: CityState, at?: { x: number; z: number }): boolean {
+  start(kind: ExploreKind, state: CityState, at?: { x: number; z: number }, resume?: ExploreSession): boolean {
     if (this.traveller) this.stop();
     this.world.sync(state);
     this.paintCityImage(state);
@@ -310,7 +332,7 @@ export class ExploreMode {
     const target = this.cameraController.getTarget();
     const tx = at ? at.x : target.x / CELL_SIZE;
     const tz = at ? at.z : target.z / CELL_SIZE;
-    if (!traveller.place(this.world, tx, tz, !!at)) {
+    if (!traveller.place(this.world, tx, tz, !!at, resume)) {
       traveller.dispose();
       return false;
     }
@@ -494,11 +516,13 @@ export class ExploreMode {
       action: k.action || t.action,
       shift: k.shift || t.shift,
       use: this.usePending,
+      door: this.doorPending,
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
     this.look.x = this.look.y = 0;
     this.usePending = false;
+    this.doorPending = false;
     if (traveller.handoff) {
       this.switchTo(traveller.handoff);
       // A failed handoff stays put; the traveller cleared nothing, so drop the request.
@@ -555,6 +579,9 @@ export class ExploreMode {
       case 'KeyE':
         if (down && !e.repeat) this.usePending = true;
         break;
+      case 'KeyF':
+        if (down && !e.repeat) this.doorPending = true;
+        break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();
         break;
@@ -569,6 +596,7 @@ export class ExploreMode {
     this.touch = idle();
     this.look.x = this.look.y = 0;
     this.usePending = false;
+    this.doorPending = false;
     this.dragging = null;
   }
 

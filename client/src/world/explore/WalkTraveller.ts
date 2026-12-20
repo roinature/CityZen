@@ -7,7 +7,8 @@ import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { nearbyVehicleDoor, setVehicleDoor, toggleVehicleDoor, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide } from '../VehicleDoors.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2 and 6.4 m/s). */
 const WALK = 0.17;
@@ -21,8 +22,9 @@ const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
 const RADIUS = 0.05 * BODY_SCALE;
 const EYE = 0.18 * BODY_SCALE;
-const JUMP_SPEED = 1.05;
-const GRAVITY = 4.2;
+/** A jump of half a metre at the figure's size, just under half a second long. */
+const JUMP_SPEED = 0.38;
+const GRAVITY = 1.7;
 /** How high a kerb the walker steps straight up. */
 const STEP_UP = 0.06;
 /** Gap the camera keeps from walls and the ceiling, in cells. */
@@ -80,6 +82,8 @@ export class WalkTraveller implements Traveller {
   private figure = new THREE.Group();
   private fallback = new THREE.Group();
   private avatar: PersonAvatar;
+  private carDoor: { target: Rideable; side: DoorSide } | null = null;
+  private boarding: { target: Rideable; elapsed: number } | null = null;
 
   constructor() {
     const shirt = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
@@ -121,13 +125,15 @@ export class WalkTraveller implements Traveller {
     this.object.add(shadow, this.figure);
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
     const limit = strict ? MAX_PICK_DISTANCE : world.size;
     // Spiral out from the spot to the nearest place a person can stand, preferring sidewalks.
     let best: [number, number] | null = null;
     let bestScore = Infinity;
     // Look one ring past the first standable spot, so a sidewalk beside the road wins over the road itself.
-    let stopAt = limit;
+    const exact = resume && !this.blocked(world, tx, tz, world.groundY(tx, tz));
+    if (exact) best = [tx, tz];
+    let stopAt = exact ? -1 : limit;
     for (let r = 0; r <= stopAt; r++) {
       if (best) stopAt = Math.min(stopAt, r);
       for (let dx = -r; dx <= r; dx++) {
@@ -150,11 +156,18 @@ export class WalkTraveller implements Traveller {
     [this.x, this.z] = best;
     // Face along the street if there is one next to us.
     this.face(world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0);
+    if (resume) this.face(resume.yaw);
     this.y = this.ground = world.groundY(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
     this.pose();
     return true;
+  }
+
+  /** Outdoor coordinates to use when the game reloads. */
+  getResumePosition(): { x: number; z: number; yaw: number } {
+    // Interiors use their own coordinates. Reload at the entrance in the outdoor world.
+    return this.outside ?? { x: this.x, z: this.z, yaw: this.heading };
   }
 
   /** Turns the body and the camera behind it to `yaw`. */
@@ -215,6 +228,7 @@ export class WalkTraveller implements Traveller {
   }
 
   prompt(): string | null {
+    if (this.boarding) return 'Opening door…';
     if (this.outside) {
       if (this.interior.atExit(this.x, this.z)) {
         const name = this.interior.entrance?.name;
@@ -226,6 +240,7 @@ export class WalkTraveller implements Traveller {
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to move the camera · E at the door to leave`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
+    if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
     return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
   }
@@ -256,6 +271,27 @@ export class WalkTraveller implements Traveller {
     }
     this.door = this.outside ? null : world.obstacles.entranceNear(this.x, this.z);
     this.reach = this.outside ? null : this.inReach(world);
+    this.carDoor = this.outside ? null : nearbyVehicleDoor(world.traffic.getCars(), this.x, this.z);
+    if (this.carDoor) this.reach = { target: this.carDoor.target, vessel: false };
+    if (this.boarding) {
+      const boarding = this.boarding;
+      const moving = input.forward || input.back || input.left || input.right || input.action;
+      if (moving || Math.abs(boarding.target.v) > .02 || !world.traffic.getCars().some(car => car.mesh === boarding.target.mesh)
+        || Math.hypot(this.x - boarding.target.x, this.z - boarding.target.z) > BOARD_CAR) {
+        this.boarding = null;
+      } else {
+        boarding.elapsed += dt;
+        if (boarding.elapsed >= .4) {
+          this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target: boarding.target };
+          this.boarding = null;
+        }
+        return;
+      }
+    }
+    if (input.door && this.carDoor) {
+      toggleVehicleDoor(this.carDoor.target.mesh, this.carDoor.side);
+      return;
+    }
     if (input.use && this.outside) {
       if (this.interior.atExit(this.x, this.z)) {
         this.leaveHome(world);
@@ -290,6 +326,12 @@ export class WalkTraveller implements Traveller {
       return;
     }
     if (input.use && this.reach) {
+      if (!this.reach.vessel && hasVehicleDoors(this.reach.target.mesh) && Math.abs(this.reach.target.v) <= .02) {
+        const target = this.reach.target;
+        setVehicleDoor(target.mesh, vehicleDoorSide(target, this.x, this.z), true, 1.5);
+        this.boarding = { target, elapsed: 0 };
+        return;
+      }
       this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
       return;
     }

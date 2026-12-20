@@ -5,7 +5,7 @@ import type { VesselHull } from '../BoatManager.js';
 import type { Ocean } from '../Ocean.js';
 import { BoatSpray } from './BoatSpray.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
 
 const WATER_Y = 0.012;
 /** Our hull's id in the wake field; the traffic's count up from 1. */
@@ -90,9 +90,13 @@ export class BoatTraveller implements Traveller {
     this.environment = this.spray.points;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
     let best: { x: number; z: number; yaw: number } | null = null;
     let bestScore = strict ? MAX_PICK_DISTANCE : Infinity;
+    if (resume && !this.blocked(world, tx, tz, resume.yaw)) {
+      best = { x: tx, z: tz, yaw: resume.yaw };
+      bestScore = -Infinity;
+    }
     // A picked spot looks round it, anywhere in the region; otherwise the whole town is searched.
     const reach = MAX_PICK_DISTANCE + 1;
     const [x0, x1, z0, z1] = strict

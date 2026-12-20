@@ -5,7 +5,7 @@ import { DEFAULT_HELICOPTER, helicopterSpec, type HelicopterId } from './Helicop
 import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
 import { groundAt } from '../ground.js';
 
 const THRUST = 4.5;
@@ -135,7 +135,7 @@ export class FlyTraveller implements Traveller {
     this.tilt.add(this.rotor, this.tailRotor);
   }
 
-  place(world: ExploreWorld, tx: number, tz: number): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, _strict = false, resume?: ExplorePose): boolean {
     // Anywhere in the region; a spot past it takes off from the nearest point of the town.
     const inside = world.surfaceAt(tx, tz) !== 'outside';
     this.x = inside ? tx : THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
@@ -146,6 +146,10 @@ export class FlyTraveller implements Traveller {
     const mid = world.size / 2;
     if (Math.hypot(mid - this.x, mid - this.z) > 2) this.yaw = Math.atan2(-(mid - this.z), mid - this.x);
     this.vx = this.vz = this.vy = this.turn = this.v = 0;
+    if (resume) {
+      this.yaw = resume.yaw;
+      this.y = Math.max(this.floor + SKIDS, Math.min(resume.y ?? this.y, CEILING));
+    }
     this.camYaw = this.yaw;
     this.pose(0, 0);
     return true;

@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import {
+  DEFAULT_GRID_SIZE, REGION_RADIUS, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
+} from '@cityzen/shared';
+import { landNoise, siteSeed, woodCover } from './countryTrees.js';
+
+const N = DEFAULT_GRID_SIZE;
+/** Pixels across one cell, so a shoreline curves between cells instead of smearing over them. */
+const PER_CELL = 4;
+export const LAND_MAP_SIZE = N * PER_CELL;
+/** Cells read beyond each edge of the tile, so its paint runs on into the next one's. */
+const PAD = 2;
+const WIDE = N + 2 * PAD;
+
+type RGB = readonly [number, number, number];
+const MEADOW: RGB = [126, 150, 92];
+const LUSH: RGB = [100, 134, 78];
+const DRY: RGB = [152, 158, 106];
+const FOREST_FLOOR: RGB = [70, 88, 52];
+const ROCK: RGB = [134, 124, 102];
+const SAND: RGB = [204, 188, 146];
+const SEA: RGB = [68, 127, 153];
+
+const ease = (from: number, to: number, value: number) => {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * One tile's ground seen from above, as sRGB pixels from its north-west corner:
+ * meadow in several greens, the dark floor of the woods (where Woods grows
+ * trees), bare rock on steep slopes and a beach along the sea. `grid`'s own
+ * terrain, levelled by roads, decides what is water or steep, as in
+ * drawSiteMap. A tile whose region hasn't loaded yet is drawn flat.
+ */
+export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Uint8Array {
+  const x0 = (tile?.tx ?? 0) * N;
+  const z0 = (tile?.tz ?? 0) * N;
+  const region = hasSiteRegion(siteId);
+  const known = isHomeTile(tile) || region;
+  const [least, most] = region ? [-REGION_RADIUS * N, (REGION_RADIUS + 1) * N - 1] : [0, N - 1];
+  const water = new Float32Array(WIDE * WIDE);
+  const steep = new Float32Array(WIDE * WIDE);
+  const light = new Float32Array(WIDE * WIDE);
+  for (let j = 0; j < WIDE; j++) {
+    for (let i = 0; i < WIDE; i++) {
+      const at = j * WIDE + i;
+      const x = region ? i - PAD : Math.min(N - 1, Math.max(0, i - PAD));
+      const z = region ? j - PAD : Math.min(N - 1, Math.max(0, j - PAD));
+      const cell = known
+        ? terrainCell(siteId, Math.min(most, Math.max(least, x0 + x)), Math.min(most, Math.max(least, z0 + z)))
+        : { east: 0, south: 0, water: false, steep: false };
+      const own = grid?.[x]?.[z];
+      water[at] = (own ? own.terrain === 'water' : cell.water) ? 1 : 0;
+      steep[at] = (own ? own.terrain === 'steep' : cell.steep) ? 1 : 0;
+      // The sun lights the raised ground itself; this only helps the shape of the land read.
+      light[at] = Math.max(-0.2, Math.min(0.16, (cell.east + cell.south) * 0.35));
+    }
+  }
+  /** A cell value between cell centres, at a point in the tile's cells. */
+  const between = (values: Float32Array, x: number, z: number) => {
+    const gx = Math.min(WIDE - 1.001, Math.max(0, x + PAD - 0.5));
+    const gz = Math.min(WIDE - 1.001, Math.max(0, z + PAD - 0.5));
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    const fx = gx - ix, fz = gz - iz;
+    const at = iz * WIDE + ix;
+    return (values[at] * (1 - fx) + values[at + 1] * fx) * (1 - fz)
+      + (values[at + WIDE] * (1 - fx) + values[at + WIDE + 1] * fx) * fz;
+  };
+
+  const seed = siteSeed(siteId);
+  const pixels = new Uint8Array(LAND_MAP_SIZE * LAND_MAP_SIZE * 4);
+  let r = 0, g = 0, b = 0;
+  const blend = (to: RGB, amount: number) => {
+    r += (to[0] - r) * amount;
+    g += (to[1] - g) * amount;
+    b += (to[2] - b) * amount;
+  };
+  for (let pz = 0; pz < LAND_MAP_SIZE; pz++) {
+    for (let px = 0; px < LAND_MAP_SIZE; px++) {
+      const x = (px + 0.5) / PER_CELL;
+      const z = (pz + 0.5) / PER_CELL;
+      const ax = x0 + x, az = z0 + z;
+      const broad = landNoise(seed + 3, ax, az, 21);
+      const fine = landNoise(seed + 4, ax, az, 2.3);
+      [r, g, b] = MEADOW;
+      blend(LUSH, ease(0.4, 0.8, broad));
+      blend(DRY, ease(0.55, 0.15, broad) * 0.6);
+      const slope = between(steep, x, z);
+      blend(FOREST_FLOOR, woodCover(siteId, ax, az, slope > 0.5) * 0.8);
+      blend(ROCK, ease(0.35, 0.95, slope * (0.65 + fine * 0.6)) * 0.6);
+      const sea = between(water, x, z);
+      blend(SAND, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
+      blend(SEA, ease(0.46, 0.6, sea));
+      const shade = 1 + (1 - sea) * (between(light, x, z) + (fine - 0.5) * 0.12);
+      const at = (pz * LAND_MAP_SIZE + px) * 4;
+      pixels[at] = Math.min(255, r * shade);
+      pixels[at + 1] = Math.min(255, g * shade);
+      pixels[at + 2] = Math.min(255, b * shade);
+      pixels[at + 3] = 255;
+    }
+  }
+  return pixels;
+}
+
+/** The same as a texture for a ground plane, whose north edge is at v = 1. */
+export function landTexture(siteId: SiteId, grid?: Grid, tile?: TilePosition): THREE.DataTexture {
+  const pixels = landPixels(siteId, grid, tile);
+  const row = LAND_MAP_SIZE * 4;
+  const flipped = new Uint8Array(pixels.length);
+  for (let z = 0; z < LAND_MAP_SIZE; z++) flipped.set(pixels.subarray(z * row, (z + 1) * row), (LAND_MAP_SIZE - 1 - z) * row);
+  const texture = new THREE.DataTexture(flipped, LAND_MAP_SIZE, LAND_MAP_SIZE);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}

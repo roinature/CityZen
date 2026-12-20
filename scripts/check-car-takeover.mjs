@@ -6,6 +6,8 @@ const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  // Ignore development hot reloads while the workspace is being edited.
+  await page.routeWebSocket('**', socket => socket.close());
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/src/main.ts*', async route => {
@@ -33,10 +35,13 @@ try {
   await page.waitForFunction(() => window.__takeoverQA);
   await page.evaluate(() => window.__takeoverQA.seed());
   await page.waitForFunction(() => ['pickup', 'cheetah', 'mini', 'civic', 'fiesta', 'kansai', 'kawasaki', 'dafTruck'].every(n => window.__takeoverQA.carManager[n + 'Status'] === 'ready'));
-  const results = await page.evaluate(() => {
+  const results = await page.evaluate(async () => {
+    const { updateVehicleDoors } = await import('/src/world/VehicleDoors.ts');
     const q = window.__takeoverQA, m = q.carManager, e = q.exploreMode;
     m.clear(); m.syncNetwork(q.city, 0); m.adjustCarCount = () => {};
     const results = [];
+    const frame = (dt = .05) => { updateVehicleDoors(dt); e.update(dt, q.city); m.update(dt, q.city); };
+    const settle = () => { for (let i = 0; i < 36; i++) frame(); };
     for (const service of [null, null, null, null, null, null, null, 'police', 'fire', 'ambulance', 'garbage', 'bus']) {
       let car;
       for (let i = 0; i < 100 && !car; i++) car = m.spawnCar(m.network);
@@ -53,23 +58,23 @@ try {
       const mesh = car.mesh, name = service || mesh.name, id = car.id;
       if (!e.start('walk', q.city, { x: 30.5, z: 20.4 })) throw new Error('Could not start walking');
       e.traveller.x = 30.5; e.traveller.z = 20.4;
-      e.usePending = true; e.update(1 / 60, q.city);
-      if (e.traveller.kind !== 'drive' || e.traveller.target !== car) throw new Error('E did not take control of ' + name);
+      e.usePending = true; frame(1 / 60); settle();
+      if (e.traveller.kind !== 'drive' || e.traveller.target?.mesh !== mesh) throw new Error('E did not take control of ' + name);
       if (e.traveller.object.children[0].children[0] !== mesh) throw new Error('Model swapped on entry');
       e.keys.forward = true; e.keys.left = true;
-      for (let i = 0; i < 40; i++) { e.update(.05, q.city); m.update(.05, q.city); }
+      for (let i = 0; i < 40; i++) { frame(); }
       e.keys.forward = e.keys.left = false;
       if (Math.hypot(car.x - 30.5, car.z - 20.75) < .2 || Math.abs(car.yaw) < .05) throw new Error('No player control for ' + name);
       if (car.mesh !== mesh || car.id !== id) throw new Error('Vehicle identity changed');
-      e.usePending = true; e.update(1 / 60, q.city);
+      e.usePending = true; frame(1 / 60); settle();
       if (e.traveller.kind !== 'walk' || car.manual !== 'parked') throw new Error('E did not park ' + name);
       const parked = [car.x, car.z, car.yaw];
       for (let i = 0; i < 60; i++) m.update(1 / 60, q.city);
       if (parked.some((v, i) => v !== [car.x, car.z, car.yaw][i])) throw new Error('AI moved parked car');
       e.traveller.x = car.x; e.traveller.z = car.z - .3;
-      e.usePending = true; e.update(1 / 60, q.city);
-      if (e.traveller.kind !== 'drive' || e.traveller.target !== car) throw new Error('Cannot re-enter ' + name);
-      e.exitEl.click();
+      e.usePending = true; frame(1 / 60); settle();
+      if (e.traveller.kind !== 'drive' || e.traveller.target?.mesh !== mesh) throw new Error('Cannot re-enter ' + name);
+      e.exitEl.click(); settle();
       if (e.traveller.kind !== 'walk' || car.manual !== 'parked') throw new Error('Exit button did not step out');
       results.push({ name, drove: true, parked: true, reenteredSameVehicle: true });
       e.stop(); m.removeMesh(car); m.cars = [];

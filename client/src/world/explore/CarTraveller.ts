@@ -6,12 +6,13 @@ import type { Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
+import { closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
 import { damageVehicle, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 import { groundAt, groundPitch } from '../ground.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
@@ -120,6 +121,7 @@ export class CarTraveller implements Traveller {
   private rideY = CAR_Y;
   /** The garage or gas station forecourt we are on, if any. */
   private services = new ServiceStop();
+  private exiting: number | null = null;
 
   getOut(): Handoff {
     const side = this.halfWidth + .16;
@@ -133,6 +135,7 @@ export class CarTraveller implements Traveller {
       if (this.disposed || this.target) return;
       const model = createCivic(PLAYER_COLOR, createContactShadow)!;
       this.body.add(model);
+      setVehicleDoor(model, 1, true, .45);
     }).catch(error => {
       if (!this.disposed) console.warn('Driving Civic unavailable.', error);
     });
@@ -155,23 +158,32 @@ export class CarTraveller implements Traveller {
     mesh.position.set(0, 0, 0);
     mesh.rotation.set(0, 0, 0);
     this.object.updateMatrixWorld(true);
-    const bounds = new THREE.Box3();
-    mesh.traverse(o => { if (o instanceof THREE.Mesh) bounds.expandByObject(o, false); });
+    const bounds = closedVehicleBounds(mesh);
     const size = bounds.getSize(new THREE.Vector3());
     this.halfLength = Math.max(.04, size.x / (2 * CELL_SIZE));
     this.halfWidth = Math.max(.025, size.z / (2 * CELL_SIZE));
     this.top = Math.max(.08, size.y);
+    // A walker opened the approached side before handing over control. Direct
+    // map selection opens the driver's side as well, then closes it behind them.
+    const side: DoorSide = vehicleDoorIsOpen(mesh, -1) ? -1 : 1;
+    setVehicleDoor(mesh, side, true, .45);
+    const otherSide: DoorSide = side === 1 ? -1 : 1;
+    if (vehicleDoorIsOpen(mesh, otherSide)) setVehicleDoor(mesh, otherSide, true, .45);
     this.rideY = CAR_Y + (world.groundY?.(this.x, this.z) ?? ROAD_Y) - ROAD_Y;
     this.pose();
     world.traffic.setPlayer(null);
     return true;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
-    const nearby = world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+    const nearby = !resume && world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
     if (nearby && this.board(world, nearby)) return true;
     let best: { x: number; z: number; yaw: number } | null = null;
     let bestDist = strict ? MAX_PICK_DISTANCE ** 2 : Infinity;
+    if (resume && !this.blocked(world, tx, tz, resume.yaw)) {
+      best = { x: tx, z: tz, yaw: resume.yaw };
+      bestDist = 0;
+    }
     for (const b of world.state.buildings) {
       if (!isRoad(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
@@ -232,8 +244,35 @@ export class CarTraveller implements Traveller {
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
-    if (input.use || (this.target && !this.owner?.isControlled(this.target))) {
+    if (this.target && !this.owner?.isControlled(this.target)) {
       this.handoff = this.getOut();
+      return;
+    }
+    const doorModel = this.body.children[0];
+    if (input.use && this.exiting === null) {
+      if (hasVehicleDoors(doorModel)) {
+        this.exiting = 0;
+        this.v = 0;
+        this.dynamics.synchronize(0);
+        this.throttle = false;
+        setVehicleDoor(doorModel, 1, true, .9);
+      } else {
+        this.handoff = this.getOut();
+        return;
+      }
+    }
+    if (this.exiting !== null) {
+      this.exiting += Math.max(0, dt);
+      if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: 0 });
+      if (this.exiting >= .4) this.handoff = this.getOut();
+      return;
+    }
+    // Wait for the entry door to close before applying throttle.
+    if (doorModel && vehicleDoorsInUse(doorModel)) {
+      this.v = 0;
+      this.dynamics.synchronize(0);
+      this.throttle = false;
+      if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: 0 });
       return;
     }
     // Time and distance substeps keep steering, grip and collisions consistent
@@ -370,7 +409,9 @@ export class CarTraveller implements Traveller {
 
   /** Forecourt status first; otherwise a warning when the tank runs low. */
   prompt(): string | null {
+    if (this.exiting !== null) return 'Opening door…';
     const model = this.body.children[0];
+    if (model && vehicleDoorsInUse(model)) return 'Closing door… · E get out';
     const forecourt = this.services.prompt(model);
     if (forecourt) return forecourt;
     const fuel = vehicleFuel(model);

@@ -175,7 +175,7 @@ try {
         t.update(dt, { ...q.idle, ...input, action: i === 0 }, q.world);
         q.scene.updateMatrixWorld(true);
         const soles = new T.Box3().setFromObject(t.avatar.group, true).min.y - t.ground;
-        frames.push({ air: t.airborne, knees: Math.min(knee('L'), knee('R')), soles });
+        frames.push({ air: t.airborne, knees: Math.min(knee('L'), knee('R')), soles, height: t.object.position.y - t.ground });
         if ([1, 5, 12, 20, 28, 32, 40, 58][shot] !== i) continue;
         const p = t.object.position;
         const sx = Math.sin(t.yaw), sz = Math.cos(t.yaw), fx = Math.cos(t.yaw), fz = -Math.sin(t.yaw);
@@ -186,7 +186,7 @@ try {
       }
       const air = frames.filter(f => f.air), after = frames.slice(frames.findLastIndex(f => f.air) + 1);
       out[name] = {
-        airFrames: air.length, tuck: Math.min(...air.map(f => f.knees)), reach: air.at(-1).knees,
+        airFrames: air.length, metres: Math.max(...air.map(f => f.height)) / 0.1562 * 1.82, tuck: Math.min(...air.map(f => f.knees)), reach: air.at(-1).knees,
         dip: Math.min(...after.slice(0, 15).map(f => f.knees)), end: frames.at(-1).knees,
         lowest: Math.min(...frames.map(f => f.soles)), highestLanding: Math.max(...after.map(f => f.soles)),
       };
@@ -198,6 +198,7 @@ try {
   delete jumps.strip;
   for (const [name, jump] of Object.entries(jumps)) {
     const told = `${name}: ${JSON.stringify(jump)}`;
+    assert.ok(jump.metres > 0.4 && jump.metres < 0.6, `A jump is about half a metre high, ${told}`);
     assert.ok(jump.tuck < 70, `The knees tuck in the air, ${told}`);
     assert.ok(jump.reach > 130, `The legs reach for the ground, ${told}`);
     assert.ok(jump.dip < 120, `The knees take the landing, ${told}`);

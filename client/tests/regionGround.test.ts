@@ -25,6 +25,8 @@ registerHooks({
 // Node can't fetch the imported models; the procedural stand-ins are what this test draws.
 console.warn = () => {};
 
+import type { Woods } from '../src/world/Woods.ts';
+
 const { RegionView } = await import('../src/world/RegionView.ts');
 const { setTerrainRelief } = await import('../src/world/terrainScale.ts');
 
@@ -144,19 +146,13 @@ test('changing the Terrain Height option raises the tiles again', () => {
   }
 });
 
-/** The instanced trees RegionView grew, as world points. */
+/** The trees RegionView grew, as world points. */
 function treePoints(view: InstanceType<typeof RegionView>): THREE.Vector3[] {
-  const woods = (view as unknown as { trees: THREE.Group | null }).trees;
-  if (!woods) return [];
-  const trunks = woods.children[0] as THREE.InstancedMesh;
-  const matrix = new THREE.Matrix4();
-  return Array.from({ length: trunks.count }, (_, i) => {
-    trunks.getMatrixAt(i, matrix);
-    return new THREE.Vector3().setFromMatrixPosition(matrix);
-  });
+  const { woods } = view as unknown as { woods: Woods };
+  return [...woods.trees()].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
 }
 
-test('a town two tiles out is drawn on its ground, and no woods grow over it', () => {
+test('a town two tiles out is drawn on its ground, and the woods leave its road clear', () => {
   setTerrainRelief(100);
   const { view, tiles } = setUp({ far: { tx: 2, tz: -2 } });
   try {
@@ -166,12 +162,16 @@ test('a town two tiles out is drawn on its ground, and no woods grow over it', (
     assert.equal(far.town.renderer.getGround(), far.field);
     assert.equal(view.townAt(2.5 * 64, -1.5 * 64)?.cityId, 'far');
     const trees = treePoints(view);
-    assert.ok(trees.length > 100, 'the open outer tiles are wooded');
+    let inTown = 0;
     for (const p of trees) {
       const [dx, dz] = [Math.floor(p.x / 64), Math.floor(p.z / 64)];
-      assert.ok(Math.max(Math.abs(dx), Math.abs(dz)) >= 2, `a tree next door at ${p.x}, ${p.z}`);
-      assert.ok(!(dx === 2 && dz === -2), 'a tree in the far town');
+      const [x, z] = [p.x - dx * 64, p.z - dz * 64];
+      if (dx !== 2 || dz !== -2) continue;
+      inTown++;
+      assert.ok(x < 10 || x >= 50 || z < 30 || z >= 31, `a tree on the far town's road at ${x}, ${z}`);
     }
+    assert.ok(inTown > 100, 'the rest of its land is wooded');
+    assert.ok(trees.some(p => p.x > 0 && p.x < 64 && p.z > 0 && p.z < 64), 'so is the town on screen\'s');
   } finally {
     view.clear();
   }
@@ -298,7 +298,8 @@ test('going to the town next door keeps the rest of the region as drawn, around 
       dx: t.dx, dz: t.dz, tile: t.tile, at: t.group.position.toArray(), visible: t.group.visible, town: !!t.town,
     }));
     assert.deepEqual(layout(view), layout(fresh));
-    assert.deepEqual(treePoints(view), treePoints(fresh));
+    const sorted = (v: InstanceType<typeof RegionView>) => treePoints(v).map(p => p.toArray()).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+    assert.deepEqual(sorted(view), sorted(fresh));
 
     go(view, 'home');
     assert.equal(view.townAt(0.5 * 64, -0.5 * 64)?.cityId, 'north');
