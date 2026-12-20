@@ -10,6 +10,7 @@
     "dev": "npm run dev -w client",
     "clean": "rm -rf shared/dist client/dist shared/tsconfig.tsbuildinfo",
     "build": "npm run clean && npm run build -w shared && npm run build -w client",
+    "test": "npm run build -w shared && node --experimental-transform-types --no-warnings --test \"client/tests/*.test.ts\" \"shared/tests/*.test.ts\"",
     "lint": "eslint . --ext .ts",
     "models:textures": "python3 scripts/optimize-model-textures.py",
     "models:police-car": "node scripts/simplify-police-car.mjs",

@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { UtilitySummary } from '../src/types/resources.js';
-import { getUtilityWarnings } from '../src/logic/utilities.js';
-import { CityRoom } from '../src/sim/CityRoom.js';
+import { CityRoom, getUtilityWarnings, type UtilitySummary } from '@cityzen/shared';
 
 const summary = (over: Partial<UtilitySummary>) => ({
   unpoweredBuildings: 0, brownoutBuildings: 0, powerLoadPct: 50,

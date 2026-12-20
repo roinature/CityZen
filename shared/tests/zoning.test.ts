@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BuildingType, type PlacedBuilding } from '../src/types/building.js';
-import { createEmptyGrid, setGridBuilding } from '../src/logic/placement.js';
-import { CityRoom } from '../src/sim/CityRoom.js';
-import { ZONE_SUMMARY_TICKS } from '../src/constants/simulation.js';
-import { summarizeZoning } from '../src/logic/zoning.js';
+import {
+  BuildingType, CityRoom, ZONE_SUMMARY_TICKS, createEmptyGrid, setGridBuilding, summarizeZoning, type PlacedBuilding,
+} from '@cityzen/shared';
 
 test('zoning counts zoned and free land, leaving out roads, rail, water and slopes', () => {
   const grid = createEmptyGrid();
