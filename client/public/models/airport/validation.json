@@ -6,11 +6,11 @@
   ],
   "dimensionsMetres": [
     120,
-    14.819999694824219,
+    22.170000076293945,
     84
   ],
-  "triangles": 1432,
-  "meshes": 86,
-  "bytes": 164360,
+  "triangles": 7860,
+  "meshes": 279,
+  "bytes": 736400,
   "strictGeometry": true
 }

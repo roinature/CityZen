@@ -7,13 +7,13 @@ export const METRES_TO_TILES = 1 / 12;
 export const AIRPORT_LIFT = 0.02;
 /** The group of parked aircraft in an airport model, hidden while AirTraffic flies them. */
 const PARKED = 'parked-aircraft';
-/** The stands in use, in the airport's metres, and the paint of the plane at home on each. */
+/** The stands in use, in the airport's metres, whose boarding bridges are out (see scripts/build-airport.mjs), and the paint of the plane at home on each. */
 const STANDS = [
   { x: -38, z: 1, livery: 0x2452b8 },
   { x: 0, z: 2.6, livery: 0xc23a22 },
   { x: 38, z: 1, livery: 0x0f7a5c },
 ];
-/** How brightly cabin windows are lit, 0 to 1; shared by every plane. */
+/** How brightly windows are lit, 0 to 1; shared by every airport and plane. */
 const night = { value: 0 };
 let template: THREE.Group | undefined;
 /** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top. */
@@ -99,15 +99,34 @@ function paint(material: THREE.Material, livery: number): void {
   };
 }
 
-/** Clones a material; three leaves shader patches behind, so a plane's paint is put back on. */
+/** What lights each kind of glass from behind at night: the halls are bright, the tower's cab is kept dim to see out. */
+const ROOM_LIGHT: Record<string, number> = { glass: 0xffc37a, cab_glass: 0x2f5a52 };
+
+/** Light the airport's windows at night. */
+function lightGlass(material: THREE.MeshStandardMaterial): void {
+  const light = new THREE.Color(ROOM_LIGHT[material.name]);
+  material.customProgramCacheKey = () => 'airport-glass';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.roomLight = { value: light };
+    shader.uniforms.airportNight = night;
+    shader.fragmentShader = 'uniform vec3 roomLight; uniform float airportNight;\n' + shader.fragmentShader
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance += roomLight * airportNight * 0.8;
+      `);
+  };
+}
+
+/** Clones a material; three leaves shader patches behind, so paint and night lighting are put back on. */
 function cloneMaterial(source: THREE.Material): THREE.Material {
   const material = source.clone();
+  if (material.name in ROOM_LIGHT) lightGlass(material as THREE.MeshStandardMaterial);
   if (material.userData.livery !== undefined) paint(material, material.userData.livery);
   return material;
 }
 
-/** Light the planes' cabins: 0 by day, 1 by night. */
-export function setAircraftNight(amount: number): void {
+/** Light the terminals, towers and planes' cabins: 0 by day, 1 by night. */
+export function setAirportNight(amount: number): void {
   night.value = amount;
 }
 
