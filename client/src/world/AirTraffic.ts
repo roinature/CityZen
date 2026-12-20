@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, setAirportNight, showParkedAircraft } from './Airport.js';
+import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, createTruck, setAirportNight, showParkedAircraft } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
 
 /**
@@ -46,6 +46,10 @@ const LIGHTS: { at: [number, number, number]; color: number; flash?: number }[] 
   { at: [0, 3.02, 0.2], color: 0xff2010, flash: 0 },
   { at: [0, 0.87, 0.2], color: 0xff2010, flash: 0.55 },
 ];
+/** A truck at a plane's forward right door, from the gate: it must be clear of the engine behind it. */
+const TRUCK_SIDE = 2.1, TRUCK_AT_DOOR = -6, TRUCK_HOME = -13.6;
+const TRUCK_SPEED = 3.5;
+const TRUCK_Y = 0.2;
 const lamp = new THREE.SphereGeometry(0.1, 8, 6);
 
 /** Seconds at the gate and out of town, before upgrades shorten them. */
@@ -62,11 +66,23 @@ interface Route {
   length: number;
 }
 
+/** The catering truck of one gate, backing out to the plane and driving home nose first. */
+interface Truck {
+  model: THREE.Group;
+  shadow: Plane['shadow'];
+  materials: THREE.Material[];
+  opacity: number;
+  /** How far out it is: 0 at home, 1 at the plane's door. */
+  out: number;
+  run: number;
+}
+
 interface Plane {
   model: THREE.Group;
   shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   lights: THREE.Mesh[];
   gear: THREE.Object3D;
+  truck: Truck | null;
   materials: THREE.Material[];
   gate: { x: number; z: number };
   phase: Phase;
@@ -138,6 +154,21 @@ function flightHeight(d: number, slope: number): { y: number; grade: number } {
   return { y: slope * (d - FLARE / 2), grade: slope };
 }
 
+/** Fade a plane or truck, all its materials together. */
+function fade(thing: { materials: THREE.Material[]; opacity: number }, opacity: number): void {
+  if (opacity === thing.opacity) return;
+  thing.opacity = opacity;
+  const transparent = opacity < 0.99;
+  for (const material of thing.materials) {
+    if (material.transparent !== transparent) {
+      material.transparent = transparent;
+      material.depthWrite = !transparent;
+      material.needsUpdate = true;
+    }
+    material.opacity = opacity;
+  }
+}
+
 export class AirTraffic {
   readonly group = new THREE.Group();
   private airports = new Map<string, Airport>();
@@ -189,6 +220,7 @@ export class AirTraffic {
     for (const airport of this.airports.values()) {
       for (const plane of airport.planes) {
         this.advance(airport, plane, dt);
+        this.serve(plane, dt);
         this.draw(airport, plane);
       }
     }
@@ -205,6 +237,7 @@ export class AirTraffic {
     group.scale.setScalar(METRES_TO_TILES * CELL_SIZE);
     group.updateMatrix();
     const planes = fleet.map(({ model: aircraft, gate }, i): Plane => {
+      aircraft.name = 'plane';
       aircraft.rotation.order = 'YXZ';
       const gear = aircraft.getObjectByName('gear')!;
       const materials = [(gear as THREE.Mesh).material as THREE.Material];
@@ -218,10 +251,11 @@ export class AirTraffic {
       const shadow = createContactShadow() as Plane['shadow'];
       shadow.scale.set(WINGSPAN / 0.72, 1, 16 / 0.4);
       group.add(aircraft, shadow);
+      const truck = this.createTruck(group, gate);
       // One plane starts on its way in, so a new airport has traffic at once.
       const away = i === 1 || fleet.length === 1;
       return {
-        model: aircraft, shadow, lights, gear, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
+        model: aircraft, shadow, lights, gear, truck, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, dir: 1,
         phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: away ? 0 : 1,
       };
     });
@@ -235,12 +269,45 @@ export class AirTraffic {
   private remove(id: string, airport: Airport): void {
     showParkedAircraft(airport.model, true);
     this.group.remove(airport.group);
-    for (const { shadow, materials } of airport.planes) {
+    for (const { shadow, materials, truck } of airport.planes) {
+      truck?.shadow.geometry.dispose();
+      truck?.shadow.material.dispose();
+      for (const material of truck?.materials ?? []) material.dispose();
       shadow.geometry.dispose();
       shadow.material.dispose();
       for (const material of materials) material.dispose();
     }
     this.airports.delete(id);
+  }
+
+  private createTruck(group: THREE.Group, gate: Plane['gate']): Truck | null {
+    const model = createTruck();
+    if (!model) return null;
+    model.name = 'truck';
+    const shadow = createContactShadow() as Plane['shadow'];
+    shadow.scale.set(6 / 0.72, 1, 2.6 / 0.4);
+    shadow.rotation.y = Math.PI / 2;
+    // Cab towards the terminal. The hall stands nearer to the middle gate than the wings do to the others.
+    model.rotation.y = Math.PI / 2;
+    const home = Math.max(TRUCK_HOME, gate.x === 0 ? -10.2 : TRUCK_HOME);
+    const run = gate.z + TRUCK_AT_DOOR - home;
+    model.position.set(gate.x + TRUCK_SIDE, TRUCK_Y, home);
+    shadow.position.set(gate.x + TRUCK_SIDE, 0.3, home);
+    const materials = (model.children as THREE.Mesh[]).map(mesh => mesh.material as THREE.Material);
+    group.add(model, shadow);
+    return { model, shadow, materials, opacity: 1, out: 0, run };
+  }
+
+  /** Send the truck out to a plane that is staying a while, and home before it leaves. */
+  private serve({ truck, phase, wait, gate }: Plane, dt: number): void {
+    if (!truck) return;
+    const trip = truck.run / TRUCK_SPEED;
+    const called = phase === 'parked' && wait > trip + 1;
+    truck.out = THREE.MathUtils.clamp(truck.out + (called ? dt : -dt) / trip, 0, 1);
+    const z = gate.z + TRUCK_AT_DOOR - truck.run * (1 - THREE.MathUtils.smootherstep(truck.out, 0, 1));
+    truck.model.position.z = truck.shadow.position.z = z;
+    truck.shadow.material.opacity = 0.45 * this.opacity;
+    fade(truck, this.opacity);
   }
 
   private advance(airport: Airport, plane: Plane, dt: number): void {
@@ -379,18 +446,7 @@ export class AirTraffic {
       light.visible = phase !== 'parked' && (flash === undefined || (this.time + flash) % 1.1 < 0.16);
       light.scale.setScalar(1 + this.night);
     });
-    if (opacity !== plane.opacity) {
-      plane.opacity = opacity;
-      for (const material of plane.materials) {
-        const transparent = opacity < 0.99;
-        if (material.transparent !== transparent) {
-          material.transparent = transparent;
-          material.depthWrite = !transparent;
-          material.needsUpdate = true;
-        }
-        material.opacity = opacity;
-      }
-    }
+    fade(plane, opacity);
 
     // Fainter the higher the plane, and only over the airport itself, which is flat.
     const strength = Math.abs(x) < 58 ? 0.45 * Math.max(0, 1 - y / 25) * opacity : 0;

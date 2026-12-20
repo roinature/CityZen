@@ -52,8 +52,9 @@ function site(yaw = 0, x = 20) {
 }
 
 const parkedIn = (model: THREE.Object3D) => model.getObjectByName('parked-aircraft')!;
-const planesOf = (traffic: { group: THREE.Group }) =>
-  traffic.group.children[0].children.filter((o): o is THREE.Group => (o as THREE.Group).isGroup);
+const named = (traffic: { group: THREE.Group }, name: string) =>
+  traffic.group.children[0].children.filter((o): o is THREE.Group => o.name === name);
+const planesOf = (traffic: { group: THREE.Group }) => named(traffic, 'plane');
 
 test('planes take off from the runway, fly away, and come back to land and park', () => {
   const traffic = new AirTraffic(() => 0);
@@ -105,6 +106,25 @@ test('the gear is down on the ground and folded away in the climb and the approa
     }
   }
   assert.ok(flown > 0);
+});
+
+test('each truck calls at its own parked plane, and is home before the plane moves', () => {
+  const traffic = new AirTraffic(() => 0);
+  traffic.sync([site()]);
+  const planes = planesOf(traffic), trucks = named(traffic, 'truck');
+  assert.equal(trucks.length, 3);
+  const home = trucks.map(t => t.position.z), stand = [1, 2.6, 1];
+  const calls = trucks.map(() => 0);
+  for (let t = 0; t < 400; t += DT) {
+    traffic.update(DT);
+    trucks.forEach((truck, i) => {
+      const out = truck.position.z - home[i];
+      const parked = planes[i].visible && planes[i].position.y === 0 && Math.abs(planes[i].position.z - stand[i]) < 0.3;
+      if (out > 0.5) assert.ok(parked, `truck ${i} was out without its plane`);
+      if (out > 5) calls[i]++;
+    });
+  }
+  assert.ok(calls.every(n => n > 0), `${calls}`);
 });
 
 test('planes climb more steeply over towers, whichever way the airport is turned', () => {
