@@ -1,0 +1,8 @@
+Airplane by Poly by Google
+https://poly.pizza/m/0ZVPPr6X6gM
+Creative Commons Attribution 3.0 (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+Modified for CityZen: axes and scale normalized, meshes joined into body and
+landing gear so the gear can fold, roughness changed. The game repaints the
+blue areas for each plane and lights the cabin windows at night.
+Source listing/license verified on Poly Pizza, 2026-12-20.

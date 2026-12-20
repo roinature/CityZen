@@ -44,6 +44,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['old-tram/old-tram', 'Old tram', 'Rail', 'A vintage tram from the passenger fleet, with traditional bodywork and rooftop electrical equipment.'],
   ['pubg-helicopter/helicopter', 'PUBG helicopter', 'Aircraft', 'A flyable helicopter with a detailed cabin and independent main and tail rotors. Select it in Explore mode.'],
   ['pubg-helicopter/helipad', 'PUBG helipad', 'Infrastructure', 'The standalone raised landing platform used at the city Helicopter Pad facility.'],
+  ['airliner/airliner', 'Airliner', 'Aircraft', 'The twin-engine passenger jet that lands at and takes off from city airports. Model: "Airplane" by Poly by Google, CC BY 3.0.'],
   ['seahawk/seahawk', 'SH-60B Seahawk', 'Aircraft', 'The detailed helicopter available in Explore mode. Inspect the cabin, landing gear, main rotor and tail rotor.'],
   ['nvidia/litter-bin', 'Litter bin (legacy)', 'Props', 'The previous street bin, retained in the collection. City streets now use the matching wood-and-charcoal trash bin.'],
   ['nvidia/storage-crate', 'Storage crate', 'Props', 'An industrial storage prop used around logistics and service areas.'],

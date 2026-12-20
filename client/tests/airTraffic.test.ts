@@ -30,7 +30,11 @@ registerHooks({
   }),
 };
 (globalThis as { ProgressEvent?: unknown }).ProgressEvent ??= class extends Event {};
-globalThis.fetch = async () => new Response(readFileSync(new URL('../public/models/airport/airport.glb', import.meta.url)));
+(globalThis as { self?: unknown }).self ??= globalThis;
+globalThis.fetch = async input => {
+  const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+  return new Response(readFileSync(new URL(`../public${pathname}`, import.meta.url)));
+};
 
 const { loadAirport, createAirport } = await import('../src/world/Airport.ts');
 const { AirTraffic } = await import('../src/world/AirTraffic.ts');
@@ -84,6 +88,23 @@ test('planes take off from the runway, fly away, and come back to land and park'
   }
   assert.ok(landings.every(n => n >= 1), `landings ${landings}`);
   assert.ok(takeoffs.every(n => n >= 1), `takeoffs ${takeoffs}`);
+});
+
+test('the gear is down on the ground and folded away in the climb and the approach', () => {
+  const traffic = new AirTraffic(() => 0);
+  traffic.sync([site()]);
+  const planes = planesOf(traffic);
+  let flown = 0;
+  for (let t = 0; t < 120; t += DT) {
+    traffic.update(DT);
+    for (const p of planes) {
+      if (!p.visible) continue;
+      const gear = p.getObjectByName('gear')!;
+      if (p.position.y === 0) assert.ok(gear.visible && gear.scale.y === 1);
+      if (p.position.y > 20) { assert.equal(gear.visible, false); flown++; }
+    }
+  }
+  assert.ok(flown > 0);
 });
 
 test('planes climb more steeply over towers, whichever way the airport is turned', () => {
