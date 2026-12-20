@@ -11,6 +11,8 @@ const palette = {
   apron: ['0.48,0.51,0.53', 0, .92], white: ['0.9,0.92,0.91', 0, .68], yellow: ['0.94,0.68,0.12', 0, .73],
   roof: ['0.75,0.79,0.79', .15, .62], wall: ['0.69,0.73,0.75', .08, .72], glass: ['0.1,0.24,0.32', .28, .3],
   blue: ['0.12,0.32,0.48', .18, .52], cab_glass: ['0.07,0.2,0.24', .3, .22], concrete: ['0.62,0.62,0.59', 0, .9], steel: ['0.5,0.55,0.58', .55, .45],
+  windscreen: ['0.08,0.14,0.18', .3, .25], orange: ['0.9,0.42,0.08', .05, .55], lamp_white: ['0.95,0.93,0.85', 0, .4], lamp_blue: ['0.15,0.3,0.85', 0, .4],
+  lamp_green: ['0.15,0.65,0.3', 0, .4], lamp_red: ['0.75,0.12,0.1', 0, .4],
   dark: ['0.13,0.18,0.22', .1, .79], red: ['0.72,0.16,0.12', 0, .65],
 };
 for (const [name, [color, metal, rough]] of Object.entries(palette))
@@ -19,6 +21,7 @@ const box = (name, x, y, base, width, depth, height, material) =>
   lines.push(`${name} = ${material}(box(${width},${depth},${height},at=(${x},${y},${base + height / 2})))`);
 const cyl = (name, x, y, z, radius, length, axis, material, segs = 24) =>
   lines.push(`${name} = ${material}(cyl(${radius},${length},segs=${segs},axis=${axis},at=(${x},${y},${z})))`);
+const steps = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count);
 
 // 120 × 84 m site: airside at -Y, landside street at +Y.
 box('site', 0, 0, 0, 120, 84, .12, 'grass');
@@ -27,13 +30,32 @@ for (const end of [-51, 51]) {
   for (const offset of [-3, -1.8, -.6, .6, 1.8, 3])
     box(`threshold_${end < 0 ? 'west' : 'east'}_${Math.round((offset + 3) * 10)}`, end, -30 + offset, .2, 3.5, .36, .018, 'white');
 }
-for (let x = -42; x <= 42; x += 12) box(`runway_dash_${x + 42}`, x, -30, .2, 5, .28, .018, 'white');
+for (let x = -30; x <= 30; x += 12) box(`runway_dash_${x + 42}`, x, -30, .2, 5, .28, .018, 'white');
 for (const y of [-34.9, -25.1]) box(`runway_edge_${y < -30 ? 'south' : 'north'}`, 0, y, .2, 108, .12, .015, 'white');
+// Runway numbers, each read by a pilot coming in over that end, and the aiming marks planes touch down beside.
+const STROKES = { top: [0, 1.75, 2, .5], middle: [0, 0, 2, .5], bottom: [0, -1.75, 2, .5],
+  topLeft: [-.75, .875, .5, 2.25], topRight: [.75, .875, .5, 2.25], bottomLeft: [-.75, -.875, .5, 2.25], bottomRight: [.75, -.875, .5, 2.25] };
+const DIGITS = { 0: ['top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'], 9: ['top', 'middle', 'bottom', 'topLeft', 'topRight', 'bottomRight'],
+  2: ['top', 'middle', 'bottom', 'topRight', 'bottomLeft'], 7: ['top', 'topRight', 'bottomRight'] };
+for (const [number, ahead] of [['09', 1], ['27', -1]]) {
+  [...number].forEach((digit, i) => DIGITS[digit].forEach((stroke, k) => {
+    const [right, up, width, height] = STROKES[stroke];
+    // Strokes meet at the corners: a hair's difference in height keeps them from fighting.
+    box(`number_${number}_${i}_${stroke}`, ahead * (up - 46.3), -30 - ahead * (right + (i - .5) * 3), .2, height, width, .018 + k * .001, 'white');
+  }));
+  for (const y of [-33, -27]) box(`aiming_mark_${number}_${y === -33 ? 'a' : 'b'}`, ahead * -33, y, .2, 6, 1.1, .018, 'white');
+}
+// Lights: white along the runway, green where it begins, red where it ends, blue along the taxiway.
+const light = (name, x, y, material) => cyl(name, x, y, .34, .17, .32, 'z', material, 8);
+steps(-54, 54, 12).forEach((x, i) => { for (const y of [-35.6, -24.4]) if (y < -30 || Math.abs(Math.abs(x) - 45) > 3) light(`runway_light_${i}_${y < -30 ? 's' : 'n'}`, x, y, 'lamp_white'); });
+for (const x of [-56.4, 56.4]) [-34.5, -33, -31.5, -28.5, -27, -25.5].forEach((y, i) =>
+  light(`runway_end_light_${x < 0 ? 'w' : 'e'}_${i}`, x, y, i % 2 ? 'lamp_red' : 'lamp_green'));
+steps(-50, 50, 10).forEach((x, i) => { light(`taxi_light_${i}_s`, x, -21.7, 'lamp_blue'); if (i % 2 === 0) light(`taxi_light_${i}_n`, x, -15, 'lamp_blue'); });
 box('parallel_taxiway', 0, -18.5, .12, 106, 5.5, .06, 'taxi');
 box('taxi_centerline', 0, -18.5, .19, 103, .16, .018, 'yellow');
 for (const x of [-45, 45]) {
-  box(`runway_link_${x < 0 ? 'west' : 'east'}`, x, -23.5, .13, 5.5, 9.5, .06, 'taxi');
-  box(`link_line_${x < 0 ? 'west' : 'east'}`, x, -23.5, .2, .16, 9, .018, 'yellow');
+  box(`runway_link_${x < 0 ? 'west' : 'east'}`, x, -22.6, .12, 5.5, 2.9, .06, 'taxi');
+  box(`link_line_${x < 0 ? 'west' : 'east'}`, x, -21.9, .19, .16, 5.8, .018, 'yellow');
 }
 box('apron', 0, 2, .12, 111, 33, .08, 'apron');
 for (const x of [-38, -19, 0, 19, 38]) {
@@ -49,7 +71,6 @@ const alongX = (name, outline, x0, x1, material) =>
   part(name, `extrude2d(${points(outline)},z0=${x0},z1=${x1}) | rot(90,0,0) | rot(0,0,90)`, material);
 const alongY = (name, outline, y0, y1, material) =>
   part(name, `extrude2d(${points(outline)},z0=${-y1},z1=${-y0}) | rot(90,0,0)`, material);
-const steps = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count);
 
 // Two glazed wings under one long curved roof, which sweeps down over the kerb as a canopy.
 const roofAt = y => 4.9 + 2.3 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - 18) / 20.5)) ** .85);
@@ -121,6 +142,48 @@ for (const [i, { x, door }] of [{ x: -38, door: 3.8 }, { x: -19 }, { x: 0, door:
   }
   box(`bridge_${i}_axle`, leg[0], leg[1], .4, 1.4, .18, .16, 'steel');
 }
+// Floodlights over the apron: Airport.ts draws the pools of light under them.
+for (const [i, x] of [-48, -28, 28, 47.5].entries()) {
+  cyl(`flood_${i}_mast`, x, 18, 5.2, .14, 10, 'z', 'steel', 10);
+  cyl(`flood_${i}_foot`, x, 18, .4, .4, .4, 'z', 'concrete', 12);
+  box(`flood_${i}_bar`, x, 18, 10.1, 2.6, .25, .2, 'steel');
+  for (const [k, dx] of [-.95, 0, .95].entries()) {
+    box(`flood_${i}_head_${k}`, x + dx, 17.75, 10.2, .7, .35, .5, 'dark');
+    box(`flood_${i}_lamp_${k}`, x + dx, 17.55, 10.25, .58, .08, .4, 'lamp_white');
+  }
+}
+
+// Vehicles parked on the apron, clear of the wings of planes on stands 0, 2 and 4. Each faces +X before it is turned.
+const vehicle = (name, x, y, yaw, pieces) => pieces.forEach(([piece, px, py, base, w, d, h, material, round], i) => {
+  const shape = piece === 'wheel' ? `cyl(${w / 2},${d},segs=12,axis=y)` : round ? `cyl(${d / 2},${w},segs=16,axis=x)` : `box(${w},${d},${h})`;
+  part(`${name}_${piece}_${i}`, `${shape} | move(${px},${py},${n3(base + h / 2)}) | rot(0,0,${yaw}) | move(${x},${y},.2)`, material);
+});
+const wheels = (xs, half, radius) => xs.flatMap(x => [-half, half].map(y => ['wheel', x, y, 0, radius * 2, .22, radius * 2, 'dark']));
+const baggageTrain = (name, x, y, yaw, carts) => vehicle(name, x, y, yaw, [
+  ...wheels([-.6, .6], .5, .24), ['tug', 0, 0, .25, 2, 1.1, .55, 'yellow'], ['seat', -.35, 0, .8, .5, .8, .5, 'dark'], ['roof', -.3, 0, 1.75, 1.2, 1.1, .08, 'yellow'],
+  ['post', -.8, 0, .8, .08, 1, .95, 'dark'], ['post', .25, 0, .8, .06, 1, .95, 'windscreen'],
+  ...Array.from({ length: carts }, (_, i) => -2.6 - i * 2.4).flatMap((cx, i) => [
+    ...wheels([cx - .6, cx + .6], .5, .18), ['bar', cx + 1.2, 0, .3, .7, .08, .08, 'steel'], ['bed', cx, 0, .36, 1.9, 1.15, .12, 'steel'],
+    ['bags', cx - .45, .1, .48, .8, .8, .55, i % 2 ? 'blue' : 'red'], ['bags', cx + .4, -.12, .48, .7, .75, .42, 'dark'], ['cover', cx, 0, 1.4, 1.95, 1.2, .06, 'blue'],
+    ['post', cx - .92, 0, .48, .06, 1.1, .92, 'steel'], ['post', cx + .92, 0, .48, .06, 1.1, .92, 'steel'],
+  ]),
+]);
+const fuelTruck = (name, x, y, yaw) => vehicle(name, x, y, yaw, [
+  ...wheels([-2, -1.1, 1.9], .78, .36), ['frame', 0, 0, .45, 6, 1.1, .25, 'dark'], ['tank', -.9, 0, .72, 4, 1.7, 1.7, 'white', true],
+  ['stripe', -.9, 0, .7, .5, 1.74, 1.74, 'red', true], ['cab', 2.2, 0, .55, 1.5, 1.75, 1.6, 'red'], ['windscreen', 2.5, 0, 1.3, .94, 1.6, .6, 'windscreen'], ['walkway', -.9, 0, 2.38, 3, .5, .08, 'steel'],
+]);
+fuelTruck('fuel_0', 50.8, 8, 90);
+fuelTruck('fuel_1', 50.8, 0, 90);
+fuelTruck('fuel_2', -50.5, 11, -90);
+baggageTrain('baggage_0', 23.5, 11.5, 180, 3);
+baggageTrain('baggage_1', -11.5, 8, 90, 3);
+baggageTrain('baggage_2', -50.5, 0, -90, 2);
+vehicle('tow_0', 24.5, 2, 90, [...wheels([-1, 1], .75, .36), ['body', 0, 0, .3, 3.4, 1.7, .75, 'orange'], ['cab', -.7, 0, 1.05, 1.1, 1.4, .75, 'windscreen'], ['roof', -.7, 0, 1.8, 1.25, 1.5, .08, 'orange'], ['bar', 2.8, 0, .45, 2.4, .12, .12, 'steel']]);
+vehicle('stairs_0', -24.5, 4, 90, [...wheels([-1.2, 1.2], .6, .28), ['frame', 0, 0, .4, 3.6, 1.2, .2, 'white'],
+  ...Array.from({ length: 8 }, (_, i) => ['step', -1.5 + i * .36, 0, .6 + i * .16, .4, 1.1, .12, 'steel']), ['landing', 1.6, 0, 1.85, 1, 1.2, .1, 'steel'], ['leg', 1.6, 0, .6, .2, 1, 1.25, 'white']]);
+// The catering truck: AirTraffic.ts drives one out to each plane. Airport.ts takes it off the site by its name.
+vehicle('truck', 0, 0, 0, [...wheels([-1.4, 1.5], .72, .34), ['frame', 0, 0, .42, 4.9, 1.1, .22, 'dark'], ['cab', 1.75, 0, .5, 1.2, 1.6, 1.2, 'orange'], ['windscreen', 1.95, 0, 1.05, .84, 1.5, .5, 'windscreen'],
+  ['box', -.75, 0, .95, 3.4, 1.6, 1.6, 'white'], ['stripe', -.75, 0, 1.5, 3.42, 1.62, .3, 'orange'], ['deck', 1.35, 0, 1.75, 1, 1.5, .08, 'steel']]);
 // Access road and curb on the public side.
 box('front_curb', 0, 38.1, .13, 112, 1.7, .14, 'white');
 box('front_road', 0, 40.5, .12, 112, 3, .035, 'runway');

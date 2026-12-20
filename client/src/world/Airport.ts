@@ -18,6 +18,8 @@ const night = { value: 0 };
 let template: THREE.Group | undefined;
 /** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top. */
 let airliner: THREE.Group | undefined;
+/** The catering truck that calls at parked planes: in metres, facing +x, wheels on the apron. */
+let truck: THREE.Group | undefined;
 let pending: Promise<void> | undefined;
 
 export const hasAirport = (): boolean => Boolean(template);
@@ -32,16 +34,19 @@ export function loadAirport(): Promise<void> {
     };
     const [site, plane] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb')]);
     if (!plane.getObjectByName('body') || !plane.getObjectByName('gear')) throw new Error('Airliner is missing a part');
-    const parts: THREE.Mesh[] = [];
+    const parts: THREE.Mesh[] = [], truckParts: THREE.Mesh[] = [];
     site.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       if (Array.isArray(child.material)) throw new Error('Expected one material per airport part');
       child.geometry.applyMatrix4(child.matrixWorld);
-      parts.push(child);
+      (child.name.startsWith('truck_') ? truckParts : parts).push(child);
     });
     if (!parts.length) throw new Error('Airport contains no meshes');
     const result = batchByMaterial(parts);
-    for (const part of parts) part.geometry.dispose();
+    // Moving things cast no shadow map shadow: see ShadowCache.
+    truck = batchByMaterial(truckParts);
+    for (const mesh of truck.children) mesh.castShadow = false;
+    for (const part of [...parts, ...truckParts]) part.geometry.dispose();
     airliner = plane;
     const parked = new THREE.Group();
     parked.name = PARKED;
@@ -99,13 +104,15 @@ function paint(material: THREE.Material, livery: number): void {
   };
 }
 
-/** What lights each kind of glass from behind at night: the halls are bright, the tower's cab is kept dim to see out. */
-const ROOM_LIGHT: Record<string, number> = { glass: 0xffc37a, cab_glass: 0x2f5a52 };
+/** The colour each kind of lamp and window shines at night: the halls are bright, the tower's cab is kept dim to see out. */
+const ROOM_LIGHT: Record<string, number> = {
+  glass: 0xffc37a, cab_glass: 0x2f5a52, lamp_white: 0xfff0d0, lamp_blue: 0x3060ff, lamp_green: 0x20ff60, lamp_red: 0xff2818,
+};
 
-/** Light the airport's windows at night. */
-function lightGlass(material: THREE.MeshStandardMaterial): void {
+/** Light the airport's windows and lamps at night. */
+function lightUp(material: THREE.MeshStandardMaterial): void {
   const light = new THREE.Color(ROOM_LIGHT[material.name]);
-  material.customProgramCacheKey = () => 'airport-glass';
+  material.customProgramCacheKey = () => 'airport-light';
   material.onBeforeCompile = shader => {
     shader.uniforms.roomLight = { value: light };
     shader.uniforms.airportNight = night;
@@ -117,10 +124,80 @@ function lightGlass(material: THREE.MeshStandardMaterial): void {
   };
 }
 
-/** Clones a material; three leaves shader patches behind, so paint and night lighting are put back on. */
+/** What each paved surface adds to its plain colour; `p` is in metres: x along the runway, y towards it from the terminal. */
+const WEAR: Record<string, string> = {
+  // Rubber where wheels come down, in a track either side of the middle, and rolled in along the rest.
+  runway: `
+    float landing = smoothstep(17., 5., abs(abs(p.x) - 28.));
+    float track = exp(-pow((abs(p.y - 30.) - 1.1) / .55, 2.));
+    float streaks = .35 + .65 * grain(vec2(p.x * .12, p.y * 5.));
+    wear *= 1. - .62 * landing * track * streaks - .16 * track * grain(vec2(p.x * .05, p.y * 2.));
+    wear *= 1. - .25 * seam(p.x, 12.) * fine;`,
+  taxi: `
+    float track = exp(-pow((abs(p.y - 18.5) - .9) / .5, 2.));
+    wear *= 1. - .22 * track * (.5 + .5 * grain(vec2(p.x * .1, p.y * 4.)));
+    wear *= 1. - .25 * seam(p.x, 8.) * fine;`,
+  // Concrete slabs, each poured a shade apart, with oil under the engines at the stands.
+  apron: `
+    vec2 slab = floor(p / 5.5);
+    wear *= .95 + .09 * hash(slab);
+    wear *= 1. - .3 * max(seam(p.x, 5.5), seam(p.y, 5.5)) * fine;
+    float bay = abs(p.x - clamp(round(p.x / 19.), -2., 2.) * 19.);
+    float oil = exp(-pow((bay - 2.7) / .9, 2.) - pow((p.y - .5) / 2.2, 2.)) + .6 * exp(-pow(bay / .8, 2.) - pow((p.y + 3.5) / 1.6, 2.));
+    wear *= 1. - .42 * oil * smoothstep(.3, .7, grain(p * .9));`,
+};
+
+/** Wear the paving in, and light the apron under its floodlights at night. */
+function wearIn(material: THREE.MeshStandardMaterial): void {
+  const { name } = material;
+  material.customProgramCacheKey = () => `airport-${name}`;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.airportNight = night;
+    shader.vertexShader = 'varying vec2 sitePosition;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nsitePosition = position.xz;');
+    shader.fragmentShader = `
+      varying vec2 sitePosition; uniform float airportNight;
+      float hash(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
+      float grain(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float seam(float at, float every) { float d = abs(fract(at / every + .5) - .5) * every; return 1. - smoothstep(.03, .03 + max(.04, fwidth(at)), d); }
+    ` + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 p = sitePosition;
+        // Seams and grit are lost from far off, before they can shimmer.
+        float fine = 1. - smoothstep(.1, .6, fwidth(p.x) + fwidth(p.y));
+        float wear = .9 + .14 * grain(p * .16) + .08 * grain(p * .7) + .07 * (grain(p * 6.) - .5) * fine;
+        ${WEAR[name]}
+        diffuseColor.rgb *= wear;
+      `)
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        ${name === 'apron' ? `float pool = 0.;
+        for (int i = 0; i < 4; i++) {
+          vec2 d = (p - vec2(i == 0 ? -48. : i == 1 ? -28. : i == 2 ? 28. : 47.5, -11.)) / vec2(13., 11.);
+          pool += exp(-dot(d, d));
+        }
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .62) * pool * airportNight * .55;` : ''}
+      `);
+  };
+}
+
+/** A catering truck, with materials of its own; the geometry is shared, so don't dispose it. */
+export function createTruck(): THREE.Group | null {
+  if (!truck) return null;
+  const copy = truck.clone();
+  for (const mesh of copy.children as THREE.Mesh[]) mesh.material = cloneMaterial(mesh.material as THREE.Material);
+  return copy;
+}
+
+/** Clones a material; three leaves shader patches behind, so paint, wear and night lighting are put back on. */
 function cloneMaterial(source: THREE.Material): THREE.Material {
   const material = source.clone();
-  if (material.name in ROOM_LIGHT) lightGlass(material as THREE.MeshStandardMaterial);
+  if (material.name in ROOM_LIGHT) lightUp(material as THREE.MeshStandardMaterial);
+  if (material.name in WEAR) wearIn(material as THREE.MeshStandardMaterial);
   if (material.userData.livery !== undefined) paint(material, material.userData.livery);
   return material;
 }
