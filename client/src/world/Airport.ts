@@ -7,57 +7,91 @@ export const METRES_TO_TILES = 1 / 12;
 export const AIRPORT_LIFT = 0.02;
 /** The group of parked aircraft in an airport model, hidden while AirTraffic flies them. */
 const PARKED = 'parked-aircraft';
-/** The stands in use, in the airport's metres, whose boarding bridges are out (see scripts/build-airport.mjs), and the paint of the plane at home on each. */
+/**
+ * The stands, in the airport's metres, whose boarding bridges are out from upgrade level `from` on (see
+ * scripts/build-airport.mjs), and the paint of the plane at home on each.
+ */
 const STANDS = [
-  { x: -38, z: 1, livery: 0x2452b8 },
-  { x: 0, z: 2.6, livery: 0xc23a22 },
-  { x: 38, z: 1, livery: 0x0f7a5c },
+  { x: -38, z: 1, livery: 0x2452b8, from: 0 },
+  { x: 0, z: 2.6, livery: 0xc23a22, from: 0 },
+  { x: 38, z: 1, livery: 0x0f7a5c, from: 0 },
+  { x: 19, z: 1, livery: 0xd07a10, from: 1 },
+  { x: -19, z: 1, livery: 0x6a35a0, from: 1 },
 ];
 /** How brightly windows are lit, 0 to 1; shared by every airport and plane. */
 const night = { value: 0 };
-let template: THREE.Group | undefined;
+const MAX_LEVEL = 3;
+/** The airport's meshes, with the upgrade levels that show each. */
+let site: { mesh: THREE.Mesh; from: number; to: number }[] = [];
+/** The whole airport at each level, put together the first time one is needed. */
+const templates = new Map<number, THREE.Group>();
 /** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top. */
 let airliner: THREE.Group | undefined;
 /** The catering truck that calls at parked planes: in metres, facing +x, wheels on the apron. */
 let truck: THREE.Group | undefined;
 let pending: Promise<void> | undefined;
 
-export const hasAirport = (): boolean => Boolean(template);
+export const hasAirport = (): boolean => site.length > 0;
 
 export function loadAirport(): Promise<void> {
-  if (template) return Promise.resolve();
+  if (hasAirport()) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const load = async (path: string) => {
       const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${path}`);
       scene.updateMatrixWorld(true);
       return scene;
     };
-    const [site, plane] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb')]);
+    const [airport, plane] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb')]);
     if (!plane.getObjectByName('body') || !plane.getObjectByName('gear')) throw new Error('Airliner is missing a part');
-    const parts: THREE.Mesh[] = [], truckParts: THREE.Mesh[] = [];
-    site.traverse(child => {
+    const parts: typeof site = [], truckParts: THREE.Mesh[] = [];
+    airport.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       if (Array.isArray(child.material)) throw new Error('Expected one material per airport part');
-      child.geometry.applyMatrix4(child.matrixWorld);
-      (child.name.startsWith('truck_') ? truckParts : parts).push(child);
+      const source = child.geometry;
+      child.geometry = inMetres(source, child.matrixWorld);
+      source.dispose();
+      const levels = /^at(\d)to(\d)_/.exec(child.name);
+      if (levels) parts.push({ mesh: child, from: Number(levels[1]), to: Number(levels[2]) });
+      else if (child.name.startsWith('truck_')) truckParts.push(child);
+      else throw new Error(`Unknown airport part ${child.name}`);
     });
-    if (!parts.length) throw new Error('Airport contains no meshes');
-    const result = batchByMaterial(parts);
+    if (!parts.length || !truckParts.length) throw new Error('Airport is missing a part');
     // Moving things cast no shadow map shadow: see ShadowCache.
     truck = batchByMaterial(truckParts);
     for (const mesh of truck.children) mesh.castShadow = false;
-    for (const part of [...parts, ...truckParts]) part.geometry.dispose();
     airliner = plane;
-    const parked = new THREE.Group();
-    parked.name = PARKED;
-    for (const { model, gate } of createAircraft()) {
-      model.position.set(gate.x, 0, gate.z);
-      model.traverse(child => { child.castShadow = true; });
-      parked.add(model);
-    }
-    result.add(parked);
-    template = result;
+    site = parts;
   }).catch(error => { pending = undefined; throw error; });
+}
+
+/** The file's positions and normals are packed into small integers: unpacked, so they can be moved and merged. */
+function inMetres(source: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const packed = source.getAttribute(name), values = new Float32Array(packed.count * 3);
+    for (let i = 0; i < packed.count; i++) for (let k = 0; k < 3; k++) values[i * 3 + k] = packed.getComponent(i, k);
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
+  }
+  geometry.setIndex(source.index);
+  return geometry.applyMatrix4(matrix);
+}
+
+/** The airport at an upgrade level, its planes at their gates. */
+function templateFor(level: number): THREE.Group {
+  const shown = THREE.MathUtils.clamp(Math.floor(level), 0, MAX_LEVEL);
+  let template = templates.get(shown);
+  if (template) return template;
+  template = batchByMaterial(site.filter(({ from, to }) => shown >= from && shown <= to).map(({ mesh }) => mesh));
+  const parked = new THREE.Group();
+  parked.name = PARKED;
+  for (const { model, gate } of createAircraft(shown)) {
+    model.position.set(gate.x, 0, gate.z);
+    model.traverse(child => { child.castShadow = true; });
+    parked.add(model);
+  }
+  template.add(parked);
+  templates.set(shown, template);
+  return template;
 }
 
 /** One mesh per material. */
@@ -133,6 +167,14 @@ const WEAR: Record<string, string> = {
     float streaks = .35 + .65 * grain(vec2(p.x * .12, p.y * 5.));
     wear *= 1. - .62 * landing * track * streaks - .16 * track * grain(vec2(p.x * .05, p.y * 2.));
     wear *= 1. - .25 * seam(p.x, 12.) * fine;`,
+  // Level 2's pair: planes land on the outer one, and only roll along the inner.
+  runway_twin: `
+    float outer = step(30.15, p.y);
+    float landing = smoothstep(17., 5., abs(abs(p.x) - 28.)) * outer;
+    float track = exp(-pow((abs(p.y - mix(26., 34.3, outer)) - 1.1) / .5, 2.));
+    float streaks = .35 + .65 * grain(vec2(p.x * .12, p.y * 5.));
+    wear *= 1. - .62 * landing * track * streaks - .2 * track * grain(vec2(p.x * .05, p.y * 2.));
+    wear *= 1. - .25 * seam(p.x, 12.) * fine;`,
   taxi: `
     float track = exp(-pow((abs(p.y - 18.5) - .9) / .5, 2.));
     wear *= 1. - .22 * track * (.5 + .5 * grain(vec2(p.x * .1, p.y * 4.)));
@@ -207,10 +249,13 @@ export function setAirportNight(amount: number): void {
   night.value = amount;
 }
 
-/** The airport's aircraft, each with a material of its own; the geometry is shared, so don't dispose it. */
-export function createAircraft(): { model: THREE.Group; gate: { x: number; z: number } }[] {
+/** How many stands are in use at an upgrade level. */
+export const standCount = (level: number): number => STANDS.filter(stand => stand.from <= level).length;
+
+/** The aircraft of an airport at an upgrade level, those of lower levels first, each with a material of its own; the geometry is shared, so don't dispose it. */
+export function createAircraft(level: number): { model: THREE.Group; gate: { x: number; z: number } }[] {
   if (!airliner) return [];
-  return STANDS.map(({ x, z, livery }) => {
+  return STANDS.filter(stand => stand.from <= level).map(({ x, z, livery }) => {
     const model = airliner!.clone();
     let material: THREE.Material | undefined;
     model.traverse(child => {
@@ -228,9 +273,9 @@ export function showParkedAircraft(airport: THREE.Object3D, visible: boolean): v
   if (parked) parked.visible = visible;
 }
 
-export function createAirport(): THREE.Group {
-  if (!template) throw new Error('Airport has not loaded');
-  const group = template.clone();
+export function createAirport(level = 0): THREE.Group {
+  if (!hasAirport()) throw new Error('Airport has not loaded');
+  const group = templateFor(level).clone();
   group.name = 'forma-airport';
   group.traverse(mesh => {
     if (!(mesh instanceof THREE.Mesh)) return;

@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const directory = new URL('../client/public/models/airport/', import.meta.url);
 const lines = ['units("m")'];
 const palette = {
-  grass: ['0.31,0.43,0.27', 0, .95], runway: ['0.16,0.19,0.22', 0, .96], taxi: ['0.23,0.26,0.29', 0, .95],
+  grass: ['0.31,0.43,0.27', 0, .95], runway: ['0.16,0.19,0.22', 0, .96], runway_twin: ['0.16,0.19,0.22', 0, .96], taxi: ['0.23,0.26,0.29', 0, .95],
   apron: ['0.48,0.51,0.53', 0, .92], white: ['0.9,0.92,0.91', 0, .68], yellow: ['0.94,0.68,0.12', 0, .73],
   roof: ['0.75,0.79,0.79', .15, .62], wall: ['0.69,0.73,0.75', .08, .72], glass: ['0.1,0.24,0.32', .28, .3],
   blue: ['0.12,0.32,0.48', .18, .52], cab_glass: ['0.07,0.2,0.24', .3, .22], concrete: ['0.62,0.62,0.59', 0, .9], steel: ['0.5,0.55,0.58', .55, .45],
@@ -17,44 +17,61 @@ const palette = {
 };
 for (const [name, [color, metal, rough]] of Object.entries(palette))
   lines.push(`def ${name}(s) = s | mat("${name}", color=(${color}), metallic=${metal}, roughness=${rough})`);
+/** Upgrade levels the parts being drawn belong to: Airport.ts reads them back from the names. */
+let levels = 'at0to3';
+const atLevels = (from, to, draw) => { levels = `at${from}to${to}`; draw(); levels = 'at0to3'; };
+const part = (name, shape, material) => lines.push(`${levels}_${name} = ${material}(${shape})`);
 const box = (name, x, y, base, width, depth, height, material) =>
-  lines.push(`${name} = ${material}(box(${width},${depth},${height},at=(${x},${y},${base + height / 2})))`);
+  part(name, `box(${width},${depth},${height},at=(${x},${y},${base + height / 2}))`, material);
 const cyl = (name, x, y, z, radius, length, axis, material, segs = 24) =>
-  lines.push(`${name} = ${material}(cyl(${radius},${length},segs=${segs},axis=${axis},at=(${x},${y},${z})))`);
+  part(name, `cyl(${radius},${length},segs=${segs},axis=${axis},at=(${x},${y},${z}))`, material);
+const n3 = v => Number(v.toFixed(3));
 const steps = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count);
 
 // 120 × 84 m site: airside at -Y, landside street at +Y.
 box('site', 0, 0, 0, 120, 84, .12, 'grass');
-box('runway', 0, -30, .12, 114, 12, .07, 'runway');
-for (const end of [-51, 51]) {
-  for (const offset of [-3, -1.8, -.6, .6, 1.8, 3])
-    box(`threshold_${end < 0 ? 'west' : 'east'}_${Math.round((offset + 3) * 10)}`, end, -30 + offset, .2, 3.5, .36, .018, 'white');
-}
-for (let x = -30; x <= 30; x += 12) box(`runway_dash_${x + 42}`, x, -30, .2, 5, .28, .018, 'white');
-for (const y of [-34.9, -25.1]) box(`runway_edge_${y < -30 ? 'south' : 'north'}`, 0, y, .2, 108, .12, .015, 'white');
 // Runway numbers, each read by a pilot coming in over that end, and the aiming marks planes touch down beside.
 const STROKES = { top: [0, 1.75, 2, .5], middle: [0, 0, 2, .5], bottom: [0, -1.75, 2, .5],
   topLeft: [-.75, .875, .5, 2.25], topRight: [.75, .875, .5, 2.25], bottomLeft: [-.75, -.875, .5, 2.25], bottomRight: [.75, -.875, .5, 2.25] };
 const DIGITS = { 0: ['top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'], 9: ['top', 'middle', 'bottom', 'topLeft', 'topRight', 'bottomRight'],
   2: ['top', 'middle', 'bottom', 'topRight', 'bottomLeft'], 7: ['top', 'topRight', 'bottomRight'] };
-for (const [number, ahead] of [['09', 1], ['27', -1]]) {
-  [...number].forEach((digit, i) => DIGITS[digit].forEach((stroke, k) => {
-    const [right, up, width, height] = STROKES[stroke];
-    // Strokes meet at the corners: a hair's difference in height keeps them from fighting.
-    box(`number_${number}_${i}_${stroke}`, ahead * (up - 46.3), -30 - ahead * (right + (i - .5) * 3), .2, height, width, .018 + k * .001, 'white');
-  }));
-  for (const y of [-33, -27]) box(`aiming_mark_${number}_${y === -33 ? 'a' : 'b'}`, ahead * -33, y, .2, 6, 1.1, .018, 'white');
-}
-// Lights: white along the runway, green where it begins, red where it ends, blue along the taxiway.
 const light = (name, x, y, material) => cyl(name, x, y, .34, .17, .32, 'z', material, 8);
-steps(-54, 54, 12).forEach((x, i) => { for (const y of [-35.6, -24.4]) if (y < -30 || Math.abs(Math.abs(x) - 45) > 3) light(`runway_light_${i}_${y < -30 ? 's' : 'n'}`, x, y, 'lamp_white'); });
-for (const x of [-56.4, 56.4]) [-34.5, -33, -31.5, -28.5, -27, -25.5].forEach((y, i) =>
-  light(`runway_end_light_${x < 0 ? 'w' : 'e'}_${i}`, x, y, i % 2 ? 'lamp_red' : 'lamp_green'));
+/**
+ * A runway along y, with its paint scaled to its width and its lights: white along it, green and red at its ends.
+ * The links to the taxiway at x = ±45 are kept clear of lights on the sides listed in `crossed`.
+ */
+function runway(id, y, width, material, crossed) {
+  const k = width / 12, half = width / 2;
+  box(`${id}_paving`, 0, y, .12, 114, width, .07, material);
+  for (const end of [-51, 51]) for (const [i, offset] of [-3, -1.8, -.6, .6, 1.8, 3].entries())
+    box(`${id}_threshold_${end < 0 ? 'w' : 'e'}_${i}`, end, n3(y + offset * k), .2, 3.5, n3(.36 * Math.sqrt(k)), .018, 'white');
+  for (let x = -30; x <= 30; x += 12) box(`${id}_dash_${x + 42}`, x, y, .2, 5, .28, .018, 'white');
+  for (const side of [-1, 1]) box(`${id}_edge_${side < 0 ? 's' : 'n'}`, 0, n3(y + side * (half - 1.1 * k)), .2, 108, .12, .015, 'white');
+  for (const [number, ahead] of [['09', 1], ['27', -1]]) {
+    [...number].forEach((digit, i) => DIGITS[digit].forEach((stroke, j) => {
+      const [right, up, w, h] = STROKES[stroke];
+      box(`${id}_number_${number}_${i}_${stroke}`, n3(ahead * (up - 46.3)), n3(y - ahead * (right + (i - .5) * 3) * k), .2, h, n3(w * k), .018 + j * .002, 'white');
+    }));
+    for (const side of [-1, 1]) box(`${id}_aiming_${number}_${side < 0 ? 'a' : 'b'}`, ahead * -33, n3(y + side * 3 * k), .2, 6, n3(1.1 * k), .018, 'white');
+  }
+  steps(-54, 54, 12).forEach((x, i) => { for (const side of [-1, 1])
+    if (!crossed.includes(side) || Math.abs(Math.abs(x) - 45) > 3) light(`${id}_light_${i}_${side < 0 ? 's' : 'n'}`, x, n3(y + side * (half - .4)), 'lamp_white'); });
+  for (const x of [-56.4, 56.4]) [-4.5, -3, -1.5, 1.5, 3, 4.5].forEach((offset, i) =>
+    light(`${id}_end_light_${x < 0 ? 'w' : 'e'}_${i}`, x, n3(y + offset * k), i % 2 ? 'lamp_red' : 'lamp_green'));
+}
+// Level 2 lays two narrower runways in the room of one: AirTraffic.ts takes off from the inner and lands on the outer.
+atLevels(0, 1, () => runway('runway', -30, 12, 'runway', [1]));
+atLevels(2, 3, () => {
+  runway('runway_inner', -26, 7, 'runway_twin', [-1, 1]);
+  runway('runway_outer', -34.3, 7, 'runway_twin', [1]);
+  for (const x of [-45, 45]) box(`runway_cross_${x < 0 ? 'w' : 'e'}`, x, -30.15, .12, 5.5, 1.5, .06, 'taxi');
+});
 steps(-50, 50, 10).forEach((x, i) => { light(`taxi_light_${i}_s`, x, -21.7, 'lamp_blue'); if (i % 2 === 0) light(`taxi_light_${i}_n`, x, -15, 'lamp_blue'); });
 box('parallel_taxiway', 0, -18.5, .12, 106, 5.5, .06, 'taxi');
 box('taxi_centerline', 0, -18.5, .19, 103, .16, .018, 'yellow');
 for (const x of [-45, 45]) {
-  box(`runway_link_${x < 0 ? 'west' : 'east'}`, x, -22.6, .12, 5.5, 2.9, .06, 'taxi');
+  box(`runway_link_${x < 0 ? 'west' : 'east'}`, x, -22, .12, 5.5, 1.7, .06, 'taxi');
+  atLevels(0, 1, () => box(`runway_link_far_${x < 0 ? 'west' : 'east'}`, x, -23.4, .12, 5.5, 1.3, .06, 'taxi'));
   box(`link_line_${x < 0 ? 'west' : 'east'}`, x, -21.9, .19, .16, 5.8, .018, 'yellow');
 }
 box('apron', 0, 2, .12, 111, 33, .08, 'apron');
@@ -63,8 +80,6 @@ for (const x of [-38, -19, 0, 19, 38]) {
   box(`gate_stop_${x + 38}`, x, 10.5, .21, 4, .16, .018, 'yellow');
   box(`taxi_spur_${x + 38}`, x, -10.5, .2, .14, 13.5, .018, 'yellow');
 }
-const part = (name, shape, material) => lines.push(`${name} = ${material}(${shape})`);
-const n3 = v => Number(v.toFixed(3));
 const points = list => `[${list.map(p => `(${p.map(n3).join(',')})`).join(',')}]`;
 /** A (y, height) outline drawn out along X, and an (x, height) outline drawn out along Y. */
 const alongX = (name, outline, x0, x1, material) =>
@@ -106,9 +121,9 @@ for (const [side, y] of [['air', 13.34], ['land', 36.26]]) {
   box(`hall_transom_${side}`, 0, y, 6, 19.4, .2, .16, 'white');
 }
 
-// Boarding bridges. Stands 0, 2 and 4 are where client/src/world/Airport.ts parks its planes, whose forward
-// left doors are at `door`; the bridges of the two spare stands are drawn back.
-for (const [i, { x, door }] of [{ x: -38, door: 3.8 }, { x: -19 }, { x: 0, door: 2.2 }, { x: 19 }, { x: 38, door: 3.8 }].entries()) {
+// Boarding bridges. Airport.ts parks planes on stands 0, 2 and 4, and from level 1 on the two between as well: their
+// forward left doors are at `door`. The bridge of a spare stand is drawn back.
+function bridge(i, x, door) {
   const from = [x - 5, x === 0 ? 11.6 : 18], to = door === undefined ? [x - 5, 8.6] : [x - 2.4, door];
   const high = 2.45, low = door === undefined ? 2.1 : 1.45;
   cyl(`bridge_${i}_column`, from[0], from[1], 1.3, .55, 2.2, 'z', 'steel', 16);
@@ -142,6 +157,50 @@ for (const [i, { x, door }] of [{ x: -38, door: 3.8 }, { x: -19 }, { x: 0, door:
   }
   box(`bridge_${i}_axle`, leg[0], leg[1], .4, 1.4, .18, .16, 'steel');
 }
+bridge(0, -38, 3.8);
+bridge(2, 0, 2.2);
+bridge(4, 38, 3.8);
+atLevels(0, 0, () => { bridge(1, -19); bridge(3, 19); });
+atLevels(1, 3, () => { bridge(1, -19, 3.8); bridge(3, 19, 3.8); });
+
+/** An upper concourse on the roof of a wing, with a glass front each way under a curved roof of its own. */
+function upperConcourse(id, x0, x1) {
+  const top = y => 9.7 + 1.5 * Math.sin(Math.PI * (y - 21.8) / 12.4);
+  const ys = steps(21.8, 34.2, 12), inner = steps(23.2, 32.8, 8), middle = (x0 + x1) / 2, length = x1 - x0;
+  alongX(`${id}_glass`, [[32.8, 6], ...inner.toReversed().map(y => [y, top(y) + .05]), [23.2, 6]], x0 + .4, x1 - .4, 'glass');
+  alongX(`${id}_roof`, [...ys.map(y => [y, top(y)]), ...ys.toReversed().map(y => [y, top(y) + .28])], x0 - .8, x1 + .8, 'white');
+  for (const x of [x0 + .2, x1 - .2]) alongX(`${id}_end_${x < middle ? 'w' : 'e'}`, [[33, 5.6], ...inner.toReversed().map(y => [y, top(y) + .08]), [23, 5.6]], x - .2, x + .2, 'wall');
+  for (const [side, y] of [['air', 23.13], ['land', 32.87]]) {
+    box(`${id}_sill_${side}`, middle, y, 6.2, length, .2, 1.25, 'blue');
+    steps(x0 + .3, x1 - .3, 10).forEach((x, i) => box(`${id}_mullion_${side}_${i}`, n3(x), y, 7.3, .16, .22, n3(top(y) - 7.2), 'white'));
+  }
+}
+atLevels(1, 3, () => upperConcourse('concourse_b', -43, -13.4));
+atLevels(3, 3, () => {
+  upperConcourse('concourse_c', 13.4, 41.6);
+  // A glazed lantern along the crown of the departures hall.
+  alongY('lantern_glass', [[-2.6, 9.2], [2.6, 9.2], [2.6, 10.5], [-2.6, 10.5]], 14, 36, 'glass');
+  alongY('lantern_roof', [...vault(3.3, .9, 10.5), [-3.3, 10.35], [3.3, 10.35]], 13.2, 36.8, 'roof');
+  for (const y of steps(14, 36, 11)) for (const x of [-2.65, 2.65]) box(`lantern_post_${Math.round(y)}_${x < 0 ? 'w' : 'e'}`, x, y, 9.2, .14, .16, 1.3, 'white');
+  // The cargo terminal west of the passenger one, with its doors on the apron, and containers along the apron's edge.
+  box('cargo_hall', -53.2, 27.8, .2, 11.6, 14, 6.6, 'wall');
+  box('cargo_band', -53.2, 27.8, 5.2, 11.7, 14.1, .9, 'orange');
+  alongX('cargo_roof', [[20.2, 6.8], [35.4, 6.8], [35.4, 7], [27.8, 8.1], [20.2, 7]], -59.3, -47.1, 'roof');
+  for (const [i, x] of [-57, -53.2, -49.4].entries()) {
+    box(`cargo_door_${i}`, x, 20.75, .25, 2.9, .12, 3.7, 'steel');
+    for (let k = 0; k < 4; k++) box(`cargo_door_rib_${i}_${k}`, x, 20.68, .9 + k * .85, 2.9, .06, .1, 'dark');
+    box(`cargo_dock_light_${i}`, x, 20.65, 4.25, 1.2, .2, .2, 'lamp_white');
+  }
+  box('cargo_yard', -53.2, 19.4, .12, 11.6, 2.9, .08, 'taxi');
+  const colours = ['blue', 'orange', 'red', 'steel', 'white', 'blue', 'red', 'orange', 'steel'];
+  let n = 0;
+  for (const [y, high] of [[-9.5, 1], [-3.2, 2], [3.1, 3], [9.4, 2]]) for (let k = 0; k < high; k++) {
+    const colour = colours[n];
+    box(`container_${n}`, -54, y, .2 + k * 2.45, 2.3, 5.9, 2.4, colour);
+    for (const side of [-1.17, 1.17]) for (const along of [-2, -1, 0, 1, 2]) box(`container_rib_${n}_${side < 0 ? 'w' : 'e'}_${along + 2}`, -54 + side, y + along, .35 + k * 2.45, .06, .14, 2.1, colour);
+    n++;
+  }
+});
 // Floodlights over the apron: Airport.ts draws the pools of light under them.
 for (const [i, x] of [-48, -28, 28, 47.5].entries()) {
   cyl(`flood_${i}_mast`, x, 18, 5.2, .14, 10, 'z', 'steel', 10);
@@ -175,15 +234,23 @@ const fuelTruck = (name, x, y, yaw) => vehicle(name, x, y, yaw, [
 fuelTruck('fuel_0', 50.8, 8, 90);
 fuelTruck('fuel_1', 50.8, 0, 90);
 fuelTruck('fuel_2', -50.5, 11, -90);
-baggageTrain('baggage_0', 23.5, 11.5, 180, 3);
-baggageTrain('baggage_1', -11.5, 8, 90, 3);
+baggageTrain('baggage_1', -9.5, 8, 90, 3);
 baggageTrain('baggage_2', -50.5, 0, -90, 2);
-vehicle('tow_0', 24.5, 2, 90, [...wheels([-1, 1], .75, .36), ['body', 0, 0, .3, 3.4, 1.7, .75, 'orange'], ['cab', -.7, 0, 1.05, 1.1, 1.4, .75, 'windscreen'], ['roof', -.7, 0, 1.8, 1.25, 1.5, .08, 'orange'], ['bar', 2.8, 0, .45, 2.4, .12, .12, 'steel']]);
-vehicle('stairs_0', -24.5, 4, 90, [...wheels([-1.2, 1.2], .6, .28), ['frame', 0, 0, .4, 3.6, 1.2, .2, 'white'],
-  ...Array.from({ length: 8 }, (_, i) => ['step', -1.5 + i * .36, 0, .6 + i * .16, .4, 1.1, .12, 'steel']), ['landing', 1.6, 0, 1.85, 1, 1.2, .1, 'steel'], ['leg', 1.6, 0, .6, .2, 1, 1.25, 'white']]);
+const towTractor = (name, x, y, yaw) => vehicle(name, x, y, yaw, [...wheels([-1, 1], .75, .36), ['body', 0, 0, .3, 3.4, 1.7, .75, 'orange'], ['cab', -.7, 0, 1.05, 1.1, 1.4, .75, 'windscreen'],
+  ['roof', -.7, 0, 1.8, 1.25, 1.5, .08, 'orange'], ['bar', 2.8, 0, .45, 2.4, .12, .12, 'steel']]);
+atLevels(0, 0, () => {
+  baggageTrain('baggage_0', 23.5, 11.5, 180, 3);
+  towTractor('tow_0', 24.5, 2, 90);
+  vehicle('stairs_0', -24.5, 4, 90, [...wheels([-1.2, 1.2], .6, .28), ['frame', 0, 0, .4, 3.6, 1.2, .2, 'white'],
+    ...Array.from({ length: 8 }, (_, i) => ['step', -1.5 + i * .36, 0, .6 + i * .16, .4, 1.1, .12, 'steel']), ['landing', 1.6, 0, 1.85, 1, 1.2, .1, 'steel'], ['leg', 1.6, 0, .6, .2, 1, 1.25, 'white']]);
+});
+// With every stand in use they wait between the wingtips instead.
+atLevels(1, 3, () => { baggageTrain('baggage_0', 28.5, 8, 90, 3); towTractor('tow_0', -28.5, 3, 90); });
 // The catering truck: AirTraffic.ts drives one out to each plane. Airport.ts takes it off the site by its name.
-vehicle('truck', 0, 0, 0, [...wheels([-1.4, 1.5], .72, .34), ['frame', 0, 0, .42, 4.9, 1.1, .22, 'dark'], ['cab', 1.75, 0, .5, 1.2, 1.6, 1.2, 'orange'], ['windscreen', 1.95, 0, 1.05, .84, 1.5, .5, 'windscreen'],
+levels = 'truck';
+vehicle('body', 0, 0, 0, [...wheels([-1.4, 1.5], .72, .34), ['frame', 0, 0, .42, 4.9, 1.1, .22, 'dark'], ['cab', 1.75, 0, .5, 1.2, 1.6, 1.2, 'orange'], ['windscreen', 1.95, 0, 1.05, .84, 1.5, .5, 'windscreen'],
   ['box', -.75, 0, .95, 3.4, 1.6, 1.6, 'white'], ['stripe', -.75, 0, 1.5, 3.42, 1.62, .3, 'orange'], ['deck', 1.35, 0, 1.75, 1, 1.5, .08, 'steel']]);
+levels = 'at0to3';
 // Access road and curb on the public side.
 box('front_curb', 0, 38.1, .13, 112, 1.7, .14, 'white');
 box('front_road', 0, 40.5, .12, 112, 3, .035, 'runway');
@@ -211,7 +278,56 @@ cyl('tower_mast_light', 49.6, 27.5, 22.05, .16, .24, 'z', 'red', 10);
 // The aircraft are a model of their own (scripts/build-airliner.mjs), parked by client/src/world/Airport.ts.
 const source = lines.join('\n') + '\n';
 await fs.writeFile(new URL('airport.forma', directory), source);
-const session = (await loadForma()).createSession();
+
+/** Positions as 16-bit fractions of this many metres, under 2 mm apart; normals as bytes. No texture coordinates. */
+const EXTENT = 60;
+function pack(batches) {
+  const chunks = [], bufferViews = [], accessors = [], meshes = [], nodes = [], materials = [], used = new Map();
+  let offset = 0;
+  const view = (array, target, byteStride) => {
+    const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength), padded = Buffer.alloc(Math.ceil(bytes.length / 4) * 4);
+    padded.set(bytes);
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target, ...(byteStride && { byteStride }) });
+    chunks.push(padded);
+    offset += padded.length;
+    return bufferViews.length - 1;
+  };
+  for (const [name, { material, geometries }] of batches) {
+    if (!used.has(material)) {
+      const [color, metallicFactor, roughnessFactor] = palette[material];
+      used.set(material, materials.push({ name: material, pbrMetallicRoughness: { baseColorFactor: [...color.split(',').map(Number), 1], metallicFactor, roughnessFactor } }) - 1);
+    }
+    const vertices = new Map(), position = [], normal = [], index = [], low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    for (const { attributes } of geometries) for (let i = 0; i < attributes.position.count; i++) {
+      const p = [0, 1, 2].map(k => Math.round(attributes.position.getComponent(i, k) / EXTENT * 32767));
+      const n = [0, 1, 2].map(k => Math.round(attributes.normal.getComponent(i, k) * 127));
+      const key = [...p, ...n].join();
+      if (!vertices.has(key)) {
+        vertices.set(key, vertices.size);
+        position.push(...p, 0); normal.push(...n, 0);
+        p.forEach((v, k) => { low[k] = Math.min(low[k], v); high[k] = Math.max(high[k], v); });
+      }
+      index.push(vertices.get(key));
+    }
+    const wide = vertices.size > 65535, count = vertices.size;
+    const attribute = (array, componentType, stride, bounds) => accessors.push({ bufferView: view(array, 34962, stride), componentType, normalized: true, count, type: 'VEC3', ...bounds }) - 1;
+    const primitive = { material: used.get(material), attributes: {
+      POSITION: attribute(Int16Array.from(position), 5122, 8, { min: low, max: high }), NORMAL: attribute(Int8Array.from(normal), 5120, 4),
+    } };
+    primitive.indices = accessors.push({ bufferView: view(wide ? Uint32Array.from(index) : Uint16Array.from(index), 34963), componentType: wide ? 5125 : 5123, count: index.length, type: 'SCALAR' }) - 1;
+    nodes.push({ name, mesh: meshes.push({ name, primitives: [primitive] }) - 1, scale: [EXTENT, EXTENT, EXTENT] });
+  }
+  const text = Buffer.from(JSON.stringify({
+    asset: { version: '2.0', generator: 'CityZen build-airport.mjs' }, extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'],
+    scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes, materials, accessors, bufferViews, buffers: [{ byteLength: offset }],
+  }));
+  const json = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 0x20)]), header = Buffer.alloc(20), binHeader = Buffer.alloc(8);
+  header.write('glTF'); header.writeUInt32LE(2, 4); header.writeUInt32LE(28 + json.length + offset, 8); header.writeUInt32LE(json.length, 12); header.write('JSON', 16);
+  binHeader.writeUInt32LE(offset, 0); binHeader.write('BIN\0', 4);
+  return Buffer.concat([header, json, binHeader, ...chunks]);
+}
+
+const kernel = await loadForma(), session = kernel.createSession();
 try {
   const observation = session.eval(source, { strict: true });
   assert.ok(observation.ok, observation.text);
@@ -219,19 +335,35 @@ try {
     assert.ok(part.watertight && part.consistent_winding, name);
     assert.equal(part.non_manifold_edges + part.boundary_edges + part.degenerate_faces + part.nan_verts, 0, name);
   }
-  const glb = session.exportSceneBytes();
-  const { scene } = await new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
-  const bounds = new THREE.Box3().setFromObject(scene);
-  const size = bounds.getSize(new THREE.Vector3());
-  let triangles = 0, meshes = 0;
-  scene.traverse(child => { if (child.isMesh) { meshes++; triangles += (child.geometry.index?.count ?? child.geometry.attributes.position.count) / 3; } });
-  assert.equal(meshes, Object.keys(observation.parts).length);
-  assert.ok(triangles < 18000, `Triangle budget: ${triangles}`);
+  const exported = session.exportSceneBytes();
+  const { scene } = await new GLTFLoader().parseAsync(exported.buffer.slice(exported.byteOffset, exported.byteOffset + exported.byteLength), '');
+  scene.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(scene), size = bounds.getSize(new THREE.Vector3());
   assert.ok(size.x <= 120.001 && size.z <= 84.001, `Lot bounds: ${size.toArray()}`);
   assert.ok(Math.abs(bounds.min.y) < 1e-6);
+  // One mesh for each set of levels and material.
+  const batches = new Map();
+  scene.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const name = `${/^(at\dto\d|truck)_/.exec(mesh.name)[1]}_${mesh.material.name}`;
+    const geometry = mesh.geometry.toNonIndexed().applyMatrix4(mesh.matrixWorld);
+    if (!batches.has(name)) batches.set(name, { material: mesh.material.name, geometries: [] });
+    batches.get(name).geometries.push(geometry);
+  });
+  const glb = pack(batches);
   await fs.writeFile(new URL('airport.glb', directory), glb);
-  await fs.writeFile(new URL('preview.png', directory), session.exportScenePngBytes(1200));
-  const result = { generator: 'forma-3d@0.4.4', lotCells: [10, 7], dimensionsMetres: size.toArray(), triangles, meshes, bytes: glb.byteLength, strictGeometry: true };
+  const triangles = [0, 1, 2, 3].map(level => [...batches].reduce((sum, [name, { geometries }]) => {
+    const [, from, to] = /^at(\d)to(\d)/.exec(name) ?? [0, 0, 3];
+    return level < from || level > to ? sum : sum + geometries.reduce((n, g) => n + g.attributes.position.count / 3, 0);
+  }, 0));
+  assert.ok(Math.max(...triangles) < 26000, `Triangle budget: ${triangles}`);
+  const result = { generator: 'forma-3d@0.4.4', lotCells: [10, 7], dimensionsMetres: size.toArray().map(n3), trianglesByLevel: triangles, meshes: batches.size, bytes: glb.length, strictGeometry: true };
   await fs.writeFile(new URL('validation.json', directory), JSON.stringify(result, null, 2) + '\n');
   console.log(result);
+  // The preview shows the airport fully upgraded.
+  const preview = kernel.createSession();
+  try {
+    preview.eval(source.split('\n').filter(line => !/^(at\dto[012]|truck)_/.test(line)).join('\n'), { strict: true });
+    await fs.writeFile(new URL('preview.png', directory), preview.exportScenePngBytes(1200));
+  } finally { preview.free(); }
 } finally { session.free(); }
