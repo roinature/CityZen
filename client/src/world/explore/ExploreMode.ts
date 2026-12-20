@@ -7,6 +7,7 @@ import type { BoatManager } from '../BoatManager.js';
 import type { TrainManager } from '../TrainManager.js';
 import type { Ocean } from '../Ocean.js';
 import type { ObstacleMap } from './ObstacleMap.js';
+import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
@@ -123,6 +124,7 @@ export class ExploreMode {
   /** The town last shown in townEl ('' on open land), or null before the trip's first frame. */
   private townKey: string | null = null;
   private cityImage = document.createElement('canvas');
+  private fleets: FleetLookup | null = null;
   /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
   private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
 
@@ -148,7 +150,9 @@ export class ExploreMode {
     parent: HTMLElement,
     private canvas: HTMLCanvasElement,
   ) {
-    this.world = new ExploreWorld(carManager, boatManager, trainManager, loadObstacles);
+    const around: FleetLookup = () => this.fleets?.() ?? [];
+    this.world = new ExploreWorld(new RegionTraffic(carManager, trainManager, around), boatManager,
+      new RegionTrains(carManager, trainManager, around), loadObstacles);
     this.hud = document.createElement('div');
     this.hud.className = 'drive-hud';
     this.hud.hidden = true;
@@ -286,7 +290,7 @@ export class ExploreMode {
 
   /** Whether this kind of trip is possible in the city at all. */
   canStart(kind: ExploreKind, state: CityState): boolean {
-    if (kind === 'drive') return state.buildings.some(b => isRoad(b.type));
+    if (kind === 'drive') return state.buildings.some(b => isRoad(b.type)) || !!this.fleets?.().length;
     if (kind === 'boat') return state.grid.some(column => column.some(cell => cell.terrain === 'water'));
     if (kind === 'ride') return this.world.traffic.getCars().length > 0 || this.world.boats.getBoats().length > 0;
     if (kind === 'train') return this.world.trains.hasNetwork(state);
@@ -391,9 +395,13 @@ export class ExploreMode {
     this.world.onCrash = listener;
   }
 
-  /** Lets travellers carry on past the town's edge, onto the tiles `region` returns. */
-  setRegion(region: RegionLookup | null): void {
+  /**
+   * Lets travellers carry on past the town's edge, onto the tiles `region`
+   * returns, among the cars and trains of the towns there.
+   */
+  setRegion(region: RegionLookup | null, fleets: FleetLookup | null = null): void {
     this.world.region = region;
+    this.fleets = fleets;
   }
 
   /** The sea to draw during trips on coast sites. */

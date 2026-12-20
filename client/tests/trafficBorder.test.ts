@@ -131,3 +131,114 @@ test('a train runs across a joined border, each town drawing its own side of it'
   assert.equal(east.getTrainMarkers().length, 1);
   assert.equal(visible(eastScene), eastScene.children.length, 'the whole train is in the east town');
 });
+
+const { RegionTraffic, RegionTrains } = await import('../src/world/explore/RegionFleet.ts');
+
+/** Two towns side by side, the west one on screen, with the one to the east running its traffic 64 cells over. */
+function pair() {
+  const west = new CarManager(new THREE.Group()), east = new CarManager(new THREE.Group());
+  const trains = { west: new TrainManager(new THREE.Group()), east: new TrainManager(new THREE.Group()) };
+  const around = () => [{ traffic: east, trains: trains.east, ox: 64, oz: 0, field: null }];
+  for (const m of [west, east]) m.setMaxCars(4);
+  return { west, east, trains, around };
+}
+
+/** Puts a car on the west edge of a town, on a trip off the map by its east edge (the second exit). */
+function driveIn(manager: InstanceType<typeof CarManager>, mesh: THREE.Group): void {
+  const random = Math.random;
+  const draws = [0.1, 0.6];
+  Math.random = () => draws.shift() ?? random();
+  try {
+    assert.ok(manager.receive(0, 10, 0, { mesh, model: {}, x: -0.5, z: 10.7, v: 2 }));
+  } finally {
+    Math.random = random;
+  }
+}
+
+test('a passenger is carried across the border, and stays aboard', () => {
+  const { west, east, trains, around } = pair();
+  const westTown = town('w'), eastTown = town('e');
+  west.update(0.016, westTown);
+  east.update(0.016, eastTown);
+  west.border = {
+    joined: gate => gate.tile.x === 63 && gate.dir === 0,
+    handOff: (gate, car) => east.receive(0, gate.tile.z, gate.dir, { ...car, x: car.x - 64 }),
+  };
+  driveIn(west, new THREE.Group());
+  const region = new RegionTraffic(west, trains.west, around);
+  const ride = region.getCars()[0];
+  region.setRiding(ride);
+  let last = ride.x, crossed = false;
+  for (let i = 0; i < 4000 && !crossed; i++) {
+    west.update(0.05, westTown);
+    east.update(0.05, eastTown);
+    assert.equal(region.getRiding(), ride, 'still aboard the same car');
+    assert.ok(Math.abs(ride.x - last) < 0.5, `the ride never jumps (${last} to ${ride.x})`);
+    last = ride.x;
+    crossed = ride.x > 66;
+  }
+  assert.ok(crossed, 'the ride goes on into the east town');
+  assert.equal(west.getRiding(), null);
+  assert.equal(east.getRiding(), east.getCars()[0]);
+  region.setRiding(null);
+  assert.equal(east.getRiding(), null, 'getting out lets the car go');
+});
+
+test('a car of the next town can be found, taken and parked', () => {
+  const { west, east, trains, around } = pair();
+  west.update(0.016, town('w'));
+  const eastTown = town('e');
+  east.update(0.016, eastTown);
+  driveIn(east, new THREE.Group());
+  for (let i = 0; i < 80; i++) east.update(0.05, eastTown);
+  const region = new RegionTraffic(west, trains.west, around);
+  const at = region.getCars()[0];
+  assert.ok(at.x > 64, 'seen where it is from the town on screen');
+  const found = region.nearestRideable(at.x, at.z, 1)!;
+  assert.equal(found, at);
+  const { x } = at;
+  assert.ok(region.takeControl(found));
+  assert.ok(Math.abs(found.x - x) < 1e-6, 'it stays put when taken');
+  assert.equal(east.getCars().length, 0);
+  assert.ok(region.isControlled(found));
+  region.syncControlled(found, { x: 70, z: 10.5, yaw: 0, v: 1 });
+  assert.equal(found.x, 70);
+  region.parkControlled(found, { x: 71, z: 10.5, yaw: 0, v: 0 });
+  assert.equal(region.nearestRideable(71, 10.5, 0.5), found, 'and can be got into again');
+});
+
+test('a passenger on a train rides over the border into the next town\'s station', () => {
+  const { west: cars, trains: { west, east }, around } = pair();
+  const westTown = railTown('w', 2, 64, 2), eastTown = railTown('e', 0, 56, 50);
+  for (const [m, t] of [[west, westTown], [east, eastTown]] as const) {
+    m.setMaxTrains(0);
+    m.update(0.016, t);
+  }
+  west.border = {
+    joined: (tile, dir, leaving) => leaving && tile.x === 63 && east.hasPortal(0, tile.z, dir, 'in'),
+    handOff: (tile, dir, train) => east.receive(0, tile.z, dir, train),
+  };
+  const region = new RegionTrains(cars, west, around);
+  const random = Math.random;
+  Math.random = () => 0.9;
+  let id: number | null;
+  try {
+    id = region.callTrain(3, 10, 6, westTown);
+  } finally {
+    Math.random = random;
+  }
+  assert.ok(id !== null);
+  region.setRiding(id);
+  let last = region.getRide(id)!.x;
+  let arrived = false;
+  for (let i = 0; i < 6000 && !arrived; i++) {
+    west.update(0.05, westTown);
+    east.update(0.05, eastTown);
+    const ride = region.getRide(id);
+    assert.ok(ride && !ride.gone, 'still aboard');
+    assert.ok(Math.abs(ride.x - last) < 0.6, `the ride never jumps (${last} to ${ride.x})`);
+    last = ride.x;
+    arrived = ride.x > 110 && ride.atStation !== null;
+  }
+  assert.ok(arrived, 'the train calls at the east town\'s station with the passenger aboard');
+});

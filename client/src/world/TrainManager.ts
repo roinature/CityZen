@@ -138,16 +138,24 @@ export interface TrainBorder {
   joined(tile: { x: number; z: number }, dir: number, leaving: boolean): boolean;
   /**
    * Hands a train whose nose has reached the border to the town across. Returns
-   * how far that town's train has gone, to keep this side's carriages in step;
-   * null if it was not taken.
+   * that town's train, whose progress keeps this side's carriages in step; null
+   * if it was not taken.
    */
-  handOff(tile: { x: number; z: number }, dir: number, train: CrossingTrain): (() => number | null) | null;
+  handOff(tile: { x: number; z: number }, dir: number, train: CrossingTrain): ReceivedTrain | null;
+}
+
+/** A train as the town it drove into runs it. */
+export interface ReceivedTrain {
+  trains: TrainManager;
+  id: number;
+  /** How far along its path it is; null once it is gone. */
+  progress(): number | null;
 }
 
 interface Train {
   id: number;
   /** Driving into the next town: this side's carriages follow that town's train, which reports its s. */
-  follow?: { lead: () => number | null; s: number; leadS: number };
+  follow?: { lead: ReceivedTrain; s: number; leadS: number };
   /** Only the carriages within this town's map are drawn, the rest being the next town's. */
   clip?: boolean;
   kind: TrainKind;
@@ -1347,7 +1355,7 @@ export class TrainManager {
   private stepTrain(train: Train, net: RailNetwork, dt: number): boolean {
     if (train.follow) {
       // Gone into the next town: move in step with its train there until the last carriage is over.
-      const leadS = train.follow.lead();
+      const leadS = train.follow.lead.progress();
       if (leadS === null) return false;
       train.s = train.follow.s + leadS - train.follow.leadS;
       this.positionCars(train);
@@ -1473,8 +1481,9 @@ export class TrainManager {
     const riding = train.id === this.ridingId;
     let candidates = this.endpointsFor(train.kind, net, electricTram(train.commuterModel)).filter(e =>
       e.buildingId ? e.buildingId !== train.destBuildingId : e.tile !== train.destTile);
-    // A passenger is shown round the city's stations rather than taken off the map
-    if (riding && candidates.some(c => c.buildingId)) candidates = candidates.filter(c => c.buildingId);
+    // A passenger is shown round the stations, here and in the towns next door, rather than taken off the map
+    const shown = (c: Endpoint) => !!c.buildingId || (c.inDir !== null && !!this.border?.joined(c.tile, c.inDir ^ 2, true));
+    if (riding && candidates.some(shown)) candidates = candidates.filter(shown);
     if (candidates.length === 0) return false;
 
     // The planned next destination first, then stations with room, then full ones
@@ -1647,9 +1656,9 @@ export class TrainManager {
    * Takes in a train driving across a border at the portal on this edge cell
    * heading `dir`, its nose just over the border line: the same kind and model, at
    * the same speed, carriages still over the border left to the town it came
-   * from. Returns its progress for that town to follow; null if it can't come.
+   * from. Returns the train for that town to follow; null if it can't come.
    */
-  receive(tileX: number, tileZ: number, dir: number, crossing: CrossingTrain): (() => number | null) | null {
+  receive(tileX: number, tileZ: number, dir: number, crossing: CrossingTrain): ReceivedTrain | null {
     const net = this.network;
     if (!net || !this.enabled) return null;
     const portal = net.edgePortals.find(p => p.tile.x === tileX && p.tile.z === tileZ && p.inDir === dir);
@@ -1670,7 +1679,7 @@ export class TrainManager {
       this.trains.push(train);
       this.positionCars(train);
       const id = train.id;
-      return () => this.trains.find(t => t.id === id)?.s ?? null;
+      return { trains: this, id, progress: () => this.trains.find(t => t.id === id)?.s ?? null };
     }
     return null;
   }
@@ -1680,7 +1689,7 @@ export class TrainManager {
    * town across takes it on. True if it did: this side's carriages then follow.
    */
   private crossBorder(train: Train, net: RailNetwork): boolean {
-    if (!this.border || train.follow || !train.destIsEdge || train.id === this.ridingId || !train.commuterModel) return false;
+    if (!this.border || train.follow || !train.destIsEdge || !train.commuterModel) return false;
     const size = net.size;
     if (train.x >= 0 && train.z >= 0 && train.x <= size && train.z <= size) return false;
     const dir = train.x > size ? 0 : train.z > size ? 1 : train.x < 0 ? 2 : 3;
@@ -1688,7 +1697,7 @@ export class TrainManager {
     if (!this.border.joined(tile, dir, true)) return false;
     const past = dir === 0 ? train.x - size : dir === 1 ? train.z - size : dir === 2 ? -train.x : -train.z;
     const lead = this.border.handOff(tile, dir, { kind: train.kind, commuterModel: train.commuterModel, v: train.v, past });
-    const leadS = lead?.();
+    const leadS = lead?.progress();
     if (!lead || leadS == null) return false;
     train.follow = { lead, s: train.s, leadS };
     train.clip = true;
@@ -1766,8 +1775,14 @@ export class TrainManager {
     return best;
   }
 
-  hasNetwork(state: CityState): boolean {
-    this.syncNetwork(state);
+  /** The train a train of this town has become in the next one, once it has driven over the border; null if it hasn't. */
+  drivenInto(id: number): ReceivedTrain | null {
+    return this.trains.find(t => t.id === id)?.follow?.lead ?? null;
+  }
+
+  /** Whether there is a railway to ride; `state` first brings it up to date. */
+  hasNetwork(state?: CityState): boolean {
+    if (state) this.syncNetwork(state);
     return (this.network?.stops.length ?? 0) > 0 || this.trains.length > 0;
   }
 

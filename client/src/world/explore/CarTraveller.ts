@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
+import type { Traffic } from './RegionFleet.js';
 import { createContactShadow, disposeCarMesh } from '../CarManager.js';
-import type { CarManager, Rideable } from '../CarManager.js';
+import type { Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
@@ -112,7 +113,7 @@ export class CarTraveller implements Traveller {
   private roll = 0;
   private camYaw = 0;
   private target: Rideable | null = null;
-  private owner: CarManager | null = null;
+  private owner: Traffic | null = null;
   private halfLength = HALF_LEN;
   private halfWidth = HALF_WIDTH;
   private top = 0.21 * CAR_SCALE;

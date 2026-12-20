@@ -148,6 +148,9 @@ interface AmbientModel {
   dafTruck?: boolean;
 }
 
+/** Share of trips that take a passenger into a neighbouring town, when a road leads there. */
+const RIDE_ACROSS_SHARE = 0.4;
+
 /** A car driving across a border, from one town's traffic into the next. */
 export interface CrossingCar {
   mesh: THREE.Group;
@@ -637,6 +640,22 @@ export class CarManager {
     const p = this.player;
     if (p && Math.hypot(p.x - x, p.z - z) < radius) return true;
     return this.cars.some(c => c.manual === 'driving' && Math.hypot(c.x - x, c.z - z) < radius);
+  }
+
+  /** Passes a car the player has taken on to another town's traffic, whose cells start (-dx, -dz) from this one's. */
+  giveControlled(target: Rideable, to: CarManager, dx: number, dz: number): void {
+    const car = target as Car;
+    if (to === this || !this.isControlled(car)) return;
+    this.cars.splice(this.cars.indexOf(car), 1);
+    this.batches.release(car.mesh);
+    car.id = to.nextId++;
+    car.x += dx;
+    car.z += dz;
+    // Its depot, garage and the cars around it stay behind.
+    car.service = undefined;
+    car.garage = undefined;
+    car.leader = null;
+    to.cars.push(car);
   }
 
   isControlled(target: Rideable): boolean {
@@ -2768,6 +2787,11 @@ export class CarManager {
     const from = fromCurrent ? net?.tileAt(Math.floor(car.x), Math.floor(car.z)) : last ? net?.tileAt(last.x, last.z) : null;
     if (!net || !from || !net.endpoints.length) return false;
     const dir = car.dirs[fromCurrent ? this.currentStep(car) : car.dirs.length - 1] ?? car.finalDir;
+    // With the player aboard, some trips go on into a town next door, but never off the map.
+    if (car === this.riding && !car.service && this.border && Math.random() < RIDE_ACROSS_SHARE) {
+      const across = net.exits.filter(gate => this.border!.joined(gate));
+      if (across.length && this.driveOut(net, car, from, dir, pick(across))) return true;
+    }
     // A car stays in town for trip after trip, until one of them is a commute; not with the player aboard.
     if (this.commuters && net.exits.length && car !== this.riding && Math.random() < leavingChance(this.commuters)
       && this.driveOut(net, car, from, dir, this.pickGate(net.exits, 'exit'))) return true;
@@ -2803,7 +2827,7 @@ export class CarManager {
    */
   private crossBorder(car: Car): boolean {
     const net = this.network;
-    if (!net || car.service || car.manual || car === this.riding || car.retiring && car.departurePlanned) return false;
+    if (!net || car.service || car.manual || car.retiring && car.departurePlanned) return false;
     const size = net.size;
     if (car.x >= 0 && car.z >= 0 && car.x <= size && car.z <= size) return false;
     const tx = Math.min(size - 1, Math.max(0, Math.floor(car.x)));

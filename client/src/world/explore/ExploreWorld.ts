@@ -1,9 +1,8 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
-import type { CarManager } from '../CarManager.js';
 import type { BoatManager } from '../BoatManager.js';
-import type { TrainManager } from '../TrainManager.js';
 import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
 import type { ObstacleMap, Obstacles } from './ObstacleMap.js';
+import type { Traffic, Trains } from './RegionFleet.js';
 import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
 
@@ -57,9 +56,9 @@ export class ExploreWorld {
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
 
   constructor(
-    readonly traffic: CarManager,
+    readonly traffic: Traffic,
     readonly boats: BoatManager,
-    readonly trains: TrainManager,
+    readonly trains: Trains,
     private loadObstacles: () => ObstacleMap,
   ) {}
 
