@@ -48,6 +48,21 @@ test('each town of the region is named with how many live there, and a click ope
   assert.deepEqual(f.calls, ['look home', 'west', 'far']);
 });
 
+test('a town nobody lives in shows how many work there', () => {
+  const f = fixture();
+  const [, west, far] = f.world.cities;
+  west.workers = 500;
+  far.workers = 4321;
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(f.texts().slice(1), [`Town west: ${(12345).toLocaleString()} citizens`, `Town far: ${(4321).toLocaleString()} workers`]);
+  far.workers = 1;
+  f.labels.setTowns(f.city, f.world);
+  assert.equal(f.texts()[2], 'Town far: 1 worker');
+  far.population = 2;
+  f.labels.setTowns(f.city, f.world);
+  assert.equal(f.texts()[2], 'Town far: 2 citizens');
+});
+
 test('counts follow the world, and towns that go take their labels with them', () => {
   const f = fixture();
   f.labels.setTowns(f.city, f.world);

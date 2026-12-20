@@ -44,6 +44,12 @@ export function zonesInDemand(town: WorldCityEntry): DemandKind[] {
   return ZONE_KINDS.filter(kind => (town.demand?.[kind] ?? 0) > LOW_DEMAND);
 }
 
+/** How many live in a town, or how many work there when nobody lives in it. */
+function peopleText({ population, workers = 0 }: WorldCityEntry): string {
+  const [count, noun] = population === 0 && workers > 0 ? [workers, 'worker'] : [population, 'citizen'];
+  return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 /** A circle split by how the land is zoned, and the same in words; null when there is no land to split. */
 export function zoningCircle(zoning: ZoningSummary | undefined): { background: string; text: string } | null {
   if (!zoning) return null;
@@ -112,7 +118,7 @@ interface Label {
 
 /**
  * Zoomed out far enough to see the region, a label over each town with how
- * many people live there, the zones it wants, how its land is zoned and which
+ * many people live there (or work there, if nobody does), the zones it wants, how its land is zoned and which
  * utilities are in trouble; clicking one opens that town. A town out of view
  * keeps its label at the edge of the screen, pointing the way.
  */
@@ -145,7 +151,7 @@ export class TownLabels {
       label.dx = tile.tx - home.tx;
       label.dz = tile.tz - home.tz;
       const here = town.cityId === this.homeId;
-      const people = `${town.population.toLocaleString()} ${town.population === 1 ? 'citizen' : 'citizens'}`;
+      const people = peopleText(town);
       if (label.name.textContent !== town.name || label.people.textContent !== people) {
         label.name.textContent = town.name;
         label.people.textContent = people;

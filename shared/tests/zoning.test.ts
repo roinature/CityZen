@@ -24,6 +24,14 @@ test('zoning counts zoned and free land, leaving out roads, rail, water and slop
   assert.deepEqual(summarizeZoning({ grid, buildings }), { residential: 2, commercial: 1, industrial: 1, unzoned: 64 * 64 - taken });
 });
 
+test('a room without residents still counts the commuters who work there', () => {
+  const room = new CityRoom('a', 'A', 'me', 'Me');
+  room.state.buildings.push({ id: 'i', type: BuildingType.ZONE_INDUSTRIAL, position: { x: 0, z: 0 }, density: 'medium', developmentLevel: 1 } as PlacedBuilding);
+  room.state.resources.commuting = [{ cityId: 'b', cityName: 'B', incoming: 4, outgoing: 0 }];
+  assert.equal(room.state.resources.population, 0);
+  assert.equal(room.getZoneSummary().workers, 4);
+});
+
 test('a room counts its zones again only every few ticks', () => {
   const room = new CityRoom('a', 'A', 'me', 'Me');
   const first = room.getZoneSummary();

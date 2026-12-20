@@ -32,7 +32,7 @@ export interface TickRoom {
     populationManager?: PopulationManager,
     context?: CityTickContext,
   ): void;
-  getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand'>;
+  getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand' | 'workers'>;
   getUtilityWarnings(): Pick<WorldCityEntry, 'utilityWarnings'>;
 }
 

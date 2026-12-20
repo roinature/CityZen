@@ -12,6 +12,7 @@ import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, 
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
+import { calculateLaborStats } from '../logic/labor.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
@@ -111,7 +112,7 @@ export class CityRoom {
   ownerName = 'Unknown';
   protected messageManager: CityMessageSink | null = null;
   private lastEmergencySpawnTick = 0;
-  private zoneSummary: Required<Pick<WorldCityEntry, 'zoning' | 'demand'>> | null = null;
+  private zoneSummary: Required<Pick<WorldCityEntry, 'zoning' | 'demand' | 'workers'>> | null = null;
   private zoneSummaryAge = 0;
 
   constructor(
@@ -216,12 +217,16 @@ export class CityRoom {
   }
 
   /**
-   * How the land is zoned and which zones are wanted, for the town's label.
+   * How the land is zoned, which zones are wanted and how many work here, for the town's label.
    * Counting walks the whole grid, so the answer is kept for a few ticks.
    */
-  getZoneSummary(): Required<Pick<WorldCityEntry, 'zoning' | 'demand'>> {
+  getZoneSummary(): Required<Pick<WorldCityEntry, 'zoning' | 'demand' | 'workers'>> {
     if (!this.zoneSummary || this.zoneSummaryAge >= ZONE_SUMMARY_TICKS) {
-      this.zoneSummary = { zoning: summarizeZoning(this.state), demand: { ...this.state.resources.demand } };
+      this.zoneSummary = {
+        zoning: summarizeZoning(this.state),
+        demand: { ...this.state.resources.demand },
+        workers: Math.round(calculateLaborStats(this.state).employed),
+      };
       this.zoneSummaryAge = 0;
     }
     return this.zoneSummary;
