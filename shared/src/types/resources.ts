@@ -171,7 +171,7 @@ export interface UtilityExportSummary {
   waste?: { capacity: number; generated: number };
 }
 
-/** People travelling to work between this town and one other, by road or by train. */
+/** People travelling between this town and one other: to work by road, train or plane, and as tourists by plane. */
 export interface CommuteLink {
   cityId: string;
   cityName: string;
@@ -182,6 +182,12 @@ export interface CommuteLink {
   /** How many of them come by train; absent when no train runs between the towns. */
   incomingByRail?: number;
   outgoingByRail?: number;
+  /** How many of them fly; absent when no planes fly between the towns. */
+  incomingByAir?: number;
+  outgoingByAir?: number;
+  /** Tourists in this town today from the other one, and the other way round; absent when no planes fly. */
+  touristsIn?: number;
+  touristsOut?: number;
   /** Edge of this town the road to the other one crosses; absent when no road joins them. */
   roadDirection?: EdgeDirection;
   /** Edge of this town the train to the other one leaves by, which may first cross other towns. */
@@ -228,6 +234,6 @@ export interface ResourceState {
   utilityExports?: UtilityExportSummary;
   /** Water coming in from neighbouring towns this tick. */
   waterImports?: WaterImport[];
-  /** Commuters to and from each town connected by road or rail. */
+  /** Commuters and tourists to and from each town connected by road, rail or air. */
   commuting?: CommuteLink[];
 }

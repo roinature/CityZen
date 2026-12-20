@@ -25,6 +25,7 @@ import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { CarManager, type TrafficBorder } from './CarManager.js';
 import { TrainManager, type TrainBorder } from './TrainManager.js';
 import { DX, DZ, type EdgeGate } from './traffic/RoadNetwork.js';
+import { AirRoutes } from './AirRoutes.js';
 import { getGround, withGround } from './ground.js';
 import { lotSlabY } from './RoadSurface.js';
 import { REGION_GROUND_LIFT } from './regionGround.js';
@@ -136,6 +137,9 @@ export class RegionView {
   /** The traffic and trains of the town on screen, which main runs; they cross to the towns around. */
   private homeTraffic: CarManager | null = null;
   private homeTrains: TrainManager | null = null;
+  /** The town on screen itself, for planes to fly to and from. */
+  private homeTown: CityRenderer | null = null;
+  private airRoutes = new AirRoutes((x, z) => this.topAt(x, z));
   /** The ground of the town on screen, kept while the other towns' cars move on theirs. */
   private homeGround: HeightField | null = null;
   /** Towns whose nearest edge is further than this from the focus are not drawn at all. */
@@ -145,7 +149,7 @@ export class RegionView {
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
-    parent.add(this.group);
+    parent.add(this.group, this.airRoutes.group);
   }
 
   /**
@@ -189,6 +193,7 @@ export class RegionView {
    * entered is taken away, and the one left is added.
    */
   private centreOn(siteId: SiteId, home: TilePosition): void {
+    this.airRoutes.reset();
     this.home = home;
     const drawn = new Map(this.tiles.map(tile => [tile.key, tile]));
     this.tiles = [];
@@ -306,6 +311,26 @@ export class RegionView {
     if (trains) trains.border = this.railBorder(0, 0);
   }
 
+  /** Joins the airports of the town on screen to its neighbours', so planes fly between them. */
+  setHomeTown(town: CityRenderer): void {
+    this.homeTown = town;
+  }
+
+  /** The highest thing near a point in the on-screen town's cells, in whichever town or open land it lies. */
+  private topAt(x: number, z: number): number {
+    const dx = Math.floor(x / DEFAULT_GRID_SIZE), dz = Math.floor(z / DEFAULT_GRID_SIZE);
+    const tile = this.byOffset.get(`${dx},${dz}`);
+    const town = dx || dz ? tile?.town?.renderer : this.homeTown;
+    const [tx, tz] = [x - dx * DEFAULT_GRID_SIZE, z - dz * DEFAULT_GRID_SIZE];
+    return town ? town.topNear(tx, tz, 1) : tile?.field?.heightAt(tx, tz) ?? 0;
+  }
+
+  private flyPlanes(deltaTime: number): void {
+    const towns = this.tiles.flatMap(({ town }) => town?.group.visible ? [town.renderer.airTraffic] : []);
+    if (this.homeTown) towns.unshift(this.homeTown.airTraffic);
+    this.airRoutes.update(deltaTime, towns);
+  }
+
   /**
    * How far from the focus, in cells, anything can still be seen: the fog's
    * end at street level. Towns wholly past it are hidden rather than drawn
@@ -336,7 +361,10 @@ export class RegionView {
    * travelling through, in the on-screen town's cells; `paused` holds the cars.
    */
   update(deltaTime: number, isNight: boolean, focus: { x: number; z: number } | null = null, paused = false): void {
-    if (!this.tiles.length) return;
+    if (!this.tiles.length) {
+      this.flyPlanes(paused ? 0 : deltaTime);
+      return;
+    }
     if (terrainScale() !== this.scale) {
       this.scale = terrainScale();
       this.raiseTiles();
@@ -352,6 +380,7 @@ export class RegionView {
     this.chooseDetail(focus);
     // A hidden town waits: it catches up on its changes when it comes into view.
     for (const tile of this.tiles) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);
+    this.flyPlanes(paused ? 0 : deltaTime);
     this.runTraffic(deltaTime, focus, paused);
   }
 
@@ -506,6 +535,7 @@ export class RegionView {
   }
 
   clear(): void {
+    this.airRoutes.reset();
     for (const tile of this.tiles) this.removeTile(tile);
     this.tiles = [];
     this.byOffset.clear();

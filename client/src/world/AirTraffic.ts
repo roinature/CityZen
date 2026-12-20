@@ -6,6 +6,7 @@ import { createContactShadow } from './CarManager.js';
 /**
  * Planes at work at a town's airports: each pushes back from its gate, taxis
  * out, takes off, flies away, and some time later lands and taxis back in.
+ * With another airport about, it flies there instead (see AirRoutes).
  *
  * Everything is worked out in the airport model's own metres, where the
  * terminal is at -z, the runway runs along x and the gates lie between them.
@@ -29,7 +30,7 @@ const FADE = 90;
 const FLARE = 24;
 const TURN_RADIUS = 5;
 
-const FLY_SPEED = 40;
+export const FLY_SPEED = 40;
 const TAXI_SPEED = 9;
 const PUSH_SPEED = 3.5;
 const STOPPING = 5;
@@ -59,9 +60,14 @@ const lamp = new THREE.SphereGeometry(0.1, 8, 6);
 /** Seconds at the gate and out of town, before upgrades shorten them. */
 const GATE_WAIT: [number, number] = [10, 24];
 const AWAY_WAIT: [number, number] = [5, 14];
+/** Seconds more that an empty gate waits for a plane from another of the player's airports, before one comes from elsewhere. */
+const ROUTE_WAIT = 25;
+/** Seconds a plane ready to leave waits for a gate at another airport, before it flies elsewhere; it looks again every few. */
+const PATIENCE = 20, LOOK_AGAIN = 2;
 
 type Point = readonly [x: number, z: number];
-type Phase = 'parked' | 'pushback' | 'taxi' | 'takeoff' | 'away' | 'landing';
+/** `cruise`: on its way here from another airport, drawn by AirRoutes. */
+type Phase = 'parked' | 'pushback' | 'taxi' | 'takeoff' | 'away' | 'cruise' | 'landing';
 
 interface Route {
   points: Point[];
@@ -81,13 +87,20 @@ interface Truck {
   run: number;
 }
 
-interface Plane {
+/** The aircraft itself, which changes gates when it flies to another airport. */
+export interface Aircraft {
   model: THREE.Group;
-  shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   lights: THREE.Mesh[];
   gear: THREE.Object3D;
-  truck: Truck | null;
   materials: THREE.Material[];
+  opacity: number;
+}
+
+/** A gate and the aircraft that stands at it, is leaving it or is on its way to it. */
+interface Plane {
+  craft: Aircraft;
+  shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  truck: Truck | null;
   gate: { x: number; z: number };
   phase: Phase;
   route: Route | null;
@@ -100,16 +113,54 @@ interface Plane {
   dir: number;
   /** Seconds left standing still: at the gate, out of town, or between two parts of a departure. */
   wait: number;
-  opacity: number;
+  /** Seconds it will still wait for a gate at another airport. */
+  patience: number;
+  /** The flight to another airport it is leaving on. */
+  trip: Trip | null;
+  /** Kept free for a plane from another airport. */
+  expected: boolean;
+  /** Landing from another airport, so already in sight. */
+  routed: boolean;
 }
 
-interface Airport {
+/** A booked flight to another airport. */
+export interface Trip {
+  /** The plane has climbed out. */
+  depart(): void;
+}
+
+/** What sends planes on to other airports. */
+export interface Dispatcher {
+  /** Null when no other airport has a gate free. */
+  book(from: Stand): Trip | null;
+  /** Whether there is another airport to fly to. */
+  linked(): boolean;
+}
+
+export interface Stand {
+  traffic: AirTraffic;
+  airport: Airport;
+  plane: Plane;
+}
+
+/** A point on a plane's way, in world space; `heading` is a unit vector, climbing or descending with the plane. */
+export interface Waypoint {
+  at: THREE.Vector3;
+  heading: THREE.Vector3;
+}
+
+export interface Airport {
   group: THREE.Group;
   model: THREE.Group;
   planes: Plane[];
   level: number;
   /** The plane using the runway and taxiways: one at a time. */
   moving: Plane | null;
+  /** A plane from another airport that is about to land: nothing else may start until it has. */
+  holding: Plane | null;
+  closed: boolean;
+  /** Has another airport to fly to. */
+  linked: boolean;
 }
 
 export interface AirportSite {
@@ -160,6 +211,16 @@ function flightHeight(d: number, slope: number): { y: number; grade: number } {
   return { y: slope * (d - FLARE / 2), grade: slope };
 }
 
+/** The end of a plane's way in or out, `x` metres along its runway; `climb` is 1 going out and -1 coming in. */
+function waypoint(airport: Airport, x: number, { runway, slope, dir }: Plane, climb: number): Waypoint {
+  airport.group.updateWorldMatrix(true, false);
+  const { y, grade } = flightHeight(FLIGHT, slope);
+  return {
+    at: new THREE.Vector3(x, y, runway).applyMatrix4(airport.group.matrixWorld),
+    heading: new THREE.Vector3(dir, grade * climb, 0).transformDirection(airport.group.matrixWorld),
+  };
+}
+
 /** Fade a plane or truck, all its materials together. */
 function fade(thing: { materials: THREE.Material[]; opacity: number }, opacity: number): void {
   if (opacity === thing.opacity) return;
@@ -177,6 +238,8 @@ function fade(thing: { materials: THREE.Material[]; opacity: number }, opacity: 
 
 export class AirTraffic {
   readonly group = new THREE.Group();
+  /** Set while planes can fly on to other airports. */
+  routes: Dispatcher | null = null;
   private airports = new Map<string, Airport>();
   private opacity = 1;
   private time = 0;
@@ -225,7 +288,12 @@ export class AirTraffic {
   update(deltaTime: number): void {
     const dt = Math.min(deltaTime, 0.1);
     this.time += dt;
+    const linked = !!this.routes?.linked();
     for (const airport of this.airports.values()) {
+      if (linked && !airport.linked) {
+        for (const plane of airport.planes) if (plane.phase === 'away') plane.wait += ROUTE_WAIT;
+      }
+      airport.linked = linked;
       for (const plane of airport.planes) {
         this.advance(airport, plane, dt);
         this.serve(plane, dt);
@@ -243,7 +311,7 @@ export class AirTraffic {
     group.quaternion.copy(model.quaternion);
     group.scale.setScalar(METRES_TO_TILES * CELL_SIZE);
     group.updateMatrix();
-    const airport: Airport = { group, model, planes: [], level, moving: null };
+    const airport: Airport = { group, model, planes: [], level, moving: null, holding: null, closed: false, linked: false };
     this.airports.set(id, airport);
     this.group.add(group);
     this.addPlanes(airport, false);
@@ -273,8 +341,9 @@ export class AirTraffic {
       // One plane starts on its way in, so a new airport has traffic at once.
       const away = arriving || i === 1;
       const plane: Plane = {
-        model: aircraft, shadow, lights, gear, truck, materials, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
-        phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8, opacity: 1,
+        craft: { model: aircraft, lights, gear, materials, opacity: 1 }, shadow, truck, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
+        phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8,
+        patience: PATIENCE, trip: null, expected: false, routed: false,
       };
       planes.push(plane);
       this.draw(airport, plane);
@@ -284,13 +353,15 @@ export class AirTraffic {
   private remove(id: string, airport: Airport): void {
     showParkedAircraft(airport.model, true);
     this.group.remove(airport.group);
-    for (const { shadow, materials, truck } of airport.planes) {
+    airport.closed = true;
+    for (const { shadow, craft, truck } of airport.planes) {
+      craft.model.removeFromParent();
       truck?.shadow.geometry.dispose();
       truck?.shadow.material.dispose();
       for (const material of truck?.materials ?? []) material.dispose();
       shadow.geometry.dispose();
       shadow.material.dispose();
-      for (const material of materials) material.dispose();
+      for (const material of craft.materials) material.dispose();
     }
     this.airports.delete(id);
   }
@@ -326,32 +397,33 @@ export class AirTraffic {
   }
 
   private advance(airport: Airport, plane: Plane, dt: number): void {
+    if (plane.phase === 'cruise' || (plane.expected && plane.phase === 'away')) return;
     if (plane.wait > 0) {
       plane.wait -= dt;
       return;
     }
     const { gate } = plane;
     if (plane.phase === 'parked' || plane.phase === 'away') {
+      if (airport.holding) return;
       if (airport.moving && !(plane.phase === 'away' && this.canFollow(airport, airport.moving))) return;
-      airport.moving = plane;
-      const twin = airport.level >= TWIN_LEVEL;
-      plane.runway = !twin ? RUNWAY_Z : plane.phase === 'parked' ? TAKEOFF_Z : LANDING_Z;
-      const ways = this.clearWays(airport, plane.runway);
-      plane.dir = ways.dir;
-      plane.s = plane.v = 0;
       if (plane.phase === 'parked') {
+        plane.trip = this.routes?.book({ traffic: this, airport, plane }) ?? null;
+        if (!plane.trip && airport.linked && plane.patience > 0) {
+          plane.patience -= LOOK_AGAIN;
+          plane.wait = LOOK_AGAIN;
+          return;
+        }
+        airport.moving = plane;
+        const ways = this.chooseWay(airport, plane, TAKEOFF_Z);
+        plane.s = plane.v = 0;
         plane.phase = 'pushback';
         plane.slope = ways.out;
         // Tail first, swinging round to face the taxiway it leaves by.
         plane.route = makeRoute([[gate.x, gate.z], [gate.x, TAXIWAY_Z], [gate.x + 8 * plane.dir, TAXIWAY_Z]]);
       } else {
-        plane.phase = 'landing';
-        plane.slope = ways.in;
-        plane.v = FLY_SPEED;
-        plane.route = makeRoute([
-          [-(TOUCHDOWN + FLIGHT) * plane.dir, plane.runway], [LINK_X * plane.dir, plane.runway],
-          [LINK_X * plane.dir, TAXIWAY_Z], [gate.x, TAXIWAY_Z], [gate.x, gate.z],
-        ]);
+        airport.moving = plane;
+        plane.slope = this.chooseWay(airport, plane, LANDING_Z).in;
+        this.approach(plane);
       }
       return;
     }
@@ -388,14 +460,102 @@ export class AirTraffic {
         break;
       case 'takeoff':
         plane.phase = 'away';
-        plane.wait = between(AWAY_WAIT) / pace;
+        plane.wait = between(AWAY_WAIT) / pace + (airport.linked ? ROUTE_WAIT : 0);
+        plane.trip?.depart();
+        plane.trip = null;
         break;
       case 'landing':
         plane.phase = 'parked';
+        plane.routed = false;
+        plane.patience = PATIENCE;
         plane.wait = between(GATE_WAIT) / pace;
         airport.moving = null;
         break;
     }
+  }
+
+  private chooseWay(airport: Airport, plane: Plane, twinRunway: number): { in: number; out: number } {
+    plane.runway = airport.level < TWIN_LEVEL ? RUNWAY_Z : twinRunway;
+    const ways = this.clearWays(airport, plane.runway);
+    plane.dir = ways.dir;
+    return ways;
+  }
+
+  private approach(plane: Plane): void {
+    const { gate } = plane;
+    plane.phase = 'landing';
+    plane.s = 0;
+    plane.v = FLY_SPEED;
+    plane.route = makeRoute([
+      [-(TOUCHDOWN + FLIGHT) * plane.dir, plane.runway], [LINK_X * plane.dir, plane.runway],
+      [LINK_X * plane.dir, TAXIWAY_Z], [gate.x, TAXIWAY_Z], [gate.x, gate.z],
+    ]);
+  }
+
+  /**
+   * Airports here with a gate standing empty, or that will be long before a plane setting off now gets there; none that already expects a plane from another airport.
+   */
+  freeStands(): Stand[] {
+    return [...this.airports.values()].flatMap(airport => {
+      const plane = !airport.planes.some(p => p.expected) && airport.planes.find(p => p.phase === 'away' || p.phase === 'taxi' || p.phase === 'takeoff');
+      return plane ? [{ traffic: this, airport, plane }] : [];
+    });
+  }
+
+  airportCount(): number {
+    return this.airports.size;
+  }
+
+  /** Where a plane that has just taken off from this gate leaves the airport's own airspace. */
+  exitPoint({ airport, plane }: Stand): Waypoint {
+    return waypoint(airport, (LIFTOFF + FLIGHT) * plane.dir, plane, 1);
+  }
+
+  /** Settles which way a plane from another airport will land at this gate, and gives where its approach starts. */
+  entryPoint({ airport, plane }: Stand): Waypoint {
+    plane.slope = this.chooseWay(airport, plane, LANDING_Z).in;
+    return waypoint(airport, -(TOUCHDOWN + FLIGHT) * plane.dir, plane, -1);
+  }
+
+  /** Lands a plane that has reached its entry point. False while the runway is in use: it must fly round and ask again. */
+  land({ airport, plane }: Stand): boolean {
+    if (airport.moving && !this.canFollow(airport, airport.moving)) return false;
+    airport.moving = plane;
+    airport.holding = null;
+    plane.expected = false;
+    plane.routed = true;
+    airport.group.add(plane.craft.model);
+    this.approach(plane);
+    this.draw(airport, plane);
+    return true;
+  }
+
+  /** Whether the plane that was at this gate has gone. */
+  isEmpty({ plane }: Stand): boolean {
+    return plane.phase === 'away';
+  }
+
+  /** The plane this gate was kept for is not coming: one from elsewhere may. */
+  release({ airport, plane }: Stand): void {
+    if (airport.holding === plane) airport.holding = null;
+    plane.expected = false;
+    if (plane.phase !== 'cruise') return;
+    plane.phase = 'away';
+    airport.group.add(plane.craft.model);
+    plane.craft.model.visible = false;
+  }
+
+  /** Lamps, landing gear and fading of an aircraft at a height in metres above the runway. */
+  dress(craft: Aircraft, height: number, lit: boolean, opacity = this.opacity): void {
+    const gear = 1 - THREE.MathUtils.smoothstep(height, GEAR_DOWN, GEAR_UP);
+    craft.gear.visible = gear > 0.02;
+    craft.gear.scale.y = Math.max(0.02, gear);
+    craft.lights.forEach((light, i) => {
+      const { flash } = LIGHTS[i];
+      light.visible = lit && (flash === undefined || (this.time + flash) % 1.1 < 0.16);
+      light.scale.setScalar(1 + this.night);
+    });
+    fade(craft, opacity);
   }
 
   /**
@@ -434,9 +594,11 @@ export class AirTraffic {
   }
 
   private draw(airport: Airport, plane: Plane): void {
-    const { model, shadow, gate, phase, route } = plane;
-    model.visible = phase !== 'away';
+    const { craft, shadow, gate, phase, route } = plane;
+    const { model } = craft;
     shadow.visible = false;
+    if (phase === 'cruise') return;
+    model.visible = phase !== 'away';
     if (phase === 'away') return;
 
     let x = gate.x, z = gate.z, y = 0, yaw = 0, pitch = 0;
@@ -452,27 +614,19 @@ export class AirTraffic {
         y = height;
         // The nose comes up just before the wheels do.
         pitch = Math.atan(grade) + 0.12 * THREE.MathUtils.smoothstep(past, -14, 0) * (1 - grade / plane.slope);
-        opacity *= Math.min(1, (route.length - plane.s) / FADE);
+        if (!plane.trip) opacity *= Math.min(1, (route.length - plane.s) / FADE);
       } else if (phase === 'landing') {
         const before = FLIGHT - plane.s;
         const { y: height, grade } = flightHeight(before, plane.slope);
         y = height;
         // Nose down on the glide, up in the flare, and lowered once the wheels are on.
         pitch = -0.5 * Math.atan(grade) + 0.1 * (1 - grade / plane.slope) * THREE.MathUtils.smoothstep(before, -25, 0);
-        opacity *= Math.min(1, plane.s / FADE);
+        if (!plane.routed) opacity *= Math.min(1, plane.s / FADE);
       }
     }
     model.position.set(x, y, z);
     model.rotation.set(pitch, yaw, 0);
-    const gear = 1 - THREE.MathUtils.smoothstep(y, GEAR_DOWN, GEAR_UP);
-    plane.gear.visible = gear > 0.02;
-    plane.gear.scale.y = Math.max(0.02, gear);
-    plane.lights.forEach((light, i) => {
-      const { flash } = LIGHTS[i];
-      light.visible = phase !== 'parked' && (flash === undefined || (this.time + flash) % 1.1 < 0.16);
-      light.scale.setScalar(1 + this.night);
-    });
-    fade(plane, opacity);
+    this.dress(craft, y, phase !== 'parked', opacity);
 
     // Fainter the higher the plane, and only over the airport itself, which is flat.
     const strength = Math.abs(x) < 58 ? 0.45 * Math.max(0, 1 - y / 25) * opacity : 0;

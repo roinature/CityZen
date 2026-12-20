@@ -26,9 +26,10 @@ export function commuterFlow(state: CityState, by: 'road' | 'rail'): CommuterFlo
   if (!flows) {
     const road = [0, 0, 0, 0], rail = [0, 0, 0, 0];
     for (const link of links) {
+      const flyers = (link.incomingByAir ?? 0) + (link.outgoingByAir ?? 0);
       const riders = (link.incomingByRail ?? 0) + (link.outgoingByRail ?? 0);
       if (link.railDirection) rail[HEADINGS.indexOf(link.railDirection)] += riders;
-      if (link.roadDirection) road[HEADINGS.indexOf(link.roadDirection)] += link.incoming + link.outgoing - riders;
+      if (link.roadDirection) road[HEADINGS.indexOf(link.roadDirection)] += link.incoming + link.outgoing - riders - flyers;
     }
     const local = calculateLaborStats(state).employedLocally;
     const flow = (byHeading: number[]): CommuterFlow => ({ byHeading, total: byHeading.reduce((a, b) => a + b, 0), local });

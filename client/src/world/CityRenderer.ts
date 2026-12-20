@@ -69,8 +69,7 @@ export class CityRenderer {
   private helipadLoading = false;
   private pumpLoading = false;
   private airportLoading = false;
-  private airTraffic = new AirTraffic((x, z, radius) =>
-    Math.max(this.getObstacles().heightNear(x, z, radius), this.ground?.heightAt(x, z) ?? 0));
+  readonly airTraffic = new AirTraffic((x, z, radius) => this.topNear(x, z, radius));
   private nuclearLoading = false;
   private rotors: THREE.Object3D[] = [];
   private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
@@ -285,8 +284,8 @@ export class CityRenderer {
   /**
    * Draws the town as seen from afar: its buildings and models as one
    * impostor, simple trees, and no people, small street props or building
-   * sites. Nothing but the windows' night light, and roads and track
-   * being laid, changes from frame to frame.
+   * sites. Nothing but the windows' night light, planes, and roads and
+   * track being laid, changes from frame to frame.
    */
   setDistant(distant: boolean): void {
     if (distant === this.distant) return;
@@ -315,11 +314,10 @@ export class CityRenderer {
     this.buildings.group.visible = !massing && !transport;
     this.buildings.transportPlinths.visible = transport;
     this.construction.group.visible = !this.distant;
-    this.airTraffic.group.visible = !this.distant;
     this.furniture.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
-    for (const { group, type } of this.models.values()) group.visible = !massing && (!transport || isTransportType(type));
+    for (const { group, type } of this.models.values()) group.visible = (!massing || keepsModel(type)) && (!transport || isTransportType(type));
     if (massing === this.impostorMassing) return;
     this.impostorMassing = massing;
     this.disposeImpostor();
@@ -337,6 +335,7 @@ export class CityRenderer {
       });
     };
     for (const { group, type } of this.models.values()) {
+      if (keepsModel(type)) continue;
       // One box would bury the line running through a station, depot or yard: box each of its parts.
       if (isRailStation(type)) group.traverse(part => { if (part instanceof THREE.Mesh) addSolid(part); });
       else addSolid(group);
@@ -573,8 +572,9 @@ export class CityRenderer {
         this.construction.update(clock.gameTimeMs + this.clockFraction * clock.speed * GAME_MS_PER_TICK, clock.gameTimeMs);
       }
       if (this.distant) {
-        // Seen from afar nothing moves: only the windows follow the night, and roads and track being laid grow.
+        // Seen from afar only planes move, on their way between towns. Besides that, the windows follow the night, and roads and track being laid grow.
         this.syncImpostor();
+        this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
         this.fadeNight(deltaTime, isNight);
         return;
       }
@@ -610,6 +610,11 @@ export class CityRenderer {
     this.furniture.setNight(this.night);
     this.bridges.setNight(this.night);
     this.airTraffic.setNight(this.night);
+  }
+
+  /** The highest thing, ground included, within a radius of a point in the town's cells. */
+  topNear(x: number, z: number, radius: number): number {
+    return Math.max(this.getObstacles().heightNear(x, z, radius), this.ground?.heightAt(x, z) ?? 0);
   }
 
   /** What stands where, for walking, sailing and flying through the city. */
@@ -821,6 +826,11 @@ export class CityRenderer {
     this.syncModels([], CITY_STYLES[this.look.style]);
     this.airTraffic.sync([]);
   }
+}
+
+/** Airports are drawn in full from afar too, since planes fly between them. */
+function keepsModel(type: BuildingType): boolean {
+  return type === BuildingType.TRANS_AIRPORT && hasAirport();
 }
 
 function disposeModel(group: THREE.Group): void {
