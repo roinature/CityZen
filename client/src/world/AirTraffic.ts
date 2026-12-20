@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, setAircraftNight, showParkedAircraft } from './Airport.js';
+import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, setAirportNight, showParkedAircraft } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
 
 /**
@@ -180,7 +180,7 @@ export class AirTraffic {
   /** 0 by day, 1 by night: cabins light up and the planes' lamps show from further off. */
   setNight(amount: number): void {
     this.night = amount;
-    setAircraftNight(amount);
+    setAirportNight(amount);
   }
 
   update(deltaTime: number): void {
