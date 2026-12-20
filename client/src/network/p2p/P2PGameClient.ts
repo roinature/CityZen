@@ -124,6 +124,8 @@ export class P2PGameClient implements CityConnection {
   private peerCities = new Map<string, PeerCityRecord>();
   /** Currently open city view on this device. */
   private activeVisit: ActiveVisit | null = null;
+  /** Kept here too, for a host that takes over from this one. */
+  private autoMaintenance: import('@cityzen/shared').AutoMaintenance | null = null;
   /** Up-to-date local copy of the remote city currently being viewed (for offline caching). */
   private activeRemoteCity: CityState | null = null;
   private lastAnnounceAt = 0;
@@ -193,8 +195,13 @@ export class P2PGameClient implements CityConnection {
     };
   }
 
+  setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenance | null): void {
+    this.autoMaintenance = settings;
+    this.host.setAutoMaintenance(settings);
+  }
+
   private createHost(ownedRecord: Awaited<ReturnType<LocalStore['loadOwnedWorld']>>): LocalCityHost {
-    return new LocalCityHost(this.worldId, this.playerId, ownedRecord, {
+    const host = new LocalCityHost(this.worldId, this.playerId, ownedRecord, {
       onCityEvent: (cityId, event, data, onlyTarget) => {
         this.routeOwnedCityEvent(cityId, event, data, onlyTarget);
       },
@@ -205,10 +212,13 @@ export class P2PGameClient implements CityConnection {
       onRemoteMigration: (fromCityId, toCityId, personIds) => {
         void this.sendRemoteMigration(fromCityId, toCityId, personIds);
       },
+      onAutoMaintained: (cityName, cost) => this.callbacks.onAutoMaintained?.(cityName, cost),
       persist: async (record) => {
         await this.store.saveOwnedWorld(record);
       },
     });
+    host.setAutoMaintenance(this.autoMaintenance);
+    return host;
   }
 
   private connectRoom(): void {
@@ -1109,6 +1119,11 @@ export class P2PGameClient implements CityConnection {
   async exportBackup(): Promise<string> {
     await this.flush();
     return this.store.exportBackup(this.worldId);
+  }
+
+  /** This world as it was before people were saved packed, as a file `importBackup` can read; null if there is none. */
+  async exportOldSave(): Promise<string | null> {
+    return this.store.exportOldSave(this.worldId);
   }
 
   async importBackup(rawJson: string): Promise<boolean> {

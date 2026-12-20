@@ -1,5 +1,8 @@
 import {
+  type AutoMaintenance,
   type CityState,
+  type MaintenanceCategory,
+  type PackedPopulation,
   type EdgeDirection,
   type GameClock,
   type StarterEntrance,
@@ -26,12 +29,14 @@ import {
   MAINTENANCE_CATEGORIES,
   PopulationManager,
   S2C,
+  TICK_INTERVAL_MS,
   WorldTickEngine,
   ZoneDensity,
   calculateEdgeConnections, operatingCity,
   findGridBuildingToDemolish,
   findWaterSuppliers,
   getSite,
+  isPackedPopulation,
   isRailTrack,
   isRoad,
   isUtilityConduit,
@@ -58,6 +63,8 @@ export interface CityEventSink {
   onOwnedSummariesChanged(entries: WorldCityEntry[]): void;
   /** Called when residents of an owned city want to migrate to a remote peer's city. */
   onRemoteMigration(fromCityId: string, toCityId: string, personIds: string[]): void;
+  /** Called when Auto maintain, running by itself, has ordered work in a town. */
+  onAutoMaintained?(cityName: string, cost: number): void;
   /** Persist our owned world state to IndexedDB. The record holds the live cities: copy it before waiting for anything slow. */
   persist(record: OwnedWorldRecord): Promise<void>;
 }
@@ -122,6 +129,16 @@ function createWorldState(worldId: string, clock: GameClock): WorldState {
  * whole number of ticks, or saves asked for by one tick would land on a later one. Closing the page saves at once.
  */
 const SAVE_DEBOUNCE_MS = 4_500;
+/** Between parts of a save, for the game to draw a frame. */
+const SAVE_PART_GAP_MS = 20;
+/** After a slow save, wait at least this many times as long as it took. */
+const SAVE_REST = 40;
+/** But never let more than this go unsaved. */
+const MAX_SAVE_DELAY_MS = 60_000;
+/** Ticks between towns that Auto maintain looks at by itself: one at a time, as planning holds up the page. */
+const AUTO_MAINTAIN_TICKS = 5;
+/** After a slow look, wait at least this many times as long as it took. */
+const AUTO_MAINTAIN_REST = 40;
 const PERIODIC_SAVE_TICKS = 10; // Save tick progress roughly every 10s when running
 
 /**
@@ -149,7 +166,14 @@ export class LocalCityHost {
   private discarded = false;
   private dirty = false;
   private ticksSinceSave = 0;
+  private autoMaintenance: AutoMaintenance | null = null;
+  private ticksToMaintain = AUTO_MAINTAIN_TICKS;
+  /** The towns still to be looked at on this round. */
+  private maintainQueue: string[] = [];
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveDelay = SAVE_DEBOUNCE_MS;
+  /** Counts saves, so that one still being prepared gives way to the next. */
+  private savesStarted = 0;
   /** Scopes CITY_STATE emitted inside CityRoom.addPlayer() solely to the joining peer. */
   private pendingJoinTarget: string | 'local' | null = null;
 
@@ -163,8 +187,9 @@ export class LocalCityHost {
     this.removedCityIds = [...initialRecord?.removedCityIds ?? []];
     this.world = createWorldState(worldId, clock);
 
-    if (initialRecord?.population?.length) {
-      this.population = PopulationManager.deserialize(initialRecord.population);
+    const people = initialRecord?.population;
+    if (people && (isPackedPopulation(people) ? people.count : people.length)) {
+      this.population = PopulationManager.deserialize(people);
     } else {
       this.population = new PopulationManager();
       this.population.initWorldPopulation(this.world.initialPopulation, clock.gameTimeMs);
@@ -195,6 +220,7 @@ export class LocalCityHost {
           }
           // Notify local UI about world ticks
           this.sink.onCityEvent('__world__', event, payload, 'local');
+          if (event === S2C.WORLD_TICK && this.world.clock.speed > 0) this.tickAutoMaintenance();
         },
         toCity: (cityId, event, payload) => {
           if (this.rooms.has(cityId)) {
@@ -229,6 +255,43 @@ export class LocalCityHost {
     this.engine.stop();
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
+  }
+
+  /** Run Auto maintain by itself in every owned town from now on, or stop with null. */
+  setAutoMaintenance(settings: AutoMaintenance | null): void {
+    this.autoMaintenance = settings;
+  }
+
+  /** Every few ticks, has the next town in turn look for missing work and order it. */
+  private tickAutoMaintenance(): void {
+    const settings = this.autoMaintenance;
+    if (!settings?.categories.length || this.discarded || --this.ticksToMaintain > 0) return;
+    this.ticksToMaintain = AUTO_MAINTAIN_TICKS;
+    if (!this.maintainQueue.length) this.maintainQueue = [...this.rooms.keys()];
+    const room = this.rooms.get(this.maintainQueue.shift() ?? '');
+    if (!room) return;
+    const started = performance.now();
+    room.unlimitedMoney = settings.unlimitedMoney;
+    const budget = settings.unlimitedMoney
+      ? Number.MAX_SAFE_INTEGER
+      : Math.max(0, Math.floor(room.state.resources.money * settings.budgetShare));
+    const res = this.maintain(room, room.state.ownerId || this.ownerId, settings.categories, budget, settings.modernize, true);
+    const rest = Math.ceil((performance.now() - started) * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS);
+    this.ticksToMaintain = Math.max(AUTO_MAINTAIN_TICKS, rest);
+    if (res.success) this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+  }
+
+  private maintain(
+    room: OwnedPeerCityRoom, playerId: string, categories: readonly MaintenanceCategory[],
+    budget: number, modernize: boolean, keepSolvent = false,
+  ) {
+    const res = room.autoMaintain(playerId, categories, budget, modernize,
+      findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id)), keepSolvent);
+    for (const deal of res.waterDeals ?? []) {
+      this.rooms.get(deal.cityId)?.supplyWater(playerId, { id: room.id, name: room.state.name }, deal);
+    }
+    if (res.success) this.markDirty();
+    return res;
   }
 
   ownsCity(cityId: string): boolean {
@@ -296,6 +359,7 @@ export class LocalCityHost {
         happiness: room.state.resources.happiness,
         edgeConnections: calculateEdgeConnections(operatingCity(room.state).buildings),
         ...room.getZoneSummary(),
+        ...room.getUtilityWarnings(),
         online: true,
         hasCachedSnapshot: true,
         lastSeen: Date.now(),
@@ -305,13 +369,13 @@ export class LocalCityHost {
     return entries;
   }
 
-  /** A copy of all owned cities + local population, as saved. */
+  /** A copy of all owned cities + local population, with the people one by one. */
   toOwnedWorldRecord(): OwnedWorldRecord {
-    return structuredClone(this.liveRecord());
+    return structuredClone(this.liveRecord(this.population.serialize()));
   }
 
   /** The same without copying the cities, which go on changing. */
-  private liveRecord(): OwnedWorldRecord {
+  private liveRecord(population: unknown[] | PackedPopulation): OwnedWorldRecord {
     const now = Date.now();
     const cities: OwnedCityRecord[] = [];
     for (const room of this.rooms.values()) {
@@ -325,7 +389,7 @@ export class LocalCityHost {
       version: 2,
       worldId: this.worldId,
       clock: this.world.clock,
-      population: this.population.serialize(),
+      population,
       cities,
       ...(this.removedCityIds.length ? { removedCityIds: [...this.removedCityIds] } : {}),
       savedAt: now,
@@ -339,8 +403,33 @@ export class LocalCityHost {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    this.savesStarted++;
     this.dirty = false;
-    await this.sink.persist(this.liveRecord());
+    const packing = this.population.packing();
+    let part = packing.next();
+    while (!part.done) part = packing.next();
+    await this.persist(part.value);
+  }
+
+  /** The same without holding up the game: a large population is packed over several frames. */
+  private async save(): Promise<void> {
+    const save = ++this.savesStarted;
+    this.dirty = false;
+    const packing = this.population.packing();
+    let part = packing.next();
+    while (!part.done) {
+      await new Promise(resolve => setTimeout(resolve, SAVE_PART_GAP_MS));
+      // Another save has overtaken this one, or there is nothing left to save.
+      if (save !== this.savesStarted || this.discarded) return;
+      part = packing.next();
+    }
+    await this.persist(part.value);
+  }
+
+  private async persist(population: PackedPopulation): Promise<void> {
+    const started = performance.now();
+    await this.sink.persist(this.liveRecord(population));
+    this.saveDelay = Math.min(MAX_SAVE_DELAY_MS, Math.max(SAVE_DEBOUNCE_MS, (performance.now() - started) * SAVE_REST));
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */
@@ -679,13 +768,7 @@ export class LocalCityHost {
         if (!isOwner) return { success: false, error: 'Only the city owner can use Auto maintain', code: 'FORBIDDEN' };
         const budget = Number(args.budget);
         if (!Array.isArray(args.categories) || !(budget >= 0)) return { success: false, error: 'Invalid maintenance request' };
-        const res = room.autoMaintain(playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false,
-          findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id)));
-        for (const deal of res.waterDeals ?? []) {
-          this.rooms.get(deal.cityId)?.supplyWater(playerId, { id: room.id, name: room.state.name }, deal);
-        }
-        if (res.success) this.markDirty();
-        return res;
+        return this.maintain(room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false);
       }
       default:
         return { success: false, error: `Unknown command: ${op}` };
@@ -726,8 +809,8 @@ export class LocalCityHost {
     if (this.saveTimer || this.discarded) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      if (this.dirty) void this.flushSave();
-    }, SAVE_DEBOUNCE_MS);
+      if (this.dirty) void this.save();
+    }, this.saveDelay);
   }
 
   private publishEdges(): void {

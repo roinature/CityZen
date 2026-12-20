@@ -1,4 +1,5 @@
 import {
+  calculateLaborStats,
   formatMoney,
   MAX_GAME_SPEED,
   type CityState,
@@ -17,6 +18,7 @@ export class ResourceBar {
   private moneyEl: HTMLSpanElement;
   private treasuryButton: HTMLButtonElement;
   private popEl: HTMLSpanElement;
+  private popLabelEl: HTMLSpanElement;
   private worldPopEl: HTMLSpanElement;
   private happyEl: HTMLSpanElement;
   private happinessButton: HTMLButtonElement;
@@ -58,7 +60,7 @@ export class ResourceBar {
             <span class="resource-value" id="res-money"></span>
           </button>
           <div class="resource-item">
-            <span class="resource-label">Population</span>
+            <span class="resource-label" id="res-pop-label">Population</span>
             <span class="resource-value" id="res-pop"></span>
           </div>
           <div class="resource-item">
@@ -111,6 +113,7 @@ export class ResourceBar {
     this.treasuryButton = this.container.querySelector('.treasury-btn')!;
     this.treasuryButton.addEventListener('click', () => this.onOpenFinance?.());
     this.popEl = this.container.querySelector('#res-pop')!;
+    this.popLabelEl = this.container.querySelector('#res-pop-label')!;
     this.worldPopEl = this.container.querySelector('#res-world-pop')!;
     this.happyEl = this.container.querySelector('#res-happy')!;
     this.happinessButton = this.container.querySelector('.happiness-advisor')!;
@@ -190,7 +193,10 @@ export class ResourceBar {
     this.lastMoney = money;
     this.lastTick = state?.tick;
 
-    this.popEl.textContent = resources.population.toLocaleString();
+    // A town nobody lives in can still be full of people who commute to it.
+    const workers = state && resources.population === 0 ? Math.round(calculateLaborStats(state).employed) : 0;
+    this.popLabelEl.textContent = workers > 0 ? 'Workers' : 'Population';
+    this.popEl.textContent = (workers || resources.population).toLocaleString();
     const happiness = Math.floor(resources.happiness);
     this.happyEl.textContent = `${happiness}%`;
     this.happinessButton.classList.toggle('low', resources.population > 0 && resources.happiness < LOW_HAPPINESS);
@@ -199,7 +205,9 @@ export class ResourceBar {
 
     // Update demographics tooltip
     const summary = resources.populationSummary;
-    this.popEl.title = summary
+    this.popEl.title = workers > 0
+      ? 'Nobody lives here: these people commute in from other towns'
+      : summary
       ? `Children: ${summary.children}\n` +
         `Teens: ${summary.teens}\n` +
         `Young Adults: ${summary.youngAdults}\n` +

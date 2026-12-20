@@ -1,4 +1,4 @@
-import type { CityState, Loan, TaxRates } from '@cityzen/shared';
+import type { CityState, CommuteLink, LaborStats, Loan, TaxRates } from '@cityzen/shared';
 import {
   calculateTaxBreakdown,
   calculateExpenseBreakdown,
@@ -495,19 +495,50 @@ export class FinancePanel {
       this.createRow(`Net Cashflow ${unitLabel}`, signedMoney(net * mult), net >= 0 ? 'positive' : 'negative', true),
     );
     this.bodyEl.appendChild(this.createRow('Treasury', money(res.money), res.money < 0 ? 'negative' : undefined, true));
-    this.bodyEl.appendChild(
-      this.createRow(
-        'Jobs / Workers',
-        `${Math.round(labor.jobs).toLocaleString()} / ${Math.round(labor.workers).toLocaleString()}`,
-        labor.employmentRate < 0.87 ? 'negative' : undefined,
-      ),
-    );
     if (debt > 0) {
       this.bodyEl.appendChild(this.createRow('Owed on Loans', money(debt), 'negative'));
     }
 
+    this.renderCommuting(labor, res.commuting ?? []);
+
     this.renderLoans(res.loans ?? [], res.money);
     this.refreshQuote();
+  }
+
+  /** Where residents work, and where the people working here live. */
+  private renderCommuting(labor: LaborStats, links: CommuteLink[]): void {
+    const count = (value: number): string => Math.max(0, Math.round(value)).toLocaleString();
+    const row = (label: string, value: number, colorClass?: string, bold = false): void => {
+      this.bodyEl.appendChild(this.createRow(label, count(value), colorClass, bold));
+    };
+    const commuters = (label: string, people: number, byRail = 0): void => {
+      if (people <= 0) return;
+      const all = byRail >= people;
+      this.bodyEl.appendChild(this.createRow(all ? `${label} (by train)` : label,
+        byRail > 0 && !all ? `${count(people)} (${count(byRail)} by train)` : count(people)));
+    };
+    const { workers, jobs, employed, employedLocally, commutersIn, commutersOut, commutersElsewhere } = labor;
+
+    this.bodyEl.appendChild(this.createSectionHeader('Where Residents Work'));
+    row('Workers Living Here', workers, undefined, true);
+    row('Work in Town', employedLocally);
+    for (const link of links) commuters(`Commute to ${link.cityName}`, link.outgoing, link.outgoingByRail);
+    if (Math.round(commutersElsewhere) > 0) row('Commute Elsewhere', commutersElsewhere);
+    row('Out of Work', workers - employedLocally - commutersOut - commutersElsewhere,
+      labor.employmentRate < 0.87 ? 'negative' : undefined);
+
+    this.bodyEl.appendChild(this.createSectionHeader('Who Works Here'));
+    row('Jobs in Town', jobs, undefined, true);
+    row('Filled by Residents', employedLocally);
+    for (const link of links) commuters(`Commute from ${link.cityName}`, link.incoming, link.incomingByRail);
+    row('Vacant', jobs - employed);
+
+    if (commutersIn === 0 && commutersOut === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'finance-loan-empty';
+      hint.textContent = 'People commute to neighbouring towns whose roads meet at the border, and by train to any town with a station on the same line.';
+      this.bodyEl.appendChild(hint);
+    }
   }
 
   private renderMilestoneCard(population: number, claimed: string[]): void {

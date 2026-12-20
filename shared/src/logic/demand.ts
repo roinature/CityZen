@@ -10,11 +10,33 @@ import {
   HOUSING_BUFFER_RATIO, HOUSING_BUFFER_MIN,
 } from '../constants/simulation.js';
 import { clamp, getEffectiveTaxRates, calculateTaxDemandEffect } from './resources.js';
-import { calculateLaborStats } from './labor.js';
+import { calculateLaborStats, type LaborStats } from './labor.js';
 import { evaluateCityUtilities, getCellUtilityCoverage } from './utilities.js';
 
 function housingTarget(population: number): number {
   return population * HOUSING_BUFFER_RATIO + HOUSING_BUFFER_MIN;
+}
+
+/**
+ * Jobs each sector wants in total. Residents are split between the sectors in a fixed ratio.
+ * Commuters, those who come already and those who would if there were work, may all go to
+ * industry, so a town can live off factories staffed by its neighbours; commerce wants no
+ * more than its usual share of them, and neither sector wants those the other already has.
+ * Residents who work elsewhere still count, so a town next to a big employer can open
+ * workplaces of its own.
+ */
+function jobTargets(labor: LaborStats): { commercial: number; industrial: number } {
+  const commuters = Math.max(0, labor.commutersIn - labor.commutersOut) + labor.commutersAvailable;
+  const forCommuters = commuters * (COMMERCIAL_JOBS_PER_WORKER + INDUSTRIAL_JOBS_PER_WORKER);
+  const commercial = labor.workers * COMMERCIAL_JOBS_PER_WORKER;
+  const industrial = labor.workers * INDUSTRIAL_JOBS_PER_WORKER;
+  const left = (jobs: number, ownTarget: number): number =>
+    Math.max(0, forCommuters - Math.max(0, jobs - ownTarget));
+  return {
+    commercial: Math.max(MIN_JOBS_WANTED, commercial
+      + Math.min(commuters * COMMERCIAL_JOBS_PER_WORKER, left(labor.industrialJobs, industrial))),
+    industrial: Math.max(MIN_JOBS_WANTED, industrial + left(labor.commercialJobs, commercial)),
+  };
 }
 
 /**
@@ -26,16 +48,9 @@ function housingTarget(population: number): number {
  * jobs than its workers can fill. Both targets and growth budgets share the
  * exact same thresholds so positive demand always correlates with actualization.
  */
-function jobTargets(workers: number): { commercial: number; industrial: number } {
-  return {
-    commercial: Math.max(workers * COMMERCIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED),
-    industrial: Math.max(workers * INDUSTRIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED),
-  };
-}
-
 export function calculateDemandTargets(state: CityState): DemandState {
-  const { commercialJobs, industrialJobs, jobs, workers, employmentRate, housingCapacity } =
-    calculateLaborStats(state, true);
+  const labor = calculateLaborStats(state, true);
+  const { commercialJobs, industrialJobs, jobs, workers, employmentRate, housingCapacity } = labor;
   const pop = state.resources.population;
 
   // Jobs: full demand when there is a job for everyone, fading out as unemployment
@@ -52,7 +67,7 @@ export function calculateDemandTargets(state: CityState): DemandState {
   // Mood: below DEMAND_UNHAPPY_BELOW the city's reputation drags demand down.
   const moodPenalty = Math.max(0, (DEMAND_UNHAPPY_BELOW - state.resources.happiness) / DEMAND_UNHAPPY_BELOW);
 
-  const wanted = jobTargets(workers);
+  const wanted = jobTargets(labor);
   const rates = getEffectiveTaxRates(state.resources);
 
   // Apply sector tax elasticity:
@@ -122,9 +137,10 @@ export interface ZoneGrowthResult {
  * on buildings nobody uses.
  */
 export function calculateGrowthBudget(state: CityState): DemandState {
-  const { commercialJobs, industrialJobs, workers, housingCapacity } = calculateLaborStats(state, true);
+  const labor = calculateLaborStats(state, true);
+  const { commercialJobs, industrialJobs, housingCapacity } = labor;
   const pop = state.resources.population;
-  const wanted = jobTargets(workers);
+  const wanted = jobTargets(labor);
 
   return {
     residential: housingTarget(pop) - housingCapacity,

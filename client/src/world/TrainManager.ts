@@ -27,7 +27,13 @@ import {
   type RailStop,
   type RailTile,
 } from './RailNetwork.js';
+import { commuterFlow, pickWeighted, type CommuterFlow } from './commuterFlow.js';
 import { placeOnGround } from './ground.js';
+
+/** Commuters by train for each train they add to the timetable. */
+const RIDERS_PER_TRAIN = 100;
+/** However busy the line, it stays this much likelier at most for a train to take it than to call at a station. */
+const MAX_LINE_WEIGHT = 4;
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
 export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
@@ -312,10 +318,6 @@ interface Endpoint {
   inDir: number | null;
 }
 
-function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
 function shuffled<T>(arr: readonly T[]): T[] {
   const out = [...arr];
   for (let i = out.length - 1; i > 0; i--) {
@@ -381,6 +383,8 @@ export class TrainManager {
   private enabled = true;
   private isNight = false;
   private maxTrains = 6;
+  /** Commuters riding over the town's borders; null when they are not known. */
+  private riders: CommuterFlow | null = null;
   private nextId = 1;
   private spawnCooldown = 0;
   private stationNames = new Map<string, string>();
@@ -619,6 +623,7 @@ export class TrainManager {
     }
     const dt = Math.min(deltaTime, 0.05);
     this.syncNetwork(state);
+    this.riders = commuterFlow(state, 'rail');
     const net = this.network;
     if (!net || net.tiles.size < 3) {
       if (this.trains.length > 0) this.clearTrains();
@@ -626,12 +631,13 @@ export class TrainManager {
       return;
     }
 
-    // Desired train count scales with stations, depots, and track network size
+    // Desired train count scales with stations, depots, commuters, and track network size
     const depots = net.stops.filter(s => s.type === BuildingType.RAIL_DEPOT).length;
     const stations = net.stops.length;
     const hasEndpoints = stations + net.edgePortals.length >= 2;
     const desired = hasEndpoints
-      ? Math.min(this.maxTrains, Math.max(1, Math.min(stations + depots + (net.edgePortals.length > 0 ? 1 : 0), Math.floor(net.tiles.size / 10) + 1)))
+      ? Math.min(this.maxTrains, Math.max(1, Math.min(stations + depots + (net.edgePortals.length > 0 ? 1 : 0)
+        + Math.ceil((this.riders?.total ?? 0) / RIDERS_PER_TRAIN), Math.floor(net.tiles.size / 10) + 1)))
       : 0;
 
     if (desired > 0) this.ensureCommuterModels();
@@ -1003,6 +1009,28 @@ export class TrainManager {
     return out;
   }
 
+  /** How likely a train is to go to (or come from) this end: lines out of town by how many commute on them. */
+  private endWeight(kind: TrainKind, end: Endpoint, net: RailNetwork): number {
+    const { riders } = this;
+    if (end.inDir === null || !riders || kind === 'freight') return 1;
+    const portals = net.edgePortals.filter(p => p.inDir === end.inDir).length;
+    return Math.min(MAX_LINE_WEIGHT, 0.25 + riders.byHeading[end.inDir ^ 2] / portals / RIDERS_PER_TRAIN);
+  }
+
+  /** Where a train goes next, best first: stations before the map's edge, unless commuters are waiting to cross it. */
+  private orderEnds(kind: TrainKind, ends: readonly Endpoint[], net: RailNetwork): Endpoint[] {
+    if (!this.riders?.total || kind === 'freight') {
+      return shuffled(ends).sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
+    }
+    const left = [...ends], out: Endpoint[] = [];
+    while (left.length) {
+      const next = pickWeighted(left, end => this.endWeight(kind, end, net));
+      out.push(next);
+      left.splice(left.indexOf(next), 1);
+    }
+    return out;
+  }
+
   /** Whether enough trains are already bound for this station to fill its platforms. */
   private isFull(endpoint: Endpoint, except: Train | null = null): boolean {
     if (!endpoint.buildingId) return false;
@@ -1026,6 +1054,7 @@ export class TrainManager {
       if (!viable) continue;
       let w = KIND_WEIGHT[kind] / (1 + counts[kind]);
       if (stations === 0) w *= 0.35;
+      if (kind === 'commuter') w *= Math.min(MAX_LINE_WEIGHT, 1 + (this.riders?.total ?? 0) / RIDERS_PER_TRAIN);
       options.push([kind, w]);
     }
     if (options.length === 0) return null;
@@ -1059,8 +1088,7 @@ export class TrainManager {
    */
   private chooseEnd(kind: TrainKind, net: RailNetwork, finalDir: number, target: Endpoint, electrifiedOnly = false): { reverseAtEnd: boolean; nextTarget: Endpoint | null } {
     if (!target.buildingId) return { reverseAtEnd: false, nextTarget: null };
-    const options = shuffled(this.endpointsFor(kind, net, electrifiedOnly).filter(e => e.tile !== target.tile));
-    options.sort((a, b) => Number(!a.buildingId) - Number(!b.buildingId));
+    const options = this.orderEnds(kind, this.endpointsFor(kind, net, electrifiedOnly).filter(e => e.tile !== target.tile), net);
     for (const c of options.slice(0, 4)) {
       const steps = net.findRoute(target.tile, [finalDir], c.tile, { electrifiedOnly });
       if (steps && steps.length >= 3) return { reverseAtEnd: false, nextTarget: c };
@@ -1181,11 +1209,14 @@ export class TrainManager {
     const endpoints = electricEnds.length >= 2 ? electricEnds : this.endpointsFor(kind, net);
     if (endpoints.length < 2) return null;
 
+    // Trains come in through a joined portal only by driving across from the town next door.
+    const origins = endpoints.filter(e => e.inDir === null || !this.border?.joined(e.tile, e.inDir, false));
+    if (!origins.length) return null;
+    const weight = (end: Endpoint) => this.endWeight(kind, end, net);
+
     for (let attempt = 0; attempt < 8; attempt++) {
-      const a = pick(endpoints);
-      const b = pick(endpoints);
-      // Trains come in through a joined portal only by driving across from the town next door.
-      if (!a.buildingId && a.inDir !== null && this.border?.joined(a.tile, a.inDir, false)) continue;
+      const a = pickWeighted(origins, weight);
+      const b = pickWeighted(endpoints.filter(e => e.tile !== a.tile), weight);
       if (a.tile === b.tile || this.isFull(b) || this.isFull(a)) continue;
       if (!a.buildingId && !b.buildingId && kind === 'commuter') continue;
       const train = this.launch(kind, net, a, b);

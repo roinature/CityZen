@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, tileOf, type CityState, type WorldCityEntry, type WorldState, type ZoningSummary } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, tileOf, type CityState, type WorldCityEntry, type UtilityWarnings, type WorldState, type ZoningSummary } from '@cityzen/shared';
 import { DEMAND_NAMES, LOW_DEMAND, type DemandKind } from './demandAdvice.js';
+import { LAYER_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 
 export interface TownLabelsOptions {
   /** Open another town. */
@@ -29,9 +30,24 @@ const ZONE_COLORS: Record<keyof ZoningSummary, string> = {
   residential: '#66BB6A', commercial: '#42A5F5', industrial: '#FFA726', unzoned: '#8A9590',
 };
 
+type UtilityKind = keyof UtilityWarnings;
+const UTILITY_KINDS: readonly UtilityKind[] = ['power', 'water', 'sewage'];
+/** What each warning means, in words. */
+const UTILITY_WORDS: Record<UtilityKind, { alert: string; warn: string }> = {
+  power: { alert: 'Buildings without power', warn: 'Power is running short' },
+  water: { alert: 'Buildings without water', warn: 'Water is running short' },
+  sewage: { alert: 'Sewage is backing up', warn: 'Sewage treatment is nearly full' },
+};
+
 /** The zones a town wants more of; a demand the toolbar marks as low does not count. */
 export function zonesInDemand(town: WorldCityEntry): DemandKind[] {
   return ZONE_KINDS.filter(kind => (town.demand?.[kind] ?? 0) > LOW_DEMAND);
+}
+
+/** How many live in a town, or how many work there when nobody lives in it. */
+function peopleText({ population, workers = 0 }: WorldCityEntry): string {
+  const [count, noun] = population === 0 && workers > 0 ? [workers, 'worker'] : [population, 'citizen'];
+  return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /** A circle split by how the land is zoned, and the same in words; null when there is no land to split. */
@@ -86,7 +102,10 @@ interface Label {
   people: HTMLSpanElement;
   circle: HTMLSpanElement;
   dots: Record<DemandKind, HTMLSpanElement>;
-  /** What the dots, circle and title were last drawn for. */
+  warnings: Record<UtilityKind, HTMLSpanElement>;
+  /** Marks a town that Auto maintain looks after by itself. */
+  auto: HTMLSpanElement;
+  /** What the dots, circle, warnings and title were last drawn for. */
   zonesKey: string;
   dx: number;
   dz: number;
@@ -99,7 +118,8 @@ interface Label {
 
 /**
  * Zoomed out far enough to see the region, a label over each town with how
- * many people live there, the zones it wants and how its land is zoned; clicking one opens that town. A town out of view
+ * many people live there (or work there, if nobody does), the zones it wants, how its land is zoned and which
+ * utilities are in trouble; clicking one opens that town. A town out of view
  * keeps its label at the edge of the screen, pointing the way.
  */
 export class TownLabels {
@@ -115,8 +135,8 @@ export class TownLabels {
     parent.append(this.container);
   }
 
-  /** The towns around `city`, itself included; null for no labels. */
-  setTowns(city: CityState | null, world: WorldState | null): void {
+  /** The towns around `city`, itself included; null for no labels. Auto maintain runs by itself in the towns of `autoOwnerId`. */
+  setTowns(city: CityState | null, world: WorldState | null, autoOwnerId: string | null = null): void {
     const site = getSite(city?.siteId);
     const towns = city && site ? (world?.cities ?? []).filter(town => town.siteId === site.id) : [];
     this.homeId = city?.id ?? null;
@@ -131,14 +151,14 @@ export class TownLabels {
       label.dx = tile.tx - home.tx;
       label.dz = tile.tz - home.tz;
       const here = town.cityId === this.homeId;
-      const people = `${town.population.toLocaleString()} ${town.population === 1 ? 'citizen' : 'citizens'}`;
+      const people = peopleText(town);
       if (label.name.textContent !== town.name || label.people.textContent !== people) {
         label.name.textContent = town.name;
         label.people.textContent = people;
         label.width = 0;
       }
       label.button.classList.toggle('is-here', here);
-      this.showZones(label, here);
+      this.showZones(label, here, town.ownerId === autoOwnerId);
     }
     for (const [id, label] of this.labels) {
       if (kept.has(id)) continue;
@@ -147,17 +167,31 @@ export class TownLabels {
     }
   }
 
-  /** The dots, the circle and the words on hover; the page is touched only when one of them changes. */
-  private showZones(label: Label, here: boolean): void {
-    const { name, zoning, demand } = label.town;
+  /** The dots, the circle, the warnings and the words on hover; the page is touched only when one of them changes. */
+  private showZones(label: Label, here: boolean, auto: boolean): void {
+    const { name, zoning, demand, utilityWarnings } = label.town;
     const wanted = zonesInDemand(label.town);
-    const key = [here, name, !!demand, wanted, zoning?.residential, zoning?.commercial, zoning?.industrial, zoning?.unzoned].join('|');
+    const key = [here, auto, name, !!demand, wanted, zoning?.residential, zoning?.commercial, zoning?.industrial, zoning?.unzoned,
+      ...UTILITY_KINDS.map(kind => utilityWarnings?.[kind])].join('|');
     if (key === label.zonesKey) return;
     label.zonesKey = key;
+    label.auto.hidden = !auto;
     for (const kind of ZONE_KINDS) {
       const hidden = !wanted.includes(kind);
       if (label.dots[kind].hidden === hidden) continue;
       label.dots[kind].hidden = hidden;
+      label.width = 0;
+    }
+    const troubles: string[] = [];
+    for (const kind of UTILITY_KINDS) {
+      const level = utilityWarnings?.[kind];
+      const icon = label.warnings[kind];
+      if (level) {
+        icon.dataset.status = level;
+        troubles.push(UTILITY_WORDS[kind][level]);
+      }
+      if (icon.hidden === !level) continue;
+      icon.hidden = !level;
       label.width = 0;
     }
     const circle = zoningCircle(zoning);
@@ -168,6 +202,8 @@ export class TownLabels {
     if (circle) label.circle.style.background = circle.background;
     label.button.title = [
       here ? `You are in ${name}` : `Go to ${name}`,
+      ...troubles,
+      ...(auto ? ['Auto maintain is running here'] : []),
       ...(demand ? [`In demand: ${wanted.map(kind => DEMAND_NAMES[kind].toLowerCase()).join(', ') || 'nothing'}`] : []),
       ...(circle ? [`Land: ${circle.text}`] : []),
     ].join('\n');
@@ -249,8 +285,23 @@ export class TownLabels {
       return el;
     };
     const dots = { residential: dot('residential'), commercial: dot('commercial'), industrial: dot('industrial') };
-    button.append(arrow, name, people, demand, circle);
-    const label: Label = { town, button, arrow, name, people, circle, dots, zonesKey: '', dx: 0, dz: 0, away: false, width: 0, height: 0 };
+    const troubles = document.createElement('span');
+    troubles.className = 'town-label-warnings';
+    const warning = (kind: UtilityKind) => {
+      const el = document.createElement('span');
+      el.className = 'town-label-warning';
+      el.innerHTML = LAYER_ICONS[kind];
+      el.hidden = true;
+      troubles.append(el);
+      return el;
+    };
+    const warnings = { power: warning('power'), water: warning('water'), sewage: warning('sewage') };
+    const auto = document.createElement('span');
+    auto.className = 'town-label-auto';
+    auto.innerHTML = SECONDARY_ICONS.autoMaintain;
+    auto.hidden = true;
+    button.append(arrow, name, people, demand, circle, troubles, auto);
+    const label: Label = { town, button, arrow, name, people, circle, dots, warnings, auto, zonesKey: '', dx: 0, dz: 0, away: false, width: 0, height: 0 };
     button.addEventListener('click', () => {
       if (label.town.cityId === this.homeId) this.options.onHome();
       else this.options.onTravel(label.town);

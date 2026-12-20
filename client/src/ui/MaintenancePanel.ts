@@ -3,12 +3,14 @@ import {
   formatMoney, formatYearly,
   BUILDING_DEFS, BuildingType, DEFAULT_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORIES,
   getEffectiveSize, isRoad, isUtilityConduit, isZone, planMaintenance, waterCost,
-  type WaterSupplier,
+  type AutoMaintenance, type WaterSupplier,
   type CityState, type MaintenanceAction, type MaintenanceCategory, type MaintenancePlan,
 } from '@cityzen/shared';
 
 const SETTINGS_KEY = 'cityzen_maintenance_categories';
 const MODERNIZE_KEY = 'cityzen_maintenance_modernize';
+const BUDGET_KEY = 'cityzen_maintenance_budget';
+const AUTOMATIC_KEY = 'cityzen_maintenance_automatic';
 const SCALE = 5;
 
 /** `about` says what an option does while it is off. */
@@ -77,15 +79,21 @@ export class MaintenancePanel {
   private budgetSlider: HTMLInputElement;
   private selected: Set<MaintenanceCategory>;
   private city: CityState | null = null;
-  private suppliers: WaterSupplier[] = [];
+  private findSuppliers: () => WaterSupplier[] = () => [];
+  /** Looked up by the first survey after opening. */
+  private suppliers: WaterSupplier[] | null = null;
   private modernize = true;
+  private automatic = false;
   private unlimited = false;
   private busy = false;
   private surveyTimer: ReturnType<typeof setTimeout> | null = null;
+  private surveyFrame = 0;
 
   constructor(
     parent: HTMLElement,
     private onBuild: (categories: MaintenanceCategory[], budget: number, modernize: boolean) => Promise<void>,
+    /** The player turned automatic runs on or off, or changed what they do. */
+    private onAutomaticChange: () => void = () => {},
   ) {
     this.selected = this.load();
     this.overlay = document.createElement('div');
@@ -95,8 +103,16 @@ export class MaintenancePanel {
       <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="maintenance-title">
         <div class="town-planner-preview">
           <h2 id="maintenance-title">Auto maintain</h2>
-          <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
+          <div class="maintenance-map">
+            <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
+            <div class="maintenance-spinner" aria-hidden="true"></div>
+          </div>
           <div class="town-planner-stats" aria-live="polite"></div>
+          <label class="maintenance-item">
+            <input type="checkbox" id="maintenance-automatic" />
+            <strong class="maintenance-plain">Run automatically</strong>
+            <small>Checks all your towns in turn and builds what is ticked here, up to the spending limit each time. Skips work that would leave a town losing money.</small>
+          </label>
         </div>
         <div class="town-planner-settings">
           <fieldset class="maintenance-list" aria-label="What to maintain">
@@ -147,6 +163,7 @@ export class MaintenancePanel {
         try {
           localStorage.setItem(SETTINGS_KEY, JSON.stringify([...this.selected]));
         } catch { /* Not remembered; nothing else depends on it. */ }
+        this.onAutomaticChange();
         this.survey(250);
       });
     });
@@ -160,29 +177,59 @@ export class MaintenancePanel {
       try {
         localStorage.setItem(MODERNIZE_KEY, String(this.modernize));
       } catch { /* Not remembered; nothing else depends on it. */ }
+      this.onAutomaticChange();
       this.survey(250);
     });
+    try {
+      this.budgetSlider.value = localStorage.getItem(BUDGET_KEY) ?? this.budgetSlider.value;
+      this.automatic = localStorage.getItem(AUTOMATIC_KEY) === 'true';
+    } catch { /* Keep the defaults. */ }
     this.budgetSlider.addEventListener('input', () => {
       this.showBudget();
       this.survey(200);
     });
+    this.budgetSlider.addEventListener('change', () => {
+      try {
+        localStorage.setItem(BUDGET_KEY, this.budgetSlider.value);
+      } catch { /* Not remembered; nothing else depends on it. */ }
+      this.onAutomaticChange();
+    });
+    const automaticBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-automatic')!;
+    automaticBox.checked = this.automatic;
+    automaticBox.addEventListener('change', () => {
+      this.automatic = automaticBox.checked;
+      try {
+        localStorage.setItem(AUTOMATIC_KEY, String(this.automatic));
+      } catch { /* Not remembered; nothing else depends on it. */ }
+      this.onAutomaticChange();
+    });
   }
 
-  /** `suppliers`: neighbouring towns that water can be bought from. */
-  show(city: CityState, unlimitedMoney: boolean, suppliers: WaterSupplier[] = []): void {
+  /** What automatic runs should do, or null while they are off. */
+  getAutomatic(unlimitedMoney: boolean): AutoMaintenance | null {
+    if (!this.automatic) return null;
+    return {
+      categories: [...this.selected], modernize: this.modernize,
+      budgetShare: this.budgetSlider.valueAsNumber / 100, unlimitedMoney,
+    };
+  }
+
+  /** `findSuppliers`: finds the neighbouring towns that water can be bought from; slow, so it runs once the panel is up. */
+  show(city: CityState, unlimitedMoney: boolean, findSuppliers: () => WaterSupplier[] = () => []): void {
     this.city = city;
-    this.suppliers = suppliers;
+    this.findSuppliers = findSuppliers;
+    this.suppliers = null;
     this.unlimited = unlimitedMoney;
     this.budgetRow.hidden = unlimitedMoney;
     this.budgetRow.style.display = unlimitedMoney ? 'none' : '';
     this.overlay.style.display = 'flex';
     this.showBudget();
+    this.clearPlan();
     this.survey();
   }
 
   hide(): void {
-    if (this.surveyTimer) clearTimeout(this.surveyTimer);
-    this.surveyTimer = null;
+    this.cancelSurvey();
     this.overlay.style.display = 'none';
   }
 
@@ -207,25 +254,51 @@ export class MaintenancePanel {
     this.overlay.querySelector('#maintenance-budget-val')!.textContent = money(this.budget());
   }
 
+  /** Takes the last plan off the panel and shows the spinner until there is a new one. */
+  private clearPlan(): void {
+    this.overlay.querySelectorAll('[data-cost], [data-detail]').forEach(el => { el.textContent = ''; });
+    this.hint.textContent = '';
+    this.buildButton.textContent = 'Build';
+    this.setLoading(true);
+  }
+
+  private setLoading(loading: boolean): void {
+    this.overlay.querySelector('.town-planner')!.classList.toggle('is-loading', loading);
+  }
+
+  private cancelSurvey(): void {
+    if (this.surveyTimer) clearTimeout(this.surveyTimer);
+    this.surveyTimer = null;
+    cancelAnimationFrame(this.surveyFrame);
+  }
+
   /** Plans after the next paint, since a big city takes a noticeable moment. */
-  private survey(delay = 30): void {
+  private survey(delay = 0): void {
     this.buildButton.disabled = true;
     this.stats.textContent = 'Surveying the city…';
-    if (this.surveyTimer) clearTimeout(this.surveyTimer);
-    this.surveyTimer = setTimeout(() => {
+    this.cancelSurvey();
+    const plan = () => {
       this.surveyTimer = null;
       if (!this.city) return;
+      this.suppliers ??= this.findSuppliers();
       const categories = [...this.selected];
       const { modernize, suppliers: waterSuppliers } = this;
-      const plan = planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: this.budget() });
-      const fullCost = plan.limitedByBudget
+      const result = planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: this.budget() });
+      const fullCost = result.limitedByBudget
         ? planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: Infinity }).cost
-        : plan.cost;
-      this.render(plan, fullCost);
+        : result.cost;
+      this.render(result, fullCost);
+    };
+    // Two frames, so the spinner is on screen and turning before the planning blocks the page.
+    this.surveyTimer = setTimeout(() => {
+      this.surveyFrame = requestAnimationFrame(() => {
+        this.surveyFrame = requestAnimationFrame(() => { this.surveyTimer = setTimeout(plan); });
+      });
     }, delay);
   }
 
   private render(plan: MaintenancePlan, fullCost: number): void {
+    this.setLoading(false);
     for (const category of MAINTENANCE_CATEGORIES) {
       const on = this.selected.has(category);
       const actions = plan.actions.filter(a => a.category === category);

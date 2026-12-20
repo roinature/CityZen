@@ -194,7 +194,7 @@ const sceneManager = new SceneManager(canvas);
 const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -826,7 +826,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     toolbar.close();
     setToolMode('pointer');
     maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney,
-      findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null));
+      () => cityState ? findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null) : []);
   },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
@@ -1060,6 +1060,12 @@ let currentPlayerName = 'Player';
 // --- Network ---
 let gameClient!: CityConnection;
 
+/**
+ * What the HUD still has to do about the last tick, one piece a frame: done at once,
+ * on top of the tick itself, it would hold up a frame every second.
+ */
+let tickWork: Array<() => void> = [];
+
 connect({
   onWorldState: (world) => {
     worldState = world;
@@ -1246,23 +1252,26 @@ connect({
     cityState.tick = tick;
     cityState.clock = clock;
     cityRenderer.updateConstructionClock(cityState);
-    resourceBar.update(resources, cityState);
-    utilityLayerEditor.update(cityState, cityRenderer.getUtilityReport());
-    refreshConnectionPoints(cityState);
-    refreshCityAdvisor(cityState);
-    if (financePanel.isVisible()) {
-      financePanel.update(cityState);
-    }
-    if (maslowPanel.isVisible() && resources.populationSummary) {
-      maslowPanel.update(resources.populationSummary);
-    }
-    if (buildingCard.isVisible()) {
-      buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
-    }
 
-    // Generate messages based on resource changes
-    generateResourceMessages(previousState, resources, cityState);
-    generateAdvisorHints(cityState);
+    // Nothing is drawn in a hidden tab, so the last tick's work may still be waiting.
+    for (const work of tickWork) work();
+    const cityId = cityState.id;
+    const pieces: Array<(city: CityState) => void> = [
+      city => resourceBar.update(resources, city),
+      city => utilityLayerEditor.update(city, cityRenderer.getUtilityReport()),
+      refreshConnectionPoints,
+      refreshCityAdvisor,
+      city => {
+        if (financePanel.isVisible()) financePanel.update(city);
+        if (maslowPanel.isVisible() && resources.populationSummary) maslowPanel.update(resources.populationSummary);
+        if (buildingCard.isVisible()) buildingCard.refresh(city, cityRenderer.getUtilityReport());
+      },
+      // Generate messages based on resource changes
+      city => generateResourceMessages(previousState, resources, city),
+      generateAdvisorHints,
+    ];
+    // Dropped if the player has gone to another town meanwhile.
+    tickWork = pieces.map(piece => () => { if (cityState?.id === cityId) piece(cityState); });
   },
 
   onZoneGrowth: (payload) => {
@@ -1439,8 +1448,12 @@ connect({
       footerIndicator.toast(`✅ ${outcome.summary}`, 3500);
     }
   },
+  onAutoMaintained: (cityName, cost) => {
+    footerIndicator.toast(`Auto maintain: work worth ${formatMoney(cost)} started in ${cityName}`, 3500);
+  },
 }).then((client) => {
   gameClient = client;
+  syncAutoMaintenance();
 
   // Check for deep-link: ?cityId=xxx
   const urlParams = new URLSearchParams(window.location.search);
@@ -1651,12 +1664,14 @@ function expandTerritory(direction: EdgeDirection, name: string): void {
 let territoryKey = '';
 // The world the town labels were last drawn for: a new one arrives with every tick, as people come and go.
 let labelledWorld: WorldState | null = null;
+/** Whether Auto maintain runs by itself in the player's towns, which their labels show. */
+let autoMaintaining = false;
 
 function syncTerritoryControls(): void {
   const exploring = exploreMode.isActive() || explorePicking !== null;
   if (worldState !== labelledWorld) {
     labelledWorld = worldState;
-    townLabels.setTowns(exploring ? null : cityState, worldState);
+    townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
   }
   // On the way from one town to another there is no town on screen, but the region stays up.
   const travelling = !cityState && keepViewOnArrival;
@@ -1667,7 +1682,7 @@ function syncTerritoryControls(): void {
   const owned = !!entry && entry.ownerId === playerId;
   resourceBar.setRenamable(owned && !isReadOnlyCity);
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
-  townLabels.setTowns(exploring ? null : cityState, worldState);
+  townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
   if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
   // The road out of the home town runs south across two tiles; a town on either stands across it.
@@ -1891,6 +1906,7 @@ function applyOptions(options: GameOptions): void {
   };
   cityRenderer.setLook(look);
   regionView.setLook(look);
+  setTreesVisible(options.trees);
   setTerrainRelief(options.terrainRelief);
   refreshHeightField();
   buildMode.setStyle(options.cityStyle);
@@ -1901,6 +1917,7 @@ function applyOptions(options: GameOptions): void {
 
   // Unlimited money (gameClient may not be ready during initial OptionsPanel construction)
   gameClient?.setUnlimitedMoney(options.unlimitedMoney, playerId);
+  syncAutoMaintenance();
   resourceBar.setUnlimitedMoney(options.unlimitedMoney);
   buildMode.setUnlimitedMoney(options.unlimitedMoney);
 
@@ -1933,7 +1950,16 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
   footerIndicator.toast(result.success
     ? `Work has started: ${formatMoney(result.cost ?? 0)} spent`
     : result.error ?? 'The work could not be started', 3500);
-});
+}, syncAutoMaintenance);
+
+function syncAutoMaintenance(): void {
+  if (!gameClient) return;
+  const settings = maintenancePanel.getAutomatic(optionsPanel.getOptions().unlimitedMoney);
+  gameClient.setAutoMaintenance(settings);
+  autoMaintaining = !!settings?.categories.length;
+  // Draw the labels again on the next frame.
+  labelledWorld = null;
+}
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
 const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {
@@ -2071,12 +2097,16 @@ function syncPlacementFocus(): void {
   cityRenderer.setPlacementFocus(type, moving?.id ?? null);
 }
 
-function gameLoop(): void {
+/**
+ * `now` is the frame's own time, not the time this code gets to run. That varies with
+ * whatever the page did just before, and measuring by it makes everything that moves
+ * jump ahead and fall back, even at a full frame rate.
+ */
+function gameLoop(now = performance.now()): void {
   requestAnimationFrame(gameLoop);
 
-  const now = performance.now();
   // Clamp so a backgrounded tab doesn't come back with one giant step
-  const deltaTime = Math.min((now - lastTime) / 1000, 0.1);
+  const deltaTime = Math.min(Math.max(0, now - lastTime) / 1000, 0.1);
   lastTime = now;
 
   if (modelGallery.isVisible()) {
@@ -2158,6 +2188,7 @@ function gameLoop(): void {
   regionView.prepareDraw(sceneManager.camera);
   sceneManager.render();
   perfHud.frameDone();
+  tickWork.shift()?.();
 }
 
 gameLoop();

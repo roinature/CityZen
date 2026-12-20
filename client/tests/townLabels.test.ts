@@ -11,7 +11,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 /** As much of an element as the labels use. */
 class FakeElement {
   children: FakeElement[] = []; parent: FakeElement | null = null;
-  className = ''; textContent = ''; title = ''; type = ''; hidden = false; style: Record<string, string> = {};
+  className = ''; textContent = ''; title = ''; type = ''; hidden = false; style: Record<string, string> = {}; dataset: Record<string, string> = {}; innerHTML = '';
   offsetWidth = 120; offsetHeight = 40;
   classes = new Set<string>(); listeners = new Map<string, (event: unknown) => void>();
   classList = { toggle: (name: string, on: boolean) => { if (on) this.classes.add(name); else this.classes.delete(name); } };
@@ -46,6 +46,21 @@ test('each town of the region is named with how many live there, and a click ope
   assert.deepEqual(f.texts(), ['Town home: 1 citizen', `Town west: ${(12345).toLocaleString()} citizens`, 'Town far: 0 citizens']);
   for (const button of f.buttons()) button.listeners.get('click')!({});
   assert.deepEqual(f.calls, ['look home', 'west', 'far']);
+});
+
+test('a town nobody lives in shows how many work there', () => {
+  const f = fixture();
+  const [, west, far] = f.world.cities;
+  west.workers = 500;
+  far.workers = 4321;
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(f.texts().slice(1), [`Town west: ${(12345).toLocaleString()} citizens`, `Town far: ${(4321).toLocaleString()} workers`]);
+  far.workers = 1;
+  f.labels.setTowns(f.city, f.world);
+  assert.equal(f.texts()[2], 'Town far: 1 worker');
+  far.population = 2;
+  f.labels.setTowns(f.city, f.world);
+  assert.equal(f.texts()[2], 'Town far: 2 citizens');
 });
 
 test('counts follow the world, and towns that go take their labels with them', () => {
@@ -83,6 +98,35 @@ test('a label has a dot for each zone in demand and a circle of how the land is 
   assert.deepEqual(shown(button), [false, true, false]);
   assert.deepEqual(zonesInDemand(home as unknown as WorldCityEntry), []);
   assert.equal(zoningCircle({ residential: 0, commercial: 0, industrial: 0, unzoned: 0 }), null);
+});
+
+test('a label warns of each utility in trouble until it is put right', () => {
+  const f = fixture();
+  const west = f.world.cities[1];
+  west.utilityWarnings = { power: 'alert', sewage: 'warn' };
+  f.labels.setTowns(f.city, f.world);
+  const [home, button] = f.buttons();
+  const shown = (b: FakeElement) => b.children[5].children.map(icon => icon.hidden ? null : icon.dataset.status);
+  assert.deepEqual(shown(button), ['alert', null, 'warn']);
+  assert.equal(button.title, 'Go to Town west\nBuildings without power\nSewage treatment is nearly full');
+  assert.deepEqual(shown(home), [null, null, null], 'nothing known, nothing shown');
+  west.utilityWarnings = { power: 'warn' };
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(shown(button), ['warn', null, null]);
+  west.utilityWarnings = {};
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(shown(button), [null, null, null]);
+});
+
+test('a badge marks the towns Auto maintain runs in by itself', () => {
+  const f = fixture();
+  f.world.cities[2].ownerId = 'friend';
+  const shown = () => f.buttons().map(b => !b.children[6].hidden);
+  f.labels.setTowns(f.city, f.world, 'me');
+  assert.deepEqual(shown(), [true, true, false], 'only the player\'s own');
+  assert.equal(f.buttons()[1].title, 'Go to Town west\nAuto maintain is running here');
+  f.labels.setTowns(f.city, f.world);
+  assert.deepEqual(shown(), [false, false, false]);
 });
 
 test('labels show only when zoomed out, without flickering at the limit', () => {

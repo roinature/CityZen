@@ -1,4 +1,5 @@
 import type { MaslowState } from './person.js';
+import type { EdgeDirection } from './world.js';
 
 export interface DemandState {
   residential: number;
@@ -60,6 +61,12 @@ export interface UtilitySummary {
   drainedBuildings: number;
   backedUpBuildings: number;
 }
+
+/** 'alert' when buildings go without a utility, 'warn' when it is close to running short. */
+export type UtilityWarningLevel = 'warn' | 'alert';
+
+/** The utilities a town has trouble with; one that is fine is left out. */
+export type UtilityWarnings = Partial<Record<'power' | 'water' | 'sewage', UtilityWarningLevel>>;
 
 /**
  * A service a city can sell to a neighbouring town: power over a line, water
@@ -164,6 +171,25 @@ export interface UtilityExportSummary {
   waste?: { capacity: number; generated: number };
 }
 
+/** People travelling to work between this town and one other, by road or by train. */
+export interface CommuteLink {
+  cityId: string;
+  cityName: string;
+  /** Residents of the other town who work here. */
+  incoming: number;
+  /** Residents of this town who work there. */
+  outgoing: number;
+  /** How many of them come by train; absent when no train runs between the towns. */
+  incomingByRail?: number;
+  outgoingByRail?: number;
+  /** Edge of this town the road to the other one crosses; absent when no road joins them. */
+  roadDirection?: EdgeDirection;
+  /** Edge of this town the train to the other one leaves by, which may first cross other towns. */
+  railDirection?: EdgeDirection;
+  /** Jobless residents of the other town who would work here if there were more jobs; absent when none. */
+  available?: number;
+}
+
 export interface TaxRates {
   residential: number;
   commercial: number;
@@ -202,4 +228,6 @@ export interface ResourceState {
   utilityExports?: UtilityExportSummary;
   /** Water coming in from neighbouring towns this tick. */
   waterImports?: WaterImport[];
+  /** Commuters to and from each town connected by road or rail. */
+  commuting?: CommuteLink[];
 }

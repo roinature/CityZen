@@ -29,7 +29,7 @@ test('a reset world has no towns, a new clock, and remembers which towns were de
     await host.flushSave();
     assert.deepEqual(s.saved[0].removedCityIds, ['old-town']);
     assert.deepEqual(s.saved[0].cities, []);
-    assert.ok(s.saved[0].population.length > 0, 'new citizens wait to move in');
+    assert.ok(s.saved[0].population.count > 0, 'new citizens wait to move in');
   } finally { host.discard(); }
 });
 

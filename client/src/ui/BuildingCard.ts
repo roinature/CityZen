@@ -1386,7 +1386,7 @@ export class BuildingCard {
     this.occupancyEl.replaceChildren();
     const def = BUILDING_DEFS[building.type];
     const labor = calculateLaborStats(state);
-    const staffingRatio = labor.jobs > 0 ? Math.min(1, labor.workers / labor.jobs) : 0;
+    const staffingRatio = labor.jobs > 0 ? labor.employed / labor.jobs : 0;
     const uEff = utilities.buildings.get(building.id)?.efficiency ?? 1;
 
     const addOccupancyMeter = (label: string, current: number, capacity: number, unit: string, accent: string, detail?: string) => {

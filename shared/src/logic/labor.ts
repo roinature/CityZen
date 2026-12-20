@@ -16,9 +16,19 @@ export interface LaborStats {
   industrialJobs: number;
   /** Residents who want a job. */
   workers: number;
-  /** Workers with a job inside the city (these are the ones businesses pay tax on). */
+  /** Filled jobs in the city, by residents and commuters (these are the ones businesses pay tax on). */
   employed: number;
-  /** Share of workers with any job, counting the few who can commute out of town (0-1). */
+  /** Residents who work in the city. */
+  employedLocally: number;
+  /** Residents of connected towns who work here. */
+  commutersIn: number;
+  /** Jobless residents of connected towns who would work here if there were more jobs. */
+  commutersAvailable: number;
+  /** Residents who work in a connected town. */
+  commutersOut: number;
+  /** Residents who work beyond the player's towns. */
+  commutersElsewhere: number;
+  /** Share of workers with any job, in the city or out of town (0-1). */
   employmentRate: number;
   housingCapacity: number;
 }
@@ -50,8 +60,19 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     : state.resources.population * WORKFORCE_SHARE_FALLBACK;
 
   const jobs = commercialJobs + industrialJobs;
-  const employed = Math.min(workers, jobs);
-  const employmentRate = workers > 0 ? Math.min(1, (jobs + COMMUTER_JOBS) / workers) : 1;
+  // Commuters were counted at the start of the tick; people and jobs may have gone since.
+  const links = state.resources.commuting ?? [];
+  const commutersIn = Math.min(jobs, links.reduce((sum, l) => sum + l.incoming, 0));
+  const commutersAvailable = links.reduce((sum, l) => sum + (l.available ?? 0), 0);
+  const commutersOut = Math.min(workers, links.reduce((sum, l) => sum + l.outgoing, 0));
+  const employedLocally = Math.min(workers - commutersOut, jobs - commutersIn);
+  const employed = employedLocally + commutersIn;
+  const commutersElsewhere = Math.min(COMMUTER_JOBS, workers - commutersOut - employedLocally);
+  const employmentRate = workers > 0
+    ? Math.min(1, (employedLocally + commutersOut + commutersElsewhere) / workers) : 1;
 
-  return { jobs, commercialJobs, industrialJobs, workers, employed, employmentRate, housingCapacity };
+  return {
+    jobs, commercialJobs, industrialJobs, workers, employed, employedLocally,
+    commutersIn, commutersAvailable, commutersOut, commutersElsewhere, employmentRate, housingCapacity,
+  };
 }

@@ -349,8 +349,18 @@ export function createTerrain(scene: THREE.Scene) {
         : 'Terrain for this tile could not load; showing it flat.', error));
     }
   }
+  let treesVisible = true;
+  /** Show or hide the trees of the decorative countryside, whichever version of it is loaded. */
+  function setTreesVisible(visible: boolean) {
+    treesVisible = visible;
+    for (const name of ['countryside-trees', 'countryside-model-trees']) {
+      const trees = surroundings.getObjectByName(name);
+      if (trees) trees.visible = visible;
+    }
+  }
   const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {
     surroundings.add(group);
+    setTreesVisible(treesVisible);
     // Keep the procedural scenery as a loading/failure fallback only.
     const fallbackTrees = surroundings.getObjectByName('countryside-trees');
     if (fallbackTrees) {
@@ -377,6 +387,7 @@ export function createTerrain(scene: THREE.Scene) {
   return {
     entranceRoad,
     setSite,
+    setTreesVisible,
     countrysideReady,
     /** The ground of the town on screen. */
     getHeightField: () => heightField,

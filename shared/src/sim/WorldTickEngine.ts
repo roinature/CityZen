@@ -7,7 +7,7 @@ import type { PopulationSummary, ZonePopulationEntry } from '../types/resources.
 import { type MigrationEventPayload, S2C } from '../types/events.js';
 import {
   TICK_INTERVAL_MS, GAME_MS_PER_TICK, TICKS_PER_GAME_DAY, DAYS_PER_GAME_YEAR, MAX_GAME_SPEED,
-  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
+  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY, MIGRATION_HAPPINESS_THRESHOLD,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
 import { BuildingType, isRoad, isRailTrack } from '../types/building.js';
@@ -18,6 +18,7 @@ import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/im
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
 import { findUtilityNeighbors, type CityTickContext } from '../logic/utilityExports.js';
 import { collectWaterImports, withWaterEntries } from '../logic/waterImports.js';
+import { calculateCommuting } from '../logic/commuting.js';
 import type { PopulationManager } from './PopulationManager.js';
 
 /** What the tick engine needs from each city it drives. */
@@ -31,7 +32,8 @@ export interface TickRoom {
     populationManager?: PopulationManager,
     context?: CityTickContext,
   ): void;
-  getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand'>;
+  getZoneSummary(): Pick<WorldCityEntry, 'zoning' | 'demand' | 'workers'>;
+  getUtilityWarnings(): Pick<WorldCityEntry, 'utilityWarnings'>;
 }
 
 /** Where world-level events go: everyone, or one city's players. */
@@ -162,6 +164,9 @@ export class WorldTickEngine {
     if (clock.speed > 0) {
       this.growWorldPool(rooms.length);
     }
+    // Counted for all towns at once, so that both ends of a commute agree.
+    const commuting = clock.speed > 0
+      ? calculateCommuting(rooms.map(r => r.state), this.worldState.cities) : undefined;
     let edgesChanged = false;
     for (const [index, room] of rooms.entries()) {
       yield;
@@ -225,7 +230,9 @@ export class WorldTickEngine {
       const getTown = (cityId: string) => rooms.find(r => r.id === cityId)?.state ?? null;
       const neighbors = withWaterEntries(room.state, findUtilityNeighbors(room.id, this.worldState.cities), getTown);
       const waterImports = collectWaterImports(room.id, neighbors, getTown);
-      room.worldTick(clock, summary, zonePopulations, this.populationManager, { neighbors, waterImports });
+      room.worldTick(clock, summary, zonePopulations, this.populationManager, {
+        neighbors, waterImports, commuting: commuting?.get(room.id),
+      });
 
       // Update world city entry with latest population/happiness (including any emergency casualties)
       const finalSummary = room.state.resources.populationSummary ?? summary;
@@ -240,7 +247,7 @@ export class WorldTickEngine {
         }
         cityEntry.population = finalSummary.total;
         cityEntry.happiness = finalSummary.averageHappiness;
-        Object.assign(cityEntry, room.getZoneSummary());
+        Object.assign(cityEntry, room.getZoneSummary(), room.getUtilityWarnings());
       }
     }
 
@@ -283,7 +290,10 @@ export class WorldTickEngine {
       const connectedCities = findConnectedCities(cityEntry, cities);
       if (connectedCities.length === 0) continue;
 
-      const persons = this.populationManager.getCityPopulation(cityEntry.cityId);
+      // Where everyone is content, there is no need to ask each of them.
+      if (this.populationManager.getLowestHappiness(cityEntry.cityId) >= MIGRATION_HAPPINESS_THRESHOLD) continue;
+
+      const persons = this.populationManager.viewCityPopulation(cityEntry.cityId);
       const candidates = evaluateMigration(cityEntry, persons, connectedCities);
 
       for (const candidate of candidates) {

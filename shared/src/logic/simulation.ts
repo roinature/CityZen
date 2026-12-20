@@ -40,6 +40,10 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
     state = { ...state, resources: { ...state.resources, waterImports: context.waterImports } };
   }
 
+  if (context?.commuting) {
+    state = { ...state, resources: { ...state.resources, commuting: context.commuting } };
+  }
+
   // Update demand first
   const newDemand = calculateDemand(state);
 

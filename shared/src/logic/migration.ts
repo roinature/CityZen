@@ -46,7 +46,7 @@ export function findConnectedCities(
  */
 export function evaluateMigration(
   cityEntry: WorldCityEntry,
-  persons: Person[],
+  persons: readonly Person[],
   connectedCities: WorldCityEntry[],
 ): MigrationCandidate[] {
   if (connectedCities.length === 0 || persons.length === 0) return [];

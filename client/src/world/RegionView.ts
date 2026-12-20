@@ -228,6 +228,7 @@ export class RegionView {
 
   setLook(look: CityLook): void {
     this.look = look;
+    if (this.trees) this.trees.visible = look.trees;
     for (const tile of this.tiles) tile.town?.renderer.setLook(look);
   }
 
@@ -380,8 +381,10 @@ export class RegionView {
         this.stopTraffic(tile);
       }
       if (!town.traffic || paused) continue;
-      const state = town.renderer.getOperatingCity();
-      if (!state) continue;
+      const drawn = town.renderer.getOperatingCity();
+      if (!drawn) continue;
+      // The drawn town is only renewed when its buildings change; its commuters change every tick.
+      const state = { ...drawn, resources: this.getTown(town.entry.cityId)?.resources ?? drawn.resources };
       // Emergencies are answered by the town on screen; here the cars only drive.
       const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
       withGround(tile.field, () => {
@@ -568,6 +571,7 @@ export class RegionView {
     const trees = scatterTrees(this.siteId!, this.home!, ground, (x, z) => z >= SIZE && Math.abs(x - ENTRANCE_X) < 2.4);
     // Far enough out that their shadows would mostly fall outside the shadow map; they only receive.
     this.trees = treeMeshes(trees, 'region-trees', false);
+    this.trees.visible = this.look?.trees ?? true;
     this.group.add(this.trees);
   }
 

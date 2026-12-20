@@ -34,7 +34,7 @@ import {
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
-import type { UtilitySummary } from '../types/resources.js';
+import type { UtilitySummary, UtilityWarningLevel, UtilityWarnings } from '../types/resources.js';
 import type { EdgeDirection } from '../types/world.js';
 
 // ── Coverage & Source Constants ──────────────────────────────
@@ -1619,4 +1619,17 @@ export function getCellUtilityCoverage(report: UtilityGridReport, x: number, z: 
     sewage: (flags & CELL_FLAG_SEWAGE) !== 0,
     waterSource: (flags & CELL_FLAG_WATER_SOURCE) !== 0,
   };
+}
+
+/** Load, in percent of capacity, above which a utility is close to running short. */
+const UTILITY_WARN_LOAD_PCT = 90;
+
+/** Which utilities need attention, as marked on the layer buttons and the towns' labels. */
+export function getUtilityWarnings(summary: UtilitySummary): UtilityWarnings {
+  const level = (without: number, loadPct: number): UtilityWarningLevel | null =>
+    without > 0 ? 'alert' : loadPct > UTILITY_WARN_LOAD_PCT ? 'warn' : null;
+  const power = level(summary.unpoweredBuildings, summary.powerLoadPct) ?? (summary.brownoutBuildings > 0 ? 'warn' : null);
+  const water = level(summary.unwateredBuildings, summary.waterLoadPct);
+  const sewage = level(summary.backedUpBuildings, summary.sewageLoadPct);
+  return { ...(power && { power }), ...(water && { water }), ...(sewage && { sewage }) };
 }

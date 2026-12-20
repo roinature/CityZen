@@ -172,6 +172,26 @@ test('one basic police station, fire station and clinic reach across a small tow
   }
 });
 
+test('police and fire must reach every zone, even with no residents', () => {
+  for (const type of [BuildingType.ZONE_RESIDENTIAL, BuildingType.ZONE_COMMERCIAL, BuildingType.ZONE_INDUSTRIAL]) {
+    const room = makeRoom();
+    for (let x = 4; x < 60; x++) room.placeBuilding('p1', { x, z: 30 }, BuildingType.ROAD_DIRT);
+    // Two small districts too far apart for one station, with nothing built on them yet.
+    for (const x of [5, 6, 57, 58]) room.placeBuilding('p1', { x, z: 31 }, type, ZoneDensity.LOW);
+    const lots = room.state.buildings.filter(b => isZone(b.type));
+    assert.equal(lots.length, 4);
+
+    room.autoMaintain('p1', ['police', 'fire', 'health'], 5e9);
+    finishConstruction(room.state);
+    for (const series of ['police', 'fire']) {
+      const stations = room.state.buildings.filter(b => getServiceSeries(b.type) === series);
+      assert.ok(lots.every(lot => stations.some(s => isCellInServiceRadius(s, lot.position.x, lot.position.z))), `${series} for ${type}`);
+    }
+    assert.ok(!room.state.buildings.some(b => getServiceSeries(b.type) === 'health'), 'clinics still follow residents');
+    assert.deepEqual(planMaintenance(room.state, { categories: ['police', 'fire'], budget: 5e9 }).actions, []);
+  }
+});
+
 test('services scatter across town, with their reaches overlapping in the centre', () => {
   const room = makeTown(60); // enough people to fill several of each
   room.autoMaintain('p1', ['fire', 'health'], room.state.resources.money);

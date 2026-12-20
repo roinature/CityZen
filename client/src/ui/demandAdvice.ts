@@ -55,7 +55,7 @@ export function getDemandAdvice(city: CityState, kind: DemandKind): {
     });
     if (labor.employmentRate < 0.9) advice.push({
       title: 'Too few jobs to attract residents',
-      detail: `About ${Math.round((1 - labor.employmentRate) * 100)}% of workers lack employment, including commuting options. Develop commercial or industrial zones where demand is positive to create local jobs.`,
+      detail: `About ${Math.round((1 - labor.employmentRate) * 100)}% of workers lack employment, including commuting options. Develop commercial or industrial zones where demand is positive to create local jobs, or connect a road or a train line with stations to a town with jobs to spare.`,
       action: { kind: 'build', building: targets.commercial >= targets.industrial
         ? BuildingType.ZONE_COMMERCIAL : BuildingType.ZONE_INDUSTRIAL },
     });
@@ -65,10 +65,11 @@ export function getDemandAdvice(city: CityState, kind: DemandKind): {
       action: { kind: 'needs' },
     });
   } else {
+    const commuters = Math.max(0, labor.commutersIn - labor.commutersOut) + labor.commutersAvailable;
     const jobs = kind === 'commercial' ? labor.commercialJobs : labor.industrialJobs;
     advice.push(budget <= 0 ? {
       title: `Enough ${kind} jobs for the current workforce`,
-      detail: `${jobs.toLocaleString()} ${kind} jobs meet or exceed the current target of about ${Math.ceil(jobs + budget).toLocaleString()} for ${Math.round(labor.workers).toLocaleString()} workers. Let residents move in and the workforce grow before adding more ${kind} zones. Prepare residential land if housing is needed; adding businesses now will not create more workers.`,
+      detail: `${jobs.toLocaleString()} ${kind} jobs meet or exceed the current target of about ${Math.ceil(jobs + budget).toLocaleString()} for ${Math.round(labor.workers + commuters).toLocaleString()} workers${commuters > 0 ? ', commuters included' : ''}. Let residents move in and the workforce grow before adding more ${kind} zones. Prepare residential land if housing is needed; adding businesses now will not create more workers. Jobless residents of other towns also count once a road, or a train line with stations, connects you.`,
       action: { kind: 'build', building: BuildingType.ZONE_RESIDENTIAL },
     } : {
       title: `${name} still has room to grow`,
