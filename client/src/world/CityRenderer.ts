@@ -681,7 +681,7 @@ export class CityRenderer {
     this.syncModels(state.buildings, style, state.grid, roads);
     this.syncAirTraffic();
     const sites = state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
-    this.construction.start(sites, state.grid.length, b => {
+    this.construction.start(sites, b => {
       const rect = this.getBuildingFootprint(b);
       const base = this.ground?.padY(rect) ?? 0;
       let height = 0.3;
