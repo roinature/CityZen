@@ -41,7 +41,10 @@ export class ResourceBar {
   onOpenAdvisor: (() => void) | null = null;
   onOpenFinance: (() => void) | null = null;
   onRenameCity: (() => void) | null = null;
+  /** Told what the city can spend whenever the treasury is refreshed; Infinity with unlimited money. */
+  onFundsChange: ((funds: number) => void) | null = null;
   private unlimited = false;
+  private treasury: number | null = null;
 
   constructor(parent: HTMLElement) {
     this.container = document.createElement('div');
@@ -148,6 +151,12 @@ export class ResourceBar {
 
   setUnlimitedMoney(enabled: boolean): void {
     this.unlimited = enabled;
+    this.notifyFunds();
+  }
+
+  private notifyFunds(): void {
+    if (this.unlimited) this.onFundsChange?.(Infinity);
+    else if (this.treasury !== null) this.onFundsChange?.(this.treasury);
   }
 
   /** Everyone living in a town. People still waiting to move into one are not counted. */
@@ -180,6 +189,8 @@ export class ResourceBar {
   }
 
   update(resources: ResourceState, state?: CityState): void {
+    this.treasury = resources.money;
+    this.notifyFunds();
     const money = Math.floor(resources.money);
     this.moneyEl.textContent = this.unlimited ? '\u221E' : formatMoney(money, 4);
     this.moneyEl.classList.toggle('budget-negative', !this.unlimited && money < 0);
