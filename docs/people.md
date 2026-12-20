@@ -58,8 +58,11 @@ mixes three poses: the two gaits either side of its speed (walk, jog, run by the
 natural paces, the walk up to 1.35× its own) and the standing idle. The speeds in
 `WalkTraveller.ts` are set to land on those gaits: `WALK` on a pure walk, `RUN` on
 a full run. Raising `WALK` past about 0.173 cells/s starts mixing in the jog.
-Phase advances with the signed distance actually moved, so reversing plays
-backwards, and walls and jumps hold the stride. The procedural stand-in shows
+Phase advances with the distance actually moved, so walls and jumps hold the stride.
+From behind, dragging circles the camera round the character (`heading`) and the
+keys walk relative to the camera; the body (`yaw`) turns to face the way it goes, so
+walking towards the camera shows the face. Through the eyes, S backs up and A/D
+sidestep. The procedural stand-in shows
 until loading finishes, and stays if it fails.
 
 ## Validation
@@ -67,6 +70,6 @@ until loading finishes, and stays if it fails.
 With Vite running, `node scripts/check-explore-avatar.mjs` (Playwright, Chrome;
 QA_URL, PLAYWRIGHT_MODULE, CHROME_PATH and QA_OUTPUT as usual) covers failed
 loading, disposal during loading, placement and grounding after a delayed load,
-height, gait choice, reversing, stopping, walls, jumping, a Behind-camera render
+height, gait choice, turning to the camera, orbiting, stopping, walls, jumping, a Behind-camera render
 and re-entry. `client/dev/crowd.html` previews the crowd (`?t=` freezes the
 stride, `zoom`, `cx`, `ly`, `seed`, and `figure=N` for one figure).

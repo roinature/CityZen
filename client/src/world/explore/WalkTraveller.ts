@@ -7,14 +7,15 @@ import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
-import { METRES_PER_CELL, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2 and 6.4 m/s). */
 const WALK = 0.17;
 const RUN = 0.55;
 const BACKWARD = 0.12;
 const ACCEL = 1.5;
-const TURN_RATE = 2.6;
+/** How fast the body turns to the way it is told to walk, in radians per second. */
+const TURN_RATE = 9;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
@@ -24,10 +25,18 @@ const JUMP_SPEED = 1.05;
 const GRAVITY = 4.2;
 /** How high a kerb the walker steps straight up. */
 const STEP_UP = 0.06;
-/** Gap an indoor camera keeps from walls and the ceiling, in cells. */
+/** Gap the camera keeps from walls and the ceiling, in cells. */
 const CAMERA_CLEARANCE = 0.03;
 /** Closest an over-the-shoulder camera may come before switching to the eyes, in cells. */
 const MIN_REACH = 0.12;
+/** The camera behind circles a point just over the head, this far up and this far off, in world units. */
+const PIVOT = 0.224 * BODY_SCALE;
+const BOOM = 0.75 * BODY_SCALE;
+/** Lowest that camera goes above the feet. */
+const CAMERA_FLOOR = 0.04 * BODY_SCALE;
+/** Steepest looks down and up: from behind, and through the eyes. */
+const PITCH_DOWN = -1.2;
+const PITCH_UP = [0.6, 1.1];
 const MAX_PICK_DISTANCE = 4;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 const BOARD_CAR = 0.7;
@@ -48,7 +57,13 @@ export class WalkTraveller implements Traveller {
   private reach: { target: Rideable; vessel: boolean } | null = null;
   x = 0;
   z = 0;
+  /** Where the body faces. */
   yaw = 0;
+  /** Where the camera looks; walking goes by it. */
+  heading = 0;
+  /** The way the last step went. */
+  private course = 0;
+  private world: ExploreWorld | null = null;
   v = 0;
   private y = 0;
   private vy = 0;
@@ -134,7 +149,7 @@ export class WalkTraveller implements Traveller {
     if (!best) return false;
     [this.x, this.z] = best;
     // Face along the street if there is one next to us.
-    this.yaw = world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0;
+    this.face(world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0);
     this.y = this.ground = world.groundY(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
@@ -142,12 +157,14 @@ export class WalkTraveller implements Traveller {
     return true;
   }
 
+  /** Turns the body and the camera behind it to `yaw`. */
+  face(yaw: number): void {
+    this.yaw = this.heading = this.course = yaw;
+  }
+
   /**
    * Footfalls on what is underfoot, and a thud on landing from a jump or a
-   * fall. The cadence is a person's (about 2 steps a second walking, 2.9
-   * running), not the walk animation's: that plays several times faster to
-   * keep the feet planted at the explorer's speed, and footsteps at its rate
-   * would rattle.
+   * fall, at about the rate the figure's feet come down.
    */
   private footsteps(world: ExploreWorld, dt: number, speed: number, running: boolean, landedFrom: number | null): void {
     if (!world.onFootstep) return;
@@ -206,7 +223,7 @@ export class WalkTraveller implements Traveller {
       const destination = this.interior.liftDestination(this.x, this.z);
       if (destination) return `E: take lift to ${destination}`;
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
-        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/S walk · A/D turn · drag to look · E at the door to leave`;
+        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to move the camera · E at the door to leave`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (!this.reach) return null;
@@ -219,6 +236,7 @@ export class WalkTraveller implements Traveller {
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    this.world = world;
     if (this.outside && this.interior.entrance) {
       const previous = this.interior.entrance;
       const current = world.obstacles.entrance(previous.key);
@@ -260,7 +278,7 @@ export class WalkTraveller implements Traveller {
       const entry = this.interior.entryPosition();
       this.x = entry.x;
       this.z = entry.z;
-      this.yaw = Math.PI / 2;
+      this.face(Math.PI / 2);
       this.y = this.ground = this.interior.floor;
       this.v = this.vy = 0;
       this.airborne = false;
@@ -275,15 +293,32 @@ export class WalkTraveller implements Traveller {
       this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
       return;
     }
-    this.yaw += (Number(input.left) - Number(input.right)) * TURN_RATE * dt - input.lookX * LOOK_RATE;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, -1.2, 1.1);
+    this.heading -= input.lookX * LOOK_RATE;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
 
-    const steep = world.surfaceAt(this.x, this.z) === 'steep';
-    const target = input.forward ? (input.shift ? RUN : WALK) * (steep ? 0.6 : 1) : input.back ? -BACKWARD : 0;
+    // The keys walk relative to the camera; the body turns to go that way, so
+    // walking towards the camera shows the face.
+    const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
+    const eyes = this.view === 1;
+    if (eyes) this.yaw = this.heading;
+    let target = 0;
+    if (ahead || aside) {
+      const way = this.heading + Math.atan2(aside, ahead);
+      const steep = world.surfaceAt(this.x, this.z) === 'steep';
+      target = (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
+      if (eyes) {
+        this.course = way;
+      } else {
+        this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, way), -TURN_RATE * dt, TURN_RATE * dt);
+        this.course = this.yaw;
+        // Turn round on the spot rather than in an arc.
+        target *= Math.max(0, Math.cos(angleDelta(this.yaw, way)));
+      }
+    }
     this.v = approach(this.v, target, ACCEL * dt);
 
-    const dx = Math.cos(this.yaw) * this.v * dt;
-    const dz = -Math.sin(this.yaw) * this.v * dt;
+    const dx = Math.cos(this.course) * this.v * dt;
+    const dz = -Math.sin(this.course) * this.v * dt;
     const x0 = this.x, z0 = this.z;
     if (!this.blocked(world, this.x + dx, this.z + dz, this.y)) {
       this.x += dx;
@@ -295,7 +330,7 @@ export class WalkTraveller implements Traveller {
     } else {
       this.v = 0;
     }
-    const moved = Math.hypot(this.x - x0, this.z - z0) * Math.sign(this.v);
+    const moved = Math.hypot(this.x - x0, this.z - z0);
     if (!this.outside) this.avoidTraffic(world);
     this.distance += Math.hypot(this.x - x0, this.z - z0);
 
@@ -325,7 +360,7 @@ export class WalkTraveller implements Traveller {
       this.y += (ground - this.y) * (1 - Math.exp(-dt * 25));
     }
 
-    const speed = Math.abs(this.v);
+    const speed = this.v;
     this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
     this.legs[0].rotation.z = swing;
@@ -347,7 +382,7 @@ export class WalkTraveller implements Traveller {
     this.interior.leave();
     this.x = outside.x;
     this.z = outside.z;
-    this.yaw = outside.yaw;
+    this.face(outside.yaw);
     this.y = this.ground = world.groundY(this.x, this.z);
     if (this.blocked(world, this.x, this.z, this.y)) this.place(world, this.x, this.z, false);
     this.v = this.vy = 0;
@@ -387,19 +422,19 @@ export class WalkTraveller implements Traveller {
 
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
-    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, Math.abs(this.v) / RUN);
-    // Look down the street from over the shoulder, with the horizon and sky
-    // in view. Stand back enough to keep the full character below the horizon.
-    const back = 0.75 * BODY_SCALE, head = this.y + 0.2 * BODY_SCALE;
-    const height = Math.max(0.02, 0.06 - sp * 0.3) * BODY_SCALE;
-    let reach = back * cp, y = head + height;
-    if (view !== 1 && this.outside) {
-      // Indoors, pull in from any wall behind and stay under the ceiling.
-      reach = this.indoorReach(fx, fz, reach / CELL_SIZE) * CELL_SIZE;
-      y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
-    }
+    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, this.v / RUN);
+    // Circle a point over the head, so that level the view runs down the street
+    // with the horizon and sky in it and the whole figure below. Looking up,
+    // the camera comes in along the ground instead of sinking into it.
+    const pivot = this.y + PIVOT;
+    const boom = sp > 0 ? Math.min(BOOM, (PIVOT - CAMERA_FLOOR) / sp) : BOOM;
+    const wanted = boom * cp;
+    let reach = wanted;
+    if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot - sp * boom) * CELL_SIZE;
+    let y = pivot - sp * boom * reach / wanted;
+    if (this.outside) y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
     // With a wall right behind, the over-the-shoulder camera would sit inside
     // the head: look through the eyes until there is room again.
     const eyes = view === 1 || reach < MIN_REACH * CELL_SIZE;
@@ -418,16 +453,21 @@ export class WalkTraveller implements Traveller {
     this.cameraCut = false;
   }
 
-  /** How far behind the walker an indoor camera can sit, in cells, before a wall. */
-  private indoorReach(fx: number, fz: number, wanted: number): number {
+  /**
+   * How far behind the walker the camera can sit, in cells, before a wall.
+   * Outdoors never so near that the view has to jump to the eyes: walls are
+   * see-through from inside, and the walker should stay in sight.
+   */
+  private clearReach(fx: number, fz: number, wanted: number, y: number): number {
     const steps = 12;
     let clear = 0;
     for (let i = 1; i <= steps; i++) {
       const d = (wanted * i) / steps;
-      if (!this.interior.inView(this.x - fx * d, this.z - fz * d, CAMERA_CLEARANCE)) break;
+      const x = this.x - fx * d, z = this.z - fz * d;
+      if (this.outside ? !this.interior.inView(x, z, CAMERA_CLEARANCE) : this.world?.obstacles.hits(x, z, CAMERA_CLEARANCE, y)) break;
       clear = d;
     }
-    return clear;
+    return this.outside ? clear : Math.max(clear, Math.min(wanted, MIN_REACH));
   }
 
   dispose(): void {

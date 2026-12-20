@@ -50,7 +50,7 @@ try {
     q.scene = new q.T.Scene();
     q.abandoned = new q.WalkTraveller(); q.abandoned.dispose();
     q.walker = new q.WalkTraveller(); q.walker.setView(1);
-    q.walker.place(q.world, 30, 40, true); q.walker.yaw = 1.1;
+    q.walker.place(q.world, 30, 40, true); q.walker.face(1.1);
     q.walker.update(1 / 60, q.idle, q.world);
     q.scene.add(q.walker.object); q.scene.updateMatrixWorld(true);
   });
@@ -94,10 +94,23 @@ try {
       }
       return { moved, phase: a.phase - phase, gait: a.gait, moving: a.moving };
     }
+    t.setView(0); // From behind: through the eyes the body keeps facing ahead.
     const walk = travel({ forward: true }, 1);
     const run = travel({ forward: true, shift: true }, 1);
+    const heading = t.heading;
     const reverse = travel({ back: true }, 1.5);
+    // Walking towards the camera turns the body round and leaves the camera be.
+    reverse.facing = Math.cos(t.yaw - heading); reverse.cameraTurned = t.heading - heading;
+    const sideways = travel({ left: true }, 0.5);
+    sideways.facing = Math.sin(t.yaw - heading);
     const stopped = travel({}, 1);
+    // A drag while standing circles the camera and leaves the body be.
+    const body = t.yaw, shot = { position: new q.T.Vector3(), look: new q.T.Vector3(), rigid: false };
+    t.shot(0, shot);
+    const from = shot.position.clone();
+    t.update(dt, { ...q.idle, lookX: Math.PI / 0.005 }, q.world); t.shot(0, shot);
+    const orbit = { body: t.yaw - body, middle: Math.hypot((from.x + shot.position.x) / 2 - t.x, (from.z + shot.position.z) / 2 - t.z), apart: from.distanceTo(shot.position) };
+    t.update(dt, { ...q.idle, lookX: -Math.PI / 0.005 }, q.world);
     q.world.obstacles.hits = () => true;
     const blocked = travel({ forward: true }, 0.5);
     q.world.obstacles.hits = () => false;
@@ -107,14 +120,16 @@ try {
     for (let i = 0; i < 10; i++) t.update(dt, { ...q.idle, forward: true }, q.world);
     const jumpPhase = a.phase - before;
     for (let i = 0; i < 240; i++) t.update(dt, q.idle, q.world);
-    return { walk, run, reverse, stopped, blocked, airborne, jumpPhase, landed: !t.airborne };
+    return { walk, run, reverse, sideways, orbit, stopped, blocked, airborne, jumpPhase, landed: !t.airborne };
   });
   assert.ok(movement.run.moved > movement.walk.moved * 2);
   assert.ok(movement.walk.phase > 0, 'Walking forward advances the gait');
   assert.ok(movement.walk.gait < 0.01, `Walking is a pure walk, with no jog mixed in (${movement.walk.gait})`);
   assert.ok(movement.run.gait > 1.9, `Shift is a full run (${movement.run.gait})`);
   assert.ok(movement.run.gait > movement.walk.gait, `Running picks a faster gait (${movement.walk.gait} -> ${movement.run.gait})`);
-  assert.ok(movement.reverse.phase < 0, 'Walking backward reverses the gait');
+  assert.ok(movement.reverse.phase > 0 && movement.reverse.facing < -0.999 && movement.reverse.cameraTurned === 0, 'S walks towards the camera, facing it');
+  assert.ok(movement.sideways.facing > 0.999, 'A walks to the left of the view');
+  assert.ok(movement.orbit.body === 0 && movement.orbit.middle < 1e-6 && movement.orbit.apart > 1, `A drag circles the camera round the standing figure (${JSON.stringify(movement.orbit)})`);
   assert.ok(movement.stopped.moving < 0.01, 'Stopping settles into standing');
   assert.equal(movement.blocked.moved, 0); assert.equal(movement.blocked.phase, 0);
   assert.ok(movement.airborne && movement.jumpPhase === 0 && movement.landed, 'Jumps hold the gait');
@@ -140,6 +155,15 @@ try {
   const output = process.env.QA_OUTPUT || '/tmp/cityzen-explore-avatar-qa';
   await fs.mkdir(output, { recursive: true });
   await page.screenshot({ path: `${output}/avatar.png` });
+  // Towards the Behind camera, after a drag: the face, through the game's own shot.
+  await page.evaluate(() => {
+    const q = window.qa, t = q.walker, shot = { position: new q.T.Vector3(), look: new q.T.Vector3(), rigid: false };
+    t.place(q.world, 5, 5, true);
+    for (let i = 0; i < 60; i++) t.update(1 / 60, { ...q.idle, back: true, lookX: i < 20 ? 5 : 0, lookY: i < 20 ? -2 : 0 }, q.world);
+    t.shot(0, shot); q.camera.position.copy(shot.position); q.camera.lookAt(shot.look);
+    q.renderer.render(q.scene, q.camera);
+  });
+  await page.screenshot({ path: `${output}/face.png` });
   // Close-ups from the front quarter: standing, walking and running.
   for (const [name, input] of [['idle', {}], ['walk', { forward: true }], ['run', { forward: true, shift: true }]]) {
     await page.evaluate(input => {

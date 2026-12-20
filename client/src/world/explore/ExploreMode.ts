@@ -51,7 +51,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/S walk · A/D turn · drag to look · Shift run · Space jump · E enter a home / drive / ride a boat · V camera · Esc exit',
+    hint: 'W/A/S/D walk · drag to move the camera · Shift run · Space jump · E enter a home / drive / ride a boat · V camera · Esc exit',
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use']],
   },
   fly: {
@@ -374,7 +374,7 @@ export class ExploreMode {
     old.dispose();
     this.world.traffic.setPlayer(null);
     // Step out facing the way the car was going.
-    if (next instanceof WalkTraveller) next.yaw = handoff.yaw;
+    if (next instanceof WalkTraveller) next.face(handoff.yaw);
     this.mount(next);
     this.snapCamera = false;
     this.onChange?.(next.kind);
@@ -593,7 +593,7 @@ export class ExploreMode {
     return image;
   }
 
-  /** Heading-up map around the player, with traffic, boats and a north marker. */
+  /** Camera-up map around the player, with traffic, boats and a north marker. */
   private drawMinimap(): void {
     const me = this.traveller!;
     const canvas = this.minimap;
@@ -609,8 +609,9 @@ export class ExploreMode {
     // Zoom out with altitude when flying.
     const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.altitude / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
     const scale = r / radius;
-    // Turn the map so the nose, (cos yaw, -sin yaw) on the canvas, points up.
-    const turn = me.yaw - Math.PI / 2;
+    // Turn the map so the way ahead, (cos, -sin) of the heading on the canvas, points up.
+    const heading = me.heading ?? me.yaw;
+    const turn = heading - Math.PI / 2;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, css, css);
@@ -665,8 +666,9 @@ export class ExploreMode {
     }
     ctx.restore();
 
-    // The player: an arrow pointing up.
+    // The player: an arrow the way they face, up unless the camera looks elsewhere.
     ctx.translate(r, r);
+    ctx.rotate(heading - me.yaw);
     ctx.fillStyle = '#ff6d3a';
     ctx.strokeStyle = '#1b1b1b';
     ctx.lineWidth = 1.5;

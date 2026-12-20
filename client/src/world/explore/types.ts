@@ -74,6 +74,8 @@ export interface Traveller {
   x: number;
   z: number;
   yaw: number;
+  /** Where the camera looks, for a traveller whose body turns apart from it; otherwise `yaw`. */
+  readonly heading?: number;
   /** Speed in cells per second (signed for vehicles that reverse). */
   v: number;
 
