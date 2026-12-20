@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { TRAIN_KIND_LABELS, type TrainManager, type TrainRideInfo } from '../TrainManager.js';
+import { TRAIN_KIND_LABELS, type TrainRideInfo } from '../TrainManager.js';
+import type { Trains } from './RegionFleet.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
 import { groundAt } from '../ground.js';
@@ -37,7 +38,7 @@ export class TrainTraveller implements Traveller {
   z = 0;
   yaw = 0;
   v = 0;
-  private trains: TrainManager | null = null;
+  private trains: Trains | null = null;
   private trainId: number | null = null;
   private info: TrainRideInfo | null = null;
   private camYaw = 0;
@@ -50,10 +51,7 @@ export class TrainTraveller implements Traveller {
   place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
     const radius = strict ? PICK_RADIUS : LOOSE_PICK_RADIUS;
     let id = world.trains.nearestTrain(tx, tz, radius);
-    if (id === null) {
-      const station = world.trains.nearestStation(tx, tz, radius);
-      if (station) id = world.trains.dispatchFrom(station.buildingId, world.state);
-    }
+    id ??= world.trains.callTrain(tx, tz, radius, world.state);
     if (id === null) return false;
     this.board(world, id);
     return true;

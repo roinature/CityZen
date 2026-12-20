@@ -20,6 +20,7 @@ import {
   type BuildingType,
 } from '@cityzen/shared';
 import type { ExploreTile } from './explore/ExploreWorld.js';
+import type { TownFleet } from './explore/RegionFleet.js';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { CarManager, type TrafficBorder } from './CarManager.js';
 import { TrainManager, type TrainBorder } from './TrainManager.js';
@@ -283,6 +284,16 @@ export class RegionView {
       tile.open = { grid, typeOf: () => undefined, slabOf: () => undefined, obstacles: null };
     }
     return tile.open;
+  }
+
+  /** The towns around running their own cars and trains now, for explore mode to meet, take and ride. */
+  fleets(): TownFleet[] {
+    const fleets: TownFleet[] = [];
+    for (const { town, dx, dz, field } of this.tiles) {
+      if (!town?.traffic || !town.trains) continue;
+      fleets.push({ traffic: town.traffic, trains: town.trains, ox: dx * DEFAULT_GRID_SIZE, oz: dz * DEFAULT_GRID_SIZE, field });
+    }
+    return fleets;
   }
 
   /** Joins the town on screen's cars and trains to its neighbours', so they drive across their borders. */

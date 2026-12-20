@@ -235,7 +235,7 @@ const exploreMode = new ExploreMode(
 );
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
-exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz));
+exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets());
 // The sea along coast sites, drawn while exploring.
 const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)').matches);
 exploreMode.setOcean(ocean);
