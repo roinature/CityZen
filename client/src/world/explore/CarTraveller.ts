@@ -1,3 +1,4 @@
+import { vehicleCabin } from '../VehicleCabins.js';
 import * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
 import type { Traffic } from './RegionFleet.js';
@@ -6,13 +7,18 @@ import type { Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
-import { damageVehicle, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
+import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
+import { damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller } from './types.js';
+import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 import { groundAt, groundPitch } from '../ground.js';
+import { PlayerFigure } from './PlayerFigure.js';
+import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, type CarEntryFrame } from './CarEntryMotion.js';
+
+import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
 const PLAYER_COLOR = 0xf2f4f8;
@@ -41,6 +47,10 @@ function bodyExtents(mesh: THREE.Object3D): Extents {
   const relative = new THREE.Matrix4();
   mesh.traverse(o => {
     if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow') return;
+    // A rider walking away must not enlarge the motorcycle's collision body.
+    for (let parent = o.parent; parent && parent !== mesh; parent = parent.parent) {
+      if (parent.name === 'player-figure') return;
+    }
     o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
     box.union(part.copy(o.geometry.boundingBox!).applyMatrix4(relative.multiplyMatrices(inverse, o.matrixWorld)));
   });
@@ -120,19 +130,59 @@ export class CarTraveller implements Traveller {
   private rideY = CAR_Y;
   /** The garage or gas station forecourt we are on, if any. */
   private services = new ServiceStop();
+  private exiting: number | null = null;
+  private driver: PlayerFigure | null = null;
+  private driverRoot = new THREE.Group();
+  private driverSide: DoorSide = 1;
+  private entering: { elapsed: number; start: THREE.Vector3; yaw: number } | null = null;
+  private exitStart = new THREE.Vector3();
+  private entryFrame: CarEntryFrame & { swing: number } = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
+  private glass: Array<{ mesh: THREE.Mesh; original: THREE.Material; occupied: THREE.Material }> = [];
+
+  private get motorcycle(): boolean { return this.body.children[0]?.userData.vehicleModel === 'kawasaki'; }
+  get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
+
+  /** The walker keeps its exact skinned mesh as it bends into the seat. */
+  enterCharacter(entry: { character: PlayerFigure; position: THREE.Vector3; yaw: number }): void {
+    this.driver?.dispose();
+    this.driver = entry.character;
+    this.driver.reset();
+    this.driverRoot.add(this.driver.group);
+    const dx = entry.position.x - this.x * CELL_SIZE, dz = entry.position.z - this.z * CELL_SIZE;
+    const start = new THREE.Vector3(
+      dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw), entry.position.y - this.rideY,
+      dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw),
+    );
+    this.driverSide = start.z < 0 ? -1 : 1;
+    if (this.motorcycle) this.body.children[0].userData.dismountRider?.(-this.driverSide);
+    this.entering = { elapsed: this.motorcycle ? -BIKE_ENTRY_DURATION : 0, start, yaw: angleDelta(this.yaw, entry.yaw) };
+    setVehicleDoor(this.body.children[0], this.driverSide, true);
+    this.updateDriver(0);
+  }
+
+  takeCharacter(): PlayerFigure | null {
+    const driver = this.driver;
+    this.driver = null;
+    driver?.group.removeFromParent();
+    return driver;
+  }
 
   getOut(): Handoff {
     const side = this.halfWidth + .16;
-    return { kind: 'walk', x: this.x + Math.sin(this.yaw) * side, z: this.z + Math.cos(this.yaw) * side, yaw: this.yaw };
+    return { kind: 'walk', x: this.x + Math.sin(this.yaw) * side * this.driverSide, z: this.z + Math.cos(this.yaw) * side * this.driverSide,
+      yaw: this.yaw, exact: !!this.driver };
   }
 
   constructor(loadDefault = true) {
-    this.object.add(this.body);
+    this.driverRoot.name = 'car-driver';
+    this.object.add(this.body, this.driverRoot);
     if (!loadDefault) return;
     void loadCivic().then(() => {
       if (this.disposed || this.target) return;
       const model = createCivic(PLAYER_COLOR, createContactShadow)!;
       this.body.add(model);
+      this.createDriver();
+      setVehicleDoor(model, 1, true, .45);
     }).catch(error => {
       if (!this.disposed) console.warn('Driving Civic unavailable.', error);
     });
@@ -155,23 +205,46 @@ export class CarTraveller implements Traveller {
     mesh.position.set(0, 0, 0);
     mesh.rotation.set(0, 0, 0);
     this.object.updateMatrixWorld(true);
-    const bounds = new THREE.Box3();
-    mesh.traverse(o => { if (o instanceof THREE.Mesh) bounds.expandByObject(o, false); });
+    const bounds = closedVehicleBounds(mesh);
     const size = bounds.getSize(new THREE.Vector3());
     this.halfLength = Math.max(.04, size.x / (2 * CELL_SIZE));
     this.halfWidth = Math.max(.025, size.z / (2 * CELL_SIZE));
     this.top = Math.max(.08, size.y);
+    if (this.motorcycle) {
+      this.halfLength = .14 * mesh.scale.x / CELL_SIZE;
+      this.halfWidth = .057 * mesh.scale.z / CELL_SIZE;
+    }
+    if (this.motorcycle) {
+      mesh.userData.playerControlled = true;
+      mesh.userData.dismountRider?.();
+    }
+    this.createDriver();
+    if (this.motorcycle && this.driver) {
+      this.entering = { elapsed: -BIKE_ENTRY_DURATION, start: new THREE.Vector3(0, 0, -.13), yaw: 0 };
+      this.driverSide = -1;
+    }
+    // A walker opened the approached side before handing over control. Direct
+    // map selection opens the driver's side as well, then closes it behind them.
+    const side: DoorSide = vehicleDoorIsOpen(mesh, -1) ? -1 : 1;
+    if (!this.motorcycle) this.driverSide = side;
+    setVehicleDoor(mesh, side, true, .45);
+    autoCloseVehicleDoors(mesh, .45);
     this.rideY = CAR_Y + (world.groundY?.(this.x, this.z) ?? ROAD_Y) - ROAD_Y;
     this.pose();
+    this.updateDriver(0);
     world.traffic.setPlayer(null);
     return true;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean): boolean {
-    const nearby = world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+    const nearby = !resume && world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
     if (nearby && this.board(world, nearby)) return true;
     let best: { x: number; z: number; yaw: number } | null = null;
     let bestDist = strict ? MAX_PICK_DISTANCE ** 2 : Infinity;
+    if (resume && !this.blocked(world, tx, tz, resume.yaw)) {
+      best = { x: tx, z: tz, yaw: resume.yaw };
+      bestDist = 0;
+    }
     for (const b of world.state.buildings) {
       if (!isRoad(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
@@ -232,8 +305,44 @@ export class CarTraveller implements Traveller {
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
-    if (input.use || (this.target && !this.owner?.isControlled(this.target))) {
+    if (this.target && !this.owner?.isControlled(this.target)) {
       this.handoff = this.getOut();
+      return;
+    }
+    const doorModel = this.body.children[0];
+    if (this.entering) {
+      this.updateDriver(dt);
+      this.holdStill(dt);
+      return;
+    }
+    if (input.use && this.exiting === null) {
+      if (this.motorcycle || hasVehicleDoors(doorModel)) {
+        this.exiting = 0;
+        this.v = 0;
+        this.dynamics.synchronize(0);
+        this.throttle = false;
+        setVehicleDoor(doorModel, this.driverSide, true);
+        const outside = this.getOut();
+        this.exitStart.set(0, (world.groundY?.(outside.x, outside.z) ?? this.rideY) - this.rideY, this.driverSide * (this.halfWidth + .16) * CELL_SIZE);
+      } else {
+        this.handoff = this.getOut();
+        return;
+      }
+    }
+    if (this.exiting !== null) {
+      this.exiting += Math.max(0, dt);
+      this.holdStill(dt);
+      this.updateDriver(dt);
+      if (this.exiting >= (this.motorcycle ? BIKE_ENTRY_DURATION : this.driver ? CAR_EXIT_DURATION : CAR_DOOR_WAIT)) {
+        setVehicleDoor(doorModel, this.driverSide, true, .2);
+        this.handoff = this.getOut();
+      }
+      return;
+    }
+    // Wait for the entry door to close before applying throttle.
+    if (doorModel && vehicleDoorsInUse(doorModel)) {
+      this.holdStill(dt);
+      this.updateDriver(0);
       return;
     }
     // Time and distance substeps keep steering, grip and collisions consistent
@@ -254,7 +363,7 @@ export class CarTraveller implements Traveller {
       this.step(world, h, this.dynamics.yawRate);
       wheelTravel += Math.hypot(this.x - x, this.z - z) * sign;
     }
-    advanceVehicleWheels(this.body, wheelTravel * CELL_SIZE, this.dynamics.steer);
+    advanceVehicleWheels(this.body, wheelTravel * CELL_SIZE, this.dynamics.steer, dt);
     burnFuel(model, Math.abs(wheelTravel), this.dynamics.fuelled && (input.forward || input.back));
     this.services.update(world, this.x, this.z, this.v, model, dt);
     this.dynamics.damage = vehicleDamage(model);
@@ -267,11 +376,15 @@ export class CarTraveller implements Traveller {
     // The body squats under power, dives under braking and leans out of turns.
     const ease = 1 - Math.exp(-dt * 8);
     this.pitch += (THREE.MathUtils.clamp(accel * PITCH_PER_ACCEL, -0.06, 0.04) - this.pitch) * ease;
-    this.roll += (THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -0.07, 0.07) - this.roll) * ease;
+    const bank = this.motorcycle
+      ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
+      : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
+    this.roll += (bank - this.roll) * ease;
     this.camYaw += angleDelta(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 5));
     const ground = world.groundY?.(this.x, this.z) ?? ROAD_Y;
     this.rideY += (CAR_Y + ground - ROAD_Y - this.rideY) * (1 - Math.exp(-dt * 10));
     this.pose();
+    this.updateDriver(dt);
     const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
     if (this.target) this.owner!.syncControlled(this.target, pose);
     else world.traffic.setPlayer(pose);
@@ -370,7 +483,10 @@ export class CarTraveller implements Traveller {
 
   /** Forecourt status first; otherwise a warning when the tank runs low. */
   prompt(): string | null {
+    if (this.entering) return this.motorcycle ? 'Mounting the bike…' : 'Getting into the car…';
+    if (this.exiting !== null) return this.motorcycle ? 'Getting off the bike…' : 'Getting out of the car…';
     const model = this.body.children[0];
+    if (model && vehicleDoorsInUse(model)) return 'Closing door… · E get out';
     const forecourt = this.services.prompt(model);
     if (forecourt) return forecourt;
     const fuel = vehicleFuel(model);
@@ -395,6 +511,86 @@ export class CarTraveller implements Traveller {
     // Tilt with the slope; the body's own pitch and roll from driving sit on top.
     this.object.rotation.set(0, this.yaw, groundPitch(this.x, this.z, this.yaw, this.halfLength));
     this.body.rotation.set(this.roll, 0, this.pitch);
+    this.driverRoot.rotation.copy(this.body.rotation);
+  }
+
+  private holdStill(dt: number): void {
+    if (this.motorcycle) {
+      this.roll = THREE.MathUtils.damp(this.roll, 0, 10, Math.max(0, dt));
+      this.pitch = THREE.MathUtils.damp(this.pitch, 0, 10, Math.max(0, dt));
+      this.pose();
+    }
+    this.v = 0;
+    this.dynamics.synchronize(0);
+    this.throttle = false;
+    if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: 0 });
+  }
+
+  private createDriver(): void {
+    if (!this.supportsDriver || this.driver) return;
+    this.driver = new PlayerFigure();
+    this.driverRoot.add(this.driver.group);
+    // Only the occupied instance needs clear windows; ambient cars keep their shared material.
+    this.body.children[0].traverse(node => {
+      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material) || node.material.name !== vehicleCabin(this.body.children[0])?.glass) return;
+      const original = node.material, occupied = original.clone();
+      occupied.transparent = true; occupied.opacity = .22; occupied.depthWrite = false;
+      this.glass.push({ mesh: node, original, occupied });
+      node.material = occupied;
+    });
+    this.updateDriver(0);
+  }
+
+  private updateDriver(dt: number): void {
+    const driver = this.driver;
+    if (!driver) return;
+    if (this.motorcycle) {
+      const mesh = this.body.children[0];
+      // Traffic's previous rider gets off on the opposite side before we mount.
+      if (this.entering || this.exiting !== null) mesh.userData.updateVehicleMotion?.(0, 0, Math.max(0, dt));
+      const seat = new THREE.Vector3(-.033, .087 - driver.hipHeight, 0);
+      const entry = this.entering;
+      if (entry) {
+        entry.elapsed = Math.min(BIKE_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
+        sampleBikeEntry(entry.elapsed / BIKE_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, this.entryFrame);
+      } else if (this.exiting !== null) {
+        sampleBikeEntry(1 - this.exiting / BIKE_ENTRY_DURATION, this.exitStart, seat, this.driverSide, 0, this.entryFrame);
+      } else {
+        this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
+        this.entryFrame.seated = 1; this.entryFrame.swing = 0;
+      }
+      driver.group.position.copy(this.entryFrame.position);
+      driver.group.rotation.y = this.entryFrame.yaw;
+      driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer);
+      if (entry && entry.elapsed >= BIKE_ENTRY_DURATION) this.entering = null;
+      return;
+    }
+    const scale = (this.body.children[0]?.scale.x ?? CAR_SCALE) / CAR_SCALE;
+    const cabin = vehicleCabin(this.body.children[0]);
+    if (!cabin) return;
+    const seat = new THREE.Vector3(cabin.seat[0] * scale, cabin.seat[1] * scale - driver.hipHeight, this.driverSide * cabin.seat[2] * scale);
+    const entry = this.entering;
+    if (entry) {
+      entry.elapsed = Math.min(CAR_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
+      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame, cabin.doorway);
+    } else if (this.exiting !== null) {
+      const t = Math.max(0, this.exiting - CAR_DOOR_WAIT) / CAR_ENTRY_DURATION;
+      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.doorway);
+    } else {
+      this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
+      this.entryFrame.seated = 1; this.entryFrame.duck = 0;
+    }
+    driver.group.position.copy(this.entryFrame.position);
+    driver.group.rotation.y = this.entryFrame.yaw;
+    driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline);
+    if (entry && entry.elapsed >= CAR_ENTRY_DURATION) {
+      this.entering = null;
+      setVehicleDoor(this.body.children[0], this.driverSide, true, .15);
+    }
+  }
+
+  setView(view: number): void {
+    this.driverRoot.visible = view !== 1;
   }
 
   gauge(): [string, string] {
@@ -430,6 +626,23 @@ export class CarTraveller implements Traveller {
 
   dispose(): void {
     this.disposed = true;
+    this.driver?.dispose();
+    this.driver = null;
+    for (const { mesh, original, occupied } of this.glass) {
+      const model = this.body.children[0];
+      if (model) restoreVehicleMaterial(model, occupied, original);
+      // A crash can have copied the occupied glass again. Leave the dented
+      // geometry with the car, but restore its normal window appearance.
+      if (mesh.material instanceof THREE.Material && mesh.material !== original) {
+        mesh.material.transparent = original.transparent;
+        mesh.material.opacity = original.opacity;
+        mesh.material.depthWrite = original.depthWrite;
+        mesh.material.needsUpdate = true;
+      }
+      occupied.dispose();
+    }
+    this.glass = [];
+    if (this.motorcycle) this.body.children[0].userData.playerControlled = false;
     if (this.target) {
       this.owner?.parkControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: 0 });
     } else for (const model of this.body.children) disposeCarMesh(model as THREE.Group);

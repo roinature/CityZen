@@ -10,16 +10,28 @@ It shares existing routes, traffic signals, following distances and ride behavio
 The optimized asset has 28,621 triangles including the rider and occupies
 539,956 bytes (about 0.54 MB, from 83 MB). Green fairings, black tires/saddle,
 alloy frame/engine and a smoked windshield replace the source's uncolored
-material. A helmeted rider wears a charcoal leather suit with green armor,
-gloves and boots, posed with hands at the handlebars and feet at the pegs.
-The rider and bike are batched into eight shared material groups.
+material. The loader removes the baked rider and helmet and creates an independent
+skinned explorer character, using the same model as the player. Each rider owns
+its skeleton; geometry and textures are shared. Motorcycles render individually
+so the character skeleton and turn banking remain animated.
 
 Geometry is welded and simplified, and orientation is normalized to +X forward,
 Y-up, unit bike length, grounded at Y=0. In traffic the bike is 0.28 × CAR_SCALE
-long, about half a passenger car's length. The rider pose is static; runtime wheel pivots animate rolling and front-wheel steering.
-Shared geometry/materials remain cached; each instance owns only its contact
-shadow. Loading failures use the remaining imported fleet, and clearing a city
-permits a retry without resurrecting old vehicles.
+long, about half a passenger car's length. Wheel pivots use measured tire centers;
+rolling follows signed distance and the front wheel steers. The bike banks inward
+with speed and cornering, carrying the rider with it.
+
+When the player boards, the traffic rider steps off on the opposite side and
+walks away. The player's existing character approaches, swings a leg over the
+saddle and settles into a riding pose. Dismounting reverses the transition and
+hands the same character back to walking. Controls hold the bike still during
+both transitions. Riders and skeleton textures are disposed with their instances.
+Loading failures use the remaining imported fleet; clearing a city permits a
+retry without resurrecting old vehicles.
+
+Run `node scripts/check-motorcycle.mjs` with Vite on port 5173 for isolated browser
+checks of the skinned rider, character continuity, inward banking and animated
+exit. Screenshots are written to `/tmp/cityzen-motorcycle`.
 
 Regenerate without changing the source:
 

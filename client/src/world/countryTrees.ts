@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL_SIZE, DEFAULT_GRID_SIZE, terrainCell, type SiteId, type TilePosition } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, terrainCell, type Grid, type SiteId, type TilePosition } from '@cityzen/shared';
 import type { GroundTile } from './regionGround.js';
 
 export const LEAF_COLORS = [0x689351, 0x4f824b, 0x86a95b, 0x728f53];
@@ -12,9 +12,17 @@ export interface CountryTree {
   z: number;
   pine: boolean;
   angle: number;
+  /** Size of the simple model; the tree stands SIMPLE_TREE_HEIGHT times this tall. */
   scale: number;
   color: number;
+  /** 0–1: picks its species among those of its kind, where it is drawn as a real model (see Woods). */
+  roll?: number;
+  /** 0–1: its own light or dark green, likewise. */
+  shade?: number;
 }
+
+/** Height of a simple tree of scale 1. */
+export const SIMPLE_TREE_HEIGHT = 2.7;
 
 /** A seeded random number generator, so the same land always grows the same trees. */
 export function seededRandom(seed: number): () => number {
@@ -110,10 +118,21 @@ export function disposeTreeMeshes(group: THREE.Group): void {
   materials.forEach(material => material.dispose());
 }
 
-/** Cells between the lattice points of the woods' noise: about the size of a wood. */
-const WOOD_SCALE = 9;
-/** Cells between candidate trees, before jitter. */
-const TREE_SPACING = 1.6;
+/** Cells between the lattice points of the woods' noise: about the size of a wood, and of the bays and clearings in its edge. */
+const WOOD_SCALE = 15;
+const CLEARING_SCALE = 5.5;
+/** Cells between candidate trees, before jitter: crowns meet, so a wood closes over. */
+const TREE_SPACING = 0.64;
+/** Share of the candidates that grow alone out in the meadows. */
+const LONE_TREES = 0.005;
+/** A trunk keeps this far, in cells, from water and from anything built. */
+const CLEARANCE = 0.45;
+/** Height of the countryside's trees in cells. Lower than street trees, so that hills still read as hills. */
+const TREE_HEIGHT = { least: 0.55, spread: 0.45 };
+/** Dry country, where woods are scarce. */
+const ARID: ReadonlySet<string> = new Set([
+  'negev', 'dubai-coast', 'nile-valley', 'la-paz-bay', 'marrakesh-plain', 'cappadocia', 'dakar-coast',
+]);
 
 /** A stable hash of integers to [0, 1). */
 function hash(a: number, b: number, c: number): number {
@@ -123,32 +142,43 @@ function hash(a: number, b: number, c: number): number {
 }
 
 /** Smooth value noise in [0, 1) over region cells, the same on every tile. */
-function woodNoise(seed: number, x: number, z: number): number {
-  const gx = x / WOOD_SCALE;
-  const gz = z / WOOD_SCALE;
+export function landNoise(seed: number, x: number, z: number, size: number): number {
+  const gx = x / size;
+  const gz = z / size;
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
   const fx = gx - ix;
   const fz = gz - iz;
   const sx = fx * fx * (3 - 2 * fx);
   const sz = fz * fz * (3 - 2 * fz);
-  const at = (dx: number, dz: number) => hash(ix + dx, iz + dz, seed);
-  const top = at(0, 0) * (1 - sx) + at(1, 0) * sx;
-  const bottom = at(0, 1) * (1 - sx) + at(1, 1) * sx;
+  const top = hash(ix, iz, seed) * (1 - sx) + hash(ix + 1, iz, seed) * sx;
+  const bottom = hash(ix, iz + 1, seed) * (1 - sx) + hash(ix + 1, iz + 1, seed) * sx;
   return top * (1 - sz) + bottom * sz;
 }
 
-function siteSeed(siteId: string): number {
+export function siteSeed(siteId: string): number {
   let seed = 7;
   for (let i = 0; i < siteId.length; i++) seed = Math.imul(seed, 31) + siteId.charCodeAt(i);
   return seed;
 }
 
 /**
- * Woods across the given tiles of a site, standing on their ground: in clumps
- * that run on from tile to tile, thicker on steep hillsides than on open
- * flats, never in water. Each tile grows the same trees whichever town is on
- * screen. `clear` keeps a point (in the town on screen's cells) free of trees.
+ * How thickly wooded the land is at a point in region cells: 0 is meadow and 1
+ * closed forest. The trees grow by it and the ground beneath them is painted
+ * by it, so the two agree.
+ */
+export function woodCover(siteId: string, x: number, z: number, steep: boolean): number {
+  const seed = siteSeed(siteId);
+  const wood = landNoise(seed, x, z, WOOD_SCALE) * 0.68 + landNoise(seed + 1, x, z, CLEARING_SCALE) * 0.32;
+  const from = (steep ? 0.38 : 0.46) + (ARID.has(siteId) ? 0.22 : 0);
+  return Math.min(1, Math.max(0, (wood - from) * 7));
+}
+
+/**
+ * Trees across the given tiles of a site, standing on their ground: closed
+ * woods that run on from tile to tile with meadows between, thicker on steep
+ * hillsides, never in water. Each tile grows the same trees whichever town is
+ * on screen. `clear` keeps a point (in the town on screen's cells) free of trees.
  */
 export function scatterTrees(
   siteId: SiteId,
@@ -164,34 +194,60 @@ export function scatterTrees(
     const tx = home.tx + tile.dx;
     const tz = home.tz + tile.dz;
     const random = seededRandom(hash(tx, tz, seed) * 2147483646);
+    const land = new Map<number, { water: boolean; steep: boolean }>();
+    const landAt = (x: number, z: number) => {
+      const cx = Math.min(n - 1, Math.max(0, Math.floor(x)));
+      const cz = Math.min(n - 1, Math.max(0, Math.floor(z)));
+      let cell = land.get(cz * n + cx);
+      if (!cell) land.set(cz * n + cx, cell = terrainCell(siteId, tx * n + cx, tz * n + cz));
+      return cell;
+    };
     for (let i = 0; i < steps; i++) {
       for (let j = 0; j < steps; j++) {
         // Always draw the same numbers per candidate, so one skipped tree never moves the rest.
         const jx = random();
         const jz = random();
         const chance = random();
-        const lx = (i + 0.15 + jx * 0.7) * TREE_SPACING;
-        const lz = (j + 0.15 + jz * 0.7) * TREE_SPACING;
-        const ax = tx * n + lx;
-        const az = tz * n + lz;
-        const cell = terrainCell(siteId, Math.floor(ax), Math.floor(az));
+        const kind = random();
+        const angle = random() * Math.PI * 2;
+        const size = random();
+        const shade = random();
+        const lx = (i + 0.1 + jx * 0.8) * TREE_SPACING;
+        const lz = (j + 0.1 + jz * 0.8) * TREE_SPACING;
+        const cell = landAt(lx, lz);
         if (cell.water) continue;
-        const wood = woodNoise(seed, ax, az);
-        const density = Math.min(1, Math.max(0, (wood - (cell.steep ? 0.38 : 0.52)) * 3)) * (cell.steep ? 0.85 : 0.6);
-        if (chance >= density) {
-          random(); random(); random(); random();
-          continue;
-        }
-        const x = tile.dx * n + lx;
-        const z = tile.dz * n + lz;
-        if (clear(x * CELL_SIZE, z * CELL_SIZE)) {
-          random(); random(); random(); random();
-          continue;
-        }
-        const y = tile.field.heightAt(lx, lz) + tile.lift;
-        trees.push(randomTree(random, x * CELL_SIZE, y, z * CELL_SIZE));
+        const cover = woodCover(siteId, tx * n + lx, tz * n + lz, cell.steep);
+        if (chance >= Math.max(LONE_TREES, cover * 0.94)) continue;
+        if (landAt(lx - CLEARANCE, lz).water || landAt(lx + CLEARANCE, lz).water
+          || landAt(lx, lz - CLEARANCE).water || landAt(lx, lz + CLEARANCE).water) continue;
+        const x = (tile.dx * n + lx) * CELL_SIZE;
+        const z = (tile.dz * n + lz) * CELL_SIZE;
+        if (clear(x, z)) continue;
+        // Pines keep together, on the higher noise; a few stand among the broadleaves.
+        const pine = kind < (landNoise(seed + 2, tx * n + lx, tz * n + lz, 11) > 0.56 ? 0.75 : 0.12);
+        // Trees at the edge of a wood are younger than those deep in it.
+        const height = (TREE_HEIGHT.least + size * TREE_HEIGHT.spread) * (0.72 + 0.28 * cover) * CELL_SIZE;
+        const palette = pine ? PINE_COLORS : LEAF_COLORS;
+        trees.push({
+          x, y: tile.field.heightAt(lx, lz) + tile.lift, z, pine, angle,
+          scale: height / SIMPLE_TREE_HEIGHT,
+          color: palette[Math.floor(shade * palette.length)],
+          roll: (kind * 7919) % 1,
+          shade,
+        });
       }
     }
   }
   return trees;
+}
+
+/** Whether a point in a town's own cells is clear of everything built above ground, by enough for a crown. */
+export function unbuilt(grid: Grid, x: number, z: number): boolean {
+  for (const dx of [-CLEARANCE, CLEARANCE]) {
+    for (const dz of [-CLEARANCE, CLEARANCE]) {
+      const cell = grid[Math.floor(x + dx)]?.[Math.floor(z + dz)];
+      if (cell && (cell.buildingId || cell.railId || cell.powerLineId)) return false;
+    }
+  }
+  return true;
 }

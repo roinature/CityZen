@@ -90,11 +90,11 @@ try{
    return {draws,triangles,medianFrameMs:frames[Math.floor(frames.length/2)],p95FrameMs:frames[Math.floor(frames.length*.95)]};
   })});
  }
- const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/cheetah/cheetah.glb',r=>r.abort());
+ const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/cheetah/cheetah-doors.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=cheetah-fallback-qa');await failed.waitForFunction(()=>window.__cheetahQA);await failed.evaluate(()=>window.__cheetahQA.seed());await failed.waitForFunction(()=>window.__cheetahQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__cheetahQA.stats());if(fallback.cheetahs!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
- await failed.unroute('**/models/cheetah/cheetah.glb');await failed.evaluate(()=>window.__cheetahQA.fill());await failed.waitForFunction(()=>window.__cheetahQA.stats().status==='ready');
- const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/cheetah/cheetah.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
+ await failed.unroute('**/models/cheetah/cheetah-doors.glb');await failed.evaluate(()=>window.__cheetahQA.fill());await failed.waitForFunction(()=>window.__cheetahQA.stats().status==='ready');
+ const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/cheetah/cheetah-doors.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=cheetah-clear-qa');await cleared.waitForFunction(()=>window.__cheetahQA);await cleared.evaluate(async()=>{await window.__cheetahQA.seed();window.__cheetahQA.carManager.clear();});await cleared.waitForFunction(()=>window.__cheetahQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__cheetahQA.stats())).total)throw new Error('Cleared traffic reappeared after model load');
  if(errors.length)throw new Error(errors.join('\n'));

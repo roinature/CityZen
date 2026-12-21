@@ -3483,6 +3483,8 @@ body.driving .utility-layer-dock {
 
   .drive-touch-extra .drive-touch-extra-0 { right: 56px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px); }
   .drive-touch-extra .drive-touch-extra-1 { right: 124px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px); }
+  .drive-touch-extra .drive-touch-extra-2 { right: 56px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 152px); }
+  .drive-touch-extra .drive-touch-extra-3 { right: 124px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 152px); }
 }
 
 .explore-menu {

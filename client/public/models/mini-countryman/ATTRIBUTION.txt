@@ -8,3 +8,8 @@ tire tread replaced with smooth rings,
 textures resized/compressed, PBR materials rebuilt, axes/scale normalized,
 source glTF converted to a self-contained GLB. Body paint varies at runtime.
 Source listing and license verified via Sketchfab model API, 2026-12-02.
+
+Additional CityZen modifications (mini-countryman-doors.glb): all four side doors,
+windows, handles and front mirrors separated for independent hinges; two-row
+cabin and inner door panels added. Source UVs and textures retained.
+Built by scripts/rig-mini-doors.py; same CC BY 4.0 license.

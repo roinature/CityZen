@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, type SiteId, type TilePosition } from '@cityzen/shared';
 import { regionApron, type Apron, type GroundTile } from './regionGround.js';
-import { drawSiteMap } from './SiteMap.js';
+import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
+import { applyGroundShader } from './GroundShader.js';
 
-/** Open land is drawn a little paler than a town (as RegionView does), and so is the land beyond it. */
-const OPEN_LAND_TINT = new THREE.Color(0xdfe6d6);
+/** Pixels of the land map across a cell. */
+const PER_CELL = LAND_MAP_SIZE / DEFAULT_GRID_SIZE;
 
 /**
  * The land beyond the town's region once the region has loaded (RegionView
@@ -13,7 +14,7 @@ const OPEN_LAND_TINT = new THREE.Color(0xdfe6d6);
  */
 export class RegionCountryside {
   readonly group = new THREE.Group();
-  private maps = new Map<string, ImageData | null>();
+  private maps = new Map<string, Uint8Array>();
   private apron: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private siteId: SiteId | null = null;
 
@@ -22,8 +23,9 @@ export class RegionCountryside {
     this.group.visible = false;
     this.apron = new THREE.Mesh(
       new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }),
     );
+    applyGroundShader(this.apron.material);
     this.apron.name = 'region-apron';
     this.apron.receiveShadow = true;
     this.group.add(this.apron);
@@ -49,7 +51,7 @@ export class RegionCountryside {
   }
 
   /** The colour of the land at a point on the region's edge, as its tile's map shows it. */
-  private landColour(siteId: SiteId, home: TilePosition, x: number, z: number): THREE.Color | undefined {
+  private landColour(siteId: SiteId, home: TilePosition, x: number, z: number): THREE.Color {
     // The region cell at or just inside the point.
     const cell = (tile: number, at: number) => THREE.MathUtils.clamp(
       tile * DEFAULT_GRID_SIZE + Math.floor(at / CELL_SIZE),
@@ -62,14 +64,12 @@ export class RegionCountryside {
     const key = `${tile.tx},${tile.tz}`;
     let pixels = this.maps.get(key);
     if (pixels === undefined) {
-      const context = drawSiteMap(siteId, undefined, tile).canvas.getContext('2d');
-      pixels = typeof context?.getImageData === 'function' ? context.getImageData(0, 0, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE) : null;
+      pixels = landPixels(siteId, undefined, tile);
       this.maps.set(key, pixels);
     }
-    if (!pixels) return undefined;
-    const i = ((cz - tile.tz * DEFAULT_GRID_SIZE) * DEFAULT_GRID_SIZE + (cx - tile.tx * DEFAULT_GRID_SIZE)) * 4;
+    const middle = PER_CELL / 2;
+    const i = (((cz - tile.tz * DEFAULT_GRID_SIZE) * PER_CELL + middle) * LAND_MAP_SIZE + (cx - tile.tx * DEFAULT_GRID_SIZE) * PER_CELL + middle) * 4;
     return new THREE.Color()
-      .setRGB(pixels.data[i] / 255, pixels.data[i + 1] / 255, pixels.data[i + 2] / 255, THREE.SRGBColorSpace)
-      .multiply(OPEN_LAND_TINT);
+      .setRGB(pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255, THREE.SRGBColorSpace);
   }
 }

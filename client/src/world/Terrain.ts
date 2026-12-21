@@ -1,6 +1,6 @@
 import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
 import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
-import { drawSiteMap } from './SiteMap.js';
+import { landTexture } from './LandMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
 import { tileField } from './tileFields.js';
 import { randomTree, seededRandom, treeMeshes, type CountryTree } from './countryTrees.js';
@@ -324,7 +324,7 @@ export function createTerrain(scene: THREE.Scene) {
 
   let activeSite: string | undefined;
   let activeGrid: Grid | undefined;
-  let siteTexture: THREE.CanvasTexture | undefined;
+  let siteTexture: THREE.Texture | undefined;
   /** Paint the plot with its tile's land; a tile beyond home is redrawn once its terrain has loaded. */
   function setSite(siteId?: string, grid?: Grid, tile?: TilePosition) {
     const key = `${siteId ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}`;
@@ -333,10 +333,7 @@ export function createTerrain(scene: THREE.Scene) {
     activeGrid = grid;
     siteTexture?.dispose();
     const site = getSite(siteId);
-    siteTexture = site ? new THREE.CanvasTexture(drawSiteMap(site.id, grid, tile).canvas) : undefined;
-    if (siteTexture) {
-      siteTexture.colorSpace = THREE.SRGBColorSpace;
-    }
+    siteTexture = site ? landTexture(site.id, grid, tile) : undefined;
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
     updateHeightField(siteId, tile);

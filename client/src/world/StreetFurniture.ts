@@ -315,6 +315,48 @@ export class StreetFurniture {
     this.glow.visible = amount > 0.01;
   }
 
+  /** Project light onto the actual paving, rather than a plane cutting through feet and props. */
+  alignStreetlightGlow(surface: THREE.BufferGeometry): void {
+    const pools = this.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh | undefined;
+    if (!pools || !this.glow) return;
+    const position = surface.getAttribute('position');
+    const normal = surface.getAttribute('normal');
+    const positions: number[] = [], uvs: number[] = [];
+    const matrix = new THREE.Matrix4();
+    const half = 1.9 / 2;
+    for (let lamp = 0; lamp < pools.count; lamp++) {
+      pools.getMatrixAt(lamp, matrix);
+      const x = matrix.elements[12], z = matrix.elements[14];
+      for (let i = 0; i < position.count; i += 3) {
+        // RoadSurface is non-indexed. Vertical kerbs do not receive a pool.
+        if (normal.getY(i) <= 0) continue;
+        const ax = position.getX(i), bx = position.getX(i + 1), cx = position.getX(i + 2);
+        const az = position.getZ(i), bz = position.getZ(i + 1), cz = position.getZ(i + 2);
+        if (Math.max(ax, bx, cx) < x - half || Math.min(ax, bx, cx) > x + half
+          || Math.max(az, bz, cz) < z - half || Math.min(az, bz, cz) > z + half) continue;
+        for (let j = 0; j < 3; j++) {
+          const px = position.getX(i + j), pz = position.getZ(i + j);
+          positions.push(px, position.getY(i + j), pz);
+          uvs.push((px - x) / (half * 2) + 0.5, (pz - z) / (half * 2) + 0.5);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    // Bias depth instead of raising the geometry above people's soles.
+    this.glow.polygonOffset = true;
+    this.glow.polygonOffsetFactor = -1;
+    this.glow.polygonOffsetUnits = -1;
+    const projected = this.batch(geometry, this.glow, 1, false);
+    projected.name = pools.name;
+    projected.setMatrixAt(0, new THREE.Matrix4());
+    projected.instanceMatrix.needsUpdate = true;
+    this.group.remove(pools);
+    pools.geometry.dispose();
+    pools.dispose();
+  }
+
   rebuild(
     buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, style: CityStyle, showTrees: boolean,
     isWater: (x: number, z: number) => boolean = () => false, streetNaming?: StreetNaming,
@@ -542,6 +584,11 @@ export class StreetFurniture {
     this.glow = new THREE.MeshBasicMaterial({
       color: 0xffc77a, map: this.glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    this.glow.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+        if (any(lessThan(vMapUv, vec2(0.0))) || any(greaterThan(vMapUv, vec2(1.0)))) discard;
+        #include <map_fragment>`);
+    };
     const pools = this.batch(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2), this.glow, lamps.length, false);
     pools.name = 'streetlight-glow-pools';
     const t = new THREE.Object3D();

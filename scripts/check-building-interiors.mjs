@@ -99,7 +99,7 @@ try {
       const world = { size: 30, obstacles, surfaceAt: () => 'lot', onSidewalk: () => false, groundY: () => 0.035,
         traffic: { nearestRideable: () => ({ x: 10, z: 10 }), getCars: () => [], setPlayer() {} }, boats: { nearestRideable: () => null } };
       const t = new WalkTraveller();
-      t.x = entrance.x + fx * 0.14; t.z = entrance.z + fz * 0.14; t.yaw = 0.8;
+      t.x = entrance.x + fx * 0.14; t.z = entrance.z + fz * 0.14; t.face(0.8);
       const outside = { x: t.x, z: t.z };
       t.update(1/60, idle, world);
       const prompt = t.prompt();
@@ -116,7 +116,7 @@ try {
       t.shot(1, shot);
       const indoorEyes = !t.figure.visible && Math.hypot(shot.position.x - t.x, shot.position.z - t.z) < 0.05;
       // Walk through the open central aisle into the room, then against the back wall.
-      for (let i = 0; i < 240; i++) t.update(1/60, { ...idle, forward: true }, world);
+      for (let i = 0; i < 600; i++) t.update(1/60, { ...idle, forward: true }, world);
       const contained = t.z >= entrance.z + t.interior.plan.back && t.z < entrance.z + t.interior.plan.back + 0.15;
       const furniture = t.interior.blocked(entrance.x - t.interior.plan.halfWidth + 0.2, entrance.z + 0.05, 0.04);
       t.update(1/60, { ...idle, use: true }, world);

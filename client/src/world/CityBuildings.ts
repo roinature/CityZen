@@ -113,6 +113,8 @@ function shapeBlocks({ plan }: ZonePlan, x: number, z: number, w: number, d: num
 
 interface Unit {
   key: string;
+  /** Its imported model is still being fetched: the site is held, with nothing drawn on it. */
+  awaitingModel?: boolean;
   lotId?: string;
   liveDesign?: LiveDesign;
   doorOffset?: number;
@@ -554,6 +556,9 @@ export class CityBuildings {
   private requestedModels = new Set<ResidentialModelId>();
   private haussmannKit?: HaussmannKit;
   private haussmannRequested = false;
+  /** Residential models on their way. */
+  private loading = new Map<ResidentialModelId | 'haussmann', Promise<void>>();
+  private awaitingModels = false;
   /** Every building as it is drawn now, by key. */
   private drawn = new Map<string, { unit: Unit; parts: Part[] }>();
   private drawnStyle?: CityStyle;
@@ -572,22 +577,30 @@ export class CityBuildings {
     for (const id of ids) {
       if (this.requestedModels.has(id)) continue;
       this.requestedModels.add(id);
-      void loadResidentialModel(id).then(models => {
-        this.residentialModels.set(id, models);
-        const latest = this.latestBuild;
-        if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
-      }).catch(error => console.warn(`${id} unavailable; keeping procedural residential buildings.`, error));
+      this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
     }
   }
 
   private requestHaussmannKit(): void {
     if (typeof window === 'undefined' || this.haussmannRequested) return;
     this.haussmannRequested = true;
-    void loadHaussmannKit().then(kit => {
-      this.haussmannKit = kit;
-      const latest = this.latestBuild;
-      if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
-    }).catch(error => console.warn('Haussmann kit unavailable; keeping procedural high-density towers.', error));
+    this.fetchModel('haussmann', loadHaussmannKit().then(kit => { this.haussmannKit = kit; }));
+  }
+
+  /** Draw the homes that wait for a model once it arrives, or as procedural buildings if it never does. */
+  private fetchModel(id: ResidentialModelId | 'haussmann', request: Promise<void>): void {
+    this.loading.set(id, request
+      .catch(error => console.warn(`${id} unavailable; using procedural residential buildings.`, error))
+      .then(() => {
+        this.loading.delete(id);
+        const latest = this.latestBuild;
+        if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
+      }));
+  }
+
+  /** Resolves once no building is left undrawn for want of its model. */
+  async whenDrawn(): Promise<void> {
+    while (this.awaitingModels && this.loading.size) await Promise.race(this.loading.values());
   }
 
   constructor() {
@@ -651,7 +664,9 @@ export class CityBuildings {
     if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
     this.revision++;
-    const units = this.layOut(buildings, roads, options);
+    const planned = this.layOut(buildings, roads, options);
+    const units = planned.filter(unit => !unit.awaitingModel);
+    this.awaitingModels = units.length < planned.length;
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
     const modelSites = buildings.filter(b => hasServiceModel(b.type))
       .map(b => ({ ...buildingFootprint(b), ...options.modelFront?.(b) }));
@@ -751,7 +766,8 @@ export class CityBuildings {
     this.addFoundations(this.transportPlinths, transportFoundations, options.style);
     this.addRamps(this.transportPlinths, planRamps(transportFoundations), options.style);
     this.addZoneTints(buildings, options.ground);
-    this.known = new Set(units.map(unit => unit.key));
+    // Homes that waited for their model appear full-grown.
+    this.known = new Set(planned.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);
     if (this.layerOpacity < 1) this.applyLayerOpacity();
   }
@@ -1127,7 +1143,7 @@ export class CityBuildings {
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
       const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
         ? RESIDENTIAL_MODELS[Math.floor(hash(x, z, 43) * 5)] : undefined;
-      const footprint = candidate && this.residentialModels.has(candidate) ? RESIDENTIAL_MODEL_FOOTPRINTS[candidate] : undefined;
+      const footprint = candidate && (this.residentialModels.has(candidate) || this.loading.has(candidate)) ? RESIDENTIAL_MODEL_FOOTPRINTS[candidate] : undefined;
       const imported = footprint && matches(footprint.w, footprint.d) ? candidate : undefined;
       const [w, d] = imported ? [footprint!.w, footprint!.d]
         : shapes.find(([sw, sd]) => matches(sw, sd)) ?? [1, 1];
@@ -1142,7 +1158,7 @@ export class CityBuildings {
     if (featuredApartment) {
       let selected: { index: number; lot: PlacedBuilding } | undefined;
       units.forEach((unit, index) => {
-        if (!unit.cells || unit.importedResidential || unit.courtyard) return;
+        if (!unit.cells || unit.importedResidential || unit.awaitingModel || unit.courtyard) return;
         const lot = lots.get(`${unit.cells.x},${unit.cells.z}`);
         if (!lot || lot.type !== BuildingType.ZONE_RESIDENTIAL || (lot.density ?? ZoneDensity.MEDIUM) !== ZoneDensity.MEDIUM) return;
         if (!selected || lot.placedAt < selected.lot.placedAt
@@ -1346,7 +1362,10 @@ export class CityBuildings {
     const suburban = isResidential && density === ZoneDensity.LOW;
     const office = lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.HIGH;
     let liveDesign = isResidential || office ? this.liveDesigns.get(lot.id) : undefined;
-    if (juniperCourt && !liveDesign) {
+    const awaitingModel = !liveDesign && ((juniperCourt && this.loading.has(JUNIPER_COURT_MODEL))
+      || (imported !== undefined && this.loading.has(imported))
+      || (isResidential && density === ZoneDensity.HIGH && this.loading.has('haussmann')));
+    if (juniperCourt && !liveDesign && !awaitingModel) {
       const models = this.residentialModels.get(JUNIPER_COURT_MODEL)
         ?? (this.juniperPreview ??= buildPascalExterior(JUNIPER_COURT_BUILDING));
       liveDesign = { building: JUNIPER_COURT_BUILDING, models };
@@ -1509,7 +1528,7 @@ export class CityBuildings {
       name: juniperCourt ? JUNIPER_COURT_NAME : undefined,
     } : undefined;
     return {
-      key, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
+      key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
       seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, ...shaped,
     };
   }

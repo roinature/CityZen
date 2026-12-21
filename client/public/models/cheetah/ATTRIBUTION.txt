@@ -6,3 +6,8 @@ https://creativecommons.org/licenses/by/4.0/
 Modified for CityZen: geometry simplified, textures resized/compressed, source
 shadow plane removed, PBR materials rebuilt, axes/scale normalized, FBX converted
 to GLB. Runtime paint varies and instances share geometry/textures.
+
+Additional CityZen modifications (cheetah-doors.glb): doors, windows and mirrors
+separated for upward-opening hinges; low two-seat cabin and door linings added.
+Source UVs and diffuse texture preserved. Built by scripts/rig-cheetah-doors.py.
+Distributed under the same CC BY 4.0 license.

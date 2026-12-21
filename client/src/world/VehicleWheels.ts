@@ -14,7 +14,7 @@ const layouts: Record<WheelModel, Layout> = {
   civic: { wheels: [...axle(.1577, .0377, .100, .038, .034, true), ...axle(-.1658, .0377, .100, .038, .034, false)], materials: /^civic-(rubber|rim|chrome)$/ },
   fiesta: { wheels: [...axle(.15443, .03802, .097, .038, .03, true), ...axle(-.17132, .0379, .097, .038, .03, false)], materials: /^fiesta-(llanta|FIESTA_rin|disk)$/ },
   kansai: { wheels: [...axle(.1265, .0483, .106, .0485, .06, true), ...axle(-.148, .0483, .106, .0485, .06, false)], materials: /^kansai-wheels_and_bottom$/, roundOnly: /./ },
-  kawasaki: { wheels: [{ x: .097, y: .048, z: -.01, radius: .051, width: .085, front: true }, { x: -.091, y: .045, z: -.01, radius: .050, width: .085, front: false }], materials: /^(Black rubber and saddle|Brushed alloy frame and engine)$/ },
+  kawasaki: { wheels: [{ x: .09808, y: .04860, z: -.02064, radius: .049, width: .085, front: true }, { x: -.09099, y: .04590, z: -.01303, radius: .049, width: .085, front: false }], materials: /^(Black rubber and saddle|Brushed alloy frame and engine)$/ },
   daf: { wheels: [
     ...axle(.4175, .0325, .0643, .0325, .022, true),
     { x: .2043, y: .0325, z: -.0643, radius: .0325, width: .022, front: false },
@@ -100,7 +100,7 @@ function split(geometry: THREE.BufferGeometry, model: WheelModel, material: stri
       // inner rim/hub cylinder; the outer fork legs remain on the static body.
       for (let i = 0; i < indices.length; i += 3) {
         const rim = layout.wheels.findIndex(w => indices.slice(i, i + 3).every(v =>
-          Math.hypot(p.getX(v) - w.x, p.getY(v) - w.y) < w.radius * .78 && Math.abs(p.getZ(v)) < .018));
+          Math.hypot(p.getX(v) - w.x, p.getY(v) - w.y) < w.radius * .78 && Math.abs(p.getZ(v) - w.z) < .012));
         buckets[rim + 1].push(indices[i], indices[i + 1], indices[i + 2]);
       }
     } else buckets[0].push(...indices);
@@ -138,8 +138,9 @@ export function createWheelPivot(group: THREE.Group, x: number, y: number, z: nu
 }
 
 /** Signed travel drives rotation: stopped and blocked vehicles keep their wheels still. */
-export function advanceVehicleWheels(root: THREE.Object3D, distance: number, steer = 0): void {
+export function advanceVehicleWheels(root: THREE.Object3D, distance: number, steer = 0, dt = 1 / 60): void {
   const visit = (node: THREE.Object3D, parentScale: number) => {
+    node.userData.updateVehicleMotion?.(distance, steer, dt);
     const scale = parentScale * Math.abs(node.scale.x);
     const wheels = node.userData.vehicleWheels as Wheel[] | undefined;
     if (wheels) for (const wheel of wheels) {

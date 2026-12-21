@@ -127,3 +127,23 @@ for (const id of RESIDENTIAL_MODELS) test(`${id}: real geometry fits lots and pa
     assert.equal(city.getFootprints().length, 0);
   }
 });
+
+test('homes whose model is on its way hold their site undrawn, then appear full-grown', async () => {
+  const lot: PlacedBuilding = { id: 'lot', type: BuildingType.ZONE_RESIDENTIAL, position: { x: 5, z: 5 },
+    placedBy: 'test', placedAt: 0, developmentLevel: 2, density: ZoneDensity.HIGH };
+  const city = new CityBuildings();
+  let fail!: (error: Error) => void;
+  city['fetchModel']('haussmann', new Promise<void>((_, reject) => { fail = reject; }));
+  city.rebuild([lot], new Map(), options);
+  assert.equal(city.getFootprints().length, 0);
+  assert.equal(city.group.getObjectByName('walls'), undefined, 'No stand-in is drawn');
+
+  const warn = console.warn;
+  console.warn = () => {};
+  fail(new Error('offline'));
+  await city.whenDrawn();
+  console.warn = warn;
+  assert.ok(city.group.getObjectByName('walls'), 'Without its model the home is still built');
+  assert.equal(city['growing'].length, 0);
+  city.clear();
+});

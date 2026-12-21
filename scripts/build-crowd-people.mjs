@@ -50,9 +50,6 @@ const FIGURES = [
 const CLIPS = [
   { name: 'Walk_Loop', walk: true, file: UAL1 },
   { name: 'Walk_Formal_Loop', walk: true, file: UAL1 },
-  // For the explore avatar, which covers ground far faster than a stroll.
-  { name: 'Jog_Fwd_Loop', run: true, file: UAL1 },
-  { name: 'Sprint_Loop', run: true, file: UAL1 },
   { name: 'Idle_Loop', file: UAL1 },
   { name: 'Idle_Talking_Loop', file: UAL1 },
   { name: 'Idle_TalkingPhone_Loop', file: UAL2 },
@@ -211,10 +208,10 @@ for (const spec of CLIPS) {
   const lib = await library(spec.file);
   const clip = lib.animations.find(a => a.name === spec.name);
   if (!clip) throw new Error(`No ${spec.name} in ${spec.file}`);
-  const fps = spec.walk || spec.run ? WALK_FPS : IDLE_FPS;
+  const fps = spec.walk ? WALK_FPS : IDLE_FPS;
   const frames = Math.max(8, Math.round(clip.duration * fps));
-  const entry = { name: spec.name, walk: Boolean(spec.walk), run: Boolean(spec.run), duration: clip.duration, frames, row: rows };
-  if (spec.walk || spec.run) entry.stride = await strideOf(spec.name);
+  const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
+  if (spec.walk) entry.stride = await strideOf(spec.name);
   manifest.clips.push(entry);
   clipRows.push({ spec, clip, lib, frames });
   rows += frames;

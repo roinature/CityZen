@@ -9,5 +9,16 @@
   ],
   "axis": "Y-up, +X nose, grounded",
   "license": "Not included in supplied folder; author and redistribution terms unverified",
-  "notes": "Interior faces removed, geometry simplified, embedded diffuse textures capped at 512px; opaque glass; static wheels and doors."
+  "notes": "Interior faces removed, geometry simplified, embedded diffuse textures capped at 512px; opaque glass; static wheels and doors.",
+  "interactive": {
+    "file": "kansai-spirit-doors.glb",
+    "triangles": 30157,
+    "bytes": 1591860,
+    "doors": [
+      "left",
+      "right"
+    ],
+    "notes": "Front cab doors separated around fixed wheel arches; original UVs and textures retained; raised two-seat cab with runtime entry/exit and seated driving.",
+    "build": "Blender -b --python-exit-code 1 --python scripts/rig-kansai-doors.py"
+  }
 }

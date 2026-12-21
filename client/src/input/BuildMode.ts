@@ -52,6 +52,7 @@ import {
   type ConduitDirection,
 } from '../world/BuildingFactory.js';
 import type { GridRect } from '../world/CityBuildings.js';
+import { isBuildingModelReady } from '../world/ImportedBuildings.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { GridRaycaster } from './Raycaster.js';
 import { getGround, groundAt, groundPad } from '../world/ground.js';
@@ -561,6 +562,7 @@ export class BuildMode {
 
   /** Everything the preview depends on. Unchanged key → keep the existing preview meshes. */
   private previewKey(state: CityState | null): string {
+    const previewed = this.movingBuilding?.type ?? this.selectedType;
     const pos = (p: Position | null) => (p ? `${p.x},${p.z}` : '-');
     const lastId = state?.buildings.length ? state.buildings[state.buildings.length - 1].id : '';
     const subDragDir = this.isDragging && this.lineDragStart && this.currentHoverPos
@@ -573,6 +575,7 @@ export class BuildMode {
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
+      previewed && isBuildingModelReady(previewed),
     ].join('|');
   }
 
@@ -1015,7 +1018,7 @@ export class BuildMode {
       ? this.detectCrossingPreviewAxis(state, hoverPos, activeType, orientation)
       : undefined;
 
-    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}`;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(

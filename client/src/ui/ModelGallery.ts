@@ -288,7 +288,7 @@ export class ModelGallery {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
       const gltf = entry.file ? await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
-      const result = gltf ? { object: gltf.scene, dispose: undefined } : entry.create!();
+      const result = gltf ? { object: gltf.scene, dispose: undefined } : await entry.create!();
       if (revision !== this.revision || !this.visible || !this.scene) {
         if (result.dispose) result.dispose(); else disposeGalleryObject(result.object);
         return;

@@ -8,5 +8,18 @@
   "ambientShare": 0.2,
   "forwardAxis": "+X",
   "gameLength": 0.495,
-  "modifications": "Simplified geometry; baked modifiers; rebuilt legacy shaders as PBR; removed ground and texture dependencies; repaired mesh and normals; normalized axes/pivot; converted Blender to GLB; varied paint and fitted traffic scale at runtime."
+  "modifications": "Simplified geometry; baked modifiers; rebuilt legacy shaders as PBR; removed ground and texture dependencies; repaired mesh and normals; normalized axes/pivot; converted Blender to GLB; varied paint and fitted traffic scale at runtime.",
+  "interactive": {
+    "file": "pickup-doors.glb",
+    "bytes": 638080,
+    "triangles": 23255,
+    "doors": [
+      "front-left",
+      "front-right",
+      "rear-left",
+      "rear-right"
+    ],
+    "modifications": "Split all four crew-cab doors into hinged panels; added a two-row cabin, seats, dashboard, steering wheel and inner door cards; assigned opaque window backing surfaces to glass while retaining frames, seals and all original exterior surfaces. Cargo bed, wheels and running gear remain fixed.",
+    "build": "Blender -b --python-exit-code 1 --python scripts/rig-pickup-doors.py"
+  }
 }

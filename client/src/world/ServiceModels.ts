@@ -173,20 +173,8 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     }
   },
   [BuildingType.ENERGY_COAL_PLANT]: plant,
-  [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, w, d, level) => {
-    if (hasNuclearPlant()) {
-      kit.group.add(createNuclearPlant(level));
-      return;
-    }
-    const profile = [[0.62, 0], [0.5, 0.6], [0.42, 1.2], [0.43, 1.6], [0.48, 1.9]].map(([r, y]) => new THREE.Vector2(r, y));
-    for (const x of [-0.24, 0.24]) {
-      kit.add(new THREE.LatheGeometry(profile, 28), 0xd3d2cc, x * w, 0.04, -d * 0.22).material = new THREE.MeshStandardMaterial({
-        color: 0xd3d2cc, roughness: 0.9, side: THREE.DoubleSide,
-      });
-    }
-    kit.box(w * 0.5, 0.7, d * 0.24, kit.style.industry[0], -w * 0.1, 0.04, d * 0.24);
-    kit.cylinder(0.4, 0.4, 0.6, WHITE, w * 0.3, 0.04, d * 0.24);
-    kit.add(new THREE.SphereGeometry(0.4, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), WHITE, w * 0.3, 0.64, d * 0.24);
+  [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, _w, _d, level) => {
+    if (hasNuclearPlant()) kit.group.add(createNuclearPlant(level));
   },
   [BuildingType.WATER_TOWER]: (kit) => {
     for (const x of [-0.17, 0.17]) for (const z of [-0.17, 0.17]) kit.cylinder(0.02, 0.025, 1.1, METAL, x, 0.02, z);
@@ -195,18 +183,8 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.cylinder(0.302, 0.302, 0.07, 0x5f9ec4, 0, 1.36);
     kit.add(new THREE.ConeGeometry(0.33, 0.18, 20), 0x9fb4c0, 0, 1.6, 0);
   },
-  [BuildingType.WATER_PUMP_STATION]: (kit, w, d, level) => {
-    if (hasPumpingStation()) {
-      kit.group.add(createPumpingStation(level));
-      return;
-    }
-    kit.box(w * 0.42, 0.58, d * 0.56, kit.style.apartments[0], -w * 0.2, 0.03, 0);
-    kit.box(w * 0.45, 0.06, d * 0.59, kit.accent, -w * 0.2, 0.61, 0);
-    for (const z of [-0.22, 0.22]) {
-      kit.box(w * 0.34, 0.08, d * 0.18, kit.style.concrete, w * 0.22, 0.03, z * d);
-      kit.add(new THREE.CapsuleGeometry(0.14, w * 0.24, 6, 14).rotateZ(Math.PI / 2), kit.accent, w * 0.22, 0.23, z * d);
-      kit.box(w * 0.22, 0.05, 0.05, METAL, 0.02, 0.2, z * d);
-    }
+  [BuildingType.WATER_PUMP_STATION]: (kit, _w, _d, level) => {
+    if (hasPumpingStation()) kit.group.add(createPumpingStation(level));
   },
   [BuildingType.WATER_TREATMENT]: makeBasins(0x4f8fa8),
   [BuildingType.SEWAGE_PUMP_STATION]: (kit, w, d) => {
@@ -249,37 +227,11 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     });
   },
   [BuildingType.FIRE_HELICOPTER]: (kit, w, d) => {
-    if (hasPubgHelipad()) {
-      const pad = createPubgHelipad();
-      pad.scale.setScalar(Math.min(w, d) * 0.94);
-      pad.position.y = 0.03;
-      kit.group.add(pad);
-      return;
-    }
-    // Raised helipad deck with yellow circle/corner markings and white 'H'
-    kit.box(w * 0.56, 0.08, d * 0.56, kit.style.asphalt, -w * 0.14, 0.03, -d * 0.08);
-    kit.add(new THREE.RingGeometry(0.34, 0.39, 28).rotateX(-Math.PI / 2), 0xfbc02d, -w * 0.14, 0.115, -d * 0.08);
-    for (const x of [-0.11, 0.11]) kit.box(0.05, 0.01, 0.32, WHITE, -w * 0.14 + x, 0.115, -d * 0.08);
-    kit.box(0.22, 0.01, 0.05, WHITE, -w * 0.14, 0.115, -d * 0.08);
-    // Rescue helicopter on pad
-    kit.add(new THREE.CapsuleGeometry(0.08, 0.18, 4, 10).rotateX(Math.PI / 2), 0xd84315, -w * 0.14, 0.23, -d * 0.1);
-    kit.box(0.04, 0.04, 0.28, WHITE, -w * 0.14, 0.24, -d * 0.1 + 0.2);
-    for (const s of [-0.07, 0.07]) kit.box(0.02, 0.02, 0.24, METAL, -w * 0.14 + s, 0.13, -d * 0.1);
-    const rotor = new THREE.Group();
-    rotor.name = 'rotor';
-    rotor.position.set(-w * 0.14, 0.34, -d * 0.1);
-    for (let i = 0; i < 2; i++) {
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.56, 0.01, 0.035),
-        new THREE.MeshStandardMaterial({ color: 0x33383e, roughness: 0.7 }),
-      );
-      blade.rotation.y = (i * Math.PI) / 2;
-      rotor.add(blade);
-    }
-    kit.group.add(rotor);
-    // Dispatch & hangar bay
-    kit.box(w * 0.26, 0.44, d * 0.68, kit.style.apartments[0], w * 0.28, 0.03, 0);
-    kit.box(w * 0.28, 0.05, d * 0.7, kit.accent, w * 0.28, 0.47, 0);
+    if (!hasPubgHelipad()) return;
+    const pad = createPubgHelipad();
+    pad.scale.setScalar(Math.min(w, d) * 0.94);
+    pad.position.y = 0.03;
+    kit.group.add(pad);
   },
   [BuildingType.TOUR_LANDMARK]: (kit, w, d) => {
     gardens(kit, w, d);
@@ -456,22 +408,8 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.box(w * 0.3, 0.46, d * 0.42, kit.style.industry[0], w * 0.32, 0.03, d * 0.22);
     kit.box(w * 0.32, 0.05, d * 0.44, kit.accent, w * 0.32, 0.49, d * 0.22);
   },
-  [BuildingType.TRANS_AIRPORT]: (kit, w, d, level) => {
-    if (hasAirport()) {
-      kit.group.add(createAirport(level));
-      return;
-    }
-    kit.box(w * 0.92, 0.02, d * 0.2, kit.style.asphalt, 0, 0.04, -d * 0.28);
-    for (let i = 0; i < 9; i++) kit.box(w * 0.05, 0.005, 0.03, WHITE, (i - 4) * w * 0.1, 0.06, -d * 0.28);
-    kit.box(w * 0.6, 0.42, d * 0.18, 0xc9d6dd, -w * 0.08, 0.04, d * 0.24);
-    kit.box(w * 0.62, 0.05, d * 0.2, kit.accent, -w * 0.08, 0.46, d * 0.24);
-    kit.cylinder(0.09, 0.12, 1.1, 0xdcdcd8, w * 0.34, 0.04, d * 0.24);
-    kit.cylinder(0.24, 0.17, 0.2, 0x39566b, w * 0.34, 1.12, d * 0.24);
-    for (const x of [-0.24, 0.06]) {
-      kit.add(new THREE.CapsuleGeometry(0.07, 0.5, 4, 8).rotateX(Math.PI / 2), WHITE, x * w, 0.15, -d * 0.02);
-      kit.box(0.6, 0.02, 0.14, WHITE, x * w, 0.13, -d * 0.02);
-      kit.box(0.02, 0.16, 0.1, kit.accent, x * w, 0.18, -d * 0.02 + 0.26);
-    }
+  [BuildingType.TRANS_AIRPORT]: (kit, _w, _d, level) => {
+    if (hasAirport()) kit.group.add(createAirport(level));
   },
   [BuildingType.TRANS_HARBOR]: (kit, w, d) => buildMaritimeModel(BuildingType.TRANS_HARBOR, kit, w, d),
   [BuildingType.WATERFRONT_DOCK]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_DOCK, kit, w, d),
@@ -566,28 +504,6 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
       kit.cylinder(0.08, 0.1, 1.2, 0xc7bdb2, w * 0.38, 0.04, -d * 0.41);
     }
   },
-  [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, w, d, level) => {
-    if (hasNuclearPlant()) return;
-    if (level >= 1) {
-      // High-density fuel rods: fuel handling building with a blue pool roof
-      kit.box(w * 0.13, 0.36, d * 0.12, WHITE, w * 0.3, 0.04, d * 0.03);
-      kit.box(w * 0.1, 0.02, d * 0.09, 0x29b6f6, w * 0.3, 0.4, d * 0.03);
-    }
-    if (level >= 2) {
-      // Auxiliary cooling loops: mechanical-draft cooling cells between the towers
-      kit.box(w * 0.14, 0.3, d * 0.22, kit.style.concrete, 0, 0.04, -d * 0.24);
-      for (const z of [-0.3, -0.18]) kit.cylinder(0.11, 0.11, 0.03, 0x37474f, 0, 0.34, z * d);
-      for (const x of [-0.1, 0.1]) kit.pipe(d * 0.2, 0.035, METAL, x * w, 0.2, -d * 0.06, 'z');
-    }
-    if (level >= 3) {
-      // Dual-turbine generator hall across the middle of the site
-      kit.box(w * 0.5, 0.42, d * 0.11, kit.style.industry[0], -w * 0.15, 0.04, d * 0.03);
-      kit.box(w * 0.52, 0.04, d * 0.13, kit.accent, -w * 0.15, 0.46, d * 0.03);
-      for (const x of [-0.3, 0]) {
-        kit.add(new THREE.CapsuleGeometry(0.08, w * 0.08, 6, 12).rotateZ(Math.PI / 2), 0x78909c, x * w, 0.56, d * 0.03);
-      }
-    }
-  },
   [BuildingType.WATER_TOWER]: (kit, _w, _d, level) => {
     if (level >= 1) {
       // Reinforced pressure tank: steel hoop bands
@@ -604,30 +520,6 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
       // Dual-chamber reservoir: a second tank slung between the legs
       kit.cylinder(0.15, 0.13, 0.28, 0xdfe6ea, 0, 0.48);
       kit.cylinder(0.152, 0.152, 0.04, 0x5f9ec4, 0, 0.66);
-    }
-  },
-  [BuildingType.WATER_PUMP_STATION]: (kit, w, d, level) => {
-    if (hasPumpingStation()) return;
-    if (level >= 1) {
-      // Deep-well intake screens at the outer corners, piped to the pumps
-      for (const z of [-0.42, 0.42]) {
-        kit.box(w * 0.11, 0.1, d * 0.11, 0x37474f, w * 0.42, 0.03, z * d);
-        kit.pipe(w * 0.1, 0.035, METAL, w * 0.36, 0.08, z * d, 'x');
-      }
-    }
-    if (level >= 2) {
-      // High-torque impellers: motor housings on each pump
-      for (const z of [-0.22, 0.22]) {
-        kit.cylinder(0.09, 0.09, 0.2, DARK_METAL, w * 0.08, 0.2, z * d);
-        kit.cylinder(0.05, 0.05, 0.04, kit.accent, w * 0.08, 0.4, z * d);
-      }
-    }
-    if (level >= 3) {
-      // Multi-stage pressurization: a third pump in the middle and roof plant on the pump house
-      kit.box(w * 0.34, 0.08, d * 0.16, kit.style.concrete, w * 0.22, 0.03, 0);
-      kit.add(new THREE.CapsuleGeometry(0.12, w * 0.22, 6, 14).rotateZ(Math.PI / 2), kit.accent, w * 0.22, 0.22, 0);
-      kit.box(w * 0.2, 0.14, d * 0.22, METAL, -w * 0.2, 0.67, 0);
-      kit.cylinder(0.05, 0.05, 0.2, METAL, -w * 0.32, 0.67, d * 0.18);
     }
   },
   [BuildingType.WATER_TREATMENT]: (kit, w, d, level) => {
@@ -699,7 +591,12 @@ export function hasServiceModel(type: BuildingType): boolean {
 const GREEN = new Set<BuildingType>([
   BuildingType.GOV_MONUMENT, BuildingType.HEALTH_CEMETERY, BuildingType.ART_SCULPTURE_PARK,
   BuildingType.TOUR_AMUSEMENT, BuildingType.TOUR_LANDMARK, BuildingType.ENERGY_SOLAR_FARM,
-  BuildingType.ENERGY_WIND_TURBINE, BuildingType.TRANS_AIRPORT,
+  BuildingType.ENERGY_WIND_TURBINE,
+]);
+
+/** Imported models that bring their own ground. */
+const OWN_GROUND = new Set<BuildingType>([
+  BuildingType.WATER_PUMP_STATION, BuildingType.ENERGY_NUCLEAR_PLANT, BuildingType.TRANS_AIRPORT,
 ]);
 
 export function facingToYaw(facing: WaterfrontFacing): number {
@@ -775,9 +672,7 @@ export function buildServiceModelMesh(
     // Forecourt only: the track row itself is drawn by the railway, so the platform
     // track is the very same track as the line either side of the station.
     kit.box(w, 0.03, d - 1, style.concrete, 0, 0, 0.5);
-  } else if (!waterfront && !(type === BuildingType.WATER_PUMP_STATION && hasPumpingStation())
-    && !(type === BuildingType.ENERGY_NUCLEAR_PLANT && hasNuclearPlant())
-    && !(type === BuildingType.TRANS_AIRPORT && hasAirport())) {
+  } else if (!waterfront && !OWN_GROUND.has(type)) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
   MODELS[type]?.(kit, w, d, level);

@@ -4,6 +4,12 @@ import type { Rideable } from '../CarManager.js';
 
 export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
 
+/** A stationary pose to resume after reloading; height is in world units. */
+export interface ExplorePose {
+  yaw: number;
+  y?: number;
+}
+
 /** The engine of the vehicle being driven, for its sound. */
 export type EngineState =
   | {
@@ -38,6 +44,8 @@ export interface ExploreInput {
   shift: boolean;
   /** E pressed this frame: enter a building or get into or out of a vehicle. */
   use: boolean;
+  /** F pressed this frame: open or close a nearby vehicle door. */
+  door?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
   lookY: number;
@@ -49,6 +57,8 @@ export interface Handoff {
   x: number;
   z: number;
   yaw: number;
+  /** Keep the landing position of a completed character animation. */
+  exact?: boolean;
   /** The existing vehicle to drive or ride. */
   target?: Rideable;
   vessel?: boolean;
@@ -61,6 +71,8 @@ export interface CameraShot {
   look: THREE.Vector3;
   /** Follow the target without easing (first-person views). */
   rigid: boolean;
+  /** Set by the caller: how far off the player wants the camera, 1 the view's own distance. */
+  zoom?: number;
 }
 
 /** Something the player can take through the city: a car, a person, a helicopter, a boat. */
@@ -74,13 +86,15 @@ export interface Traveller {
   x: number;
   z: number;
   yaw: number;
+  /** Where the camera looks, for a traveller whose body turns apart from it; otherwise `yaw`. */
+  readonly heading?: number;
   /** Speed in cells per second (signed for vehicles that reverse). */
   v: number;
 
   /** What its engine is doing, for its sound; absent for a traveller without one. */
   engineState?(): EngineState;
   /** Finds a starting spot near (x, z); false if there is none close enough. */
-  place(world: ExploreWorld, x: number, z: number, strict: boolean): boolean;
+  place(world: ExploreWorld, x: number, z: number, strict: boolean, resume?: ExplorePose): boolean;
   update(dt: number, input: ExploreInput, world: ExploreWorld): void;
   /** Number and unit for the HUD gauge. */
   gauge(): [value: string, unit: string];

@@ -44,6 +44,18 @@ export function vehicleDamage(model: THREE.Object3D | undefined): number {
   return (model?.userData.damage as DamageState | undefined)?.total ?? 0;
 }
 
+/** Remove a temporary material override from both the live car and its repair snapshot. */
+export function restoreVehicleMaterial(model: THREE.Object3D, temporary: THREE.Material, original: THREE.Material): void {
+  const replace = (material: THREE.Material | THREE.Material[]) => Array.isArray(material)
+    ? material.map(value => value === temporary ? original : value)
+    : material === temporary ? original : material;
+  model.traverse(node => {
+    if (node instanceof THREE.Mesh) node.material = replace(node.material);
+  });
+  const state = model.userData.damage as DamageState | undefined;
+  for (const part of state?.originals ?? []) part.material = replace(part.material);
+}
+
 /** Copies a car's shared parts so denting it leaves the rest of the fleet intact. */
 function ownParts(model: THREE.Object3D, state: DamageState): void {
   if (model.userData.damageOwned) return;

@@ -60,7 +60,7 @@ try {
     return { name, disposedChildren: q.disposed.object.children[0].children.length };
   });
   assert.equal(player.disposedChildren, 0, 'A disposed driver cannot acquire a late model');
-  await page.route('**/models/civic/civic.glb', route => route.abort());
+  await page.route('**/models/civic/civic-doors.glb', route => route.abort());
   await page.reload();
   await page.waitForFunction(() => window.qa);
   await page.evaluate(() => window.qa.manager.update(1 / 60, window.qa.state));

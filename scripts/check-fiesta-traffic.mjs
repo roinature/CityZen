@@ -92,11 +92,11 @@ try{
    return {draws,triangles,medianFrameMs:frames[Math.floor(frames.length/2)],p95FrameMs:frames[Math.floor(frames.length*.95)]};
   })});
  }
- const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/fiesta/fiesta.glb',r=>r.abort());
+ const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/fiesta/fiesta-doors.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=fiesta-fallback-qa');await failed.waitForFunction(()=>window.__fiestaQA);await failed.evaluate(()=>window.__fiestaQA.seed());await failed.waitForFunction(()=>window.__fiestaQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__fiestaQA.stats());if(fallback.fiestas!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
- await failed.unroute('**/models/fiesta/fiesta.glb');await failed.evaluate(()=>window.__fiestaQA.fill());await failed.waitForFunction(()=>window.__fiestaQA.stats().status==='ready');
- const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/fiesta/fiesta.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
+ await failed.unroute('**/models/fiesta/fiesta-doors.glb');await failed.evaluate(()=>window.__fiestaQA.fill());await failed.waitForFunction(()=>window.__fiestaQA.stats().status==='ready');
+ const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/fiesta/fiesta-doors.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=fiesta-clear-qa');await cleared.waitForFunction(()=>window.__fiestaQA);await cleared.evaluate(async()=>{await window.__fiestaQA.seed();window.__fiestaQA.carManager.clear();});await cleared.waitForFunction(()=>window.__fiestaQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__fiestaQA.stats())).total)throw new Error('Cleared traffic reappeared after model load');
  if(errors.length)throw new Error(errors.join('\n'));

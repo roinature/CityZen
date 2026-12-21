@@ -87,6 +87,54 @@ console.warn = () => {};
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
 const { BoatTraveller } = await import('../src/world/explore/BoatTraveller.ts');
 const { FlyTraveller } = await import('../src/world/explore/FlyTraveller.ts');
+const { WalkTraveller } = await import('../src/world/explore/WalkTraveller.ts');
+
+test('walking resumes at fractional coordinates and falls back when a new obstacle covers the spot', () => {
+  // Exercise placement without constructing the asynchronously loaded avatar.
+  const walker = Object.create(WalkTraveller.prototype);
+  walker.pose = () => {};
+  const world = regionWorld();
+  assert.ok(walker.place(world, 12.345, 23.456, true, { yaw: 1.2 }));
+  assert.equal(walker.x, 12.345);
+  assert.equal(walker.z, 23.456);
+  assert.equal(walker.heading, 1.2);
+
+  world.obstacles.hits = (x: number, z: number) => Math.hypot(x - 12.345, z - 23.456) < 0.2;
+  assert.ok(walker.place(world, 12.345, 23.456, true, { yaw: 1.2 }));
+  assert.ok(Math.hypot(walker.x - 12.345, walker.z - 23.456) >= 0.2);
+});
+
+test('resuming a car, boat or helicopter keeps its exact pose within another region tile', () => {
+  const world = regionWorld();
+  const car = new CarTraveller(true);
+  assert.ok(car.place(world, 74.62, 30.27, true, { yaw: -Math.PI / 2 }));
+  assert.equal(car.x, 74.62);
+  assert.equal(car.z, 30.27);
+  assert.equal(car.yaw, -Math.PI / 2);
+  car.dispose();
+
+  const boat = new BoatTraveller();
+  assert.ok(boat.place(world, 104.23, 30.71, true, { yaw: 1.2 }));
+  assert.equal(boat.x, 104.23);
+  assert.equal(boat.z, 30.71);
+  assert.equal(boat.yaw, 1.2);
+  boat.dispose();
+
+  const fly = new FlyTraveller('scout');
+  assert.ok(fly.place(world, 84.12, 30.34, true, { yaw: -0.7, y: 8.5 }));
+  assert.equal(fly.x, 84.12);
+  assert.equal(fly.z, 30.34);
+  assert.equal(fly.y, 8.5);
+  assert.equal(fly.yaw, -0.7);
+  fly.dispose();
+});
+
+test('a saved boat position that became land moves to nearby open water', () => {
+  const boat = new BoatTraveller();
+  assert.ok(boat.place(regionWorld(), 93.9, 30.4, true, { yaw: 0 }));
+  assert.ok(boat.x > 94);
+  boat.dispose();
+});
 
 /** A town on screen with an east neighbour holding a NS street at x = 10 and a lake. */
 function regionWorld() {

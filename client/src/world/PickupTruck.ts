@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { rigVehicleWheels } from './VehicleWheels.js';
+import { createVehicleDoorPivots } from './VehicleDoors.js';
 import { CAR_SCALE } from './CarScale.js';
 
-interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
+interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; door: -1 | 1 | null; rear: boolean }
 let parts: Part[] | undefined;
 let pending: Promise<void> | undefined;
 
@@ -10,7 +11,7 @@ let pending: Promise<void> | undefined;
 export function loadPickupTruck(): Promise<void> {
   if (parts) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/chevrolet-pickup/pickup.glb`);
+    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/chevrolet-pickup/pickup-doors.glb`);
     const loaded: Part[] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(child => {
@@ -18,7 +19,15 @@ export function loadPickupTruck(): Promise<void> {
       // The source GLB is unit length, nose +X, with its wheels on Y=0.
       const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(0.55, 0.55, 0.55);
       child.geometry.dispose();
-      loaded.push({ geometry, material: child.material as THREE.MeshStandardMaterial });
+      let node: THREE.Object3D | null = child;
+      let door: -1 | 1 | null = null;
+      let rear = false;
+      while (node) {
+        const match = /^pickup-door-(rear-)?(left|right)/.exec(node.name);
+        if (match) { rear = !!match[1]; door = match[2] === 'left' ? 1 : -1; break; }
+        node = node.parent;
+      }
+      loaded.push({ geometry, material: child.material as THREE.MeshStandardMaterial, door, rear });
     });
     if (!loaded.length) throw new Error('Pickup GLB contains no geometry');
     parts = loaded;
@@ -29,6 +38,8 @@ export function createPickupTruck(color: number, createShadow: () => THREE.Mesh)
   if (!parts) return null;
   const group = new THREE.Group(); group.name = 'chevrolet-pickup';
   const owned: THREE.Material[] = [];
+  const front = createVehicleDoorPivots(group, 'pickup');
+  const rear = createVehicleDoorPivots(group, 'pickup', 'rear');
   for (const part of parts) {
     let material = part.material;
     if (material.name === 'pickup-paint') {
@@ -38,7 +49,11 @@ export function createPickupTruck(color: number, createShadow: () => THREE.Mesh)
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.receiveShadow = true;
     // Match ordinary traffic: use a contact shadow instead of redrawing sun shadows.
-    group.add(mesh);
+    if (part.door) {
+      const pivot = (part.rear ? rear : front)[part.door];
+      mesh.position.copy(pivot.position).negate();
+      pivot.add(mesh);
+    } else group.add(mesh);
   }
   const shadow = createShadow(); group.add(shadow);
   group.scale.setScalar(CAR_SCALE);

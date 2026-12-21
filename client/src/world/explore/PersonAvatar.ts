@@ -1,74 +1,161 @@
 import * as THREE from 'three';
-import { EXPLORE_HUMAN_HEIGHT, HUMAN_HEIGHT } from '../HumanScale.js';
-import {
-  createFigure, disposeFigure, dress, loadPeople, setFrame, upload,
-  type ClipData, type Figure, type Outfit,
-} from '../people/PeopleFigures.js';
-
-/** The explorer: one of the crowd's figures, in fixed clothes. */
-const FIGURE = 'man-parted';
-const OUTFIT: Outfit = { skin: 0xd9a47c, hair: 0x2e1f16, top: 0x2f6fb0, bottom: 0x37465e, shoes: 0.01, sleeve: 0.34, legs: 1 };
-/** Gaits from slowest to fastest; the avatar blends the two either side of its speed. */
-const GAITS = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'];
-const IDLE = 'Idle_Loop';
-
-interface Gait { clip: ClipData; /** World units per loop. */ stride: number; /** World units per second at the clip's own pace. */ speed: number }
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
+import { CharacterCarPose } from './CharacterCarPose.js';
 
 /**
- * The explore character, drawn like the sidewalk crowd (GPU-skinned Quaternius
- * figure) with three poses blended: the two gaits nearest its speed, and
- * standing. Feet stay planted: the gait advances with the ground covered.
+ * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
+ * gait is played before the next one starts to blend in.
+ */
+const GAITS = [{ clip: 'walk', hurry: 1.5 }, { clip: 'jog', hurry: 1 }, { clip: 'run', hurry: 1 }] as const;
+const IDLE = 'idle';
+const JUMP = 'jump';
+const LAND = 'land';
+
+interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
+interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
+
+let pending: Promise<Explorer> | undefined;
+
+/** Loads the character once; every avatar clones it and shares its geometry and textures. */
+function loadExplorer(): Promise<Explorer> {
+  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    const { scene, animations } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/explorer/explorer.glb`);
+    return { scene, clips: animations, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
+  }).catch(error => { pending = undefined; throw error; });
+}
+
+/**
+ * The explore character (Microsoft Rocketbox, baked by scripts/build-explorer.py),
+ * with its poses blended: the two gaits nearest its speed, standing, and the
+ * jump and the landing over them. Feet stay planted: the gait advances with the
+ * ground covered.
  */
 export class PersonAvatar {
   readonly group = new THREE.Group();
-  private figure?: Figure;
+  private figure?: THREE.Object3D;
+  private mixer?: THREE.AnimationMixer;
   private gaits: Gait[] = [];
-  private idle?: ClipData;
+  private idle?: THREE.AnimationAction;
   private phase = 0;
   private idleTime = 0;
   /** 0 standing, 1 on the move. */
   private moving = 0;
   /** Fractional index into the gaits. */
   private gait = 0;
+  private jump?: THREE.AnimationAction;
+  private land?: THREE.AnimationAction;
+  /** How much of the pose is the flight's, 0 to 1, and how far through it is: 0.5 at the top. */
+  private flying = 0;
+  private flight = 0;
+  private leapt = false;
+  /** How much of the pose is the landing's, and the seconds since touchdown. */
+  private landing = 0;
+  private landTime = 0;
+  /** Ankles and toes, with the height above the ground each kind sits at standing. */
+  private feet: { bone: THREE.Object3D; rest: number }[] = [];
   private disposed = false;
+  private carRig?: CharacterCarPose;
+  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number } | null = null;
+
+  get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
   constructor(onReady: () => void) {
     this.group.name = 'explore-person';
-    void loadPeople(HUMAN_HEIGHT).then(people => {
+    void Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]).then(([explorer, { clone }]) => {
       if (this.disposed) return;
-      const index = people.data.figures.findIndex(f => f.name === FIGURE);
-      const clip = (name: string) => people.data.clips.find(c => c.name === name);
-      const unit = people.scale * EXPLORE_HUMAN_HEIGHT / HUMAN_HEIGHT; // world units per metre
-      this.gaits = GAITS.map(clip).filter((c): c is ClipData => Boolean(c?.stride)).map(c => ({
-        clip: c, stride: c.stride! * unit, speed: c.stride! / c.duration * unit,
-      }));
-      this.idle = clip(IDLE);
-      if (index < 0 || !this.gaits.length || !this.idle) throw new Error('The explore figure or its clips are missing');
+      const figure = clone(explorer.scene);
+      const mixer = new THREE.AnimationMixer(figure);
+      const play = (name: string) => {
+        const clip = THREE.AnimationClip.findByName(explorer.clips, name);
+        if (!clip) throw new Error(`The explore character has no ${name} clip`);
+        return mixer.clipAction(clip).play();
+      };
+      this.gaits = GAITS.map(({ clip, hurry }) => {
+        const action = play(clip);
+        const stride = (explorer.scene.userData[`stride_${clip}`] as number) * explorer.unit;
+        return { action, stride, speed: stride / action.getClip().duration * hurry };
+      });
+      this.idle = play(IDLE);
+      this.jump = play(JUMP);
+      this.land = play(LAND);
 
-      const figure = createFigure(people, index, 1, true);
-      figure.mesh.castShadow = false; // The traveller draws a contact shadow.
-      figure.mesh.receiveShadow = true;
-      figure.mesh.setMatrixAt(0, new THREE.Matrix4());
-      dress(figure, 0, OUTFIT);
-      const wrapper = new THREE.Group();
-      wrapper.scale.setScalar(EXPLORE_HUMAN_HEIGHT / HUMAN_HEIGHT);
-      wrapper.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
-      wrapper.add(figure.mesh);
-      this.group.add(wrapper);
+      figure.traverse(child => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = false; // The traveller draws a contact shadow.
+        child.receiveShadow = true;
+        child.frustumCulled = false;
+      });
+      figure.scale.setScalar(explorer.unit);
+      figure.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
+      this.group.add(figure);
       this.figure = figure;
+      this.mixer = mixer;
+      // Sample the standing hips before applying any seated pose requested while loading.
+      const seated = this.seated;
+      this.seated = null;
+      this.pose();
+      this.feet = ['Foot', 'Toe0'].flatMap(part => {
+        const bones = ['L', 'R'].map(side => {
+          const bone = figure.getObjectByName(`Bip01_${side}_${part}`);
+          if (!bone) throw new Error(`The explore character has no ${side} ${part} bone`);
+          return bone;
+        });
+        const rest = Math.min(...bones.map(bone => this.heightOf(bone)));
+        return bones.map(bone => ({ bone, rest }));
+      });
+      this.carRig = new CharacterCarPose(this.group);
+      this.seated = seated;
       this.pose();
       onReady();
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
   }
 
-  update(dt: number, signedDistance: number, grounded: boolean): void {
+  /**
+   * `distance` is the ground covered; `rise` the upward speed in the air as a
+   * share of a jump's at take-off, so 1 down to -1 over a jump, or null on the ground.
+   */
+  update(dt: number, distance: number, rise: number | null): void {
+    if (this.seated) this.carRig?.reset();
+    this.seated = null;
     if (!this.figure || dt <= 0) return;
-    const moving = grounded && Math.abs(signedDistance) > 1e-7;
-    this.moving = THREE.MathUtils.damp(this.moving, moving ? 1 : 0, 12, dt);
-    if (moving) this.gait = THREE.MathUtils.damp(this.gait, this.gaitFor(Math.abs(signedDistance) / dt), 8, dt);
-    if (grounded) this.phase += signedDistance / this.strideAt(this.gait);
+    const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
+    if (rise !== null) {
+      // The gait waits where it was, to carry on from there after landing.
+      if (!this.flying) this.leapt = rise > 0;
+      // A step off a kerb is over before the legs have tucked far.
+      this.flying = damp(this.flying, 1, this.leapt ? 25 : 5, dt);
+      this.flight = clamp((1 - rise) / 2, 0, 1);
+      this.landing = damp(this.landing, 0, 25, dt);
+      this.pose();
+      return;
+    }
+    const moving = distance > 1e-7;
+    if (this.flying) {
+      // The landing starts in the pose the flight ends in, so it takes straight over.
+      this.landing = this.flying;
+      this.landTime = this.flying = 0;
+    } else if (this.landing) {
+      this.landTime += dt;
+      // On the move the legs run on out of the landing; standing, it plays out.
+      if (moving) this.landing = damp(this.landing, 0, 9, dt);
+      if (this.landTime >= this.land!.getClip().duration || this.landing < 0.001) this.landing = 0;
+    }
+    this.moving = damp(this.moving, moving ? 1 : 0, 12, dt);
+    if (moving) this.gait = damp(this.gait, this.gaitFor(distance / dt), 8, dt);
+    this.phase += distance / this.strideAt(this.gait);
     this.pose();
+  }
+
+  /** Blend the same skinned character into the seat without swapping models or clips. */
+  carPose(amount: number, duck: number, steer = 0, recline = 0): void {
+    this.seated = { amount, duck, steer, recline };
+    if (this.figure) this.pose();
+  }
+
+  bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
+    this.seated = { amount, duck: 0, steer, bike: true, swing, side };
+    if (this.figure) this.pose();
   }
 
   /** Where `speed` falls among the gaits' own paces, as a fractional index. */
@@ -88,18 +175,59 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    if (this.seated) {
+      this.figure!.position.y = 0;
+      this.carRig?.reset();
+      for (const { action } of this.gaits) action.setEffectiveWeight(0);
+      this.idle!.time = 0;
+      this.idle!.setEffectiveWeight(1);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
+      this.mixer!.update(0);
+      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer);
+      else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline);
+      return;
+    }
+    const loop = this.phase % 1;
+    const upright = (1 - this.flying) * (1 - this.landing);
+    this.gaits.forEach(({ action }, i) => {
+      action.time = loop * action.getClip().duration;
+      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving * upright);
+    });
+    this.idle!.time = this.idleTime % this.idle!.getClip().duration;
+    this.idle!.setEffectiveWeight((1 - this.moving) * upright);
+    this.jump!.time = this.flight * this.jump!.getClip().duration;
+    this.jump!.setEffectiveWeight(this.flying);
+    this.land!.time = Math.min(this.landTime, this.land!.getClip().duration);
+    this.land!.setEffectiveWeight((1 - this.flying) * this.landing);
+    this.mixer!.update(0);
+    this.plant();
+  }
+
+  /**
+   * A landing blended into a stride crouches the hips over a straight leg, which
+   * would push that foot through the ground: lift the body until no ankle or toe
+   * is lower than it stands.
+   */
+  private plant(): void {
     const figure = this.figure!;
-    const i = Math.floor(this.gait), t = this.gait - i;
-    const j = Math.min(i + 1, this.gaits.length - 1);
-    setFrame(figure.attributes.frame, 0, this.gaits[i].clip, this.phase);
-    setFrame(figure.attributes.frame2!, 0, this.gaits[j].clip, this.phase, t * this.moving);
-    setFrame(figure.attributes.frame3!, 0, this.idle!, this.idleTime / this.idle!.duration, 1 - this.moving);
-    upload(figure, 1);
+    figure.position.y = 0;
+    if (!this.landing || !this.moving || this.flying) return;
+    figure.position.y = Math.max(0, ...this.feet.map(({ bone, rest }) => rest - this.heightOf(bone)));
+  }
+
+  /** A bone's height above the group's origin, the ground under the feet. */
+  private heightOf(bone: THREE.Object3D): number {
+    return this.group.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).y;
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.figure) disposeFigure(this.figure);
+    if (this.figure) {
+      this.mixer!.stopAllAction();
+      this.mixer!.uncacheRoot(this.figure);
+      // Geometry and materials stay with the shared character.
+      this.figure.traverse(child => { if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose(); });
+    }
     this.figure = undefined;
     this.group.clear();
   }

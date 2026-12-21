@@ -36,3 +36,19 @@ checks prop clearance and retained hills, places roads and service buildings,
 checks screen picking, switches Earth sites before/after model loading, and
 simulates a failed GLB request. It saves city/overview screenshots and results.
 Also run `npm run build -w client` to check types and production packaging.
+
+## Woods and land around a town
+
+Towns on an Earth site stand in their real terrain instead of the model above.
+`LandMap.ts` paints each tile's ground (meadow, woodland floor, rock, beach,
+sea), and `GroundShader.ts` adds grass up close. `countryTrees.ts` decides
+where trees grow: `woodCover` gives closed woods with meadows between, the same
+for the trees and for the paint beneath them. Every tile is wooded, the town on
+screen's too; `RegionView` fells trees where something is built and regrows
+them when it is demolished. Dry sites (`ARID`) have few woods.
+
+`Woods.ts` draws them. Every tree is a two-triangle picture of its species,
+photographed at load from the Flora models at three camera heights; within 13
+cells of the camera the models themselves take over, in three levels of detail.
+The pine is built in code. If the models cannot load, one tree in eight is
+drawn as a simple shape.

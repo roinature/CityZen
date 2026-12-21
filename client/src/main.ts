@@ -1,3 +1,4 @@
+import { updateVehicleDoors } from './world/VehicleDoors.js';
 import * as THREE from 'three';
 import {
   formatMoney,
@@ -74,6 +75,7 @@ import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
 import { TrainManager } from './world/TrainManager.js';
 import { EXPLORE_MODES, ExploreMode, type ExploreKind } from './world/explore/ExploreMode.js';
+import { ExploreSessionStore } from './world/explore/ExploreSession.js';
 import { GridRaycaster } from './input/Raycaster.js';
 import { BuildTools, type ToolMode } from './ui/BuildTools.js';
 import { FinancePanel } from './ui/FinancePanel.js';
@@ -144,6 +146,11 @@ function connect(callbacks: GameCallbacks): Promise<CityConnection> {
 }
 // Each P2P world remembers its own last visited city separately.
 const SESSION_KEY = `cityzen_session_p2p_${P2P_WORLD}`;
+const exploreSessionStore = new ExploreSessionStore(`cityzen_explore_p2p_${P2P_WORLD}`, localStorage);
+let pendingExploreSession = exploreSessionStore.load();
+let restoreExploreOnArrival = true;
+let exploreSaveElapsed = 0;
+let exploreRestoreElapsed = 0;
 const PLAYER_ID_KEY = 'cityzen_player_id';
 
 interface SavedSession {
@@ -242,6 +249,7 @@ exploreMode.setOcean(ocean);
 boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 regionView.setHomeTown(cityRenderer);
+regionView.setHomeGrid(() => cityState?.grid ?? null);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
@@ -494,6 +502,7 @@ function setActiveLayer(layer: MapLayer): void {
   cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
   cityRenderer.setTransportView(transport);
   regionView.setTransportView(transport);
+  regionView.setHomeWooded(layer === 'surface');
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
   utilityExportIndicator.setLayer(layer);
@@ -780,6 +789,15 @@ function refreshExploreButton(): void {
   secondaryToolbar?.setExploreActive(kind);
 }
 
+function saveExploreSession(): void {
+  if (cityState && !pendingExploreSession) exploreSessionStore.save(exploreMode.getSession(cityState.id));
+}
+
+window.addEventListener('pagehide', saveExploreSession);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveExploreSession();
+});
+
 function pickExploreStart(clientX: number, clientY: number): void {
   const kind = explorePicking;
   if (!cityState || !kind) return setExplorePicking(null);
@@ -797,6 +815,7 @@ function pickExploreStart(clientX: number, clientY: number): void {
   mapInput.enabled = false;
   refreshExploreButton();
   footerIndicator.toast(`${EXPLORE_MODES[kind].label} · Esc to stop`);
+  saveExploreSession();
 }
 
 function toggleExplore(kind: ExploreKind): void {
@@ -884,6 +903,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
 });
 
 exploreMode.onExit = (at) => {
+  exploreSessionStore.save(null);
   mapInput.enabled = true;
   refreshExploreButton();
   if (at) arriveAt(at.x, at.z);
@@ -903,7 +923,10 @@ function arriveAt(x: number, z: number): void {
   arrivalLook = { cityId: town.cityId, x: x - dx * size, z: z - dz * size };
   travelToCity(town.cityId, town.name);
 }
-exploreMode.onChange = () => refreshExploreButton();
+exploreMode.onChange = () => {
+  refreshExploreButton();
+  saveExploreSession();
+};
 
 const readOnlyPill = document.createElement('span');
 readOnlyPill.className = 'hud-readonly-pill';
@@ -1161,6 +1184,12 @@ connect({
     applyOptions(optionsPanel.getOptions());
     // Now rather than next frame, so the region never spends a frame laid out around the town just left.
     syncTerritoryControls();
+    if (restoreExploreOnArrival) {
+      restoreExploreOnArrival = false;
+      if (pendingExploreSession?.cityId !== city.id) pendingExploreSession = null;
+    } else if (!sameCity) {
+      pendingExploreSession = null;
+    }
     console.log(`Joined city: ${city.name} with ${players.length} players`);
   },
 
@@ -2152,7 +2181,7 @@ function gameLoop(now = performance.now()): void {
   cityRenderer.update(deltaTime, isNight);
   // Paused (speed 0) freezes all simulated movement; camera/UI stay live
   const paused = cityState?.clock?.speed === 0;
-  const focus = exploreMode.getPosition() ?? (() => {
+  const focus = exploreMode.getPosition() ?? pendingExploreSession ?? (() => {
     const target = cameraController.getTarget();
     return { x: target.x / CELL_SIZE, z: target.z / CELL_SIZE };
   })();
@@ -2164,6 +2193,27 @@ function gameLoop(now = performance.now()): void {
     boatManager.update(deltaTime, cityRenderer.getOperatingCity());
     trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
+  }
+  // Region terrain and traffic must be available before placing the saved traveller.
+  if (cityState && pendingExploreSession) exploreRestoreElapsed += deltaTime;
+  const savedDx = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.x / cityState.grid.length) : 0;
+  const savedDz = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.z / cityState.grid.length) : 0;
+  const savedTileReady = (!savedDx && !savedDz) || regionView.exploreTile(savedDx, savedDz) !== null;
+  if (cityState && pendingExploreSession && (savedTileReady || exploreRestoreElapsed >= 10)) {
+    const session = pendingExploreSession;
+    pendingExploreSession = null;
+    if (exploreMode.restore(session, cityRenderer.getOperatingCity() ?? cityState)) {
+      if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
+      setExplorePicking(null);
+      mapInput.enabled = false;
+      refreshExploreButton();
+    }
+    saveExploreSession();
+  }
+  exploreSaveElapsed += deltaTime;
+  if (exploreSaveElapsed >= 1) {
+    exploreSaveElapsed = 0;
+    if (exploreMode.isActive()) saveExploreSession();
   }
   if (cityState && buildingCard.isVisible()) {
     cardRefreshTimer += deltaTime;
@@ -2213,9 +2263,10 @@ function gameLoop(now = performance.now()): void {
     });
   }
 
+  updateVehicleDoors(deltaTime);
   cityRenderer.prepareDraw(sceneManager.camera);
   carManager.prepareDraw(sceneManager.camera);
-  regionView.prepareDraw(sceneManager.camera);
+  regionView.prepareDraw(sceneManager.camera, sceneManager.renderer);
   sceneManager.render();
   perfHud.frameDone();
   tickWork.shift()?.();

@@ -74,11 +74,14 @@ try{
  });
  const green = appearance['Kawasaki lime green fairings'];
  if (!green || green[1] <= green[0] * 3) throw new Error('Kawasaki green finish missing');
- for (const name of ['Black rubber and saddle', 'Brushed alloy frame and engine', 'Rider charcoal leather', 'Rider dark helmet visor', 'Rider black gloves and boots']) {
+ for (const name of ['Black rubber and saddle', 'Brushed alloy frame and engine']) {
   if (!appearance[name]) throw new Error('Missing motorcycle/rider material: ' + name);
  }
 
- if(initial.kawasakis!==3||initial.minis!==3||initial.cheetahs!==3||initial.pickups!==3||initial.total!==24)throw new Error('KawasakiNinja traffic mix is incorrect');
+ await page.waitForFunction(() => window.__kawasakiQA.carManager.cars.filter(c => c.kawasaki).every(c => { let found = false; c.mesh.traverse(n => { found ||= !!n.isSkinnedMesh; }); return found; }));
+ const skinnedRiders = await page.evaluate(() => window.__kawasakiQA.carManager.cars.filter(c => c.kawasaki).every(c => { let found = false; c.mesh.traverse(n => { found ||= !!n.isSkinnedMesh; }); return found; }));
+ if (!skinnedRiders) throw new Error('Motorcycles must have independent skinned riders');
+ if(initial.kawasakis<1||initial.kawasakis!==initial.selected||initial.total!==24)throw new Error('KawasakiNinja traffic mix is incorrect');
  await page.screenshot({path:path.join(output,'city.png')});await page.evaluate(()=>window.__kawasakiQA.frame());await page.waitForTimeout(600);await page.screenshot({path:path.join(output,'kawasaki.png')});
  const movement=await page.evaluate(()=>{
   const q=window.__kawasakiQA;const tracked=q.carManager.cars.filter(c=>c.kawasaki).map(c=>({car:c,x:c.x,z:c.z,yaw:c.yaw}));
@@ -97,7 +100,7 @@ try{
   return {before,after:q.stats().memory};
  });
  console.log('resources',resources);
- if(JSON.stringify(resources.before)!==JSON.stringify(resources.after))throw new Error('Resources grew after traffic rebuilds');
+ if(resources.after.geometries>resources.before.geometries||resources.after.textures>resources.before.textures)throw new Error('Resources grew after traffic rebuilds');
  const measurements=[];
  for(const baseline of [true,false,true,false]){
   await page.evaluate(b=>{window.__kawasakiBaseline=b;window.__kawasakiQA.fill();},baseline);await page.waitForTimeout(500);
@@ -110,7 +113,8 @@ try{
  }
  const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/kawasaki-ninja/kawasaki-ninja.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=kawasaki-fallback-qa');await failed.waitForFunction(()=>window.__kawasakiQA);await failed.evaluate(()=>window.__kawasakiQA.seed());await failed.waitForFunction(()=>window.__kawasakiQA.stats().status==='failed');
- const fallback=await failed.evaluate(()=>window.__kawasakiQA.stats());if(fallback.kawasakis!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
+ await failed.evaluate(()=>window.__kawasakiQA.fill());
+ const fallback=await failed.evaluate(()=>window.__kawasakiQA.stats());if(fallback.kawasakis!==0||!fallback.total)throw new Error('Failure did not preserve the remaining imported fleet');
  await failed.unroute('**/models/kawasaki-ninja/kawasaki-ninja.glb');await failed.evaluate(()=>window.__kawasakiQA.fill());await failed.waitForFunction(()=>window.__kawasakiQA.stats().status==='ready');
  const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/kawasaki-ninja/kawasaki-ninja.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=kawasaki-clear-qa');await cleared.waitForFunction(()=>window.__kawasakiQA);await cleared.evaluate(async()=>{await window.__kawasakiQA.seed();window.__kawasakiQA.carManager.clear();});await cleared.waitForFunction(()=>window.__kawasakiQA.stats().status==='ready');

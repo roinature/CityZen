@@ -9,5 +9,16 @@
   ],
   "axis": "Y-up, +X nose, grounded",
   "texture": "1024px embedded JPEG diffuse",
-  "notes": "Geometry simplified, source shadow plane removed, PBR materials rebuilt; static wheels/doors."
+  "notes": "Geometry simplified, source shadow plane removed, PBR materials rebuilt; static wheels/doors.",
+  "interactive": {
+    "file": "cheetah-doors.glb",
+    "triangles": 14764,
+    "bytes": 848372,
+    "doors": [
+      "left",
+      "right"
+    ],
+    "notes": "Upward-opening doors; UVs and source texture retained; low two-seat cabin; runtime entry/exit and reclined driving pose.",
+    "build": "Blender -b --python scripts/rig-cheetah-doors.py"
+  }
 }

@@ -14,6 +14,7 @@ registerHooks({
 });
 
 const { BuildingFactory } = await import('../src/world/BuildingFactory.ts');
+const { isBuildingModelReady } = await import('../src/world/ImportedBuildings.ts');
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads } = await import('../src/world/RoadSurface.ts');
@@ -36,6 +37,11 @@ test('BuildingFactory.createPreview builds multi-part non-shadow 3D models for a
         }
       });
 
+      // A model that is a file has not arrived here: only the frame of its lot shows, never a stand-in.
+      if (!isBuildingModelReady(type)) {
+        assert.equal(meshCount, type === BuildingType.FIRE_HELICOPTER ? 7 : 5, `${type} shows only its frame`);
+        continue;
+      }
       // Must contain actual building parts + depth prepass + footprint frame (far more than a single placeholder cube)
       assert.ok(meshCount >= 7, `Expected rich 3D preview for ${type}, got ${meshCount} meshes`);
       // Scaled to city world coordinates (not raw legacy def.height=5..8 monoliths)

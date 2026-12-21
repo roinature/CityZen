@@ -8,3 +8,7 @@ rebuilt, transmission replaced with opaque glass/lights, axes/scale normalized,
 source GLB converted to compact traffic GLB. Body paint varies at runtime.
 No commercial use is permitted by this license.
 Source listing/license verified via Sketchfab model API, 2026-12-02.
+
+Additional CityZen modifications (civic-doors.glb): front doors separated with
+hinge-ready geometry; simple cabin, seats and inner door panels added.
+Derived from civic.glb using scripts/rig-civic-doors.py; same license.

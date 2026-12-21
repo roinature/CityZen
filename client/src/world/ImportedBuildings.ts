@@ -1,0 +1,41 @@
+import { BuildingType } from '@cityzen/shared';
+import { hasAirport, loadAirport } from './Airport.js';
+import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
+import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
+import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
+
+/** Service buildings whose model is a file. Their lots stay bare until it arrives. */
+const IMPORTED: Partial<Record<BuildingType, { ready: () => boolean; load: () => Promise<void> }>> = {
+  [BuildingType.TRANS_AIRPORT]: { ready: hasAirport, load: loadAirport },
+  [BuildingType.ENERGY_NUCLEAR_PLANT]: { ready: hasNuclearPlant, load: loadNuclearPlant },
+  [BuildingType.WATER_PUMP_STATION]: { ready: hasPumpingStation, load: loadPumpingStation },
+  [BuildingType.FIRE_HELICOPTER]: { ready: hasPubgHelipad, load: loadPubgHelipad },
+};
+const FIRST_RETRY_MS = 2_000;
+const LAST_RETRY_MS = 60_000;
+const requests = new Map<BuildingType, Promise<void>>();
+
+/** Whether a building can be drawn now: always, unless its model is a file that has not arrived. */
+export const isBuildingModelReady = (type: BuildingType): boolean => IMPORTED[type]?.ready() ?? true;
+
+/** Fetch a building's model, trying again until it arrives, since nothing stands in for it. */
+export function loadBuildingModel(type: BuildingType): Promise<void> {
+  const model = IMPORTED[type];
+  // Node-side tests do not fetch browser assets.
+  if (!model || model.ready() || typeof window === 'undefined') return Promise.resolve();
+  let request = requests.get(type);
+  if (!request) {
+    request = (async () => {
+      for (let wait = FIRST_RETRY_MS; !model.ready(); wait = Math.min(wait * 2, LAST_RETRY_MS)) {
+        try {
+          await model.load();
+        } catch (error) {
+          console.warn(`Model for ${type} unavailable; trying again.`, error);
+          await new Promise(resolve => setTimeout(resolve, wait));
+        }
+      }
+    })();
+    requests.set(type, request);
+  }
+  return request;
+}

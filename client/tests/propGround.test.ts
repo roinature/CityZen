@@ -21,10 +21,40 @@ registerHooks({
 
 const { StreetFurniture } = await import('../src/world/StreetFurniture.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
-const { indexRoads } = await import('../src/world/RoadSurface.ts');
+const { indexRoads, createRoadSurface } = await import('../src/world/RoadSurface.ts');
 const { setGround } = await import('../src/world/ground.ts');
 
 const hills = buildHeightField('judean-hills', undefined, { scale: TRUE_TERRAIN_SCALE });
+
+for (const ground of [null, hills]) {
+  test(`streetlight glow follows the pavement without covering ankles (${ground ? 'hills' : 'flat'})`, () => {
+    setGround(ground);
+    const furniture = new StreetFurniture();
+    const placed = town(), roads = indexRoads(placed);
+    const surface = createRoadSurface(placed, roads, 64, { style: CITY_STYLES.classic, crossings: true });
+    try {
+      furniture.rebuild(placed, roads, 64, CITY_STYLES.classic, false);
+      furniture.alignStreetlightGlow(surface.geometry);
+      const pools = furniture.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh;
+      assert.ok(pools);
+      assert.equal(pools.count, 1);
+      const actual = pools.geometry.getAttribute('position');
+      const paving = surface.geometry.getAttribute('position');
+      const vertices = new Set<string>();
+      for (let i = 0; i < paving.count; i++) vertices.add(`${paving.getX(i)},${paving.getY(i)},${paving.getZ(i)}`);
+      assert.ok(actual.count > 0);
+      for (let i = 0; i < actual.count; i++) {
+        assert.ok(vertices.has(`${actual.getX(i)},${actual.getY(i)},${actual.getZ(i)}`), 'glow sits exactly on rendered paving');
+      }
+      assert.ok((pools.material as THREE.Material).polygonOffset, 'depth bias prevents z fighting without raising the glow');
+    } finally {
+      furniture.clear();
+      surface.geometry.dispose();
+      (surface.material as THREE.Material).dispose();
+      setGround(null);
+    }
+  });
+}
 
 function town(): PlacedBuilding[] {
   const placed: PlacedBuilding[] = [];

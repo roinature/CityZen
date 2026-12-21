@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { rigVehicleWheels } from './VehicleWheels.js';
+import { createVehicleDoorPivots } from './VehicleDoors.js';
 import { CAR_SCALE } from './CarScale.js';
 
-interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
+interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; door: -1 | 1 | null }
 let parts: Part[] | undefined;
 let pending: Promise<void> | undefined;
 
@@ -10,7 +11,7 @@ let pending: Promise<void> | undefined;
 export function loadFiesta(): Promise<void> {
   if (parts) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/fiesta/fiesta.glb`);
+    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/fiesta/fiesta-doors.glb`);
     const loaded: Part[] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(child => {
@@ -18,7 +19,14 @@ export function loadFiesta(): Promise<void> {
       // The source GLB is unit length, nose +X, with its wheels on Y=0.
       const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(0.52, 0.52, 0.52);
       child.geometry.dispose();
-      loaded.push({ geometry, material: child.material as THREE.MeshStandardMaterial });
+      let node: THREE.Object3D | null = child;
+      let door: -1 | 1 | null = null;
+      while (node) {
+        if (node.name.startsWith('fiesta-door-left')) { door = 1; break; }
+        if (node.name.startsWith('fiesta-door-right')) { door = -1; break; }
+        node = node.parent;
+      }
+      loaded.push({ geometry, material: child.material as THREE.MeshStandardMaterial, door });
     });
     if (!loaded.length) throw new Error('Fiesta GLB contains no geometry');
     parts = loaded;
@@ -29,6 +37,7 @@ export function createFiesta(color: number, createShadow: () => THREE.Mesh): THR
   if (!parts) return null;
   const group = new THREE.Group(); group.name = 'ford-fiesta-zetec-s';
   const owned: THREE.Material[] = [];
+  const pivots = createVehicleDoorPivots(group, 'fiesta');
   for (const part of parts) {
     let material = part.material;
     if (material.name === 'fiesta-paint') {
@@ -38,7 +47,10 @@ export function createFiesta(color: number, createShadow: () => THREE.Mesh): THR
     const mesh = new THREE.Mesh(part.geometry, material);
     mesh.receiveShadow = true;
     // Match ordinary traffic: use a contact shadow instead of redrawing sun shadows.
-    group.add(mesh);
+    if (part.door) {
+      mesh.position.copy(pivots[part.door].position).negate();
+      pivots[part.door].add(mesh);
+    } else group.add(mesh);
   }
   const shadow = createShadow(); group.add(shadow);
   group.scale.setScalar(CAR_SCALE);
