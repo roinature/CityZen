@@ -6,7 +6,10 @@ interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THRE
 let parts: Part[] | undefined;
 let pending: Promise<void> | undefined;
 
-/** Load the compact DAF tractor/trailer once; all traffic instances share its mesh buffers. */
+/** Full tractor/trailer: about 3.85 MINI lengths, with a full-height freight cab. */
+export const DAF_TRUCK_SCALE = CAR_SCALE * 2;
+
+/** Load the DAF tractor/trailer once; all traffic instances share its mesh buffers. */
 export function loadDafTruck(): Promise<void> {
   if (parts) return Promise.resolve();
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
@@ -33,8 +36,9 @@ export function createDafTruck(createShadow: () => THREE.Mesh): THREE.Group | nu
     group.add(mesh);
   }
   const shadow = createShadow(); group.add(shadow);
-  // The model includes its full trailer, so give it a little more road presence than a car.
-  group.scale.setScalar(CAR_SCALE * 1.2);
+  // Its normalized length includes the entire trailer, unlike a passenger car.
+  group.scale.setScalar(DAF_TRUCK_SCALE);
+  group.userData.trafficScale = DAF_TRUCK_SCALE;
   rigVehicleWheels(group, 'daf');
   group.userData.disposeVehicle = () => {
     shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();

@@ -945,20 +945,21 @@ export class CarManager {
     for (const car of this.cars) {
       if (car.manual) continue;
       const events = car.path.events;
-      while (car.ev < events.length && car.s - HALF > events[car.ev].sExit) {
+      const halfLength = this.trafficHalfLength(car);
+      while (car.ev < events.length && car.s - halfLength > events[car.ev].sExit) {
         car.ev++;
         car.permitted = false;
         car.movement = null;
       }
       const e = events[car.ev];
-      if (e?.junction && car.permitted && car.s + HALF < e.sEntry
-        && (car.leaderGap < e.sEntry - car.s - HALF + MIN_GAP || !this.exitClear(car, e))) {
+      if (e?.junction && car.permitted && car.s + halfLength < e.sEntry
+        && (car.leaderGap < e.sEntry - car.s - halfLength + MIN_GAP || !this.exitClear(car, e))) {
         // A reservation outside the junction must not block crossing traffic
         // when its owner can no longer enter. Cars already inside keep priority.
         car.permitted = false;
         car.movement = null;
       }
-      if (e?.junction && (car.permitted || car.s + HALF >= e.sEntry)) {
+      if (e?.junction && (car.permitted || car.s + halfLength >= e.sEntry)) {
         car.movement ??= this.movementFor(car, e);
         e.junction.occupants.push(car.movement);
       }
@@ -1460,6 +1461,11 @@ export class CarManager {
       }
       // Wait for a real model instead of spawning a simple or invisible car.
       if (!mesh) return null;
+      const extraLength = mesh.userData.trafficScale ? Math.max(0, bodyExtents(mesh).halfLength - HALF) : 0;
+      if (extraLength && this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE + extraLength)) {
+        disposeCarMesh(mesh);
+        return null;
+      }
       this.ambientSpawnCount = slot + 1;
       const model: AmbientModel = {
         pickupColor: slot === 0 ? color : undefined,
@@ -1563,9 +1569,10 @@ export class CarManager {
 
   private isOccupied(x: number, z: number, radius: number): boolean {
     const p = this.player;
-    if (p && (p.x - x) ** 2 + (p.z - z) ** 2 < radius * radius) return true;
+    if (p && (p.x - x) ** 2 + (p.z - z) ** 2 < (radius + Math.max(0, this.trafficHalfLength(p) - HALF)) ** 2) return true;
     for (const car of this.cars) {
-      if ((car.x - x) ** 2 + (car.z - z) ** 2 < radius * radius) return true;
+      const clearance = radius + Math.max(0, this.trafficHalfLength(car) - HALF);
+      if ((car.x - x) ** 2 + (car.z - z) ** 2 < clearance * clearance) return true;
     }
     return false;
   }
@@ -2547,6 +2554,12 @@ export class CarManager {
     }
   }
 
+  /** Keep the usual car buffer, but let full-size freight vehicles occupy their trailer's length. */
+  private trafficHalfLength(car: Car): number {
+    if (car === this.player) return Math.max(HALF, this.playerExtents.halfLength);
+    return car.mesh?.userData.trafficScale ? Math.max(HALF, bodyExtents(car.mesh).halfLength) : HALF;
+  }
+
   private query(x: number, z: number, r: number): Car[] {
     const out = this.nearby;
     out.length = 0;
@@ -2586,7 +2599,7 @@ export class CarManager {
         if (len2 === 0) continue;
         // The last segment extends past the path end: a car parking still
         // has to stop short of whoever is queued just beyond its spot.
-        const tMax = k === ss.length - 2 ? 1 + CAR_LEN / Math.sqrt(len2) : 1;
+        const tMax = k === ss.length - 2 ? 1 + (this.trafficHalfLength(car) + this.trafficHalfLength(other)) / Math.sqrt(len2) : 1;
         const t = Math.min(tMax, Math.max(0, ((other.x - ax) * bx + (other.z - az) * bz) / len2));
         const dx = other.x - (ax + bx * t);
         const dz = other.z - (az + bz * t);
@@ -2596,7 +2609,7 @@ export class CarManager {
         if (dx * dx + dz * dz > tol * tol) continue;
         const along = ss[k] + len * t;
         if (along <= car.s + 0.02 || along < sFrom || along > sTo) continue;
-        const gap = along - car.s - CAR_LEN;
+        const gap = along - car.s - this.trafficHalfLength(car) - this.trafficHalfLength(other);
         if (!best || gap < best.gap) best = { other, gap };
         break;
       }
@@ -2605,8 +2618,8 @@ export class CarManager {
   }
 
   private scanLeader(car: Car): void {
-    const look = Math.min(3.5, 1 + (car.v * car.v) / (2 * BRAKE) + CAR_LEN);
-    const hit = this.findOnPath(car, car.s, car.s + look + HALF, false);
+    const look = Math.min(3.5, 1 + (car.v * car.v) / (2 * BRAKE) + this.trafficHalfLength(car) * 2);
+    const hit = this.findOnPath(car, car.s, car.s + look + this.trafficHalfLength(car), false);
     if (hit) {
       car.leader = hit.other;
       car.leaderGap = hit.gap;
@@ -2641,7 +2654,7 @@ export class CarManager {
       const curTile = car.tiles[step];
       const alreadyOnCrossing = Boolean(curTile && (curTile.railCrossing || this.crossingClosed(curTile.x, curTile.z)));
       if (!alreadyOnCrossing) {
-        const front = car.s + HALF;
+        const front = car.s + this.trafficHalfLength(car);
         for (let k = step + 1; k <= Math.min(car.tiles.length - 1, step + 4); k++) {
           const t = car.tiles[k];
           if (!t || !this.crossingClosed(t.x, t.z)) continue;
@@ -2657,7 +2670,7 @@ export class CarManager {
 
     const e = car.path.events[car.ev];
     if (!e || car.permitted) return;
-    const front = car.s + HALF;
+    const front = car.s + this.trafficHalfLength(car);
     if (front >= e.sEntry) {
       car.permitted = true;
       return;
@@ -2701,7 +2714,8 @@ export class CarManager {
       if (other === car) continue;
       const oe = other.path.events[other.ev];
       if (!oe || oe.roundabout !== ra) continue;
-      if (other.s + HALF < oe.sEntry || other.s - HALF > oe.sExit) continue;
+      const halfLength = this.trafficHalfLength(other);
+      if (other.s + halfLength < oe.sEntry || other.s - halfLength > oe.sExit) continue;
       const angle = Math.atan2(other.z - ra.cz, other.x - ra.cx);
       const upstream = ((angle - e.mergeAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       if (upstream < 1.7 || upstream > Math.PI * 2 - 0.5) return;
@@ -2741,7 +2755,7 @@ export class CarManager {
   /** Don't enter a junction unless there is room to leave it. */
   private exitClear(car: Car, e: PathEvent): boolean {
     if (e.sExit >= car.path.length - 0.05) return true;
-    return !this.findOnPath(car, e.sExit - 0.1, Math.min(car.path.length, e.sExit + CAR_LEN + 0.3), true);
+    return !this.findOnPath(car, e.sExit - 0.1, Math.min(car.path.length, e.sExit + this.trafficHalfLength(car) * 2 + 0.3), true);
   }
 
   /** Waiting for a light/give-way, directly or behind a queue that is. */
@@ -2839,7 +2853,7 @@ export class CarManager {
     }
     if (this.isCutOff(car)) return false;
     const sv = car.service;
-    car.mesh.scale.setScalar(sv ? 1 : CAR_SCALE);
+    car.mesh.scale.setScalar(sv ? 1 : car.mesh.userData.trafficScale ?? CAR_SCALE);
     if (car.leaving >= 0) {
       const bay = this.depots.get(car.garage ?? (sv?.returning ? sv.home : ''));
       if (!bay || Math.hypot(car.x - bay.bayX, car.z - bay.bayZ) >= 0.05) {
@@ -2919,7 +2933,8 @@ export class CarManager {
       if (car.exiting) {
         const size = this.network?.size ?? Infinity;
         // The whole vehicle must have crossed the city boundary.
-        if (car.x < -HALF || car.z < -HALF || car.x > size + HALF || car.z > size + HALF) return false;
+        const halfLength = this.trafficHalfLength(car);
+        if (car.x < -halfLength || car.z < -halfLength || car.x > size + halfLength || car.z > size + halfLength) return false;
         car.exiting = false; car.departurePlanned = false;
         this.requestRetirement(car);
       }

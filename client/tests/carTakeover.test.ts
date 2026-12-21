@@ -131,3 +131,31 @@ test('the player spins wheels forward and backward, steers the front axle, and s
   assert.equal(front.spinner.rotation.z, angle, 'a wall stops both the car and wheels');
   driver.dispose();
 });
+
+test('traffic preserves a freight model scale instead of shrinking it to passenger-car size', () => {
+  const f = fixture();
+  f.car.mesh.scale.setScalar(1.3); f.car.mesh.userData.trafficScale = 1.3;
+  for (let i = 0; i < 120; i++) f.manager.update(1 / 60, f.state);
+  assert.equal(f.car.mesh.scale.x, 1.3);
+  f.car.mesh.userData.trafficScale = undefined;
+  f.manager.update(1 / 60, f.state);
+  assert.equal(f.car.mesh.scale.x, .65, 'ordinary car scale stays unchanged');
+  f.manager.clear();
+});
+
+test('following and spawn clearances include a full-length freight trailer in either position', () => {
+  const f = fixture();
+  const originalPath = f.car.path;
+  const truckMesh = new THREE.Group(); truckMesh.scale.setScalar(1.3); truckMesh.userData.trafficScale = 1.3;
+  truckMesh.add(new THREE.Mesh(new THREE.BoxGeometry(1, .245, .182), new THREE.MeshStandardMaterial()));
+  const path = { xs: [0, 40], zs: [10, 10], ss: [0, 40], length: 40 };
+  const truck = { ...f.car, id: 99, mesh: truckMesh, path, x: 11, z: 10, s: 11, seg: 0, yaw: 0, v: 0 };
+  Object.assign(f.car, { path, x: 10, z: 10, s: 10, seg: 0, yaw: 0, v: 0 });
+  f.m.cars = [f.car, truck]; f.m.buildHash();
+  assert.ok(Math.abs(f.m.findOnPath(f.car, 10, 13, false).gap - .1) < 1e-6, 'car stops behind the trailer, not its centre');
+  assert.equal(f.m.isOccupied(12, 10, .8), true, 'spawning leaves extra room around a long truck');
+  Object.assign(truck, { x: 10, s: 10 }); Object.assign(f.car, { x: 11, s: 11 }); f.m.buildHash();
+  assert.ok(Math.abs(f.m.findOnPath(truck, 10, 13, false).gap - .1) < 1e-6, 'truck cab also stops short of the car ahead');
+  f.car.path = originalPath; f.m.cars = [f.car];
+  f.manager.clear();
+});
