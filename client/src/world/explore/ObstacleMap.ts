@@ -32,6 +32,11 @@ export interface Obstacle {
   bottom?: number;
   /** A tread or deck whose top can support a walker. */
   walkable?: boolean;
+  /**
+   * A ramp: its top slopes from `low` above the base, at the edge it rises
+   * from, up to `top` at the opposite edge, along a grid axis.
+   */
+  slope?: { low: number; dirX: number; dirZ: number };
   entrance?: BuildingEntrance;
 }
 
@@ -45,6 +50,15 @@ export interface Obstacles {
   /** Highest tread or deck at a point at most `maxY` up; `grounded` leaves out ones held up off the ground, like catwalks. */
   walkableTopAt(x: number, z: number, maxY: number, grounded?: boolean): number;
   hits(x: number, z: number, radius: number, y?: number, head?: number): boolean;
+}
+
+/** Height of a box's top above y = 0 at a point, or at the nearest point of the box: its one top, or where on its slope that is. */
+function topAt(o: Obstacle, x: number, z: number): number {
+  const base = o.base ?? 0;
+  if (!o.slope) return base + o.top;
+  const { low, dirX, dirZ } = o.slope;
+  const along = dirX ? (dirX > 0 ? x - o.x0 : o.x1 - x) / (o.x1 - o.x0) : (dirZ > 0 ? z - o.z0 : o.z1 - z) / (o.z1 - o.z0);
+  return base + low + (o.top - low) * Math.max(0, Math.min(1, along));
 }
 
 /** Below this, a box is something you step over rather than walk into. */
@@ -97,8 +111,9 @@ export class ObstacleMap implements Obstacles {
   heightAt(x: number, z: number): number {
     let top = 0;
     for (const o of this.bucket(x, z)) {
-      const y = (o.base ?? 0) + o.top;
-      if (x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && y > top) top = y;
+      if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      const y = topAt(o, x, z);
+      if (y > top) top = y;
     }
     return top;
   }
@@ -124,9 +139,10 @@ export class ObstacleMap implements Obstacles {
   walkableTopAt(x: number, z: number, maxY: number, grounded = false): number {
     let top = -Infinity;
     for (const o of this.bucket(x, z)) {
-      const y = (o.base ?? 0) + o.top;
       if (grounded && o.bottom !== undefined) continue;
-      if (o.walkable && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && y <= maxY && y > top) top = y;
+      if (!o.walkable || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      const y = topAt(o, x, z);
+      if (y <= maxY && y > top) top = y;
     }
     return top;
   }
@@ -139,7 +155,10 @@ export class ObstacleMap implements Obstacles {
           if ((o.base ?? 0) + o.top <= y || (o.bottom ?? -Infinity) >= head) continue;
           const dx = Math.max(o.x0 - x, 0, x - o.x1);
           const dz = Math.max(o.z0 - z, 0, z - o.z1);
-          if (dx * dx + dz * dz <= radius * radius) return true;
+          if (dx * dx + dz * dz > radius * radius) continue;
+          // A ramp is only in the way where it stands taller than y: its low end is stepped onto.
+          if (o.slope && topAt(o, Math.max(o.x0, Math.min(o.x1, x)), Math.max(o.z0, Math.min(o.z1, z))) <= y) continue;
+          return true;
         }
       }
     }

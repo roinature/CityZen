@@ -27,6 +27,7 @@ import {
   type DrivewayFacing,
 } from './DepotDriveway.js';
 import { ownOpacity } from './Glass.js';
+import { planStuntRamp, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
 import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
@@ -761,8 +762,13 @@ export class CityBuildings {
     });
     const ramps = planRamps(foundations);
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
+    // Stunt ramps rise away from the road beside them.
+    const stunts = buildings.filter(b => b.type === BuildingType.STUNT_RAMP)
+      .map(b => planStuntRamp(b, findDepotDriveway(b, roads).facing, options.ground));
+    for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
     this.drawUnits(units, options.style);
-    this.disposeNamed('foundations', 'foundation-ramps');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps');
+    if (stunts.length) this.group.add(stuntRampMesh(stunts));
     this.addFoundations(this.group, foundations, options.style);
     this.addRamps(this.group, ramps, options.style);
     const transportLots = new Set(buildings.filter(b => isTransportType(b.type)).map(b => `${b.position.x},${b.position.z}`));
@@ -997,7 +1003,7 @@ export class CityBuildings {
     this.latestBuild = undefined;
     this.revision++;
     this.disposeBatches();
-    this.disposeNamed('foundations', 'foundation-ramps', 'zone-tints');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'zone-tints');
     this.zoneTints = undefined;
     this.footprints = [];
     this.massing = [];
@@ -1176,7 +1182,7 @@ export class CityBuildings {
     }
     for (const b of buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
-        || b.type === BuildingType.PARK || b.type === BuildingType.PARKING) continue;
+        || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || b.type === BuildingType.STUNT_RAMP) continue;
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
       const facing = isFleetBuilding(b.type) || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';

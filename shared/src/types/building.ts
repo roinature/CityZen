@@ -32,6 +32,8 @@ export enum BuildingType {
   AUTO_GARAGE = 'auto_garage',
   /** Forecourt where explore-mode drivers refuel. */
   GAS_STATION = 'gas_station',
+  /** Kicker ramp for explore-mode drivers to jump from; it rises away from the road beside it. */
+  STUNT_RAMP = 'stunt_ramp',
 
   // --- Utility Network Conduits & Substations ---
   UTILITY_POWER_LINE = 'utility_power_line',

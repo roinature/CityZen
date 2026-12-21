@@ -30,6 +30,11 @@ export type EngineState =
     speed: number;
     /** A light helicopter's rotor turns faster and higher. */
     light: boolean;
+  }
+  | {
+    kind: 'jet';
+    /** Jetpack power: about 0.25 idling through a glide, 1 at full thrust. */
+    power: number;
   };
 
 /** Held controls, merged from keyboard and touch. */
@@ -98,7 +103,7 @@ export interface Traveller {
   v: number;
 
   /** What its engine is doing, for its sound; absent for a traveller without one. */
-  engineState?(): EngineState;
+  engineState?(): EngineState | null;
   /** Finds a starting spot near (x, z); false if there is none close enough. */
   place(world: ExploreWorld, x: number, z: number, strict: boolean, resume?: ExplorePose): boolean;
   update(dt: number, input: ExploreInput, world: ExploreWorld): void;

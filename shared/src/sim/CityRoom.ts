@@ -1401,7 +1401,7 @@ export class CityRoom {
     const placed: PlacedBuilding[] = [];
     for (const action of plan.actions) {
       if (action.kind !== 'place') continue;
-      const result = this.addBuilding(playerId, action.position, action.type);
+      const result = this.addBuilding(playerId, action.position, action.type, action.density, action.orientation);
       if (!result.success) continue;
       realIds.set(action.buildingId, result.building.id);
       placed.push(result.building);

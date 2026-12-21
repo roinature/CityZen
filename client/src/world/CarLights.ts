@@ -29,7 +29,8 @@ const BEAM = new THREE.Color(1, 0.9, 0.7);
 const BRAKE_GLOW = new THREE.Color(1, 0.05, 0.02);
 
 /** A lamp's place on the body, in the model's own units: +x forward, -z left. */
-interface Spot { x: number; y: number; z: number }
+/** A lamp's middle and, if it differs from the layout's usual size, its width (across) and height. */
+interface Spot { x: number; y: number; z: number; w?: number; h?: number }
 
 /** Where a model's lamps go, in its own units, placed by hand or worked out from its shape. */
 export interface Layout {
@@ -49,7 +50,7 @@ const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
 const meshLayouts = new WeakMap<THREE.Object3D, { layout: Layout; body: string }>();
 
 /** Mirrors a lamp across the car's middle, for the right-hand one of a pair. */
-const right = (s: Spot): Spot => ({ x: s.x, y: s.y, z: -s.z });
+const right = (s: Spot): Spot => ({ ...s, z: -s.z });
 
 /**
  * Lamps placed by hand on imported models whose lamps are painted on rather
@@ -88,6 +89,83 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     lampW: 0.022, lampH: 0.011, lampD: 0.006, signalW: 0.013,
     frontX: 0.33, rearX: -0.31, width: 0.22, length: 0.66,
   }),
+
+  // Everyday traffic. Measured with dev/lampProbe.html: lens materials where the model has them
+  // (taken as they are), else the body's outermost front and rear at the lamp's height.
+
+  // Chevrolet pickup: tall upright grille; headlights high in it, vertical tail lamps (its own lens).
+  'chevrolet-pickup': mirrored({
+    head: { x: 0.2615, y: 0.1, z: -0.077, w: 0.034, h: 0.016 },
+    tail: { x: -0.2648, y: 0.0957, z: -0.08, w: 0.016, h: 0.037 },
+    frontSignal: { x: 0.262, y: 0.083, z: -0.08, w: 0.024, h: 0.009 },
+    rearSignal: { x: -0.2652, y: 0.1095, z: -0.08, w: 0.016, h: 0.01 },
+    lampW: 0.03, lampH: 0.014, lampD: 0.005, signalW: 0.016,
+    frontX: 0.275, rearX: -0.275, width: 0.223, length: 0.55,
+  }),
+  // Supercar: slim lamps on the sloping nose, and a red strip across each rear corner (its own lens).
+  'generic-supercar-cheetah': mirrored({
+    head: { x: 0.236, y: 0.06, z: -0.084, w: 0.04, h: 0.009 },
+    tail: { x: -0.2443, y: 0.0816, z: -0.079, w: 0.05, h: 0.0126 },
+    frontSignal: { x: 0.2475, y: 0.052, z: -0.106, w: 0.014, h: 0.008 },
+    rearSignal: { x: -0.2447, y: 0.0816, z: -0.1, w: 0.01, h: 0.0126 },
+    lampW: 0.04, lampH: 0.01, lampD: 0.005, signalW: 0.014,
+    frontX: 0.265, rearX: -0.265, width: 0.256, length: 0.53,
+  }),
+  // Mini Countryman: round headlights up on the wings (its own lens), tail lamps high on the hatch corners.
+  'mini-countryman-jcw': mirrored({
+    head: { x: 0.236, y: 0.107, z: -0.086, w: 0.036, h: 0.022 },
+    tail: { x: -0.2385, y: 0.128, z: -0.08, w: 0.03, h: 0.02 },
+    frontSignal: { x: 0.2535, y: 0.072, z: -0.095, w: 0.02, h: 0.009 },
+    rearSignal: { x: -0.2365, y: 0.145, z: -0.08, w: 0.026, h: 0.009 },
+    lampW: 0.034, lampH: 0.018, lampD: 0.005, signalW: 0.02,
+    frontX: 0.26, rearX: -0.26, width: 0.242, length: 0.52,
+  }),
+  // Honda Civic: headlight, amber corner and red tail lenses of its own.
+  'honda-civic-dx': mirrored({
+    head: { x: 0.248, y: 0.067, z: -0.06, w: 0.034, h: 0.022 },
+    tail: { x: -0.2445, y: 0.092, z: -0.068, w: 0.034, h: 0.016 },
+    frontSignal: { x: 0.244, y: 0.067, z: -0.092, w: 0.02, h: 0.022 },
+    rearSignal: { x: -0.2405, y: 0.092, z: -0.096, w: 0.016, h: 0.016 },
+    lampW: 0.034, lampH: 0.016, lampD: 0.005, signalW: 0.016,
+    frontX: 0.26, rearX: -0.26, width: 0.252, length: 0.52,
+  }),
+  // Ford Fiesta: swept headlights ending at the bumper line, tall tail lamps up the hatch (its own lenses).
+  'ford-fiesta-zetec-s': mirrored({
+    head: { x: 0.2465, y: 0.074, z: -0.072, w: 0.034, h: 0.018 },
+    tail: { x: -0.2435, y: 0.128, z: -0.082, w: 0.022, h: 0.036 },
+    frontSignal: { x: 0.24, y: 0.082, z: -0.1, w: 0.016, h: 0.012 },
+    rearSignal: { x: -0.24, y: 0.15, z: -0.082, w: 0.02, h: 0.01 },
+    lampW: 0.034, lampH: 0.018, lampD: 0.005, signalW: 0.016,
+    frontX: 0.26, rearX: -0.26, width: 0.259, length: 0.52,
+  }),
+  // Kansai Spirit: tall, flat-fronted people carrier; upright lamps at the rear corners.
+  'kansai-spirit-30-tdi': mirrored({
+    head: { x: 0.2525, y: 0.104, z: -0.086, w: 0.04, h: 0.018 },
+    tail: { x: -0.2487, y: 0.13, z: -0.104, w: 0.02, h: 0.04 },
+    frontSignal: { x: 0.2525, y: 0.104, z: -0.114, w: 0.016, h: 0.018 },
+    rearSignal: { x: -0.2462, y: 0.158, z: -0.104, w: 0.02, h: 0.012 },
+    lampW: 0.04, lampH: 0.018, lampD: 0.005, signalW: 0.016,
+    frontX: 0.26, rearX: -0.26, width: 0.263, length: 0.52,
+  }),
+  // Kawasaki Ninja: one headlight in the fairing nose, one tail lamp under the seat, signals on stalks.
+  'kawasaki-ninja-zx10r-2007': mirrored({
+    head: { x: 0.117, y: 0.106, z: 0, w: 0.022, h: 0.012 },
+    tail: { x: -0.1272, y: 0.111, z: 0, w: 0.018, h: 0.008 },
+    frontSignal: { x: 0.105, y: 0.098, z: -0.03, w: 0.008, h: 0.006 },
+    rearSignal: { x: -0.121, y: 0.104, z: -0.026, w: 0.008, h: 0.006 },
+    lampW: 0.022, lampH: 0.01, lampD: 0.004, signalW: 0.008,
+    frontX: 0.14, rearX: -0.14, width: 0.114, length: 0.28,
+    single: true,
+  }),
+  // DAF XF with its trailer: headlights low in the cab's bumper; the trailer's own red lenses at the back.
+  'daf-xf-2013': mirrored({
+    head: { x: 0.4995, y: 0.05, z: -0.06, w: 0.03, h: 0.012 },
+    tail: { x: -0.4966, y: 0.047, z: -0.054, w: 0.025, h: 0.009 },
+    frontSignal: { x: 0.4995, y: 0.05, z: -0.08, w: 0.012, h: 0.012 },
+    rearSignal: { x: -0.4966, y: 0.047, z: -0.076, w: 0.012, h: 0.009 },
+    lampW: 0.03, lampH: 0.012, lampD: 0.005, signalW: 0.012,
+    frontX: 0.5, rearX: -0.5, width: 0.182, length: 1,
+  }),
 };
 
 /** A layout from the left-hand lamps, mirrored for the right. */
@@ -95,10 +173,12 @@ function mirrored(o: {
   head: Spot; tail: Spot; frontSignal: Spot; rearSignal: Spot;
   lampW: number; lampH: number; lampD: number; signalW: number;
   frontX: number; rearX: number; width: number; length: number;
+  /** One head and tail lamp on the middle, as on a motorbike. */
+  single?: boolean;
 }): Layout {
   return {
-    head: [o.head, right(o.head)],
-    tail: [o.tail, right(o.tail)],
+    head: o.single ? [o.head] : [o.head, right(o.head)],
+    tail: o.single ? [o.tail] : [o.tail, right(o.tail)],
     frontLeft: o.frontSignal, frontRight: right(o.frontSignal),
     rearLeft: o.rearSignal, rearRight: right(o.rearSignal),
     lampW: o.lampW, lampH: o.lampH, lampD: o.lampD, signalW: o.signalW,
@@ -199,7 +279,7 @@ export class CarLights {
     // Tail lamps day and night; brighter and a little larger on the brake.
     const grow = state.brake ? BRAKE_GROW : 1;
     this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
-    for (const s of layout.tail) this.lamp(s, lampW * grow, lampH * grow, lampD, this.color);
+    for (const s of layout.tail) this.lamp(s, lampW, lampH, lampD, this.color, grow);
     if (state.brake && night > 0.01) {
       this.beam(layout.rearX, -layout.length * 0.6, layout.width * 1.1, this.color.copy(BRAKE_GLOW).multiplyScalar(0.3 * night));
     }
@@ -228,8 +308,8 @@ export class CarLights {
 
   private groundY = 0;
 
-  private lamp(s: Spot, w: number, h: number, d: number, color: THREE.Color): void {
-    this.local.makeScale(d, h, w).setPosition(s.x, s.y, s.z);
+  private lamp(s: Spot, w: number, h: number, d: number, color: THREE.Color, grow = 1): void {
+    this.local.makeScale(d, (s.h ?? h) * grow, (s.w ?? w) * grow).setPosition(s.x, s.y, s.z);
     this.lamps.push(this.out.multiplyMatrices(this.carMatrix, this.local), color);
   }
 

@@ -9,7 +9,7 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
 const WALK = 0.19;
@@ -50,13 +50,15 @@ const PITCH_UP = [0.6, 1.1];
 const MAX_PICK_DISTANCE = 4;
 /** Jetpack: hold Space this long (seconds) after a jump to light it. */
 const JET_DELAY = 0.18;
-/** Cells per second: climb, cruise, boosted cruise (Shift), and the slowest fall with it on your back. */
+/**
+ * Once lit it flies like the helicopter: it holds its height, Space climbs and
+ * Shift descends. Cells per second for climbing, descending and cruising.
+ */
 const JET_CLIMB = 1.6;
+const JET_DESCEND = 1.4;
 const JET_LIFT = 5;
-const JET_SPEED = 2.2;
-const JET_BOOST = 3.8;
+const JET_SPEED = 2.6;
 const JET_ACCEL = 3;
-const JET_FALL = 1.4;
 /** Highest it goes above the ground, in cells. */
 const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
@@ -98,8 +100,8 @@ export class WalkTraveller implements Traveller {
   private held = 0;
   /** The jetpack has been lit since the last landing. */
   private jet = false;
-  /** Firing right now. */
-  private thrust = false;
+  /** How hard it is firing: 1 climbing, about 0.6 hovering, 0.3 descending. */
+  private thrust = 0;
   private jetpack = createJetpack();
   private pitch = -0.08;
   private stride = 0;
@@ -261,6 +263,7 @@ export class WalkTraveller implements Traveller {
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
+    if (this.jet) return 'Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look · V camera · Esc exit';
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
@@ -376,7 +379,7 @@ export class WalkTraveller implements Traveller {
     if (ahead || aside) {
       const way = this.way ?? this.heading + Math.atan2(aside, ahead);
       const steep = world.surfaceAt(this.x, this.z) === 'steep';
-      target = this.jet ? (input.shift ? JET_BOOST : JET_SPEED)
+      target = this.jet ? JET_SPEED
         : (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
       if (eyes) {
         this.course = way;
@@ -439,14 +442,21 @@ export class WalkTraveller implements Traveller {
     }
     // Keep holding Space after a jump (or off a ledge) and the jetpack lights.
     this.held = input.action && this.airborne ? this.held + dt : 0;
-    this.thrust = this.airborne && !this.outside && this.held > JET_DELAY && this.y - street < JET_CEILING;
-    if (this.thrust) this.jet = true;
+    if (this.airborne && !this.outside && this.held > JET_DELAY) this.jet = true;
     if (this.airborne) {
-      if (this.thrust) this.vy = approach(this.vy, JET_CLIMB, JET_LIFT * dt);
-      else this.vy -= GRAVITY * dt;
-      // Idling, the jetpack still breaks a fall.
-      if (this.jet) this.vy = Math.max(this.vy, -JET_FALL);
+      if (this.jet) {
+        // Hovers in place; Space climbs and Shift descends, as in the helicopter.
+        const lift = Number(input.action) - Number(input.shift);
+        this.vy = approach(this.vy, lift > 0 ? JET_CLIMB : lift < 0 ? -JET_DESCEND : 0, JET_LIFT * dt);
+        this.thrust = lift > 0 ? 1 : lift < 0 ? 0.3 : 0.6;
+      } else {
+        this.vy -= GRAVITY * dt;
+      }
       this.y += this.vy * dt;
+      if (this.jet && this.y > street + JET_CEILING) {
+        this.y = street + JET_CEILING;
+        this.vy = Math.min(0, this.vy);
+      }
       if (this.y <= ground) {
         this.y = ground;
         this.vy = 0;
@@ -481,8 +491,14 @@ export class WalkTraveller implements Traveller {
   }
 
   private land(): void {
-    this.jet = this.thrust = false;
+    this.jet = false;
+    this.thrust = 0;
     this.held = 0;
+  }
+
+  /** The jetpack's roar while it is lit; nothing on foot. */
+  engineState(): EngineState | null {
+    return this.jet ? { kind: 'jet', power: this.jetpack.power } : null;
   }
 
   /** Whether the jetpack is lit, for the HUD. */
@@ -732,10 +748,12 @@ function createJetpack() {
   let power = 0;
   return {
     group,
-    update(dt: number, worn: boolean, firing: boolean): void {
+    /** How hard it is firing, eased like the flames: 0-1. */
+    get power() { return power; },
+    update(dt: number, worn: boolean, firing: number): void {
       group.visible = worn;
       time += dt;
-      power = dt ? approach(power, firing ? 1 : worn ? 0.25 : 0, dt * 6) : 0;
+      power = dt ? approach(power, worn ? firing : 0, dt * 6) : 0;
       flames.forEach((flame, i) => {
         flame.visible = power > 0.02;
         const flicker = 0.85 + 0.15 * Math.sin(time * 47 + i * 2.1) + 0.1 * Math.sin(time * 83 + i);

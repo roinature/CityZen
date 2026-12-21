@@ -118,6 +118,8 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.PARKING]: B.parkingCell.value,
   [T.AUTO_GARAGE]: floorCost(T.AUTO_GARAGE, B.garage.value),
   [T.GAS_STATION]: floorCost(T.GAS_STATION, office),
+  // A paved cell with a steel deck on it.
+  [T.STUNT_RAMP]: B.parkingCell.value,
 
   [T.UTILITY_POWER_LINE]: B.powerPole.value,
   [T.UTILITY_WATER_PIPE]: B.waterMain.value * FEET_PER_CELL,

@@ -384,7 +384,7 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
     return { powerDemandMW: mw, waterDemandM3: 0, sewageOutputM3: 0, priority: 0, countedConsumer: false };
   }
 
-  if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK || type === BuildingType.PARKING || type === BuildingType.HEALTH_CEMETERY || type === BuildingType.GOV_MONUMENT) {
+  if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK || type === BuildingType.PARKING || type === BuildingType.HEALTH_CEMETERY || type === BuildingType.GOV_MONUMENT || type === BuildingType.STUNT_RAMP) {
     const isPark = type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK;
     return {
       powerDemandMW: round6(CELL_POWER_MW.openSpace * upgradeDemandMult),

@@ -56,7 +56,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, Shift to boost) · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
+    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, then Space up · Shift down) · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
   },
   fly: {

@@ -165,6 +165,8 @@ export class SoundManager {
     private rotorBuffer: AudioBuffer | null = null;
     private rotor: { bus: GainNode; source: AudioBufferSourceNode; rate: number; level: number } | null = null;
     private rotorStop: ReturnType<typeof setTimeout> | null = null;
+    private jet: { bus: GainNode; hiss: BiquadFilterNode; roar: GainNode; source: AudioBufferSourceNode; level: number; cutoff: number } | null = null;
+    private jetStop: ReturnType<typeof setTimeout> | null = null;
 
     // ---------------------------------------------------------------------------
     // Initialization
@@ -574,6 +576,13 @@ export class SoundManager {
     updateEngine(state: EngineState | null): void {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
+        if (state?.kind === 'jet') {
+            this.stopEngine();
+            this.stopRotor();
+            this.updateJet(state);
+            return;
+        }
+        this.stopJet();
         if (state?.kind === 'rotor') {
             this.stopEngine();
             this.updateRotor(state);
@@ -735,6 +744,81 @@ export class SoundManager {
             rotor.bus.disconnect();
             this.rotor = null;
         }, 2500);
+    }
+
+    /**
+     * The jetpack: looped noise, made on the spot rather than loaded. A
+     * lowpassed hiss opens up and a band of low roar swells with thrust;
+     * idling through a glide it falls to a soft hiss.
+     */
+    private updateJet(state: Extract<EngineState, { kind: 'jet' }>): void {
+        const ctx = this.ctx!;
+        if (this.jetStop) {
+            clearTimeout(this.jetStop);
+            this.jetStop = null;
+        }
+        const now = ctx.currentTime;
+        if (!this.jet) {
+            const length = ctx.sampleRate * 2;
+            const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            // Slightly brown noise: rougher and less hissy than white.
+            let last = 0;
+            for (let i = 0; i < length; i++) {
+                last = last * 0.6 + (Math.random() * 2 - 1) * 0.4;
+                data[i] = last * 1.6;
+            }
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            const bus = ctx.createGain();
+            bus.gain.value = 0;
+            bus.connect(this.sfxGain);
+            const hiss = ctx.createBiquadFilter();
+            hiss.type = 'lowpass';
+            hiss.frequency.value = 500;
+            hiss.Q.value = 0.8;
+            source.connect(hiss).connect(bus);
+            const band = ctx.createBiquadFilter();
+            band.type = 'bandpass';
+            band.frequency.value = 110;
+            band.Q.value = 1.2;
+            const roar = ctx.createGain();
+            roar.gain.value = 0;
+            source.connect(band).connect(roar).connect(bus);
+            source.start(0, Math.random() * buffer.duration);
+            this.jet = { bus, hiss, roar, source, level: 0, cutoff: 500 };
+        }
+        const jet = this.jet;
+        const power = Math.max(0, Math.min(1, state.power));
+        const level = 0.08 + 0.5 * power;
+        const cutoff = 450 + 2600 * power * power;
+        // Quick time constants: a jet lights and cuts with a whoosh.
+        if (Math.abs(level - jet.level) > 0.01) {
+            jet.level = level;
+            jet.bus.gain.setTargetAtTime(level, now, 0.08);
+            jet.roar.gain.setTargetAtTime(2.5 * power, now, 0.08);
+        }
+        if (Math.abs(cutoff - jet.cutoff) > 30) {
+            jet.cutoff = cutoff;
+            jet.hiss.frequency.setTargetAtTime(cutoff, now, 0.08);
+        }
+    }
+
+    /** Fades the jetpack out, then frees it. */
+    private stopJet(): void {
+        const jet = this.jet;
+        if (!jet || this.jetStop || !this.ctx) return;
+        jet.bus.gain.cancelScheduledValues(this.ctx.currentTime);
+        jet.bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+        jet.level = 0;
+        this.jetStop = setTimeout(() => {
+            this.jetStop = null;
+            if (this.jet !== jet) return;
+            jet.source.stop();
+            jet.bus.disconnect();
+            this.jet = null;
+        }, 800);
     }
 
     /** Every so often, a car horn somewhere nearby when traffic is close. */
