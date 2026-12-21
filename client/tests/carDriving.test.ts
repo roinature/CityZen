@@ -147,12 +147,40 @@ test('a car put down over a plinth too tall to climb stands on it and can back o
     { x0: 5.2, z0: 4, x1: 6, z1: 6, top: .5, base: .3 },
   ]);
   car.x = 5.2 - car['halfLength'] + .01; car.z = 5;
+  // As when boarded or restored there.
+  car['settle'](world, 0, true);
   for (let i = 0; i < 30; i++) car.update(1/30, idle, world);
   assert.ok(car.object.position.y > .3, `rides at ${car.object.position.y}`);
   const x = car.x;
   for (let i = 0; i < 30; i++) car.update(1/30, {...idle, back: true}, world);
   assert.ok(car.x < x - .05, 'reverses away from the wall');
   car.dispose();
+});
+test('a car driven off a plinth flies on at speed, or tips off and drops when slow', async () => {
+  const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
+  const drive = (speed: number) => {
+    const car = new CarTraveller(false);
+    const world = worldFixture();
+    world.groundY = () => .02;
+    world.obstacles = new ObstacleMap(64, [{ x0: 1, z0: 4, x1: 5, z1: 6, top: .3, walkable: true }]);
+    car.x = 4; car.z = 5;
+    car['settle'](world, 0, true);
+    car.v = speed;
+    car['dynamics'].synchronize(speed);
+    let flew = false, landedAt = NaN, lowest = Infinity;
+    for (let i = 0; i < 240 && Number.isNaN(landedAt); i++) {
+      car.update(1/60, { ...idle, forward: true }, world);
+      if (car['airborne']) { flew = true; lowest = Math.min(lowest, car['surfacePitch']); }
+      else if (flew) landedAt = car.x;
+    }
+    car.dispose();
+    return { flew, landedAt, lowest };
+  };
+  const fast = drive(1.6), slow = drive(.15);
+  assert.ok(fast.flew && slow.flew);
+  assert.ok(fast.landedAt > 5.6, `fast landed at ${fast.landedAt}`);
+  assert.ok(slow.landedAt < fast.landedAt - .3, `slow landed at ${slow.landedAt}`);
+  assert.ok(slow.lowest < fast.lowest, 'a slow car tips its nose further down as it drops');
 });
 test('actual traveller gives matching speed units while steering', () => {
   const car = new CarTraveller(); const world = worldFixture();

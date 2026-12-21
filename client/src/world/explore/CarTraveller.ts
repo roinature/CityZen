@@ -37,6 +37,12 @@ const CENTRE = 1 << (FOOTPRINT.length - 1);
 /** Most the surface under the wheels may tilt the car, in radians. */
 const MAX_SURFACE_PITCH = 0.45;
 const MAX_SURFACE_ROLL = 0.25;
+/** Gravity, in cells/s². */
+const GRAVITY = 9.81 / DRIVING_METRES_PER_CELL;
+/** How far the ground may fall away under the car in one frame before it leaves it, in cells. */
+const AIR_GAP = 0.003;
+/** Most the nose tips while airborne, following the flight path, in radians. */
+const MAX_AIR_PITCH = 0.6;
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;
@@ -172,6 +178,9 @@ export class CarTraveller implements Traveller {
   private top = 0.21 * CAR_SCALE;
   private rideY = CAR_Y;
   private surfacePitch = 0;
+  /** Vertical speed, cells/s: up a ramp, and through the air once off an edge. */
+  private vy = 0;
+  private airborne = false;
   /** Height of the surface under the car's centre: road, sidewalk, plinth or deck. */
   private floor = ROAD_Y;
   private surfaceRoll = 0;
@@ -275,7 +284,7 @@ export class CarTraveller implements Traveller {
     if (!this.motorcycle) this.driverSide = side;
     setVehicleDoor(mesh, side, true, .45);
     autoCloseVehicleDoors(mesh, .45);
-    this.settle(world, 1);
+    this.settle(world, 0, true);
     this.resetChaseCamera();
     this.pose();
     this.updateDriver(0);
@@ -323,7 +332,7 @@ export class CarTraveller implements Traveller {
     ({ x: this.x, z: this.z, yaw: this.yaw } = best);
     this.v = this.pitch = this.roll = 0;
     this.dynamics.reset();
-    this.settle(world, 1);
+    this.settle(world, 0, true);
     this.resetChaseCamera();
     this.pose();
     return true;
@@ -347,7 +356,7 @@ export class CarTraveller implements Traveller {
       && [[p, 0], [-p, 0], [0, p], [0, -p]].some(([ox, oz]) => world.surfaceAt(x + ox, z + oz) === 'water')) return true;
     // Curbs, sidewalks and building plinths are driveable; actual buildings and tall props are not.
     if (!world.obstacles) return s === 'lot';
-    const y = this.surfaceY(world, x, z, this.floor);
+    const y = this.surfaceY(world, x, z, this.footing());
     return world.obstacles.hits(x, z, 0, y + CLIMB, y + this.top);
   }
 
@@ -434,10 +443,13 @@ export class CarTraveller implements Traveller {
     this.dynamics.fuelled = vehicleFuel(model) > 0;
     this.throttle = input.forward || input.back;
     for (let i = 0; i < steps; i++) {
-      const onRoad = world.surfaceAt(this.x, this.z) === 'road';
-      this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
+      // In the air the wheels have no grip: the car keeps its speed and heading.
+      if (!this.airborne) {
+        const onRoad = world.surfaceAt(this.x, this.z) === 'road';
+        this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
+      }
       const x = this.x, z = this.z, sign = Math.sign(this.v);
-      this.step(world, h, this.dynamics.yawRate);
+      this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate);
       wheelTravel += Math.hypot(this.x - x, this.z - z) * sign;
     }
     advanceVehicleWheels(this.body, wheelTravel * CELL_SIZE, this.dynamics.steer, dt);
@@ -458,7 +470,7 @@ export class CarTraveller implements Traveller {
       : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
     this.roll += (bank - this.roll) * ease;
     this.updateChaseCamera(dt);
-    this.settle(world, 1 - Math.exp(-dt * 10));
+    this.settle(world, dt);
     this.pose();
     this.updateDriver(dt);
     const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
@@ -597,36 +609,80 @@ export class CarTraveller implements Traveller {
     world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
   }
 
+  /** Height the wheels are at, or are flying at: a plinth this high up is one to land on, not a wall. */
+  private footing(): number {
+    return Math.max(this.floor, this.rideY - CAR_Y + ROAD_Y);
+  }
+
   /**
-   * Rest the car on the surface under its wheels, not just under its centre:
-   * road, kerb, sidewalk or lot slab, so it climbs onto a sidewalk instead of
-   * sinking its nose into it. Tilts to the contact heights and sits high enough
-   * that no wheel is below its surface. `ease` blends towards the new pose (1 snaps).
+   * Rest the car on the surface under its wheels: road, kerb, sidewalk, lot
+   * slab, plinth or ramp, tilted to their heights. A wheel over a drop takes
+   * no weight: with the car's centre still over the ledge it stays level, and
+   * once the centre is past it the car leaves the ground. Off the ground it
+   * flies under gravity, keeping the speed it left with (up a ramp, that is a
+   * jump), nose following its path, until it lands. `snap` sets it down at once.
    */
-  private settle(world: ExploreWorld, ease: number): void {
+  private settle(world: ExploreWorld, dt: number, snap = false): void {
     // The car never drives into a plinth too tall to climb, so one under its
-    // centre is one it stands on: boarded, restored or rolled up there.
+    // centre is one it stands on (or flies over): boarded, restored or rolled up there.
     const under = world.groundY?.(this.x, this.z) ?? groundAt(this.x, this.z) + ROAD_Y;
-    this.floor = Math.max(under, world.obstacles?.walkableTopAt(this.x, this.z, Infinity, true) ?? -Infinity);
-    const at = (x: number, z: number) => this.surfaceY(world, x, z, this.floor);
+    this.floor = Math.max(under, world.obstacles?.walkableTopAt(this.x, this.z, snap ? Infinity : this.footing() + CLIMB, true) ?? -Infinity);
+    const from = snap ? this.floor : this.footing();
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const rx = -fz, rz = fx;
     const axle = this.halfLength * WHEEL_BASE, track = this.motorcycle ? 0 : this.halfWidth * WHEEL_TRACK;
-    const h = (a: number, b: number) => at(this.x + fx * axle * a + rx * track * b, this.z + fz * axle * a + rz * track * b);
-    const fl = h(1, -1), fr = h(1, 1), rl = h(-1, -1), rr = h(-1, 1);
+    const at = (a: number, b: number) => this.surfaceY(world, this.x + fx * axle * a + rx * track * b, this.z + fz * axle * a + rz * track * b, from);
+    const centre = at(0, 0);
+    // A wheel over a ledge, up or down, bears nothing: the car rests on the rest.
+    const wheel = (a: number, b: number) => {
+      const y = at(a, b);
+      return Math.abs(y - centre) > CLIMB ? centre : y;
+    };
+    const fl = wheel(1, -1), fr = wheel(1, 1), rl = wheel(-1, -1), rr = wheel(-1, 1);
     const front = Math.max(fl, fr), rear = Math.max(rl, rr);
-    // Capped, so a ramp narrower than the car or a plinth's edge tips it, not topples it;
-    // past the cap it rides on the higher side instead.
     const pitch = THREE.MathUtils.clamp(Math.atan2(front - rear, 2 * axle * CELL_SIZE), -MAX_SURFACE_PITCH, MAX_SURFACE_PITCH);
     const roll = track > 0 ? THREE.MathUtils.clamp(Math.atan2(Math.max(fl, rl) - Math.max(fr, rr), 2 * track * CELL_SIZE), -MAX_SURFACE_ROLL, MAX_SURFACE_ROLL) : 0;
     // Height of each contact above the centre once tilted; lift until none digs in.
     const dp = Math.tan(pitch) * axle * CELL_SIZE, dr = Math.tan(roll) * track * CELL_SIZE;
-    // The underside too, so a car hanging off a plinth's edge rests on it instead of dipping in.
-    const belly = [-.5, 0, .5].map(a => h(a, 0) - a * dp);
-    const ground = Math.max(fl - dp - dr, fr - dp + dr, rl + dp - dr, rr + dp + dr, ...belly);
-    this.rideY += (CAR_Y + ground - ROAD_Y - this.rideY) * ease;
-    this.surfacePitch += (pitch - this.surfacePitch) * ease;
-    this.surfaceRoll += (roll - this.surfaceRoll) * ease;
+    const target = CAR_Y - ROAD_Y + Math.max(fl - dp - dr, fr - dp + dr, rl + dp - dr, rr + dp + dr, centre);
+
+    if (snap || dt <= 0) {
+      if (snap) {
+        this.rideY = target;
+        this.surfacePitch = pitch;
+        this.surfaceRoll = roll;
+        this.vy = 0;
+        this.airborne = false;
+      }
+      return;
+    }
+    const y = this.rideY;
+    if (!this.airborne && target < y + this.vy * dt - AIR_GAP) this.airborne = true;
+    if (this.airborne) {
+      this.vy -= GRAVITY * dt;
+      this.rideY += this.vy * dt;
+      if (this.rideY <= target) {
+        this.rideY = target;
+        this.vy = 0;
+        this.airborne = false;
+        this.dynamics.synchronize(this.v);
+      }
+    } else {
+      // Kerbs and ramps lift it smoothly; downhill it follows the ground.
+      this.rideY = target > y ? y + (target - y) * (1 - Math.exp(-dt * 20)) : target;
+      this.vy = (this.rideY - y) / dt;
+    }
+    if (this.airborne) {
+      // The nose follows the flight path: barely at speed, tipping over the edge when slow.
+      const flight = Math.atan(this.vy / Math.max(Math.abs(this.v), 0.3)) * (this.v < 0 ? -1 : 1);
+      const air = THREE.MathUtils.clamp(flight, -MAX_AIR_PITCH, MAX_AIR_PITCH);
+      this.surfacePitch += (air - this.surfacePitch) * (1 - Math.exp(-dt * 4));
+      this.surfaceRoll += (0 - this.surfaceRoll) * (1 - Math.exp(-dt * 3));
+    } else {
+      const ease = 1 - Math.exp(-dt * 10);
+      this.surfacePitch += (pitch - this.surfacePitch) * ease;
+      this.surfaceRoll += (roll - this.surfaceRoll) * ease;
+    }
   }
 
   private pose(): void {
@@ -742,7 +798,7 @@ export class CarTraveller implements Traveller {
   private resetChaseCamera(): void {
     this.camYaw = this.yaw;
     this.camBack = this.chaseBack();
-    this.camGround = this.floor - ROAD_Y;
+    this.camGround = this.rideY - CAR_Y;
     this.camFloor = this.chaseFloor(this.x - Math.cos(this.yaw) * this.camBack, this.z + Math.sin(this.yaw) * this.camBack, this.camGround);
     this.camYawVel = this.camBackVel = this.camGroundVel = this.camFloorVel = this.camPeek = 0;
   }
@@ -757,8 +813,8 @@ export class CarTraveller implements Traveller {
     // Distance eases with speed, so hard braking or a crash doesn't yank the view in.
     [this.camBack, this.camBackVel] = spring(this.camBack, this.camBackVel, this.chaseBack(), CAM_DISTANCE_RATE, dt);
     // Curbs, kerb ramps and the ground behind the car lift the view gently.
-    // Measured from what the car stands on (a plinth or deck), not the terrain below it.
-    const ground = this.floor - ROAD_Y;
+    // Measured from the car itself (on a plinth, a deck or in the air), not the terrain below it.
+    const ground = this.rideY - CAR_Y;
     [this.camGround, this.camGroundVel] = spring(this.camGround, this.camGroundVel, ground, CAM_HEIGHT_RATE, dt);
     const fx = Math.cos(this.camYaw), fz = -Math.sin(this.camYaw);
     const floor = this.chaseFloor(this.x - fx * this.camBack, this.z - fz * this.camBack, this.camGround);
