@@ -136,6 +136,24 @@ test('a car climbs a building plinth step by step and drives along its top', asy
   assert.ok(car.object.position.y > .14, `ride ${car.object.position.y} at ${car.x}`);
   car.dispose();
 });
+test('a car put down over a plinth too tall to climb stands on it and can back out of a wall it touches', async () => {
+  const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
+  const car = new CarTraveller(false);
+  const world = worldFixture();
+  world.groundY = () => .02;
+  world.obstacles = new ObstacleMap(64, [
+    { x0: 2, z0: 4, x1: 8, z1: 6, top: .3, walkable: true },
+    // A building on the plinth, just touching the car's nose.
+    { x0: 5.2, z0: 4, x1: 6, z1: 6, top: .5, base: .3 },
+  ]);
+  car.x = 5.2 - car['halfLength'] + .01; car.z = 5;
+  for (let i = 0; i < 30; i++) car.update(1/30, idle, world);
+  assert.ok(car.object.position.y > .3, `rides at ${car.object.position.y}`);
+  const x = car.x;
+  for (let i = 0; i < 30; i++) car.update(1/30, {...idle, back: true}, world);
+  assert.ok(car.x < x - .05, 'reverses away from the wall');
+  car.dispose();
+});
 test('actual traveller gives matching speed units while steering', () => {
   const car = new CarTraveller(); const world = worldFixture();
   car.update(0.1, {...idle, forward:true, left:true}, world);

@@ -42,7 +42,8 @@ export interface Obstacles {
   entranceNear(x: number, z: number): BuildingEntrance | null;
   heightAt(x: number, z: number): number;
   heightNear(x: number, z: number, radius: number): number;
-  walkableTopAt(x: number, z: number, maxY: number): number;
+  /** Highest tread or deck at a point at most `maxY` up; `grounded` leaves out ones held up off the ground, like catwalks. */
+  walkableTopAt(x: number, z: number, maxY: number, grounded?: boolean): number;
   hits(x: number, z: number, radius: number, y?: number, head?: number): boolean;
 }
 
@@ -120,10 +121,11 @@ export class ObstacleMap implements Obstacles {
   }
 
   /** Highest tread or deck reachable from the walker's current foot height. */
-  walkableTopAt(x: number, z: number, maxY: number): number {
+  walkableTopAt(x: number, z: number, maxY: number, grounded = false): number {
     let top = -Infinity;
     for (const o of this.bucket(x, z)) {
       const y = (o.base ?? 0) + o.top;
+      if (grounded && o.bottom !== undefined) continue;
       if (o.walkable && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && y <= maxY && y > top) top = y;
     }
     return top;

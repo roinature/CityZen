@@ -31,7 +31,7 @@ function drive() {
   const car = m.cars[0];
   assert.ok(car, 'a parked car to drive');
   const world = {
-    traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1, obstacles: { hits: () => false },
+    traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1, obstacles: { hits: () => false, walkableTopAt: () => -Infinity },
     townAt: () => ({ cityId: 'c1', name: 'Test' }),
   } as any;
   const driver = new CarTraveller(false);
