@@ -1649,17 +1649,18 @@ resourceBar.onGameSpeedChange = (speed) => {
   gameClient.setGameSpeed(speed, playerId);
 };
 
-buildMode.onPlace = (pos, type, density, orientation) => {
+buildMode.onPlace = (pos, type, density, orientation, heading) => {
   if (isReadOnlyCity) return;
-  gameClient.placeBuilding(pos, type, playerId, density, orientation);
+  gameClient.placeBuilding(pos, type, playerId, density, orientation, heading);
 };
 
-buildMode.onMoveBuilding = (building, pos, orientation) => {
+buildMode.onMoveBuilding = (building, pos, orientation, heading) => {
   if (isReadOnlyCity || !cityState) return;
   if (
     pos.x === building.position.x
     && pos.z === building.position.z
     && (orientation ?? undefined) === (building.orientation ?? undefined)
+    && (heading ?? building.heading) === building.heading
   ) {
     finishMoveMode(building);
     return;
@@ -1680,7 +1681,7 @@ buildMode.onMoveBuilding = (building, pos, orientation) => {
     return;
   }
   finishMoveMode(null);
-  void gameClient.moveBuilding(building.id, pos, playerId, orientation).then((res) => {
+  void gameClient.moveBuilding(building.id, pos, playerId, orientation, heading).then((res) => {
     if (!cityState) return;
     if (!res.success) {
       footerIndicator.toast(res.error || 'Could not move building');

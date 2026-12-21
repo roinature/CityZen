@@ -262,6 +262,13 @@ export type RailStationType = (typeof RAIL_STATION_TYPES)[number];
 
 export type RoadOrientation = 'EW' | 'NS';
 
+/** A compass direction on the grid: N is -z, S is +z, E is +x, W is -x. */
+export type Heading = 'N' | 'E' | 'S' | 'W';
+export const HEADINGS: readonly Heading[] = ['N', 'E', 'S', 'W'];
+export function isHeading(value: unknown): value is Heading {
+  return (HEADINGS as readonly unknown[]).includes(value);
+}
+
 export function isZone(type: BuildingType): type is ZoneType {
   return (ZONE_TYPES as readonly BuildingType[]).includes(type);
 }
@@ -526,6 +533,11 @@ export interface PlacedBuilding {
    * track instead of the south / east side. Set by the host from where the track runs.
    */
   flipped?: boolean;
+  /**
+   * Stunt ramps only: the way the ramp launches, when the player turned it.
+   * Without it the ramp rises away from the road beside it.
+   */
+  heading?: Heading;
   /** Player-configured vehicle fleet count for service depots (overrides defaultFleet). */
   fleetSize?: number;
   /** Player-configured pump power level (1..maxLevel) for water & sewage facilities. */

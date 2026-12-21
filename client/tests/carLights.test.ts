@@ -90,3 +90,13 @@ test('a stand-in body swapped for the loaded model is measured again, and the po
   assert.ok(police.head[0].z < 0 && police.head[1].z === -police.head[0].z);
   assert.ok(police.frontLeft.z < 0 && police.rearRight.z > 0);
 });
+
+test('every hand-placed layout keeps its lamps on the body: front lamps ahead, rear behind, left at -z', () => {
+  for (const [name, l] of Object.entries(MODEL_LAMPS)) {
+    for (const s of [...l.head, l.frontLeft, l.frontRight]) assert.ok(s.x > 0 && s.x <= l.frontX + 1e-6, `${name} front lamp`);
+    for (const s of [...l.tail, l.rearLeft, l.rearRight]) assert.ok(s.x < 0 && s.x >= l.rearX - 1e-6, `${name} rear lamp`);
+    for (const s of [...l.head, ...l.tail]) assert.ok(Math.abs(s.z) <= l.width / 2, `${name} within its width`);
+    assert.ok(l.frontLeft.z < 0 && l.frontRight.z > 0 && l.rearLeft.z < 0 && l.rearRight.z > 0, `${name} sides`);
+  }
+  assert.equal(Object.keys(MODEL_LAMPS).length, 11);
+});

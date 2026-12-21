@@ -339,3 +339,30 @@ test('painting a different zone type or density over existing zones rezones them
     room.state.buildings, ZoneDensity.LOW,
   ).valid, false);
 });
+
+test('a stunt ramp keeps the way the player pointed it, and can be turned where it stands', () => {
+  const room = new CityRoom('c-ramp', 'Ramp City', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.state.resources.money = 10e9;
+
+  assert.equal(room.placeBuilding('p1', { x: 10, z: 10 }, BuildingType.STUNT_RAMP, undefined, undefined, 'E').success, true);
+  assert.equal(room.placeBuilding('p1', { x: 12, z: 10 }, BuildingType.STUNT_RAMP).success, true);
+  // Only ramps point anywhere, and only at the four compass points.
+  assert.equal(room.placeBuilding('p1', { x: 14, z: 10 }, BuildingType.PARK, undefined, undefined, 'E').success, true);
+  assert.equal(room.placeBuilding('p1', { x: 16, z: 10 }, BuildingType.STUNT_RAMP, undefined, undefined, 'up' as never).success, true);
+  const at = (x: number) => room.state.buildings.find(b => b.position.x === x && b.position.z === 10)!;
+  assert.equal(at(10).heading, 'E');
+  assert.equal(at(12).heading, undefined, 'left to face its road');
+  assert.equal(at(14).heading, undefined);
+  assert.equal(at(16).heading, undefined);
+
+  // Turned in place.
+  const id = at(10).id;
+  assert.equal(room.moveBuilding(id, { x: 10, z: 10 }, undefined, 'S').success, true);
+  assert.equal(at(10).heading, 'S');
+  // Moved without turning: it points the same way.
+  assert.equal(room.moveBuilding(id, { x: 10, z: 12 }).success, true);
+  assert.equal(room.state.buildings.find(b => b.id === id)!.heading, 'S');
+  assert.equal(room.moveBuilding(id, { x: 10, z: 12 }, undefined, 'sideways' as never).success, false);
+});

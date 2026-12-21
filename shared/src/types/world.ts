@@ -1,4 +1,5 @@
 import type { DemandState, UtilityWarnings } from './resources.js';
+import type { BuildingType } from './building.js';
 import type { GameClock } from './time.js';
 
 export interface WorldPosition {
@@ -21,6 +22,13 @@ export interface EdgeConnection {
   positions: number[]; // Grid positions along the edge where roads exist
   /** Grid positions along the edge where rail track meets it; absent when none. */
   rails?: number[];
+  /**
+   * Road type at each of `positions` (same order), for a planner joining this edge to
+   * lay the same road; absent when every crossing is a plain street.
+   */
+  roadTypes?: BuildingType[];
+  /** Track type at each of `rails` (same order); absent when every crossing is plain track. */
+  railTypes?: BuildingType[];
 }
 
 /** Cells of a town's land in each zone, and those still free to be zoned. */

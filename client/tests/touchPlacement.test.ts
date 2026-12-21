@@ -128,3 +128,30 @@ test('zone preview quotes the streets and leveling the host then charges for', (
   assert.ok(preview.leveling > 0);
   assert.equal(preview.quoted, 1e9 - room.state.resources.money);
 });
+
+test('a stunt ramp turns a quarter with each rotate, and is placed pointing that way', () => {
+  const place = (turns: number) => {
+    const { build, pending } = setup();
+    const headings: Array<string | undefined> = [];
+    build.onPlace = (_pos, _type, _density, _orientation, heading) => headings.push(heading);
+    build.select(BuildingType.STUNT_RAMP);
+    build.touchTap(at(4), at(4));
+    assert.deepEqual(pending.at(-1), { rotatable: true });
+    for (let i = 0; i < turns; i++) build.rotateSelection();
+    build.confirmTouch();
+    assert.equal(headings.length, 1);
+    return headings[0];
+  };
+  // Left alone it faces its road; turned, it goes clockwise from north and comes back round.
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(place), [undefined, 'E', 'S', 'W', 'N', 'E']);
+  // Picking the tool again forgets the turn.
+  const { build } = setup();
+  const headings: Array<string | undefined> = [];
+  build.onPlace = (_pos, _type, _density, _orientation, heading) => headings.push(heading);
+  build.select(BuildingType.STUNT_RAMP);
+  build.rotateSelection();
+  build.select(BuildingType.STUNT_RAMP);
+  build.touchTap(at(4), at(4));
+  build.confirmTouch();
+  assert.deepEqual(headings, [undefined]);
+});

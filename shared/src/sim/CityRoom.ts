@@ -9,7 +9,7 @@ import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, UtilityContract, UtilityEntry, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
-import { isRoundabout, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
+import { isRoundabout, isHeading, type Heading, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
@@ -569,8 +569,8 @@ export class CityRoom {
     this.broadcast(S2C.PLAYER_LEFT, { playerId });
   }
 
-  placeBuilding(playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation): { success: boolean; error?: string } {
-    const result = this.addBuilding(playerId, position, type, density, orientation);
+  placeBuilding(playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading): { success: boolean; error?: string } {
+    const result = this.addBuilding(playerId, position, type, density, orientation, heading);
     if (!result.success) return result;
 
     scheduleConstruction([result.building], this.state.clock.gameTimeMs);
@@ -634,6 +634,7 @@ export class CityRoom {
 
   protected addBuilding(
     playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation,
+    heading?: Heading,
   ): { success: true; building: PlacedBuilding } | { success: false; error?: string } {
     if (isRoundabout(type)) {
       const resolved = resolveRoundaboutPlacement(position, this.state.buildings);
@@ -674,6 +675,7 @@ export class CityRoom {
       ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
       ...(effOrientation ? { orientation: effOrientation } : {}),
       ...(flipped ? { flipped } : {}),
+      ...(type === BuildingType.STUNT_RAMP && isHeading(heading) ? { heading } : {}),
       ...(isRoad(type) ? getAdjoiningBridgeLook(this.state.grid, this.state.buildings, { position, type, orientation: effOrientation }) : {}),
     };
 
@@ -978,9 +980,13 @@ export class CityRoom {
     buildingId: string,
     position: Position,
     orientation?: RoadOrientation,
+    heading?: Heading,
   ): { success: boolean; building?: PlacedBuilding; error?: string } {
     if (!position || !Number.isInteger(position.x) || !Number.isInteger(position.z)) {
       return { success: false, error: 'Invalid target position' };
+    }
+    if (heading !== undefined && !isHeading(heading)) {
+      return { success: false, error: 'Invalid heading' };
     }
     if (orientation !== undefined && orientation !== 'EW' && orientation !== 'NS') {
       return { success: false, error: 'Invalid orientation' };
@@ -1005,11 +1011,14 @@ export class CityRoom {
           building.id,
         )
       : (orientation ?? building.orientation);
+    // A stunt ramp keeps the way it points unless it is turned as it moves.
+    const effHeading = building.type === BuildingType.STUNT_RAMP ? heading ?? building.heading : undefined;
 
     if (
       position.x === building.position.x
       && position.z === building.position.z
       && (effOrientation ?? undefined) === (building.orientation ?? undefined)
+      && effHeading === building.heading
     ) {
       return { success: true, building };
     }
@@ -1058,6 +1067,8 @@ export class CityRoom {
     }
     if (flipped) moved.flipped = true;
     else delete moved.flipped;
+    if (effHeading) moved.heading = effHeading;
+    else delete moved.heading;
 
     const currentIdx = this.state.buildings.findIndex(b => b.id === building.id);
     if (currentIdx === -1) {

@@ -111,12 +111,12 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     lampW: 0.04, lampH: 0.01, lampD: 0.005, signalW: 0.014,
     frontX: 0.265, rearX: -0.265, width: 0.256, length: 0.53,
   }),
-  // Mini Countryman: round headlights up on the wings (its own lens), tail lamps high on the hatch corners.
+  // Mini Countryman: round headlights up on the wings (its own lens), tail lamps on the hatch corners.
   'mini-countryman-jcw': mirrored({
-    head: { x: 0.236, y: 0.107, z: -0.086, w: 0.036, h: 0.022 },
-    tail: { x: -0.2385, y: 0.128, z: -0.08, w: 0.03, h: 0.02 },
+    head: { x: 0.2365, y: 0.104, z: -0.086, w: 0.03, h: 0.016 },
+    tail: { x: -0.2385, y: 0.118, z: -0.097, w: 0.02, h: 0.018 },
     frontSignal: { x: 0.2535, y: 0.072, z: -0.095, w: 0.02, h: 0.009 },
-    rearSignal: { x: -0.2365, y: 0.145, z: -0.08, w: 0.026, h: 0.009 },
+    rearSignal: { x: -0.2375, y: 0.132, z: -0.097, w: 0.018, h: 0.007 },
     lampW: 0.034, lampH: 0.018, lampD: 0.005, signalW: 0.02,
     frontX: 0.26, rearX: -0.26, width: 0.242, length: 0.52,
   }),
@@ -124,7 +124,7 @@ export const MODEL_LAMPS: Record<string, Layout> = {
   'honda-civic-dx': mirrored({
     head: { x: 0.248, y: 0.067, z: -0.06, w: 0.034, h: 0.022 },
     tail: { x: -0.2445, y: 0.092, z: -0.068, w: 0.034, h: 0.016 },
-    frontSignal: { x: 0.244, y: 0.067, z: -0.092, w: 0.02, h: 0.022 },
+    frontSignal: { x: 0.245, y: 0.07, z: -0.092, w: 0.018, h: 0.014 },
     rearSignal: { x: -0.2405, y: 0.092, z: -0.096, w: 0.016, h: 0.016 },
     lampW: 0.034, lampH: 0.016, lampD: 0.005, signalW: 0.016,
     frontX: 0.26, rearX: -0.26, width: 0.252, length: 0.52,
@@ -132,18 +132,18 @@ export const MODEL_LAMPS: Record<string, Layout> = {
   // Ford Fiesta: swept headlights ending at the bumper line, tall tail lamps up the hatch (its own lenses).
   'ford-fiesta-zetec-s': mirrored({
     head: { x: 0.2465, y: 0.074, z: -0.072, w: 0.034, h: 0.018 },
-    tail: { x: -0.2435, y: 0.128, z: -0.082, w: 0.022, h: 0.036 },
+    tail: { x: -0.227, y: 0.126, z: -0.082, w: 0.016, h: 0.03 },
     frontSignal: { x: 0.24, y: 0.082, z: -0.1, w: 0.016, h: 0.012 },
-    rearSignal: { x: -0.24, y: 0.15, z: -0.082, w: 0.02, h: 0.01 },
+    rearSignal: { x: -0.225, y: 0.145, z: -0.082, w: 0.014, h: 0.007 },
     lampW: 0.034, lampH: 0.018, lampD: 0.005, signalW: 0.016,
     frontX: 0.26, rearX: -0.26, width: 0.259, length: 0.52,
   }),
-  // Kansai Spirit: tall, flat-fronted people carrier; upright lamps at the rear corners.
+  // Kansai Spirit: tall, flat-fronted van; round headlights at the grille's ends, upright lamps at the rear corners.
   'kansai-spirit-30-tdi': mirrored({
-    head: { x: 0.2525, y: 0.104, z: -0.086, w: 0.04, h: 0.018 },
-    tail: { x: -0.2487, y: 0.13, z: -0.104, w: 0.02, h: 0.04 },
-    frontSignal: { x: 0.2525, y: 0.104, z: -0.114, w: 0.016, h: 0.018 },
-    rearSignal: { x: -0.2462, y: 0.158, z: -0.104, w: 0.02, h: 0.012 },
+    head: { x: 0.2535, y: 0.084, z: -0.092, w: 0.03, h: 0.022 },
+    tail: { x: -0.2487, y: 0.102, z: -0.104, w: 0.02, h: 0.036 },
+    frontSignal: { x: 0.2535, y: 0.084, z: -0.116, w: 0.012, h: 0.016 },
+    rearSignal: { x: -0.2487, y: 0.127, z: -0.104, w: 0.02, h: 0.01 },
     lampW: 0.04, lampH: 0.018, lampD: 0.005, signalW: 0.016,
     frontX: 0.26, rearX: -0.26, width: 0.263, length: 0.52,
   }),

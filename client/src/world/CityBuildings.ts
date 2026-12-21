@@ -27,7 +27,7 @@ import {
   type DrivewayFacing,
 } from './DepotDriveway.js';
 import { ownOpacity } from './Glass.js';
-import { planStuntRamp, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
+import { planStuntRamp, stuntRampFacing, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
 import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
@@ -762,9 +762,9 @@ export class CityBuildings {
     });
     const ramps = planRamps(foundations);
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
-    // Stunt ramps rise away from the road beside them.
+    // Stunt ramps point where the player turned them, or else away from the road beside them.
     const stunts = buildings.filter(b => b.type === BuildingType.STUNT_RAMP)
-      .map(b => planStuntRamp(b, findDepotDriveway(b, roads).facing, options.ground));
+      .map(b => planStuntRamp(b, stuntRampFacing(b, roads), options.ground));
     for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
     this.drawUnits(units, options.style);
     this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps');

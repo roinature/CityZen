@@ -1,4 +1,4 @@
-import { PlacedBuilding, isRailTrack, isRoad } from '../index.js';
+import { BuildingType, type PlacedBuilding, isRailTrack, isRoad } from '../types/building.js';
 import { getEffectiveSize } from './placement.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import type { EdgeConnection, EdgeDirection, WorldCityEntry, WorldPosition } from '../types/world.js';
@@ -12,66 +12,85 @@ export function calculateEdgeConnections(
     buildings: PlacedBuilding[],
     gridSize: number = DEFAULT_GRID_SIZE
 ): EdgeConnection[] {
-    const roads = edgeCells(buildings.filter(b => isRoad(b.type)), gridSize);
-    const rails = edgeCells(buildings.filter(b => isRailTrack(b.type)), gridSize);
+    const roads = edgeCells(buildings.filter(b => isRoad(b.type)), gridSize, roadKind);
+    const rails = edgeCells(buildings.filter(b => isRailTrack(b.type)), gridSize, railKind);
 
     const connections: EdgeConnection[] = [];
     for (const direction of ['north', 'south', 'west', 'east'] as const) {
-        const positions = roads[direction];
-        const railPositions = rails[direction];
+        const road = roads[direction];
+        const rail = rails[direction];
+        const positions = [...road.keys()].sort(byNumber);
+        const railPositions = [...rail.keys()].sort(byNumber);
         if (positions.length === 0 && railPositions.length === 0) continue;
+        const roadTypes = positions.map(p => road.get(p)!);
+        const railTypes = railPositions.map(p => rail.get(p)!);
         connections.push({
             direction,
             positions,
             ...(railPositions.length > 0 ? { rails: railPositions } : {}),
+            ...(roadTypes.some(t => t !== BuildingType.ROAD_STREET) ? { roadTypes } : {}),
+            ...(railTypes.some(t => t !== BuildingType.RAIL_TRACK) ? { railTypes } : {}),
         });
     }
     return connections;
 }
 
-/** Positions along each edge covered by the given buildings, sorted. */
+const byNumber = (a: number, b: number) => a - b;
+
+const ROUNDABOUT_ROAD: Partial<Record<BuildingType, BuildingType>> = {
+    [BuildingType.ROAD_ROUNDABOUT]: BuildingType.ROAD_STREET,
+    [BuildingType.ROAD_ROUNDABOUT_DIRT]: BuildingType.ROAD_DIRT,
+    [BuildingType.ROAD_ROUNDABOUT_AVENUE]: BuildingType.ROAD_AVENUE,
+    [BuildingType.ROAD_ROUNDABOUT_HIGHWAY]: BuildingType.ROAD_HIGHWAY,
+};
+
+/**
+ * The road a neighbour should carry on from this one. A roundabout leads on as its road;
+ * an avenue or highway running along the edge, not across it, is met by a street.
+ */
+function roadKind(building: PlacedBuilding, edge: EdgeDirection): BuildingType {
+    const type = ROUNDABOUT_ROAD[building.type] ?? building.type;
+    if (type !== BuildingType.ROAD_AVENUE && type !== BuildingType.ROAD_HIGHWAY) return type;
+    const across = edge === 'north' || edge === 'south' ? 'NS' : 'EW';
+    return (building.orientation ?? 'EW') === across ? type : BuildingType.ROAD_STREET;
+}
+
+/** A level crossing leads on as plain track. */
+function railKind(building: PlacedBuilding): BuildingType {
+    return building.type === BuildingType.RAIL_ELECTRIFIED ? BuildingType.RAIL_ELECTRIFIED : BuildingType.RAIL_TRACK;
+}
+
+/** Positions along each edge covered by the given buildings, with the type each leads on as. */
 function edgeCells(
     buildings: PlacedBuilding[],
     gridSize: number,
-): Record<EdgeDirection, number[]> {
-    const north: number[] = [];  // Cells at z = 0
-    const south: number[] = [];  // Cells at z = gridSize - 1
-    const west: number[] = [];   // Cells at x = 0
-    const east: number[] = [];   // Cells at x = gridSize - 1
+    kind: (building: PlacedBuilding, edge: EdgeDirection) => BuildingType,
+): Record<EdgeDirection, Map<number, BuildingType>> {
+    const cells: Record<EdgeDirection, Map<number, BuildingType>> = {
+        north: new Map(), // Cells at z = 0
+        south: new Map(), // Cells at z = gridSize - 1
+        west: new Map(),  // Cells at x = 0
+        east: new Map(),  // Cells at x = gridSize - 1
+    };
+    const mark = (edge: EdgeDirection, position: number, building: PlacedBuilding) => {
+        if (!cells[edge].has(position)) cells[edge].set(position, kind(building, edge));
+    };
 
     for (const building of buildings) {
-
         const { x, z } = building.position;
         const { w, d } = getEffectiveSize(building.type, building.orientation);
-
-        // Check all cells of the road for edge placement
         for (let dx = 0; dx < w; dx++) {
             for (let dz = 0; dz < d; dz++) {
                 const cx = x + dx;
                 const cz = z + dz;
-
-                // North edge (z = 0)
-                if (cz === 0) {
-                    if (!north.includes(cx)) north.push(cx);
-                }
-                // South edge (z = gridSize - 1)
-                if (cz === gridSize - 1) {
-                    if (!south.includes(cx)) south.push(cx);
-                }
-                // West edge (x = 0)
-                if (cx === 0) {
-                    if (!west.includes(cz)) west.push(cz);
-                }
-                // East edge (x = gridSize - 1)
-                if (cx === gridSize - 1) {
-                    if (!east.includes(cz)) east.push(cz);
-                }
+                if (cz === 0) mark('north', cx, building);
+                if (cz === gridSize - 1) mark('south', cx, building);
+                if (cx === 0) mark('west', cz, building);
+                if (cx === gridSize - 1) mark('east', cz, building);
             }
         }
     }
-
-    const byNumber = (a: number, b: number) => a - b;
-    return { north: north.sort(byNumber), south: south.sort(byNumber), west: west.sort(byNumber), east: east.sort(byNumber) };
+    return cells;
 }
 
 /**

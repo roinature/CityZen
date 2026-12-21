@@ -1,5 +1,5 @@
 // Vehicles with their lamps lit (brake and hazards, at night), to check where the lamps sit.
-// ?view=front|rear|side  ?only=<key> for a close-up of one (keys below)  ?day to see them in daylight.
+// ?view=front|rear|side  ?only=<key> for a close-up of one (keys below)  ?day to see them in daylight.  ?zoom= camera distance (1 = the trio's).
 import * as THREE from 'three';
 import { createServiceVehicleMesh } from '../src/world/ServiceVehicles.js';
 import { CarLights } from '../src/world/CarLights.js';
@@ -62,7 +62,7 @@ for (const [i, key] of keys.entries()) {
 }
 
 const camera = new THREE.PerspectiveCamera(30, 1200 / 520, 0.01, 50);
-const far = only ? 0.42 : Math.max(1, keys.length / 3);
+const far = Number(params.get('zoom') ?? (only ? 0.42 : Math.max(1, keys.length / 3)));
 if (view === 'front') camera.position.set(1.6, 0.35, 0.25);
 else if (view === 'rear') camera.position.set(-1.6, 0.35, 0.25);
 else camera.position.set(0.5, 0.3, 2.1);

@@ -88,7 +88,13 @@ export function getTownNeighborConnections(cityId: string, cities: readonly Worl
     if (!neighbor) return [];
     const facing = neighbor.edgeConnections?.find(e => e.direction === getOppositeDirection(direction));
     const rails = facing?.rails ?? [];
-    return [{ direction, positions: [...(facing?.positions ?? [])], ...(rails.length ? { rails: [...rails] } : {}) }];
+    return [{
+      direction,
+      positions: [...(facing?.positions ?? [])],
+      ...(rails.length ? { rails: [...rails] } : {}),
+      ...(facing?.roadTypes ? { roadTypes: [...facing.roadTypes] } : {}),
+      ...(facing?.railTypes ? { railTypes: [...facing.railTypes] } : {}),
+    }];
   });
 }
 
@@ -136,7 +142,13 @@ function mulberry32(seed: number): () => number {
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 /** How far from a street lots are zoned: as deep as street water and sewage mains reach. */
 const LOT_DEPTH = 3;
-const NONE = 0, STREET = 1, MAIN_STREET = 2, AVENUE = 3;
+const NONE = 0, STREET = 1, MAIN_STREET = 2, AVENUE = 3, DIRT = 4, HIGHWAY = 5;
+const TRACK = 1, ELECTRIFIED = 2;
+/** Roads several cells wide, by how many cells they take across. */
+const WIDE_ROADS: Partial<Record<BuildingType, { kind: number; width: number }>> = {
+  [BuildingType.ROAD_AVENUE]: { kind: AVENUE, width: 2 },
+  [BuildingType.ROAD_HIGHWAY]: { kind: HIGHWAY, width: 3 },
+};
 
 type Plan = Array<Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'density' | 'developmentLevel'>>;
 
@@ -175,9 +187,7 @@ class TownPlanner {
     this.growStreets();
     this.pruneStranded();
     // Route to the surviving street network before lots can occupy the corridors.
-    for (const neighbor of this.neighbors) {
-      for (const position of new Set(neighbor.positions)) this.layNeighborExit(neighbor.direction, position);
-    }
+    for (const neighbor of this.neighbors) this.layNeighborRoads(neighbor);
     this.layNeighborRails();
     // Big service plots are claimed first; the streets that fill the town go round them.
     const utilityAnchors = s.services ? this.placeServices() : [];
@@ -633,13 +643,15 @@ class TownPlanner {
     }
   }
 
-  private route(start: [number, number], heading: number): Array<[number, number]> | null {
+  /** Cheapest street from `start` to the network; cells in `skip` are neither touched nor crossed. */
+  private route(start: [number, number], heading: number, skip?: ReadonlySet<number>): Array<[number, number]> | null {
     if (this.roadAt(...start)) return [];
     const states = this.n * this.n * 4;
     const cost = new Float64Array(states).fill(Infinity);
     const previous = new Int32Array(states).fill(-1);
     const key = (x: number, z: number, d: number) => (x * this.n + z) * 4 + d;
-    const touches = (x: number, z: number) => DIRS.some(([dx, dz]) => this.roadAt(x + dx, z + dz) !== NONE);
+    const touches = (x: number, z: number) => DIRS.some(([dx, dz]) =>
+      this.roadAt(x + dx, z + dz) !== NONE && !skip?.has((x + dx) * this.n + z + dz));
     const first = key(start[0], start[1], heading);
     cost[first] = 0;
     // Costs are small integers, so buckets serve as the priority queue.
@@ -663,6 +675,7 @@ class TownPlanner {
             && (start[0] === 0 || start[0] === this.n - 1)
             && (start[1] === 0 || start[1] === this.n - 1);
           if (!this.open(nx, nz) || (!cornerStep && (nx < 1 || nz < 1 || nx >= this.n - 1 || nz >= this.n - 1))) continue;
+          if (skip?.has(nx * this.n + nz)) continue;
           const next = key(nx, nz, nd);
           const nextCost = c + (turn ? 4 : 1);
           if (nextCost >= cost[next]) continue;
@@ -675,8 +688,36 @@ class TownPlanner {
     return null;
   }
 
+  /**
+   * Carry each neighbour's roads over the edge as the same road: dirt as dirt, an avenue
+   * or highway as one as wide, running in until it meets the street network.
+   */
+  private layNeighborRoads({ direction: edge, positions, roadTypes }: EdgeConnection): void {
+    const crossings = new Map<number, BuildingType>();
+    positions.forEach((position, i) => {
+      if (Number.isInteger(position) && position >= 0 && position < this.n && !crossings.has(position)) {
+        crossings.set(position, roadTypes?.[i] ?? BuildingType.ROAD_STREET);
+      }
+    });
+    const sorted = [...crossings.keys()].sort((a, b) => a - b);
+    for (let i = 0; i < sorted.length;) {
+      const position = sorted[i];
+      const type = crossings.get(position)!;
+      const wide = WIDE_ROADS[type];
+      // Side by side crossings of one wide road, a road's width at a time.
+      let run = 1;
+      while (wide && run < wide.width && sorted[i + run] === position + run && crossings.get(sorted[i + run]) === type) run++;
+      if (wide && run === wide.width && this.layWideExit(edge, position, type, wide.kind, wide.width)) {
+        i += run;
+        continue;
+      }
+      this.layNeighborExit(edge, position, type === BuildingType.ROAD_DIRT ? DIRT : STREET);
+      i++;
+    }
+  }
+
   /** Match every reachable neighbour crossing exactly, even outside the chosen town extent. */
-  private layNeighborExit(edge: EdgeDirection, position: number): void {
+  private layNeighborExit(edge: EdgeDirection, position: number, kind = STREET): void {
     if (!Number.isInteger(position) || position < 0 || position >= this.n) return;
     const last = this.n - 1;
     const start: [number, number] = edge === 'north' ? [position, 0]
@@ -684,19 +725,79 @@ class TownPlanner {
     if (!this.open(...start)) return;
     const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
     const path = this.route(start, heading);
-    if (path) for (const [x, z] of path) this.setRoad(x, z, STREET);
+    if (path) for (const [x, z] of path) this.setRoad(x, z, kind);
+  }
+
+  /**
+   * Run a wide road straight in from the edge, `width` cells across from `position`, until
+   * it meets a street or stops heading for town; a street joins it to the network from
+   * there. False, with nothing laid, when it cannot be joined up.
+   */
+  private layWideExit(edge: EdgeDirection, position: number, type: BuildingType, kind: number, width: number): boolean {
+    const last = this.n - 1;
+    const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
+    const across = edge === 'north' || edge === 'south';
+    /** The road's cells `k` steps in from the edge. */
+    const row = (k: number): Array<[number, number]> => Array.from({ length: width }, (_, i) => {
+      const along = position + i;
+      return edge === 'north' ? [along, k] : edge === 'south' ? [along, last - k] : edge === 'west' ? [k, along] : [last - k, along];
+    });
+    const rows: Array<Array<[number, number]>> = [];
+    let met = false;
+    for (let k = 0; k < last; k++) {
+      const cells = row(k);
+      if (!cells.every(([x, z]) => this.open(x, z) && !this.roadAt(x, z))) {
+        met = k > 0 && cells.some(([x, z]) => this.roadAt(x, z) !== NONE);
+        break;
+      }
+      // Past the town's nearest point, a street finds a better way in.
+      const middle = cells[Math.floor(width / 2)];
+      if (rows.length > 1 && this.reach(...middle) > this.reach(...rows[rows.length - 1][Math.floor(width / 2)])) break;
+      rows.push(cells);
+      const sides = DIRS.filter((_, d) => d !== heading && d !== ((heading + 2) & 3));
+      const touching = cells.some(([x, z]) => sides.some(([dx, dz]) => {
+        const nx = x + dx, nz = z + dz;
+        return this.roadAt(nx, nz) !== NONE && !cells.some(([cx, cz]) => cx === nx && cz === nz);
+      }));
+      if (touching) {
+        met = true;
+        break;
+      }
+    }
+    if (!rows.length) return false;
+
+    // Back off until a street can join the end of the road to the network.
+    let path: Array<[number, number]> | null = met ? [] : null;
+    while (!path && rows.length) {
+      const skip = new Set(rows.flat().map(([x, z]) => x * this.n + z));
+      const end = rows[rows.length - 1][Math.floor(width / 2)];
+      const ahead: [number, number] = [end[0] + DIRS[heading][0], end[1] + DIRS[heading][1]];
+      path = this.open(...ahead) && this.inside(...ahead) && ahead[0] > 0 && ahead[1] > 0 && ahead[0] < last && ahead[1] < last
+        ? this.route(ahead, heading, skip) : null;
+      if (!path) rows.pop();
+    }
+    if (!path || !rows.length) return false;
+
+    const orientation: RoadOrientation = across ? 'NS' : 'EW';
+    for (const cells of rows) {
+      for (const [x, z] of cells) this.setRoad(x, z, kind);
+      const x = Math.min(...cells.map(c => c[0])), z = Math.min(...cells.map(c => c[1]));
+      this.plan.push({ type, position: { x, z }, orientation });
+    }
+    for (const [x, z] of path) if (!this.roadAt(x, z)) this.setRoad(x, z, STREET);
+    return true;
   }
 
   private emitStreets(): void {
     for (let x = 0; x < this.n; x++) {
       for (let z = 0; z < this.n; z++) {
         const kind = this.roadAt(x, z);
-        if (kind !== STREET && kind !== MAIN_STREET) continue;
+        if (kind !== STREET && kind !== MAIN_STREET && kind !== DIRT) continue;
         const ns = this.roadAt(x, z - 1) || this.roadAt(x, z + 1);
         const ew = this.roadAt(x - 1, z) || this.roadAt(x + 1, z);
         const orientation = z === 0 || z === this.n - 1 ? 'NS'
           : x === 0 || x === this.n - 1 ? 'EW' : ns && !ew ? 'NS' : 'EW';
-        this.plan.push({ type: BuildingType.ROAD_STREET, position: { x, z }, orientation });
+        this.plan.push({ type: kind === DIRT ? BuildingType.ROAD_DIRT : BuildingType.ROAD_STREET, position: { x, z }, orientation });
       }
     }
   }
@@ -704,7 +805,7 @@ class TownPlanner {
   // ── Rail ──────────────────────────────────────────────────
 
   private railAt(x: number, z: number): boolean {
-    return this.inside(x, z) && this.rail[x * this.n + z] === 1;
+    return this.inside(x, z) && this.rail[x * this.n + z] !== 0;
   }
 
   /**
@@ -714,30 +815,37 @@ class TownPlanner {
    */
   private layNeighborRails(): void {
     const last = this.n - 1;
-    const crossings: Array<{ start: [number, number]; inner: [number, number]; heading: number }> = [];
-    for (const { direction: edge, rails } of this.neighbors) {
-      const positions = [...new Set(rails ?? [])].filter(p => Number.isInteger(p) && p >= 0 && p < this.n).sort((a, b) => a - b);
+    const crossings: Array<{ start: [number, number]; inner: [number, number]; heading: number; kind: number }> = [];
+    for (const { direction: edge, rails, railTypes } of this.neighbors) {
+      const kinds = new Map<number, number>();
+      (rails ?? []).forEach((p, i) => {
+        if (!kinds.has(p)) kinds.set(p, railTypes?.[i] === BuildingType.RAIL_ELECTRIFIED ? ELECTRIFIED : TRACK);
+      });
+      const positions = [...kinds.keys()].filter(p => Number.isInteger(p) && p >= 0 && p < this.n).sort((a, b) => a - b);
       const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
       for (const position of positions) {
         const start: [number, number] = edge === 'north' ? [position, 0]
           : edge === 'south' ? [position, last] : edge === 'west' ? [0, position] : [last, position];
         const inner: [number, number] = [start[0] + DIRS[heading][0], start[1] + DIRS[heading][1]];
-        if (this.open(...start) && this.inside(...inner)) crossings.push({ start, inner, heading });
+        if (this.open(...start) && this.inside(...inner)) crossings.push({ start, inner, heading, kind: kinds.get(position)! });
       }
     }
 
     let laid = false;
-    for (const [i, { start, heading }] of crossings.entries()) {
+    for (const [i, { start, heading, kind }] of crossings.entries()) {
       if (this.railAt(...start)) continue;
       // Branch off plain track, never at a level crossing.
       const touchesRail = (x: number, z: number) => DIRS.some(([dx, dz]) => this.railAt(x + dx, z + dz) && !this.roadAt(x + dx, z + dz));
-      const join: { at?: [number, number] } = {};
+      const join: { at?: [number, number]; kind?: number } = {};
       const goal = laid ? touchesRail
         : crossings.length > 1 ? (x: number, z: number) => {
           // Track side by side on one edge is one line: aim across town, not next door.
           const other = crossings.find((c, j) => j !== i && c.inner[0] === x && c.inner[1] === z
             && Math.abs(c.start[0] - start[0]) + Math.abs(c.start[1] - start[1]) > 2);
-          if (other) join.at = other.start;
+          if (other) {
+            join.at = other.start;
+            join.kind = other.kind;
+          }
           return !!other;
         }
         : (x: number, z: number) => this.reach(x, z) <= 0.3;
@@ -745,8 +853,10 @@ class TownPlanner {
       // Nothing across town to reach: run into town instead.
       if (!path && !laid) path = this.railRoute(start, heading, (x, z) => this.reach(x, z) <= 0.3);
       if (!path) continue;
-      for (const [x, z] of path) this.rail[x * this.n + z] = 1;
-      if (join.at) this.rail[join.at[0] * this.n + join.at[1]] = 1;
+      // A line between two crossings is electrified if either end is.
+      const lineKind = Math.max(kind, join.at ? join.kind ?? TRACK : TRACK);
+      for (const [x, z] of path) this.rail[x * this.n + z] = lineKind;
+      if (join.at) this.rail[join.at[0] * this.n + join.at[1]] = lineKind;
       laid = true;
     }
   }
@@ -811,7 +921,8 @@ class TownPlanner {
         const ew = this.railAt(x - 1, z) || this.railAt(x + 1, z);
         const orientation: RoadOrientation = z === 0 || z === this.n - 1 ? 'NS'
           : x === 0 || x === this.n - 1 ? 'EW' : ns && !ew ? 'NS' : 'EW';
-        this.plan.push({ type: BuildingType.RAIL_TRACK, position: { x, z }, orientation });
+        const type = this.rail[x * this.n + z] === ELECTRIFIED ? BuildingType.RAIL_ELECTRIFIED : BuildingType.RAIL_TRACK;
+        this.plan.push({ type, position: { x, z }, orientation });
       }
     }
   }
@@ -822,7 +933,7 @@ class TownPlanner {
     return this.open(x, z) && !this.roadAt(x, z) && !this.railAt(x, z) && !this.used[x * this.n + z];
   }
 
-  private fronts(x: number, z: number, kinds: readonly number[] = [STREET, MAIN_STREET, AVENUE]): boolean {
+  private fronts(x: number, z: number, kinds: readonly number[] = [STREET, MAIN_STREET, AVENUE, DIRT, HIGHWAY]): boolean {
     return DIRS.some(([dx, dz]) => kinds.includes(this.roadAt(x + dx, z + dz)));
   }
 

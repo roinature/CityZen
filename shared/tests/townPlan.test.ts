@@ -190,3 +190,36 @@ test('blocked rail crossings are skipped', () => {
   const plan = planTown(terrain, settings, 'test', 'owner', [{ direction: 'north', positions: [], rails: [20] }]);
   assert.equal(railCells(plan.buildings).size, 0);
 });
+
+test('town planner carries neighbouring roads and track over as the same type', () => {
+  const neighbors: EdgeConnection[] = [
+    { direction: 'west', positions: [20, 21], roadTypes: [BuildingType.ROAD_AVENUE, BuildingType.ROAD_AVENUE] },
+    { direction: 'north', positions: [40, 41, 42], roadTypes: Array(3).fill(BuildingType.ROAD_HIGHWAY) },
+    { direction: 'east', positions: [30], roadTypes: [BuildingType.ROAD_DIRT], rails: [12], railTypes: [BuildingType.RAIL_ELECTRIFIED] },
+    { direction: 'south', positions: [8] },
+  ];
+  const plan = planTown(createEmptyGrid(), settings, 'test', 'owner', neighbors);
+  const edges = calculateEdgeConnections(plan.buildings);
+  for (const n of neighbors) {
+    const edge = edges.find(e => e.direction === n.direction);
+    assert.deepEqual(edge?.positions, n.positions, n.direction);
+    assert.deepEqual(edge?.roadTypes, n.roadTypes, n.direction);
+  }
+  assert.deepEqual(edges.find(e => e.direction === 'east')?.railTypes, [BuildingType.RAIL_ELECTRIFIED]);
+  // Still one connected network.
+  const cells = new Set<string>();
+  for (const b of plan.buildings.filter(b => isRoad(b.type))) {
+    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) cells.add(`${b.position.x + dx},${b.position.z + dz}`);
+  }
+  const seen = new Set(['0,20']);
+  const queue = ['0,20'];
+  while (queue.length) {
+    const [x, z] = queue.pop()!.split(',').map(Number);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = `${x + dx},${z + dz}`;
+      if (cells.has(k) && !seen.has(k)) { seen.add(k); queue.push(k); }
+    }
+  }
+  for (const k of ['40,0', '63,30', '8,63']) assert.ok(seen.has(k), `${k} joined`);
+});

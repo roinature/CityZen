@@ -34,7 +34,7 @@ import type { Massing } from './CityBuildings.js';
 const NIGHT_FADE_SECONDS = 1.2;
 
 function selectionVariantKey(b: PlacedBuilding): string {
-  return `${b.id}:${b.position.x},${b.position.z}:${b.orientation ?? ''}:${b.upgradeLevel ?? 0}`;
+  return `${b.id}:${b.position.x},${b.position.z}:${b.orientation ?? ''}${b.heading ?? ''}:${b.upgradeLevel ?? 0}`;
 }
 
 export interface CityLook {
@@ -708,7 +708,7 @@ export class CityRenderer {
     }
     let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     for (const b of state.buildings) {
-      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
+      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
     }
     if (key !== this.surfaceKey) {
       this.surfaceKey = key;

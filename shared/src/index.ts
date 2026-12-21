@@ -14,11 +14,12 @@ export {
   INFRA_HEALTH_TYPES, INFRA_EDU_TYPES,
   INFRA_GOV_TYPES, INFRA_TOUR_TYPES,
   INFRA_TRANS_TYPES,
+  HEADINGS, isHeading,
 } from './types/building.js';
 export type {
   BuildingDef, BuildingEffects, MaslowContribution, PlacedBuilding,
   ServiceFleetKind, ServiceFleetConfig, UtilityPumpConfig,
-  ZoneType, RoadType, RoundaboutType, RailTrackType, RailStationType, UtilityConduitType, WaterfrontType, RoadOrientation, InfraCategory,
+  ZoneType, RoadType, RoundaboutType, RailTrackType, RailStationType, UtilityConduitType, WaterfrontType, RoadOrientation, Heading, InfraCategory,
 } from './types/building.js';
 export type {
   ResourceState, DemandState, PopulationSummary, ZonePopulationEntry,

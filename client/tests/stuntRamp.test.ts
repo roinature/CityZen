@@ -7,7 +7,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
-const { planStuntRamp, stuntRampObstacle, stuntRampGeometry, STUNT_RAMP_RISE } = await import('../src/world/StuntRamps.ts');
+const { planStuntRamp, stuntRampFacing, stuntRampObstacle, stuntRampGeometry, STUNT_RAMP_RISE } = await import('../src/world/StuntRamps.ts');
 const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
@@ -123,4 +123,22 @@ test('the town builds a ramp on a stunt-ramp lot, rising away from its road', ()
   assert.equal(city.group.children.filter((child: any) => child.name === 'stunt-ramps').length, 1);
   city.rebuild(buildings.slice(0, -1), indexRoads(buildings.slice(0, -1)), { style: CITY_STYLES.classic, skyline: 1 });
   assert.equal(city.group.children.filter((child: any) => child.name === 'stunt-ramps').length, 0);
+});
+
+test('a ramp the player turned launches that way, whatever road is beside it', () => {
+  const put = (type: BuildingType, x: number, z: number, more: Partial<PlacedBuilding> = {}): PlacedBuilding =>
+    ({ id: `b${x},${z}`, type, position: { x, z }, placedBy: 'p', placedAt: 0, ...more });
+  // The street is west of the lot, so left alone the ramp launches east.
+  const street = [4, 5, 6, 7, 8].map(z => put(BuildingType.ROAD_STREET, 5, z, { orientation: 'NS' }));
+  const roads = indexRoads(street);
+  assert.equal(stuntRampFacing(put(BuildingType.STUNT_RAMP, 6, 6), roads), 'W');
+  for (const [heading, dx, dz] of [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]] as const) {
+    const lot = put(BuildingType.STUNT_RAMP, 6, 6, { heading });
+    const planned = planStuntRamp(lot, stuntRampFacing(lot, roads));
+    assert.deepEqual([planned.dirX, planned.dirZ], [dx, dz], heading);
+    const city = new CityBuildings();
+    city.rebuild([...street, lot], roads, { style: CITY_STYLES.classic, skyline: 1 });
+    const slope = city.getFootprints().find((o: any) => o.slope)!.slope!;
+    assert.deepEqual([slope.dirX, slope.dirZ], [dx, dz], `built ${heading}`);
+  }
 });

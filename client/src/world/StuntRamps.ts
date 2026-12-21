@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, type HeightField, type PlacedBuilding } from '@cityzen/shared';
-import type { DrivewayFacing } from './DepotDriveway.js';
+import { findDepotDriveway, type DrivewayFacing } from './DepotDriveway.js';
+import type { RoadMap } from './RoadSurface.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
 /** Gap between the lot's edge on the road side and the ramp's foot, in cells: the sidewalk. */
@@ -41,6 +42,17 @@ export interface StuntRamp {
   base: number;
   /** Bottom of its sides, world units. */
   bottom: number;
+}
+
+/** The lot edge a ramp launching towards each heading has its foot at: the opposite one. */
+const FOOT_EDGE = { N: 'S', S: 'N', E: 'W', W: 'E' } as const;
+
+/**
+ * Which edge of its lot a stunt ramp's foot is at: opposite the way the
+ * player pointed it, or else the edge facing the road beside it.
+ */
+export function stuntRampFacing(b: PlacedBuilding, roads: RoadMap): DrivewayFacing {
+  return b.heading ? FOOT_EDGE[b.heading] : findDepotDriveway(b, roads).facing;
 }
 
 /**

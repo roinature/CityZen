@@ -236,6 +236,8 @@ const ZONING_SERVED_WORTH = 1;
 const ZONING_CENTRAL = { commercial: 1.5, residential: 1, industrial: 0.3 } as const;
 /** New blocks of streets one run may lay out once the roadside land is used up. */
 const ZONING_BLOCKS = 3;
+/** How far from the streets a new block may start: as far as its link to them can run. */
+const ZONING_BLOCK_REACH = 4;
 /** Extra land a new block takes for its own streets. */
 const ZONING_STREET_SHARE = 0.35;
 /** Zoned in this order: shops take the middle, industry sets itself apart, then homes keep away from the factories. */
@@ -662,7 +664,13 @@ class Draft {
         clearGridBuilding(this.grid, lot);
         this.buildings = this.buildings.filter(b => b !== lot);
         this.byId.delete(lot.id);
-        this.clearedLots++;
+        // A lot this plan zoned (a street's link may cross one) is simply not zoned after all.
+        const zoning = this.actions.find(a => a.kind === 'place' && a.buildingId === lot.id);
+        if (zoning) {
+          this.actions = this.actions.filter(a => a !== zoning);
+          this.spent -= zoning.cost;
+          this.zoned.delete(lot.id);
+        } else this.clearedLots++;
       }
     }
     setGridBuilding(this.grid, building);
@@ -908,14 +916,14 @@ class Planner {
 
   run(): void {
     if (this.selected.has('sewage')) this.reserveSewagePlots();
-    // First, so the utilities and services planned next reach the new lots too.
-    if (this.selected.has('zoning')) this.draft.within(this.draft.remaining() * ZONING_SHARE, () => this.planZoning());
     this.planUtilities();
     // Each service gets its share first, so one can't use up what the others need.
     const services = SERVICE_PLANS.filter(plan => this.selected.has(plan.category));
     const heldBack = services.filter((plan, i) =>
       this.draft.within(this.draft.remaining() / (services.length - i), () => this.planService(plan)));
     for (const plan of heldBack) this.planService(plan);
+    // After the services, which need roadside land more than any one lot does.
+    if (this.selected.has('zoning')) this.zoneNewLand();
     // Before replacing plants, so the new ones are sized for the denser city.
     if (this.selected.has('zones')) this.planZones();
     if (this.modernizing) this.modernize();
@@ -1925,12 +1933,15 @@ class Planner {
 
     const tried = new Set<number>();
     let blocks = 0;
-    let short = false;
+    let enclosed = false;
     for (const kind of ZONING_ORDER) {
       let left = lots[kind] - zoneRoadside(kind, lots[kind]);
       while (left > 0 && blocks < ZONING_BLOCKS && !draft.limitedByBudget) {
         const block = this.blockSite(Math.ceil(left * (1 + ZONING_STREET_SHARE)), middle, tried);
-        if (!block) break;
+        if (!block) {
+          enclosed = true;
+          break;
+        }
         blocks++;
         let placed = 0;
         draft.attempt(() => {
@@ -1940,9 +1951,26 @@ class Planner {
         });
         left -= placed;
       }
-      if (left > 0) short = true;
     }
-    if (short && !draft.limitedByBudget) this.note('zoning', 'There was not enough open land near the roads for all the lots wanted');
+    if (enclosed && !draft.limitedByBudget) {
+      // Says more than that demand outruns one run.
+      this.notes.zoning = 'All the land the roads can reach is zoned. Build a road out into open land for more';
+    }
+  }
+
+  /** Zones new land, then brings the selected utilities out to the new lots. */
+  private zoneNewLand(): void {
+    const { draft } = this;
+    const before = draft.zoned.size;
+    draft.within(draft.remaining() * ZONING_SHARE, () => this.planZoning());
+    if (draft.zoned.size === before) return;
+    const lots = new Set([...draft.zoned].filter(id => draft.get(id)));
+    // New lots grow without them too, only more slowly, so they keep whatever can't be afforded.
+    if (this.selected.has('power')) draft.attempt(() => this.connectPower('power', lots) && this.growPower('power'));
+    for (const system of [WATER, SEWAGE]) {
+      if (!this.selected.has(system.category)) continue;
+      draft.attempt(() => this.extendPipes(system, system.category, lots) && this.growPipes(system, system.category));
+    }
   }
 
   /** Lots of each kind to zone this run, or null (with a note) when none are wanted. */
@@ -2017,13 +2045,18 @@ class Planner {
   }
 
   /**
-   * Vacant land for a new block of about `cells` cells: a square starting a few cells out from
-   * the streets, nearest the middle of town. Null when there is none.
+   * Vacant land for a new block of about `cells` cells: a square starting just past the land the
+   * streets serve, nearest the middle of town. Null when there is none. The way there may cross
+   * lots nothing has been built on, as the block's link to the streets can.
    */
   private blockSite(cells: number, middle: Position, tried: Set<number>): Position[] | null {
     const { draft } = this;
     const size = draft.size;
-    // Distance from the streets over vacant land: a block starts just past what the streets serve.
+    const passable = (c: number) => {
+      if (this.zoneable(c)) return true;
+      const lot = draft.get(draft.cell(c).buildingId);
+      return lot !== undefined && isZone(lot.type) && !lot.developmentLevel;
+    };
     const distance = new Int16Array(size * size).fill(-1);
     const queue: number[] = [];
     for (const b of draft.buildings) {
@@ -2032,13 +2065,13 @@ class Planner {
     }
     for (let i = 0; i < queue.length; i++) {
       const c = queue[i];
-      if (distance[c] > ZONING_LOT_REACH) continue;
+      if (distance[c] > ZONING_BLOCK_REACH) continue;
       const x = Math.floor(c / size), z = c % size;
       for (const [dx, dz] of CARDINAL) {
         const nx = x + dx, nz = z + dz;
         if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
         const next = nx * size + nz;
-        if (distance[next] >= 0 || !this.zoneable(next)) continue;
+        if (distance[next] >= 0 || !passable(next)) continue;
         distance[next] = distance[c] + 1;
         queue.push(next);
       }
@@ -2046,7 +2079,7 @@ class Planner {
     let seed = -1;
     let bestAway = Infinity;
     for (let c = 0; c < distance.length; c++) {
-      if (distance[c] !== ZONING_LOT_REACH + 1 || tried.has(c)) continue;
+      if (distance[c] <= ZONING_LOT_REACH || tried.has(c) || !this.zoneable(c)) continue;
       const away = Math.hypot(Math.floor(c / size) - middle.x, c % size - middle.z);
       if (away < bestAway) { seed = c; bestAway = away; }
     }
@@ -2068,19 +2101,42 @@ class Planner {
     return block;
   }
 
-  /** Lays the streets a block needs, all or none. */
+  /** Lays the streets a block needs, all or none, and only if they join the roads already there. */
   private layStreets(block: readonly Position[]): boolean {
     const { draft } = this;
+    const size = draft.size;
     const streets = planZoneStreets(draft.grid, block, draft.buildings);
     if (!streets.length) return false;
+    const laid = new Set<string>();
     for (const { positions, orientation } of streets) {
       for (const { x, z } of positions) {
         const occupant = draft.get(draft.grid[x][z].buildingId);
         if (occupant && isRoad(occupant.type)) continue;
-        if (!draft.place('zoning', BuildingType.ROAD_STREET, x * draft.size + z, { orientation })) return false;
+        const street = draft.place('zoning', BuildingType.ROAD_STREET, x * size + z, { orientation });
+        if (!street) return false;
+        laid.add(street.id);
       }
     }
-    return true;
+    // Every new street must lead to an old road, or nobody could drive to the lots.
+    const roadAt = (x: number, z: number) => {
+      const b = draft.get(draft.grid[x]?.[z]?.buildingId);
+      return b !== undefined && isRoadDrivable(b.type) ? b : undefined;
+    };
+    const joined = new Set<string>();
+    const queue = draft.buildings.filter(b => isRoadDrivable(b.type) && !laid.has(b.id));
+    for (const b of queue) joined.add(b.id);
+    for (let i = 0; i < queue.length; i++) {
+      for (const c of draft.footprint(queue[i])) {
+        const x = Math.floor(c / size), z = c % size;
+        for (const [dx, dz] of CARDINAL) {
+          const next = roadAt(x + dx, z + dz);
+          if (!next || joined.has(next.id)) continue;
+          joined.add(next.id);
+          queue.push(next);
+        }
+      }
+    }
+    return [...laid].every(id => joined.has(id));
   }
 
   private planZones(): void {

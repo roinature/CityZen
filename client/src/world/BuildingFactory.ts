@@ -292,10 +292,10 @@ function buildConduitPreview(
  * a depth pre-pass prevents internal geometry from bleeding through translucent
  * walls, while keeping authentic materials (or red tint when placement is blocked).
  */
-/** A stunt ramp centred on the origin, rising towards -z as it does with no road beside it. */
-function buildStuntRampPreview(): THREE.Group {
+/** A stunt ramp centred on the origin with its foot at the `facing` edge: the south one, rising towards -z, by default. */
+function buildStuntRampPreview(facing: WaterfrontFacing = 'S'): THREE.Group {
   const group = new THREE.Group();
-  group.add(stuntRampMesh([planStuntRamp({ position: { x: -0.5, z: -0.5 } }, 'S')]));
+  group.add(stuntRampMesh([planStuntRamp({ position: { x: -0.5, z: -0.5 } }, facing)]));
   return group;
 }
 
@@ -558,7 +558,7 @@ export class BuildingFactory {
     }
 
     if (type === BuildingType.STUNT_RAMP) {
-      return styleAsGhostPreview(buildStuntRampPreview(), valid, w, d);
+      return styleAsGhostPreview(buildStuntRampPreview(facing), valid, w, d);
     }
 
     // Until its model arrives, a building's preview is the frame of its lot.
