@@ -205,3 +205,28 @@ test('mouse release outside the canvas finishes the rail exactly once', () => {
   s.pointer('up', 14, 3, 'mouse');
   assert.equal(s.painted.length, 1);
 });
+
+test('while building from a trip, drags turn the trip camera instead of the city camera', () => {
+  const s = setup(null);
+  const looks: Array<[number, number]> = [];
+  s.input.look = { lookBy: (dx, dy) => looks.push([dx, dy]), zoomBy: () => {} };
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  s.pointer('up', 14, 3, 'mouse');
+  s.pointer('down', 14, 3, 'mouse', 1, 2);
+  s.pointer('move', 14, 13, 'mouse', 1, 2);
+  s.pointer('up', 14, 13, 'mouse', 1, 2);
+  assert.equal(s.pans(), 0);
+  assert.equal(s.orbits(), 0);
+  const total = looks.reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0]);
+  assert.deepEqual(total, [12 * CELL_SIZE, 10 * CELL_SIZE]);
+});
+
+test('while building from a trip, a rail drag still builds', () => {
+  const s = setup();
+  s.input.look = { lookBy: () => assert.fail('a build drag must not look round'), zoomBy: () => {} };
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 14, 3, 'mouse');
+  s.pointer('up', 14, 3, 'mouse');
+  assert.equal(s.painted.length, 1);
+});

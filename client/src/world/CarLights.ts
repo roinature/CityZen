@@ -17,7 +17,12 @@ const BLINK_HZ = 1.6;
 const FIRST_CAPACITY = 32;
 
 const HEAD = new THREE.Color(1, 0.95, 0.82);
-const TAIL_RUNNING = new THREE.Color(0.45, 0.02, 0.02);
+/** Tail lamps are always lit, dimmer than the brake lamps so braking shows. */
+const TAIL_RUNNING = new THREE.Color(0.42, 0.02, 0.02);
+/** Headlights by day when they are switched on, below their night strength. */
+const DAY_HEADLIGHTS = 0.55;
+/** Brake lamps grow a little when lit, to stand out from the tail lamps by day. */
+const BRAKE_GROW = 1.25;
 const BRAKE = new THREE.Color(1, 0.06, 0.04);
 const AMBER = new THREE.Color(1, 0.55, 0.05);
 const BEAM = new THREE.Color(1, 0.9, 0.7);
@@ -43,12 +48,17 @@ const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
 const meshLayouts = new WeakMap<THREE.Object3D, Layout>();
 
 /**
- * Head, tail, brake and turn-signal lamps for road vehicles, drawn for all of
+ * Head, tail, brake and turn-signal lamps for road vehicles. Tail, brake and
+ * turn-signal lamps work day and night; headlights come on at night (and by
+ * day if `dayHeadlights` is set). They are drawn for all of
  * them at once: small glowing lamps on the body, plus pools of light on the
  * road ahead at night. Ordinary cars are drawn in shared batches, so lamps
  * cannot live on the models themselves.
  */
 export class CarLights {
+  /** Headlights on by day too (they are always on at night), for every town's traffic. */
+  static dayHeadlights = false;
+
   private lamps: Pool;
   private beams: Pool;
   private night = 0;
@@ -98,7 +108,6 @@ export class CarLights {
     if (!mesh.visible) return;
     const night = this.night;
     const signalOn = this.blinkOn && (state.left || state.right);
-    if (night <= 0.01 && !state.brake && !signalOn) return;
     const layout = layoutOf(mesh, single);
     if (!layout) return;
 
@@ -113,17 +122,20 @@ export class CarLights {
 
     const { lampW, lampH, lampD } = layout;
     this.groundY = layout.groundY;
+    // Headlights: on at night, and by day only when chosen; the pool on the road only shows in the dark.
+    const head = Math.max(night, CarLights.dayHeadlights ? DAY_HEADLIGHTS : 0);
+    if (head > 0.01) {
+      for (const s of layout.head) this.lamp(s, lampW, lampH, lampD, this.color.copy(HEAD).multiplyScalar(0.4 + 0.6 * head));
+    }
     if (night > 0.01) {
-      for (const s of layout.head) this.lamp(s, lampW, lampH, lampD, this.color.copy(HEAD).multiplyScalar(0.4 + 0.6 * night));
       this.beam(layout.frontX, layout.length * 1.8, layout.width * 1.5, this.color.copy(BEAM).multiplyScalar(0.32 * night));
     }
-    if (state.brake || night > 0.01) {
-      this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
-      if (!state.brake) this.color.multiplyScalar(night);
-      for (const s of layout.tail) this.lamp(s, lampW, lampH, lampD, this.color);
-      if (state.brake && night > 0.01) {
-        this.beam(layout.rearX, -layout.length * 0.6, layout.width * 1.1, this.color.copy(BRAKE_GLOW).multiplyScalar(0.3 * night));
-      }
+    // Tail lamps day and night; brighter and a little larger on the brake.
+    const grow = state.brake ? BRAKE_GROW : 1;
+    this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
+    for (const s of layout.tail) this.lamp(s, lampW * grow, lampH * grow, lampD, this.color);
+    if (state.brake && night > 0.01) {
+      this.beam(layout.rearX, -layout.length * 0.6, layout.width * 1.1, this.color.copy(BRAKE_GLOW).multiplyScalar(0.3 * night));
     }
     if (signalOn) {
       const w = layout.signalW;

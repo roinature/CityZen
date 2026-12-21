@@ -38,20 +38,37 @@ test('lamps sit on the nose and tail, left lamps on the -z side', () => {
   assert.equal(layoutOf(boxCar(), true)!.head.length, 1);
 });
 
-test('by day only brake lamps and signals show; at night head and tail lamps too', () => {
+test('by day tail lamps are lit (brake lamps brighter and larger) and headlights only when chosen', () => {
   const scene = new THREE.Scene();
   const lights = new CarLights(scene);
   const car = boxCar();
   scene.add(car);
 
+  const lamps = scene.getObjectByName('car-lamps') as THREE.InstancedMesh;
+  const red = (i: number) => new THREE.Color().fromArray(lamps.instanceColor!.array, i * 3).r;
+  const size = (i: number) => new THREE.Vector3().setFromMatrixScale(new THREE.Matrix4().fromArray(lamps.instanceMatrix.array, i * 16)).y;
+
   lights.begin();
   lights.add(car, LAMPS_OFF);
   lights.end();
-  assert.equal(drawn(scene, 'car-lamps'), 0);
+  assert.equal(drawn(scene, 'car-lamps'), 2, 'two tail lamps, no headlights');
+  const tail = { red: red(0), size: size(0) };
 
   lights.begin();
   lights.add(car, { brake: true, left: false, right: false });
   lights.end();
   assert.equal(drawn(scene, 'car-lamps'), 2);
-  assert.equal(drawn(scene, 'car-beams'), 0);
+  assert.ok(red(0) > tail.red && size(0) > tail.size, 'brake lamps brighter and larger');
+  assert.equal(drawn(scene, 'car-beams'), 0, 'no pools of light by day');
+
+  CarLights.dayHeadlights = true;
+  try {
+    lights.begin();
+    lights.add(car, LAMPS_OFF);
+    lights.end();
+    assert.equal(drawn(scene, 'car-lamps'), 4, 'headlights too');
+    assert.equal(drawn(scene, 'car-beams'), 0);
+  } finally {
+    CarLights.dayHeadlights = false;
+  }
 });

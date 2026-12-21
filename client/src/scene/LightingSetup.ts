@@ -3,10 +3,16 @@ import { DEFAULT_GRID_SIZE, CELL_SIZE } from '@cityzen/shared';
 import { SKY_GLSL } from './skyShader.js';
 
 export interface LightingControls {
+  /** Switches lamps and lit windows baked into materials on or off. */
   setNight(isNight: boolean): void;
-  /** Advance the day/night fade. Call once per frame. */
+  /**
+   * Where the sun is (a unit vector, below the horizon at night), how dark it
+   * is (0 day .. 1 night) and how golden the low sun is (0 .. 1).
+   */
+  setSky(sunDir: THREE.Vector3, night: number, golden: number): void;
+  /** Drifts the clouds. Call once per frame. */
   update(deltaTime: number): void;
-  /** Where the fade is: 0 day .. 1 night, eased. */
+  /** 0 day .. 1 night. */
   getNight(): number;
   /** Unit direction towards the sun (the moon by night), written into `out`. */
   getSunDir(out: THREE.Vector3): THREE.Vector3;
@@ -15,7 +21,6 @@ export interface LightingControls {
 interface LightPreset {
   sunIntensity: number;
   sunColor: THREE.Color;
-  sunHeight: number;
   ambientIntensity: number;
   ambientColor: THREE.Color;
   hemiIntensity: number;
@@ -27,7 +32,6 @@ interface LightPreset {
 const DAY: LightPreset = {
   sunIntensity: 2.75,
   sunColor: new THREE.Color(0xfff0d6),
-  sunHeight: 46,
   ambientIntensity: 0.14,
   ambientColor: new THREE.Color(0xc8dcff),
   hemiIntensity: 1.55,
@@ -39,7 +43,6 @@ const DAY: LightPreset = {
 const NIGHT: LightPreset = {
   sunIntensity: 0.9,
   sunColor: new THREE.Color(0x9db0e6),
-  sunHeight: 62,
   ambientIntensity: 0.1,
   ambientColor: new THREE.Color(0x404a80),
   hemiIntensity: 0.9,
@@ -48,13 +51,20 @@ const NIGHT: LightPreset = {
   background: new THREE.Color(0x131b33),
 };
 
-const TRANSITION_SECONDS = 1.2;
+/** Low sun's light and the sky behind it at sunrise and sunset. */
+const GOLD_SUN = new THREE.Color(0xffa35a);
+const GOLD_BACKGROUND = new THREE.Color(0xf2b48e);
+const GOLD_HEMI_SKY = new THREE.Color(0xf6b896);
 
-// The camera looks along the grid diagonals (and rotates in 90° steps). A sun on
-// the same diagonal hides every shadow behind its building and lights both
-// visible walls identically, so keep it well off-diagonal.
-const SUN_OFFSET_X = -52;
-const SUN_OFFSET_Z = 24;
+/** How far the light sits from the middle of the plot, inside the shadow camera's reach. */
+const LIGHT_DISTANCE = 75;
+/** The shadow-casting light never drops below this height (unit y), so shadows stay readable. */
+const MIN_LIGHT_Y = 0.3;
+/** The light only moves once it has turned this far (radians): each move redraws every shadow map. */
+const LIGHT_STEP = 0.012;
+
+// Where the sun stood before the day cycle: well off the camera's diagonals.
+const START_SUN = new THREE.Vector3(-52, 46, 24).normalize();
 
 const SKY_VERTEX = /* glsl */ `
   varying vec3 vWorldDir;
@@ -140,7 +150,7 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
   const background = new THREE.Color();
   scene.background = background;
 
-  const sunDir = new THREE.Vector3(SUN_OFFSET_X, DAY.sunHeight, SUN_OFFSET_Z).normalize();
+  const sunDir = START_SUN.clone();
   const sky = createSkyDome(sunDir);
   sky.mesh.position.set(center, 0, center);
   scene.add(sky.mesh);
@@ -153,38 +163,55 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
     scene.environmentIntensity = 0.9;
   }
 
-  let blend = 0;  // 0 = day, 1 = night
-  let target = 0;
-  let eased = 0;
+  let night = 0;
   let elapsed = 0;
+  const lightDir = new THREE.Vector3();
+  const placed = new THREE.Vector3(0, -1, 0);
 
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
 
-  function apply(t: number): void {
-    sun.intensity = lerp(DAY.sunIntensity, NIGHT.sunIntensity, t);
-    sun.color.lerpColors(DAY.sunColor, NIGHT.sunColor, t);
-    const sunY = lerp(DAY.sunHeight, NIGHT.sunHeight, t);
-    sun.position.set(center + SUN_OFFSET_X, sunY, center + SUN_OFFSET_Z);
+  function apply(sunDirection: THREE.Vector3, t: number, golden: number): void {
+    night = t;
+    // By day the sun casts the shadows, by night the moon, opposite it; each fades out by the horizon.
+    const moon = sunDirection.y < 0;
+    lightDir.copy(sunDirection);
+    if (moon) lightDir.negate();
+    const across = Math.hypot(lightDir.x, lightDir.z) || 1;
+    const y = Math.max(lightDir.y, MIN_LIGHT_Y);
+    const k = Math.sqrt(1 - y * y) / across;
+    lightDir.set(lightDir.x * k, y, lightDir.z * k);
+    if (lightDir.angleTo(placed) > LIGHT_STEP) {
+      placed.copy(lightDir);
+      sun.position.copy(sun.target.position).addScaledVector(lightDir, LIGHT_DISTANCE);
+    }
+    sun.intensity = moon
+      ? NIGHT.sunIntensity * smooth(0, -0.2, sunDirection.y)
+      : DAY.sunIntensity * smooth(-0.04, 0.25, sunDirection.y) * (1 - t);
+    if (moon) sun.color.copy(NIGHT.sunColor);
+    else sun.color.lerpColors(DAY.sunColor, GOLD_SUN, golden);
+
     ambient.intensity = lerp(DAY.ambientIntensity, NIGHT.ambientIntensity, t);
     ambient.color.lerpColors(DAY.ambientColor, NIGHT.ambientColor, t);
     hemi.intensity = lerp(DAY.hemiIntensity, NIGHT.hemiIntensity, t);
-    hemi.color.lerpColors(DAY.hemiSky, NIGHT.hemiSky, t);
+    hemi.color.lerpColors(DAY.hemiSky, GOLD_HEMI_SKY, golden * 0.4).lerp(NIGHT.hemiSky, t);
     hemi.groundColor.lerpColors(DAY.hemiGround, NIGHT.hemiGround, t);
-    background.lerpColors(DAY.background, NIGHT.background, t);
+    background.lerpColors(DAY.background, GOLD_BACKGROUND, golden * 0.6).lerp(NIGHT.background, t);
     sky.material.uniforms.uNight.value = t;
-    sky.material.uniforms.uSunDir.value.set(SUN_OFFSET_X, sunY, SUN_OFFSET_Z).normalize();
+    sky.material.uniforms.uSunDir.value.copy(sunDirection);
     if (dayEnv && nightEnv) {
       scene.environment = t > 0.5 ? nightEnv : dayEnv;
       scene.environmentIntensity = lerp(0.9, 0.35, t);
     }
   }
 
-  apply(0);
+  apply(START_SUN, 0, 0);
 
   return {
     setNight(isNight: boolean): void {
-      target = isNight ? 1 : 0;
-
       // Update emissive glow for buildings and cars
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh && obj.material) {
@@ -205,19 +232,17 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
       });
     },
 
+    setSky(sunDirection: THREE.Vector3, t: number, golden: number): void {
+      apply(sunDirection, t, golden);
+    },
+
     update(deltaTime: number): void {
       elapsed += deltaTime;
       sky.material.uniforms.uTime.value = elapsed;
-      if (blend === target) return;
-      const step = deltaTime / TRANSITION_SECONDS;
-      blend = target > blend ? Math.min(target, blend + step) : Math.max(target, blend - step);
-      // Smoothstep so the fade eases in and out
-      eased = blend * blend * (3 - 2 * blend);
-      apply(eased);
     },
 
     getNight(): number {
-      return eased;
+      return night;
     },
 
     getSunDir(out: THREE.Vector3): THREE.Vector3 {

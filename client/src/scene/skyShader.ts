@@ -56,6 +56,15 @@ export const SKY_GLSL = /* glsl */ `
     daySky += vec3(1.0, 0.84, 0.62) * pow(sunDot, 7.0) * 0.32 * smoothstep(-0.05, 0.15, elev);
     daySky += vec3(1.0, 0.96, 0.88) * smoothstep(0.996, 0.9995, sunDot) * 1.4;
 
+    // Sunrise and sunset: the horizon blushes orange on the sun's side, pink and violet away from it.
+    float lowSun = smoothstep(-0.14, 0.0, sunDir.y) * (1.0 - smoothstep(0.05, 0.4, sunDir.y));
+    vec2 flatDir = normalize(dir.xz + vec2(1e-5));
+    vec2 flatSun = normalize(sunDir.xz + vec2(1e-5));
+    float facing = dot(flatDir, flatSun) * 0.5 + 0.5;
+    float band = 1.0 - smoothstep(-0.02, 0.4, elev);
+    vec3 dusk = mix(vec3(0.62, 0.44, 0.62), vec3(1.0, 0.5, 0.22), facing * facing);
+    daySky = mix(daySky, dusk, lowSun * band * (0.35 + 0.5 * facing));
+
     // Soft layered clouds in the upper hemisphere
     if (elev > 0.02) {
       vec2 uv = dir.xz / (elev + 0.18) * 1.15 + vec2(time * 0.004, time * 0.002);

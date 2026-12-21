@@ -1,6 +1,7 @@
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
 import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
+import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
 
 export interface GameOptions {
   showGrid: boolean;
@@ -14,6 +15,10 @@ export interface GameOptions {
   adaptiveResolution: boolean;
   cityStyle: CityStyleId;
   cameraView: CameraView;
+  /** The clock the sun follows. */
+  dayCycle: DayCycleSource;
+  /** Cars drive with headlights on by day too; at night they always have them on. */
+  dayHeadlights: boolean;
   /** Building heights, percent. */
   skyline: number;
   /** Hills and valleys, percent of their true height: 0 flat, 200 twice as steep. */
@@ -47,6 +52,8 @@ const DEFAULT_OPTIONS: GameOptions = {
   adaptiveResolution: true,
   cityStyle: 'classic',
   cameraView: 'hero',
+  dayCycle: 'relaxed',
+  dayHeadlights: false,
   skyline: 100,
   terrainRelief: DEFAULT_TERRAIN_RELIEF,
   crossings: true,
@@ -96,6 +103,10 @@ export class OptionsPanel {
             <select id="opt-view">${selectOptions(CAMERA_VIEWS)}</select>
           </div>
           <div class="option-row">
+            <label for="opt-day-cycle">Day Cycle</label>
+            <select id="opt-day-cycle">${selectOptions(DAY_CYCLE_SOURCES)}</select>
+          </div>
+          <div class="option-row">
             <label for="opt-skyline">Skyline Height</label>
             <input type="range" id="opt-skyline" min="50" max="180" step="10" />
             <span class="option-value" id="opt-skyline-val"></span>
@@ -118,6 +129,7 @@ export class OptionsPanel {
           <div class="options-toggle-grid">
             <label class="option-toggle"><input type="checkbox" id="opt-grid" /><span>Show Grid</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-cars" /><span>Traffic &amp; Boats</span></label>
+            <label class="option-toggle" title="Cars always have their headlights on at night; this keeps them on by day too"><input type="checkbox" id="opt-day-headlights" /><span>Day Headlights</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-crossings" /><span>Crosswalks</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-trees" /><span>Trees</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
@@ -178,9 +190,11 @@ export class OptionsPanel {
     this.bindCheckbox('opt-grid', 'showGrid');
     this.bindCheckbox('opt-cars', 'showCars');
     this.bindCheckbox('opt-crossings', 'crossings');
+    this.bindCheckbox('opt-day-headlights', 'dayHeadlights');
     this.bindCheckbox('opt-trees', 'trees');
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
+    this.bindSelect('opt-day-cycle', 'dayCycle');
     this.bindRange('opt-skyline', 'skyline', 'opt-skyline-val');
     this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
     this.bindCheckbox('opt-shadows', 'shadowsEnabled');
@@ -240,9 +254,11 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-ambience-on') as HTMLInputElement).checked = this.options.ambienceEnabled;
 
     (this.overlay.querySelector('#opt-crossings') as HTMLInputElement).checked = this.options.crossings;
+    (this.overlay.querySelector('#opt-day-headlights') as HTMLInputElement).checked = this.options.dayHeadlights;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
+    (this.overlay.querySelector('#opt-day-cycle') as HTMLSelectElement).value = this.options.dayCycle;
     (this.overlay.querySelector('#opt-skyline') as HTMLInputElement).value = String(this.options.skyline);
     this.overlay.querySelector('#opt-skyline-val')!.textContent = String(this.options.skyline);
     (this.overlay.querySelector('#opt-terrain') as HTMLInputElement).value = String(this.options.terrainRelief);
@@ -281,7 +297,7 @@ export class OptionsPanel {
     });
   }
 
-  private bindSelect(id: string, key: 'cityStyle' | 'cameraView'): void {
+  private bindSelect(id: string, key: 'cityStyle' | 'cameraView' | 'dayCycle'): void {
     const el = this.overlay.querySelector(`#${id}`) as HTMLSelectElement;
     el.addEventListener('change', () => {
       Object.assign(this.options, { [key]: el.value });
@@ -319,6 +335,7 @@ export class OptionsPanel {
       const options = { ...DEFAULT_OPTIONS, ...JSON.parse(raw) } as GameOptions;
       if (!(options.cityStyle in CITY_STYLES)) options.cityStyle = DEFAULT_OPTIONS.cityStyle;
       if (!(options.cameraView in CAMERA_VIEWS)) options.cameraView = DEFAULT_OPTIONS.cameraView;
+      if (!(options.dayCycle in DAY_CYCLE_SOURCES)) options.dayCycle = DEFAULT_OPTIONS.dayCycle;
       return options;
     } catch {
       return { ...DEFAULT_OPTIONS };

@@ -306,6 +306,16 @@ export class CityRenderer {
     return this.furniture.crowd.lineRidership(lineId);
   }
 
+  /** The demonstration going on in this town, if any. */
+  protest(): { building: string; protesters: number; rallying: number } | null {
+    return this.furniture.crowd.protest();
+  }
+
+  /** Starts a demonstration outside a government building now; false if one is already on or nobody can walk there. */
+  startProtest(buildingId: string): boolean {
+    return this.furniture.crowd.startProtest(buildingId);
+  }
+
   /** Whether someone is walking over a crossing on this road cell: traffic stops short of it. */
   isPedestrianCrossing(x: number, z: number): boolean {
     return this.furniture.crowd.isCrossing(x, z);

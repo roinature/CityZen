@@ -48,6 +48,11 @@ const CAB_GIVE_UP = 60;
 
 /** Government buildings that draw the odd demonstration out front. */
 const PROTEST_TYPES: ReadonlySet<string> = new Set([BuildingType.GOV_CITY_HALL, BuildingType.GOV_COURTHOUSE, BuildingType.GOV_PARLIAMENT]);
+
+/** Whether a building of this type draws demonstrations. */
+export function drawsProtests(type: BuildingType): boolean {
+  return PROTEST_TYPES.has(type);
+}
 /** Seconds between demonstrations in a town with one government building, on average; more buildings, a little more often. */
 const PROTEST_EVERY = 900;
 /** How long a demonstration lasts, in seconds, from the first to set off until the last leave. */
