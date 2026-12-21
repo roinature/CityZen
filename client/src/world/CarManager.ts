@@ -59,6 +59,7 @@ import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
 import type { CrowdStriker } from './people/Crowd.js';
 import { placeOnGround } from './ground.js';
+import { CarLights, LAMPS_OFF, type LampState } from './CarLights.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -78,6 +79,12 @@ const CAR_Y = 0.03; // wheels sit just above the road surface (road at 0.02)
 // All distances in cells, speeds in cells per second.
 const CAR_LEN = 0.5;
 const HALF = CAR_LEN / 2;
+/** How far ahead of a junction (cells) a driver starts signalling the turn. */
+const SIGNAL_AHEAD = 1.6;
+/** Slowing harder than this (cells/s²) lights the brake lamps. */
+const BRAKE_LAMP_DECEL = 0.25;
+/** Brake lamps stay lit at least this long (s), so they don't flicker in stop-go traffic. */
+const BRAKE_LAMP_HOLD = 0.4;
 const MIN_GAP = 0.12;
 const LANE_TOL = 0.2;
 const CROSS_TOL = 0.2;
@@ -241,6 +248,12 @@ interface Car extends AmbientModel {
   constructionTrip?: { siteId: string; jobId: string; phase: 'claiming' | 'driving' | 'unloading' | 'working' | 'boarding' | 'returning'; notified: boolean };
   /** Driven across a border into the next town's traffic, which now owns its mesh. */
   handedOff?: boolean;
+  /** Brake and turn-signal lamps, worked out each update. */
+  lamps?: LampState;
+  /** Speed at the last update, to tell when it is braking. */
+  lampV?: number;
+  /** Seconds the brake lamps stay lit. */
+  brakeHold?: number;
 }
 
 interface ServiceTrip {
@@ -515,11 +528,18 @@ export class CarManager {
   border: TrafficBorder | null = null;
 
   private batches: CarBatches;
+  private lamps: CarLights;
 
   constructor(scene: THREE.Object3D) {
     this.scene = scene;
     this.batches = new CarBatches(scene);
+    this.lamps = new CarLights(scene);
     this.lights = new TrafficLights(scene);
+  }
+
+  /** Headlights and tail lights come on (fading in) at night. */
+  setNight(night: boolean): void {
+    this.lamps.setNight(night);
   }
 
   /** Connects rail level-crossing signals so cars stop cleanly before lowered gates. */
@@ -880,6 +900,7 @@ export class CarManager {
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.batches.clear();
+    this.lamps.clear();
     this.cars = [];
     this.expected = [];
     this.riding = null;
@@ -986,6 +1007,8 @@ export class CarManager {
       }
     }
 
+    for (const car of this.cars) this.updateLamps(car, dt);
+
     // Smoke pouring from badly damaged cars.
     for (const car of this.cars) if (car.mesh.userData.damage) updateVehicleDamage(car.mesh, dt);
 
@@ -1020,6 +1043,44 @@ export class CarManager {
       }
     }
     this.batches.end();
+
+    this.lamps.begin();
+    for (const car of this.cars) {
+      if (car.handedOff || car.leaving >= 0 || car.manual === 'parked') continue;
+      const state = car.manual === 'driving' ? (car.mesh.userData.lamps as LampState | undefined) : car.lamps;
+      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!car.kawasaki);
+    }
+    this.lamps.end();
+  }
+
+  /** Brake lamps when slowing or held at a stop; turn signals ahead of a turn; hazards on a wreck. */
+  private updateLamps(car: Car, dt: number): void {
+    if (car.manual) {
+      car.lampV = undefined;
+      return;
+    }
+    const lamps = car.lamps ??= { brake: false, left: false, right: false };
+    if (car.knock || car.wreckedAt !== undefined) {
+      lamps.brake = false;
+      lamps.left = lamps.right = true;
+      return;
+    }
+    const prev = car.lampV ?? car.v;
+    car.lampV = car.v;
+    const slowing = dt > 0 && (prev - car.v) / dt > BRAKE_LAMP_DECEL;
+    const held = car.v < 0.02 && car.age > 0.5;
+    car.brakeHold = slowing || held ? BRAKE_LAMP_HOLD : Math.max(0, (car.brakeHold ?? 0) - dt);
+    lamps.brake = car.brakeHold > 0;
+
+    lamps.left = lamps.right = false;
+    const e = car.path.events[car.ev];
+    if (e && e.inDir !== e.outDir && e.sEntry - car.s < SIGNAL_AHEAD) {
+      // Heading (DX, DZ) turns to its left when the new heading points along (DZ, -DX).
+      const cross = DX[e.outDir] * DZ[e.inDir] - DZ[e.outDir] * DX[e.inDir];
+      // A U-turn has no side by the sum; it swings across the road, to the left.
+      if (cross >= 0) lamps.left = true;
+      else lamps.right = true;
+    }
   }
 
   // ── Network ───────────────────────────────────────────────

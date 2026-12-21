@@ -427,6 +427,16 @@ export class CarTraveller implements Traveller {
     if (model && !this.target) updateVehicleDamage(model, dt);
     const accel = (this.v - oldSpeed) / Math.max(dt, 1e-4);
     const yawRate = this.dynamics.yawRate;
+    if (model) {
+      // Brake lamps on the brake, or on the pedal that works against the way it rolls; signals follow the steering.
+      const braking = input.action || (input.back && this.v > 0.05) || (input.forward && this.v < -0.05);
+      const turning = Math.abs(this.v) > 0.05 || input.forward || input.back;
+      model.userData.lamps = {
+        brake: braking || (Math.abs(this.v) < 0.02 && !input.forward && !input.back),
+        left: turning && input.left && !input.right,
+        right: turning && input.right && !input.left,
+      };
+    }
     this.bumpTraffic(world);
 
     // The body squats under power, dives under braking and leans out of turns.

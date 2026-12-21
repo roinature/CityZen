@@ -1,0 +1,340 @@
+import * as THREE from 'three';
+
+/** What a vehicle's lamps are doing this frame. */
+export interface LampState {
+  brake: boolean;
+  /** Turn signals; both together are the hazard lights. */
+  left: boolean;
+  right: boolean;
+}
+
+export const LAMPS_OFF: Readonly<LampState> = Object.freeze({ brake: false, left: false, right: false });
+
+/** Seconds for the night to fade in or out, close to the buildings' own fade. */
+const NIGHT_FADE_SECONDS = 1.5;
+/** Turn signal flashes per second. */
+const BLINK_HZ = 1.6;
+const FIRST_CAPACITY = 32;
+
+const HEAD = new THREE.Color(1, 0.95, 0.82);
+const TAIL_RUNNING = new THREE.Color(0.45, 0.02, 0.02);
+const BRAKE = new THREE.Color(1, 0.06, 0.04);
+const AMBER = new THREE.Color(1, 0.55, 0.05);
+const BEAM = new THREE.Color(1, 0.9, 0.7);
+const BRAKE_GLOW = new THREE.Color(1, 0.05, 0.02);
+
+/** A lamp's place on the body, in the model's own units: +x forward, -z left. */
+interface Spot { x: number; y: number; z: number }
+
+/** Where a model's lamps go, worked out once from its shape. */
+interface Layout {
+  head: Spot[];
+  tail: Spot[];
+  /** Turn signals, left first, then right. */
+  frontLeft: Spot; frontRight: Spot;
+  rearLeft: Spot; rearRight: Spot;
+  lampW: number; lampH: number; lampD: number;
+  signalW: number;
+  /** Ground under the nose and tail, and the body's width, for the beams. */
+  groundY: number; frontX: number; rearX: number; width: number; length: number;
+}
+
+const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
+const meshLayouts = new WeakMap<THREE.Object3D, Layout>();
+
+/**
+ * Head, tail, brake and turn-signal lamps for road vehicles, drawn for all of
+ * them at once: small glowing lamps on the body, plus pools of light on the
+ * road ahead at night. Ordinary cars are drawn in shared batches, so lamps
+ * cannot live on the models themselves.
+ */
+export class CarLights {
+  private lamps: Pool;
+  private beams: Pool;
+  private night = 0;
+  private nightTarget = 0;
+  private last = 0;
+  private blinkOn = false;
+  private sceneInverse = new THREE.Matrix4();
+  private carMatrix = new THREE.Matrix4();
+  private local = new THREE.Matrix4();
+  private out = new THREE.Matrix4();
+  private color = new THREE.Color();
+
+  constructor(private scene: THREE.Object3D) {
+    const lampGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const lampMaterial = new THREE.MeshBasicMaterial({ toneMapped: false });
+    this.lamps = new Pool(scene, lampGeometry, lampMaterial, 'car-lamps');
+    // A flat quad on the road starting at its near edge (x = 0) and reaching to x = 1.
+    const beamGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
+    const beamMaterial = new THREE.MeshBasicMaterial({
+      map: beamTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.beams = new Pool(scene, beamGeometry, beamMaterial, 'car-beams');
+    this.beams.mesh.renderOrder = 2;
+  }
+
+  setNight(night: boolean): void {
+    this.nightTarget = night ? 1 : 0;
+  }
+
+  /** Start a frame. Then add() each vehicle and end(). */
+  begin(): void {
+    const now = performance.now() / 1000;
+    const dt = this.last ? Math.min(0.1, now - this.last) : 0;
+    this.last = now;
+    const step = dt / NIGHT_FADE_SECONDS;
+    this.night = this.nightTarget > this.night ? Math.min(1, this.night + step) : Math.max(this.nightTarget, this.night - step);
+    this.blinkOn = (now * BLINK_HZ) % 1 < 0.5;
+    this.scene.updateWorldMatrix(true, false);
+    this.sceneInverse.copy(this.scene.matrixWorld).invert();
+    this.lamps.begin();
+    this.beams.begin();
+  }
+
+  /** Light one vehicle. `single` puts one head and tail lamp on the middle, as on a motorbike. */
+  add(mesh: THREE.Object3D, state: LampState, single = false): void {
+    if (!mesh.visible) return;
+    const night = this.night;
+    const signalOn = this.blinkOn && (state.left || state.right);
+    if (night <= 0.01 && !state.brake && !signalOn) return;
+    const layout = layoutOf(mesh, single);
+    if (!layout) return;
+
+    // Batched cars are out of the scene, so their own matrix is already in the scene's space.
+    if (mesh.parent) {
+      mesh.updateWorldMatrix(true, false);
+      this.carMatrix.multiplyMatrices(this.sceneInverse, mesh.matrixWorld);
+    } else {
+      mesh.updateMatrix();
+      this.carMatrix.copy(mesh.matrix);
+    }
+
+    const { lampW, lampH, lampD } = layout;
+    this.groundY = layout.groundY;
+    if (night > 0.01) {
+      for (const s of layout.head) this.lamp(s, lampW, lampH, lampD, this.color.copy(HEAD).multiplyScalar(0.4 + 0.6 * night));
+      this.beam(layout.frontX, layout.length * 1.8, layout.width * 1.5, this.color.copy(BEAM).multiplyScalar(0.32 * night));
+    }
+    if (state.brake || night > 0.01) {
+      this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
+      if (!state.brake) this.color.multiplyScalar(night);
+      for (const s of layout.tail) this.lamp(s, lampW, lampH, lampD, this.color);
+      if (state.brake && night > 0.01) {
+        this.beam(layout.rearX, -layout.length * 0.6, layout.width * 1.1, this.color.copy(BRAKE_GLOW).multiplyScalar(0.3 * night));
+      }
+    }
+    if (signalOn) {
+      const w = layout.signalW;
+      if (state.left) {
+        this.lamp(layout.frontLeft, w, lampH, lampD, AMBER);
+        this.lamp(layout.rearLeft, w, lampH, lampD, AMBER);
+      }
+      if (state.right) {
+        this.lamp(layout.frontRight, w, lampH, lampD, AMBER);
+        this.lamp(layout.rearRight, w, lampH, lampD, AMBER);
+      }
+    }
+  }
+
+  end(): void {
+    this.lamps.end();
+    this.beams.end();
+  }
+
+  clear(): void {
+    this.lamps.dispose();
+    this.beams.dispose();
+  }
+
+  private groundY = 0;
+
+  private lamp(s: Spot, w: number, h: number, d: number, color: THREE.Color): void {
+    this.local.makeScale(d, h, w).setPosition(s.x, s.y, s.z);
+    this.lamps.push(this.out.multiplyMatrices(this.carMatrix, this.local), color);
+  }
+
+  /** A pool of light on the road from `x`, reaching `length` (backwards when negative). */
+  private beam(x: number, length: number, width: number, color: THREE.Color): void {
+    this.local.makeScale(length, 1, width).setPosition(x, this.groundY, 0);
+    this.beams.push(this.out.multiplyMatrices(this.carMatrix, this.local), color);
+  }
+}
+
+/** One instanced mesh that grows as more is drawn with it. */
+class Pool {
+  mesh: THREE.InstancedMesh;
+  private used = 0;
+
+  constructor(private scene: THREE.Object3D, private geometry: THREE.BufferGeometry, private material: THREE.Material, private name: string) {
+    this.mesh = this.create(FIRST_CAPACITY);
+  }
+
+  begin(): void {
+    this.used = 0;
+  }
+
+  push(matrix: THREE.Matrix4, color: THREE.Color): void {
+    if (this.used >= this.mesh.instanceMatrix.count) this.grow();
+    this.mesh.setMatrixAt(this.used, matrix);
+    this.mesh.setColorAt(this.used, color);
+    this.used++;
+  }
+
+  end(): void {
+    this.mesh.count = this.used;
+    this.mesh.visible = this.used > 0;
+    if (!this.used) return;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.scene.remove(this.mesh);
+    this.mesh.dispose();
+    this.mesh = this.create(FIRST_CAPACITY);
+  }
+
+  private create(capacity: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.name = this.name;
+    mesh.renderOrder = this.mesh?.renderOrder ?? 0;
+    mesh.count = 0;
+    mesh.visible = false;
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  private grow(): void {
+    const old = this.mesh;
+    const mesh = this.create(old.instanceMatrix.count * 2);
+    mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+    mesh.instanceColor!.array.set(old.instanceColor!.array);
+    this.scene.remove(old);
+    old.dispose();
+    this.mesh = mesh;
+  }
+}
+
+/** Where the lamps go on this vehicle, shared by every vehicle of its model. */
+export function layoutOf(mesh: THREE.Object3D, single: boolean): Layout | null {
+  const known = meshLayouts.get(mesh);
+  if (known) return known;
+  const parts: THREE.Mesh[] = [];
+  mesh.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow' || !o.visible) return;
+    for (let p = o.parent; p && p !== mesh; p = p.parent) if (p.name === 'player-figure') return;
+    parts.push(o);
+  });
+  if (!parts.length) return null;
+  let key = parts[0].geometry;
+  for (const part of parts) if (part.geometry.attributes.position.count > key.attributes.position.count) key = part.geometry;
+  let layout = layouts.get(key);
+  if (!layout) {
+    layout = measure(mesh, parts, single);
+    layouts.set(key, layout);
+  }
+  meshLayouts.set(mesh, layout);
+  return layout;
+}
+
+/** Fits lamps to the body: each sits on the outermost surface at its height and side. */
+function measure(mesh: THREE.Object3D, parts: THREE.Mesh[], single: boolean): Layout {
+  mesh.updateMatrixWorld(true);
+  const inverse = mesh.matrixWorld.clone().invert();
+  const relative = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const points: number[] = [];
+  const box = new THREE.Box3();
+  for (const part of parts) {
+    relative.multiplyMatrices(inverse, part.matrixWorld);
+    const position = part.geometry.attributes.position;
+    // Plenty of points to find the body's outline without reading every vertex of a detailed model.
+    const stride = Math.max(1, Math.floor(position.count / 4000));
+    for (let i = 0; i < position.count; i += stride) {
+      v.fromBufferAttribute(position, i).applyMatrix4(relative);
+      points.push(v.x, v.y, v.z);
+      box.expandByPoint(v);
+    }
+  }
+  const length = box.max.x - box.min.x;
+  const height = box.max.y - box.min.y;
+  const width = box.max.z - box.min.z;
+  const midZ = (box.max.z + box.min.z) / 2;
+  const lampD = Math.max(0.004, length * 0.012);
+
+  /** The outermost surface at the front (dir 1) or back (dir -1) around a height and side. */
+  const surface = (dir: 1 | -1, y: number, z: number): number => {
+    const dy = height * 0.08, dz = width * 0.1;
+    let best = dir > 0 ? -Infinity : Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      if (Math.abs(points[i + 1] - y) > dy || Math.abs(points[i + 2] - z) > dz) continue;
+      best = dir > 0 ? Math.max(best, points[i]) : Math.min(best, points[i]);
+    }
+    // Centred on the surface: half in the body, half out, so the lamp face shows.
+    return Number.isFinite(best) ? best : dir > 0 ? box.max.x : box.min.x;
+  };
+  const spot = (dir: 1 | -1, y: number, z: number): Spot => ({ x: surface(dir, y, z), y, z });
+
+  const headY = box.min.y + Math.min(height * (single ? 0.55 : 0.38), single ? height : width * 0.4);
+  const tailY = box.min.y + Math.min(height * (single ? 0.5 : 0.45), single ? height : width * 0.5);
+  const lampSide = single ? 0 : width * 0.3;
+  const signalSide = single ? width * 0.35 : width * 0.44;
+  const pairs = (dir: 1 | -1, y: number): Spot[] => single
+    ? [spot(dir, y, midZ)]
+    : [spot(dir, y, midZ - lampSide), spot(dir, y, midZ + lampSide)];
+
+  return {
+    head: pairs(1, headY),
+    tail: pairs(-1, tailY),
+    frontLeft: spot(1, headY, midZ - signalSide),
+    frontRight: spot(1, headY, midZ + signalSide),
+    rearLeft: spot(-1, tailY, midZ - signalSide),
+    rearRight: spot(-1, tailY, midZ + signalSide),
+    lampW: width * (single ? 0.22 : 0.17),
+    lampH: Math.max(width * 0.08, height * 0.045),
+    lampD,
+    signalW: width * (single ? 0.12 : 0.09),
+    groundY: box.min.y + height * 0.015,
+    frontX: box.max.x,
+    rearX: box.min.x,
+    width,
+    length,
+  };
+}
+
+/**
+ * A headlight's pool on the road, as seen from above: bright by the bumper,
+ * spreading and fading with distance. The u axis runs away from the car.
+ */
+function beamTexture(): THREE.DataTexture {
+  const W = 64, H = 32;
+  const data = new Uint8Array(W * H * 4);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const u = (i + 0.5) / W, w = (j + 0.5) / H;
+      const half = 0.28 + 0.22 * u;
+      const across = Math.abs(w - 0.5) / half;
+      const a = Math.pow(1 - u, 1.4) * (1 - smooth(0.55, 1, across)) * smooth(0, 0.06, u);
+      const k = (j * W + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = 255;
+      data[k + 3] = Math.round(255 * a);
+    }
+  }
+  const texture = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}

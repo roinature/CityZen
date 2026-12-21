@@ -2202,6 +2202,7 @@ function gameLoop(now = performance.now()): void {
   regionView.setDrawDistance(sceneManager.getDrawDistance() / CELL_SIZE);
   regionView.setOverview(!exploreMode.isActive());
   regionView.update(deltaTime, isNight, focus, paused);
+  carManager.setNight(isNight);
   if (!paused) {
     carManager.update(deltaTime, cityRenderer.getOperatingCity(), cityState);
     boatManager.update(deltaTime, cityRenderer.getOperatingCity());

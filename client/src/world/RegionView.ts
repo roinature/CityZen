@@ -416,6 +416,7 @@ export class RegionView {
     this.chooseDetail(focus);
     // A hidden town waits: it catches up on its changes when it comes into view.
     for (const tile of this.tiles) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);
+    for (const tile of this.tiles) tile.town?.traffic?.setNight(isNight);
     this.flyPlanes(paused ? 0 : deltaTime);
     this.runTraffic(deltaTime, focus, paused);
   }
