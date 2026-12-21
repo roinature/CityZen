@@ -5,6 +5,7 @@ import type { BuildingEntrance } from './ObstacleMap.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
+import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, toggleVehicleDoor, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
@@ -24,6 +25,8 @@ const FOLLOW_MAX = 3;
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
 const RADIUS = 0.05 * BODY_SCALE;
+/** How far in from the edge of a bridge deck its parapets and railings reach, in cells. */
+const PARAPET = 0.12;
 const EYE = 0.18 * BODY_SCALE;
 /** A jump of about two thirds of a metre at the figure's size, half a second long. */
 const JUMP_SPEED = 0.46;
@@ -203,9 +206,11 @@ export class WalkTraveller implements Traveller {
     }
   }
 
-  private blocked(world: ExploreWorld, x: number, z: number, y: number): boolean {
+  private blocked(world: ExploreWorld, x: number, z: number, y: number, parapet = PARAPET): boolean {
     if (this.outside) return this.interior.blocked(x, z, RADIUS);
-    for (const [ox, oz] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
+    // Up on a bridge, the parapets stand inside the deck's edge: keep clear of them.
+    const reach = deckLiftAt(x, z) > 0.05 ? RADIUS + parapet : RADIUS;
+    for (const [ox, oz] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
       const s = world.surfaceAt(x + ox, z + oz);
       if (s === 'water' || s === 'outside') return true;
     }
@@ -372,12 +377,14 @@ export class WalkTraveller implements Traveller {
     const dx = Math.cos(this.course) * this.v * dt;
     const dz = -Math.sin(this.course) * this.v * dt;
     const x0 = this.x, z0 = this.z;
-    if (!this.blocked(world, this.x + dx, this.z + dz, this.y)) {
+    // Already pressed against a parapet (as when put down there): free to walk away from it.
+    const parapet = this.blocked(world, this.x, this.z, this.y) ? 0 : PARAPET;
+    if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
       this.x += dx;
       this.z += dz;
-    } else if (!this.blocked(world, this.x + dx, this.z, this.y)) {
+    } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {
       this.x += dx;
-    } else if (!this.blocked(world, this.x, this.z + dz, this.y)) {
+    } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {
       this.z += dz;
     } else {
       this.v = 0;

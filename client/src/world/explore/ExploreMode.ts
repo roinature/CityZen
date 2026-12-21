@@ -769,6 +769,7 @@ export class ExploreMode {
     const camera = this.sceneManager.camera;
     const traveller = this.traveller!;
     this.shot.zoom = this.orbit.zoom;
+    this.shot.follow = undefined;
     traveller.shot(this.view, this.shot);
     const { position, look, rigid } = this.shot;
     // The walker places its own camera, clear of walls.
@@ -776,7 +777,7 @@ export class ExploreMode {
       this.orbit.apply(this.shot, traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
       position.y = Math.max(position.y, groundAt(position.x / CELL_SIZE, position.z / CELL_SIZE) + 0.1);
     }
-    const ease = this.snapCamera || rigid ? 1 : 1 - Math.exp(-dt * 10);
+    const ease = this.snapCamera || rigid ? 1 : 1 - Math.exp(-dt * (this.shot.follow ?? 10));
     this.camPos.lerp(position, ease);
     this.camLook.lerp(look, ease);
     this.snapCamera = false;

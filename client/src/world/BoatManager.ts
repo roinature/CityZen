@@ -5,12 +5,15 @@ import { buildYacht } from './YachtModel.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import { BoatSpray } from './explore/BoatSpray.js';
+import { hasBridgePier } from './bridgeDeck.js';
 import {
   BuildingType,
   CELL_SIZE,
   canDockBoats,
   getEffectiveSize,
   getWaterfrontFacing,
+  isRailTrack,
+  isRoad,
   type CityState,
   type Grid,
   type PlacedBuilding,
@@ -167,10 +170,19 @@ function facingNormal(facing: WaterfrontFacing): [number, number] {
   }
 }
 
+function overWater(grid: Grid, b: PlacedBuilding): boolean {
+  const { w, d } = getEffectiveSize(b.type, b.orientation);
+  for (let x = b.position.x; x < b.position.x + w; x++) {
+    for (let z = b.position.z; z < b.position.z + d; z++) if (grid[x]?.[z]?.terrain === 'water') return true;
+  }
+  return false;
+}
+
 function waterSignature(state: CityState): string {
   let sig = `${state.id}:${state.siteId ?? ''}:${state.grid.length}|`;
   for (const b of state.buildings) {
-    if (canDockBoats(b.type)) {
+    // Bridges too: ships pass under them, but not through their piers.
+    if (canDockBoats(b.type) || ((isRoad(b.type) || isRailTrack(b.type)) && overWater(state.grid, b))) {
       sig += `${b.id}@${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''};`;
     }
   }
@@ -202,6 +214,22 @@ export class WaterNetwork {
     this.clearance = new Uint8Array(n * n);
     this.component = new Int32Array(n * n).fill(-1);
 
+    // Road and railway bridges stand high enough for ships to pass under, between their piers.
+    const byId = new Map(buildings.map(b => [b.id, b] as const));
+    const roadAt = (x: number, z: number) => {
+      const id = grid[x]?.[z]?.buildingId;
+      const b = id ? byId.get(id) : undefined;
+      return !!b && isRoad(b.type);
+    };
+    const railAt = (x: number, z: number) => !!grid[x]?.[z]?.railId;
+    const underBridge = (cell: Grid[number][number], x: number, z: number) => {
+      const road = cell.buildingId ? byId.get(cell.buildingId) : undefined;
+      if (cell.buildingId && !(road && isRoad(road.type) && !hasBridgePier(road, x, z, roadAt))) return false;
+      const rail = cell.railId ? byId.get(cell.railId) : undefined;
+      if (cell.railId && !(rail && !hasBridgePier(rail, x, z, railAt))) return false;
+      return true;
+    };
+
     let water = 0;
     const bfsQueue = new Int32Array(n * n);
     let head = 0, tail = 0;
@@ -210,7 +238,7 @@ export class WaterNetwork {
       for (let z = 0; z < n; z++) {
         const idx = x * n + z;
         const cell = grid[x]?.[z];
-        if (cell?.terrain === 'water' && cell.buildingId === null && !cell.railId) {
+        if (cell?.terrain === 'water' && underBridge(cell, x, z)) {
           this.navigable[idx] = 1;
           this.clearance[idx] = 255;
           water++;

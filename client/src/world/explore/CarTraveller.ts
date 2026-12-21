@@ -14,7 +14,7 @@ import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
-import { groundAt, groundPitch } from '../ground.js';
+import { deckLiftAt, groundAt, groundPitch } from '../ground.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, type CarEntryFrame } from './CarEntryMotion.js';
 
@@ -23,6 +23,8 @@ import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
 // All distances in cells, speeds in cells per second, angles in radians.
 const PLAYER_COLOR = 0xf2f4f8;
 const CAR_Y = 0.03;
+/** How far in from the edge of a bridge deck its parapets and railings reach, in cells. */
+const PARAPET = 0.12;
 const ROAD_Y = 0.02;
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
@@ -103,6 +105,28 @@ const MAX_PICK_DISTANCE = 6;
 /** Body lean: radians of pitch per cell/s² and of roll per cell/s² of cornering. */
 const PITCH_PER_ACCEL = 0.09;
 const ROLL_PER_LATERAL = 0.1;
+/**
+ * Chase camera springs, in rad/s of natural frequency. Critically damped, so
+ * the view eases into a turn and settles without swinging past the car. It
+ * tightens with speed so the car stays framed on fast sweeping bends.
+ */
+const CAM_YAW_RATE = 8;
+const CAM_YAW_PER_SPEED = 0.5;
+const CAM_DISTANCE_RATE = 2.5;
+const CAM_HEIGHT_RATE = 6;
+/** Share of the slide angle the view follows, so a drift is seen from the outside. */
+const CAM_SLIP_FOLLOW = 0.6;
+/** The view looks a little into the corner, in radians per rad/s of yaw. */
+const CAM_PEEK = 0.12;
+/** The viewer's own easing, once the car's springs have smoothed the shot. */
+const CAM_FOLLOW = 30;
+
+/** One step of a critically damped spring (implicit, stable at any frame rate). */
+function spring(x: number, v: number, target: number, omega: number, dt: number): [number, number] {
+  const f = 1 + 2 * dt * omega, oo = omega * omega, hoo = dt * oo, hhoo = dt * hoo;
+  const det = 1 / (f + hhoo);
+  return [(f * x + dt * v + hhoo * target) * det, (v + hoo * (target - x)) * det];
+}
 
 /** Grounded passenger-car handling; buildings and water are solid, grass is slow. */
 export class CarTraveller implements Traveller {
@@ -122,6 +146,14 @@ export class CarTraveller implements Traveller {
   private pitch = 0;
   private roll = 0;
   private camYaw = 0;
+  private camYawVel = 0;
+  private camBack = 0;
+  private camBackVel = 0;
+  private camGround = 0;
+  private camGroundVel = 0;
+  private camFloor = 0;
+  private camFloorVel = 0;
+  private camPeek = 0;
   private target: Rideable | null = null;
   private owner: Traffic | null = null;
   private halfLength = HALF_LEN;
@@ -199,7 +231,7 @@ export class CarTraveller implements Traveller {
     this.dynamics = new CarDynamics(model ?? 'default');
     ({ x: this.x, z: this.z, yaw: this.yaw, v: this.v } = target);
     this.dynamics.synchronize(this.v);
-    this.camYaw = this.yaw;
+    this.resetChaseCamera();
     const mesh = target.mesh;
     this.body.add(mesh);
     mesh.position.set(0, 0, 0);
@@ -274,17 +306,24 @@ export class CarTraveller implements Traveller {
     }
     if (!best) return false;
     ({ x: this.x, z: this.z, yaw: this.yaw } = best);
-    this.camYaw = this.yaw;
     this.v = this.pitch = this.roll = 0;
+    this.resetChaseCamera();
     this.dynamics.reset();
     this.rideY = CAR_Y + (world.groundY?.(this.x, this.z) ?? ROAD_Y) - ROAD_Y;
     this.pose();
     return true;
   }
 
+  /** How far in from a bridge deck's edge its parapets reach, in cells; 0 while already against one. */
+  private parapet = PARAPET;
+
   private solid(world: ExploreWorld, x: number, z: number): boolean {
     const s = world.surfaceAt(x, z);
     if (s === 'water' || s === 'steep' || s === 'outside') return true;
+    // Up on a bridge, the parapets stand inside the deck's edge.
+    const p = this.parapet;
+    if (p && deckLiftAt(x, z) > 0.05
+      && [[p, 0], [-p, 0], [0, p], [0, -p]].some(([ox, oz]) => world.surfaceAt(x + ox, z + oz) === 'water')) return true;
     // Curbs and sidewalks are driveable; actual buildings and tall props are not.
     return world.obstacles ? world.obstacles.hits(x, z, 0, groundAt(x, z) + 0.08) : s === 'lot';
   }
@@ -380,7 +419,7 @@ export class CarTraveller implements Traveller {
       ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
       : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
     this.roll += (bank - this.roll) * ease;
-    this.camYaw += angleDelta(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 5));
+    this.updateChaseCamera(dt);
     const ground = world.groundY?.(this.x, this.z) ?? ROAD_Y;
     this.rideY += (CAR_Y + ground - ROAD_Y - this.rideY) * (1 - Math.exp(-dt * 10));
     this.pose();
@@ -391,6 +430,17 @@ export class CarTraveller implements Traveller {
   }
 
   private step(world: ExploreWorld, h: number, yawRate: number): void {
+    // Already pressed against a parapet (as when put down there): free to drive away from it.
+    this.parapet = PARAPET;
+    if (this.blocked(world, this.x, this.z, this.yaw)) this.parapet = 0;
+    try {
+      this.move(world, h, yawRate);
+    } finally {
+      this.parapet = PARAPET;
+    }
+  }
+
+  private move(world: ExploreWorld, h: number, yawRate: number): void {
     const yaw = this.yaw + yawRate * h;
     if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
 
@@ -602,6 +652,48 @@ export class CarTraveller implements Traveller {
     return `${gear} · fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
   }
 
+  private chaseBack(): number {
+    // Pull back a touch at speed.
+    return 0.95 + this.halfLength + Math.abs(this.v) * 0.16;
+  }
+
+  private chaseHeight(): number {
+    return Math.max(.4, this.top * 1.5);
+  }
+
+  /** Lowest the chase camera may sit at (x, z): clear of the terrain under it. */
+  private chaseFloor(camX: number, camZ: number, ground: number): number {
+    return Math.max(0, groundAt(camX, camZ) + 0.5 * CELL_SIZE - (ground + this.chaseHeight() * CELL_SIZE));
+  }
+
+  private resetChaseCamera(): void {
+    this.camYaw = this.yaw;
+    this.camBack = this.chaseBack();
+    this.camGround = groundAt(this.x, this.z);
+    this.camFloor = this.chaseFloor(this.x - Math.cos(this.yaw) * this.camBack, this.z + Math.sin(this.yaw) * this.camBack, this.camGround);
+    this.camYawVel = this.camBackVel = this.camGroundVel = this.camFloorVel = this.camPeek = 0;
+  }
+
+  private updateChaseCamera(dt: number): void {
+    if (dt <= 0) return;
+    // Follow the direction of travel rather than the nose, so a slide is
+    // watched from the outside instead of swinging the whole view round.
+    const heading = this.yaw + (this.v > 0.3 ? CAM_SLIP_FOLLOW * this.dynamics.slip : 0);
+    const omega = CAM_YAW_RATE + CAM_YAW_PER_SPEED * Math.min(Math.abs(this.v), 4);
+    [this.camYaw, this.camYawVel] = spring(this.camYaw, this.camYawVel, this.camYaw + angleDelta(this.camYaw, heading), omega, dt);
+    // Distance eases with speed, so hard braking or a crash doesn't yank the view in.
+    [this.camBack, this.camBackVel] = spring(this.camBack, this.camBackVel, this.chaseBack(), CAM_DISTANCE_RATE, dt);
+    // Curbs, kerb ramps and the ground behind the car lift the view gently.
+    const ground = groundAt(this.x, this.z);
+    [this.camGround, this.camGroundVel] = spring(this.camGround, this.camGroundVel, ground, CAM_HEIGHT_RATE, dt);
+    const fx = Math.cos(this.camYaw), fz = -Math.sin(this.camYaw);
+    const floor = this.chaseFloor(this.x - fx * this.camBack, this.z - fz * this.camBack, this.camGround);
+    [this.camFloor, this.camFloorVel] = spring(this.camFloor, this.camFloorVel, floor, CAM_HEIGHT_RATE, dt);
+    // Glance into the corner, more as the car turns harder.
+    const peek = this.v > 0 ? THREE.MathUtils.clamp(this.dynamics.yawRate * CAM_PEEK, -0.2, 0.2) : 0;
+    this.camPeek += (peek - this.camPeek) * (1 - Math.exp(-dt * 4));
+  }
+
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     if (view === 1) {
@@ -612,16 +704,16 @@ export class CarTraveller implements Traveller {
       return;
     }
     const fx = Math.cos(this.camYaw), fz = -Math.sin(this.camYaw);
-    // Pull back a touch at speed.
-    const [back, height, ahead] = view === 0 ? [0.95 + this.halfLength + Math.abs(this.v) * 0.16, Math.max(.4, this.top * 1.5), 1.2] : [3.2, 3.2, 0.6];
-    const ground = groundAt(this.x, this.z);
+    const [back, height, ahead] = view === 0 ? [this.camBack, this.chaseHeight(), 1.2] : [3.2, 3.2, 0.6];
+    const ground = this.camGround;
     const camX = cx - fx * back * CELL_SIZE, camZ = cz - fz * back * CELL_SIZE;
     // The camera trails the car, so on a slope the terrain behind can rise above it:
-    // keep it clear of the ground under its own position, not just under the car.
-    const camGround = groundAt(camX / CELL_SIZE, camZ / CELL_SIZE);
-    out.position.set(camX, Math.max(ground + height * CELL_SIZE, camGround + 0.5 * CELL_SIZE), camZ);
-    out.look.set(cx + fx * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz + fz * ahead * CELL_SIZE);
+    // it is kept clear of the ground under its own position, not just under the car.
+    out.position.set(camX, ground + height * CELL_SIZE + this.camFloor, camZ);
+    const lookYaw = this.camYaw + this.camPeek;
+    out.look.set(cx + Math.cos(lookYaw) * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz - Math.sin(lookYaw) * ahead * CELL_SIZE);
     out.rigid = false;
+    out.follow = CAM_FOLLOW;
   }
 
   dispose(): void {

@@ -10,7 +10,9 @@ import {
   type Bridge,
   type PlacedBuilding,
 } from '@cityzen/shared';
-import { groundAt } from './ground.js';
+import { deckLiftAt, groundAt } from './ground.js';
+import { PIER_SPACING } from './bridgeDeck.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addDeckRun, bridgePaintColor, findDeckRuns } from './BridgeSpans.js';
 import type { CityStyle } from './CityStyle.js';
 
@@ -168,23 +170,33 @@ export class BridgeStructures {
       const isWideRoad = type === BuildingType.ROAD_AVENUE || type === BuildingType.ROAD_HIGHWAY;
 
       const cellGroup = new THREE.Group();
-      cellGroup.position.set(cx, groundAt(cx, cz) / CELL_SIZE, cz);
+      const deckY = groundAt(cx, cz) / CELL_SIZE;
+      cellGroup.position.set(cx, deckY, cz);
+      // Down from the deck to the water, or to the bed where it is above the water.
+      const drop = Math.max(0.1, deckY - Math.min(0, deckY - deckLiftAt(cx, cz) / CELL_SIZE));
 
       // ── 1. Bridge Deck Fascia / Underside Support ────────────────────
       if (kind === 'rail') {
         // Steel & concrete rail bridge deck beneath the ballast
         addBox(cellGroup, girderMat, 1.0, 0.032, 1.0, 0, 0.004, 0);
+        if (drop > 0.3) addBox(cellGroup, girderMat, 1.0, 0.12, 0.9, 0, -0.07, 0);
       } else if (isDirt) {
         // Timber plank bridge deck
         addBox(cellGroup, timberMat, 1.0, 0.03, 1.0, 0, 0.004, 0);
       } else {
         // Reinforced concrete bridge deck slab under the asphalt
         addBox(cellGroup, deckMat, 1.0, 0.032, 1.0, 0, 0.003, 0);
+        // A raised deck shows its girders from below.
+        if (drop > 0.3) addBox(cellGroup, girderMat, 1.0, 0.1, 0.9, 0, -0.06, 0);
       }
 
       // ── 2. Exposed Edges: Guardrails, Parapets & Shoreline Abutments ─
       const neighborSet = kind === 'rail' ? allRailCells : allRoadCells;
       const connected = SIDES.map(([dx, dz]) => neighborSet.has(`${x + dx},${z + dz}`));
+      // The way the bridge runs: along its neighbours, or failing that its orientation.
+      const runsEW = (connected[0] || connected[2]) !== (connected[1] || connected[3])
+        ? connected[0] || connected[2]
+        : (tile.building.orientation ?? 'EW') === 'EW';
 
       for (let d = 0; d < 4; d++) {
         const [dx, dz] = SIDES[d];
@@ -222,7 +234,9 @@ export class BridgeStructures {
           abutGroup.rotation.y = -d * (Math.PI / 2);
           const abutMat = isDirt ? darkTimberMat : pierMat;
           // Kept below the road surface, with wing walls only at the road's outer edges.
-          addBox(abutGroup, abutMat, 0.16, 0.22, 1.12, 0.48, -0.1, 0);
+          // A raised deck's abutment reaches down to the bank.
+          const wall = Math.max(0.22, drop + 0.12);
+          addBox(abutGroup, abutMat, 0.16, wall, 1.12, 0.48, 0.01 - wall / 2, 0);
           for (const side of [-1, 1]) {
             if (connected[(d + side + 4) % 4]) continue;
             addBox(abutGroup, concreteMat, 0.18, 0.14, 0.09, 0.46, 0.04, side * 0.5);
@@ -232,15 +246,29 @@ export class BridgeStructures {
       }
 
       // ── 3. Bridge Piers / Pilings Seated Into Water ──────────────────
-      const showPier = (x + z) % 2 === 0;
+      // Bridges leave room between their piers for ships to pass (see BoatManager).
+      const showPier = (runsEW ? x : z) % PIER_SPACING === 0;
       if (showPier) {
+        const tall = drop + 0.1;
         if (isDirt) {
           for (const [px, pz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
-            addCyl(cellGroup, darkTimberMat, 0.045, 0.055, 0.22, px, -0.1, pz);
+            addCyl(cellGroup, darkTimberMat, 0.045, 0.055, tall, px, 0.01 - tall / 2, pz);
+          }
+        } else if (drop > 0.3) {
+          // A tall pier: a cap beam under the girders, twin columns, and footings at the waterline.
+          const ew = runsEW;
+          const capW = ew ? 0.24 : 0.96;
+          const capD = ew ? 0.96 : 0.24;
+          addBox(cellGroup, concreteMat, capW, 0.08, capD, 0, -0.14, 0);
+          for (const side of [-0.32, 0.32]) {
+            const px = ew ? 0 : side;
+            const pz = ew ? side : 0;
+            addCyl(cellGroup, pierMat, 0.085, 0.11, tall, px, -0.1 - tall / 2 + 0.05, pz);
+            addBox(cellGroup, footingMat, 0.28, 0.06, 0.28, px, -drop + 0.02, pz);
           }
         } else {
           // Pier cap beam + twin heavy concrete columns + waterline footings
-          const ew = (tile.building.orientation ?? 'EW') === 'EW';
+          const ew = runsEW;
           const capW = ew ? 0.22 : 0.92;
           const capD = ew ? 0.92 : 0.22;
           addBox(cellGroup, concreteMat, capW, 0.055, capD, 0, -0.025, 0);
@@ -337,6 +365,41 @@ export class BridgeStructures {
       }
 
       root.add(cellGroup);
+    }
+
+    // ── 5b. Embankments Under the Ramps Up to Raised Decks ──────────────
+    const banks: THREE.BufferGeometry[] = [];
+    for (const key of new Set([...allRoadCells, ...allRailCells])) {
+      const [x, z] = key.split(',').map(Number);
+      if (isWater(x, z)) continue;
+      const lifts = [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]].map(([px, pz]) => deckLiftAt(px, pz) / CELL_SIZE);
+      if (Math.max(...lifts) < 0.02) continue;
+      // Only the sides: the road is the top. A box's top would fold along the other
+      // diagonal from the road's and poke up through it wherever the ramp twists.
+      const top = (px: number, pz: number) => groundAt(px, pz) / CELL_SIZE - 0.012;
+      const foot = (px: number, pz: number) => top(px, pz) + 0.012 - deckLiftAt(px, pz) / CELL_SIZE - 0.05;
+      const ring = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]];
+      const verts: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const [ax, az] = ring[i];
+        const [bx, bz] = ring[(i + 1) % 4];
+        // Wound to face out of the cell.
+        verts.push(
+          ax, top(ax, az), az, bx, foot(bx, bz), bz, ax, foot(ax, az), az,
+          ax, top(ax, az), az, bx, top(bx, bz), bz, bx, foot(bx, bz), bz,
+        );
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.computeVertexNormals();
+      banks.push(geo);
+    }
+    if (banks.length) {
+      const bank = new THREE.Mesh(mergeGeometries(banks), pierMat);
+      for (const g of banks) g.dispose();
+      bank.castShadow = true;
+      bank.receiveShadow = true;
+      root.add(bank);
     }
 
     // ── 6. Chosen Style & Upgrade Fittings, Built Over Whole Spans ──────

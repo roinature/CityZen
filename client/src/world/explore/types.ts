@@ -71,6 +71,12 @@ export interface CameraShot {
   look: THREE.Vector3;
   /** Follow the target without easing (first-person views). */
   rigid: boolean;
+  /**
+   * Rate (1/s) at which the view eases towards this shot; 10 if unset. A
+   * traveller that springs its own camera asks for a tighter follow, so the
+   * view is not smoothed twice (which lags at speed and cuts corners).
+   */
+  follow?: number;
   /** Set by the caller: how far off the player wants the camera, 1 the view's own distance. */
   zoom?: number;
 }
