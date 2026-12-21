@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { WALK_Y } from '../RoadSurface.js';
 import { groundAt } from '../ground.js';
+import type { Obstacle } from '../explore/ObstacleMap.js';
 import { MAX_CROWD, type Walker } from './Crowd.js';
 import {
   createFigure, disposeFigure, dress, loadPeople, outfitOf, pick, setFrame, traits, upload,
@@ -17,6 +18,9 @@ const ROAD_Y = 0.02;
 const PED_TOPS = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0xecf0f1, 0x34495e];
 const PED_BOTTOMS = [0x2c3e50, 0x1b2631, 0x5d4037, 0x34495e, 0x212f3d];
 const PED_SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+
+/** How quickly a person's feet catch up with a step up or down, per second: a plinth's edge is climbed, not teleported onto. */
+const STEP_RATE = 10;
 
 /** Width of the soft shadow under a person's feet, at full scale. */
 const FOOT_SHADOW = HUMAN_HEIGHT * 0.42;
@@ -72,15 +76,31 @@ export class CrowdRenderer {
   private transform = new THREE.Object3D();
   private rolls = new Array<number>(11).fill(0);
   private feet = createFootShadows();
+  /** Walkable decks people stand on, such as the plinths under buildings on sloping ground: their sidewalks run over them. */
+  private decks: () => readonly Obstacle[] = () => [];
+  private deckSource?: readonly Obstacle[];
+  /** The walkable decks by cell ("x,z"), rebuilt whenever the buildings are. */
+  private deckCells = new Map<string, Obstacle[]>();
+  /** Each person's drawn height, eased towards the surface under them. */
+  private heights = new WeakMap<Walker, number>();
+  private dt = 0;
 
   constructor() {
     this.group.name = 'crowd';
     this.group.add(this.feet);
   }
 
+  /** Where to find the walkable decks (plinths, ramps) people climb onto, in cells as the explorer's obstacles. */
+  setDecks(source: () => readonly Obstacle[]): void {
+    this.decks = source;
+    this.deckSource = undefined;
+  }
+
   /** Draws the walkers; call every frame. */
   update(dt: number, walkers: readonly Walker[]): void {
     this.clock += dt;
+    this.dt = dt;
+    this.indexDecks();
     if (!this.people && !this.loading && !this.failed && walkers.length) this.load();
     if (this.people) {
       if (!this.figures.length) this.build();
@@ -115,9 +135,42 @@ export class CrowdRenderer {
     });
   }
 
+  private indexDecks(): void {
+    const source = this.decks();
+    if (source === this.deckSource) return;
+    this.deckSource = source;
+    this.deckCells.clear();
+    for (const o of source) {
+      if (!o.walkable) continue;
+      for (let x = Math.floor(o.x0); x <= Math.floor(o.x1); x++) {
+        for (let z = Math.floor(o.z0); z <= Math.floor(o.z1); z++) {
+          const key = `${x},${z}`;
+          const list = this.deckCells.get(key);
+          if (list) list.push(o);
+          else this.deckCells.set(key, [o]);
+        }
+      }
+    }
+  }
+
+  /** Height of whatever a person at (x, z) stands on: the sidewalk or road over the ground, or a deck above it. */
+  private surfaceY(w: Walker): number {
+    let y = (w.onRoad ? ROAD_Y : WALK_Y) + groundAt(w.x, w.z);
+    if (w.onRoad) return y;
+    for (const o of this.deckCells.get(`${Math.floor(w.x)},${Math.floor(w.z)}`) ?? []) {
+      if (w.x < o.x0 || w.x > o.x1 || w.z < o.z0 || w.z > o.z1) continue;
+      y = Math.max(y, ((o.base ?? 0) + o.top) * CELL_SIZE);
+    }
+    return y;
+  }
+
   private matrixFor(w: Walker): THREE.Matrix4 {
     const t = this.transform;
-    t.position.set(w.x * CELL_SIZE, (w.onRoad ? ROAD_Y : WALK_Y) + 0.002 + groundAt(w.x, w.z), w.z * CELL_SIZE);
+    const target = this.surfaceY(w);
+    const last = this.heights.get(w);
+    const y = last === undefined ? target : last + (target - last) * Math.min(1, this.dt * STEP_RATE);
+    this.heights.set(w, y);
+    t.position.set(w.x * CELL_SIZE, y + 0.002, w.z * CELL_SIZE);
     t.rotation.set(0, Math.atan2(w.fx, w.fz), 0);
     t.scale.setScalar(w.scale);
     t.updateMatrix();
