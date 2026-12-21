@@ -82,3 +82,48 @@ test('electrified track opens segment by segment across an already operational s
   assert.equal(crossed.grid[10][10].railId, buildings[1].id);
   assert.equal(crossed.grid[10][9].railId, null);
 });
+
+test('a truck claim holds work until its crew arrives, then preserves the original duration', () => {
+  const room = emptyRoom(); room.addPlayer('owner', 'Mayor');
+  const placed = room.placeBuilding('owner', { x: 10, z: 10 }, BuildingType.ENERGY_WIND_TURBINE);
+  assert.ok(placed.success);
+  const b = room.state.buildings[0], original = b.construction!.end - b.construction!.start;
+  assert.equal(room.claimConstructionCrew(b.id).success, true);
+  room.worldTick({ ...room.state.clock, gameTimeMs: 10 * GAME_MS_PER_TICK });
+  const held = room.state.buildings.find(item => item.id === b.id)!;
+  assert.equal(held.construction?.crewPending, true);
+  assert.ok(!operatingCity(room.state).buildings.some(item => item.id === b.id));
+  assert.equal(room.startConstructionCrew(b.id).success, true);
+  assert.equal(held.construction!.end - held.construction!.start, original);
+  const end = held.construction!.end;
+  room.startConstructionCrew(b.id);
+  assert.equal(held.construction!.end, end, 'Duplicate arrivals cannot extend the job');
+  room.worldTick({ ...room.state.clock, gameTimeMs: end });
+  assert.ok(operatingCity(room.state).buildings.some(item => item.id === b.id));
+  assert.equal(room.claimConstructionCrew(b.id).success, false, 'Finished jobs cannot be reserved');
+});
+
+test('disconnected or timed-out deliveries release automatically and pause preserves reservations', () => {
+  for (const timeout of [false, true]) {
+    const room = emptyRoom(); room.addPlayer('owner', 'Mayor');
+    assert.ok(room.placeBuilding('owner', { x: 10, z: 10 }, BuildingType.ENERGY_WIND_TURBINE).success);
+    const b = room.state.buildings[0];
+    room.claimConstructionCrew(b.id);
+    if (!timeout) room.removePlayer('owner');
+    room.worldTick({ ...room.state.clock, speed: 0 });
+    assert.ok(room.state.buildings.find(item => item.id === b.id)!.construction!.crewPending);
+    room.worldTick({ ...room.state.clock, speed: 1, gameTimeMs: timeout ? 121 * GAME_MS_PER_TICK : GAME_MS_PER_TICK });
+    assert.equal(room.state.buildings.find(item => item.id === b.id)!.construction!.crewPending, false);
+  }
+});
+
+test('claiming the first road segment reserves the rest of its stroke without delaying unrelated work', () => {
+  const room = emptyRoom();
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.ROAD_STREET,
+    positions: [10, 11, 12].map(x => ({ x, z: 12 })) });
+  assert.ok(room.placeBuilding('owner', { x: 25, z: 25 }, BuildingType.ENERGY_WIND_TURBINE).success);
+  const unrelated = room.state.buildings.find(b => b.position.x === 25)!;
+  room.claimConstructionCrew(buildings[0].id);
+  assert.ok(buildings.every(b => b.construction!.crewPending));
+  assert.ok(!unrelated.construction!.crewPending);
+});

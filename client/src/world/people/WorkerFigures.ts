@@ -109,6 +109,7 @@ export class WorkerFigures {
       const vehicleIds = [...this.crews.values()].flatMap(crew => crew.ids).filter(id => this.workers.has(id));
       const sites = new Set([...this.crews.values()].map(crew => crew.vehicle.siteId).filter(Boolean));
       const assignments = workerAssignments(state, transportOnly, !this.vehicleMode)
+        .filter(a => !this.vehicleMode || a.role !== 'construction')
         .filter(a => ![...sites].some(id => a.id.startsWith(`construction:${id}:`)))
         .slice(0, MAX_WORKERS - vehicleIds.length);
       const ids = new Set(assignments.map(a => a.id));
@@ -137,7 +138,8 @@ export class WorkerFigures {
       const transition = Math.max(0, Math.min(1, worker.transition / BOARDING_SECONDS));
       const seated = boarding ? worker.phase === 'boarding' ? transition : 1 - transition : 0;
       const seatLift = worker.assignment.role === 'police' || worker.assignment.role === 'construction' ? -.04 : .02;
-      worker.group.visible = !(transportOnly && worker.assignment.vehicle && worker.assignment.role !== 'construction') && worker.transition >= 0;
+      worker.group.visible = !(transportOnly && worker.assignment.vehicle
+        && (worker.assignment.role !== 'construction' || !worker.assignment.transportWork)) && worker.transition >= 0;
       worker.group.position.set(at.x * CELL_SIZE,
         groundAt(at.x, at.z) + (at.lift ?? (worker.assignment.sidewalk && !boarding ? WALK_Y : 0)) + seated * seatLift, at.z * CELL_SIZE);
       const turn = THREE.MathUtils.euclideanModulo(at.yaw - worker.group.rotation.y + Math.PI, Math.PI * 2) - Math.PI;

@@ -16,6 +16,22 @@ const { ConstructionSites } = await import('../src/world/ConstructionSites.ts');
 
 const SIZE = DEFAULT_GRID_SIZE;
 
+test('a delivery reservation keeps the site visible and its work mask closed until crew arrival', () => {
+  const site = new ConstructionSites();
+  const b: PlacedBuilding = { id: 'delivery', type: BuildingType.ROAD_STREET, position: { x: 2, z: 2 },
+    placedBy: 'p', placedAt: 0, construction: { start: 0, end: 100, dx: 1, crewPending: true } };
+  site.start([b], () => ({ rect: { x: 2, z: 2, w: 1, d: 1 }, height: 0, base: 0 }));
+  site.update(500, 500);
+  assert.equal(site.group.children.length, 1, 'Old completion time cannot remove a reserved site');
+  const arrived = { ...b, construction: { start: 500, end: 600, dx: 1, crewStarted: true } };
+  site.reconcile([arrived]);
+  site.update(550, 550);
+  assert.equal(site.group.children.length, 1);
+  site.update(600, 600);
+  assert.equal(site.group.children.length, 0);
+  site.clear();
+});
+
 /** A town on the tile at `tx`, laying one road cell and drawing with `material`. */
 function town(tx: number, cell: number, material: THREE.Material) {
   const tile = new THREE.Group();

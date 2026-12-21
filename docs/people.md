@@ -101,6 +101,26 @@ instance-owned geometry and restores the original cached geometry on disposal or
 a delayed detailed-model replacement. It supports the detailed fire/police
 models and the procedural ambulance.
 
+Construction uses the same delivery/boarding controller with a yellow contractor
+pickup (`ConstructionTruck.ts`). `CarManager` sends up to four trucks from real
+road entrances or operational service garages to reachable work sites. Trucks
+participate in normal road traffic, stop to unload two construction workers,
+wait beside the site, collect the crew on completion/cancellation, then take a
+normal retirement route out of town or back into a garage. The detailed pickup's
+existing door rig is used; a procedural pickup with working doors covers loading.
+Production renderers only draw construction crews delivered by these vehicles.
+
+The owner's `constructionClaim` command reserves a reachable site while its truck
+is en route (`construction.crewPending`). Work remains non-operational and its
+construction mask stays at the start until the crew reaches the work points.
+`constructionStart` then rebases the original work duration to the host clock.
+Duplicate arrival reports do not restart work. A claimed first road/rail segment
+also reserves the remaining adjoining segments in its stroke, preserving order.
+The building inspector shows “Waiting for construction crew” during delivery.
+Sites without a truck route retain automatic construction. Disconnection or a
+120-game-hour delivery timeout releases reservations, and paused clocks preserve
+them. This fallback also allows older/no-visual clients to keep building.
+
 `WorkerEquipment.ts` adds hand-following tools/radios, a ground medical kit, and a
 fire hose/nozzle with a pulsing water stream during work. Props are hidden while
 walking and disposed with the worker. Crews follow terrain and sidewalk height
@@ -114,10 +134,14 @@ rig, animations and grounding.
 `node scripts/check-workers.mjs` (with Vite running) checks browser rendering,
 walking, working, pause, and cleanup during delayed loading, and saves a crew
 preview. Set `QA_VIDEO=1` to also record a short animated preview.
-`node scripts/check-emergency-crews.mjs` checks the three vehicle/crew pairings,
+`node scripts/check-emergency-crews.mjs` checks all four vehicle/crew pairings,
 door motion, walk-in, work, pause, return and boarding. `QA_VIDEO=1` records a
 complete firefighter exit/work/boarding preview. Traffic tests verify that the
 actual assigned vehicle cannot start work or depart before the crew is ready.
+Set `QA_KIND=construction QA_VIDEO=1` to record the contractor pickup sequence.
+Shared construction tests cover delivery reservations, original work duration,
+road stroke ordering, pause, disconnects and timeouts; traffic tests cover truck
+delivery, waiting, pickup and cancellation.
 
 ## Rendering
 

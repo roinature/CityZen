@@ -225,6 +225,8 @@ onHeightFieldChange(field => {
 const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
 carManager.emergencyCrews = cityRenderer.emergencyCrewControl();
+carManager.claimConstructionCrew = id => !isReadOnlyCity && gameClient ? gameClient.claimConstructionCrew(id, playerId) : Promise.resolve(false);
+carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) void gameClient.startConstructionCrew(id, playerId); };
 const boatManager = new BoatManager(sceneManager.scene);
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
@@ -2201,7 +2203,7 @@ function gameLoop(now = performance.now()): void {
   regionView.setOverview(!exploreMode.isActive());
   regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
-    carManager.update(deltaTime, cityRenderer.getOperatingCity());
+    carManager.update(deltaTime, cityRenderer.getOperatingCity(), cityState);
     boatManager.update(deltaTime, cityRenderer.getOperatingCity());
     trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);

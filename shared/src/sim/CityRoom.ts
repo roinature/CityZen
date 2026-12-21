@@ -263,7 +263,7 @@ export class CityRoom {
     // Copy world clock to city state
     this.state.clock = { ...worldClock };
     // Deliveries cannot hold a city forever after its visual client disconnects.
-    for (const b of this.state.buildings) if (b.construction?.crewPending
+    for (const b of this.state.buildings) if (worldClock.speed > 0 && b.construction?.crewPending
       && (this.players.size === 0 || worldClock.gameTimeMs >= (b.construction.crewDeadline ?? Infinity))) this.startConstructionCrew(b.id);
 
     // Snapshot development levels before tick
@@ -449,17 +449,40 @@ export class CityRoom {
     return em;
   }
 
-  /** Called when a service vehicle arrives on scene and begins handling the incident. */
+  /** Reserve a reachable job while its contractor truck delivers the crew. */
   claimConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
     if (!b || !c || c.crewStarted || (!c.crewPending && this.state.clock.gameTimeMs >= c.end)) return { success: false };
     c.crewPending = true;
     c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
     this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    // Keep the rest of the same road/rail stroke behind a delayed first segment.
+    const queue = [b], seen = new Set([b.id]);
+    const byStart = new Map<number, PlacedBuilding[]>();
+    for (const candidate of this.state.buildings) if (candidate.construction) {
+      const list = byStart.get(candidate.construction.start) ?? [];
+      list.push(candidate); byStart.set(candidate.construction.start, list);
+    }
+    while (queue.length) {
+      const previous = queue.shift()!;
+      if (!isRoad(previous.type) && !isRailTrack(previous.type)) continue;
+      const size = getEffectiveSize(previous.type, previous.orientation);
+      for (const next of byStart.get(previous.construction!.end) ?? []) {
+        const work = next.construction;
+        if (seen.has(next.id) || !work || work.crewStarted || work.start !== previous.construction!.end
+          || isRoad(next.type) !== isRoad(previous.type) || isRailTrack(next.type) !== isRailTrack(previous.type)) continue;
+        const dx = Math.abs(next.position.x - previous.position.x), dz = Math.abs(next.position.z - previous.position.z);
+        if (!((dx === size.w && dz === 0) || (dz === size.d && dx === 0))) continue;
+        seen.add(next.id); queue.push(next);
+        work.crewPending = true; work.crewDeadline ??= c.crewDeadline;
+        this.broadcast(S2C.BUILDING_UPDATED, { building: next, resources: this.state.resources });
+      }
+    }
     this.onMutated();
     return { success: true };
   }
 
+  /** Start the original work duration after the delivered crew reaches the work point. */
   startConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
     if (!b || !c) return { success: false };
@@ -473,6 +496,7 @@ export class CityRoom {
     return { success: true };
   }
 
+  /** Called when a service vehicle arrives on scene and begins handling the incident. */
   markEmergencyResponding(emergencyId: string): { success: boolean } {
     const list = this.state.emergencies;
     if (!list) return { success: false };

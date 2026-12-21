@@ -504,6 +504,7 @@ export class CarManager {
   private constructionState: CityState | null = null;
   private constructionDone = new Set<string>();
   private constructionRetry = new Map<string, number>();
+  private constructionScanAt = 0;
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
   private takenStalls = new Map<string, string>();
@@ -902,7 +903,8 @@ export class CarManager {
     // Even if ambient traffic is toggled off, emergency vehicles must still respond when incidents happen!
     const hasEmergencies = (state?.emergencies?.length ?? 0) > 0;
     if (state) this.syncParkingLots(state, Math.min(deltaTime, 0.05));
-    if (!state || (!this.enabled && !hasEmergencies && !this.cars.length)) return;
+    const hasConstruction = !!this.claimConstructionCrew && !!constructionState?.buildings.some(b => b.construction && isUnderConstruction(b, constructionState.clock?.gameTimeMs ?? 0));
+    if (!state || (!this.enabled && !hasEmergencies && !hasConstruction && !this.cars.length)) return;
     const dt = Math.min(deltaTime, 0.05);
     this.time += dt;
     this.frame++;
@@ -1116,6 +1118,7 @@ export class CarManager {
     void loadPickupTruck().then(() => {
       this.pickupStatus = 'ready';
       for (const car of this.cars) {
+        if (car.constructionTrip && !['claiming', 'driving'].includes(car.constructionTrip.phase)) continue;
         if (car.pickupColor === undefined || car.mesh.name === 'chevrolet-pickup') continue;
         const mesh = createPickupTruck(car.pickupColor, createContactShadow)!;
         mesh.position.copy(car.mesh.position);
@@ -2096,6 +2099,85 @@ export class CarManager {
     return true;
   }
 
+  /** Contractor vehicles use existing road entrances/garages; unreachable sites keep automatic work. */
+  private dispatchConstruction(net: RoadNetwork, state: CityState | null): void {
+    if (!state || !this.claimConstructionCrew || !this.emergencyCrews || this.time < this.constructionScanAt) return;
+    this.constructionScanAt = this.time + .2;
+    if (this.cars.filter(c => c.constructionTrip).length >= 4) return;
+    const now = state.clock?.gameTimeMs ?? 0;
+    for (const b of state.buildings) {
+      const c = b.construction;
+      if (!c || c.crewStarted || !isUnderConstruction(b, now) || this.constructionDone.has(b.id)
+        || this.time < (this.constructionRetry.get(b.id) ?? 0)) continue;
+      this.constructionRetry.set(b.id, this.time + 1);
+      const access = this.findAccess(net, b);
+      if (!access) continue;
+      const sources = [
+        ...net.entries.map(gate => ({ tile: gate.tile, dirs: [gate.dir], entering: true, depot: null as Depot | null })),
+        ...[...this.depots.values()].map(depot => ({ tile: depot.tile, dirs: [0, 1, 2, 3], entering: false, depot })),
+      ].sort((a, b) => Math.hypot(a.tile.x - access.tile.x, a.tile.z - access.tile.z) - Math.hypot(b.tile.x - access.tile.x, b.tile.z - access.tile.z));
+      for (const source of sources) {
+        const steps = net.findRoute(source.tile, source.dirs, { tile: access.tile, exitDir: -1 });
+        if (!steps?.length) continue;
+        const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
+        if (path.xs.length < 2) continue;
+        if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
+        if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
+        if (typeof window !== 'undefined') this.ensurePickupModel();
+        const mesh = createConstructionTruck(createContactShadow);
+        const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
+        car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
+        this.cars.push(car); this.constructionDone.add(b.id);
+        const trip = car.constructionTrip;
+        void this.claimConstructionCrew(b.id).then(accepted => {
+          if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
+          trip.phase = accepted ? 'driving' : 'returning';
+          if (!accepted) this.requestRetirement(car);
+        }).catch(() => { if (this.cars.includes(car)) { trip.phase = 'returning'; this.requestRetirement(car); } });
+        return;
+      }
+    }
+  }
+
+  private moveConstructionCrew(car: Car): boolean {
+    const trip = car.constructionTrip, control = this.emergencyCrews;
+    if (!trip || trip.phase === 'returning') return false;
+    if (car.retiring && trip.phase === 'driving') {
+      trip.phase = 'returning'; this.onConstructionCrewReady?.(trip.siteId); return false;
+    }
+    const building = this.constructionState?.buildings.find(b => b.id === trip.siteId);
+    const now = this.constructionState?.clock?.gameTimeMs ?? 0;
+    if (trip.phase !== 'claiming' && (!building || !isUnderConstruction(building, now))) {
+      if (trip.phase === 'driving') { trip.phase = 'returning'; this.requestRetirement(car); return false; }
+      trip.phase = 'boarding'; control?.recall(trip.jobId);
+    }
+    if (trip.phase === 'driving') return false;
+    car.v = 0;
+    if (trip.phase === 'unloading' && control?.working(trip.jobId)) {
+      trip.phase = 'working';
+      if (!trip.notified) { trip.notified = true; this.onConstructionCrewReady?.(trip.siteId); }
+    }
+    if (trip.phase === 'boarding') {
+      control?.recall(trip.jobId);
+      if (!control || control.aboard(trip.jobId)) {
+        control?.release(trip.jobId); trip.phase = 'returning'; this.requestRetirement(car);
+      }
+    }
+    return true;
+  }
+
+  private arriveConstruction(car: Car): void {
+    const trip = car.constructionTrip!;
+    car.v = 0;
+    const deployed = this.emergencyCrews?.deploy({ id: car.id, kind: 'construction', siteId: trip.siteId,
+      incidentId: trip.jobId, mesh: car.mesh, x: car.x, z: car.z, yaw: car.yaw, ...bodyExtents(car.mesh) });
+    if (deployed) trip.phase = 'unloading';
+    else {
+      this.onConstructionCrewReady?.(trip.siteId);
+      trip.phase = 'returning'; this.requestRetirement(car);
+    }
+  }
+
   private notifyEmergencyArrived(emergencyId: string, car: Car): void {
     if (this.reportedResponding.has(emergencyId)) return;
     this.reportedResponding.add(emergencyId);
@@ -2744,6 +2826,7 @@ export class CarManager {
 
   /** Advances one car; only removes it beyond the map, fully inside a garage, or on an unconnected road. */
   private move(car: Car, dt: number): boolean {
+    if (!car.manual && this.moveConstructionCrew(car)) return true;
     if (!car.manual && this.moveEmergencyCrew(car, dt)) return true;
     // A pedestrian may be standing in the doorway. Keep traffic stopped until it shuts.
     if (!car.manual && vehicleDoorsInUse(car.mesh)) { car.v = 0; return true; }
@@ -2831,6 +2914,7 @@ export class CarManager {
     const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
     advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer, dt);
     if (car.s >= path.length - 1e-3) {
+      if (car.constructionTrip?.phase === 'driving') { this.arriveConstruction(car); return true; }
       if (car === this.riding && !sv && this.extendRide(car)) return true;
       if (car.exiting) {
         const size = this.network?.size ?? Infinity;
@@ -2938,6 +3022,10 @@ export class CarManager {
   }
 
   private removeMesh(car: Car): void {
+    if (car.constructionTrip) {
+      this.emergencyCrews?.release(car.constructionTrip.jobId);
+      if (car.constructionTrip.phase !== 'returning') this.onConstructionCrewReady?.(car.constructionTrip.siteId);
+    }
     if (car.service?.crew) this.emergencyCrews?.release(car.service.crew.incidentId);
     // A car driven into the next town keeps its mesh there.
     if (!car.handedOff) {

@@ -172,6 +172,7 @@ export class WorldTickEngine {
       yield;
       const operating = operatingCity(room.state, clock.gameTimeMs);
       const segmentOpened = room.state.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && b.construction
+        && !b.construction.crewPending
         && b.construction.end > room.state.clock.gameTimeMs && b.construction.end <= clock.gameTimeMs);
       // Update each person's Maslow satisfaction toward city-provided targets
       if (clock.speed > 0) {

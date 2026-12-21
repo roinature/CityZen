@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { createPickupTruck } from './PickupTruck.js';
+import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createVehicleDoorPivots } from './VehicleDoors.js';
 import { CAR_SCALE } from './CarScale.js';
+
+export const loadConstructionTruck = loadPickupTruck;
 
 /** Contractor pickup; the procedural cab remains usable while the detailed pickup loads. */
 export function createConstructionTruck(shadow: () => THREE.Mesh): THREE.Group {

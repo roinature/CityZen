@@ -384,6 +384,64 @@ for (const [kind, depot] of [['fire', BuildingType.FIRE_STATION], ['robbery', Bu
   manager.clear();
 });
 
+test('a contractor truck delivers two workers, waits for completion, collects them and returns', async () => {
+  const { room } = createEmergencyTestRoom();
+  room.addPlayer('p1', 'Mayor');
+  room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);
+  assert.ok(room.placeBuilding('p1', { x: 25, z: 13 }, BuildingType.HEALTH_CLINIC).success);
+  const target = room.state.buildings.find(b => b.position.x === 25 && b.position.z === 13)!;
+  assert.ok(target);
+  const manager = new CarManager(new THREE.Scene()); manager.setMaxCars(0);
+  let deployed: any, ready = false, aboard = false, recall = false, released = false;
+  manager.claimConstructionCrew = async id => room.claimConstructionCrew(id).success;
+  manager.onConstructionCrewReady = id => { room.startConstructionCrew(id); };
+  manager.emergencyCrews = { deploy: vehicle => { deployed = vehicle; return true; }, working: () => ready,
+    recall: () => { recall = true; }, aboard: () => aboard, release: () => { released = true; } };
+  for (let i = 0; i < 6000 && !deployed; i++) { manager.update(1 / 60, room.state); await Promise.resolve(); }
+  assert.ok(deployed, 'Truck reaches the road frontage');
+  assert.equal(deployed.kind, 'construction'); assert.equal(deployed.siteId, target.id);
+  assert.ok(target.construction!.crewPending, 'Construction waits throughout the drive');
+  const car = (manager as any).cars.find((car: any) => car.id === deployed.id);
+  const position = { x: car.x, z: car.z };
+  ready = true; manager.update(1 / 60, room.state);
+  assert.equal(target.construction!.crewPending, false);
+  assert.equal(target.construction!.crewStarted, true);
+  manager.update(1 / 60, room.state);
+  assert.deepEqual({ x: car.x, z: car.z }, position, 'Truck waits beside the site during work');
+  room.state.clock.gameTimeMs = target.construction!.end;
+  manager.update(1 / 60, room.state);
+  assert.ok(recall && !released);
+  for (let i = 0; i < 60; i++) manager.update(1 / 60, room.state);
+  assert.deepEqual({ x: car.x, z: car.z }, position, 'Pickup waits for boarding');
+  aboard = true; manager.update(1 / 60, room.state);
+  assert.ok(released && car.retiring);
+  assert.equal(car.constructionTrip.phase, 'returning');
+  manager.clear();
+});
+
+test('a cancelled construction job collects its delivered crew before the truck leaves', async () => {
+  const { room } = createEmergencyTestRoom(); room.addPlayer('p1', 'Mayor');
+  room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);
+  room.placeBuilding('p1', { x: 25, z: 13 }, BuildingType.HEALTH_CLINIC);
+  const manager = new CarManager(new THREE.Scene()); manager.setMaxCars(0);
+  let deployed: any, recall = false, aboard = false, released = false;
+  manager.claimConstructionCrew = async id => room.claimConstructionCrew(id).success;
+  manager.onConstructionCrewReady = id => { room.startConstructionCrew(id); };
+  manager.emergencyCrews = { deploy: vehicle => { deployed = vehicle; return true; }, working: () => false,
+    recall: () => { recall = true; }, aboard: () => aboard, release: () => { released = true; } };
+  for (let i = 0; i < 6000 && !deployed; i++) { manager.update(1 / 60, room.state); await Promise.resolve(); }
+  assert.ok(deployed);
+  const car = (manager as any).cars.find((car: any) => car.id === deployed.id);
+  const position = { x: car.x, z: car.z };
+  room.demolishBuilding({ x: 25, z: 13 });
+  for (let i = 0; i < 60; i++) manager.update(1 / 60, room.state);
+  assert.ok(recall && !released);
+  assert.deepEqual({ x: car.x, z: car.z }, position);
+  aboard = true; manager.update(1 / 60, room.state);
+  assert.ok(released && car.retiring);
+  manager.clear();
+});
+
 test('a cancelled emergency recalls its crew without reporting a second resolution', () => {
   const { room } = createEmergencyTestRoom();
   room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);

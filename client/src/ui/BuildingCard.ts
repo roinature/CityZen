@@ -647,7 +647,7 @@ export class BuildingCard {
     let badgeTone: 'ok' | 'warn' | 'alert' | 'muted' = 'ok';
 
     if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
-      badgeText = 'Under construction';
+      badgeText = building.construction?.crewPending ? 'Waiting for construction crew' : 'Under construction';
       badgeTone = 'muted';
     } else if (activeEm) {
       badgeText = activeEm.respondingAtTick ? 'Responding' : 'Emergency!';

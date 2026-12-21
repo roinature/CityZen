@@ -53,7 +53,7 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
     resources: { ...state.resources, demand: newDemand },
     buildings: state.buildings.map(b => {
       const copy = { ...b };
-      if (copy.construction && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
+      if (copy.construction && !copy.construction.crewPending && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
       return copy;
     }),
   };

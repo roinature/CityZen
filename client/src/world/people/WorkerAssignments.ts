@@ -12,6 +12,7 @@ export interface WorkerAssignment {
   z: number;
   yaw: number;
   sidewalk: boolean;
+  transportWork?: boolean;
   /** Start of a short approach along the same frontage/verge, in cells. */
   startX: number;
   startZ: number;
@@ -33,7 +34,7 @@ function crew(id: string, role: WorkerRole, rect: Footprint, roads: ReadonlySet<
     { x: x - 0.07, z: z + d / 2, yaw: Math.PI / 2, alongX: false, road: `${x - 1},${Math.floor(z + d / 2)}` },
   ];
   // Road/rail crews stand on their own verge, rather than in the next lane.
-  if (origin) sides.sort((a, b) => Math.hypot(a.x - origin.x, a.z - origin.z) - Math.hypot(b.x - origin.x, b.z - origin.z));
+  if (origin && !segment) sides.sort((a, b) => Math.hypot(a.x - origin.x, a.z - origin.z) - Math.hypot(b.x - origin.x, b.z - origin.z));
   const at = segment ? { ...sides[0], z: z + 0.08 } : origin ? sides[0] : sides.find(side => roads.has(side.road)) ?? sides[0];
   const sidewalk = !segment && roads.has(at.road);
   // Stay within the road cell that actually fronts the site, even on wide lots.
@@ -105,7 +106,7 @@ export function vehicleCrewAssignments(state: CityState, vehicle: EmergencyCrewV
     const alongFront = (clear.x - a.x) * tangent.x + (clear.z - a.z) * tangent.z;
     const curb = { x: a.x + tangent.x * alongFront, z: a.z + tangent.z * alongFront };
     const lift = a.sidewalk ? WALK_Y : 0;
-    return { ...a, startX: exit.x, startZ: exit.z,
+    return { ...a, transportWork: isTransportType(building.type), startX: exit.x, startZ: exit.z,
       route: [{ ...exit, lift: ROAD_Y }, { ...clear, lift: ROAD_Y }, { ...curb, lift }, { x: a.x, z: a.z, lift }],
       vehicle: { id: vehicle.id, incidentId: vehicle.incidentId, cabinX: cabin.x, cabinZ: cabin.z, side, delay: i * .55 } };
   });

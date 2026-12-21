@@ -14,17 +14,19 @@ await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/
   const { createServiceVehicleMesh } = await import('/src/world/ServiceVehicles.ts');
   const { loadFireTruck } = await import('/src/world/FireTruck.ts');
   const { loadPoliceCar } = await import('/src/world/PoliceCar.ts');
+  const { createConstructionTruck, loadConstructionTruck } = await import('/src/world/ConstructionTruck.ts');
+  const { createContactShadow } = await import('/src/world/CarManager.ts');
   const { bodyExtents } = await import('/src/world/VehicleExtents.ts');
   const source = await (await fetch('/src/world/people/WorkerFigures.ts')).text();
   const T = await import(source.match(/from "([^"]*three\\.js[^"]*)"/)[1]);
-  await Promise.all([loadFireTruck(), loadPoliceCar()]);
-  window.qa = { WorkerFigures, createServiceVehicleMesh, bodyExtents, T };
+  await Promise.all([loadFireTruck(), loadPoliceCar(), loadConstructionTruck()]);
+  window.qa = { WorkerFigures, createServiceVehicleMesh, createConstructionTruck, createContactShadow, bodyExtents, T };
 ` }));
 try {
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:5188');
   await page.waitForFunction(() => window.qa);
   const results = [];
-  for (const kind of ['fire', 'police', 'ambulance']) {
+  for (const kind of (process.env.QA_KIND ? [process.env.QA_KIND] : ['fire', 'police', 'ambulance', 'construction'])) {
     await page.evaluate(async kind => {
       const q = window.qa, T = q.T;
       q.crew?.clear();
@@ -33,18 +35,20 @@ try {
         { id: 'target', type: 'zone_residential', density: 'low', developmentLevel: 1, position: { x: 5, z: 5 } },
         { id: 'road', type: 'road_street', position: { x: 5, z: 4 } },
       ], emergencies: [{ id: 'incident', kind: incidentKind, buildingId: 'target', respondingAtTick: 1 }] };
+      q.jobId = kind === 'construction' ? 'construction:target' : 'incident';
+      if (kind === 'construction') { q.state.emergencies = []; q.state.buildings[0].construction = { start: 0, end: 1000, crewPending: true }; }
       q.crew = new q.WorkerFigures(); q.control = q.crew.vehicleControl();
       q.crew.update(0, q.state);
-      q.vehicle = q.createServiceVehicleMesh(kind).group;
-      if (kind !== 'ambulance') {
+      q.vehicle = kind === 'construction' ? q.createConstructionTruck(q.createContactShadow) : q.createServiceVehicleMesh(kind).group;
+      if (kind !== 'ambulance' && kind !== 'construction') {
         const expected = kind === 'fire' ? 'fire-truck' : 'police-car';
         const until = performance.now() + 10000;
         while (q.vehicle.name !== expected && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
       }
       // Inspect the actual controller's pivots without creating a second door rig in Vite's HMR graph.
-      q.doors = () => ({ pivots: new Map(q.vehicle.children.filter(o => o.name.startsWith('crew-door-')).map(o => [o.name, o])) });
-      q.vehicle.scale.setScalar(1); q.vehicle.position.set(5.45, .02, 4.65);
-      q.snapshot = { id: 123, incidentId: 'incident', kind, mesh: q.vehicle, x: 5.45, z: 4.65, yaw: 0, ...q.bodyExtents(q.vehicle) };
+      q.doors = () => ({ pivots: new Map(q.vehicle.children.filter(o => o.name.startsWith('crew-door-') || o.name.startsWith('door-')).map(o => [o.name, o])) });
+      q.vehicle.scale.setScalar(kind === 'construction' ? .65 : 1); q.vehicle.position.set(5.45, .02, 4.65);
+      q.snapshot = { id: 123, incidentId: q.jobId, ...(kind === 'construction' ? { siteId: 'target' } : {}), kind, mesh: q.vehicle, x: 5.45, z: 4.65, yaw: 0, ...q.bodyExtents(q.vehicle) };
       q.accepted = q.control.deploy(q.snapshot);
       q.scene = new T.Scene(); q.scene.background = new T.Color(0xd9e4eb);
       q.scene.add(q.vehicle, q.crew.group, new T.HemisphereLight(0xffffff, 0x63727b, 2));
@@ -81,7 +85,7 @@ try {
     const working = await page.evaluate(() => {
       const q = window.qa;
       let frames = 0;
-      while (!q.control.working('incident') && frames++ < 1800) q.crew.update(1 / 60, q.state);
+      while (!q.control.working(q.jobId) && frames++ < 1800) q.crew.update(1 / 60, q.state);
       for (let i = 0; i < 30; i++) q.crew.update(1 / 60, q.state);
       q.renderer.render(q.scene, q.camera);
       const rig = q.doors();
@@ -89,14 +93,17 @@ try {
       q.state.clock.speed = 0; q.crew.update(.5, q.state);
       const paused = [...q.crew.workers.values()].every((w, i) => [w.distance, w.transition, w.mixer.time].every((v, j) => v === before[i][j]));
       q.state.clock.speed = 1;
-      return { frames, working: q.control.working('incident'), paused,
+      q.crew.update(0, q.state, true);
+      const transportHidden = [...q.crew.workers.values()].every(w => !w.group.visible);
+      q.crew.update(0, q.state, false);
+      return { transportHidden, frames, working: q.control.working(q.jobId), paused,
         tools: [...q.crew.workers.values()].every(w => w.equipment.group.visible),
         doorsClosed: [...rig.pivots.values()].every(p => Math.abs(p.rotation.y) < 1e-8),
         vehicleStill: q.vehicle.position.x === 5.45 && q.vehicle.position.z === 4.65 };
     });
-    assert.ok(working.working && working.tools && working.paused && working.doorsClosed && working.vehicleStill, JSON.stringify(working));
+    assert.ok(working.working && working.tools && working.paused && working.doorsClosed && working.vehicleStill && working.transportHidden, JSON.stringify(working));
     await page.screenshot({ path: `${output}/${kind}-work.png` });
-    if (process.env.QA_VIDEO && kind === 'fire') {
+    if (process.env.QA_VIDEO && kind === (process.env.QA_KIND || 'fire')) {
       const bytes = await page.evaluate(async () => {
         const q = window.qa;
         for (const worker of q.crew.workers.values()) {
@@ -113,38 +120,38 @@ try {
           function frame(now) {
             start ??= now; previous ??= now;
             q.crew.update(Math.min(.05, (now - previous) / 1000), q.state); previous = now;
-            if (q.control.working('incident')) workSince ??= now;
-            if (workSince && now - workSince > 2000) q.control.recall('incident');
+            if (q.control.working(q.jobId)) workSince ??= now;
+            if (workSince && now - workSince > 2000) q.control.recall(q.jobId);
             q.renderer.render(q.scene, q.camera);
-            if ((q.control.aboard('incident') && workSince) || now - start > 24000) resolve(); else requestAnimationFrame(frame);
+            if ((q.control.aboard(q.jobId) && workSince) || now - start > 24000) resolve(); else requestAnimationFrame(frame);
           }
           requestAnimationFrame(frame);
         });
         recorder.stop(); await done; stream.getTracks().forEach(track => track.stop());
         return Array.from(new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer()));
       });
-      await fs.writeFile(`${output}/vehicle-crew.webm`, Buffer.from(bytes));
+      await fs.writeFile(`${output}/${kind === 'construction' ? 'construction-crew' : 'vehicle-crew'}.webm`, Buffer.from(bytes));
     }
     const boarding = await page.evaluate(() => {
       const q = window.qa;
       q.state.emergencies = [];
-      q.control.recall('incident');
-      const held = !q.control.aboard('incident');
+      q.control.recall(q.jobId);
+      const held = !q.control.aboard(q.jobId);
       let frames = 0, sawBoarding = false;
-      while (!q.control.aboard('incident') && frames++ < 1800) {
-        q.control.recall('incident'); // Repeated traffic polls cannot restart the animation.
+      while (!q.control.aboard(q.jobId) && frames++ < 1800) {
+        q.control.recall(q.jobId); // Repeated traffic polls cannot restart the animation.
         q.crew.update(1 / 60, q.state);
         if ([...q.crew.workers.values()].some(w => w.phase === 'boarding')) sawBoarding = true;
       }
       const rig = q.doors();
       const closed = [...rig.pivots.values()].every(p => Math.abs(p.rotation.y) < 1e-8);
-      const aboard = q.control.aboard('incident');
-      q.control.release('incident');
+      const aboard = q.control.aboard(q.jobId);
+      q.control.release(q.jobId);
       return { held, sawBoarding, aboard, closed, remaining: q.crew.workers.size, sessions: q.crew.crews.size };
     });
     // The optional recording has already completed the fire crew's boarding sequence.
     assert.ok(boarding.aboard && boarding.closed && !boarding.remaining && !boarding.sessions, JSON.stringify(boarding));
-    if (!(process.env.QA_VIDEO && kind === 'fire')) assert.ok(boarding.held && boarding.sawBoarding);
+    if (!(process.env.QA_VIDEO && kind === (process.env.QA_KIND || 'fire'))) assert.ok(boarding.held && boarding.sawBoarding);
     results.push({ kind, exiting, working, boarding });
   }
   assert.deepEqual(errors, []);
