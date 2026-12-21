@@ -2,6 +2,9 @@ import {
   type AutoMaintenance,
   type CityState,
   type MaintenanceCategory,
+  type MaintenancePlan,
+  type MaintenanceResult,
+  type WaterSupplier,
   type PackedPopulation,
   type EdgeDirection,
   type GameClock,
@@ -48,6 +51,7 @@ import {
 } from '@cityzen/shared';
 import type { OwnedCityRecord, OwnedWorldRecord } from './LocalStore.js';
 import { resolveSiteConflicts } from './siteConflict.js';
+import { createMaintenancePlanner, type MaintenancePlanner } from './maintenancePlanner.js';
 
 export interface CommandResult {
   success: boolean;
@@ -170,6 +174,10 @@ export class LocalCityHost {
   private ticksToMaintain = AUTO_MAINTAIN_TICKS;
   /** The towns still to be looked at on this round. */
   private maintainQueue: string[] = [];
+  /** Plans Auto maintain off the page's thread, so the animation doesn't stall. Made when first needed. */
+  private maintainPlanner: MaintenancePlanner | null = null;
+  /** A town is being planned for; the next waits until it has been dealt with. */
+  private maintainInFlight = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
   /** Counts saves, so that one still being prepared gives way to the next. */
@@ -246,13 +254,20 @@ export class LocalCityHost {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    this.disposePlanner();
     void this.flushSave();
+  }
+
+  private disposePlanner(): void {
+    this.maintainPlanner?.dispose();
+    this.maintainPlanner = null;
   }
 
   /** Stop for good without saving, because what is in storage is about to be replaced. */
   discard(): void {
     this.discarded = true;
     this.engine.stop();
+    this.disposePlanner();
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
   }
@@ -262,31 +277,57 @@ export class LocalCityHost {
     this.autoMaintenance = settings;
   }
 
-  /** Every few ticks, has the next town in turn look for missing work and order it. */
+  /**
+   * Every few ticks, has the next town in turn look for missing work and order it.
+   * The looking happens on a copy of the town in a worker; only ordering the work is done here.
+   */
   private tickAutoMaintenance(): void {
     const settings = this.autoMaintenance;
-    if (!settings?.categories.length || this.discarded || --this.ticksToMaintain > 0) return;
+    if (!settings?.categories.length || this.discarded || this.maintainInFlight || --this.ticksToMaintain > 0) return;
     this.ticksToMaintain = AUTO_MAINTAIN_TICKS;
     if (!this.maintainQueue.length) this.maintainQueue = [...this.rooms.keys()];
-    const room = this.rooms.get(this.maintainQueue.shift() ?? '');
+    const cityId = this.maintainQueue.shift() ?? '';
+    const room = this.rooms.get(cityId);
     if (!room) return;
-    const started = performance.now();
     room.unlimitedMoney = settings.unlimitedMoney;
     const budget = settings.unlimitedMoney
       ? Number.MAX_SAFE_INTEGER
       : Math.max(0, Math.floor(room.state.resources.money * settings.budgetShare));
-    const res = this.maintain(room, room.state.ownerId || this.ownerId, settings.categories, budget, settings.modernize, true);
-    const rest = Math.ceil((performance.now() - started) * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS);
-    this.ticksToMaintain = Math.max(AUTO_MAINTAIN_TICKS, rest);
-    if (res.success) this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+    const suppliers = findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id));
+    const options = room.maintenanceOptions(settings.categories, budget, settings.modernize, suppliers);
+
+    this.maintainInFlight = true;
+    this.maintainPlanner ??= createMaintenancePlanner();
+    this.maintainPlanner.plan(room.state, options, plan => {
+      this.maintainInFlight = false;
+      // Turned off, stopped or the town removed while the plan was being made.
+      if (!plan || !this.autoMaintenance?.categories.length || this.discarded || this.rooms.get(cityId) !== room) return;
+      const started = performance.now();
+      const res = this.applyPlan(room, room.state.ownerId || this.ownerId, plan, suppliers, true);
+      const rest = Math.ceil((performance.now() - started) * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS);
+      this.ticksToMaintain = Math.max(this.ticksToMaintain, rest);
+      if (res.success) this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+    });
   }
 
   private maintain(
     room: OwnedPeerCityRoom, playerId: string, categories: readonly MaintenanceCategory[],
     budget: number, modernize: boolean, keepSolvent = false,
   ) {
-    const res = room.autoMaintain(playerId, categories, budget, modernize,
-      findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id)), keepSolvent);
+    const suppliers = findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id));
+    const res = room.autoMaintain(playerId, categories, budget, modernize, suppliers, keepSolvent);
+    return this.settleMaintenance(room, playerId, res);
+  }
+
+  /** Orders the work in a plan made elsewhere (see `tickAutoMaintenance`). */
+  private applyPlan(
+    room: OwnedPeerCityRoom, playerId: string, plan: MaintenancePlan,
+    suppliers: readonly WaterSupplier[], keepSolvent: boolean,
+  ): MaintenanceResult {
+    return this.settleMaintenance(room, playerId, room.applyMaintenancePlan(playerId, plan, suppliers, keepSolvent));
+  }
+
+  private settleMaintenance(room: OwnedPeerCityRoom, playerId: string, res: MaintenanceResult): MaintenanceResult {
     for (const deal of res.waterDeals ?? []) {
       this.rooms.get(deal.cityId)?.supplyWater(playerId, { id: room.id, name: room.state.name }, deal);
     }
