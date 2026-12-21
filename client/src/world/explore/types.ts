@@ -109,6 +109,8 @@ export interface Traveller {
   handoff?: Handoff | null;
   /** Context hint, e.g. "E: ride" when a vehicle is in reach; null shows the mode's usual hint. */
   prompt?(): string | null;
+  /** Ran into something loose (a bin, a lamp post): loses this share of its speed, and may be dented. */
+  bump?(loss: number): void;
   /** Told when the camera view changes (to hide the body in first person). */
   setView?(view: number): void;
   dispose(): void;

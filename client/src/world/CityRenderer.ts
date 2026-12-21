@@ -1,5 +1,6 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl, CrowdHit, CrowdStriker } from './people/Crowd.js';
+import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
 import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
@@ -273,6 +274,11 @@ export class CityRenderer {
    */
   setStrikers(strikers: () => readonly CrowdStriker[], onHit: ((hit: CrowdHit) => void) | null): void {
     this.furniture.setStrikers(strikers, onHit);
+  }
+
+  /** Who to tell when a car knocks over a bin, bench, street sign or lamp post. */
+  setPropHitListener(listener: ((hit: PropHit) => void) | null): void {
+    this.furniture.setPropHitListener(listener);
   }
 
   /** The town's line buses, for people at the stops to board and leave. */

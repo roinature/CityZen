@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
@@ -33,8 +34,10 @@ function loadParts(): Promise<Part[]> {
 }
 
 /** Real-metre source asset, instanced at the existing 0.12-cell bench width. */
-export class ParkBenches {
+export class ParkBenches implements KnockableSet {
   readonly group = new THREE.Group();
+  readonly kind = 'bench' as const;
+  private knocks = new InstancedKnock(this.group);
   private parts: Part[] | undefined;
   private loading = false;
   private placements: readonly PropPlacement[] = [];
@@ -81,7 +84,25 @@ export class ParkBenches {
     }
   }
 
+  /** The standing items, once the model is built; for cars to knock over. */
+  items(): readonly PropItem[] {
+    return this.group.children.length ? this.placements : [];
+  }
+
+  knockOut(i: number): THREE.Object3D | null {
+    return this.knocks.knockOut(i);
+  }
+
+  standUp(i: number): void {
+    this.knocks.standUp(i);
+  }
+
+  isDown(i: number): boolean {
+    return this.knocks.isDown(i);
+  }
+
   clear(): void {
+    this.knocks.reset();
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       (child as THREE.InstancedMesh).dispose(); // Geometry and materials belong to the shared cache.

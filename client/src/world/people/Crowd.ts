@@ -57,6 +57,8 @@ export interface CrowdStriker {
   readonly vz: number;
   readonly halfLength: number;
   readonly halfWidth: number;
+  /** The car the player drives. */
+  readonly player?: boolean;
 }
 
 /** Slower than this (cells/s, about 4 km/h), a car only nudges past people. */

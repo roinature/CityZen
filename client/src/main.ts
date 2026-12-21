@@ -230,6 +230,10 @@ const trainManager = new TrainManager(sceneManager.scene);
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
 cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => soundManager.triggerPedestrianHit(hit.strength));
+cityRenderer.setPropHitListener(hit => {
+  soundManager.triggerPropHit(hit.kind, hit.strength);
+  if (hit.player) exploreMode.bumpVehicle(hit.loss);
+});
 cityRenderer.setBusControl({ buses: () => carManager.getLineBuses(), hold: (id, seconds) => carManager.holdLineBus(id, seconds) });
 cityRenderer.setCabControl({
   available: () => carManager.hasCabs(),

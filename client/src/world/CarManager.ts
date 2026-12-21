@@ -817,11 +817,11 @@ export class CarManager {
       if (car.leaving >= 0 || car.handedOff || (car.manual !== 'driving' && !car.knock)) continue;
       const { vx, vz } = this.motionOf(car);
       if (Math.hypot(vx, vz) < minSpeed) continue;
-      out.push({ x: car.x, z: car.z, yaw: car.yaw, vx, vz, ...bodyExtents(car.mesh) });
+      out.push({ x: car.x, z: car.z, yaw: car.yaw, vx, vz, ...bodyExtents(car.mesh), player: car.manual === 'driving' });
     }
     const p = this.player;
     if (p && Math.abs(p.v) >= minSpeed) {
-      out.push({ x: p.x, z: p.z, yaw: p.yaw, vx: Math.cos(p.yaw) * p.v, vz: -Math.sin(p.yaw) * p.v, ...this.playerExtents });
+      out.push({ x: p.x, z: p.z, yaw: p.yaw, vx: Math.cos(p.yaw) * p.v, vz: -Math.sin(p.yaw) * p.v, ...this.playerExtents, player: true });
     }
     return out;
   }

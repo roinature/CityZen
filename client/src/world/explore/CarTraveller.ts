@@ -571,6 +571,19 @@ export class CarTraveller implements Traveller {
     return null;
   }
 
+  /** Knocked something over: slowed by its weight, and dented if the bumpers cannot take it. */
+  bump(loss: number): void {
+    const before = Math.abs(this.v);
+    this.v *= 1 - Math.max(0, Math.min(1, loss));
+    const model = this.body.children[0];
+    const dent = model ? absorbBump(model, before * loss) : 0;
+    if (model && dent > 0) {
+      const dx = Math.cos(this.yaw) * Math.sign(this.v || 1), dz = -Math.sin(this.yaw) * Math.sign(this.v || 1);
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
+      this.dynamics.damage = vehicleDamage(model);
+    }
+  }
+
   /** Ran nose (or tail) first into a wall moving along (dx, dz). */
   private hitWall(world: ExploreWorld, dx: number, dz: number): void {
     const speed = Math.abs(this.v);

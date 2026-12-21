@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
 
 export interface StreetSignPlacement extends PropPlacement { upperName?: string; lowerName?: string }
 
@@ -35,8 +36,15 @@ function loadParts(): Promise<Part[]> {
 }
 
 /** Real-metre source asset, instanced at the existing 0.30-cell sign height. */
-export class StreetSigns {
+export class StreetSigns implements KnockableSet {
   readonly group = new THREE.Group();
+  readonly kind = 'sign' as const;
+  private knocks = new InstancedKnock(this.group);
+  /** Where each sign's name plates sit in the merged label meshes: its vertices, and how they were. */
+  private labelRanges = new Map<number, Array<{ mesh: THREE.Mesh; start: number; count: number }>>();
+  private hiddenLabels = new Map<number, Array<{ mesh: THREE.Mesh; start: number; was: Float32Array }>>();
+  /** Plates made for fallen signs, freed when they stand again. */
+  private looseLabels = new Map<number, THREE.BufferGeometry[]>();
   private parts: Part[] | undefined;
   private loading = false;
   private labelResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material; texture: THREE.Texture }> = [];
@@ -111,8 +119,10 @@ export class StreetSigns {
         ctx.fillText(name, (i % columns) * 512 + 256, Math.floor(i / columns) * 64 + 32, 478);
       });
       const geometries: THREE.BufferGeometry[] = [];
+      const owners: Array<{ sign: number; start: number; count: number }> = [];
+      let vertices = 0;
       const transform = new THREE.Object3D();
-      for (const p of this.placements) {
+      for (const [sign, p] of this.placements.entries()) {
         transform.position.set(p.x * CELL_SIZE, groundY + groundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.fx, p.fz), 0); transform.scale.setScalar(scale); transform.updateMatrix();
         const faces = [
@@ -126,6 +136,9 @@ export class StreetSigns {
           const uv = geometry.getAttribute('uv');
           for (let i = 0; i < uv.count; i++) uv.setXY(i, ((slot % columns) + uv.getX(i)) / columns, (rows - 1 - Math.floor(slot / columns) + uv.getY(i)) / rows);
           geometry.rotateY(rotation).translate(x, y, z).applyMatrix4(transform.matrix); geometries.push(geometry);
+          const count = geometry.getAttribute('position').count;
+          owners.push({ sign, start: vertices, count });
+          vertices += count;
         }
       }
       if (!geometries.length) continue;
@@ -134,11 +147,82 @@ export class StreetSigns {
       texture.anisotropy = 4;
       const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       const mesh = new THREE.Mesh(geometry, material); mesh.name = 'street-sign-live-labels';
+      for (const { sign, start, count } of owners) {
+        const ranges = this.labelRanges.get(sign) ?? [];
+        // Plates of one sign are merged one after another: extend the last range when it runs on.
+        const last = ranges[ranges.length - 1];
+        if (last && last.mesh === mesh && last.start + last.count === start) last.count += count;
+        else ranges.push({ mesh, start, count });
+        this.labelRanges.set(sign, ranges);
+      }
       this.labelResources.push({ geometry, material, texture }); this.group.add(mesh);
     }
   }
 
+  /** The standing signs, once the model is built; for cars to knock over. */
+  items(): readonly PropItem[] {
+    return this.group.children.some(c => c instanceof THREE.InstancedMesh) ? this.placements : [];
+  }
+
+  /** The pole and its blades go over together, names and all. */
+  knockOut(i: number): THREE.Object3D | null {
+    const copy = this.knocks.knockOut(i);
+    if (!copy) return null;
+    const inverse = new THREE.Matrix4().compose(copy.position, copy.quaternion, copy.scale).invert();
+    const hidden: Array<{ mesh: THREE.Mesh; start: number; was: Float32Array }> = [];
+    const loose: THREE.BufferGeometry[] = [];
+    for (const { mesh, start, count } of this.labelRanges.get(i) ?? []) {
+      const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const uv = mesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      const index = mesh.geometry.getIndex();
+      const was = (position.array as Float32Array).slice(start * 3, (start + count) * 3);
+      // The plates, moved into the loose sign's own space.
+      const plates = new THREE.BufferGeometry();
+      plates.setAttribute('position', new THREE.BufferAttribute(was.slice(), 3));
+      plates.setAttribute('uv', new THREE.BufferAttribute((uv.array as Float32Array).slice(start * 2, (start + count) * 2), 2));
+      if (index) {
+        const own: number[] = [];
+        for (let k = 0; k < index.count; k += 3) {
+          const a = index.getX(k);
+          if (a >= start && a < start + count) own.push(a - start, index.getX(k + 1) - start, index.getX(k + 2) - start);
+        }
+        plates.setIndex(own);
+      }
+      plates.applyMatrix4(inverse);
+      loose.push(plates);
+      copy.add(new THREE.Mesh(plates, mesh.material));
+      // And gone from the standing ones: folded to a point.
+      hidden.push({ mesh, start, was });
+      (position.array as Float32Array).fill(0, start * 3, (start + count) * 3);
+      position.needsUpdate = true;
+    }
+    this.hiddenLabels.set(i, hidden);
+    this.looseLabels.set(i, loose);
+    return copy;
+  }
+
+  standUp(i: number): void {
+    this.knocks.standUp(i);
+    for (const { mesh, start, was } of this.hiddenLabels.get(i) ?? []) {
+      const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      (position.array as Float32Array).set(was, start * 3);
+      position.needsUpdate = true;
+    }
+    this.hiddenLabels.delete(i);
+    for (const plates of this.looseLabels.get(i) ?? []) plates.dispose();
+    this.looseLabels.delete(i);
+  }
+
+  isDown(i: number): boolean {
+    return this.knocks.isDown(i);
+  }
+
   clear(): void {
+    this.knocks.reset();
+    this.labelRanges.clear();
+    this.hiddenLabels.clear();
+    for (const plates of this.looseLabels.values()) plates.forEach(p => p.dispose());
+    this.looseLabels.clear();
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       if (child instanceof THREE.InstancedMesh) child.dispose(); // Geometry and materials belong to the shared cache.

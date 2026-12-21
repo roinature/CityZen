@@ -20,6 +20,7 @@ import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { groundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
+import { KnockedProps, type PropHit } from './KnockableProps.js';
 
 interface Tree {
   x: number;
@@ -39,6 +40,8 @@ interface Item {
 }
 
 const LAMP_HEIGHT = STREETLIGHT_HEIGHT;
+/** The kerb: a road's carriageway lies this far below its sidewalk, in cells. */
+const CURB = 0.015;
 
 /** The Flora hedge that lines a park's sides away from the street, and its length in cells. */
 const PARK_HEDGE = FLORA.find(plant => plant.id === 'sculpted-box-hedge');
@@ -191,6 +194,15 @@ export class StreetFurniture {
   /** The vehicles on the move, which knock down whoever they hit. */
   private strikers: () => readonly CrowdStriker[] = () => [];
   private onHit: ((hit: CrowdHit) => void) | null = null;
+  /** Bins, benches, signs and lamps knocked over by cars, until they are put back up. */
+  private knocked = new KnockedProps((x, z) => (this.onCarriageway(x, z) ? WALK_Y - CURB : WALK_Y) + groundAt(x, z));
+  private onPropHit: ((hit: PropHit) => void) | null = null;
+  private camera = new THREE.Vector3();
+  private seen = false;
+  /** Where each lamp's pool of light lies in the merged pools, once fitted to the paving. */
+  private glowRanges: Array<{ start: number; count: number }> | null = null;
+  /** Lamps knocked out, with their pool as it was: an instance matrix, or the vertices it covered. */
+  private darkLamps = new Map<number, THREE.Matrix4 | Float32Array>();
   private roads: RoadMap = new Map();
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
   private flora = new FloraModels();
@@ -212,6 +224,9 @@ export class StreetFurniture {
     this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
+    this.group.add(this.knocked.group);
+    for (const set of [this.bins, this.benches, this.signs, this.streetlights]) this.knocked.add(set);
+    this.streetlights.onLit = (i, lit) => this.setLampLit(i, lit);
     const carriageway = (x: number, z: number) => this.onCarriageway(x, z);
     this.crowd.setCarriageway(carriageway);
     this.crowdView.setCarriageway(carriageway);
@@ -252,6 +267,8 @@ export class StreetFurniture {
 
   /** Call last before drawing each frame. */
   prepareDraw(camera: THREE.Camera): void {
+    camera.getWorldPosition(this.camera);
+    this.seen = true;
     this.importedTrees.prepareDraw(camera);
     if (!this.distant) this.flora.prepareDraw(camera);
   }
@@ -287,10 +304,53 @@ export class StreetFurniture {
       this.crowdView.hide();
       return;
     }
-    this.crowd.update(dt, this.cars(), this.strikers());
+    const strikers = this.strikers();
+    this.crowd.update(dt, this.cars(), strikers);
     const hits = this.crowd.takeHits();
     this.crowdView.update(dt, this.crowd.walkers, this.crowd.fallen, hits);
     if (this.onHit) for (const hit of hits) this.onHit(hit);
+    this.knocked.update(dt, strikers, this.seen ? this.camera : null);
+    const knocks = this.knocked.takeHits();
+    if (this.onPropHit) for (const hit of knocks) this.onPropHit(hit);
+  }
+
+  /** Who to tell when a car knocks over a bin, bench, sign or lamp. */
+  setPropHitListener(listener: ((hit: PropHit) => void) | null): void {
+    this.onPropHit = listener;
+  }
+
+  /** A lamp knocked over goes dark, its pool of light with it; stood back up, it lights again. */
+  private setLampLit(i: number, lit: boolean): void {
+    const pools = this.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh | undefined;
+    if (!pools) return;
+    if (this.glowRanges) {
+      const range = this.glowRanges[i];
+      if (!range) return;
+      const position = pools.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const array = position.array as Float32Array;
+      if (!lit && !this.darkLamps.has(i)) {
+        this.darkLamps.set(i, array.slice(range.start * 3, (range.start + range.count) * 3));
+        array.fill(0, range.start * 3, (range.start + range.count) * 3);
+      } else if (lit) {
+        const was = this.darkLamps.get(i);
+        if (was instanceof Float32Array) array.set(was, range.start * 3);
+        this.darkLamps.delete(i);
+      }
+      position.needsUpdate = true;
+      return;
+    }
+    if (i >= pools.count) return;
+    if (!lit && !this.darkLamps.has(i)) {
+      const matrix = new THREE.Matrix4();
+      pools.getMatrixAt(i, matrix);
+      this.darkLamps.set(i, matrix);
+      pools.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    } else if (lit) {
+      const was = this.darkLamps.get(i);
+      if (was instanceof THREE.Matrix4) pools.setMatrixAt(i, was);
+      this.darkLamps.delete(i);
+    }
+    pools.instanceMatrix.needsUpdate = true;
   }
 
   /** The vehicles that can knock people down, and who to tell when one does. */
@@ -357,9 +417,14 @@ export class StreetFurniture {
     const positions: number[] = [], uvs: number[] = [];
     const matrix = new THREE.Matrix4();
     const half = 1.9 / 2;
+    const ranges: Array<{ start: number; count: number }> = [];
     for (let lamp = 0; lamp < pools.count; lamp++) {
-      pools.getMatrixAt(lamp, matrix);
+      // A lamp knocked out before the pools were fitted still has its pool's place.
+      const dark = this.darkLamps.get(lamp);
+      if (dark instanceof THREE.Matrix4) matrix.copy(dark);
+      else pools.getMatrixAt(lamp, matrix);
       const x = matrix.elements[12], z = matrix.elements[14];
+      const start = positions.length / 3;
       for (let i = 0; i < position.count; i += 3) {
         // RoadSurface is non-indexed. Vertical kerbs do not receive a pool.
         if (normal.getY(i) <= 0) continue;
@@ -373,6 +438,7 @@ export class StreetFurniture {
           uvs.push((px - x) / (half * 2) + 0.5, (pz - z) / (half * 2) + 0.5);
         }
       }
+      ranges.push({ start, count: positions.length / 3 - start });
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -388,6 +454,10 @@ export class StreetFurniture {
     this.group.remove(pools);
     pools.geometry.dispose();
     pools.dispose();
+    this.glowRanges = ranges;
+    const dark = [...this.darkLamps.keys()];
+    this.darkLamps.clear();
+    for (const lamp of dark) this.setLampLit(lamp, false);
   }
 
   rebuild(
@@ -625,6 +695,8 @@ export class StreetFurniture {
     };
     const pools = this.batch(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2), this.glow, lamps.length, false);
     pools.name = 'streetlight-glow-pools';
+    this.glowRanges = null;
+    this.darkLamps.clear();
     const t = new THREE.Object3D();
     lamps.forEach(({ x, z, dx, dz }, i) => {
       // The whole lamp stands on the ground at its post.
@@ -693,6 +765,7 @@ export class StreetFurniture {
       this.crowd.clear();
       this.crowdView.hide();
       this.crowdView.clearBlood();
+      this.knocked.clear();
     }
     // Show what distant mode hid; a rebuild while distant hides it again.
     for (const child of this.distantHidden) child.visible = true;
@@ -707,8 +780,10 @@ export class StreetFurniture {
     this.importedTrees.clear();
     this.flora.clear();
     this.glow = null;
+    this.glowRanges = null;
+    this.darkLamps.clear();
     for (const child of [...this.group.children]) {
-      if (child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
+      if (child === this.knocked.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();
