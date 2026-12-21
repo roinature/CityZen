@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CELL_SIZE, type HeightField } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, type HeightField } from '@cityzen/shared';
 import type { GridRect } from './CityBuildings.js';
-import { isPaved, type RoadMap } from './RoadSurface.js';
+import { SIDEWALK, isPaved, type RoadMap } from './RoadSurface.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
 /** Width of a ramp along a side, in cells: it sits in the curb strip of the street, clear of the lanes. */
@@ -27,6 +27,53 @@ export interface Foundation extends GridRect {
   front?: readonly [number, number];
   /** Where a depot's driveway meets the lot edge, in cells: its ramp runs straight out from here. */
   driveway?: { x: number; z: number };
+  /**
+   * How far each side (+x, -x, +z, -z) of the plinth stands back from the lot
+   * edge, in cells: by the sidewalk's width where the lot has one, so the
+   * sidewalk stays at street level with the plinth's wall behind it.
+   */
+  inset?: readonly [number, number, number, number];
+}
+
+/** Outward normals of a lot's sides, in the order of `Foundation.inset`. */
+const NORMALS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/** Least set-back worth making: thinner than this, the plinth keeps to its lot edge. */
+const MIN_INSET = 0.03;
+/** Room left between a building's wall and the plinth's edge when the building cuts a set-back short. */
+const WALL_MARGIN = 0.01;
+
+/** The plinth's own footprint, in cells: its lot, less any set-back from the sidewalks. */
+export function plinthRect(site: Foundation): { x0: number; x1: number; z0: number; z1: number } {
+  const [px, nx, pz, nz] = site.inset ?? [0, 0, 0, 0];
+  return { x0: site.x + nx, x1: site.x + site.w - px, z0: site.z + nz, z1: site.z + site.d - pz };
+}
+
+/**
+ * How far a plinth stands back from each side of its lot (see `Foundation.inset`):
+ * the sidewalk's width on every side a sidewalk runs along, as RoadSurface lays
+ * them (beside paved streets, not round bends), but never under anything in
+ * `standing`, the boxes on the lot that must keep their footing on the plinth.
+ */
+export function sidewalkInsets(site: GridRect, roads: RoadMap, standing: readonly Obstacle[]): [number, number, number, number] {
+  const { x, z, w, d } = site;
+  const road = (cx: number, cz: number) => roads.get(`${cx},${cz}`);
+  const isBend = (cx: number, cz: number) => {
+    if (road(cx, cz)?.type !== BuildingType.ROAD_STREET) return false;
+    const links = NORMALS.map(([dx, dz]) => Boolean(road(cx + dx, cz + dz)));
+    return links.filter(Boolean).length === 2 && links[0] !== links[1] && links[2] !== links[3];
+  };
+  const edge = [x + w, x, z + d, z];
+  return NORMALS.map(([dx, dz], side) => {
+    const along = dx ? range(d).map(k => [dx > 0 ? x + w : x - 1, z + k]) : range(w).map(k => [x + k, dz > 0 ? z + d : z - 1]);
+    if (!along.some(([cx, cz]) => isPaved(road(cx, cz)?.type) && !isBend(cx, cz))) return 0;
+    let inset = SIDEWALK;
+    for (const o of standing) {
+      if (o.x1 <= x || o.x0 >= x + w || o.z1 <= z || o.z0 >= z + d) continue;
+      const room = dx > 0 ? edge[side] - o.x1 : dx < 0 ? o.x0 - edge[side] : dz > 0 ? edge[side] - o.z1 : o.z0 - edge[side];
+      if (room < inset + WALL_MARGIN) inset = room - WALL_MARGIN;
+    }
+    return inset >= MIN_INSET ? inset : 0;
+  }) as [number, number, number, number];
 }
 
 /** A ramp from the street up a plinth's side, running along that side. */
@@ -57,16 +104,22 @@ export interface FoundationRamp {
 export function planFoundationRamp(site: Foundation, roads: RoadMap, ground: HeightField | null | undefined): FoundationRamp | null {
   if (!ground) return null;
   const { x, z, w, d, top } = site;
+  const { x0, x1, z0, z1 } = plinthRect(site);
   const sides = [
-    // Edge from (ax, az) to (bx, bz), outward normal (nx, nz), cells across it.
-    { ax: x + w, az: z, bx: x + w, bz: z + d, nx: 1, nz: 0, cells: range(d).map(k => [x + w, z + k]) },
-    { ax: x, az: z, bx: x, bz: z + d, nx: -1, nz: 0, cells: range(d).map(k => [x - 1, z + k]) },
-    { ax: x, az: z + d, bx: x + w, bz: z + d, nx: 0, nz: 1, cells: range(w).map(k => [x + k, z + d]) },
-    { ax: x, az: z, bx: x + w, bz: z, nx: 0, nz: -1, cells: range(w).map(k => [x + k, z - 1]) },
+    // The plinth's edge from (ax, az) to (bx, bz), outward normal (nx, nz), the lot's cells across it.
+    { ax: x1, az: z0, bx: x1, bz: z1, nx: 1, nz: 0, cells: range(d).map(k => [x + w, z + k]) },
+    { ax: x0, az: z0, bx: x0, bz: z1, nx: -1, nz: 0, cells: range(d).map(k => [x - 1, z + k]) },
+    { ax: x0, az: z1, bx: x1, bz: z1, nx: 0, nz: 1, cells: range(w).map(k => [x + k, z + d]) },
+    { ax: x0, az: z0, bx: x1, bz: z0, nx: 0, nz: -1, cells: range(w).map(k => [x + k, z - 1]) },
   ];
   const paved = sides.filter(side => side.cells.some(([cx, cz]) => isPaved(roads.get(`${cx},${cz}`)?.type)));
   const front = site.front && paved.find(side => side.nx === site.front![0] && side.nz === site.front![1]);
-  if (front && site.driveway) return drivewayRamp(site.driveway, front.nx, front.nz, top, ground);
+  if (front && site.driveway) {
+    // The driveway leaves from the plinth's wall, back behind the sidewalk's curb cut.
+    const back = site.inset?.[sides.indexOf(front)] ?? 0;
+    const mouth = { x: site.driveway.x - front.nx * back, z: site.driveway.z - front.nz * back };
+    return drivewayRamp(mouth, front.nx, front.nz, top, ground);
+  }
   let best: FoundationRamp | null = null;
   for (const side of front ? [front] : paved) {
     const off = GAP + RAMP_WIDTH / 2;

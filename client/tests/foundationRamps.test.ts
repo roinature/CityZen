@@ -11,7 +11,8 @@ registerHooks({
   },
 });
 
-const { planFoundationRamp, rampObstacles, RAMP_WIDTH, DRIVEWAY_RUN, DRIVEWAY_WIDTH } = await import('../src/world/FoundationRamps.ts');
+const { planFoundationRamp, plinthRect, rampObstacles, sidewalkInsets, RAMP_WIDTH, DRIVEWAY_RUN, DRIVEWAY_WIDTH } = await import('../src/world/FoundationRamps.ts');
+const { SIDEWALK } = await import('../src/world/RoadSurface.ts');
 const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 
 // Ground rising 0.3 per cell towards +z.
@@ -80,4 +81,36 @@ test('a depot\'s driveway ramp runs straight out from the plinth into the street
     y = next;
   }
   assert.ok(Math.abs(y - 1.8) < 1e-9);
+});
+
+test('a plinth stands back behind its sidewalks, but never from under its building', () => {
+  const site = { x: 4, z: 4, w: 2, d: 2 };
+  // Streets along +x and -z; nothing on the lot yet.
+  const roads = street([[6, 4], [6, 5], [4, 3], [5, 3]]);
+  assert.deepEqual(sidewalkInsets(site, roads, []), [SIDEWALK, 0, 0, SIDEWALK]);
+  // A building reaching to within 0.1 of the +x edge cuts that set-back short; one at the edge stops it.
+  const near = { x0: 4.3, x1: 5.9, z0: 4.4, z1: 5.6, top: 1 };
+  const [east, , , north] = sidewalkInsets(site, roads, [near]);
+  assert.ok(east > 0.05 && east < 0.1);
+  assert.equal(north, SIDEWALK);
+  assert.equal(sidewalkInsets(site, roads, [{ ...near, x1: 6 }])[0], 0);
+  // Round the outside of a bend the sidewalk is the bend's own, out in the road.
+  const bend = street([[6, 4], [6, 3], [7, 4]]);
+  assert.equal(sidewalkInsets({ x: 5, z: 4, w: 1, d: 1 }, bend, [])[0], 0);
+});
+
+test('on a set-back plinth the ramps run along the sidewalk, and a driveway leaves from the plinth\'s wall', () => {
+  const inset = [SIDEWALK, 0, 0, SIDEWALK] as const;
+  const side = planFoundationRamp({ x: 4, z: 4, w: 2, d: 2, top: 1.8, inset }, street([[6, 4], [6, 5]]), slope)!;
+  assert.equal(side.outX, 1);
+  // Against the plinth's wall, within the sidewalk, clear of the road.
+  assert.ok(side.startX - side.width / 2 > 6 - SIDEWALK && side.startX + side.width / 2 < 6);
+  assert.ok(side.startZ >= plinthRect({ x: 4, z: 4, w: 2, d: 2, top: 1.8, inset }).z0);
+
+  const drive = planFoundationRamp(
+    { x: 4, z: 4, w: 2, d: 2, top: 1.8, inset, front: [0, -1] as const, driveway: { x: 5, z: 4 } },
+    street([[4, 3], [5, 3]]), slope,
+  )!;
+  // Top end at the plinth's wall, set back from the lot edge by the sidewalk.
+  assert.ok(Math.abs(drive.startZ + drive.length - (4 + SIDEWALK - 0.01)) < 1e-9);
 });
