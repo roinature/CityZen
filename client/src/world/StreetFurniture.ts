@@ -19,6 +19,7 @@ import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { groundAt } from './ground.js';
+import type { Obstacle } from './explore/ObstacleMap.js';
 
 interface Tree {
   x: number;
@@ -255,6 +256,11 @@ export class StreetFurniture {
     for (const child of this.group.children) {
       if (child.name === 'procedural-tree') this.hideForGood(child);
     }
+  }
+
+  /** Where the walkable decks (plinths under buildings, their ramps) are, for the crowd to walk over rather than through. */
+  setDecks(source: () => readonly Obstacle[]): void {
+    this.crowdView.setDecks(source);
   }
 
   update(dt: number): void {

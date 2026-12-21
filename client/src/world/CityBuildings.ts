@@ -16,7 +16,7 @@ import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
-import { planFoundationRamp, rampGeometry, rampObstacles, type Foundation, type FoundationRamp } from './FoundationRamps.js';
+import { planFoundationRamp, plinthRect, rampGeometry, rampObstacles, sidewalkInsets, type Foundation, type FoundationRamp } from './FoundationRamps.js';
 import { FLOOR_PLANS } from './floorplans/index.js';
 import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
 import { ZONE_PLANS, type ZonePlan, type ZoneUse } from './floorplans/zoneShapes.js';
@@ -745,9 +745,13 @@ export class CityBuildings {
         });
       }
     }
+    // Plinths stand back behind their sidewalks, which stay at street level, as far as what stands on them allows.
+    // A service model's own bounds are not known here, and it fills most of its lot: its plinth keeps to the lot.
+    const standing = this.footprints.filter(o => !o.walkable);
+    for (const f of foundations) if (!f.model) f.inset = sidewalkInsets(f, roads, standing);
     // Plinths are decks a walker stands on (or jumps onto), not walls they sink through.
-    for (const { x, z, w, d, top } of foundations) {
-      this.footprints.push({ x0: x, z0: z, x1: x + w, z1: z + d, top: top / CELL_SIZE, walkable: true });
+    for (const f of foundations) {
+      this.footprints.push({ ...plinthRect(f), top: f.top / CELL_SIZE, walkable: true });
     }
     // A building's own street door fronts its lot; models bring their front with their site.
     const doors = this.footprints.flatMap(o => o.entrance ? [o.entrance] : []);
@@ -2000,9 +2004,9 @@ export class CityBuildings {
    */
   private placeOnGround(
     units: Unit[], ground: HeightField | null | undefined, modelSites: Array<GridRect & Pick<Foundation, 'front' | 'driveway'>>,
-  ): Array<Foundation & { bottom: number }> {
+  ): Array<Foundation & { bottom: number; model?: boolean }> {
     if (!ground || ground.scale === 0) return [];
-    const foundations = new Map<string, Foundation & { bottom: number }>();
+    const foundations = new Map<string, Foundation & { bottom: number; model?: boolean }>();
     const sites = [
       ...units.map(unit => ({ unit, site: unit.site ?? unit.cells ?? { x: unit.x - unit.w / 2, z: unit.z - unit.d / 2, w: unit.w, d: unit.d } })),
       ...modelSites.map(site => ({ unit: undefined, site })),
@@ -2012,14 +2016,14 @@ export class CityBuildings {
       if (unit) unit.groundY = max / CELL_SIZE;
       const key = `${site.x},${site.z},${site.w},${site.d}`;
       if (max - min > FOUNDATION_MIN && !foundations.has(key)) {
-        foundations.set(key, { ...site, top: max, bottom: min - FOUNDATION_SINK });
+        foundations.set(key, { ...site, top: max, bottom: min - FOUNDATION_SINK, model: !unit });
       }
     }
     return [...foundations.values()];
   }
 
   /** Plinths under buildings on sloping ground, from their pad down into the ground. */
-  private addFoundations(parent: THREE.Group, foundations: Array<GridRect & { top: number; bottom: number }>, style: CityStyle): void {
+  private addFoundations(parent: THREE.Group, foundations: Array<Foundation & { bottom: number }>, style: CityStyle): void {
     if (!foundations.length) return;
     const mesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
@@ -2029,10 +2033,11 @@ export class CityBuildings {
     mesh.name = 'foundations';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    foundations.forEach(({ x, z, w, d, top, bottom }, i) => {
-      // A whisker wider than the lot, so building walls never overhang the plinth.
-      this.transform.makeScale((w + 0.02) * CELL_SIZE, top - bottom, (d + 0.02) * CELL_SIZE)
-        .setPosition((x + w / 2) * CELL_SIZE, bottom, (z + d / 2) * CELL_SIZE);
+    foundations.forEach((f, i) => {
+      const { x0, x1, z0, z1 } = plinthRect(f);
+      // A whisker wider than its footprint, so building walls never overhang the plinth.
+      this.transform.makeScale((x1 - x0 + 0.02) * CELL_SIZE, f.top - f.bottom, (z1 - z0 + 0.02) * CELL_SIZE)
+        .setPosition((x0 + x1) / 2 * CELL_SIZE, f.bottom, (z0 + z1) / 2 * CELL_SIZE);
       mesh.setMatrixAt(i, this.transform);
     });
     mesh.computeBoundingSphere();

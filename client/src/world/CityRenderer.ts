@@ -95,6 +95,7 @@ export class CityRenderer {
   private selectionPulse = 0;
 
   constructor(private scene: THREE.Object3D, private entranceRoad: THREE.Object3D) {
+    this.furniture.setDecks(() => this.buildings.getFootprints());
     scene.add(
       this.construction.group,
       this.buildings.group,
