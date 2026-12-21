@@ -113,10 +113,27 @@ test('a car crosses the curb but stops at a building', () => {
   const world = worldFixture();
   world.surfaceAt = (x: number) => x < 1 ? 'road' : 'lot';
   world.groundY = (x: number) => x < 1 ? .02 : .035;
-  world.obstacles = { hits: (x: number) => x >= 2 };
+  world.obstacles = { hits: (x: number) => x >= 2, walkableTopAt: () => -Infinity };
   for (let i = 0; i < 120; i++) car.update(1/15, {...idle, forward:true}, world);
   assert.ok(car.x > 1.5 && car.x < 1.9);
   assert.ok(car.object.position.y > .03);
+  car.dispose();
+});
+test('a car climbs a building plinth step by step and drives along its top', async () => {
+  const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
+  const car = new CarTraveller(false);
+  const world = worldFixture();
+  world.groundY = () => .02;
+  // A plinth on sloping ground: a low lip, then a top too high to reach from the road in one go.
+  world.obstacles = new ObstacleMap(64, [
+    { x0: 1, z0: 4, x1: 2, z1: 6, top: .07, walkable: true },
+    { x0: 2, z0: 4, x1: 6, z1: 6, top: .14, walkable: true },
+    { x0: 5, z0: 4, x1: 6, z1: 6, top: .5 },
+  ]);
+  car.z = 5;
+  for (let i = 0; i < 150; i++) car.update(1/15, {...idle, forward:true}, world);
+  assert.ok(car.x > 3 && car.x < 5, `stopped at ${car.x}`);
+  assert.ok(car.object.position.y > .14, `ride ${car.object.position.y} at ${car.x}`);
   car.dispose();
 });
 test('actual traveller gives matching speed units while steering', () => {
