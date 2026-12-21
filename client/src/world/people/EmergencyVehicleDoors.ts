@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
+import { hasVehicleDoors, poseVehicleDoor } from '../VehicleDoors.js';
 
 type Vertex = number[][];
 interface Rig { pivots: Map<number, THREE.Group>; restore: () => void }
@@ -109,6 +110,10 @@ export function emergencyVehicleDoors(vehicle: EmergencyCrewVehicle): Rig {
 }
 
 export function poseEmergencyVehicleDoor(vehicle: EmergencyCrewVehicle, side: number, amount: number): void {
+  if (vehicle.kind === 'construction' && hasVehicleDoors(vehicle.mesh)) {
+    poseVehicleDoor(vehicle.mesh, side as -1 | 1, amount);
+    return;
+  }
   const pivot = emergencyVehicleDoors(vehicle).pivots.get(side);
   if (pivot) pivot.rotation.y = side * Math.PI * .38 * amount;
 }

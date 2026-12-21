@@ -5,6 +5,7 @@ import { advanceVehicleWheels } from './VehicleWheels.js';
 import type { EmergencyCrewControl } from './people/EmergencyCrewControl.js';
 import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js';
 import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
+import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
@@ -17,6 +18,7 @@ import {
   type CityEmergency,
   type CityState,
   type PlacedBuilding,
+  isUnderConstruction,
   CELL_SIZE,
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize, operatingCity,
@@ -236,6 +238,7 @@ interface Car extends AmbientModel {
   wreckedAt?: number;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
+  constructionTrip?: { siteId: string; jobId: string; phase: 'claiming' | 'driving' | 'unloading' | 'working' | 'boarding' | 'returning'; notified: boolean };
   /** Driven across a border into the next town's traffic, which now owns its mesh. */
   handedOff?: boolean;
 }
@@ -496,6 +499,11 @@ export class CarManager {
   /** Fired once when a service vehicle finishes working on an emergency and resolves it. */
   onEmergencyResolved?: (emergencyId: string) => void;
   emergencyCrews?: EmergencyCrewControl;
+  claimConstructionCrew?: (buildingId: string) => Promise<boolean>;
+  onConstructionCrewReady?: (buildingId: string) => void;
+  private constructionState: CityState | null = null;
+  private constructionDone = new Set<string>();
+  private constructionRetry = new Map<string, number>();
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
   private takenStalls = new Map<string, string>();
@@ -524,7 +532,7 @@ export class CarManager {
     if (resuming) this.resumeWaitingCars();
     if (!enabled) {
       for (let i = this.cars.length - 1; i >= 0; i--) {
-        if (!this.cars[i].service?.emergencyId && !this.cars[i].service?.crew && this.cars[i] !== this.riding) {
+        if (!this.cars[i].service?.emergencyId && !this.cars[i].service?.crew && !this.cars[i].constructionTrip && this.cars[i] !== this.riding) {
           this.requestRetirement(this.cars[i]);
         }
       }
@@ -578,6 +586,11 @@ export class CarManager {
 
   /** Takes a car out of traffic AI and its parking bay, which stays empty. */
   private release(car: Car): void {
+    if (car.constructionTrip) {
+      this.emergencyCrews?.release(car.constructionTrip.jobId);
+      this.onConstructionCrewReady?.(car.constructionTrip.siteId);
+      car.constructionTrip = undefined;
+    }
     if (car.service?.crew) {
       this.emergencyCrews?.release(car.service.crew.incidentId);
       car.service.crew = undefined;
@@ -854,6 +867,7 @@ export class CarManager {
   }
 
   clear(): void {
+    this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear();
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
@@ -882,7 +896,8 @@ export class CarManager {
     this.lights.clear();
   }
 
-  update(deltaTime: number, state: CityState | null): void {
+  update(deltaTime: number, state: CityState | null, constructionState: CityState | null = state): void {
+    this.constructionState = constructionState;
     if (state) state = operatingCity(state);
     // Even if ambient traffic is toggled off, emergency vehicles must still respond when incidents happen!
     const hasEmergencies = (state?.emergencies?.length ?? 0) > 0;
@@ -908,6 +923,7 @@ export class CarManager {
 
     if (this.enabled) this.adjustCarCount(net, dt);
     this.dispatchEmergencies(net, state);
+    this.dispatchConstruction(net, constructionState);
     if (this.enabled) this.dispatchServices(net);
     if (this.enabled) this.dispatchLineBuses(net);
     this.buildHash();
@@ -1074,13 +1090,13 @@ export class CarManager {
       + Math.ceil((this.commuters?.total ?? 0) / COMMUTERS_PER_CAR));
     let active = 0, present = 0;
     for (const car of this.cars) {
-      if (car.service || car.leaving >= 0 || car.lotSlot) continue;
+      if (car.service || car.constructionTrip || car.leaving >= 0 || car.lotSlot) continue;
       present++;
       if (!car.retiring) active++;
     }
 
     for (let i = this.cars.length - 1; i >= 0 && active > desired; i--) {
-      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && this.cars[i] !== this.riding) {
+      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && !this.cars[i].constructionTrip && this.cars[i] !== this.riding) {
         this.requestRetirement(this.cars[i]);
         active--;
       }

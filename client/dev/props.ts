@@ -1,4 +1,4 @@
-// A car runs down a row of bins, benches, signs and lamps, to see them knocked over.
+// A car runs down a row of bins, benches, signs, lamps and hydrants, to see them knocked over.
 // ?speed= the car's speed in cells/s (default 1.4), ?t= seconds to jump to and hold, ?cam=x,y,z,lookX,lookZ.
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
@@ -6,6 +6,7 @@ import { TrashBins } from '../src/world/TrashBins.js';
 import { ParkBenches } from '../src/world/ParkBenches.js';
 import { StreetSigns } from '../src/world/StreetSigns.js';
 import { Streetlights } from '../src/world/Streetlights.js';
+import { FireHydrants } from '../src/world/FireHydrants.js';
 import { KnockedProps, type KnockableSet } from '../src/world/KnockableProps.js';
 import type { CrowdStriker } from '../src/world/people/Crowd.js';
 import { WALK_Y } from '../src/world/RoadSurface.js';
@@ -36,13 +37,15 @@ bins.rebuild(row(0.3));
 benches.rebuild(row(0.8));
 signs.rebuild(row(1.3).map((p, k) => ({ ...p, upperName: k ? 'Elm St' : 'Main St', lowerName: '1st Ave' })));
 lamps.rebuild(row(1.8).map(p => ({ x: p.x, z: p.z, dx: 0, dz: 1 })));
-const sets: Array<KnockableSet & { group: THREE.Group }> = [bins, benches, signs, lamps];
+const hydrants = new FireHydrants(() => {});
+hydrants.rebuild(row(2.3));
+const sets: Array<KnockableSet & { group: THREE.Group }> = [bins, benches, signs, lamps, hydrants];
 const knocked = new KnockedProps(() => WALK_Y);
 for (const set of sets) {
   scene.add(set.group);
   knocked.add(set);
 }
-scene.add(knocked.group);
+scene.add(knocked.group, knocked.water.group);
 
 const car = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.1), new THREE.MeshStandardMaterial({ color: 0x2255aa }));
 scene.add(car);

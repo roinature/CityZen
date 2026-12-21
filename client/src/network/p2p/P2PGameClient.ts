@@ -1100,6 +1100,16 @@ export class P2PGameClient implements CityConnection {
     await this.sendCityCommand('emergencyResolve', { emergencyId }, playerId);
   }
 
+  async claimConstructionCrew(buildingId: string, playerId = this.playerId): Promise<boolean> {
+    if (this.activeVisit?.mode === 'remote-readonly') return false;
+    return !!(await this.sendCityCommand('constructionClaim', { buildingId }, playerId)).success;
+  }
+
+  async startConstructionCrew(buildingId: string, playerId = this.playerId): Promise<void> {
+    if (this.activeVisit?.mode === 'remote-readonly') return;
+    await this.sendCityCommand('constructionStart', { buildingId }, playerId);
+  }
+
   async leave(playerId = this.playerId): Promise<void> {
     if (!this.activeVisit) return;
     this.persistActiveRemoteCache(true);

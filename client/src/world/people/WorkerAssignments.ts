@@ -68,7 +68,8 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
   const now = state.clock?.gameTimeMs ?? 0;
   const lots = new Set<string>();
   for (const b of state.buildings) {
-    if (!b.construction || now < b.construction.start || now >= b.construction.end) continue;
+    if (!b.construction || now < b.construction.start || (!b.construction.crewPending && now >= b.construction.end)) continue;
+    if (b.construction.crewPending || b.construction.crewStarted) continue;
     const segment = isRoad(b.type) || isRailTrack(b.type);
     if (transportOnly && !isTransportType(b.type)) continue;
     const rect = buildingFootprint(b);
@@ -84,18 +85,19 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
 /** Exit on the incident-facing side, clear the body, then follow the frontage to the work point. */
 export function vehicleCrewAssignments(state: CityState, vehicle: EmergencyCrewVehicle): WorkerAssignment[] {
   const incident = state.emergencies?.find(e => e.id === vehicle.incidentId);
-  const building = incident && state.buildings.find(b => b.id === incident.buildingId);
-  if (!incident || !building || incident.kind === 'sewage_overflow') return [];
+  const building = state.buildings.find(b => b.id === (vehicle.siteId ?? incident?.buildingId));
+  if (!building || (!incident && vehicle.kind !== 'construction') || incident?.kind === 'sewage_overflow') return [];
   const rect = buildingFootprint(building);
   const roads = new Set(state.buildings.filter(b => isRoad(b.type)).map(b => `${b.position.x},${b.position.z}`));
-  const role = incident.kind === 'robbery' ? 'police' : incident.kind;
-  const assignments = crew(`incident:${incident.id}:vehicle:${vehicle.id}`, role, rect, roads, false, vehicle);
+  const role = vehicle.kind === 'construction' ? 'construction' : incident!.kind === 'robbery' ? 'police' : incident!.kind as WorkerRole;
+  const assignments = crew(`incident:${vehicle.incidentId}:vehicle:${vehicle.id}`, role, rect, roads,
+    vehicle.kind === 'construction' && (isRoad(building.type) || isRailTrack(building.type)), vehicle);
   const sin = Math.sin(vehicle.yaw), cos = Math.cos(vehicle.yaw);
   const side: -1 | 1 = (rect.x + rect.w / 2 - vehicle.x) * sin + (rect.z + rect.d / 2 - vehicle.z) * cos < 0 ? -1 : 1;
   const local = (along: number, across: number) => ({ x: vehicle.x + along * cos + across * sin,
     z: vehicle.z - along * sin + across * cos });
   return assignments.map((a, i) => {
-    const along = vehicle.halfLength * (vehicle.kind === 'ambulance' ? .70 : vehicle.kind === 'police' ? .05 : .45);
+    const along = vehicle.halfLength * (vehicle.kind === 'ambulance' ? .70 : vehicle.kind === 'police' ? .05 : vehicle.kind === 'construction' ? .28 : .45);
     const cabin = local(along, side * vehicle.halfWidth * .5);
     const exit = local(along, side * (vehicle.halfWidth + .045));
     const clear = local(along - i * .07, side * (vehicle.halfWidth + .08));
@@ -105,6 +107,6 @@ export function vehicleCrewAssignments(state: CityState, vehicle: EmergencyCrewV
     const lift = a.sidewalk ? WALK_Y : 0;
     return { ...a, startX: exit.x, startZ: exit.z,
       route: [{ ...exit, lift: ROAD_Y }, { ...clear, lift: ROAD_Y }, { ...curb, lift }, { x: a.x, z: a.z, lift }],
-      vehicle: { id: vehicle.id, incidentId: incident.id, cabinX: cabin.x, cabinZ: cabin.z, side, delay: i * .55 } };
+      vehicle: { id: vehicle.id, incidentId: vehicle.incidentId, cabinX: cabin.x, cabinZ: cabin.z, side, delay: i * .55 } };
   });
 }

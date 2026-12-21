@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const { KnockedProps, InstancedKnock, PROP_RESPAWN_SECONDS } = await import('../src/world/KnockableProps.ts');
-type Kind = 'bin' | 'bench' | 'sign' | 'lamp';
+type Kind = 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant';
 
 /** A row of one kind of prop along z = 0, built as real instanced meshes. */
 function props(kind: Kind, xs: number[]) {
@@ -98,4 +98,27 @@ test('a knocked prop is put back up in time, but only out of sight', () => {
   assert.ok(!benches.isDown(0));
   assert.ok(scaleOf(benches.mesh, 0) > 0.5, 'standing again');
   assert.equal(knocked.group.children.length, 0);
+});
+
+test('a hydrant knocked off its pipe leaves water gushing where it stood, until it is put back', () => {
+  const knocked = new KnockedProps(() => 0.035);
+  const hydrants = props('hydrant', [1]);
+  knocked.add(hydrants);
+  knocked.update(0.01, [car(0.9, 1.2)], null);
+  assert.ok(hydrants.isDown(0));
+  assert.equal(knocked.takeHits()[0].kind, 'hydrant');
+  assert.ok(knocked.water.nearest(1, 0) < 1e-9, 'gushing from where it stood');
+  for (let t = 0; t < 3; t += 0.02) knocked.update(0.02, [], null);
+  const drops = knocked.water.group.children.find((c): c is THREE.Points => c instanceof THREE.Points)!;
+  const count = drops.geometry.drawRange.count;
+  assert.ok(count > 300, `a steady jet of droplets (${count})`);
+  const pos = drops.geometry.attributes.position;
+  let top = 0;
+  for (let i = 0; i < count; i++) top = Math.max(top, pos.getY(i));
+  assert.ok(top > 0.3 && top < 0.7, `climbs a few metres (${top.toFixed(2)})`);
+  const copy = knocked.group.children[0];
+  assert.ok(copy.position.x > 1.05 && copy.position.x < 1.8, 'the hydrant itself is not thrown far');
+  for (let t = 0; t < PROP_RESPAWN_SECONDS + 5; t += 1) knocked.update(1, [], new THREE.Vector3(20, 1, 20));
+  assert.ok(!hydrants.isDown(0));
+  assert.equal(knocked.water.nearest(1, 0), Infinity, 'the water stops');
 });

@@ -4,7 +4,8 @@ import type * as THREE from 'three';
 export interface EmergencyCrewVehicle {
   id: number;
   incidentId: string;
-  kind: 'police' | 'fire' | 'ambulance';
+  kind: 'police' | 'fire' | 'ambulance' | 'construction';
+  siteId?: string;
   x: number; z: number; yaw: number;
   halfLength: number; halfWidth: number;
   mesh: THREE.Group;

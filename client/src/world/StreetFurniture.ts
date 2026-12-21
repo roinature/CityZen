@@ -42,6 +42,8 @@ interface Item {
 const LAMP_HEIGHT = STREETLIGHT_HEIGHT;
 /** The kerb: a road's carriageway lies this far below its sidewalk, in cells. */
 const CURB = 0.015;
+/** A gushing hydrant is heard this far off, in cells. */
+const WATER_HEARD = 2.5;
 
 /** The Flora hedge that lines a park's sides away from the street, and its length in cells. */
 const PARK_HEDGE = FLORA.find(plant => plant.id === 'sculpted-box-hedge');
@@ -224,8 +226,8 @@ export class StreetFurniture {
     this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
-    this.group.add(this.knocked.group);
-    for (const set of [this.bins, this.benches, this.signs, this.streetlights]) this.knocked.add(set);
+    this.group.add(this.knocked.group, this.knocked.water.group);
+    for (const set of [this.bins, this.benches, this.signs, this.streetlights, this.hydrants]) this.knocked.add(set);
     this.streetlights.onLit = (i, lit) => this.setLampLit(i, lit);
     const carriageway = (x: number, z: number) => this.onCarriageway(x, z);
     this.crowd.setCarriageway(carriageway);
@@ -314,7 +316,15 @@ export class StreetFurniture {
     if (this.onPropHit) for (const hit of knocks) this.onPropHit(hit);
   }
 
-  /** Who to tell when a car knocks over a bin, bench, sign or lamp. */
+  /** How loud broken hydrants gush where the camera is, 0 to 1. */
+  waterGush(): number {
+    if (this.distant || !this.seen) return 0;
+    const d = this.knocked.water.nearest(this.camera.x / CELL_SIZE, this.camera.z / CELL_SIZE);
+    const near = Math.max(0, 1 - d / WATER_HEARD);
+    return near * near;
+  }
+
+  /** Who to tell when a car knocks over a bin, bench, sign, lamp or hydrant. */
   setPropHitListener(listener: ((hit: PropHit) => void) | null): void {
     this.onPropHit = listener;
   }
@@ -783,7 +793,7 @@ export class StreetFurniture {
     this.glowRanges = null;
     this.darkLamps.clear();
     for (const child of [...this.group.children]) {
-      if (child === this.knocked.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
+      if (child === this.knocked.group || child === this.knocked.water.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();

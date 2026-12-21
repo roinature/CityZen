@@ -2266,6 +2266,7 @@ function gameLoop(now = performance.now()): void {
     // The shore search samples the map, so it runs a few times a second.
     if (exploring && ++soundWaterFrame % 20 === 0) soundNearWater = exploreMode.waterNearby();
     soundManager.updateEngine(exploring ? exploreMode.getEngine() : null);
+    soundManager.setWaterGush(cityRenderer.waterGush());
     soundManager.updateScene({
       roads: paused ? 0 : roadCount,
       parks: parkCount,

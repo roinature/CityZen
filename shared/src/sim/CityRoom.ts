@@ -1,4 +1,5 @@
 import { operatingCity, scheduleConstruction } from '../logic/construction.js';
+import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
@@ -261,6 +262,9 @@ export class CityRoom {
     this.zoneSummaryAge++;
     // Copy world clock to city state
     this.state.clock = { ...worldClock };
+    // Deliveries cannot hold a city forever after its visual client disconnects.
+    for (const b of this.state.buildings) if (b.construction?.crewPending
+      && (this.players.size === 0 || worldClock.gameTimeMs >= (b.construction.crewDeadline ?? Infinity))) this.startConstructionCrew(b.id);
 
     // Snapshot development levels before tick
     const prevLevels = new Map<string, number>();
@@ -446,6 +450,29 @@ export class CityRoom {
   }
 
   /** Called when a service vehicle arrives on scene and begins handling the incident. */
+  claimConstructionCrew(buildingId: string): { success: boolean } {
+    const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
+    if (!b || !c || c.crewStarted || (!c.crewPending && this.state.clock.gameTimeMs >= c.end)) return { success: false };
+    c.crewPending = true;
+    c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
+    this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    this.onMutated();
+    return { success: true };
+  }
+
+  startConstructionCrew(buildingId: string): { success: boolean } {
+    const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
+    if (!b || !c) return { success: false };
+    if (!c.crewPending) return { success: !!c.crewStarted };
+    const duration = Math.max(GAME_MS_PER_TICK, c.end - c.start);
+    c.start = Math.max(this.state.clock.gameTimeMs, c.start);
+    c.end = c.start + duration;
+    c.crewPending = false; c.crewStarted = true; delete c.crewDeadline;
+    this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    this.onMutated();
+    return { success: true };
+  }
+
   markEmergencyResponding(emergencyId: string): { success: boolean } {
     const list = this.state.emergencies;
     if (!list) return { success: false };

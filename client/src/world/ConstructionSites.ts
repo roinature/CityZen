@@ -243,6 +243,10 @@ export class ConstructionSites {
       if (!b || b.position.x !== old.position.x || b.position.z !== old.position.z || b.orientation !== old.orientation) {
         this.group.remove(site.prop);
         this.sites.delete(id);
+      } else if (b.construction) {
+        site.building = b;
+        site.start = b.construction.start;
+        site.end = b.construction.end;
       }
     }
   }
@@ -253,8 +257,9 @@ export class ConstructionSites {
     pixels.fill(0);
     for (const [id, site] of this.sites) {
       const { dx, dz, rect, prop, height, base } = site;
-      const p = THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
-      if (confirmed >= site.end) {
+      const pending = !!site.building.construction?.crewPending;
+      const p = pending ? 0 : THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
+      if (!pending && confirmed >= site.end) {
         this.group.remove(prop);
         this.sites.delete(id);
         continue;

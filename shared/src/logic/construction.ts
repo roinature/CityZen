@@ -25,7 +25,7 @@ export function scheduleConstruction(buildings: PlacedBuilding[], now: number): 
 }
 
 export function isUnderConstruction(b: PlacedBuilding, now: number): boolean {
-  return !!b.construction && now < b.construction.end;
+  return !!b.construction && (!!b.construction.crewPending || now < b.construction.end);
 }
 
 /** Simulation view. The full layout continues to reserve every occupied site for placement. */

@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import type { CrowdStriker } from './people/Crowd.js';
+import { WaterBursts } from './WaterBurst.js';
 
 /**
  * Street furniture a car can knock over: bins and benches are thrown and
- * tumble, lamp posts and sign poles topple from their base. The prop's
+ * tumble, lamp posts and sign poles topple from their base, and a fire
+ * hydrant snaps off and leaves a jet of water gushing until it is put back. The prop's
  * instance is hidden and a loose copy of its model takes the fall; once it
  * has lain a while and nobody is looking, it stands back up where it was.
  */
 
-export type PropKind = 'bin' | 'bench' | 'sign' | 'lamp';
+export type PropKind = 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant';
 
 interface PropSpec {
   /** Half extents of the footprint a car hits, along the prop's own x (across its facing) and z, in cells. */
@@ -28,6 +30,7 @@ export const PROP_SPECS: Record<PropKind, PropSpec> = {
   bench: { halfLength: 0.06, halfDepth: 0.024, height: 0.055, topple: false, mass: 0.12 },
   sign: { halfLength: 0.01, halfDepth: 0.01, height: 0.3, topple: true, mass: 0.1 },
   lamp: { halfLength: 0.014, halfDepth: 0.014, height: 0.82, topple: true, mass: 0.3 },
+  hydrant: { halfLength: 0.013, halfDepth: 0.013, height: 0.057, topple: false, mass: 0.25 },
 };
 
 /** Slower than this (cells/s, about 7 km/h), a car only nudges a prop. */
@@ -163,10 +166,14 @@ export class KnockedProps {
   private spin = new THREE.Matrix4();
   private turn = new THREE.Quaternion();
   private axis = new THREE.Vector3();
+  /** Water gushing from broken hydrants. */
+  readonly water: WaterBursts;
 
   /** `ground` is the height (world units) of the ground at a point (in cells). */
   constructor(private ground: (x: number, z: number) => number) {
     this.group.name = 'knocked-props';
+    // Its own group, to add to the scene beside this one.
+    this.water = new WaterBursts(ground);
   }
 
   add(set: KnockableSet): void {
@@ -202,6 +209,7 @@ export class KnockedProps {
       }
       this.pose(w);
     }
+    this.water.update(dt);
   }
 
   /** A town rebuild stood every prop back up: knock down again those still lying here. */
@@ -217,6 +225,7 @@ export class KnockedProps {
 
   private raise(w: Wreck): void {
     this.group.remove(w.copy);
+    this.water.stop(w.key);
     const items = w.set.items();
     for (let i = 0; i < items.length; i++) {
       if (keyOf(w.kind, items[i].x, items[i].z) === w.key) w.set.standUp(i);
@@ -289,12 +298,16 @@ export class KnockedProps {
       w.spin = Math.max(0.5, speed / spec.height * 0.5);
     } else {
       const light = set.kind === 'bin';
-      const push = speed * (light ? 0.95 + 0.25 * Math.random() : 0.6 + 0.2 * Math.random());
+      // A hydrant is squat cast iron: sheared off its pipe, it does not go far.
+      const iron = set.kind === 'hydrant';
+      const push = speed * (light ? 0.95 + 0.25 * Math.random() : iron ? 0.35 + 0.15 * Math.random() : 0.6 + 0.2 * Math.random());
       w.vx = dx * push;
       w.vz = dz * push;
-      w.vy = Math.min(1, speed * (light ? 0.35 : 0.2));
-      w.spin = speed * (light ? 9 : 4) * (0.7 + 0.6 * Math.random());
+      w.vy = Math.min(1, speed * (light ? 0.35 : iron ? 0.12 : 0.2));
+      w.spin = speed * (light ? 9 : iron ? 5 : 4) * (0.7 + 0.6 * Math.random());
     }
+    // The broken pipe left behind gushes where the hydrant stood.
+    if (set.kind === 'hydrant') this.water.start(w.key, p.x, p.z, w.base, dx, dz);
     this.wrecks.push(w);
     this.hits.push({
       kind: set.kind, x: p.x, z: p.z, speed, strength: Math.min(1, speed / 2), loss: spec.mass, player: Boolean(s.player),
@@ -335,7 +348,11 @@ export class KnockedProps {
     }
     this.skid(w, dt);
     // Rolls to rest on whichever face is nearest down.
-    const rest = Math.round(w.angle / (Math.PI / 2)) * (Math.PI / 2);
+    // A hydrant sheared off its pipe has no flat foot left: it lies on its side.
+    const quarter = Math.PI / 2;
+    const rest = w.kind === 'hydrant'
+      ? (Math.round((w.angle - quarter) / Math.PI) * Math.PI + quarter)
+      : Math.round(w.angle / quarter) * quarter;
     w.spin += ((rest - w.angle) * 40 - w.spin * 8) * dt;
     if (!w.vx && !w.vz && Math.abs(rest - w.angle) < 0.01 && Math.abs(w.spin) < 0.05) {
       w.angle = rest;
@@ -384,5 +401,6 @@ export class KnockedProps {
     for (const w of this.wrecks) this.raise(w);
     this.wrecks = [];
     this.hits = [];
+    this.water.clear();
   }
 }

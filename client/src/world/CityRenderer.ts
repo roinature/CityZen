@@ -286,6 +286,11 @@ export class CityRenderer {
     this.furniture.setPropHitListener(listener);
   }
 
+  /** How loud broken hydrants gush at the camera, 0 to 1. */
+  waterGush(): number {
+    return this.furniture.waterGush();
+  }
+
   /** The town's line buses, for people at the stops to board and leave. */
   setBusControl(control: BusControl | null): void {
     this.furniture.crowd.setBusControl(control);
