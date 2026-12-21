@@ -43,6 +43,48 @@ const { EmergencyEffects } = await import('../src/world/EmergencyEffects.ts');
 const { BuildingFactory } = await import('../src/world/BuildingFactory.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads } = await import('../src/world/RoadSurface.ts');
+const { createServiceVehicleMesh } = await import('../src/world/ServiceVehicles.ts');
+const { emergencyVehicleDoors, poseEmergencyVehicleDoor, disposeEmergencyVehicleDoors } = await import('../src/world/people/EmergencyVehicleDoors.ts');
+
+for (const kind of ['police', 'fire', 'ambulance'] as const) test(`${kind} cab doors preserve body geometry, UVs and material batching`, () => {
+  const mesh = createServiceVehicleMesh(kind).group;
+  mesh.scale.setScalar(1);
+  const originals = new Map<THREE.Mesh, THREE.BufferGeometry>();
+  mesh.traverse(o => { if (o instanceof THREE.Mesh) originals.set(o, o.geometry); });
+  const area = () => {
+    mesh.updateMatrixWorld(true);
+    let total = 0;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    mesh.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow') return;
+      const g = o.geometry, p = g.getAttribute('position');
+      for (let i = 0; i < (g.index?.count ?? p.count); i += 3) {
+        a.fromBufferAttribute(p, g.index?.getX(i) ?? i).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(p, g.index?.getX(i + 1) ?? i + 1).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(p, g.index?.getX(i + 2) ?? i + 2).applyMatrix4(o.matrixWorld);
+        total += b.sub(a).cross(c.sub(a)).length() / 2;
+      }
+    });
+    return total;
+  };
+  const before = area();
+  const vehicle = { id: 1, incidentId: 'qa', kind, mesh, x: 0, z: 0, yaw: 0, halfLength: .3, halfWidth: .14 };
+  const rig = emergencyVehicleDoors(vehicle);
+  assert.ok([...rig.pivots.values()].every(pivot => pivot.children.length > 0));
+  assert.ok(Math.abs(area() - before) < 1e-6, 'Closed doors neither add nor lose body surface');
+  for (const pivot of rig.pivots.values()) pivot.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    assert.ok(o.geometry.groups.length <= 8, 'Cut triangles are merged into material batches');
+    const uv = o.geometry.getAttribute('uv');
+    assert.ok(uv && [...uv.array].every(Number.isFinite));
+  });
+  poseEmergencyVehicleDoor(vehicle, 1, 1);
+  assert.ok(rig.pivots.get(1)!.rotation.y > 1);
+  assert.equal(rig.pivots.get(-1)!.rotation.y, 0);
+  disposeEmergencyVehicleDoors(mesh);
+  for (const [part, original] of originals) assert.equal(part.geometry, original);
+  assert.ok(!mesh.children.some(child => child.name.startsWith('crew-door-')));
+});
 const { findDepotDriveway } = await import('../src/world/DepotDriveway.ts');
 
 let nextId = 1;
@@ -300,6 +342,68 @@ for (const [emergencyKind, serviceBuilding, expectedVehicle] of [
     assert.equal(outcomeEvt?.data.outcome.deaths, 0);
   });
 }
+
+for (const [kind, depot] of [['fire', BuildingType.FIRE_STATION], ['robbery', BuildingType.POLICE_STATION],
+  ['medical', BuildingType.HEALTH_CLINIC]] as const) test(`${kind} holds its actual vehicle until crew work and boarding finish`, () => {
+  const { room } = createEmergencyTestRoom();
+  room.placeBuilding('p1', { x: 6, z: 13 }, depot); finishConstruction(room.state);
+  const target = room.state.buildings.find(b => b.position.x === 24 && b.position.z === 11)!;
+  const incident = room.spawnEmergency(kind, target.id)!;
+  const manager = new CarManager(new THREE.Scene()); manager.setMaxCars(0);
+  const internal = manager as any;
+  let phase = 'walking', deployed: any, releases = 0, resolutions = 0;
+  manager.emergencyCrews = {
+    deploy: vehicle => { deployed = vehicle; return true; },
+    working: () => phase === 'working',
+    recall: () => { if (phase !== 'aboard') phase = 'boarding'; },
+    aboard: () => phase === 'aboard',
+    release: () => { releases++; },
+  };
+  manager.onEmergencyArrived = id => room.markEmergencyResponding(id);
+  manager.onEmergencyResolved = id => { resolutions++; room.resolveEmergency(id); };
+  for (let i = 0; i < 60 * 60 && !deployed; i++) manager.update(1 / 60, room.state);
+  assert.ok(deployed);
+  const car = internal.cars.find((car: any) => car.id === deployed.id);
+  assert.equal(deployed.mesh, car.mesh, 'Crew receives the exact vehicle instance');
+  assert.equal(deployed.incidentId, incident.id);
+  const position = { x: car.x, z: car.z }, dwell = car.service.dwell;
+  for (let i = 0; i < 120; i++) manager.update(1 / 60, room.state);
+  assert.equal(car.service.dwell, dwell, 'Work timer waits for both people to arrive');
+  assert.deepEqual({ x: car.x, z: car.z }, position);
+  phase = 'working'; car.service.dwell = .01;
+  manager.update(1 / 60, room.state);
+  assert.equal(resolutions, 1);
+  assert.equal(phase, 'boarding');
+  for (let i = 0; i < 120; i++) manager.update(1 / 60, room.state);
+  assert.deepEqual({ x: car.x, z: car.z }, position, 'Incident removal cannot release the vehicle early');
+  assert.equal(releases, 0);
+  phase = 'aboard'; manager.update(1 / 60, room.state);
+  assert.equal(releases, 1);
+  assert.equal(car.service.crew, undefined);
+  assert.equal(car.service.returning, true, 'Homeward route begins after boarding acknowledgement');
+  manager.clear();
+});
+
+test('a cancelled emergency recalls its crew without reporting a second resolution', () => {
+  const { room } = createEmergencyTestRoom();
+  room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);
+  const target = room.state.buildings.find(b => b.position.x === 24 && b.position.z === 11)!;
+  const incident = room.spawnEmergency('fire', target.id)!;
+  const manager = new CarManager(new THREE.Scene()); manager.setMaxCars(0);
+  let deployed = false, recalling = false, aboard = false, released = false, resolved = false;
+  manager.emergencyCrews = { deploy: () => { deployed = true; return true; }, working: () => false,
+    recall: () => { recalling = true; }, aboard: () => aboard, release: () => { released = true; } };
+  manager.onEmergencyArrived = id => room.markEmergencyResponding(id);
+  manager.onEmergencyResolved = () => { resolved = true; };
+  for (let i = 0; i < 3600 && !deployed; i++) manager.update(1 / 60, room.state);
+  assert.ok(deployed);
+  room.resolveEmergency(incident.id);
+  manager.update(1 / 60, room.state);
+  assert.ok(recalling && !released && !resolved);
+  aboard = true; manager.update(1 / 60, room.state);
+  assert.ok(released && !resolved);
+  manager.clear();
+});
 
 test('unanswered emergencies expire with building destruction and citizen deaths', () => {
   // 1. Fire without Fire Station -> razes zone to level 0 & kills citizens

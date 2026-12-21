@@ -23,6 +23,8 @@
     "models:english-oak": "node scripts/convert-english-oak.mjs && python3 scripts/prepare-english-oak-textures.py",
     "models:flora": "node scripts/export-flora.mjs",
     "models:crowd-people": "node scripts/build-crowd-people.mjs",
+    "models:workers:sources": "python3 scripts/fetch-worker-sources.py",
+    "models:workers": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-workers.py",
     "models:explorer": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-explorer.py",
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-hydrant": "node scripts/build-fire-hydrant.mjs",

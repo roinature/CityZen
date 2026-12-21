@@ -1,0 +1,110 @@
+import { buildingFootprint, isRoad, isRailTrack, type CityState, type Footprint } from '@cityzen/shared';
+import { isTransportType } from '../transportView.js';
+import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
+import { ROAD_Y, WALK_Y } from '../RoadSurface.js';
+
+export type WorkerRole = 'construction' | 'fire' | 'police' | 'medical';
+export interface WorkerAssignment {
+  id: string;
+  role: WorkerRole;
+  /** Ground coordinates in cells. */
+  x: number;
+  z: number;
+  yaw: number;
+  sidewalk: boolean;
+  /** Start of a short approach along the same frontage/verge, in cells. */
+  startX: number;
+  startZ: number;
+  route?: { x: number; z: number; lift?: number }[];
+  vehicle?: { id: number; incidentId: string; cabinX: number; cabinZ: number; side: -1 | 1; delay: number };
+}
+
+/** Bound CPU skinning and draw calls independently of the city's population. */
+export const MAX_WORKERS = 48;
+
+/** Two staff on the edge nearest a road, facing their job rather than inside its building. */
+function crew(id: string, role: WorkerRole, rect: Footprint, roads: ReadonlySet<string>, segment = false,
+  origin?: { x: number; z: number }): WorkerAssignment[] {
+  const { x, z, w, d } = rect;
+  const sides = [
+    { x: x + w / 2, z: z - 0.07, yaw: 0, alongX: true, road: `${Math.floor(x + w / 2)},${z - 1}` },
+    { x: x + w + 0.07, z: z + d / 2, yaw: -Math.PI / 2, alongX: false, road: `${x + w},${Math.floor(z + d / 2)}` },
+    { x: x + w / 2, z: z + d + 0.07, yaw: Math.PI, alongX: true, road: `${Math.floor(x + w / 2)},${z + d}` },
+    { x: x - 0.07, z: z + d / 2, yaw: Math.PI / 2, alongX: false, road: `${x - 1},${Math.floor(z + d / 2)}` },
+  ];
+  // Road/rail crews stand on their own verge, rather than in the next lane.
+  if (origin) sides.sort((a, b) => Math.hypot(a.x - origin.x, a.z - origin.z) - Math.hypot(b.x - origin.x, b.z - origin.z));
+  const at = segment ? { ...sides[0], z: z + 0.08 } : origin ? sides[0] : sides.find(side => roads.has(side.road)) ?? sides[0];
+  const sidewalk = !segment && roads.has(at.road);
+  // Stay within the road cell that actually fronts the site, even on wide lots.
+  const centerX = sidewalk && at.alongX ? Math.floor(at.x) + .5 : at.x;
+  const centerZ = sidewalk && !at.alongX ? Math.floor(at.z) + .5 : at.z;
+  return [-0.10, 0.10].map((offset, index) => {
+    // A road segment can finish in one real second at 1×. Leave time for actual work.
+    const approach = Math.sign(offset) * (role === 'construction' ? (segment ? .04 : .10) : .28);
+    const x = centerX + (at.alongX ? offset : 0), z = centerZ + (at.alongX ? 0 : offset);
+    return {
+      id: `${id}:${index}`, role, yaw: at.yaw, sidewalk, x, z,
+      startX: x + (at.alongX ? approach : 0), startZ: z + (at.alongX ? 0 : approach),
+    };
+  });
+}
+
+/** Visual assignments follow authoritative jobs; they never advance construction or resolve incidents. */
+export function workerAssignments(state: CityState, transportOnly = false, includeEmergency = true): WorkerAssignment[] {
+  const buildings = new Map(state.buildings.map(b => [b.id, b]));
+  const roads = new Set<string>();
+  for (const b of state.buildings) if (isRoad(b.type)) roads.add(`${b.position.x},${b.position.z}`);
+  const result: WorkerAssignment[] = [];
+  // Responders only disembark after their vehicle has actually arrived. Tick zero is valid.
+  if (includeEmergency && !transportOnly) for (const incident of state.emergencies ?? []) {
+    if (incident.respondingAtTick === undefined || incident.kind === 'sewage_overflow') continue;
+    const building = buildings.get(incident.buildingId);
+    if (!building) continue;
+    const role = incident.kind === 'robbery' ? 'police' : incident.kind;
+    result.push(...crew(`incident:${incident.id}`, role, buildingFootprint(building), roads));
+    if (result.length >= MAX_WORKERS) return result;
+  }
+  const now = state.clock?.gameTimeMs ?? 0;
+  const lots = new Set<string>();
+  for (const b of state.buildings) {
+    if (!b.construction || now < b.construction.start || now >= b.construction.end) continue;
+    const segment = isRoad(b.type) || isRailTrack(b.type);
+    if (transportOnly && !isTransportType(b.type)) continue;
+    const rect = buildingFootprint(b);
+    const key = `${rect.x},${rect.z},${rect.w},${rect.d}`;
+    if (lots.has(key)) continue;
+    lots.add(key);
+    result.push(...crew(`construction:${b.id}`, 'construction', rect, roads, segment));
+    if (result.length >= MAX_WORKERS) break;
+  }
+  return result;
+}
+
+/** Exit on the incident-facing side, clear the body, then follow the frontage to the work point. */
+export function vehicleCrewAssignments(state: CityState, vehicle: EmergencyCrewVehicle): WorkerAssignment[] {
+  const incident = state.emergencies?.find(e => e.id === vehicle.incidentId);
+  const building = incident && state.buildings.find(b => b.id === incident.buildingId);
+  if (!incident || !building || incident.kind === 'sewage_overflow') return [];
+  const rect = buildingFootprint(building);
+  const roads = new Set(state.buildings.filter(b => isRoad(b.type)).map(b => `${b.position.x},${b.position.z}`));
+  const role = incident.kind === 'robbery' ? 'police' : incident.kind;
+  const assignments = crew(`incident:${incident.id}:vehicle:${vehicle.id}`, role, rect, roads, false, vehicle);
+  const sin = Math.sin(vehicle.yaw), cos = Math.cos(vehicle.yaw);
+  const side: -1 | 1 = (rect.x + rect.w / 2 - vehicle.x) * sin + (rect.z + rect.d / 2 - vehicle.z) * cos < 0 ? -1 : 1;
+  const local = (along: number, across: number) => ({ x: vehicle.x + along * cos + across * sin,
+    z: vehicle.z - along * sin + across * cos });
+  return assignments.map((a, i) => {
+    const along = vehicle.halfLength * (vehicle.kind === 'ambulance' ? .70 : vehicle.kind === 'police' ? .05 : .45);
+    const cabin = local(along, side * vehicle.halfWidth * .5);
+    const exit = local(along, side * (vehicle.halfWidth + .045));
+    const clear = local(along - i * .07, side * (vehicle.halfWidth + .08));
+    const tangent = { x: Math.cos(a.yaw), z: -Math.sin(a.yaw) };
+    const alongFront = (clear.x - a.x) * tangent.x + (clear.z - a.z) * tangent.z;
+    const curb = { x: a.x + tangent.x * alongFront, z: a.z + tangent.z * alongFront };
+    const lift = a.sidewalk ? WALK_Y : 0;
+    return { ...a, startX: exit.x, startZ: exit.z,
+      route: [{ ...exit, lift: ROAD_Y }, { ...clear, lift: ROAD_Y }, { ...curb, lift }, { x: a.x, z: a.z, lift }],
+      vehicle: { id: vehicle.id, incidentId: incident.id, cabinX: cabin.x, cabinZ: cabin.z, side, delay: i * .55 } };
+  });
+}
