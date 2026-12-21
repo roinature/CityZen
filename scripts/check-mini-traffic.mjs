@@ -91,11 +91,11 @@ try{
    return {draws,triangles,medianFrameMs:frames[Math.floor(frames.length/2)],p95FrameMs:frames[Math.floor(frames.length*.95)]};
   })});
  }
- const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/mini-countryman/mini-countryman.glb',r=>r.abort());
+ const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/mini-countryman/mini-countryman-doors.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=mini-fallback-qa');await failed.waitForFunction(()=>window.__miniQA);await failed.evaluate(()=>window.__miniQA.seed());await failed.waitForFunction(()=>window.__miniQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__miniQA.stats());if(fallback.minis!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
- await failed.unroute('**/models/mini-countryman/mini-countryman.glb');await failed.evaluate(()=>window.__miniQA.fill());await failed.waitForFunction(()=>window.__miniQA.stats().status==='ready');
- const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/mini-countryman/mini-countryman.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
+ await failed.unroute('**/models/mini-countryman/mini-countryman-doors.glb');await failed.evaluate(()=>window.__miniQA.fill());await failed.waitForFunction(()=>window.__miniQA.stats().status==='ready');
+ const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/mini-countryman/mini-countryman-doors.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=mini-clear-qa');await cleared.waitForFunction(()=>window.__miniQA);await cleared.evaluate(async()=>{await window.__miniQA.seed();window.__miniQA.carManager.clear();});await cleared.waitForFunction(()=>window.__miniQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__miniQA.stats())).total)throw new Error('Cleared traffic reappeared after model load');
  if(errors.length)throw new Error(errors.join('\n'));

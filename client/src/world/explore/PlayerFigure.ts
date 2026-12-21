@@ -60,14 +60,14 @@ export class PlayerFigure {
     this.avatar.update(dt, distance, rise);
   }
 
-  carPose(seated: number, duck: number, steer = 0): void {
+  carPose(seated: number, duck: number, steer = 0, recline = 0): void {
     this.resetFallback();
     for (const hip of this.hips) hip.rotation.z = seated * Math.PI / 2;
     for (const knee of this.knees) knee.rotation.z = -seated * Math.PI / 2;
-    this.torso.rotation.z = -(.1 * seated + .6 * duck);
+    this.torso.rotation.z = -((.1 - Math.atan(recline)) * seated + .6 * duck);
     for (const arm of this.arms) arm.rotation.z = seated * .5;
     for (const elbow of this.elbows) elbow.rotation.z = seated * .9;
-    this.avatar.carPose(seated, duck, steer);
+    this.avatar.carPose(seated, duck, steer, recline);
   }
 
   bikePose(amount: number, swing = 0, side = 1, steer = 0): void {

@@ -6,3 +6,5 @@ https://creativecommons.org/licenses/by/3.0/
 Modified for Three.js / CityZen: applied modeling modifiers, removed presentation ground, simplified geometry, rebuilt legacy shaders as seven PBR materials, removed external texture dependencies, repaired mesh data and weighted normals, normalized scale and ground pivot, rotated forward direction to +X, and exported GLB.
 
 In-game adaptation: scaled to the traffic footprint and varied the paint color.
+
+Interactive derivative (pickup-doors.glb): separated all four crew-cab doors for hinges; added a two-row cabin, seats, dashboard, steering wheel and inner door cards; reassigned opaque window backing faces to glass while preserving frames, seals and the original exterior surfaces. Bed, tyres and running gear remain fixed. This derivative retains the original Creative Commons Attribution 3.0 license and author credit above.

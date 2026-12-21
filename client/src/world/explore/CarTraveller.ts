@@ -1,3 +1,4 @@
+import { vehicleCabin } from '../VehicleCabins.js';
 import * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
 import type { Traffic } from './RegionFleet.js';
@@ -6,7 +7,7 @@ import type { Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
-import { closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
+import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
 import { damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
@@ -227,8 +228,7 @@ export class CarTraveller implements Traveller {
     const side: DoorSide = vehicleDoorIsOpen(mesh, -1) ? -1 : 1;
     if (!this.motorcycle) this.driverSide = side;
     setVehicleDoor(mesh, side, true, .45);
-    const otherSide: DoorSide = side === 1 ? -1 : 1;
-    if (vehicleDoorIsOpen(mesh, otherSide)) setVehicleDoor(mesh, otherSide, true, .45);
+    autoCloseVehicleDoors(mesh, .45);
     this.rideY = CAR_Y + (world.groundY?.(this.x, this.z) ?? ROAD_Y) - ROAD_Y;
     this.pose();
     this.updateDriver(0);
@@ -532,7 +532,7 @@ export class CarTraveller implements Traveller {
     this.driverRoot.add(this.driver.group);
     // Only the occupied instance needs clear windows; ambient cars keep their shared material.
     this.body.children[0].traverse(node => {
-      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material) || node.material.name !== 'civic-glass') return;
+      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material) || node.material.name !== vehicleCabin(this.body.children[0])?.glass) return;
       const original = node.material, occupied = original.clone();
       occupied.transparent = true; occupied.opacity = .22; occupied.depthWrite = false;
       this.glass.push({ mesh: node, original, occupied });
@@ -566,22 +566,23 @@ export class CarTraveller implements Traveller {
       return;
     }
     const scale = (this.body.children[0]?.scale.x ?? CAR_SCALE) / CAR_SCALE;
-    // Seat cushion and hips measured in the prepared Civic, in world units.
-    const seat = new THREE.Vector3(-.0085 * scale, .033 * scale - driver.hipHeight, this.driverSide * .0304 * scale);
+    const cabin = vehicleCabin(this.body.children[0]);
+    if (!cabin) return;
+    const seat = new THREE.Vector3(cabin.seat[0] * scale, cabin.seat[1] * scale - driver.hipHeight, this.driverSide * cabin.seat[2] * scale);
     const entry = this.entering;
     if (entry) {
       entry.elapsed = Math.min(CAR_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
-      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame);
+      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame, cabin.doorway);
     } else if (this.exiting !== null) {
       const t = Math.max(0, this.exiting - CAR_DOOR_WAIT) / CAR_ENTRY_DURATION;
-      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame);
+      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.doorway);
     } else {
       this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
       this.entryFrame.seated = 1; this.entryFrame.duck = 0;
     }
     driver.group.position.copy(this.entryFrame.position);
     driver.group.rotation.y = this.entryFrame.yaw;
-    driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer);
+    driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline);
     if (entry && entry.elapsed >= CAR_ENTRY_DURATION) {
       this.entering = null;
       setVehicleDoor(this.body.children[0], this.driverSide, true, .15);

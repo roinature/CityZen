@@ -89,11 +89,11 @@ try{
    return {draws,triangles,medianFrameMs:frames[Math.floor(frames.length/2)],p95FrameMs:frames[Math.floor(frames.length*.95)]};
   })});
  }
- const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/chevrolet-pickup/pickup.glb',r=>r.abort());
+ const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/chevrolet-pickup/pickup-doors.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=pickup-fallback-qa');await failed.waitForFunction(()=>window.__pickupQA);await failed.evaluate(()=>window.__pickupQA.seed());await failed.waitForFunction(()=>window.__pickupQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__pickupQA.stats());if(fallback.pickups!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
- await failed.unroute('**/models/chevrolet-pickup/pickup.glb');await failed.evaluate(()=>window.__pickupQA.fill());await failed.waitForFunction(()=>window.__pickupQA.stats().status==='ready');
- const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/chevrolet-pickup/pickup.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
+ await failed.unroute('**/models/chevrolet-pickup/pickup-doors.glb');await failed.evaluate(()=>window.__pickupQA.fill());await failed.waitForFunction(()=>window.__pickupQA.stats().status==='ready');
+ const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/chevrolet-pickup/pickup-doors.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=pickup-clear-qa');await cleared.waitForFunction(()=>window.__pickupQA);await cleared.evaluate(async()=>{await window.__pickupQA.seed();window.__pickupQA.carManager.clear();});await cleared.waitForFunction(()=>window.__pickupQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__pickupQA.stats())).total)throw new Error('Cleared traffic reappeared after model load');
  if(errors.length)throw new Error(errors.join('\n'));

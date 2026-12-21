@@ -7,11 +7,11 @@ import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
-import { nearbyVehicleDoor, setVehicleDoor, toggleVehicleDoor, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide } from '../VehicleDoors.js';
+import { nearbyVehicleDoor, setVehicleDoor, toggleVehicleDoor, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
-/** Cells per second: a brisk walk and a fast run at the figure's size (about 2 and 6.4 m/s). */
-const WALK = 0.17;
+/** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
+const WALK = 0.19;
 const RUN = 0.55;
 const BACKWARD = 0.12;
 const ACCEL = 1.5;
@@ -25,9 +25,9 @@ const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
 const RADIUS = 0.05 * BODY_SCALE;
 const EYE = 0.18 * BODY_SCALE;
-/** A jump of half a metre at the figure's size, just under half a second long. */
-const JUMP_SPEED = 0.38;
-const GRAVITY = 1.7;
+/** A jump of about two thirds of a metre at the figure's size, half a second long. */
+const JUMP_SPEED = 0.46;
+const GRAVITY = 1.85;
 /** How high a kerb the walker steps straight up. */
 const STEP_UP = 0.06;
 /** Gap the camera keeps from walls and the ceiling, in cells. */
@@ -91,7 +91,7 @@ export class WalkTraveller implements Traveller {
   private get figure(): THREE.Group { return this.character.group; }
   private get fallback(): THREE.Group { return this.character.fallback; }
   private get avatar() { return this.character.avatar; }
-  private carDoor: { target: Rideable; side: DoorSide } | null = null;
+  private carDoor: { target: Rideable; side: DoorSide; row: DoorRow } | null = null;
   private boarding: { target: Rideable; elapsed: number } | null = null;
 
   constructor() {
@@ -233,7 +233,7 @@ export class WalkTraveller implements Traveller {
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
-    if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side) ? 'close' : 'open'} door · E: drive this car`;
+    if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
     return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
   }
@@ -283,7 +283,7 @@ export class WalkTraveller implements Traveller {
       }
     }
     if (input.door && this.carDoor) {
-      toggleVehicleDoor(this.carDoor.target.mesh, this.carDoor.side);
+      toggleVehicleDoor(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row);
       return;
     }
     if (input.use && this.outside) {

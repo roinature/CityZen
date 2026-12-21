@@ -8,5 +8,18 @@
     0.46457341832975296
   ],
   "axis": "Y-up, +X nose, grounded",
-  "notes": "Overlapping tires and cabin interior removed; exterior decimated, tire tread rebuilt as smooth rings, PBR rebuilt, diffuse textures reduced to 128\u2013512px, transforms baked; static wheels/doors."
+  "notes": "Overlapping tires and cabin interior removed; exterior decimated, tire tread rebuilt as smooth rings, PBR rebuilt, diffuse textures reduced to 128\u2013512px, transforms baked; static wheels/doors.",
+  "interactive": {
+    "file": "mini-countryman-doors.glb",
+    "triangles": 30358,
+    "bytes": 1280092,
+    "doors": [
+      "front-left",
+      "front-right",
+      "rear-left",
+      "rear-right"
+    ],
+    "notes": "Four independently hinged doors; source UVs/textures retained; two-row cabin; runtime front-seat entry/exit and upright driving pose.",
+    "build": "Blender -b --python scripts/rig-mini-doors.py"
+  }
 }

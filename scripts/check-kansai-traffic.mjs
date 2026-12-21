@@ -92,11 +92,11 @@ try{
    return {draws,triangles,medianFrameMs:frames[Math.floor(frames.length/2)],p95FrameMs:frames[Math.floor(frames.length*.95)]};
   })});
  }
- const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/kansai-spirit/kansai-spirit.glb',r=>r.abort());
+ const failed=await browser.newPage();await instrument(failed);await failed.route('**/models/kansai-spirit/kansai-spirit-doors.glb',r=>r.abort());
  await failed.goto('http://127.0.0.1:5173/?world=kansai-fallback-qa');await failed.waitForFunction(()=>window.__kansaiQA);await failed.evaluate(()=>window.__kansaiQA.seed());await failed.waitForFunction(()=>window.__kansaiQA.stats().status==='failed');
  const fallback=await failed.evaluate(()=>window.__kansaiQA.stats());if(fallback.kansais!==0||!fallback.total)throw new Error('Failure did not preserve procedural traffic');
- await failed.unroute('**/models/kansai-spirit/kansai-spirit.glb');await failed.evaluate(()=>window.__kansaiQA.fill());await failed.waitForFunction(()=>window.__kansaiQA.stats().status==='ready');
- const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/kansai-spirit/kansai-spirit.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
+ await failed.unroute('**/models/kansai-spirit/kansai-spirit-doors.glb');await failed.evaluate(()=>window.__kansaiQA.fill());await failed.waitForFunction(()=>window.__kansaiQA.stats().status==='ready');
+ const cleared=await browser.newPage();await instrument(cleared);await cleared.route('**/models/kansai-spirit/kansai-spirit-doors.glb',async r=>{await new Promise(resolve=>setTimeout(resolve,500));await r.continue();});
  await cleared.goto('http://127.0.0.1:5173/?world=kansai-clear-qa');await cleared.waitForFunction(()=>window.__kansaiQA);await cleared.evaluate(async()=>{await window.__kansaiQA.seed();window.__kansaiQA.carManager.clear();});await cleared.waitForFunction(()=>window.__kansaiQA.stats().status==='ready');
  if((await cleared.evaluate(()=>window.__kansaiQA.stats())).total)throw new Error('Cleared traffic reappeared after model load');
  if(errors.length)throw new Error(errors.join('\n'));

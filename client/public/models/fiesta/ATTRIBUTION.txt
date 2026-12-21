@@ -5,3 +5,9 @@ No license or redistribution permission is asserted by this integration.
 Modifications: ASCII FBX converted to GLB; unit length, Y-up, +X forward;
 embedded textures resized to at most 512px; opaque PBR glass;
 simplified alloy wheels; recolorable paint; static wheels and doors.
+
+Additional local CityZen modifications (fiesta-doors.glb): the two front side
+doors, windows, handles and mirrors separated for hinges. Original textured
+interior, seats, dashboard, steering wheel and UVs retained.
+Built by scripts/rig-fiesta-doors.py. Existing authorship/license notes above
+remain unchanged.

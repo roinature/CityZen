@@ -1,14 +1,19 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import type { Rideable } from './CarManager.js';
+import { VEHICLE_CABINS, vehicleCabin } from './VehicleCabins.js';
 
 export type DoorSide = -1 | 1;
+export type DoorRow = 'front' | 'rear';
 interface Door {
   pivot: THREE.Group;
   side: DoorSide;
+  row: DoorRow;
+  center: number;
   open: boolean;
   /** Seconds to hold fully open before automatically closing; null leaves it alone. */
   hold: number | null;
+  lift: boolean;
 }
 const doors = new WeakMap<THREE.Object3D, Door[]>();
 const animating = new Set<THREE.Object3D>();
@@ -17,15 +22,23 @@ const SPEED = 3.4;
 
 /** The prepared Civic's geometry is baked at 0.52 of its unit-length source. */
 export function createCivicDoorPivots(root: THREE.Group): Record<DoorSide, THREE.Group> {
+  return createVehicleDoorPivots(root, 'civic');
+}
+
+export function createVehicleDoorPivots(root: THREE.Group, model: keyof typeof VEHICLE_CABINS, row: DoorRow = 'front'): Record<DoorSide, THREE.Group> {
+  const cabin = VEHICLE_CABINS[model];
+  if (row === 'rear' && !cabin.rear) throw new Error(`${model} has no rear doors`);
+  const hinge = row === 'rear' ? cabin.rear!.hinge : cabin.hinge;
   const make = (side: DoorSide) => {
     const pivot = new THREE.Group();
-    pivot.name = side === 1 ? 'door-left' : 'door-right';
-    pivot.position.set(.196 * .52, .075 * .52, side * .19 * .52);
+    pivot.name = `door-${row === 'rear' ? 'rear-' : ''}${side === 1 ? 'left' : 'right'}`;
+    pivot.position.set(hinge[0], hinge[1], side * hinge[2]);
     root.add(pivot);
-    return { pivot, side, open: false, hold: null } satisfies Door;
+    return { pivot, side, row, center: row === 'rear' ? cabin.rear!.center : cabin.frontCenter ?? 0,
+      open: false, hold: null, lift: !!cabin.lift } satisfies Door;
   };
   const left = make(1), right = make(-1);
-  doors.set(root, [left, right]);
+  doors.set(root, [...(doors.get(root) ?? []), left, right]);
   return { 1: left.pivot, [-1]: right.pivot };
 }
 
@@ -33,17 +46,17 @@ export function hasVehicleDoors(root: THREE.Object3D | undefined): boolean {
   return !!root && doors.has(root);
 }
 
-export function vehicleDoorIsOpen(root: THREE.Object3D, side: DoorSide): boolean {
-  return doors.get(root)?.find(door => door.side === side)?.open ?? false;
+export function vehicleDoorIsOpen(root: THREE.Object3D, side: DoorSide, row: DoorRow = 'front'): boolean {
+  return doors.get(root)?.find(door => door.side === side && door.row === row)?.open ?? false;
 }
 
 /** Keep this car out of static traffic batches until both doors are shut. */
 export function vehicleDoorsInUse(root: THREE.Object3D): boolean {
-  return doors.get(root)?.some(door => door.open || Math.abs(door.pivot.rotation.y) > 1e-6) ?? false;
+  return doors.get(root)?.some(door => door.open || Math.abs(door.pivot.rotation.y) + Math.abs(door.pivot.rotation.z) > 1e-6) ?? false;
 }
 
-export function setVehicleDoor(root: THREE.Object3D, side: DoorSide, open: boolean, closeAfter: number | null = null): boolean {
-  const door = doors.get(root)?.find(door => door.side === side);
+export function setVehicleDoor(root: THREE.Object3D, side: DoorSide, open: boolean, closeAfter: number | null = null, row: DoorRow = 'front'): boolean {
+  const door = doors.get(root)?.find(door => door.side === side && door.row === row);
   if (!door) return false;
   door.open = open;
   door.hold = open ? closeAfter : null;
@@ -51,8 +64,15 @@ export function setVehicleDoor(root: THREE.Object3D, side: DoorSide, open: boole
   return true;
 }
 
-export function toggleVehicleDoor(root: THREE.Object3D, side: DoorSide): void {
-  setVehicleDoor(root, side, !vehicleDoorIsOpen(root, side));
+export function toggleVehicleDoor(root: THREE.Object3D, side: DoorSide, row: DoorRow = 'front'): void {
+  setVehicleDoor(root, side, !vehicleDoorIsOpen(root, side, row), null, row);
+}
+
+/** Shut passenger doors behind the player, including any manually opened rear doors. */
+export function autoCloseVehicleDoors(root: THREE.Object3D, delay: number): void {
+  for (const door of doors.get(root) ?? []) {
+    if (door.open) setVehicleDoor(root, door.side, true, delay, door.row);
+  }
 }
 
 /** Uses real frame time, so interaction keeps working when the city is paused. */
@@ -62,10 +82,12 @@ export function updateVehicleDoors(dt: number): void {
     let pending = false;
     for (const door of doors.get(root) ?? []) {
       // +X is the nose: the trailing edge swings outwards on each side.
-      const target = door.open ? door.side * OPEN_ANGLE : 0;
-      const delta = target - door.pivot.rotation.y;
+      const target = door.open ? (door.lift ? -1 : door.side) * OPEN_ANGLE : 0;
+      const axis = door.lift ? 'z' : 'y';
+      const delta = target - door.pivot.rotation[axis];
       if (Math.abs(delta) > 1e-6) {
-        door.pivot.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), SPEED * dt);
+        door.pivot.rotation[axis] += Math.sign(delta) * Math.min(Math.abs(delta), SPEED * dt);
+        if (door.lift) door.pivot.rotation.y = -door.pivot.rotation.z / OPEN_ANGLE * door.side * .16;
         pending = true;
       } else if (door.open && door.hold !== null) {
         door.hold -= dt;
@@ -85,14 +107,14 @@ export function disposeVehicleDoors(root: THREE.Object3D): void {
 /** Measure the closed body, even when boarding through an already open door. */
 export function closedVehicleBounds(root: THREE.Object3D): THREE.Box3 {
   const rig = doors.get(root) ?? [];
-  const angles = rig.map(door => door.pivot.rotation.y);
-  for (const door of rig) door.pivot.rotation.y = 0;
+  const angles = rig.map(door => door.pivot.rotation.clone());
+  for (const door of rig) door.pivot.rotation.set(0, 0, 0);
   root.updateWorldMatrix(true, true);
   const bounds = new THREE.Box3();
   root.traverse(node => {
     if (node instanceof THREE.Mesh && node.name !== 'contact-shadow') bounds.expandByObject(node, false);
   });
-  rig.forEach((door, i) => { door.pivot.rotation.y = angles[i]; });
+  rig.forEach((door, i) => { door.pivot.rotation.copy(angles[i]); });
   root.updateWorldMatrix(true, true);
   return bounds;
 }
@@ -103,8 +125,8 @@ export function vehicleDoorSide(car: Rideable, x: number, z: number): DoorSide {
 }
 
 /** Only a stopped car's side doors can be operated on foot, within arm's reach. */
-export function nearbyVehicleDoor(cars: readonly Rideable[], x: number, z: number): { target: Rideable; side: DoorSide } | null {
-  let best: { target: Rideable; side: DoorSide } | null = null;
+export function nearbyVehicleDoor(cars: readonly Rideable[], x: number, z: number): { target: Rideable; side: DoorSide; row: DoorRow } | null {
+  let best: { target: Rideable; side: DoorSide; row: DoorRow } | null = null;
   let distance = .28;
   for (const target of cars) {
     if (!hasVehicleDoors(target.mesh) || Math.abs(target.v) > .02) continue;
@@ -112,9 +134,12 @@ export function nearbyVehicleDoor(cars: readonly Rideable[], x: number, z: numbe
     const along = dx * Math.cos(target.yaw) - dz * Math.sin(target.yaw);
     const across = dx * Math.sin(target.yaw) + dz * Math.cos(target.yaw);
     const side = vehicleDoorSide(target, x, z);
-    const halfWidth = .19 * .52 * target.mesh.scale.x / CELL_SIZE;
-    const d = Math.hypot(along, across - side * halfWidth);
-    if (d < distance) { distance = d; best = { target, side }; }
+    const halfWidth = (vehicleCabin(target.mesh)?.hinge[2] ?? .19 * .52) * target.mesh.scale.x / CELL_SIZE;
+    for (const door of doors.get(target.mesh) ?? []) {
+      if (door.side !== side) continue;
+      const d = Math.hypot(along - door.center * target.mesh.scale.x / CELL_SIZE, across - side * halfWidth);
+      if (d < distance) { distance = d; best = { target, side, row: door.row }; }
+    }
   }
   return best;
 }

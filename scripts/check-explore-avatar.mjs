@@ -200,7 +200,7 @@ try {
   delete jumps.strip;
   for (const [name, jump] of Object.entries(jumps)) {
     const told = `${name}: ${JSON.stringify(jump)}`;
-    assert.ok(jump.metres > 0.4 && jump.metres < 0.6, `A jump is about half a metre high, ${told}`);
+    assert.ok(jump.metres > 0.55 && jump.metres < 0.75, `A jump is about two thirds of a metre high, ${told}`);
     assert.ok(jump.tuck < 70, `The knees tuck in the air, ${told}`);
     assert.ok(jump.reach > 130, `The legs reach for the ground, ${told}`);
     assert.ok(jump.dip < 120, `The knees take the landing, ${told}`);

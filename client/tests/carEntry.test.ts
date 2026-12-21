@@ -126,3 +126,31 @@ test('motorcycle skeleton straddles the tank, folds feet back and lifts only the
   assert.ok(at('Bip01_L_Calf').y > knee.y);
   assert.ok(at('Bip01_R_Calf').distanceTo(nearKnee) < 1e-10);
 });
+
+
+test('a low sports seat reclines the back without moving the hip anchors or accumulating transforms', () => {
+  const root = skeleton(), rig = new CharacterCarPose(root);
+  const at = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  const hip = at('Bip01_L_Thigh');
+  rig.apply(1, 0, 0, 1.4);
+  const chest = at('Bip01_Spine2'), knee = at('Bip01_L_Calf');
+  assert.ok(chest.x < -.01 && chest.y < .115, 'back reclines under the low roof');
+  assert.ok(at('Bip01_L_Thigh').distanceTo(hip) < 1e-9, 'hips remain on the seat');
+  for (let i = 0; i < 120; i++) { rig.reset(); rig.apply(1, 0, 0, 1.4); }
+  assert.ok(at('Bip01_L_Calf').distanceTo(knee) < 1e-9);
+  rig.reset(); rig.apply(0, 0);
+  assert.ok(at('Bip01_L_Thigh').distanceTo(hip) < 1e-9, 'standing recovers the original hip anchors');
+});
+
+test('a reclined driver keeps the authored forward head direction after settling', () => {
+  const root = skeleton();
+  const neck = new THREE.Bone(); neck.name = 'Bip01_Neck'; neck.position.y = .01;
+  root.getObjectByName('Bip01_Spine2')!.add(neck);
+  const head = new THREE.Bone(); head.name = 'Bip01_Head'; head.position.y = .012;
+  head.rotation.set(.08, -.03, .05); neck.add(head);
+  const rig = new CharacterCarPose(root);
+  const before = head.getWorldQuaternion(new THREE.Quaternion());
+  rig.apply(1, 0, 0, .45);
+  const after = head.getWorldQuaternion(new THREE.Quaternion());
+  assert.ok(Math.abs(before.dot(after)) > 1 - 1e-9, 'seated driver looks ahead instead of up');
+});

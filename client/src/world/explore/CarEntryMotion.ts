@@ -12,10 +12,10 @@ export interface CarEntryFrame { position: THREE.Vector3; yaw: number; seated: n
 /** A continuous route from beside the open door to the seat, in the car's frame. */
 export function sampleCarEntry(
   progress: number, start: THREE.Vector3, seat: THREE.Vector3, side: DoorSide, startYaw: number, scale: number,
-  out: CarEntryFrame,
+  out: CarEntryFrame, doorwayPosition: readonly [number, number] = [.015, .105],
 ): void {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
-  const doorway = new THREE.Vector3(.015 * scale, start.y, side * .105 * scale);
+  const doorway = new THREE.Vector3(doorwayPosition[0] * scale, start.y, side * doorwayPosition[1] * scale);
   if (t < .24) out.position.lerpVectors(start, doorway, ease(0, .24, t));
   else out.position.lerpVectors(doorway, seat, ease(.24, .88, t));
   // Lower the hips before crossing the sill so the head clears the low roof.

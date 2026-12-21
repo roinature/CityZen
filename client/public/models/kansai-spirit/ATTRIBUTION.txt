@@ -2,3 +2,9 @@ Kansai Spirit 3.0 TDI
 Source: user-supplied kansai-spirit-30-tdi/source/kansai_spirit(final v1).fbx and textures.
 No author or license metadata was supplied; redistribution terms remain unverified.
 Changes: FBX converted to GLB, hidden interior faces removed, geometry simplified, diffuse textures resized/compressed, materials rebuilt, opaque glass, axes and scale normalized.
+
+Additional local CityZen modifications (kansai-spirit-doors.glb): front cab
+doors, windows and handles separated around the wheel arches; front seats,
+dashboard, steering wheel, partition, floors and inner door panels added.
+Original UVs and embedded textures retained. Built by scripts/rig-kansai-doors.py.
+Existing authorship/license notes above remain unchanged.
