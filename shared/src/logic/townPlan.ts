@@ -78,7 +78,7 @@ export const DEFAULT_TOWN: TownSettings = {
 
 const EDGES: readonly EdgeDirection[] = ['north', 'east', 'south', 'west'];
 
-/** Neighbours' facing road crossings, expressed on this town's edges. */
+/** Neighbours' facing road and rail crossings, expressed on this town's edges. */
 export function getTownNeighborConnections(cityId: string, cities: readonly WorldCityEntry[]): EdgeConnection[] {
   const city = cities.find(c => c.cityId === cityId);
   if (!city) return [];
@@ -87,7 +87,8 @@ export function getTownNeighborConnections(cityId: string, cities: readonly Worl
     const neighbor = findAdjacentCity(city.position, direction, entries);
     if (!neighbor) return [];
     const facing = neighbor.edgeConnections?.find(e => e.direction === getOppositeDirection(direction));
-    return [{ direction, positions: [...(facing?.positions ?? [])] }];
+    const rails = facing?.rails ?? [];
+    return [{ direction, positions: [...(facing?.positions ?? [])], ...(rails.length ? { rails: [...rails] } : {}) }];
   });
 }
 
@@ -145,6 +146,7 @@ class TownPlanner {
   private n = DEFAULT_GRID_SIZE;
   private rand: () => number;
   private road: Uint8Array;
+  private rail: Uint8Array;
   private used: Uint8Array;
   private plan: Plan = [];
   private cx = 0;
@@ -156,6 +158,7 @@ class TownPlanner {
     this.n = grid.length;
     this.rand = mulberry32(s.seed * 7919 + TOWN_CHARACTERS.indexOf(s.character) * 101);
     this.road = new Uint8Array(this.n * this.n);
+    this.rail = new Uint8Array(this.n * this.n);
     this.used = new Uint8Array(this.n * this.n);
   }
 
@@ -175,10 +178,12 @@ class TownPlanner {
     for (const neighbor of this.neighbors) {
       for (const position of new Set(neighbor.positions)) this.layNeighborExit(neighbor.direction, position);
     }
+    this.layNeighborRails();
     // Big service plots are claimed first; the streets that fill the town go round them.
     const utilityAnchors = s.services ? this.placeServices() : [];
     this.fillStreets();
     this.emitStreets();
+    this.emitRails();
     if (s.services) {
       this.layUtilities(utilityAnchors);
       this.placeWaterfront();
@@ -696,10 +701,125 @@ class TownPlanner {
     }
   }
 
+  // ── Rail ──────────────────────────────────────────────────
+
+  private railAt(x: number, z: number): boolean {
+    return this.inside(x, z) && this.rail[x * this.n + z] === 1;
+  }
+
+  /**
+   * Carry every neighbour's track over the edge and join it all into one line: the first
+   * crossing runs to the next one across town, and the rest branch onto that line. Track
+   * from a single neighbour runs into the middle of town. Blocked crossings are left out.
+   */
+  private layNeighborRails(): void {
+    const last = this.n - 1;
+    const crossings: Array<{ start: [number, number]; inner: [number, number]; heading: number }> = [];
+    for (const { direction: edge, rails } of this.neighbors) {
+      const positions = [...new Set(rails ?? [])].filter(p => Number.isInteger(p) && p >= 0 && p < this.n).sort((a, b) => a - b);
+      const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
+      for (const position of positions) {
+        const start: [number, number] = edge === 'north' ? [position, 0]
+          : edge === 'south' ? [position, last] : edge === 'west' ? [0, position] : [last, position];
+        const inner: [number, number] = [start[0] + DIRS[heading][0], start[1] + DIRS[heading][1]];
+        if (this.open(...start) && this.inside(...inner)) crossings.push({ start, inner, heading });
+      }
+    }
+
+    let laid = false;
+    for (const [i, { start, heading }] of crossings.entries()) {
+      if (this.railAt(...start)) continue;
+      // Branch off plain track, never at a level crossing.
+      const touchesRail = (x: number, z: number) => DIRS.some(([dx, dz]) => this.railAt(x + dx, z + dz) && !this.roadAt(x + dx, z + dz));
+      const join: { at?: [number, number] } = {};
+      const goal = laid ? touchesRail
+        : crossings.length > 1 ? (x: number, z: number) => {
+          // Track side by side on one edge is one line: aim across town, not next door.
+          const other = crossings.find((c, j) => j !== i && c.inner[0] === x && c.inner[1] === z
+            && Math.abs(c.start[0] - start[0]) + Math.abs(c.start[1] - start[1]) > 2);
+          if (other) join.at = other.start;
+          return !!other;
+        }
+        : (x: number, z: number) => this.reach(x, z) <= 0.3;
+      let path = this.railRoute(start, heading, goal);
+      // Nothing across town to reach: run into town instead.
+      if (!path && !laid) path = this.railRoute(start, heading, (x, z) => this.reach(x, z) <= 0.3);
+      if (!path) continue;
+      for (const [x, z] of path) this.rail[x * this.n + z] = 1;
+      if (join.at) this.rail[join.at[0] * this.n + join.at[1]] = 1;
+      laid = true;
+    }
+  }
+
+  /**
+   * Gentlest route for track over open land, from an edge crossing to the first cell that
+   * meets `goal`. Track only crosses a street square on, and never turns on a street.
+   */
+  private railRoute(
+    start: [number, number], heading: number, goal: (x: number, z: number) => boolean,
+  ): Array<[number, number]> | null {
+    const states = this.n * this.n * 4;
+    const cost = new Float64Array(states).fill(Infinity);
+    const previous = new Int32Array(states).fill(-1);
+    const key = (x: number, z: number, d: number) => (x * this.n + z) * 4 + d;
+    const first = key(start[0], start[1], heading);
+    cost[first] = 0;
+    const buckets: number[][] = [[first]];
+    for (let c = 0; c < buckets.length; c++) {
+      for (const state of buckets[c] ?? []) {
+        if (cost[state] !== c) continue;
+        const d = state & 3;
+        const x = Math.floor((state >> 2) / this.n), z = (state >> 2) % this.n;
+        const onRoad = this.roadAt(x, z) !== NONE;
+        // Track ends, and branches, off the street.
+        if (state !== first && !onRoad && goal(x, z)) {
+          const path: Array<[number, number]> = [];
+          for (let at = state; at >= 0; at = previous[at]) path.push([Math.floor((at >> 2) / this.n), (at >> 2) % this.n]);
+          return path;
+        }
+        for (const turn of [0, 1, 3]) {
+          if ((state === first || onRoad) && turn) continue;
+          const nd = (d + turn) & 3;
+          const [dx, dz] = DIRS[nd];
+          const nx = x + dx, nz = z + dz;
+          if (!this.open(nx, nz) || this.railAt(nx, nz) || nx < 1 || nz < 1 || nx >= this.n - 1 || nz >= this.n - 1) continue;
+          let step = turn ? 7 : 1;
+          if (this.roadAt(nx, nz)) {
+            // Straight over a street or avenue, at most two cells wide, and out the other side.
+            if (turn) continue;
+            const ahead = this.roadAt(nx + dx, nz + dz) !== NONE;
+            if (onRoad ? ahead : ahead && this.roadAt(nx + dx * 2, nz + dz * 2) !== NONE) continue;
+            if (!onRoad) step += 4;
+          }
+          const next = key(nx, nz, nd);
+          const nextCost = c + step;
+          if (nextCost >= cost[next]) continue;
+          cost[next] = nextCost;
+          previous[next] = state;
+          (buckets[nextCost] ??= []).push(next);
+        }
+      }
+    }
+    return null;
+  }
+
+  private emitRails(): void {
+    for (let x = 0; x < this.n; x++) {
+      for (let z = 0; z < this.n; z++) {
+        if (!this.railAt(x, z)) continue;
+        const ns = this.railAt(x, z - 1) || this.railAt(x, z + 1);
+        const ew = this.railAt(x - 1, z) || this.railAt(x + 1, z);
+        const orientation: RoadOrientation = z === 0 || z === this.n - 1 ? 'NS'
+          : x === 0 || x === this.n - 1 ? 'EW' : ns && !ew ? 'NS' : 'EW';
+        this.plan.push({ type: BuildingType.RAIL_TRACK, position: { x, z }, orientation });
+      }
+    }
+  }
+
   // ── Lots ──────────────────────────────────────────────────
 
   private free(x: number, z: number): boolean {
-    return this.open(x, z) && !this.roadAt(x, z) && !this.used[x * this.n + z];
+    return this.open(x, z) && !this.roadAt(x, z) && !this.railAt(x, z) && !this.used[x * this.n + z];
   }
 
   private fronts(x: number, z: number, kinds: readonly number[] = [STREET, MAIN_STREET, AVENUE]): boolean {

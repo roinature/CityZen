@@ -1,6 +1,6 @@
 import {
   BuildingType, DEFAULT_TOWN, TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, applySiteTerrain, createEmptyGrid,
-  getEffectiveSize, getTownNeighborConnections, isRoad, isUtilityConduit, isZone, normalizeTownSettings, planTown,
+  getEffectiveSize, getTownNeighborConnections, isRailTrack, isRoad, isUtilityConduit, isZone, normalizeTownSettings, planTown,
   type CityState, type Grid, type WorldState, type TownCharacter, type TownSettings,
 } from '@cityzen/shared';
 
@@ -52,7 +52,7 @@ export class TownPlannerPanel {
           <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned town"></canvas>
           <div class="town-planner-stats" aria-live="polite"></div>
           <div class="town-planner-legend">
-            <span style="--swatch:#33363b">Streets</span><span style="--swatch:#8fbf7f">Homes</span><span style="--swatch:#d99a5f">Shops</span>
+            <span style="--swatch:#33363b">Streets</span><span style="--swatch:#7a4a2a">Rail</span><span style="--swatch:#8fbf7f">Homes</span><span style="--swatch:#d99a5f">Shops</span>
             <span style="--swatch:#6f8fb5">Downtown</span><span style="--swatch:#a39a7c">Industry</span>
             <span style="--swatch:#4f8f3f">Parks</span><span style="--swatch:#c65f8f">Services</span>
           </div>
@@ -81,7 +81,7 @@ export class TownPlannerPanel {
           <div class="option-row town-planner-exits"><span>Roads out</span>
             ${EXITS.map(edge => `<label><input type="checkbox" data-exit="${edge}" /> ${title(edge)}</label>`).join('')}
           </div>
-          <p class="town-planner-connection-hint">Neighbouring roads connect automatically where terrain allows. Roads out applies to edges without a neighbouring town.</p>
+          <p class="town-planner-connection-hint">Neighbouring roads and rail lines connect automatically where terrain allows. Roads out applies to edges without a neighbouring town.</p>
         </div>
         <div class="options-buttons">
           <button class="menu-btn" id="town-cancel">Cancel</button>
@@ -205,14 +205,16 @@ export class TownPlannerPanel {
       ctx.fillRect(x * SCALE, z * SCALE, SCALE, SCALE);
     }));
     let streets = 0, lots = 0, parks = 0;
-    for (const b of buildings) {
+    const ordered = [...buildings].sort((a, b) => Number(isRailTrack(a.type)) - Number(isRailTrack(b.type)));
+    for (const b of ordered) {
       // Mains run under the streets, and would hide them.
       if (isUtilityConduit(b.type)) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       if (isRoad(b.type)) streets++;
       else if (isZone(b.type)) lots++;
       else if (b.type === BuildingType.PARK) parks++;
-      ctx.fillStyle = isRoad(b.type) ? '#33363b'
+      ctx.fillStyle = isRailTrack(b.type) ? '#7a4a2a'
+        : isRoad(b.type) ? '#33363b'
         : b.type === BuildingType.PARK ? '#4f8f3f'
         : b.type === BuildingType.PARKING ? '#70747a'
         : b.type === BuildingType.ZONE_INDUSTRIAL ? '#a39a7c'

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CityRoom, DEFAULT_TOWN, calculateEdgeConnections, createEmptyGrid,
+  CityRoom, DEFAULT_TOWN, evaluateRailNetwork, isRailTrack, calculateEdgeConnections, createEmptyGrid,
   getEffectiveSize, getTownNeighborConnections, isRoad, planTown,
   TOWN_CHARACTERS, TOWN_CHARACTER_KNOBS, BuildingType, isZone, isUtilityConduit,
   type EdgeConnection, type WorldCityEntry,
@@ -58,12 +58,14 @@ test('neighbour lookup uses facing edges and ignores diagonal and distant towns'
   const cities = [
     entry('home', 100, 200),
     entry('north', 100, 199, [{ direction: 'south', positions: [9, 40] }, { direction: 'north', positions: [30] }]),
+    entry('west', 99, 200, [{ direction: 'east', positions: [], rails: [20] }]),
     entry('east', 101, 200),
     entry('diagonal', 101, 201, [{ direction: 'north', positions: [22] }]),
     entry('far', 100, 202, [{ direction: 'north', positions: [33] }]),
   ];
   assert.deepEqual(getTownNeighborConnections('home', cities), [
     { direction: 'north', positions: [9, 40] }, { direction: 'east', positions: [] },
+    { direction: 'west', positions: [], rails: [20] },
   ]);
   assert.deepEqual(getTownNeighborConnections('unknown', cities), []);
 });
@@ -134,4 +136,57 @@ test('every kind of town has homes, shops and industry, so that people can find 
       }
     }
   }
+});
+
+const railCells = (buildings: ReturnType<typeof planTown>['buildings']) =>
+  new Set(buildings.filter(b => isRailTrack(b.type)).map(b => `${b.position.x},${b.position.z}`));
+
+test('town planner joins every neighbouring rail crossing into one line', () => {
+  const rails: EdgeConnection[] = [
+    { direction: 'west', positions: [], rails: [30] },
+    { direction: 'east', positions: [], rails: [12] },
+    { direction: 'north', positions: [], rails: [45] },
+  ];
+  const plan = planTown(createEmptyGrid(), settings, 'test', 'owner', [...crossings.filter(c => c.direction === 'south'), ...rails]);
+  const edges = calculateEdgeConnections(plan.buildings);
+  for (const { direction, rails: at } of rails) {
+    assert.deepEqual(edges.find(e => e.direction === direction)?.rails, at, direction);
+  }
+  const network = evaluateRailNetwork(plan);
+  assert.equal(network.lines.length, 1);
+  assert.equal(network.lines[0].borders.length, 3);
+  // Every tile is one the player could have laid there.
+  const others = plan.buildings.filter(b => !isRailTrack(b.type));
+  for (const b of plan.buildings.filter(b => isRailTrack(b.type))) {
+    const occupant = others.find(o => o.position.x === b.position.x && o.position.z === b.position.z);
+    assert.ok(!occupant || isRoad(occupant.type), `track on ${occupant?.type}`);
+  }
+});
+
+test('track from a single neighbour runs into town, and only crosses streets square on', () => {
+  const plan = planTown(createEmptyGrid(), { ...settings, extent: 0.6 }, 'test', 'owner', [
+    { direction: 'south', positions: [], rails: [40] },
+  ]);
+  const cells = railCells(plan.buildings);
+  assert.ok(cells.size > 10);
+  assert.ok([...cells].some(c => { const [x, z] = c.split(',').map(Number); return Math.abs(x - 32) < 14 && Math.abs(z - 32) < 14; }));
+  const roads = new Set(plan.buildings.filter(b => isRoad(b.type)).map(b => `${b.position.x},${b.position.z}`));
+  for (const c of cells) {
+    if (!roads.has(c)) continue;
+    const [x, z] = c.split(',').map(Number);
+    const ew = cells.has(`${x - 1},${z}`) && cells.has(`${x + 1},${z}`);
+    const ns = cells.has(`${x},${z - 1}`) && cells.has(`${x},${z + 1}`);
+    assert.ok(ew !== ns, `level crossing at ${c} is not straight`);
+  }
+  // Lots never sit on the track.
+  for (const b of plan.buildings) {
+    if (isZone(b.type)) assert.ok(!cells.has(`${b.position.x},${b.position.z}`));
+  }
+});
+
+test('blocked rail crossings are skipped', () => {
+  const terrain = createEmptyGrid();
+  terrain[20][0].terrain = 'water';
+  const plan = planTown(terrain, settings, 'test', 'owner', [{ direction: 'north', positions: [], rails: [20] }]);
+  assert.equal(railCells(plan.buildings).size, 0);
 });
