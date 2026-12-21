@@ -31,8 +31,8 @@ const BRAKE_GLOW = new THREE.Color(1, 0.05, 0.02);
 /** A lamp's place on the body, in the model's own units: +x forward, -z left. */
 interface Spot { x: number; y: number; z: number }
 
-/** Where a model's lamps go, worked out once from its shape. */
-interface Layout {
+/** Where a model's lamps go, in its own units, placed by hand or worked out from its shape. */
+export interface Layout {
   head: Spot[];
   tail: Spot[];
   /** Turn signals, left first, then right. */
@@ -45,7 +45,73 @@ interface Layout {
 }
 
 const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
-const meshLayouts = new WeakMap<THREE.Object3D, Layout>();
+/** By vehicle, with what its body was made of then: a stand-in body is swapped for the loaded model later. */
+const meshLayouts = new WeakMap<THREE.Object3D, { layout: Layout; body: string }>();
+
+/** Mirrors a lamp across the car's middle, for the right-hand one of a pair. */
+const right = (s: Spot): Spot => ({ x: s.x, y: s.y, z: -s.z });
+
+/**
+ * Lamps placed by hand on imported models whose lamps are painted on rather
+ * than modelled, by the vehicle's name. Units are the model's own, with the
+ * nose at +x, the left side at -z and the wheels on y = 0.
+ */
+export const MODEL_LAMPS: Record<string, Layout> = {
+  // Police car (Crown Victoria, see PoliceCar.ts): 0.54 long, 0.20 wide, 0.14 high to the roof.
+  // Headlights sit in the grille below the hood edge (y 0.077); the tail lamps run under the trunk lip.
+  'police-car': mirrored({
+    head: { x: 0.235, y: 0.056, z: -0.061 },
+    tail: { x: -0.252, y: 0.066, z: -0.066 },
+    frontSignal: { x: 0.226, y: 0.05, z: -0.089 },
+    rearSignal: { x: -0.249, y: 0.066, z: -0.09 },
+    lampW: 0.03, lampH: 0.011, lampD: 0.006, signalW: 0.013,
+    frontX: 0.262, rearX: -0.27, width: 0.2, length: 0.54,
+  }),
+  // Yellow cab (see Taxi.ts): 0.55 long, 0.21 wide. Taken from its own lens meshes:
+  // clear headlights, amber corner lamps in front, and red tail lamps that also signal.
+  'yellow-cab': mirrored({
+    head: { x: 0.2712, y: 0.0693, z: -0.0622 },
+    tail: { x: -0.2712, y: 0.0773, z: -0.0703 },
+    frontSignal: { x: 0.2672, y: 0.0693, z: -0.0868 },
+    rearSignal: { x: -0.2712, y: 0.0773, z: -0.0878 },
+    lampW: 0.038, lampH: 0.015, lampD: 0.004, signalW: 0.012,
+    frontX: 0.275, rearX: -0.275, width: 0.213, length: 0.55,
+  }),
+  // Fire truck (see FireTruck.ts): 0.66 long, 0.22 wide. The cab's flat face is at x 0.301 behind
+  // a bumper reaching 0.33 low down; the headlights sit on the painted lamps beside the grille. The
+  // body ends at x -0.2985 above the rear step, with tail and signal lamps stacked at its corners.
+  'fire-truck': mirrored({
+    head: { x: 0.3012, y: 0.071, z: -0.063 },
+    tail: { x: -0.2987, y: 0.07, z: -0.088 },
+    frontSignal: { x: 0.3012, y: 0.071, z: -0.092 },
+    rearSignal: { x: -0.2987, y: 0.084, z: -0.088 },
+    lampW: 0.022, lampH: 0.011, lampD: 0.006, signalW: 0.013,
+    frontX: 0.33, rearX: -0.31, width: 0.22, length: 0.66,
+  }),
+};
+
+/** A layout from the left-hand lamps, mirrored for the right. */
+function mirrored(o: {
+  head: Spot; tail: Spot; frontSignal: Spot; rearSignal: Spot;
+  lampW: number; lampH: number; lampD: number; signalW: number;
+  frontX: number; rearX: number; width: number; length: number;
+}): Layout {
+  return {
+    head: [o.head, right(o.head)],
+    tail: [o.tail, right(o.tail)],
+    frontLeft: o.frontSignal, frontRight: right(o.frontSignal),
+    rearLeft: o.rearSignal, rearRight: right(o.rearSignal),
+    lampW: o.lampW, lampH: o.lampH, lampD: o.lampD, signalW: o.signalW,
+    groundY: 0.002, frontX: o.frontX, rearX: o.rearX, width: o.width, length: o.length,
+  };
+}
+
+/** What a vehicle's body is made of right now: it changes when a loaded model replaces a stand-in. */
+function bodyOf(mesh: THREE.Object3D): string {
+  let body = mesh.name;
+  for (const child of mesh.children) body += `/${child.id}`;
+  return body;
+}
 
 /**
  * Head, tail, brake and turn-signal lamps for road vehicles. Tail, brake and
@@ -237,8 +303,14 @@ class Pool {
 
 /** Where the lamps go on this vehicle, shared by every vehicle of its model. */
 export function layoutOf(mesh: THREE.Object3D, single: boolean): Layout | null {
+  const body = bodyOf(mesh);
   const known = meshLayouts.get(mesh);
-  if (known) return known;
+  if (known?.body === body) return known.layout;
+  const placed = MODEL_LAMPS[mesh.name];
+  if (placed) {
+    meshLayouts.set(mesh, { layout: placed, body });
+    return placed;
+  }
   const parts: THREE.Mesh[] = [];
   mesh.traverse(o => {
     if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow' || !o.visible) return;
@@ -253,7 +325,7 @@ export function layoutOf(mesh: THREE.Object3D, single: boolean): Layout | null {
     layout = measure(mesh, parts, single);
     layouts.set(key, layout);
   }
-  meshLayouts.set(mesh, layout);
+  meshLayouts.set(mesh, { layout, body });
   return layout;
 }
 

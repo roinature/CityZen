@@ -316,6 +316,16 @@ export class CityRenderer {
     return this.furniture.crowd.startProtest(buildingId);
   }
 
+  /** An ambulance is on its way to someone knocked down: they lie there until it takes them. */
+  awaitHelp(fallenId: number): void {
+    this.furniture.crowd.awaitHelp(fallenId);
+  }
+
+  /** The ambulance took away someone knocked down. */
+  takeAwayFallen(fallenId: number): void {
+    this.furniture.crowd.takeAway(fallenId);
+  }
+
   /** Whether someone is walking over a crossing on this road cell: traffic stops short of it. */
   isPedestrianCrossing(x: number, z: number): boolean {
     return this.furniture.crowd.isCrossing(x, z);

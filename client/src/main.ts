@@ -234,7 +234,12 @@ const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
-cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => soundManager.triggerPedestrianHit(hit.strength));
+cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => {
+  soundManager.triggerPedestrianHit(hit.strength);
+  // Someone run down: the nearest ambulance and police crew are sent to the scene.
+  if (carManager.reportAccident(hit.fallenId, hit.x, hit.z)) cityRenderer.awaitHelp(hit.fallenId);
+});
+carManager.onAccidentCleared = fallenId => cityRenderer.takeAwayFallen(fallenId);
 cityRenderer.setPropHitListener(hit => {
   soundManager.triggerPropHit(hit.kind, hit.strength);
   if (hit.player) exploreMode.bumpVehicle(hit.loss);

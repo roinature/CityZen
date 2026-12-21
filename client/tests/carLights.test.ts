@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { CarLights, layoutOf, LAMPS_OFF } = await import('../src/world/CarLights.ts');
+const { CarLights, layoutOf, LAMPS_OFF, MODEL_LAMPS } = await import('../src/world/CarLights.ts');
 
 /** A box car 4 long, 1 high and 2 wide, nose towards +x, wheels on y = 0. */
 function boxCar(): THREE.Group {
@@ -71,4 +71,22 @@ test('by day tail lamps are lit (brake lamps brighter and larger) and headlights
   } finally {
     CarLights.dayHeadlights = false;
   }
+});
+
+test('a stand-in body swapped for the loaded model is measured again, and the police car uses its placed lamps', () => {
+  const vehicle = new THREE.Group();
+  const standIn = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 1), new THREE.MeshBasicMaterial());
+  vehicle.add(standIn);
+  const before = layoutOf(vehicle, false)!;
+  assert.ok(Math.abs(before.head[0].x - 1) < 1e-6);
+
+  vehicle.remove(standIn);
+  vehicle.add(boxCar().children[0]);
+  vehicle.name = 'police-car';
+  assert.equal(layoutOf(vehicle, false), MODEL_LAMPS['police-car']);
+
+  // Each placed lamp pair is mirrored across the middle, left at -z.
+  const police = MODEL_LAMPS['police-car'];
+  assert.ok(police.head[0].z < 0 && police.head[1].z === -police.head[0].z);
+  assert.ok(police.frontLeft.z < 0 && police.rearRight.z > 0);
 });

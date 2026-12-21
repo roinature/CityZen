@@ -565,3 +565,43 @@ test('all fleet-producing buildings include driveways and align to adjacent road
     assert.ok(dw.bayZ > 10.2 && dw.bayZ < 11.8, `bayZ ${dw.bayZ} inside depot`);
   }
 });
+
+test('someone run down brings the nearest ambulance and police to the scene; the ambulance takes them away', () => {
+  const { room } = createEmergencyTestRoom();
+  room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.HEALTH_CLINIC);
+  room.placeBuilding('p1', { x: 9, z: 13 }, BuildingType.POLICE_STATION);
+  finishConstruction(room.state);
+
+  const cars = new CarManager(new THREE.Scene());
+  cars.setMaxCars(0);
+  let serverHeard = 0;
+  cars.onEmergencyArrived = () => serverHeard++;
+  cars.onEmergencyResolved = () => serverHeard++;
+  const cleared: number[] = [];
+  cars.onAccidentCleared = id => cleared.push(id);
+  cars.update(1 / 60, room.state);
+
+  assert.equal(cars.reportAccident(7, 24.5, 12.5), true, 'an ambulance is on its way');
+  type Seen = { x: number; z: number; v: number; service?: { kind: string; emergencyId?: string; dwell: number } };
+  const list = () => (cars as unknown as { cars: Seen[] }).cars;
+  const onScene = new Set<string>();
+  for (let frame = 0; frame < 60 * 90 && !cleared.length; frame++) {
+    cars.update(1 / 60, room.state);
+    for (const c of list()) {
+      if (c.service?.emergencyId?.startsWith('accident:7:') && c.service.dwell > 0 && Math.abs(c.x - 24.5) < 1.5) onScene.add(c.service.kind);
+    }
+  }
+  assert.deepEqual([...onScene].sort(), ['ambulance', 'police'], 'both pulled up at the scene');
+  assert.deepEqual(cleared, [7], 'the ambulance took the body away');
+  assert.equal(serverHeard, 0, 'a road accident is never reported as a city emergency');
+});
+
+test('with no hospital, nobody is promised an ambulance', () => {
+  const { room } = createEmergencyTestRoom();
+  room.placeBuilding('p1', { x: 9, z: 13 }, BuildingType.POLICE_STATION);
+  finishConstruction(room.state);
+  const cars = new CarManager(new THREE.Scene());
+  cars.setMaxCars(0);
+  cars.update(1 / 60, room.state);
+  assert.equal(cars.reportAccident(1, 24.5, 12.5), false);
+});

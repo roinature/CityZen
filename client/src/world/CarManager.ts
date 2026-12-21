@@ -15,7 +15,6 @@ import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
 import { createKawasakiNinja, loadKawasakiNinja } from './KawasakiNinja.js';
 import {
   BuildingType,
-  type CityEmergency,
   type CityState,
   type PlacedBuilding,
   isUnderConstruction,
@@ -341,6 +340,24 @@ const MIN_TRIP = 6;
 
 const rand = ([a, b]: readonly [number, number]): number => a + Math.random() * (b - a);
 
+/** The services called to someone knocked down by a car. */
+type AccidentResponder = 'ambulance' | 'police';
+/** One responder called to a road accident, by its incident id. */
+interface AccidentCall {
+  fallenId: number;
+  kind: AccidentResponder;
+  /** Where the body lies, in cells. */
+  x: number;
+  z: number;
+  /** When it was called, for giving up on a call nobody can take. */
+  since: number;
+}
+/** Seconds a call waits for a free vehicle before it is dropped. */
+const ACCIDENT_UNANSWERED_SECONDS = 45;
+/** Seconds on scene: the crew tends the body and loads it; the police stay on to secure the scene. */
+const ACCIDENT_DWELL: Record<AccidentResponder, [number, number]> = { ambulance: [8, 12], police: [12, 18] };
+const accidentCallId = (fallenId: number, kind: AccidentResponder): string => `accident:${fallenId}:${kind}`;
+
 /** Adds points before the start of a path (they lead into its first point). */
 function prependPoints(path: Path, pts: [number, number][], speed: number): void {
   const xs: number[] = [], zs: number[] = [], ss: number[] = [], sp: number[] = [];
@@ -506,6 +523,10 @@ export class CarManager {
   private trafficFactorKey = '';
   private reportedResponding = new Set<string>();
   private reportedResolved = new Set<string>();
+  /** Ambulance and police calls to people knocked down by cars, until each is answered or dropped. */
+  private accidentCalls = new Map<string, AccidentCall>();
+  /** Fired when the ambulance has taken away someone knocked down. */
+  onAccidentCleared?: (fallenId: number) => void;
 
   /** Fired once when a service vehicle arrives at an active city emergency. */
   onEmergencyArrived?: (emergencyId: string) => void;
@@ -910,6 +931,7 @@ export class CarManager {
     this.depots.clear();
     this.reportedResponding.clear();
     this.reportedResolved.clear();
+    this.accidentCalls.clear();
     this.network = null;
     this.roadSig = '';
     this.fleetSig = '';
@@ -922,7 +944,7 @@ export class CarManager {
     this.constructionState = constructionState;
     if (state) state = operatingCity(state);
     // Even if ambient traffic is toggled off, emergency vehicles must still respond when incidents happen!
-    const hasEmergencies = (state?.emergencies?.length ?? 0) > 0;
+    const hasEmergencies = (state?.emergencies?.length ?? 0) > 0 || this.accidentCalls.size > 0;
     if (state) this.syncParkingLots(state, Math.min(deltaTime, 0.05));
     const hasConstruction = !!this.claimConstructionCrew && !!constructionState?.buildings.some(b => b.construction && isUnderConstruction(b, constructionState.clock?.gameTimeMs ?? 0));
     if (!state || (!this.enabled && !hasEmergencies && !hasConstruction && !this.cars.length)) return;
@@ -1967,10 +1989,48 @@ export class CarManager {
     return fallback;
   }
 
-  /** Urgent dispatch to active city emergencies (fire, robbery, medical, sewage overflow). */
+  /**
+   * Someone was knocked down at (x, z), in cells: calls the nearest ambulance
+   * and police to the scene. True if an ambulance is coming to take them away.
+   */
+  reportAccident(fallenId: number, x: number, z: number): boolean {
+    let ambulance = false;
+    for (const kind of ['ambulance', 'police'] as const) {
+      const available = [...this.depots.values()].some(d => d.kind === kind && d.fleet > 0)
+        || this.cars.some(c => !c.manual && c.service?.kind === kind);
+      if (!available) continue;
+      this.accidentCalls.set(accidentCallId(fallenId, kind), { fallenId, kind, x, z, since: this.time });
+      if (kind === 'ambulance') ambulance = true;
+    }
+    return ambulance;
+  }
+
+  /** The road cell responders pull up on: where the body lies, or beside it if traffic is held back there. */
+  private accidentTile(net: RoadNetwork, call: AccidentCall): Tile | null {
+    const blocked = (t: Tile) => t.railCrossing || (this.crossingClosed?.(t.x, t.z) ?? false);
+    const cx = Math.floor(call.x), cz = Math.floor(call.z);
+    const here = net.tileAt(cx, cz);
+    if (here && !blocked(here)) return here;
+    let best: Tile | null = null, bestDist = Infinity;
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      const t = net.tileAt(cx + dx, cz + dz);
+      if (!t || blocked(t)) continue;
+      const d = Math.hypot(t.x + 0.5 - call.x, t.z + 0.5 - call.z);
+      if (d < bestDist) { best = t; bestDist = d; }
+    }
+    return best;
+  }
+
+  /** Seconds a responder stays on scene once it pulls up. */
+  private arrivalDwell(sv: ServiceTrip): number {
+    const call = sv.emergencyId ? this.accidentCalls.get(sv.emergencyId) : undefined;
+    return rand(call ? ACCIDENT_DWELL[call.kind] : SERVICE_PROFILES[sv.kind].dwell);
+  }
+
+  /** Urgent dispatch to active city emergencies (fire, robbery, medical, sewage overflow) and road accidents. */
   private dispatchEmergencies(net: RoadNetwork, state: CityState): void {
     const emergencies = state.emergencies ?? [];
-    const activeIds = new Set(emergencies.map(e => e.id));
+    const activeIds = new Set([...emergencies.map(e => e.id), ...this.accidentCalls.keys()]);
 
     // Clean up tracking sets and release responders whose incident already ended
     for (const id of this.reportedResponding) if (!activeIds.has(id)) this.reportedResponding.delete(id);
@@ -1999,52 +2059,55 @@ export class CarManager {
       }
     }
 
-    if (!emergencies.length) return;
-
+    const calls: { id: string; kind: ServiceKind; tile: Tile; nearest: boolean }[] = [];
     for (const em of emergencies) {
       if (assigned.has(em.id)) continue;
       const targetBuilding = state.buildings.find(b => b.id === em.buildingId);
       if (!targetBuilding) continue;
       const access = this.findAccess(net, targetBuilding);
       if (!access) continue;
+      calls.push({ id: em.id, kind: EMERGENCY_SERVICE_KIND[em.kind], tile: access.tile, nearest: false });
+    }
+    for (const [id, call] of this.accidentCalls) {
+      if (assigned.has(id) || this.reportedResponding.has(id)) continue;
+      if (this.time - call.since > ACCIDENT_UNANSWERED_SECONDS) {
+        // Nobody free could get there: the body is taken away in time regardless.
+        this.accidentCalls.delete(id);
+        continue;
+      }
+      const tile = this.accidentTile(net, call);
+      // A patrol car already out nearby answers before one from the station.
+      if (tile) calls.push({ id, kind: call.kind, tile, nearest: true });
+    }
 
-      const neededKind = EMERGENCY_SERVICE_KIND[em.kind];
+    for (const call of calls) {
+      const { tile } = call;
+      const dist = (x: number, z: number) => Math.abs(x - tile.x) + Math.abs(z - tile.z);
 
       // 1. Try spawning immediately from the nearest depot of that kind with spare fleet
       const candidateDepots = Array.from(this.depots.values())
-        .filter(d => d.kind === neededKind && (outByDepot.get(d.id) ?? 0) < d.fleet)
-        .sort((a, b) =>
-          (Math.abs(a.tile.x - access.tile.x) + Math.abs(a.tile.z - access.tile.z)) -
-          (Math.abs(b.tile.x - access.tile.x) + Math.abs(b.tile.z - access.tile.z))
-        );
-
-      let dispatched = false;
-      for (const depot of candidateDepots) {
-        const car = this.spawnEmergencyVehicle(net, depot, access.tile, em);
-        if (car) {
+        .filter(d => d.kind === call.kind && (outByDepot.get(d.id) ?? 0) < d.fleet)
+        .sort((a, b) => dist(a.tile.x, a.tile.z) - dist(b.tile.x, b.tile.z));
+      const fromDepot = (): boolean => {
+        for (const depot of candidateDepots) {
+          const car = this.spawnEmergencyVehicle(net, depot, tile, call.id);
+          if (!car) continue;
           this.cars.push(car);
           outByDepot.set(depot.id, (outByDepot.get(depot.id) ?? 0) + 1);
-          assigned.add(em.id);
-          dispatched = true;
-          break;
+          return true;
         }
-      }
-      if (dispatched) continue;
+        return false;
+      };
 
       // 2. Otherwise divert an already-out non-emergency vehicle of the right kind!
       const freeCars = this.cars
-        .filter(c => !c.manual && c.leaving < 0 && c.service && c.service.kind === neededKind && !c.service.emergencyId && !c.service.crew)
-        .sort((a, b) =>
-          (Math.abs(a.x - access.tile.x) + Math.abs(a.z - access.tile.z)) -
-          (Math.abs(b.x - access.tile.x) + Math.abs(b.z - access.tile.z))
-        );
+        .filter(c => !c.manual && c.leaving < 0 && c.service && c.service.kind === call.kind && !c.service.emergencyId && !c.service.crew)
+        .sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z));
+      const divert = (): boolean => freeCars.some(car => this.divertVehicleToEmergency(net, car, tile, call.id));
 
-      for (const car of freeCars) {
-        if (this.divertVehicleToEmergency(net, car, access.tile, em)) {
-          assigned.add(em.id);
-          break;
-        }
-      }
+      const patrolFirst = call.nearest && freeCars.length > 0
+        && (!candidateDepots.length || dist(freeCars[0].x, freeCars[0].z) < dist(candidateDepots[0].tile.x, candidateDepots[0].tile.z));
+      if (patrolFirst ? divert() || fromDepot() : fromDepot() || divert()) assigned.add(call.id);
     }
   }
 
@@ -2052,7 +2115,7 @@ export class CarManager {
     net: RoadNetwork,
     depot: Depot,
     goalTile: Tile,
-    em: CityEmergency,
+    emergencyId: string,
   ): Car | null {
     const profile = SERVICE_PROFILES[depot.kind];
     const emergencyBoost = Math.max(profile.speed, 1.3);
@@ -2119,7 +2182,7 @@ export class CarManager {
         returning: false,
         dwell: 0,
         flashers,
-        emergencyId: em.id,
+        emergencyId,
       },
     };
     this.place(car);
@@ -2130,7 +2193,7 @@ export class CarManager {
     net: RoadNetwork,
     car: Car,
     goalTile: Tile,
-    em: CityEmergency,
+    emergencyId: string,
   ): boolean {
     if (car.manual) return false;
     const sv = car.service!;
@@ -2140,12 +2203,12 @@ export class CarManager {
     const curDir = car.dirs[stepIdx] ?? 0;
 
     if (curTile === goalTile) {
-      sv.emergencyId = em.id;
+      sv.emergencyId = emergencyId;
       sv.returning = false;
       sv.stopsLeft = 1;
-      sv.dwell = rand(SERVICE_PROFILES[sv.kind].dwell);
+      sv.dwell = this.arrivalDwell(sv);
       car.v = 0;
-      this.notifyEmergencyArrived(em.id, car);
+      this.notifyEmergencyArrived(emergencyId, car);
       return true;
     }
 
@@ -2160,7 +2223,7 @@ export class CarManager {
     prevEv?.junction?.waiting.delete(car);
 
     this.setPath(car, trip.path, trip.steps.map(st => st.tile), trip.steps.map(st => st.dir));
-    sv.emergencyId = em.id;
+    sv.emergencyId = emergencyId;
     sv.returning = false;
     sv.stopsLeft = 1;
     sv.dwell = 0;
@@ -2249,6 +2312,8 @@ export class CarManager {
   private notifyEmergencyArrived(emergencyId: string, car: Car): void {
     if (this.reportedResponding.has(emergencyId)) return;
     this.reportedResponding.add(emergencyId);
+    // A road accident is the town's own: no crew walks to a building, and the server never hears of it.
+    if (this.accidentCalls.has(emergencyId)) return;
     const kind = car.service?.kind;
     if ((kind === 'fire' || kind === 'police' || kind === 'ambulance') && this.emergencyCrews?.deploy({
       id: car.id, incidentId: emergencyId, kind, x: car.x, z: car.z, yaw: car.yaw,
@@ -2285,6 +2350,13 @@ export class CarManager {
   private notifyEmergencyResolved(emergencyId: string): void {
     if (this.reportedResolved.has(emergencyId)) return;
     this.reportedResolved.add(emergencyId);
+    const accident = this.accidentCalls.get(emergencyId);
+    if (accident) {
+      this.accidentCalls.delete(emergencyId);
+      // The ambulance takes the body with it.
+      if (accident.kind === 'ambulance') this.onAccidentCleared?.(accident.fallenId);
+      return;
+    }
     this.onEmergencyResolved?.(emergencyId);
   }
 
@@ -3012,7 +3084,7 @@ export class CarManager {
         if (sv.returning) this.requestRetirement(car);
         else {
           if (sv.emergencyId) this.notifyEmergencyArrived(sv.emergencyId, car);
-          sv.dwell = rand(SERVICE_PROFILES[sv.kind].dwell); car.v = 0;
+          sv.dwell = this.arrivalDwell(sv); car.v = 0;
           const fare = sv.fare;
           if (fare?.stage === 'coming') {
             fare.stage = 'waiting';

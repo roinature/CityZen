@@ -106,9 +106,15 @@ const FALL_STAGGER = 0.5;
 const FALL_DOWN = 1.2;
 /** How long someone knocked down lies there before they are taken away, in seconds. */
 export const FALLEN_SECONDS = 90;
+/** Longest someone lies there while an ambulance is on its way, in case it never makes it. */
+export const AWAITED_FALLEN_SECONDS = 300;
 
 /** Someone knocked down by a car: thrown, tumbling, skidding, then lying still. */
 export interface Fallen {
+  /** Who it is, for the ambulance sent to take them away. */
+  id: number;
+  /** An ambulance is on its way: they lie there until it takes them. */
+  awaited: boolean;
   /** Where their feet would be, in cells, and how high off the ground they fly. */
   x: number;
   z: number;
@@ -140,6 +146,8 @@ export interface Fallen {
 
 /** A hit, for the effects: where, which way the person was thrown, and how hard (0 to 1). */
 export interface CrowdHit {
+  /** The one knocked down, as in `fallen`. */
+  fallenId: number;
   x: number;
   z: number;
   dx: number;
@@ -387,6 +395,7 @@ export class Crowd {
   private loads = new Map<number, number>();
   private cabControl: CabControl | null = null;
   private fallenList: Fallen[] = [];
+  private fallenIds = 0;
   private hitsSince: CrowdHit[] = [];
   private carriageway: (x: number, z: number) => boolean = () => false;
   private protestNow: Protest | null = null;
@@ -420,6 +429,20 @@ export class Crowd {
   /** People knocked down by cars, until they are taken away. */
   get fallen(): readonly Fallen[] {
     return this.fallenList;
+  }
+
+  /** An ambulance is on its way to them: they lie where they are until it takes them away. */
+  awaitHelp(fallenId: number): void {
+    const f = this.fallenList.find(f => f.id === fallenId);
+    if (f) f.awaited = true;
+  }
+
+  /** The ambulance took them, or gave up: the body is gone from the road. */
+  takeAway(fallenId: number): boolean {
+    const i = this.fallenList.findIndex(f => f.id === fallenId);
+    if (i < 0) return false;
+    this.fallenList.splice(i, 1);
+    return true;
   }
 
   /** The hits since the last call, for their sound and blood. */
@@ -609,7 +632,10 @@ export class Crowd {
     const v = speed * (thrown ? 0.85 + this.random() * 0.2 : 0.7);
     const vy = thrown ? Math.min(1.1, speed * (0.3 + this.random() * 0.15)) : 0;
     const flight = 2 * vy / GRAVITY;
+    const id = ++this.fallenIds;
     this.fallenList.push({
+      id,
+      awaited: false,
       x: a.x, z: a.z, y: 0,
       vx: dx * v, vz: dz * v, vy,
       fx: -dx, fz: -dz,
@@ -624,7 +650,7 @@ export class Crowd {
       still: -1,
       onRoad: this.carriageway(a.x, a.z),
     });
-    this.hitsSince.push({ x: a.x, z: a.z, dx, dz, speed, strength: Math.min(1, speed / 2) });
+    this.hitsSince.push({ fallenId: id, x: a.x, z: a.z, dx, dz, speed, strength: Math.min(1, speed / 2) });
   }
 
   /** Flies, tumbles and skids the knocked down to a stop; takes them away in time. */
@@ -632,7 +658,7 @@ export class Crowd {
     for (let i = this.fallenList.length - 1; i >= 0; i--) {
       const f = this.fallenList[i];
       f.age += dt;
-      if (f.age > FALLEN_SECONDS) {
+      if (f.age > (f.awaited ? AWAITED_FALLEN_SECONDS : FALLEN_SECONDS)) {
         this.fallenList.splice(i, 1);
         continue;
       }
