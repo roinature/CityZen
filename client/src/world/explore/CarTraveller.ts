@@ -8,7 +8,7 @@ import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
-import { damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
+import { absorbBump, damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
@@ -545,7 +545,9 @@ export class CarTraveller implements Traveller {
     if (strength > CRASH_MIN_SPEED) {
       if (moved) damageVehicle(car.mesh, px, pz, -nx, -nz, impulse / theirs, CELL_SIZE);
       const model = this.body.children[0];
-      if (model) damageVehicle(model, px, pz, nx, nz, impulse / mine, CELL_SIZE);
+      // Our own car shrugs off scrapes and the first few knocks.
+      const dent = model ? absorbBump(model, impulse / mine) : 0;
+      if (model && dent > 0) damageVehicle(model, px, pz, nx, nz, dent, CELL_SIZE);
       world.onCrash?.(Math.min(1, strength / CRASH_FULL_SPEED));
     }
     // Tyres keep us rolling along our heading: only that part of the kick survives.
@@ -574,8 +576,9 @@ export class CarTraveller implements Traveller {
     const speed = Math.abs(this.v);
     if (speed < CRASH_MIN_SPEED) return;
     const model = this.body.children[0];
-    if (model) {
-      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, speed, CELL_SIZE);
+    const dent = model ? absorbBump(model, speed) : 0;
+    if (model && dent > 0) {
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
     }
     world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
   }

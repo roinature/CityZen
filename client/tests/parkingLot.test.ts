@@ -290,3 +290,19 @@ test('leaving mid-repair keeps the paid credit; coming back costs nothing more',
   assert.equal(bills, 1);
   driver.dispose();
 });
+
+const { absorbBump } = await import('../src/world/CarDamage.ts');
+test('the driven car shrugs off scrapes and its first knocks, but not a big crash', () => {
+  const car = new THREE.Group();
+  // Scrapes never dent, however many.
+  for (let i = 0; i < 50; i++) assert.equal(absorbBump(car, 0.3, 0), 0);
+  // A few 30 km/h knocks are soaked up; then they start to dent.
+  assert.equal(absorbBump(car, 30 / 36, 0), 0);
+  assert.equal(absorbBump(car, 30 / 36, 0), 0);
+  assert.equal(absorbBump(car, 30 / 36, 0), 0);
+  assert.ok(absorbBump(car, 30 / 36, 0) > 0);
+  // Half a minute later the bumpers are good again.
+  assert.equal(absorbBump(car, 30 / 36, 40), 0);
+  // A 100 km/h crash always dents, even on a fresh car.
+  assert.ok(absorbBump(new THREE.Group(), 100 / 36, 0) > 0.5);
+});

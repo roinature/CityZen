@@ -24,11 +24,22 @@ test('automatic gears build speed through the rev range', () => {
   assert.ok(cruise.car.gear >= 4);
   assert.ok(cruise.car.rpm >= 850 && cruise.car.rpm <= 6500);
 });
-test('foot brake stops from 50 km/h before reverse engages', () => {
+test('foot brake stops from 50 km/h in a few metres, holds, then reverse engages', () => {
   const result = simulate(1, {...idle, back:true}, 50/36);
-  assert.ok(result.speed > 0 && result.speed < 0.2);
-  assert.ok(result.distance * 10 > 5 && result.distance * 10 < 11);
+  assert.equal(result.speed, 0, 'stopped and held with the key still down');
+  assert.ok(result.distance * 10 > 3 && result.distance * 10 < 6, `stopping distance ${(result.distance * 10).toFixed(1)} m`);
   assert.ok(simulate(4, {...idle, back:true}, 50/36).speed < 0);
+});
+test('foot brake stops from 100 km/h in under 22 m', () => {
+  const result = simulate(1.6, {...idle, back:true}, 100/36);
+  assert.equal(result.speed, 0);
+  assert.ok(result.distance * 10 < 22, `stopping distance ${(result.distance * 10).toFixed(1)} m`);
+});
+test('letting go of the brake at a stop and pressing again reverses at once', () => {
+  const braked = simulate(1, {...idle, back:true}, 50/36);
+  let speed = braked.car.step(1/120, braked.speed, idle, true, 1);
+  for (let i = 0; i < 60; i++) speed = braked.car.step(1/120, speed, {...idle, back:true}, true, 1);
+  assert.ok(speed < 0);
 });
 test('reverse gear reaches a useful speed quickly, on road or grass', () => {
   const quick = simulate(1.5, {...idle, back:true});
