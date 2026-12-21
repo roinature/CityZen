@@ -4,7 +4,7 @@
   "bodies": {
     "male": {
       "bones": 0,
-      "rows": 244,
+      "rows": 280,
       "texture": "male.jpg",
       "height": 1.8100766650860056,
       "landmarks": {
@@ -17,8 +17,8 @@
       }
     },
     "female": {
-      "bones": 380640,
-      "rows": 244,
+      "bones": 436800,
+      "rows": 280,
       "texture": "female.jpg",
       "height": 1.766643851798447,
       "landmarks": {
@@ -75,6 +75,14 @@
       "duration": 2.5,
       "frames": 38,
       "row": 206
+    },
+    {
+      "name": "Death01",
+      "walk": false,
+      "duration": 2.4000000953674316,
+      "frames": 36,
+      "row": 244,
+      "oneShot": true
     }
   ],
   "figures": [
@@ -83,98 +91,98 @@
       "body": "male",
       "vertices": 1670,
       "triangles": 2579,
-      "index": 761280,
+      "index": 873600,
       "indexType": "u16",
       "indexCount": 7737,
-      "position": 776756,
-      "normal": 796796,
-      "uv": 803476,
-      "joints": 816836,
-      "weights": 823516
+      "position": 889076,
+      "normal": 909116,
+      "uv": 915796,
+      "joints": 929156,
+      "weights": 935836
     },
     {
       "name": "man-buzzed",
       "body": "male",
       "vertices": 1648,
       "triangles": 2580,
-      "index": 830196,
+      "index": 942516,
       "indexType": "u16",
       "indexCount": 7740,
-      "position": 845676,
-      "normal": 865452,
-      "uv": 872044,
-      "joints": 885228,
-      "weights": 891820
+      "position": 957996,
+      "normal": 977772,
+      "uv": 984364,
+      "joints": 997548,
+      "weights": 1004140
     },
     {
       "name": "man-parted-beard",
       "body": "male",
       "vertices": 1888,
       "triangles": 2959,
-      "index": 898412,
+      "index": 1010732,
       "indexType": "u16",
       "indexCount": 8877,
-      "position": 916168,
-      "normal": 938824,
-      "uv": 946376,
-      "joints": 961480,
-      "weights": 969032
+      "position": 1028488,
+      "normal": 1051144,
+      "uv": 1058696,
+      "joints": 1073800,
+      "weights": 1081352
     },
     {
       "name": "man-buzzed-beard",
       "body": "male",
       "vertices": 1866,
       "triangles": 2960,
-      "index": 976584,
+      "index": 1088904,
       "indexType": "u16",
       "indexCount": 8880,
-      "position": 994344,
-      "normal": 1016736,
-      "uv": 1024200,
-      "joints": 1039128,
-      "weights": 1046592
+      "position": 1106664,
+      "normal": 1129056,
+      "uv": 1136520,
+      "joints": 1151448,
+      "weights": 1158912
     },
     {
       "name": "woman-long",
       "body": "female",
       "vertices": 2149,
       "triangles": 2721,
-      "index": 1054056,
+      "index": 1166376,
       "indexType": "u16",
       "indexCount": 8163,
-      "position": 1070384,
-      "normal": 1096172,
-      "uv": 1104768,
-      "joints": 1121960,
-      "weights": 1130556
+      "position": 1182704,
+      "normal": 1208492,
+      "uv": 1217088,
+      "joints": 1234280,
+      "weights": 1242876
     },
     {
       "name": "woman-buns",
       "body": "female",
       "vertices": 2374,
       "triangles": 2901,
-      "index": 1139152,
+      "index": 1251472,
       "indexType": "u16",
       "indexCount": 8703,
-      "position": 1156560,
-      "normal": 1185048,
-      "uv": 1194544,
-      "joints": 1213536,
-      "weights": 1223032
+      "position": 1268880,
+      "normal": 1297368,
+      "uv": 1306864,
+      "joints": 1325856,
+      "weights": 1335352
     },
     {
       "name": "woman-buzzed",
       "body": "female",
       "vertices": 1647,
       "triangles": 2580,
-      "index": 1232528,
+      "index": 1344848,
       "indexType": "u16",
       "indexCount": 7740,
-      "position": 1248008,
-      "normal": 1267772,
-      "uv": 1274360,
-      "joints": 1287536,
-      "weights": 1294124
+      "position": 1360328,
+      "normal": 1380092,
+      "uv": 1386680,
+      "joints": 1399856,
+      "weights": 1406444
     }
   ],
   "textures": {

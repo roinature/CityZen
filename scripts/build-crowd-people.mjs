@@ -54,6 +54,8 @@ const CLIPS = [
   { name: 'Idle_Talking_Loop', file: UAL1 },
   { name: 'Idle_TalkingPhone_Loop', file: UAL2 },
   { name: 'Idle_FoldArms_Loop', file: UAL2 },
+  // Played once, never looped: someone knocked down by a car.
+  { name: 'Death01', oneShot: true, file: UAL1 },
 ];
 
 /** Garment regions, as the game's shader reads them. */
@@ -212,6 +214,7 @@ for (const spec of CLIPS) {
   const frames = Math.max(8, Math.round(clip.duration * fps));
   const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
   if (spec.walk) entry.stride = await strideOf(spec.name);
+  if (spec.oneShot) entry.oneShot = true;
   manifest.clips.push(entry);
   clipRows.push({ spec, clip, lib, frames });
   rows += frames;

@@ -313,3 +313,72 @@ test('with no cab coming, people give up and go back in', () => {
   for (let t = 0; t < 70; t += 0.5) crowd.update(0.5);
   assert.equal(crowd.cabRidership().hailing, 0);
 });
+
+/** A car bearing down on whoever stands at (x, z), from `back` cells behind them, going east. */
+const carAt = (x: number, z: number, speed: number, back = 0.1) => ({
+  x: x - back, z, yaw: 0, vx: speed, vz: 0, halfLength: 0.13, halfWidth: 0.05,
+});
+
+function busyStreet() {
+  const crowd = new Crowd(makeRandom(11));
+  crowd.setGraph(graphOf(crossroads()));
+  crowd.setDemand({ population: 2000, homes: new Map() });
+  crowd.update(0.1);
+  return crowd;
+}
+
+test('a car that runs into someone knocks them down, and they leave the walkers', () => {
+  const crowd = busyStreet();
+  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const before = crowd.walkers.length;
+  const { x, z } = victim;
+  crowd.update(0.001, [], [carAt(x, z, 1.2)]);
+  assert.ok(!crowd.walkers.includes(victim));
+  assert.ok(crowd.walkers.length < before);
+  assert.ok(crowd.fallen.length >= 1);
+  const hits = crowd.takeHits();
+  assert.ok(hits.length >= 1);
+  assert.ok(hits[0].dx > 0.5, 'thrown on the way the car went');
+  assert.equal(crowd.takeHits().length, 0, 'each hit is told once');
+});
+
+test('a hard hit throws them through the air; they come down, skid and lie still', () => {
+  const crowd = busyStreet();
+  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const { x, z } = victim;
+  crowd.update(0.001, [], [carAt(x, z, 1.5)]);
+  const body = crowd.fallen.find(f => f.look === victim.look)!;
+  let highest = 0;
+  for (let t = 0; t < 8; t += 0.05) {
+    crowd.update(0.05);
+    highest = Math.max(highest, body.y);
+  }
+  assert.ok(highest > 0.02, 'off the ground');
+  assert.equal(body.y, 0);
+  assert.ok(body.still > 0, 'lying still');
+  assert.ok(body.x - x > 0.3, 'thrown some way down the road');
+  // The somersaults end upright, so the fall clip lays them flat.
+  assert.ok(Math.abs(Math.sin(body.tumble)) < 1e-6 && Math.cos(body.tumble) > 0.999);
+});
+
+test('a car at a crawl, or pulling away, hurts nobody', () => {
+  const crowd = busyStreet();
+  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const { x, z } = victim;
+  crowd.update(0.001, [], [carAt(x, z, 0.05)]);
+  crowd.update(0.001, [], [carAt(x, z, -1, 0.1)]);
+  assert.ok(crowd.walkers.includes(victim));
+  assert.equal(crowd.fallen.length, 0);
+});
+
+test('traffic stops short of someone lying in the road, until they are taken away', () => {
+  const crowd = busyStreet();
+  crowd.setCarriageway(() => true);
+  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  crowd.update(0.001, [], [carAt(victim.x, victim.z, 0.3)]);
+  for (let t = 0; t < 5; t += 0.1) crowd.update(0.1);
+  const body = crowd.fallen[0];
+  assert.ok(crowd.isCrossing(Math.floor(body.x), Math.floor(body.z)));
+  for (let t = 0; t < 100; t += 1) crowd.update(1);
+  assert.equal(crowd.fallen.length, 0);
+});

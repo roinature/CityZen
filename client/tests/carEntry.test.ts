@@ -154,3 +154,44 @@ test('a reclined driver keeps the authored forward head direction after settling
   const after = head.getWorldQuaternion(new THREE.Quaternion());
   assert.ok(Math.abs(before.dot(after)) > 1 - 1e-9, 'seated driver looks ahead instead of up');
 });
+
+test('entry places the hips on the seat facing the street before either leg turns into the footwell', () => {
+  for (const side of [-1, 1] as const) {
+    const start = new THREE.Vector3(.04, -.01, side * .19), seat = new THREE.Vector3(-.0085, -.028, side * .0304);
+    const out: ReturnType<typeof frame> & { legs?: number } = frame();
+    sampleCarEntry(.65, start, seat, side, side * Math.PI / 2, 1, out);
+    assert.equal(out.seated, 1);
+    assert.equal(out.legs, 0, 'the feet stay outside until the hips are supported');
+    assert.ok(Math.abs(out.yaw + side * Math.PI / 2) < 1e-9, 'the back faces the seat');
+    assert.ok(out.position.distanceTo(seat) < .001);
+    const root = skeleton(); root.position.copy(out.position); root.rotation.y = out.yaw;
+    const rig = new CharacterCarPose(root);
+    rig.apply(out.seated, out.duck, 0, 0, { yaw: out.yaw, legs: out.legs!, side });
+    const at = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    for (const leg of ['L', 'R']) {
+      const hip = at(`Bip01_${leg}_Thigh`), foot = at(`Bip01_${leg}_Foot`);
+      assert.ok(side * (foot.z - hip.z) > .05, 'knees and feet face the street');
+    }
+    sampleCarEntry(.82, start, seat, side, side * Math.PI / 2, 1, out);
+    rig.reset(); root.position.copy(out.position); root.rotation.y = out.yaw;
+    rig.apply(out.seated, out.duck, 0, 0, { yaw: out.yaw, legs: out.legs!, side });
+    const first = side === 1 ? 'L' : 'R', second = side === 1 ? 'R' : 'L';
+    const firstDirection = at(`Bip01_${first}_Calf`).sub(at(`Bip01_${first}_Thigh`)).normalize();
+    const secondDirection = at(`Bip01_${second}_Calf`).sub(at(`Bip01_${second}_Thigh`)).normalize();
+    assert.ok(firstDirection.x > secondDirection.x + .1, 'the inside leg leads instead of both feet sliding together');
+  }
+});
+
+test('door-handle IK keeps the same hand on a moving target on rotated and scaled characters', () => {
+  const root = skeleton(); root.position.set(8, 1, -3); root.rotation.set(.05, .8, -.1); root.scale.setScalar(1.2);
+  const rig = new CharacterCarPose(root);
+  for (const hand of ['L', 'R'] as const) {
+    for (let i = 0; i <= 30; i++) {
+      rig.reset();
+      const target = root.localToWorld(new THREE.Vector3(.026 + i * .00025, .103, hand === 'L' ? -.023 : .023));
+      rig.reachForDoor(target, 1, hand);
+      const palm = root.getObjectByName(`Bip01_${hand}_Hand`)!.getWorldPosition(new THREE.Vector3());
+      assert.ok(palm.distanceTo(target) < 1e-8, `hand stays attached to handle: ${palm.distanceTo(target)}`);
+    }
+  }
+});

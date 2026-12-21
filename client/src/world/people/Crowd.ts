@@ -48,6 +48,77 @@ const CAB_GIVE_UP = 60;
 
 export interface CrowdCar { readonly x: number; readonly z: number }
 
+/** A vehicle on the move, as a box over the ground that can knock people down. Cells and cells/s. */
+export interface CrowdStriker {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly vx: number;
+  readonly vz: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
+
+/** Slower than this (cells/s, about 4 km/h), a car only nudges past people. */
+export const MIN_STRIKE_SPEED = 0.11;
+/** Faster than this (about 18 km/h), a car throws whoever it hits through the air. */
+const THROW_SPEED = 0.5;
+/** A person's half width, for being hit: the shoulders. */
+const BODY_RADIUS = 0.022;
+/** Gravity, in cells/s², at the 10 m a cell that cars drive by. */
+const GRAVITY = 0.981;
+/** How hard a body skids to a stop on the ground, in cells/s². */
+const SKID = 1.4;
+/** A thrown body comes down this hard, or harder, to bounce once. */
+const BOUNCE_SPEED = 0.35;
+/** The fall clip: staggering ends, the body is down, and it lies still; seconds into it. */
+export const FALL_CLIP = 'Death01';
+const FALL_STAGGER = 0.5;
+const FALL_DOWN = 1.2;
+/** How long someone knocked down lies there before they are taken away, in seconds. */
+export const FALLEN_SECONDS = 90;
+
+/** Someone knocked down by a car: thrown, tumbling, skidding, then lying still. */
+export interface Fallen {
+  /** Where their feet would be, in cells, and how high off the ground they fly. */
+  x: number;
+  z: number;
+  y: number;
+  vx: number;
+  vz: number;
+  vy: number;
+  /** Facing, as a unit vector: back towards the car, so the fall clip drops them the way they were thrown. */
+  fx: number;
+  fz: number;
+  look: number;
+  scale: number;
+  /** Seconds since the hit. */
+  age: number;
+  /** Seconds into the fall clip. */
+  fall: number;
+  /** Clip seconds per second while airborne, so the body goes down as it lands. */
+  rate: number;
+  /** Seconds in the air, as thrown, and whole somersaults made in that time. */
+  flight: number;
+  turns: number;
+  /** Somersault angle about the body's side axis, in radians; 0 upright. */
+  tumble: number;
+  /** Seconds lying still, or -1 while still moving. */
+  still: number;
+  /** On the carriageway (not the sidewalk). */
+  onRoad: boolean;
+}
+
+/** A hit, for the effects: where, which way the person was thrown, and how hard (0 to 1). */
+export interface CrowdHit {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  speed: number;
+  strength: number;
+}
+
 /** Traffic lights for people: whether they may cross road cell (x, z) walking along x (or z); null where no lights stand. */
 export type PedestrianSignal = (x: number, z: number, walkAlongX: boolean) => 'walk' | 'wait' | null;
 
@@ -254,6 +325,9 @@ export class Crowd {
   /** Riders aboard each bus. */
   private loads = new Map<number, number>();
   private cabControl: CabControl | null = null;
+  private fallenList: Fallen[] = [];
+  private hitsSince: CrowdHit[] = [];
+  private carriageway: (x: number, z: number) => boolean = () => false;
 
   constructor(private random: () => number = Math.random) {}
 
@@ -263,6 +337,23 @@ export class Crowd {
 
   get walkers(): readonly Walker[] {
     return this.agents;
+  }
+
+  /** People knocked down by cars, until they are taken away. */
+  get fallen(): readonly Fallen[] {
+    return this.fallenList;
+  }
+
+  /** The hits since the last call, for their sound and blood. */
+  takeHits(): CrowdHit[] {
+    const hits = this.hitsSince;
+    this.hitsSince = [];
+    return hits;
+  }
+
+  /** Whether a point (in cells) is on a road's carriageway rather than its sidewalk: bodies lie a kerb lower there. */
+  setCarriageway(test: (x: number, z: number) => boolean): void {
+    this.carriageway = test;
   }
 
   setBusControl(control: BusControl | null): void {
@@ -340,6 +431,8 @@ export class Crowd {
     this.stops.clear();
     this.stopDoors.clear();
     this.loads.clear();
+    this.fallenList = [];
+    this.hitsSince = [];
     this.seeded = false;
   }
 
@@ -353,10 +446,14 @@ export class Crowd {
 
   /** Whether someone is out on a crossing over this road cell: cars should stop short of it. */
   isCrossing(x: number, z: number): boolean {
-    return (this.onCrossings.get(`${x},${z}`) ?? 0) > 0;
+    if ((this.onCrossings.get(`${x},${z}`) ?? 0) > 0) return true;
+    // Nor do they drive over someone lying in the road.
+    for (const f of this.fallenList) if (f.onRoad && Math.floor(f.x) === x && Math.floor(f.z) === z) return true;
+    return false;
   }
 
-  update(dt: number, cars: readonly CrowdCar[] = []): void {
+  update(dt: number, cars: readonly CrowdCar[] = [], strikers: readonly CrowdStriker[] = []): void {
+    this.moveFallen(dt);
     if (!this.graph) return;
     const target = this.target();
     if (!this.seeded && target > 0) {
@@ -382,8 +479,110 @@ export class Crowd {
         this.agents.splice(i, 1);
         continue;
       }
+      if (strikers.length && this.struck(a, strikers)) {
+        this.agents.splice(i, 1);
+        continue;
+      }
       const leg = a.legs[a.leg];
       if (leg?.crossing && a.t > 0) for (const cell of leg.crossing) this.onCrossings.set(cell, (this.onCrossings.get(cell) ?? 0) + 1);
+    }
+  }
+
+  /** Whether a vehicle hits this person; if so they are knocked down, and their trip ends there. */
+  private struck(a: Agent, strikers: readonly CrowdStriker[]): boolean {
+    if (a.presence < 0.5) return false;
+    for (const s of strikers) {
+      if (Math.hypot(s.vx, s.vz) < MIN_STRIKE_SPEED) continue;
+      const rx = a.x - s.x, rz = a.z - s.z;
+      const reach = s.halfLength + BODY_RADIUS;
+      if (Math.abs(rx) > reach || Math.abs(rz) > reach) continue;
+      const ax = Math.cos(s.yaw), az = -Math.sin(s.yaw);
+      const along = rx * ax + rz * az;
+      const across = rz * ax - rx * az;
+      if (Math.abs(along) > reach || Math.abs(across) > s.halfWidth + BODY_RADIUS) continue;
+      // Only what the car runs into: not someone it is pulling away from.
+      if (rx * s.vx + rz * s.vz <= 0) continue;
+      this.knockDown(a, s);
+      return true;
+    }
+    return false;
+  }
+
+  private knockDown(a: Agent, s: CrowdStriker): void {
+    if (a.cab) this.cabControl?.cancel(a.cab.id);
+    const speed = Math.hypot(s.vx, s.vz);
+    const ux = s.vx / speed, uz = s.vz / speed;
+    // Thrown on along the car's way and out to the side they stood on, more so off a corner.
+    const ax = Math.cos(s.yaw), az = -Math.sin(s.yaw);
+    const across = (a.z - s.z) * ax - (a.x - s.x) * az;
+    const out = Math.max(-1, Math.min(1, across / (s.halfWidth + BODY_RADIUS))) * 0.45 + (this.random() - 0.5) * 0.3;
+    let dx = ux + -az * out, dz = uz + ax * out;
+    const dl = Math.hypot(dx, dz) || 1;
+    dx /= dl;
+    dz /= dl;
+    const thrown = speed >= THROW_SPEED;
+    const v = speed * (thrown ? 0.85 + this.random() * 0.2 : 0.7);
+    const vy = thrown ? Math.min(1.1, speed * (0.3 + this.random() * 0.15)) : 0;
+    const flight = 2 * vy / GRAVITY;
+    this.fallenList.push({
+      x: a.x, z: a.z, y: 0,
+      vx: dx * v, vz: dz * v, vy,
+      fx: -dx, fz: -dz,
+      look: a.look, scale: a.scale,
+      age: 0,
+      // A gentle knock staggers first; a hard one skips straight to the fall.
+      fall: thrown ? FALL_STAGGER + 0.15 : FALL_STAGGER * 0.6,
+      rate: thrown ? Math.max(0.7, Math.min(2.5, (FALL_DOWN - FALL_STAGGER - 0.15) / Math.max(0.2, flight))) : 1.4,
+      flight,
+      turns: thrown ? Math.min(2, Math.floor(speed / 0.9 + this.random() * 0.6)) : 0,
+      tumble: 0,
+      still: -1,
+      onRoad: this.carriageway(a.x, a.z),
+    });
+    this.hitsSince.push({ x: a.x, z: a.z, dx, dz, speed, strength: Math.min(1, speed / 2) });
+  }
+
+  /** Flies, tumbles and skids the knocked down to a stop; takes them away in time. */
+  private moveFallen(dt: number): void {
+    for (let i = this.fallenList.length - 1; i >= 0; i--) {
+      const f = this.fallenList[i];
+      f.age += dt;
+      if (f.age > FALLEN_SECONDS) {
+        this.fallenList.splice(i, 1);
+        continue;
+      }
+      const airborne = f.y > 0 || f.vy > 0;
+      f.fall += dt * (airborne ? f.rate : 1.4);
+      if (airborne) {
+        f.vy -= GRAVITY * dt;
+        f.y += f.vy * dt;
+        if (f.y <= 0) {
+          f.y = 0;
+          // A hard landing bounces once, low; a soft one stays down.
+          f.vy = -f.vy > BOUNCE_SPEED ? -f.vy * 0.25 : 0;
+          f.flight = f.vy > 0 ? 0 : f.flight;
+          f.vx *= 0.75;
+          f.vz *= 0.75;
+        }
+      }
+      // Somersaults finish as they land, upright again, so the fall clip lays them flat.
+      const u = f.flight > 0 ? Math.min(1, f.age / f.flight) : 1;
+      f.tumble = f.turns * Math.PI * 2 * u * u * (3 - 2 * u)
+        + (f.flight > 0 ? Math.sin(Math.PI * u) * 0.5 : 0);
+      if (f.y > 0) {
+        f.x += f.vx * dt;
+        f.z += f.vz * dt;
+      } else {
+        const v = Math.hypot(f.vx, f.vz);
+        const after = Math.max(0, v - SKID * dt);
+        f.x += f.vx * dt * (v + after) / (2 * (v || 1));
+        f.z += f.vz * dt * (v + after) / (2 * (v || 1));
+        f.vx *= v ? after / v : 0;
+        f.vz *= v ? after / v : 0;
+      }
+      f.onRoad = this.carriageway(f.x, f.z);
+      if (f.still < 0 && f.y <= 0 && f.vy <= 0 && !f.vx && !f.vz && f.fall >= FALL_DOWN) f.still = 0;
+      else if (f.still >= 0) f.still += dt;
     }
   }
 

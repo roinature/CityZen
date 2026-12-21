@@ -1,5 +1,5 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
-import type { BusControl, CabControl } from './people/Crowd.js';
+import type { BusControl, CabControl, CrowdHit, CrowdStriker } from './people/Crowd.js';
 import * as THREE from 'three';
 import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
@@ -265,6 +265,14 @@ export class CityRenderer {
     signal: (x: number, z: number, walkAlongX: boolean) => 'walk' | 'wait' | null,
   ): void {
     this.furniture.setTraffic(cars, signal);
+  }
+
+  /**
+   * The vehicles on the move (cells, cells/s), which knock down the people they
+   * hit; `onHit` hears of each hit, with its strength from 0 to 1.
+   */
+  setStrikers(strikers: () => readonly CrowdStriker[], onHit: ((hit: CrowdHit) => void) | null): void {
+    this.furniture.setStrikers(strikers, onHit);
   }
 
   /** The town's line buses, for people at the stops to board and leave. */

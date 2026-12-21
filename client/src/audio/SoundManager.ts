@@ -430,6 +430,19 @@ export class SoundManager {
         if (s > 0.55) this.play(this.pick('glass'), { gain: 0.3 + 0.6 * (s - 0.55), rate: rand(0.95, 1.1), delay: rand(0.02, 0.06) });
     }
 
+    /**
+     * Someone on foot hit by a car (0 = a knock, 1 = thrown hard): a dull thud
+     * off the bodywork, and for a hard hit the body coming down after it.
+     */
+    triggerPedestrianHit(strength: number): void {
+        if (!this.ctx) return;
+        const s = Math.max(0, Math.min(1, strength));
+        const thud = this.pick('crashLight');
+        if (!thud) return;
+        this.play(thud, { gain: 0.35 + 0.45 * s, rate: rand(0.5, 0.6) });
+        if (s > 0.2) this.play(this.pick('rubble'), { gain: 0.25 + 0.35 * s, rate: rand(0.55, 0.7), delay: 0.35 + 0.6 * s });
+    }
+
     /** Play a notification chime. */
     triggerNotification(): void {
         const chime = this.pick('notify');

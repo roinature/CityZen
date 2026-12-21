@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { CharacterCarPose } from './CharacterCarPose.js';
+import { CharacterCarPose, type CarLegPose } from './CharacterCarPose.js';
 
 /**
  * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
@@ -55,7 +55,7 @@ export class PersonAvatar {
   private feet: { bone: THREE.Object3D; rest: number }[] = [];
   private disposed = false;
   private carRig?: CharacterCarPose;
-  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number } | null = null;
+  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
@@ -148,9 +148,13 @@ export class PersonAvatar {
   }
 
   /** Blend the same skinned character into the seat without swapping models or clips. */
-  carPose(amount: number, duck: number, steer = 0, recline = 0): void {
-    this.seated = { amount, duck, steer, recline };
+  carPose(amount: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
+    this.seated = { amount, duck, steer, recline, entry };
     if (this.figure) this.pose();
+  }
+
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R'): 'L' | 'R' | undefined {
+    return this.carRig?.reachForDoor(target, weight, hand);
   }
 
   bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
@@ -184,7 +188,7 @@ export class PersonAvatar {
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
       this.mixer!.update(0);
       if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer);
-      else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline);
+      else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline, this.seated.entry);
       return;
     }
     const loop = this.phase % 1;

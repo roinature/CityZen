@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar } from './PersonAvatar.js';
+import type { CarLegPose } from './CharacterCarPose.js';
 
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / .21;
 const SHIRTS = [0x2f6fb0, 0xc2453a, 0x3c8d5a, 0xe0a23a, 0x6b4fa0, 0x2d2f33];
@@ -60,14 +61,33 @@ export class PlayerFigure {
     this.avatar.update(dt, distance, rise);
   }
 
-  carPose(seated: number, duck: number, steer = 0, recline = 0): void {
+  carPose(seated: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
     this.resetFallback();
-    for (const hip of this.hips) hip.rotation.z = seated * Math.PI / 2;
+    this.hips.forEach((hip, i) => {
+      hip.rotation.z = seated * Math.PI / 2;
+      if (entry) {
+        const first = (i ? 1 : -1) === -entry.side;
+        const turn = THREE.MathUtils.smoothstep(entry.legs, first ? 0 : .28, first ? .72 : 1);
+        hip.rotation.y = -entry.side * Math.PI / 2 * (1 - turn) - entry.yaw;
+      }
+    });
     for (const knee of this.knees) knee.rotation.z = -seated * Math.PI / 2;
     this.torso.rotation.z = -((.1 - Math.atan(recline)) * seated + .6 * duck);
     for (const arm of this.arms) arm.rotation.z = seated * .5;
     for (const elbow of this.elbows) elbow.rotation.z = seated * .9;
-    this.avatar.carPose(seated, duck, steer, recline);
+    this.avatar.carPose(seated, duck, steer, recline, entry);
+  }
+
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R'): 'L' | 'R' | undefined {
+    const chosen = this.avatar.reachForDoor(target, weight, hand);
+    if (this.fallback.visible) {
+      const local = this.group.worldToLocal(target.clone());
+      const index = (chosen ?? hand ?? (local.z < 0 ? 'L' : 'R')) === 'L' ? 0 : 1;
+      const arm = this.arms[index];
+      arm.rotation.z = Math.atan2(local.x, .155 * BODY_SCALE - local.y) * weight;
+      this.elbows[index].rotation.z = .6 * weight;
+    }
+    return chosen;
   }
 
   bikePose(amount: number, swing = 0, side = 1, steer = 0): void {

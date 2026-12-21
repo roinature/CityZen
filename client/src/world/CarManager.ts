@@ -52,6 +52,8 @@ import { commuterFlow, enteringChance, leavingChance, pickWeighted, type Commute
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
+import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
+import type { CrowdStriker } from './people/Crowd.js';
 import { placeOnGround } from './ground.js';
 
 const CAR_COLORS = [
@@ -364,6 +366,9 @@ export interface PlayerCar {
   z: number;
   yaw: number;
   v: number;
+  /** Half the body's length and width, in cells, when known. */
+  halfLength?: number;
+  halfWidth?: number;
 }
 
 /** A traffic vehicle the player can ride along in. */
@@ -464,6 +469,7 @@ export class CarManager {
   private nearby: Car[] = [];
   /** Stand-in for the player's car: an obstacle that is always "waiting legitimately". */
   private player: Car | null = null;
+  private playerExtents: Extents = { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH };
   /** The car the player is riding in: kept on the road with a new trip whenever it arrives. */
   private riding: Car | null = null;
   private depots = new Map<string, Depot>();
@@ -531,6 +537,7 @@ export class CarManager {
     this.player.z = p.z;
     this.player.yaw = p.yaw;
     this.player.v = p.v;
+    this.playerExtents = { halfLength: p.halfLength ?? BODY_HALF_LEN, halfWidth: p.halfWidth ?? BODY_HALF_WIDTH };
     // Shared with waitingLegitimately(), which caches per frame on real cars only.
     this.player.waitMemo = 1;
   }
@@ -796,6 +803,27 @@ export class CarManager {
     if (!sv?.fare || sv.fare.stage === 'carrying' || sv.fare.stage === 'arrived') return;
     sv.fare = undefined;
     if (sv.dwell > 0) sv.dwell = Math.min(sv.dwell, 0.8);
+  }
+
+  /**
+   * The vehicles that can run people down, moving faster than `minSpeed`
+   * (cells/s), as boxes sliding over the ground: the car the player drives, and
+   * cars still skidding from a crash. Traffic minding its own way yields to
+   * people instead, even where it crosses a sidewalk into a driveway.
+   */
+  strikers(minSpeed: number): CrowdStriker[] {
+    const out: CrowdStriker[] = [];
+    for (const car of this.cars) {
+      if (car.leaving >= 0 || car.handedOff || (car.manual !== 'driving' && !car.knock)) continue;
+      const { vx, vz } = this.motionOf(car);
+      if (Math.hypot(vx, vz) < minSpeed) continue;
+      out.push({ x: car.x, z: car.z, yaw: car.yaw, vx, vz, ...bodyExtents(car.mesh) });
+    }
+    const p = this.player;
+    if (p && Math.abs(p.v) >= minSpeed) {
+      out.push({ x: p.x, z: p.z, yaw: p.yaw, vx: Math.cos(p.yaw) * p.v, vz: -Math.sin(p.yaw) * p.v, ...this.playerExtents });
+    }
+    return out;
   }
 
   /** Positions of the traffic cars, in cells. */

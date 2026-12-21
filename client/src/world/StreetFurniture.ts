@@ -3,7 +3,7 @@ import { collectStreets, streetNamesAt, type StreetNaming } from '@cityzen/share
 import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, ZoneDensity, isRailTrack, isRoad, type PlacedBuilding } from '@cityzen/shared';
 import { NvidiaProps } from './NvidiaProps.js';
-import { Crowd, type CrowdCar, type CrowdDemand, type PedestrianSignal } from './people/Crowd.js';
+import { Crowd, type CrowdCar, type CrowdDemand, type CrowdHit, type CrowdStriker, type PedestrianSignal } from './people/Crowd.js';
 import { CrowdRenderer } from './people/CrowdRenderer.js';
 import { SidewalkGraph } from './people/SidewalkGraph.js';
 import { ParkBenches } from './ParkBenches.js';
@@ -188,6 +188,10 @@ export class StreetFurniture {
   private crowdView = new CrowdRenderer();
   /** Where the town's traffic is, for people to wait for a gap. */
   private cars: () => readonly CrowdCar[] = () => [];
+  /** The vehicles on the move, which knock down whoever they hit. */
+  private strikers: () => readonly CrowdStriker[] = () => [];
+  private onHit: ((hit: CrowdHit) => void) | null = null;
+  private roads: RoadMap = new Map();
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
   private flora = new FloraModels();
   private nvidia = new NvidiaProps(() => {});
@@ -208,6 +212,21 @@ export class StreetFurniture {
     this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
+    const carriageway = (x: number, z: number) => this.onCarriageway(x, z);
+    this.crowd.setCarriageway(carriageway);
+    this.crowdView.setCarriageway(carriageway);
+  }
+
+  /** Whether a point (in cells) is out on a road rather than on its sidewalk. */
+  private onCarriageway(x: number, z: number): boolean {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    const tile = this.roads.get(`${cx},${cz}`);
+    if (!tile) return false;
+    if (!isPaved(tile.type)) return true;
+    const u = x - cx, v = z - cz;
+    // From the middle of each side (east, south, west, north) in to the point.
+    const inset = [1 - u, 1 - v, u, v];
+    return SIDES.every(([dx, dz], d) => this.roads.has(`${cx + dx},${cz + dz}`) || inset[d] > SIDEWALK);
   }
 
   /** A stand-in the imported model has replaced: hidden however near or far the town is. */
@@ -268,8 +287,16 @@ export class StreetFurniture {
       this.crowdView.hide();
       return;
     }
-    this.crowd.update(dt, this.cars());
-    this.crowdView.update(dt, this.crowd.walkers);
+    this.crowd.update(dt, this.cars(), this.strikers());
+    const hits = this.crowd.takeHits();
+    this.crowdView.update(dt, this.crowd.walkers, this.crowd.fallen, hits);
+    if (this.onHit) for (const hit of hits) this.onHit(hit);
+  }
+
+  /** The vehicles that can knock people down, and who to tell when one does. */
+  setStrikers(strikers: () => readonly CrowdStriker[], onHit: ((hit: CrowdHit) => void) | null): void {
+    this.strikers = strikers;
+    this.onHit = onHit;
   }
 
   /** How many live in town, and where: sets how busy the sidewalks are. */
@@ -517,6 +544,7 @@ export class StreetFurniture {
     }
     this.addLamps(lamps);
     if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
+    this.roads = roads;
     this.crowd.setGraph(SidewalkGraph.build(buildings, roads, gridSize, isWater));
     // A shelter that failed to load leaves its slot's bench and bin in place.
     this.stopSlots = { benches: stopBenches, bins: stopBins, keptBenches: benches, keptBins: bins };
@@ -664,6 +692,7 @@ export class StreetFurniture {
     if (!keepCrowd) {
       this.crowd.clear();
       this.crowdView.hide();
+      this.crowdView.clearBlood();
     }
     // Show what distant mode hid; a rebuild while distant hides it again.
     for (const child of this.distantHidden) child.visible = true;
