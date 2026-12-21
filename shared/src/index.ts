@@ -298,7 +298,7 @@ export { PopulationManager } from './sim/PopulationManager.js';
 export type { SerializedPerson } from './sim/PopulationManager.js';
 export { isPackedPopulation, type PackedPopulation } from './sim/packedPopulation.js';
 export { CityRoom } from './sim/CityRoom.js';
-export type { CityMessageSink } from './sim/CityRoom.js';
+export type { CityMessageSink, MaintenanceResult } from './sim/CityRoom.js';
 export { WorldTickEngine } from './sim/WorldTickEngine.js';
 export type { TickRoom, WorldBroadcaster, WorldTickEngineOptions } from './sim/WorldTickEngine.js';
 

@@ -40,7 +40,10 @@ import {
 import { createStarterLayout } from '../logic/starterLayout.js';
 import { planTown, type TownSettings } from '../logic/townPlan.js';
 import { DENSIFIED_ZONE_LEVEL, getDensifyCost, getNextZoneDensity } from '../logic/zoning.js';
-import { planMaintenance, type MaintenanceCategory } from '../logic/autoMaintain.js';
+import {
+  planMaintenance, type MaintenanceCategory, type MaintenanceOptions, type MaintenancePlan,
+} from '../logic/autoMaintain.js';
+
 import { formatMoney } from '../constants/money.js';
 import type { WaterDeal, WaterSupplier } from '../logic/waterImports.js';
 import { getOppositeDirection } from '../logic/edgeConnections.js';
@@ -98,6 +101,15 @@ export interface CityMessageSink {
     cityId?: string, playerId?: string, displayType?: string,
   ): unknown;
 }
+
+export type MaintenanceResult = {
+  success: boolean;
+  cost?: number;
+  actionCount?: number;
+  waterDeals?: WaterDeal[];
+  error?: string;
+};
+
 
 /**
  * The authoritative rules for one city: placement, demolition, budget, loans and
@@ -1302,15 +1314,36 @@ export class CityRoom {
   autoMaintain(
     playerId: string, categories: readonly MaintenanceCategory[], budget: number, modernize = true,
     waterSuppliers?: readonly WaterSupplier[], keepSolvent = false,
-  ): { success: boolean; cost?: number; actionCount?: number; waterDeals?: WaterDeal[]; error?: string } {
+  ): MaintenanceResult {
+    const plan = planMaintenance(this.state, this.maintenanceOptions(categories, budget, modernize, waterSuppliers));
+    return this.applyMaintenancePlan(playerId, plan, waterSuppliers, keepSolvent);
+  }
+
+  /** What `planMaintenance` is asked for this city, so the planning can also happen elsewhere (a worker). */
+  maintenanceOptions(
+    categories: readonly MaintenanceCategory[], budget: number, modernize = true, waterSuppliers?: readonly WaterSupplier[],
+  ): MaintenanceOptions {
     const limit = this.unlimitedMoney ? budget : Math.min(budget, this.state.resources.money);
-    const plan = planMaintenance(this.state, { categories, budget: limit, modernize, waterSuppliers });
+    return { categories, budget: limit, modernize, waterSuppliers };
+  }
+
+  /**
+   * Carries out a plan made by `planMaintenance`. The plan may have been made a moment ago
+   * against a copy of the city: work that no longer fits is skipped, and a plan the town
+   * can no longer pay for is turned down whole.
+   */
+  applyMaintenancePlan(
+    playerId: string, plan: MaintenancePlan, waterSuppliers?: readonly WaterSupplier[], keepSolvent = false,
+  ): MaintenanceResult {
     if (!plan.actions.length) {
       return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
     }
 
     if (keepSolvent && !this.unlimitedMoney && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
       return { success: false, error: 'The upkeep would leave the city losing money' };
+    }
+    if (!this.unlimitedMoney && plan.cost > this.state.resources.money) {
+      return { success: false, error: 'Not enough money for the work any more' };
     }
 
     const realIds = new Map<string, string>();

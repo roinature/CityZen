@@ -64,3 +64,30 @@ test('an automatic run leaves out work whose upkeep the town cannot earn', () =>
   assert.equal(room.state.buildings.length, before);
   assert.equal(room.autoMaintain('owner', ['power'], 8e8).success, true, 'the player still can');
 });
+
+test('a plan made off the page is ordered when it comes back, one town at a time, and dropped if turned off meanwhile', async () => {
+  const { planMaintenance } = await import('@cityzen/shared');
+  const { host, worked, run } = fixture();
+  const waiting: (() => void)[] = [];
+  // Stands in for the worker: answers later, not while the tick runs.
+  (host as unknown as { maintainPlanner: unknown }).maintainPlanner = {
+    plan: (city: Parameters<typeof planMaintenance>[0], options: Parameters<typeof planMaintenance>[1], done: (p: unknown) => void) => {
+      const copy = structuredClone(city);
+      waiting.push(() => done(planMaintenance(copy, options)));
+    },
+    dispose() {},
+  };
+  try {
+    host.setAutoMaintenance(SETTINGS);
+    run(60);
+    assert.equal(waiting.length, 1, 'no second town is started while one is being planned');
+    assert.deepEqual(worked, []);
+    waiting.shift()!();
+    assert.equal(worked.length, 1);
+    run(60);
+    assert.equal(waiting.length, 1);
+    host.setAutoMaintenance(null);
+    waiting.shift()!();
+    assert.equal(worked.length, 1, 'turned off before the plan came back');
+  } finally { host.stop(); }
+});
