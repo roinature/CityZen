@@ -778,6 +778,18 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'constructionClaim': {
+        if (!isOwner) return { success: false, code: 'FORBIDDEN' };
+        const res = room.claimConstructionCrew(String(args.buildingId || ''));
+        if (res.success) this.markDirty();
+        return res;
+      }
+      case 'constructionStart': {
+        if (!isOwner) return { success: false, code: 'FORBIDDEN' };
+        const res = room.startConstructionCrew(String(args.buildingId || ''));
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'emergencyResolve': {
         const res = room.resolveEmergency(String(args.emergencyId || ''));
         if (res.success) this.markDirty();

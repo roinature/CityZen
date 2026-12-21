@@ -39,6 +39,34 @@ function stateOf(model: THREE.Object3D): DamageState {
   return model.userData.damage ??= { total: 0, owned: [], originals: [], paints: [], smoke: null, smokeTime: 0 } satisfies DamageState;
 }
 
+/** A single knock slower than this (cells/s of velocity change, about 13 km/h) is only a scrape: no damage at all. */
+export const SCRAPE_DELTA_V = 0.35;
+/** How much harder knocking (cells/s, summed) the bumpers soak up before the body dents. */
+const BUMP_RESERVE = 1.5;
+/** The most of one hit the reserve takes (about 30 km/h): a big crash still dents. */
+const BUMP_RESERVE_PER_HIT = 0.8;
+/** How fast the reserve comes back, per second without a knock: full again in about half a minute. */
+const BUMP_RESERVE_REFILL = 0.05;
+/** Share of the old damage rate a hit does once past the reserve. */
+const DRIVER_DAMAGE_SHARE = 0.6;
+
+/**
+ * Bumpers for the car the player drives: scrapes and light knocks leave no
+ * mark, and a reserve that refills with time soaks up the first harder ones.
+ * Returns the velocity change (cells/s) left to dent the car with; 0 if none.
+ * `now` is in seconds.
+ */
+export function absorbBump(model: THREE.Object3D, deltaV: number, now = performance.now() / 1000): number {
+  if (deltaV < SCRAPE_DELTA_V) return 0;
+  const bumps: { left: number; at: number } = model.userData.bumps ??= { left: BUMP_RESERVE, at: now };
+  bumps.left = Math.min(BUMP_RESERVE, bumps.left + Math.max(0, now - bumps.at) * BUMP_RESERVE_REFILL);
+  bumps.at = now;
+  const hit = deltaV - SCRAPE_DELTA_V;
+  const soaked = Math.min(bumps.left, hit, BUMP_RESERVE_PER_HIT);
+  bumps.left -= soaked;
+  return (hit - soaked) * DRIVER_DAMAGE_SHARE;
+}
+
 /** Total damage of a vehicle model, 0 (pristine) to 1 (wrecked). */
 export function vehicleDamage(model: THREE.Object3D | undefined): number {
   return (model?.userData.damage as DamageState | undefined)?.total ?? 0;

@@ -1,5 +1,6 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
-import type { BusControl, CabControl } from './people/Crowd.js';
+import type { BusControl, CabControl, CrowdHit, CrowdStriker } from './people/Crowd.js';
+import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
 import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
@@ -20,6 +21,7 @@ import { StreetFurniture } from './StreetFurniture.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
+import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
@@ -64,6 +66,7 @@ export class CityRenderer {
   private seriesFocus = new ServiceSeriesFocus();
   private placementFocus: { type: BuildingType; excludeId: string | null } | null = null;
   private emergencies = new EmergencyEffects();
+  private workers = new WorkerFigures(true);
   private serviceReactions = new ServiceReactionEffects();
   private surface: THREE.Mesh | null = null;
   private roadSurface = new RoadSurface();
@@ -108,6 +111,7 @@ export class CityRenderer {
       this.serviceCoverage.group,
       this.seriesFocus.group,
       this.emergencies.group,
+      this.workers.group,
       this.serviceReactions.group,
       this.airTraffic.group,
     );
@@ -267,6 +271,26 @@ export class CityRenderer {
     this.furniture.setTraffic(cars, signal);
   }
 
+  emergencyCrewControl() { return this.workers.vehicleControl(); }
+
+  /**
+   * The vehicles on the move (cells, cells/s), which knock down the people they
+   * hit; `onHit` hears of each hit, with its strength from 0 to 1.
+   */
+  setStrikers(strikers: () => readonly CrowdStriker[], onHit: ((hit: CrowdHit) => void) | null): void {
+    this.furniture.setStrikers(strikers, onHit);
+  }
+
+  /** Who to tell when a car knocks over a bin, bench, street sign or lamp post. */
+  setPropHitListener(listener: ((hit: PropHit) => void) | null): void {
+    this.furniture.setPropHitListener(listener);
+  }
+
+  /** How loud broken hydrants gush at the camera, 0 to 1. */
+  waterGush(): number {
+    return this.furniture.waterGush();
+  }
+
   /** The town's line buses, for people at the stops to board and leave. */
   setBusControl(control: BusControl | null): void {
     this.furniture.crowd.setBusControl(control);
@@ -323,6 +347,7 @@ export class CityRenderer {
     this.furniture.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
+    this.workers.group.visible = !this.distant;
     for (const { group, type } of this.models.values()) group.visible = (!massing || keepsModel(type)) && (!transport || isTransportType(type));
     if (massing === this.impostorMassing) return;
     this.impostorMassing = massing;
@@ -577,6 +602,8 @@ export class CityRenderer {
         if (clock.speed) this.clockFraction = Math.min(1, this.clockFraction + deltaTime * 1000 / TICK_INTERVAL_MS);
         this.construction.update(clock.gameTimeMs + this.clockFraction * clock.speed * GAME_MS_PER_TICK, clock.gameTimeMs);
       }
+      // Vehicle crews keep progressing while hidden so their vehicles can collect them.
+      this.workers.update(deltaTime, this.state, this.transportView);
       if (this.distant) {
         // Seen from afar only planes move, on their way between towns. Besides that, the windows follow the night, and roads and track being laid grow.
         this.syncImpostor();
@@ -814,6 +841,7 @@ export class CityRenderer {
     this.furniture.clear();
     this.utilities.clear();
     this.emergencies.clear();
+    this.workers.clear();
     this.serviceReactions.clear();
     this.clearSelectionHighlight();
     this.seriesFocus.clear();

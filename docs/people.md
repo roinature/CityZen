@@ -41,6 +41,108 @@ All Rocketbox adults share a skeleton, so another person only needs `CHARACTER` 
 `TEXTURES` changed in `scripts/build-explorer.py`. Gaits are baked on the spot, all
 starting on the same footfall, with the metres per loop in the scene's extras.
 
+## Worker crews
+
+Construction, fire, police and medical staff use four additional Rocketbox
+profession characters: `Construction_Male_01`, `Fire_Male_01`, `Police_Male_01`
+and `Medical_Female_01`. Their optimized GLBs and MIT notices are in
+`client/public/models/workers/`. They are also available in Model Gallery → People.
+
+Run `npm run models:workers:sources` to fetch the FBXs, colour/normal TGAs and
+motion clips from the pinned upstream revision into the ignored Rocketbox source
+cache. Run `npm run models:workers` with Blender installed to rebuild the four
+GLBs. The bake reuses the explorer's material conversion and bone animation
+helpers, retaining uniforms, helmets, hair and equipment. Each asset includes
+idle, in-place walk and role-specific work clips. Construction uses Rocketbox's
+`m_work_mid`, police use `m_cell_phone_talk_01` with a radio, and medical staff use
+`m_crouch_gestic` with a medical kit. The firefighter's planted two-hand hose
+stance and sweeping motion are authored by `build-workers.py`.
+
+`people/WorkerAssignments.ts` assigns two construction workers to each active
+construction footprint. Emergency crews are deployed by their actual fire engine,
+police car or ambulance when it reaches its incident. `main.ts` connects
+`CarManager.emergencyCrews` to `CityRenderer.emergencyCrewControl()`. Robbery uses
+the police model. Responders are never spawned independently at the building in
+the game. Pending jobs have no crew. Duplicate
+construction footprints share a crew; responders have priority within a limit of
+48 people per town. Staff face their building from its road-facing edge; road and
+rail crews stand on the work site's verge. These are visual assignments and do
+not change staffing counts, construction timing or incident resolution.
+
+`people/WorkerFigures.ts` lazily loads each profession once across towns and
+clones its skeleton while sharing geometry and textures. Idle phases vary per
+worker. `WorkerMotion.ts` gives each person an approach, work and departure phase:
+construction workers follow a short route along the same frontage or verge,
+turn toward the job, blend into their work clip, then retrace that route.
+`vehicleCrewAssignments` instead derives an incident-facing cabin exit from the
+assigned vehicle's live pose and body bounds. Two responders leave that doorway
+in sequence, clear the vehicle body, reach the curb and walk along the frontage.
+The return trip follows the same route back to the same vehicle, then blends
+into a seated/ducked boarding pose before the people disappear inside the cabin.
+These are local incident routes; the vehicle drives the trip from the depot.
+Distance drives
+walk phase to keep feet planted. Construction approaches are shorter so that
+even one-second road jobs have time to show work. Movement and work respect pause and game speed;
+cancelled approaches turn back from the person's actual position. A recall during
+disembarking reverses that transition from its current position.
+
+`EmergencyCrewControl.ts` is the handshake between people and traffic. The work
+timer only counts down once the crew is working. The incident resolves when that
+timer finishes; the vehicle stays stopped while everyone walks back and boards.
+Only the final boarding acknowledgement allows the homeward route to begin.
+Cancelled/removed incidents recall the crew, without reporting a second outcome.
+Vehicle disposal/takeover releases the crew; missing models and clearing a town
+cannot leave orphaned sessions. Crews continue progressing while hidden in a
+distant town or the Transport view so they cannot strand vehicles there.
+
+`EmergencyVehicleDoors.ts` extracts cab-side panels from the existing body,
+preserving UVs and material groups, and poses them for entry/exit. It uses
+instance-owned geometry and restores the original cached geometry on disposal or
+a delayed detailed-model replacement. It supports the detailed fire/police
+models and the procedural ambulance.
+
+Construction uses the same delivery/boarding controller with a yellow contractor
+pickup (`ConstructionTruck.ts`). `CarManager` sends up to four trucks from real
+road entrances or operational service garages to reachable work sites. Trucks
+participate in normal road traffic, stop to unload two construction workers,
+wait beside the site, collect the crew on completion/cancellation, then take a
+normal retirement route out of town or back into a garage. The detailed pickup's
+existing door rig is used; a procedural pickup with working doors covers loading.
+Production renderers only draw construction crews delivered by these vehicles.
+
+The owner's `constructionClaim` command reserves a reachable site while its truck
+is en route (`construction.crewPending`). Work remains non-operational and its
+construction mask stays at the start until the crew reaches the work points.
+`constructionStart` then rebases the original work duration to the host clock.
+Duplicate arrival reports do not restart work. A claimed first road/rail segment
+also reserves the remaining adjoining segments in its stroke, preserving order.
+The building inspector shows “Waiting for construction crew” during delivery.
+Sites without a truck route retain automatic construction. Disconnection or a
+120-game-hour delivery timeout releases reservations, and paused clocks preserve
+them. This fallback also allows older/no-visual clients to keep building.
+
+`WorkerEquipment.ts` adds hand-following tools/radios, a ground medical kit, and a
+fire hose/nozzle with a pulsing water stream during work. Props are hidden while
+walking and disposed with the worker. Crews follow terrain and sidewalk height
+and are hidden in distant towns. Transport view keeps only
+construction crews serving visible transport work. Town clearing and late asset
+loads cannot leave orphaned workers.
+
+`client/tests/workers.test.ts` checks deployment timing, role mapping, placement,
+limits, view filtering, walking/cancellation/departure, and each shipped GLB's
+rig, animations and grounding.
+`node scripts/check-workers.mjs` (with Vite running) checks browser rendering,
+walking, working, pause, and cleanup during delayed loading, and saves a crew
+preview. Set `QA_VIDEO=1` to also record a short animated preview.
+`node scripts/check-emergency-crews.mjs` checks all four vehicle/crew pairings,
+door motion, walk-in, work, pause, return and boarding. `QA_VIDEO=1` records a
+complete firefighter exit/work/boarding preview. Traffic tests verify that the
+actual assigned vehicle cannot start work or depart before the crew is ready.
+Set `QA_KIND=construction QA_VIDEO=1` to record the contractor pickup sequence.
+Shared construction tests cover delivery reservations, original work duration,
+road stroke ordering, pause, disconnects and timeouts; traffic tests cover truck
+delivery, waiting, pickup and cancellation.
+
 ## Rendering
 
 `client/src/world/people/PeopleFigures.ts` loads the bake once and builds

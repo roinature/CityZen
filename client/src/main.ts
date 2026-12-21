@@ -54,6 +54,7 @@ import { UnconnectedRoadOverlay } from './scene/UnconnectedRoadOverlay.js';
 import { createTerrain } from './world/Terrain.js';
 import { setTerrainRelief } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
+import { MIN_STRIKE_SPEED } from './world/people/Crowd.js';
 import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
 import { ResourceBar } from './ui/ResourceBar.js';
@@ -223,11 +224,19 @@ onHeightFieldChange(field => {
 // The player's other towns and open land on the tiles around the town on screen.
 const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
+carManager.emergencyCrews = cityRenderer.emergencyCrewControl();
+carManager.claimConstructionCrew = id => !isReadOnlyCity && gameClient ? gameClient.claimConstructionCrew(id, playerId) : Promise.resolve(false);
+carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) void gameClient.startConstructionCrew(id, playerId); };
 const boatManager = new BoatManager(sceneManager.scene);
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
+cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => soundManager.triggerPedestrianHit(hit.strength));
+cityRenderer.setPropHitListener(hit => {
+  soundManager.triggerPropHit(hit.kind, hit.strength);
+  if (hit.player) exploreMode.bumpVehicle(hit.loss);
+});
 cityRenderer.setBusControl({ buses: () => carManager.getLineBuses(), hold: (id, seconds) => carManager.holdLineBus(id, seconds) });
 cityRenderer.setCabControl({
   available: () => carManager.hasCabs(),
@@ -2194,7 +2203,7 @@ function gameLoop(now = performance.now()): void {
   regionView.setOverview(!exploreMode.isActive());
   regionView.update(deltaTime, isNight, focus, paused);
   if (!paused) {
-    carManager.update(deltaTime, cityRenderer.getOperatingCity());
+    carManager.update(deltaTime, cityRenderer.getOperatingCity(), cityState);
     boatManager.update(deltaTime, cityRenderer.getOperatingCity());
     trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
@@ -2259,6 +2268,7 @@ function gameLoop(now = performance.now()): void {
     // The shore search samples the map, so it runs a few times a second.
     if (exploring && ++soundWaterFrame % 20 === 0) soundNearWater = exploreMode.waterNearby();
     soundManager.updateEngine(exploring ? exploreMode.getEngine() : null);
+    soundManager.setWaterGush(cityRenderer.waterGush());
     soundManager.updateScene({
       roads: paused ? 0 : roadCount,
       parks: parkCount,

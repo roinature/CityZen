@@ -3,6 +3,7 @@ import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
 
 export interface LampPlacement { x: number; z: number; dx: number; dz: number }
 export const STREETLIGHT_HEIGHT = 0.82;
@@ -37,8 +38,15 @@ function loadParts(): Promise<Part[]> {
 }
 
 /** Real-metre Forma asset, instanced at the existing streetlight height. */
-export class Streetlights {
+export class Streetlights implements KnockableSet {
   readonly group = new THREE.Group();
+  readonly kind = 'lamp' as const;
+  private knocks = new InstancedKnock(this.group);
+  private standing: PropItem[] = [];
+  /** Each lit glass material, and the unlit one it was cloned from: a fallen lamp is dark. */
+  private unlit = new Map<THREE.Material, THREE.Material>();
+  /** Told when lamp `i` is knocked out (false) or stood back up (true), to put its light out or on. */
+  onLit: ((i: number, lit: boolean) => void) | null = null;
   private parts: Part[] | undefined;
   private loading = false;
   private nightAmount = 0;
@@ -74,6 +82,7 @@ export class Streetlights {
 
   private build(): void {
     if (!this.placements.length) return;
+    this.standing = this.placements.map(p => ({ x: p.x, z: p.z, fx: p.dx, fz: p.dz }));
     const transform = new THREE.Object3D();
     for (const { geometry, material } of this.parts!) {
       // Each city owns its night state; never mutate the shared GLB material.
@@ -83,6 +92,7 @@ export class Streetlights {
         diffuser.emissive.setHex(0xffc77a);
         diffuser.emissiveIntensity = this.nightAmount * 1.5;
         this.diffusers.push(diffuser);
+        this.unlit.set(diffuser, material);
         instanceMaterial = diffuser;
       }
       const mesh = new THREE.InstancedMesh(geometry, instanceMaterial, this.placements.length);
@@ -101,7 +111,31 @@ export class Streetlights {
     }
   }
 
+  /** The standing lamps, once the model is built; for cars to knock over. */
+  items(): readonly PropItem[] {
+    return this.standing;
+  }
+
+  knockOut(i: number): THREE.Object3D | null {
+    const copy = this.knocks.knockOut(i, m => this.unlit.get(m) ?? m);
+    if (copy) this.onLit?.(i, false);
+    return copy;
+  }
+
+  standUp(i: number): void {
+    if (!this.knocks.isDown(i)) return;
+    this.knocks.standUp(i);
+    this.onLit?.(i, true);
+  }
+
+  isDown(i: number): boolean {
+    return this.knocks.isDown(i);
+  }
+
   clear(): void {
+    this.knocks.reset();
+    this.standing = [];
+    this.unlit.clear();
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       (child as THREE.InstancedMesh).dispose(); // Geometry and materials belong to the shared cache.

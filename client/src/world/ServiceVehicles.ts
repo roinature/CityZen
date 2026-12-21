@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWheelPivot } from './VehicleWheels.js';
+import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js';
 import {
   BuildingType,
   SERVICE_BUILDING_FLEETS,
@@ -306,6 +307,7 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
     let disposed = false;
     let imported: THREE.Group | undefined;
     const disposeBody = () => {
+      disposeEmergencyVehicleDoors(group);
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       for (const child of [...group.children]) {

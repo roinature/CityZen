@@ -125,6 +125,8 @@ export class SoundManager {
     // Per-channel switches, so one layer can be silenced without touching its volume.
     private _musicOn = true;
     private _sfxOn = true;
+    /** The rush of water from broken hydrants, while one is in earshot. */
+    private gush: { source: AudioBufferSourceNode; bus: GainNode; level: number } | null = null;
     private _ambienceOn = true;
     /** The player has interacted, so the browser lets sound play. */
     private unlocked = false;
@@ -428,6 +430,90 @@ export class SoundManager {
         this.play(hit, { gain: 0.45 + 0.55 * s, rate: rand(0.9, 1.05) - 0.1 * s });
         if (s >= 0.4) this.play(this.pick('crashLight'), { gain: 0.5 * s, rate: rand(0.8, 0.95), delay: rand(0.03, 0.08) });
         if (s > 0.55) this.play(this.pick('glass'), { gain: 0.3 + 0.6 * (s - 0.55), rate: rand(0.95, 1.1), delay: rand(0.02, 0.06) });
+    }
+
+    /**
+     * Someone on foot hit by a car (0 = a knock, 1 = thrown hard): a dull thud
+     * off the bodywork, and for a hard hit the body coming down after it.
+     */
+    triggerPedestrianHit(strength: number): void {
+        if (!this.ctx) return;
+        const s = Math.max(0, Math.min(1, strength));
+        const thud = this.pick('crashLight');
+        if (!thud) return;
+        this.play(thud, { gain: 0.35 + 0.45 * s, rate: rand(0.5, 0.6) });
+        if (s > 0.2) this.play(this.pick('rubble'), { gain: 0.25 + 0.35 * s, rate: rand(0.55, 0.7), delay: 0.35 + 0.6 * s });
+    }
+
+    /**
+     * A car knocking over street furniture: a hollow bin, a bench going over,
+     * a sign pole's clang, or a lamp post coming down with its glass.
+     */
+    triggerPropHit(kind: 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant', strength: number): void {
+        if (!this.ctx) return;
+        const s = Math.max(0, Math.min(1, strength));
+        if (kind === 'bin') {
+            this.play(this.pick('crashLight'), { gain: 0.3 + 0.3 * s, rate: rand(1.15, 1.35) });
+            this.play(this.pick('rubble'), { gain: 0.2, rate: rand(1.1, 1.3), delay: rand(0.25, 0.45) });
+        } else if (kind === 'bench') {
+            this.play(this.pick('crashLight'), { gain: 0.45 + 0.35 * s, rate: rand(0.75, 0.9) });
+            this.play(this.pick('rubble'), { gain: 0.35, rate: rand(0.8, 1), delay: rand(0.3, 0.5) });
+        } else if (kind === 'sign') {
+            this.play(this.pick('crashLight'), { gain: 0.4 + 0.3 * s, rate: rand(1.4, 1.6) });
+            this.play(this.pick('crashLight'), { gain: 0.3, rate: rand(1.5, 1.7), delay: rand(0.7, 0.9) });
+        } else if (kind === 'hydrant') {
+            // Cast iron cracking off its pipe, then clanking down the road.
+            this.play(this.pick('crashHeavy'), { gain: 0.5 + 0.4 * s, rate: rand(1.25, 1.45) });
+            this.play(this.pick('crashLight'), { gain: 0.35, rate: rand(1.6, 1.8), delay: rand(0.35, 0.5) });
+        } else {
+            this.play(this.pick('crashHeavy'), { gain: 0.55 + 0.4 * s, rate: rand(0.9, 1.05) });
+            this.play(this.pick('glass'), { gain: 0.5, rate: rand(0.95, 1.1), delay: rand(0.02, 0.06) });
+            // The post hits the ground a moment later.
+            this.play(this.pick('crashHeavy'), { gain: 0.45, rate: rand(0.7, 0.8), delay: rand(1, 1.3) });
+        }
+    }
+
+    /**
+     * The rush of a broken hydrant: filtered noise, its loudness 0-1 by how
+     * near the nearest one is. Called every frame; silent when 0.
+     */
+    setWaterGush(level: number): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running') return;
+        const target = Math.max(0, Math.min(1, level));
+        if (!this.gush) {
+            if (target <= 0) return;
+            const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+            const data = noise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+            const source = ctx.createBufferSource();
+            source.buffer = noise;
+            source.loop = true;
+            const body = ctx.createBiquadFilter();
+            body.type = 'bandpass';
+            body.frequency.value = 900;
+            body.Q.value = 0.5;
+            const hiss = ctx.createBiquadFilter();
+            hiss.type = 'lowpass';
+            hiss.frequency.value = 4500;
+            const bus = ctx.createGain();
+            bus.gain.value = 0;
+            source.connect(body).connect(hiss).connect(bus).connect(this.sfxGain);
+            source.start();
+            this.gush = { source, bus, level: 0 };
+        }
+        const gush = this.gush;
+        if (Math.abs(target - gush.level) < 0.01) return;
+        gush.level = target;
+        gush.bus.gain.setTargetAtTime(target * 0.35, ctx.currentTime, 0.25);
+        if (target > 0) return;
+        // Out of earshot: let it fade, then free it.
+        setTimeout(() => {
+            if (this.gush !== gush || gush.level > 0) return;
+            gush.source.stop();
+            gush.bus.disconnect();
+            this.gush = null;
+        }, 1500);
     }
 
     /** Play a notification chime. */

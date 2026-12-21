@@ -447,6 +447,11 @@ export class ExploreMode {
     return this.traveller?.engineState?.() ?? null;
   }
 
+  /** The vehicle being driven ran into something loose and lost `loss` of its speed. */
+  bumpVehicle(loss: number): void {
+    this.traveller?.bump?.(loss);
+  }
+
   setCrashListener(listener: (strength: number) => void): void {
     this.world.onCrash = listener;
   }

@@ -270,46 +270,52 @@ def material_for(slot, temp):
     return made
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-scene.render.fps = 30
-clips = [(name, sample(f'{file}.max.fbx'), gait) for name, file, gait in CLIPS]
-library = sample_library({'Jump_Start': JUMP_FRAMES, 'Jump_Land': LAND_FRAMES})
+def main():
+    global scene
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    clips = [(name, sample(f'{file}.max.fbx'), gait) for name, file, gait in CLIPS]
+    library = sample_library({'Jump_Start': JUMP_FRAMES, 'Jump_Land': LAND_FRAMES})
 
-character, parts = load(f'{CHARACTER}.fbx')
-character.animation_data_clear()
-for action in list(bpy.data.actions):
-    bpy.data.actions.remove(action)
-for bone in character.pose.bones:
-    bone.matrix_basis = Matrix()
-bpy.context.view_layer.update()
-body = next(o for o in parts if o.type == 'MESH')
-for o in parts:
-    if o.type == 'EMPTY':
-        bpy.data.objects.remove(o)
-scene['height'] = round(max((body.matrix_world @ v.co).z for v in body.data.vertices), 4)
+    character, parts = load(f'{CHARACTER}.fbx')
+    character.animation_data_clear()
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action)
+    for bone in character.pose.bones:
+        bone.matrix_basis = Matrix()
+    bpy.context.view_layer.update()
+    body = next(o for o in parts if o.type == 'MESH')
+    for o in parts:
+        if o.type == 'EMPTY':
+            bpy.data.objects.remove(o)
+    scene['height'] = round(max((body.matrix_world @ v.co).z for v in body.data.vertices), 4)
 
-idle = next(frames for name, frames, _ in clips if name == 'idle')
-jump, land = jump_and_land(Poser(character, idle[0]), *library)
-clips += [('jump', jump, False), ('land', land, False)]
+    idle = next(frames for name, frames, _ in clips if name == 'idle')
+    jump, land = jump_and_land(Poser(character, idle[0]), *library)
+    clips += [('jump', jump, False), ('land', land, False)]
 
-for name, frames, gait in clips:
-    if gait:
-        frames, stride = on_the_spot(frames)
-        scene[f'stride_{name}'] = round(stride, 4)
-        print(f'{name}: {stride:.2f} m a loop, {stride / ((len(frames) - 1) / 30):.2f} m/s')
-    animate(character, name, frames)
-for bone in character.pose.bones:
-    bone.matrix_basis = Matrix()
+    for name, frames, gait in clips:
+        if gait:
+            frames, stride = on_the_spot(frames)
+            scene[f'stride_{name}'] = round(stride, 4)
+            print(f'{name}: {stride:.2f} m a loop, {stride / ((len(frames) - 1) / 30):.2f} m/s')
+        animate(character, name, frames)
+    for bone in character.pose.bones:
+        bone.matrix_basis = Matrix()
 
-OUT.parent.mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory() as folder:
-    for slot in body.material_slots:
-        slot.material = material_for(slot.material, pathlib.Path(folder))
-    bpy.ops.export_scene.gltf(
-        filepath=str(OUT), export_format='GLB', export_yup=True, export_extras=True,
-        export_animations=True, export_animation_mode='NLA_TRACKS', export_frame_range=False,
-        export_optimize_animation_size=True, export_image_format='AUTO', export_morph=False,
-        export_influence_nb=4, export_tangents=False)
-body.data.calc_loop_triangles()
-print(f'{OUT.name}: {OUT.stat().st_size} bytes, {len(body.data.loop_triangles)} triangles, {scene["height"]} m')
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        for slot in body.material_slots:
+            slot.material = material_for(slot.material, pathlib.Path(folder))
+        bpy.ops.export_scene.gltf(
+            filepath=str(OUT), export_format='GLB', export_yup=True, export_extras=True,
+            export_animations=True, export_animation_mode='NLA_TRACKS', export_frame_range=False,
+            export_optimize_animation_size=True, export_image_format='AUTO', export_morph=False,
+            export_influence_nb=4, export_tangents=False)
+    body.data.calc_loop_triangles()
+    print(f'{OUT.name}: {OUT.stat().st_size} bytes, {len(body.data.loop_triangles)} triangles, {scene["height"]} m')
+
+
+if __name__ == "__main__":
+    main()

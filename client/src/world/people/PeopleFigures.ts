@@ -29,6 +29,8 @@ export interface ClipData {
   name: string; walk: boolean; duration: number; frames: number; row: number;
   /** Metres covered by one loop, for walks. */
   stride?: number;
+  /** Played once and held at its end, never looped or picked as an idle. */
+  oneShot?: boolean;
 }
 interface PeopleData {
   height: number; bones: number;

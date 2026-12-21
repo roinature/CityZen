@@ -90,6 +90,8 @@ export interface CityConnection {
   setGameSpeed(speed: number, playerId?: string): Promise<void>;
   reportEmergencyResponding(emergencyId: string, playerId?: string): Promise<void>;
   reportEmergencyResolved(emergencyId: string, playerId?: string): Promise<void>;
+  claimConstructionCrew(buildingId: string, playerId?: string): Promise<boolean>;
+  startConstructionCrew(buildingId: string, playerId?: string): Promise<void>;
   leave(playerId?: string): Promise<void>;
   disconnect(): void;
   /** Optional: write unsaved local state to storage now (P2P mode). */

@@ -8,7 +8,7 @@ import { createContactShadow } from '../CarManager.js';
 import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
-import { nearbyVehicleDoor, setVehicleDoor, toggleVehicleDoor, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
+import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
@@ -95,7 +95,11 @@ export class WalkTraveller implements Traveller {
   private get fallback(): THREE.Group { return this.character.fallback; }
   private get avatar() { return this.character.avatar; }
   private carDoor: { target: Rideable; side: DoorSide; row: DoorRow } | null = null;
-  private boarding: { target: Rideable; elapsed: number } | null = null;
+  private boarding: {
+    target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
+    phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
+    route: THREE.Vector3[]; from: number; hand?: 'L' | 'R';
+  } | null = null;
 
   constructor() {
     const shadow = createContactShadow();
@@ -226,7 +230,8 @@ export class WalkTraveller implements Traveller {
   }
 
   prompt(): string | null {
-    if (this.boarding) return 'Opening door…';
+    if (this.boarding) return this.boarding.phase === 'approach' ? 'Walking to the door…'
+      : this.boarding.open ? 'Opening door…' : 'Closing door…';
     if (this.outside) {
       if (this.interior.atExit(this.x, this.z)) {
         const name = this.interior.entrance?.name;
@@ -276,19 +281,15 @@ export class WalkTraveller implements Traveller {
       const moving = input.forward || input.back || input.left || input.right || input.action;
       if (moving || Math.abs(boarding.target.v) > .02 || !world.traffic.getCars().some(car => car.mesh === boarding.target.mesh)
         || Math.hypot(this.x - boarding.target.x, this.z - boarding.target.z) > BOARD_CAR) {
-        this.boarding = null;
+        this.cancelDoorInteraction();
       } else {
-        this.character.walk(dt, 0, null);
-        boarding.elapsed += dt;
-        if (boarding.elapsed >= .4) {
-          this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target: boarding.target };
-          this.boarding = null;
-        }
+        this.updateDoorInteraction(dt, world);
         return;
       }
     }
-    if (input.door && this.carDoor) {
-      toggleVehicleDoor(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row);
+    if (input.door && this.carDoor && !this.airborne) {
+      const { target, side, row } = this.carDoor;
+      this.beginDoorInteraction(target, side, row, false);
       return;
     }
     if (input.use && this.outside) {
@@ -324,11 +325,10 @@ export class WalkTraveller implements Traveller {
       this.pose();
       return;
     }
-    if (input.use && this.reach) {
+    if (input.use && this.reach && !this.airborne) {
       if (!this.reach.vessel && hasVehicleDoors(this.reach.target.mesh) && Math.abs(this.reach.target.v) <= .02) {
         const target = this.reach.target;
-        setVehicleDoor(target.mesh, vehicleDoorSide(target, this.x, this.z), true, 1.5);
-        this.boarding = { target, elapsed: 0 };
+        this.beginDoorInteraction(target, vehicleDoorSide(target, this.x, this.z), 'front', true);
         return;
       }
       this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
@@ -429,6 +429,92 @@ export class WalkTraveller implements Traveller {
     // Cars stop for a pedestrian in the road.
     const onRoad = !this.outside && world.surfaceAt(this.x, this.z) === 'road';
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
+  }
+
+  private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean): void {
+    const handle = vehicleDoorHandle(target.mesh, side, row);
+    const inverse = new THREE.Matrix4().makeRotationY(-target.yaw);
+    const local = (x: number, z: number) => new THREE.Vector3(x - target.x * CELL_SIZE, 0, z - target.z * CELL_SIZE).applyMatrix4(inverse);
+    const start = local(this.x * CELL_SIZE, this.z * CELL_SIZE), grip = local(handle.x, handle.z);
+    const outer = Math.max(Math.abs(start.z), Math.abs(grip.z) + .028);
+    const point = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, target.yaw)
+      .add(new THREE.Vector3(target.x * CELL_SIZE, 0, target.z * CELL_SIZE));
+    const route: THREE.Vector3[] = [];
+    // Get outside the body before walking along it, then close the last gap to
+    // the handle. This also works when E was pressed in front of the bonnet.
+    if (side * start.z < Math.abs(grip.z) + .028) route.push(point(start.x, side * outer));
+    route.push(point(grip.x + .020, side * outer), point(grip.x + .020, grip.z + side * .028));
+    this.boarding = { target, side, row, drive, open: drive || !vehicleDoorIsOpen(target.mesh, side, row),
+      phase: 'approach', elapsed: 0, route, from: vehicleDoorOpenness(target.mesh, side, row) };
+    this.v = 0;
+  }
+
+  private cancelDoorInteraction(): void {
+    const action = this.boarding;
+    if (action && action.phase !== 'approach' && action.phase !== 'reach') {
+      setVehicleDoor(action.target.mesh, action.side, action.open, null, action.row);
+    }
+    this.boarding = null;
+  }
+
+  private updateDoorInteraction(dt: number, world: ExploreWorld): void {
+    const action = this.boarding!;
+    const { target, side, row } = action;
+    dt = Math.max(0, Math.min(dt, .05));
+    const previous = new THREE.Vector3(this.x * CELL_SIZE, this.y, this.z * CELL_SIZE);
+    const position = previous.clone();
+    let grip = 0;
+    let desiredYaw = target.yaw + side * Math.PI / 2;
+    action.elapsed += dt;
+    if (action.phase === 'approach') {
+      const next = action.route[0];
+      const delta = next.clone().setY(position.y).sub(position);
+      const step = Math.min(delta.length(), WALK * CELL_SIZE * dt);
+      if (delta.length() > 1e-6) {
+        desiredYaw = Math.atan2(-delta.z, delta.x);
+        position.addScaledVector(delta.normalize(), step);
+      }
+      if (position.distanceTo(next.clone().setY(position.y)) < .001) action.route.shift();
+      if (!action.route.length) { action.phase = 'reach'; action.elapsed = 0; }
+    } else if (action.phase === 'reach') {
+      grip = THREE.MathUtils.smoothstep(action.elapsed, 0, .4);
+      if (action.elapsed >= .4) {
+        action.phase = 'swing'; action.elapsed = 0;
+        action.from = vehicleDoorOpenness(target.mesh, side, row);
+        setVehicleDoor(target.mesh, side, action.open, null, row);
+      }
+    } else if (action.phase === 'swing') {
+      grip = 1;
+      const t = THREE.MathUtils.smoothstep(action.elapsed, 0, 1.05);
+      poseVehicleDoor(target.mesh, side, THREE.MathUtils.lerp(action.from, action.open ? 1 : 0, t), row);
+      const handle = vehicleDoorHandle(target.mesh, side, row);
+      position.copy(handle)
+        .add(new THREE.Vector3(Math.sin(target.yaw), 0, Math.cos(target.yaw)).multiplyScalar(side * .028))
+        .add(new THREE.Vector3(Math.cos(target.yaw), 0, -Math.sin(target.yaw)).multiplyScalar(.020));
+      if (action.elapsed >= 1.05) {
+        action.phase = 'release'; action.elapsed = 0;
+        setVehicleDoor(target.mesh, side, action.open, null, row);
+      }
+    } else {
+      grip = 1 - THREE.MathUtils.smoothstep(action.elapsed, 0, .24);
+      if (action.elapsed >= .24) {
+        if (action.drive) this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target };
+        this.boarding = null;
+      }
+    }
+    const x = position.x / CELL_SIZE, z = position.z / CELL_SIZE;
+    const y = world.groundY(x, z);
+    if (this.blocked(world, x, z, y)) { this.cancelDoorInteraction(); return; }
+    this.x = x; this.z = z; this.y = this.ground = y;
+    this.yaw += angleDelta(this.yaw, desiredYaw) * (1 - Math.exp(-dt * 16));
+    const moved = Math.hypot(position.x - previous.x, position.z - previous.z);
+    this.distance += moved / CELL_SIZE;
+    this.stride += moved * 45 / CELL_SIZE;
+    this.character.walk(dt, moved, null, Math.sin(this.stride) * Math.min(1, moved / Math.max(dt * WALK, 1e-6)) * .4);
+    this.pose();
+    if (grip > 0) action.hand = this.character.reachForDoor(vehicleDoorHandle(target.mesh, side, row), grip, action.hand);
+    this.footsteps(world, dt, dt > 0 ? moved / (dt * CELL_SIZE) : 0, false, null);
+    world.traffic.setPlayer({ x: this.x, z: this.z, yaw: this.yaw, v: 0 });
   }
 
   private leaveHome(world: ExploreWorld): void {
@@ -532,6 +618,7 @@ export class WalkTraveller implements Traveller {
   }
 
   dispose(): void {
+    this.cancelDoorInteraction();
     if (this.outside) {
       this.x = this.outside.x;
       this.z = this.outside.z;

@@ -8,7 +8,7 @@ import { createCivic, loadCivic } from '../Civic.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
-import { damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
+import { absorbBump, damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
 import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
@@ -16,6 +16,7 @@ import type { ExploreWorld } from './ExploreWorld.js';
 import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 import { deckLiftAt, groundAt } from '../ground.js';
 import { PlayerFigure } from './PlayerFigure.js';
+import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from '../VehicleExtents.js';
 import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, type CarEntryFrame } from './CarEntryMotion.js';
 
 import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
@@ -46,42 +47,8 @@ const MAX_AIR_PITCH = 0.6;
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;
-/** Body half extents assumed until a model is measured: a passenger car. */
-const BODY_HALF_LEN = 0.26 * CAR_SCALE;
-const BODY_HALF_WIDTH = 0.1 * CAR_SCALE;
 /** Sample points, in half extents, on a car's outline for overlap tests. */
 const OUTLINE = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 1], [0.5, -1], [-0.5, 1], [-0.5, -1], [0, 0]] as const;
-
-interface Extents { halfLength: number; halfWidth: number }
-const extentsCache = new WeakMap<THREE.Object3D, Extents>();
-
-/** Half length and width of a vehicle's body in cells, ignoring its contact shadow. */
-function bodyExtents(mesh: THREE.Object3D): Extents {
-  const cached = extentsCache.get(mesh);
-  if (cached) return cached;
-  mesh.updateMatrixWorld(true);
-  const inverse = mesh.matrixWorld.clone().invert();
-  const box = new THREE.Box3();
-  const part = new THREE.Box3();
-  const relative = new THREE.Matrix4();
-  mesh.traverse(o => {
-    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow') return;
-    // A rider walking away must not enlarge the motorcycle's collision body.
-    for (let parent = o.parent; parent && parent !== mesh; parent = parent.parent) {
-      if (parent.name === 'player-figure') return;
-    }
-    o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
-    box.union(part.copy(o.geometry.boundingBox!).applyMatrix4(relative.multiplyMatrices(inverse, o.matrixWorld)));
-  });
-  const extents = box.isEmpty()
-    ? { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH }
-    : {
-      halfLength: Math.max(-box.min.x, box.max.x) * mesh.scale.x / CELL_SIZE,
-      halfWidth: Math.max(-box.min.z, box.max.z) * mesh.scale.z / CELL_SIZE,
-    };
-  extentsCache.set(mesh, extents);
-  return extents;
-}
 
 /**
  * How deep a point lies inside a car's footprint, and the outward direction
@@ -475,7 +442,11 @@ export class CarTraveller implements Traveller {
     this.updateDriver(dt);
     const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
     if (this.target) this.owner!.syncControlled(this.target, pose);
-    else world.traffic.setPlayer(pose);
+    else {
+      // Its size, so traffic and people on foot know how much road it fills.
+      const model = this.body.children[0];
+      world.traffic.setPlayer({ ...pose, ...(model ? bodyExtents(model) : { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH }) });
+    }
   }
 
   private step(world: ExploreWorld, h: number, yawRate: number): void {
@@ -574,7 +545,9 @@ export class CarTraveller implements Traveller {
     if (strength > CRASH_MIN_SPEED) {
       if (moved) damageVehicle(car.mesh, px, pz, -nx, -nz, impulse / theirs, CELL_SIZE);
       const model = this.body.children[0];
-      if (model) damageVehicle(model, px, pz, nx, nz, impulse / mine, CELL_SIZE);
+      // Our own car shrugs off scrapes and the first few knocks.
+      const dent = model ? absorbBump(model, impulse / mine) : 0;
+      if (model && dent > 0) damageVehicle(model, px, pz, nx, nz, dent, CELL_SIZE);
       world.onCrash?.(Math.min(1, strength / CRASH_FULL_SPEED));
     }
     // Tyres keep us rolling along our heading: only that part of the kick survives.
@@ -598,13 +571,27 @@ export class CarTraveller implements Traveller {
     return null;
   }
 
+  /** Knocked something over: slowed by its weight, and dented if the bumpers cannot take it. */
+  bump(loss: number): void {
+    const before = Math.abs(this.v);
+    this.v *= 1 - Math.max(0, Math.min(1, loss));
+    const model = this.body.children[0];
+    const dent = model ? absorbBump(model, before * loss) : 0;
+    if (model && dent > 0) {
+      const dx = Math.cos(this.yaw) * Math.sign(this.v || 1), dz = -Math.sin(this.yaw) * Math.sign(this.v || 1);
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
+      this.dynamics.damage = vehicleDamage(model);
+    }
+  }
+
   /** Ran nose (or tail) first into a wall moving along (dx, dz). */
   private hitWall(world: ExploreWorld, dx: number, dz: number): void {
     const speed = Math.abs(this.v);
     if (speed < CRASH_MIN_SPEED) return;
     const model = this.body.children[0];
-    if (model) {
-      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, speed, CELL_SIZE);
+    const dent = model ? absorbBump(model, speed) : 0;
+    if (model && dent > 0) {
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
     }
     world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
   }
@@ -757,11 +744,17 @@ export class CarTraveller implements Traveller {
       sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.doorway);
     } else {
       this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
-      this.entryFrame.seated = 1; this.entryFrame.duck = 0;
+      this.entryFrame.seated = 1; this.entryFrame.duck = 0; this.entryFrame.legs = 1;
     }
+    const moved = driver.group.position.distanceTo(this.entryFrame.position);
     driver.group.position.copy(this.entryFrame.position);
     driver.group.rotation.y = this.entryFrame.yaw;
-    driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline);
+    if (entry && entry.elapsed < CAR_ENTRY_DURATION * .20) {
+      driver.walk(dt, dt > 0 ? moved : 0, null, Math.sin(entry.elapsed * 22) * .35);
+    } else {
+      driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline,
+        { yaw: this.entryFrame.yaw, legs: this.entryFrame.legs ?? 1, side: this.driverSide });
+    }
     if (entry && entry.elapsed >= CAR_ENTRY_DURATION) {
       this.entering = null;
       setVehicleDoor(this.body.children[0], this.driverSide, true, .15);

@@ -46,11 +46,15 @@ const STEER_OUT_TIME = 0.1;
 const STEER_OUT_PER_SPEED = 0.025;
 /** Seconds for the pedals to build to full: removes the on/off lurch of keys. */
 const THROTTLE_TIME = 0.12;
-const BRAKE_TIME = 0.09;
-/** Below this speed (cells/s) the brakes ease off so the car settles instead of jerking to a stop. */
+const BRAKE_TIME = 0.05;
+/** Below this speed (cells/s) the brakes ease off a little so the car settles instead of jerking to a stop. */
 const BRAKE_SETTLE_SPEED = 0.35;
-/** Sporty foot-brake bite: about 1.35 g at full pedal on a street car. */
-const BRAKE_BITE = 1.08;
+/** Arcade foot-brake bite: about 2.2 g at full pedal on a street car, so it stops where you mean it to. */
+const BRAKE_BITE = 1.75;
+/** At a crawl under the foot brake (cells/s, about 1.5 km/h) the car is simply stopped. */
+const BRAKE_STOP_SPEED = 0.04;
+/** Seconds a car braked to a stop stays put with the key still held, before reverse (or drive) takes over. */
+const BRAKE_HOLD = 0.5;
 /** Power kept through a gearshift, and how long a shift takes. */
 const SHIFT_POWER = 0.5;
 const SHIFT_TIME = 0.14;
@@ -73,6 +77,10 @@ export class CarDynamics {
   /** Pedal positions, 0..1, eased from the on/off keys. */
   private throttle = 0;
   private brake = 0;
+  /** Seconds left holding the car where the foot brake stopped it; 0 once the key is let go. */
+  private brakeHold = 0;
+  /** Whether that stop was braking forward motion with the back key (else reverse with the forward key). */
+  private holdingBack = true;
   /** Crash damage, 0..1: costs power and top speed, and bends the steering. */
   damage = 0;
   /** False once the tank is empty. */
@@ -86,7 +94,7 @@ export class CarDynamics {
 
   reset(): void {
     this.steer = this.yawRate = this.slip = 0;
-    this.throttle = this.brake = 0;
+    this.throttle = this.brake = this.brakeHold = 0;
     this.gear = 1;
     this.rpm = IDLE_RPM;
     this.shiftTime = 0;
@@ -114,6 +122,12 @@ export class CarDynamics {
     const health = 1 - (1 - WRECKED_POWER) * this.damage;
     const roadLimit = (0.48 + 0.26 * Math.max(0, roadMultiplier)) * this.handling.topSpeed;
     const top = Math.min(this.handling.topSpeed, roadLimit) / 36 * health;
+    // Braked to a stop: stay stopped while the key is held a moment longer, rather than rolling straight back.
+    if (this.brakeHold > 0) {
+      const holding = speed === 0 && (this.holdingBack ? input.back : input.forward) && !(input.forward && input.back);
+      this.brakeHold = holding ? Math.max(0, this.brakeHold - dt) : 0;
+      if (holding) input = { ...input, forward: false, back: false };
+    }
     const footBraking = (input.back && speed > 0) || (input.forward && speed < 0);
     const braking = input.action || footBraking;
     const kmh = Math.abs(speed) * 36;
@@ -132,8 +146,14 @@ export class CarDynamics {
     // The foot brake acts on all wheels. Space locks the rear wheels and keeps
     // enough momentum for a controlled slide.
     if (pressing) {
-      const settle = 0.45 + 0.55 * Math.min(1, Math.abs(speed) / BRAKE_SETTLE_SPEED);
+      const settle = 0.8 + 0.2 * Math.min(1, Math.abs(speed) / BRAKE_SETTLE_SPEED);
+      const before = speed;
       speed = approach(speed, 0, (input.action ? this.handling.handbrake : this.handling.brake * BRAKE_BITE) * this.brake * settle * dt);
+      if (footBraking && Math.abs(speed) < BRAKE_STOP_SPEED) speed = 0;
+      if (footBraking && speed === 0 && before !== 0) {
+        this.brakeHold = BRAKE_HOLD;
+        this.holdingBack = before > 0;
+      }
     }
     else if (input.forward) {
       const revs = clamp((this.rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0, 1);

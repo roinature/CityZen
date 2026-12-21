@@ -4,7 +4,8 @@ import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { WALK_Y } from '../RoadSurface.js';
 import { groundAt } from '../ground.js';
 import type { Obstacle } from '../explore/ObstacleMap.js';
-import { MAX_CROWD, type Walker } from './Crowd.js';
+import { FALL_CLIP, MAX_CROWD, type CrowdHit, type Fallen, type Walker } from './Crowd.js';
+import { Blood } from './Blood.js';
 import {
   createFigure, disposeFigure, dress, loadPeople, outfitOf, pick, setFrame, traits, upload,
   type ClipData, type Figure, type People,
@@ -71,6 +72,7 @@ export class CrowdRenderer {
   private figures: Figure[] = [];
   private walks: ClipData[] = [];
   private idles: ClipData[] = [];
+  private fall?: ClipData;
   private clock = 0;
   private fallback: THREE.InstancedMesh[] = [];
   private transform = new THREE.Object3D();
@@ -84,10 +86,19 @@ export class CrowdRenderer {
   /** Each person's drawn height, eased towards the surface under them. */
   private heights = new WeakMap<Walker, number>();
   private dt = 0;
+  /** Whether a point (in cells) is on a road's carriageway, a kerb below the sidewalk. */
+  private carriageway: (x: number, z: number) => boolean = () => false;
+  private blood = new Blood((x, z) => this.surfaceAt(x, z, this.carriageway(x, z)));
+  private spin = new THREE.Matrix4();
+  private axis = new THREE.Vector3();
 
   constructor() {
     this.group.name = 'crowd';
-    this.group.add(this.feet);
+    this.group.add(this.feet, this.blood.group);
+  }
+
+  setCarriageway(test: (x: number, z: number) => boolean): void {
+    this.carriageway = test;
   }
 
   /** Where to find the walkable decks (plinths, ramps) people climb onto, in cells as the explorer's obstacles. */
@@ -96,18 +107,19 @@ export class CrowdRenderer {
     this.deckSource = undefined;
   }
 
-  /** Draws the walkers; call every frame. */
-  update(dt: number, walkers: readonly Walker[]): void {
+  /** Draws the walkers, the people knocked down and their blood; call every frame. */
+  update(dt: number, walkers: readonly Walker[], fallen: readonly Fallen[] = [], hits: readonly CrowdHit[] = []): void {
     this.clock += dt;
     this.dt = dt;
     this.indexDecks();
     if (!this.people && !this.loading && !this.failed && walkers.length) this.load();
     if (this.people) {
       if (!this.figures.length) this.build();
-      this.place(walkers);
+      this.place(walkers, fallen);
     } else {
-      this.placeFallback(walkers);
+      this.placeFallback(walkers, fallen);
     }
+    this.blood.update(dt, hits, fallen);
   }
 
   private load(): void {
@@ -124,7 +136,8 @@ export class CrowdRenderer {
   private build(): void {
     const people = this.people!;
     this.walks = people.data.clips.filter(c => c.walk);
-    this.idles = people.data.clips.filter(c => !c.walk);
+    this.idles = people.data.clips.filter(c => !c.walk && !c.oneShot);
+    this.fall = people.data.clips.find(c => c.name === FALL_CLIP);
     people.data.figures.forEach((_, i) => {
       const figure = createFigure(people, i, MAX_CROWD);
       figure.mesh.name = figure.mesh.name.replace('person-', 'crowd-');
@@ -154,19 +167,58 @@ export class CrowdRenderer {
   }
 
   /** Height of whatever a person at (x, z) stands on: the sidewalk or road over the ground, or a deck above it. */
-  private surfaceY(w: Walker): number {
-    let y = (w.onRoad ? ROAD_Y : WALK_Y) + groundAt(w.x, w.z);
-    if (w.onRoad) return y;
-    for (const o of this.deckCells.get(`${Math.floor(w.x)},${Math.floor(w.z)}`) ?? []) {
-      if (w.x < o.x0 || w.x > o.x1 || w.z < o.z0 || w.z > o.z1) continue;
+  private surfaceAt(x: number, z: number, onRoad: boolean): number {
+    let y = (onRoad ? ROAD_Y : WALK_Y) + groundAt(x, z);
+    if (onRoad) return y;
+    for (const o of this.deckCells.get(`${Math.floor(x)},${Math.floor(z)}`) ?? []) {
+      if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
       y = Math.max(y, ((o.base ?? 0) + o.top) * CELL_SIZE);
     }
     return y;
   }
 
+  /**
+   * Someone knocked down: facing back at the car, somersaulting about their
+   * hips while they fly, at whatever height the throw has them.
+   */
+  private fallenMatrix(f: Fallen, tilt = 0): THREE.Matrix4 {
+    const t = this.transform;
+    t.position.set(f.x * CELL_SIZE, this.surfaceAt(f.x, f.z, f.onRoad) + f.y * CELL_SIZE + 0.002, f.z * CELL_SIZE);
+    t.rotation.set(0, Math.atan2(f.fx, f.fz), 0);
+    t.scale.setScalar(f.scale);
+    t.updateMatrix();
+    // Over backwards, the way they were thrown: about up × throw.
+    this.axis.set(-f.fz, 0, f.fx).normalize();
+    const { x, y, z } = t.position;
+    if (tilt) this.pivot(t.matrix, x, y, z, tilt);
+    if (f.tumble) this.pivot(t.matrix, x, y + HUMAN_HEIGHT * 0.5 * f.scale * CELL_SIZE, z, f.tumble);
+    return t.matrix;
+  }
+
+  /** Turns `matrix` by `angle` about `this.axis` through the point (x, y, z). */
+  private pivot(matrix: THREE.Matrix4, x: number, y: number, z: number, angle: number): void {
+    matrix.premultiply(this.spin.makeTranslation(-x, -y, -z))
+      .premultiply(this.spin.makeRotationAxis(this.axis, angle))
+      .premultiply(this.spin.makeTranslation(x, y, z));
+  }
+
+  /** The soft shadow under someone knocked down: on the ground below them, under their middle once they lie. */
+  private fallenShadow(f: Fallen): THREE.Matrix4 {
+    const t = this.transform;
+    const lying = Math.max(0, Math.min(1, (f.fall - 0.6) / 0.6));
+    const along = HUMAN_HEIGHT * 0.4 * f.scale * lying;
+    const x = f.x - f.fx * along, z = f.z - f.fz * along;
+    t.position.set(x * CELL_SIZE, this.surfaceAt(x, z, f.onRoad) + 0.002, z * CELL_SIZE);
+    t.rotation.set(0, Math.atan2(f.fx, f.fz), 0);
+    const fade = 1 / (1 + f.y * 12);
+    t.scale.set(f.scale * (1 + 0.2 * lying) * fade, 1, f.scale * (1 + 1.4 * lying) * fade);
+    t.updateMatrix();
+    return t.matrix;
+  }
+
   private matrixFor(w: Walker): THREE.Matrix4 {
     const t = this.transform;
-    const target = this.surfaceY(w);
+    const target = this.surfaceAt(w.x, w.z, w.onRoad);
     const last = this.heights.get(w);
     const y = last === undefined ? target : last + (target - last) * Math.min(1, this.dt * STEP_RATE);
     this.heights.set(w, y);
@@ -177,7 +229,7 @@ export class CrowdRenderer {
     return t.matrix;
   }
 
-  private place(walkers: readonly Walker[]): void {
+  private place(walkers: readonly Walker[], fallen: readonly Fallen[]): void {
     const counts = new Array<number>(this.figures.length).fill(0);
     let shadows = 0;
     for (const w of walkers) {
@@ -203,6 +255,20 @@ export class CrowdRenderer {
       dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
       counts[f]++;
     }
+    const clip = this.fall;
+    for (const p of clip ? fallen : []) {
+      const [rFigure, , , rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs] = traits(p.look, this.rolls);
+      const f = Math.min(this.figures.length - 1, Math.floor(rFigure * this.figures.length));
+      const figure = this.figures[f];
+      const n = counts[f];
+      if (n >= MAX_CROWD) continue;
+      figure.mesh.setMatrixAt(n, this.fallenMatrix(p));
+      if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, this.fallenShadow(p));
+      // Played once, held on its last frame: never wrapped back to standing.
+      setFrame(figure.attributes.frame, n, clip!, Math.min(p.fall / clip!.duration, (clip!.frames - 1) / clip!.frames));
+      dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
+      counts[f]++;
+    }
     this.figures.forEach((figure, i) => upload(figure, counts[i]));
     this.uploadFeet(shadows);
   }
@@ -214,7 +280,7 @@ export class CrowdRenderer {
     this.feet.instanceMatrix.needsUpdate = true;
   }
 
-  private placeFallback(walkers: readonly Walker[]): void {
+  private placeFallback(walkers: readonly Walker[], fallen: readonly Fallen[]): void {
     if (!this.fallback.length) {
       const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.02 });
       const parts: Array<[THREE.BufferGeometry, number]> = [
@@ -242,6 +308,14 @@ export class CrowdRenderer {
       this.feet.setMatrixAt(n, matrix);
       n++;
     }
+    for (const f of fallen) {
+      if (n >= MAX_CROWD) break;
+      // No fall clip for the blocks: tipped over flat instead.
+      const matrix = this.fallenMatrix(f, Math.PI / 2 * Math.max(0, Math.min(1, (f.fall - 0.6) / 0.6)));
+      for (const mesh of this.fallback) mesh.setMatrixAt(n, matrix);
+      this.feet.setMatrixAt(n, this.fallenShadow(f));
+      n++;
+    }
     this.uploadFeet(n);
     for (const mesh of this.fallback) {
       mesh.count = n;
@@ -264,10 +338,17 @@ export class CrowdRenderer {
     for (const figure of this.figures) figure.mesh.count = 0;
     for (const mesh of this.fallback) mesh.count = 0;
     this.feet.count = 0;
+    this.blood.hide();
+  }
+
+  /** Washes the blood away (the town was cleared). */
+  clearBlood(): void {
+    this.blood.clear();
   }
 
   dispose(): void {
     this.disposeFallback();
+    this.blood.dispose();
     for (const figure of this.figures) disposeFigure(figure);
     this.figures = [];
     this.feet.removeFromParent();

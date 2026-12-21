@@ -67,21 +67,55 @@ try {
   await page.waitForFunction(() => window.__doorsQA);
   await page.evaluate(() => window.__doorsQA.seed());
   await page.waitForFunction(() => window.__doorsQA.exploreMode.hintEl.textContent.includes('F: open door'));
+  await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.avatar.figure);
+  const waitForDoorAction = () => page.waitForFunction(() => !window.__doorsQA.exploreMode.traveller.boarding);
+  await page.evaluate(() => {
+    const q = window.__doorsQA;
+    q.handSamples = [];
+    const sample = () => {
+      const t = q.exploreMode.traveller, action = t.boarding;
+      if (action?.phase === 'swing' && action.hand && t.avatar.figure) {
+        const palm = t.avatar.group.getObjectByName(`Bip01_${action.hand}_Hand`);
+        const grip = q.doors.vehicleDoorHandle(action.target.mesh, action.side, action.row);
+        q.handSamples.push(palm.getWorldPosition(new q.THREE.Vector3()).distanceTo(grip));
+      }
+      requestAnimationFrame(sample);
+    };
+    sample();
+    q.walkStart = [q.exploreMode.traveller.x, q.exploreMode.traveller.z];
+  });
   // Keyboard opens the left door only; holding F doesn't toggle repeatedly.
   await page.keyboard.down('f');
+  await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.boarding?.phase === 'reach');
+  assert.equal(await page.evaluate(() => window.__doorsQA.doorAngle(1)), 0, 'door stays shut until the player reaches the handle');
+  assert.ok(await page.evaluate(() => {
+    const q = window.__doorsQA, t = q.exploreMode.traveller;
+    return Math.hypot(t.x - q.walkStart[0], t.z - q.walkStart[1]) > .03;
+  }), 'the player actually walks to the door');
+  await page.waitForFunction(() => window.__doorsQA.exploreMode.traveller.boarding?.phase === 'swing' && window.__doorsQA.doors.vehicleDoorOpenness(window.__doorsQA.mesh, 1) > .4);
+  await page.screenshot({ path: output + '/holding-door.png' });
   await page.waitForFunction(() => window.__doorsQA.doorAngle(1) > 1);
   await page.keyboard.up('f');
+  await waitForDoorAction();
+  const handContact = await page.evaluate(() => {
+    const samples = window.__doorsQA.handSamples;
+    return { samples: samples.length, maxError: Math.max(...samples) };
+  });
+  assert.ok(handContact.samples > 10 && handContact.maxError < .015, JSON.stringify(handContact));
   assert.equal(await page.evaluate(() => window.__doorsQA.car.mesh.getObjectByName('door-right').rotation.y), 0);
   assert.equal(await page.evaluate(() => window.__doorsQA.car.mesh.parent !== null), true, 'open parked car is drawn outside static batches');
   await page.keyboard.press('f');
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
+  await waitForDoorAction();
   // Touch operates the approached side independently.
   await page.evaluate(() => window.__doorsQA.stand(-1));
   await page.getByRole('button', { name: 'Car door', exact: true }).tap();
   await page.waitForFunction(() => window.__doorsQA.doorAngle(-1) > 1);
+  await waitForDoorAction();
   await page.screenshot({ path: output + '/right-door-open.png' });
   await page.getByRole('button', { name: 'Car door', exact: true }).tap();
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
+  await waitForDoorAction();
   if (hasRearDoors) {
     // Rear doors have their own handles and never toggle the front doors.
     for (const side of [1, -1]) {
@@ -91,12 +125,15 @@ try {
       }, side);
       await page.keyboard.press('f');
       await page.waitForFunction(side => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, side, 'rear'), side);
+      await waitForDoorAction();
       assert.equal(await page.evaluate(side => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, side), side), false);
       await page.keyboard.press('f');
       await page.waitForFunction(side => !window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, side, 'rear'), side);
+      await waitForDoorAction();
     }
     await page.keyboard.press('f'); // An open rear door must not leave the driver stuck.
     await page.waitForFunction(() => window.__doorsQA.doors.vehicleDoorIsOpen(window.__doorsQA.mesh, -1, 'rear'));
+    await waitForDoorAction();
     await page.evaluate(() => window.__doorsQA.stand(-1));
   }
   // Retain the very same loaded skin and skeleton across the walking/driving handoffs.
@@ -128,6 +165,18 @@ try {
   });
   await page.keyboard.up('w');
   assert.ok(midEntry.stopped && midEntry.duck > .3 && midEntry.doorOpen, JSON.stringify(midEntry));
+  await page.waitForFunction(() => {
+    const f = window.__doorsQA.exploreMode.traveller.entryFrame;
+    return f.seated > .99 && f.legs < .05;
+  });
+  const hipsFirst = await page.evaluate(() => {
+    const q = window.__doorsQA, t = q.exploreMode.traveller, root = t.driverRoot;
+    const at = name => root.worldToLocal(t.driver.avatar.group.getObjectByName(name).getWorldPosition(new q.THREE.Vector3()));
+    const hip = at('Bip01_L_Thigh'), foot = at('Bip01_L_Foot');
+    return { facesStreet: Math.abs(t.entryFrame.yaw) > 1.4, feetOutside: t.driverSide * (foot.z - hip.z) > .025 };
+  });
+  assert.ok(hipsFirst.facesStreet && hipsFirst.feetOutside, JSON.stringify(hipsFirst));
+  await page.screenshot({ path: output + '/hips-first-entry.png' });
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
   const seated = await page.evaluate(() => {
     const q = window.__doorsQA, t = q.exploreMode.traveller, a = t.driver.avatar;
@@ -171,5 +220,5 @@ try {
   await page.waitForFunction(() => !window.__doorsQA.doors.vehicleDoorsInUse(window.__doorsQA.mesh));
   assert.equal(await page.evaluate(() => window.__doorsQA.car.mesh === window.__doorsQA.mesh), true);
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ model, rearDoors: hasRearDoors, keyboard: true, touch: true, automaticEntry: true, automaticExit: true, reentry: true, hudExit: true, pausedCity: true, seatedAnimation: true, sameSkeleton: true, stationaryDuringEntry: true, errors }, null, 2));
+  console.log(JSON.stringify({ model, rearDoors: hasRearDoors, keyboard: true, touch: true, walkingToHandle: true, handContact, hipsFirst, automaticEntry: true, automaticExit: true, reentry: true, hudExit: true, pausedCity: true, seatedAnimation: true, sameSkeleton: true, stationaryDuringEntry: true, errors }, null, 2));
 } finally { await browser.close(); }

@@ -19,7 +19,7 @@ import {
 
 /** Width of the sidewalk, taken from the lots along a street. */
 export const SIDEWALK = 0.26;
-const ROAD_Y = 0.02;
+export const ROAD_Y = 0.02;
 const PAINT_Y = 0.026;
 // Road is 0.02; the 0.015 rise is a typical driveable curb at this scale.
 export const WALK_Y = 0.035;

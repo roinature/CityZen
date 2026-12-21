@@ -1,0 +1,38 @@
+import * as THREE from 'three';
+import { CELL_SIZE } from '@cityzen/shared';
+import { CAR_SCALE } from './CarScale.js';
+
+/** Body half extents assumed until a model is measured: a passenger car. */
+export const BODY_HALF_LEN = 0.26 * CAR_SCALE;
+export const BODY_HALF_WIDTH = 0.1 * CAR_SCALE;
+
+export interface Extents { halfLength: number; halfWidth: number }
+const extentsCache = new WeakMap<THREE.Object3D, Extents>();
+
+/** Half length and width of a vehicle's body in cells, ignoring its contact shadow. */
+export function bodyExtents(mesh: THREE.Object3D): Extents {
+  const cached = extentsCache.get(mesh);
+  if (cached) return cached;
+  mesh.updateMatrixWorld(true);
+  const inverse = mesh.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  const relative = new THREE.Matrix4();
+  mesh.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow') return;
+    // A rider walking away must not enlarge the motorcycle's collision body.
+    for (let parent = o.parent; parent && parent !== mesh; parent = parent.parent) {
+      if (parent.name === 'player-figure') return;
+    }
+    o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+    box.union(part.copy(o.geometry.boundingBox!).applyMatrix4(relative.multiplyMatrices(inverse, o.matrixWorld)));
+  });
+  const extents = box.isEmpty()
+    ? { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH }
+    : {
+      halfLength: Math.max(-box.min.x, box.max.x) * mesh.scale.x / CELL_SIZE,
+      halfWidth: Math.max(-box.min.z, box.max.z) * mesh.scale.z / CELL_SIZE,
+    };
+  extentsCache.set(mesh, extents);
+  return extents;
+}
