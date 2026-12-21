@@ -91,7 +91,7 @@ test('a car leaves the batch to be driven or dented, and rejoins it once it is l
   f.manager.prepareDraw(f.camera);
   const total = f.m.cars.length, [driven, dented] = f.m.cars;
   const world = {
-    traffic: f.manager, state: f.state, surfaceAt: () => 'lot', roadSpeedAt: () => 1, obstacles: { hits: () => false },
+    traffic: f.manager, state: f.state, surfaceAt: () => 'lot', roadSpeedAt: () => 1, obstacles: { hits: () => false, walkableTopAt: () => -Infinity },
     townAt: () => ({ cityId: 'c1', name: 'Test' }),
   } as any;
 

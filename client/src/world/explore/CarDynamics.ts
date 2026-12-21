@@ -32,11 +32,28 @@ const REVERSE_FORCE = 0.85;
  * speed the car still needs a wide arc. Grass is as fast but looser.
  */
 const ROAD_GRIP = 1.9;
-const BRAKING_GRIP = 1.6;
+/** Braking loads the front tyres: trail-braking tightens the line instead of widening it. */
+const BRAKING_GRIP = 2.05;
 const SLIDING_GRIP = 0.85;
 const GRASS_GRIP = 1.2;
-/** Speed (cells/s) at which steering travel has halved: about 65 km/h. */
-const STEER_FADE_SPEED = 1.8;
+/** Full key input asks for this share of the available grip, so a held key corners hard without scrubbing. */
+const STEER_GRIP_SHARE = 0.95;
+/** Seconds for the steering to wind on fully: quick when parking, calmer at speed. */
+const STEER_IN_TIME = 0.15;
+const STEER_IN_PER_SPEED = 0.05;
+/** Seconds to unwind or swap sides: always quicker than winding on. */
+const STEER_OUT_TIME = 0.1;
+const STEER_OUT_PER_SPEED = 0.025;
+/** Seconds for the pedals to build to full: removes the on/off lurch of keys. */
+const THROTTLE_TIME = 0.12;
+const BRAKE_TIME = 0.09;
+/** Below this speed (cells/s) the brakes ease off so the car settles instead of jerking to a stop. */
+const BRAKE_SETTLE_SPEED = 0.35;
+/** Sporty foot-brake bite: about 1.35 g at full pedal on a street car. */
+const BRAKE_BITE = 1.08;
+/** Power kept through a gearshift, and how long a shift takes. */
+const SHIFT_POWER = 0.5;
+const SHIFT_TIME = 0.14;
 /** A wrecked car keeps this share of its power and top speed, and pulls to one side. */
 const WRECKED_POWER = 0.45;
 const WRECKED_PULL = 0.08;
@@ -53,6 +70,9 @@ export class CarDynamics {
   gear = 1;
   rpm = IDLE_RPM;
   private shiftTime = 0;
+  /** Pedal positions, 0..1, eased from the on/off keys. */
+  private throttle = 0;
+  private brake = 0;
   /** Crash damage, 0..1: costs power and top speed, and bends the steering. */
   damage = 0;
   /** False once the tank is empty. */
@@ -66,6 +86,7 @@ export class CarDynamics {
 
   reset(): void {
     this.steer = this.yawRate = this.slip = 0;
+    this.throttle = this.brake = 0;
     this.gear = 1;
     this.rpm = IDLE_RPM;
     this.shiftTime = 0;
@@ -99,19 +120,26 @@ export class CarDynamics {
     this.shiftTime = Math.max(0, this.shiftTime - dt);
     if (Math.abs(speed) < 0.05) { this.gear = 1; this.shiftTime = 0; }
     this.updateRpm(kmh);
+    // Downshifts while braking or coasting are rev-matched: only upshifts under power cut drive.
     if (speed >= 0 && this.shiftTime === 0) {
-      if (input.forward && this.gear < 6 && this.rpm > 5600) { this.gear++; this.shiftTime = 0.22; }
-      else if (this.gear > 1 && this.rpm < 2100) { this.gear--; this.shiftTime = 0.22; }
+      if (input.forward && this.gear < 6 && this.rpm > 5600) { this.gear++; this.shiftTime = SHIFT_TIME; }
+      else if (this.gear > 1 && this.rpm < 2100) this.gear--;
       this.updateRpm(kmh);
     }
+    const pressing = braking || (input.forward && input.back);
+    this.brake = approach(this.brake, pressing ? 1 : 0, dt / BRAKE_TIME);
+    this.throttle = approach(this.throttle, input.forward && !pressing ? 1 : 0, dt / THROTTLE_TIME);
     // The foot brake acts on all wheels. Space locks the rear wheels and keeps
     // enough momentum for a controlled slide.
-    if (braking || (input.forward && input.back)) speed = approach(speed, 0, (input.action ? this.handling.handbrake : this.handling.brake) * dt);
+    if (pressing) {
+      const settle = 0.45 + 0.55 * Math.min(1, Math.abs(speed) / BRAKE_SETTLE_SPEED);
+      speed = approach(speed, 0, (input.action ? this.handling.handbrake : this.handling.brake * BRAKE_BITE) * this.brake * settle * dt);
+    }
     else if (input.forward) {
       const revs = clamp((this.rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0, 1);
       const torque = 0.68 + 0.32 * Math.sin(Math.PI * revs);
-      const power = this.shiftTime > 0 ? 0.08 : 1;
-      speed += health * this.handling.acceleration * GEAR_FORCE[this.gear - 1] * torque * power
+      const power = this.shiftTime > 0 ? SHIFT_POWER : 1;
+      speed += health * this.handling.acceleration * GEAR_FORCE[this.gear - 1] * torque * power * this.throttle
         * Math.max(0, 1 - (speed / top) ** 2) * dt;
       speed = Math.max(0, speed - (0.012 + 0.004 * speed * speed) * dt);
     }
@@ -127,17 +155,26 @@ export class CarDynamics {
 
     // A bent track rod pulls a damaged car to the left.
     const steerInput = Number(input.left) - Number(input.right) + WRECKED_PULL * this.damage;
-    // Full parking lock, progressively less steering travel at road speeds.
-    const lock = 0.58 * this.handling.steering / (1 + (Math.abs(speed) / STEER_FADE_SPEED) ** 2);
-    this.steer = approach(this.steer, steerInput * lock, (steerInput ? 1.3 : 1.8) * this.handling.steering * dt);
-    const beta = Math.atan(0.5 * Math.tan(this.steer));
     const sliding = onRoad && input.action && speed > 0.7;
     const grip = (onRoad ? (sliding ? SLIDING_GRIP : footBraking ? BRAKING_GRIP : ROAD_GRIP) : GRASS_GRIP) * this.handling.grip;
+    // Full parking lock at low speed; at road speed a held key asks for just
+    // under the tyres' grip, so steering stays progressive instead of snapping
+    // to the grip limit, and corrections are proportional to how long a key is held.
+    const v = Math.abs(speed);
+    const gripLock = Math.atan(STEER_GRIP_SHARE * (sliding ? ROAD_GRIP * this.handling.grip : grip) * CAR_WHEELBASE / Math.max(v * v, 1e-4));
+    const lock = Math.min(0.58 * this.handling.steering, gripLock);
+    const target = steerInput * lock;
+    // The rack moves in a fixed time across its useful range: snappy when
+    // parking, calmer at speed, and always quicker to unwind or counter-steer.
+    const unwinding = Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
+    const time = unwinding ? STEER_OUT_TIME + STEER_OUT_PER_SPEED * v : STEER_IN_TIME + STEER_IN_PER_SPEED * v;
+    this.steer = approach(this.steer, target, Math.max(lock, Math.abs(this.steer)) / (time / this.handling.steering) * dt);
+    const beta = Math.atan(0.5 * Math.tan(this.steer));
     const yawLimit = grip / Math.max(Math.abs(speed), 0.12);
     const roadYaw = clamp(speed * Math.cos(beta) * Math.tan(this.steer) / CAR_WHEELBASE, -yawLimit, yawLimit);
     const driftYaw = sliding ? steerInput * Math.min(0.42, speed * 0.14) : 0;
     const targetYaw = roadYaw + driftYaw;
-    this.yawRate += (targetYaw - this.yawRate) * (1 - Math.exp(-dt * 7 * this.handling.steering));
+    this.yawRate += (targetYaw - this.yawRate) * (1 - Math.exp(-dt * 9 * this.handling.steering));
     this.yawRate = clamp(this.yawRate, -yawLimit - Math.abs(driftYaw), yawLimit + Math.abs(driftYaw));
     // Travel direction keeps its momentum as the body rotates. With the rear
     // wheels locked it aligns slowly; releasing Space restores grip promptly.

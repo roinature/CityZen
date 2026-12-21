@@ -471,7 +471,8 @@ export class RegionView {
       const state = { ...drawn, resources: this.getTown(town.entry.cityId)?.resources ?? drawn.resources };
       // Emergencies are answered by the town on screen; here the cars only drive.
       const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
-      withGround(tile.field, () => {
+      // Cars and trains stand on the roads and track as drawn: up on the bridge decks too.
+      withGround(renderer.getDeckGround(), () => {
         traffic.update(deltaTime, { ...state, emergencies: [] });
         trains.update(deltaTime, state);
         renderer.updateRailCrossings(trains.getClosedCrossings(), deltaTime);
@@ -483,14 +484,14 @@ export class RegionView {
   private trafficAt(dx: number, dz: number): { traffic: CarManager; field: HeightField | null } | null {
     if (!dx && !dz) return this.homeTraffic && { traffic: this.homeTraffic, field: this.homeGround };
     const tile = this.byOffset.get(`${dx},${dz}`);
-    return tile?.town?.traffic ? { traffic: tile.town.traffic, field: tile.field } : null;
+    return tile?.town?.traffic ? { traffic: tile.town.traffic, field: tile.town.renderer.getDeckGround() } : null;
   }
 
   /** The running trains of the tile at this offset from the town on screen, and its ground. */
   private trainsAt(dx: number, dz: number): { trains: TrainManager; field: HeightField | null } | null {
     if (!dx && !dz) return this.homeTrains && { trains: this.homeTrains, field: this.homeGround };
     const tile = this.byOffset.get(`${dx},${dz}`);
-    return tile?.town?.trains ? { trains: tile.town.trains, field: tile.field } : null;
+    return tile?.town?.trains ? { trains: tile.town.trains, field: tile.town.renderer.getDeckGround() } : null;
   }
 
   /**

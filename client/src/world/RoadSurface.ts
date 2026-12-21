@@ -9,6 +9,7 @@ import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKI
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
 import { getGround } from './ground.js';
+import { isDeckGround } from './bridgeDeck.js';
 import {
   DRIVEWAY_CUT_HALF,
   findDepotDriveway,
@@ -849,16 +850,20 @@ export class RoadSurface {
   private style: CityStyle | null = null;
 
   build(buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, options: RoadSurfaceOptions): THREE.Mesh {
-    if (this.ground !== getGround() || this.style !== options.style) this.clear();
-    this.ground = getGround();
+    // Streets stand on the bridge decks and their ramps; lots keep to the ground beneath.
+    const streetGround = getGround();
+    const lotGround = isDeckGround(streetGround) ? streetGround.base : streetGround;
+    if (this.ground !== lotGround || this.style !== options.style) this.clear();
+    this.ground = lotGround;
     this.style = options.style;
     const before = this.pieces;
     this.pieces = new Map();
-    const keep = (key: string, draw: () => MeshBuilder) => {
-      if (!this.pieces.has(key)) this.pieces.set(key, before.get(key) ?? layOnGround(draw()));
+    const keep = (key: string, draw: () => MeshBuilder, ground = lotGround) => {
+      if (!this.pieces.has(key)) this.pieces.set(key, before.get(key) ?? layOnGround(draw(), ground));
     };
 
-    let streets = `${gridSize}:${options.crossings}`;
+    // The decks depend on the water as well as the roads.
+    let streets = `${gridSize}:${options.crossings}:${streetGround === lotGround ? '' : 'deck'}`;
     for (const b of buildings) {
       if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}`;
     }
@@ -866,7 +871,7 @@ export class RoadSurface {
       const builder = new RoadSurfaceBuilder(roads, gridSize, options);
       builder.build(buildings);
       return builder.mesh;
-    });
+    }, streetGround);
     for (const b of buildings) {
       // Everything addLots draws a lot from: the lot itself, and which of the cells around it are paved.
       let lot = `${footprintKey(b)},${b.flipped ? 1 : 0},${b.density ?? ''},${b.developmentLevel ? 1 : 0},`;
@@ -908,10 +913,10 @@ const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.posit
 
 const NOTHING: SurfacePiece = SURFACE_ATTRIBUTES.map(() => new Float32Array(0));
 
-function layOnGround(mesh: MeshBuilder): SurfacePiece {
+function layOnGround(mesh: MeshBuilder, ground: HeightField | null): SurfacePiece {
   const flat = mesh.build();
   if (!flat.getAttribute('position').count) return NOTHING;
   flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
-  const laid = drapeGeometry(flat, getGround());
+  const laid = drapeGeometry(flat, ground);
   return SURFACE_ATTRIBUTES.map(name => laid.getAttribute(name).array as Float32Array);
 }

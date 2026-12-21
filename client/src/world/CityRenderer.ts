@@ -24,6 +24,7 @@ import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
+import { raiseBridgeDecks } from './bridgeDeck.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
@@ -57,6 +58,8 @@ export class CityRenderer {
   private waterImports = '[]';
   /** See setGround. */
   private ground: HeightField | null = null;
+  /** The ground with the town's bridge decks and their ramps raised into it: what roads and traffic stand on. */
+  private deck: HeightField | null = null;
   private serviceCoverage = new ServiceCoverageOverlay();
   private seriesFocus = new ServiceSeriesFocus();
   private placementFocus: { type: BuildingType; excludeId: string | null } | null = null;
@@ -231,6 +234,7 @@ export class CityRenderer {
     const ground = field && field.scale > 0 ? field : null;
     if (ground === this.ground) return;
     this.ground = ground;
+    this.deck = ground;
     this.onGround(() => this.refreshGround());
   }
 
@@ -243,6 +247,11 @@ export class CityRenderer {
 
   getGround(): HeightField | null {
     return this.ground;
+  }
+
+  /** The ground the town's roads and traffic stand on: its ground with the bridge decks raised. */
+  getDeckGround(): HeightField | null {
+    return this.deck;
   }
 
   /** Run code that reads world/ground.ts against this town's ground. */
@@ -346,7 +355,7 @@ export class CityRenderer {
   }
 
   private onGround<T>(fn: () => T): T {
-    return withGround(this.ground, fn);
+    return withGround(this.deck, fn);
   }
 
   /** The ground changed: stand everything on it again. */
@@ -610,7 +619,7 @@ export class CityRenderer {
 
   /** The highest thing, ground included, within a radius of a point in the town's cells. */
   topNear(x: number, z: number, radius: number): number {
-    return Math.max(this.getObstacles().heightNear(x, z, radius), this.ground?.heightAt(x, z) ?? 0);
+    return Math.max(this.getObstacles().heightNear(x, z, radius), this.deck?.heightAt(x, z) ?? 0);
   }
 
   /** What stands where, for walking, sailing and flying through the city. */
@@ -657,12 +666,15 @@ export class CityRenderer {
       this.surfaceKey = key;
       this.clearSurface();
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
-      this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
-      this.scene.add(this.surface);
-      this.railSurface.rebuild(state.buildings, state.grid.length, style);
-      this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
-      this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
-      this.furniture.alignStreetlightGlow(this.surface.geometry);
+      this.deck = raiseBridgeDecks(this.ground, state.buildings, state.grid.length, isWater);
+      withGround(this.deck, () => {
+        this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
+        this.scene.add(this.surface);
+        this.railSurface.rebuild(state.buildings, state.grid.length, style);
+        this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
+        this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
+        this.furniture.alignStreetlightGlow(this.surface!.geometry);
+      });
     }
     // People ride the lines that have buses on them.
     this.furniture.crowd.setBusLines((state.busLines ?? []).filter(line => line.buses > 0 && line.stops.length > 1).map(line => ({

@@ -97,7 +97,7 @@ import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { TownLabels } from './ui/TownLabels.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
-import { groundAt } from './world/ground.js';
+import { getGround, groundAt } from './world/ground.js';
 import { CityLoading } from './ui/CityLoading.js';
 import { isTransportType } from './world/transportView.js';
 import { UtilityLayerEditor, placementLayer, type MapLayer } from './ui/UtilityLayerEditor.js';
@@ -216,6 +216,7 @@ const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
 // Stand buildings on the town's ground; the first call comes at once, before any town loads.
 onHeightFieldChange(field => {
   cityRenderer.setGround(field);
+  GridRaycaster.setGround(cityRenderer.getDeckGround());
   edgeRoadIndicator.refresh();
   unconnectedRoadOverlay.refresh();
 });
@@ -2179,6 +2180,10 @@ function gameLoop(now = performance.now()): void {
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
+  // Traffic, people and clicks stand on the roads as drawn: up on the bridge decks too.
+  // Set here, outside the renderer: it builds the decks with its own ground swapped in.
+  const deck = cityRenderer.getDeckGround();
+  if (getGround() !== deck) GridRaycaster.setGround(deck);
   // Paused (speed 0) freezes all simulated movement; camera/UI stay live
   const paused = cityState?.clock?.speed === 0;
   const focus = exploreMode.getPosition() ?? pendingExploreSession ?? (() => {

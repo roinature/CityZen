@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, type BuildingType, type HeightField, type RoadOrientation } from '@cityzen/shared';
+import { isDeckGround } from './bridgeDeck.js';
 
 /**
  * The ground of the town on screen, for code that places things on it outside
@@ -35,6 +36,11 @@ export function groundPad(type: BuildingType, orientation: RoadOrientation | und
   if (!current) return 0;
   const { w, d } = getEffectiveSize(type, orientation);
   return current.padY({ x, z, w, d });
+}
+
+/** How far bridge decks and their ramps raise a point above the ground (see bridgeDeck.ts). */
+export function deckLiftAt(x: number, z: number): number {
+  return isDeckGround(current) ? current.liftAt(x, z) : 0;
 }
 
 /** Ground y at a point. */
