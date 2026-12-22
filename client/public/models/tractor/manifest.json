@@ -1,0 +1,63 @@
+{
+  "source": "tractor.fbx",
+  "sourceTriangles": 45130,
+  "sourceLengthMetres": 4.223,
+  "file": "tractor.glb",
+  "bytes": 334000,
+  "triangles": 17030,
+  "dimensionsXYZ": [
+    1.0,
+    0.5714,
+    0.4667
+  ],
+  "axis": "Y up; nose +X; centered X/Z; wheels rest at Y=0",
+  "wheels": {
+    "wheel-rear-right": {
+      "centre": [
+        -0.29107,
+        0.149,
+        0.17899
+      ],
+      "radius": 0.149
+    },
+    "wheel-rear-left": {
+      "centre": [
+        -0.29107,
+        0.149,
+        -0.17899
+      ],
+      "radius": 0.149
+    },
+    "wheel-front-right": {
+      "centre": [
+        0.18683,
+        0.12332,
+        0.17006
+      ],
+      "radius": 0.12207
+    },
+    "wheel-front-left": {
+      "centre": [
+        0.18683,
+        0.12332,
+        -0.17006
+      ],
+      "radius": 0.12207
+    }
+  },
+  "materials": [
+    "tractor-paint",
+    "tractor-rubber",
+    "tractor-rim",
+    "tractor-dark",
+    "tractor-roof",
+    "tractor-glass",
+    "tractor-metal",
+    "tractor-amber",
+    "tractor-tail-light",
+    "tractor-light"
+  ],
+  "notes": "The supplied FBX referenced four texture maps that were not supplied, so each of its 44 unconnected pieces is given a flat PBR material by position. Welded; body and wheels decimated; the four wheels split into nodes pivoted on their axles. No textures.",
+  "build": "Blender -b --python-exit-code 1 --python scripts/build-tractor.py",
+  "license": "No license or author metadata was included with the supplied file; source attribution and redistribution terms are unverified."
+}

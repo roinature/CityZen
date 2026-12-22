@@ -1,7 +1,8 @@
 """Bake Rocketbox profession characters with idle, walk and role-specific work clips.
 
 Run npm run models:workers. Source FBX/TGA files live in the ignored
-client/assets-src/rocketbox directory; see docs/people.md.
+client/assets-src/rocketbox directory; see docs/people.md. To bake only some
+roles, name them after `--`: npm run models:workers -- -- farm
 """
 import importlib.util
 import math
@@ -22,10 +23,13 @@ MODELS = {
     'fire': ('Fire_Male_01', 'm138'),
     'police': ('Police_Male_01', 'm220'),
     'medical': ('Medical_Female_01', 'f152'),
+    'farm': ('Gardener_Male_01', 'm106'),
 }
+ONLY = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+assert all(role in MODELS for role in ONLY), f'Unknown role in {ONLY}'
 
 WORK = {'construction': 'm_work_mid.max.fbx', 'police': 'm_cell_phone_talk_01.max.fbx',
-        'medical': 'm_crouch_gestic.max.fbx'}
+        'medical': 'm_crouch_gestic.max.fbx', 'farm': 'm_work_mid.max.fbx'}
 
 
 def hose_clip(character, standing):
@@ -67,6 +71,8 @@ def stationary(frames):
 
 
 for role, (character_name, textures) in MODELS.items():
+    if ONLY and role not in ONLY:
+        continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     base.scene = scene = bpy.context.scene
     scene.render.fps = 30
@@ -99,7 +105,8 @@ for role, (character_name, textures) in MODELS.items():
     scene['source'] = character_name
     if role == 'fire':
         clips.append(('work', hose_clip(character, clips[0][1][0])))
-    scene['work_action'] = {'construction': 'tool-work', 'fire': 'hose', 'police': 'radio', 'medical': 'treatment'}[role]
+    scene['work_action'] = {'construction': 'tool-work', 'fire': 'hose', 'police': 'radio', 'medical': 'treatment',
+                            'farm': 'field-work'}[role]
     for name, frames in clips:
         if name == 'walk':
             frames, stride = base.on_the_spot(frames)

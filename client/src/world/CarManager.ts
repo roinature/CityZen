@@ -8,6 +8,8 @@ import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
+import { createTractor, loadTractor } from './Tractor.js';
+import { farmTractorSpot } from './FarmYard.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
@@ -134,7 +136,16 @@ function lotRoll(x: number, z: number, salt: number): number {
   return v - Math.floor(v);
 }
 
-interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number }
+/** A place a boardable vehicle is left standing: a parking-lot stall, or the yard of a farm with a tractor. */
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean }
+/** A farm's yard is packed earth laid just above the terrain. */
+const FARM_YARD_Y = 0.014;
+
+/** The tractor standing in a working crop farm's yard. */
+function tractorSlots(b: PlacedBuilding): ParkingSlot[] {
+  const spot = farmTractorSpot(b);
+  return spot ? [{ key: `${b.id}#tractor`, lotId: b.id, ...spot, roll: 0, tractor: true }] : [];
+}
 
 /** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
 function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
@@ -503,6 +514,7 @@ export class CarManager {
   private cheetahStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private dafTruckStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private tractorStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -925,6 +937,7 @@ export class CarManager {
     if (this.cheetahStatus === 'failed') this.cheetahStatus = 'idle';
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
+    if (this.tractorStatus === 'failed') this.tractorStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.batches.clear();
     this.lamps.clear();
@@ -1343,6 +1356,18 @@ export class CarManager {
     });
   }
 
+  /** Tractors only ever stand parked: a farm's yard is filled on a refresh after the model arrives. */
+  private ensureTractorModel(): void {
+    if (this.tractorStatus !== 'idle') return;
+    this.tractorStatus = 'loading';
+    void loadTractor().then(() => {
+      this.tractorStatus = 'ready';
+    }).catch(error => {
+      this.tractorStatus = 'failed';
+      console.warn('Tractor model unavailable; farm yards stay empty.', error);
+    });
+  }
+
   private ensureDafTruckModel(): void {
     if (this.dafTruckStatus !== 'idle') return;
     this.dafTruckStatus = 'loading';
@@ -1366,8 +1391,9 @@ export class CarManager {
 
   /**
    * Fills every parking lot's stalls with real, boardable cars of the ambient
-   * fleet. A stall the player drove out of stays empty; a removed lot takes its
-   * still-parked cars with it.
+   * fleet, and stands a tractor in every working crop farm's yard. A stall or
+   * yard the player drove out of stays empty; a removed lot or farm takes its
+   * still-parked vehicle with it.
    */
   private syncParkingLots(state: CityState, dt: number): void {
     this.parkingAge += dt;
@@ -1376,10 +1402,12 @@ export class CarManager {
     this.parkingBuildings = buildings;
     this.parkingAge = 0;
 
-    const lots = buildings.filter(b => b.type === BuildingType.PARKING);
     const slots = new Map<string, ParkingSlot>();
-    for (const lot of lots) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
-    const lotIds = new Set(lots.map(b => b.id));
+    for (const b of buildings) {
+      const own = b.type === BuildingType.PARKING ? parkingSlots(b) : b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b) : [];
+      for (const slot of own) slots.set(slot.key, slot);
+    }
+    const lotIds = new Set([...slots.values()].map(slot => slot.lotId));
     // Building ids may themselves contain ':' or '#', so the lot id is stored, never parsed.
     for (const [key, lotId] of this.takenStalls) {
       if (!lotIds.has(lotId)) this.takenStalls.delete(key);
@@ -1413,14 +1441,19 @@ export class CarManager {
     const first = Math.floor(slot.roll * 6);
     let model = -1;
     let mesh: THREE.Group | null = null;
-    for (let i = 0; i < 6 && !mesh; i++) {
+    if (slot.tractor) {
+      this.ensureTractorModel();
+      mesh = createTractor(createContactShadow);
+    }
+    for (let i = 0; i < 6 && !mesh && !slot.tractor; i++) {
       model = (first + i) % 6;
       mesh = this.createAmbientMesh(model, color);
     }
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
-    mesh.scale.setScalar(CAR_SCALE);
-    placeOnGround(mesh, slot.x, slot.z, slot.yaw, LOT_CAR_Y, CAR_REACH);
+    // A tractor comes at its own scale.
+    if (!slot.tractor) mesh.scale.setScalar(CAR_SCALE);
+    placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
     return {

@@ -18,6 +18,7 @@ import { BridgeStructures } from './BridgeStructures.js';
 import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
+import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
@@ -57,6 +58,7 @@ export class CityRenderer {
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
+  private wildGrass = new WildGrass();
   private utilities = new UtilityOverlay();
   private waterImports = '[]';
   /** See setGround. */
@@ -107,6 +109,7 @@ export class CityRenderer {
       this.railSurface.group,
       this.bridges.group,
       this.furniture.group,
+      this.wildGrass.group,
       this.utilities.powerLinesGroup,
       this.utilities.layerGroup,
       this.serviceCoverage.group,
@@ -343,6 +346,7 @@ export class CityRenderer {
     this.onGround(() => {
       this.distant = distant;
       this.furniture.setDistant(distant);
+      this.wildGrass.group.visible = !distant;
       this.syncImpostor();
     });
   }
@@ -352,6 +356,7 @@ export class CityRenderer {
     if (!this.distant) this.buildings.prepareDraw(camera);
     this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
+    if (!this.distant) this.wildGrass.prepareDraw(camera);
   }
 
   isDistant(): boolean {
@@ -674,6 +679,13 @@ export class CityRenderer {
     return Math.max(this.getObstacles().heightNear(x, z, radius), this.deck?.heightAt(x, z) ?? 0);
   }
 
+  private readonly blocksDog = (x: number, z: number, y: number) => this.getObstacles().hits(x, z, 0.03, y);
+
+  /** Where the player is walking, in the town's cells, or null: the farm dogs come over and walk along. */
+  setVisitor(visitor: { x: number; z: number } | null): void {
+    this.buildings.setVisitor(visitor, this.blocksDog);
+  }
+
   /** What stands where, for walking, sailing and flying through the city. */
   getObstacles(): ObstacleMap {
     return this.onGround(() => {
@@ -727,6 +739,7 @@ export class CityRenderer {
         this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
         this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
         this.furniture.alignStreetlightGlow(this.surface!.geometry, this.roadSurface.detailMeshes());
+        this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
       });
     }
     // People ride the lines that have buses on them.
@@ -865,6 +878,7 @@ export class CityRenderer {
     this.impostorMassing = null;
     this.disposeImpostor();
     this.furniture.clear();
+    this.wildGrass.clear();
     this.utilities.clear();
     this.emergencies.clear();
     this.workers.clear();

@@ -3,8 +3,9 @@ import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, t
 
 import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
-import { COW_HEIGHT, HORSE_HEIGHT, GrazingAnimals, loadLargeAnimal, type LargeAnimalKind, type LargeAnimalModel } from './GrazingAnimals.js';
+import { ANIMAL_MESH_NAMES, COW_HEIGHT, DOG_HEIGHT, HORSE_HEIGHT, GrazingAnimals, loadAnimalModel, type AnimalModel, type AnimalModelKind } from './GrazingAnimals.js';
 import { seededRandom } from './countryTrees.js';
+import { CROP_ROW_PITCH, CROP_ROW_START, cropYard } from './FarmYard.js';
 import { angleDelta } from './explore/types.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
@@ -21,9 +22,13 @@ interface Enclosure {
   z: number;
   w: number;
   d: number;
+  /** How far its surface is laid above the ground. */
+  lift: number;
 }
 
 interface Animal extends Position {
+  model: AnimalModelKind;
+  /** Boxes drawn until the model has loaded. */
   parts: Box[];
   heading: number;
   speed: number;
@@ -57,17 +62,19 @@ const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; h
   winter: { soil: '#675748', rows: ['#776453', '#7b6854', '#706050', '#7f6b58'], height: 0.008, width: 0.105 },
 };
 
-// Cattle use the traffic scale. Chickens are roughly one fifth as long.
+// Stand-in boxes: cattle use the traffic scale, and chickens are roughly one fifth as long.
 const CHICKEN_SCALE = CAR_SCALE * 0.19;
 const FENCE_SCALE = CAR_SCALE * 0.85;
 const MOVEMENT = {
   cattle: { scale: CAR_SCALE, clearance: 2.4 * COW_HEIGHT / CELL_SIZE, speed: 0.075, speedRange: 0.075, turn: 1.8, pause: 1, pauseRange: 6, startPause: 4, step: 0.13, stride: 0.021 },
   horse: { scale: CAR_SCALE, clearance: 1.85 * HORSE_HEIGHT / CELL_SIZE, speed: 0.10, speedRange: 0.075, turn: 1.65, pause: 1, pauseRange: 6, startPause: 4, step: 0.16, stride: 0.024 },
-  chicken: { scale: CHICKEN_SCALE, clearance: 0.42 * CHICKEN_SCALE, speed: 0.05, speedRange: 0.065, turn: 5, pause: 0.35, pauseRange: 2, startPause: 1.6, step: 0.033, stride: 0.006 },
+  chicken: { scale: CHICKEN_SCALE, clearance: 0.42 * CHICKEN_SCALE, speed: 0.03, speedRange: 0.035, turn: 5, pause: 0.35, pauseRange: 2, startPause: 1.6, step: 0.033, stride: 0.006 },
 } as const;
 type AnimalKind = keyof typeof MOVEMENT;
+/** Who is in a chicken yard, in order: mostly hens. */
+const FLOCK: readonly AnimalModelKind[] = ['hen', 'hen', 'rooster', 'hen', 'chick', 'hen', 'hen', 'chick', 'hen'];
 
-const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals', 'farm-cows', 'farm-horses'];
+const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals', ...ANIMAL_MESH_NAMES];
 const transform = new THREE.Object3D();
 const tint = new THREE.Color();
 
@@ -164,7 +171,7 @@ function createAnimalGroup(enclosure: Enclosure, kind: AnimalKind, count: number
     }
     const individual = seededRandom(random() * 2147483646);
     animals.push({
-      ...position, parts: livestock(kind, i),
+      ...position, model: kind === 'chicken' ? FLOCK[i % FLOCK.length] : kind, parts: livestock(kind, i),
       heading: individual() * 2 * Math.PI, speed: movement.speed + movement.speedRange * individual(),
       wait: movement.startPause * individual(), target: randomEnclosurePoint(enclosure, inset, individual),
       random: individual, travelled: 0, stride: 0, walkBlend: 0, grazeBlend: 0,
@@ -207,16 +214,128 @@ function walkAnimal(animal: Animal, group: AnimalGroup, dt: number): void {
   animal.stride = Math.sin(animal.travelled * 2 * Math.PI / movement.step) * movement.stride;
 }
 
+export const DOG_BREEDS = ['retriever', 'guardian'] as const satisfies readonly AnimalModelKind[];
+type DogBreed = typeof DOG_BREEDS[number];
+
+/** A farm's dog: it keeps to a spot by the buildings until someone walks up, then goes along with them. */
+export interface FarmDog extends Position {
+  breed: DogBreed;
+  home: Position;
+  /** The farm it lives on, in cells. */
+  farm: Omit<Enclosure, 'lift'>;
+  heading: number;
+  /** Which way it is going round an obstacle (its sign), and for how many more seconds it will keep to that side. */
+  detour: number;
+  following: boolean;
+  wait: number;
+  target: Position;
+  random: () => number;
+  travelled: number;
+  walkBlend: number;
+  sniffBlend: number;
+}
+
+/** Distances in cells, speeds in cells a second. A walker strolls at 0.19 and runs at 0.55. */
+export const DOG = {
+  /** How near the farm a walker comes before the dog runs over, and how far off they get before it turns back. */
+  notice: 0.9, leash: 4,
+  /** How close it comes to the walker. */
+  heel: 1.1 * DOG_HEIGHT / CELL_SIZE,
+  run: 0.62, stroll: 0.05, turn: 7,
+  /** How far from its spot it wanders when alone. */
+  roam: 0.14,
+  /** Room one dog leaves another. */
+  spacing: 1.6 * DOG_HEIGHT / CELL_SIZE,
+} as const;
+
+export function createFarmDog(breed: DogBreed, farm: FarmDog['farm'], home: Position): FarmDog {
+  const random = seededRandom(home.x * 83492791 + home.z * 12582917);
+  return {
+    ...home, breed, home, farm, heading: random() * 2 * Math.PI, detour: 0, following: false, wait: 1 + 3 * random(),
+    target: home, random, travelled: 0, walkBlend: 0, sniffBlend: 0,
+  };
+}
+
+/**
+ * Moves a dog for one frame. `visitor` is whoever is on foot in the town; `blocked` says where a building stands.
+ * The dog only ever closes to heel and keeps pace: it does not push, bark or bite.
+ */
+export function stepFarmDog(
+  dog: FarmDog, visitor: Position | null, dt: number, blocked?: (x: number, z: number) => boolean,
+): void {
+  const { farm } = dog;
+  const away = visitor ? Math.hypot(
+    Math.max(farm.x - visitor.x, 0, visitor.x - farm.x - farm.w), Math.max(farm.z - visitor.z, 0, visitor.z - farm.z - farm.d),
+  ) : Infinity;
+  const following = away < (dog.following ? DOG.leash : DOG.notice);
+  if (dog.following && !following) {
+    dog.target = dog.home;
+    dog.wait = 0;
+  }
+  dog.following = following;
+
+  let moved = 0;
+  const goal = following ? visitor! : dog.target;
+  const dx = goal.x - dog.x;
+  const dz = goal.z - dog.z;
+  const distance = Math.hypot(dx, dz);
+  const reach = following ? DOG.heel : 0.01;
+  if (!following && dog.wait > 0) {
+    dog.wait -= dt;
+  } else if (distance > reach) {
+    // It slows as it arrives, so at heel it settles into the walker's own pace.
+    const pace = following || Math.hypot(dog.x - dog.home.x, dog.z - dog.home.z) > 2 * DOG.roam ? DOG.run : DOG.stroll;
+    const speed = Math.min(pace, (distance - reach) * 5);
+    // With something in the way it goes round, keeping to the side it first turned to until the way is clear.
+    const straight = Math.atan2(-dz, dx);
+    const probe = Math.max(speed * dt, 0.04);
+    const open = (angle: number) => !blocked?.(dog.x + Math.cos(angle) * probe, dog.z - Math.sin(angle) * probe);
+    let wanted: number | null = straight;
+    if (open(straight)) {
+      dog.detour = Math.sign(dog.detour) * Math.max(0, Math.abs(dog.detour) - dt);
+    } else {
+      const side = Math.sign(dog.detour) || 1;
+      // All the way round to doubling back, before trying the other side: along a wall the goal may lie behind it.
+      const turns = [1, 2, 3, 4, 5, 6].map(i => side * i * Math.PI / 6).concat([1, 2, 3, 4, 5].map(i => -side * i * Math.PI / 6));
+      const way = turns.find(angle => open(straight + angle));
+      wanted = way === undefined ? null : straight + way;
+      if (way !== undefined) dog.detour = Math.sign(way) * 0.6;
+    }
+    if (wanted !== null) {
+      const turn = DOG.turn * dt;
+      dog.heading += THREE.MathUtils.clamp(angleDelta(dog.heading, wanted), -turn, turn);
+      moved = speed * dt * Math.max(0, Math.cos(angleDelta(dog.heading, wanted)));
+      dog.x += Math.cos(wanted) * moved;
+      dog.z -= Math.sin(wanted) * moved;
+      dog.travelled += moved;
+    }
+  } else if (!following) {
+    dog.wait = 1 + 5 * dog.random();
+    const angle = dog.random() * 2 * Math.PI;
+    const reachOut = DOG.roam * Math.sqrt(dog.random());
+    const target = { x: dog.home.x + Math.cos(angle) * reachOut, z: dog.home.z + Math.sin(angle) * reachOut };
+    dog.target = blocked?.(target.x, target.z) ? dog.home : target;
+  }
+  const walking = moved > 0.02 * dt ? 1 : 0;
+  dog.walkBlend = THREE.MathUtils.lerp(dog.walkBlend, walking, 1 - Math.exp(-dt * 12));
+  dog.sniffBlend = THREE.MathUtils.lerp(dog.sniffBlend, !following && dog.wait > 1.2 ? 1 : 0, 1 - Math.exp(-dt * 3));
+}
+
 export class FarmModels {
   readonly massing: Massing[] = [];
   readonly obstacles: Obstacle[] = [];
   private key = '';
   private ground?: HeightField | null;
   private animalGroups = new Map<string, AnimalGroup>();
+  private dogs = new Map<string, FarmDog>();
+  private visitor: Position | null = null;
+  private blocked?: (x: number, z: number, y: number) => boolean;
+  private readonly dogBlocked = (x: number, z: number) =>
+    !!this.blocked?.(x, z, (this.ground?.heightAt(x, z) ?? 0) / CELL_SIZE + 0.02);
   private animalMesh?: THREE.InstancedMesh;
-  private grazingMeshes = new Map<LargeAnimalKind, GrazingAnimals>();
-  private grazingModels = new Map<LargeAnimalKind, LargeAnimalModel>();
-  private requestedModels = new Set<LargeAnimalKind>();
+  private grazingMeshes = new Map<AnimalModelKind, GrazingAnimals>();
+  private grazingModels = new Map<AnimalModelKind, AnimalModel>();
+  private requestedModels = new Set<AnimalModelKind>();
   private elapsed = 0;
   private lastAnimalUpdate = 0;
 
@@ -232,13 +351,45 @@ export class FarmModels {
       if (child instanceof THREE.InstancedMesh) child.dispose();
     }
     this.animalGroups = new Map();
+    this.dogs = new Map();
     this.massing.length = 0;
     this.obstacles.length = 0;
     this.animalMesh = undefined;
     this.key = '';
   }
 
+  /**
+   * Tells the farm dogs where the player is walking, in cells, or null when nobody is on foot.
+   * `blocked` says whether something stands at a point taller than the height `y`, in cells.
+   */
+  setVisitor(visitor: Position | null, blocked?: (x: number, z: number, y: number) => boolean): void {
+    this.visitor = visitor;
+    this.blocked = blocked;
+  }
+
+  /** The dogs, for tests. */
+  farmDogs(): readonly FarmDog[] {
+    return [...this.dogs.values()];
+  }
+
   update(dt: number): void {
+    // The dogs move every frame: one may be trotting right beside the camera.
+    if (this.dogs.size) {
+      const dogs = [...this.dogs.values()];
+      for (const dog of dogs) {
+        // A dog does not step closer to another that is already near: side by side, they share the walker.
+        stepFarmDog(dog, this.visitor, Math.min(dt, 0.1), (x, z) => this.dogBlocked(x, z) || dogs.some(other => {
+          const gap = Math.hypot(other.x - x, other.z - z);
+          return other !== dog && gap < DOG.spacing && gap < Math.hypot(other.x - dog.x, other.z - dog.z);
+        }));
+      }
+      for (const breed of DOG_BREEDS) {
+        const batch = this.grazingMeshes.get(breed);
+        if (!batch) continue;
+        this.drawDogs(breed, batch);
+        batch.finishUpdate();
+      }
+    }
     if (!this.animalMesh && !this.grazingMeshes.size) return;
     this.elapsed += dt;
     const step = this.elapsed - this.lastAnimalUpdate;
@@ -248,34 +399,44 @@ export class FarmModels {
       for (const animal of group.animals) {
         const previousDistance = animal.travelled;
         walkAnimal(animal, group, Math.min(step, 0.1));
-        if (group.kind !== 'chicken') {
-          const walking = animal.travelled > previousDistance ? 1 : 0;
-          const grazing = animal.wait > 1.1 ? 1 : 0;
-          animal.walkBlend = THREE.MathUtils.lerp(animal.walkBlend, walking, 1 - Math.exp(-step * 9));
-          animal.grazeBlend = THREE.MathUtils.lerp(animal.grazeBlend, grazing, 1 - Math.exp(-step * 2.8));
-        }
+        const chicken = group.kind === 'chicken';
+        const walking = animal.travelled > previousDistance ? 1 : 0;
+        // Cattle and horses graze through a long pause; chickens peck again and again.
+        const grazing = chicken ? animal.wait > 0.25 && animal.wait % 0.7 > 0.35 : animal.wait > 1.1;
+        animal.walkBlend = THREE.MathUtils.lerp(animal.walkBlend, walking, 1 - Math.exp(-step * (chicken ? 14 : 9)));
+        animal.grazeBlend = THREE.MathUtils.lerp(animal.grazeBlend, grazing ? 1 : 0, 1 - Math.exp(-step * (chicken ? 12 : 2.8)));
       }
     }
     this.drawAnimals();
   }
 
+  private drawDogs(breed: DogBreed, batch: GrazingAnimals): void {
+    let index = 0;
+    for (const dog of this.dogs.values()) {
+      if (dog.breed === breed) batch.setPose(index++, dog.x, (this.ground?.heightAt(dog.x, dog.z) ?? 0) / CELL_SIZE, dog.z, dog.heading,
+        dog.travelled, dog.walkBlend, dog.sniffBlend);
+    }
+  }
+
   private drawAnimals(): void {
     const mesh = this.animalMesh;
     let index = 0;
-    const indices = { cattle: 0, horse: 0 };
+    const indices: Record<AnimalModelKind, number> = { cattle: 0, horse: 0, hen: 0, rooster: 0, chick: 0, retriever: 0, guardian: 0 };
+    for (const breed of DOG_BREEDS) {
+      const dogs = this.grazingMeshes.get(breed);
+      if (dogs) this.drawDogs(breed, dogs);
+    }
     const pose: AnimalPose = { x: 0, z: 0, y: 0, yaw: 0, cos: 1, sin: 0, stride: 0 };
     for (const group of this.animalGroups.values()) {
       for (const animal of group.animals) {
         pose.x = animal.x;
         pose.z = animal.z;
-        pose.y = (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE;
-        if (group.kind !== 'chicken') {
-          const batch = this.grazingMeshes.get(group.kind);
-          if (batch) {
-            batch.setPose(indices[group.kind]++, pose.x, pose.y, pose.z, animal.heading,
-              animal.travelled, animal.walkBlend, animal.grazeBlend);
-            continue;
-          }
+        pose.y = (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE + group.enclosure.lift;
+        const batch = this.grazingMeshes.get(animal.model);
+        if (batch) {
+          batch.setPose(indices[animal.model]++, pose.x, pose.y, pose.z, animal.heading,
+            animal.travelled, animal.walkBlend, animal.grazeBlend);
+          continue;
         }
         if (!mesh) continue;
         pose.yaw = animal.heading;
@@ -303,6 +464,7 @@ export class FarmModels {
     ]));
     if (key === this.key && ground === this.ground) return;
     const previousGroups = this.animalGroups;
+    const previousDogs = this.dogs;
     this.clear();
     this.key = key;
     this.ground = ground;
@@ -416,16 +578,37 @@ export class FarmModels {
       }
       if (!active) continue;
 
+      // The dogs wait on open ground beside the farm's buildings.
+      const kennel = use === 'crops' ? { x: x + 0.95, z: z + 0.42 }
+        : use === 'cattle' || use === 'horse' ? { x: x + w * 0.26, z: z + 1.38 }
+          : { x: x + 0.2, z: z + 0.3 };
+      for (const [i, breed] of DOG_BREEDS.entries()) {
+        const home = { x: kennel.x, z: kennel.z + (i - 0.5) * 2 * DOG.spacing };
+        const dog = previousDogs.get(`${b.id}/${breed}`);
+        this.dogs.set(`${b.id}/${breed}`, dog && dog.home.x === home.x && dog.home.z === home.z && dog.farm.w === w && dog.farm.d === d
+          ? dog : createFarmDog(breed, { x, z, w, d }, home));
+      }
+
       if (use === 'crops') {
         const horizontal = w >= d;
         const short = horizontal ? d : w;
-        const rows = Math.floor((short - 0.65) / 0.23);
+        const rows = Math.floor((short - 0.65) / CROP_ROW_PITCH);
         const shades = look.rows;
+        // Packed earth round the shed, where the tractor stands (see FarmYard): the rows stop short of it.
+        const yard = cropYard(b.position);
+        surface(yard.x, yard.z, yard.w, yard.d, '#a38d68', 0.009);
         for (let i = 0; i < rows; i++) {
-          const at = 0.30 + i * 0.23;
+          const at = CROP_ROW_START + i * CROP_ROW_PITCH;
           const color = shades[(i + Math.floor(i / 5) + x + z) % shades.length];
-          const [rx, rz, rw, rd] = horizontal ? [x + 0.35, z + at, w - 0.70, look.width]
+          let [rx, rz, rw, rd] = horizontal ? [x + 0.35, z + at, w - 0.70, look.width]
             : [x + at, z + 0.35, look.width, d - 0.70];
+          if (horizontal && rz < yard.z + yard.d && rz + rd > yard.z) {
+            rw -= yard.x + yard.w + 0.04 - rx;
+            rx = yard.x + yard.w + 0.04;
+          } else if (!horizontal && rx < yard.x + yard.w && rx + rw > yard.x) {
+            rd -= yard.z + yard.d + 0.04 - rz;
+            rz = yard.z + yard.d + 0.04;
+          }
           surface(rx, rz, rw, rd, color, look.height + 0.003 * (i % 3));
         }
         shed(x + 0.40, z + 0.40, 0.60, 0.48, 0.20, '#986a48', '#666762');
@@ -441,7 +624,7 @@ export class FarmModels {
         const horse = use === 'horse';
         shed(x + w * 0.26, z + 0.72, w * 0.41, 0.96, 0.45, horse ? '#90674b' : '#a04336', horse ? '#564038' : '#623a33');
         surface(x + 0.21, z + 1.55, w - 0.42, d - 1.80, '#829951', 0.013);
-        const pasture = { x: x + 0.23, z: z + 1.57, w: w - 0.46, d: d - 1.82 };
+        const pasture = { x: x + 0.23, z: z + 1.57, w: w - 0.46, d: d - 1.82, lift: 0.013 };
         fence(pasture.x, pasture.z, pasture.w, pasture.d);
         const count = horse ? Math.min(14, Math.max(3, Math.floor(w * d / 7))) : Math.min(20, Math.max(4, Math.floor(w * d / 4)));
         populateEnclosure(b.id, pasture, use, count);
@@ -458,7 +641,7 @@ export class FarmModels {
           const yard = Math.min(0.58, rowDepth - 0.66);
           surface(x + 0.46, cz + 0.58, w - 0.92, yard, '#ab956d', 0.012);
           fence(x + 0.46, cz + 0.58, w - 0.92, yard);
-          populateEnclosure(`${b.id}/${i}`, { x: x + 0.46, z: cz + 0.58, w: w - 0.92, d: yard },
+          populateEnclosure(`${b.id}/${i}`, { x: x + 0.46, z: cz + 0.58, w: w - 0.92, d: yard, lift: 0.012 },
             'chicken', Math.min(9, w + 2));
         }
       }
@@ -484,17 +667,26 @@ export class FarmModels {
     }
     this.rebuildAnimalMeshes();
     if (typeof window === 'undefined') return;
-    for (const { kind } of this.animalGroups.values()) {
-      if (kind === 'chicken' || this.requestedModels.has(kind)) continue;
+    for (const kind of new Set<AnimalModelKind>([...this.animals().map(animal => animal.model), ...(this.dogs.size ? DOG_BREEDS : [])])) {
+      if (this.requestedModels.has(kind)) continue;
       this.requestedModels.add(kind);
-      void loadLargeAnimal(kind).then(model => {
+      void loadAnimalModel(kind).then(model => {
         if (!model) return;
         this.grazingModels.set(kind, model);
-        if (![...this.animalGroups.values()].some(group => group.kind === kind)) return;
+        if (!this.countOf(kind)) return;
         this.rebuildAnimalMeshes();
         this.onAnimalModelReady?.();
       });
     }
+  }
+
+  private countOf(kind: AnimalModelKind): number {
+    return kind === 'retriever' || kind === 'guardian' ? [...this.dogs.values()].filter(dog => dog.breed === kind).length
+      : this.animals().filter(animal => animal.model === kind).length;
+  }
+
+  private animals(): Animal[] {
+    return [...this.animalGroups.values()].flatMap(group => group.animals);
   }
 
   private rebuildAnimalMeshes(): void {
@@ -510,16 +702,15 @@ export class FarmModels {
     for (const batch of this.grazingMeshes.values()) batch.dispose();
     this.grazingMeshes.clear();
 
-    const groups = [...this.animalGroups.values()];
+    const animals = this.animals();
     for (const [kind, model] of this.grazingModels) {
-      const count = groups.reduce((sum, group) => sum + (group.kind === kind ? group.animals.length : 0), 0);
+      const count = this.countOf(kind);
       if (!count) continue;
       const batch = new GrazingAnimals(kind, model, count, opacity);
       this.grazingMeshes.set(kind, batch);
       this.parent.add(batch.mesh);
     }
-    const boxes = groups.filter(group => group.kind === 'chicken' || !this.grazingModels.has(group.kind))
-      .flatMap(group => group.animals.flatMap(animal => animal.parts));
+    const boxes = animals.filter(animal => !this.grazingModels.has(animal.model)).flatMap(animal => animal.parts);
     if (boxes.length) {
       this.animalMesh = boxBatch('farm-animals', boxes, opacity);
       this.animalMesh.frustumCulled = false;

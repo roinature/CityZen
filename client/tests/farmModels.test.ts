@@ -108,3 +108,63 @@ test('chickens scatter and wander inside their own fenced yards', () => {
   models.rebuild([farm, field], undefined, undefined, 'summer');
   assert.deepEqual(centers(), moved);
 });
+
+test('farm dogs run to a walker who comes near, keep at heel without touching them, and go home when they leave', async () => {
+  const { DOG, stepFarmDog } = await import('../src/world/FarmModels.ts');
+  const models = new FarmModels(new THREE.Group());
+  const farm: PlacedBuilding = {
+    id: 'pasture', type: BuildingType.ZONE_AGRICULTURE, position: { x: 12, z: 15 },
+    developmentLevel: 1, farm: { use: 'cattle', w: 8, d: 8 }, placedAt: 0, placedBy: 'mayor',
+  };
+  const idle: PlacedBuilding = { ...farm, id: 'idle', position: { x: 30, z: 15 }, developmentLevel: 0 };
+  models.rebuild([farm, idle], undefined);
+  const dogs = models.farmDogs();
+  assert.deepEqual(dogs.map(dog => dog.breed), ['retriever', 'guardian'], 'a pair for each working farm');
+  const [dog, mate] = dogs;
+  const home = { ...dog.home };
+  const from = (p: { x: number; z: number }, who = dog) => Math.hypot(who.x - p.x, who.z - p.z);
+
+  // Alone, or with a walker far off, it potters about its spot.
+  models.setVisitor({ x: 2, z: 2 });
+  for (let tick = 0; tick < 1200; tick++) {
+    models.update(1 / 60);
+    assert.ok(from(home) <= DOG.roam + 0.02 && !dog.following);
+  }
+
+  // A walker strolls along the road beside the farm: the dog comes over and goes along.
+  const walker = { x: 10, z: 14.5 };
+  models.setVisitor(walker);
+  let closest = Infinity;
+  for (let tick = 0; tick < 1800; tick++) {
+    walker.x += 0.19 / 60;
+    models.update(1 / 60);
+    closest = Math.min(closest, from(walker));
+    closest = Math.min(closest, from(walker, mate));
+    if (tick > 900) {
+      for (const who of dogs) assert.ok(from(walker, who) < DOG.heel + 2 * DOG.spacing, `at heel: ${from(walker, who)}`);
+      assert.ok(from(mate) > DOG.spacing * 0.9, 'side by side, not on top of each other');
+    }
+  }
+  assert.ok(dog.following && mate.following && dog.walkBlend > 0.9);
+  assert.ok(closest > DOG.heel * 0.9, `never runs into the walker: ${closest}`);
+
+  // Buildings are walked round, not through.
+  const edge = walker.x + 0.2;
+  const wall = (x: number) => x > edge;
+  const start = dog.x;
+  walker.x += 1;
+  for (let tick = 0; tick < 300; tick++) stepFarmDog(dog, walker, 1 / 60, wall);
+  assert.ok(dog.x > start && dog.x <= edge);
+
+  // The walker goes far away, or stops exploring: the dog trots home.
+  for (const visitor of [{ x: walker.x, z: 2 }, null]) {
+    dog.following = true;
+    mate.following = true;
+    dog.x = 14; dog.z = 13;
+    models.setVisitor(visitor);
+    for (let tick = 0; tick < 1500; tick++) models.update(1 / 60);
+    assert.ok(!dog.following && from(home) <= DOG.roam + 0.02);
+  }
+  models.rebuild([farm, idle], undefined, undefined, 'summer');
+  assert.equal(models.farmDogs()[0], dog, 'a rebuild keeps the dog where it was');
+});

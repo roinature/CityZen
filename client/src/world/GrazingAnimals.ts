@@ -7,18 +7,43 @@ const GRAZE_FRAME = WALK_FRAMES;
 // Normalize standing height because the local Shepherd and public Holstein have different proportions.
 export const COW_HEIGHT = 0.9 * EXPLORE_HUMAN_HEIGHT;
 export const HORSE_HEIGHT = 1.22 * EXPLORE_HUMAN_HEIGHT;
-export type LargeAnimalKind = 'cattle' | 'horse';
+export const HEN_HEIGHT = 0.26 * EXPLORE_HUMAN_HEIGHT;
+/** The retriever's; the guardian dog stands taller. */
+export const DOG_HEIGHT = 0.42 * EXPLORE_HUMAN_HEIGHT;
+export type AnimalModelKind = 'cattle' | 'horse' | 'hen' | 'rooster' | 'chick' | 'retriever' | 'guardian';
 
-const MODELS = {
-  cattle: { name: 'farm-cows', local: 'shepherd-cow.glb', height: COW_HEIGHT },
-  horse: { name: 'farm-horses', local: 'horse.glb', height: HORSE_HEIGHT },
-} as const;
-const WALK_CYCLE_LENGTHS = 0.58;
+interface ModelSpec {
+  name: string;
+  height: number;
+  /** A file under public/models, and the mesh to take from it when it holds several. */
+  file?: string;
+  mesh?: string;
+  /** A development-only override under assets-src. */
+  local?: string;
+  /** Body lengths covered by one walk cycle. */
+  stride: number;
+  /** Tints given to individuals in turn. */
+  coats?: readonly string[];
+}
 
-export type LargeAnimalModel = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
+const MODELS: Record<AnimalModelKind, ModelSpec> = {
+  cattle: { name: 'farm-cows', file: 'dairy-cow/dairy-cow.glb', local: 'shepherd-cow.glb', height: COW_HEIGHT, stride: 0.58 },
+  horse: { name: 'farm-horses', local: 'horse.glb', height: HORSE_HEIGHT, stride: 0.58 },
+  hen: {
+    name: 'farm-hens', file: 'chickens/chickens.glb', mesh: 'hen', height: HEN_HEIGHT, stride: 0.36,
+    coats: ['#ffffff', '#b9774a', '#f3e3c4', '#ffffff', '#8c5a3c'],
+  },
+  rooster: { name: 'farm-roosters', file: 'chickens/chickens.glb', mesh: 'rooster', height: 1.35 * HEN_HEIGHT, stride: 0.36 },
+  chick: { name: 'farm-chicks', file: 'chickens/chickens.glb', mesh: 'chick', height: 0.4 * HEN_HEIGHT, stride: 0.36 },
+  retriever: { name: 'farm-retrievers', file: 'dogs/retriever.glb', height: DOG_HEIGHT, stride: 0.62 },
+  guardian: { name: 'farm-guardian-dogs', file: 'dogs/guardian.glb', height: 1.3 * DOG_HEIGHT, stride: 0.72 },
+};
+export const ANIMAL_MESH_NAMES = Object.values(MODELS).map(model => model.name);
 
-function readAnimalModel(scene: THREE.Group): LargeAnimalModel {
-  const mesh = scene.children[0];
+export type AnimalModel = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
+
+function readAnimalModel(scene: THREE.Group, name?: string): AnimalModel {
+  const mesh = name ? scene.getObjectByName(name) : scene.children[0];
   if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)
     || mesh.geometry.morphAttributes.position?.length !== WALK_FRAMES + 1) {
     throw new Error('Farm animal model is missing its baked poses');
@@ -26,18 +51,20 @@ function readAnimalModel(scene: THREE.Group): LargeAnimalModel {
   return { geometry: mesh.geometry, material: mesh.material };
 }
 
-const models = new Map<LargeAnimalKind, Promise<LargeAnimalModel | null>>();
+const models = new Map<AnimalModelKind, Promise<AnimalModel | null>>();
+const scenes = new Map<string, Promise<THREE.Group>>();
 
-export function loadLargeAnimal(kind: LargeAnimalKind): Promise<LargeAnimalModel | null> {
-  if (kind === 'horse' && !import.meta.env.DEV) return Promise.resolve(null);
+export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | null> {
+  const { file, mesh, local } = MODELS[kind];
+  if (!file && !import.meta.env.DEV) return Promise.resolve(null);
   const existing = models.get(kind);
   if (existing) return existing;
   const pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const loader = new GLTFLoader();
     const base = import.meta.env.BASE_URL;
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && local) {
       // Local overrides live outside public/ and are ignored by Git.
-      const response = await fetch(`${base}assets-src/${MODELS[kind].local}`).catch(() => null);
+      const response = await fetch(`${base}assets-src/${local}`).catch(() => null);
       if (response?.ok && !response.headers.get('content-type')?.includes('text/html')) {
         try {
           const { scene } = await loader.parseAsync(await response.arrayBuffer(), base);
@@ -47,9 +74,11 @@ export function loadLargeAnimal(kind: LargeAnimalKind): Promise<LargeAnimalModel
         }
       }
     }
-    if (kind === 'horse') return null;
-    const { scene } = await loader.loadAsync(`${base}models/dairy-cow/dairy-cow.glb`);
-    return readAnimalModel(scene);
+    if (!file) return null;
+    // The chickens share one file.
+    let scene = scenes.get(file);
+    if (!scene) scenes.set(file, scene = loader.loadAsync(`${base}models/${file}`).then(gltf => gltf.scene));
+    return readAnimalModel(await scene, mesh);
   }).catch(error => {
     console.warn(`Could not load the ${kind} model.`, error);
     return null;
@@ -66,7 +95,7 @@ export class GrazingAnimals {
   private readonly walkCycleDistance: number;
   private readonly transform = new THREE.Object3D();
 
-  constructor(kind: LargeAnimalKind, model: LargeAnimalModel, count: number, opacity: number) {
+  constructor(kind: AnimalModelKind, model: AnimalModel, count: number, opacity: number) {
     const position = model.geometry.getAttribute('position');
     const bounds = new THREE.Box3();
     const point = new THREE.Vector3();
@@ -75,7 +104,7 @@ export class GrazingAnimals {
     }
     this.scale = MODELS[kind].height / (bounds.max.y - bounds.min.y);
     this.groundOffset = -bounds.min.y * this.scale;
-    this.walkCycleDistance = WALK_CYCLE_LENGTHS * (bounds.max.x - bounds.min.x) * this.scale / CELL_SIZE;
+    this.walkCycleDistance = MODELS[kind].stride * (bounds.max.x - bounds.min.x) * this.scale / CELL_SIZE;
     const material = model.material.clone();
     material.opacity = opacity;
     material.transparent = opacity < 0.99;
@@ -86,9 +115,11 @@ export class GrazingAnimals {
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     const coat = new THREE.Color();
+    const coats = MODELS[kind].coats ?? ['#ffffff'];
     for (let i = 0; i < count; i++) {
       const shade = 0.86 + 0.14 * ((i * 7) % 11) / 10;
-      this.mesh.setColorAt(i, coat.setRGB(shade, shade * 0.99, shade * 0.96));
+      const { r, g, b } = coat.set(coats[i % coats.length]);
+      this.mesh.setColorAt(i, coat.setRGB(r * shade, g * shade * 0.99, b * shade * 0.96));
     }
   }
 

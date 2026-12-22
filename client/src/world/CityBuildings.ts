@@ -1039,6 +1039,11 @@ export class CityBuildings {
     this.facades.update(camera);
   }
 
+  /** See FarmModels.setVisitor. */
+  setVisitor(...visitor: Parameters<FarmModels['setVisitor']>): void {
+    this.farms.setVisitor(...visitor);
+  }
+
   update(deltaTime: number): void {
     this.farms.update(deltaTime);
     if (!this.growing.length) return;

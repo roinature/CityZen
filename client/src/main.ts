@@ -2299,6 +2299,7 @@ function gameLoop(now = performance.now()): void {
   if (time !== shownTime) secondaryToolbar.setTimeOfDay(shownTime = time);
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
+  cityRenderer.setVisitor(exploreMode.getKind() === 'walk' ? exploreMode.getPosition() : null);
   cityRenderer.update(deltaTime, isNight);
   // Traffic, people and clicks stand on the roads as drawn: up on the bridge decks too.
   // Set here, outside the renderer: it builds the decks with its own ground swapped in.

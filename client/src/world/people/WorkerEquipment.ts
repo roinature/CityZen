@@ -27,6 +27,10 @@ export class WorkerEquipment {
     if (role === 'construction') {
       part(.0025, .025, .0025, 0x9d6939, 0, .008);
       part(.013, .005, .005, 0x65717b, 0, .022);
+    } else if (role === 'farm') {
+      // A hoe, held near the top of its handle.
+      part(.0022, .085, .0022, 0xa07d4c, 0, .03);
+      part(.013, .0025, .007, 0x6c747a, 0, .0725, .003);
     } else if (role === 'police') {
       part(.006, .012, .004, 0x18232a);
       part(.001, .009, .001, 0x15191b, .002, .010);
@@ -82,6 +86,9 @@ export class WorkerEquipment {
       this.hose!.geometry.computeBoundingSphere();
     } else if (this.role === 'construction') {
       this.tool.rotation.x = -.6 + Math.sin(time * 6) * .4;
+    } else if (this.role === 'farm') {
+      // The blade reaches the soil ahead of the feet and is drawn back.
+      this.tool.rotation.x = 2.45 + Math.sin(time * 3.2) * .22;
     }
   }
 
