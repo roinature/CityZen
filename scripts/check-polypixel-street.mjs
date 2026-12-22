@@ -27,23 +27,34 @@ await fs.mkdir(output, { recursive: true });
 try {
   await page.goto(base);
   await page.waitForFunction(() => window.qa);
-  // A shopping street (z = 5) with shops on both sides, and a residential street (z = 12) between 2-deep medium lots.
+  // A shopping street (z = 5) with shops on both sides, and 3×3 groups of medium-density lots (z = 20 to 22), each
+  // with one road tile at its front as in residentialModels.test.ts, until one of them anchors a brick corner block.
   const street = await page.evaluate(async () => {
     const q = window.qa, THREE = q.THREE;
     const lot = (type, x, z, more = {}) => ({ id: `${type}-${x}-${z}`, type, position: { x, z }, placedBy: 'qa', placedAt: 0, ...more });
     const homes = { density: 'medium', developmentLevel: 3 };
     q.lots = Array.from({ length: 40 }, (_, i) => [
       lot('road_street', i + 1, 5), lot('zone_commercial', i + 1, 4, { developmentLevel: 2 }), lot('zone_commercial', i + 1, 6, { developmentLevel: 2 }),
-      lot('road_street', i + 1, 12), lot('zone_residential', i + 1, 10, homes), lot('zone_residential', i + 1, 11, homes),
-      lot('zone_residential', i + 1, 13, homes), lot('zone_residential', i + 1, 14, homes),
     ]).flat();
+    const options = { style: q.CITY_STYLES.classic, skyline: 1 };
+    const siteAt = x => {
+      const site = [lot('road_street', x, 23)];
+      for (let dx = 0; dx < 3; dx++) for (let dz = 0; dz < 3; dz++) site.push(lot('zone_residential', x + dx, 20 + dz, homes));
+      return site;
+    };
+    q.city = new q.CityBuildings();
+    q.city.rebuild(siteAt(0), q.indexRoads(siteAt(0)), options); // Medium-density homes send for the complexes.
+    while (q.city.loading.size) await Promise.all(q.city.loading.values());
+    for (let x = 0; x < 300; x += 3) {
+      const site = siteAt(x);
+      if (q.city.layOut(site, q.indexRoads(site), options).some(u => u.importedResidential === 'brick-block')) { q.lots.push(...site); break; }
+    }
     q.roads = q.indexRoads(q.lots);
     q.furniture = new q.StreetFurniture(false);
-    q.furniture.rebuild(q.lots, q.roads, 48, q.CITY_STYLES.classic, false);
+    q.furniture.rebuild(q.lots, q.roads, 320, q.CITY_STYLES.classic, false);
     const props = q.furniture.sidewalkProps;
     while (props.loading.size) await new Promise(resolve => setTimeout(resolve, 20));
-    q.city = new q.CityBuildings();
-    q.city.rebuild(q.lots, q.roads, { style: q.CITY_STYLES.classic, skyline: 1 });
+    q.city.rebuild(q.lots, q.roads, options);
     await q.city.whenDrawn();
     q.city.update(10);
     const instances = mesh => Array.from({ length: mesh.count }, (_, i) => {
@@ -74,7 +85,9 @@ try {
   }
   const kerbInset = kind => { const p = street.kinds[kind][0].instances[0]; return p.z < 5 ? 5 - p.z : p.z - 6; };
   assert.ok(kerbInset('newspaper-box') < 0.1 && kerbInset('sandwich-board') > 0.18, 'Boxes at the kerb, boards by the shop fronts');
-  assert.ok(street.blocks.length > 0 && street.blocks.every(block => block.instances.length > 0), 'Brick corner blocks stand on medium-density lots');
+  assert.ok(street.blocks.length > 0 && street.blocks.every(block => block.instances.length === 1), 'A brick corner block stands on its 3×3 medium-density site');
+  const footing = street.blocks[0].instances[0];
+  assert.ok(footing.scale > 2.5 && footing.scale <= 3, `The block fills its three cells inside the sidewalk (${footing.scale.toFixed(2)})`);
 
   // Screenshots of the street and of one block, drawn with a plain renderer.
   const shots = await page.evaluate(async () => {
@@ -108,8 +121,9 @@ try {
   await shoot('sandwich-board', ...toward(shots.board, shots.board[2] < 5 ? 0.45 : -0.45));
   await shoot('street', [8, 0.6, 5.5], [14, 0.05, 5.5]);
   const b = shots.block;
-  await shoot('brick-block', [b[0] + 2.6, 1.7, b[2] + (b[2] < 12 ? 3.2 : -3.2)], [b[0], 0.5, b[2]]);
-  await shoot('brick-block-above', [b[0] + 1.5, 4.5, b[2] + (b[2] < 12 ? 2 : -2)], [b[0], 0.5, b[2]]);
+  await shoot('brick-block', [b[0] + 3.2, 0.9, b[2] + 4.2], [b[0], 0.9, b[2]]);
+  await shoot('brick-block-street', [b[0] + 0.4, 0.15, b[2] + 2.3], [b[0] + 1.2, 0.5, b[2] + 1.2]);
+  await shoot('brick-block-above', [b[0] - 3, 4.5, b[2] - 3.5], [b[0], 0.5, b[2]]);
 
   // Every kit model opens in the gallery, with its credits.
   await page.evaluate(() => { const q = window.qa; q.gallery = new q.ModelGallery(document.body, () => {}); });

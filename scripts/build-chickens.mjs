@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import { read3ds, writeGlb } from './lib-3ds.mjs';
 
 const source = process.argv[2] ?? fileURLToPath(new URL('../client/assets-src/chickens.3ds', import.meta.url));
 const directory = new URL('../client/public/models/chickens/', import.meta.url);
@@ -50,32 +51,12 @@ const BIRDS = [
   },
 ];
 
-// --- Read the 3DS triangle mesh ---------------------------------------------------------------------------------
-const file = await fs.readFile(source);
-function chunks(start, end, id) {
-  const found = [];
-  for (let at = start; at + 6 <= end; at += file.readUInt32LE(at + 2)) {
-    if (file.readUInt16LE(at) === id) found.push([at + 6, at + file.readUInt32LE(at + 2)]);
-  }
-  return found;
-}
+// --- Read the source: every mesh as one triangle soup --------------------------------------------------------------
 const points = [];
 const corners = [];
-const [main] = chunks(0, file.length, 0x4d4d);
-const [editor] = chunks(...main, 0x3d3d);
-for (const [start, end] of chunks(...editor, 0x4000)) {
-  const [mesh] = chunks(file.indexOf(0, start) + 1, end, 0x4100);
-  const [vertices] = mesh ? chunks(...mesh, 0x4110) : [];
-  const [faces] = mesh ? chunks(...mesh, 0x4120) : [];
-  if (!vertices || !faces) continue;
-  const first = points.length;
-  for (let i = 0; i < file.readUInt16LE(vertices[0]); i++) {
-    const at = vertices[0] + 2 + 12 * i;
-    points.push(new THREE.Vector3(file.readFloatLE(at), file.readFloatLE(at + 4), file.readFloatLE(at + 8)));
-  }
-  for (let i = 0; i < file.readUInt16LE(faces[0]); i++) {
-    for (let j = 0; j < 3; j++) corners.push(first + file.readUInt16LE(faces[0] + 2 + 8 * i + 2 * j));
-  }
+for (const mesh of read3ds(source)) {
+  corners.push(...mesh.corners.map(corner => corner + points.length));
+  points.push(...mesh.points);
 }
 assert.ok(corners.length, `${source} holds no triangles`);
 
@@ -193,59 +174,13 @@ function build(bird) {
 }
 
 // --- Write one GLB: a mesh for each bird, sharing one untextured material ---------------------------------------
-const buffers = [];
-let bytes = 0;
-const bufferViews = [], accessors = [];
-function accessor(array, type, target) {
-  const data = Buffer.from(array.buffer, array.byteOffset, array.byteLength);
-  const padded = Buffer.concat([data, Buffer.alloc((4 - data.length % 4) % 4)]);
-  bufferViews.push({ buffer: 0, byteOffset: bytes, byteLength: data.length, ...(target && { target }) });
-  buffers.push(padded);
-  bytes += padded.length;
-  const entry = { bufferView: bufferViews.length - 1, componentType: array instanceof Uint16Array ? 5123 : 5126, count: array.length / (type === 'SCALAR' ? 1 : 3), type };
-  if (type === 'VEC3') {
-    entry.min = [0, 1, 2].map(k => array.reduce((min, v, i) => i % 3 === k ? Math.min(min, v) : min, Infinity));
-    entry.max = [0, 1, 2].map(k => array.reduce((max, v, i) => i % 3 === k ? Math.max(max, v) : max, -Infinity));
-  }
-  accessors.push(entry);
-  return accessors.length - 1;
-}
 const birds = BIRDS.map(build);
-const meshes = birds.map(bird => ({
+const glb = writeGlb('CityZen scripts/build-chickens.mjs', 'chicken', birds.map(bird => ({
   name: bird.name,
-  weights: bird.targets.map(() => 0),
-  primitives: [{
-    attributes: {
-      POSITION: accessor(bird.position, 'VEC3', 34962),
-      NORMAL: accessor(bird.normal, 'VEC3', 34962),
-      COLOR_0: accessor(bird.color, 'VEC3', 34962),
-    },
-    targets: bird.targets.map(target => ({ POSITION: accessor(target, 'VEC3') })),
-    indices: accessor(bird.index, 'SCALAR', 34963),
-    material: 0,
-  }],
-}));
-const json = Buffer.from(JSON.stringify({
-  asset: { version: '2.0', generator: 'CityZen scripts/build-chickens.mjs' },
-  scene: 0,
-  scenes: [{ nodes: meshes.map((_, i) => i) }],
-  nodes: meshes.map((mesh, i) => ({ name: mesh.name, mesh: i })),
-  meshes, accessors, bufferViews,
-  materials: [{ name: 'chicken', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.9 } }],
-  buffers: [{ byteLength: bytes }],
-}));
-const jsonChunk = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 0x20)]);
-const header = Buffer.alloc(12);
-header.writeUInt32LE(0x46546c67, 0);
-header.writeUInt32LE(2, 4);
-header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + bytes, 8);
-const chunkHeader = (length, type) => {
-  const head = Buffer.alloc(8);
-  head.writeUInt32LE(length, 0);
-  head.writeUInt32LE(type, 4);
-  return head;
-};
-const glb = Buffer.concat([header, chunkHeader(jsonChunk.length, 0x4e4f534a), jsonChunk, chunkHeader(bytes, 0x004e4942), ...buffers]);
+  attributes: { POSITION: bird.position, NORMAL: bird.normal, COLOR_0: bird.color },
+  targets: bird.targets,
+  index: bird.index,
+})));
 await fs.mkdir(directory, { recursive: true });
 await fs.writeFile(new URL('chickens.glb', directory), glb);
 console.log(JSON.stringify({

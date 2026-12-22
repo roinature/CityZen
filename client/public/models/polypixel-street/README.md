@@ -12,7 +12,7 @@ add `-- --preview <directory>` to render each one as well.
 | --- | --- | --- |
 | `newspaper-box.glb` | `NewspaperBox` LOD1 | At the kerb outside shops (`SidewalkProps.ts`) |
 | `sandwich-board.glb` | `Sign` LOD0 | By shop fronts (`SidewalkProps.ts`) |
-| `../brick-block/brick-block.glb` | `Building_LevelModularShell_*`, `Awning_Large` | A 2×2 medium-density residential complex (`ResidentialModels.ts`) |
+| `../brick-block/brick-block.glb` | `Building_LevelModularShell_*`, `Awning_Large` | A 3×3 medium-density residential complex (`ResidentialModels.ts`) |
 | `bus-shelter.glb` | `BusStop` LOD1 | Model gallery only |
 | `fire-hydrant.glb` | `FireHydrant` LOD2 | Model gallery only |
 | `street-tree.glb` | `Tree` LOD1 | Model gallery only |

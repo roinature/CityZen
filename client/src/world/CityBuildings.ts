@@ -351,6 +351,16 @@ function drapedLotGeometry(lots: PlacedBuilding[], size: number, lift: number, g
   return geometry;
 }
 
+/**
+ * The imported complex a medium-density lot may anchor: two lots in five, as before the brick corner block
+ * joined the other two, which gives up a third of their sites to it rather than taking any from the courtyards.
+ */
+function complexCandidate(x: number, z: number): typeof RESIDENTIAL_MODELS[number] | undefined {
+  const pick = Math.floor(hash(x, z, 43) * 5);
+  if (pick > 1) return undefined;
+  return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
+}
+
 function hash(x: number, z: number, salt = 0): number {
   let h = Math.imul(x + 11, 374761393) ^ Math.imul(z + 7, 668265263) ^ Math.imul(salt + 1, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -1193,7 +1203,7 @@ export class CityBuildings {
     const medium = new Map(candidates.map(lot => [`${lot.position.x},${lot.position.z}`, lot]));
     for (const lot of candidates) {
       const { x, z } = lot.position;
-      if (RESIDENTIAL_MODELS[Math.floor(hash(x, z, 43) * 5)]) continue; // Keep the imported complex candidates.
+      if (complexCandidate(x, z)) continue; // Keep the imported complex candidates.
       const keys = [`${x},${z}`, `${x + 1},${z}`, `${x},${z + 1}`, `${x + 1},${z + 1}`];
       const site = keys.map(key => medium.get(key));
       if (site.some((cell, i) => !cell || taken.has(keys[i]) || this.liveDesigns.has(cell.id))) continue;
@@ -1243,7 +1253,7 @@ export class CityBuildings {
         : density === ZoneDensity.MEDIUM
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
       const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
-        ? RESIDENTIAL_MODELS[Math.floor(hash(x, z, 43) * 5)] : undefined;
+        ? complexCandidate(x, z) : undefined;
       const footprint = candidate && (this.residentialModels.has(candidate) || this.loading.has(candidate)) ? RESIDENTIAL_MODEL_FOOTPRINTS[candidate] : undefined;
       const imported = footprint && matches(footprint.w, footprint.d) ? candidate : undefined;
       const [w, d] = imported ? [footprint!.w, footprint!.d]

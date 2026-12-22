@@ -1,0 +1,12 @@
+Twin-jet airliner
+Imported from the user-supplied PLANE.obj (exported from Blender 2.91 as
+'PLANE.blend'). The download did not include author or license metadata, nor
+its .mtl materials; no license or authorship is inferred here.
+
+Changes (scripts/convert-jetliner.py): removed stray objects, the cockpit's
+figures and an airline's name, logos and flag (painted over); rebuilt the
+materials as flat colours, with the fin as a livery the game paints for each
+plane; painted over the cabin windows; split off the landing gear so it can
+fold; decimated from about 120,000 to about 14,000 triangles; normalized axes,
+scale (16 m long, to fit the airport's stands) and grounding.
+Original file is unchanged.

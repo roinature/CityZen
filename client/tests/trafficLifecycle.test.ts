@@ -25,6 +25,8 @@ function fixture(edge=false, garage=false) {
   // Only route/lifecycle behavior is under test; imported GLB loading has its own browser checks.
   const m=manager as any;m.createAmbientMesh=()=>{const mesh=new THREE.Group();mesh.scale.setScalar(.65);return mesh;};
   for(const model of ['pickup','cheetah','mini','civic'])m[`${model}Status`]='failed';
+  // The station is here for its garage: its parking bay counts as driven out of, so it stays empty.
+  for(const b of state.buildings)if(b.type===BT.POLICE_STATION)m.takenStalls.set(`${b.id}#unit`,b.id);
   manager.setMaxCars(1);
   for(let i=0;i<100&&!m.cars.length;i++)manager.update(1/60,state);
   assert.equal(m.cars.length,1,'fixture spawned an ambient car');
@@ -209,6 +211,8 @@ test('an unconnected road never gets cars, and loses those on it when it is cut 
   const station={id:'cut-police',type:BT.POLICE_STATION,position:{x:25,z:31},placedBy:'qa',placedAt:0} as PlacedBuilding;
   const main=f.state.buildings;
   const onIsland=()=>f.m.cars.filter((c:any)=>c.z>=30).length;
+  // Only traffic is counted: the station's parking bay stays empty.
+  f.m.takenStalls.set(`${station.id}#unit`,station.id);
 
   f.state.buildings=[...main,...island,station];
   f.manager.setMaxCars(12);

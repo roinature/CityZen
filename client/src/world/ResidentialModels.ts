@@ -12,7 +12,7 @@ type ResidentialComplexId = typeof RESIDENTIAL_MODELS[number];
 export const RESIDENTIAL_MODEL_FOOTPRINTS: Record<ResidentialComplexId, { w: number; d: number }> = {
   'canal-ward': { w: 3, d: 3 },
   'crimson-relay': { w: 4, d: 4 },
-  'brick-block': { w: 2, d: 2 },
+  'brick-block': { w: 3, d: 3 }, // 24 m square, at the buildings' eight metres to a cell
 };
 export interface ResidentialModel {
   size: THREE.Vector3;

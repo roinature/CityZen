@@ -53,7 +53,9 @@ import {
   setBusLineSign,
   type ServiceKind,
 } from './ServiceVehicles.js';
-import { computeDepotDriveway } from './DepotDriveway.js';
+import { computeDepotDriveway, findDepotDriveway } from './DepotDriveway.js';
+import { policeParkingSpot } from './PoliceForecourt.js';
+import { indexRoads, type RoadMap } from './RoadSurface.js';
 import { commuterFlow, enteringChance, leavingChance, pickWeighted, type CommuterFlow } from './commuterFlow.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
@@ -137,7 +139,7 @@ function lotRoll(x: number, z: number, salt: number): number {
 }
 
 /** A place a boardable vehicle is left standing: a parking-lot stall, or the yard of a farm with a tractor. */
-interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean }
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean }
 /** A farm's yard is packed earth laid just above the terrain. */
 const FARM_YARD_Y = 0.014;
 
@@ -145,6 +147,11 @@ const FARM_YARD_Y = 0.014;
 function tractorSlots(b: PlacedBuilding): ParkingSlot[] {
   const spot = farmTractorSpot(b);
   return spot ? [{ key: `${b.id}#tractor`, lotId: b.id, ...spot, roll: 0, tractor: true }] : [];
+}
+
+/** The patrol car standing in a police station's parking court, on the side the station faces. */
+function policeSlots(b: PlacedBuilding, roads: RoadMap): ParkingSlot[] {
+  return [{ key: `${b.id}#unit`, lotId: b.id, ...policeParkingSpot(b, findDepotDriveway(b, roads).facing), roll: 0, police: true }];
 }
 
 /** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
@@ -1076,7 +1083,8 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
+      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+        && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
         this.batches.release(car.mesh);
@@ -1403,8 +1411,11 @@ export class CarManager {
     this.parkingAge = 0;
 
     const slots = new Map<string, ParkingSlot>();
+    let roads: RoadMap | undefined;
     for (const b of buildings) {
-      const own = b.type === BuildingType.PARKING ? parkingSlots(b) : b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b) : [];
+      const own = b.type === BuildingType.PARKING ? parkingSlots(b)
+        : b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b)
+        : b.type === BuildingType.POLICE_STATION ? policeSlots(b, roads ??= indexRoads(buildings)) : [];
       for (const slot of own) slots.set(slot.key, slot);
     }
     const lotIds = new Set([...slots.values()].map(slot => slot.lotId));
@@ -1444,6 +1455,9 @@ export class CarManager {
     if (slot.tractor) {
       this.ensureTractorModel();
       mesh = createTractor(createContactShadow);
+    } else if (slot.police) {
+      // The same cruiser the station sends out, which swaps in its detailed body once loaded.
+      mesh = createServiceVehicleMesh('police').group;
     }
     for (let i = 0; i < 6 && !mesh && !slot.tractor; i++) {
       model = (first + i) % 6;
@@ -1451,8 +1465,8 @@ export class CarManager {
     }
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
-    // A tractor comes at its own scale.
-    if (!slot.tractor) mesh.scale.setScalar(CAR_SCALE);
+    // A tractor and a cruiser come at their own scale.
+    if (!slot.tractor && !slot.police) mesh.scale.setScalar(CAR_SCALE);
     placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };

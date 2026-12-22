@@ -16,6 +16,9 @@ export const CROP_ROW_START = 0.30;
 export const CROP_ROW_PITCH = 0.23;
 /** The middle of the bare strip between a row and the next, measured from the row's near edge. */
 const BETWEEN_ROWS = 0.19;
+/** A cattle or horse farm: how far its barn and lean-to reach along the front edge, whatever the farm's size, and where the pasture fence runs. */
+const BARN_END = 2.25;
+const PASTURE_FENCE = 1.57;
 /** Most hands drawn on one farm. */
 const MOST_HANDS = 3;
 
@@ -77,14 +80,13 @@ export function farmWorkRounds(b: PlacedBuilding): WorkSpot[][] {
         x: path, z: z + 0.325 + ((first + i) % rows + 0.5 + between(-0.2, 0.2)) * depth, yaw: east ? -Math.PI / 2 : Math.PI / 2,
       })));
     } else if (use === 'cattle' || use === 'horse') {
-      // Beside the barn, then along the pasture fence and back: the barn's corner stands between its side and the fence's near end.
-      const rail = z + 1.46;
-      const far = (): WorkSpot => ({ x: x + stretch(0.52 * w, w - 0.45), z: rail, yaw: 0 });
+      // On the open ground past the barn's end, between the farm's front edge and the pasture fence.
+      const rail = z + PASTURE_FENCE - 0.11;
+      const fence = (): WorkSpot => ({ x: x + stretch(BARN_END + 0.2, w - 0.45), z: rail, yaw: 0 });
       rounds.push([
-        { x: x + 0.465 * w + between(0.18, 0.45), z: z + stretch(0.4, 1.1), yaw: -Math.PI / 2 },
-        far(),
-        { x: x + stretch(0.35, 0.44 * w), z: rail, yaw: 0 },
-        far(),
+        { x: x + stretch(BARN_END + 0.2, w - 0.4), z: z + stretch(0.45, 1.05), yaw: -Math.PI / 2 },
+        fence(),
+        fence(),
       ]);
     } else {
       const rows = Math.max(1, Math.floor((d - 0.30) / 1.5));

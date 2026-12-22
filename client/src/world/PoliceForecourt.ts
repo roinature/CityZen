@@ -1,17 +1,35 @@
 import * as THREE from 'three';
+import { getEffectiveSize, type PlacedBuilding } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CityStyle } from './CityStyle.js';
-import { DRIVEWAY_WIDTH } from './DepotDriveway.js';
+import { DRIVEWAY_WIDTH, drivewayFacingToYaw, type DrivewayFacing } from './DepotDriveway.js';
 import { createPoliceCar, loadPoliceCar } from './PoliceCar.js';
 import { POLICE_STATION_PLAN, POLICE_STATION_PARKING } from './floorplans/policeStation.js';
 
 /** Top of the lot's paving, which everything here stands on. */
 const GROUND = 0.03;
 const NAVY = 0x1f3a5f, STEEL = 0x5f6a73, HEDGE = 0x4d7a45, STONE = 0xd9dde1;
-/** Parking bays side by side along x, nose-in to the custody wing. */
+/** Parking bays side by side along x, backing onto the custody wing and open to the street. */
 const BAY_WIDTH = 0.275, BAY_DEPTH = 0.58, BAYS = 2;
 /** The bay the patrol car stands in, counted from the garage. */
 const UNIT_BAY = 1;
+const BAY_X0 = POLICE_STATION_PARKING.x0 + 0.01, BAY_Z0 = POLICE_STATION_PARKING.z0 + 0.03;
+/** Middle of the patrol car where it stands, from the centre of the lot with the street on +z. */
+const UNIT_X = BAY_X0 + (UNIT_BAY + 0.5) * BAY_WIDTH, UNIT_Z = BAY_Z0 + 0.33;
+
+/**
+ * Where a station's patrol car stands in its parking court, as a vehicle is placed
+ * (yaw 0 faces +x): reverse-parked, nose to the street the station faces.
+ */
+export function policeParkingSpot(b: PlacedBuilding, facing: DrivewayFacing): { x: number; z: number; yaw: number } {
+  const { w, d } = getEffectiveSize(b.type, b.orientation);
+  const turn = drivewayFacingToYaw(facing), cos = Math.cos(turn), sin = Math.sin(turn);
+  return {
+    x: b.position.x + w / 2 + UNIT_X * cos + UNIT_Z * sin,
+    z: b.position.z + d / 2 - UNIT_X * sin + UNIT_Z * cos,
+    yaw: turn - Math.PI / 2,
+  };
+}
 
 let signTexture: THREE.CanvasTexture | undefined;
 
@@ -80,8 +98,9 @@ class Parts {
 
 /**
  * Dresses a police station's lot in the garage bay's local frame (cells, street on +z):
- * a parking court beside the vehicle bay with a patrol car standing in it, the sign and
- * blue lamps at the public door, a flagpole, bollards and a radio mast on the roof.
+ * a parking court beside the vehicle bay, the sign and blue lamps at the public door, a
+ * flagpole, bollards and a radio mast on the roof. `parkedUnit` stands a patrol car in the
+ * court for show; in a city the traffic system puts a real one there (see policeParkingSpot).
  */
 export function addPoliceForecourt(
   group: THREE.Group, style: CityStyle, roofY: number, parkedUnit: boolean,
@@ -91,10 +110,11 @@ export function addPoliceForecourt(
   const door = POLICE_STATION_PLAN.streetDoor;
   const paintY = GROUND + 0.006;
 
-  // Parking court: asphalt running on from the driveway apron, which is its way in.
+  // Parking court: asphalt running on from the driveway apron and out to the street, so a
+  // car pulls straight out of its bay.
   const apronEdge = DRIVEWAY_WIDTH / 2;
-  const bayX0 = court.x0 + 0.01, bayZ0 = court.z0 + 0.03;
-  const courtX1 = court.x1 - 0.03, courtZ1 = court.z1 - 0.035;
+  const bayX0 = BAY_X0, bayZ0 = BAY_Z0;
+  const courtX1 = court.x1 - 0.03, courtZ1 = court.z1;
   solid.slab(court.x0 - 0.025, court.z0 + 0.015, courtX1, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
   solid.slab(apronEdge, 0.5, court.x0 - 0.025, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
   for (let i = 0; i <= BAYS; i++) {
@@ -104,11 +124,9 @@ export function addPoliceForecourt(
     const x = bayX0 + (i + 0.5) * BAY_WIDTH;
     solid.box(x, bayZ0 + 0.035, 0.17, 0.024, paintY, 0.022, style.kerb);
   }
-  // A dwarf wall on the neighbour's side and a hedge in a kerbed bed along the street.
+  // A dwarf wall on the neighbour's side, low enough to step over.
   solid.slab(courtX1, court.z0 + 0.015, court.x1 - 0.005, court.z1 - 0.005, GROUND, 0.075, STONE);
   solid.slab(courtX1 - 0.004, court.z0 + 0.011, court.x1 - 0.001, court.z1 - 0.001, GROUND + 0.075, 0.012, style.kerb);
-  solid.slab(apronEdge + 0.05, courtZ1, courtX1, court.z1 - 0.005, GROUND, 0.03, style.kerb);
-  solid.slab(apronEdge + 0.058, courtZ1 + 0.004, courtX1 - 0.006, court.z1 - 0.009, GROUND + 0.03, 0.06, HEDGE);
 
   // Public entrance: sign board over the canopy, lamps either side, planters and bollards.
   const signY = GROUND + 0.34, signW = 0.36, signH = 0.078;
@@ -151,6 +169,8 @@ export function addPoliceForecourt(
   const body = solid.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
   if (body) {
     body.name = 'police-forecourt';
+    // Paving, paint and street furniture, none of it in a walker's or a car's way.
+    body.userData.passable = true;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
@@ -158,6 +178,7 @@ export function addPoliceForecourt(
   const lights = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
   if (lights) {
     lights.name = 'police-forecourt-lights';
+    lights.userData.passable = true;
     group.add(lights);
   }
 
@@ -166,6 +187,7 @@ export function addPoliceForecourt(
     new THREE.MeshStandardMaterial({ color: policeSign() ? 0xffffff : NAVY, map: policeSign() ?? null, roughness: 0.6 }),
   );
   lettering.name = 'police-sign';
+  lettering.userData.passable = true;
   lettering.position.set(door.x, signY + signH / 2, door.z + 0.0165);
   group.add(lettering);
 
@@ -173,7 +195,7 @@ export function addPoliceForecourt(
     const slot = new THREE.Group();
     slot.name = 'parked-police-unit';
     // Reverse-parked, nose (+X in the model) to the street, tail short of the wheel stop.
-    slot.position.set(bayX0 + (UNIT_BAY + 0.5) * BAY_WIDTH, paintY, bayZ0 + 0.06 + 0.27);
+    slot.position.set(UNIT_X, paintY, UNIT_Z);
     slot.rotation.y = -Math.PI / 2;
     group.add(slot);
     void loadPoliceCar().then(model => {

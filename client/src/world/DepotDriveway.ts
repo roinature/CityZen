@@ -337,7 +337,7 @@ export function buildCivicGarageBayMesh(
   style: CityStyle,
   facing: DrivewayFacing = 'S',
   orientation?: RoadOrientation,
-  /** Stands the building's vehicles outside it. Off for a placement ghost, which is restyled as built. */
+  /** Stands the building's vehicles outside it for show. In a city they are the traffic system's own. */
   parkedUnits = false,
 ): THREE.Group {
   const def = BUILDING_DEFS[type];

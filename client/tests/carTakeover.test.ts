@@ -159,3 +159,37 @@ test('following and spawn clearances include a full-length freight trailer in ei
   f.car.path = originalPath; f.m.cars = [f.car];
   f.manager.clear();
 });
+
+test('a police station keeps a boardable cruiser in its parking court, facing its street', () => {
+  const scene = new THREE.Scene(), manager = new CarManager(scene), m = manager as any;
+  const state = new CityRoom('station', 'Station', 'qa', 'QA').state;
+  state.grid = createEmptyGrid(); state.buildings = [];
+  for (let x = 4; x <= 30; x++) state.buildings.push({ id: `road-${x}`, type: BT.ROAD_STREET, position: { x, z: 10 }, placedBy: 'qa', placedAt: 0 });
+  // South of the road: the station faces north, so its court is turned half round.
+  state.buildings.push({ id: 'station', type: BT.POLICE_STATION, position: { x: 12, z: 11 }, placedBy: 'qa', placedAt: 0 });
+  manager.setMaxCars(0);
+  manager.update(1 / 60, state);
+  const unit = m.cars.find((car: any) => car.lotSlot === 'station#unit');
+  assert.ok(unit, 'cruiser parked');
+  assert.equal(unit.manual, 'parked');
+  assert.equal(unit.mesh.userData.vehicleModel, 'police');
+  // In the court east of the garage as seen from the street, between the wing and the road.
+  assert.ok(unit.x > 12 && unit.x < 12.6, `x ${unit.x}`);
+  assert.ok(unit.z > 11.3 && unit.z < 11.9, `z ${unit.z}`);
+  // Nose to the road at -z: a vehicle's heading is (cos yaw, -sin yaw).
+  assert.ok(Math.abs(-Math.sin(unit.yaw) + 1) < 1e-9, `yaw ${unit.yaw}`);
+  assert.equal(manager.nearestRideable(unit.x, unit.z, 0.3), unit);
+
+  const world = { traffic: manager, state, surfaceAt: () => 'road', roadSpeedAt: () => 1 } as any;
+  const driver = new CarTraveller(false);
+  assert.equal(driver.board(world, unit), true);
+  for (let i = 0; i < 90; i++) {
+    driver.update(1 / 60, { ...idle, forward: true }, world);
+    manager.update(1 / 60, state);
+  }
+  assert.ok(unit.z < 11.2, 'drives out towards the street');
+  // The bay it left stays empty.
+  for (let i = 0; i < 120; i++) manager.update(1 / 60, state);
+  assert.equal(m.cars.filter((car: any) => car.lotSlot === 'station#unit').length, 0);
+  driver.dispose();
+});

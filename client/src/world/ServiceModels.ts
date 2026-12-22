@@ -727,7 +727,8 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
     return boxes;
   }
   model.traverse(child => {
-    if (!(child instanceof THREE.Mesh) || child.name === 'wake') return;
+    // Dressing spread over a lot is one mesh, whose bounds would wall off everything between its parts.
+    if (!(child instanceof THREE.Mesh) || child.name === 'wake' || child.userData.passable) return;
     box.setFromObject(child);
     if (box.isEmpty()) return;
     const top = box.max.y / CELL_SIZE - base;
