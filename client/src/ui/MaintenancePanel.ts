@@ -30,7 +30,7 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string;
   parks: { label: 'Parks (optional)', color: '#9ccc65' },
   zoning: {
     label: 'Zone new land', color: '#b388ff',
-    about: 'Zones homes, shops and industry for the demand the town has, sized to the demand and the free land, with streets where the roads run out.',
+    about: 'Zones homes, shops and industry near paved roads, with new streets where the paved network runs out.',
   },
   zones: {
     label: 'Upgrade grown zones (optional)', color: '#ff80ab',

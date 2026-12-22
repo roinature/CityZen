@@ -6,7 +6,7 @@ import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
 import {
-  operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
+  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -53,6 +53,7 @@ export class CityRenderer {
   private nextOpening = Infinity;
   private boundBuildings?: number;
   private buildings = new CityBuildings();
+  private cropSeason: CropSeason = 'spring';
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
@@ -449,6 +450,8 @@ export class CityRenderer {
   }
 
   updateConstructionClock(state: CityState): void {
+    if (this.cropSeason !== getCropSeason(state.clock?.gameDay ?? 0)
+      && state.buildings.some(b => b.farm?.use === 'crops')) this.needsSync = true;
     // Water starting or ceasing to come in from a neighbour changes which lots have any.
     const imports = JSON.stringify(state.resources.waterImports ?? []);
     const waterChanged = this.state?.id === state.id && imports !== this.waterImports;
@@ -688,6 +691,7 @@ export class CityRenderer {
   }
 
   private rebuild(state: CityState): void {
+    this.cropSeason = getCropSeason(state.clock?.gameDay ?? 0);
     this.obstacles = null;
     this.entranceRoad.visible = !this.entranceBlocked && (state.buildings.length === 0
       || state.buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE)));
@@ -739,7 +743,7 @@ export class CityRenderer {
       homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
     });
     this.buildings.rebuild(state.buildings, roads, {
-      style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid,
+      style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid, cropSeason: this.cropSeason,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);

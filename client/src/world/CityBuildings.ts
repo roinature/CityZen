@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isUtilityConduit, isZone,
-  type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
+  type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
@@ -11,7 +11,7 @@ import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial,
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, COURTYARD_LAWN_DROP as GARDEN_LAWN_DROP, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { FAR_CHANGE_AT, InstanceDetail, plantGeometry } from './DetailLevels.js';
-import { styleIdOf } from './Flora.js';
+import { floraFor, loadFlora, METRE, styleIdOf, type FloraModel } from './Flora.js';
 import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial, type TreeTemplate } from './TreeModels.js';
 import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
@@ -135,8 +135,8 @@ interface Unit {
   residential?: ResidentialDesign;
   chineseCorner?: { design: ChineseCornerPlan; stage: number };
   corner?: { design: CornerPlan; stage: number; side: number };
-  /** `trees`: its garden trees are the city's tree models, which the kit's own stand in for until they load. */
-  courtyard?: { design: CourtyardPlan; stage: number; trees: boolean };
+  /** `plants`: its garden trees and hedges are the city's plant models, which the kit's own stand in for until they load. */
+  courtyard?: { design: CourtyardPlan; stage: number; plants: boolean };
   cottage?: { design: CottagePlan; stage: number };
   rowhouse?: { design: RowhousePlan; stage: number };
   /** Keeps advertising screens and curtain-wall glazing off the facade. */
@@ -284,6 +284,7 @@ export interface CityBuildingsOptions {
   /** The town's ground; buildings stand on flat pads with foundations below. Flat without it. */
   ground?: HeightField | null;
   grid?: Grid;
+  cropSeason?: CropSeason;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -618,10 +619,10 @@ export class CityBuildings {
   private haussmannKit?: HaussmannKit;
   private haussmannRequested = false;
   /** Residential models on their way. */
-  private loading = new Map<ResidentialModelId | 'haussmann' | `trees:${CityStyleId}`, Promise<void>>();
-  /** The city's tree models by style, for the trees in courtyard gardens. */
-  private gardenTrees = new Map<CityStyleId, TreeTemplate[]>();
-  private requestedTrees = new Set<CityStyleId>();
+  private loading = new Map<ResidentialModelId | 'haussmann' | `plants:${CityStyleId}`, Promise<void>>();
+  /** The city's tree and shrub models by style, for courtyard gardens; either is empty if it could not be loaded. */
+  private gardenPlants = new Map<CityStyleId, { trees: TreeTemplate[]; shrubs: FloraModel[] }>();
+  private requestedPlants = new Set<CityStyleId>();
   private awaitingModels = false;
   /** Every building as it is drawn now, by key. */
   private drawn = new Map<string, { unit: Unit; parts: Part[] }>();
@@ -651,16 +652,20 @@ export class CityBuildings {
     this.fetchModel('haussmann', loadHaussmannKit().then(kit => { this.haussmannKit = kit; }));
   }
 
-  /** Courtyard gardens are redrawn with the city's own trees once these arrive. */
-  private requestGardenTrees(style: CityStyle): void {
+  /** Courtyard gardens are redrawn with the city's own trees and shrubs once these arrive. */
+  private requestGardenPlants(style: CityStyle): void {
     const id = styleIdOf(style);
-    if (typeof window === 'undefined' || this.requestedTrees.has(id)) return;
-    this.requestedTrees.add(id);
-    this.fetchModel(`trees:${id}`, treeTemplatesFor(id).then(templates => { this.gardenTrees.set(id, templates); }));
+    if (typeof window === 'undefined' || this.requestedPlants.has(id)) return;
+    this.requestedPlants.add(id);
+    this.fetchModel(`plants:${id}`, Promise.all([
+      treeTemplatesFor(id).catch(error => (console.warn('Garden trees unavailable; keeping the kit\'s.', error), [])),
+      Promise.allSettled(floraFor('shrub', id).map(loadFlora))
+        .then(results => results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])),
+    ]).then(([trees, shrubs]) => { this.gardenPlants.set(id, { trees, shrubs }); }));
   }
 
   /** Draw the homes that wait for a model once it arrives, or as procedural buildings if it never does. */
-  private fetchModel(id: ResidentialModelId | 'haussmann' | `trees:${CityStyleId}`, request: Promise<void>): void {
+  private fetchModel(id: ResidentialModelId | 'haussmann' | `plants:${CityStyleId}`, request: Promise<void>): void {
     this.loading.set(id, request
       .catch(error => console.warn(`${id} unavailable; using procedural residential buildings.`, error))
       .then(() => {
@@ -737,7 +742,7 @@ export class CityBuildings {
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
     this.revision++;
     const planned = this.layOut(buildings, roads, options);
-    if (planned.some(unit => unit.courtyard)) this.requestGardenTrees(options.style);
+    if (planned.some(unit => unit.courtyard)) this.requestGardenPlants(options.style);
     const units = planned.filter(unit => !unit.awaitingModel);
     this.awaitingModels = units.length < planned.length;
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
@@ -847,7 +852,7 @@ export class CityBuildings {
     const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
     this.addFoundations(this.transportPlinths, transportFoundations, options.style);
     this.addRamps(this.transportPlinths, planRamps(transportFoundations), options.style);
-    this.farms.rebuild(buildings, options.grid, options.ground);
+    this.farms.rebuild(buildings, options.grid, options.ground, options.cropSeason);
     this.footprints.push(...this.farms.obstacles);
     this.massing.push(...this.farms.massing);
     this.addZoneTints(buildings, options.ground);
@@ -1197,7 +1202,7 @@ export class CityBuildings {
       units.push({
         key, lotId: lot.id, kind: TOWER, wall: design.wall, seed: hash(x, z),
         x: x + 1 - fx * 0.035, z: z + 1 - fz * 0.035, w: 1.61, d: 1.61, h: (stage === 3 ? 4 : 3) * COURTYARD_FLOOR_HEIGHT + 0.05,
-        residential: { family: 'courtyard', facing }, courtyard: { design, stage, trees: this.gardenTrees.has(styleIdOf(style)) },
+        residential: { family: 'courtyard', facing }, courtyard: { design, stage, plants: this.gardenPlants.has(styleIdOf(style)) },
         cells: { x, z, w: 2, d: 2 },
         pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: 3, name: 'Courtyard apartments' },
       });
@@ -1798,49 +1803,82 @@ export class CityBuildings {
     for (const [module, drafts] of corners)
       add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts,
         kitLevels(drafts));
-    // The garden's trees are the city's own once those have loaded: the kit's mark where they stand.
-    const treeModels = this.gardenTrees.get(styleIdOf(style));
-    const gardenTrees = treeModels ? courts.get('tree') ?? [] : [];
-    if (treeModels) courts.delete('tree');
+    // The garden's trees and hedges are the city's own plants once those have loaded: the kit's mark where they stand.
+    const gardenPlants = this.gardenPlants.get(styleIdOf(style));
+    const treeModels = gardenPlants?.trees ?? [];
+    const shrubModels = gardenPlants?.shrubs ?? [];
+    const gardenTrees = treeModels.length ? courts.get('tree') ?? [] : [];
+    const gardenHedges = shrubModels.length ? courts.get('hedge') ?? [] : [];
+    if (treeModels.length) courts.delete('tree');
+    if (shrubModels.length) courts.delete('hedge');
     const tint = new THREE.Color();
+    const plant = (name: string, look: BatchLook, kit: RoofDraft, matrix: THREE.Matrix4, color?: number) => {
+      let batch = batches.get(name);
+      if (!batch) batches.set(name, batch = { look, drafts: [] });
+      batch.drafts.push({ ...kit, matrix, color });
+    };
+    /** A plant's largest extent and the triangles of its foliage, for drawing it simpler from afar. */
+    const measure = (parts: ReadonlyArray<{ geometry: THREE.BufferGeometry; foliage: boolean }>) => {
+      const bounds = new THREE.Box3();
+      let leaves = 0;
+      for (const { geometry, foliage } of parts) {
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        bounds.union(geometry.boundingBox!);
+        if (foliage) leaves += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
+      }
+      const extent = bounds.getSize(new THREE.Vector3());
+      return { size: Math.max(extent.x, extent.y, extent.z), leaves };
+    };
+    const plantLook = (part: { geometry: THREE.BufferGeometry; material: THREE.Material; foliage: boolean },
+      { size, leaves }: ReturnType<typeof measure>, drawnSize: number): BatchLook => ({
+      geometry: () => part.geometry.clone(),
+      material: () => part.material.clone(),
+      simpler: geometry => [1, 2].map(level => plantGeometry(geometry, part.foliage, leaves, size, level)),
+      detailSize: () => drawnSize * CELL_SIZE,
+    });
     for (const kitTree of gardenTrees) {
       const at = new THREE.Vector3().setFromMatrixPosition(kitTree.matrix!);
       const seedX = Math.round(at.x * 64), seedZ = Math.round(at.z * 64);
       const roll = hash(seedX, seedZ, 61);
-      const index = Math.min(treeModels!.length - 1, Math.floor(roll * treeModels!.length));
-      const template = treeModels![index];
+      const index = Math.min(treeModels.length - 1, Math.floor(roll * treeModels.length));
+      const template = treeModels[index];
       // About a floor and a half tall, so the crown stays inside the garden.
       const scale = 0.32 + hash(seedX, seedZ, 62) * 0.08;
       const standing = (size: number) => new THREE.Matrix4().makeRotationY(roll * 40)
         .scale(new THREE.Vector3(size, size, size)).setPosition(at.x, at.y - GARDEN_LAWN_DROP, at.z);
-      const plant = (name: string, look: BatchLook, size: number, color?: number) => {
-        let batch = batches.get(name);
-        if (!batch) batches.set(name, batch = { look, drafts: [] });
-        batch.drafts.push({ ...kitTree, matrix: standing(size), color });
-      };
-      const bounds = new THREE.Box3();
-      for (const part of template.parts) {
-        if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
-        bounds.union(part.geometry.boundingBox!);
-      }
-      const extent = bounds.getSize(new THREE.Vector3());
-      const modelSize = Math.max(extent.x, extent.y, extent.z);
-      const leaves = template.parts.reduce((sum, part) => sum + (part.foliage
-        ? (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3 : 0), 0);
+      const measured = measure(template.parts);
       const shade = (roll * 31) % 1;
       template.parts.forEach((part, i) => {
         const color = !part.foliage ? undefined
           : template.tint ? tint.setHex(style.leaves[Math.floor(roll * 97) % style.leaves.length]).multiplyScalar(0.88 + shade * 0.24).getHex()
           : tint.setScalar(0.9 + shade * 0.1).getHex();
-        plant(`courtyard-tree-${index}-${i}`, {
-          geometry: () => part.geometry.clone(),
-          material: () => part.material.clone(),
-          simpler: geometry => [1, 2].map(level => plantGeometry(geometry, part.foliage, leaves, modelSize, level)),
-          detailSize: () => modelSize * 0.4 * template.height * CELL_SIZE,
-        }, scale * template.height, color);
+        plant(`courtyard-tree-${index}-${i}`, plantLook(part, measured, measured.size * 0.4 * template.height),
+          kitTree, standing(scale * template.height), color);
       });
       if (template.proceduralTrunk) {
-        plant('courtyard-tree-trunk', { geometry: treeTrunkGeometry, material: treeTrunkMaterial }, scale);
+        plant('courtyard-tree-trunk', { geometry: treeTrunkGeometry, material: treeTrunkMaterial }, kitTree, standing(scale));
+      }
+    }
+    // A hedge is a row of one kind of shrub, as long as the kit's.
+    const SHRUBS_IN_HEDGE = 3;
+    for (const kitHedge of gardenHedges) {
+      const at = new THREE.Vector3().setFromMatrixPosition(kitHedge.matrix!);
+      const along = new THREE.Vector3().setFromMatrixColumn(kitHedge.matrix!, 0);
+      const seedX = Math.round(at.x * 64), seedZ = Math.round(at.z * 64);
+      const index = Math.min(shrubModels.length - 1, Math.floor(hash(seedX, seedZ, 63) * shrubModels.length));
+      const model = shrubModels[index];
+      // Life size (as in parks) where the row has room, and no wider than its share of the row plus a little overlap.
+      const scale = Math.min(METRE * 1.25, along.length() / SHRUBS_IN_HEDGE * 1.25 / model.plant.width);
+      const measured = measure(model.parts);
+      for (let k = 0; k < SHRUBS_IN_HEDGE; k++) {
+        const vary = hash(seedX, seedZ, 64 + k);
+        const size = scale * (0.9 + vary * 0.2);
+        const spot = at.clone().addScaledVector(along, (k + 0.5) / SHRUBS_IN_HEDGE - 0.5);
+        const matrix = new THREE.Matrix4().makeRotationY(vary * Math.PI * 2)
+          .scale(new THREE.Vector3(size, size, size)).setPosition(spot.x, spot.y - 0.004, spot.z);
+        model.parts.forEach((part, i) => plant(`courtyard-shrub-${model.plant.id}-${i}`,
+          plantLook(part, measured, measured.size * scale), kitHedge, matrix,
+          part.foliage ? tint.setScalar(0.9 + ((vary * 97) % 1) * 0.1).getHex() : undefined));
       }
     }
     for (const [module, drafts] of courts)

@@ -31,9 +31,10 @@ export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
-export { FARM_USES, getFarmCost, getFarmJobs, isFarmUse } from './constants/agriculture.js';
-export type { FarmParcel, FarmUse } from './constants/agriculture.js';
-export { getFarmEntrance, getFarmOutput, getFoodBalance, quoteFarmParcel } from './logic/agriculture.js';
+export { CROP_SEASONS, FARM_FREIGHT_CAPACITY, FARM_USES, getCropSeason, getFarmCost, getFarmJobs, isFarmUse } from './constants/agriculture.js';
+export type { CropSeason, FarmParcel, FarmUse } from './constants/agriculture.js';
+export { getFarmEntrance, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel } from './logic/agriculture.js';
+export type { FarmFreightYard, FoodBalance } from './logic/agriculture.js';
 export type { WorldState, WorldCityEntry, ZoningSummary, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
 
 // Person & Maslow

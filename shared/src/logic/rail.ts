@@ -28,6 +28,8 @@ export interface RailStationNetworkInfo {
   reachableStations: number;
   /** Whether the connected rail network reaches any edge of the city map (inter-city line). */
   hasEdgeConnection: boolean;
+  /** Whether a train can actually leave the map through this component. */
+  hasOutboundTrack: boolean;
   /** Whether at least half of the connected rail line is electrified. */
   electrified: boolean;
   /** Total rail track tiles in this station's connected component. */
@@ -207,6 +209,7 @@ export function evaluateRailNetwork(
         connected,
         reachableStations: Math.max(0, compStations.size - 1),
         hasEdgeConnection: compEdgePortals > 0,
+        hasOutboundTrack: borders.length > 0,
         electrified,
         connectedTrackCount: compTracks,
       });

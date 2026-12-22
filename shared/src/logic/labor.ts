@@ -1,4 +1,5 @@
 import { getFarmJobs } from '../constants/agriculture.js';
+import { getOperatingFarmEntrance } from './agriculture.js';
 import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
@@ -47,6 +48,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
   let industrialJobs = 0;
   let agricultureJobs = 0;
   let housingCapacity = 0;
+  const byId = state.buildings.some(b => b.farm) ? new Map(state.buildings.map(b => [b.id, b])) : undefined;
 
   for (const b of state.buildings) {
     const upgradeMult = getUpgradeOutputMultiplier(b);
@@ -56,7 +58,10 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     if (standaloneJobs > 0) commercialJobs += Math.round(standaloneJobs * upgradeMult);
     if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
 
-    if (b.farm) agricultureJobs += getFarmJobs(b.farm);
+    if (b.farm) {
+      if (byId && getOperatingFarmEntrance(state, b, byId)) agricultureJobs += getFarmJobs(b.farm);
+      continue;
+    }
     const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel);
     housingCapacity += levelDef.populationCapacity;
     if (b.type === BuildingType.ZONE_COMMERCIAL) commercialJobs += levelDef.jobs;

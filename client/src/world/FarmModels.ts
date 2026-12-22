@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type Grid, type HeightField, type PlacedBuilding } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type Grid, type HeightField, type PlacedBuilding } from '@cityzen/shared';
 
 import type { Massing } from './CityBuildings.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
@@ -16,6 +16,13 @@ interface Animal {
   z: number;
   parts: Box[];
 }
+
+const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; height: number; width: number }> = {
+  spring: { soil: '#70503a', rows: ['#6f8a46', '#82924f', '#648647', '#97a35b'], height: 0.016, width: 0.075 },
+  summer: { soil: '#795e40', rows: ['#627f3a', '#789330', '#85a342', '#6f8934'], height: 0.057, width: 0.15 },
+  autumn: { soil: '#80613e', rows: ['#b89840', '#c6a54d', '#a78b42', '#d4b05a'], height: 0.050, width: 0.14 },
+  winter: { soil: '#675748', rows: ['#776453', '#7b6854', '#706050', '#7f6b58'], height: 0.008, width: 0.105 },
+};
 
 const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals'];
 const transform = new THREE.Object3D();
@@ -89,14 +96,18 @@ export class FarmModels {
     this.animalMesh.instanceMatrix.needsUpdate = true;
   }
 
-  rebuild(buildings: readonly PlacedBuilding[], grid: Grid | undefined, ground?: HeightField | null): void {
+  rebuild(
+    buildings: readonly PlacedBuilding[], grid: Grid | undefined, ground?: HeightField | null, season: CropSeason = 'spring',
+  ): void {
     const farms = buildings.filter(b => b.type === BuildingType.ZONE_AGRICULTURE && b.farm);
     const byId = new Map(grid && farms.length ? buildings.map(b => [b.id, b]) : []);
     const sites = farms.map(b => ({
       b, farm: b.farm!,
       entrance: grid ? getFarmEntrance(grid, byId, b.position, b.farm!) : undefined,
     }));
-    const key = JSON.stringify(sites.map(({ b, farm, entrance }) => [b.id, b.position, farm, b.developmentLevel, entrance]));
+    const key = JSON.stringify(sites.map(({ b, farm, entrance }) => [
+      b.id, b.position, farm, b.developmentLevel, entrance, farm.use === 'crops' ? season : null,
+    ]));
     if (key === this.key && ground === this.ground) return;
     this.clear();
     this.key = key;
@@ -199,8 +210,10 @@ export class FarmModels {
       const { x, z } = b.position;
       const { w, d, use } = farm;
       const active = !!b.developmentLevel;
-      surface(x + 0.04, z + 0.04, w - 0.08, d - 0.08, active ? use === 'cattle' ? '#768c45' : '#796045' : '#a09563');
-      const fieldColors = use === 'crops' ? ['#857744', '#a09148', '#8b8745', '#9b9250'] : [FARM_USES[use].color];
+      const look = FIELD_LOOKS[season];
+      const soil = use === 'crops' ? look.soil : use === 'cattle' ? '#768c45' : '#796045';
+      surface(x + 0.04, z + 0.04, w - 0.08, d - 0.08, active ? soil : '#a09563');
+      const fieldColors = use === 'crops' ? look.rows : [FARM_USES[use].color];
       for (const [i, color] of fieldColors.entries()) {
         const depth = d / fieldColors.length;
         const cz = z + (i + 0.5) * depth;
@@ -216,12 +229,13 @@ export class FarmModels {
         const horizontal = w >= d;
         const short = horizontal ? d : w;
         const rows = Math.floor((short - 0.65) / 0.23);
-        const shades = ['#7d9645', '#a4a64e', '#b4a353', '#8a9c40'];
+        const shades = look.rows;
         for (let i = 0; i < rows; i++) {
           const at = 0.30 + i * 0.23;
           const color = shades[(i + Math.floor(i / 5) + x + z) % shades.length];
-          const [rx, rz, rw, rd] = horizontal ? [x + 0.35, z + at, w - 0.70, 0.12] : [x + at, z + 0.35, 0.12, d - 0.70];
-          surface(rx, rz, rw, rd, color, 0.031 + 0.009 * (i % 3));
+          const [rx, rz, rw, rd] = horizontal ? [x + 0.35, z + at, w - 0.70, look.width]
+            : [x + at, z + 0.35, look.width, d - 0.70];
+          surface(rx, rz, rw, rd, color, look.height + 0.003 * (i % 3));
         }
         shed(x + 0.40, z + 0.40, 0.60, 0.48, 0.20, '#986a48', '#666762');
       } else if (use === 'greenhouse') {

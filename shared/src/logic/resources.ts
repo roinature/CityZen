@@ -1,7 +1,8 @@
+import type { UtilityGridReport } from './utilities.js';
 import { getFoodBalance } from './agriculture.js';
 import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
-import type { CityMilestone, ResourceState, TaxRates } from '../types/resources.js';
+import type { CityMilestone, FarmShipment, ResourceState, TaxRates } from '../types/resources.js';
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
 import {
   getUpgradeHappinessBonus,
@@ -84,6 +85,7 @@ export interface TaxBreakdown {
   industrial: number;
   /** Tax on farm sales, at the commercial rate. */
   agriculture: number;
+  farmShipments: FarmShipment[];
   /** Sales and hotel tax on what visiting tourists spend, at the commercial rate. */
   tourists: number;
   /** Combined commercial, industrial and agriculture business taxes. */
@@ -211,7 +213,7 @@ export function evaluateMilestones(
  * - Tourists who flew in pay tax on what they spend.
  * - State and federal aid comes per resident, with more for small towns.
  */
-export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
+export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityGridReport): TaxBreakdown {
   state = operatingCity(state);
   const rates = getEffectiveTaxRates(state.resources);
   const compliance: TaxRates = {
@@ -230,7 +232,7 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
       summary.elders * TAX_PER_PERSON[LifeStage.ELDER]
     : state.resources.population * TAX_PER_PERSON_FALLBACK * incomeFactor;
 
-  const utilities = evaluateCityUtilities(state);
+  const utilities = utilityReport ?? evaluateCityUtilities(state);
 
   // Compute capacity/job-weighted average value multipliers & utility efficiency per zone sector
   let resWeight = 0;
@@ -297,6 +299,8 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   const tourists = round2(countTourists(state) * TOURIST_SPENDING * (rates.commercial / 100) * compliance.commercial);
   const food = getFoodBalance(state, utilities);
   const agriculture = round2((food.localSales * 6 + food.exports * 3) * (rates.commercial / 100) * compliance.commercial);
+  const farmShipments = food.freightYards.filter(yard => yard.shipped > 0)
+    .map(yard => ({ yardId: yard.id, units: yard.shipped }));
   const businesses = round2(commercial + industrial + agriculture);
   const population = Math.max(0, state.resources.population);
   const users = [
@@ -310,7 +314,7 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   const subsidy = calculateSmallTownSubsidy(state);
   const total = round2(residents + businesses + tourists + utilityBills + aid + subsidy);
 
-  return { residents, commercial, industrial, agriculture, tourists, businesses, utilityBills, aid, subsidy, compliance, total };
+  return { residents, commercial, industrial, agriculture, farmShipments, tourists, businesses, utilityBills, aid, subsidy, compliance, total };
 }
 
 export function calculateTaxRevenue(state: CityState): number {
@@ -484,8 +488,8 @@ export function calculateMaintenance(state: CityState): number {
   return calculateExpenseBreakdown(state).total;
 }
 
-export function calculateNetIncome(state: CityState): number {
-  return round2(calculateTaxRevenue(state) - calculateMaintenance(state));
+export function calculateNetIncome(state: CityState, taxRevenue = calculateTaxRevenue(state)): number {
+  return round2(taxRevenue - calculateMaintenance(state));
 }
 
 /** Compute an appropriate initial treasury for a pre-planned town based on its upkeep. */

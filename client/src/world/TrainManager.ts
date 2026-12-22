@@ -654,7 +654,8 @@ export class TrainManager {
     this.spawnCooldown -= dt;
     if (active < desired && this.spawnCooldown <= 0) {
       this.spawnCooldown = 1.6;
-      const train = this.spawnAmbientTrain(net);
+      const freight = this.nextId % 2 ? this.spawnFarmFreight(net, state.resources.farmShipments) : null;
+      const train = freight ?? this.spawnAmbientTrain(net);
       if (train) this.trains.push(train);
     }
 
@@ -1206,6 +1207,23 @@ export class TrainManager {
       // First come, first served: don't claim over a train already waiting to claim
       if (claiming && o.pendingDepart && TrainManager.firstHit(pts, o.pendingDepart) < Infinity) return o;
       if (o.leaving < 0 && TrainManager.pathMeet(pts, o.ahead)) return o;
+    }
+    return null;
+  }
+
+  /** Show outbound produce moving on the same tracks used by other freight services. */
+  private spawnFarmFreight(net: RailNetwork, shipments: CityState['resources']['farmShipments']): Train | null {
+    for (const { yardId } of shipments ?? []) {
+      const yard = net.stopByBuildingId.get(yardId);
+      if (!yard || this.trains.some(t => t.kind === 'freight' && t.originBuildingId === yardId && t.destIsEdge && t.leaving < 0)) continue;
+      const from: Endpoint = { tile: yard.centerTile, buildingId: yardId, type: yard.type, inDir: null };
+      if (this.isFull(from)) continue;
+      for (const portal of net.edgePortals) {
+        const to: Endpoint = { tile: portal.tile, buildingId: null, type: null, inDir: portal.inDir };
+        if (this.isFull(to)) continue;
+        const train = this.launch('freight', net, from, to);
+        if (train) return train;
+      }
     }
     return null;
   }

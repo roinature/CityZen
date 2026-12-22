@@ -1,3 +1,5 @@
+import { DAYS_PER_GAME_YEAR } from './simulation.js';
+
 /** Per-tile price, jobs, food per tick, MW and water m³/h. */
 export const FARM_USES = {
   crops: {
@@ -41,3 +43,23 @@ export function getFarmCost({ use, w, d }: FarmParcel): number {
 export function getFarmJobs({ use, w, d }: FarmParcel): number {
   return Math.max(1, Math.round(FARM_USES[use].jobs * w * d));
 }
+
+export const CROP_SEASONS = {
+  spring: { label: 'Spring', stage: 'Planting', yield: 0.55 },
+  summer: { label: 'Summer', stage: 'Growing', yield: 1 },
+  autumn: { label: 'Autumn', stage: 'Harvest', yield: 1.35 },
+  winter: { label: 'Winter', stage: 'Fallow', yield: 0 },
+} as const;
+
+export type CropSeason = keyof typeof CROP_SEASONS;
+
+const SEASONS: readonly CropSeason[] = ['spring', 'summer', 'autumn', 'winter'];
+
+/** The game year starts in spring. Its zero-based day is shared by every town. */
+export function getCropSeason(gameDay: number): CropSeason {
+  const day = ((Math.floor(gameDay) % DAYS_PER_GAME_YEAR) + DAYS_PER_GAME_YEAR) % DAYS_PER_GAME_YEAR;
+  return SEASONS[Math.floor(day * SEASONS.length / DAYS_PER_GAME_YEAR)];
+}
+
+/** Food units a base freight yard can send out per city tick. */
+export const FARM_FREIGHT_CAPACITY = 240;

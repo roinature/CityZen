@@ -1209,7 +1209,7 @@ export class BuildMode {
       const quote = quoteFarmParcel(state, positions, this.farmUse, this.unlimitedMoney);
       const color = quote.valid ? new THREE.Color(FARM_USES[this.farmUse].color).getHex() : 0xff0000;
       this.drawRectPreview([[positions, color, 0.6, 1]]);
-      if (quote.valid) {
+      if (quote.valid && quote.entrance) {
         const { x, z, dx, dz } = quote.entrance;
         const entry = new THREE.Mesh(
           new THREE.BoxGeometry(0.46 * CELL_SIZE, 0.08 * CELL_SIZE, 0.46 * CELL_SIZE),

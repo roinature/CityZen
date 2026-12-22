@@ -249,6 +249,10 @@ const ZONE_OF: Record<ZoningKind, ZoneType> = {
   industrial: BuildingType.ZONE_INDUSTRIAL,
 };
 
+function servesAutomaticZoning(type: BuildingType): boolean {
+  return isRoadDrivable(type) && type !== BuildingType.ROAD_DIRT && type !== BuildingType.ROAD_ROUNDABOUT_DIRT;
+}
+
 const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true;
   /** Every zoned lot must be in reach of one, whatever its kind and even with nobody living there. */
   everyZone?: true;
@@ -1882,9 +1886,9 @@ class Planner {
     const lots = this.lotsToZone();
     if (!lots) return;
     const size = draft.size;
-    const roads = draft.buildings.filter(b => isRoadDrivable(b.type));
+    const roads = draft.buildings.filter(b => servesAutomaticZoning(b.type));
     if (!roads.length) {
-      this.note('zoning', 'Zoning needs a road to start from');
+      this.note('zoning', 'Zoning needs a paved road to start from');
       return;
     }
 
@@ -1954,7 +1958,7 @@ class Planner {
     }
     if (enclosed && !draft.limitedByBudget) {
       // Says more than that demand outruns one run.
-      this.notes.zoning = 'All the land the roads can reach is zoned. Build a road out into open land for more';
+      this.notes.zoning = 'All the land the paved roads can reach is zoned. Build a paved street into open land for more';
     }
   }
 
@@ -2023,7 +2027,7 @@ class Planner {
     const size = draft.size;
     const road = (x: number, z: number) => {
       const b = draft.get(draft.grid[x]?.[z]?.buildingId);
-      return b !== undefined && isRoadDrivable(b.type);
+      return b !== undefined && servesAutomaticZoning(b.type);
     };
     const cells: number[] = [];
     for (let x = 0; x < size; x++) {
@@ -2060,7 +2064,7 @@ class Planner {
     const distance = new Int16Array(size * size).fill(-1);
     const queue: number[] = [];
     for (const b of draft.buildings) {
-      if (!isRoadDrivable(b.type)) continue;
+      if (!servesAutomaticZoning(b.type)) continue;
       for (const c of draft.footprint(b)) if (distance[c] < 0) { distance[c] = 0; queue.push(c); }
     }
     for (let i = 0; i < queue.length; i++) {
@@ -2101,11 +2105,11 @@ class Planner {
     return block;
   }
 
-  /** Lays the streets a block needs, all or none, and only if they join the roads already there. */
+  /** Lays the streets a block needs, all or none, and only if they join existing paved roads. */
   private layStreets(block: readonly Position[]): boolean {
     const { draft } = this;
     const size = draft.size;
-    const streets = planZoneStreets(draft.grid, block, draft.buildings);
+    const streets = planZoneStreets(draft.grid, block, draft.buildings, servesAutomaticZoning);
     if (!streets.length) return false;
     const laid = new Set<string>();
     for (const { positions, orientation } of streets) {
@@ -2120,10 +2124,10 @@ class Planner {
     // Every new street must lead to an old road, or nobody could drive to the lots.
     const roadAt = (x: number, z: number) => {
       const b = draft.get(draft.grid[x]?.[z]?.buildingId);
-      return b !== undefined && isRoadDrivable(b.type) ? b : undefined;
+      return b !== undefined && servesAutomaticZoning(b.type) ? b : undefined;
     };
     const joined = new Set<string>();
-    const queue = draft.buildings.filter(b => isRoadDrivable(b.type) && !laid.has(b.id));
+    const queue = draft.buildings.filter(b => servesAutomaticZoning(b.type) && !laid.has(b.id));
     for (const b of queue) joined.add(b.id);
     for (let i = 0; i < queue.length; i++) {
       for (const c of draft.footprint(queue[i])) {

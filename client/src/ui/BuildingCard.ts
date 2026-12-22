@@ -1,5 +1,5 @@
 import {
-  CELL_METRES, FARM_USES, getFarmJobs, getFarmOutput, getFoodBalance, quoteFarmParcel, type FarmUse,
+  CELL_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
   formatMoney, formatYearly, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
@@ -599,7 +599,7 @@ export class BuildingCard {
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
     } else {
-      this.renderFleet(building, state);
+      this.renderFleet(building, state, utilities);
       this.renderOccupancy(building, state, utilities);
       this.renderUsage(building, state, utilities);
     }
@@ -653,7 +653,9 @@ export class BuildingCard {
     const activeEm = (state.emergencies ?? []).find(e => e.buildingId === building.id);
     const uStatus = utilities.buildings.get(building.id);
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
-    const roadConnected = hasRoadFrontage(state, building);
+    const roadConnected = building.farm
+      ? !!getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])))
+      : hasRoadFrontage(state, building);
     const vehicleAccess = hasVehicleAccess(state, building);
     const noAccessText = roadConnected ? 'Unconnected Road' : 'No Road Access';
 
@@ -768,7 +770,11 @@ export class BuildingCard {
       const note = document.createElement('div');
       note.className = 'building-card-note';
       const food = getFoodBalance(state, utilities);
-      note.textContent = `Town food per tick · ${food.produced} produced · ${food.demand} demand · ${food.exports} exported`;
+      const season = CROP_SEASONS[getCropSeason(state.clock.gameDay)];
+      const seasonText = use === 'crops' ? `${season.label} · ${season.stage} · ${Math.round(season.yield * 100)}% seasonal yield. ` : '';
+      const accessHint = getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])))
+        ? '' : 'Connect a road to the parcel edge to activate this farm. ';
+      note.textContent = `${accessHint}${seasonText}Town food per tick · ${food.produced} produced · ${food.demand} demand · ${food.railExports} by rail · ${food.roadExports} by road`;
       this.cardDataEl.appendChild(note);
       const change = this.callbacks.onFarmUse;
       if (!this.readOnly && change) {
@@ -1118,7 +1124,7 @@ export class BuildingCard {
     }
   }
 
-  private renderRailSection(building: PlacedBuilding, state: CityState): void {
+  private renderRailSection(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     const rStatus = this.callbacks.getRailStatus?.(building.id);
     if (!rStatus) return;
     const info = rStatus.networkInfo;
@@ -1155,6 +1161,18 @@ export class BuildingCard {
       summary.appendChild(dispatchBtn);
     }
     this.fleetEl.appendChild(summary);
+
+    if (building.type === BuildingType.RAIL_FREIGHT_YARD) {
+      const yard = getFoodBalance(state, utilities, true).freightYards.find(y => y.id === building.id);
+      if (yard) {
+        const cargo = document.createElement('div');
+        cargo.className = 'building-card-note';
+        cargo.textContent = !yard.roadAccess ? 'Farm freight needs a road alongside the yard.'
+          : !yard.outboundTrack ? 'Connect the yard to a railway that leaves the map to export farm surplus.'
+          : `Farm freight · ${yard.shipped} / ${yard.capacity} food units per tick`;
+        this.fleetEl.appendChild(cargo);
+      }
+    }
 
     if (!info?.connected) {
       const warn = document.createElement('div');
@@ -1199,7 +1217,7 @@ export class BuildingCard {
     this.fleetEl.appendChild(list);
   }
 
-  private renderFleet(building: PlacedBuilding, state: CityState): void {
+  private renderFleet(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     this.fleetEl.replaceChildren();
     const title = this.fleetEl.parentElement?.querySelector('.building-card-section-title');
     if (title) title.textContent = building.type === BuildingType.TRANS_BUS_DEPOT ? 'Bus Lines' : 'Fleet Management';
@@ -1209,7 +1227,7 @@ export class BuildingCard {
 
     // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
     if (isRailStation(building.type)) {
-      this.renderRailSection(building, state);
+      this.renderRailSection(building, state, utilities);
       if (!fleetCfg) return;
     }
 
@@ -1500,7 +1518,8 @@ export class BuildingCard {
     };
 
     if (building.farm) {
-      const jobs = building.developmentLevel ? getFarmJobs(building.farm) : 0;
+      const road = getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])));
+      const jobs = building.developmentLevel && road ? getFarmJobs(building.farm) : 0;
       addOccupancyMeter('Farm jobs', Math.round(jobs * staffingRatio), jobs, 'workers', '#b69243');
       const output = document.createElement('div');
       output.className = 'building-card-note';

@@ -1,9 +1,11 @@
-import { FARM_USES, getFarmCost, isFarmUse, type FarmParcel } from '../constants/agriculture.js';
+import { CROP_SEASONS, FARM_FREIGHT_CAPACITY, FARM_USES, getCropSeason, getFarmCost, isFarmUse, type FarmParcel } from '../constants/agriculture.js';
 import { BuildingType, isRoadDrivable, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
-import { calculateEdgeConnections } from './edgeConnections.js';
-import { findUnconnectedRoadCells, roadCellKey } from './unconnectedRoads.js';
+import { getUpgradeOutputMultiplier } from '../constants/upgrades.js';
+import { getRoadComponents, roadCellKey } from './unconnectedRoads.js';
+import { getEffectiveSize } from './placement.js';
+import { evaluateRailNetwork } from './rail.js';
 import { isUnderConstruction } from './construction.js';
 import type { UtilityGridReport } from './utilities.js';
 
@@ -43,7 +45,7 @@ export function getFarmEntrance(
 }
 
 type FarmQuote =
-  | { valid: true; position: Position; farm: FarmParcel; cost: number; entrance: FarmEntrance; existing?: PlacedBuilding }
+  | { valid: true; position: Position; farm: FarmParcel; cost: number; entrance?: FarmEntrance; existing?: PlacedBuilding }
   | { valid: false; reason: string; cost: number };
 
 /** A stroke is atomic. Only an exact redraw can change the use of an existing parcel. */
@@ -88,9 +90,16 @@ export function quoteFarmParcel(
   if (existing?.farm?.use === use) return fail('This parcel already has that farm use');
   const netCost = Math.max(0, cost - (existing?.farm ? Math.floor(getFarmCost(existing.farm) / 2) : 0));
   const entrance = getFarmEntrance(state.grid, byId, position, farm);
-  if (!entrance) return fail('Place a road along the parcel edge', netCost);
   if (!unlimitedMoney && state.resources.money < netCost) return fail('Not enough money', netCost);
   return { valid: true, position, farm, cost: netCost, entrance, existing };
+}
+
+export function getOperatingFarmEntrance(
+  state: Pick<CityState, 'grid' | 'clock'>, building: PlacedBuilding, byId: ReadonlyMap<string, PlacedBuilding>,
+): FarmEntrance | undefined {
+  if (!building.farm) return undefined;
+  return getFarmEntrance(state.grid, byId, building.position, building.farm,
+    (_x, _z, road) => !isUnderConstruction(road, state.clock.gameTimeMs));
 }
 
 /** Food units are comparable across products and measured per city tick. */
@@ -100,34 +109,113 @@ export function getFarmOutput(
 ): number {
   const farm = building.farm;
   if (!farm || !building.developmentLevel || isUnderConstruction(building, state.clock.gameTimeMs)) return 0;
-  if (!getFarmEntrance(state.grid, byId, building.position, farm,
-    (_x, _z, road) => !isUnderConstruction(road, state.clock.gameTimeMs))) return 0;
+  if (!getOperatingFarmEntrance(state, building, byId)) return 0;
   const efficiency = utilities.buildings.get(building.id)?.efficiency ?? 0;
   // Open fields can produce a rain-fed crop, while enclosed and livestock farms rely on services.
   const yieldShare = farm.use === 'crops' ? 0.55 + 0.45 * efficiency : efficiency;
-  return Math.round(farm.w * farm.d * FARM_USES[farm.use].food * yieldShare);
+  const seasonalYield = farm.use === 'crops' ? CROP_SEASONS[getCropSeason(state.clock.gameDay)].yield : 1;
+  return Math.round(farm.w * farm.d * FARM_USES[farm.use].food * yieldShare * seasonalYield);
 }
 
-export function getFoodBalance(state: CityState, utilities: UtilityGridReport) {
+export interface FarmFreightYard {
+  id: string;
+  roadAccess: boolean;
+  outboundTrack: boolean;
+  capacity: number;
+  shipped: number;
+}
+
+export interface FoodBalance {
+  produced: number;
+  demand: number;
+  localSales: number;
+  exports: number;
+  roadExports: number;
+  railExports: number;
+  freightYards: FarmFreightYard[];
+}
+
+/** Local demand is reserved before allocating surplus to rail and then direct road sales. */
+export function getFoodBalance(state: CityState, utilities: UtilityGridReport, includeIdleYards = false): FoodBalance {
   const farms = state.buildings.filter(b => b.farm);
   const demand = state.resources.population;
-  if (!farms.length) return { produced: 0, demand, localSales: 0, exports: 0 };
+  const balance: FoodBalance = {
+    produced: 0, demand, localSales: 0, exports: 0, roadExports: 0, railExports: 0, freightYards: [],
+  };
+  const now = state.clock.gameTimeMs;
+  const yards = state.buildings.filter(b => b.type === BuildingType.RAIL_FREIGHT_YARD && !isUnderConstruction(b, now));
+  if (!farms.length && !includeIdleYards) return balance;
+
   const byId = new Map(state.buildings.map(b => [b.id, b]));
-  const yields = farms.map(farm => getFarmOutput(state, farm, utilities, byId));
-  const produced = yields.reduce((total, output) => total + output, 0);
-  const localSales = Math.min(produced, demand);
-  const surplus = produced - localSales;
+  const harvests = farms.map(farm => ({ farm, output: getFarmOutput(state, farm, utilities, byId) }));
+  balance.produced = harvests.reduce((total, harvest) => total + harvest.output, 0);
+  balance.localSales = Math.min(balance.produced, demand);
+  let surplus = balance.produced - balance.localSales;
+  if (!surplus && !includeIdleYards) return balance;
+
   const size = state.grid.length;
-  let exports = 0;
-  const roads = surplus > 0 ? state.buildings.filter(b => isRoadDrivable(b.type)
-    && !isUnderConstruction(b, state.clock.gameTimeMs)) : [];
-  if (roads.length && calculateEdgeConnections(roads, size).some(edge => edge.positions.length)) {
-    const inland = findUnconnectedRoadCells(roads, size);
-    const exportable = farms.reduce((total, b, i) => total + (yields[i] && getFarmEntrance(
-      state.grid, byId, b.position, b.farm!,
-      (x, z, road) => !inland.has(roadCellKey(x, z, size)) && !isUnderConstruction(road, state.clock.gameTimeMs),
-    ) ? yields[i] : 0), 0);
-    exports = Math.min(surplus, exportable);
+  const roads = state.buildings.filter(b => isRoadDrivable(b.type) && !isUnderConstruction(b, now));
+  const components = getRoadComponents(roads, size);
+  const componentAt = new Map<number, number>();
+  components.forEach(({ cells }, index) => {
+    for (const cell of cells) componentAt.set(cell, index);
+  });
+  const access = (building: PlacedBuilding) => {
+    const { x, z } = building.position;
+    const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
+    const adjacent = new Set<number>();
+    const visit = (rx: number, rz: number) => {
+      if (rx < 0 || rz < 0 || rx >= size || rz >= size) return;
+      const component = componentAt.get(roadCellKey(rx, rz, size));
+      if (component !== undefined) adjacent.add(component);
+    };
+    for (let i = 0; i < w; i++) { visit(x + i, z - 1); visit(x + i, z + d); }
+    for (let i = 0; i < d; i++) { visit(x - 1, z + i); visit(x + w, z + i); }
+    return adjacent;
+  };
+
+  const stations = yards.length ? evaluateRailNetwork(state).stations : undefined;
+  const yardsByRoad = new Map<number, FarmFreightYard[]>();
+  for (const yard of yards) {
+    const connections = access(yard);
+    const report: FarmFreightYard = {
+      id: yard.id, roadAccess: connections.size > 0,
+      outboundTrack: stations?.get(yard.id)?.hasOutboundTrack ?? false,
+      capacity: Math.round(FARM_FREIGHT_CAPACITY * getUpgradeOutputMultiplier(yard)),
+      shipped: 0,
+    };
+    balance.freightYards.push(report);
+    if (!report.outboundTrack) continue;
+    for (const road of connections) {
+      const reachable = yardsByRoad.get(road) ?? [];
+      reachable.push(report);
+      yardsByRoad.set(road, reachable);
+    }
   }
-  return { produced, demand, localSales, exports };
+
+  const routes = harvests.filter(h => h.output > 0).map(({ farm, output }) => {
+    const roads = [...access(farm)];
+    return {
+      output,
+      yards: new Set(roads.flatMap(road => yardsByRoad.get(road) ?? [])),
+      direct: roads.some(road => components[road].reachesEdge),
+    };
+  });
+  // Serve farms that have fewer choices first. A shipment always consumes both
+  // its farm's available output and the receiving yard's remaining capacity.
+  routes.sort((a, b) => a.yards.size - b.yards.size);
+  for (const route of routes) {
+    for (const yard of route.yards) {
+      const units = Math.min(route.output, surplus, yard.capacity - yard.shipped);
+      yard.shipped += units;
+      balance.railExports += units;
+      route.output -= units;
+      surplus -= units;
+      if (!surplus || !route.output) break;
+    }
+    if (!surplus) break;
+  }
+  balance.roadExports = Math.min(surplus, routes.reduce((total, route) => total + (route.direct ? route.output : 0), 0));
+  balance.exports = balance.railExports + balance.roadExports;
+  return balance;
 }

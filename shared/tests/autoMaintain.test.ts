@@ -583,6 +583,29 @@ test('zoning is on by default and zones more land the stronger the demand', () =
   assert.match(none.notes.zoning ?? '', /no demand/);
 });
 
+test('automatic zoning skips dirt roads and dirt roundabouts', () => {
+  const room = makeStreetTown(2, 62, 1);
+  for (const b of room.state.buildings) {
+    if (b.type === BuildingType.ROAD_STREET) b.type = BuildingType.ROAD_DIRT;
+  }
+  assert.ok(room.placeBuilding('p1', { x: 29, z: 17 }, BuildingType.ROAD_DIRT).success);
+  assert.ok(room.placeBuilding('p1', { x: 30, z: 16 }, BuildingType.ROAD_ROUNDABOUT).success);
+  assert.ok(room.state.buildings.some(b => b.type === BuildingType.ROAD_ROUNDABOUT_DIRT));
+  finishConstruction(room.state);
+  const run = () => planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });
+  const dirtOnly = run();
+  assert.equal(dirtOnly.actions.length, 0);
+  assert.match(dirtOnly.notes.zoning ?? '', /paved road/);
+
+  for (let x = 2; x < 62; x++) {
+    assert.ok(room.placeBuilding('p1', { x, z: 48 }, BuildingType.ROAD_STREET, undefined, 'EW').success);
+  }
+  finishConstruction(room.state);
+  const lots = zonedLots(run());
+  assert.ok(lots.length > 0);
+  assert.ok(lots.every(lot => lot.kind === 'place' && Math.abs(lot.position.z - 48) <= 2));
+});
+
 test('zoning keeps homes away from industry and leaves lots that are still to grow to take the demand first', () => {
   const room = makeStreetTown(2, 62, 1);
   const plan = planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });

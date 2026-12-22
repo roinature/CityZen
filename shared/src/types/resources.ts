@@ -211,6 +211,11 @@ export interface CityMilestone {
   grant: number;
 }
 
+export interface FarmShipment {
+  yardId: string;
+  units: number;
+}
+
 export interface ResourceState {
   money: number;
   /** Missing on cities saved before money was in real dollars; those are converted when the city loads. */
@@ -232,6 +237,8 @@ export interface ResourceState {
   utilityContracts?: UtilityContract[];
   /** How each supply contract went in the last tick. */
   utilityExports?: UtilityExportSummary;
+  /** Produce loaded at freight yards during the last tick. */
+  farmShipments?: FarmShipment[];
   /** Water coming in from neighbouring towns this tick. */
   waterImports?: WaterImport[];
   /** Commuters and tourists to and from each town connected by road, rail or air. */

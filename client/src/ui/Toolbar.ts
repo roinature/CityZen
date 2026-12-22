@@ -40,7 +40,7 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
 
 function formatBuildingTooltipSub(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
-  if (type === BuildingType.ZONE_AGRICULTURE) return 'Drag a parcel along a road';
+  if (type === BuildingType.ZONE_AGRICULTURE) return 'Drag a parcel · roads activate farms';
   const price = isZone(type)
     ? `${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.LOW])}–${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.HIGH])}`
     : formatMoney(def.cost);
