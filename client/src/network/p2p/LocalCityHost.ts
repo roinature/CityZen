@@ -144,6 +144,19 @@ const MAX_SAVE_DELAY_MS = 60_000;
 const AUTO_MAINTAIN_TICKS = 5;
 /** After a slow look, wait at least this many times as long as it took. */
 const AUTO_MAINTAIN_REST = 40;
+/** A town that needed nothing is looked at again once its buildings change, or after this many ticks anyway. */
+const AUTO_MAINTAIN_IDLE_TICKS = 60;
+
+/** Changes when a town's buildings are placed, removed, grow or finish building: what Auto maintain plans from. */
+function maintenanceSignature(city: CityState): string {
+  let levels = 0;
+  let building = 0;
+  for (const b of city.buildings) {
+    levels += b.developmentLevel ?? 0;
+    if (b.construction) building++;
+  }
+  return `${city.buildings.length}:${levels}:${building}:${city.resources.utilityContracts?.length ?? 0}`;
+}
 const PERIODIC_SAVE_TICKS = 10; // Save tick progress roughly every 10s when running
 
 /**
@@ -179,6 +192,8 @@ export class LocalCityHost {
   private maintainPlanner: MaintenancePlanner | null = null;
   /** A town is being planned for; the next waits until it has been dealt with. */
   private maintainInFlight = false;
+  /** Towns whose last look found nothing to do: how they were then, and the tick to look anyway. */
+  private maintainIdle = new Map<string, { signature: string; until: number }>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
   /** Counts saves, so that one still being prepared gives way to the next. */
@@ -276,6 +291,7 @@ export class LocalCityHost {
   /** Run Auto maintain by itself in every owned town from now on, or stop with null. */
   setAutoMaintenance(settings: AutoMaintenance | null): void {
     this.autoMaintenance = settings;
+    this.maintainIdle.clear();
   }
 
   /**
@@ -290,6 +306,16 @@ export class LocalCityHost {
     const cityId = this.maintainQueue.shift() ?? '';
     const room = this.rooms.get(cityId);
     if (!room) return;
+    // Copying a town to the worker and weighing up its neighbours' water holds up the page,
+    // so a town that needed nothing is left alone until it has changed.
+    const tick = room.state.tick;
+    const signature = maintenanceSignature(room.state);
+    const idle = this.maintainIdle.get(cityId);
+    if (idle && idle.signature === signature && tick < idle.until) {
+      this.ticksToMaintain = 1; // Nothing was done: move on to the next town straight away.
+      return;
+    }
+    const started = performance.now();
     room.unlimitedMoney = settings.unlimitedMoney;
     const budget = settings.unlimitedMoney
       ? Number.MAX_SAFE_INTEGER
@@ -299,16 +325,26 @@ export class LocalCityHost {
 
     this.maintainInFlight = true;
     this.maintainPlanner ??= createMaintenancePlanner();
+    // Time spent on the page's thread: finding suppliers, handing the town over, then ordering the work.
+    let busy = -1;
+    const handedOver = () => { if (busy < 0) busy = performance.now() - started; };
     this.maintainPlanner.plan(room.state, options, plan => {
+      handedOver(); // Only counts if planned in place, when all of it was on the page's thread.
       this.maintainInFlight = false;
       // Turned off, stopped or the town removed while the plan was being made.
       if (!plan || !this.autoMaintenance?.categories.length || this.discarded || this.rooms.get(cityId) !== room) return;
-      const started = performance.now();
+      const applying = performance.now();
       const res = this.applyPlan(room, room.state.ownerId || this.ownerId, plan, suppliers, true);
-      const rest = Math.ceil((performance.now() - started) * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS);
-      this.ticksToMaintain = Math.max(this.ticksToMaintain, rest);
-      if (res.success) this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+      busy += performance.now() - applying;
+      this.ticksToMaintain = Math.max(this.ticksToMaintain, Math.ceil(busy * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS));
+      if (res.success) {
+        this.maintainIdle.delete(cityId);
+        this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+      } else {
+        this.maintainIdle.set(cityId, { signature: maintenanceSignature(room.state), until: room.state.tick + AUTO_MAINTAIN_IDLE_TICKS });
+      }
     });
+    handedOver();
   }
 
   private maintain(

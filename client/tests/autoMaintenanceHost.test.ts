@@ -91,3 +91,26 @@ test('a plan made off the page is ordered when it comes back, one town at a time
     assert.equal(worked.length, 1, 'turned off before the plan came back');
   } finally { host.stop(); }
 });
+
+test('a town that needed nothing is not handed to the planner again until it changes', () => {
+  const { host, run } = fixture();
+  let looks = 0;
+  (host as unknown as { maintainPlanner: unknown }).maintainPlanner = {
+    plan: (_city: unknown, _options: unknown, done: (p: unknown) => void) => {
+      looks++;
+      done({ actions: [], cost: 0, limitedByBudget: false, incomeBefore: 0, incomeAfter: 0 });
+    },
+    dispose() {},
+  };
+  try {
+    host.setAutoMaintenance(SETTINGS);
+    run(30);
+    assert.equal(looks, 2, 'each town looked at once');
+    const room = (host as unknown as { rooms: Map<string, CityRoom> }).rooms.get('Wellford')!;
+    room.placeBuilding('owner', { x: 40, z: 40 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.LOW);
+    run(10);
+    assert.equal(looks, 3, 'the changed town is looked at again');
+    run(70);
+    assert.ok(looks >= 5, 'and every town again after a while anyway');
+  } finally { host.stop(); }
+});

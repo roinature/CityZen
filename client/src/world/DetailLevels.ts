@@ -12,6 +12,12 @@ const CHANGE_AT = [0.05, 0.02];
 /** How much larger it must get to change back, so it never flickers between two. */
 const SLACK = 1.15;
 
+/**
+ * As CHANGE_AT, with a level 3 for things a few pixels across, as small
+ * building parts are in an overview of the town.
+ */
+export const FAR_CHANGE_AT: readonly number[] = [...CHANGE_AT, 0.006];
+
 /** The level for something spanning this share of the view's height, drawn at `now` until then. */
 export function detailFor(span: number, now: DetailLevel): DetailLevel {
   return levelFor(span, now, CHANGE_AT) as DetailLevel;
@@ -52,7 +58,7 @@ export class ViewScale {
 }
 
 /** As CHANGE_AT, with one more for plants: at level 3 they are a few pixels tall, as flower beds are in most views. */
-const PLANT_CHANGE_AT = [...CHANGE_AT, 0.008];
+const PLANT_CHANGE_AT = [0.08, CHANGE_AT[1], 0.008];
 /** Grid steps across a plant's wood or solid foliage, for levels 1 to 3. */
 const PLANT_STEPS = [24, 10, 5];
 /** Most triangles a plant's leaves take, for levels 1 to 3. However many it has, they cover the same few pixels. */
@@ -192,6 +198,10 @@ interface Instances {
   levels: Uint8Array;
   /** The source's matrices when last shared out. */
   version: number;
+  /** How large each instance counts as, in world units, when choosing its level. */
+  size: number;
+  /** Share of the view's height an instance spans when it changes to each level after 0. */
+  changeAt: readonly number[];
 }
 
 /**
@@ -205,15 +215,19 @@ export class InstanceDetail {
   private seen = new THREE.Matrix4();
   private changedAt = -Infinity;
 
-  /** `size`: how large an instance counts as, in world units, when choosing its level. */
+  /** `size`: how large an instance counts as, in world units, when choosing its level, unless `add` says otherwise. */
   constructor(private size: number) {}
 
   /**
-   * `simpler` is the model at levels 1 and 2: null draws nothing there, and the
+   * `simpler` is the model at levels 1, 2 and on, one for each place in
+   * `changeAt` (CHANGE_AT: levels 1 and 2): null draws nothing there, and the
    * same geometry as a nearer level is drawn by that level's mesh. The new meshes
    * join the source's parent, for it to dispose of.
    */
-  add(source: THREE.InstancedMesh, simpler: ReadonlyArray<THREE.BufferGeometry | null>): void {
+  add(
+    source: THREE.InstancedMesh, simpler: ReadonlyArray<THREE.BufferGeometry | null>,
+    size = this.size, changeAt: readonly number[] = CHANGE_AT,
+  ): void {
     if (!source.boundingSphere) source.computeBoundingSphere();
     const byGeometry = new Map<THREE.BufferGeometry, THREE.InstancedMesh>();
     const meshes = [source.geometry, ...simpler].map(geometry => {
@@ -223,13 +237,13 @@ export class InstanceDetail {
       return mesh;
     });
     source.parent!.add(...byGeometry.values());
-    this.entries.push({ source, meshes, levels: new Uint8Array(source.count), version: -1 });
+    this.entries.push({ source, meshes, levels: new Uint8Array(source.count), version: -1, size, changeAt });
   }
 
   /** Draw `by` instead of `source`, at the same levels. It must share the source's geometry. */
   replace(source: THREE.InstancedMesh, by: THREE.InstancedMesh): void {
     const entry = this.take(source);
-    if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh?.geometry ?? null));
+    if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh?.geometry ?? null), entry.size, entry.changeAt);
   }
 
   /** Stop drawing `source`, keeping its simpler models for whoever made them. */
@@ -272,14 +286,14 @@ export class InstanceDetail {
       }
     }
     for (const entry of this.entries) {
-      const { source, levels } = entry;
+      const { source, levels, size, changeAt } = entry;
       const placed = source.instanceMatrix.version !== entry.version;
       if (!moved && !placed) continue;
       const matrices = source.instanceMatrix.array;
       let changed = placed;
       for (let i = 0; i < levels.length; i++) {
         const at = i * 16 + 12;
-        const level = detailFor(this.view.span(this.size, matrices[at], matrices[at + 1], matrices[at + 2]), levels[i] as DetailLevel);
+        const level = levelFor(this.view.span(size, matrices[at], matrices[at + 1], matrices[at + 2]), levels[i], changeAt);
         if (level === levels[i]) continue;
         levels[i] = level;
         changed = true;

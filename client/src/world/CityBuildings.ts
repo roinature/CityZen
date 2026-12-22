@@ -9,7 +9,7 @@ import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseC
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
-import { InstanceDetail } from './DetailLevels.js';
+import { FAR_CHANGE_AT, InstanceDetail } from './DetailLevels.js';
 import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
@@ -189,6 +189,10 @@ interface BatchLook {
    * from the batch's own. Null draws nothing; the geometry given draws it as near.
    */
   simpler?(geometry: THREE.BufferGeometry): Array<THREE.BufferGeometry | null>;
+  /** How large each part counts as when choosing its level; a cell without it. */
+  detailSize?(geometry: THREE.BufferGeometry): number;
+  /** When each level after 0 begins (DetailLevels), with as many levels in `simpler`; levels 1 and 2 without it. */
+  detailChangeAt?: readonly number[];
 }
 
 /** Like parts of many buildings, drawn together; the mesh's name is the batch's. */
@@ -200,27 +204,49 @@ interface Batch {
 }
 
 /**
- * World size of the finest detail kept at levels 1 and 2: about a pixel and a
- * half where each level begins (DetailLevels: a cell 5% and 2% of the view's
- * height), and less beyond.
+ * Finest detail kept at levels 1, 2 and 3, as a share of a module's size:
+ * about a pixel and a half where each level begins (FAR_CHANGE_AT: the module
+ * 5%, 2% and 0.6% of the view's height), and less beyond.
  */
-const KIT_LEVEL_STEPS = [0.03, 0.08];
+const KIT_LEVEL_STEPS = [0.03, 0.08, 0.27];
+/** Modules smaller than this share of a cell, such as air conditioners and shutters, are left out at level 3. */
+const KIT_SMALL = 0.25;
 
 /**
- * A kit module's levels 1 and 2, gathered onto a grid as fine in the world as
- * KIT_LEVEL_STEPS. Its parts' matrices say how large a unit of the module is
- * along each of its axes; the largest, so no part loses more than it should.
+ * A kit module's levels 1 and 2, and the size it counts as in choosing them:
+ * its own up to a cell, so a small air conditioner is drawn simpler sooner
+ * than a whole wall. Its parts' matrices say how large a unit of the module is along each
+ * of its axes; the largest, so no part loses more than it should.
  */
-function kitLevels(drafts: readonly Draft[]): BatchLook['simpler'] {
+function kitLevels(drafts: readonly Draft[]): Pick<BatchLook, 'simpler' | 'detailSize' | 'detailChangeAt'> {
   const scale = new THREE.Vector3();
   const axis = new THREE.Vector3();
   for (const { matrix } of drafts) {
     if (!matrix) continue;
     for (let i = 0; i < 3; i++) scale.setComponent(i, Math.max(scale.getComponent(i), axis.setFromMatrixColumn(matrix, i).length()));
   }
-  if (!(scale.x > 0 && scale.y > 0 && scale.z > 0)) return undefined;
-  return geometry => KIT_LEVEL_STEPS.map(step =>
-    simplifyBlocks(geometry, new THREE.Vector3(step / scale.x, step / scale.y, step / scale.z)));
+  if (!(scale.x > 0 && scale.y > 0 && scale.z > 0)) return {};
+  const sizes = new WeakMap<THREE.BufferGeometry, number>();
+  const detailSize = (geometry: THREE.BufferGeometry) => {
+    let size = sizes.get(geometry);
+    if (size === undefined) {
+      geometry.computeBoundingBox();
+      const extent = geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(scale);
+      // Never below a sliver of a cell, so a flat or empty module still has a size; never above a
+      // cell, so the large ones are drawn simpler as soon as whole buildings are.
+      sizes.set(geometry, size = THREE.MathUtils.clamp(Math.max(extent.x, extent.y, extent.z), 0.02 * CELL_SIZE, CELL_SIZE));
+    }
+    return size;
+  };
+  return {
+    detailSize,
+    detailChangeAt: FAR_CHANGE_AT,
+    simpler: geometry => {
+      const size = detailSize(geometry);
+      return KIT_LEVEL_STEPS.map((share, i) => i === 2 && size < KIT_SMALL * CELL_SIZE ? null
+        : simplifyBlocks(geometry, new THREE.Vector3(share * size / scale.x, share * size / scale.y, share * size / scale.z)));
+    },
+  };
 }
 
 /** Whether two plans are the same throughout. Models and the like are the same only if they are one object. */
@@ -916,7 +942,7 @@ export class CityBuildings {
     this.group.add(mesh);
     if (look.simpler) {
       if (last) this.facades.replace(last, mesh);
-      else this.facades.add(mesh, look.simpler(mesh.geometry));
+      else this.facades.add(mesh, look.simpler(mesh.geometry), look.detailSize?.(mesh.geometry), look.detailChangeAt);
     }
     if (last) {
       this.group.remove(last);
@@ -1745,16 +1771,16 @@ export class CityBuildings {
     for (const [module, drafts] of chineseCorners)
       add('chinese-corner-' + module, () => chineseCornerGeometry(module),
         () => chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts,
-        { simpler: kitLevels(drafts) });
+        kitLevels(drafts));
     for (const [module, drafts] of corners)
       add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts,
-        { simpler: kitLevels(drafts) });
+        kitLevels(drafts));
     for (const [module, drafts] of courts)
       add('courtyard-' + module, () => courtyardGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts,
-        { simpler: kitLevels(drafts) });
+        kitLevels(drafts));
     for (const [module, drafts] of cottages)
       add('garden-cottage-' + module, () => cottageGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts,
-        { simpler: kitLevels(drafts) });
+        kitLevels(drafts));
 
     for (const id of ALL_RESIDENTIAL_MODELS) for (let facing = 0; facing < 4; facing++) {
       const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
@@ -1785,7 +1811,7 @@ export class CityBuildings {
           if (!mat) continue;
           const drafts = list.map(({ unit, matrix }) => ({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d }));
           batches.set(`haussmann-${key}-${material}`, {
-            look: { geometry: () => geometry.clone(), material: () => mat, simpler: kitLevels(drafts) },
+            look: { geometry: () => geometry.clone(), material: () => mat, ...kitLevels(drafts) },
             drafts,
           });
         }
