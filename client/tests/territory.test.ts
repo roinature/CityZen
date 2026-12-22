@@ -7,6 +7,7 @@ import {
   CityRoom,
   createStarterLayout,
   findMatchingConnections,
+  isRoad,
   getSite,
   setSiteRegionLoader,
   type CityState,
@@ -32,6 +33,19 @@ function hostWithHomeTown() {
   }
   const record = { version: 2 as const, worldId: 'region', clock: home.state.clock, population: [], cities: [{ city: home.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
   return new LocalCityHost('region', 'owner', record, sink);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const roomOf = (host: InstanceType<typeof LocalCityHost>, id: string): CityRoom => (host as any).rooms.get(id);
+
+/** Run a street along z = 20 from x = 9 to the east edge. */
+function roadAcross(room: CityRoom): void {
+  for (let x = 9; x < 64; x++) {
+    if (room.state.grid[x][20].buildingId) continue;
+    const id = `east-road-${x}`;
+    room.state.buildings.push({ id, type: BuildingType.ROAD_STREET, position: { x, z: 20 }, placedBy: 'owner', placedAt: 0, orientation: 'EW' });
+    room.state.grid[x][20].buildingId = id;
+  }
 }
 
 const cityOf = (host: InstanceType<typeof LocalCityHost>, id: string): CityState =>
@@ -71,16 +85,81 @@ test('expanding founds a town next door whose street meets the border road', asy
   }
 });
 
-test('a town with no border road on that side still gets a street on the shared edge', async () => {
+test('a town cannot expand across an edge no road or rail reaches', async () => {
   const host = hostWithHomeTown();
   try {
     const result = await host.expandTerritory('home', 'north', 'Home North', 'Mayor');
+    assert.equal(result.success, false);
+    assert.match(result.error!, /Build a road or rail to the north edge/);
+    assert.equal(host.getOwnedEntries().length, 1);
+  } finally {
+    host.stop();
+  }
+});
+
+test('the new town carries the border road on as the same road', async () => {
+  const host = hostWithHomeTown();
+  try {
+    const home = roomOf(host, 'home');
+    // An avenue across the west edge, taking z = 40 and 41.
+    for (let x = 0; x < 12; x++) {
+      const id = `west-avenue-${x}`;
+      home.state.buildings.push({ id, type: BuildingType.ROAD_AVENUE, position: { x, z: 40 }, placedBy: 'owner', placedAt: 0, orientation: 'EW' });
+      home.state.grid[x][40].buildingId = home.state.grid[x][41].buildingId = id;
+    }
+    const result = await host.expandTerritory('home', 'west', 'Home West', 'Mayor');
     assert.ok(result.success, result.error);
     const town = cityOf(host, result.cityId as string);
-    assert.deepEqual(town.tile, { tx: 0, tz: -1 });
-    const street = town.buildings.filter(b => b.type === BuildingType.ROAD_STREET);
-    assert.equal(street.length, 9);
-    assert.ok(street.every(b => b.position.z >= 55 && b.orientation === 'NS'), 'comes in from the south edge, facing home');
+    const avenue = town.buildings.filter(b => b.type === BuildingType.ROAD_AVENUE);
+    assert.equal(avenue.length, 9);
+    assert.ok(avenue.every(b => b.position.z === 40 && b.position.x >= 55 && b.orientation === 'EW'));
+    assert.equal(town.buildings.filter(b => b.type === BuildingType.ROAD_STREET).length, 0);
+  } finally {
+    host.stop();
+  }
+});
+
+/** Lay track along z = `z` from x = `from` to the east edge of `room`. */
+function trackEast(room: CityRoom, z: number, from: number, type = BuildingType.RAIL_TRACK): void {
+  for (let x = from; x < 64; x++) {
+    const id = `east-track-${z}-${x}`;
+    room.state.buildings.push({ id, type, position: { x, z }, placedBy: 'owner', placedAt: 0, orientation: 'EW' });
+    room.state.grid[x][z].buildingId = id;
+  }
+}
+
+test('rail alone is enough to expand, and the new town starts with track and no road', async () => {
+  const home = new CityRoom('home', 'Home', 'owner', 'Mayor', undefined, SITE);
+  trackEast(home, 30, 50, BuildingType.RAIL_ELECTRIFIED);
+  const record = { version: 2 as const, worldId: 'region', clock: home.state.clock, population: [], cities: [{ city: home.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
+  const host = new LocalCityHost('region', 'owner', record, sink);
+  try {
+    const result = await host.expandTerritory('home', 'east', 'Rail East', 'Mayor');
+    assert.ok(result.success, result.error);
+    const town = cityOf(host, result.cityId as string);
+    assert.equal(town.buildings.filter(b => isRoad(b.type)).length, 0);
+    const track = town.buildings.filter(b => b.type === BuildingType.RAIL_ELECTRIFIED);
+    assert.equal(track.length, 9);
+    assert.ok(track.every(b => b.position.z === 30 && b.position.x < 9 && b.orientation === 'EW'));
+    const entries = host.getOwnedEntries();
+    const east = entries.find(e => e.cityId === town.id)!.edgeConnections?.find(e => e.direction === 'west');
+    assert.deepEqual(east?.rails, [30]);
+  } finally {
+    host.stop();
+  }
+});
+
+test('with road and track at the border, the new town starts with both', async () => {
+  const host = hostWithHomeTown();
+  try {
+    trackEast(roomOf(host, 'home'), 26, 50);
+    const result = await host.expandTerritory('home', 'east', 'Both East', 'Mayor');
+    assert.ok(result.success, result.error);
+    const town = cityOf(host, result.cityId as string);
+    assert.equal(town.buildings.filter(b => b.type === BuildingType.ROAD_STREET).length, 9);
+    const track = town.buildings.filter(b => b.type === BuildingType.RAIL_TRACK);
+    assert.equal(track.length, 9);
+    assert.ok(track.every(b => b.position.z === 26));
   } finally {
     host.stop();
   }
@@ -95,6 +174,8 @@ test('expansion stops at taken tiles and at the edge of the region', async () =>
     assert.equal(again.success, false);
     assert.match(again.error!, /East 1 is already to the east/);
 
+    // East 1 needs a road of its own out to the east.
+    roadAcross(roomOf(host, first.cityId as string));
     const second = await host.expandTerritory(first.cityId as string, 'east', 'East 2', 'Mayor');
     assert.ok(second.success, second.error);
     assert.deepEqual(cityOf(host, second.cityId as string).tile, { tx: 2, tz: 0 });

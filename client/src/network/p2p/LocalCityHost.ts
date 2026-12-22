@@ -20,6 +20,8 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   chooseStarterEntrance,
+  starterEntrancesFor,
+  starterTracksFor,
   createEmptyGrid,
   getOppositeDirection,
   isTileInRegion,
@@ -74,10 +76,11 @@ export interface CityEventSink {
   persist(record: OwnedWorldRecord): Promise<void>;
 }
 
-/** Where a newly founded town sits in its region and where its starter street comes in. */
+/** Where a newly founded town sits in its region and where its starter street and track come in. */
 interface NewTownStart {
   tile?: TilePosition;
   entrance?: StarterEntrance;
+  tracks?: StarterEntrance[];
 }
 
 /** One owned city whose broadcasts route through LocalCityHost. */
@@ -93,7 +96,7 @@ class OwnedPeerCityRoom extends CityRoom {
     private readonly onDirty: () => void,
     start: NewTownStart = {},
   ) {
-    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance);
+    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks);
   }
 
   protected override broadcast(event: string, data: unknown): void {
@@ -538,9 +541,9 @@ export class LocalCityHost {
   }
 
   /**
-   * Found a town on the tile across one edge of a town we own. Its starter
-   * street lines up with a border road of that town where there is one, so
-   * the two join up as soon as the player wants them to.
+   * Found a town on the tile across one edge of a town we own. That edge needs a
+   * road or track reaching it: the new town's starter road carries one of the roads
+   * on, the same road, and starter track each track, so the towns are joined from the start.
    */
   async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string): Promise<CommandResult> {
     const from = this.rooms.get(fromCityId);
@@ -552,6 +555,10 @@ export class LocalCityHost {
     const key = tileKey(site.id, tile);
     const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
     if (existing) return { success: false, error: `${existing.name} is already to the ${direction}` };
+    const border = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction);
+    if (!border?.positions.length && !border?.rails?.length) {
+      return { success: false, error: `Build a road or rail to the ${direction} edge of ${from.state.name} first` };
+    }
 
     try {
       await loadSiteRegion(site.id);
@@ -570,13 +577,16 @@ export class LocalCityHost {
     }
     // The new town meets its founder on the edge facing back.
     const edge = getOppositeDirection(direction);
-    const borderRoads = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction)?.positions ?? [];
-    const entrance = chooseStarterEntrance(terrain, edge, borderRoads) ?? undefined;
+    const entrance = chooseStarterEntrance(terrain, edge, starterEntrancesFor(edge, border.positions, border.roadTypes), true) ?? undefined;
+    const tracks = starterTracksFor(edge, border.rails, border.railTypes);
+    if (!entrance && !chooseStarterEntrance(terrain, edge, tracks, true)) {
+      return { success: false, error: `Every road and track to the ${direction} runs into water across the border` };
+    }
 
     const name = String(cityName || 'New Town').slice(0, 40);
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance });
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);

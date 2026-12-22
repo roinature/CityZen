@@ -11,6 +11,7 @@ import { drapeGeometry } from './drape.js';
 import { getGround } from './ground.js';
 import { isDeckGround } from './bridgeDeck.js';
 import { ViewScale, detailFor, type DetailLevel } from './DetailLevels.js';
+import { STREET_FINISH_GLSL, finishDeclarations, finishUniforms, streetDetail, streetFinishes } from './StreetTextures.js';
 import {
   DRIVEWAY_CUT_HALF,
   findDepotDriveway,
@@ -750,6 +751,8 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
  *   so streets catch sky reflections at grazing angles.
  * - Sidewalks and plazas get concrete paving-slab joints, per-slab tonal variation, and grit.
  * - Lawns get soft organic mottling.
+ * - At street level (StreetTextures) asphalt and paving also take the detail of
+ *   photographed asphalt and concrete: cracks, patches, stains and their bumps.
  */
 function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -758,8 +761,11 @@ function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
-  material.customProgramCacheKey = () => 'cityzen-road-pbr-v1';
+  material.customProgramCacheKey = () => 'cityzen-road-pbr-v2';
+  const finishes = streetFinishes();
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { streetDetail },
+      finishUniforms('roadAsphalt', finishes?.asphalt), finishUniforms('roadConcrete', finishes?.concrete));
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRoadWorldPos;`)
@@ -770,6 +776,13 @@ function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>
         varying vec3 vRoadWorldPos;
         float roadSurfaceRough;
+        ${finishDeclarations('roadAsphalt')}
+        ${finishDeclarations('roadConcrete')}
+        ${STREET_FINISH_GLSL}
+        // How much of each photo this pixel takes, and what they give: set in color_fragment, used for the normal.
+        float roadAsphaltShare, roadConcreteShare;
+        Finish roadAsphaltFinish, roadConcreteFinish;
+        FinishPlace roadAsphaltPlace, roadConcretePlace;
         float roadHash(vec2 p) {
           p = fract(p * vec2(127.1, 311.7));
           p += dot(p, p + 34.23);
@@ -825,13 +838,42 @@ function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
           roadSurfaceRough = mix(roadSurfaceRough, clamp(0.72 + slabTone * 0.9 + joint * 0.2, 0.62, 0.94), isConcrete);
         }
 
+        roadAsphaltShare = 0.0;
+        roadConcreteShare = 0.0;
+        roadAsphaltFinish = roadConcreteFinish = NO_FINISH;
+        if (streetDetail > 0.5) {
+          // About 3 m of street to a tile of the asphalt photo, and 2 m to the concrete one.
+          // v runs against z so the maps' frame (x, -z, up) is right-handed.
+          roadAsphaltPlace = finishPlace(vec2(rp.x, -rp.y) * 2.6);
+          roadConcretePlace = finishPlace(vec2(rp.x, -rp.y) * 3.4);
+          // isAsphalt's saturation test is measured in linear colour, where a blue-grey asphalt
+          // (0x383d46) already reads as 0.35 saturated: the photo takes a looser one.
+          roadAsphaltShare = (1.0 - smoothstep(0.11, 0.22, luma)) * (1.0 - smoothstep(0.45, 0.6, sat));
+          roadConcreteShare = isConcrete;
+          // each pixel reads only the photo it shows
+          if (roadAsphaltShare > 0.0) roadAsphaltFinish = finishAt(roadAsphaltColor, roadAsphaltNormal, roadAsphaltRough, roadAsphaltPlace, true);
+          if (roadConcreteShare > 0.0) roadConcreteFinish = finishAt(roadConcreteColor, roadConcreteNormal, roadConcreteRough, roadConcretePlace, true);
+          // The photo is a soft one: its cracks and patches drawn a little stronger.
+          diffuseColor.rgb *= mix(vec3(1.0), pow(roadAsphaltFinish.detail, vec3(1.5)), roadAsphaltShare);
+          // Only the concrete's light and dark: its own stains would tint every pavement.
+          float concreteLight = dot(roadConcreteFinish.detail, vec3(0.2126, 0.7152, 0.0722));
+          diffuseColor.rgb *= mix(1.0, mix(1.0, concreteLight, 0.7), isConcrete);
+          roadSurfaceRough = mix(roadSurfaceRough, mix(0.5, 0.95, roadAsphaltFinish.rough), roadAsphaltShare);
+          roadSurfaceRough = mix(roadSurfaceRough, mix(0.6, 1.0, roadConcreteFinish.rough), isConcrete);
+        }
+
         if (isLawn > 0.01) {
           float mottle = (roadNoise(rp * 6.5) - 0.5) * 0.14 + (roadNoise(rp * 22.0) - 0.5) * 0.09;
           diffuseColor.rgb *= 1.0 + mottle * isLawn;
           roadSurfaceRough = mix(roadSurfaceRough, 0.95, isLawn);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = roadSurfaceRough;`);
+        roughnessFactor = roadSurfaceRough;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (streetDetail > 0.5) {
+          if (roadAsphaltShare > 0.0) normal = normalize(mix(normal, finishNormal(normal, roadAsphaltPlace, roadAsphaltFinish.normal), roadAsphaltShare));
+          if (roadConcreteShare > 0.0) normal = normalize(mix(normal, finishNormal(normal, roadConcretePlace, roadConcreteFinish.normal), roadConcreteShare));
+        }`);
   };
   return material;
 }

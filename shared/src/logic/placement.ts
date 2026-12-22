@@ -16,10 +16,13 @@ import {
   isUtilityConduit,
   isWaterfront,
   isZone,
+  upgradesRoad,
 } from '../types/building.js';
 import { BRIDGE_COST_PER_CELL, BUILDING_DEFS, ROAD_GRADING_COST, ROAD_GRADING_MARGIN, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { hasWaterSourceInFootprint } from './utilities.js';
+import { getBuildingTotalInvestedCost } from '../constants/upgrades.js';
+import { getBridgeUpgradeSpend } from './bridges.js';
 
 export type WaterfrontFacing = 'N' | 'S' | 'E' | 'W';
 
@@ -178,6 +181,47 @@ export function canReplace(type: BuildingType, occupant: BuildingType): boolean 
 }
 
 /**
+ * Whether a `type` road at `pos` may be built over the smaller `occupant` road: it must be
+ * a bigger road, and cover the old road's whole footprint so no piece of it is left cut off.
+ */
+export function canUpgradeRoad(
+  pos: Position, type: BuildingType, orientation: RoadOrientation | undefined, occupant: PlacedBuilding,
+): boolean {
+  if (!upgradesRoad(type, occupant.type)) return false;
+  const { w, d } = getEffectiveSize(type, orientation);
+  const old = getEffectiveSize(occupant.type, occupant.orientation);
+  return occupant.position.x >= pos.x && occupant.position.z >= pos.z
+    && occupant.position.x + old.w <= pos.x + w && occupant.position.z + old.d <= pos.z + d;
+}
+
+/**
+ * The smaller roads a `type` road at `pos` is built over, and what was paid for them: an
+ * upgrade costs only the difference, so this comes off the price of the new road.
+ */
+export function getRoadUpgradeCredit(
+  grid: Grid,
+  pos: Position,
+  type: BuildingType,
+  buildings: readonly PlacedBuilding[] | undefined,
+  orientation?: RoadOrientation,
+): { roads: PlacedBuilding[]; credit: number } {
+  if (!buildings || !isRoad(type) || isRoundabout(type)) return { roads: [], credit: 0 };
+  const { w, d } = getEffectiveSize(type, orientation);
+  const ids = new Set<string>();
+  for (let dx = 0; dx < w; dx++) {
+    for (let dz = 0; dz < d; dz++) {
+      const id = grid[pos.x + dx]?.[pos.z + dz]?.buildingId;
+      if (id) ids.add(id);
+    }
+  }
+  const roads = buildings.filter(b => ids.has(b.id) && canUpgradeRoad(pos, type, orientation, b));
+  const credit = roads.reduce(
+    (sum, b) => sum + getBuildingTotalInvestedCost(b) + getBridgeUpgradeSpend(grid, b), 0,
+  );
+  return { roads, credit };
+}
+
+/**
  * Whether painting zone `type` at `density` over an existing zone rezones it:
  * true when the zone type or density differs (repainting an identical zone is a no-op).
  */
@@ -302,7 +346,7 @@ function isLevelCrossingCell(grid: Grid, buildings: readonly PlacedBuilding[] | 
   return Boolean(surface && isRoad(surface.type));
 }
 
-/** Existing buildings (roads under a roundabout, zones or parks under a road, service building or rezoned tile, or standard rail upgraded in-place) a placement would replace. */
+/** Existing buildings (roads under a roundabout, smaller roads under a bigger one, zones or parks under a road, service building or rezoned tile, or standard rail upgraded in-place) a placement would replace. */
 export function getReplacedBuildings(
   grid: Grid,
   pos: Position,
@@ -346,6 +390,7 @@ export function getReplacedBuildings(
     if (b.id === ignoreBuildingId) return false;
     if (stationRails.has(b.id)) return true;
     if (surfaceIds.has(b.id) && canReplace(type, b.type)) return true;
+    if (surfaceIds.has(b.id) && canUpgradeRoad(pos, type, orientation, b)) return true;
     if (railIds.has(b.id)) {
       if (canReplace(type, b.type)) return true;
       if (
@@ -780,7 +825,10 @@ export function canPlaceBuilding(
         }
         if (occupantId !== null) {
           const occupant = rawSurface;
-          if (!occupant || !canReplace(type, occupant.type)) {
+          if (!occupant || (!canReplace(type, occupant.type) && !canUpgradeRoad(pos, type, resolvedOrientation, occupant))) {
+            if (occupant && upgradesRoad(type, occupant.type)) {
+              return { valid: false, reason: 'Cover the whole road to upgrade it' };
+            }
             if (onStationTrack && railOccupantId !== null && occupant && isRoad(occupant.type)) {
               return { valid: false, reason: 'A station platform cannot sit on a level crossing' };
             }
@@ -810,7 +858,8 @@ export function canPlaceBuilding(
   }
 
   const { totalCost } = getPlacementCost(grid, pos, type, density, resolvedOrientation);
-  if (!unlimitedMoney && resources.money < totalCost) {
+  const { credit } = getRoadUpgradeCredit(grid, pos, type, buildings, resolvedOrientation);
+  if (!unlimitedMoney && resources.money < Math.max(0, totalCost - credit)) {
     return { valid: false, reason: 'Not enough money' };
   }
 

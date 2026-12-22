@@ -307,6 +307,21 @@ export function canCrossRail(type: BuildingType): boolean {
     || type === BuildingType.ROAD_HIGHWAY;
 }
 
+/** Linear roads from smallest to biggest: each may be built over the ones before it. */
+export const ROAD_UPGRADE_ORDER = [
+  BuildingType.ROAD_DIRT,
+  BuildingType.ROAD_STREET,
+  BuildingType.ROAD_AVENUE,
+  BuildingType.ROAD_HIGHWAY,
+] as const;
+
+/** Whether a `type` road may be built over an `occupant` road, replacing it (e.g. a street over a dirt road). */
+export function upgradesRoad(type: BuildingType, occupant: BuildingType): boolean {
+  const order = ROAD_UPGRADE_ORDER as readonly BuildingType[];
+  const from = order.indexOf(occupant);
+  return from >= 0 && order.indexOf(type) > from;
+}
+
 export function isUtilityConduit(type: BuildingType): type is UtilityConduitType {
   return (UTILITY_CONDUIT_TYPES as readonly BuildingType[]).includes(type);
 }

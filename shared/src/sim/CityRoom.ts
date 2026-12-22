@@ -33,6 +33,7 @@ import {
   getRailStationTrackRow,
   isRailStationFlipped,
   getReplacedBuildings,
+  getRoadUpgradeCredit,
   levelRoadTerrain,
   normalizeGridSlots,
   resolveWaterfrontOrientation,
@@ -130,7 +131,7 @@ export class CityRoom {
 
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
-    tile?: TilePosition, entrance?: StarterEntrance,
+    tile?: TilePosition, entrance?: StarterEntrance, tracks?: readonly StarterEntrance[],
   ) {
     this.id = id;
     this.ownerName = ownerName;
@@ -140,7 +141,7 @@ export class CityRoom {
       ownerId,
       siteId,
       ...(tile && !isHomeTile(tile) ? { tile } : {}),
-      ...createStarterLayout(id, ownerId, siteId, tile, entrance),
+      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,
@@ -652,10 +653,15 @@ export class CityRoom {
       return { success: false, error: result.reason };
     }
 
-    // Quote total cost (including road grading) before leveling clears steep terrain.
-    const { totalCost: cost } = getPlacementCost(
+    // Quote total cost (including road grading) before leveling clears steep terrain. A road built
+    // over smaller ones costs only the difference: what they cost comes off, and they are not refunded.
+    const { totalCost } = getPlacementCost(
       this.state.grid, position, type, density, effOrientation,
     );
+    const upgrade = getRoadUpgradeCredit(this.state.grid, position, type, this.state.buildings, effOrientation);
+    const cost = Math.max(0, totalCost - upgrade.credit);
+    const upgradedIds = new Set(upgrade.roads.map(b => b.id));
+    const oldLook = upgrade.roads.find(b => b.bridgeStyle || b.bridgePaint);
 
     const flipped = isRailStationFlipped(this.state.grid, position, type, effOrientation, this.state.buildings);
 
@@ -664,7 +670,9 @@ export class CityRoom {
     const replacedBuildings = getReplacedBuildings(
       this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density,
     );
-    for (const replaced of replacedBuildings) this.demolishBuildingByEntity(replaced);
+    for (const replaced of replacedBuildings) {
+      this.demolishBuildingByEntity(replaced, replaced.position, !upgradedIds.has(replaced.id));
+    }
 
     const building: PlacedBuilding = {
       id: newId(),
@@ -677,6 +685,9 @@ export class CityRoom {
       ...(flipped ? { flipped } : {}),
       ...(type === BuildingType.STUNT_RAMP && isHeading(heading) ? { heading } : {}),
       ...(isRoad(type) ? getAdjoiningBridgeLook(this.state.grid, this.state.buildings, { position, type, orientation: effOrientation }) : {}),
+      // An upgraded bridge keeps the style and paint it had.
+      ...(oldLook?.bridgeStyle ? { bridgeStyle: oldLook.bridgeStyle } : {}),
+      ...(oldLook?.bridgePaint ? { bridgePaint: oldLook.bridgePaint } : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break
@@ -759,7 +770,9 @@ export class CityRoom {
     }
   }
 
-  protected demolishBuildingByEntity(building: PlacedBuilding, position: Position = building.position): { success: boolean; error?: string } {
+  protected demolishBuildingByEntity(
+    building: PlacedBuilding, position: Position = building.position, refund = true,
+  ): { success: boolean; error?: string } {
     const buildingId = building.id;
 
     // Clear grid layer slot(s)
@@ -767,7 +780,7 @@ export class CityRoom {
 
     // Remove building, refund half of what was actually paid (including any purchased upgrades)
     this.state.buildings = this.state.buildings.filter((b: PlacedBuilding) => b.id !== buildingId);
-    if (!this.unlimitedMoney) {
+    if (!this.unlimitedMoney && refund) {
       const paid = getBuildingTotalInvestedCost(building) + getBridgeUpgradeSpend(this.state.grid, building);
       this.state.resources.money += Math.floor(paid / 2);
     }

@@ -38,6 +38,7 @@ import {
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
+  getRoadUpgradeCredit,
   planZoneStreets,
   getSubstationUpgradeRadiusBonus,
   getBaseServiceRadius,
@@ -65,6 +66,7 @@ import {
   computeWideRoadStroke,
   isWideRoadType,
   resolveWideRoadPlacement,
+  type CursorPoint,
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
 import { drapeAt } from '../world/drape.js';
@@ -939,6 +941,7 @@ export class BuildMode {
         type,
         this.preferredOrientation,
         this.manualOrientationOverride ?? undefined,
+        this.cursorPoint(this.currentHoverWorld),
       ).orientation;
     }
     const def = BUILDING_DEFS[type];
@@ -946,6 +949,11 @@ export class BuildMode {
       return this.preferredOrientation;
     }
     return undefined;
+  }
+
+  /** The pointer in grid cells, not rounded down: which half of a cell it is over. */
+  private cursorPoint(world: { x: number; z: number } | null | undefined): CursorPoint | undefined {
+    return world ? { x: world.x / CELL_SIZE, z: world.z / CELL_SIZE } : undefined;
   }
 
   private canAfford(state: CityState, cost: number): boolean {
@@ -1012,6 +1020,7 @@ export class BuildMode {
           activeType,
           this.preferredOrientation,
           this.manualOrientationOverride ?? undefined,
+          this.cursorPoint(this.currentHoverWorld),
         )
       : null;
     const stationPlacement = !widePlacement && isRailStation(activeType)
@@ -1151,12 +1160,17 @@ export class BuildMode {
       return;
     }
 
-    const { totalCost, gradingCost } = getPlacementCost(
+    const quote = getPlacementCost(
       state.grid,
       hoverPos,
       activeType,
       this.selectedDensity ?? undefined,
       orientation,
+    );
+    const { gradingCost } = quote;
+    // Building over a smaller road costs only the difference.
+    const totalCost = Math.max(
+      0, quote.totalCost - getRoadUpgradeCredit(state.grid, hoverPos, activeType, state.buildings, orientation).credit,
     );
     const invalidHint = !result.valid && result.reason && result.reason !== 'Cell occupied' && result.reason !== 'Not enough money'
       ? result.reason
@@ -1356,6 +1370,8 @@ export class BuildMode {
             type,
             this.preferredOrientation,
             this.manualOrientationOverride,
+            this.cursorPoint(this.dragStartWorld),
+            this.cursorPoint(this.currentHoverWorld),
           );
           this.onPaint?.({ positions: stroke.positions, type, orientation: stroke.orientation });
         } else {
@@ -1440,6 +1456,7 @@ export class BuildMode {
         this.selectedType,
         this.preferredOrientation,
         this.manualOrientationOverride ?? undefined,
+        this.cursorPoint(this.currentHoverWorld),
       );
       this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
     } else if (this.currentCityState && isRailStation(this.selectedType)) {
@@ -1632,6 +1649,8 @@ export class BuildMode {
           type,
           this.preferredOrientation,
           this.manualOrientationOverride,
+          this.cursorPoint(this.dragStartWorld),
+          this.cursorPoint(this.currentHoverWorld),
         )
       : null;
     const orientation = wideStroke
@@ -1663,7 +1682,8 @@ export class BuildMode {
       let segValid = false;
       if (placeable) {
         const quote = getPlacementCost(state.grid, pos, type, undefined, orientation, leveled);
-        const nextTotal = totalCost + quote.totalCost;
+        const { credit } = getRoadUpgradeCredit(state.grid, pos, type, state.buildings, orientation);
+        const nextTotal = totalCost + Math.max(0, quote.totalCost - credit);
         segValid = this.canAfford(state, nextTotal);
         totalCost = nextTotal;
         gradingCost += quote.gradingCost;

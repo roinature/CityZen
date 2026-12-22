@@ -5181,6 +5181,13 @@ body.driving:not(.explore-building) .building-card {
   color: var(--hud-accent);
 }
 
+/* No road or rail reaches this edge yet: the town across it has nothing to join */
+.territory-button.needs-road {
+  color: var(--hud-muted, rgba(255, 255, 255, 0.55));
+  border-style: dashed;
+  opacity: 0.75;
+}
+
 /* Zoomed out, each town's own label takes the place of the buttons leading to it */
 .towns-labelled .territory-button.is-travel {
   display: none;

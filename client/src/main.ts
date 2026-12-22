@@ -367,6 +367,7 @@ const townNameDialog = new TownNameDialog(cityHud);
 const territoryControls = new TerritoryControls(cityHud, townNameDialog, {
   onExpand: (direction, name) => expandTerritory(direction, name),
   onTravel: town => travelToCity(town.cityId, town.name),
+  onRoadNeeded: direction => footerIndicator.toast(`Build a road or rail to the ${direction} edge first: the new town carries it on`, 4000),
 });
 const townLabels = new TownLabels(cityHud, {
   onTravel: town => travelToCity(town.cityId, town.name),
@@ -1831,7 +1832,7 @@ function syncTerritoryControls(): void {
   }
   // On the way from one town to another there is no town on screen, but the region stays up.
   const travelling = !cityState && keepViewOnArrival;
-  const key = [cityState?.id, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring, travelling].join('|');
+  const key = [cityState?.id, cityState?.buildings.length, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring, travelling].join('|');
   if (key === territoryKey) return;
   territoryKey = key;
   const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);

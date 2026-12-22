@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from './DetailLevels.js';
+import { STREET_FINISH_GLSL, finishDeclarations, finishUniforms, streetDetail, streetFinishes } from './StreetTextures.js';
 
 // Front is local +Z. Facade modules are drawn in a .30-wide bay and fitted to the address.
 const BAY = 0.30, FLOOR = 0.35;
@@ -369,7 +370,10 @@ function loadFinishes() {
 export function rowhouseMaterial(night: { value: number }) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
   const finish = loadFinishes();
+  const brick = streetFinishes()?.brick;
+  mat.customProgramCacheKey = () => 'cityzen-rowhouse-v2';
   mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { streetDetail }, finishUniforms('rowBrick', brick));
     shader.uniforms.rowNight = night;
     shader.uniforms.rowStone = { value: finish?.stone };
     shader.uniforms.rowZinc = { value: finish?.zinc };
@@ -386,8 +390,23 @@ export function rowhouseMaterial(night: { value: number }) {
       vSurface = surface;`);
     shader.fragmentShader = `uniform float rowNight; uniform sampler2D rowStone; uniform sampler2D rowZinc; varying float vSurface;
       varying float vRoom; varying vec2 vMasonry; varying vec2 vPane;
-      ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      ` + shader.fragmentShader.replace('#include <common>', `#include <common>
+      ${finishDeclarations('rowBrick')}
+      ${STREET_FINISH_GLSL}
+      // The brick photo, at street level: about 1.2 m of wall to a tile, read on
+      // brick surfaces only, giving way to the drawn courses as it fades with distance.
+      Finish rowBrickFinish;
+      FinishPlace rowBrickPlace;
+      float rowBrickShare;`).replace('#include <color_fragment>', `#include <color_fragment>
+      rowBrickShare = 0.0;
+      rowBrickFinish = NO_FINISH;
+      if (streetDetail > 0.5) {
+        rowBrickPlace = finishPlace(vMasonry * 7.0);
+        if (vSurface > 0.5 && vSurface < 1.5) rowBrickFinish = finishAt(rowBrickColor, rowBrickNormal, rowBrickRough, rowBrickPlace, false);
+      }
       if (vSurface > 0.5 && vSurface < 1.5) {
+        vec3 wall = diffuseColor.rgb;
+        rowBrickShare = streetDetail > 0.5 ? finishNear(rowBrickPlace) : 0.0;
         vec2 p = vMasonry * vec2(23., 56.);
         p.x += mod(floor(p.y), 2.) * .5;
         vec2 edge = min(fract(p), 1.-fract(p));
@@ -396,6 +415,7 @@ export function rowhouseMaterial(night: { value: number }) {
         float grain = fract(sin(dot(floor(p), vec2(17.13,93.71))) * 4375.23);
         diffuseColor.rgb = mix(diffuseColor.rgb * .65 + .058, diffuseColor.rgb * (.76+.39*grain), fill.x*fill.y);
         diffuseColor.rgb *= .65 + .62 * texture2D(rowStone, vMasonry * 2.).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, wall * rowBrickFinish.detail, rowBrickShare);
       } else if (vSurface > 1.5 && vSurface < 2.5) {
         float curtain = 1.-smoothstep(.01,.035,min(vPane.x,1.-vPane.x) - (.04 + .22*vRoom) * (.52 + .48*vPane.y));
         diffuseColor.rgb *= mix(.47,1.35,vPane.y) * (.75+.45*vRoom);
@@ -408,7 +428,10 @@ export function rowhouseMaterial(night: { value: number }) {
       } else {
         diffuseColor.rgb *= .82 + .34 * texture2D(rowStone,vMasonry*2.).rgb;
       }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        if (vSurface > 1.5 && vSurface < 2.5) roughnessFactor = 0.18;`)
+        if (vSurface > 1.5 && vSurface < 2.5) roughnessFactor = 0.18;
+        roughnessFactor = mix(roughnessFactor, mix(0.7, 1.0, rowBrickFinish.rough), rowBrickShare);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (streetDetail > 0.5) normal = normalize(mix(normal, finishNormal(normal, rowBrickPlace, rowBrickFinish.normal), rowBrickShare));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vSurface > 1.5 && vSurface < 2.5) totalEmissiveRadiance += rowNight * smoothstep(.24,.66,vRoom) * vec3(.8,.43,.17);`);
   };

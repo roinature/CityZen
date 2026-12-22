@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AdaptiveResolution } from './AdaptiveResolution.js';
 import { PostProcessing } from './PostProcessing.js';
 import { ShadowCache } from './ShadowCache.js';
+import { streetDetail } from '../world/StreetTextures.js';
 
 /** Vertical field of view of the perspective camera. */
 const FOV = 40;
@@ -26,6 +27,8 @@ export class SceneManager {
   private frustumSize = 50;
   /** Close-up mode for a camera riding along at street level. */
   private closeUp = false;
+  /** At street level, draw photographed surfaces and ambient occlusion (StreetTextures, PostProcessing). */
+  streetLook = true;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
@@ -166,6 +169,9 @@ export class SceneManager {
 
   render(): void {
     if (this.adaptive) this.setResolutionScale(this.adaptive.frame(performance.now() / 1000));
+    const street = this.streetLook && this.closeUp && this.perspective;
+    streetDetail.value = street ? 1 : 0;
+    this.post.ambientOcclusion = street;
     this.post.render(this.scene, this.camera);
   }
 }
