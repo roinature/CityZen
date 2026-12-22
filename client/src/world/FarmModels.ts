@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type Grid, type HeightField, type PlacedBuilding } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type Grid, type HeightField, type PlacedBuilding, type Position } from '@cityzen/shared';
 
 import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
+import { COW_HEIGHT, HORSE_HEIGHT, GrazingAnimals, loadLargeAnimal, type LargeAnimalKind, type LargeAnimalModel } from './GrazingAnimals.js';
+import { seededRandom } from './countryTrees.js';
+import { angleDelta } from './explore/types.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
 interface Box {
@@ -10,13 +13,41 @@ interface Box {
   w: number; h: number; d: number;
   color: string;
   tilt?: number;
+  stride?: number;
 }
 
-interface Animal {
+interface Enclosure {
   x: number;
   z: number;
-  scale: number;
+  w: number;
+  d: number;
+}
+
+interface Animal extends Position {
   parts: Box[];
+  heading: number;
+  speed: number;
+  wait: number;
+  target: Position;
+  random: () => number;
+  travelled: number;
+  stride: number;
+  walkBlend: number;
+  grazeBlend: number;
+}
+
+interface AnimalGroup {
+  enclosure: Enclosure;
+  kind: AnimalKind;
+  animals: Animal[];
+}
+
+interface AnimalPose extends Position {
+  y: number;
+  yaw: number;
+  cos: number;
+  sin: number;
+  stride: number;
 }
 
 const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; height: number; width: number }> = {
@@ -29,15 +60,29 @@ const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; h
 // Cattle use the traffic scale. Chickens are roughly one fifth as long.
 const CHICKEN_SCALE = CAR_SCALE * 0.19;
 const FENCE_SCALE = CAR_SCALE * 0.85;
+const MOVEMENT = {
+  cattle: { scale: CAR_SCALE, clearance: 2.4 * COW_HEIGHT / CELL_SIZE, speed: 0.075, speedRange: 0.075, turn: 1.8, pause: 1, pauseRange: 6, startPause: 4, step: 0.13, stride: 0.021 },
+  horse: { scale: CAR_SCALE, clearance: 1.85 * HORSE_HEIGHT / CELL_SIZE, speed: 0.10, speedRange: 0.075, turn: 1.65, pause: 1, pauseRange: 6, startPause: 4, step: 0.16, stride: 0.024 },
+  chicken: { scale: CHICKEN_SCALE, clearance: 0.42 * CHICKEN_SCALE, speed: 0.05, speedRange: 0.065, turn: 5, pause: 0.35, pauseRange: 2, startPause: 1.6, step: 0.033, stride: 0.006 },
+} as const;
+type AnimalKind = keyof typeof MOVEMENT;
 
-const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals'];
+const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals', 'farm-cows', 'farm-horses'];
 const transform = new THREE.Object3D();
 const tint = new THREE.Color();
 
-function writeBox(mesh: THREE.InstancedMesh, index: number, b: Box, dx = 0, dy = 0, dz = 0): void {
-  transform.position.set((b.x + dx) * CELL_SIZE, (b.y + dy) * CELL_SIZE, (b.z + dz) * CELL_SIZE);
+function writeBox(mesh: THREE.InstancedMesh, index: number, b: Box, pose?: AnimalPose): void {
+  let { x, y, z } = b;
+  if (pose) {
+    const step = pose.stride * (b.stride ?? 0);
+    const forward = x + step;
+    x = pose.x + forward * pose.cos + z * pose.sin;
+    z = pose.z - forward * pose.sin + z * pose.cos;
+    y += pose.y + Math.max(0, step) * 0.45;
+  }
+  transform.position.set(x * CELL_SIZE, y * CELL_SIZE, z * CELL_SIZE);
   transform.scale.set(b.w * CELL_SIZE, b.h * CELL_SIZE, b.d * CELL_SIZE);
-  transform.rotation.x = b.tilt ?? 0;
+  transform.rotation.set(b.tilt ?? 0, pose?.yaw ?? 0, 0);
   transform.updateMatrix();
   mesh.setMatrixAt(index, transform.matrix);
 }
@@ -59,26 +104,134 @@ function boxBatch(
   return mesh;
 }
 
+function livestock(kind: AnimalKind, i: number): Box[] {
+  const cow = kind === 'cattle';
+  const { scale } = MOVEMENT[kind];
+  const pale = cow ? '#e6dfc9' : i % 2 ? '#b67a52' : '#eee5cc';
+  const dark = cow ? '#39312c' : pale;
+  const parts: Box[] = [];
+  const add = (x: number, y: number, z: number, w: number, h: number, d: number, color: string, stride?: number) =>
+    parts.push({ x: x * scale, y: y * scale, z: z * scale, w: w * scale, h: h * scale, d: d * scale, color, stride });
+  if (kind === 'horse') {
+    const bay = '#a05c38';
+    const mane = '#3f2a24';
+    add(0, 0.164, 0, 0.285, 0.105, 0.112, bay);
+    add(0.107, 0.202, 0, 0.083, 0.14, 0.069, bay);
+    add(0.117, 0.234, 0, 0.036, 0.099, 0.029, mane);
+    add(0.157, 0.249, 0, 0.115, 0.062, 0.061, bay);
+    add(0.212, 0.238, 0, 0.046, 0.041, 0.049, '#634536');
+    for (const z of [-0.018, 0.018]) add(0.137, 0.291, z, 0.019, 0.034, 0.014, mane);
+    add(-0.151, 0.13, 0, 0.034, 0.145, 0.031, mane);
+    for (const x of [-0.09, 0.097]) {
+      for (const z of [-0.036, 0.036]) add(x, 0.062, z, 0.035, 0.124, 0.03, mane, Math.sign(x * z));
+    }
+    return parts;
+  }
+  add(0, 0.13, 0, 0.26, 0.13, 0.13, pale);
+  add(0.15, 0.14, 0, 0.10, 0.10, 0.09, dark);
+  if (cow) add(-0.045, 0.18, 0, 0.075, 0.035, 0.134, dark);
+  else add(0.185, 0.20, 0, 0.055, 0.06, 0.055, '#bb493a');
+  for (const x of cow ? [-0.085, 0.085] : [0]) {
+    for (const z of [-0.042, 0.042]) {
+      add(x, 0.043, z, 0.027, 0.086, 0.027, dark, Math.sign((cow ? x : 1) * z));
+    }
+  }
+  return parts;
+}
+
+function randomEnclosurePoint(enclosure: Enclosure, inset: number, random: () => number): Position {
+  return {
+    x: enclosure.x + inset + random() * (enclosure.w - 2 * inset),
+    z: enclosure.z + inset + random() * (enclosure.d - 2 * inset),
+  };
+}
+
+function createAnimalGroup(enclosure: Enclosure, kind: AnimalKind, count: number): AnimalGroup {
+  const movement = MOVEMENT[kind];
+  const inset = movement.clearance;
+  const random = seededRandom(enclosure.x * 73856093 + enclosure.z * 19349663);
+  const animals: Animal[] = [];
+  for (let i = 0; i < count; i++) {
+    let position = randomEnclosurePoint(enclosure, inset, random);
+    let bestSpacing = 0;
+    // Sample open spots to scatter animals across the enclosure.
+    for (let j = 0; animals.length && j < 12; j++) {
+      const candidate = randomEnclosurePoint(enclosure, inset, random);
+      const spacing = Math.min(...animals.map(animal => Math.hypot(animal.x - candidate.x, animal.z - candidate.z)));
+      if (spacing <= bestSpacing) continue;
+      position = candidate;
+      bestSpacing = spacing;
+    }
+    const individual = seededRandom(random() * 2147483646);
+    animals.push({
+      ...position, parts: livestock(kind, i),
+      heading: individual() * 2 * Math.PI, speed: movement.speed + movement.speedRange * individual(),
+      wait: movement.startPause * individual(), target: randomEnclosurePoint(enclosure, inset, individual),
+      random: individual, travelled: 0, stride: 0, walkBlend: 0, grazeBlend: 0,
+    });
+  }
+  return { enclosure, kind, animals };
+}
+
+function walkAnimal(animal: Animal, group: AnimalGroup, dt: number): void {
+  animal.stride = 0;
+  if (animal.wait > 0) {
+    animal.wait -= dt;
+    return;
+  }
+  const movement = MOVEMENT[group.kind];
+  const clearance = movement.clearance;
+  const dx = animal.target.x - animal.x;
+  const dz = animal.target.z - animal.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 0.2 * movement.step) {
+    animal.wait = movement.pause + movement.pauseRange * animal.random();
+    animal.target = randomEnclosurePoint(group.enclosure, clearance, animal.random);
+    return;
+  }
+  const wantedHeading = Math.atan2(-dz, dx);
+  const turn = movement.turn * dt;
+  animal.heading += THREE.MathUtils.clamp(angleDelta(animal.heading, wantedHeading), -turn, turn);
+  const step = Math.min(distance, animal.speed * dt) * Math.max(0, Math.cos(angleDelta(animal.heading, wantedHeading)));
+  if (step <= 0) return;
+  const x = animal.x + dx / distance * step;
+  const z = animal.z + dz / distance * step;
+  if (group.animals.some(other => other !== animal && Math.hypot(other.x - x, other.z - z) < clearance)) {
+    animal.target = randomEnclosurePoint(group.enclosure, clearance, animal.random);
+    animal.wait = 0.3 + animal.random();
+    return;
+  }
+  animal.x = x;
+  animal.z = z;
+  animal.travelled += step;
+  animal.stride = Math.sin(animal.travelled * 2 * Math.PI / movement.step) * movement.stride;
+}
+
 export class FarmModels {
   readonly massing: Massing[] = [];
   readonly obstacles: Obstacle[] = [];
   private key = '';
   private ground?: HeightField | null;
-  private animals: Animal[] = [];
+  private animalGroups = new Map<string, AnimalGroup>();
   private animalMesh?: THREE.InstancedMesh;
+  private grazingMeshes = new Map<LargeAnimalKind, GrazingAnimals>();
+  private grazingModels = new Map<LargeAnimalKind, LargeAnimalModel>();
+  private requestedModels = new Set<LargeAnimalKind>();
   private elapsed = 0;
   private lastAnimalUpdate = 0;
 
-  constructor(private readonly parent: THREE.Group) {}
+  constructor(private readonly parent: THREE.Group, private readonly onAnimalModelReady?: () => void) {}
 
   clear(): void {
+    for (const batch of this.grazingMeshes.values()) batch.dispose();
+    this.grazingMeshes.clear();
     for (const child of this.parent.children.filter(child => names.includes(child.name)) as THREE.Mesh[]) {
       child.removeFromParent();
       child.geometry.dispose();
       (child.material as THREE.Material).dispose();
       if (child instanceof THREE.InstancedMesh) child.dispose();
     }
-    this.animals = [];
+    this.animalGroups = new Map();
     this.massing.length = 0;
     this.obstacles.length = 0;
     this.animalMesh = undefined;
@@ -86,20 +239,54 @@ export class FarmModels {
   }
 
   update(dt: number): void {
-    if (!this.animalMesh) return;
+    if (!this.animalMesh && !this.grazingMeshes.size) return;
     this.elapsed += dt;
-    if (this.elapsed - this.lastAnimalUpdate < 1 / 20) return;
+    const step = this.elapsed - this.lastAnimalUpdate;
+    if (step < 1 / 20) return;
     this.lastAnimalUpdate = this.elapsed;
-    let index = 0;
-    for (const [i, animal] of this.animals.entries()) {
-      const phase = this.elapsed * 0.35 + i * 2.4;
-      const dx = Math.sin(phase) * 0.13 * animal.scale;
-      const dz = Math.cos(phase * 0.7) * 0.10 * animal.scale;
-      const dy = ((this.ground?.heightAt(animal.x + dx, animal.z + dz) ?? 0)
-        - (this.ground?.heightAt(animal.x, animal.z) ?? 0)) / CELL_SIZE;
-      for (const part of animal.parts) writeBox(this.animalMesh, index++, part, dx, dy, dz);
+    for (const group of this.animalGroups.values()) {
+      for (const animal of group.animals) {
+        const previousDistance = animal.travelled;
+        walkAnimal(animal, group, Math.min(step, 0.1));
+        if (group.kind !== 'chicken') {
+          const walking = animal.travelled > previousDistance ? 1 : 0;
+          const grazing = animal.wait > 1.1 ? 1 : 0;
+          animal.walkBlend = THREE.MathUtils.lerp(animal.walkBlend, walking, 1 - Math.exp(-step * 9));
+          animal.grazeBlend = THREE.MathUtils.lerp(animal.grazeBlend, grazing, 1 - Math.exp(-step * 2.8));
+        }
+      }
     }
-    this.animalMesh.instanceMatrix.needsUpdate = true;
+    this.drawAnimals();
+  }
+
+  private drawAnimals(): void {
+    const mesh = this.animalMesh;
+    let index = 0;
+    const indices = { cattle: 0, horse: 0 };
+    const pose: AnimalPose = { x: 0, z: 0, y: 0, yaw: 0, cos: 1, sin: 0, stride: 0 };
+    for (const group of this.animalGroups.values()) {
+      for (const animal of group.animals) {
+        pose.x = animal.x;
+        pose.z = animal.z;
+        pose.y = (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE;
+        if (group.kind !== 'chicken') {
+          const batch = this.grazingMeshes.get(group.kind);
+          if (batch) {
+            batch.setPose(indices[group.kind]++, pose.x, pose.y, pose.z, animal.heading,
+              animal.travelled, animal.walkBlend, animal.grazeBlend);
+            continue;
+          }
+        }
+        if (!mesh) continue;
+        pose.yaw = animal.heading;
+        pose.cos = Math.cos(animal.heading);
+        pose.sin = Math.sin(animal.heading);
+        pose.stride = animal.stride;
+        for (const part of animal.parts) writeBox(mesh, index++, part, pose);
+      }
+    }
+    if (mesh) mesh.instanceMatrix.needsUpdate = true;
+    for (const batch of this.grazingMeshes.values()) batch.finishUpdate();
   }
 
   rebuild(
@@ -115,6 +302,7 @@ export class FarmModels {
       b.id, b.position, farm, b.developmentLevel, entrance, farm.use === 'crops' ? season : null,
     ]));
     if (key === this.key && ground === this.ground) return;
+    const previousGroups = this.animalGroups;
     this.clear();
     this.key = key;
     this.ground = ground;
@@ -202,28 +390,19 @@ export class FarmModels {
       rail(x, z, w, true); rail(x, z + d, w, true);
       rail(x, z, d, false); rail(x + w, z, d, false);
     };
-    const animal = (x: number, z: number, cow: boolean, i: number) => {
-      const y = heightAt(x, z);
-      const scale = cow ? CAR_SCALE : CHICKEN_SCALE;
-      const pale = cow ? '#e6dfc9' : i % 2 ? '#b67a52' : '#eee5cc';
-      const dark = cow ? '#39312c' : pale;
-      const parts: Box[] = [];
-      const add = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
-        parts.push({ x: x + dx * scale, y: y + dy * scale, z: z + dz * scale, w: w * scale, h: h * scale, d: d * scale, color });
-      add(0, 0.13, 0, 0.26, 0.13, 0.13, pale);
-      add(0.15, 0.14, 0, 0.10, 0.10, 0.09, dark);
-      if (cow) add(-0.045, 0.18, 0, 0.075, 0.035, 0.134, dark);
-      else add(0.185, 0.20, 0, 0.055, 0.06, 0.055, '#bb493a');
-      for (const dx of [-0.085, 0.085]) for (const dz of [-0.042, 0.042]) add(dx, 0.043, dz, 0.027, 0.086, 0.027, dark);
-      this.animals.push({ x, z, scale, parts });
+    const populateEnclosure = (id: string, enclosure: Enclosure, kind: AnimalKind, count: number) => {
+      const previous = previousGroups.get(id);
+      const sameEnclosure = previous && previous.kind === kind && previous.animals.length === count
+        && previous.enclosure.x === enclosure.x && previous.enclosure.z === enclosure.z
+        && previous.enclosure.w === enclosure.w && previous.enclosure.d === enclosure.d;
+      this.animalGroups.set(id, sameEnclosure ? previous : createAnimalGroup(enclosure, kind, count));
     };
-
     for (const { b, farm, entrance } of sites) {
       const { x, z } = b.position;
       const { w, d, use } = farm;
       const active = !!b.developmentLevel;
       const look = FIELD_LOOKS[season];
-      const soil = use === 'crops' ? look.soil : use === 'cattle' ? '#768c45' : '#796045';
+      const soil = use === 'crops' ? look.soil : (use === 'cattle' || use === 'horse') ? '#768c45' : '#796045';
       surface(x + 0.04, z + 0.04, w - 0.08, d - 0.08, active ? soil : '#a09563');
       const fieldColors = use === 'crops' ? look.rows : [FARM_USES[use].color];
       for (const [i, color] of fieldColors.entries()) {
@@ -258,14 +437,14 @@ export class FarmModels {
           surface(x + 0.45, cz - rowDepth * 0.24, w - 0.9, rowDepth * 0.48, '#799b46', 0.021);
           shed(x + w / 2, cz, w - 0.70, rowDepth * 0.7, 0.24, '#a1cbc7', '#b1dbd5', true);
         }
-      } else if (use === 'cattle') {
-        shed(x + w * 0.26, z + 0.72, w * 0.41, 0.96, 0.45, '#a04336', '#623a33');
+      } else if (use === 'cattle' || use === 'horse') {
+        const horse = use === 'horse';
+        shed(x + w * 0.26, z + 0.72, w * 0.41, 0.96, 0.45, horse ? '#90674b' : '#a04336', horse ? '#564038' : '#623a33');
         surface(x + 0.21, z + 1.55, w - 0.42, d - 1.80, '#829951', 0.013);
-        fence(x + 0.23, z + 1.57, w - 0.46, d - 1.82);
-        const count = Math.min(20, Math.max(4, Math.floor(w * d / 4)));
-        for (let i = 0; i < count; i++) {
-          animal(x + 0.6 + ((i * 0.618) % 1) * (w - 1.2), z + 1.95 + ((i * 0.381) % 1) * (d - 2.5), true, i);
-        }
+        const pasture = { x: x + 0.23, z: z + 1.57, w: w - 0.46, d: d - 1.82 };
+        fence(pasture.x, pasture.z, pasture.w, pasture.d);
+        const count = horse ? Math.min(14, Math.max(3, Math.floor(w * d / 7))) : Math.min(20, Math.max(4, Math.floor(w * d / 4)));
+        populateEnclosure(b.id, pasture, use, count);
       } else {
         const rows = Math.max(1, Math.floor((d - 0.30) / 1.5));
         const rowDepth = (d - 0.45) / rows;
@@ -279,9 +458,8 @@ export class FarmModels {
           const yard = Math.min(0.58, rowDepth - 0.66);
           surface(x + 0.46, cz + 0.58, w - 0.92, yard, '#ab956d', 0.012);
           fence(x + 0.46, cz + 0.58, w - 0.92, yard);
-          for (let j = 0; j < Math.min(9, w + 2); j++) {
-            animal(x + 0.70 + ((j * 0.618) % 1) * (w - 1.4), cz + 0.77 + 0.13 * (j % 2), false, j);
-          }
+          populateEnclosure(`${b.id}/${i}`, { x: x + 0.46, z: cz + 0.58, w: w - 0.92, d: yard },
+            'chicken', Math.min(9, w + 2));
         }
       }
       if (entrance) {
@@ -304,11 +482,50 @@ export class FarmModels {
       this.parent.add(boxBatch('farm-silos', silos, 1, new THREE.CylinderGeometry(0.5, 0.5, 1, 10)));
       this.parent.add(boxBatch('farm-silo-roofs', siloRoofs, 1, new THREE.ConeGeometry(0.5, 1, 10)));
     }
-    if (this.animals.length) {
-      this.animalMesh = boxBatch('farm-animals', this.animals.flatMap(a => a.parts));
+    this.rebuildAnimalMeshes();
+    if (typeof window === 'undefined') return;
+    for (const { kind } of this.animalGroups.values()) {
+      if (kind === 'chicken' || this.requestedModels.has(kind)) continue;
+      this.requestedModels.add(kind);
+      void loadLargeAnimal(kind).then(model => {
+        if (!model) return;
+        this.grazingModels.set(kind, model);
+        if (![...this.animalGroups.values()].some(group => group.kind === kind)) return;
+        this.rebuildAnimalMeshes();
+        this.onAnimalModelReady?.();
+      });
+    }
+  }
+
+  private rebuildAnimalMeshes(): void {
+    const old = this.animalMesh;
+    const opacity = old ? (old.material as THREE.Material).opacity : 1;
+    if (old) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
+      old.dispose();
+      this.animalMesh = undefined;
+    }
+    for (const batch of this.grazingMeshes.values()) batch.dispose();
+    this.grazingMeshes.clear();
+
+    const groups = [...this.animalGroups.values()];
+    for (const [kind, model] of this.grazingModels) {
+      const count = groups.reduce((sum, group) => sum + (group.kind === kind ? group.animals.length : 0), 0);
+      if (!count) continue;
+      const batch = new GrazingAnimals(kind, model, count, opacity);
+      this.grazingMeshes.set(kind, batch);
+      this.parent.add(batch.mesh);
+    }
+    const boxes = groups.filter(group => group.kind === 'chicken' || !this.grazingModels.has(group.kind))
+      .flatMap(group => group.animals.flatMap(animal => animal.parts));
+    if (boxes.length) {
+      this.animalMesh = boxBatch('farm-animals', boxes, opacity);
       this.animalMesh.frustumCulled = false;
       this.parent.add(this.animalMesh);
     }
+    this.drawAnimals();
   }
 }
 

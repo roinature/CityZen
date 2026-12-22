@@ -596,7 +596,10 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
 /** All zone buildings, instanced, so the whole city keeps its detail at every zoom. */
 export class CityBuildings {
   readonly group = new THREE.Group();
-  private readonly farms = new FarmModels(this.group);
+  private readonly farms = new FarmModels(this.group, () => {
+    this.revision++;
+    this.applyLayerOpacity();
+  });
   /** The foundations and ramps of transport buildings alone, shown in place of `group` on the Transport layer. */
   readonly transportPlinths = new THREE.Group();
   private night = { value: 0 };
@@ -1098,6 +1101,7 @@ export class CityBuildings {
     style: CityStyle,
     orientation?: RoadOrientation,
     drivewayFacing: DrivewayFacing = 'S',
+    parkedUnits = false,
   ): THREE.Group {
     const { w, d } = getEffectiveSize(type, orientation);
     const builder = new CityBuildings();
@@ -1112,7 +1116,7 @@ export class CityBuildings {
     builder.drawUnits(units, style);
     group.add(...builder.group.children);
     if (isFleetBuilding(type)) {
-      group.add(buildCivicGarageBayMesh(type, style, drivewayFacing, orientation));
+      group.add(buildCivicGarageBayMesh(type, style, drivewayFacing, orientation, parkedUnits));
     }
     return group;
   }

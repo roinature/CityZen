@@ -17,6 +17,11 @@ export const FARM_USES = {
     minSide: 4, minArea: 24, cost: 950, jobs: 0.25, food: 5,
     power: 0.00015, water: 0.018, sewageShare: 0.40,
   },
+  horse: {
+    label: 'Horse Stable & Pasture', icon: '🐎', product: 'horses', color: '#9d9360',
+    minSide: 4, minArea: 24, cost: 1100, jobs: 0.22, food: 0,
+    power: 0.00015, water: 0.013, sewageShare: 0.30,
+  },
   chicken: {
     label: 'Chicken Houses', icon: '🐔', product: 'eggs', color: '#c39668',
     minSide: 3, minArea: 9, cost: 800, jobs: 0.35, food: 7,

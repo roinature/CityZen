@@ -1521,6 +1521,7 @@ export class BuildingCard {
       const road = getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])));
       const jobs = building.developmentLevel && road ? getFarmJobs(building.farm) : 0;
       addOccupancyMeter('Farm jobs', Math.round(jobs * staffingRatio), jobs, 'workers', '#b69243');
+      if (building.farm.use === 'horse') return;
       const output = document.createElement('div');
       output.className = 'building-card-note';
       output.textContent = `${getFarmOutput(state, building, utilities)} food units per tick (${FARM_USES[building.farm.use].product})`;

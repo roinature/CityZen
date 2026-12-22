@@ -451,7 +451,7 @@ export class BuildingFactory {
     }
     return hasServiceModel(type)
       ? buildServiceModelMesh(type, style)
-      : CityBuildings.createServiceModelMesh(type, style);
+      : CityBuildings.createServiceModelMesh(type, style, undefined, 'S', true);
   }
 
   createPreview(

@@ -817,7 +817,7 @@ export class CityRenderer {
         model = createServiceModel(building, style, grid, roads);
       } else {
         const { w, d } = getEffectiveSize(building.type, building.orientation);
-        model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation);
+        model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation, true);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
       model.position.y = this.ground?.padY(buildingFootprint(building)) ?? 0;

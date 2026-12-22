@@ -43,7 +43,7 @@ export class MapInput {
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
-    canvas.addEventListener('lostpointercapture', this.onCancel);
+    canvas.addEventListener('lostpointercapture', this.onCaptureLost);
     // Webviews can deliver release outside the canvas even after capture was requested.
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
@@ -235,6 +235,21 @@ export class MapInput {
 
   private onCancel = (event: PointerEvent): void => {
     if (this.pointers.has(event.pointerId)) this.cancel();
+  };
+
+  /**
+   * Capture is normally given up after pointerup, when the pointer is no longer tracked.
+   * Losing it mid-gesture means a webview took the release without reporting it: finish
+   * the stroke as a missed release instead of throwing it away. A move that still holds
+   * the button, or the real pointerup, arriving within the grace period carries on as usual.
+   */
+  private onCaptureLost = (event: PointerEvent): void => {
+    if (!this.pointers.has(event.pointerId)) return;
+    if (!this.start || this.start.pointerType === 'touch') {
+      this.cancel();
+      return;
+    }
+    this.releaseTimer ??= setTimeout(() => this.finishMissedRelease(), RELEASE_GRACE_MS);
   };
 
   private exceedsTapSlop(event: PointerEvent): boolean {
