@@ -1,3 +1,4 @@
+import { getFarmCost } from './agriculture.js';
 import {
   BuildingType,
   MAX_BUILDING_UPGRADE_LEVEL,
@@ -417,8 +418,9 @@ export function getSubstationUpgradeRadiusBonus(building: Pick<PlacedBuilding, '
 
 /** Total money invested in a building: base cost (or density cost for zones) plus all purchased upgrade tiers. */
 export function getBuildingTotalInvestedCost(
-  building: Pick<PlacedBuilding, 'type' | 'density' | 'upgradeLevel'>,
+  building: Pick<PlacedBuilding, 'type' | 'density' | 'upgradeLevel' | 'farm'>,
 ): number {
+  if (building.farm) return getFarmCost(building.farm);
   const def = BUILDING_DEFS[building.type];
   const base = isZone(building.type) && building.density
     ? ZONE_DENSITY_COSTS[building.density]

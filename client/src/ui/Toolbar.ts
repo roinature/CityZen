@@ -1,5 +1,5 @@
 import {
-  formatMoney,
+  formatMoney, FARM_USES, type FarmUse,
   BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
   ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
   type InfraCategory, type ZoneType,
@@ -40,6 +40,7 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
 
 function formatBuildingTooltipSub(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
+  if (type === BuildingType.ZONE_AGRICULTURE) return 'Drag a parcel along a road';
   const price = isZone(type)
     ? `${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.LOW])}–${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.HIGH])}`
     : formatMoney(def.cost);
@@ -66,6 +67,8 @@ export class Toolbar {
   private categoryButtons = new Map<string, HTMLButtonElement>();
   private serviceButtons = new Map<string, HTMLButtonElement>();
   private itemButtons = new Map<BuildingType, HTMLButtonElement>();
+  private farmButtons = new Map<FarmUse, HTMLButtonElement>();
+  private activeFarmUse: FarmUse | null = null;
   private densityButtons = new Map<ZoneDensity, HTMLButtonElement>();
 
   /** What the city can spend; Infinity with unlimited money. */
@@ -79,7 +82,7 @@ export class Toolbar {
   constructor(
     parent: HTMLElement,
     demand: HTMLElement,
-    private onSelect: (type: BuildingType, density?: ZoneDensity) => void,
+    private onSelect: (type: BuildingType, density?: ZoneDensity, farmUse?: FarmUse) => void,
     private onOpen?: () => void,
     /** Puts down the zone tool when its menu closes, so zone colours never outlast it. */
     private onZonesClosed?: () => void,
@@ -224,6 +227,7 @@ export class Toolbar {
     this.level3Rail.hidden = true;
     this.level3Rail.replaceChildren();
     this.densityButtons.clear();
+    this.farmButtons.clear();
     this.updateCategories();
 
     if (category.label === 'Services') {
@@ -273,6 +277,7 @@ export class Toolbar {
     this.openServiceId = service.id;
     this.openZoneType = null;
     this.densityButtons.clear();
+    this.farmButtons.clear();
     this.level3Rail.hidden = false;
     this.updateServiceButtons();
     this.renderBuildings(this.level3Rail, service.types);
@@ -285,6 +290,32 @@ export class Toolbar {
     this.level3Rail.hidden = false;
     this.level3Rail.replaceChildren();
     this.densityButtons.clear();
+    this.farmButtons.clear();
+
+    if (zoneType === BuildingType.ZONE_AGRICULTURE) {
+      for (const use of Object.keys(FARM_USES) as FarmUse[]) {
+        const farm = FARM_USES[use];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tool-round-btn tool-round-btn-tinted';
+        btn.style.setProperty('--btn-accent', farm.color);
+        btn.textContent = farm.icon;
+        btn.setAttribute('aria-label', farm.label);
+        btn.dataset.tooltipTitle = farm.label;
+        btn.dataset.tooltipSub = `${formatMoney(farm.cost)} per tile · min. ${farm.minArea} tiles, ${farm.minSide} per side`;
+        btn.addEventListener('click', () => {
+          if (isClickBlocked(btn)) return;
+          if (this.activeType === zoneType && this.activeFarmUse === use) this.onSelect(zoneType);
+          else this.onSelect(zoneType, undefined, use);
+        });
+        this.farmButtons.set(use, btn);
+        this.level3Rail.appendChild(btn);
+      }
+      this.syncActiveStates();
+      this.syncZoneExpanded();
+      this.level3Rail.scrollTop = 0;
+      return;
+    }
 
     for (const { density, label } of ZONE_DENSITIES) {
       const btn = document.createElement('button');
@@ -369,6 +400,7 @@ export class Toolbar {
             return;
           }
           this.showZoneDensities(type);
+          if (type === BuildingType.ZONE_AGRICULTURE && this.activeType !== type) this.onSelect(type, undefined, 'crops');
         });
       } else {
         btn.addEventListener('click', () => {
@@ -410,6 +442,7 @@ export class Toolbar {
     this.level3Rail.hidden = true;
     this.level3Rail.replaceChildren();
     this.densityButtons.clear();
+    this.farmButtons.clear();
     this.updateServiceButtons();
     this.syncZoneExpanded();
     this.hideTooltip();
@@ -437,6 +470,9 @@ export class Toolbar {
   }
 
   private syncActiveStates(): void {
+    for (const [use, btn] of this.farmButtons) {
+      btn.setAttribute('aria-pressed', String(this.activeType === BuildingType.ZONE_AGRICULTURE && this.activeFarmUse === use));
+    }
     for (const [itemType, btn] of this.itemButtons) {
       btn.setAttribute('aria-pressed', String(itemType === this.activeType));
     }
@@ -479,12 +515,14 @@ export class Toolbar {
     this.serviceButtons.clear();
     this.itemButtons.clear();
     this.densityButtons.clear();
+    this.farmButtons.clear();
     this.updateCategories();
     this.dropZoneTool();
     return true;
   }
 
-  setActive(type: BuildingType | null): void {
+  setActive(type: BuildingType | null, farmUse?: FarmUse): void {
+    this.activeFarmUse = farmUse ?? null;
     this.activeType = type;
     if (type === null || !isZone(type)) {
       this.activeDensity = null;

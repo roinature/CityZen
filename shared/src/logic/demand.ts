@@ -1,4 +1,5 @@
-import { isUnderConstruction, scheduleConstruction } from './construction.js';
+import { getFarmEntrance } from './agriculture.js';
+import { isUnderConstruction, operatingCity, scheduleConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { DemandState } from '../types/resources.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
@@ -155,6 +156,8 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
   const currentTick = state.tick;
   const budget = calculateGrowthBudget(state);
   const count = state.buildings.length;
+  const operating = state.buildings.some(b => b.farm) ? operatingCity(state) : undefined;
+  const farmAccess = operating && new Map(operating.buildings.map(b => [b.id, b]));
   const utilities = evaluateCityUtilities(state);
 
   // Start at a different building each tick so the budget isn't always spent on the oldest zones
@@ -163,6 +166,15 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
     if (!isZone(building.type) || isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) continue;
 
     const level = building.developmentLevel ?? 0;
+    if (building.type === BuildingType.ZONE_AGRICULTURE) {
+      if (!building.farm || level || !operating || !farmAccess || currentTick - building.placedAt < 2
+        || !getFarmEntrance(operating.grid, farmAccess, building.position, building.farm)) continue;
+      building.developmentLevel = 1;
+      building.developedAt = currentTick;
+      scheduleConstruction([building], state.clock.gameTimeMs);
+      result.upgradedBuildings.push(building.id);
+      continue;
+    }
     if (level >= 3) continue;
 
     // Check if demand is positive for this zone type

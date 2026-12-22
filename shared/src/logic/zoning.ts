@@ -22,6 +22,7 @@ export function summarizeZoning({ grid, buildings }: Pick<CityState, 'grid' | 'b
         case BuildingType.ZONE_RESIDENTIAL: zoning.residential++; break;
         case BuildingType.ZONE_COMMERCIAL: zoning.commercial++; break;
         case BuildingType.ZONE_INDUSTRIAL: zoning.industrial++; break;
+        case BuildingType.ZONE_AGRICULTURE: zoning.agriculture = (zoning.agriculture ?? 0) + 1; break;
       }
     }
   }
@@ -43,7 +44,7 @@ export function getAdjacentZone(
   const zones = new Map<string, { type: ZoneType; density: ZoneDensity; length: number }>();
   for (const b of buildings) {
     const length = edge.get(b.id);
-    if (!length || !isZone(b.type)) continue;
+    if (!length || !isZone(b.type) || b.type === BuildingType.ZONE_AGRICULTURE) continue;
     const density = b.density ?? ZoneDensity.MEDIUM;
     const key = `${b.type},${density}`;
     const zone = zones.get(key) ?? { type: b.type, density, length: 0 };
@@ -71,7 +72,7 @@ const NEXT_DENSITY: Record<ZoneDensity, ZoneDensity | null> = {
 
 /** The density a fully grown lot can move up to, or null if it isn't one or is as dense as can be. */
 export function getNextZoneDensity(b: Pick<PlacedBuilding, 'type' | 'density' | 'developmentLevel'>): ZoneDensity | null {
-  if (!isZone(b.type) || (b.developmentLevel ?? 0) < MATURE_ZONE_LEVEL) return null;
+  if (!isZone(b.type) || b.type === BuildingType.ZONE_AGRICULTURE || (b.developmentLevel ?? 0) < MATURE_ZONE_LEVEL) return null;
   return NEXT_DENSITY[b.density ?? ZoneDensity.MEDIUM];
 }
 

@@ -352,7 +352,7 @@ export class MaintenancePanel {
     }));
     for (const b of city.buildings) {
       if (isUtilityConduit(b.type)) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       ctx.fillStyle = isRoad(b.type) ? '#22252a' : isZone(b.type) ? '#6d7862' : '#8d929a';
       ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
     }
@@ -371,7 +371,7 @@ export class MaintenancePanel {
       if (action.kind === 'import') continue;
       const b = byId.get(action.buildingId);
       if (!b) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       if (action.kind === 'densify') {
         ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
         continue;

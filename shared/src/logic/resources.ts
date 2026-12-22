@@ -1,3 +1,4 @@
+import { getFoodBalance } from './agriculture.js';
 import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { CityMilestone, ResourceState, TaxRates } from '../types/resources.js';
@@ -81,9 +82,11 @@ export interface TaxBreakdown {
   commercial: number;
   /** Tax paid by industrial businesses (factories/warehouses). */
   industrial: number;
+  /** Tax on farm sales, at the commercial rate. */
+  agriculture: number;
   /** Sales and hotel tax on what visiting tourists spend, at the commercial rate. */
   tourists: number;
-  /** Combined commercial + industrial business taxes. */
+  /** Combined commercial, industrial and agriculture business taxes. */
   businesses: number;
   /** What residents and businesses pay for the electricity, water and sewer service they get. */
   utilityBills: number;
@@ -292,7 +295,9 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
     employedInd * INDUSTRIAL_INCOME_PER_JOB * indValueEffFactor * (rates.industrial / 100) * compliance.industrial,
   );
   const tourists = round2(countTourists(state) * TOURIST_SPENDING * (rates.commercial / 100) * compliance.commercial);
-  const businesses = round2(commercial + industrial);
+  const food = getFoodBalance(state, utilities);
+  const agriculture = round2((food.localSales * 6 + food.exports * 3) * (rates.commercial / 100) * compliance.commercial);
+  const businesses = round2(commercial + industrial + agriculture);
   const population = Math.max(0, state.resources.population);
   const users = [
     { of: served.residential, weight: resWeight, count: population, power: POWER_BILL.resident, water: WATER_PER_RESIDENT_M3, drained: SEWAGE_SHARE.residential },
@@ -305,7 +310,7 @@ export function calculateTaxBreakdown(state: CityState): TaxBreakdown {
   const subsidy = calculateSmallTownSubsidy(state);
   const total = round2(residents + businesses + tourists + utilityBills + aid + subsidy);
 
-  return { residents, commercial, industrial, tourists, businesses, utilityBills, aid, subsidy, compliance, total };
+  return { residents, commercial, industrial, agriculture, tourists, businesses, utilityBills, aid, subsidy, compliance, total };
 }
 
 export function calculateTaxRevenue(state: CityState): number {

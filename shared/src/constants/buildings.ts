@@ -71,6 +71,16 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     height: 0.05,
   },
 
+  [BuildingType.ZONE_AGRICULTURE]: {
+    type: BuildingType.ZONE_AGRICULTURE,
+    label: 'Agriculture',
+    cost: BUILD_COST[BuildingType.ZONE_AGRICULTURE],
+    size: { w: 1, d: 1 },
+    effects: {},
+    color: '#b69243',
+    height: 0.05,
+  },
+
   // === ROADS ===
   [BuildingType.ROAD_DIRT]: {
     type: BuildingType.ROAD_DIRT,
@@ -1003,6 +1013,10 @@ export interface ZoneLevelDef {
   maxBuildings: number;
 }
 
+const FARM_LEVEL: ZoneLevelDef = {
+  populationCapacity: 0, jobs: 0, happiness: 0, height: 0.4, color: '#b69243', ticksRequired: 2, maxBuildings: 1,
+};
+
 export const ZONE_LEVELS: Record<ZoneType, Record<ZoneDensity, ZoneLevelDef[]>> = {
   [BuildingType.ZONE_RESIDENTIAL]: {
     [ZoneDensity.LOW]: [
@@ -1037,6 +1051,11 @@ export const ZONE_LEVELS: Record<ZoneType, Record<ZoneDensity, ZoneLevelDef[]>> 
       { populationCapacity: 0, jobs: 25, happiness: 4, height: 12, color: '#1976D2', ticksRequired: 20, maxBuildings: 2 },
       { populationCapacity: 0, jobs: 45, happiness: 6, height: 18, color: '#1565C0', ticksRequired: 40, maxBuildings: 2 },
     ],
+  },
+  [BuildingType.ZONE_AGRICULTURE]: {
+    [ZoneDensity.LOW]: [FARM_LEVEL, FARM_LEVEL, FARM_LEVEL],
+    [ZoneDensity.MEDIUM]: [FARM_LEVEL, FARM_LEVEL, FARM_LEVEL],
+    [ZoneDensity.HIGH]: [FARM_LEVEL, FARM_LEVEL, FARM_LEVEL],
   },
   [BuildingType.ZONE_INDUSTRIAL]: {
     [ZoneDensity.LOW]: [
@@ -1074,6 +1093,11 @@ export const ZONE_DENSITY_COLORS: Record<ZoneType, Record<ZoneDensity, string>> 
     [ZoneDensity.LOW]: '#90CAF9',
     [ZoneDensity.MEDIUM]: '#42A5F5',
     [ZoneDensity.HIGH]: '#1565C0',
+  },
+  [BuildingType.ZONE_AGRICULTURE]: {
+    [ZoneDensity.LOW]: '#b69243',
+    [ZoneDensity.MEDIUM]: '#b69243',
+    [ZoneDensity.HIGH]: '#b69243',
   },
   [BuildingType.ZONE_INDUSTRIAL]: {
     [ZoneDensity.LOW]: '#FFCC80',

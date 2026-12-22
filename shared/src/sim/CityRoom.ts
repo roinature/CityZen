@@ -13,6 +13,7 @@ import { isRoundabout, isHeading, type Heading, type PlacedBuilding, type RoadOr
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
+import { quoteFarmParcel } from '../logic/agriculture.js';
 import { calculateLaborStats } from '../logic/labor.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
@@ -602,9 +603,29 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
+    if (type === BuildingType.ZONE_AGRICULTURE) {
+      const quote = quoteFarmParcel(this.state, positions, farmUse, this.unlimitedMoney);
+      if (!quote.valid) return { success: false, buildings: [], error: quote.reason };
+      const { existing, position, farm, cost } = quote;
+      const building: PlacedBuilding = {
+        id: existing?.id ?? newId(), type, position, farm, placedBy: playerId,
+        placedAt: this.state.tick, developmentLevel: 0,
+      };
+      if (existing) this.state.buildings[this.state.buildings.indexOf(existing)] = building;
+      else this.state.buildings.push(building);
+      setGridBuilding(this.state.grid, building);
+      if (!this.unlimitedMoney) this.state.resources.money -= cost;
+      this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+      this.state.updatedAt = Date.now();
+      if (existing) this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+      else this.broadcast(S2C.BUILDINGS_PLACED, { buildings: [building], resources: this.state.resources });
+      this.onMutated();
+      return { success: true, buildings: [building] };
+    }
+
     const buildings: PlacedBuilding[] = [];
     let error: string | undefined;
 
@@ -1031,7 +1052,7 @@ export class CityRoom {
       return { success: false, error: 'Building not found' };
     }
     const building = this.state.buildings[idx];
-    if (isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
+    if (building.farm || isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
       return { success: false, error: 'This structure cannot be moved' };
     }
 

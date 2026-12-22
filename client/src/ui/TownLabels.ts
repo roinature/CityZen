@@ -27,7 +27,7 @@ const GAP = 6;
 const ZONE_KINDS: readonly DemandKind[] = ['residential', 'commercial', 'industrial'];
 /** Zone colours, as on the demand meters of the toolbar. */
 const ZONE_COLORS: Record<keyof ZoningSummary, string> = {
-  residential: '#66BB6A', commercial: '#42A5F5', industrial: '#FFA726', unzoned: '#8A9590',
+  residential: '#66BB6A', commercial: '#42A5F5', industrial: '#FFA726', agriculture: '#b69243', unzoned: '#8A9590',
 };
 
 type UtilityKind = keyof UtilityWarnings;
@@ -53,7 +53,7 @@ function peopleText({ population, workers = 0 }: WorldCityEntry): string {
 /** A circle split by how the land is zoned, and the same in words; null when there is no land to split. */
 export function zoningCircle(zoning: ZoningSummary | undefined): { background: string; text: string } | null {
   if (!zoning) return null;
-  const parts = ([...ZONE_KINDS, 'unzoned'] as const)
+  const parts = ([...ZONE_KINDS, 'agriculture', 'unzoned'] as const)
     .map(kind => ({ kind, cells: Math.max(0, Number(zoning[kind]) || 0) }));
   const total = parts.reduce((sum, part) => sum + part.cells, 0);
   if (!total) return null;

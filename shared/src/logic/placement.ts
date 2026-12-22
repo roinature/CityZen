@@ -29,7 +29,9 @@ export type WaterfrontFacing = 'N' | 'S' | 'E' | 'W';
 export function getEffectiveSize(
   type: BuildingType,
   orientation?: RoadOrientation,
+  farm?: PlacedBuilding['farm'],
 ): { w: number; d: number } {
+  if (type === BuildingType.ZONE_AGRICULTURE && farm) return { w: farm.w, d: farm.d };
   const def = BUILDING_DEFS[type];
   if (!orientation || orientation === 'EW') {
     return { w: def.size.w, d: def.size.d };
@@ -168,6 +170,7 @@ export function replacesRoads(type: BuildingType): boolean {
  * their planting; roundabouts only take the place of roads and zones.
  */
 export function canReplace(type: BuildingType, occupant: BuildingType): boolean {
+  if (occupant === BuildingType.ZONE_AGRICULTURE) return false;
   if (isZone(occupant) && !isZone(type)) return true;
   if (replacesRoads(type)) return isRoad(occupant) && !replacesRoads(occupant);
   if ((isRoad(type) || isRailTrack(type)) && isPark(occupant)) return true;
@@ -226,7 +229,7 @@ export function getRoadUpgradeCredit(
  * true when the zone type or density differs (repainting an identical zone is a no-op).
  */
 export function canRezone(type: BuildingType, density: ZoneDensity | undefined, occupant: PlacedBuilding): boolean {
-  if (!isZone(type) || !isZone(occupant.type)) return false;
+  if (!isZone(type) || !isZone(occupant.type) || occupant.type === BuildingType.ZONE_AGRICULTURE) return false;
   const newDensity = density ?? ZoneDensity.MEDIUM;
   const oldDensity = occupant.density ?? ZoneDensity.MEDIUM;
   return occupant.type !== type || oldDensity !== newDensity;
@@ -433,7 +436,7 @@ export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
     if (grid[x]?.[z]) grid[x][z].railId = building.id;
     return;
   }
-  const { w, d } = getEffectiveSize(building.type, building.orientation);
+  const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
       const cell = grid[x + dx]?.[z + dz];
@@ -462,7 +465,7 @@ export function clearGridBuilding(grid: Grid, building: PlacedBuilding): void {
     if (grid[x]?.[z]?.buildingId === building.id) grid[x][z].buildingId = null;
     return;
   }
-  const { w, d } = getEffectiveSize(building.type, building.orientation);
+  const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
       const cell = grid[x + dx]?.[z + dz];
@@ -719,6 +722,7 @@ export function canPlaceBuilding(
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
 ): PlacementResult {
+  if (type === BuildingType.ZONE_AGRICULTURE) return { valid: false, reason: 'Drag to define a farm parcel' };
   if (type === BuildingType.ROAD_ROUNDABOUT && buildings && !ignoreBuildingId) {
     const resolved = resolveRoundaboutPlacement(pos, buildings);
     type = resolved.type;

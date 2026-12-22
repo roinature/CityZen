@@ -38,6 +38,7 @@ import {
   setSiteRegionLoader,
   getSite,
   type BusLine,
+  type FarmUse,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -393,12 +394,12 @@ const messageManager = new MessageManager(cityHud, {
 const toolbar = new Toolbar(
   uiRoot,
   resourceBar.demand,
-  (type: BuildingType, density?: ZoneDensity) => {
+  (type: BuildingType, density?: ZoneDensity, farmUse?: FarmUse) => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — owner is offline', 2500);
       return;
     }
-    if (buildMode.getSelectedType() === type && !density) {
+    if (buildMode.getSelectedType() === type && !density && !farmUse) {
       setToolMode('pointer');
       return;
     }
@@ -411,9 +412,9 @@ const toolbar = new Toolbar(
       setActiveLayer('surface');
     }
     setToolMode('build');
-    buildMode.select(type);
+    buildMode.select(type, farmUse);
     buildMode.setDensity(density ?? null);
-    toolbar.setActive(type);
+    toolbar.setActive(type, farmUse);
     utilityLayerEditor.setActiveTool('build', type);
     cityRenderer.highlightZones(isZone(type));
   },
@@ -657,6 +658,10 @@ const buildingCard = new BuildingCard(uiRoot, {
     }
   },
   onOpenUtilityLayer: (layer) => setActiveLayer(layer),
+  onFarmUse: (positions, farmUse) => {
+    if (!isReadOnlyCity) void gameClient.paintBuildings({ positions, type: BuildingType.ZONE_AGRICULTURE, farmUse }, playerId);
+  },
+  isUnlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
   onMove: (building) => {
     beginMoveBuilding(building);
   },

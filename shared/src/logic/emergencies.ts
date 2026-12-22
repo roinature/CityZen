@@ -85,7 +85,7 @@ export function hasVehicleAccess(
 function frontsRoad(
   state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>, except?: ReadonlySet<number>,
 ): boolean {
-  const { w, d } = getEffectiveSize(b.type, b.orientation);
+  const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
   const size = state.grid.length;
   const isReachableRoad = (x: number, z: number): boolean => {
     if (x < 0 || z < 0 || x >= size || z >= size || except?.has(roadCellKey(x, z, size))) return false;

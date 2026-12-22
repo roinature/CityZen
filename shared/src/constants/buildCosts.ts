@@ -1,3 +1,4 @@
+import { FARM_USES } from './agriculture.js';
 import { BuildingType } from '../types/building.js';
 import { CAPACITY_ESTIMATES, PUBLIC_FLOOR_SPACE } from './capacity.js';
 import { VEHICLE_COST, perTick } from './money.js';
@@ -99,6 +100,7 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.ZONE_RESIDENTIAL]: B.mediumLot.value,
   [T.ZONE_COMMERCIAL]: B.mediumLot.value,
   [T.ZONE_INDUSTRIAL]: B.mediumLot.value,
+  [T.ZONE_AGRICULTURE]: FARM_USES.crops.cost,
 
   [T.ROAD_DIRT]: perCell(B.dirtRoad.value),
   [T.ROAD_STREET]: D.streetBuildPerCell,
@@ -206,7 +208,7 @@ const DEPARTMENT_BUILDINGS: ReadonlySet<BuildingType> = new Set([
 /** $ per year where upkeep is not simply a share of the price. */
 const YEARLY_UPKEEP: Partial<Record<BuildingType, number>> = {
   // Empty lots are free, and parks are kept by the parks department.
-  [T.ZONE_RESIDENTIAL]: 0, [T.ZONE_COMMERCIAL]: 0, [T.ZONE_INDUSTRIAL]: 0, [T.PARK]: 0,
+  [T.ZONE_RESIDENTIAL]: 0, [T.ZONE_COMMERCIAL]: 0, [T.ZONE_INDUSTRIAL]: 0, [T.ZONE_AGRICULTURE]: 0, [T.PARK]: 0,
   [T.ROAD_DIRT]: 0, [T.ROAD_ROUNDABOUT_DIRT]: 0,
   [T.ROAD_STREET]: overlayPerCell(2),
   [T.ROAD_AVENUE]: overlayPerCell(4),

@@ -521,7 +521,7 @@ export class CityRenderer {
 
   getBuildingFootprint(building: PlacedBuilding): GridRect {
     return this.buildings.getDevelopedLot(building)
-      ?? { ...building.position, ...getEffectiveSize(building.type, building.orientation) };
+      ?? buildingFootprint(building);
   }
 
   private selectedVariant(building: PlacedBuilding): string {
@@ -739,7 +739,7 @@ export class CityRenderer {
       homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
     });
     this.buildings.rebuild(state.buildings, roads, {
-      style, skyline: look.skyline, featuredApartment: true, ground: this.ground,
+      style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);

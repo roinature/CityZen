@@ -171,7 +171,7 @@ export function planZoneStreets(
     const canCross = (x: number, z: number) => {
       if (x < minX || x > maxX || z < minZ || z > maxZ || !isInland(x, z) || !isFlat(x, z)) return false;
       const b = occupant(x, z);
-      return b ? isZone(b.type) && !b.developmentLevel : !grid[x][z].buildingId;
+      return b ? isZone(b.type) && !b.farm && !b.developmentLevel : !grid[x][z].buildingId;
     };
 
     const finished = new Set<number>();

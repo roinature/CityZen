@@ -2,18 +2,21 @@ import * as THREE from 'three';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isUtilityConduit, isZone,
-  type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
+  type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
+import { FarmModels, isFarmModel } from './FarmModels.js';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
 import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseCornerMaterial, layoutChineseCorner, planChineseCorner, type ChineseCornerPlan } from './ChineseCorner.js';
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
-import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
+import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, COURTYARD_LAWN_DROP as GARDEN_LAWN_DROP, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
-import { FAR_CHANGE_AT, InstanceDetail } from './DetailLevels.js';
+import { FAR_CHANGE_AT, InstanceDetail, plantGeometry } from './DetailLevels.js';
+import { styleIdOf } from './Flora.js';
+import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial, type TreeTemplate } from './TreeModels.js';
 import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
-import type { CityStyle } from './CityStyle.js';
+import type { CityStyle, CityStyleId } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
@@ -132,7 +135,8 @@ interface Unit {
   residential?: ResidentialDesign;
   chineseCorner?: { design: ChineseCornerPlan; stage: number };
   corner?: { design: CornerPlan; stage: number; side: number };
-  courtyard?: { design: CourtyardPlan; stage: number };
+  /** `trees`: its garden trees are the city's tree models, which the kit's own stand in for until they load. */
+  courtyard?: { design: CourtyardPlan; stage: number; trees: boolean };
   cottage?: { design: CottagePlan; stage: number };
   rowhouse?: { design: RowhousePlan; stage: number };
   /** Keeps advertising screens and curtain-wall glazing off the facade. */
@@ -279,6 +283,7 @@ export interface CityBuildingsOptions {
   modelFront?: (building: PlacedBuilding) => Pick<Foundation, 'front' | 'driveway'> | undefined;
   /** The town's ground; buildings stand on flat pads with foundations below. Flat without it. */
   ground?: HeightField | null;
+  grid?: Grid;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -590,6 +595,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
 /** All zone buildings, instanced, so the whole city keeps its detail at every zoom. */
 export class CityBuildings {
   readonly group = new THREE.Group();
+  private readonly farms = new FarmModels(this.group);
   /** The foundations and ramps of transport buildings alone, shown in place of `group` on the Transport layer. */
   readonly transportPlinths = new THREE.Group();
   private night = { value: 0 };
@@ -612,7 +618,10 @@ export class CityBuildings {
   private haussmannKit?: HaussmannKit;
   private haussmannRequested = false;
   /** Residential models on their way. */
-  private loading = new Map<ResidentialModelId | 'haussmann', Promise<void>>();
+  private loading = new Map<ResidentialModelId | 'haussmann' | `trees:${CityStyleId}`, Promise<void>>();
+  /** The city's tree models by style, for the trees in courtyard gardens. */
+  private gardenTrees = new Map<CityStyleId, TreeTemplate[]>();
+  private requestedTrees = new Set<CityStyleId>();
   private awaitingModels = false;
   /** Every building as it is drawn now, by key. */
   private drawn = new Map<string, { unit: Unit; parts: Part[] }>();
@@ -642,8 +651,16 @@ export class CityBuildings {
     this.fetchModel('haussmann', loadHaussmannKit().then(kit => { this.haussmannKit = kit; }));
   }
 
+  /** Courtyard gardens are redrawn with the city's own trees once these arrive. */
+  private requestGardenTrees(style: CityStyle): void {
+    const id = styleIdOf(style);
+    if (typeof window === 'undefined' || this.requestedTrees.has(id)) return;
+    this.requestedTrees.add(id);
+    this.fetchModel(`trees:${id}`, treeTemplatesFor(id).then(templates => { this.gardenTrees.set(id, templates); }));
+  }
+
   /** Draw the homes that wait for a model once it arrives, or as procedural buildings if it never does. */
-  private fetchModel(id: ResidentialModelId | 'haussmann', request: Promise<void>): void {
+  private fetchModel(id: ResidentialModelId | 'haussmann' | `trees:${CityStyleId}`, request: Promise<void>): void {
     this.loading.set(id, request
       .catch(error => console.warn(`${id} unavailable; using procedural residential buildings.`, error))
       .then(() => {
@@ -677,7 +694,7 @@ export class CityBuildings {
   }
 
   getPascalBuilding(building: PlacedBuilding): BuildingTarget | undefined {
-    if (!isZone(building.type)) return undefined;
+    if (!isZone(building.type) || building.farm) return undefined;
     const { x, z } = building.position;
     return this.zoneUnitParts.find(({ cells }) => x >= cells.x && x < cells.x + cells.w
       && z >= cells.z && z < cells.z + cells.d)?.unit.pascalTarget;
@@ -700,7 +717,7 @@ export class CityBuildings {
 
   /** The developed complex containing a zoning tile; simulation lots remain individual tiles. */
   getDevelopedLot(building: PlacedBuilding): GridRect | undefined {
-    if (!isZone(building.type)) return undefined;
+    if (!isZone(building.type) || building.farm) return undefined;
     const { x, z } = building.position;
     return this.zoneUnitParts.find(({ cells }) => x >= cells.x && x < cells.x + cells.w
       && z >= cells.z && z < cells.z + cells.d)?.cells;
@@ -720,6 +737,7 @@ export class CityBuildings {
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
     this.revision++;
     const planned = this.layOut(buildings, roads, options);
+    if (planned.some(unit => unit.courtyard)) this.requestGardenTrees(options.style);
     const units = planned.filter(unit => !unit.awaitingModel);
     this.awaitingModels = units.length < planned.length;
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
@@ -829,6 +847,9 @@ export class CityBuildings {
     const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
     this.addFoundations(this.transportPlinths, transportFoundations, options.style);
     this.addRamps(this.transportPlinths, planRamps(transportFoundations), options.style);
+    this.farms.rebuild(buildings, options.grid, options.ground);
+    this.footprints.push(...this.farms.obstacles);
+    this.massing.push(...this.farms.massing);
     this.addZoneTints(buildings, options.ground);
     // Homes that waited for their model appear full-grown.
     this.known = new Set(planned.map(unit => unit.key));
@@ -993,7 +1014,7 @@ export class CityBuildings {
 
   private applyLayerOpacity(): void {
     for (const child of this.group.children) {
-      if (!(child instanceof THREE.InstancedMesh)) continue;
+      if (!(child instanceof THREE.Mesh) || (!(child instanceof THREE.InstancedMesh) && !isFarmModel(child.name))) continue;
       if (child.name === 'zone-tints') continue;
       const mat = child.material as THREE.Material;
       const opacity = this.layerOpacity * ownOpacity(mat);
@@ -1011,6 +1032,7 @@ export class CityBuildings {
   }
 
   update(deltaTime: number): void {
+    this.farms.update(deltaTime);
     if (!this.growing.length) return;
     for (const entry of this.growing) {
       entry.age += deltaTime / GROW_SECONDS;
@@ -1055,6 +1077,7 @@ export class CityBuildings {
 
   clear(): void {
     this.latestBuild = undefined;
+    this.farms.clear();
     this.revision++;
     this.disposeBatches();
     this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'zone-tints');
@@ -1095,7 +1118,7 @@ export class CityBuildings {
   private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment }: CityBuildingsOptions): Unit[] {
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
-      if (isZone(b.type) && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
+      if (isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
     }
     // Adjacent low-density addresses along one paved street form a brick terrace.
     // Include empty zones so a neighbour developing never re-rolls an existing house.
@@ -1174,7 +1197,7 @@ export class CityBuildings {
       units.push({
         key, lotId: lot.id, kind: TOWER, wall: design.wall, seed: hash(x, z),
         x: x + 1 - fx * 0.035, z: z + 1 - fz * 0.035, w: 1.61, d: 1.61, h: (stage === 3 ? 4 : 3) * COURTYARD_FLOOR_HEIGHT + 0.05,
-        residential: { family: 'courtyard', facing }, courtyard: { design, stage },
+        residential: { family: 'courtyard', facing }, courtyard: { design, stage, trees: this.gardenTrees.has(styleIdOf(style)) },
         cells: { x, z, w: 2, d: 2 },
         pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: 3, name: 'Courtyard apartments' },
       });
@@ -1775,6 +1798,51 @@ export class CityBuildings {
     for (const [module, drafts] of corners)
       add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts,
         kitLevels(drafts));
+    // The garden's trees are the city's own once those have loaded: the kit's mark where they stand.
+    const treeModels = this.gardenTrees.get(styleIdOf(style));
+    const gardenTrees = treeModels ? courts.get('tree') ?? [] : [];
+    if (treeModels) courts.delete('tree');
+    const tint = new THREE.Color();
+    for (const kitTree of gardenTrees) {
+      const at = new THREE.Vector3().setFromMatrixPosition(kitTree.matrix!);
+      const seedX = Math.round(at.x * 64), seedZ = Math.round(at.z * 64);
+      const roll = hash(seedX, seedZ, 61);
+      const index = Math.min(treeModels!.length - 1, Math.floor(roll * treeModels!.length));
+      const template = treeModels![index];
+      // About a floor and a half tall, so the crown stays inside the garden.
+      const scale = 0.32 + hash(seedX, seedZ, 62) * 0.08;
+      const standing = (size: number) => new THREE.Matrix4().makeRotationY(roll * 40)
+        .scale(new THREE.Vector3(size, size, size)).setPosition(at.x, at.y - GARDEN_LAWN_DROP, at.z);
+      const plant = (name: string, look: BatchLook, size: number, color?: number) => {
+        let batch = batches.get(name);
+        if (!batch) batches.set(name, batch = { look, drafts: [] });
+        batch.drafts.push({ ...kitTree, matrix: standing(size), color });
+      };
+      const bounds = new THREE.Box3();
+      for (const part of template.parts) {
+        if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+        bounds.union(part.geometry.boundingBox!);
+      }
+      const extent = bounds.getSize(new THREE.Vector3());
+      const modelSize = Math.max(extent.x, extent.y, extent.z);
+      const leaves = template.parts.reduce((sum, part) => sum + (part.foliage
+        ? (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3 : 0), 0);
+      const shade = (roll * 31) % 1;
+      template.parts.forEach((part, i) => {
+        const color = !part.foliage ? undefined
+          : template.tint ? tint.setHex(style.leaves[Math.floor(roll * 97) % style.leaves.length]).multiplyScalar(0.88 + shade * 0.24).getHex()
+          : tint.setScalar(0.9 + shade * 0.1).getHex();
+        plant(`courtyard-tree-${index}-${i}`, {
+          geometry: () => part.geometry.clone(),
+          material: () => part.material.clone(),
+          simpler: geometry => [1, 2].map(level => plantGeometry(geometry, part.foliage, leaves, modelSize, level)),
+          detailSize: () => modelSize * 0.4 * template.height * CELL_SIZE,
+        }, scale * template.height, color);
+      });
+      if (template.proceduralTrunk) {
+        plant('courtyard-tree-trunk', { geometry: treeTrunkGeometry, material: treeTrunkMaterial }, scale);
+      }
+    }
     for (const [module, drafts] of courts)
       add('courtyard-' + module, () => courtyardGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts,
         kitLevels(drafts));
@@ -2122,7 +2190,13 @@ export class CityBuildings {
 
   /** Zone colours (shaded light → dark by density) over every lot, shown only while the zone tool is selected. */
   private addZoneTints(buildings: readonly PlacedBuilding[], ground: HeightField | null | undefined): void {
-    const zones = buildings.filter(b => isZone(b.type));
+    const zones = buildings.filter(b => isZone(b.type)).flatMap(b => {
+      if (!b.farm) return [b];
+      const { x, z, w, d } = buildingFootprint(b);
+      return Array.from({ length: w * d }, (_, i) => ({
+        ...b, position: { x: x + i % w, z: z + Math.floor(i / w) },
+      }));
+    });
     const key = zones.map(b => `${b.position.x},${b.position.z},${b.type},${b.density}`).join(';');
     if (this.zoneTints?.key === key && this.zoneTints.ground === ground) return;
     this.disposeNamed('zone-tints');

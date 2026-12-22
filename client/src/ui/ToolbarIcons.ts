@@ -219,6 +219,9 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<path d="M5.5 11.5V19h13v-7.5" fill="currentColor" fill-opacity="0.25"/>' +
     '<rect x="9.5" y="14" width="5" height="5"/>',
   ),
+  [BuildingType.ZONE_AGRICULTURE]: svg(
+    '<path d="M12 21V8m0 5C7 13 4 10 4 5c4 0 7 2 8 6m0 5c5 0 8-3 8-8-4 0-7 2-8 6M4 21h16"/>',
+  ),
   [BuildingType.ZONE_INDUSTRIAL]: svg(
     '<path d="M3 19V11l5 3v-3l5 3V8h4v11H3Z" fill="currentColor" fill-opacity="0.25"/>' +
     '<path d="M17 8l1-4h2l1 4M7 19v-2M11 19v-2"/>',

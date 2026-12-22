@@ -33,6 +33,7 @@ export interface EdgeConnection {
 
 /** Cells of a town's land in each zone, and those still free to be zoned. */
 export interface ZoningSummary {
+  agriculture?: number;
   residential: number;
   commercial: number;
   industrial: number;

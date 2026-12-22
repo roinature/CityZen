@@ -7,6 +7,7 @@ export enum BuildingType {
   ZONE_RESIDENTIAL = 'zone_residential',
   ZONE_COMMERCIAL = 'zone_commercial',
   ZONE_INDUSTRIAL = 'zone_industrial',
+  ZONE_AGRICULTURE = 'zone_agriculture',
 
   // Roads (4 tiers)
   ROAD_DIRT = 'road_dirt',
@@ -116,6 +117,7 @@ export const ZONE_TYPES = [
   BuildingType.ZONE_RESIDENTIAL,
   BuildingType.ZONE_COMMERCIAL,
   BuildingType.ZONE_INDUSTRIAL,
+  BuildingType.ZONE_AGRICULTURE,
 ] as const;
 
 /** Selectable road tools; roundabout variants are chosen automatically on placement. */
@@ -541,6 +543,7 @@ export interface PlacedBuilding {
   retireAt?: number;
   developmentLevel?: number;
   developedAt?: number;
+  farm?: import('../constants/agriculture.js').FarmParcel;
   density?: ZoneDensity;
   orientation?: RoadOrientation;
   /**
