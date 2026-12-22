@@ -7,7 +7,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const { simplifyBlocks, simplifySolid, thinLeaves } = await import('../src/world/SimpleMesh.ts');
-const { detailFor, InstanceDetail, PlantDetail, ViewScale } = await import('../src/world/DetailLevels.ts');
+const { detailFor, FAR_CHANGE_AT, InstanceDetail, PlantDetail, ViewScale } = await import('../src/world/DetailLevels.ts');
 const { CarBatches } = await import('../src/world/CarBatches.ts');
 const { rowhouseModuleGeometry } = await import('../src/world/BrickRowhouse.ts');
 const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
@@ -281,4 +281,31 @@ test('a level with nothing to draw, or the same model as a nearer one, adds no m
   detail.remove(source);
   assert.deepEqual(group.children, [source]);
   assert.equal(disposed, 0, 'the geometry of the source is left to its owner');
+});
+
+test('a small part is drawn simpler sooner than a large one, and may leave out a level beyond', () => {
+  const group = new THREE.Group();
+  const make = () => {
+    const source = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+    source.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -10));
+    group.add(source);
+    return source;
+  };
+  const detail = new InstanceDetail(1);
+  const wall = make(), unit = make();
+  const simpler = () => [new THREE.BoxGeometry(), new THREE.BoxGeometry(), new THREE.BoxGeometry()];
+  const wallLevels = simpler(), unitLevels = simpler();
+  detail.add(wall, wallLevels, 1, FAR_CHANGE_AT);
+  detail.add(unit, [...unitLevels.slice(0, 2), null], 0.1, FAR_CHANGE_AT);
+  const drawnBy = (geometry: THREE.BufferGeometry) => (group.children as THREE.InstancedMesh[]).find(m => m.geometry === geometry && m.visible && m.count > 0);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
+  camera.position.z = 0;
+  detail.update(camera, 1);
+  assert.ok(drawnBy(wall.geometry), 'the wall, 1 across at 10, is drawn in full');
+  assert.ok(drawnBy(unitLevels[1]), 'the unit, a tenth as large, is already simpler');
+  camera.position.z = 2000;
+  detail.update(camera, 2);
+  assert.ok(drawnBy(wallLevels[2]), 'far off the wall has a level 3 of its own');
+  assert.ok(!(group.children as THREE.InstancedMesh[]).some(m => m !== unit && m.visible && m.count > 0 && unitLevels.includes(m.geometry as THREE.BoxGeometry)), 'the unit is left out');
+  assert.equal(drawnBy(unit.geometry), undefined);
 });
