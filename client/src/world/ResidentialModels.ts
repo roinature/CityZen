@@ -3,7 +3,7 @@ import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL } from './JuniperCourt.js';
 import { simplifyGlass } from './Glass.js';
 import { METRES_PER_CELL } from './explore/PascalInterior.js';
 
-export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay'] as const;
+export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay', 'brick-block'] as const;
 export const PASCAL_COTTAGE_MODEL = 'pascal-cottage';
 export const ALL_RESIDENTIAL_MODELS = [...RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, JUNIPER_COURT_MODEL] as const;
 export type ResidentialModelId = typeof ALL_RESIDENTIAL_MODELS[number];
@@ -12,6 +12,7 @@ type ResidentialComplexId = typeof RESIDENTIAL_MODELS[number];
 export const RESIDENTIAL_MODEL_FOOTPRINTS: Record<ResidentialComplexId, { w: number; d: number }> = {
   'canal-ward': { w: 3, d: 3 },
   'crimson-relay': { w: 4, d: 4 },
+  'brick-block': { w: 2, d: 2 },
 };
 export interface ResidentialModel {
   size: THREE.Vector3;

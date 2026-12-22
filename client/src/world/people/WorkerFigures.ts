@@ -108,8 +108,7 @@ export class WorkerFigures {
       this.incidentKey = incidentKey;
       const vehicleIds = [...this.crews.values()].flatMap(crew => crew.ids).filter(id => this.workers.has(id));
       const sites = new Set([...this.crews.values()].map(crew => crew.vehicle.siteId).filter(Boolean));
-      const assignments = workerAssignments(state, transportOnly, !this.vehicleMode)
-        .filter(a => !this.vehicleMode || a.role !== 'construction')
+      const assignments = workerAssignments(state, transportOnly, !this.vehicleMode, !this.vehicleMode)
         .filter(a => ![...sites].some(id => a.id.startsWith(`construction:${id}:`)))
         .slice(0, MAX_WORKERS - vehicleIds.length);
       const ids = new Set(assignments.map(a => a.id));

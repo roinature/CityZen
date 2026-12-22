@@ -35,6 +35,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen scan.'],
   ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
   ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
+  ['brick-block/brick-block', 'Brick corner block', 'Buildings', 'Four storeys of red brick over a row of shop windows with green awnings, meeting the street corner at a chamfered door. Stacked from the PolyPixel street kit and used as a medium-density residential variant.'],
   ['cargo-ship/cargo-ship', 'Cargo Ship 09 · Variant B', 'Boats', 'A detailed container ship used on shipping routes and at city cargo ports.'],
   ['chevrolet-pickup/pickup', 'Chevrolet pickup', 'Vehicles', 'A classic pickup truck from the city traffic fleet, with an open cargo bed and vintage bodywork.'],
   ['tractor/tractor', 'Farm tractor', 'Vehicles', 'Parked in the yard of every working crop farm: walk up to it in Explore and drive it away.'],
@@ -64,6 +65,13 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['trash-bin/trash-bin', 'Trash bin', 'Props', 'A stylized open-top street bin with honey-wood slats, a charcoal metal frame and a recessed liner, matching the city benches and streetlights.'],
   ['bus-stop/bus-stop', 'Bus stop', 'Props', 'A single-bay street shelter with a teal roof, frosted frit-pattern glass, an aluminium slat bench, a stop pole and a litter bin, reconstructed from a reference photo with img2threejs. Appears beside shop fronts.'],
   ['fire-hydrant/fire-hydrant', 'Fire hydrant', 'Props', 'A stylized red fire hydrant with charcoal outlet caps and warm brass fittings, matching the city street furniture. Its main outlet faces the road.'],
+  ['polypixel-street/newspaper-box', 'Newspaper box', 'Props', 'A weathered blue coin-operated newspaper box from the PolyPixel street kit. Stands at the kerb outside shops.'],
+  ['polypixel-street/sandwich-board', 'Sandwich board', 'Props', 'A folding wooden chalkboard from the PolyPixel street kit, set out on the sidewalk by shop fronts.'],
+  ['polypixel-street/bus-shelter', 'Bus shelter (PolyPixel)', 'Props', 'A green steel and glass shelter with a slatted bench, from the PolyPixel street kit. Kept in the collection; city bus stops use the teal shelter.'],
+  ['polypixel-street/fire-hydrant', 'Fire hydrant (PolyPixel)', 'Props', 'A detailed cast-iron hydrant from the PolyPixel street kit. Kept in the collection; city streets use the stylized red hydrant.'],
+  ['polypixel-street/street-tree', 'Street tree (PolyPixel)', 'Props', 'A slender seven-metre street tree with leaf cards, from the PolyPixel street kit. Kept in the collection; streets and parks plant the oak and the generated flora.'],
+  ['polypixel-street/manhole-cover', 'Manhole cover', 'Props', 'A cast-iron cover from the PolyPixel street kit. Kept in the collection; the road surface draws its own ironwork.'],
+  ['polypixel-street/sewer-grate', 'Sewer grate', 'Props', 'A kerbside storm drain inlet from the PolyPixel street kit. Kept in the collection; the road surface draws its own drains.'],
   ['street-sign/street-sign', 'Street sign', 'Props', 'A junction sign with green blades and a charcoal pole with a honey-wood collar. Live lettering displays the actual street names assigned in Street Atelier.'],
 ];
 

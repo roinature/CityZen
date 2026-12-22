@@ -36,6 +36,7 @@
     "models:chickens": "node scripts/build-chickens.mjs",
     "models:dogs": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-dog.py",
     "models:wild-grass": "node scripts/build-wild-grass.mjs",
+    "models:polypixel-street": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-polypixel-street.py",
     "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",
     "models:taxi": "node scripts/bake-img2threejs.mjs taxi",
     "sounds:build": "node scripts/build-sounds.mjs",

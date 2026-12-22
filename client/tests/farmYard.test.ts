@@ -88,6 +88,8 @@ test('farmhands are assigned after every crew with a job, up to their own limit'
   const busy = workerAssignments(city([...many, ...sites]));
   assert.equal(busy.length, MAX_WORKERS);
   assert.equal(busy.filter(a => a.role === 'farm').length, 0);
+  // Where crews come by truck, the sites take no places.
+  assert.equal(workerAssignments(city([...many, ...sites]), false, false, false).length, MAX_FARMHANDS);
 });
 
 test('a farmhand works a spell at each spot of the round, then walks on to the next', () => {

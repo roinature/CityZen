@@ -49,6 +49,8 @@ export function farmWorkRounds(b: PlacedBuilding): WorkSpot[][] {
   const rounds: WorkSpot[][] = [];
 
   for (let k = 0; k < hands; k++) {
+    // Each hand keeps to a stretch of its own, so two are not sent to one spot.
+    const stretch = (lo: number, hi: number) => between(lo + (hi - lo) * k / hands, lo + (hi - lo) * (k + 0.8) / hands);
     if (use === 'crops') {
       const horizontal = w >= d;
       const rows = Math.floor(((horizontal ? d : w) - 0.65) / CROP_ROW_PITCH);
@@ -57,7 +59,7 @@ export function farmWorkRounds(b: PlacedBuilding): WorkSpot[][] {
       const clear = horizontal ? yard.x + yard.w - x + 0.2 : yard.z + yard.d - z + 0.2;
       const field = (): WorkSpot => {
         const across = CROP_ROW_START + Math.floor(random() * Math.max(1, rows - 1)) * CROP_ROW_PITCH + BETWEEN_ROWS;
-        const along = between(clear, (horizontal ? w : d) - 0.5);
+        const along = stretch(clear, (horizontal ? w : d) - 0.5);
         const turned = random() < 0.5;
         return horizontal ? { x: x + along, z: z + across, yaw: turned ? Math.PI : 0 }
           : { x: x + across, z: z + along, yaw: turned ? -Math.PI / 2 : Math.PI / 2 };
@@ -77,11 +79,11 @@ export function farmWorkRounds(b: PlacedBuilding): WorkSpot[][] {
     } else if (use === 'cattle' || use === 'horse') {
       // Beside the barn, then along the pasture fence and back: the barn's corner stands between its side and the fence's near end.
       const rail = z + 1.46;
-      const far = (): WorkSpot => ({ x: x + between(0.52 * w, w - 0.45), z: rail, yaw: 0 });
+      const far = (): WorkSpot => ({ x: x + stretch(0.52 * w, w - 0.45), z: rail, yaw: 0 });
       rounds.push([
-        { x: x + 0.465 * w + between(0.18, 0.45), z: z + between(0.5, 1.0), yaw: -Math.PI / 2 },
+        { x: x + 0.465 * w + between(0.18, 0.45), z: z + stretch(0.4, 1.1), yaw: -Math.PI / 2 },
         far(),
-        { x: x + between(0.35, 0.44 * w), z: rail, yaw: 0 },
+        { x: x + stretch(0.35, 0.44 * w), z: rail, yaw: 0 },
         far(),
       ]);
     } else {

@@ -81,8 +81,12 @@ function crew(id: string, role: WorkerRole, rect: Footprint, roads: ReadonlySet<
   });
 }
 
-/** Visual assignments follow authoritative jobs; they never advance construction or resolve incidents. */
-export function workerAssignments(state: CityState, transportOnly = false, includeEmergency = true): WorkerAssignment[] {
+/**
+ * Visual assignments follow authoritative jobs; they never advance construction or resolve incidents.
+ * Where crews arrive in their own vehicles (see vehicleCrewAssignments), leave out the crews standing at
+ * incidents and at construction sites: they would only take places from the farmhands.
+ */
+export function workerAssignments(state: CityState, transportOnly = false, includeEmergency = true, includeConstruction = true): WorkerAssignment[] {
   const buildings = new Map(state.buildings.map(b => [b.id, b]));
   const roads = new Set<string>();
   for (const b of state.buildings) if (isRoad(b.type)) roads.add(`${b.position.x},${b.position.z}`);
@@ -98,7 +102,7 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
   }
   const now = state.clock?.gameTimeMs ?? 0;
   const lots = new Set<string>();
-  for (const b of state.buildings) {
+  for (const b of includeConstruction ? state.buildings : []) {
     if (!b.construction || now < b.construction.start || (!b.construction.crewPending && now >= b.construction.end)) continue;
     if (b.construction.crewPending || b.construction.crewStarted) continue;
     const segment = isRoad(b.type) || isRailTrack(b.type);

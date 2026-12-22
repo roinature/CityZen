@@ -10,6 +10,7 @@ import { ParkBenches } from './ParkBenches.js';
 import { TrashBins } from './TrashBins.js';
 import { BusStops } from './BusStops.js';
 import { FireHydrants } from './FireHydrants.js';
+import { SidewalkProps } from './SidewalkProps.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
 import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
 import { TreeModels, type TreePlacement } from './TreeModels.js';
@@ -188,6 +189,8 @@ export class StreetFurniture {
   private stopSlots: { benches: Item[]; bins: Item[]; keptBenches: Item[]; keptBins: Item[] } = { benches: [], bins: [], keptBenches: [], keptBins: [] };
   private hydrants = new FireHydrants(() => this.hideProceduralHydrants());
   private signs = new StreetSigns(() => this.hideProceduralSigns());
+  /** Newspaper boxes and sandwich boards outside the shops. */
+  private sidewalkProps = new SidewalkProps();
   /** People walking the sidewalks between the town's buildings. */
   readonly crowd = new Crowd();
   private crowdView = new CrowdRenderer();
@@ -225,6 +228,7 @@ export class StreetFurniture {
     this.group.add(this.busStops.group);
     this.group.add(this.hydrants.group);
     this.group.add(this.signs.group);
+    this.group.add(this.sidewalkProps.group);
     this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
@@ -522,6 +526,8 @@ export class StreetFurniture {
     const stops: Item[] = [];
     const stopBenches: Item[] = [];
     const stopBins: Item[] = [];
+    const newspaperBoxes: Item[] = [];
+    const sandwichBoards: Item[] = [];
     const sheltered = new Set<string>();
     const signs: StreetSignPlacement[] = [];
     const namedStreets = collectStreets(buildings, streetNaming);
@@ -574,6 +580,17 @@ export class StreetFurniture {
           stopBenches.push({ ...shelterAt, ...facing });
           const binAt = at(0.06, -0.26);
           if (clear(binAt)) stopBins.push({ ...binAt, ...facing });
+        }
+        const shopFront = lot === BuildingType.ZONE_COMMERCIAL && !stop;
+        // A newspaper box at the kerb, along from the tree.
+        if (phase === 0 && shopFront && roll(x, z, d + 60) < 0.35) {
+          const np = at(0.06, 0.3);
+          if (clear(np)) newspaperBoxes.push({ ...np, ...facing });
+        }
+        // A sandwich board by the shop front, along from the lamp.
+        if (phase === 2 && shopFront && roll(x, z, d + 70) < 0.4) {
+          const sp = at(SIDEWALK * 0.82, -0.2);
+          if (clear(sp)) sandwichBoards.push({ ...sp, ...facing });
         }
         // No street trees where the next cell is railway: they would stand on or over the track.
         if (phase === 0 && !stop && !rails.has(`${lx},${lz}`)) {
@@ -652,6 +669,7 @@ export class StreetFurniture {
     if (this.bins.rebuild(binList)) this.hideProceduralBins();
     if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
     if (this.signs.rebuild(signs)) this.hideProceduralSigns();
+    this.sidewalkProps.rebuild({ 'newspaper-box': newspaperBoxes, 'sandwich-board': sandwichBoards });
     // Forma now supplies every street bin; NVIDIA still supplies logistics props.
     if (this.useNvidiaProps) this.nvidia.rebuild([], crates, pallets);
     this.setNight(this.nightAmount);
@@ -803,6 +821,7 @@ export class StreetFurniture {
     this.busStops.clear();
     this.hydrants.clear();
     this.signs.clear();
+    this.sidewalkProps.clear();
     this.importedTrees.clear();
     this.flora.clear();
     this.clearDetailPools();
@@ -810,7 +829,7 @@ export class StreetFurniture {
     this.glowRanges = null;
     this.darkLamps.clear();
     for (const child of [...this.group.children]) {
-      if (child === this.knocked.group || child === this.knocked.water.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
+      if (child === this.knocked.group || child === this.knocked.water.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.sidewalkProps.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();
