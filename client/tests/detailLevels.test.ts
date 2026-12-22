@@ -6,10 +6,12 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) return nextResolve(specifier.slice(0, -3) + '.ts', context);
   return nextResolve(specifier, context);
 } });
-const { simplifySolid, thinLeaves } = await import('../src/world/SimpleMesh.ts');
+const { simplifyBlocks, simplifySolid, thinLeaves } = await import('../src/world/SimpleMesh.ts');
 const { detailFor, InstanceDetail, PlantDetail, ViewScale } = await import('../src/world/DetailLevels.ts');
 const { CarBatches } = await import('../src/world/CarBatches.ts');
 const { rowhouseModuleGeometry } = await import('../src/world/BrickRowhouse.ts');
+const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
+const mergeAll = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)!;
 
 const triangles = (g: THREE.BufferGeometry) => (g.index?.count ?? g.getAttribute('position').count) / 3;
 const size = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!.getSize(new THREE.Vector3()); };
@@ -230,4 +232,53 @@ test('leaves and blossom share one allowance of triangles', () => {
   assert.ok(Math.abs(drawn(40, 1) - 1200) <= 8);
   assert.ok(Math.abs(drawn(100, 2) - 300) <= 8);
   assert.ok(drawn(1000, 3) <= 100, 'each keeps its fewest leaves');
+});
+
+/** A box's faces as separate triangles, as the building kits are built: each corner listed once per triangle. */
+const kitBox = (w: number, h: number, d: number, x = 0) => new THREE.BoxGeometry(w, h, d).translate(x, 0, 0).toNonIndexed();
+
+test('simpler kit pieces lose what is finer than a step, but keep their facing, colours and sharp edges', () => {
+  // A wall one unit across with forty thin bars, each a box of its own.
+  const parts = [kitBox(1, 1, 0.01), ...Array.from({ length: 40 }, (_, i) => kitBox(0.004, 1, 0.004, -0.49 + i * 0.025))];
+  const colors = parts.map((part, i) => {
+    const count = part.getAttribute('position').count;
+    return part.setAttribute('color', new THREE.Float32BufferAttribute(new Array(count * 3).fill(i === 0 ? 0.25 : 1), 3));
+  });
+  const wall = mergeAll(colors);
+  const simple = simplifyBlocks(wall, new THREE.Vector3(0.05, 0.05, 0.05))!;
+  assert.ok(triangles(simple) < triangles(wall) / 10, `${triangles(simple)} of ${triangles(wall)}`);
+  for (const extent of size(simple).toArray().slice(0, 2)) assert.ok(extent > 0.9, `extent ${extent}`);
+
+  // Front and back of the thin wall both stay, each facing out as before.
+  const normal = simple.getAttribute('normal'), color = simple.getAttribute('color');
+  const facing = new Set<number>();
+  for (let i = 0; i < normal.count; i++) if (Math.abs(normal.getZ(i)) > 0.99) facing.add(Math.sign(normal.getZ(i)));
+  assert.deepEqual([...facing].sort(), [-1, 1]);
+  // Flat: every corner of a triangle has the triangle's own normal.
+  for (let i = 0; i < normal.count; i += 3) {
+    for (let k = 1; k < 3; k++) assert.ok(Math.abs(normal.getX(i) - normal.getX(i + k)) + Math.abs(normal.getZ(i) - normal.getZ(i + k)) < 1e-6);
+  }
+  assert.ok(Array.from(color.array).includes(0.25), 'triangles keep their own colours');
+
+  assert.equal(simplifyBlocks(wall, new THREE.Vector3(5, 5, 5)), null, 'nothing shows when it is smaller than a step');
+  assert.equal(simplifyBlocks(wall, new THREE.Vector3(1e-4, 1e-4, 1e-4)), wall, 'a step finer than the model keeps it as it is');
+});
+
+test('a level with nothing to draw, or the same model as a nearer one, adds no mesh', () => {
+  const group = new THREE.Group(), source = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+  [0, -2000].forEach((z, i) => source.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, z)));
+  group.add(source);
+  const detail = new InstanceDetail(1);
+  detail.add(source, [source.geometry, null]);
+  const meshes = group.children.filter(o => o !== source) as THREE.InstancedMesh[];
+  assert.equal(meshes.length, 1, 'levels 0 and 1 share one mesh');
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
+  camera.position.z = 5;
+  detail.update(camera, 1);
+  assert.equal(meshes[0].count, 1, 'the far one, at level 2, is not drawn');
+  let disposed = 0;
+  source.geometry.addEventListener('dispose', () => disposed++);
+  detail.remove(source);
+  assert.deepEqual(group.children, [source]);
+  assert.equal(disposed, 0, 'the geometry of the source is left to its owner');
 });

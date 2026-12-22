@@ -181,8 +181,8 @@ export class PlantDetail {
 interface Instances {
   /** Holds every instance where its owner put it, and is not drawn itself. */
   source: THREE.InstancedMesh;
-  /** By level. */
-  meshes: THREE.InstancedMesh[];
+  /** By level; levels that look the same share one, and null draws nothing. */
+  meshes: Array<THREE.InstancedMesh | null>;
   levels: Uint8Array;
   /** The source's matrices when last shared out. */
   version: number;
@@ -202,32 +202,44 @@ export class InstanceDetail {
   /** `size`: how large an instance counts as, in world units, when choosing its level. */
   constructor(private size: number) {}
 
-  /** `simpler` is the model at levels 1 and 2. The new meshes join the source's parent, for it to dispose of. */
-  add(source: THREE.InstancedMesh, simpler: readonly THREE.BufferGeometry[]): void {
+  /**
+   * `simpler` is the model at levels 1 and 2: null draws nothing there, and the
+   * same geometry as a nearer level is drawn by that level's mesh. The new meshes
+   * join the source's parent, for it to dispose of.
+   */
+  add(source: THREE.InstancedMesh, simpler: ReadonlyArray<THREE.BufferGeometry | null>): void {
     if (!source.boundingSphere) source.computeBoundingSphere();
-    const meshes = [source.geometry, ...simpler].map(geometry => like(source, geometry));
-    source.parent!.add(...meshes);
+    const byGeometry = new Map<THREE.BufferGeometry, THREE.InstancedMesh>();
+    const meshes = [source.geometry, ...simpler].map(geometry => {
+      if (!geometry) return null;
+      let mesh = byGeometry.get(geometry);
+      if (!mesh) byGeometry.set(geometry, mesh = like(source, geometry));
+      return mesh;
+    });
+    source.parent!.add(...byGeometry.values());
     this.entries.push({ source, meshes, levels: new Uint8Array(source.count), version: -1 });
   }
 
   /** Draw `by` instead of `source`, at the same levels. It must share the source's geometry. */
   replace(source: THREE.InstancedMesh, by: THREE.InstancedMesh): void {
     const entry = this.take(source);
-    if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh.geometry));
+    if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh?.geometry ?? null));
   }
 
   /** Stop drawing `source`, and dispose of its simpler models. */
   remove(source: THREE.InstancedMesh): void {
-    for (const mesh of this.take(source)?.meshes.slice(1) ?? []) mesh.geometry.dispose();
+    for (const mesh of new Set(this.take(source)?.meshes.slice(1))) {
+      if (mesh && mesh.geometry !== source.geometry) mesh.geometry.dispose();
+    }
   }
 
   private take(source: THREE.InstancedMesh): Instances | undefined {
     const at = this.entries.findIndex(entry => entry.source === source);
     if (at < 0) return undefined;
     const [entry] = this.entries.splice(at, 1);
-    for (const mesh of entry.meshes) {
-      mesh.removeFromParent();
-      mesh.dispose();
+    for (const mesh of new Set(entry.meshes)) {
+      mesh?.removeFromParent();
+      mesh?.dispose();
     }
     return entry;
   }

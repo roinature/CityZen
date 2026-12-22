@@ -1,19 +1,21 @@
 import * as THREE from 'three';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 /**
- * The picture after the scene is drawn. The scene goes into a multisampled
- * half-float buffer, so lit windows and headlights can be brighter than white;
- * the glow feeds on exactly those. Then one pass over the screen adds the glow,
- * tone maps (the renderer's own ACES and exposure), and grades: a touch more
- * contrast and colour, warm lights and cool shadows, darker corners, and fine
- * grain against banding in skies and night gradients.
+ * The picture after the scene is drawn. The scene goes into a half-float
+ * buffer, so lit windows and headlights can be brighter than white; the glow
+ * feeds on exactly those. Then one pass adds the glow, tone maps (ACES, with the
+ * renderer's exposure), and grades: a touch more contrast and colour, warm
+ * lights and cool shadows, darker corners, and fine grain against banding in
+ * skies and night gradients. A last pass smooths the edges (FXAA) on the way to
+ * the screen: far cheaper than multisampling a half-float buffer, which costs
+ * memory and bandwidth for every sample of every pixel.
  *
  * The glow: the bright parts at half size, halved again and again (each step a
  * wider, softer copy), then added back together on the way up. Adapted from
  * manhattan-free-roam (MIT, see THIRD_PARTY_NOTICES.md).
  *
- * With effects off the scene still goes through the buffer, for its
- * antialiasing, and is only tone mapped on the way out.
+ * With effects off the scene is only tone mapped and smoothed.
  */
 
 const VERTEX = /* glsl */ `
@@ -73,19 +75,18 @@ const GROW = /* glsl */ `
     gl_FragColor = vec4(c * uGain, uKeep);
   }`;
 
-// The finished picture. The tone mapping and colour space chunks are three's
-// own, so the renderer's toneMapping and toneMappingExposure still apply; the
-// grade after them works on display colours.
+// The finished picture, in display colours, for the edge smoothing to read.
+// three tone maps only what is drawn to the screen, so this pass calls its ACES
+// itself (the renderer's toneMappingExposure still applies); the grade after it
+// works on display colours.
 const FINISH = /* glsl */ `
+  #include <tonemapping_pars_fragment>
   uniform sampler2D tScene, tGlow;
   uniform float uStrength, uGrade, uNight, uTime, uAspect;
   varying vec2 vUv;
   void main() {
     vec3 c = max(texture2D(tScene, vUv).rgb, 0.0) + texture2D(tGlow, vUv).rgb * uStrength;
-    gl_FragColor = vec4(c, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    c = clamp(gl_FragColor.rgb, 0.0, 1.0);
+    c = clamp(sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.0)).rgb, 0.0, 1.0);
     if (uGrade > 0.0) {
       vec3 graded = c;
       // a little more colour, and a gentle S-curve for contrast
@@ -111,8 +112,9 @@ export class PostProcessing {
   enabled = true;
 
   private size = new THREE.Vector2();
-  private samples: number;
   private sceneTarget: THREE.WebGLRenderTarget | null = null;
+  /** The finished picture in display colours, before its edges are smoothed. */
+  private finished: THREE.WebGLRenderTarget | null = null;
   private levels: THREE.WebGLRenderTarget[] = [];
   private night = 0;
 
@@ -123,9 +125,9 @@ export class PostProcessing {
   private shrink: THREE.ShaderMaterial;
   private grow: THREE.ShaderMaterial;
   private finish: THREE.ShaderMaterial;
+  private smooth: THREE.ShaderMaterial;
 
-  constructor(private renderer: THREE.WebGLRenderer, samples = 4) {
-    this.samples = samples;
+  constructor(private renderer: THREE.WebGLRenderer) {
     const material = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, options: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({
         vertexShader: VERTEX, fragmentShader, uniforms,
@@ -143,7 +145,8 @@ export class PostProcessing {
     this.finish = material(FINISH, {
       tScene: { value: null }, tGlow: { value: null },
       uStrength: { value: 0 }, uGrade: { value: 1 }, uNight: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 },
-    }, { toneMapped: true });
+    });
+    this.smooth = material(FXAAShader.fragmentShader, { tDiffuse: { value: null }, resolution: texel() });
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.finish);
     this.quad.frustumCulled = false;
@@ -158,10 +161,9 @@ export class PostProcessing {
     this.size.set(width, height);
     this.dispose();
     this.sceneTarget = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true,
-      // Only the colours are used afterwards.
-      resolveDepthBuffer: false,
+      type: THREE.HalfFloatType, depthBuffer: true,
     });
+    this.finished = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
     for (let i = 0, w = width, h = height; i < LEVELS; i++) {
       w = Math.max(1, Math.round(w / 2));
       h = Math.max(1, Math.round(h / 2));
@@ -198,7 +200,11 @@ export class PostProcessing {
       u.uNight.value = this.night;
       u.uTime.value = (performance.now() / 1000) % 1000;
       u.uAspect.value = this.size.x / this.size.y;
-      this.pass(this.finish, null);
+      this.pass(this.finish, this.finished);
+      const s = this.smooth.uniforms;
+      s.tDiffuse.value = this.finished!.texture;
+      s.resolution.value.set(1 / this.size.x, 1 / this.size.y);
+      this.pass(this.smooth, null);
     } finally {
       renderer.autoClear = autoClear;
       renderer.setRenderTarget(null);
@@ -207,8 +213,10 @@ export class PostProcessing {
 
   dispose(): void {
     this.sceneTarget?.dispose();
+    this.finished?.dispose();
     for (const level of this.levels) level.dispose();
     this.sceneTarget = null;
+    this.finished = null;
     this.levels = [];
   }
 

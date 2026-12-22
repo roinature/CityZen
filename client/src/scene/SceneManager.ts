@@ -39,12 +39,12 @@ export class SceneManager {
       0.1,
       1000,
     );
-    // Edges are smoothed in the post-processing buffer, not the canvas.
+    // Edges are smoothed in post-processing (FXAA), not by the canvas.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
-    // Where the pixels themselves are small, two samples each look as smooth as four and cost far less.
-    this.post = new PostProcessing(this.renderer, coarse || this.renderer.getPixelRatio() >= 1.5 ? 2 : 4);
+    // A 2x screen drawn at 1.5 has 44% fewer pixels to fill and looks nearly as sharp, as the
+    // edges are smoothed anyway; the interface over the canvas stays at the screen's own sharpness.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.post = new PostProcessing(this.renderer);
     this.onResize();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;

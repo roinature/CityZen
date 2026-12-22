@@ -10,6 +10,7 @@ import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial,
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { InstanceDetail } from './DetailLevels.js';
+import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import type { CityStyle } from './CityStyle.js';
@@ -183,8 +184,11 @@ interface BatchLook {
   geometry(parts: readonly Draft[]): THREE.BufferGeometry;
   material(): THREE.Material;
   perPart?: boolean;
-  /** The geometry at levels 1 and 2, for batches drawn as detailed as they look. */
-  simpler?(): THREE.BufferGeometry[];
+  /**
+   * The geometry at levels 1 and 2, for batches drawn as detailed as they look,
+   * from the batch's own. Null draws nothing; the geometry given draws it as near.
+   */
+  simpler?(geometry: THREE.BufferGeometry): Array<THREE.BufferGeometry | null>;
 }
 
 /** Like parts of many buildings, drawn together; the mesh's name is the batch's. */
@@ -193,6 +197,30 @@ interface Batch {
   /** By index in the mesh. */
   parts: Part[];
   look: BatchLook;
+}
+
+/**
+ * World size of the finest detail kept at levels 1 and 2: about a pixel and a
+ * half where each level begins (DetailLevels: a cell 5% and 2% of the view's
+ * height), and less beyond.
+ */
+const KIT_LEVEL_STEPS = [0.03, 0.08];
+
+/**
+ * A kit module's levels 1 and 2, gathered onto a grid as fine in the world as
+ * KIT_LEVEL_STEPS. Its parts' matrices say how large a unit of the module is
+ * along each of its axes; the largest, so no part loses more than it should.
+ */
+function kitLevels(drafts: readonly Draft[]): BatchLook['simpler'] {
+  const scale = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  for (const { matrix } of drafts) {
+    if (!matrix) continue;
+    for (let i = 0; i < 3; i++) scale.setComponent(i, Math.max(scale.getComponent(i), axis.setFromMatrixColumn(matrix, i).length()));
+  }
+  if (!(scale.x > 0 && scale.y > 0 && scale.z > 0)) return undefined;
+  return geometry => KIT_LEVEL_STEPS.map(step =>
+    simplifyBlocks(geometry, new THREE.Vector3(step / scale.x, step / scale.y, step / scale.z)));
 }
 
 /** Whether two plans are the same throughout. Models and the like are the same only if they are one object. */
@@ -888,7 +916,7 @@ export class CityBuildings {
     this.group.add(mesh);
     if (look.simpler) {
       if (last) this.facades.replace(last, mesh);
-      else this.facades.add(mesh, look.simpler());
+      else this.facades.add(mesh, look.simpler(mesh.geometry));
     }
     if (last) {
       this.group.remove(last);
@@ -1716,13 +1744,17 @@ export class CityBuildings {
         { simpler: () => [rowhouseModuleGeometry(module, 1), rowhouseModuleGeometry(module, 2)] });
     for (const [module, drafts] of chineseCorners)
       add('chinese-corner-' + module, () => chineseCornerGeometry(module),
-        () => chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts);
+        () => chineseCornerMaterial(module === 'tile' ? 'tile' : module.startsWith('CNK_Awn') ? 'awning' : 'plain'), drafts,
+        { simpler: kitLevels(drafts) });
     for (const [module, drafts] of corners)
-      add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts);
+      add('new-york-corner-' + module, () => cornerGeometry(module), () => cornerMaterial(module === 'brick'), drafts,
+        { simpler: kitLevels(drafts) });
     for (const [module, drafts] of courts)
-      add('courtyard-' + module, () => courtyardGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts);
+      add('courtyard-' + module, () => courtyardGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: module === 'window' || module === 'lobby' ? 0.35 : 0.87 }), drafts,
+        { simpler: kitLevels(drafts) });
     for (const [module, drafts] of cottages)
-      add('garden-cottage-' + module, () => cottageGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts);
+      add('garden-cottage-' + module, () => cottageGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts,
+        { simpler: kitLevels(drafts) });
 
     for (const id of ALL_RESIDENTIAL_MODELS) for (let facing = 0; facing < 4; facing++) {
       const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
@@ -1751,9 +1783,10 @@ export class CityBuildings {
         for (const { geometry, material } of this.haussmannKit.modules.get(key) ?? []) {
           const mat = materials.get(material);
           if (!mat) continue;
+          const drafts = list.map(({ unit, matrix }) => ({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d }));
           batches.set(`haussmann-${key}-${material}`, {
-            look: { geometry: () => geometry.clone(), material: () => mat },
-            drafts: list.map(({ unit, matrix }) => ({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d })),
+            look: { geometry: () => geometry.clone(), material: () => mat, simpler: kitLevels(drafts) },
+            drafts,
           });
         }
       }
