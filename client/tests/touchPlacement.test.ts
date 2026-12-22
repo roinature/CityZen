@@ -2,7 +2,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, CityRoom, ZoneDensity, type PlaceBuildingsPayload, type Position } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, CityRoom, FARM_USES, ZoneDensity, type PlaceBuildingsPayload, type Position } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -24,7 +24,8 @@ function setup() {
   camera.up.set(0, 0, -1);
   camera.lookAt(VIEW / 2, 0, VIEW / 2);
   camera.updateMatrixWorld();
-  const build = new BuildMode(new THREE.Scene(), () => camera, canvas);
+  const scene = new THREE.Scene();
+  const build = new BuildMode(scene, () => camera, canvas);
   const painted: PlaceBuildingsPayload[] = [];
   const placed: Position[] = [];
   const pending: Array<{ rotatable: boolean } | null> = [];
@@ -32,7 +33,7 @@ function setup() {
   build.onPlace = (pos) => placed.push(pos);
   build.onTouchPendingChange = (p) => pending.push(p);
   build.setToolMode('build');
-  return { build, painted, placed, pending };
+  return { build, scene, painted, placed, pending };
 }
 const at = (cell: number) => cell * CELL_SIZE + CELL_SIZE / 2;
 
@@ -99,6 +100,42 @@ test('switching tools drops a pending touch placement', () => {
   build.confirmTouch();
   assert.equal(placed.length, 0);
   assert.equal(build.touchTap(at(3), at(3)), false);
+});
+
+test('agriculture shows a hover ghost before drawing and switches to the parcel preview during the drag', () => {
+  const { build, scene, painted } = setup();
+  const room = new CityRoom('farm-hover', 'Farm Hover', 'me', 'Me');
+  room.state.buildings = [];
+  for (const column of room.state.grid) for (const cell of column) Object.assign(cell, { buildingId: null, terrain: undefined });
+  room.state.grid[8][8].terrain = 'water';
+  room.state.resources.money = 1e9;
+
+  build.setCityState(room.state);
+  build.select(BuildingType.ZONE_AGRICULTURE, 'greenhouse');
+  build.hover(at(6), at(6));
+  build.updatePreview(room.state);
+  assert.equal(scene.children.length, 1);
+  const ghost = scene.children[0];
+  const padColor = () => (scene.children[0].children[0] as THREE.Mesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>).material.color.getHexString();
+  assert.equal(padColor(), FARM_USES.greenhouse.color.slice(1));
+  assert.deepEqual([ghost.position.x, ghost.position.z], [at(6), at(6)]);
+
+  build.hover(at(7), at(7));
+  build.updatePreview(room.state);
+  assert.equal(scene.children[0], ghost);
+  assert.deepEqual([ghost.position.x, ghost.position.z], [at(7), at(7)]);
+  build.hover(at(8), at(8));
+  build.updatePreview(room.state);
+  assert.notEqual(padColor(), FARM_USES.greenhouse.color.slice(1));
+  assert.equal(painted.length, 0);
+
+  assert.ok(build.startDraw(at(10), at(10)));
+  build.hover(at(13), at(13));
+  build.updatePreview(room.state);
+  assert.ok(scene.children[0].children[0] instanceof THREE.InstancedMesh);
+  build.finishDraw(at(13), at(13));
+  assert.equal(painted[0].positions.length, 16);
+  assert.equal(painted[0].farmUse, 'greenhouse');
 });
 
 test('zone preview quotes the streets and leveling the host then charges for', () => {

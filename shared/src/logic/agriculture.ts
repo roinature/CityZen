@@ -44,6 +44,16 @@ export function getFarmEntrance(
   return best;
 }
 
+/** Can this tile be part of a farm parcel, regardless of the size of the stroke? */
+export function getFarmTileProblem(grid: Grid, { x, z }: Position, existingId?: string): string | undefined {
+  const cell = grid[x]?.[z];
+  if (!cell) return 'Out of bounds';
+  if (cell.terrain === 'water') return 'Open water';
+  if (cell.terrain === 'steep') return 'Slope too steep';
+  if (cell.railId || (cell.buildingId && cell.buildingId !== existingId)) return 'Cell occupied';
+  return undefined;
+}
+
 type FarmQuote =
   | { valid: true; position: Position; farm: FarmParcel; cost: number; entrance?: FarmEntrance; existing?: PlacedBuilding }
   | { valid: false; reason: string; cost: number };
@@ -76,15 +86,13 @@ export function quoteFarmParcel(
     && candidate.farm.d === d && candidate.position.x === position.x && candidate.position.z === position.z
     ? candidate : undefined;
 
-  for (const { x, z } of positions) {
-    const cell = state.grid[x]?.[z];
-    if (!cell) return fail('Out of bounds', cost);
-    if (cell.terrain === 'water') return fail('Open water', cost);
-    if (cell.terrain === 'steep') return fail('Slope too steep', cost);
-    if (cell.railId || (cell.buildingId && cell.buildingId !== existing?.id)) {
-      const occupant = cell.buildingId ? byId.get(cell.buildingId) : undefined;
-      return fail(occupant?.farm ? 'Redraw the entire farm to change its use' : 'Parcel must be clear of buildings and tracks', cost);
-    }
+  for (const tile of positions) {
+    const reason = getFarmTileProblem(state.grid, tile, existing?.id);
+    if (!reason) continue;
+    if (reason !== 'Cell occupied') return fail(reason, cost);
+    const id = state.grid[tile.x]?.[tile.z]?.buildingId;
+    return fail(id && byId.get(id)?.farm
+      ? 'Redraw the entire farm to change its use' : 'Parcel must be clear of buildings and tracks', cost);
   }
 
   if (existing?.farm?.use === use) return fail('This parcel already has that farm use');

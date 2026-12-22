@@ -1,4 +1,4 @@
-import { FARM_USES, quoteFarmParcel, type FarmUse } from '@cityzen/shared';
+import { FARM_USES, getFarmTileProblem, quoteFarmParcel, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
   BuildingType, resolveRoundaboutPlacement,
@@ -1014,13 +1014,6 @@ export class BuildMode {
       return;
     }
 
-    if (activeType === BuildingType.ZONE_AGRICULTURE) {
-      this.clearPreview();
-      this.clearRectPreview();
-      this.onDragCostUpdate?.(null);
-      return;
-    }
-
     // Normal single-cell preview (both build and move modes)
     this.clearRectPreview();
     this.clearLineDragPreview();
@@ -1055,15 +1048,21 @@ export class BuildMode {
     const connKey = conduitConnections
       ? `${Number(conduitConnections.n)}${Number(conduitConnections.s)}${Number(conduitConnections.e)}${Number(conduitConnections.w)}${conduitConnections.flowDir ?? ''}`
       : '';
+    const farm = activeType === BuildingType.ZONE_AGRICULTURE ? FARM_USES[this.farmUse] : undefined;
     const activeDensity = this.movingBuilding ? this.movingBuilding.density : (this.selectedDensity ?? undefined);
     const zoneInfo = !isZone(activeType)
       ? undefined
       : this.movingBuilding
         ? { density: this.movingBuilding.density, developmentLevel: this.movingBuilding.developmentLevel }
-        : { density: activeDensity };
-    const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}` : '';
+        : { density: activeDensity, color: farm?.color };
+    const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}:${farm?.color ?? ''}` : '';
 
-    const result = canPlaceBuilding(
+    const occupantId = farm ? state.grid[hoverPos.x]?.[hoverPos.z]?.buildingId : undefined;
+    const occupant = occupantId ? state.buildings.find(b => b.id === occupantId) : undefined;
+    const redrawId = occupant?.farm && occupant.farm.use !== this.farmUse ? occupant.id : undefined;
+    const farmProblem = farm && (getFarmTileProblem(state.grid, hoverPos, redrawId)
+      ?? (!redrawId && !this.canAfford(state, farm.cost) ? 'Not enough money' : undefined));
+    const result = farm ? { valid: !farmProblem, reason: farmProblem } : canPlaceBuilding(
       state.grid, hoverPos, activeType,
       state.resources, this.movingBuilding ? true : this.unlimitedMoney, state.buildings,
       activeDensity, orientation, ignoreBuildingId,
@@ -1181,7 +1180,7 @@ export class BuildMode {
     );
     const { gradingCost } = quote;
     // Building over a smaller road costs only the difference.
-    const totalCost = Math.max(
+    const totalCost = farm?.cost ?? Math.max(
       0, quote.totalCost - getRoadUpgradeCredit(state.grid, hoverPos, activeType, state.buildings, orientation).credit,
     );
     const invalidHint = !result.valid && result.reason && result.reason !== 'Cell occupied' && result.reason !== 'Not enough money'

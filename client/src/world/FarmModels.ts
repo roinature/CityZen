@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type Grid, type HeightField, type PlacedBuilding } from '@cityzen/shared';
 
+import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 
@@ -14,6 +15,7 @@ interface Box {
 interface Animal {
   x: number;
   z: number;
+  scale: number;
   parts: Box[];
 }
 
@@ -23,6 +25,10 @@ const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; h
   autumn: { soil: '#80613e', rows: ['#b89840', '#c6a54d', '#a78b42', '#d4b05a'], height: 0.050, width: 0.14 },
   winter: { soil: '#675748', rows: ['#776453', '#7b6854', '#706050', '#7f6b58'], height: 0.008, width: 0.105 },
 };
+
+// Cattle use the traffic scale. Chickens are roughly one fifth as long.
+const CHICKEN_SCALE = CAR_SCALE * 0.19;
+const FENCE_SCALE = CAR_SCALE * 0.85;
 
 const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-animals'];
 const transform = new THREE.Object3D();
@@ -87,8 +93,8 @@ export class FarmModels {
     let index = 0;
     for (const [i, animal] of this.animals.entries()) {
       const phase = this.elapsed * 0.35 + i * 2.4;
-      const dx = Math.sin(phase) * 0.13;
-      const dz = Math.cos(phase * 0.7) * 0.10;
+      const dx = Math.sin(phase) * 0.13 * animal.scale;
+      const dz = Math.cos(phase * 0.7) * 0.10 * animal.scale;
       const dy = ((this.ground?.heightAt(animal.x + dx, animal.z + dz) ?? 0)
         - (this.ground?.heightAt(animal.x, animal.z) ?? 0)) / CELL_SIZE;
       for (const part of animal.parts) writeBox(this.animalMesh, index++, part, dx, dy, dz);
@@ -173,17 +179,23 @@ export class FarmModels {
       }
     };
     const fence = (x: number, z: number, w: number, d: number) => {
+      const postHeight = 0.21 * FENCE_SCALE;
+      const postWidth = 0.04 * FENCE_SCALE;
+      const railWidth = 0.022 * FENCE_SCALE;
       const rail = (sx: number, sz: number, length: number, alongX: boolean) => {
-        const steps = Math.ceil(length / 0.65);
+        const steps = Math.ceil(length / (0.65 * CAR_SCALE));
         for (let i = 0; i < steps; i++) {
           const offset = i * length / steps;
           const span = length / steps;
           const px = sx + (alongX ? offset : 0), pz = sz + (alongX ? 0 : offset);
           const cx = px + (alongX ? span / 2 : 0), cz = pz + (alongX ? 0 : span / 2);
-          solid.push({ x: px, z: pz, y: heightAt(px, pz) + 0.105, w: 0.04, h: 0.21, d: 0.04, color: '#ad9472' });
+          solid.push({
+            x: px, z: pz, y: heightAt(px, pz) + postHeight / 2,
+            w: postWidth, h: postHeight, d: postWidth, color: '#ad9472',
+          });
           for (const y of [0.075, 0.145]) solid.push({
-            x: cx, z: cz, y: heightAt(cx, cz) + y, w: alongX ? span : 0.022,
-            h: 0.025, d: alongX ? 0.022 : span, color: '#c5ad80',
+            x: cx, z: cz, y: heightAt(cx, cz) + y * FENCE_SCALE, w: alongX ? span : railWidth,
+            h: 0.025 * FENCE_SCALE, d: alongX ? railWidth : span, color: '#c5ad80',
           });
         }
       };
@@ -192,7 +204,7 @@ export class FarmModels {
     };
     const animal = (x: number, z: number, cow: boolean, i: number) => {
       const y = heightAt(x, z);
-      const scale = cow ? 1 : 0.37;
+      const scale = cow ? CAR_SCALE : CHICKEN_SCALE;
       const pale = cow ? '#e6dfc9' : i % 2 ? '#b67a52' : '#eee5cc';
       const dark = cow ? '#39312c' : pale;
       const parts: Box[] = [];
@@ -203,7 +215,7 @@ export class FarmModels {
       if (cow) add(-0.045, 0.18, 0, 0.075, 0.035, 0.134, dark);
       else add(0.185, 0.20, 0, 0.055, 0.06, 0.055, '#bb493a');
       for (const dx of [-0.085, 0.085]) for (const dz of [-0.042, 0.042]) add(dx, 0.043, dz, 0.027, 0.086, 0.027, dark);
-      this.animals.push({ x, z, parts });
+      this.animals.push({ x, z, scale, parts });
     };
 
     for (const { b, farm, entrance } of sites) {
