@@ -419,6 +419,25 @@ test('a contractor truck delivers two workers, waits for completion, collects th
   manager.clear();
 });
 
+test('a road waiting for its contractor truck is sent one before other work', async () => {
+  const { room } = createEmergencyTestRoom();
+  room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);
+  // Other work, such as Auto maintain orders, is already waiting when the road is placed.
+  for (const x of [10, 14, 25]) assert.ok(room.placeBuilding('p1', { x, z: 13 }, BuildingType.HEALTH_CLINIC).success);
+  assert.ok(room.placeBuilding('p1', { x: 30, z: 11 }, BuildingType.ROAD_STREET).success);
+  const road = room.state.buildings.find(b => b.position.x === 30 && b.position.z === 11)!;
+  // A long job, so the road is still waiting when the first truck can leave.
+  road.construction!.end = road.construction!.start + 1e9;
+  const manager = new CarManager(new THREE.Scene()); manager.setMaxCars(0);
+  const claimed: string[] = [];
+  manager.claimConstructionCrew = async id => { claimed.push(id); return room.claimConstructionCrew(id).success; };
+  manager.onConstructionCrewReady = id => { room.startConstructionCrew(id); };
+  manager.emergencyCrews = { deploy: () => true, working: () => false, recall() {}, aboard: () => false, release() {} };
+  for (let i = 0; i < 600 && !claimed.length; i++) { manager.update(1 / 60, room.state); await Promise.resolve(); }
+  assert.equal(claimed[0], road.id, 'the road gets the first truck');
+  manager.clear();
+});
+
 test('a cancelled construction job collects its delivered crew before the truck leaves', async () => {
   const { room } = createEmergencyTestRoom(); room.addPlayer('p1', 'Mayor');
   room.placeBuilding('p1', { x: 6, z: 13 }, BuildingType.FIRE_STATION); finishConstruction(room.state);

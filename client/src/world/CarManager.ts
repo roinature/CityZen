@@ -23,6 +23,7 @@ import {
   getEffectiveFleetSize, operatingCity,
   getEffectiveSize,
   isRailTrack,
+  isRoad,
   isRoadDrivable,
 } from '@cityzen/shared';
 import { getTransitTrafficFactor, type BusLine } from '@cityzen/shared';
@@ -336,6 +337,9 @@ interface Depot {
 
 const MAX_SERVICE_VEHICLES = 40;
 const DRIVEWAY_SPEED = 0.9;
+/** Contractor trucks out at once for roads and railways, and as many again for all work together. */
+const CONSTRUCTION_TRUCKS = 4;
+const isConstructionSegment = (b: PlacedBuilding) => isRoad(b.type) || isRailTrack(b.type);
 const MIN_TRIP = 6;
 
 const rand = ([a, b]: readonly [number, number]): number => a + Math.random() * (b - a);
@@ -538,6 +542,8 @@ export class CarManager {
   private constructionState: CityState | null = null;
   private constructionDone = new Set<string>();
   private constructionRetry = new Map<string, number>();
+  /** Sites a contractor truck could reach when last tried. */
+  private constructionReachable = new Set<string>();
   private constructionScanAt = 0;
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
@@ -909,7 +915,7 @@ export class CarManager {
   }
 
   clear(): void {
-    this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear();
+    this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear(); this.constructionReachable.clear();
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
@@ -2230,44 +2236,81 @@ export class CarManager {
     return true;
   }
 
-  /** Contractor vehicles use existing road entrances/garages; unreachable sites keep automatic work. */
+  /**
+   * Contractor vehicles use existing road entrances/garages; unreachable sites keep automatic work.
+   * Roads and railways go first, with trucks of their own: other work, such as what Auto maintain
+   * orders, waits while a road or railway a truck can reach is still waiting for one.
+   */
   private dispatchConstruction(net: RoadNetwork, state: CityState | null): void {
     if (!state || !this.claimConstructionCrew || !this.emergencyCrews || this.time < this.constructionScanAt) return;
     this.constructionScanAt = this.time + .2;
-    if (this.cars.filter(c => c.constructionTrip).length >= 4) return;
     const now = state.clock?.gameTimeMs ?? 0;
-    for (const b of state.buildings) {
-      const c = b.construction;
-      if (!c || c.crewStarted || !isUnderConstruction(b, now) || this.constructionDone.has(b.id)
-        || this.time < (this.constructionRetry.get(b.id) ?? 0)) continue;
-      this.constructionRetry.set(b.id, this.time + 1);
-      const access = this.findAccess(net, b);
-      if (!access) continue;
-      const sources = [
-        ...net.entries.map(gate => ({ tile: gate.tile, dirs: [gate.dir], entering: true, depot: null as Depot | null })),
-        ...[...this.depots.values()].map(depot => ({ tile: depot.tile, dirs: [0, 1, 2, 3], entering: false, depot })),
-      ].sort((a, b) => Math.hypot(a.tile.x - access.tile.x, a.tile.z - access.tile.z) - Math.hypot(b.tile.x - access.tile.x, b.tile.z - access.tile.z));
-      for (const source of sources) {
-        const steps = net.findRoute(source.tile, source.dirs, { tile: access.tile, exitDir: -1 });
-        if (!steps?.length) continue;
-        const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
-        if (path.xs.length < 2) continue;
-        if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
-        if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
-        if (typeof window !== 'undefined') this.ensurePickupModel();
-        const mesh = createConstructionTruck(createContactShadow);
-        const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
-        car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
-        this.cars.push(car); this.constructionDone.add(b.id);
-        const trip = car.constructionTrip;
-        void this.claimConstructionCrew(b.id).then(accepted => {
-          if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
-          trip.phase = accepted ? 'driving' : 'returning';
-          if (!accepted) this.requestRetirement(car);
-        }).catch(() => { if (this.cars.includes(car)) { trip.phase = 'returning'; this.requestRetirement(car); } });
-        return;
-      }
+    const byId = new Map(state.buildings.map(b => [b.id, b]));
+    let segmentTrips = 0, otherTrips = 0;
+    for (const car of this.cars) {
+      if (!car.constructionTrip) continue;
+      const site = byId.get(car.constructionTrip.siteId);
+      if (site && isConstructionSegment(site)) segmentTrips++; else otherTrips++;
     }
+    // A road or railway segment already waiting for a crew is on a stroke whose crew is coming.
+    const waiting = state.buildings.filter(b => b.construction && !b.construction.crewStarted
+      && !(b.construction.crewPending && isConstructionSegment(b))
+      && !this.constructionDone.has(b.id) && isUnderConstruction(b, now));
+    for (const id of this.constructionReachable) if (!byId.has(id) || this.constructionDone.has(id)) this.constructionReachable.delete(id);
+    let roadsWaiting = false;
+    if (segmentTrips < CONSTRUCTION_TRUCKS) {
+      for (const b of waiting) {
+        if (!isConstructionSegment(b)) continue;
+        const sent = this.sendConstructionTruck(net, b);
+        if (sent === 'sent') return;
+        if (sent === 'waiting') roadsWaiting = true;
+      }
+    } else {
+      roadsWaiting = waiting.some(b => isConstructionSegment(b) && this.constructionReachable.has(b.id));
+    }
+    if (roadsWaiting || segmentTrips + otherTrips >= CONSTRUCTION_TRUCKS) return;
+    for (const b of waiting) {
+      if (!isConstructionSegment(b) && this.sendConstructionTruck(net, b) === 'sent') return;
+    }
+  }
+
+  /**
+   * Try to send a contractor truck to one site. 'waiting' means a truck can reach it but has not
+   * left yet (tried a moment ago, or its starting spot is taken); 'unreachable' that none can.
+   */
+  private sendConstructionTruck(net: RoadNetwork, b: PlacedBuilding): 'sent' | 'waiting' | 'unreachable' {
+    const tried = () => this.constructionReachable.has(b.id) ? 'waiting' : 'unreachable';
+    if (this.time < (this.constructionRetry.get(b.id) ?? 0)) return tried();
+    this.constructionRetry.set(b.id, this.time + 1);
+    this.constructionReachable.delete(b.id);
+    const access = this.findAccess(net, b);
+    if (!access) return 'unreachable';
+    const sources = [
+      ...net.entries.map(gate => ({ tile: gate.tile, dirs: [gate.dir], entering: true, depot: null as Depot | null })),
+      ...[...this.depots.values()].map(depot => ({ tile: depot.tile, dirs: [0, 1, 2, 3], entering: false, depot })),
+    ].sort((a, b) => Math.hypot(a.tile.x - access.tile.x, a.tile.z - access.tile.z) - Math.hypot(b.tile.x - access.tile.x, b.tile.z - access.tile.z));
+    for (const source of sources) {
+      const steps = net.findRoute(source.tile, source.dirs, { tile: access.tile, exitDir: -1 });
+      if (!steps?.length) continue;
+      const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
+      if (path.xs.length < 2) continue;
+      if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
+      this.constructionReachable.add(b.id);
+      if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
+      if (typeof window !== 'undefined') this.ensurePickupModel();
+      const mesh = createConstructionTruck(createContactShadow);
+      const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
+      car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
+      this.cars.push(car); this.constructionDone.add(b.id);
+      const trip = car.constructionTrip;
+      void this.claimConstructionCrew!(b.id).then(accepted => {
+        if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
+        trip.phase = accepted ? 'driving' : 'returning';
+        if (!accepted) this.requestRetirement(car);
+      }).catch(() => { if (this.cars.includes(car)) { trip.phase = 'returning'; this.requestRetirement(car); } });
+      return 'sent';
+    }
+    return tried();
   }
 
   private moveConstructionCrew(car: Car): boolean {

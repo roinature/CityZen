@@ -132,6 +132,22 @@ test('a town that needed nothing is not handed to the planner again until it cha
   } finally { host.stop(); }
 });
 
+test('a town that is building a road is left to finish it before Auto maintain orders more work', () => {
+  const { host, worked, run } = fixture();
+  const room = (host as unknown as { rooms: Map<string, CityRoom> }).rooms.get('Wellford')!;
+  assert.ok(room.placeBuilding('owner', { x: 20, z: 21 }, BuildingType.ROAD_STREET).success);
+  const road = room.state.buildings.find(b => b.type === BuildingType.ROAD_STREET)!;
+  road.construction!.end = Number.MAX_SAFE_INTEGER;
+  try {
+    host.setAutoMaintenance(SETTINGS);
+    run(120);
+    assert.deepEqual(worked, ['Dryden'], 'only the town with no road being built');
+    for (const b of room.state.buildings) if (b.id === road.id) delete b.construction;
+    run(120);
+    assert.deepEqual([...worked].sort(), ['Dryden', 'Wellford'], 'and the other once its road is built');
+  } finally { host.stop(); }
+});
+
 test('after a slow look the next town waits, the longer the slower it was', () => {
   const looksBy = (msPerLook: number) => {
     const { host, run } = fixture();

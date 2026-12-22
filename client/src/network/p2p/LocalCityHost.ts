@@ -44,6 +44,7 @@ import {
   isPackedPopulation,
   isRailTrack,
   isRoad,
+  isUnderConstruction,
   isUtilityConduit,
   isZone,
   newId,
@@ -149,6 +150,12 @@ const AUTO_MAINTAIN_TICKS = 5;
 const AUTO_MAINTAIN_REST = 40;
 /** A town that needed nothing is looked at again once its buildings change, or after this many ticks anyway. */
 const AUTO_MAINTAIN_IDLE_TICKS = 60;
+
+/** Whether a road or railway in the town is still being built. */
+function buildingTransport(city: CityState): boolean {
+  const now = city.clock?.gameTimeMs ?? 0;
+  return city.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && isUnderConstruction(b, now));
+}
 
 /** Changes when a town's buildings are placed, removed, grow or finish building: what Auto maintain plans from. */
 function maintenanceSignature(city: CityState): string {
@@ -311,6 +318,11 @@ export class LocalCityHost {
     const cityId = this.maintainQueue.shift() ?? '';
     const room = this.rooms.get(cityId);
     if (!room) return;
+    // Roads and railways are built first: new work would take their contractor trucks.
+    if (buildingTransport(room.state)) {
+      this.ticksToMaintain = 1;
+      return;
+    }
     // Copying a town to the worker and weighing up its neighbours' water holds up the page,
     // so a town that needed nothing is left alone until it has changed.
     const tick = room.state.tick;

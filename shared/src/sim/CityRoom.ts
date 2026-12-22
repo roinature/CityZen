@@ -457,42 +457,63 @@ export class CityRoom {
     c.crewPending = true;
     c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
     this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
-    // Keep the rest of the same road/rail stroke behind a delayed first segment.
-    const queue = [b], seen = new Set([b.id]);
-    const byStart = new Map<number, PlacedBuilding[]>();
-    for (const candidate of this.state.buildings) if (candidate.construction) {
-      const list = byStart.get(candidate.construction.start) ?? [];
-      list.push(candidate); byStart.set(candidate.construction.start, list);
-    }
-    while (queue.length) {
-      const previous = queue.shift()!;
-      if (!isRoad(previous.type) && !isRailTrack(previous.type)) continue;
-      const size = getEffectiveSize(previous.type, previous.orientation);
-      for (const next of byStart.get(previous.construction!.end) ?? []) {
-        const work = next.construction;
-        if (seen.has(next.id) || !work || work.crewStarted || work.start !== previous.construction!.end
-          || isRoad(next.type) !== isRoad(previous.type) || isRailTrack(next.type) !== isRailTrack(previous.type)) continue;
-        const dx = Math.abs(next.position.x - previous.position.x), dz = Math.abs(next.position.z - previous.position.z);
-        if (!((dx === size.w && dz === 0) || (dz === size.d && dx === 0))) continue;
-        seen.add(next.id); queue.push(next);
-        work.crewPending = true; work.crewDeadline ??= c.crewDeadline;
-        this.broadcast(S2C.BUILDING_UPDATED, { building: next, resources: this.state.resources });
-      }
+    // The rest of the same road/rail stroke waits for this crew, which builds it all.
+    for (const next of this.strokeAfter(b, work => !work.crewStarted)) {
+      next.construction!.crewPending = true;
+      next.construction!.crewDeadline ??= c.crewDeadline;
+      this.broadcast(S2C.BUILDING_UPDATED, { building: next, resources: this.state.resources });
     }
     this.onMutated();
     return { success: true };
   }
 
-  /** Start the original work duration after the delivered crew reaches the work point. */
+  /**
+   * The segments of a road or rail stroke that come after `b`, in order: each starts as the one
+   * before it ends, beside it, and is of the same kind.
+   */
+  private strokeAfter(b: PlacedBuilding, include: (work: NonNullable<PlacedBuilding['construction']>) => boolean): PlacedBuilding[] {
+    if (!isRoad(b.type) && !isRailTrack(b.type)) return [];
+    const byStart = new Map<number, PlacedBuilding[]>();
+    for (const candidate of this.state.buildings) if (candidate.construction) {
+      const list = byStart.get(candidate.construction.start) ?? [];
+      list.push(candidate); byStart.set(candidate.construction.start, list);
+    }
+    const stroke: PlacedBuilding[] = [];
+    const queue = [b], seen = new Set([b.id]);
+    while (queue.length) {
+      const previous = queue.shift()!;
+      const size = getEffectiveSize(previous.type, previous.orientation);
+      for (const next of byStart.get(previous.construction!.end) ?? []) {
+        const work = next.construction;
+        if (seen.has(next.id) || !work || !include(work) || work.start !== previous.construction!.end
+          || isRoad(next.type) !== isRoad(previous.type) || isRailTrack(next.type) !== isRailTrack(previous.type)) continue;
+        const dx = Math.abs(next.position.x - previous.position.x), dz = Math.abs(next.position.z - previous.position.z);
+        if (!((dx === size.w && dz === 0) || (dz === size.d && dx === 0))) continue;
+        seen.add(next.id); queue.push(next); stroke.push(next);
+      }
+    }
+    return stroke;
+  }
+
+  /**
+   * Start the original work duration after the delivered crew reaches the work point. On a road
+   * or railway the one crew then goes on through the rest of its stroke, segment after segment.
+   */
   startConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
     if (!b || !c) return { success: false };
     if (!c.crewPending) return { success: !!c.crewStarted };
-    const duration = Math.max(GAME_MS_PER_TICK, c.end - c.start);
-    c.start = Math.max(this.state.clock.gameTimeMs, c.start);
-    c.end = c.start + duration;
-    c.crewPending = false; c.crewStarted = true; delete c.crewDeadline;
-    this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    const stroke = this.strokeAfter(b, work => !!work.crewPending);
+    let start = Math.max(this.state.clock.gameTimeMs, c.start);
+    for (const segment of [b, ...stroke]) {
+      const work = segment.construction!;
+      const duration = Math.max(GAME_MS_PER_TICK, work.end - work.start);
+      work.start = start;
+      work.end = start + duration;
+      start = work.end;
+      work.crewPending = false; work.crewStarted = true; delete work.crewDeadline;
+      this.broadcast(S2C.BUILDING_UPDATED, { building: segment, resources: this.state.resources });
+    }
     this.onMutated();
     return { success: true };
   }
