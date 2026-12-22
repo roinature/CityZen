@@ -159,6 +159,7 @@ function getTargetCandidates(
         isZone(b.type) ||
         (b.type !== BuildingType.PARK &&
           b.type !== BuildingType.PARKING &&
+          b.type !== BuildingType.STUNT_RAMP &&
           b.type !== BuildingType.HEALTH_CEMETERY &&
           b.type !== BuildingType.ART_SCULPTURE_PARK &&
           !KIND_SERVICE_BUILDINGS.fire.includes(b.type))

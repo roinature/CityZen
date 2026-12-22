@@ -119,8 +119,8 @@ export class SecondaryToolbar {
     );
 
     this.nightBtn = this.createButton(
-      'Night View',
-      'Toggle Day / Night',
+      'Skip to Dusk',
+      'Jump ahead to nightfall',
       SECONDARY_ICONS.night,
       () => this.callbacks.onToggleNight(),
     );
@@ -239,12 +239,22 @@ export class SecondaryToolbar {
     this.dock.addEventListener('focusout', () => hide());
   }
 
+  /** The day/night button skips to whichever comes next: dawn at night, dusk by day. */
   setNight(isNight: boolean): void {
     this.nightBtn.innerHTML = isNight ? SECONDARY_ICONS.day : SECONDARY_ICONS.night;
     this.nightBtn.setAttribute('aria-pressed', String(isNight));
-    this.nightBtn.setAttribute('aria-label', isNight ? 'Day View' : 'Night View');
-    this.nightBtn.dataset.tooltipTitle = isNight ? 'Day View' : 'Night View';
-    this.nightBtn.dataset.tooltipSub = isNight ? 'Switch to daylight' : 'Switch to night';
+    this.nightBtn.setAttribute('aria-label', isNight ? 'Skip to Dawn' : 'Skip to Dusk');
+    this.nightBtn.dataset.tooltipTitle = isNight ? 'Skip to Dawn' : 'Skip to Dusk';
+    this.setTimeOfDay(this.timeOfDay);
+  }
+
+  private timeOfDay = '';
+
+  /** Shows the time of day, e.g. "14:05", under the day/night button's name. */
+  setTimeOfDay(time: string): void {
+    this.timeOfDay = time;
+    const ahead = this.nightBtn.getAttribute('aria-pressed') === 'true' ? 'daybreak' : 'nightfall';
+    this.nightBtn.dataset.tooltipSub = time ? `It's ${time} · jump ahead to ${ahead}` : `Jump ahead to ${ahead}`;
   }
 
   setExploreActive(kind: ExploreKind | null): void {

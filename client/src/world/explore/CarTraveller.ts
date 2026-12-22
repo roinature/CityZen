@@ -40,8 +40,18 @@ const MAX_SURFACE_PITCH = 0.45;
 const MAX_SURFACE_ROLL = 0.25;
 /** Gravity, in cells/s². */
 const GRAVITY = 9.81 / DRIVING_METRES_PER_CELL;
-/** How far the ground may fall away under the car in one frame before it leaves it, in cells. */
-const AIR_GAP = 0.003;
+/**
+ * Suspension droop, in cells: this far above its rest height the wheels still
+ * reach the ground and grip. Higher than that, the car is flying.
+ */
+const DROOP = 0.02;
+/** Touchdown speed into the ground (cells/s) that sounds as a thud: about a half-metre drop. */
+const HARD_LANDING = 0.3;
+/** Body dip on touchdown: downward speed given to the body per cell/s of impact, and how fast it recovers (rad/s). */
+const LANDING_SQUAT = 0.5;
+const SQUAT_RATE = 14;
+/** Furthest the body dips on its springs, in cells. */
+const MAX_SQUAT = 0.015;
 /** Most the nose tips while airborne, following the flight path, in radians. */
 const MAX_AIR_PITCH = 0.6;
 // Keep the collision envelope around the imported Civic and its mirrors.
@@ -147,7 +157,19 @@ export class CarTraveller implements Traveller {
   private surfacePitch = 0;
   /** Vertical speed, cells/s: up a ramp, and through the air once off an edge. */
   private vy = 0;
+  /** Wheels clear of the ground: no drive, brakes or steering until it lands. */
   private airborne = false;
+  /**
+   * Slope of the path under the wheels along the direction of travel, in
+   * radians. `v` is speed along that path, so the car covers v·cos(climb) over
+   * the ground and rises at v·sin(climb). In the air it keeps the slope it left with.
+   */
+  private climb = 0;
+  /** Height still to make up, eased out, after a kerb or step lifted the wheels at once (0 or below). */
+  private kerb = 0;
+  /** The body's dip on its springs after a landing, and its rate. */
+  private squat = 0;
+  private squatVel = 0;
   /** Height of the surface under the car's centre: road, sidewalk, plinth or deck. */
   private floor = ROAD_Y;
   private surfaceRoll = 0;
@@ -427,6 +449,16 @@ export class CarTraveller implements Traveller {
     if (model && !this.target) updateVehicleDamage(model, dt);
     const accel = (this.v - oldSpeed) / Math.max(dt, 1e-4);
     const yawRate = this.dynamics.yawRate;
+    if (model) {
+      // Brake lamps on the brake, or on the pedal that works against the way it rolls; signals follow the steering.
+      const braking = input.action || (input.back && this.v > 0.05) || (input.forward && this.v < -0.05);
+      const turning = Math.abs(this.v) > 0.05 || input.forward || input.back;
+      model.userData.lamps = {
+        brake: braking || (Math.abs(this.v) < 0.02 && !input.forward && !input.back),
+        left: turning && input.left && !input.right,
+        right: turning && input.right && !input.left,
+      };
+    }
     this.bumpTraffic(world);
 
     // The body squats under power, dives under braking and leans out of turns.
@@ -468,8 +500,10 @@ export class CarTraveller implements Traveller {
     const yaw = this.yaw + yawRate * h;
     if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
 
-    const dx = Math.cos(this.yaw + this.dynamics.slip) * this.v * h;
-    const dz = -Math.sin(this.yaw + this.dynamics.slip) * this.v * h;
+    // Speed is along the surface (or the launch path): on a slope less of it is over the ground.
+    const run = this.v * Math.cos(this.climb) * h;
+    const dx = Math.cos(this.yaw + this.dynamics.slip) * run;
+    const dz = -Math.sin(this.yaw + this.dynamics.slip) * run;
     if (!this.blocked(world, this.x + dx, this.z + dz, this.yaw)) {
       this.x += dx;
       this.z += dz;
@@ -604,10 +638,15 @@ export class CarTraveller implements Traveller {
   /**
    * Rest the car on the surface under its wheels: road, kerb, sidewalk, lot
    * slab, plinth or ramp, tilted to their heights. A wheel over a drop takes
-   * no weight: with the car's centre still over the ledge it stays level, and
-   * once the centre is past it the car leaves the ground. Off the ground it
-   * flies under gravity, keeping the speed it left with (up a ramp, that is a
-   * jump), nose following its path, until it lands. `snap` sets it down at once.
+   * no weight: the car keeps the line of the wheels still on the ground, so it
+   * stays level on a ledge and holds a ramp's angle as its nose passes the lip.
+   *
+   * Vertically the ground can only push the car up, never hold it down. On
+   * the ground it rises and falls with the slope at v·sin(slope); when the
+   * ground drops away faster than gravity brings the car down (past a ramp's
+   * lip, over a crest, off a ledge) it flies on as a projectile with the
+   * velocity it had, so the jump follows from its speed and the slope it left:
+   * v²·sin(2·slope)/g on the level. `snap` sets it down at once.
    */
   private settle(world: ExploreWorld, dt: number, snap = false): void {
     // The car never drives into a plinth too tall to climb, so one under its
@@ -620,10 +659,14 @@ export class CarTraveller implements Traveller {
     const axle = this.halfLength * WHEEL_BASE, track = this.motorcycle ? 0 : this.halfWidth * WHEEL_TRACK;
     const at = (a: number, b: number) => this.surfaceY(world, this.x + fx * axle * a + rx * track * b, this.z + fz * axle * a + rz * track * b, from);
     const centre = at(0, 0);
-    // A wheel over a ledge, up or down, bears nothing: the car rests on the rest.
+    const borne = (y: number) => Math.abs(y - centre) <= CLIMB;
+    // A wheel over a ledge, up or down, bears nothing: it follows the line
+    // from the opposite wheel through the centre, if that one is on the ground.
     const wheel = (a: number, b: number) => {
       const y = at(a, b);
-      return Math.abs(y - centre) > CLIMB ? centre : y;
+      if (borne(y)) return y;
+      const opposite = at(-a, -b);
+      return borne(opposite) ? 2 * centre - opposite : centre;
     };
     const fl = wheel(1, -1), fr = wheel(1, 1), rl = wheel(-1, -1), rr = wheel(-1, 1);
     const front = Math.max(fl, fr), rear = Math.max(rl, rr);
@@ -632,36 +675,44 @@ export class CarTraveller implements Traveller {
     // Height of each contact above the centre once tilted; lift until none digs in.
     const dp = Math.tan(pitch) * axle * CELL_SIZE, dr = Math.tan(roll) * track * CELL_SIZE;
     const target = CAR_Y - ROAD_Y + Math.max(fl - dp - dr, fr - dp + dr, rl + dp - dr, rr + dp + dr, centre);
+    // Slope of that surface the way the car is travelling, which in a slide is not quite where it points.
+    const slip = this.dynamics.slip;
+    const slope = Math.atan(Math.tan(pitch) * Math.cos(slip) + Math.tan(roll) * Math.sin(slip));
 
     if (snap || dt <= 0) {
       if (snap) {
         this.rideY = target;
         this.surfacePitch = pitch;
         this.surfaceRoll = roll;
-        this.vy = 0;
+        this.climb = slope;
+        this.vy = this.kerb = this.squat = this.squatVel = 0;
         this.airborne = false;
       }
       return;
     }
     const y = this.rideY;
-    if (!this.airborne && target < y + this.vy * dt - AIR_GAP) this.airborne = true;
-    if (this.airborne) {
+    // Where gravity alone would take it this frame.
+    const free = y + this.vy * dt - 0.5 * GRAVITY * dt * dt;
+    if (free > target) {
+      this.rideY = free;
       this.vy -= GRAVITY * dt;
-      this.rideY += this.vy * dt;
-      if (this.rideY <= target) {
-        this.rideY = target;
-        this.vy = 0;
-        this.airborne = false;
-        this.dynamics.synchronize(this.v);
-      }
+      if (free - target > DROOP) this.airborne = true;
     } else {
-      // Kerbs and ramps lift it smoothly; downhill it follows the ground.
-      this.rideY = target > y ? y + (target - y) * (1 - Math.exp(-dt * 20)) : target;
-      this.vy = (this.rideY - y) / dt;
+      if (this.airborne) this.land(world, slope);
+      const vy = this.v * Math.sin(slope);
+      // A kerb or tread lifts the wheels at once; the body follows smoothly.
+      if (!this.airborne) this.kerb = Math.max(-CLIMB, this.kerb - Math.max(0, target - (y + vy * dt)));
+      this.rideY = target;
+      this.vy = vy;
+      this.climb = slope;
+      this.airborne = false;
     }
+    this.kerb *= Math.exp(-dt * 20);
+    [this.squat, this.squatVel] = spring(this.squat, this.squatVel, 0, SQUAT_RATE, dt);
+    if (this.squat < -MAX_SQUAT) { this.squat = -MAX_SQUAT; this.squatVel = Math.max(0, this.squatVel); }
     if (this.airborne) {
       // The nose follows the flight path: barely at speed, tipping over the edge when slow.
-      const flight = Math.atan(this.vy / Math.max(Math.abs(this.v), 0.3)) * (this.v < 0 ? -1 : 1);
+      const flight = Math.atan(this.vy / Math.max(Math.abs(this.v * Math.cos(this.climb)), 0.3)) * (this.v < 0 ? -1 : 1);
       const air = THREE.MathUtils.clamp(flight, -MAX_AIR_PITCH, MAX_AIR_PITCH);
       this.surfacePitch += (air - this.surfacePitch) * (1 - Math.exp(-dt * 4));
       this.surfaceRoll += (0 - this.surfaceRoll) * (1 - Math.exp(-dt * 3));
@@ -672,12 +723,38 @@ export class CarTraveller implements Traveller {
     }
   }
 
+  /**
+   * Touch down on a surface sloping at `slope` along the way the car travels.
+   * The part of its velocity along the surface carries on as speed: all of it
+   * on a down-slope matching the fall, less on the flat. The part into the
+   * surface is the impact, taken by the springs, and by the bodywork if hard.
+   */
+  private land(world: ExploreWorld, slope: number): void {
+    const over = this.v * Math.cos(this.climb);
+    const impact = Math.max(0, over * Math.sin(slope) - this.vy * Math.cos(slope));
+    this.v = over * Math.cos(slope) + this.vy * Math.sin(slope);
+    this.dynamics.synchronize(this.v);
+    this.squatVel -= impact * LANDING_SQUAT;
+    if (impact < HARD_LANDING) return;
+    world.onCrash?.(Math.min(1, impact / CRASH_FULL_SPEED));
+    const model = this.body.children[0];
+    const dent = model ? absorbBump(model, impact) : 0;
+    if (model && dent > 0) {
+      // Nose first when it came down steeply, else tail first.
+      const end = this.surfacePitch <= 0 ? 1 : -1;
+      const dx = Math.cos(this.yaw) * end, dz = -Math.sin(this.yaw) * end;
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
+      this.dynamics.damage = vehicleDamage(model);
+    }
+  }
+
   private pose(): void {
-    this.object.position.set(this.x * CELL_SIZE, this.rideY, this.z * CELL_SIZE);
+    this.object.position.set(this.x * CELL_SIZE, this.rideY + this.kerb, this.z * CELL_SIZE);
     // Tilt with the surface under the wheels; the body's own pitch and roll from driving sit on top.
     this.object.rotation.set(0, this.yaw, this.surfacePitch);
     this.body.rotation.set(this.roll + this.surfaceRoll, 0, this.pitch);
     this.driverRoot.rotation.copy(this.body.rotation);
+    this.body.position.y = this.driverRoot.position.y = this.squat;
   }
 
   private holdStill(dt: number): void {
@@ -821,8 +898,8 @@ export class CarTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     if (view === 1) {
       const hx = Math.cos(this.yaw), hz = -Math.sin(this.yaw);
-      out.position.set(cx + hx * this.halfLength * .35, this.rideY + this.top * .85, cz + hz * this.halfLength * .35);
-      out.look.set(cx + hx * 3, this.rideY + this.top * .75, cz + hz * 3);
+      out.position.set(cx + hx * this.halfLength * .35, this.rideY + this.kerb + this.top * .85, cz + hz * this.halfLength * .35);
+      out.look.set(cx + hx * 3, this.rideY + this.kerb + this.top * .75, cz + hz * 3);
       out.rigid = true;
       return;
     }

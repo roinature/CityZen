@@ -7,6 +7,14 @@ const RELEASE_GRACE_MS = 120;
 /** Radians turned by dragging the height of the map. */
 const ORBIT_SPEED = Math.PI * 1.2;
 
+/** Takes over the view while building from a trip: drags turn the trip's camera instead of panning the map. */
+export interface MapLook {
+  /** Pixels dragged across the view. */
+  lookBy(dx: number, dy: number): void;
+  /** Above 1 moves the camera farther away. */
+  zoomBy(factor: number): void;
+}
+
 export class MapInput {
   private pointers = new Map<number, PointerEvent>();
   private start: PointerEvent | null = null;
@@ -22,6 +30,8 @@ export class MapInput {
   onTap: ((clientX: number, clientY: number) => void) | null = null;
   /** Off while the player is exploring the city: the map is not being edited or panned. */
   enabled = true;
+  /** When set, camera gestures go here instead of to the city camera. */
+  look: MapLook | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -43,7 +53,8 @@ export class MapInput {
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
-      if (!this.enabled) return;
+      // A trip zooms its own camera from its own wheel handler.
+      if (!this.enabled || this.look) return;
       this.camera.zoomByWheel(event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY);
     }, { passive: false });
     window.addEventListener('blur', () => this.cancel());
@@ -155,7 +166,7 @@ export class MapInput {
       const nextAngle = Math.atan2(nextSecond.clientY - nextFirst.clientY, nextSecond.clientX - nextFirst.clientX);
       // Twisting two fingers turns the map with them.
       const twist = Math.atan2(Math.sin(nextAngle - angle), Math.cos(nextAngle - angle));
-      if (distance > 30) this.camera.orbit(twist, 0);
+      if (distance > 30 && !this.look) this.camera.orbit(twist, 0);
       const nextDistance = Math.hypot(nextFirst.clientX - nextSecond.clientX, nextFirst.clientY - nextSecond.clientY);
       this.moveCamera(
         (first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2,
@@ -188,7 +199,8 @@ export class MapInput {
       const scale = ORBIT_SPEED / this.canvas.clientHeight;
       this.canvas.classList.add('panning');
       this.build.clearHover();
-      this.camera.orbit((from.clientX - event.clientX) * scale, (event.clientY - from.clientY) * scale * 0.6);
+      if (this.look) this.look.lookBy(event.clientX - from.clientX, event.clientY - from.clientY);
+      else this.camera.orbit((from.clientX - event.clientX) * scale, (event.clientY - from.clientY) * scale * 0.6);
     } else if (this.cameraOnly || (this.moved && (
       event.pointerType === 'touch' || this.build.getToolMode() === 'pointer' || this.build.isMoving()
     ))) {
@@ -239,6 +251,11 @@ export class MapInput {
     const centerX = bounds.left + bounds.width / 2;
     const centerY = bounds.top + bounds.height / 2;
     this.canvas.classList.add('panning');
+    if (this.look) {
+      this.look.lookBy(toX - fromX, toY - fromY);
+      if (zoomFactor !== 1) this.look.zoomBy(zoomFactor);
+      return;
+    }
     this.camera.moveMap(fromX - centerX, fromY - centerY, toX - centerX, toY - centerY, bounds.height, zoomFactor);
   }
 }

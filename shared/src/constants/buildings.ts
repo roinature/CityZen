@@ -250,6 +250,16 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     height: 0.15,
   },
 
+  [BuildingType.STUNT_RAMP]: {
+    type: BuildingType.STUNT_RAMP,
+    label: 'Stunt Ramp',
+    cost: BUILD_COST[BuildingType.STUNT_RAMP],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_RAMP] },
+    color: '#d8362b',
+    height: 0.25,
+  },
+
   // === UTILITY CONDUITS ===
   [BuildingType.UTILITY_POWER_LINE]: {
     type: BuildingType.UTILITY_POWER_LINE,

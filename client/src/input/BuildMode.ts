@@ -44,7 +44,12 @@ import {
   getWaterfrontFacing,
   replacesRoads,
   resolveWaterfrontOrientation,
+  HEADINGS,
+  isRoadDrivable,
+  type Heading,
 } from '@cityzen/shared';
+import { stuntRampFacing } from '../world/StuntRamps.js';
+import type { RoadTile } from '../world/RoadSurface.js';
 import { buildServiceRadiusMesh } from '../world/ServiceCoverageOverlay.js';
 import {
   BuildingFactory,
@@ -363,6 +368,8 @@ export class BuildMode {
   private movingBuilding: PlacedBuilding | null = null;
   private preferredOrientation: RoadOrientation = 'EW';
   private manualOrientationOverride: RoadOrientation | null = null;
+  /** The way a stunt ramp being placed or moved launches, once turned with R; null leaves it to face its road. */
+  private heading: Heading | null = null;
   private styleId: CityStyleId = 'classic';
   private previewMesh: THREE.Group | null = null;
   private previewMeshKey: string | null = null;
@@ -402,8 +409,8 @@ export class BuildMode {
   private touchDragAnchor: { finger: { x: number; z: number }; target: { x: number; z: number } } | null = null;
 
   onPaint: ((stroke: PlaceBuildingsPayload) => void) | null = null;
-  onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation) => void) | null = null;
-  onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation) => void) | null = null;
+  onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
+  onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
   onCancelMove: ((building: PlacedBuilding) => void) | null = null;
   onMoveStatusUpdate: ((building: PlacedBuilding | null, valid?: boolean, invalidReason?: string, rotatable?: boolean) => void) | null = null;
   onDemolish: ((pos: Position, layer: UtilityLayer) => void) | null = null;
@@ -440,6 +447,7 @@ export class BuildMode {
     }
     this.selectedType = type;
     this.manualOrientationOverride = null;
+    this.heading = null;
     this.lastPreviewKey = null;
     this.clearPreview();
     this.clearRectPreview();
@@ -452,6 +460,7 @@ export class BuildMode {
     this.movingBuilding = building;
     this.preferredOrientation = building.orientation ?? 'EW';
     this.manualOrientationOverride = building.orientation ?? null;
+    this.heading = building.heading ?? null;
     this.cancelInteraction();
     this.clearPreview();
     this.clearBulldozePreview();
@@ -482,6 +491,7 @@ export class BuildMode {
 
   isRotatableType(type: BuildingType): boolean {
     return isWaterfront(type)
+      || type === BuildingType.STUNT_RAMP
       || type === BuildingType.TRANS_HARBOR
       || isRailStation(type)
       || (!isZone(type) && !isRoad(type) && BUILDING_DEFS[type].size.w !== BUILDING_DEFS[type].size.d);
@@ -493,6 +503,13 @@ export class BuildMode {
   }
 
   rotateSelection(): void {
+    // A stunt ramp turns a quarter clockwise each time, starting from the way it stands.
+    if ((this.movingBuilding?.type ?? this.selectedType) === BuildingType.STUNT_RAMP) {
+      const from = this.heading ?? this.roadHeading(this.currentCityState, this.currentHoverPos);
+      this.heading = HEADINGS[(HEADINGS.indexOf(from) + 1) % HEADINGS.length];
+      this.lastPreviewKey = null;
+      return;
+    }
     this.preferredOrientation = this.preferredOrientation === 'EW' ? 'NS' : 'EW';
     this.manualOrientationOverride = this.preferredOrientation;
     this.hoverFlowDir = this.preferredOrientation === 'NS' ? 'S' : 'E';
@@ -810,6 +827,22 @@ export class BuildMode {
       .some(c => c.x === x && c.z === z);
   }
 
+  /** The way a stunt ramp left unturned would launch at `pos`: away from the road beside it, or north. */
+  private roadHeading(state: CityState | null | undefined, pos: Position | null | undefined): Heading {
+    if (!state || !pos) return 'N';
+    // The roads within two cells: enough to tell a straight street from a junction.
+    const roads = new Map<string, RoadTile>();
+    for (let x = pos.x - 2; x <= pos.x + 2; x++) {
+      for (let z = pos.z - 2; z <= pos.z + 2; z++) {
+        const id = state.grid[x]?.[z]?.buildingId;
+        const building = id ? state.buildings.find(item => item.id === id && isRoadDrivable(item.type)) : undefined;
+        if (building) roads.set(`${x},${z}`, { building, type: building.type, x, z });
+      }
+    }
+    const foot = stuntRampFacing({ id: '', type: BuildingType.STUNT_RAMP, position: pos, placedBy: '', placedAt: 0 }, roads);
+    return ({ S: 'N', N: 'S', W: 'E', E: 'W' } as const)[foot];
+  }
+
   private detectRoadAxisAt(state: CityState, x: number, z: number): RoadOrientation | null {
     const surfaceId = state.grid[x]?.[z]?.buildingId;
     if (!surfaceId) return null;
@@ -991,7 +1024,10 @@ export class BuildMode {
       : this.resolveHoverOrientation(state, hoverPos, activeType, ignoreBuildingId);
     const facing = (isWaterfront(activeType) || activeType === BuildingType.TRANS_HARBOR)
       ? getWaterfrontFacing(state.grid, hoverPos, activeType, orientation) ?? undefined
-      : undefined;
+      // A stunt ramp is shown the way it will stand: its foot at the edge opposite where it launches.
+      : activeType === BuildingType.STUNT_RAMP
+        ? ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[this.heading ?? this.roadHeading(state, hoverPos)]
+        : undefined;
     const conduitConnections = isUtilityConduit(activeType)
       ? this.computeHoverConduitConnections(state, hoverPos, activeType, orientation ?? 'EW')
       : undefined;
@@ -1392,7 +1428,7 @@ export class BuildMode {
     const orientation = this.currentCityState
       ? this.resolveHoverOrientation(this.currentCityState, pos, moving.type, moving.id)
       : moving.orientation;
-    this.onMoveBuilding?.(moving, pos, orientation);
+    this.onMoveBuilding?.(moving, pos, orientation, this.heading ?? undefined);
   }
 
   private placeAt(pos: Position): void {
@@ -1413,7 +1449,7 @@ export class BuildMode {
       const orientation = this.currentCityState
         ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
         : undefined;
-      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation);
+      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation, this.heading ?? undefined);
     }
   }
 

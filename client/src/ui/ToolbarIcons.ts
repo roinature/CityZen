@@ -292,6 +292,12 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<path d="M14 10h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8.5L18 6"/>',
   ),
 
+  [BuildingType.STUNT_RAMP]: svg(
+    '<path d="M3 19h18V8z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 19h18V8zM9 19v-3.7M15 19v-7.3"/>' +
+    '<path d="M13 5.5l4-2.2M17 3.3l-.4 2.6M17 3.3l-2.6-.3"/>',
+  ),
+
   // Utility conduits & stations without facade textures
   [BuildingType.UTILITY_POWER_LINE]: svg(
     '<path d="M12 3v18M8 7h8M6 12h12"/>' +

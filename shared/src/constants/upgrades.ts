@@ -73,6 +73,11 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Convenience Store', description: 'A shop and café make every fill-up a quick errand.', happinessBonus: 3 },
     { name: 'Fast-Charge Hub', description: 'High-power EV chargers sit beside the fuel pumps.', happinessBonus: 5 },
   ]),
+  [BuildingType.STUNT_RAMP]: makeTiers([
+    { name: 'Grippy Deck Plates', description: 'Fresh tread plate keeps tyres planted right up to the lip.', happinessBonus: 1 },
+    { name: 'Spectator Stand', description: 'A small grandstand turns every jump into a show.', happinessBonus: 2 },
+    { name: 'Floodlit Stunt Arena', description: 'Lights and a landing zone draw weekend crowds.', happinessBonus: 4 },
+  ]),
 
   // === ENERGY ===
   [BuildingType.ENERGY_SUBSTATION]: makeTiers([

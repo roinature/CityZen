@@ -2,7 +2,7 @@ import type {
   BuildingDemolishedPayload, BuildingType, BuildingUpdatedPayload, BuildingsPlacedPayload, CityListItem, CityState,
   EmergencyOutcomePayload, EmergencyRespondingPayload, EmergencyStartedPayload, ErrorPayload, GameClock,
   MigrationEventPayload, PlaceBuildingsPayload, PlacedBuilding, Player, PopulationSummary, Position, ResourceState,
-  RoadOrientation, TaxRates, TownSettings, UtilityLayer, WorldState, WorldTickPayload, ZoneDensity, ZoneGrowthPayload,
+  Heading, RoadOrientation, TaxRates, TownSettings, UtilityLayer, WorldState, WorldTickPayload, ZoneDensity, ZoneGrowthPayload,
 } from '@cityzen/shared';
 
 /** Events a city connection pushes to the game UI. */
@@ -51,7 +51,7 @@ export interface CityConnection {
   /** Optional (P2P mode): the live state of one of the player's own towns, read-only. */
   getTownState?(cityId: string): CityState | null;
   expandTerritory?(fromCityId: string, direction: import('@cityzen/shared').EdgeDirection, cityName: string, playerName: string, playerId?: string): Promise<void>;
-  placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation): Promise<void>;
+  placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading): Promise<void>;
   paintBuildings(stroke: PlaceBuildingsPayload, playerId: string): Promise<void>;
   demolish(position: Position, playerId?: string, layer?: UtilityLayer): Promise<void>;
   setBuildingFleet(buildingId: string, fleetSize: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
@@ -60,7 +60,7 @@ export interface CityConnection {
   /** Both act on the whole bridge the road `buildingId` is part of. */
   upgradeBridge(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   styleBridge(buildingId: string, look: Partial<import('@cityzen/shared').BridgeLook>, playerId?: string): Promise<{ success: boolean; error?: string }>;
-  moveBuilding(buildingId: string, position: Position, playerId?: string, orientation?: RoadOrientation): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }>;
+  moveBuilding(buildingId: string, position: Position, playerId?: string, orientation?: RoadOrientation, heading?: Heading): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }>;
   /** Creates a line, or replaces the one `line.id` names. */
   saveBusLine(line: import('@cityzen/shared').BusLineDraft, playerId?: string): Promise<{ success: boolean; lineId?: string; error?: string }>;
   deleteBusLine(lineId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;

@@ -19,6 +19,7 @@ function fixture(side: -1 | 1, yaw: number) {
     view: 0, v: 0, y: .02, vy: 0, ground: .02, airborne: false, pitch: -.08, stride: 0, distance: 0, footPhase: 0,
     x: car.x + start.x, z: car.z + start.z, yaw, heading: yaw, way: null, wayKeys: 0, course: yaw,
     outside: null, boarding: null, handoff: null, pose() {}, interior: {}, avoidTraffic() {},
+    held: 0, jet: false, thrust: 0, jetpack: { update() {} },
     character: { walk() {}, group: new THREE.Group(), reachForDoor(_point: THREE.Vector3, weight: number) { held = weight; return 'L'; } },
   });
   const world: any = {

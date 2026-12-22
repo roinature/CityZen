@@ -26,6 +26,64 @@ const STEP_RATE = 10;
 /** Width of the soft shadow under a person's feet, at full scale. */
 const FOOT_SHADOW = HUMAN_HEIGHT * 0.42;
 
+/** Placard boards: card and paint colours a demonstrator's sign is made from. */
+const PLACARD_COLOURS = [0xf7f3e8, 0xf7f3e8, 0xfff3a8, 0xffd2c4, 0xcfe8ff, 0xd8f2cf];
+/** Most placards drawn at once. */
+const MAX_PLACARDS = 64;
+
+/** Hand-lettered slogans: a few thick strokes that read as writing from the street, with no words to get wrong. */
+function createPlacardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, 128, 64);
+  c.lineCap = 'round';
+  c.lineWidth = 7;
+  const inks = ['#c0392b', '#1b2631', '#1f5fa8'];
+  let seed = 3;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let row = 0; row < 2; row++) {
+    c.strokeStyle = inks[row % inks.length];
+    let x = 12 + rand() * 6;
+    const y = 20 + row * 24;
+    while (x < 110) {
+      const w = 10 + rand() * 18;
+      c.beginPath();
+      c.moveTo(x, y + (rand() - 0.5) * 3);
+      c.lineTo(Math.min(116, x + w), y + (rand() - 0.5) * 3);
+      c.stroke();
+      x += w + 7;
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Demonstrators' signs on poles, held up above the head at their right side: the stick and the board, instanced. */
+function createPlacards(): THREE.InstancedMesh[] {
+  const h = HUMAN_HEIGHT;
+  const stick = new THREE.BoxGeometry(h * 0.025, h * 0.85, h * 0.025).translate(-h * 0.17, h * 0.78, h * 0.1);
+  const board = new THREE.BoxGeometry(h * 0.46, h * 0.3, h * 0.015).translate(-h * 0.17, h * 1.18, h * 0.115);
+  const meshes = [
+    new THREE.InstancedMesh(stick, new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.9 }), MAX_PLACARDS),
+    new THREE.InstancedMesh(board, new THREE.MeshStandardMaterial({ map: createPlacardTexture(), roughness: 0.85 }), MAX_PLACARDS),
+  ];
+  const colour = new THREE.Color();
+  for (let i = 0; i < MAX_PLACARDS; i++) meshes[1].setColorAt(i, colour.setHex(PLACARD_COLOURS[0]));
+  for (const mesh of meshes) {
+    mesh.name = 'crowd-placards';
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+  }
+  return meshes;
+}
+
 /**
  * One instanced soft blob under everyone's feet. People walk every frame, so if
  * they cast sun shadows the cached shadow map would be redrawn every frame;
@@ -72,12 +130,18 @@ export class CrowdRenderer {
   private figures: Figure[] = [];
   private walks: ClipData[] = [];
   private idles: ClipData[] = [];
+  /** Idles that go with a placard: no phone call. */
+  private protestIdles: ClipData[] = [];
   private fall?: ClipData;
   private clock = 0;
   private fallback: THREE.InstancedMesh[] = [];
   private transform = new THREE.Object3D();
   private rolls = new Array<number>(11).fill(0);
   private feet = createFootShadows();
+  /** Made when the first demonstrator turns up. */
+  private placards: THREE.InstancedMesh[] | null = null;
+  private bob = new THREE.Matrix4();
+  private colour = new THREE.Color();
   /** Walkable decks people stand on, such as the plinths under buildings on sloping ground: their sidewalks run over them. */
   private decks: () => readonly Obstacle[] = () => [];
   private deckSource?: readonly Obstacle[];
@@ -119,6 +183,7 @@ export class CrowdRenderer {
     } else {
       this.placeFallback(walkers, fallen);
     }
+    this.placePlacards(walkers);
     this.blood.update(dt, hits, fallen);
   }
 
@@ -137,6 +202,8 @@ export class CrowdRenderer {
     const people = this.people!;
     this.walks = people.data.clips.filter(c => c.walk);
     this.idles = people.data.clips.filter(c => !c.walk && !c.oneShot);
+    this.protestIdles = this.idles.filter(c => !/phone/i.test(c.name));
+    if (!this.protestIdles.length) this.protestIdles = this.idles;
     this.fall = people.data.clips.find(c => c.name === FALL_CLIP);
     people.data.figures.forEach((_, i) => {
       const figure = createFigure(people, i, MAX_CROWD);
@@ -216,12 +283,13 @@ export class CrowdRenderer {
     return t.matrix;
   }
 
-  private matrixFor(w: Walker): THREE.Matrix4 {
+  /** Where to draw a person; `ease` steps their height on towards the surface (once a frame). */
+  private matrixFor(w: Walker, ease = true): THREE.Matrix4 {
     const t = this.transform;
     const target = this.surfaceAt(w.x, w.z, w.onRoad);
     const last = this.heights.get(w);
-    const y = last === undefined ? target : last + (target - last) * Math.min(1, this.dt * STEP_RATE);
-    this.heights.set(w, y);
+    const y = last === undefined ? target : ease ? last + (target - last) * Math.min(1, this.dt * STEP_RATE) : last;
+    if (ease) this.heights.set(w, y);
     t.position.set(w.x * CELL_SIZE, y + 0.002, w.z * CELL_SIZE);
     t.rotation.set(0, Math.atan2(w.fx, w.fz), 0);
     t.scale.setScalar(w.scale);
@@ -245,7 +313,7 @@ export class CrowdRenderer {
       if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, matrix);
 
       if (w.idle) {
-        const clip = pick(this.idles, rIdle);
+        const clip = pick(w.placard === undefined ? this.idles : this.protestIdles, rIdle);
         setFrame(figure.attributes.frame, n, clip, this.clock / clip.duration + rTime);
       } else {
         // Mostly the everyday walk; a few walk tall.
@@ -271,6 +339,35 @@ export class CrowdRenderer {
     }
     this.figures.forEach((figure, i) => upload(figure, counts[i]));
     this.uploadFeet(shadows);
+  }
+
+  /** Signs for whoever is out demonstrating, pumped up and down while they stand and chant. Call after placing the people. */
+  private placePlacards(walkers: readonly Walker[]): void {
+    if (!this.placards) {
+      if (!walkers.some(w => w.placard !== undefined)) return;
+      this.placards = createPlacards();
+      this.group.add(...this.placards);
+    }
+    const [stick, board] = this.placards;
+    let n = 0;
+    for (const w of walkers) {
+      if (w.placard === undefined || w.presence < 0.5 || n >= MAX_PLACARDS) continue;
+      const matrix = this.matrixFor(w, false);
+      if (w.idle) {
+        const beat = Math.max(0, Math.sin(this.clock * 4.2 + w.placard * 40));
+        matrix.multiply(this.bob.makeTranslation(0, beat * beat * HUMAN_HEIGHT * 0.07, 0));
+      }
+      stick.setMatrixAt(n, matrix);
+      board.setMatrixAt(n, matrix);
+      board.setColorAt(n, this.colour.setHex(PLACARD_COLOURS[Math.floor(w.placard * PLACARD_COLOURS.length)]));
+      n++;
+    }
+    for (const mesh of this.placards) {
+      mesh.count = n;
+      if (!n) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   private uploadFeet(count: number): void {
@@ -337,6 +434,7 @@ export class CrowdRenderer {
   hide(): void {
     for (const figure of this.figures) figure.mesh.count = 0;
     for (const mesh of this.fallback) mesh.count = 0;
+    for (const mesh of this.placards ?? []) mesh.count = 0;
     this.feet.count = 0;
     this.blood.hide();
   }
@@ -357,5 +455,14 @@ export class CrowdRenderer {
     material.map?.dispose();
     material.dispose();
     this.feet.dispose();
+    for (const mesh of this.placards ?? []) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.map?.dispose();
+      material.dispose();
+      mesh.dispose();
+    }
+    this.placards = null;
   }
 }

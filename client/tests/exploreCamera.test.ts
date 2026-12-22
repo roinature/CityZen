@@ -22,6 +22,7 @@ function walker() {
   Object.assign(t, {
     view: 0, v: 0, y: 0, vy: 0, ground: 0, airborne: false, pitch: -0.08, stride: 0, distance: 0, footPhase: 0,
     outside: null, boarding: null, pose() {}, character: { walk() {}, group: new THREE.Group() }, interior: {},
+    held: 0, jet: false, thrust: 0, jetpack: { update() {} },
   });
   t.x = t.z = 50;
   t.face(0.4);

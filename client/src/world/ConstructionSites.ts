@@ -5,6 +5,7 @@ import {
 } from '@cityzen/shared';
 import { groundAt, groundPitch } from './ground.js';
 import { isTransportType } from './transportView.js';
+import { CAR_SCALE } from './CarScale.js';
 
 interface Site {
   building: PlacedBuilding;
@@ -26,6 +27,8 @@ const timber = new THREE.MeshStandardMaterial({ color: 0xb0885f });
 const yellow = new THREE.MeshStandardMaterial({ color: 0xe4a824 });
 const glass = new THREE.MeshStandardMaterial({ color: 0x335364 });
 const concrete = new THREE.MeshStandardMaterial({ color: 0xb8b6ac });
+// Compact, single-operator machines, fitted to the pickup and pedestrian scale.
+const WORK_VEHICLE_SCALE = CAR_SCALE * .8;
 
 function part(group: THREE.Group, material: THREE.Material, x: number, y: number, z: number,
   w: number, h: number, d: number, geometry: THREE.BufferGeometry = cube): THREE.Mesh {
@@ -39,6 +42,7 @@ function part(group: THREE.Group, material: THREE.Material, x: number, y: number
 
 function roller(): THREE.Group {
   const group = new THREE.Group();
+  group.scale.setScalar(WORK_VEHICLE_SCALE);
   for (const x of [-0.17, 0.17]) part(group, steel, x, 0.09, 0, 0.09, 0.09, 0.31, drum);
   part(group, yellow, 0, 0.19, 0, 0.43, 0.10, 0.26);
   part(group, glass, -0.09, 0.30, 0, 0.15, 0.16, 0.21);
@@ -49,6 +53,7 @@ function roller(): THREE.Group {
 /** Rail-mounted work car with a stack of sleepers and a front lifting gantry. */
 function trackLayer(): THREE.Group {
   const group = new THREE.Group();
+  group.scale.setScalar(WORK_VEHICLE_SCALE);
   for (const x of [-0.24, 0.24]) for (const z of [-0.12, 0.12]) {
     part(group, steel, x, 0.07, z, 0.07, 0.07, 0.05, drum);
   }
@@ -280,7 +285,11 @@ export class ConstructionSites {
           floor.visible = p >= start && facade * height < floor.position.y;
           floor.scale.x = rect.w * 0.92 * 0.84 * THREE.MathUtils.clamp((p - start) * 14, 0, 1);
         });
-        prop.scale.y = Math.min(1, (1 - p) / 0.075);
+        // A stationary work machine keeps its calibrated scale too. Only the
+        // scaffolding of a building sinks away as construction finishes.
+        if (!isRoad(site.building.type) && !isRailTrack(site.building.type)) {
+          prop.scale.y = Math.min(1, (1 - p) / 0.075);
+        }
       }
       // The upper half holds track progress independently of the street at a level crossing.
       const rowOffset = isRailTrack(site.building.type) ? SIZE : 0;

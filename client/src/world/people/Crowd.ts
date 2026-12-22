@@ -46,6 +46,33 @@ const MAX_CAB_TRIP = 60;
 /** Seconds someone stands hailing before giving up on the cab and going back in. */
 const CAB_GIVE_UP = 60;
 
+/** Government buildings that draw the odd demonstration out front. */
+const PROTEST_TYPES: ReadonlySet<string> = new Set([BuildingType.GOV_CITY_HALL, BuildingType.GOV_COURTHOUSE, BuildingType.GOV_PARLIAMENT]);
+
+/** Whether a building of this type draws demonstrations. */
+export function drawsProtests(type: BuildingType): boolean {
+  return PROTEST_TYPES.has(type);
+}
+/** Seconds between demonstrations in a town with one government building, on average; more buildings, a little more often. */
+const PROTEST_EVERY = 900;
+/** How long a demonstration lasts, in seconds, from the first to set off until the last leave. */
+const PROTEST_MIN_SECONDS = 240;
+const PROTEST_MAX_SECONDS = 420;
+/** People set off to join it over this many seconds from its start. */
+const PROTEST_GATHER = 45;
+/** Fewest and most people at one, and residents per protester in between. */
+const PROTEST_MIN = 6;
+const PROTEST_MAX = 22;
+const RESIDENTS_PER_PROTESTER = 300;
+/** Protesters come from homes this near, in cells as the crow flies, so they arrive while it lasts. */
+const PROTEST_WALK = 9;
+/** Where they stand: along the frontage either side of the door, and from the kerb side of the sidewalk into the forecourt. */
+const RALLY_ALONG = 0.4;
+const RALLY_NEAR = -0.07;
+const RALLY_FAR = 0.13;
+/** Shoulder room between protesters. */
+const RALLY_SPACING = 0.05;
+
 export interface CrowdCar { readonly x: number; readonly z: number }
 
 /** A vehicle on the move, as a box over the ground that can knock people down. Cells and cells/s. */
@@ -79,9 +106,15 @@ const FALL_STAGGER = 0.5;
 const FALL_DOWN = 1.2;
 /** How long someone knocked down lies there before they are taken away, in seconds. */
 export const FALLEN_SECONDS = 90;
+/** Longest someone lies there while an ambulance is on its way, in case it never makes it. */
+export const AWAITED_FALLEN_SECONDS = 300;
 
 /** Someone knocked down by a car: thrown, tumbling, skidding, then lying still. */
 export interface Fallen {
+  /** Who it is, for the ambulance sent to take them away. */
+  id: number;
+  /** An ambulance is on its way: they lie there until it takes them. */
+  awaited: boolean;
   /** Where their feet would be, in cells, and how high off the ground they fly. */
   x: number;
   z: number;
@@ -113,6 +146,8 @@ export interface Fallen {
 
 /** A hit, for the effects: where, which way the person was thrown, and how hard (0 to 1). */
 export interface CrowdHit {
+  /** The one knocked down, as in `fallen`. */
+  fallenId: number;
   x: number;
   z: number;
   dx: number;
@@ -223,6 +258,8 @@ interface Leg {
   /** Road cells a crossing covers. */
   crossing?: string[];
   door?: 'out' | 'in';
+  /** Walked to an exact spot, not kept right of the way. */
+  exact?: boolean;
 }
 
 export interface Walker {
@@ -243,6 +280,34 @@ export interface Walker {
   onRoad: boolean;
   /** 0 inside a door, 1 out on the street. */
   presence: number;
+  /** Set on someone out demonstrating: which placard they carry, in [0, 1). */
+  placard?: number;
+}
+
+/** A demonstration outside a government building. */
+interface Protest {
+  id: number;
+  building: string;
+  /** The door they gather at: the road cell it fronts and its side. */
+  road: { x: number; z: number };
+  side: number;
+  elapsed: number;
+  duration: number;
+  /** Protesters still to set off, and the spots taken so far. */
+  toCome: number;
+  spots: Array<{ x: number; z: number }>;
+}
+
+interface Protester {
+  protest: number;
+  stage: 'marching' | 'rallying' | 'leaving';
+  /** Building they came from and go back to. */
+  home: string;
+  /** Facing while they stand there: at the building, give or take. */
+  fx: number;
+  fz: number;
+  /** Seconds into the demonstration they head home. */
+  stay: number;
 }
 
 interface Agent extends Walker {
@@ -262,6 +327,8 @@ interface Agent extends Walker {
   ride?: Ride;
   /** Set on a trip by cab. */
   cab?: CabTrip;
+  /** Set on someone out demonstrating. */
+  protester?: Protester;
 }
 
 export interface CrowdDemand {
@@ -328,10 +395,28 @@ export class Crowd {
   private loads = new Map<number, number>();
   private cabControl: CabControl | null = null;
   private fallenList: Fallen[] = [];
+  private fallenIds = 0;
   private hitsSince: CrowdHit[] = [];
   private carriageway: (x: number, z: number) => boolean = () => false;
+  private protestNow: Protest | null = null;
+  private protestIds = 0;
+  /** Seconds until the next demonstration may start; drawn once there is a government building. */
+  private protestIn = -1;
 
   constructor(private random: () => number = Math.random) {}
+
+  /** The demonstration going on, if any: the building it stands outside, and how many are there or on their way. */
+  protest(): { building: string; protesters: number; rallying: number } | null {
+    const p = this.protestNow;
+    if (!p) return null;
+    let protesters = 0, rallying = 0;
+    for (const a of this.agents) {
+      if (a.protester?.protest !== p.id || a.protester.stage === 'leaving') continue;
+      protesters++;
+      if (a.protester.stage === 'rallying') rallying++;
+    }
+    return { building: p.building, protesters, rallying };
+  }
 
   setSignals(signal: PedestrianSignal): void {
     this.signal = signal;
@@ -344,6 +429,20 @@ export class Crowd {
   /** People knocked down by cars, until they are taken away. */
   get fallen(): readonly Fallen[] {
     return this.fallenList;
+  }
+
+  /** An ambulance is on its way to them: they lie where they are until it takes them away. */
+  awaitHelp(fallenId: number): void {
+    const f = this.fallenList.find(f => f.id === fallenId);
+    if (f) f.awaited = true;
+  }
+
+  /** The ambulance took them, or gave up: the body is gone from the road. */
+  takeAway(fallenId: number): boolean {
+    const i = this.fallenList.findIndex(f => f.id === fallenId);
+    if (i < 0) return false;
+    this.fallenList.splice(i, 1);
+    return true;
   }
 
   /** The hits since the last call, for their sound and blood. */
@@ -408,6 +507,7 @@ export class Crowd {
     this.agents = this.agents.filter(a => buildings.has(a.from) && buildings.has(a.to) && a.keys.every(k => graph.hasNode(k)));
     this.reweigh();
     this.agents = this.agents.filter(a => !a.ride || (this.stops.has(a.ride.board) && this.stops.has(a.ride.alight)));
+    if (this.protestNow && !this.rallyDoor(this.protestNow)) this.protestNow = null;
     this.seeded = this.agents.length > 0;
   }
 
@@ -436,6 +536,7 @@ export class Crowd {
     this.fallenList = [];
     this.hitsSince = [];
     this.seeded = false;
+    this.protestNow = null;
   }
 
   /** How many should be out now. */
@@ -464,10 +565,15 @@ export class Crowd {
       for (let i = 0; i < target; i++) this.spawn(true);
     }
     this.spawnBudget = Math.min(MAX_SPAWNS_PER_SECOND, this.spawnBudget + dt * MAX_SPAWNS_PER_SECOND);
-    while (this.agents.length < target && this.spawnBudget >= 1) {
+    // Demonstrators come on top of the everyday crowd.
+    let regular = 0;
+    for (const a of this.agents) if (!a.protester) regular++;
+    while (regular < target && this.spawnBudget >= 1) {
       this.spawnBudget--;
       if (!this.spawn(false)) break;
+      regular++;
     }
+    this.runProtest(dt);
 
     const buses = this.busControl?.buses() ?? [];
     this.loads.clear();
@@ -526,7 +632,10 @@ export class Crowd {
     const v = speed * (thrown ? 0.85 + this.random() * 0.2 : 0.7);
     const vy = thrown ? Math.min(1.1, speed * (0.3 + this.random() * 0.15)) : 0;
     const flight = 2 * vy / GRAVITY;
+    const id = ++this.fallenIds;
     this.fallenList.push({
+      id,
+      awaited: false,
       x: a.x, z: a.z, y: 0,
       vx: dx * v, vz: dz * v, vy,
       fx: -dx, fz: -dz,
@@ -541,7 +650,7 @@ export class Crowd {
       still: -1,
       onRoad: this.carriageway(a.x, a.z),
     });
-    this.hitsSince.push({ x: a.x, z: a.z, dx, dz, speed, strength: Math.min(1, speed / 2) });
+    this.hitsSince.push({ fallenId: id, x: a.x, z: a.z, dx, dz, speed, strength: Math.min(1, speed / 2) });
   }
 
   /** Flies, tumbles and skids the knocked down to a stop; takes them away in time. */
@@ -549,7 +658,7 @@ export class Crowd {
     for (let i = this.fallenList.length - 1; i >= 0; i--) {
       const f = this.fallenList[i];
       f.age += dt;
-      if (f.age > FALLEN_SECONDS) {
+      if (f.age > (f.awaited ? AWAITED_FALLEN_SECONDS : FALLEN_SECONDS)) {
         this.fallenList.splice(i, 1);
         continue;
       }
@@ -590,6 +699,7 @@ export class Crowd {
 
   /** Moves one person on; false once they have gone in. */
   private step(a: Agent, dt: number, cars: readonly CrowdCar[], buses: readonly CrowdBus[]): boolean {
+    if (a.protester?.stage === 'rallying') return this.rally(a, a.protester, dt);
     const cab = a.cab;
     if (cab && cab.stage !== 'to-kerb' && cab.stage !== 'boarding') return this.stepCab(a, cab, dt);
     if (cab?.stage === 'boarding' && this.cabControl?.cab(cab.id)?.stage !== 'waiting') {
@@ -664,6 +774,18 @@ export class Crowd {
       cab.stage = 'riding';
       a.presence = 0;
       this.cabControl?.boarded(cab.id);
+      return true;
+    }
+    if (a.protester?.stage === 'marching') {
+      // On their spot (the walk ends at the start of its last leg).
+      const last = a.legs[a.legs.length - 1];
+      if (last) {
+        a.x = last.bx;
+        a.z = last.bz;
+      }
+      a.ox = a.oz = 0;
+      a.protester.stage = 'rallying';
+      a.idle = true;
       return true;
     }
     return false;
@@ -984,7 +1106,7 @@ export class Crowd {
     const len = Math.hypot(dx, dz) || 1;
     const fx = dx / len, fz = dz / len;
     // Keep right of the way they walk (right of +x is +z), easing between legs.
-    const side = leg.door ? 0 : KEEP_RIGHT;
+    const side = leg.door || leg.exact ? 0 : KEEP_RIGHT;
     const k = Math.min(1, dt * 4);
     a.ox += (-fz * side - a.ox) * k;
     a.oz += (fx * side - a.oz) * k;
@@ -1000,6 +1122,178 @@ export class Crowd {
     a.onRoad = Boolean(leg.crossing);
     const fade = DOOR_FADE * a.speed;
     a.presence = leg.door === 'out' ? Math.min(1, a.t / fade) : leg.door === 'in' ? Math.min(1, (leg.length - a.t) / fade) : 1;
+  }
+
+  /**
+   * Starts a demonstration outside a government building now (one of
+   * `buildingId`'s doors, or any such building's); false where there is none
+   * or one is already on.
+   */
+  startProtest(buildingId?: string): boolean {
+    const graph = this.graph;
+    if (!graph || this.protestNow) return false;
+    const doors = graph.doors.filter(d => PROTEST_TYPES.has(d.building.type) && (!buildingId || d.building.id === buildingId));
+    if (!doors.length) return false;
+    const door = doors[Math.floor(this.random() * doors.length)];
+    const size = Math.round(Math.max(PROTEST_MIN, Math.min(PROTEST_MAX, this.demand.population / RESIDENTS_PER_PROTESTER)) * (0.75 + this.random() * 0.5));
+    this.protestNow = {
+      id: ++this.protestIds,
+      building: door.building.id,
+      road: { ...door.road },
+      side: door.side,
+      elapsed: 0,
+      duration: PROTEST_MIN_SECONDS + this.random() * (PROTEST_MAX_SECONDS - PROTEST_MIN_SECONDS),
+      toCome: Math.max(PROTEST_MIN, Math.min(PROTEST_MAX, size)),
+      spots: [],
+    };
+    return true;
+  }
+
+  /** Now and then a demonstration gathers; people set off to join it, stand outside a while, and go home. */
+  private runProtest(dt: number): void {
+    const p = this.protestNow;
+    if (!p) {
+      // By day only, and only where there is a government to protest to.
+      if (this.night > 0.5 || !this.graph) return;
+      const buildings = new Set(this.graph.doors.filter(d => PROTEST_TYPES.has(d.building.type)).map(d => d.building.id));
+      if (!buildings.size) return;
+      // Not straight away: the first comes some time after a town has a government.
+      if (this.protestIn < 0) this.protestIn = PROTEST_EVERY * (0.3 + this.random() * 0.7);
+      this.protestIn -= dt * Math.sqrt(buildings.size);
+      if (this.protestIn > 0) return;
+      this.protestIn = PROTEST_EVERY * (0.5 + this.random());
+      this.startProtest();
+      return;
+    }
+    p.elapsed += dt;
+    // They set off a few at a time over the first minute or so.
+    const due = Math.ceil((p.spots.length + p.toCome) * Math.min(1, p.elapsed / PROTEST_GATHER));
+    while (p.toCome > 0 && p.spots.length < due && this.agents.length < MAX_CROWD) {
+      p.toCome--;
+      this.spawnProtester(p);
+    }
+    if (p.elapsed < p.duration) return;
+    // Over: once the last have gone home, or given up on getting there.
+    if (!this.agents.some(a => a.protester?.protest === p.id && a.protester.stage !== 'leaving')) this.protestNow = null;
+  }
+
+  /** The door a demonstration gathers at, as the sidewalks stand now. */
+  private rallyDoor(p: Protest): WalkDoor | undefined {
+    return this.graph?.doors.find(d => d.building.id === p.building && d.road.x === p.road.x && d.road.z === p.road.z && d.side === p.side);
+  }
+
+  /** Someone sets off from a home nearby to stand outside with the rest. */
+  private spawnProtester(p: Protest): boolean {
+    const graph = this.graph!;
+    const door = this.rallyDoor(p);
+    if (!door) return false;
+    const near = (d: { door: WalkDoor; purpose: Purpose }) => d.door.building.id !== p.building
+      && Math.hypot(d.door.x - door.x, d.door.z - door.z) <= PROTEST_WALK;
+    let origins = this.doorWeights.filter(d => d.purpose === 'home' && near(d));
+    if (!origins.length) origins = this.doorWeights.filter(d => !PROTEST_TYPES.has(d.door.building.type) && near(d));
+    for (let attempt = 0; attempt < 4 && origins.length; attempt++) {
+      const origin = origins[this.pick(origins)];
+      const nodes = graph.route(origin.door.node, door.node, PROTEST_WALK * 2);
+      if (!nodes) continue;
+      const spot = this.rallySpot(p, door);
+      const legs = this.legsFor(origin.door, nodes, null);
+      const last = graph.nodes[door.node];
+      const length = Math.hypot(spot.x - last.x, spot.z - last.z);
+      if (length > 1e-6) legs.push({ ax: last.x, az: last.z, bx: spot.x, bz: spot.z, length, exact: true });
+      if (!legs.length) continue;
+      // Mostly facing the building, some turned to their neighbours.
+      const [ux, uz] = SIDE_DIRS[door.side];
+      const turn = (this.random() - 0.5) * 1.1;
+      const scale = 0.9 + this.random() * 0.22;
+      const first = legs[0];
+      const len = Math.hypot(first.bx - first.ax, first.bz - first.az) || 1;
+      const agent: Agent = {
+        x: origin.door.x, z: origin.door.z,
+        fx: (first.bx - first.ax) / len, fz: (first.bz - first.az) / len,
+        look: this.random(),
+        stride: this.random(),
+        scale,
+        idle: false, onRoad: false, presence: 0,
+        placard: this.random(),
+        legs, leg: 0, t: 0,
+        speed: WALK_SPEED * scale * (0.95 + this.random() * 0.2),
+        wait: 0,
+        keys: nodes.map(n => graph.nodes[n].key),
+        from: origin.door.building.id,
+        to: p.building,
+        ox: 0, oz: 0,
+        protester: {
+          protest: p.id,
+          stage: 'marching',
+          home: origin.door.building.id,
+          fx: ux * Math.cos(turn) - uz * Math.sin(turn),
+          fz: uz * Math.cos(turn) + ux * Math.sin(turn),
+          stay: p.duration * (0.8 + this.random() * 0.2),
+        },
+      };
+      p.spots.push(spot);
+      this.place(agent, 0);
+      this.agents.push(agent);
+      return true;
+    }
+    return false;
+  }
+
+  /** A free spot on the sidewalk and forecourt in front of the door, clear of the others there. */
+  private rallySpot(p: Protest, door: WalkDoor): { x: number; z: number } {
+    const node = this.graph!.nodes[door.node];
+    const [ux, uz] = SIDE_DIRS[door.side];
+    const ex = -uz, ez = ux;
+    let best = { x: node.x, z: node.z }, room = -1;
+    for (let i = 0; i < 16; i++) {
+      // Thicker in the middle, by the door.
+      const along = (this.random() + this.random() - 1) * RALLY_ALONG;
+      const depth = RALLY_NEAR + this.random() * (RALLY_FAR - RALLY_NEAR);
+      const x = node.x + ux * depth + ex * along, z = node.z + uz * depth + ez * along;
+      let nearest = Infinity;
+      for (const s of p.spots) nearest = Math.min(nearest, Math.hypot(s.x - x, s.z - z));
+      if (nearest >= RALLY_SPACING) return { x, z };
+      if (nearest > room) {
+        room = nearest;
+        best = { x, z };
+      }
+    }
+    return best;
+  }
+
+  /** Standing outside with the rest, turned to the building; home when their time is up. */
+  private rally(a: Agent, me: Protester, dt: number): boolean {
+    a.idle = true;
+    a.onRoad = false;
+    a.presence = 1;
+    const turn = Math.min(1, dt * 3);
+    const hx = a.fx + (me.fx - a.fx) * turn, hz = a.fz + (me.fz - a.fz) * turn;
+    const h = Math.hypot(hx, hz) || 1;
+    a.fx = hx / h;
+    a.fz = hz / h;
+    const p = this.protestNow;
+    if (p?.id === me.protest && p.elapsed < me.stay) return true;
+    return this.goHome(a, me);
+  }
+
+  /** From the demonstration back to where they came from; false if there is no way (they are dropped). */
+  private goHome(a: Agent, me: Protester): boolean {
+    const graph = this.graph!;
+    const home = this.doorOf(me.home);
+    const p = this.protestNow?.id === me.protest ? this.protestNow : null;
+    const at = (p && this.rallyDoor(p)) || this.graph!.doors.find(d => d.building.id === a.to);
+    const nodes = home && at && graph.route(at.node, home.node, PROTEST_WALK * 3);
+    if (!home || !at || !nodes) return false;
+    me.stage = 'leaving';
+    a.idle = false;
+    a.legs = this.legsFor({ x: a.x, z: a.z }, nodes, home);
+    a.leg = 0;
+    a.t = 0;
+    a.ox = a.oz = 0;
+    a.keys = nodes.map(n => graph.nodes[n].key);
+    a.from = a.to;
+    a.to = home.building.id;
+    return a.legs.length > 0;
   }
 
   private reweigh(): void {

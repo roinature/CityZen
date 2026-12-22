@@ -34,7 +34,7 @@ import type { Massing } from './CityBuildings.js';
 const NIGHT_FADE_SECONDS = 1.2;
 
 function selectionVariantKey(b: PlacedBuilding): string {
-  return `${b.id}:${b.position.x},${b.position.z}:${b.orientation ?? ''}:${b.upgradeLevel ?? 0}`;
+  return `${b.id}:${b.position.x},${b.position.z}:${b.orientation ?? ''}${b.heading ?? ''}:${b.upgradeLevel ?? 0}`;
 }
 
 export interface CityLook {
@@ -304,6 +304,26 @@ export class CityRenderer {
   /** People aboard a line's buses and waiting at its stops right now. */
   lineRidership(lineId: string): { riding: number; waiting: number } {
     return this.furniture.crowd.lineRidership(lineId);
+  }
+
+  /** The demonstration going on in this town, if any. */
+  protest(): { building: string; protesters: number; rallying: number } | null {
+    return this.furniture.crowd.protest();
+  }
+
+  /** Starts a demonstration outside a government building now; false if one is already on or nobody can walk there. */
+  startProtest(buildingId: string): boolean {
+    return this.furniture.crowd.startProtest(buildingId);
+  }
+
+  /** An ambulance is on its way to someone knocked down: they lie there until it takes them. */
+  awaitHelp(fallenId: number): void {
+    this.furniture.crowd.awaitHelp(fallenId);
+  }
+
+  /** The ambulance took away someone knocked down. */
+  takeAwayFallen(fallenId: number): void {
+    this.furniture.crowd.takeAway(fallenId);
   }
 
   /** Whether someone is walking over a crossing on this road cell: traffic stops short of it. */
@@ -688,7 +708,7 @@ export class CityRenderer {
     }
     let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     for (const b of state.buildings) {
-      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
+      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
     }
     if (key !== this.surfaceKey) {
       this.surfaceKey = key;

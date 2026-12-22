@@ -18,6 +18,7 @@ import {
   isRoundabout,
   isZone,
   type PlacedBuilding,
+  type RoadOrientation,
   type ZoneType,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
@@ -52,19 +53,20 @@ import {
   type UtilityGridReport,
   type UtilityNetworkInfo,
 } from './utilities.js';
-import { DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getDensifyCost, getNextZoneDensity } from './zoning.js';
+import { DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getDensifyCost, getNextZoneDensity, summarizeZoning } from './zoning.js';
+import { planZoneStreets } from './zoneStreets.js';
 import { waterCost, waterImportCost, type WaterSupplier } from './waterImports.js';
 
 // ── Public types ─────────────────────────────────────────────
 
 export const MAINTENANCE_CATEGORIES = [
-  'power', 'water', 'sewage', 'police', 'fire', 'health', 'education', 'culture', 'parks', 'zones',
+  'power', 'water', 'sewage', 'police', 'fire', 'health', 'education', 'culture', 'parks', 'zoning', 'zones',
 ] as const;
 export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
 
 /** What a run covers unless the player opts into the extras (schools, arts, parks and denser zones). */
 export const DEFAULT_MAINTENANCE_CATEGORIES: readonly MaintenanceCategory[] = [
-  'power', 'water', 'sewage', 'police', 'fire', 'health',
+  'power', 'water', 'sewage', 'police', 'fire', 'health', 'zoning',
 ];
 
 interface ActionBase {
@@ -76,7 +78,8 @@ interface ActionBase {
 }
 
 export type MaintenanceAction =
-  | (ActionBase & { kind: 'place'; position: Position })
+  /** `density` for a zoned lot, `orientation` for a street. */
+  | (ActionBase & { kind: 'place'; position: Position; density?: ZoneDensity; orientation?: RoadOrientation })
   | (ActionBase & { kind: 'upgrade'; tier: number })
   | (ActionBase & { kind: 'pump'; level: number })
   /** Moves a fully grown lot up to the next density, with everyone in it staying. */
@@ -211,6 +214,40 @@ const BESIDE_INDUSTRY_WORTH = 35;
 const INDUSTRY_KEPT = 0.5;
 /** Plots by industry that power plants leave for sewage works, which pollute more than clean power does. */
 const SEWAGE_PLOTS = 3;
+
+/** Most of the budget that zoning new land may take, so the utilities and services it needs are still paid for. */
+const ZONING_SHARE = 0.25;
+/** Most of the free land one run may zone... */
+const ZONING_LAND_SHARE = 0.1;
+/** ...and the share of the whole map always left free for plants, services and later growth. */
+const ZONING_LAND_RESERVE = 0.15;
+/** How far ahead of the demand to zone, at full demand, since new lots take a while to grow. */
+const ZONING_LOOKAHEAD = 1;
+/** Lots are served by a street at most this many cells away (as with painted zones). */
+const ZONING_LOT_REACH = 2;
+/** Neighbourhood, in cells, that a new lot looks at to fit in with what is around it. */
+const ZONING_NEIGHBOURHOOD = 4;
+/** Worth of each lot of the same kind nearby, and price of each one that doesn't belong beside it (homes and industry). */
+const ZONING_LIKE_WORTH = 0.1;
+const ZONING_CLASH_PRICE = 0.4;
+/** Worth of land that power and water already reach. */
+const ZONING_SERVED_WORTH = 1;
+/** How much each kind wants to be near the middle of town: shops most, industry hardly. */
+const ZONING_CENTRAL = { commercial: 1.5, residential: 1, industrial: 0.3 } as const;
+/** New blocks of streets one run may lay out once the roadside land is used up. */
+const ZONING_BLOCKS = 3;
+/** How far from the streets a new block may start: as far as its link to them can run. */
+const ZONING_BLOCK_REACH = 4;
+/** Extra land a new block takes for its own streets. */
+const ZONING_STREET_SHARE = 0.35;
+/** Zoned in this order: shops take the middle, industry sets itself apart, then homes keep away from the factories. */
+const ZONING_ORDER = ['commercial', 'industrial', 'residential'] as const;
+type ZoningKind = (typeof ZONING_ORDER)[number];
+const ZONE_OF: Record<ZoningKind, ZoneType> = {
+  residential: BuildingType.ZONE_RESIDENTIAL,
+  commercial: BuildingType.ZONE_COMMERCIAL,
+  industrial: BuildingType.ZONE_INDUSTRIAL,
+};
 
 const SERVICE_PLANS: ReadonlyArray<{ category: MaintenanceCategory & ServiceSeries; types: readonly BuildingType[]; emergency?: true;
   /** Every zoned lot must be in reach of one, whatever its kind and even with nobody living there. */
@@ -460,6 +497,8 @@ class Draft {
   clearedLots = 0;
   /** Water bought from neighbours, counting deals signed but not yet delivering. */
   imports: readonly WaterImport[];
+  /** Lots this plan zones, which nothing else in it may build over. */
+  readonly zoned = new Set<string>();
   private byId: Map<string, PlacedBuilding>;
   private nextId = 0;
   private cachedReport: UtilityGridReport | null = null;
@@ -599,17 +638,23 @@ class Draft {
     this.clearedLots = saved.clearedLots;
     this.imports = saved.imports;
     this.cachedReport = saved.report;
+    for (const id of this.zoned) if (!this.byId.has(id)) this.zoned.delete(id);
     return false;
   }
 
-  place(category: MaintenanceCategory, type: BuildingType, cell: number): PlacedBuilding | null {
+  place(
+    category: MaintenanceCategory, type: BuildingType, cell: number,
+    { density, orientation }: { density?: ZoneDensity; orientation?: RoadOrientation } = {},
+  ): PlacedBuilding | null {
     const position = { x: Math.floor(cell / this.size), z: cell % this.size };
     const { cost } = BUILDING_DEFS[type];
     if (!this.afford(cost)) return null;
-    if (!canPlaceBuilding(this.grid, position, type, this.city.resources, true, this.buildings).valid) return null;
+    if (!canPlaceBuilding(this.grid, position, type, this.city.resources, true, this.buildings, density, orientation).valid) return null;
 
     const building: PlacedBuilding = {
       id: `plan-${this.nextId++}`, type, position, placedBy: this.city.ownerId, placedAt: this.city.tick,
+      ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
+      ...(orientation ? { orientation } : {}),
     };
     if (type !== BuildingType.UTILITY_POWER_LINE && type !== BuildingType.UTILITY_WATER_PIPE && type !== BuildingType.UTILITY_SEWAGE_PIPE) {
       const replaced = new Set(this.footprint(building).map(c => this.surfaceId(c)));
@@ -619,13 +664,23 @@ class Draft {
         clearGridBuilding(this.grid, lot);
         this.buildings = this.buildings.filter(b => b !== lot);
         this.byId.delete(lot.id);
-        this.clearedLots++;
+        // A lot this plan zoned (a street's link may cross one) is simply not zoned after all.
+        const zoning = this.actions.find(a => a.kind === 'place' && a.buildingId === lot.id);
+        if (zoning) {
+          this.actions = this.actions.filter(a => a !== zoning);
+          this.spent -= zoning.cost;
+          this.zoned.delete(lot.id);
+        } else this.clearedLots++;
       }
     }
     setGridBuilding(this.grid, building);
     this.buildings.push(building);
     this.byId.set(building.id, building);
-    this.record({ kind: 'place', category, buildingId: building.id, type, position, cost });
+    this.record({
+      kind: 'place', category, buildingId: building.id, type, position, cost,
+      ...(isZone(type) ? { density: building.density } : {}), ...(orientation ? { orientation } : {}),
+    });
+    if (isZone(type)) this.zoned.add(building.id);
     return building;
   }
 
@@ -753,7 +808,8 @@ class Draft {
           for (let cz = z; cz < z + d; cz++) {
             const cell = this.grid[cx][cz];
             const occupant = this.get(cell.buildingId);
-            const emptyLot = occupant !== undefined && isZone(occupant.type) && !occupant.developmentLevel;
+            const emptyLot = occupant !== undefined && isZone(occupant.type) && !occupant.developmentLevel
+              && !this.zoned.has(occupant.id);
             if (cell.terrain || cell.railId || (cell.buildingId && !emptyLot)) {
               open = false;
               break;
@@ -866,6 +922,8 @@ class Planner {
     const heldBack = services.filter((plan, i) =>
       this.draft.within(this.draft.remaining() / (services.length - i), () => this.planService(plan)));
     for (const plan of heldBack) this.planService(plan);
+    // After the services, which need roadside land more than any one lot does.
+    if (this.selected.has('zoning')) this.zoneNewLand();
     // Before replacing plants, so the new ones are sized for the denser city.
     if (this.selected.has('zones')) this.planZones();
     if (this.modernizing) this.modernize();
@@ -1811,6 +1869,276 @@ class Planner {
    * growth it takes demand, a reasonably happy city, and power, water and sewage. Utilities that
    * are part of the run grow to carry the extra load; otherwise only what they can spare is used.
    */
+  // ── Zoning ──
+
+  /**
+   * Zones new land for the homes and jobs the city wants and that its zoned lots won't hold once
+   * grown. The stronger the demand, the further ahead it zones; no run takes more than a share of
+   * the free land, and some of the map is always left for plants and services. Land along the
+   * roads goes first; when that runs out, new blocks of streets are laid out beside the town.
+   */
+  private planZoning(): void {
+    const { draft } = this;
+    const lots = this.lotsToZone();
+    if (!lots) return;
+    const size = draft.size;
+    const roads = draft.buildings.filter(b => isRoadDrivable(b.type));
+    if (!roads.length) {
+      this.note('zoning', 'Zoning needs a road to start from');
+      return;
+    }
+
+    const zones = draft.buildings.filter(b => isZone(b.type));
+    const middle = centroid(zones.length ? zones : roads);
+    const spread = Math.max(4, Math.sqrt((zones.length ? zones : roads)
+      .reduce((sum, b) => sum + (b.position.x - middle.x) ** 2 + (b.position.z - middle.z) ** 2, 0) / (zones.length || roads.length)));
+    const { cellFlags } = draft.report();
+    const near: Record<ZoningKind, Float32Array> = {
+      residential: new Float32Array(size * size), commercial: new Float32Array(size * size), industrial: new Float32Array(size * size),
+    };
+    const reach = squareOffsets(ZONING_NEIGHBOURHOOD);
+    const mark = (kind: ZoningKind, { x, z }: Position) => {
+      for (const [dx, dz] of reach) {
+        const nx = x + dx, nz = z + dz;
+        if (nx >= 0 && nz >= 0 && nx < size && nz < size) near[kind][nx * size + nz]++;
+      }
+    };
+    for (const b of zones) mark(zoningKind(b.type), b.position);
+
+    const score = (kind: ZoningKind, cell: number) => {
+      const x = Math.floor(cell / size), z = cell % size;
+      const clash = kind === 'residential' ? near.industrial[cell] : kind === 'industrial' ? near.residential[cell] : 0;
+      const served = (cellFlags[cell] & CELL_FLAG_POWER ? 1 : 0) + (cellFlags[cell] & CELL_FLAG_WATER ? 1 : 0);
+      return ZONING_CENTRAL[kind] * Math.hypot(x - middle.x, z - middle.z) / spread
+        - ZONING_LIKE_WORTH * near[kind][cell] + ZONING_CLASH_PRICE * clash - ZONING_SERVED_WORTH * served / 2;
+    };
+
+    /** Zones up to `count` lots of `kind` on land the streets already serve, best first. Returns how many. */
+    const zoneRoadside = (kind: ZoningKind, count: number): number => {
+      const open = this.roadsideLand();
+      let placed = 0;
+      while (placed < count && open.length) {
+        let best = 0;
+        for (let i = 1; i < open.length; i++) if (score(kind, open[i]) < score(kind, open[best])) best = i;
+        const [cell] = open.splice(best, 1);
+        if (!draft.place('zoning', ZONE_OF[kind], cell, { density: ZoneDensity.MEDIUM })) {
+          if (draft.limitedByBudget) break;
+          continue;
+        }
+        mark(kind, { x: Math.floor(cell / size), z: cell % size });
+        placed++;
+      }
+      return placed;
+    };
+
+    const tried = new Set<number>();
+    let blocks = 0;
+    let enclosed = false;
+    for (const kind of ZONING_ORDER) {
+      let left = lots[kind] - zoneRoadside(kind, lots[kind]);
+      while (left > 0 && blocks < ZONING_BLOCKS && !draft.limitedByBudget) {
+        const block = this.blockSite(Math.ceil(left * (1 + ZONING_STREET_SHARE)), middle, tried);
+        if (!block) {
+          enclosed = true;
+          break;
+        }
+        blocks++;
+        let placed = 0;
+        draft.attempt(() => {
+          if (!this.layStreets(block)) return false;
+          placed = zoneRoadside(kind, left);
+          return placed > 0;
+        });
+        left -= placed;
+      }
+    }
+    if (enclosed && !draft.limitedByBudget) {
+      // Says more than that demand outruns one run.
+      this.notes.zoning = 'All the land the roads can reach is zoned. Build a road out into open land for more';
+    }
+  }
+
+  /** Zones new land, then brings the selected utilities out to the new lots. */
+  private zoneNewLand(): void {
+    const { draft } = this;
+    const before = draft.zoned.size;
+    draft.within(draft.remaining() * ZONING_SHARE, () => this.planZoning());
+    if (draft.zoned.size === before) return;
+    const lots = new Set([...draft.zoned].filter(id => draft.get(id)));
+    // New lots grow without them too, only more slowly, so they keep whatever can't be afforded.
+    if (this.selected.has('power')) draft.attempt(() => this.connectPower('power', lots) && this.growPower('power'));
+    for (const system of [WATER, SEWAGE]) {
+      if (!this.selected.has(system.category)) continue;
+      draft.attempt(() => this.extendPipes(system, system.category, lots) && this.growPipes(system, system.category));
+    }
+  }
+
+  /** Lots of each kind to zone this run, or null (with a note) when none are wanted. */
+  private lotsToZone(): Record<ZoningKind, number> | null {
+    const { draft } = this;
+    const { demand } = draft.city.resources;
+    const wanted = calculateGrowthBudget(draft.state());
+    const room = (type: ZoneType, density: ZoneDensity | undefined, level: number) => {
+      if (level <= 0) return 0;
+      const def = getZoneLevelDef(type, density, Math.min(level, MATURE_ZONE_LEVEL));
+      return type === BuildingType.ZONE_RESIDENTIAL ? def.populationCapacity : def.jobs;
+    };
+    // What the lots zoned already will add once grown counts towards the demand.
+    for (const b of draft.buildings) {
+      if (!isZone(b.type)) continue;
+      const type = b.type as ZoneType;
+      wanted[zoningKind(type)] -= room(type, b.density, MATURE_ZONE_LEVEL) - room(type, b.density, b.developmentLevel ?? 0);
+    }
+
+    const lots: Record<ZoningKind, number> = { residential: 0, commercial: 0, industrial: 0 };
+    let total = 0;
+    for (const kind of ZONING_ORDER) {
+      if (demand[kind] <= MIN_DEMAND_TO_GROW || wanted[kind] <= 0) continue;
+      const perLot = room(ZONE_OF[kind], ZoneDensity.MEDIUM, MATURE_ZONE_LEVEL);
+      lots[kind] = Math.ceil(wanted[kind] / perLot * (1 + ZONING_LOOKAHEAD * Math.min(1, demand[kind])));
+      total += lots[kind];
+    }
+    if (!total) {
+      const anyDemand = ZONING_ORDER.some(kind => demand[kind] > MIN_DEMAND_TO_GROW);
+      this.note('zoning', anyDemand ? 'The lots zoned already can take the demand there is' : 'There is no demand for more homes or jobs yet');
+      return null;
+    }
+
+    const free = summarizeZoning(draft).unzoned;
+    const most = Math.floor(Math.max(0, free - ZONING_LAND_RESERVE * draft.size ** 2) * ZONING_LAND_SHARE);
+    if (!most) {
+      this.note('zoning', 'There is no free land left to zone');
+      return null;
+    }
+    if (total > most) {
+      for (const kind of ZONING_ORDER) lots[kind] = lots[kind] && Math.max(1, Math.floor(lots[kind] * most / total));
+      this.note('zoning', 'Demand wants more lots than one run zones, so more will follow');
+    }
+    return lots;
+  }
+
+  /** Vacant, flat land within reach of a street, that nothing else in the plan has spoken for. */
+  private roadsideLand(): number[] {
+    const { draft } = this;
+    const size = draft.size;
+    const road = (x: number, z: number) => {
+      const b = draft.get(draft.grid[x]?.[z]?.buildingId);
+      return b !== undefined && isRoadDrivable(b.type);
+    };
+    const cells: number[] = [];
+    for (let x = 0; x < size; x++) {
+      for (let z = 0; z < size; z++) {
+        const cell = x * size + z;
+        if (!this.zoneable(cell)) continue;
+        if (CARDINAL.some(([dx, dz]) => {
+          for (let i = 1; i <= ZONING_LOT_REACH; i++) if (road(x + dx * i, z + dz * i)) return true;
+          return false;
+        })) cells.push(cell);
+      }
+    }
+    return cells;
+  }
+
+  private zoneable(cell: number): boolean {
+    const { buildingId, railId, terrain } = this.draft.cell(cell);
+    return !buildingId && !railId && !terrain && !this.sewagePlots.has(cell);
+  }
+
+  /**
+   * Vacant land for a new block of about `cells` cells: a square starting just past the land the
+   * streets serve, nearest the middle of town. Null when there is none. The way there may cross
+   * lots nothing has been built on, as the block's link to the streets can.
+   */
+  private blockSite(cells: number, middle: Position, tried: Set<number>): Position[] | null {
+    const { draft } = this;
+    const size = draft.size;
+    const passable = (c: number) => {
+      if (this.zoneable(c)) return true;
+      const lot = draft.get(draft.cell(c).buildingId);
+      return lot !== undefined && isZone(lot.type) && !lot.developmentLevel;
+    };
+    const distance = new Int16Array(size * size).fill(-1);
+    const queue: number[] = [];
+    for (const b of draft.buildings) {
+      if (!isRoadDrivable(b.type)) continue;
+      for (const c of draft.footprint(b)) if (distance[c] < 0) { distance[c] = 0; queue.push(c); }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const c = queue[i];
+      if (distance[c] > ZONING_BLOCK_REACH) continue;
+      const x = Math.floor(c / size), z = c % size;
+      for (const [dx, dz] of CARDINAL) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+        const next = nx * size + nz;
+        if (distance[next] >= 0 || !passable(next)) continue;
+        distance[next] = distance[c] + 1;
+        queue.push(next);
+      }
+    }
+    let seed = -1;
+    let bestAway = Infinity;
+    for (let c = 0; c < distance.length; c++) {
+      if (distance[c] <= ZONING_LOT_REACH || tried.has(c) || !this.zoneable(c)) continue;
+      const away = Math.hypot(Math.floor(c / size) - middle.x, c % size - middle.z);
+      if (away < bestAway) { seed = c; bestAway = away; }
+    }
+    if (seed < 0) return null;
+
+    const sx = Math.floor(seed / size), sz = seed % size;
+    const target = Math.max(25, cells);
+    let block: Position[] = [];
+    for (let r = 2; r <= 12 && block.length < target; r++) {
+      block = [];
+      for (let x = Math.max(1, sx - r); x <= Math.min(size - 2, sx + r); x++) {
+        for (let z = Math.max(1, sz - r); z <= Math.min(size - 2, sz + r); z++) {
+          if (this.zoneable(x * size + z)) block.push({ x, z });
+        }
+      }
+    }
+    for (const { x, z } of block) tried.add(x * size + z);
+    tried.add(seed);
+    return block;
+  }
+
+  /** Lays the streets a block needs, all or none, and only if they join the roads already there. */
+  private layStreets(block: readonly Position[]): boolean {
+    const { draft } = this;
+    const size = draft.size;
+    const streets = planZoneStreets(draft.grid, block, draft.buildings);
+    if (!streets.length) return false;
+    const laid = new Set<string>();
+    for (const { positions, orientation } of streets) {
+      for (const { x, z } of positions) {
+        const occupant = draft.get(draft.grid[x][z].buildingId);
+        if (occupant && isRoad(occupant.type)) continue;
+        const street = draft.place('zoning', BuildingType.ROAD_STREET, x * size + z, { orientation });
+        if (!street) return false;
+        laid.add(street.id);
+      }
+    }
+    // Every new street must lead to an old road, or nobody could drive to the lots.
+    const roadAt = (x: number, z: number) => {
+      const b = draft.get(draft.grid[x]?.[z]?.buildingId);
+      return b !== undefined && isRoadDrivable(b.type) ? b : undefined;
+    };
+    const joined = new Set<string>();
+    const queue = draft.buildings.filter(b => isRoadDrivable(b.type) && !laid.has(b.id));
+    for (const b of queue) joined.add(b.id);
+    for (let i = 0; i < queue.length; i++) {
+      for (const c of draft.footprint(queue[i])) {
+        const x = Math.floor(c / size), z = c % size;
+        for (const [dx, dz] of CARDINAL) {
+          const next = roadAt(x + dx, z + dz);
+          if (!next || joined.has(next.id)) continue;
+          joined.add(next.id);
+          queue.push(next);
+        }
+      }
+    }
+    return [...laid].every(id => joined.has(id));
+  }
+
   private planZones(): void {
     const { draft } = this;
     const zones = draft.buildings.filter(b => isZone(b.type));
@@ -1966,6 +2294,10 @@ function nearest(mask: Uint8Array, dist: Float64Array): number {
     if (mask[i] && dist[i] < (best < 0 ? Infinity : dist[best])) best = i;
   }
   return best;
+}
+
+function zoningKind(type: BuildingType): ZoningKind {
+  return type === BuildingType.ZONE_RESIDENTIAL ? 'residential' : type === BuildingType.ZONE_COMMERCIAL ? 'commercial' : 'industrial';
 }
 
 function centroid(buildings: readonly PlacedBuilding[]): Position {

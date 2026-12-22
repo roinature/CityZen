@@ -382,3 +382,71 @@ test('traffic stops short of someone lying in the road, until they are taken awa
   for (let t = 0; t < 100; t += 1) crowd.update(1);
   assert.equal(crowd.fallen.length, 0);
 });
+
+test('now and then a crowd gathers outside a government building with placards, then goes home', () => {
+  const b = crossroads();
+  // A city hall on the corner lot north-west of the junction, in place of a home.
+  const at = b.findIndex(x => x.position.x === 8 && x.position.z === 9);
+  const hall = lot(BuildingType.GOV_CITY_HALL, 8, 9);
+  b[at] = hall;
+  const g = graphOf(b);
+  const crowd = new Crowd(makeRandom(5));
+  crowd.setGraph(g);
+  crowd.setDemand({ population: 3000, homes: new Map() });
+  crowd.update(0.1);
+  const everyday = crowd.walkers.length;
+  assert.equal(crowd.protest(), null, 'no demonstration straight away');
+
+  // Left to itself, one starts within the hour.
+  let waited = 0;
+  while (!crowd.protest() && waited < 3600) { crowd.update(0.5); waited += 0.5; }
+  assert.ok(crowd.protest(), 'a demonstration started');
+  assert.equal(crowd.protest()!.building, hall.id);
+
+  // They arrive and stand on the sidewalk in front of it, carrying signs.
+  let most = 0;
+  for (let t = 0; t < 200; t += 0.5) {
+    crowd.update(0.5);
+    most = Math.max(most, crowd.protest()?.rallying ?? 0);
+  }
+  assert.ok(most >= 6, `a crowd gathered (${most})`);
+  const standing = crowd.walkers.filter(w => w.placard !== undefined && w.idle);
+  assert.ok(standing.length >= 6);
+  for (const w of standing) {
+    assert.ok(Math.abs(w.x - 8.5) < 0.6 && w.z > 10 - 0.3 && w.z < 10, `stands outside the hall (${w.x.toFixed(2)},${w.z.toFixed(2)})`);
+    assert.ok(w.fz < 0, 'faces the building');
+    assert.equal(w.onRoad, false);
+  }
+  for (let i = 0; i < standing.length; i++) {
+    for (let j = i + 1; j < standing.length; j++) {
+      const gap = Math.hypot(standing[i].x - standing[j].x, standing[i].z - standing[j].z);
+      assert.ok(gap > 0.03, `not on top of each other (${gap.toFixed(3)}: ${standing[i].x.toFixed(3)},${standing[i].z.toFixed(3)} of ${standing.length})`);
+    }
+  }
+  assert.ok(Math.abs(crowd.walkers.filter(w => w.placard === undefined).length - everyday) <= 6, 'the everyday crowd carries on');
+
+  // In time they all head home, and the placards leave the street.
+  for (let t = 0; t < 900 && crowd.protest(); t += 0.5) crowd.update(0.5);
+  assert.equal(crowd.protest(), null, 'it broke up');
+  for (let t = 0; t < 600; t += 0.5) crowd.update(0.5);
+  assert.equal(crowd.walkers.filter(w => w.placard !== undefined).length, 0, 'everyone went home');
+});
+
+test('no demonstrations without a government building, nor at night', () => {
+  const crowd = new Crowd(makeRandom(9));
+  crowd.setGraph(graphOf(crossroads()));
+  crowd.setDemand({ population: 3000, homes: new Map() });
+  assert.equal(crowd.startProtest(), false);
+  for (let t = 0; t < 3600; t += 1) crowd.update(1);
+  assert.equal(crowd.protest(), null);
+
+  const b = crossroads();
+  b[b.findIndex(x => x.position.x === 8 && x.position.z === 9)] = lot(BuildingType.GOV_COURTHOUSE, 8, 9);
+  const night = new Crowd(makeRandom(9));
+  night.setGraph(graphOf(b));
+  night.setDemand({ population: 3000, homes: new Map() });
+  night.setNight(1);
+  for (let t = 0; t < 3600; t += 1) night.update(1);
+  assert.equal(night.protest(), null);
+  assert.equal(night.startProtest(), true, 'though one can still be called');
+});

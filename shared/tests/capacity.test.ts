@@ -48,6 +48,7 @@ test('every building that serves or uses something has its numbers', () => {
   const open = new Set<BuildingType>([
     BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK, BuildingType.PARKING,
     BuildingType.HEALTH_CEMETERY, BuildingType.GOV_MONUMENT, BuildingType.ENERGY_SUBSTATION,
+    BuildingType.STUNT_RAMP,
   ]);
   for (const def of Object.values(BUILDING_DEFS)) {
     for (const c of def.effects.maslowContributions ?? []) assert.ok(c.capacityServed > 0, `${def.type} serves nobody`);

@@ -42,6 +42,8 @@ import {
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
+import { DayCycle, formatHour } from './scene/DayCycle.js';
+import { CarLights } from './world/CarLights.js';
 import { Ocean } from './world/Ocean.js';
 import { createGridOverlay, drapeGridOverlay, setGridEditing } from './scene/GridOverlay.js';
 import { EdgeRoadIndicator } from './scene/EdgeRoadIndicator.js';
@@ -232,7 +234,12 @@ const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
-cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => soundManager.triggerPedestrianHit(hit.strength));
+cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => {
+  soundManager.triggerPedestrianHit(hit.strength);
+  // Someone run down: the nearest ambulance and police crew are sent to the scene.
+  if (carManager.reportAccident(hit.fallenId, hit.x, hit.z)) cityRenderer.awaitHelp(hit.fallenId);
+});
+carManager.onAccidentCleared = fallenId => cityRenderer.takeAwayFallen(fallenId);
 cityRenderer.setPropHitListener(hit => {
   soundManager.triggerPropHit(hit.kind, hit.strength);
   if (hit.player) exploreMode.bumpVehicle(hit.loss);
@@ -583,6 +590,19 @@ function setToolMode(mode: ToolMode): void {
 }
 
 let isNight = false;
+/** The time of day: the sun, the sky and whether lamps and windows are lit follow it. */
+const dayCycle = new DayCycle();
+let shownTime = '';
+
+/** Lamps, lit windows and night-only scenery switch over at dusk and dawn. */
+function setNightScenery(night: boolean): void {
+  isNight = night;
+  lighting.setNight(night);
+  sceneManager.setDayNight(night);
+  boatManager.setNight(night);
+  trainManager.setNight(night);
+  secondaryToolbar.setNight(night);
+}
 const financePanel = new FinancePanel(uiRoot, {
   onTaxRateChange: (rate) => gameClient.setTaxRate(rate, playerId),
   onTaxRatesChange: (rates) => gameClient.setTaxRates(rates, playerId),
@@ -617,6 +637,8 @@ const buildingCard = new BuildingCard(uiRoot, {
   getBuildingFootprint: (building) => cityRenderer.getBuildingFootprint(building),
   getDepotStatus: (buildingId) => carManager.getDepotFleetStatus(buildingId, cityRenderer.getOperatingCity()),
   getLineRidership: (lineId) => cityRenderer.lineRidership(lineId),
+  getProtest: () => cityRenderer.protest(),
+  onStartProtest: (buildingId) => cityRenderer.startProtest(buildingId),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
   getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
@@ -897,14 +919,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   onPerspective: () => {
     footerIndicator.toast(`${CAMERA_VIEWS[optionsPanel.nextCameraView()].label} view`);
   },
-  onToggleNight: () => {
-    isNight = !isNight;
-    lighting.setNight(isNight);
-    sceneManager.setDayNight(isNight);
-    boatManager.setNight(isNight);
-    trainManager.setNight(isNight);
-    secondaryToolbar.setNight(isNight);
-  },
+  onToggleNight: () => dayCycle.skip(),
   onMenu: () => {
     if (!cityState) return;
     toolbar.close();
@@ -914,10 +929,80 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
 
 exploreMode.onExit = (at) => {
   exploreSessionStore.save(null);
+  mapInput.look = null;
   mapInput.enabled = true;
+  document.body.classList.remove('explore-building');
   refreshExploreButton();
   if (at) arriveAt(at.x, at.z);
 };
+
+// --- Building from a trip: park where you are and build in the town around you ---
+/** The town a trip was carried into to build there: build view opens once the trip resumes in it. */
+let buildOnArrival: string | null = null;
+exploreMode.onBuildToggle = () => setExploreBuilding(!exploreMode.isBuilding());
+
+/** Parks the trip and hands the map's clicks to the build tools, or sets off again. */
+function setExploreBuilding(on: boolean): void {
+  if (on === exploreMode.isBuilding()) return;
+  if (on) {
+    const at = exploreMode.getPosition();
+    if (!at || !cityState) return;
+    const size = cityState.grid.length;
+    const dx = Math.floor(at.x / size), dz = Math.floor(at.z / size);
+    if (dx || dz) {
+      buildInTownAround(at, dx, dz, size);
+      return;
+    }
+    if (isReadOnlyCity || cityState.ownerId !== playerId) {
+      footerIndicator.toast(`Only the owner can build in ${cityState.name}`, 2500);
+      return;
+    }
+  }
+  mapInput.cancel();
+  exploreMode.setBuilding(on);
+  mapInput.look = on ? exploreMode : null;
+  mapInput.enabled = on;
+  document.body.classList.toggle('explore-building', on);
+  if (on) {
+    footerIndicator.toast(`Building in ${cityState!.name} · B to drive on`, 2500);
+    return;
+  }
+  // Back on the road: put the tools down so nothing is built by a stray click later.
+  if (buildMode.isMoving()) finishMoveMode();
+  setToolMode('pointer');
+  toolbar.close();
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  // A trip runs into buildings, so they have to be seen.
+  if (cityRenderer.getActiveLayer() !== 'surface') setActiveLayer('surface');
+}
+
+/**
+ * The trip is in another town of the region: open that town with the trip carried
+ * into it, at the same spot in its own cells, and build there once it resumes.
+ */
+function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number, size: number): void {
+  const town = regionView.townAt(at.x * CELL_SIZE, at.z * CELL_SIZE);
+  if (!town) {
+    footerIndicator.toast('Open country: drive into one of your towns to build', 2500);
+    return;
+  }
+  if (town.ownerId !== playerId) {
+    footerIndicator.toast(`Only the owner can build in ${town.name}`, 2500);
+    return;
+  }
+  const session = exploreMode.getSession(town.cityId);
+  if (!session) return;
+  session.x -= dx * size;
+  session.z -= dz * size;
+  travelToCity(town.cityId, town.name);
+  // Travelling ended the trip; it resumes in the new town once that opens.
+  buildOnArrival = town.cityId;
+  pendingExploreSession = session;
+  restoreExploreOnArrival = true;
+  exploreRestoreElapsed = 0;
+  exploreSessionStore.save(session);
+}
 
 /** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
 let arrivalLook: { cityId: string; x: number; z: number } | null = null;
@@ -1194,6 +1279,7 @@ connect({
     applyOptions(optionsPanel.getOptions());
     // Now rather than next frame, so the region never spends a frame laid out around the town just left.
     syncTerritoryControls();
+    if (buildOnArrival !== city.id) buildOnArrival = null;
     if (restoreExploreOnArrival) {
       restoreExploreOnArrival = false;
       if (pendingExploreSession?.cityId !== city.id) pendingExploreSession = null;
@@ -1563,17 +1649,18 @@ resourceBar.onGameSpeedChange = (speed) => {
   gameClient.setGameSpeed(speed, playerId);
 };
 
-buildMode.onPlace = (pos, type, density, orientation) => {
+buildMode.onPlace = (pos, type, density, orientation, heading) => {
   if (isReadOnlyCity) return;
-  gameClient.placeBuilding(pos, type, playerId, density, orientation);
+  gameClient.placeBuilding(pos, type, playerId, density, orientation, heading);
 };
 
-buildMode.onMoveBuilding = (building, pos, orientation) => {
+buildMode.onMoveBuilding = (building, pos, orientation, heading) => {
   if (isReadOnlyCity || !cityState) return;
   if (
     pos.x === building.position.x
     && pos.z === building.position.z
     && (orientation ?? undefined) === (building.orientation ?? undefined)
+    && (heading ?? building.heading) === building.heading
   ) {
     finishMoveMode(building);
     return;
@@ -1594,7 +1681,7 @@ buildMode.onMoveBuilding = (building, pos, orientation) => {
     return;
   }
   finishMoveMode(null);
-  void gameClient.moveBuilding(building.id, pos, playerId, orientation).then((res) => {
+  void gameClient.moveBuilding(building.id, pos, playerId, orientation, heading).then((res) => {
     if (!cityState) return;
     if (!res.success) {
       footerIndicator.toast(res.error || 'Could not move building');
@@ -1980,6 +2067,8 @@ function applyOptions(options: GameOptions): void {
   refreshHeightField();
   buildMode.setStyle(options.cityStyle);
   cameraController.setView(options.cameraView);
+  dayCycle.setSource(options.dayCycle);
+  CarLights.dayHeadlights = options.dayHeadlights;
 
   // Camera speed
   cameraController.setPanSpeed(options.cameraSpeed);
@@ -2065,6 +2154,14 @@ window.addEventListener('keydown', (e) => {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
+  } else if (exploreMode.isBuilding()) {
+    // Esc puts down what is in hand first; with nothing left, the trip carries on.
+    if (buildMode.isMoving()) finishMoveMode(buildMode.getMovingBuilding());
+    else if (buildingCard.isVisible()) {
+      buildingCard.hide();
+      cityRenderer.setSelectedBuilding(null);
+    } else if (buildMode.getSelectedType() || buildMode.getToolMode() === 'bulldoze') setToolMode('pointer');
+    else if (!toolbar.close()) setExploreBuilding(false);
   } else if (exploreMode.isActive() || explorePicking) {
     stopExploring(true);
   } else if (buildMode.isMoving()) {
@@ -2097,7 +2194,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // Explore mode owns the movement keys (Space brakes or jumps, V switches camera).
-  if (exploreMode.isActive() && e.code !== 'Digit1' && e.code !== 'Digit2' && e.code !== 'Digit3') return;
+  // Parked to build, the build shortcuts work again, but B and V still belong to the trip.
+  const tripKey = exploreMode.isActive() && (!exploreMode.isBuilding() || e.code === 'KeyB' || e.code === 'KeyV');
+  if (tripKey && e.code !== 'Digit1' && e.code !== 'Digit2' && e.code !== 'Digit3') return;
 
   if (e.code === 'Space' && !el?.closest('button, select')) {
     if (isReadOnlyCity) return;
@@ -2186,6 +2285,12 @@ function gameLoop(now = performance.now()): void {
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
   ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
+  // Paused, the sky's own clock stands still with everything else.
+  dayCycle.update(deltaTime, cityState?.clock ?? null);
+  lighting.setSky(dayCycle.sunDir, dayCycle.night, dayCycle.golden);
+  if (dayCycle.isNight !== isNight) setNightScenery(dayCycle.isNight);
+  const time = formatHour(dayCycle.hour);
+  if (time !== shownTime) secondaryToolbar.setTimeOfDay(shownTime = time);
   lighting.update(deltaTime);
   sceneManager.post.setNight(lighting.getNight());
   cityRenderer.update(deltaTime, isNight);
@@ -2202,6 +2307,7 @@ function gameLoop(now = performance.now()): void {
   regionView.setDrawDistance(sceneManager.getDrawDistance() / CELL_SIZE);
   regionView.setOverview(!exploreMode.isActive());
   regionView.update(deltaTime, isNight, focus, paused);
+  carManager.setNight(isNight);
   if (!paused) {
     carManager.update(deltaTime, cityRenderer.getOperatingCity(), cityState);
     boatManager.update(deltaTime, cityRenderer.getOperatingCity());
@@ -2221,7 +2327,9 @@ function gameLoop(now = performance.now()): void {
       setExplorePicking(null);
       mapInput.enabled = false;
       refreshExploreButton();
+      if (buildOnArrival === cityState.id) setExploreBuilding(true);
     }
+    buildOnArrival = null;
     saveExploreSession();
   }
   exploreSaveElapsed += deltaTime;

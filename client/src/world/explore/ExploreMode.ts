@@ -25,6 +25,8 @@ export type { ExploreKind } from './types.js';
 
 /** Minimap: pixels per cell in the cached city image, and cells from centre to rim. */
 const MAP_PX_PER_CELL = 4;
+/** Shown while the trip is parked so the player can build from where they are. */
+const BUILD_HINT = 'Pick a tool and click to build · right-click demolish · R rotate · drag to look · scroll to zoom · B drive on · Esc drop tool';
 const MAP_RADIUS_CELLS = 14;
 const MAP_COLORS = {
   outside: '#2b3a30',
@@ -54,8 +56,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
+    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, then Space up · Shift down) · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
+    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
@@ -101,6 +103,8 @@ export class ExploreMode {
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number }>();
   private orbit = new CameraOrbit();
+  /** Parked while the player builds: the map takes clicks, and drags still turn this camera. */
+  private building = false;
 
   private view = 0;
   private camPos = new THREE.Vector3();
@@ -122,6 +126,7 @@ export class ExploreMode {
   private unitEl: HTMLSpanElement;
   private hintEl: HTMLDivElement;
   private exitEl: HTMLButtonElement;
+  private buildEl: HTMLButtonElement;
   private extraTouch: HTMLDivElement;
   private minimap: HTMLCanvasElement;
   /** Where the player is: one of their towns, or open land. */
@@ -141,6 +146,8 @@ export class ExploreMode {
   onExit: ((at: { x: number; z: number } | null) => void) | null = null;
   /** Called when the player crosses into another of their towns mid-trip. */
   onTownChange: ((town: ExploreTown) => void) | null = null;
+  /** Called when the player presses B to build from here, or to carry on. */
+  onBuildToggle: (() => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
   onChange: ((kind: ExploreKind) => void) | null = null;
 
@@ -181,6 +188,15 @@ export class ExploreMode {
       else this.stop(true);
     });
 
+    this.buildEl = document.createElement('button');
+    this.buildEl.className = 'hud-button drive-build';
+    this.buildEl.textContent = 'Build here';
+    this.buildEl.title = 'Build from here (B)';
+    this.buildEl.addEventListener('click', () => {
+      this.buildEl.blur();
+      this.onBuildToggle?.();
+    });
+
     const pad = document.createElement('div');
     pad.className = 'drive-touch';
     pad.append(
@@ -218,7 +234,7 @@ export class ExploreMode {
       aircraft.blur();
     });
     this.aircraftPicker.append(aircraft);
-    this.hud.append(this.minimap, this.townEl, gauge, this.hintEl, this.exitEl, pad, this.aircraftPicker);
+    this.hud.append(this.minimap, this.townEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -226,7 +242,8 @@ export class ExploreMode {
     window.addEventListener('blur', () => this.releaseControls());
     // Drag on the view to look around; scroll or pinch to zoom.
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.traveller || this.pointers.size >= 2) return;
+      // While building, the map's own input takes the pointer and hands drags back through lookBy.
+      if (!this.traveller || this.building || this.pointers.size >= 2) return;
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       // Keep the drag when it passes over the HUD or leaves the window.
       canvas.setPointerCapture(e.pointerId);
@@ -255,6 +272,30 @@ export class ExploreMode {
     canvas.addEventListener('pointercancel', release);
   }
 
+  /** Whether the trip is parked for building. */
+  isBuilding(): boolean {
+    return this.building;
+  }
+
+  /** Parks the trip so the map takes clicks, or sets off again. */
+  setBuilding(on: boolean): void {
+    if (on && !this.traveller) return;
+    if (on === this.building) return;
+    this.building = on;
+    this.releaseControls();
+    this.hud.classList.toggle('drive-hud-building', on);
+    this.buildEl.textContent = on ? 'Drive on' : 'Build here';
+    this.buildEl.title = on ? 'Back to the trip (B)' : 'Build from here (B)';
+    this.hintEl.textContent = on ? BUILD_HINT : this.traveller ? EXPLORE_MODES[this.traveller.kind].hint : '';
+  }
+
+  /** A drag over the view while building, in pixels. */
+  lookBy(dx: number, dy: number): void {
+    if (!this.traveller) return;
+    this.look.x += dx;
+    this.look.y += dy;
+  }
+
   /** Pixels between two fingers on the view; 0 with fewer down. */
   private pinchSpread(): number {
     if (this.pointers.size < 2) return 0;
@@ -263,7 +304,7 @@ export class ExploreMode {
   }
 
   /** Moves the camera farther (above 1) or nearer; a view from inside has no distance to change. */
-  private zoomBy(factor: number): void {
+  zoomBy(factor: number): void {
     const outside = this.traveller?.kind === 'walk' ? this.view === 0 : !this.shot.rigid;
     if (outside) this.orbit.zoom = clampZoom(this.orbit.zoom * factor);
   }
@@ -522,6 +563,7 @@ export class ExploreMode {
     const traveller = this.traveller;
     if (!traveller) return;
     this.traveller = null;
+    this.setBuilding(false);
     this.releaseControls();
     this.scene.remove(traveller.object);
     traveller.dispose();
@@ -547,7 +589,12 @@ export class ExploreMode {
 
     const dt = Math.min(deltaTime, 0.05);
     const k = this.keys, t = this.touch;
-    traveller.update(dt, {
+    // Parked to build: hold the brake where there is one (a passenger just rides on).
+    if (this.building) traveller.update(dt, {
+      ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
+      use: false, door: false, lookX: this.look.x, lookY: this.look.y,
+    }, this.world);
+    else traveller.update(dt, {
       forward: k.forward || t.forward,
       back: k.back || t.back,
       left: k.left || t.left,
@@ -572,7 +619,7 @@ export class ExploreMode {
       if (this.traveller) this.traveller.handoff = null;
     }
     const current = this.traveller!;
-    const prompt = current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
+    const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
     this.showTown();
@@ -612,6 +659,13 @@ export class ExploreMode {
   private onKey(e: KeyboardEvent, down: boolean): void {
     if (!this.traveller) return;
     if (down && (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey)) return;
+    if (e.code === 'KeyB') {
+      if (down && !e.repeat) this.onBuildToggle?.();
+      e.preventDefault();
+      return;
+    }
+    // Parked to build: the keys belong to the build tools, apart from the camera.
+    if (this.building && e.code !== 'KeyV') return;
     const k = this.keys;
     switch (e.code) {
       case 'KeyW': case 'ArrowUp': k.forward = down; break;

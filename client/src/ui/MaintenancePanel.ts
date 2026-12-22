@@ -8,6 +8,10 @@ import {
 } from '@cityzen/shared';
 
 const SETTINGS_KEY = 'cityzen_maintenance_categories';
+/** The options there were when the choice was saved, so ones added since start at their defaults. */
+const KNOWN_KEY = 'cityzen_maintenance_known';
+/** Saved choices from before KNOWN_KEY was kept knew every option but these. */
+const ADDED_LATER: readonly MaintenanceCategory[] = ['zoning'];
 const MODERNIZE_KEY = 'cityzen_maintenance_modernize';
 const BUDGET_KEY = 'cityzen_maintenance_budget';
 const AUTOMATIC_KEY = 'cityzen_maintenance_automatic';
@@ -24,6 +28,10 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string;
   education: { label: 'Schools (optional)', color: '#ffab40' },
   culture: { label: 'Arts (optional)', color: '#e040fb' },
   parks: { label: 'Parks (optional)', color: '#9ccc65' },
+  zoning: {
+    label: 'Zone new land', color: '#b388ff',
+    about: 'Zones homes, shops and industry for the demand the town has, sized to the demand and the free land, with streets where the roads run out.',
+  },
   zones: {
     label: 'Upgrade grown zones (optional)', color: '#ff80ab',
     about: 'Moves fully grown lots up to the next density where there is demand. Nobody has to move out.',
@@ -162,6 +170,7 @@ export class MaintenancePanel {
         else this.selected.delete(category);
         try {
           localStorage.setItem(SETTINGS_KEY, JSON.stringify([...this.selected]));
+          localStorage.setItem(KNOWN_KEY, JSON.stringify(MAINTENANCE_CATEGORIES));
         } catch { /* Not remembered; nothing else depends on it. */ }
         this.onAutomaticChange();
         this.survey(250);
@@ -240,7 +249,12 @@ export class MaintenancePanel {
   private load(): Set<MaintenanceCategory> {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
-      if (Array.isArray(saved)) return new Set(MAINTENANCE_CATEGORIES.filter(c => saved.includes(c)));
+      if (Array.isArray(saved)) {
+        const stored: unknown = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? 'null');
+        const known = Array.isArray(stored) ? stored : MAINTENANCE_CATEGORIES.filter(c => !ADDED_LATER.includes(c));
+        return new Set(MAINTENANCE_CATEGORIES.filter(c =>
+          saved.includes(c) || (!known.includes(c) && DEFAULT_MAINTENANCE_CATEGORIES.includes(c))));
+      }
     } catch { /* Fall through to the defaults. */ }
     return new Set(DEFAULT_MAINTENANCE_CATEGORIES);
   }

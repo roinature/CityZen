@@ -193,6 +193,92 @@ test('a car driven off a plinth flies on at speed, or tips off and drops when sl
   assert.ok(slow.landedAt < fast.landedAt - .3, `slow landed at ${slow.landedAt}`);
   assert.ok(slow.lowest < fast.lowest, 'a slow car tips its nose further down as it drops');
 });
+/** Drives at `speed` (cells/s) up a ramp of `grade` (rise per cell) from x = 2 to its lip at x = 4, with a drop behind it. */
+function jump(speed: number, grade: number, hz = 60, landing = (_x: number) => .02) {
+  const car = new CarTraveller(false);
+  const world = worldFixture();
+  world.groundY = (x: number) => x < 2 ? .02 : x < 4 ? .02 + (x - 2) * grade : landing(x);
+  let crash = 0;
+  world.onCrash = (strength: number) => { crash = strength; };
+  car.x = 1; car.z = 5;
+  car['settle'](world, 0, true);
+  car.v = speed;
+  car['dynamics'].synchronize(speed);
+  let launch = { x: 0, y: 0, v: 0, climb: 0 }, flew = false, landedAt = NaN, peak = 0;
+  for (let i = 0; i < 20 * hz && Number.isNaN(landedAt); i++) {
+    if (!car['airborne'] && !flew) launch = { x: car.x, y: car['rideY'], v: car.v, climb: car['climb'] };
+    car.update(1 / hz, idle, world);
+    if (car['airborne']) { flew = true; peak = Math.max(peak, car['rideY']); }
+    else if (flew) landedAt = car.x;
+  }
+  const landedSpeed = car.v;
+  car.dispose();
+  return { launch, flew, landedAt, peak, landedSpeed, crash };
+}
+/** Where a projectile launched like that comes down on ground at y = .03 (the car rides .01 above the road). */
+function projectile(launch: { x: number; y: number; v: number; climb: number }, g = .981) {
+  const vx = launch.v * Math.cos(launch.climb), vy = launch.v * Math.sin(launch.climb), h = launch.y - .03;
+  return { x: launch.x + vx * (vy + Math.sqrt(vy * vy + 2 * g * h)) / g, peak: launch.y + vy * vy / (2 * g) };
+}
+test('a jump off a ramp is a projectile: its length and height follow from the speed and the ramp angle', () => {
+  for (const grade of [.15, .3, .45]) {
+    for (const kmh of [40, 80, 140]) {
+      const run = jump(kmh / 36, grade);
+      assert.ok(run.flew, `${kmh} km/h up ${grade} takes off`);
+      assert.ok(Math.abs(run.launch.climb - Math.atan(grade)) < .01, `leaves at the ramp's angle (${run.launch.climb} on ${grade})`);
+      assert.ok(Math.abs(run.launch.x - 4) < kmh / 36 / 60 + 1e-6, `leaves at the lip (${run.launch.x})`);
+      const expected = projectile(run.launch);
+      // Within a frame's travel of the exact answer.
+      assert.ok(Math.abs(run.landedAt - expected.x) < 2 * kmh / 36 / 60 + .01, `${kmh} km/h up ${grade}: landed at ${run.landedAt}, expected ${expected.x}`);
+      assert.ok(Math.abs(run.peak - expected.peak) < .01, `${kmh} km/h up ${grade}: peaked at ${run.peak}, expected ${expected.peak}`);
+    }
+  }
+  // Faster is further, and so is steeper (below 45°).
+  assert.ok(jump(80 / 36, .3).landedAt > jump(40 / 36, .3).landedAt + 2);
+  assert.ok(jump(80 / 36, .45).landedAt > jump(80 / 36, .15).landedAt + 1);
+});
+test('a jump is the same length at 30, 60 and 144 frames a second', () => {
+  const at = [30, 60, 144].map(hz => jump(80 / 36, .3, hz).landedAt);
+  assert.ok(Math.max(...at) - Math.min(...at) < .16, `landed at ${at}`);
+});
+test('landing flat costs the fall and thuds; landing on a matching down-slope keeps the speed', () => {
+  const flat = jump(80 / 36, .3);
+  assert.ok(flat.landedSpeed < flat.launch.v * Math.cos(flat.launch.climb) + 1e-6, `flat ${flat.landedSpeed} from ${flat.launch.v}`);
+  assert.ok(flat.landedSpeed > flat.launch.v * .9);
+  assert.ok(flat.crash > 0, 'a hard landing is heard');
+  // A long down-ramp behind the lip, steep as the fall.
+  const down = jump(80 / 36, .3, 60, x => Math.max(.02, .62 - (x - 4) * .3));
+  assert.ok(down.landedSpeed > flat.landedSpeed, `down-slope ${down.landedSpeed} vs flat ${flat.landedSpeed}`);
+});
+test('the car stays on the ground over kerbs and along a steady slope, and has no grip in the air', () => {
+  const car = new CarTraveller(false);
+  const world = worldFixture();
+  // A kerb up at x = 2 and down at x = 3, then a long climb.
+  world.groundY = (x: number) => x < 2 ? .02 : x < 3 ? .035 : x < 4 ? .02 : .02 + (x - 4) * .2;
+  car.z = 5;
+  car['settle'](world, 0, true);
+  car.v = 60 / 36;
+  for (let i = 0; i < 240; i++) {
+    car.update(1 / 60, { ...idle, forward: true }, world);
+    assert.ok(!car['airborne'], `left the ground at ${car.x}`);
+  }
+  assert.ok(car.x > 6);
+  car.dispose();
+  const flying = new CarTraveller(false);
+  const drop = worldFixture();
+  drop.groundY = (x: number) => x < 2 ? 1 : .02;
+  flying.x = 1.5; flying.z = 5;
+  flying['settle'](drop, 0, true);
+  flying.v = 2;
+  let yaw = 0, speed = 0;
+  for (let i = 0; i < 40; i++) {
+    flying.update(1 / 60, { ...idle, left: true, back: true }, drop);
+    if (flying['airborne'] && !speed) { yaw = flying.yaw; speed = flying.v; }
+    else if (flying['airborne']) { assert.equal(flying.yaw, yaw); assert.equal(flying.v, speed); }
+  }
+  assert.ok(speed > 0);
+  flying.dispose();
+});
 test('actual traveller gives matching speed units while steering', () => {
   const car = new CarTraveller(); const world = worldFixture();
   car.update(0.1, {...idle, forward:true, left:true}, world);

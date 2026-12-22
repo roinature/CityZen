@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BUILDING_DEFS,
   BuildingType,
+  DEFAULT_MAINTENANCE_CATEGORIES,
   CityRoom,
   DEFAULT_TOWN,
   DENSIFIED_ZONE_LEVEL,
@@ -544,4 +545,94 @@ test('a small budget upgrades the zones it can pay for', () => {
   const plan = planMaintenance(room.state, { categories: ['zones'], budget, modernize: false });
   assert.equal(plan.actions.length, 3);
   assert.equal(plan.limitedByBudget, true);
+});
+
+/** A street from `from` to `to` along z = 32, lined with grown lots, every home full and `demand` for everything. */
+function makeStreetTown(from: number, to: number, demand: number): CityRoom {
+  const room = makeRoom();
+  for (let x = from; x < to; x++) room.placeBuilding('p1', { x, z: 32 }, BuildingType.ROAD_STREET, undefined, 'EW');
+  for (let x = 20; x < 44; x++) {
+    for (const z of [30, 31, 33, 34]) {
+      room.placeBuilding('p1', { x, z }, x < 26 ? BuildingType.ZONE_INDUSTRIAL : x < 30 ? BuildingType.ZONE_COMMERCIAL : BuildingType.ZONE_RESIDENTIAL);
+    }
+  }
+  finishConstruction(room.state);
+  for (const b of room.state.buildings) if (isZone(b.type)) b.developmentLevel = 3;
+  const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
+  const people = homes.map(b => ({
+    buildingId: b.id, population: getZoneLevelDef(b.type as never, b.density, 3).populationCapacity, x: b.position.x, z: b.position.z,
+  }));
+  room.state.resources.zonePopulations = people as NonNullable<CityState['resources']['zonePopulations']>;
+  room.state.resources.population = people.reduce((sum, p) => sum + p.population, 0);
+  room.state.resources.demand = { residential: demand, commercial: demand, industrial: demand };
+  return room;
+}
+
+const zonedLots = (plan: ReturnType<typeof planMaintenance>) =>
+  plan.actions.filter(a => a.kind === 'place' && isZone(a.type));
+
+test('zoning is on by default and zones more land the stronger the demand', () => {
+  assert.ok(DEFAULT_MAINTENANCE_CATEGORIES.includes('zoning'));
+  const weak = zonedLots(planMaintenance(makeStreetTown(2, 62, 0.1).state, { categories: ['zoning'], budget: 5e9 }));
+  const strong = zonedLots(planMaintenance(makeStreetTown(2, 62, 1).state, { categories: ['zoning'], budget: 5e9 }));
+  assert.ok(weak.length > 0);
+  assert.ok(strong.length > weak.length, `${strong.length} lots at full demand, ${weak.length} at low demand`);
+
+  const none = planMaintenance(makeStreetTown(2, 62, -0.5).state, { categories: ['zoning'], budget: 5e9 });
+  assert.equal(none.actions.length, 0);
+  assert.match(none.notes.zoning ?? '', /no demand/);
+});
+
+test('zoning keeps homes away from industry and leaves lots that are still to grow to take the demand first', () => {
+  const room = makeStreetTown(2, 62, 1);
+  const plan = planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });
+  const industry = room.state.buildings.filter(b => b.type === BuildingType.ZONE_INDUSTRIAL);
+  for (const lot of zonedLots(plan)) {
+    if (lot.type !== BuildingType.ZONE_RESIDENTIAL || lot.kind !== 'place') continue;
+    assert.ok(industry.every(b => Math.abs(b.position.x - lot.position.x) > 1 || Math.abs(b.position.z - lot.position.z) > 2));
+  }
+
+  // Once zoned, the new lots count towards the demand and a second plan zones nothing more.
+  room.autoMaintain('p1', ['zoning'], 5e9);
+  const again = planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });
+  assert.equal(zonedLots(again).length, 0);
+});
+
+test('zoning never takes more than a share of the free land', () => {
+  const room = makeStreetTown(2, 62, 1);
+  // Water covers all but a strip of the map.
+  room.state.grid.forEach((column, x) => column.forEach((cell, z) => {
+    if (!cell.buildingId && (z < 28 || z > 36 || x < 10 || x > 54)) cell.terrain = 'water';
+  }));
+  const plan = planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });
+  const free = room.state.grid.flat().filter(c => !c.buildingId && !c.terrain).length;
+  const most = Math.max(0, free - 0.15 * room.state.grid.length ** 2) * 0.1;
+  assert.ok(zonedLots(plan).length <= Math.ceil(most) + 3);
+});
+
+test('once the roadside land is used up, zoning lays out new streets joined to the roads, and building them works', () => {
+  const room = makeStreetTown(18, 46, 1);
+  const plan = planMaintenance(room.state, { categories: ['zoning'], budget: 5e9 });
+  const streets = plan.actions.filter(a => a.kind === 'place' && a.type === BuildingType.ROAD_STREET);
+  assert.ok(streets.length > 0);
+  assert.ok(streets.every(a => a.kind === 'place' && a.orientation));
+
+  const result = room.autoMaintain('p1', ['zoning'], 5e9);
+  assert.equal(result.success, true);
+  finishConstruction(room.state);
+  const lots = room.state.buildings.filter(b => isZone(b.type));
+  assert.equal(lots.length, 24 * 4 + zonedLots(plan).length);
+  assert.ok(lots.every(b => b.density === ZoneDensity.MEDIUM));
+
+  // Every street is reachable from the first one.
+  const roads = new Map(room.state.buildings.filter(b => b.type === BuildingType.ROAD_STREET).map(b => [`${b.position.x},${b.position.z}`, b]));
+  const reached = new Set(['18,32']);
+  for (const key of reached) {
+    const [x, z] = key.split(',').map(Number);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = `${x + dx},${z + dz}`;
+      if (roads.has(next)) reached.add(next);
+    }
+  }
+  assert.equal(reached.size, roads.size);
 });

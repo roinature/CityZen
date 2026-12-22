@@ -75,6 +75,7 @@ import {
   type ZoneType,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
+import { drawsProtests } from '../world/people/Crowd.js';
 import type { DepotFleetStatus, DepotVehicleStatus } from '../world/CarManager.js';
 import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatManager.js';
 import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
@@ -108,6 +109,9 @@ export interface BuildingCardCallbacks {
   onNewBusLine?: (depotId: string) => void;
   onEditBusLine?: (lineId: string) => void;
   onDeleteBusLine?: (lineId: string) => Promise<{ success: boolean; error?: string }>;
+  /** The demonstration going on in town, if any, and a way to start one outside a government building. */
+  getProtest?: () => { building: string; protesters: number; rallying: number } | null;
+  onStartProtest?: (buildingId: string) => boolean;
 }
 
 const bridgeIcon = (paths: string): string =>
@@ -189,6 +193,7 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
   if (type === BuildingType.PARKING) return { label: 'Parking Facility', icon: '🅿️' };
   if (type === BuildingType.AUTO_GARAGE) return { label: 'Car Repairs', icon: '🔧' };
   if (type === BuildingType.GAS_STATION) return { label: 'Fuel Station', icon: '⛽' };
+  if (type === BuildingType.STUNT_RAMP) return { label: 'Stunt Driving', icon: '🏁' };
   const cat = INFRA_CATEGORIES.find(c => c.types.includes(type));
   if (cat) return { label: `${cat.label} Service`, icon: cat.icon };
   return { label: 'City Building', icon: '🏢' };
@@ -1154,6 +1159,8 @@ export class BuildingCard {
     if (title) title.textContent = building.type === BuildingType.TRANS_BUS_DEPOT ? 'Bus Lines' : 'Fleet Management';
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
 
+    if (drawsProtests(building.type)) this.renderProtest(building, state);
+
     // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
     if (isRailStation(building.type)) {
       this.renderRailSection(building, state);
@@ -1382,6 +1389,39 @@ export class BuildingCard {
       coverage.appendChild(chip);
     }
     this.fleetEl.appendChild(coverage);
+  }
+
+  /** Government buildings: the demonstration outside, or a button to start one. */
+  private renderProtest(building: PlacedBuilding, state: CityState): void {
+    const protest = this.callbacks.getProtest?.() ?? null;
+    const here = protest?.building === building.id;
+    const row = document.createElement('div');
+    row.className = 'fleet-control-row';
+    const status = here
+      ? `Under way · ${protest!.rallying} outside${protest!.protesters > protest!.rallying ? `, ${protest!.protesters - protest!.rallying} on their way` : ''}`
+      : protest ? 'One is under way elsewhere in town' : 'All quiet outside';
+    row.innerHTML = `
+      <div class="fleet-control-meta">
+        <strong>📣 Demonstrations</strong>
+        <small>${status}</small>
+      </div>
+    `;
+    if (this.callbacks.onStartProtest && !this.readOnly) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hud-button fleet-action-btn';
+      btn.textContent = 'Start Demonstration';
+      btn.disabled = Boolean(protest);
+      btn.addEventListener('click', () => {
+        const ok = this.callbacks.onStartProtest?.(building.id) ?? false;
+        this.setFeedback(ok
+          ? 'Locals are heading over with their placards.'
+          : 'Nobody can walk here: it needs a street with sidewalks out front.');
+        this.refresh(state);
+      });
+      row.appendChild(btn);
+    }
+    this.fleetEl.appendChild(row);
   }
 
   private renderOccupancy(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {

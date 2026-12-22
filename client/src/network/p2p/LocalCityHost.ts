@@ -48,6 +48,7 @@ import {
   normalizeTownSettings,
   getTownNeighborConnections,
   type UtilityExportKind,
+  isHeading,
 } from '@cityzen/shared';
 import type { OwnedCityRecord, OwnedWorldRecord } from './LocalStore.js';
 import { resolveSiteConflicts } from './siteConflict.js';
@@ -654,7 +655,7 @@ export class LocalCityHost {
         return { success: true };
       }
       case 'place': {
-        const result = room.placeBuilding(playerId, args.position, args.type, args.density, args.orientation);
+        const result = room.placeBuilding(playerId, args.position, args.type, args.density, args.orientation, isHeading(args.heading) ? args.heading : undefined);
         if (result.success) {
           this.markDirty();
           if (isRoad(args.type) || isRailTrack(args.type)) this.publishEdges();
@@ -708,7 +709,7 @@ export class LocalCityHost {
         return res;
       }
       case 'buildingMove': {
-        const res = room.moveBuilding(String(args.buildingId || ''), args.position, args.orientation);
+        const res = room.moveBuilding(String(args.buildingId || ''), args.position, args.orientation, args.heading);
         if (res.success) this.markDirty();
         return res;
       }

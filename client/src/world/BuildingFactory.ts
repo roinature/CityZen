@@ -19,6 +19,7 @@ import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
+import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
 
 const VALID_BORDER = 0x4ade80;
 const VALID_PAD = 0x22c55e;
@@ -291,6 +292,13 @@ function buildConduitPreview(
  * a depth pre-pass prevents internal geometry from bleeding through translucent
  * walls, while keeping authentic materials (or red tint when placement is blocked).
  */
+/** A stunt ramp centred on the origin with its foot at the `facing` edge: the south one, rising towards -z, by default. */
+function buildStuntRampPreview(facing: WaterfrontFacing = 'S'): THREE.Group {
+  const group = new THREE.Group();
+  group.add(stuntRampMesh([planStuntRamp({ position: { x: -0.5, z: -0.5 } }, facing)]));
+  return group;
+}
+
 function styleAsGhostPreview(model: THREE.Group, valid: boolean, w: number, d: number): THREE.Group {
   const meshes: THREE.Mesh[] = [];
   model.traverse((child) => {
@@ -419,6 +427,7 @@ export class BuildingFactory {
   createGalleryModel(type: BuildingType, style: CityStyle = CITY_STYLES.classic): THREE.Group {
     if (type === BuildingType.PARK) return buildParkPreview(style);
     if (type === BuildingType.PARKING) return buildParkingPreview(style);
+    if (type === BuildingType.STUNT_RAMP) return buildStuntRampPreview();
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
     if (isRailTrack(type)) return buildRailTrackPreview(type);
     if (isUtilityConduit(type)) return buildConduitPreview(type);
@@ -546,6 +555,10 @@ export class BuildingFactory {
 
     if (type === BuildingType.PARKING) {
       return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
+    }
+
+    if (type === BuildingType.STUNT_RAMP) {
+      return styleAsGhostPreview(buildStuntRampPreview(facing), valid, w, d);
     }
 
     // Until its model arrives, a building's preview is the frame of its lot.

@@ -28,6 +28,7 @@ import {
   type Position,
   type ResourcesUpdatePayload,
   type RoadOrientation,
+  type Heading,
   type SerializedPerson,
   type TownSettings,
   type UtilityLayer,
@@ -915,8 +916,9 @@ export class P2PGameClient implements CityConnection {
     playerId = this.playerId,
     density?: ZoneDensity,
     orientation?: RoadOrientation,
+    heading?: Heading,
   ): Promise<void> {
-    const result = await this.sendCityCommand('place', { position, type, density, orientation }, playerId);
+    const result = await this.sendCityCommand('place', { position, type, density, orientation, heading }, playerId);
     if (!result.success) {
       this.callbacks.onError({ message: result.error || 'Placement failed', code: 'PLACEMENT_FAILED' });
     }
@@ -966,8 +968,9 @@ export class P2PGameClient implements CityConnection {
     position: Position,
     playerId = this.playerId,
     orientation?: RoadOrientation,
+    heading?: Heading,
   ): Promise<{ success: boolean; building?: PlacedBuilding; error?: string }> {
-    const res = await this.sendCityCommand('buildingMove', { buildingId, position, orientation }, playerId);
+    const res = await this.sendCityCommand('buildingMove', { buildingId, position, orientation, heading }, playerId);
     return {
       success: res.success,
       building: res.building as PlacedBuilding | undefined,

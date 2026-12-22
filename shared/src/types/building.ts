@@ -32,6 +32,8 @@ export enum BuildingType {
   AUTO_GARAGE = 'auto_garage',
   /** Forecourt where explore-mode drivers refuel. */
   GAS_STATION = 'gas_station',
+  /** Kicker ramp for explore-mode drivers to jump from; it rises away from the road beside it. */
+  STUNT_RAMP = 'stunt_ramp',
 
   // --- Utility Network Conduits & Substations ---
   UTILITY_POWER_LINE = 'utility_power_line',
@@ -259,6 +261,13 @@ export type RailTrackType = (typeof RAIL_TRACK_TYPES)[number];
 export type RailStationType = (typeof RAIL_STATION_TYPES)[number];
 
 export type RoadOrientation = 'EW' | 'NS';
+
+/** A compass direction on the grid: N is -z, S is +z, E is +x, W is -x. */
+export type Heading = 'N' | 'E' | 'S' | 'W';
+export const HEADINGS: readonly Heading[] = ['N', 'E', 'S', 'W'];
+export function isHeading(value: unknown): value is Heading {
+  return (HEADINGS as readonly unknown[]).includes(value);
+}
 
 export function isZone(type: BuildingType): type is ZoneType {
   return (ZONE_TYPES as readonly BuildingType[]).includes(type);
@@ -524,6 +533,11 @@ export interface PlacedBuilding {
    * track instead of the south / east side. Set by the host from where the track runs.
    */
   flipped?: boolean;
+  /**
+   * Stunt ramps only: the way the ramp launches, when the player turned it.
+   * Without it the ramp rises away from the road beside it.
+   */
+  heading?: Heading;
   /** Player-configured vehicle fleet count for service depots (overrides defaultFleet). */
   fleetSize?: number;
   /** Player-configured pump power level (1..maxLevel) for water & sewage facilities. */

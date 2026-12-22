@@ -9,7 +9,7 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
+import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
 const WALK = 0.19;
@@ -48,6 +48,19 @@ const CAMERA_FLOOR = 0.04 * BODY_SCALE;
 const PITCH_DOWN = -1.2;
 const PITCH_UP = [0.6, 1.1];
 const MAX_PICK_DISTANCE = 4;
+/** Jetpack: hold Space this long (seconds) after a jump to light it. */
+const JET_DELAY = 0.18;
+/**
+ * Once lit it flies like the helicopter: it holds its height, Space climbs and
+ * Shift descends. Cells per second for climbing, descending and cruising.
+ */
+const JET_CLIMB = 1.6;
+const JET_DESCEND = 1.4;
+const JET_LIFT = 5;
+const JET_SPEED = 2.6;
+const JET_ACCEL = 3;
+/** Highest it goes above the ground, in cells. */
+const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 const BOARD_CAR = 0.7;
 const BOARD_BOAT = 1.6;
@@ -83,6 +96,13 @@ export class WalkTraveller implements Traveller {
   private vy = 0;
   private ground = 0;
   private airborne = false;
+  /** Space held since the jump, for the jetpack. */
+  private held = 0;
+  /** The jetpack has been lit since the last landing. */
+  private jet = false;
+  /** How hard it is firing: 1 climbing, about 0.6 hovering, 0.3 descending. */
+  private thrust = 0;
+  private jetpack = createJetpack();
   private pitch = -0.08;
   private stride = 0;
   /** Footfalls so far, fractional: a step sounds each time it passes a whole number. */
@@ -104,7 +124,7 @@ export class WalkTraveller implements Traveller {
   constructor() {
     const shadow = createContactShadow();
     shadow.scale.set(0.3 * BODY_SCALE, 1, 0.5 * BODY_SCALE);
-    this.object.add(shadow, this.figure);
+    this.object.add(shadow, this.figure, this.jetpack.group);
   }
 
   /** Move the actual skeleton into the car, retaining its loaded mesh and materials. */
@@ -158,6 +178,7 @@ export class WalkTraveller implements Traveller {
     this.y = this.ground = world.groundY(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
+    this.land();
     this.pose();
     return true;
   }
@@ -242,6 +263,7 @@ export class WalkTraveller implements Traveller {
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
+    if (this.jet) return 'Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look · V camera · Esc exit';
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
@@ -303,6 +325,7 @@ export class WalkTraveller implements Traveller {
         this.z = landing.z;
         this.v = this.vy = 0;
         this.airborne = false;
+        this.land();
         this.y = this.ground = this.interior.floor;
         this.cameraCut = true;
         return;
@@ -318,6 +341,7 @@ export class WalkTraveller implements Traveller {
       this.y = this.ground = this.interior.floor;
       this.v = this.vy = 0;
       this.airborne = false;
+      this.land();
       this.pitch = -0.08;
       this.reach = null;
       this.cameraCut = true;
@@ -355,7 +379,8 @@ export class WalkTraveller implements Traveller {
     if (ahead || aside) {
       const way = this.way ?? this.heading + Math.atan2(aside, ahead);
       const steep = world.surfaceAt(this.x, this.z) === 'steep';
-      target = (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
+      target = this.jet ? JET_SPEED
+        : (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
       if (eyes) {
         this.course = way;
       } else {
@@ -372,48 +397,71 @@ export class WalkTraveller implements Traveller {
       const most = FOLLOW_MAX * dt;
       this.heading += THREE.MathUtils.clamp(off * (1 - Math.exp(-dt * FOLLOW_RATE)), -most, most);
     }
-    this.v = approach(this.v, target, ACCEL * dt);
+    this.v = approach(this.v, target, (this.jet ? JET_ACCEL : ACCEL) * dt);
 
-    const dx = Math.cos(this.course) * this.v * dt;
-    const dz = -Math.sin(this.course) * this.v * dt;
     const x0 = this.x, z0 = this.z;
-    // Already pressed against a parapet (as when put down there): free to walk away from it.
-    const parapet = this.blocked(world, this.x, this.z, this.y) ? 0 : PARAPET;
-    if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
-      this.x += dx;
-      this.z += dz;
-    } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {
-      this.x += dx;
-    } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {
-      this.z += dz;
-    } else {
-      this.v = 0;
+    // Flying fast, move in steps no longer than the body is wide, so nothing is passed through.
+    const steps = Math.max(1, Math.ceil(this.v * dt / RADIUS));
+    for (let i = 0; i < steps && this.v > 0; i++) {
+      const dx = Math.cos(this.course) * this.v * dt / steps;
+      const dz = -Math.sin(this.course) * this.v * dt / steps;
+      // Already pressed against a parapet (as when put down there): free to walk away from it.
+      const parapet = this.blocked(world, this.x, this.z, this.y) ? 0 : PARAPET;
+      if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
+        this.x += dx;
+        this.z += dz;
+      } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {
+        this.x += dx;
+      } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {
+        this.z += dz;
+      } else {
+        this.v = 0;
+      }
     }
     const moved = Math.hypot(this.x - x0, this.z - z0);
-    if (!this.outside) this.avoidTraffic(world);
+    if (!this.outside && !this.airborne) this.avoidTraffic(world);
     this.distance += Math.hypot(this.x - x0, this.z - z0);
 
     // Kerbs are stepped onto; jumps arc under gravity.
-    const ground = this.ground = this.outside ? this.interior.floor : Math.max(
-      world.groundY(this.x, this.z),
+    const street = this.outside ? this.interior.floor : world.groundY(this.x, this.z);
+    const ground = this.ground = this.outside ? street : Math.max(
+      street,
       world.obstacles.walkableTopAt(this.x, this.z, this.y + STEP_UP),
+      this.roofAt(world, street),
     );
     const landedFrom = this.airborne ? this.vy : null;
     if (input.action && !this.airborne && !this.outside) {
       this.vy = JUMP_SPEED;
       this.airborne = true;
+      this.held = 0;
     }
     if (!this.airborne && ground < this.y - STEP_UP) {
       this.vy = 0;
       this.airborne = true;
+      this.held = 0;
     }
+    // Keep holding Space after a jump (or off a ledge) and the jetpack lights.
+    this.held = input.action && this.airborne ? this.held + dt : 0;
+    if (this.airborne && !this.outside && this.held > JET_DELAY) this.jet = true;
     if (this.airborne) {
-      this.vy -= GRAVITY * dt;
+      if (this.jet) {
+        // Hovers in place; Space climbs and Shift descends, as in the helicopter.
+        const lift = Number(input.action) - Number(input.shift);
+        this.vy = approach(this.vy, lift > 0 ? JET_CLIMB : lift < 0 ? -JET_DESCEND : 0, JET_LIFT * dt);
+        this.thrust = lift > 0 ? 1 : lift < 0 ? 0.3 : 0.6;
+      } else {
+        this.vy -= GRAVITY * dt;
+      }
       this.y += this.vy * dt;
+      if (this.jet && this.y > street + JET_CEILING) {
+        this.y = street + JET_CEILING;
+        this.vy = Math.min(0, this.vy);
+      }
       if (this.y <= ground) {
         this.y = ground;
         this.vy = 0;
         this.airborne = false;
+        this.land();
       }
     } else {
       this.y += (ground - this.y) * (1 - Math.exp(-dt * 25));
@@ -422,13 +470,40 @@ export class WalkTraveller implements Traveller {
     const speed = this.v;
     this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
-    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? this.vy / JUMP_SPEED : null, swing);
+    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing);
+    this.jetpack.update(dt, this.jet, this.thrust);
     this.pose();
-    this.footsteps(world, dt, speed, input.shift, landedFrom);
+    this.footsteps(world, dt, this.jet ? 0 : speed, input.shift, landedFrom === null ? null : THREE.MathUtils.clamp(landedFrom, -1, 1));
 
-    // Cars stop for a pedestrian in the road.
-    const onRoad = !this.outside && world.surfaceAt(this.x, this.z) === 'road';
+    // Cars stop for a pedestrian in the road (not for one flying over it).
+    const onRoad = !this.outside && this.y - street < EXPLORE_HUMAN_HEIGHT && world.surfaceAt(this.x, this.z) === 'road';
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
+  }
+
+  /**
+   * The roof under the feet, once up off the street: what a jetpack lands on.
+   * Down on the street, low things nearby are stepped over as before.
+   */
+  private roofAt(world: ExploreWorld, street: number): number {
+    if (this.y - street < STEP_UP * 2) return -Infinity;
+    const roof = world.obstacles.heightNear(this.x, this.z, RADIUS * 0.5);
+    return roof <= this.y + STEP_UP ? roof : -Infinity;
+  }
+
+  private land(): void {
+    this.jet = false;
+    this.thrust = 0;
+    this.held = 0;
+  }
+
+  /** The jetpack's roar while it is lit; nothing on foot. */
+  engineState(): EngineState | null {
+    return this.jet ? { kind: 'jet', power: this.jetpack.power } : null;
+  }
+
+  /** Whether the jetpack is lit, for the HUD. */
+  get flying(): boolean {
+    return this.jet;
   }
 
   private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean): void {
@@ -528,6 +603,7 @@ export class WalkTraveller implements Traveller {
     if (this.blocked(world, this.x, this.z, this.y)) this.place(world, this.x, this.z, false);
     this.v = this.vy = 0;
     this.airborne = false;
+    this.land();
     this.door = null;
     this.cameraCut = true;
     this.setView(this.view);
@@ -557,6 +633,7 @@ export class WalkTraveller implements Traveller {
   }
 
   gauge(): [string, string] {
+    if (this.jet && this.world) return [String(Math.round((this.y - this.world.groundY(this.x, this.z)) * METRES_PER_CELL)), 'm altitude'];
     const m = this.distance * METRES_PER_CELL;
     return m < 1000 ? [String(Math.round(m)), 'm walked'] : [(m / 1000).toFixed(2), 'km walked'];
   }
@@ -624,6 +701,8 @@ export class WalkTraveller implements Traveller {
       this.z = this.outside.z;
     }
     this.interior.dispose();
+    this.jetpack.group.removeFromParent();
+    this.jetpack.dispose();
     if (this.ownsCharacter) this.character.dispose();
     this.object.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -633,3 +712,59 @@ export class WalkTraveller implements Traveller {
   }
 }
 
+
+/**
+ * A backpack with two nozzles, worn on the back once lit. Built on the
+ * traveller rather than the figure, so it stays behind when the figure gets into a car.
+ */
+function createJetpack() {
+  const group = new THREE.Group();
+  group.visible = false;
+  const s = BODY_SCALE;
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.35, metalness: 0.8 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.6, metalness: 0.4 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x * s, y * s, z * s);
+    group.add(mesh);
+    return mesh;
+  };
+  // The figure faces +x: the pack sits behind it, on -x.
+  add(new THREE.BoxGeometry(0.014 * s, 0.05 * s, 0.03 * s), dark, -0.026, 0.135, 0);
+  const flames: THREE.Mesh[] = [];
+  for (const side of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.011 * s, 0.011 * s, 0.06 * s, 10), metal, -0.042, 0.135, side * 0.016);
+    add(new THREE.SphereGeometry(0.011 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), metal, -0.042, 0.165, side * 0.016);
+    add(new THREE.CylinderGeometry(0.008 * s, 0.012 * s, 0.012 * s, 10), dark, -0.042, 0.099, side * 0.016);
+    // Cones hang point-down from the nozzles; scaled in y to flicker.
+    const flame = add(new THREE.ConeGeometry(0.009 * s, 0.05 * s, 10).translate(0, -0.025 * s, 0).rotateX(Math.PI), flameMat, -0.042, 0.093, side * 0.016);
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.005 * s, 0.03 * s, 8).translate(0, -0.015 * s, 0).rotateX(Math.PI), coreMat);
+    flame.add(core);
+    flames.push(flame);
+  }
+  let time = 0;
+  let power = 0;
+  return {
+    group,
+    /** How hard it is firing, eased like the flames: 0-1. */
+    get power() { return power; },
+    update(dt: number, worn: boolean, firing: number): void {
+      group.visible = worn;
+      time += dt;
+      power = dt ? approach(power, worn ? firing : 0, dt * 6) : 0;
+      flames.forEach((flame, i) => {
+        flame.visible = power > 0.02;
+        const flicker = 0.85 + 0.15 * Math.sin(time * 47 + i * 2.1) + 0.1 * Math.sin(time * 83 + i);
+        flame.scale.set(0.7 + 0.3 * power, power * flicker * 1.6, 0.7 + 0.3 * power);
+      });
+    },
+    dispose(): void {
+      group.traverse(child => {
+        if (child instanceof THREE.Mesh) child.geometry.dispose();
+      });
+      for (const material of [metal, dark, flameMat, coreMat]) material.dispose();
+    },
+  };
+}
