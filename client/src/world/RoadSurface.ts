@@ -754,7 +754,7 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
  * - At street level (StreetTextures) asphalt and paving also take the detail of
  *   photographed asphalt and concrete: cracks, patches, stains and their bumps.
  */
-function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
+export function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,

@@ -22,7 +22,7 @@ function walker() {
   Object.assign(t, {
     view: 0, v: 0, y: 0, vy: 0, ground: 0, airborne: false, pitch: -0.08, stride: 0, distance: 0, footPhase: 0,
     outside: null, boarding: null, pose() {}, character: { walk() {}, group: new THREE.Group() }, interior: {},
-    held: 0, jet: false, thrust: 0, jetpack: { update() {} },
+    held: 0, jet: false, thrust: 0, jetpack: { update() {} }, lift: 0, zoom: 1,
   });
   t.x = t.z = 50;
   t.face(0.4);
@@ -62,6 +62,39 @@ test('zooming out moves the walker\'s camera back', () => {
   const from = (s: typeof near) => Math.hypot(s.position.x - t.x * CELL_SIZE, s.position.z - t.z * CELL_SIZE);
   assert.ok(far.position.y > near.position.y, 'and up');
   assert.ok(from(far) / from(near) > 3, `${from(near)} -> ${from(far)}`);
+});
+
+test('the walker\'s camera tips down to see over a building, and comes in only when it cannot', () => {
+  // A block behind the walker: lower than the zoomed-out camera, then a tower.
+  const behind = (top: number) => ({
+    ...world,
+    obstacles: { ...world.obstacles, hits: (x: number, _z: number, r: number, y = 0) => x - r <= 49.5 && x + r >= 48.5 && y < top },
+  });
+  const settle = (top: number) => {
+    const { t } = walker();
+    t.face(0);
+    const shot = newShot(4);
+    t.shot(0, shot);
+    for (let i = 0; i < 180; i++) t.update(1 / 60, idle, behind(top));
+    t.world = behind(top);
+    t.shot(0, shot);
+    return { t, shot };
+  };
+  const sees = (t: any, s: ReturnType<typeof newShot>, top: number) => {
+    for (let i = 1; i < 100; i++) {
+      const x = t.x + (s.position.x - t.x) * i / 100, y = 0.17 + (s.position.y - 0.17) * i / 100;
+      if (x <= 49.5 && x >= 48.5 && y < top) return false;
+    }
+    return true;
+  };
+  const open = settle(0), low = settle(0.8), tower = settle(50);
+  const arm = (s: ReturnType<typeof newShot>) => Math.hypot(s.position.x - 50, s.position.y - 0.17, s.position.z - 50);
+  assert.equal(open.t.lift, 0);
+  assert.ok(sees(open.t, open.shot, 0.8) === false, 'the block would hide the walker from the open-ground camera');
+  assert.ok(low.t.lift > 0.1 && sees(low.t, low.shot, 0.8), `tips over the block: ${low.t.lift}`);
+  assert.ok(Math.abs(arm(low.shot) - arm(open.shot)) < 0.05, 'at its full distance');
+  assert.ok(arm(tower.shot) < arm(open.shot) * 0.75 && sees(tower.t, tower.shot, 50), `and comes in before a tower: ${arm(tower.shot)} of ${arm(open.shot)}`);
+  assert.ok(tower.t.lift > low.t.lift, 'tipped as far as keeps it farthest off');
 });
 
 test('a vehicle camera can be dragged round and zoomed, and returns once under way', () => {

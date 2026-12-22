@@ -47,6 +47,11 @@ const CAMERA_FLOOR = 0.04 * BODY_SCALE;
 /** Steepest looks down and up: from behind, and through the eyes. */
 const PITCH_DOWN = -1.2;
 const PITCH_UP = [0.6, 1.1];
+/** The camera behind tips down to see the walker over a building: tried this many radians at a time. */
+const LIFT_STEP = 0.08;
+/** Rates (1/s) at which it tips down for one, and settles back once past it. */
+const LIFT_IN = 8;
+const LIFT_OUT = 2;
 const MAX_PICK_DISTANCE = 4;
 /** Jetpack: hold Space this long (seconds) after a jump to light it. */
 const JET_DELAY = 0.18;
@@ -104,6 +109,10 @@ export class WalkTraveller implements Traveller {
   private thrust = 0;
   private jetpack = createJetpack();
   private pitch = -0.08;
+  /** Radians the camera behind is tipped down past `pitch`, to see the walker over what stands between. */
+  private lift = 0;
+  /** How far off the player last wanted that camera (CameraShot.zoom). */
+  private zoom = 1;
   private stride = 0;
   /** Footfalls so far, fractional: a step sounds each time it passes a whole number. */
   private footPhase = 0;
@@ -360,6 +369,8 @@ export class WalkTraveller implements Traveller {
     }
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    const lift = this.sightLift();
+    this.lift += (lift - this.lift) * (1 - Math.exp(-dt * (lift > this.lift ? LIFT_IN : LIFT_OUT)));
 
     // The keys set off relative to the camera. The body turns to go that way and
     // the camera comes round behind it; dragging steers, or circles a standing figure.
@@ -641,20 +652,19 @@ export class WalkTraveller implements Traveller {
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
-    const zoom = out.zoom ?? 1;
-    const tilt = view === 1 || this.outside ? 0 : ZOOM_TILT * Math.max(0, 1 - 1 / zoom);
-    const pitch = Math.max(PITCH_DOWN, this.pitch - tilt);
+    this.zoom = out.zoom ?? 1;
+    const behind = view !== 1 && !this.outside;
+    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, this.v / RUN);
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,
     // the camera comes in along the ground instead of sinking into it.
     const pivot = this.y + PIVOT;
-    const length = BOOM * zoom;
-    const boom = sp > 0 ? Math.min(length, (PIVOT - CAMERA_FLOOR) / sp) : length;
+    const boom = this.boom(sp);
     const wanted = boom * cp;
     let reach = wanted;
-    if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot - sp * boom) * CELL_SIZE;
+    if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot, -sp * boom) * CELL_SIZE;
     let y = pivot - sp * boom * reach / wanted;
     if (this.outside) y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
     // Far back on a slope, the ground there can be higher than here.
@@ -677,18 +687,58 @@ export class WalkTraveller implements Traveller {
     this.cameraCut = false;
   }
 
+  /** The pitch of the camera behind as the player set it: it tips down as it zooms out. */
+  private zoomedPitch(): number {
+    return Math.max(PITCH_DOWN, this.pitch - ZOOM_TILT * Math.max(0, 1 - 1 / this.zoom));
+  }
+
+  /** Length of the camera's boom at a pitch whose sine is `sp`, in world units. */
+  private boom(sp: number): number {
+    const length = BOOM * this.zoom;
+    return sp > 0 ? Math.min(length, (PIVOT - CAMERA_FLOOR) / sp) : length;
+  }
+
   /**
-   * How far behind the walker the camera can sit, in cells, before a wall.
-   * Outdoors never so near that the view has to jump to the eyes: walls are
-   * see-through from inside, and the walker should stay in sight.
+   * How far the camera behind has to tip down, in radians, to see the walker
+   * over what stands between them: the least that clears the whole boom, or
+   * failing that the tip that leaves the longest boom. Nothing while the
+   * player looks up, which is theirs to do with a wall behind.
    */
-  private clearReach(fx: number, fz: number, wanted: number, y: number): number {
+  private sightLift(): number {
+    const base = this.zoomedPitch();
+    if (this.view === 1 || this.outside || base > 0) return 0;
+    const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
+    const pivot = this.y + PIVOT;
+    let best = 0, longest = 0;
+    for (let pitch = base; ; pitch = Math.max(PITCH_DOWN, pitch - LIFT_STEP)) {
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const boom = this.boom(sp);
+      const wanted = boom * cp / CELL_SIZE;
+      const clear = this.clearReach(fx, fz, wanted, pivot, -sp * boom);
+      if (clear >= wanted) return base - pitch;
+      const left = boom * clear / wanted;
+      if (left > longest) {
+        longest = left;
+        best = base - pitch;
+      }
+      if (pitch <= PITCH_DOWN) return best;
+    }
+  }
+
+  /**
+   * How far behind the walker the camera can sit, in cells, before something
+   * stands between them: its line runs from `pivot` to `rise` above that,
+   * `wanted` away. Outdoors never so near that the view has to jump to the
+   * eyes: walls are see-through from inside, and the walker should stay in sight.
+   */
+  private clearReach(fx: number, fz: number, wanted: number, pivot: number, rise: number): number {
     const steps = Math.max(12, Math.ceil(wanted / 0.04));
     let clear = 0;
     for (let i = 1; i <= steps; i++) {
       const d = (wanted * i) / steps;
       const x = this.x - fx * d, z = this.z - fz * d;
-      if (this.outside ? !this.interior.inView(x, z, CAMERA_CLEARANCE) : this.world?.obstacles.hits(x, z, CAMERA_CLEARANCE, y)) break;
+      const y = pivot + (rise * i) / steps;
+      if (this.outside ? !this.interior.inView(x, z, CAMERA_CLEARANCE) : this.world?.obstacles.hits(x, z, CAMERA_CLEARANCE, y, y)) break;
       clear = d;
     }
     return this.outside ? clear : Math.max(clear, Math.min(wanted, MIN_REACH));

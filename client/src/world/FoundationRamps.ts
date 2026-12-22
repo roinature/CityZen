@@ -88,6 +88,12 @@ export interface FoundationRamp {
   outX: number;
   outZ: number;
   length: number;
+  /**
+   * Flat run at the top past the slope, in cells: on a ramp along a side it
+   * reaches the side's far end, so the ramp never stops in a sheer drop to the
+   * sidewalk partway along the plinth.
+   */
+  landing: number;
   width: number;
   /** Surface height at the start and at the top, world units. */
   low: number;
@@ -133,12 +139,12 @@ export function planFoundationRamp(site: Foundation, roads: RoadMap, ground: Hei
     if (best && rise >= best.top - best.low) continue;
     const span = Math.hypot(ex - sx, ez - sz);
     const length = Math.min(span, rise / CELL_SIZE / RAMP_GRADE);
+    const dirX = (ex - sx) / span, dirZ = (ez - sz) / span;
     best = {
-      startX: sx, startZ: sz,
-      dirX: (ex - sx) / span, dirZ: (ez - sz) / span,
+      startX: sx, startZ: sz, dirX, dirZ,
       outX: side.nx, outZ: side.nz,
-      length, width: RAMP_WIDTH, low, top,
-      bottom: Math.min(low, ground.heightAt(sx + (ex - sx) / span * length, sz + (ez - sz) / span * length)) - SINK,
+      length, landing: span - length, width: RAMP_WIDTH, low, top,
+      bottom: Math.min(low, ground.heightAt(sx + dirX * length, sz + dirZ * length), ground.heightAt(ex, ez)) - SINK,
     };
   }
   return best;
@@ -159,7 +165,7 @@ function drivewayRamp(mouth: { x: number; z: number }, nx: number, nz: number, t
     dirX: -nx + 0, dirZ: -nz + 0,
     // Adding zero turns -0 into 0.
     outX: -nz + 0, outZ: nx + 0,
-    length: run, width: DRIVEWAY_WIDTH, low, top,
+    length: run, landing: 0, width: DRIVEWAY_WIDTH, low, top,
     bottom: low - SINK,
   };
 }
@@ -172,29 +178,44 @@ function range(n: number): number[] {
 export function rampObstacles(ramp: FoundationRamp): Obstacle[] {
   const treads = Math.max(1, Math.ceil((ramp.top - ramp.low) / CELL_SIZE / TREAD_RISE));
   const half = ramp.width / 2;
-  return range(treads).map(i => {
-    const s0 = ramp.length * i / treads, s1 = ramp.length * (i + 1) / treads;
+  const tread = (s0: number, s1: number, top: number): Obstacle => {
     const xs = [s0, s1].flatMap(s => [-half, half].map(t => ramp.startX + ramp.dirX * s + ramp.outX * t));
     const zs = [s0, s1].flatMap(s => [-half, half].map(t => ramp.startZ + ramp.dirZ * s + ramp.outZ * t));
-    return {
-      x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs),
-      top: (ramp.low + (ramp.top - ramp.low) * (i + 1) / treads) / CELL_SIZE,
-      walkable: true,
-    };
-  });
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), top: top / CELL_SIZE, walkable: true };
+  };
+  const steps = range(treads).map(i =>
+    tread(ramp.length * i / treads, ramp.length * (i + 1) / treads, ramp.low + (ramp.top - ramp.low) * (i + 1) / treads));
+  return ramp.landing > 1e-6 ? [...steps, tread(ramp.length, ramp.length + ramp.landing, ramp.top)] : steps;
 }
 
-/** One mesh of wedges, a sloping top from the street up to the plinth. */
-export function rampGeometry(ramps: readonly FoundationRamp[]): THREE.BufferGeometry {
+/**
+ * One mesh of wedges, a sloping top from the street up to the plinth, then any
+ * flat landing. With `colors`, each vertex takes the sidewalk's colour on top
+ * and the kerb's on the sides, so the street surface's material finishes them
+ * as it does the sidewalk and its kerb.
+ */
+export function rampGeometry(ramps: readonly FoundationRamp[], colors?: { top: number; side: number }): THREE.BufferGeometry {
   const positions: number[] = [];
-  for (const ramp of ramps) {
+  const vertexColors: number[] = [];
+  const top = colors && new THREE.Color(colors.top);
+  const side = colors && new THREE.Color(colors.side);
+  const pieces = ramps.flatMap(ramp => [
+    { ramp, s0: 0, s1: ramp.length, y0: ramp.low, y1: ramp.top },
+    ...(ramp.landing > 1e-6 ? [{ ramp, s0: ramp.length, s1: ramp.length + ramp.landing, y0: ramp.top, y1: ramp.top }] : []),
+  ]);
+  for (const { ramp, s0, s1, y0, y1 } of pieces) {
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, -0.5).toNonIndexed();
     const p = box.getAttribute('position');
+    const n = box.getAttribute('normal');
     for (let i = 0; i < p.count; i++) {
-      // u runs up the ramp, v from its bottom to its top, t across it.
+      if (top && side) {
+        const c = n.getY(i) > 0.5 ? top : side;
+        vertexColors.push(c.r, c.g, c.b);
+      }
+      // u runs up the piece, v from its bottom to its top, t across it.
       const u = p.getX(i), v = p.getY(i), t = p.getZ(i) + 0.5;
-      const s = u * ramp.length, across = t * ramp.width;
-      const y = v > 0.5 ? ramp.low + (ramp.top - ramp.low) * u : ramp.bottom;
+      const s = s0 + u * (s1 - s0), across = t * ramp.width;
+      const y = v > 0.5 ? y0 + (y1 - y0) * u : ramp.bottom;
       positions.push(
         (ramp.startX + ramp.dirX * s + ramp.outX * across) * CELL_SIZE,
         y,
@@ -205,6 +226,7 @@ export function rampGeometry(ramps: readonly FoundationRamp[]): THREE.BufferGeom
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (vertexColors.length) geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }

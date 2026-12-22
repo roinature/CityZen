@@ -14,7 +14,7 @@ import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import type { CityStyle } from './CityStyle.js';
-import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
+import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
 import { planFoundationRamp, plinthRect, rampGeometry, rampObstacles, sidewalkInsets, type Foundation, type FoundationRamp } from './FoundationRamps.js';
@@ -2112,10 +2112,8 @@ export class CityBuildings {
   /** Ramps from the street up onto raised lots (see FoundationRamps). */
   private addRamps(parent: THREE.Group, ramps: readonly FoundationRamp[], style: CityStyle): void {
     if (!ramps.length) return;
-    const mesh = new THREE.Mesh(
-      rampGeometry(ramps),
-      new THREE.MeshStandardMaterial({ color: style.concrete, roughness: 0.95, side: THREE.DoubleSide }),
-    );
+    // Paved like the sidewalk they stand on: its slabs on top, its kerb stone on the sides.
+    const mesh = new THREE.Mesh(rampGeometry(ramps, { top: style.walk, side: style.kerb }), createRoadSurfaceMaterial());
     mesh.name = 'foundation-ramps';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
