@@ -24,6 +24,8 @@ function fixture(speed = 1) {
   const host = new LocalCityHost('w', 'owner', {
     version: 2, worldId: 'w', clock, population: [], savedAt: 1, cities: rooms.map(r => ({ city: r.state, createdAt: 1, savedAt: 1 })),
   }, { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, onAutoMaintained: name => worked.push(name), persist: async () => {} });
+  // A stopped clock: every look takes no time, so how fast this machine is cannot change when towns are looked at.
+  (host as unknown as { now: () => number }).now = () => 0;
   const run = (ticks: number) => { for (let i = 0; i < ticks; i++) (host as unknown as { engine: { step(): void } }).engine.step(); };
   return { host, worked, run };
 }
@@ -94,23 +96,61 @@ test('a plan made off the page is ordered when it comes back, one town at a time
 
 test('a town that needed nothing is not handed to the planner again until it changes', () => {
   const { host, run } = fixture();
-  let looks = 0;
+  /** Each look: the town, and what Auto maintain plans from as it stood then. The towns go on growing meanwhile. */
+  const looks: Array<{ name: string; as: string }> = [];
+  const as = (city: CityRoom['state']) => JSON.stringify([
+    city.buildings.length, city.buildings.map(b => b.developmentLevel ?? 0), city.buildings.filter(b => b.construction).length,
+    city.resources.utilityContracts?.length ?? 0,
+  ]);
   (host as unknown as { maintainPlanner: unknown }).maintainPlanner = {
-    plan: (_city: unknown, _options: unknown, done: (p: unknown) => void) => {
-      looks++;
+    plan: (city: CityRoom['state'], _options: unknown, done: (p: unknown) => void) => {
+      looks.push({ name: city.name, as: as(city) });
       done({ actions: [], cost: 0, limitedByBudget: false, incomeBefore: 0, incomeAfter: 0 });
     },
     dispose() {},
   };
+  const of = (name: string) => looks.filter(look => look.name === name);
   try {
     host.setAutoMaintenance(SETTINGS);
     run(30);
-    assert.equal(looks, 2, 'each town looked at once');
+    assert.deepEqual([...new Set(looks.map(look => look.name))].sort(), ['Dryden', 'Wellford'], 'each town is looked at');
     const room = (host as unknown as { rooms: Map<string, CityRoom> }).rooms.get('Wellford')!;
+    const before = of('Wellford').length;
     room.placeBuilding('owner', { x: 40, z: 40 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.LOW);
+    const changed = as(room.state);
     run(10);
-    assert.equal(looks, 3, 'the changed town is looked at again');
+    assert.ok(of('Wellford').slice(before).some(look => look.as === changed), 'the changed town is looked at again, as it now is');
+    // Well within the idle time, a town is looked at again only as it has changed since: the
+    // towns grow by themselves meanwhile, and each change of theirs earns a look too.
+    for (const name of ['Dryden', 'Wellford']) {
+      const seen = of(name).map(look => look.as);
+      assert.equal(new Set(seen).size, seen.length, `${name} is not looked at twice as it was`);
+    }
+    const counts = ['Dryden', 'Wellford'].map(name => of(name).length);
     run(70);
-    assert.ok(looks >= 5, 'and every town again after a while anyway');
+    assert.ok(['Dryden', 'Wellford'].every((name, i) => of(name).length > counts[i]), 'and every town again after a while anyway');
   } finally { host.stop(); }
+});
+
+test('after a slow look the next town waits, the longer the slower it was', () => {
+  const looksBy = (msPerLook: number) => {
+    const { host, run } = fixture();
+    let clock = 0, looks = 0;
+    // Each reading of the clock moves it on, so every look seems to take msPerLook on the page's thread.
+    (host as unknown as { now: () => number }).now = () => (clock += msPerLook / 2);
+    (host as unknown as { maintainPlanner: unknown }).maintainPlanner = {
+      plan: (_city: unknown, _options: unknown, done: (p: unknown) => void) => {
+        looks++;
+        done({ actions: [], cost: 0, limitedByBudget: false, incomeBefore: 0, incomeAfter: 0 });
+      },
+      dispose() {},
+    };
+    try {
+      host.setAutoMaintenance(SETTINGS);
+      run(40);
+      return looks;
+    } finally { host.stop(); }
+  };
+  assert.equal(looksBy(0), 2, 'quick looks: both towns in turn');
+  assert.equal(looksBy(1000), 1, 'a slow look holds the other town back');
 });

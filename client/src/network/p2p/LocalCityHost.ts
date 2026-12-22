@@ -194,6 +194,8 @@ export class LocalCityHost {
   private maintainInFlight = false;
   /** Towns whose last look found nothing to do: how they were then, and the tick to look anyway. */
   private maintainIdle = new Map<string, { signature: string; until: number }>();
+  /** The clock Auto maintain times its looks by, to rest after a slow one. Tests stop it, so the machine's speed cannot change their schedule. */
+  private now = () => performance.now();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
   /** Counts saves, so that one still being prepared gives way to the next. */
@@ -315,7 +317,7 @@ export class LocalCityHost {
       this.ticksToMaintain = 1; // Nothing was done: move on to the next town straight away.
       return;
     }
-    const started = performance.now();
+    const started = this.now();
     room.unlimitedMoney = settings.unlimitedMoney;
     const budget = settings.unlimitedMoney
       ? Number.MAX_SAFE_INTEGER
@@ -327,15 +329,15 @@ export class LocalCityHost {
     this.maintainPlanner ??= createMaintenancePlanner();
     // Time spent on the page's thread: finding suppliers, handing the town over, then ordering the work.
     let busy = -1;
-    const handedOver = () => { if (busy < 0) busy = performance.now() - started; };
+    const handedOver = () => { if (busy < 0) busy = this.now() - started; };
     this.maintainPlanner.plan(room.state, options, plan => {
       handedOver(); // Only counts if planned in place, when all of it was on the page's thread.
       this.maintainInFlight = false;
       // Turned off, stopped or the town removed while the plan was being made.
       if (!plan || !this.autoMaintenance?.categories.length || this.discarded || this.rooms.get(cityId) !== room) return;
-      const applying = performance.now();
+      const applying = this.now();
       const res = this.applyPlan(room, room.state.ownerId || this.ownerId, plan, suppliers, true);
-      busy += performance.now() - applying;
+      busy += this.now() - applying;
       this.ticksToMaintain = Math.max(this.ticksToMaintain, Math.ceil(busy * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS));
       if (res.success) {
         this.maintainIdle.delete(cityId);
