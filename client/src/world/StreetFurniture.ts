@@ -201,10 +201,12 @@ export class StreetFurniture {
   private onPropHit: ((hit: PropHit) => void) | null = null;
   private camera = new THREE.Vector3();
   private seen = false;
-  /** Where each lamp's pool of light lies in the merged pools, once fitted to the paving. */
-  private glowRanges: Array<{ start: number; count: number }> | null = null;
-  /** Lamps knocked out, with their pool as it was: an instance matrix, or the vertices it covered. */
-  private darkLamps = new Map<number, THREE.Matrix4 | Float32Array>();
+  /** Where each lamp's pool of light lies, once fitted to the paving: in the merged pools, and in any on fine detail. */
+  private glowRanges: Array<Array<{ geometry: THREE.BufferGeometry; start: number; count: number }>> | null = null;
+  /** The pools on the paving's fine detail, which show and hide with the patch of detail they lie on. */
+  private detailPools: THREE.Mesh[] = [];
+  /** Lamps knocked out, with their pool as it was: an instance matrix, or the vertices it covered in each range. */
+  private darkLamps = new Map<number, THREE.Matrix4 | Float32Array[]>();
   private roads: RoadMap = new Map();
   private importedTrees = new TreeModels(() => this.hideProceduralTrees());
   private flora = new FloraModels();
@@ -273,6 +275,7 @@ export class StreetFurniture {
     this.seen = true;
     this.importedTrees.prepareDraw(camera);
     if (!this.distant) this.flora.prepareDraw(camera);
+    if (!this.distant) this.nvidia.prepareDraw(camera);
   }
 
   private hideDetail(): void {
@@ -334,19 +337,23 @@ export class StreetFurniture {
     const pools = this.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh | undefined;
     if (!pools) return;
     if (this.glowRanges) {
-      const range = this.glowRanges[i];
-      if (!range) return;
-      const position = pools.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const array = position.array as Float32Array;
-      if (!lit && !this.darkLamps.has(i)) {
-        this.darkLamps.set(i, array.slice(range.start * 3, (range.start + range.count) * 3));
-        array.fill(0, range.start * 3, (range.start + range.count) * 3);
-      } else if (lit) {
-        const was = this.darkLamps.get(i);
-        if (was instanceof Float32Array) array.set(was, range.start * 3);
-        this.darkLamps.delete(i);
-      }
-      position.needsUpdate = true;
+      const ranges = this.glowRanges[i];
+      if (!ranges) return;
+      const was = this.darkLamps.get(i);
+      if (!lit && !was) this.darkLamps.set(i, []);
+      else if (!lit || !Array.isArray(was)) return;
+      else this.darkLamps.delete(i);
+      ranges.forEach((range, k) => {
+        const position = range.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const array = position.array as Float32Array;
+        if (!lit) {
+          (this.darkLamps.get(i) as Float32Array[]).push(array.slice(range.start * 3, (range.start + range.count) * 3));
+          array.fill(0, range.start * 3, (range.start + range.count) * 3);
+        } else {
+          array.set(was![k], range.start * 3);
+        }
+        position.needsUpdate = true;
+      });
       return;
     }
     if (i >= pools.count) return;
@@ -418,49 +425,50 @@ export class StreetFurniture {
     this.glow.visible = amount > 0.01;
   }
 
-  /** Project light onto the actual paving, rather than a plane cutting through feet and props. */
-  alignStreetlightGlow(surface: THREE.BufferGeometry): void {
+  /**
+   * Project light onto the actual paving, rather than a plane cutting through
+   * feet and props. `details` are the paving's patches of fine detail, drawn on
+   * top of `surface` only when near: the light on each goes in a pool of its
+   * own, a child of the patch, so it shows and hides with it.
+   */
+  alignStreetlightGlow(surface: THREE.BufferGeometry, details: readonly THREE.Mesh[] = []): void {
     const pools = this.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh | undefined;
     if (!pools || !this.glow) return;
-    const position = surface.getAttribute('position');
-    const normal = surface.getAttribute('normal');
-    const positions: number[] = [], uvs: number[] = [];
+    this.clearDetailPools();
     const matrix = new THREE.Matrix4();
-    const half = 1.9 / 2;
-    const ranges: Array<{ start: number; count: number }> = [];
+    const lamps: Array<[x: number, z: number]> = [];
     for (let lamp = 0; lamp < pools.count; lamp++) {
       // A lamp knocked out before the pools were fitted still has its pool's place.
       const dark = this.darkLamps.get(lamp);
       if (dark instanceof THREE.Matrix4) matrix.copy(dark);
       else pools.getMatrixAt(lamp, matrix);
-      const x = matrix.elements[12], z = matrix.elements[14];
-      const start = positions.length / 3;
-      for (let i = 0; i < position.count; i += 3) {
-        // RoadSurface is non-indexed. Vertical kerbs do not receive a pool.
-        if (normal.getY(i) <= 0) continue;
-        const ax = position.getX(i), bx = position.getX(i + 1), cx = position.getX(i + 2);
-        const az = position.getZ(i), bz = position.getZ(i + 1), cz = position.getZ(i + 2);
-        if (Math.max(ax, bx, cx) < x - half || Math.min(ax, bx, cx) > x + half
-          || Math.max(az, bz, cz) < z - half || Math.min(az, bz, cz) > z + half) continue;
-        for (let j = 0; j < 3; j++) {
-          const px = position.getX(i + j), pz = position.getZ(i + j);
-          positions.push(px, position.getY(i + j), pz);
-          uvs.push((px - x) / (half * 2) + 0.5, (pz - z) / (half * 2) + 0.5);
-        }
-      }
-      ranges.push({ start, count: positions.length / 3 - start });
+      lamps.push([matrix.elements[12], matrix.elements[14]]);
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     // Bias depth instead of raising the geometry above people's soles.
     this.glow.polygonOffset = true;
     this.glow.polygonOffsetFactor = -1;
     this.glow.polygonOffsetUnits = -1;
-    const projected = this.batch(geometry, this.glow, 1, false);
+    const ranges: NonNullable<typeof this.glowRanges> = lamps.map(() => []);
+
+    const base = poolsOn(surface, lamps);
+    const projected = this.batch(base.geometry, this.glow, 1, false);
     projected.name = pools.name;
     projected.setMatrixAt(0, new THREE.Matrix4());
     projected.instanceMatrix.needsUpdate = true;
+    base.ranges.forEach((range, lamp) => ranges[lamp].push({ geometry: base.geometry, ...range }));
+    for (const detail of details) {
+      const own = poolsOn(detail.geometry, lamps);
+      if (!own.geometry.getAttribute('position').count) {
+        own.geometry.dispose();
+        continue;
+      }
+      const pool = new THREE.Mesh(own.geometry, this.glow);
+      pool.name = 'streetlight-glow-pools-detail';
+      own.geometry.computeBoundingSphere();
+      detail.add(pool);
+      this.detailPools.push(pool);
+      own.ranges.forEach((range, lamp) => ranges[lamp].push({ geometry: own.geometry, ...range }));
+    }
     this.group.remove(pools);
     pools.geometry.dispose();
     pools.dispose();
@@ -468,6 +476,14 @@ export class StreetFurniture {
     const dark = [...this.darkLamps.keys()];
     this.darkLamps.clear();
     for (const lamp of dark) this.setLampLit(lamp, false);
+  }
+
+  private clearDetailPools(): void {
+    for (const pool of this.detailPools) {
+      pool.removeFromParent();
+      pool.geometry.dispose();
+    }
+    this.detailPools = [];
   }
 
   rebuild(
@@ -789,6 +805,7 @@ export class StreetFurniture {
     this.signs.clear();
     this.importedTrees.clear();
     this.flora.clear();
+    this.clearDetailPools();
     this.glow = null;
     this.glowRanges = null;
     this.darkLamps.clear();
@@ -801,4 +818,39 @@ export class StreetFurniture {
       child.dispose();
     }
   }
+}
+
+/** Half the width of a lamp's pool of light. */
+const POOL_HALF = 1.9 / 2;
+
+/**
+ * The upward-facing triangles of `surface` under each lamp's pool of light,
+ * with the pool's texture across them, and where each lamp's lie. The surface
+ * is non-indexed; vertical kerbs get no light.
+ */
+function poolsOn(surface: THREE.BufferGeometry, lamps: ReadonlyArray<readonly [number, number]>) {
+  const position = surface.getAttribute('position');
+  const normal = surface.getAttribute('normal');
+  const positions: number[] = [], uvs: number[] = [];
+  const half = POOL_HALF;
+  const ranges = lamps.map(([x, z]) => {
+    const start = positions.length / 3;
+    for (let i = 0; i < position.count; i += 3) {
+      if (normal.getY(i) <= 0) continue;
+      const ax = position.getX(i), bx = position.getX(i + 1), cx = position.getX(i + 2);
+      const az = position.getZ(i), bz = position.getZ(i + 1), cz = position.getZ(i + 2);
+      if (Math.max(ax, bx, cx) < x - half || Math.min(ax, bx, cx) > x + half
+        || Math.max(az, bz, cz) < z - half || Math.min(az, bz, cz) > z + half) continue;
+      for (let j = 0; j < 3; j++) {
+        const px = position.getX(i + j), pz = position.getZ(i + j);
+        positions.push(px, position.getY(i + j), pz);
+        uvs.push((px - x) / (half * 2) + 0.5, (pz - z) / (half * 2) + 0.5);
+      }
+    }
+    return { start, count: positions.length / 3 - start };
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return { geometry, ranges };
 }

@@ -349,6 +349,7 @@ export class CityRenderer {
   /** Call last before drawing each frame, paused or not: draws plants and houses as detailed as they look. */
   prepareDraw(camera: THREE.Camera): void {
     if (!this.distant) this.buildings.prepareDraw(camera);
+    this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
   }
 
@@ -721,7 +722,7 @@ export class CityRenderer {
         this.railSurface.rebuild(state.buildings, state.grid.length, style);
         this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
         this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
-        this.furniture.alignStreetlightGlow(this.surface!.geometry);
+        this.furniture.alignStreetlightGlow(this.surface!.geometry, this.roadSurface.detailMeshes());
       });
     }
     // People ride the lines that have buses on them.
@@ -839,7 +840,8 @@ export class CityRenderer {
   private clearSurface(): void {
     if (!this.surface) return;
     this.scene.remove(this.surface);
-    this.surface.geometry.dispose();
+    // Its fine detail is in children, which share its material.
+    this.surface.traverse(object => (object as THREE.Mesh).geometry?.dispose());
     (this.surface.material as THREE.Material).dispose();
     this.surface = null;
   }

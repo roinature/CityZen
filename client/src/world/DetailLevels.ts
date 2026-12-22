@@ -38,6 +38,12 @@ export class ViewScale {
     this.perspective = !(camera as THREE.OrthographicCamera).isOrthographicCamera;
   }
 
+  /** Share of the view's height that something of this size spans at the point of `box` nearest the camera. */
+  spanNear(size: number, box: THREE.Box3): number {
+    const near = box.clampPoint(this.eye, new THREE.Vector3());
+    return this.span(size, near.x, near.y, near.z);
+  }
+
   /** Share of the view's height that something of this size spans at a point. */
   span(size: number, x: number, y: number, z: number): number {
     if (!this.perspective) return size * this.scale;
@@ -224,6 +230,11 @@ export class InstanceDetail {
   replace(source: THREE.InstancedMesh, by: THREE.InstancedMesh): void {
     const entry = this.take(source);
     if (entry) this.add(by, entry.meshes.slice(1).map(mesh => mesh?.geometry ?? null));
+  }
+
+  /** Stop drawing `source`, keeping its simpler models for whoever made them. */
+  forget(source: THREE.InstancedMesh): void {
+    this.take(source);
   }
 
   /** Stop drawing `source`, and dispose of its simpler models. */

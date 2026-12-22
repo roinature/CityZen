@@ -10,6 +10,7 @@ import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
 import { getGround } from './ground.js';
 import { isDeckGround } from './bridgeDeck.js';
+import { ViewScale, detailFor, type DetailLevel } from './DetailLevels.js';
 import {
   DRIVEWAY_CUT_HALF,
   findDepotDriveway,
@@ -107,6 +108,12 @@ export interface RoadSurfaceOptions {
  */
 class RoadSurfaceBuilder {
   readonly mesh = new MeshBuilder();
+  /**
+   * What is finer than a pixel from any distance but near: gutters, wheel
+   * wear, drains, manholes, patches, kerb stones and paving joints. Each lies
+   * on the surface in `mesh`, which is whole without it.
+   */
+  readonly detail = new MeshBuilder();
   private roads: RoadMap;
   private railCells = new Set<string>();
   private gridSize: number;
@@ -407,7 +414,7 @@ class RoadSurfaceBuilder {
     for (const lane of lanes) {
       for (const wheel of [-0.075, 0.075]) {
         const c = lane + wheel;
-        this.mesh.polygon([axis.point(a0, c - 0.022), axis.point(a1, c - 0.022), axis.point(a1, c + 0.022), axis.point(a0, c + 0.022)], WEAR_Y, track);
+        this.detail.polygon([axis.point(a0, c - 0.022), axis.point(a1, c - 0.022), axis.point(a1, c + 0.022), axis.point(a0, c + 0.022)], WEAR_Y, track);
       }
     }
   }
@@ -417,30 +424,30 @@ class RoadSurfaceBuilder {
     const { style } = this.o;
     for (const side of [-1, 1]) {
       const c0 = side * (half - GUTTER), c1 = side * half;
-      this.mesh.polygon([axis.point(-0.5, c0), axis.point(0.5, c0), axis.point(0.5, c1), axis.point(-0.5, c1)], GUTTER_Y, shade(style.kerb, 1.04));
+      this.detail.polygon([axis.point(-0.5, c0), axis.point(0.5, c0), axis.point(0.5, c1), axis.point(-0.5, c1)], GUTTER_Y, shade(style.kerb, 1.04));
     }
     if (hash(x, z, 2) < 0.45) {
       // A storm drain grate in the gutter.
       const side = hash(x, z, 3) < 0.5 ? -1 : 1;
       const a = (hash(x, z, 4) - 0.5) * 0.6;
       const c0 = side * (half - GUTTER * 0.95), c1 = side * (half - 0.004);
-      this.mesh.polygon([axis.point(a - 0.05, c0), axis.point(a + 0.05, c0), axis.point(a + 0.05, c1), axis.point(a - 0.05, c1)], IRON_Y, 0x2b2d30);
+      this.detail.polygon([axis.point(a - 0.05, c0), axis.point(a + 0.05, c0), axis.point(a + 0.05, c1), axis.point(a - 0.05, c1)], IRON_Y, 0x2b2d30);
       for (let i = -2; i <= 2; i++) {
         const s = a + i * 0.018;
-        this.mesh.polygon([axis.point(s - 0.003, c0), axis.point(s + 0.003, c0), axis.point(s + 0.003, c1), axis.point(s - 0.003, c1)], IRON_TOP_Y, 0x55585c);
+        this.detail.polygon([axis.point(s - 0.003, c0), axis.point(s + 0.003, c0), axis.point(s + 0.003, c1), axis.point(s - 0.003, c1)], IRON_TOP_Y, 0x55585c);
       }
     }
     if (hash(x, z, 5) < 0.3) {
       // A manhole cover in the middle of a lane.
       const [mx, mz] = axis.point((hash(x, z, 6) - 0.5) * 0.6, (hash(x, z, 7) < 0.5 ? -1 : 1) * (half > 0.6 ? 0.75 : 0.25));
-      this.mesh.sector(mx, mz, 0.042, 0, Math.PI * 2, IRON_Y, 0x3c3e42);
-      this.mesh.ring(mx, mz, 0.03, 0.036, 0, Math.PI * 2, IRON_TOP_Y, 0x5c5f63);
+      this.detail.sector(mx, mz, 0.042, 0, Math.PI * 2, IRON_Y, 0x3c3e42);
+      this.detail.ring(mx, mz, 0.03, 0.036, 0, Math.PI * 2, IRON_TOP_Y, 0x5c5f63);
     }
     if (hash(x, z, 8) < 0.22) {
       // A patched repair: a darker rectangle of fresher asphalt.
       const a = (hash(x, z, 9) - 0.5) * 0.5, c = (hash(x, z, 10) - 0.5) * half;
       const la = 0.08 + hash(x, z, 11) * 0.12, lc = 0.06 + hash(x, z, 12) * 0.1;
-      this.mesh.polygon([axis.point(a - la, c - lc), axis.point(a + la, c - lc), axis.point(a + la, c + lc), axis.point(a - la, c + lc)], PATCH_Y, shade(style.asphalt, 0.84));
+      this.detail.polygon([axis.point(a - la, c - lc), axis.point(a + la, c - lc), axis.point(a + la, c + lc), axis.point(a - la, c + lc)], PATCH_Y, shade(style.asphalt, 0.84));
     }
   }
 
@@ -610,10 +617,10 @@ class RoadSurfaceBuilder {
           this.mesh.wall(axis.point(0.5, u0), axis.point(0.5, u1), 0, top, style.kerb);
           this.mesh.wall(axis.point(0.5 - W, u0), axis.point(0.5 - W, u1), 0, top, style.walk);
           // A lighter kerb stone along the edge, and the joints between paving slabs.
-          this.mesh.polygon([axis.point(0.5 - 0.03, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - 0.03, u1)], WALK_DETAIL_Y, shade(style.kerb, 1.12));
+          this.detail.polygon([axis.point(0.5 - 0.03, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - 0.03, u1)], WALK_DETAIL_Y, shade(style.kerb, 1.12));
           for (let j = -0.5 + W + 0.12; j < 0.5 - W - 0.02; j += 0.12) {
             if (j - 0.004 < u0 || j + 0.004 > u1) continue;
-            this.mesh.polygon([axis.point(0.5 - W, j - 0.004), axis.point(0.5 - 0.03, j - 0.004), axis.point(0.5 - 0.03, j + 0.004), axis.point(0.5 - W, j + 0.004)], WALK_DETAIL_Y, shade(style.walk, 0.86));
+            this.detail.polygon([axis.point(0.5 - W, j - 0.004), axis.point(0.5 - 0.03, j - 0.004), axis.point(0.5 - 0.03, j + 0.004), axis.point(0.5 - W, j + 0.004)], WALK_DETAIL_Y, shade(style.walk, 0.86));
           }
         }
       }
@@ -838,6 +845,18 @@ export function createRoadSurface(
 const SURFACE_ATTRIBUTES = ['position', 'normal', 'color'] as const;
 /** The values of each of SURFACE_ATTRIBUTES, for one part of the surface as it lies on the ground. */
 type SurfacePiece = readonly Float32Array[];
+/** One part of the town's surface as laid, and its fine detail (see RoadSurfaceBuilder.detail). */
+interface LaidPiece { surface: SurfacePiece; detail: SurfacePiece }
+
+/** Cells across a patch of fine detail, shown or hidden together. */
+const DETAIL_CHUNK = 8;
+
+/** A patch of the fine detail, drawn only while the camera is near enough to make it out. */
+interface DetailChunk {
+  mesh: THREE.Mesh;
+  box: THREE.Box3;
+  level: DetailLevel;
+}
 
 /**
  * Builds one town's surface again and again as it grows. Laying it over hills is
@@ -845,9 +864,12 @@ type SurfacePiece = readonly Float32Array[];
  * the ones that have changed since are done again.
  */
 export class RoadSurface {
-  private pieces = new Map<string, SurfacePiece>();
+  private pieces = new Map<string, LaidPiece>();
   private ground: HeightField | null = null;
   private style: CityStyle | null = null;
+  /** The fine detail of the surface last built, in patches that are children of it. */
+  private chunks: DetailChunk[] = [];
+  private view = new ViewScale();
 
   build(buildings: readonly PlacedBuilding[], roads: RoadMap, gridSize: number, options: RoadSurfaceOptions): THREE.Mesh {
     // Streets stand on the bridge decks and their ramps; lots keep to the ground beneath.
@@ -858,8 +880,16 @@ export class RoadSurface {
     this.style = options.style;
     const before = this.pieces;
     this.pieces = new Map();
-    const keep = (key: string, draw: () => MeshBuilder, ground = lotGround) => {
-      if (!this.pieces.has(key)) this.pieces.set(key, before.get(key) ?? layOnGround(draw(), ground));
+    const keep = (key: string, draw: () => MeshBuilder | readonly [MeshBuilder, MeshBuilder], ground = lotGround) => {
+      if (this.pieces.has(key)) return;
+      const kept = before.get(key);
+      if (kept) {
+        this.pieces.set(key, kept);
+        return;
+      }
+      const drawn = draw();
+      const [surface, detail] = drawn instanceof MeshBuilder ? [drawn, null] : drawn;
+      this.pieces.set(key, { surface: layOnGround(surface, ground), detail: detail ? layOnGround(detail, ground) : NOTHING });
     };
 
     // The decks depend on the water as well as the roads.
@@ -870,7 +900,7 @@ export class RoadSurface {
     keep(streets, () => {
       const builder = new RoadSurfaceBuilder(roads, gridSize, options);
       builder.build(buildings);
-      return builder.mesh;
+      return [builder.mesh, builder.detail] as const;
     }, streetGround);
     for (const b of buildings) {
       // Everything addLots draws a lot from: the lot itself, and which of the cells around it are paved.
@@ -885,28 +915,84 @@ export class RoadSurface {
       });
     }
 
-    const geometry = new THREE.BufferGeometry();
-    SURFACE_ATTRIBUTES.forEach((name, i) => {
-      let length = 0;
-      for (const piece of this.pieces.values()) length += piece[i].length;
-      const values = new Float32Array(length);
-      let at = 0;
-      for (const piece of this.pieces.values()) {
-        values.set(piece[i], at);
-        at += piece[i].length;
-      }
-      geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
-    });
-    geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, createRoadSurfaceMaterial());
+    const material = createRoadSurfaceMaterial();
+    const mesh = new THREE.Mesh(joinPieces([...this.pieces.values()].map(piece => piece.surface)), material);
     mesh.name = 'road-surface';
     mesh.receiveShadow = true;
+    this.chunks = chunkDetail([...this.pieces.values()].map(piece => piece.detail)).map(geometry => {
+      const chunk = new THREE.Mesh(geometry, material);
+      chunk.name = 'road-details';
+      chunk.receiveShadow = true;
+      chunk.visible = false;
+      mesh.add(chunk);
+      geometry.computeBoundingBox();
+      return { mesh: chunk, box: geometry.boundingBox!, level: 2 };
+    });
     return mesh;
+  }
+
+  /** The surface's fine detail, in patches that are children of the mesh `build` returned. */
+  detailMeshes(): THREE.Mesh[] {
+    return this.chunks.map(chunk => chunk.mesh);
+  }
+
+  /**
+   * Call before drawing each frame: shows the fine detail only where a cell is
+   * large enough on screen to make it out (DetailLevels' level 0). From further,
+   * its pieces would be slivers smaller than a pixel, slow to draw for nothing.
+   * `hide` leaves all of it out, as for a town far off.
+   */
+  prepareDraw(camera: THREE.Camera, hide = false): void {
+    const space = this.chunks[0]?.mesh.parent;
+    if (!space) return;
+    if (!hide) this.view.set(camera, space);
+    for (const chunk of this.chunks) {
+      if (!hide) chunk.level = detailFor(this.view.spanNear(CELL_SIZE, chunk.box), chunk.level);
+      chunk.mesh.visible = !hide && chunk.level === 0;
+    }
   }
 
   clear(): void {
     this.pieces = new Map();
+    this.chunks = [];
   }
+}
+
+/** Pieces of surface as one geometry. */
+function joinPieces(pieces: readonly SurfacePiece[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  SURFACE_ATTRIBUTES.forEach((name, i) => {
+    let length = 0;
+    for (const piece of pieces) length += piece[i].length;
+    const values = new Float32Array(length);
+    let at = 0;
+    for (const piece of pieces) {
+      values.set(piece[i], at);
+      at += piece[i].length;
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
+  });
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** Fine detail, sorted into patches DETAIL_CHUNK cells across by where each triangle lies. */
+function chunkDetail(pieces: readonly SurfacePiece[]): THREE.BufferGeometry[] {
+  const chunks = new Map<number, number[][]>();
+  for (const piece of pieces) {
+    const [positions] = piece;
+    for (let t = 0; t < positions.length; t += 9) {
+      const x = (positions[t] + positions[t + 3] + positions[t + 6]) / 3 / CELL_SIZE;
+      const z = (positions[t + 2] + positions[t + 5] + positions[t + 8]) / 3 / CELL_SIZE;
+      const key = Math.floor(x / DETAIL_CHUNK) * 4096 + Math.floor(z / DETAIL_CHUNK);
+      let chunk = chunks.get(key);
+      if (!chunk) chunks.set(key, chunk = SURFACE_ATTRIBUTES.map(() => []));
+      SURFACE_ATTRIBUTES.forEach((_, i) => {
+        for (let k = 0; k < 9; k++) chunk[i].push(piece[i][t + k]);
+      });
+    }
+  }
+  return [...chunks.values()].map(chunk => joinPieces([chunk.map(values => Float32Array.from(values))]));
 }
 
 const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}`;
