@@ -141,3 +141,29 @@ test('a vehicle camera can be dragged round and zoomed, and returns once under w
   assert.ok(zoomed.position.distanceTo(new THREE.Vector3(4, 3, 5)) < 1e-9);
   assert.equal(clampZoom(100), ZOOM_MAX); assert.equal(clampZoom(0), ZOOM_MIN);
 });
+
+test('arriving next to a building, the walker turns so the camera stands clear and up, not in the ground', () => {
+  // A tall building fills everything west of x = 49.6; the walker lands just east of it.
+  const walled: any = {
+    ...world,
+    surfaceAt: () => 'lot',
+    obstacles: { ...world.obstacles, hits: (x: number) => x < 49.6 },
+  };
+  const { t } = walker();
+  t.blocked = (_w: unknown, x: number) => x < 49.6;
+  t.land = () => {};
+  assert.ok(t.place(walled, 49.9, 50.5, true));
+  assert.ok(Math.cos(t.heading) > -0.5, `does not face into the wall (heading ${t.heading.toFixed(2)})`);
+  const open = newShot();
+  const { t: clear } = walker();
+  clear.place(world, 49.9, 50.5, true);
+  clear.shot(0, open);
+  const full = Math.hypot(open.position.x - clear.x * CELL_SIZE, open.position.z - clear.z * CELL_SIZE);
+  const shot = newShot();
+  t.shot(0, shot);
+  assert.ok(shot.position.x >= 49.6 * CELL_SIZE, 'the camera is not inside the building');
+  assert.ok(shot.position.y > t.y, 'the camera is above the ground');
+  const back = Math.hypot(shot.position.x - t.x * CELL_SIZE, shot.position.z - t.z * CELL_SIZE);
+  assert.ok(back > full * 0.99, `the camera stands as far back as in the open (${back.toFixed(3)} of ${full.toFixed(3)})`);
+  assert.ok(shot.position.y > t.y + 0.5 * (open.position.y - clear.y), 'and as high');
+});

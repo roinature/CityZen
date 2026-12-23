@@ -73,6 +73,7 @@ import { Lobby } from './ui/Lobby.js';
 import { WorldMap } from './ui/WorldMap.js';
 import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
 import { CityChatPanel } from './ui/CityChatPanel.js';
+import { findShops } from './agent/findShops.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -2252,6 +2253,7 @@ const agentPanel = new AgentPanel(uiRoot, {
   unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
   autoMaintain: () => appliedAutoMaintenance?.categories ?? null,
   suspended: () => townsSuspended,
+  find: (id, what) => findShops(gameClient?.getTownState?.(id) ?? null, what),
 }, {
   currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
   onAutopilotChange: () => syncAutoMaintenance(),

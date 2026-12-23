@@ -16,8 +16,8 @@ import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial,
 import { simplifyBlocks } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
-import type { CityStyle, CityStyleId } from './CityStyle.js';
-import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, isPaved, type RoadMap } from './RoadSurface.js';
+import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
+import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, indexRoads, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
 import { planFoundationRamp, plinthRect, rampGeometry, rampObstacles, sidewalkInsets, type Foundation, type FoundationRamp } from './FoundationRamps.js';
@@ -1141,6 +1141,16 @@ export class CityBuildings {
       group.add(buildCivicGarageBayMesh(type, style, drivewayFacing, orientation, parkedUnits));
     }
     return group;
+  }
+
+  /**
+   * The shops a town's buildings make, laid out as they are drawn (a shop may take more than one
+   * lot): what each sells, and the lot it stands on. For any town, on screen or not.
+   */
+  static shopsIn(buildings: readonly PlacedBuilding[]): Array<{ kind: ShopKind; lotId: string; x: number; z: number }> {
+    if (!buildings.some(b => b.type === BuildingType.ZONE_COMMERCIAL && (b.developmentLevel ?? 0) > 0)) return [];
+    const units = new CityBuildings().layOut(buildings, indexRoads(buildings), { style: CITY_STYLES.classic, skyline: 1 });
+    return units.flatMap(u => u.shop && u.lotId && u.cells ? [{ kind: u.shop.kind, lotId: u.lotId, x: u.cells.x, z: u.cells.z }] : []);
   }
 
   // ── Layout ────────────────────────────────────────────────

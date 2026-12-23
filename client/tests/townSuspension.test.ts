@@ -62,11 +62,12 @@ test('autopilot waits while the towns are suspended', async () => {
     await internals.autopilotTurn();
     assert.deepEqual([asked, looked], [0, 0], 'not even a look at the towns');
     assert.ok(internals.autopilotTimer, 'checks again later');
+    clearTimeout(internals.autopilotTimer!);
     suspended = false;
     await internals.autopilotTurn();
     assert.ok(looked > 0, 'goes round the towns once let go');
   } finally {
+    internals.autopilot = null;
     if (internals.autopilotTimer) clearTimeout(internals.autopilotTimer);
-    suspended = false;
   }
 });

@@ -62,6 +62,9 @@ const LIFT_STEP = 0.08;
 const LIFT_IN = 8;
 const LIFT_OUT = 2;
 const MAX_PICK_DISTANCE = 4;
+/** Ways tried for facing on arrival, and how far ahead (cells) an open view is looked for. */
+const ARRIVAL_HEADINGS = 8;
+const ARRIVAL_VIEW = 8;
 /** Jetpack: hold Space this long (seconds) after a jump to light it. */
 const JET_DELAY = 0.18;
 /**
@@ -205,15 +208,50 @@ export class WalkTraveller implements Traveller {
     }
     if (!best) return false;
     [this.x, this.z] = best;
-    // Face along the street if there is one next to us.
-    this.face(world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0);
-    if (resume) this.face(resume.yaw);
+    this.world = world;
     this.y = this.ground = world.groundY(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
     this.land();
+    this.face(resume ? resume.yaw : this.arrivalYaw(world));
+    // Arrive with the camera already over whatever stands behind, not easing up out of the ground.
+    this.lift = this.sightLift();
     this.pose();
     return true;
+  }
+
+  /**
+   * The way to face on arriving from the overview: the camera behind clear of
+   * buildings, and an open view of the town ahead. Along the street wins a tie.
+   */
+  private arrivalYaw(world: ExploreWorld): number {
+    const street = world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0;
+    const pivot = this.y + PIVOT;
+    const sp = Math.sin(this.zoomedPitch()), cp = Math.cos(this.zoomedPitch());
+    const boom = this.boom(sp);
+    const wanted = boom * cp / CELL_SIZE;
+    let best = street, bestScore = -Infinity;
+    for (let i = 0; i < ARRIVAL_HEADINGS; i++) {
+      const yaw = street + (i * Math.PI * 2) / ARRIVAL_HEADINGS;
+      const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+      const behind = this.clearReach(fx, fz, wanted, pivot, -sp * boom) / wanted;
+      const ahead = this.openAhead(world, fx, fz, pivot) / ARRIVAL_VIEW;
+      // A camera with room behind matters most; then how far the view runs; then the street.
+      const score = behind * 4 + ahead + (i % (ARRIVAL_HEADINGS / 2) === 0 ? 0.15 : 0) + (i === 0 ? 0.05 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = yaw;
+      }
+    }
+    return best;
+  }
+
+  /** How far, in cells, the view runs ahead at head height before a building stops it. */
+  private openAhead(world: ExploreWorld, fx: number, fz: number, y: number): number {
+    for (let d = 0.25; d <= ARRIVAL_VIEW; d += 0.25) {
+      if (world.obstacles.hits(this.x + fx * d, this.z + fz * d, CAMERA_CLEARANCE, y, y)) return d - 0.25;
+    }
+    return ARRIVAL_VIEW;
   }
 
   /** Outdoor coordinates to use when the game reloads. */
