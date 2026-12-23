@@ -213,7 +213,7 @@ const sceneManager = new SceneManager(canvas);
 const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -2620,6 +2620,8 @@ function gameLoop(now = performance.now()): void {
   territoryControls.setTownsLabelled(townsLabelled);
   connectionMarkers.setHidden(exploreMode.isActive() || explorePicking !== null);
   gridHelper.visible = gridShown(optionsPanel.getOptions());
+  // The plot's outline is a map-view guide too.
+  setBorderVisible(!exploreMode.isActive() || exploreMode.isBuilding());
   connectionMarkers.setCompact(townsLabelled);
   territoryControls.update(sceneManager.camera, canvas, connectionMarkers.locate(sceneManager.camera, canvas));
   connectionMarkers.update(canvas, territoryControls.getBoxes());
