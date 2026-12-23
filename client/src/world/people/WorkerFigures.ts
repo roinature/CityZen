@@ -8,7 +8,8 @@ import { advanceWorker, BOARDING_SECONDS, recallWorker, workerMotion, workerPosi
 import { WorkerEquipment } from './WorkerEquipment.js';
 import type { EmergencyCrewControl, EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { CharacterCarPose } from '../explore/CharacterCarPose.js';
-import { poseEmergencyVehicleDoor } from './EmergencyVehicleDoors.js';
+import { poseAmbulanceRearDoors, poseEmergencyVehicleDoor } from './EmergencyVehicleDoors.js';
+import { AmbulanceGurneySequence, type GurneyWorkerPose } from './AmbulanceGurneySequence.js';
 
 interface WorkerModel { scene: THREE.Group; clips: Record<'idle' | 'walk' | 'work', THREE.AnimationClip>; height: number; stride: number }
 interface Worker extends WorkerMotion {
@@ -46,7 +47,7 @@ export class WorkerFigures {
   private gameTime = -1;
   private transportOnly = false;
   private incidentKey = '';
-  private crews = new Map<string, { vehicle: EmergencyCrewVehicle; ids: string[]; recalling: boolean }>();
+  private crews = new Map<string, { vehicle: EmergencyCrewVehicle; ids: string[]; recalling: boolean; gurney?: AmbulanceGurneySequence }>();
 
   constructor(private vehicleMode = false) { this.group.name = 'city-workers'; }
 
@@ -65,18 +66,29 @@ export class WorkerFigures {
           if (!worker.assignment.vehicle) this.remove(id, worker);
         }
         if (this.workers.size + assignments.length > MAX_WORKERS) return false;
-        this.crews.set(vehicle.incidentId, { vehicle, ids: assignments.map(a => a.id), recalling: false });
+        const gurney = vehicle.kind === 'ambulance' ? new AmbulanceGurneySequence(vehicle, assignments, this.group) : undefined;
+        this.crews.set(vehicle.incidentId, { vehicle, ids: assignments.map(a => a.id), recalling: false, gurney });
         for (const assignment of assignments) this.create(assignment);
         return true;
       },
       working: id => {
         const crew = this.crews.get(id);
-        return !crew || crew.ids.every(id => this.workers.get(id)?.phase === 'working' || !this.workers.has(id));
+        if (!crew) return true;
+        if (crew.gurney) return crew.gurney.isWorking();
+        return crew.ids.every(id => this.workers.get(id)?.phase === 'working' || !this.workers.has(id));
       },
       recall: id => {
         const crew = this.crews.get(id);
         if (!crew) return;
         crew.recalling = true;
+        if (crew.gurney) {
+          crew.gurney.recall();
+          for (const wid of crew.ids) {
+            const worker = this.workers.get(wid);
+            if (worker && !worker.figure) this.remove(wid, worker);
+          }
+          return;
+        }
         for (const id of crew.ids) {
           const worker = this.workers.get(id);
           if (worker && !worker.figure) this.remove(id, worker);
@@ -87,7 +99,11 @@ export class WorkerFigures {
       release: id => {
         const crew = this.crews.get(id);
         if (crew) for (const id of crew.ids) { const worker = this.workers.get(id); if (worker) this.remove(id, worker); }
-        if (crew) for (const side of [-1, 1]) poseEmergencyVehicleDoor(crew.vehicle, side, 0);
+        if (crew) {
+          crew.gurney?.dispose();
+          for (const side of [-1, 1]) poseEmergencyVehicleDoor(crew.vehicle, side, 0);
+          if (crew.vehicle.kind === 'ambulance') poseAmbulanceRearDoors(crew.vehicle.mesh, 0);
+        }
         this.crews.delete(id);
       },
     };
@@ -129,10 +145,33 @@ export class WorkerFigures {
       }
     }
     const elapsed = Math.max(0, dt) * (state.clock?.speed ?? 1);
+    const gurneyPoses = new Map<string, GurneyWorkerPose>();
+    for (const crew of this.crews.values()) {
+      if (!crew.gurney) continue;
+      const crewWorkers = crew.ids.map(wid => this.workers.get(wid)).filter((w): w is Worker => !!w);
+      const anyFigure = crewWorkers.some(w => !!w.figure);
+      if (!anyFigure) continue;
+      const allDisembarked = crewWorkers.length > 0 && crewWorkers.every(w => w.phase !== 'disembarking');
+      const anyDisembarking = crewWorkers.some(w => w.phase === 'disembarking' && w.transition >= 0);
+      const poses = crew.gurney.update(elapsed, allDisembarked, anyDisembarking, crewWorkers.length);
+      if (poses) {
+        for (let i = 0; i < crewWorkers.length; i++) gurneyPoses.set(crewWorkers[i].assignment.id, poses[i]);
+      } else if (crew.gurney.stage === 'boarding') {
+        for (const w of crewWorkers) {
+          if (w.phase !== 'boarding' && w.phase !== 'finished') {
+            w.phase = 'boarding';
+            w.transition = 0;
+            w.distance = 0;
+          }
+        }
+      }
+    }
     for (const [id, worker] of this.workers) {
-      const distance = worker.figure ? advanceWorker(worker, elapsed) : 0;
+      const gPose = gurneyPoses.get(id);
+      const distance = gPose ? gPose.distanceDelta : (worker.figure ? advanceWorker(worker, elapsed) : 0);
+      if (gPose) worker.phase = gPose.phase;
       if (worker.phase === 'finished') { this.remove(id, worker); continue; }
-      const at = workerPosition(worker);
+      const at = gPose ?? workerPosition(worker);
       const boarding = worker.phase === 'disembarking' || worker.phase === 'boarding';
       const transition = Math.max(0, Math.min(1, worker.transition / BOARDING_SECONDS));
       const seated = boarding ? worker.phase === 'boarding' ? transition : 1 - transition : 0;
@@ -233,7 +272,11 @@ export class WorkerFigures {
   }
 
   clear(): void {
-    for (const crew of this.crews.values()) for (const side of [-1, 1]) poseEmergencyVehicleDoor(crew.vehicle, side, 0);
+    for (const crew of this.crews.values()) {
+      crew.gurney?.dispose();
+      for (const side of [-1, 1]) poseEmergencyVehicleDoor(crew.vehicle, side, 0);
+      if (crew.vehicle.kind === 'ambulance') poseAmbulanceRearDoors(crew.vehicle.mesh, 0);
+    }
     for (const [id, worker] of this.workers) this.remove(id, worker);
     this.state = null;
     this.tick = this.gameTime = -1;

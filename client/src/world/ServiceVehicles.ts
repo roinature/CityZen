@@ -10,6 +10,7 @@ import {
 import { createContactShadow } from './CarManager.js';
 import { createPoliceCar, loadPoliceCar } from './PoliceCar.js';
 import { createFireTruck, loadFireTruck } from './FireTruck.js';
+import { createAmbulance, loadAmbulance } from './Ambulance.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
 
 /**
@@ -43,7 +44,7 @@ export interface ServiceProfile {
 export const SERVICE_PROFILES: Record<ServiceKind, ServiceProfile> = {
   police: { stops: [1, 3], dwell: [2, 4], rest: [4, 12], emergency: true, speed: 1.15 },
   fire: { stops: [1, 1], dwell: [6, 10], rest: [8, 20], emergency: true, speed: 1.15 },
-  ambulance: { stops: [1, 1], dwell: [3, 6], rest: [6, 16], emergency: true, speed: 1.15 },
+  ambulance: { stops: [1, 1], dwell: [3.5, 5.5], rest: [6, 16], emergency: true, speed: 1.15 },
   garbage: { stops: [3, 5], dwell: [1.2, 2.2], rest: [6, 14], emergency: false, speed: 0.85 },
   bus: { stops: [3, 5], dwell: [1.5, 2.5], rest: [3, 8], emergency: false, speed: 0.95 },
   // A fare: drive to the pickup, wait for the passenger, drive them to the drop-off, back to the rank.
@@ -295,7 +296,7 @@ const BUILDERS: Record<ServiceKind, (g: THREE.Group) => THREE.MeshStandardMateri
 
 export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh {
   const group = new THREE.Group();
-  group.userData.vehicleModel = kind === 'police' || kind === 'fire' || kind === 'taxi' ? kind : 'default';
+  group.userData.vehicleModel = kind === 'police' || kind === 'fire' || kind === 'taxi' || kind === 'ambulance' ? kind : 'default';
   const shadow = createContactShadow();
   // Longer vehicles get a longer shadow.
   if (kind === 'bus' || kind === 'fire') shadow.scale.x = 1.3;
@@ -303,7 +304,7 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
   group.add(shadow);
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);
-  if (kind === 'police' || kind === 'fire' || kind === 'taxi') {
+  if (kind === 'police' || kind === 'fire' || kind === 'taxi' || kind === 'ambulance') {
     let disposed = false;
     let imported: THREE.Group | undefined;
     const disposeBody = () => {
@@ -331,6 +332,7 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
     };
     const load = () => kind === 'police' ? loadPoliceCar().then(createPoliceCar)
       : kind === 'fire' ? loadFireTruck().then(createFireTruck)
+      : kind === 'ambulance' ? loadAmbulance().then(createAmbulance)
       : loadTaxi().then(() => ({ group: createTaxiBody()!, flashers: [] as THREE.MeshStandardMaterial[] }));
     if (typeof window !== 'undefined') void load().then(replacement => {
       if (disposed) { replacement.group.userData.disposeVehicle(); return; }
@@ -338,7 +340,7 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
       group.userData.vehicleWheels = [];
       imported = replacement.group;
       group.add(imported);
-      group.name = kind === 'police' ? 'police-car' : kind === 'fire' ? 'fire-truck' : 'yellow-cab';
+      group.name = kind === 'police' ? 'police-car' : kind === 'fire' ? 'fire-truck' : kind === 'ambulance' ? 'ambulance' : 'yellow-cab';
       // The traffic system retains this array while the GLB is loading.
       flashers.splice(0, flashers.length, ...replacement.flashers);
     }).catch(error => console.warn(`${kind} model unavailable; keeping procedural service vehicle.`, error));
