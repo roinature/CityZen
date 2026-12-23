@@ -21,6 +21,7 @@ const VEHICLES: Record<CarModelId, () => Promise<VehicleKit>> = {
   kansai: async () => { const m = await import('../world/KansaiSpirit.js'); return { load: m.loadKansaiSpirit, create: paint => m.createKansaiSpirit(paint, shadowPlane) }; },
   cheetah: async () => { const m = await import('../world/Cheetah.js'); return { load: m.loadCheetah, create: paint => m.createCheetah(paint, shadowPlane) }; },
   kawasaki: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadKawasakiNinja, create: () => m.createKawasakiNinja(shadowPlane) }; },
+  gigant: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadGigantRoad, create: () => m.createGigantRoad(shadowPlane) }; },
 };
 
 let sharedShadow: THREE.PlaneGeometry | undefined;

@@ -125,7 +125,7 @@ export class ShopPreviewModel {
           if (item.hair.shade !== undefined) swatch = [item.hair.shade];
           else mark = item.hair.crop ? '✂' : '✂';
           break;
-        case 'cars': swatch = [item.paint]; mark = item.car === 'kawasaki' ? '🏍' : ''; break;
+        case 'cars': swatch = [item.paint]; mark = item.car === 'kawasaki' ? '🏍' : item.car === 'gigant' ? '🚲' : ''; break;
         case 'tattoo': mark = TATTOO_MARKS[item.tattoo] ?? '✒'; break;
         case 'guns': mark = '🔫'; break;
         case 'laundry': mark = '🧺'; break;
