@@ -77,6 +77,8 @@ export class PersonAvatar {
   private gunRest = new THREE.Quaternion();
   /** Where the middle of the shoulders is as the figure stands, in the avatar's frame (metres). */
   private shoulderMid = new THREE.Vector3();
+  /** Standing-pose local rotations of the finger bones, so two-handed grips curl deterministically. */
+  private fingerRest = new Map<string, THREE.Quaternion>();
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
@@ -312,6 +314,14 @@ export class PersonAvatar {
     const toGroup = this.group.matrixWorld.clone().invert();
     const at = (bone: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup);
     this.shoulderMid.copy(at(l).add(at(r)).multiplyScalar(0.5)).divideScalar(this.unit);
+    this.fingerRest.clear();
+    for (const side of ['L', 'R'] as const) {
+      for (const f of ['Finger0', 'Finger01', 'Finger02', 'Finger1', 'Finger11', 'Finger12', 'Finger2', 'Finger21', 'Finger22', 'Finger3', 'Finger31', 'Finger32', 'Finger4', 'Finger41', 'Finger42']) {
+        const name = `Bip01_${side}_${f}`;
+        const b = figure.getObjectByName(name);
+        if (b) this.fingerRest.set(name, b.quaternion.clone());
+      }
+    }
   }
 
   /** On foot, not swimming, with a two-handed gun in hand. */
@@ -338,8 +348,9 @@ export class PersonAvatar {
     // Aiming a long gun, the shooter blades the torso a little, left shoulder toward the target.
     const spine = figure.getObjectByName('Bip01_Spine1');
     if (spine && w > 0) {
-      const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.22 * w);
-      const world = spine.getWorldQuaternion(new THREE.Quaternion()).premultiply(this.group.getWorldQuaternion(new THREE.Quaternion()).multiply(twist).multiply(this.group.getWorldQuaternion(new THREE.Quaternion()).invert()));
+      const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.34 * w);
+      const groupQ0 = this.group.getWorldQuaternion(new THREE.Quaternion());
+      const world = spine.getWorldQuaternion(new THREE.Quaternion()).premultiply(groupQ0.clone().multiply(twist).multiply(groupQ0.invert()));
       spine.quaternion.copy(spine.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
       spine.updateWorldMatrix(false, true);
     }
@@ -378,42 +389,82 @@ export class PersonAvatar {
     const gunWorldQ = groupQ.clone().multiply(orientBody);
     const gripWorld = gripGroup.clone().applyMatrix4(this.group.matrixWorld);
 
-    // Right hand onto the grip: the grip sits in the fist, between wrist and knuckle.
+    // Helper: set a hand bone's world orientation from desired gun-space finger (+X) and palm (+Y) directions.
+    // On this rig, both L and R hands have +X along fingers and +Y out of the palm (R: +Z thumb; L: -Z thumb).
+    const orientHand = (hand: THREE.Object3D, gq: THREE.Quaternion, fingerGun: THREE.Vector3, palmGun: THREE.Vector3) => {
+      const ax = fingerGun.clone().normalize().applyQuaternion(gq);
+      const ayHint = palmGun.clone().normalize().applyQuaternion(gq);
+      const az = new THREE.Vector3().crossVectors(ax, ayHint).normalize();
+      const ay = new THREE.Vector3().crossVectors(az, ax).normalize();
+      const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
+      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
+      hand.updateWorldMatrix(false, true);
+    };
+
     const palm = (hand: THREE.Object3D, finger: THREE.Object3D) =>
       hand.getWorldPosition(new THREE.Vector3()).lerp(finger.getWorldPosition(new THREE.Vector3()), 0.75);
-    const rightPole = new THREE.Vector3(-0.35, -1, 0.55);
-    for (let i = 0; i < 3; i++) {
+
+    // Right (trigger) hand onto the pistol grip / stock wrist: fingers forward-down, palm pressed left (-Z) against the grip, thumb on top (+Y).
+    const rightFingerDir = new THREE.Vector3(0.92, -0.28, -0.24);
+    const rightPalmDir = new THREE.Vector3(0.0, 0.14, -1.0);
+    const rightPole = new THREE.Vector3(-0.35 + 0.10 * w, -1.0, 0.45 - 0.05 * w);
+    for (let i = 0; i < 4; i++) {
       this.group.updateWorldMatrix(true, true);
+      orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
       const delta = gripWorld.clone().sub(palm(handR, fingerR));
       rig.reachForDoor(handR.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'R', true, rightPole);
     }
+    this.group.updateWorldMatrix(true, true);
+    orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
+
     // The gun rides in the right fist, turned to the stance rather than hanging with the wrist.
     gun.quaternion.copy(handR.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(gunWorldQ));
     gun.updateWorldMatrix(false, true);
 
-    // Left hand under the forend, palm up and fingers wrapped across it.
-    const forendWorld = this.reachableForend(figure, gun, hold.forend);
-    const leftPole = new THREE.Vector3(0.1, -1, -0.45);
-    const orientLeft = () => {
-      const gq = gun.getWorldQuaternion(new THREE.Quaternion());
-      const ax = new THREE.Vector3(0, 0, -1).applyQuaternion(gq);
-      const ay = new THREE.Vector3(0, 1, 0).applyQuaternion(gq);
-      const az = new THREE.Vector3().crossVectors(ax, ay);
-      const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
-      handL.quaternion.copy(handL.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
-      handL.updateWorldMatrix(false, true);
-    };
+    // Left (support) hand under the forend: forearm arrives from the left (-Z), fingers wrap across to the right (+Z) and slightly forward/up,
+    // palm faces UP (+Y) and slightly inward (-Z) cradling the forend, thumb (-Z of L_Hand) lies forward along +X.
+    const forendTarget = this.reachableForend(figure, gun, hold.forend);
+    // Offset the bone centerline slightly below the forend bottom so the palm surface sits cleanly against it without clipping through the barrel.
+    const gunUp = new THREE.Vector3(0, 1, 0).applyQuaternion(gunWorldQ);
+    const forendWorld = forendTarget.clone().addScaledVector(gunUp, -0.012 * this.unit);
+    const leftFingerDir = new THREE.Vector3(0.28, 0.25, 0.93);
+    const leftPalmDir = new THREE.Vector3(-0.10, 0.96, -0.26);
+    const leftPole = new THREE.Vector3(-0.10, -1.0, -0.35);
+    const gq = gun.getWorldQuaternion(new THREE.Quaternion());
     for (let i = 0; i < 4; i++) {
       this.group.updateWorldMatrix(true, true);
-      orientLeft();
+      orientHand(handL, gq, leftFingerDir, leftPalmDir);
       const delta = forendWorld.clone().sub(palm(handL, fingerL));
       rig.reachForDoor(handL.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'L', true, leftPole);
     }
     this.group.updateWorldMatrix(true, true);
-    orientLeft();
-    for (const f of ['Finger01', 'Finger02', 'Finger1', 'Finger11', 'Finger12', 'Finger2', 'Finger21', 'Finger22', 'Finger3', 'Finger31', 'Finger32']) {
-      figure.getObjectByName(`Bip01_L_${f}`)?.rotateZ(-0.6);
-    }
+    orientHand(handL, gq, leftFingerDir, leftPalmDir);
+
+    // Curl both hands' fingers deterministically from their standing rest pose (+Z curls inward toward the +Y palm).
+    const curl = (side: 'L' | 'R', map: Record<string, number>) => {
+      for (const [f, angle] of Object.entries(map)) {
+        const name = `Bip01_${side}_${f}`;
+        const b = figure.getObjectByName(name);
+        const rest = this.fingerRest.get(name);
+        if (!b || !rest) continue;
+        b.quaternion.copy(rest);
+        b.rotateZ(angle);
+      }
+    };
+    curl('R', {
+      Finger01: 0.35, Finger02: 0.35,
+      Finger1: 0.28, Finger11: 0.40, Finger12: 0.30,
+      Finger2: 0.72, Finger21: 0.85, Finger22: 0.65,
+      Finger3: 0.75, Finger31: 0.85, Finger32: 0.65,
+      Finger4: 0.72, Finger41: 0.82, Finger42: 0.60,
+    });
+    curl('L', {
+      Finger01: 0.22, Finger02: 0.28,
+      Finger1: 0.55, Finger11: 0.70, Finger12: 0.50,
+      Finger2: 0.58, Finger21: 0.72, Finger22: 0.52,
+      Finger3: 0.58, Finger31: 0.72, Finger32: 0.52,
+      Finger4: 0.55, Finger41: 0.68, Finger42: 0.48,
+    });
     this.group.updateWorldMatrix(true, true);
   }
 
@@ -425,16 +476,19 @@ export class PersonAvatar {
    */
   private reachableForend(figure: THREE.Object3D, gun: THREE.Object3D, forend: readonly [number, number, number]): THREE.Vector3 {
     const shoulder = figure.getObjectByName('Bip01_L_UpperArm'), elbow = figure.getObjectByName('Bip01_L_Forearm'), hand = figure.getObjectByName('Bip01_L_Hand');
+    const finger = figure.getObjectByName('Bip01_L_Finger1');
     const point = new THREE.Vector3(...forend);
     if (!shoulder || !elbow || !hand) return point.applyMatrix4(gun.matrixWorld);
     const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
-    // The palm sits a little past the wrist; leave some bend in the elbow.
-    const reach = (at(shoulder).distanceTo(at(elbow)) + at(elbow).distanceTo(at(hand))) * 0.9;
+    // Total reach from shoulder to the palm (0.75 along wrist -> knuckle), leaving a slight natural bend in the elbow.
+    const armLen = at(shoulder).distanceTo(at(elbow)) + at(elbow).distanceTo(at(hand));
+    const palmLen = finger ? at(hand).distanceTo(at(finger)) * 0.75 : 0;
+    const reach = armLen * 0.96 + palmLen * 0.85;
     const from = at(shoulder);
-    const nearest = Math.max(0.1, forend[0] * 0.55);
+    const nearest = Math.max(0.1, forend[0] * 0.65);
     for (let i = 0; i < 12 && point.x > nearest; i++) {
       if (point.clone().applyMatrix4(gun.matrixWorld).distanceTo(from) <= reach) break;
-      point.x -= 0.015;
+      point.x -= 0.012;
     }
     return point.applyMatrix4(gun.matrixWorld);
   }
