@@ -36,8 +36,10 @@ function fixture() {
   manager.update(1 / 60, state);
   const camera = new THREE.PerspectiveCamera(60, 1, .1, 500);
   camera.position.set(12, 40, 10); camera.lookAt(12, 0, 10);
-  const batches = () => scene.children.filter(c => c instanceof THREE.InstancedMesh && c.visible && m.batches && [...m.batches.batches.values()].some((b: any) => b.mesh === c)) as THREE.InstancedMesh[];
-  return { scene, manager, m, state, camera, batches };
+  // The cars are drawn in their own group, which the Transport map layer hides.
+  const cars = scene.getObjectByName('cars')!;
+  const batches = () => cars.children.filter(c => c instanceof THREE.InstancedMesh && c.visible && m.batches && [...m.batches.batches.values()].some((b: any) => b.mesh === c)) as THREE.InstancedMesh[];
+  return { scene, cars, manager, m, state, camera, batches };
 }
 
 /** What a batch draws, as sorted positions and colours rounded to compare. */
@@ -107,7 +109,7 @@ test('a car leaves the batch to be driven or dented, and rejoins it once it is l
 
   damageVehicle(dented.mesh, dented.x, dented.z, 1, 0, 1);
   f.manager.prepareDraw(f.camera);
-  assert.equal(dented.mesh.parent, f.scene, 'drawn by itself, with its dents');
+  assert.equal(dented.mesh.parent, f.cars, 'drawn by itself, with its dents');
   assert.equal(f.batches()[0].count, total - 1);
   repairVehicle(dented.mesh, 1);
   f.manager.prepareDraw(f.camera);
@@ -119,8 +121,19 @@ test('clearing the traffic removes its batches', () => {
   const f = fixture();
   f.manager.prepareDraw(f.camera);
   f.manager.clear();
-  assert.equal(f.scene.children.filter(c => c instanceof THREE.InstancedMesh && c.count > 0 && c.geometry === body).length, 0);
+  assert.equal(f.cars.children.filter(c => c instanceof THREE.InstancedMesh && c.count > 0 && c.geometry === body).length, 0);
   f.manager.update(1 / 60, f.state);
   f.manager.prepareDraw(f.camera);
+  assert.equal(f.batches().length, PARTS);
+});
+
+test('the Transport map layer hides the cars but leaves the traffic signals', () => {
+  const f = fixture();
+  f.manager.prepareDraw(f.camera);
+  f.manager.setHidden(true);
+  assert.equal(f.cars.visible, false);
+  assert.ok(f.cars.parent === f.scene, 'the cars stay in the scene, out of sight');
+  f.manager.setHidden(false);
+  assert.equal(f.cars.visible, true);
   assert.equal(f.batches().length, PARTS);
 });

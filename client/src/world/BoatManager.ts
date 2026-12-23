@@ -557,7 +557,9 @@ function buildPolyPath(points: ReadonlyArray<[number, number]>): PolyPath {
  * docks, marinas, ferry terminals, and harbors.
  */
 export class BoatManager {
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
+  /** Every boat and its spray: hidden as one on the Transport map layer. */
+  private readonly layer = new THREE.Group();
   private boats: Boat[] = [];
   private riding: Boat | null = null;
   /** Earliest time to try again after failing to find the ridden boat somewhere to cruise to. */
@@ -582,7 +584,14 @@ export class BoatManager {
   });
 
   constructor(scene: THREE.Scene) {
-    this.scene = scene;
+    this.layer.name = 'boats';
+    scene.add(this.layer);
+    this.scene = this.layer;
+  }
+
+  /** The Transport map layer (roads and rail) hides the boats; main.ts also holds them still meanwhile. */
+  setHidden(hidden: boolean): void {
+    this.layer.visible = !hidden;
   }
 
   setOcean(ocean: Ocean): void {

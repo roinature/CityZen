@@ -1,6 +1,6 @@
 # Town carts
 
-A town cart is a PNG picture of a town's map that also carries the town. CityZen can import it, and
+A town cart is a PNG picture of a town that also carries the town. CityZen can import it, and
 [Cart Launcher](https://roinature.github.io/carts-registry/) opens it as a page with the map.
 
 ## What is in it
@@ -15,6 +15,14 @@ The file is an ordinary cart (format 1): a zip in the PNG's private `caRt` chunk
 | `towns.json.gz` | The full towns and their residents, for importing (`TownsFile` in `townCart.ts`) |
 
 The player's ID is left out, and residents carry no IDs. Anyone with the file can read the rest.
+
+The picture is the player's own view of the town on screen, in perspective and without the guides
+(`SceneManager.photograph`). Only that town is drawn in full, so a cart without it gets a drawn map instead
+(`cover.ts`).
+
+Around it goes a cartridge shell, unless the player picks **None**: `frame.ts` redraws the classic, pocket and slim
+shells of pngcart's `internal/cart/frame.go`. The manifest's `frame` says where the picture sits, so that Cart
+Launcher can change or remove the shell. A change to those shells in pngcart has to be made here too.
 
 ## Importing
 

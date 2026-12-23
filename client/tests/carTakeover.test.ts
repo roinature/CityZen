@@ -61,7 +61,7 @@ test('getting out parks the original vehicle, retains shared geometry and permit
   const pose = { x: driver.x, z: driver.z, yaw: driver.yaw };
   driver.dispose();
   assert.equal(disposed, 0);
-  assert.equal(mesh.parent, f.scene);
+  assert.equal(mesh.parent, f.scene.getObjectByName('cars'));
   assert.equal(f.car.v, 0);
   f.manager.setMaxCars(0); f.manager.setEnabled(false);
   f.state.buildings = [];

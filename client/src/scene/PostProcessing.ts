@@ -272,7 +272,8 @@ export class PostProcessing {
     this.night = night;
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera): void {
+  /** Draws to the screen, or into `output`: a target the size set by setSize. */
+  render(scene: THREE.Scene, camera: THREE.Camera, output: THREE.WebGLRenderTarget | null = null): void {
     const { renderer } = this;
     if (!this.sceneTarget) {
       renderer.getDrawingBufferSize(this.size);
@@ -309,7 +310,7 @@ export class PostProcessing {
       const s = this.smooth.uniforms;
       s.tDiffuse.value = this.finished!.texture;
       s.resolution.value.set(1 / this.size.x, 1 / this.size.y);
-      this.pass(this.smooth, null);
+      this.pass(this.smooth, output);
     } finally {
       renderer.autoClear = autoClear;
       renderer.setRenderTarget(null);

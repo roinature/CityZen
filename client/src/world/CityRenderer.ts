@@ -145,7 +145,7 @@ export class CityRenderer {
     });
   }
 
-  /** Show/hide the Transport map layer: the town's roads and railways without the buildings, trees and street props. */
+  /** Show/hide the Transport map layer: the town's roads and railways without the buildings, trees, street props, people or planes. */
   setTransportView(active: boolean): void {
     if (active === this.transportView) return;
     this.onGround(() => {
@@ -199,6 +199,10 @@ export class CityRenderer {
 
   getActiveLayer(): UtilityLayer {
     return this.activeLayer;
+  }
+
+  isTransportView(): boolean {
+    return this.transportView;
   }
 
   getUtilityReport(): UtilityGridReport | null {
@@ -384,6 +388,8 @@ export class CityRenderer {
     this.furniture.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
+    this.serviceReactions.group.visible = !transport;
+    this.airTraffic.group.visible = !transport;
     this.workers.group.visible = !this.distant;
     for (const { group, type } of this.models.values()) group.visible = (!massing || keepsModel(type)) && (!transport || isTransportType(type));
     if (massing === this.impostorMassing) return;
@@ -650,7 +656,7 @@ export class CityRenderer {
       if (this.distant) {
         // Seen from afar only planes move, on their way between towns. Besides that, the windows follow the night, and roads and track being laid grow.
         this.syncImpostor();
-        this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
+        if (!this.transportView) this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
         this.fadeNight(deltaTime, isNight);
         return;
       }
@@ -658,10 +664,13 @@ export class CityRenderer {
         this.bindConstruction();
       }
       this.buildings.update(deltaTime);
-      this.furniture.update(deltaTime);
-      this.emergencies.update(deltaTime, this.state);
-      this.serviceReactions.update(deltaTime);
-      this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
+      // The Transport layer shows only the roads and railways: the people, the emergencies, the reactions to services and the planes hold still, out of sight.
+      if (!this.transportView) {
+        this.furniture.update(deltaTime);
+        this.emergencies.update(deltaTime, this.state);
+        this.serviceReactions.update(deltaTime);
+        this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
+      }
       for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
       if (this.selectionGroup) {
         this.selectionPulse += deltaTime * 3.2;

@@ -267,7 +267,11 @@ export class RegionView {
   /** Draw the towns around without their buildings too: see CityRenderer.setTransportView. */
   setTransportView(active: boolean): void {
     this.transportView = active;
-    for (const tile of this.tiles) tile.town?.renderer.setTransportView(active);
+    this.airRoutes.group.visible = !active;
+    for (const tile of this.tiles) {
+      tile.town?.renderer.setTransportView(active);
+      tile.town?.traffic?.setHidden(active);
+    }
   }
 
   /** Where to read what stands in the town on screen, so the woods there make way for it. */
@@ -362,6 +366,8 @@ export class RegionView {
   }
 
   private flyPlanes(deltaTime: number): void {
+    // The Transport layer (roads and rail) holds the planes still, out of sight.
+    if (this.transportView) return;
     const towns = this.tiles.flatMap(({ town }) => town?.group.visible ? [town.renderer.airTraffic] : []);
     if (this.homeTown) towns.unshift(this.homeTown.airTraffic);
     this.airRoutes.update(deltaTime, towns);
@@ -462,6 +468,7 @@ export class RegionView {
       if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
         town.traffic = new CarManager(tile.group);
         town.traffic.setMaxCars(this.townCars());
+        town.traffic.setHidden(this.transportView);
         town.traffic.border = this.border(tile.dx, tile.dz);
         town.trains = new TrainManager(tile.group);
         town.trains.border = this.railBorder(tile.dx, tile.dz);

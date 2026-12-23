@@ -1,39 +1,29 @@
 import {
-  SHOPS, cleanlinessLabel, formatCash, itemsOf,
-  type PlayerWallet, type ShopItem, type ShopKind,
+  SHOPS, formatCash, type PlayerWallet, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
-import { ClothingStoreModel } from './ClothingStoreModel.js';
-import { ClothingPreview } from './ClothingPreview.js';
-
-/** The footer of the clothing store names what is worn, even before anything is bought. */
-function wearingLine(shop: ShopKind, wallet: PlayerWallet): string {
-  if (shop !== 'clothes') return '';
-  const worn = itemsOf('clothes').find(item => wallet.using(item.id));
-  return worn ? `Wearing ${worn.name}` : '';
-}
+import { ShopPreviewModel } from './ShopPreviewModel.js';
+import { ShopPreview } from './ShopPreview.js';
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-const TATTOO_MARKS: Record<string, string> = { anchor: '⚓', star: '★', bands: '☰', tear: '💧', rose: '🌹' };
 
-/** The shop's gallery: what it sells, what you have, and the money in your wallet. */
+/** The shop's counter: what it sells listed by name, and a 3D preview of the selected item on a turntable. */
 export class ShopPanel {
   private overlay: HTMLDivElement;
   private iconEl: HTMLSpanElement;
   private titleEl: HTMLHeadingElement;
   private taglineEl: HTMLParagraphElement;
   private cashEl: HTMLSpanElement;
-  private grid: HTMLDivElement;
   private statusEl: HTMLParagraphElement;
   private shop: ShopKind | null = null;
   private panel: HTMLElement;
-  private clothes: HTMLDivElement;
-  private outfitList!: HTMLDivElement;
+  private layout: HTMLDivElement;
+  private list!: HTMLDivElement;
   private detailName!: HTMLHeadingElement;
   private detailNote!: HTMLParagraphElement;
   private detailStatus!: HTMLSpanElement;
   private detailAction!: HTMLButtonElement;
-  private clothesModel: ClothingStoreModel;
-  private fitting: ClothingPreview;
+  private model: ShopPreviewModel;
+  private preview: ShopPreview;
   /** Called when the player leaves the shop. */
   onClose: (() => void) | null = null;
 
@@ -45,7 +35,7 @@ export class ShopPanel {
     this.overlay.addEventListener('pointerdown', e => { if (e.target === this.overlay) this.close(); });
 
     const panel = this.panel = document.createElement('section');
-    panel.className = 'shop-panel';
+    panel.className = 'shop-panel shop-panel-preview';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
 
@@ -74,17 +64,15 @@ export class ShopPanel {
     leave.addEventListener('click', () => this.close());
     header.append(this.iconEl, heading, purse, leave);
 
-    this.grid = document.createElement('div');
-    this.grid.className = 'shop-grid';
     this.statusEl = document.createElement('p');
     this.statusEl.className = 'shop-status';
     this.statusEl.setAttribute('aria-live', 'polite');
 
-    this.clothesModel = new ClothingStoreModel(wallet);
-    this.fitting = new ClothingPreview(this.clothesModel);
-    this.clothes = this.buildClothes();
+    this.model = new ShopPreviewModel(wallet);
+    this.preview = new ShopPreview(this.model);
+    this.layout = this.buildLayout();
 
-    panel.append(header, this.grid, this.clothes, this.statusEl);
+    panel.append(header, this.layout, this.statusEl);
     this.overlay.append(panel);
     parent.appendChild(this.overlay);
     wallet.subscribe(() => { if (this.shop) this.render(); });
@@ -101,58 +89,36 @@ export class ShopPanel {
     this.iconEl.style.background = info.color;
     this.titleEl.textContent = info.name;
     this.taglineEl.textContent = info.tagline;
-    this.statusEl.textContent = wearingLine(shop, this.wallet);
-    this.statusEl.classList.remove('shop-status-error');
     this.overlay.hidden = false;
-    const clothes = shop === 'clothes';
-    this.panel.classList.toggle('shop-panel-clothes', clothes);
-    this.grid.hidden = clothes;
-    this.clothes.hidden = !clothes;
-    if (clothes) {
-      this.clothesModel.reset();
-      this.fitting.start();
-    } else this.fitting.stop();
+    this.model.reset(shop);
+    this.statusEl.textContent = this.model.openingStatus();
+    this.statusEl.classList.remove('shop-status-error');
+    this.list.setAttribute('aria-label', this.model.listLabel);
+    this.preview.start();
     this.render();
-    if (clothes) {
-      this.outfitList.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
-      return;
-    }
-    this.grid.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    this.list.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
   }
 
   close(): void {
     if (!this.shop) return;
     this.shop = null;
     this.overlay.hidden = true;
-    this.fitting.stop();
+    this.preview.stop();
     this.onClose?.();
   }
 
-  private render(): void {
-    this.cashEl.textContent = formatCash(this.wallet.cash);
-    const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
-    if (this.shop === 'clothes') {
-      this.renderClothes();
-      return;
-    }
-    this.grid.replaceChildren(...itemsOf(this.shop!).map(item => this.card(item)));
-    if (focused) this.grid.querySelector<HTMLButtonElement>(`button[data-item="${focused}"]`)?.focus({ preventScroll: true });
-  }
-
-  private buildClothes(): HTMLDivElement {
+  private buildLayout(): HTMLDivElement {
     const root = document.createElement('div');
     root.className = 'clothes-layout';
-    root.hidden = true;
 
-    this.outfitList = document.createElement('div');
-    this.outfitList.className = 'clothes-list';
-    this.outfitList.setAttribute('role', 'listbox');
-    this.outfitList.setAttribute('aria-label', 'Outfits');
-    this.outfitList.addEventListener('keydown', event => {
+    this.list = document.createElement('div');
+    this.list.className = 'clothes-list';
+    this.list.setAttribute('role', 'listbox');
+    this.list.addEventListener('keydown', event => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
       event.preventDefault();
-      this.tryOn(this.clothesModel.step(event.key === 'ArrowDown' ? 1 : -1));
-      this.outfitList.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+      this.pick(this.model.step(event.key === 'ArrowDown' ? 1 : -1));
+      this.list.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
     });
 
     const fitting = document.createElement('div');
@@ -171,64 +137,71 @@ export class ShopPanel {
     this.detailAction.type = 'button';
     this.detailAction.className = 'hud-button shop-item-buy clothes-details-action';
     this.detailAction.addEventListener('click', () => {
-      const result = this.clothesModel.confirm();
+      const result = this.model.confirm();
       this.statusEl.textContent = result.ok ? result.message : result.error;
       this.statusEl.classList.toggle('shop-status-error', !result.ok);
     });
     details.append(text, this.detailStatus, this.detailAction);
-    fitting.append(this.fitting.element, details);
+    fitting.append(this.preview.element, details);
 
-    root.append(this.outfitList, fitting);
+    root.append(this.list, fitting);
     return root;
   }
 
-  /** Puts an outfit on the preview only; nothing is bought or worn until Buy or Wear. */
-  private tryOn(id: string): void {
-    if (!this.clothesModel.select(id)) return;
-    this.renderClothes();
+  /** Puts an item on the preview only; nothing is bought or used until the action button. */
+  private pick(id: string): void {
+    if (!this.model.select(id)) return;
+    this.render();
   }
 
-  private renderClothes(): void {
-    const model = this.clothesModel;
+  private render(): void {
+    this.cashEl.textContent = formatCash(this.wallet.cash);
+    const model = this.model;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
     const selected = model.selected.id;
-    this.outfitList.replaceChildren(...model.rows().map(row => {
+    this.list.replaceChildren(...model.rows().map(row => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'clothes-row';
       button.dataset.item = row.id;
       button.setAttribute('role', 'option');
       button.setAttribute('aria-selected', String(row.id === selected));
-      button.classList.toggle('clothes-row-wearing', row.wearing);
+      button.classList.toggle('clothes-row-wearing', row.current);
       const swatch = document.createElement('span');
-      swatch.className = 'clothes-swatch';
+      swatch.className = 'clothes-swatch' + (row.swatch ? '' : ' clothes-swatch-mark');
       swatch.setAttribute('aria-hidden', 'true');
-      for (const color of [row.swatch.jacket, row.swatch.shirt, row.swatch.trousers]) {
-        const band = document.createElement('span');
-        band.style.background = hex(color);
-        swatch.append(band);
+      if (row.swatch) {
+        for (const color of row.swatch) {
+          const band = document.createElement('span');
+          band.style.background = hex(color);
+          swatch.append(band);
+        }
       }
+      if (row.mark) swatch.dataset.mark = row.mark;
       const name = document.createElement('span');
       name.className = 'clothes-row-name';
       name.textContent = row.name;
       const pill = document.createElement('span');
-      pill.className = 'clothes-pill' + (row.wearing ? ' clothes-pill-wearing' : row.owned ? ' clothes-pill-owned' : '');
+      pill.className = 'clothes-pill' + (row.current ? ' clothes-pill-wearing' : row.owned ? ' clothes-pill-owned' : '');
       pill.textContent = row.pill;
       button.append(swatch, name, pill);
-      button.addEventListener('click', () => this.tryOn(row.id));
+      button.addEventListener('click', () => this.pick(row.id));
       return button;
     }));
-    if (focused) this.outfitList.querySelector<HTMLButtonElement>(`button[data-item="${focused}"]`)?.focus({ preventScroll: true });
+    if (focused && this.list.contains(document.activeElement)) {
+      this.list.querySelector<HTMLButtonElement>(`button[data-item="${focused}"]`)?.focus({ preventScroll: true });
+    }
 
     const item = model.selected;
     this.detailName.textContent = item.name;
-    this.detailNote.textContent = item.note;
+    this.detailNote.textContent = model.note();
     this.detailStatus.textContent = model.status();
     const action = model.action();
     this.detailAction.textContent = action.label;
     this.detailAction.disabled = action.disabled;
     this.detailAction.title = action.reason;
     this.detailAction.dataset.item = item.id;
+
     this.fitting.setLook(model.previewLook());
   }
 
