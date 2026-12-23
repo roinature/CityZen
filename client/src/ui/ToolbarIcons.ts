@@ -109,6 +109,11 @@ export const CATEGORY_ICONS: Record<string, string> = {
     '<path d="M12 3L6.5 11h3.2L5.5 17h13l-4.2-6h3.2L12 3Z" fill="currentColor" fill-opacity="0.16"/>' +
     '<path d="M12 17v4"/>',
   ),
+  Stunts: svg(
+    '<circle cx="12" cy="10" r="5.5" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M2 20h7.5a5.5 5.5 0 1 1 5 0H22"/>' +
+    '<path d="M17.5 3.5l2-1.5M19.5 6.5l2.2-.6"/>',
+  ),
   Waterfront: svg(
     '<circle cx="12" cy="5.5" r="2"/>' +
     '<path d="M12 7.5V19M8.5 10.5h7"/>' +
