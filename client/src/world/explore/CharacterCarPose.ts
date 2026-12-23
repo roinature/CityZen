@@ -89,8 +89,11 @@ export class CharacterCarPose {
     }
   }
 
-  /** Two-bone IK: keep a bent elbow while the hand follows a moving door handle or grab point. */
-  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R', skipLean = false): 'L' | 'R' {
+  /**
+   * Two-bone IK: keep a bent elbow while the hand follows a moving door handle or grab point.
+   * `pole`, in the body's frame (+X ahead, +Y up, +Z right), is the way the elbow bends.
+   */
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R', skipLean = false, bendWay?: THREE.Vector3): 'L' | 'R' {
     this.root.updateWorldMatrix(true, true);
     if (!hand) {
       const distance = (side: string) => this.bones.get(`Bip01${side}UpperArm`)?.getWorldPosition(new THREE.Vector3()).distanceToSquared(target) ?? Infinity;
@@ -112,7 +115,7 @@ export class CharacterCarPose {
     const d = THREE.MathUtils.clamp(direction.length(), Math.abs(a - b) + 1e-6, a + b - 1e-6);
     direction.normalize();
     // Bend down and away from the chest rather than locking the elbow straight.
-    const pole = new THREE.Vector3(0, -1, hand === 'L' ? -.35 : .35).transformDirection(this.root.matrixWorld);
+    const pole = (bendWay ?? new THREE.Vector3(0, -1, hand === 'L' ? -.35 : .35)).clone().transformDirection(this.root.matrixWorld);
     pole.addScaledVector(direction, -pole.dot(direction)).normalize();
     const along = (a * a + d * d - b * b) / (2 * d);
     const bend = shoulder.clone().addScaledVector(direction, along).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));

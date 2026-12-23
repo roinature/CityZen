@@ -28,6 +28,7 @@ const near = (a: number, b: number, tolerance: number, message: string) =>
 
 for (const [shape, dir, file, maxBytes] of [
   ['pistol', 'glock-17', 'glock-17.glb', 150_000],
+  ['revolver', 'korth-revolver', 'korth-revolver.glb', 150_000],
   ['rifle', 'ak-74', 'ak-74.glb', 400_000],
   ['shotgun', 'shotgun', 'shotgun.glb', 150_000],
 ] as const) {
@@ -61,8 +62,7 @@ for (const [shape, dir, file, maxBytes] of [
   });
 }
 
-test('the pistol, shotgun and rifle start as procedural stand-ins, and other guns have no model', async () => {
-  assert.equal(await loadGunModel('revolver'), null);
+test('the pistol, revolver, shotgun and rifle start as procedural stand-ins, and other guns have no model', async () => {
   assert.equal(await loadGunModel('smg'), null);
   for (const shape of ['pistol', 'rifle', 'revolver', 'smg', 'shotgun'] as const) {
     const gun = createGun(shape);
@@ -72,12 +72,12 @@ test('the pistol, shotgun and rifle start as procedural stand-ins, and other gun
     disposeGun(gun);
     assert.equal(gun.userData.disposed, true);
   }
-  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'rifle', 'shotgun']);
+  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'revolver', 'rifle', 'shotgun']);
 });
 
-test('the model gallery lists the Glock 17, the AK-74 and the pump shotgun', async () => {
+test('the model gallery lists the Glock 17, the Korth revolver, the AK-74 and the pump shotgun', async () => {
   const catalog = createGalleryCatalog();
-  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb'], ['shotgun/shotgun', 'models/shotgun/shotgun.glb']]) {
+  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['korth-revolver/korth-revolver', 'models/korth-revolver/korth-revolver.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb'], ['shotgun/shotgun', 'models/shotgun/shotgun.glb']]) {
     const entry = catalog.find(model => model.id === id);
     assert.ok(entry, `${id} in the gallery`);
     assert.equal(entry!.file, file);
