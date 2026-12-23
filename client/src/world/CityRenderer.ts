@@ -527,6 +527,10 @@ export class CityRenderer {
     return this.buildings.getPascalBuilding(building);
   }
 
+  getPascalBuildingByKey(key: string) {
+    return this.buildings.getPascalBuildingByKey(key);
+  }
+
   setPascalDesign(lotId: string, interior: PascalBuilding): void {
     this.buildings.setPascalDesign(lotId, interior);
     this.needsSync = true;

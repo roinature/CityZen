@@ -968,7 +968,29 @@ exploreMode.onExit = (at) => {
 // --- Building from a trip: park where you are and build in the town around you ---
 /** The town a trip was carried into to build there: build view opens once the trip resumes in it. */
 let buildOnArrival: string | null = null;
-exploreMode.onBuildToggle = () => setExploreBuilding(!exploreMode.isBuilding());
+exploreMode.onBuildToggle = () => {
+  if (!exploreMode.isBuilding() && editBuildingInside()) return;
+  setExploreBuilding(!exploreMode.isBuilding());
+};
+exploreMode.inputBlocked = () => pascalEditor.isOpen();
+
+/** Inside a designable building of this town: opens its design in Pascal, leaving the walker where they stand. */
+function editBuildingInside(): boolean {
+  const key = exploreMode.indoorsKey();
+  const at = exploreMode.getPosition();
+  if (!key || !at || !cityState) return false;
+  const size = cityState.grid.length;
+  if (Math.floor(at.x / size) || Math.floor(at.z / size)) return false;
+  const target = cityRenderer.getPascalBuildingByKey(key);
+  if (!target) return false;
+  if (isReadOnlyCity || cityState.ownerId !== playerId) {
+    footerIndicator.toast(`Only the owner can redesign buildings in ${cityState.name}`, 2500);
+    return true;
+  }
+  exploreMode.releaseInput();
+  pascalEditor.show(cityState.id, target);
+  return true;
+}
 
 /** Parks the trip and hands the map's clicks to the build tools, or sets off again. */
 function setExploreBuilding(on: boolean): void {
