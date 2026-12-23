@@ -29,15 +29,14 @@ const SERVICE_SCALE = .9;
 /**
  * Service vehicles, by model: the driver's seat (hips) and the top of the cabin
  * glass in the wrapper's units, and how many ride up front. A cab and a bus
- * carry only their driver; their passengers are real ones. The fire engine's
- * windows are painted on, so its crew are there but cannot be seen.
+ * carry only their driver; their passengers are real ones. The fire engine
+ * has none: its windows are painted on, so no one could be seen inside.
  */
 const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean }> = {
   police: { seat: [-.011, .037, .04], roof: .134, crew: 2 },
   taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true },
   ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true },
   garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true },
-  fire: { seat: [.2, .07, .055], roof: .185, crew: 2, solid: true },
   default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true },
 };
 /**
