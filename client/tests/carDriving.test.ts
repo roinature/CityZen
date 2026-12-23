@@ -81,6 +81,19 @@ test('a 90° city corner can be taken at speed; top speed needs a wide arc', () 
   assert.ok(radius(100) < 6, `100 km/h bend radius ${radius(100).toFixed(2)} cells`);
   assert.ok(radius(200) > 10, `200 km/h needs a wide arc (${radius(200).toFixed(2)} cells)`);
 });
+test('a tapped steering key corrects gently; a held one winds on to full lock', () => {
+  const car = new CarDynamics();
+  for (let i = 0; i < 6; i++) car.step(1/120, 1.5, {...idle, left:true}, true, 1);
+  const tap = car.steer;
+  const held = simulate(1, {...idle, left:true}, 1.5).car.steer;
+  assert.ok(tap > 0 && tap < held * 0.4, `tap ${tap.toFixed(3)} vs held ${held.toFixed(3)}`);
+});
+test('holding a turn on the throttle eases down to corner speed; a quick lane change does not', () => {
+  assert.ok(simulate(2.5, {...idle, forward:true, left:true}, 2.5).speed < 1.2);
+  const car = new CarDynamics(); let speed = 2.5;
+  for (let i = 0; i < 12; i++) speed = car.step(1/120, speed, {...idle, forward:true, left:true}, true, 1);
+  assert.ok(speed > 2.45, `lane change kept ${(speed * 36).toFixed(0)} km/h`);
+});
 test('damage costs power and pulls the car aside', () => {
   const healthy = simulate(10, {...idle, forward:true});
   const wrecked = new CarDynamics(); wrecked.damage = 1;

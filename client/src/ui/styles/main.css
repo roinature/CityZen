@@ -3356,6 +3356,14 @@ body.driving .utility-layer-dock {
   display: none;
 }
 
+/* The city's own read-outs belong to running it: on a trip they give way to the trip's HUD.
+   Building from a trip brings them back, with the towns going on again. */
+body.driving:not(.explore-building) .resource-bar,
+body.driving:not(.explore-building) .message-banner,
+body.driving:not(.explore-building) .city-chat {
+  display: none;
+}
+
 #ui-root > .drive-hud {
   position: absolute;
   inset: 0;

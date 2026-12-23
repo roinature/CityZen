@@ -16,6 +16,8 @@ export interface AgentTowns {
   unlimitedMoney(): boolean;
   /** Categories the built-in Auto maintain runs by itself meanwhile, if any. */
   autoMaintain?(): readonly MaintenanceCategory[] | null;
+  /** Whether the towns are held still for now (the player is exploring): autopilot waits meanwhile. */
+  suspended?(): boolean;
 }
 
 export interface AgentProposal {
@@ -83,6 +85,8 @@ export class AgentController {
   private autopilot: AutopilotSettings | null = null;
   private autopilotTimer: ReturnType<typeof setTimeout> | null = null;
   private autopilotQueue: string[] = [];
+  /** The request an autopilot turn is waiting on, which `holdAutopilot` may call off. */
+  private autopilotAbort: AbortController | null = null;
   private abort: AbortController | null = null;
   private asks: Ask[] = [];
 
@@ -310,7 +314,7 @@ export class AgentController {
     this.autopilotTimer = null;
     const settings = this.autopilot;
     if (!settings) return;
-    if (!this.engine || this.busy) return this.schedule(IDLE_RECHECK_MS);
+    if (!this.engine || this.busy || this.towns.suspended?.()) return this.schedule(IDLE_RECHECK_MS);
     if (!this.autopilotQueue.length) this.autopilotQueue = this.towns.ids();
     const cityId = this.autopilotQueue.shift();
     const city = cityId ? this.towns.state(cityId) : null;
@@ -321,9 +325,16 @@ export class AgentController {
       return this.schedule(IDLE_RECHECK_MS);
     }
     try {
-      const proposal = await this.propose(cityId, 'autopilot', settings.instructions, settings.limits);
+      const pending = this.propose(cityId, 'autopilot', settings.instructions, settings.limits);
+      this.autopilotAbort = this.abort;
+      const proposal = await pending;
       // Stopped or changed while the model was thinking.
       if (this.autopilot !== settings) return;
+      // The towns were held still meanwhile: this town gets its turn again later.
+      if (this.towns.suspended?.()) {
+        this.autopilotQueue.unshift(cityId);
+        return this.schedule(IDLE_RECHECK_MS);
+      }
       if (!proposal.plan) {
         this.events.onLog({ at: Date.now(), cityName: proposal.cityName, ok: false, text: proposal.problems.join('; ') });
       } else {
@@ -333,12 +344,23 @@ export class AgentController {
       }
     } catch (error) {
       if (this.autopilot !== settings) return;
+      if ((error as Error).name === 'AbortError' && this.towns.suspended?.()) {
+        this.autopilotQueue.unshift(cityId);
+        return this.schedule(IDLE_RECHECK_MS);
+      }
       if ((error as Error).name !== 'AbortError') {
         this.events.onLog({ at: Date.now(), cityName: city.name, ok: false, text: `Planning failed: ${(error as Error).message}` });
       }
+    } finally {
+      this.autopilotAbort = null;
     }
     if (this.autopilot === settings) this.schedule(settings.restMs);
     void this.answerAsks();
+  }
+
+  /** Calls off the autopilot turn being thought about, if any; the town gets its turn again later. Questions from the player are left to finish. */
+  holdAutopilot(): void {
+    this.autopilotAbort?.abort();
   }
 
   /** What Auto maintain would do in each category with no budget limit, made in a worker. */

@@ -193,6 +193,9 @@ export class LocalCityHost {
   /** Towns this player deleted; see `OwnedWorldRecord`. */
   readonly removedCityIds: readonly string[];
   private discarded = false;
+  /** Whether the world is meant to be ticking, and whether it is held still for now (see `setSuspended`). */
+  private running = false;
+  private suspended = false;
   private dirty = false;
   private ticksSinceSave = 0;
   private autoMaintenance: AutoMaintenance | null = null;
@@ -274,10 +277,33 @@ export class LocalCityHost {
   }
 
   start(): void {
-    this.engine.start();
+    this.running = true;
+    if (!this.suspended) this.engine.start();
+  }
+
+  /**
+   * Holds every owned town still, or lets them go on: no ticks, so no growth, construction,
+   * economy or Auto maintain, and no town updates for the page to redraw. The game clock and
+   * speed are left as they were, so the towns carry on from where they stopped.
+   */
+  setSuspended(suspended: boolean): void {
+    if (suspended === this.suspended) return;
+    this.suspended = suspended;
+    if (this.discarded || !this.running) return;
+    if (suspended) {
+      this.engine.stop();
+      this.markDirty(); // Keep what the last ticks did.
+    } else {
+      this.engine.start();
+    }
+  }
+
+  isSuspended(): boolean {
+    return this.suspended;
   }
 
   stop(): void {
+    this.running = false;
     this.engine.stop();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -295,6 +321,7 @@ export class LocalCityHost {
   /** Stop for good without saving, because what is in storage is about to be replaced. */
   discard(): void {
     this.discarded = true;
+    this.running = false;
     this.engine.stop();
     this.disposePlanner();
     if (this.saveTimer) clearTimeout(this.saveTimer);

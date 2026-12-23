@@ -127,6 +127,8 @@ export class P2PGameClient implements CityConnection {
   private activeVisit: ActiveVisit | null = null;
   /** Kept here too, for a host that takes over from this one. */
   private autoMaintenance: import('@cityzen/shared').AutoMaintenance | null = null;
+  /** The player's towns are held still, e.g. while they explore (see `LocalCityHost.setSuspended`). */
+  private simulationSuspended = false;
   /** Up-to-date local copy of the remote city currently being viewed (for offline caching). */
   private activeRemoteCity: CityState | null = null;
   private lastAnnounceAt = 0;
@@ -201,6 +203,11 @@ export class P2PGameClient implements CityConnection {
     this.host.setAutoMaintenance(settings);
   }
 
+  setSimulationSuspended(suspended: boolean): void {
+    this.simulationSuspended = suspended;
+    this.host.setSuspended(suspended);
+  }
+
   private createHost(ownedRecord: Awaited<ReturnType<LocalStore['loadOwnedWorld']>>): LocalCityHost {
     const host = new LocalCityHost(this.worldId, this.playerId, ownedRecord, {
       onCityEvent: (cityId, event, data, onlyTarget) => {
@@ -219,6 +226,7 @@ export class P2PGameClient implements CityConnection {
       },
     });
     host.setAutoMaintenance(this.autoMaintenance);
+    host.setSuspended(this.simulationSuspended);
     return host;
   }
 

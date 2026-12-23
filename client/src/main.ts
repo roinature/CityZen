@@ -2205,6 +2205,38 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
     : result.error ?? 'The work could not be started', 3500);
 }, syncAutoMaintenance);
 
+// --- Exploring holds the towns still ---
+// While the player explores, their towns stop growing, building and maintaining themselves (and
+// the AI mayor stops planning), so the frame time goes to the trip. Building from a trip lets the
+// towns go on, and so does leaving the game alone for a while: the city lives on while nobody plays.
+/** Real seconds without any input after which the towns go on while exploring. */
+const EXPLORE_IDLE_RESUME_S = 60;
+let lastInputAt = performance.now();
+for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'] as const) {
+  window.addEventListener(type, () => { lastInputAt = performance.now(); }, { capture: true, passive: true });
+}
+/** Whether the towns are held still now, and the connection that was told so. */
+let townsSuspended = false;
+let suspendedClient: CityConnection | null = null;
+let suspensionExplained = false;
+
+function syncTownSuspension(now: number): void {
+  const idle = now - lastInputAt >= EXPLORE_IDLE_RESUME_S * 1000;
+  const suspend = exploreMode.isActive() && !exploreMode.isBuilding() && !idle;
+  if (suspend === townsSuspended && gameClient === suspendedClient) return;
+  const started = suspend && !townsSuspended;
+  townsSuspended = suspend;
+  suspendedClient = gameClient ?? null;
+  gameClient?.setSimulationSuspended?.(suspend);
+  document.body.classList.toggle('towns-suspended', suspend);
+  if (!started) return;
+  agentPanel.holdAutopilot();
+  if (!suspensionExplained && gameClient?.setSimulationSuspended) {
+    suspensionExplained = true;
+    footerIndicator.toast('Your towns rest while you explore', 3000);
+  }
+}
+
 /** The built-in Auto maintain settings in force, which the AI mayor is told about. */
 let appliedAutoMaintenance: AutoMaintenance | null = null;
 
@@ -2219,6 +2251,7 @@ const agentPanel = new AgentPanel(uiRoot, {
   command: (id, op, args) => gameClient?.runTownCommand?.(id, op, args) ?? { success: false, error: 'Only towns hosted in this browser can be run' },
   unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
   autoMaintain: () => appliedAutoMaintenance?.categories ?? null,
+  suspended: () => townsSuspended,
 }, {
   currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
   onAutopilotChange: () => syncAutoMaintenance(),
@@ -2422,6 +2455,7 @@ function gameLoop(now = performance.now()): void {
     return;
   }
 
+  syncTownSuspension(now);
   exploreMode.setHour(dayCycle.hour);
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);

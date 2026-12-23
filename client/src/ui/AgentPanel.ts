@@ -192,12 +192,17 @@ export class AgentPanel {
     return this.overlay.style.display !== 'none';
   }
 
-  /** Whether Autopilot is running the player's towns. */
   /** Whether the built-in Auto maintain should keep running under autopilot. */
   keepsAutoMaintain(): boolean {
     return this.saved.keepAutoMaintain;
   }
 
+  /** Calls off the autopilot turn being thought about; it is taken again once the towns go on. */
+  holdAutopilot(): void {
+    this.controller.holdAutopilot();
+  }
+
+  /** Whether Autopilot is running the player's towns. */
   isAutopilot(): boolean {
     return this.controller.isAutopilot();
   }

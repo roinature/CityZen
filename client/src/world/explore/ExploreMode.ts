@@ -539,8 +539,9 @@ export class ExploreMode {
       this.showGps();
       return;
     }
-    // Drivers and walkers keep to the streets; in the air, at sea or along for the ride, it points the way.
-    const roads = me.kind === 'drive' || me.kind === 'walk' ? this.roadNetwork() : null;
+    // Drivers and walkers keep to the streets; in the air (a jetpack too), at sea or along for the ride, it points the way.
+    const airborne = me instanceof WalkTraveller && me.flying;
+    const roads = me.kind === 'drive' || (me.kind === 'walk' && !airborne) ? this.roadNetwork() : null;
     this.guidance = this.gps.update(dt, me, me.yaw, target, roads);
     if (!this.guidance) {
       this.onNotice?.(`You have arrived · ${target.name}`);
