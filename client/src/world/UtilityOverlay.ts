@@ -423,7 +423,7 @@ export class UtilityOverlay {
       }
 
       if (hex !== null) {
-        const { w, d } = getEffectiveSize(b.type, b.orientation);
+        const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
         statusPads.push({ x: b.position.x, z: b.position.z, w, d, hex });
       }
     }

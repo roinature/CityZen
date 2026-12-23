@@ -1,0 +1,354 @@
+import * as THREE from 'three';
+import type { GunShape, PlayerLook } from './PlayerWallet.js';
+
+/**
+ * Dresses the explore character from what the wallet has bought, by repainting
+ * its two textures: garments and hands on `body`, hair and face on `head`.
+ * The character's UV layout is fixed (scripts/build-explorer.py), so garments
+ * are found by where they lie on the sheet and what colour they are.
+ */
+
+/** Pixels: RGBA rows from the top, as canvas ImageData has them. */
+export interface Pixels { data: Uint8ClampedArray; width: number; height: number }
+
+const MUD = [0x6a, 0x58, 0x40] as const;
+const SCALP = [0xb4, 0x8b, 0x6e] as const;
+const rgb = (hex: number) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255] as const;
+function hash(x: number, y: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 0xffffffff;
+}
+/** Soft blotches about a palm across, 0..1, the same every time; `x, y` are in 1024ths of the sheet. */
+function blotch(x: number, y: number): number {
+  const gx = x / 44, gy = y / 44;
+  const x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const top = hash(x0, y0) + (hash(x0 + 1, y0) - hash(x0, y0)) * sx;
+  const bottom = hash(x0, y0 + 1) + (hash(x0 + 1, y0 + 1) - hash(x0, y0 + 1)) * sx;
+  return top + (bottom - top) * sy;
+}
+
+const NONE = 0, JACKET = 1, SHIRT = 2, TROUSERS = 3;
+
+/** Which garment a pixel of the body sheet belongs to; `u, v` are in 1024ths from the top left. */
+function garmentAt(u: number, v: number, r: number, g: number, b: number): number {
+  const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+  if (lum < 6) return NONE;
+  // Both legs of the jeans: the belt across their top stays leather.
+  if ((u < 292 || u > 738) && v < 445) return b > r * 1.05 ? TROUSERS : NONE;
+  // Hands, in the bottom corners.
+  if (v > 850 && (u < 255 || u > 770)) return NONE;
+  const max = Math.max(r, g, b), saturation = (max - Math.min(r, g, b)) / Math.max(max, 1);
+  const shoe = v > 715 && ((u > 215 && u < 410) || (u > 605 && u < 800));
+  if (r > g * 1.2 && r > b * 1.3 && saturation > 0.25) {
+    // The shirt and the brown shoes are both warm. The shoes' dark sides run up their corner of the
+    // sheet, and their lighter uppers lie below, to either side of the shirt's hem.
+    const upper = v > 875 && (u < 355 || u > 669);
+    return u > 255 && u < 770 && v < 930 && !upper && !(shoe && lum < 60) ? SHIRT : NONE;
+  }
+  return saturation < 0.22 && lum > 12 && v < 860 ? JACKET : NONE;
+}
+
+/** Repaints the garments on the body sheet in place, and dulls them with dirt. */
+export function paintClothes(pixels: Pixels, look: Pick<PlayerLook, 'outfit' | 'clean'>): void {
+  const { data, width, height } = pixels;
+  const dirt = Math.max(0, Math.min(1, 1 - look.clean));
+  if (!look.outfit && !dirt) return;
+  const kinds = new Uint8Array(width * height);
+  const sum = [0, 0, 0, 0], count = [0, 0, 0, 0];
+  for (let y = 0, i = 0, p = 0; y < height; y++) {
+    const v = (y + 0.5) / height * 1024;
+    for (let x = 0; x < width; x++, i += 4, p++) {
+      const kind = garmentAt((x + 0.5) / width * 1024, v, data[i], data[i + 1], data[i + 2]);
+      if (!kind) continue;
+      kinds[p] = kind;
+      sum[kind] += 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+      count[kind]++;
+    }
+  }
+  const mean = sum.map((total, kind) => count[kind] ? total / count[kind] : 1);
+  const colors = look.outfit ? [null, rgb(look.outfit.jacket), rgb(look.outfit.shirt), rgb(look.outfit.trousers)] : null;
+  for (let y = 0, i = 0, p = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i += 4, p++) {
+      const kind = kinds[p];
+      if (!kind) continue;
+      // The weave and folds stay: each pixel keeps how light it was against the garment as a whole.
+      const shade = Math.min(1.7, (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / mean[kind]);
+      const color = colors?.[kind];
+      // Stains gather in patches, and the whole garment goes dull.
+      const grime = dirt * (0.3 + 0.45 * blotch(x * 1024 / width, y * 1024 / height));
+      for (let c = 0; c < 3; c++) {
+        const clean = color ? color[c] * shade : data[i + c];
+        data[i + c] = clean + (MUD[c] * Math.min(1.2, shade) - clean) * grime;
+      }
+    }
+  }
+}
+
+/** Recolours or crops the hair on the head sheet in place. */
+export function paintHair(pixels: Pixels, hair: PlayerLook['hair']): void {
+  const { data, width, height } = pixels;
+  const crop = Math.max(0, Math.min(1, hair.crop ?? 0));
+  if (hair.shade === undefined && !crop) return;
+  const shade = hair.shade === undefined ? null : rgb(hair.shade);
+  /** How light the character's own hair is, on average. */
+  const HAIR = 48;
+  for (let y = 0, i = 0; y < height; y++) {
+    const v = (y + 0.5) / height * 1024;
+    // Below this the sheet is neck, mouth and eyes.
+    if (v >= 470) break;
+    for (let x = 0; x < width; x++, i += 4) {
+      const u = (x + 0.5) / width * 1024;
+      // The face, with its brows and lashes, and the ears.
+      if (u > 330 && u < 690 && v > 215) continue;
+      if (((u > 195 && u < 300) || (u > 725 && u < 830)) && v > 300 && v < 430) continue;
+      const lum = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+      if (lum < 6) continue;
+      // Hair is the dark part; it thins into skin at the hairline and the nape.
+      const weight = Math.max(0, Math.min(1, (115 - lum) / 40));
+      if (!weight) continue;
+      for (let c = 0; c < 3; c++) {
+        let value = shade ? Math.min(255, shade[c] * Math.min(2.2, lum / HAIR)) : data[i + c];
+        value += (SCALP[c] * (0.78 + 0.22 * crop) - value) * crop;
+        data[i + c] += (value - data[i + c]) * weight;
+      }
+    }
+  }
+}
+
+/** Dyes the tufts that stand up off the scalp, a sheet of nothing else, in place. */
+export function paintTufts(pixels: Pixels, shade: number): void {
+  const { data } = pixels;
+  const color = rgb(shade);
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const light = Math.min(2.2, (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / 40);
+    for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, color[c] * light);
+  }
+}
+
+type Draw = (ctx: CanvasRenderingContext2D) => void;
+const INK = '#1f2c3a';
+/** Draws in a 1024 square, whatever the sheet's size. */
+function inked(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, draw: Draw): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 100, size / 100);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.82;
+  ctx.strokeStyle = ctx.fillStyle = INK;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  draw(ctx);
+  ctx.restore();
+}
+
+/** Tattoo designs, each drawn about 100 units across around the origin. */
+const DESIGNS: Record<string, Draw> = {
+  anchor(ctx) {
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(0, -36, 9, 0, Math.PI * 2);
+    ctx.moveTo(0, -27); ctx.lineTo(0, 40);
+    ctx.moveTo(-20, -10); ctx.lineTo(20, -10);
+    ctx.moveTo(-34, 14); ctx.quadraticCurveTo(-30, 42, 0, 42); ctx.quadraticCurveTo(30, 42, 34, 14);
+    ctx.stroke();
+  },
+  star(ctx) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 19 : 46;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  },
+  tear(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(0, -40);
+    ctx.bezierCurveTo(30, 5, 26, 40, 0, 40);
+    ctx.bezierCurveTo(-26, 40, -30, 5, 0, -40);
+    ctx.fill();
+  },
+  rose(ctx) {
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    for (let t = 0; t <= 1; t += 0.02) {
+      const a = t * Math.PI * 5.5, r = 4 + t * 34;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r - 6);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-34, 34, 20, 8, -0.7, 0, Math.PI * 2);
+    ctx.ellipse(34, 34, 20, 8, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
+/** Where each tattoo goes, in 1024ths of its sheet: [x, y, size]. */
+const BODY_TATTOOS: Record<string, Array<[number, number, number]>> = {
+  anchor: [[128, 900, 54], [896, 900, 54]],
+};
+const HEAD_TATTOOS: Record<string, Array<[number, number, number]>> = {
+  star: [[215, 505, 62]],
+  tear: [[413, 333, 15]],
+  rose: [[512, 610, 92]],
+};
+
+function drawTattoos(ctx: CanvasRenderingContext2D, size: number, tattoos: readonly string[], places: typeof BODY_TATTOOS): void {
+  const k = size / 1024;
+  for (const name of tattoos) {
+    for (const [x, y, across] of places[name] ?? []) inked(ctx, x * k, y * k, across * k, DESIGNS[name]);
+  }
+}
+
+/** Two bands across each row of fingers. */
+function drawBands(ctx: CanvasRenderingContext2D, size: number): void {
+  const k = size / 1024;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = INK;
+  for (const x of [40, 800]) {
+    for (const y of [962, 978]) ctx.fillRect(x * k, y * k, 184 * k, 8 * k);
+  }
+  ctx.restore();
+}
+
+export interface LookTextures { body: THREE.Texture | null; head: THREE.Texture | null; tufts: THREE.Texture | null }
+
+/** A copy of `source` on a canvas, repainted by `paint`; set up to stand in for it on the same material. */
+function repaint(source: THREE.Texture, paint: (ctx: CanvasRenderingContext2D, size: number) => void): THREE.Texture | null {
+  const image = source.image as CanvasImageSource & { width: number; height: number } | undefined;
+  if (!image?.width || typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0);
+  paint(ctx, canvas.width);
+  const texture = new THREE.CanvasTexture(canvas);
+  // Laid out and sampled as the sheet it stands in for.
+  texture.flipY = source.flipY;
+  texture.colorSpace = source.colorSpace;
+  texture.wrapS = source.wrapS;
+  texture.wrapT = source.wrapT;
+  texture.minFilter = source.minFilter;
+  texture.magFilter = source.magFilter;
+  texture.anisotropy = source.anisotropy;
+  texture.channel = source.channel;
+  return texture;
+}
+
+/**
+ * The character's two sheets repainted for a look; null for a sheet the look
+ * leaves as it was. The caller owns the textures and disposes of them.
+ */
+export function lookTextures(
+  body: THREE.Texture | null, head: THREE.Texture | null, tufts: THREE.Texture | null, look: PlayerLook,
+): LookTextures {
+  const shade = look.hair.shade;
+  const hands = look.tattoos.filter(name => name in BODY_TATTOOS || name === 'bands');
+  const face = look.tattoos.filter(name => name in HEAD_TATTOOS);
+  const dressed = !!look.outfit || look.clean < 1;
+  const styled = look.hair.shade !== undefined || !!look.hair.crop;
+  return {
+    body: body && (dressed || hands.length) ? repaint(body, (ctx, size) => {
+      if (dressed) {
+        const pixels = ctx.getImageData(0, 0, size, size);
+        paintClothes(pixels, look);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      drawTattoos(ctx, size, hands, BODY_TATTOOS);
+      if (hands.includes('bands')) drawBands(ctx, size);
+    }) : null,
+    head: head && (styled || face.length) ? repaint(head, (ctx, size) => {
+      if (styled) {
+        const pixels = ctx.getImageData(0, 0, size, size);
+        paintHair(pixels, look.hair);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      drawTattoos(ctx, size, face, HEAD_TATTOOS);
+    }) : null,
+    tufts: tufts && shade !== undefined ? repaint(tufts, (ctx, size) => {
+      const pixels = ctx.getImageData(0, 0, size, size);
+      paintTufts(pixels, shade);
+      ctx.putImageData(pixels, 0, 0);
+    }) : null,
+  };
+}
+
+/**
+ * A gun to hold, in metres, with the grip at the origin, the barrel along +X
+ * and up along +Y. The caller disposes of it with disposeGun.
+ */
+/** Where each gun's barrel ends, in its own metres: along it, and up from the grip. */
+const MUZZLES: Record<GunShape, [number, number]> = {
+  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04],
+};
+
+/** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
+export function createGun(shape: GunShape): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `gun-${shape}`;
+  const steel = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.45, metalness: 0.7 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.7 });
+  const box = (material: THREE.Material, w: number, h: number, d: number, x: number, y: number, tilt = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, 0);
+    mesh.rotation.z = tilt;
+    group.add(mesh);
+  };
+  const barrel = (length: number, radius: number, x: number, y: number) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10).rotateZ(Math.PI / 2), steel);
+    mesh.position.set(x, y, 0);
+    group.add(mesh);
+  };
+  switch (shape) {
+    case 'pistol':
+      box(steel, 0.035, 0.11, 0.028, -0.008, -0.035, 0.2);
+      box(steel, 0.18, 0.036, 0.026, 0.07, 0.03);
+      break;
+    case 'revolver':
+      box(wood, 0.035, 0.11, 0.028, -0.01, -0.035, 0.3);
+      box(steel, 0.09, 0.04, 0.026, 0.03, 0.03);
+      barrel(0.045, 0.024, 0.05, 0.028);
+      barrel(0.16, 0.009, 0.15, 0.038);
+      break;
+    case 'smg':
+      box(steel, 0.035, 0.1, 0.03, -0.005, -0.03, 0.2);
+      box(steel, 0.3, 0.06, 0.04, 0.09, 0.035);
+      box(steel, 0.03, 0.16, 0.026, 0.1, -0.07);
+      barrel(0.1, 0.01, 0.28, 0.04);
+      break;
+    case 'shotgun':
+      box(wood, 0.26, 0.06, 0.036, -0.15, 0.005, 0.12);
+      box(steel, 0.2, 0.055, 0.04, 0.06, 0.035);
+      barrel(0.52, 0.013, 0.4, 0.045);
+      box(wood, 0.16, 0.04, 0.045, 0.3, 0.012);
+      break;
+    case 'rifle':
+      box(wood, 0.3, 0.07, 0.036, -0.17, 0, 0.14);
+      box(steel, 0.26, 0.055, 0.04, 0.07, 0.035);
+      box(wood, 0.24, 0.035, 0.042, 0.3, 0.02);
+      barrel(0.62, 0.01, 0.46, 0.04);
+      barrel(0.2, 0.016, 0.1, 0.085);
+      box(steel, 0.03, 0.09, 0.024, 0.08, -0.04);
+      break;
+  }
+  group.userData.muzzle = MUZZLES[shape];
+  return group;
+}
+
+export function disposeGun(gun: THREE.Object3D): void {
+  const materials = new Set<THREE.Material>();
+  gun.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry.dispose();
+    materials.add(node.material as THREE.Material);
+  });
+  for (const material of materials) material.dispose();
+  gun.removeFromParent();
+}

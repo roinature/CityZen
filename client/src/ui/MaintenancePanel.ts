@@ -30,7 +30,7 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string;
   parks: { label: 'Parks (optional)', color: '#9ccc65' },
   zoning: {
     label: 'Zone new land', color: '#b388ff',
-    about: 'Zones homes, shops and industry for the demand the town has, sized to the demand and the free land, with streets where the roads run out.',
+    about: 'Zones homes, shops and industry near paved roads, with new streets where the paved network runs out.',
   },
   zones: {
     label: 'Upgrade grown zones (optional)', color: '#ff80ab',
@@ -352,7 +352,7 @@ export class MaintenancePanel {
     }));
     for (const b of city.buildings) {
       if (isUtilityConduit(b.type)) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       ctx.fillStyle = isRoad(b.type) ? '#22252a' : isZone(b.type) ? '#6d7862' : '#8d929a';
       ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
     }
@@ -371,7 +371,7 @@ export class MaintenancePanel {
       if (action.kind === 'import') continue;
       const b = byId.get(action.buildingId);
       if (!b) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       if (action.kind === 'densify') {
         ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
         continue;

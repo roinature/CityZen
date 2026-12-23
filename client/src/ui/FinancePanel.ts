@@ -438,6 +438,9 @@ export class FinancePanel {
     this.bodyEl.appendChild(this.createRow('Residential Tax', signedMoney(taxes.residents * mult), 'positive'));
     this.bodyEl.appendChild(this.createRow('Commercial Tax', signedMoney(taxes.commercial * mult), 'positive'));
     this.bodyEl.appendChild(this.createRow('Industrial Tax', signedMoney(taxes.industrial * mult), 'positive'));
+    if (state.buildings.some(b => b.farm)) {
+      this.bodyEl.appendChild(this.createRow('Agriculture Tax', signedMoney(taxes.agriculture * mult), 'positive'));
+    }
     if (taxes.tourists > 0) {
       this.bodyEl.appendChild(this.createRow('Tourist Spending Tax', signedMoney(taxes.tourists * mult), 'positive'));
     }

@@ -197,3 +197,51 @@ test('hovering open ground respects preferredOrientation when no road is nearby'
   assert.equal(ew.orientation, 'EW');
   assert.deepEqual(ew.pos, { x: 25, z: 25 });
 });
+
+function eastWestStreet(z: number): PlacedBuilding[] {
+  return [20, 21, 22, 23, 24].map(x => makeBuilding(`s${x}`, BuildingType.ROAD_STREET, x, z, 'EW'));
+}
+
+test('an avenue over a street widens toward the half of the street the pointer is on', () => {
+  const state = createCityWithBuildings(eastWestStreet(30));
+
+  const north = resolveWideRoadPlacement(state, { x: 22, z: 30 }, BuildingType.ROAD_AVENUE, 'NS', undefined, { x: 22.5, z: 30.2 });
+  assert.equal(north.orientation, 'EW');
+  assert.deepEqual(north.pos, { x: 22, z: 29 });
+
+  const south = resolveWideRoadPlacement(state, { x: 22, z: 30 }, BuildingType.ROAD_AVENUE, 'NS', undefined, { x: 22.5, z: 30.8 });
+  assert.equal(south.orientation, 'EW');
+  assert.deepEqual(south.pos, { x: 22, z: 30 });
+});
+
+test('a highway over a street is centred on it', () => {
+  const state = createCityWithBuildings(eastWestStreet(30));
+
+  for (const z of [30.1, 30.9]) {
+    const hw = resolveWideRoadPlacement(state, { x: 22, z: 30 }, BuildingType.ROAD_HIGHWAY, 'NS', undefined, { x: 22.5, z });
+    assert.equal(hw.orientation, 'EW');
+    assert.deepEqual(hw.pos, { x: 22, z: 29 });
+  }
+});
+
+test('a highway over an avenue covers all of it and widens toward the pointer', () => {
+  const state = createCityWithBuildings([20, 21, 22, 23].map(x => makeBuilding(`a${x}`, BuildingType.ROAD_AVENUE, x, 30, 'EW')));
+
+  const north = resolveWideRoadPlacement(state, { x: 21, z: 30 }, BuildingType.ROAD_HIGHWAY, 'NS', undefined, { x: 21.5, z: 30.4 });
+  assert.deepEqual(north.pos, { x: 21, z: 29 });
+
+  const south = resolveWideRoadPlacement(state, { x: 21, z: 31 }, BuildingType.ROAD_HIGHWAY, 'NS', undefined, { x: 21.5, z: 31.6 });
+  assert.deepEqual(south.pos, { x: 21, z: 30 });
+});
+
+test('dragging an avenue along a street lays it over the whole street', () => {
+  const state = createCityWithBuildings(eastWestStreet(30));
+
+  const stroke = computeWideRoadStroke(
+    state, { x: 20, z: 30 }, { x: 24, z: 30 }, BuildingType.ROAD_AVENUE, 'EW', null,
+    { x: 20.5, z: 30.7 }, { x: 24.5, z: 30.3 },
+  );
+
+  assert.equal(stroke.orientation, 'EW');
+  assert.deepEqual(stroke.positions, [20, 21, 22, 23, 24].map(x => ({ x, z: 30 })));
+});

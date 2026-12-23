@@ -114,3 +114,21 @@ test('on a set-back plinth the ramps run along the sidewalk, and a driveway leav
   // Top end at the plinth's wall, set back from the lot edge by the sidewalk.
   assert.ok(Math.abs(drive.startZ + drive.length - (4 + SIDEWALK - 0.01)) < 1e-9);
 });
+
+test('a ramp shorter than its side carries on flat at the pad\'s height to the side\'s end, with no drop after it', () => {
+  // Pad only a little above the low corner: the slope is short, the landing runs on along the side.
+  const site = { x: 4, z: 4, w: 2, d: 2, top: 1.45 };
+  const ramp = planFoundationRamp(site, street([[6, 4], [6, 5]]), slope)!;
+  assert.ok(ramp.length < 2 - 0.1, 'the slope stops short of the side\'s end');
+  assert.ok(Math.abs(ramp.length + ramp.landing - 2) < 1e-9, 'slope and landing together span the side');
+  assert.equal(planFoundationRamp({ ...site, front: [0, -1] as const, driveway: { x: 5, z: 4 } }, street([[4, 3], [5, 3]]), slope)!.landing, 0);
+
+  const map = new ObstacleMap(16, rampObstacles(ramp));
+  let y = ramp.low;
+  for (let s = 0; s <= ramp.length + ramp.landing - 0.005; s += 0.01) {
+    const next = map.walkableTopAt(ramp.startX, ramp.startZ + s, y + 0.06);
+    assert.ok(next >= y - 1e-9, `drops at s=${s}`);
+    y = next;
+  }
+  assert.ok(Math.abs(y - site.top) < 1e-9);
+});

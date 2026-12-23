@@ -1,4 +1,5 @@
 import {
+  CELL_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
   formatMoney, formatYearly, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
@@ -69,7 +70,7 @@ import {
   isZone,
   type BuildingUpgradeTier,
   type CityState,
-  type PlacedBuilding,
+  type PlacedBuilding, type Position,
   type UtilityGridReport,
   type UtilityLayer,
   type ZoneType,
@@ -103,6 +104,8 @@ export interface BuildingCardCallbacks {
   canEditDesign?: (building: PlacedBuilding) => boolean;
   onEditDesign?: (building: PlacedBuilding) => void;
   onMove: (building: PlacedBuilding) => void;
+  onFarmUse?: (positions: Position[], use: FarmUse) => void;
+  isUnlimitedMoney?: () => boolean;
   onDemolish: (building: PlacedBuilding) => void;
   onClose?: () => void;
   /** Bus depots: draw a new line from this depot, edit or delete one. */
@@ -189,6 +192,7 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
   if (type === BuildingType.ZONE_RESIDENTIAL) return { label: 'Residential Zone', icon: '🏠' };
   if (type === BuildingType.ZONE_COMMERCIAL) return { label: 'Commercial Zone', icon: '🏪' };
   if (type === BuildingType.ZONE_INDUSTRIAL) return { label: 'Industrial Zone', icon: '🏭' };
+  if (type === BuildingType.ZONE_AGRICULTURE) return { label: 'Agriculture', icon: '🌾' };
   if (type === BuildingType.PARK) return { label: 'Public Park', icon: '🌳' };
   if (type === BuildingType.PARKING) return { label: 'Parking Facility', icon: '🅿️' };
   if (type === BuildingType.AUTO_GARAGE) return { label: 'Car Repairs', icon: '🔧' };
@@ -484,7 +488,7 @@ export class BuildingCard {
       const b = this.getSelectedBuilding();
       if (!b) return;
       const { x, z, w, d } = this.callbacks.getBuildingFootprint?.(b)
-        ?? { ...b.position, ...getEffectiveSize(b.type, b.orientation) };
+        ?? { ...b.position, ...getEffectiveSize(b.type, b.orientation, b.farm) };
       this.callbacks.onFocusPosition(x + w / 2, z + d / 2);
     });
 
@@ -595,7 +599,7 @@ export class BuildingCard {
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
     } else {
-      this.renderFleet(building, state);
+      this.renderFleet(building, state, utilities);
       this.renderOccupancy(building, state, utilities);
       this.renderUsage(building, state, utilities);
     }
@@ -605,7 +609,7 @@ export class BuildingCard {
   private renderHeader(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     const def = BUILDING_DEFS[building.type];
     const cat = getBuildingCategoryMeta(building.type);
-    const { w, d } = getEffectiveSize(building.type, building.orientation);
+    const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
 
     const iconUrl = BuildingFactory.getBuildingIcon(building.type);
     this.iconEl.style.backgroundColor = def.color;
@@ -618,10 +622,15 @@ export class BuildingCard {
     }
 
     const bridge = getBridge(state.grid, state.buildings, building);
-    this.titleEl.textContent = this.callbacks.getDesignName?.(building) ?? (bridge ? `${def.label} Bridge` : def.label);
+    this.titleEl.textContent = building.farm
+      ? FARM_USES[building.farm.use].label
+      : this.callbacks.getDesignName?.(building) ?? (bridge ? `${def.label} Bridge` : def.label);
 
     const subParts = [bridge ? `${bridge.cells}-tile span` : cat.label];
-    if (isZone(building.type)) {
+    if (building.farm) {
+      const acres = w * d * CELL_METRES ** 2 / 4046.8564224;
+      subParts.push(`${w}×${d} tiles`, `${acres.toFixed(1)} acres`);
+    } else if (isZone(building.type)) {
       const densityLabel = (building.density ?? ZoneDensity.MEDIUM);
       subParts[0] = `${densityLabel.charAt(0).toUpperCase() + densityLabel.slice(1)} Density`;
       const lvl = building.developmentLevel ?? 0;
@@ -644,7 +653,9 @@ export class BuildingCard {
     const activeEm = (state.emergencies ?? []).find(e => e.buildingId === building.id);
     const uStatus = utilities.buildings.get(building.id);
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
-    const roadConnected = hasRoadFrontage(state, building);
+    const roadConnected = building.farm
+      ? !!getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])))
+      : hasRoadFrontage(state, building);
     const vehicleAccess = hasVehicleAccess(state, building);
     const noAccessText = roadConnected ? 'Unconnected Road' : 'No Road Access';
 
@@ -660,6 +671,9 @@ export class BuildingCard {
     } else if (isZone(building.type) && (building.developmentLevel ?? 0) === 0) {
       badgeText = roadConnected ? 'Developing' : 'Needs Road';
       badgeTone = roadConnected ? 'muted' : 'warn';
+    } else if (building.farm && !roadConnected) {
+      badgeText = 'No Road Access';
+      badgeTone = 'warn';
     } else if (building.type === BuildingType.TRANS_BUS_DEPOT) {
       const lines = (state.busLines ?? []).filter(l => l.startDepotId === building.id || l.endDepotId === building.id);
       if (!vehicleAccess) { badgeText = noAccessText; badgeTone = 'warn'; }
@@ -721,7 +735,7 @@ export class BuildingCard {
     }
 
     const { w, d } = this.callbacks.getBuildingFootprint?.(building)
-      ?? getEffectiveSize(building.type, building.orientation);
+      ?? getEffectiveSize(building.type, building.orientation, building.farm);
     const pumpCfg = UTILITY_PUMP_LEVELS[building.type];
     const pumpMaintDelta = pumpCfg
       ? (getEffectivePumpLevel(building) - pumpCfg.defaultLevel) * pumpCfg.upkeepPerLevel
@@ -751,7 +765,45 @@ export class BuildingCard {
     this.cardDataEl.replaceChildren(grid);
 
     // Zone growth hint or Maslow service contribution tags
-    if (isZone(building.type)) {
+    if (building.farm) {
+      const { use, w, d } = building.farm;
+      const note = document.createElement('div');
+      note.className = 'building-card-note';
+      const food = getFoodBalance(state, utilities);
+      const season = CROP_SEASONS[getCropSeason(state.clock.gameDay)];
+      const seasonText = use === 'crops' ? `${season.label} · ${season.stage} · ${Math.round(season.yield * 100)}% seasonal yield. ` : '';
+      const accessHint = getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])))
+        ? '' : 'Connect a road to the parcel edge to activate this farm. ';
+      note.textContent = `${accessHint}${seasonText}Town food per tick · ${food.produced} produced · ${food.demand} demand · ${food.railExports} by rail · ${food.roadExports} by road`;
+      this.cardDataEl.appendChild(note);
+      const change = this.callbacks.onFarmUse;
+      if (!this.readOnly && change) {
+        const { x, z } = building.position;
+        const positions = Array.from({ length: w * d }, (_, i) => ({ x: x + i % w, z: z + Math.floor(i / w) }));
+        const choices = document.createElement('div');
+        choices.className = 'building-stat-grid';
+        for (const next of Object.keys(FARM_USES) as FarmUse[]) {
+          if (next === use) continue;
+          const quote = quoteFarmParcel(state, positions, next, this.callbacks.isUnlimitedMoney?.());
+          const choice = document.createElement('button');
+          choice.type = 'button';
+          choice.className = 'building-stat-box farm-use-choice';
+          choice.textContent = FARM_USES[next].label;
+          choice.disabled = !quote.valid;
+          choice.title = quote.valid ? formatMoney(quote.cost) : quote.reason;
+          const detail = document.createElement('small');
+          detail.className = 'building-stat-label';
+          detail.textContent = choice.title;
+          choice.appendChild(detail);
+          choice.addEventListener('click', () => change(positions, next));
+          choices.appendChild(choice);
+        }
+        const label = document.createElement('div');
+        label.className = 'building-card-note';
+        label.textContent = 'Change farm use';
+        this.cardDataEl.append(label, choices);
+      }
+    } else if (isZone(building.type)) {
       const level = building.developmentLevel ?? 0;
       const note = document.createElement('div');
       note.className = 'building-card-note';
@@ -1072,7 +1124,7 @@ export class BuildingCard {
     }
   }
 
-  private renderRailSection(building: PlacedBuilding, state: CityState): void {
+  private renderRailSection(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     const rStatus = this.callbacks.getRailStatus?.(building.id);
     if (!rStatus) return;
     const info = rStatus.networkInfo;
@@ -1109,6 +1161,18 @@ export class BuildingCard {
       summary.appendChild(dispatchBtn);
     }
     this.fleetEl.appendChild(summary);
+
+    if (building.type === BuildingType.RAIL_FREIGHT_YARD) {
+      const yard = getFoodBalance(state, utilities, true).freightYards.find(y => y.id === building.id);
+      if (yard) {
+        const cargo = document.createElement('div');
+        cargo.className = 'building-card-note';
+        cargo.textContent = !yard.roadAccess ? 'Farm freight needs a road alongside the yard.'
+          : !yard.outboundTrack ? 'Connect the yard to a railway that leaves the map to export farm surplus.'
+          : `Farm freight · ${yard.shipped} / ${yard.capacity} food units per tick`;
+        this.fleetEl.appendChild(cargo);
+      }
+    }
 
     if (!info?.connected) {
       const warn = document.createElement('div');
@@ -1153,7 +1217,7 @@ export class BuildingCard {
     this.fleetEl.appendChild(list);
   }
 
-  private renderFleet(building: PlacedBuilding, state: CityState): void {
+  private renderFleet(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {
     this.fleetEl.replaceChildren();
     const title = this.fleetEl.parentElement?.querySelector('.building-card-section-title');
     if (title) title.textContent = building.type === BuildingType.TRANS_BUS_DEPOT ? 'Bus Lines' : 'Fleet Management';
@@ -1163,7 +1227,7 @@ export class BuildingCard {
 
     // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
     if (isRailStation(building.type)) {
-      this.renderRailSection(building, state);
+      this.renderRailSection(building, state, utilities);
       if (!fleetCfg) return;
     }
 
@@ -1452,6 +1516,18 @@ export class BuildingCard {
       }
       this.occupancyEl.appendChild(block);
     };
+
+    if (building.farm) {
+      const road = getOperatingFarmEntrance(state, building, new Map(state.buildings.map(b => [b.id, b])));
+      const jobs = building.developmentLevel && road ? getFarmJobs(building.farm) : 0;
+      addOccupancyMeter('Farm jobs', Math.round(jobs * staffingRatio), jobs, 'workers', '#b69243');
+      if (building.farm.use === 'horse') return;
+      const output = document.createElement('div');
+      output.className = 'building-card-note';
+      output.textContent = `${getFarmOutput(state, building, utilities)} food units per tick (${FARM_USES[building.farm.use].product})`;
+      this.occupancyEl.appendChild(output);
+      return;
+    }
 
     // 1. Residential Zone
     if (building.type === BuildingType.ZONE_RESIDENTIAL) {
@@ -1844,13 +1920,13 @@ export class BuildingCard {
     const paid = getBuildingTotalInvestedCost(building) + (this.lastState ? getBridgeUpgradeSpend(this.lastState.grid, building) : 0);
     const refund = Math.floor(paid / 2);
     this.designBtn.hidden = this.readOnly || !this.callbacks.canEditDesign?.(building);
-    this.moveBtn.hidden = this.readOnly || isRoad(building.type);
+    this.moveBtn.hidden = this.readOnly || !!building.farm || isRoad(building.type);
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
       this.demolishBtn.textContent = `Confirm (+${formatMoney(refund)})`;
       this.demolishBtn.classList.add('confirm');
     } else {
-      this.demolishBtn.textContent = `${isRoad(building.type) ? 'Demolish Tile' : 'Demolish'} (+${formatMoney(refund)})`;
+      this.demolishBtn.textContent = `${building.farm ? 'Demolish Farm' : isRoad(building.type) ? 'Demolish Tile' : 'Demolish'} (+${formatMoney(refund)})`;
       this.demolishBtn.classList.remove('confirm');
     }
   }

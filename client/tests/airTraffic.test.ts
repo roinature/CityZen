@@ -36,7 +36,7 @@ globalThis.fetch = async input => {
   return new Response(readFileSync(new URL(`../public${pathname}`, import.meta.url)));
 };
 
-const { loadAirport, createAirport } = await import('../src/world/Airport.ts');
+const { loadAirport, createAirport, createAircraft } = await import('../src/world/Airport.ts');
 const { AirTraffic } = await import('../src/world/AirTraffic.ts');
 const { AirRoutes } = await import('../src/world/AirRoutes.ts');
 const { CityRenderer } = await import('../src/world/CityRenderer.ts');
@@ -93,6 +93,23 @@ for (const level of [0, 1, 2, 3]) test(`level ${level}: planes take off, fly awa
   }
   assert.ok(landings.every(n => n >= 1), `landings ${landings}`);
   assert.ok(takeoffs.every(n => n >= 1), `takeoffs ${takeoffs}`);
+});
+
+test('the fleet mixes two types of aircraft, each painted for its gate', () => {
+  const fleet = createAircraft(1);
+  assert.deepEqual(fleet.map(plane => plane.kind).sort(), ['airliner', 'airliner', 'airliner', 'jetliner', 'jetliner']);
+  const tails = fleet.filter(plane => plane.kind === 'jetliner').map(({ model }) => {
+    const tail = (model.getObjectByName('body')!.children as THREE.Mesh[])
+      .map(mesh => mesh.material as THREE.MeshStandardMaterial).find(material => material.name === 'jetliner-livery')!;
+    return tail.color.getHex();
+  });
+  // Each plane has its own tail paint, as a stand's livery.
+  assert.equal(new Set(tails).size, 2);
+  for (const { model } of fleet) {
+    const box = new THREE.Box3().setFromObject(model);
+    assert.ok(Math.abs(box.min.y) < 0.05, 'wheels on the ground');
+    assert.ok(box.max.z - box.min.z > 15 && box.max.z - box.min.z < 16.5, 'the length of a stand');
+  }
 });
 
 test('the gear is down on the ground and folded away in the climb and the approach', () => {

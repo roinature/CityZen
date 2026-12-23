@@ -1,7 +1,7 @@
 name: Tests
 
+# Tests run locally (`npm test`); this only runs when started by hand from the Actions tab.
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:

@@ -8,6 +8,8 @@ import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
+import { createTractor, loadTractor } from './Tractor.js';
+import { farmTractorSpot } from './FarmYard.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
@@ -23,6 +25,7 @@ import {
   getEffectiveFleetSize, operatingCity,
   getEffectiveSize,
   isRailTrack,
+  isRoad,
   isRoadDrivable,
 } from '@cityzen/shared';
 import { getTransitTrafficFactor, type BusLine } from '@cityzen/shared';
@@ -50,7 +53,9 @@ import {
   setBusLineSign,
   type ServiceKind,
 } from './ServiceVehicles.js';
-import { computeDepotDriveway } from './DepotDriveway.js';
+import { computeDepotDriveway, findDepotDriveway } from './DepotDriveway.js';
+import { policeParkingSpot } from './PoliceForecourt.js';
+import { indexRoads, type RoadMap } from './RoadSurface.js';
 import { commuterFlow, enteringChance, leavingChance, pickWeighted, type CommuterFlow } from './commuterFlow.js';
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
@@ -133,7 +138,21 @@ function lotRoll(x: number, z: number, salt: number): number {
   return v - Math.floor(v);
 }
 
-interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number }
+/** A place a boardable vehicle is left standing: a parking-lot stall, or the yard of a farm with a tractor. */
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean }
+/** A farm's yard is packed earth laid just above the terrain. */
+const FARM_YARD_Y = 0.014;
+
+/** The tractor standing in a working crop farm's yard. */
+function tractorSlots(b: PlacedBuilding): ParkingSlot[] {
+  const spot = farmTractorSpot(b);
+  return spot ? [{ key: `${b.id}#tractor`, lotId: b.id, ...spot, roll: 0, tractor: true }] : [];
+}
+
+/** The patrol car standing in a police station's parking court, on the side the station faces. */
+function policeSlots(b: PlacedBuilding, roads: RoadMap): ParkingSlot[] {
+  return [{ key: `${b.id}#unit`, lotId: b.id, ...policeParkingSpot(b, findDepotDriveway(b, roads).facing), roll: 0, police: true }];
+}
 
 /** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
 function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
@@ -336,6 +355,9 @@ interface Depot {
 
 const MAX_SERVICE_VEHICLES = 40;
 const DRIVEWAY_SPEED = 0.9;
+/** Contractor trucks out at once for roads and railways, and as many again for all work together. */
+const CONSTRUCTION_TRUCKS = 4;
+const isConstructionSegment = (b: PlacedBuilding) => isRoad(b.type) || isRailTrack(b.type);
 const MIN_TRIP = 6;
 
 const rand = ([a, b]: readonly [number, number]): number => a + Math.random() * (b - a);
@@ -499,6 +521,7 @@ export class CarManager {
   private cheetahStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private pickupStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private dafTruckStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private tractorStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private time = 0;
   private frame = 0;
   private spawnCooldown = 0;
@@ -525,6 +548,7 @@ export class CarManager {
   private reportedResolved = new Set<string>();
   /** Ambulance and police calls to people knocked down by cars, until each is answered or dropped. */
   private accidentCalls = new Map<string, AccidentCall>();
+  private wantedCalls = 0;
   /** Fired when the ambulance has taken away someone knocked down. */
   onAccidentCleared?: (fallenId: number) => void;
 
@@ -538,6 +562,8 @@ export class CarManager {
   private constructionState: CityState | null = null;
   private constructionDone = new Set<string>();
   private constructionRetry = new Map<string, number>();
+  /** Sites a contractor truck could reach when last tried. */
+  private constructionReachable = new Set<string>();
   private constructionScanAt = 0;
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
@@ -909,7 +935,7 @@ export class CarManager {
   }
 
   clear(): void {
-    this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear();
+    this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear(); this.constructionReachable.clear();
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
@@ -919,6 +945,7 @@ export class CarManager {
     if (this.cheetahStatus === 'failed') this.cheetahStatus = 'idle';
     if (this.pickupStatus === 'failed') this.pickupStatus = 'idle';
     if (this.dafTruckStatus === 'failed') this.dafTruckStatus = 'idle';
+    if (this.tractorStatus === 'failed') this.tractorStatus = 'idle';
     for (const car of this.cars) this.removeMesh(car);
     this.batches.clear();
     this.lamps.clear();
@@ -1057,7 +1084,8 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
+      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+        && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
         this.batches.release(car.mesh);
@@ -1337,6 +1365,18 @@ export class CarManager {
     });
   }
 
+  /** Tractors only ever stand parked: a farm's yard is filled on a refresh after the model arrives. */
+  private ensureTractorModel(): void {
+    if (this.tractorStatus !== 'idle') return;
+    this.tractorStatus = 'loading';
+    void loadTractor().then(() => {
+      this.tractorStatus = 'ready';
+    }).catch(error => {
+      this.tractorStatus = 'failed';
+      console.warn('Tractor model unavailable; farm yards stay empty.', error);
+    });
+  }
+
   private ensureDafTruckModel(): void {
     if (this.dafTruckStatus !== 'idle') return;
     this.dafTruckStatus = 'loading';
@@ -1360,8 +1400,9 @@ export class CarManager {
 
   /**
    * Fills every parking lot's stalls with real, boardable cars of the ambient
-   * fleet. A stall the player drove out of stays empty; a removed lot takes its
-   * still-parked cars with it.
+   * fleet, and stands a tractor in every working crop farm's yard. A stall or
+   * yard the player drove out of stays empty; a removed lot or farm takes its
+   * still-parked vehicle with it.
    */
   private syncParkingLots(state: CityState, dt: number): void {
     this.parkingAge += dt;
@@ -1370,10 +1411,15 @@ export class CarManager {
     this.parkingBuildings = buildings;
     this.parkingAge = 0;
 
-    const lots = buildings.filter(b => b.type === BuildingType.PARKING);
     const slots = new Map<string, ParkingSlot>();
-    for (const lot of lots) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
-    const lotIds = new Set(lots.map(b => b.id));
+    let roads: RoadMap | undefined;
+    for (const b of buildings) {
+      const own = b.type === BuildingType.PARKING ? parkingSlots(b)
+        : b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b)
+        : b.type === BuildingType.POLICE_STATION ? policeSlots(b, roads ??= indexRoads(buildings)) : [];
+      for (const slot of own) slots.set(slot.key, slot);
+    }
+    const lotIds = new Set([...slots.values()].map(slot => slot.lotId));
     // Building ids may themselves contain ':' or '#', so the lot id is stored, never parsed.
     for (const [key, lotId] of this.takenStalls) {
       if (!lotIds.has(lotId)) this.takenStalls.delete(key);
@@ -1407,14 +1453,22 @@ export class CarManager {
     const first = Math.floor(slot.roll * 6);
     let model = -1;
     let mesh: THREE.Group | null = null;
-    for (let i = 0; i < 6 && !mesh; i++) {
+    if (slot.tractor) {
+      this.ensureTractorModel();
+      mesh = createTractor(createContactShadow);
+    } else if (slot.police) {
+      // The same cruiser the station sends out, which swaps in its detailed body once loaded.
+      mesh = createServiceVehicleMesh('police').group;
+    }
+    for (let i = 0; i < 6 && !mesh && !slot.tractor; i++) {
       model = (first + i) % 6;
       mesh = this.createAmbientMesh(model, color);
     }
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
-    mesh.scale.setScalar(CAR_SCALE);
-    placeOnGround(mesh, slot.x, slot.z, slot.yaw, LOT_CAR_Y, CAR_REACH);
+    // A tractor and a cruiser come at their own scale.
+    if (!slot.tractor && !slot.police) mesh.scale.setScalar(CAR_SCALE);
+    placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
     return {
@@ -2005,6 +2059,18 @@ export class CarManager {
     return ambulance;
   }
 
+  /**
+   * Sends a patrol car to (x, z), in cells: where someone the police want was
+   * last seen. False if the town has no police to send.
+   */
+  callPolice(x: number, z: number): boolean {
+    const available = [...this.depots.values()].some(d => d.kind === 'police' && d.fleet > 0)
+      || this.cars.some(c => !c.manual && c.service?.kind === 'police');
+    if (!available) return false;
+    this.accidentCalls.set(`wanted:${++this.wantedCalls}`, { fallenId: -1, kind: 'police', x, z, since: this.time });
+    return true;
+  }
+
   /** The road cell responders pull up on: where the body lies, or beside it if traffic is held back there. */
   private accidentTile(net: RoadNetwork, call: AccidentCall): Tile | null {
     const blocked = (t: Tile) => t.railCrossing || (this.crossingClosed?.(t.x, t.z) ?? false);
@@ -2230,44 +2296,81 @@ export class CarManager {
     return true;
   }
 
-  /** Contractor vehicles use existing road entrances/garages; unreachable sites keep automatic work. */
+  /**
+   * Contractor vehicles use existing road entrances/garages; unreachable sites keep automatic work.
+   * Roads and railways go first, with trucks of their own: other work, such as what Auto maintain
+   * orders, waits while a road or railway a truck can reach is still waiting for one.
+   */
   private dispatchConstruction(net: RoadNetwork, state: CityState | null): void {
     if (!state || !this.claimConstructionCrew || !this.emergencyCrews || this.time < this.constructionScanAt) return;
     this.constructionScanAt = this.time + .2;
-    if (this.cars.filter(c => c.constructionTrip).length >= 4) return;
     const now = state.clock?.gameTimeMs ?? 0;
-    for (const b of state.buildings) {
-      const c = b.construction;
-      if (!c || c.crewStarted || !isUnderConstruction(b, now) || this.constructionDone.has(b.id)
-        || this.time < (this.constructionRetry.get(b.id) ?? 0)) continue;
-      this.constructionRetry.set(b.id, this.time + 1);
-      const access = this.findAccess(net, b);
-      if (!access) continue;
-      const sources = [
-        ...net.entries.map(gate => ({ tile: gate.tile, dirs: [gate.dir], entering: true, depot: null as Depot | null })),
-        ...[...this.depots.values()].map(depot => ({ tile: depot.tile, dirs: [0, 1, 2, 3], entering: false, depot })),
-      ].sort((a, b) => Math.hypot(a.tile.x - access.tile.x, a.tile.z - access.tile.z) - Math.hypot(b.tile.x - access.tile.x, b.tile.z - access.tile.z));
-      for (const source of sources) {
-        const steps = net.findRoute(source.tile, source.dirs, { tile: access.tile, exitDir: -1 });
-        if (!steps?.length) continue;
-        const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
-        if (path.xs.length < 2) continue;
-        if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
-        if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
-        if (typeof window !== 'undefined') this.ensurePickupModel();
-        const mesh = createConstructionTruck(createContactShadow);
-        const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
-        car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
-        this.cars.push(car); this.constructionDone.add(b.id);
-        const trip = car.constructionTrip;
-        void this.claimConstructionCrew(b.id).then(accepted => {
-          if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
-          trip.phase = accepted ? 'driving' : 'returning';
-          if (!accepted) this.requestRetirement(car);
-        }).catch(() => { if (this.cars.includes(car)) { trip.phase = 'returning'; this.requestRetirement(car); } });
-        return;
-      }
+    const byId = new Map(state.buildings.map(b => [b.id, b]));
+    let segmentTrips = 0, otherTrips = 0;
+    for (const car of this.cars) {
+      if (!car.constructionTrip) continue;
+      const site = byId.get(car.constructionTrip.siteId);
+      if (site && isConstructionSegment(site)) segmentTrips++; else otherTrips++;
     }
+    // A road or railway segment already waiting for a crew is on a stroke whose crew is coming.
+    const waiting = state.buildings.filter(b => b.construction && !b.construction.crewStarted
+      && !(b.construction.crewPending && isConstructionSegment(b))
+      && !this.constructionDone.has(b.id) && isUnderConstruction(b, now));
+    for (const id of this.constructionReachable) if (!byId.has(id) || this.constructionDone.has(id)) this.constructionReachable.delete(id);
+    let roadsWaiting = false;
+    if (segmentTrips < CONSTRUCTION_TRUCKS) {
+      for (const b of waiting) {
+        if (!isConstructionSegment(b)) continue;
+        const sent = this.sendConstructionTruck(net, b);
+        if (sent === 'sent') return;
+        if (sent === 'waiting') roadsWaiting = true;
+      }
+    } else {
+      roadsWaiting = waiting.some(b => isConstructionSegment(b) && this.constructionReachable.has(b.id));
+    }
+    if (roadsWaiting || segmentTrips + otherTrips >= CONSTRUCTION_TRUCKS) return;
+    for (const b of waiting) {
+      if (!isConstructionSegment(b) && this.sendConstructionTruck(net, b) === 'sent') return;
+    }
+  }
+
+  /**
+   * Try to send a contractor truck to one site. 'waiting' means a truck can reach it but has not
+   * left yet (tried a moment ago, or its starting spot is taken); 'unreachable' that none can.
+   */
+  private sendConstructionTruck(net: RoadNetwork, b: PlacedBuilding): 'sent' | 'waiting' | 'unreachable' {
+    const tried = () => this.constructionReachable.has(b.id) ? 'waiting' : 'unreachable';
+    if (this.time < (this.constructionRetry.get(b.id) ?? 0)) return tried();
+    this.constructionRetry.set(b.id, this.time + 1);
+    this.constructionReachable.delete(b.id);
+    const access = this.findAccess(net, b);
+    if (!access) return 'unreachable';
+    const sources = [
+      ...net.entries.map(gate => ({ tile: gate.tile, dirs: [gate.dir], entering: true, depot: null as Depot | null })),
+      ...[...this.depots.values()].map(depot => ({ tile: depot.tile, dirs: [0, 1, 2, 3], entering: false, depot })),
+    ].sort((a, b) => Math.hypot(a.tile.x - access.tile.x, a.tile.z - access.tile.z) - Math.hypot(b.tile.x - access.tile.x, b.tile.z - access.tile.z));
+    for (const source of sources) {
+      const steps = net.findRoute(source.tile, source.dirs, { tile: access.tile, exitDir: -1 });
+      if (!steps?.length) continue;
+      const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
+      if (path.xs.length < 2) continue;
+      if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
+      this.constructionReachable.add(b.id);
+      if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
+      if (typeof window !== 'undefined') this.ensurePickupModel();
+      const mesh = createConstructionTruck(createContactShadow);
+      const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
+      car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
+      this.cars.push(car); this.constructionDone.add(b.id);
+      const trip = car.constructionTrip;
+      void this.claimConstructionCrew!(b.id).then(accepted => {
+        if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
+        trip.phase = accepted ? 'driving' : 'returning';
+        if (!accepted) this.requestRetirement(car);
+      }).catch(() => { if (this.cars.includes(car)) { trip.phase = 'returning'; this.requestRetirement(car); } });
+      return 'sent';
+    }
+    return tried();
   }
 
   private moveConstructionCrew(car: Car): boolean {

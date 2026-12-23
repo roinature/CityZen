@@ -5,6 +5,7 @@ export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
   onPlanTown: () => void;
   onAutoMaintain: () => void;
+  onAiMayor: () => void;
   onExploreToggle: () => boolean;
   onExploreSelect: (kind: ExploreKind) => void;
   onPerspective: () => void;
@@ -91,6 +92,16 @@ export class SecondaryToolbar {
       },
     );
 
+    const aiMayorBtn = this.createButton(
+      'AI mayor',
+      'A local AI model advises or runs your towns',
+      SECONDARY_ICONS.aiMayor,
+      () => {
+        this.setExploreOpen(false);
+        this.callbacks.onAiMayor();
+      },
+    );
+
     this.exploreBtn = this.createButton(
       'Explore',
       'Drive, walk, fly or sail',
@@ -143,6 +154,7 @@ export class SecondaryToolbar {
       financeBtn,
       planTownBtn,
       autoMaintainBtn,
+      aiMayorBtn,
       this.exploreBtn,
       sep1,
       perspectiveBtn,

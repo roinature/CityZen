@@ -1,4 +1,5 @@
 import {
+  BuildingType, isFarmUse,
   type AutoMaintenance,
   type CityState,
   type MaintenanceCategory,
@@ -20,6 +21,8 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   chooseStarterEntrance,
+  starterEntrancesFor,
+  starterTracksFor,
   createEmptyGrid,
   getOppositeDirection,
   isTileInRegion,
@@ -42,6 +45,7 @@ import {
   isPackedPopulation,
   isRailTrack,
   isRoad,
+  isUnderConstruction,
   isUtilityConduit,
   isZone,
   newId,
@@ -74,10 +78,11 @@ export interface CityEventSink {
   persist(record: OwnedWorldRecord): Promise<void>;
 }
 
-/** Where a newly founded town sits in its region and where its starter street comes in. */
+/** Where a newly founded town sits in its region and where its starter street and track come in. */
 interface NewTownStart {
   tile?: TilePosition;
   entrance?: StarterEntrance;
+  tracks?: StarterEntrance[];
 }
 
 /** One owned city whose broadcasts route through LocalCityHost. */
@@ -93,7 +98,7 @@ class OwnedPeerCityRoom extends CityRoom {
     private readonly onDirty: () => void,
     start: NewTownStart = {},
   ) {
-    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance);
+    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks);
   }
 
   protected override broadcast(event: string, data: unknown): void {
@@ -144,6 +149,25 @@ const MAX_SAVE_DELAY_MS = 60_000;
 const AUTO_MAINTAIN_TICKS = 5;
 /** After a slow look, wait at least this many times as long as it took. */
 const AUTO_MAINTAIN_REST = 40;
+/** A town that needed nothing is looked at again once its buildings change, or after this many ticks anyway. */
+const AUTO_MAINTAIN_IDLE_TICKS = 60;
+
+/** Whether a road or railway in the town is still being built. */
+function buildingTransport(city: CityState): boolean {
+  const now = city.clock?.gameTimeMs ?? 0;
+  return city.buildings.some(b => (isRoad(b.type) || isRailTrack(b.type)) && isUnderConstruction(b, now));
+}
+
+/** Changes when a town's buildings are placed, removed, grow or finish building: what Auto maintain plans from. */
+function maintenanceSignature(city: CityState): string {
+  let levels = 0;
+  let building = 0;
+  for (const b of city.buildings) {
+    levels += b.developmentLevel ?? 0;
+    if (b.construction) building++;
+  }
+  return `${city.buildings.length}:${levels}:${building}:${city.resources.utilityContracts?.length ?? 0}`;
+}
 const PERIODIC_SAVE_TICKS = 10; // Save tick progress roughly every 10s when running
 
 /**
@@ -179,6 +203,10 @@ export class LocalCityHost {
   private maintainPlanner: MaintenancePlanner | null = null;
   /** A town is being planned for; the next waits until it has been dealt with. */
   private maintainInFlight = false;
+  /** Towns whose last look found nothing to do: how they were then, and the tick to look anyway. */
+  private maintainIdle = new Map<string, { signature: string; until: number }>();
+  /** The clock Auto maintain times its looks by, to rest after a slow one. Tests stop it, so the machine's speed cannot change their schedule. */
+  private now = () => performance.now();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
   /** Counts saves, so that one still being prepared gives way to the next. */
@@ -276,6 +304,7 @@ export class LocalCityHost {
   /** Run Auto maintain by itself in every owned town from now on, or stop with null. */
   setAutoMaintenance(settings: AutoMaintenance | null): void {
     this.autoMaintenance = settings;
+    this.maintainIdle.clear();
   }
 
   /**
@@ -290,6 +319,21 @@ export class LocalCityHost {
     const cityId = this.maintainQueue.shift() ?? '';
     const room = this.rooms.get(cityId);
     if (!room) return;
+    // Roads and railways are built first: new work would take their contractor trucks.
+    if (buildingTransport(room.state)) {
+      this.ticksToMaintain = 1;
+      return;
+    }
+    // Copying a town to the worker and weighing up its neighbours' water holds up the page,
+    // so a town that needed nothing is left alone until it has changed.
+    const tick = room.state.tick;
+    const signature = maintenanceSignature(room.state);
+    const idle = this.maintainIdle.get(cityId);
+    if (idle && idle.signature === signature && tick < idle.until) {
+      this.ticksToMaintain = 1; // Nothing was done: move on to the next town straight away.
+      return;
+    }
+    const started = this.now();
     room.unlimitedMoney = settings.unlimitedMoney;
     const budget = settings.unlimitedMoney
       ? Number.MAX_SAFE_INTEGER
@@ -299,16 +343,26 @@ export class LocalCityHost {
 
     this.maintainInFlight = true;
     this.maintainPlanner ??= createMaintenancePlanner();
+    // Time spent on the page's thread: finding suppliers, handing the town over, then ordering the work.
+    let busy = -1;
+    const handedOver = () => { if (busy < 0) busy = this.now() - started; };
     this.maintainPlanner.plan(room.state, options, plan => {
+      handedOver(); // Only counts if planned in place, when all of it was on the page's thread.
       this.maintainInFlight = false;
       // Turned off, stopped or the town removed while the plan was being made.
       if (!plan || !this.autoMaintenance?.categories.length || this.discarded || this.rooms.get(cityId) !== room) return;
-      const started = performance.now();
+      const applying = this.now();
       const res = this.applyPlan(room, room.state.ownerId || this.ownerId, plan, suppliers, true);
-      const rest = Math.ceil((performance.now() - started) * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS);
-      this.ticksToMaintain = Math.max(this.ticksToMaintain, rest);
-      if (res.success) this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+      busy += this.now() - applying;
+      this.ticksToMaintain = Math.max(this.ticksToMaintain, Math.ceil(busy * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS));
+      if (res.success) {
+        this.maintainIdle.delete(cityId);
+        this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+      } else {
+        this.maintainIdle.set(cityId, { signature: maintenanceSignature(room.state), until: room.state.tick + AUTO_MAINTAIN_IDLE_TICKS });
+      }
     });
+    handedOver();
   }
 
   private maintain(
@@ -500,9 +554,9 @@ export class LocalCityHost {
   }
 
   /**
-   * Found a town on the tile across one edge of a town we own. Its starter
-   * street lines up with a border road of that town where there is one, so
-   * the two join up as soon as the player wants them to.
+   * Found a town on the tile across one edge of a town we own. That edge needs a
+   * road or track reaching it: the new town's starter road carries one of the roads
+   * on, the same road, and starter track each track, so the towns are joined from the start.
    */
   async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string): Promise<CommandResult> {
     const from = this.rooms.get(fromCityId);
@@ -514,6 +568,10 @@ export class LocalCityHost {
     const key = tileKey(site.id, tile);
     const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
     if (existing) return { success: false, error: `${existing.name} is already to the ${direction}` };
+    const border = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction);
+    if (!border?.positions.length && !border?.rails?.length) {
+      return { success: false, error: `Build a road or rail to the ${direction} edge of ${from.state.name} first` };
+    }
 
     try {
       await loadSiteRegion(site.id);
@@ -532,13 +590,16 @@ export class LocalCityHost {
     }
     // The new town meets its founder on the edge facing back.
     const edge = getOppositeDirection(direction);
-    const borderRoads = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction)?.positions ?? [];
-    const entrance = chooseStarterEntrance(terrain, edge, borderRoads) ?? undefined;
+    const entrance = chooseStarterEntrance(terrain, edge, starterEntrancesFor(edge, border.positions, border.roadTypes), true) ?? undefined;
+    const tracks = starterTracksFor(edge, border.rails, border.railTypes);
+    if (!entrance && !chooseStarterEntrance(terrain, edge, tracks, true)) {
+      return { success: false, error: `Every road and track to the ${direction} runs into water across the border` };
+    }
 
     const name = String(cityName || 'New Town').slice(0, 40);
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance });
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -822,7 +883,9 @@ export class LocalCityHost {
         if (!isOwner) return { success: false, error: 'Only the city owner can use Auto maintain', code: 'FORBIDDEN' };
         const budget = Number(args.budget);
         if (!Array.isArray(args.categories) || !(budget >= 0)) return { success: false, error: 'Invalid maintenance request' };
-        return this.maintain(room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false);
+        return this.maintain(
+          room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false, args.keepSolvent === true,
+        );
       }
       default:
         return { success: false, error: `Unknown command: ${op}` };
@@ -889,8 +952,9 @@ export class LocalCityHost {
   }
 }
 
-function isValidStroke({ positions, type, density, orientation }: PlaceBuildingsPayload): boolean {
+function isValidStroke({ positions, type, density, orientation, farmUse }: PlaceBuildingsPayload): boolean {
   return (isRoad(type) || isRailTrack(type) || isZone(type) || isUtilityConduit(type))
+    && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')
     && Array.isArray(positions) && positions.length > 0 && positions.length <= DEFAULT_GRID_SIZE ** 2

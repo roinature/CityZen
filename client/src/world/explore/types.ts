@@ -51,6 +51,8 @@ export interface ExploreInput {
   use: boolean;
   /** F pressed this frame: open or close a nearby vehicle door. */
   door?: boolean;
+  /** The trigger is held (or was tapped): fires the gun in hand. */
+  fire?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
   lookY: number;

@@ -8,6 +8,7 @@ import {
   getEffectiveSize,
   isRailTrack,
   isRoad,
+  upgradesRoad,
   type CityState,
   type PlacedBuilding,
   type Position,
@@ -27,6 +28,15 @@ export interface WideRoadPlacement {
   tier: 0 | 1 | 2 | 3;
 }
 
+/**
+ * Where the pointer is, in grid cells but not rounded down (world position / CELL_SIZE): it
+ * says which half of a cell it is over, and so which way a road built over a narrower one widens.
+ */
+export interface CursorPoint {
+  x: number;
+  z: number;
+}
+
 export interface WideRoadStroke {
   positions: Position[];
   orientation: RoadOrientation;
@@ -39,6 +49,8 @@ interface AxisCandidate {
   ref?: PlacedBuilding;
   /** Direction (-1 or +1) along this axis where a perpendicular road touches `rawPos` (for L-corner/T-branch contact scoring). */
   perpContactDir?: -1 | 1;
+  /** `ref` is a smaller road under the pointer, running along this axis, that this road will be built over. */
+  upgrade?: boolean;
 }
 
 /** True for directional multi-tile roads whose cross-section is wider than 1 cell (e.g. Avenue 1x2, Highway 1x3). */
@@ -81,6 +93,9 @@ function evaluateAxis(
   let best: AxisCandidate = { tier: 0, sameType: false };
 
   const under = getRoadAt(state, hx, hz);
+  if (under && upgradesRoad(type, under.type) && runsAlong(state, under, axis)) {
+    best = pickBetterCandidate(best, { tier: 3, sameType: false, ref: under, upgrade: true });
+  }
   if (under && isWideRoadType(under.type) && (under.orientation ?? 'EW') === axis) {
     best = pickBetterCandidate(best, {
       tier: 3,
@@ -154,6 +169,15 @@ function evaluateAxis(
   return best;
 }
 
+/** Whether `road` runs along `axis`: a wide road laid that way, or a 1x1 road with road next to it along it. */
+function runsAlong(state: CityState, road: PlacedBuilding, axis: RoadOrientation): boolean {
+  if (isWideRoadType(road.type)) return (road.orientation ?? 'EW') === axis;
+  const { x, z } = road.position;
+  return axis === 'EW'
+    ? Boolean(getRoadAt(state, x - 1, z) || getRoadAt(state, x + 1, z))
+    : Boolean(getRoadAt(state, x, z - 1) || getRoadAt(state, x, z + 1));
+}
+
 function isFootprintPlaceable(
   state: CityState,
   pos: Position,
@@ -182,6 +206,7 @@ function resolveAlignedPosForAxis(
   type: BuildingType,
   orientation: RoadOrientation,
   cand: AxisCandidate,
+  cursor?: CursorPoint,
 ): Position {
   const gridSize = state.grid.length || DEFAULT_GRID_SIZE;
   const { w, d } = getEffectiveSize(type, orientation);
@@ -196,6 +221,27 @@ function resolveAlignedPosForAxis(
 
   const makePos = (cross: number): Position =>
     isNS ? { x: cross, z: fixedAlong } : { x: fixedAlong, z: cross };
+
+  // Case 0: Upgrading a narrower road (a street under an avenue, an avenue under a highway):
+  // cover all of it and widen into the land beside it, evenly when the extra width splits evenly,
+  // otherwise toward the side of the old road the pointer is on.
+  if (cand.ref && upgradesRoad(type, cand.ref.type) && (cand.upgrade || isWideRoadType(cand.ref.type))) {
+    const { w: rw, d: rd } = getEffectiveSize(cand.ref.type, cand.ref.orientation);
+    const refStart = isNS ? cand.ref.position.x : cand.ref.position.z;
+    const refSpan = isNS ? rw : rd;
+    const lo = Math.max(0, refStart + refSpan - width);
+    const hi = Math.min(maxCross, refStart);
+    if (lo > hi) return makePos(clamp(refStart, 0, maxCross));
+    const slack = width - refSpan;
+    const pointer = cursor ? (isNS ? cursor.x : cursor.z) : rawCross + 0.5;
+    const preferred = slack % 2 === 0
+      ? clamp(refStart - slack / 2, lo, hi)
+      : pointer < refStart + refSpan / 2 ? lo : hi;
+    const order = [preferred];
+    for (let c = lo; c <= hi; c++) if (c !== preferred) order.push(c);
+    order.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
+    return makePos(order.find(c => isFootprintPlaceable(state, makePos(c), type, orientation)) ?? preferred);
+  }
 
   // Case 1: Aligning to a wide road or roundabout (`tier >= 2` with `cand.ref`)
   if (cand.ref && (isWideRoadType(cand.ref.type) || isRoundabout(cand.ref.type))) {
@@ -296,11 +342,12 @@ export function resolveWideRoadPlacement(
   type: BuildingType,
   preferredOrientation: RoadOrientation,
   forcedOrientation?: RoadOrientation,
+  cursor?: CursorPoint,
 ): WideRoadPlacement {
   if (forcedOrientation) {
     const cand = evaluateAxis(state, rawPos, type, forcedOrientation);
     return {
-      pos: resolveAlignedPosForAxis(state, rawPos, type, forcedOrientation, cand),
+      pos: resolveAlignedPosForAxis(state, rawPos, type, forcedOrientation, cand, cursor),
       orientation: forcedOrientation,
       tier: cand.tier,
     };
@@ -319,8 +366,8 @@ export function resolveWideRoadPlacement(
   } else if (nsScore === 0) {
     chosenOrientation = preferredOrientation;
   } else {
-    const nsPos = resolveAlignedPosForAxis(state, rawPos, type, 'NS', nsCand);
-    const ewPos = resolveAlignedPosForAxis(state, rawPos, type, 'EW', ewCand);
+    const nsPos = resolveAlignedPosForAxis(state, rawPos, type, 'NS', nsCand, cursor);
+    const ewPos = resolveAlignedPosForAxis(state, rawPos, type, 'EW', ewCand, cursor);
     const nsOk = isFootprintPlaceable(state, nsPos, type, 'NS');
     const ewOk = isFootprintPlaceable(state, ewPos, type, 'EW');
     if (nsOk && !ewOk) chosenOrientation = 'NS';
@@ -330,7 +377,7 @@ export function resolveWideRoadPlacement(
 
   const chosenCand = chosenOrientation === 'NS' ? nsCand : ewCand;
   return {
-    pos: resolveAlignedPosForAxis(state, rawPos, type, chosenOrientation, chosenCand),
+    pos: resolveAlignedPosForAxis(state, rawPos, type, chosenOrientation, chosenCand, cursor),
     orientation: chosenOrientation,
     tier: chosenCand.tier,
   };
@@ -347,6 +394,8 @@ export function computeWideRoadStroke(
   type: BuildingType,
   preferredOrientation: RoadOrientation,
   manualOrientation?: RoadOrientation | null,
+  startCursor?: CursorPoint,
+  endCursor?: CursorPoint,
 ): WideRoadStroke {
   const rawDx = rawEnd.x - rawStart.x;
   const rawDz = rawEnd.z - rawStart.z;
@@ -358,6 +407,7 @@ export function computeWideRoadStroke(
       type,
       preferredOrientation,
       manualOrientation ?? undefined,
+      endCursor ?? startCursor,
     );
     return { positions: [single.pos], orientation: single.orientation };
   }
@@ -368,6 +418,7 @@ export function computeWideRoadStroke(
     type,
     preferredOrientation,
     manualOrientation ?? undefined,
+    startCursor,
   );
   const orientation: RoadOrientation = Math.abs(rawDx) > Math.abs(rawDz)
     ? 'EW'
@@ -375,8 +426,8 @@ export function computeWideRoadStroke(
       ? 'NS'
       : startHover.orientation;
 
-  const startAligned = resolveWideRoadPlacement(state, rawStart, type, preferredOrientation, orientation);
-  const endAligned = resolveWideRoadPlacement(state, rawEnd, type, preferredOrientation, orientation);
+  const startAligned = resolveWideRoadPlacement(state, rawStart, type, preferredOrientation, orientation, startCursor);
+  const endAligned = resolveWideRoadPlacement(state, rawEnd, type, preferredOrientation, orientation, endCursor);
 
   // Prefer the start road's lateral alignment; if the stroke began in open ground (`tier < 2`)
   // and terminates at a collinear built road (`tier >= 2`), snap the stroke to complete that road.

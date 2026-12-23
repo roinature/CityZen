@@ -127,3 +127,19 @@ test('claiming the first road segment reserves the rest of its stroke without de
   assert.ok(buildings.every(b => b.construction!.crewPending));
   assert.ok(!unrelated.construction!.crewPending);
 });
+
+test('the crew that reaches a stroke first builds the whole of it, from its start to its end', () => {
+  const room = emptyRoom();
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.ROAD_STREET,
+    positions: [10, 11, 12, 13].map(x => ({ x, z: 12 })) });
+  room.claimConstructionCrew(buildings[0].id);
+  room.state.clock.gameTimeMs += 40 * GAME_MS_PER_TICK; // The truck took a while to get there.
+  assert.ok(room.startConstructionCrew(buildings[0].id).success);
+  const now = room.state.clock.gameTimeMs;
+  assert.ok(buildings.every(b => b.construction!.crewStarted && !b.construction!.crewPending), 'no segment waits for a truck of its own');
+  assert.equal(buildings[0].construction!.start, now);
+  for (let i = 1; i < buildings.length; i++) {
+    assert.equal(buildings[i].construction!.start, buildings[i - 1].construction!.end, 'one segment after another');
+  }
+  assert.ok(buildings.at(-1)!.construction!.end > now + 3 * GAME_MS_PER_TICK - 1);
+});

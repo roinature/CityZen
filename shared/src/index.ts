@@ -2,7 +2,7 @@ export { operatingCity, isUnderConstruction, scheduleConstruction } from './logi
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
-  BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail,
+  BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
   isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
@@ -31,6 +31,10 @@ export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
+export { CROP_SEASONS, FARM_FREIGHT_CAPACITY, FARM_USES, getCropSeason, getFarmCost, getFarmJobs, isFarmUse } from './constants/agriculture.js';
+export type { CropSeason, FarmParcel, FarmUse } from './constants/agriculture.js';
+export { getFarmEntrance, getFarmOutput, getFarmTileProblem, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel } from './logic/agriculture.js';
+export type { FarmFreightYard, FoodBalance } from './logic/agriculture.js';
 export type { WorldState, WorldCityEntry, ZoningSummary, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
 
 // Person & Maslow
@@ -174,7 +178,7 @@ export type { BridgePaint, BridgeStyle, BridgeUpgradeTier } from './constants/br
 export { findBridges, getBridge, getBridgeUpgradeSpend, getNextBridgeUpgrade } from './logic/bridges.js';
 export type { Bridge, BridgeLook } from './logic/bridges.js';
 export {
-  canPlaceBuilding, canReplace, canRezone, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
+  canPlaceBuilding, canReplace, canRezone, canUpgradeRoad, getRoadUpgradeCredit, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getRailStationTrackRow, isRailStationFlipped, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
   getWaterfrontFacing, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';
@@ -213,7 +217,7 @@ export {
 export { findUnconnectedRoadCells, roadCellKey } from './logic/unconnectedRoads.js';
 export { planZoneStreets } from './logic/zoneStreets.js';
 export type { ZoneStreet } from './logic/zoneStreets.js';
-export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad } from './logic/starterLayout.js';
+export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad, starterEntrancesFor, starterTracksFor } from './logic/starterLayout.js';
 export type { StarterEntrance } from './logic/starterLayout.js';
 export {
   MAX_ACTIVE_EMERGENCIES,
@@ -236,6 +240,13 @@ export {
 export type { TownSettings, TownCharacter, TownPlan } from './logic/townPlan.js';
 export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES } from './logic/autoMaintain.js';
 export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
+export {
+  AGENT_BUILDABLE, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
+  MAX_AGENT_ZONE_LOTS, agentBriefing, agentMessages, agentSystemPrompt, executeAgentPlan, findBuildSite, findZoneLots, parseAgentPlan, summarizeSurvey,
+} from './logic/agentPlan.js';
+export type {
+  AgentCommandTarget, AgentLimits, AgentMode, AgentOp, AgentPlan, AgentStep, AgentStepResult, AgentZoneKind, ParsedAgentPlan,
+} from './logic/agentPlan.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,

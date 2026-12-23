@@ -82,6 +82,7 @@ export interface PlaceBuildingPayload {
 
 export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'position'> {
   positions: Position[];
+  farmUse?: import('../constants/agriculture.js').FarmUse;
   /** Lay streets through a painted zone, so its lots can be reached. */
   streets?: boolean;
 }

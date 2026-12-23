@@ -2,8 +2,9 @@ import { buildingFootprint, isRoad, isRailTrack, type CityState, type Footprint 
 import { isTransportType } from '../transportView.js';
 import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { ROAD_Y, WALK_Y } from '../RoadSurface.js';
+import { farmWorkRounds } from '../FarmYard.js';
 
-export type WorkerRole = 'construction' | 'fire' | 'police' | 'medical';
+export type WorkerRole = 'construction' | 'fire' | 'police' | 'medical' | 'farm';
 export interface WorkerAssignment {
   id: string;
   role: WorkerRole;
@@ -17,11 +18,40 @@ export interface WorkerAssignment {
   startX: number;
   startZ: number;
   route?: { x: number; z: number; lift?: number }[];
+  /**
+   * A farmhand's round: after a spell of work at one spot they walk on to the next, and from the last to the first.
+   * `x`, `z` and `yaw` are the first spot; `startX` and `startZ` the last, which they set out from.
+   */
+  rounds?: { x: number; z: number; yaw: number }[];
+  /** Seconds worked at each spot of a round, give or take. */
+  shift?: number;
+  /** Height of what they stand on above the terrain, where it is neither the bare ground nor a sidewalk. */
+  lift?: number;
   vehicle?: { id: number; incidentId: string; cabinX: number; cabinZ: number; side: -1 | 1; delay: number };
 }
 
 /** Bound CPU skinning and draw calls independently of the city's population. */
 export const MAX_WORKERS = 48;
+/** Farmhands are scenery: a town draws at most this many, and only once every crew with a job has its place. */
+export const MAX_FARMHANDS = 12;
+/** Farm soil is laid just above the terrain. */
+const FARM_LIFT = 0.006;
+
+/** The hands of every working farm, each on a round of its own. */
+function farmhands(state: CityState): WorkerAssignment[] {
+  const result: WorkerAssignment[] = [];
+  for (const b of state.buildings) {
+    for (const [i, rounds] of farmWorkRounds(b).entries()) {
+      if (result.length >= MAX_FARMHANDS) return result;
+      const start = rounds[rounds.length - 1];
+      result.push({
+        id: `farm:${b.id}:${i}`, role: 'farm', ...rounds[0], sidewalk: false,
+        startX: start.x, startZ: start.z, rounds, shift: 11 + 4 * i, lift: FARM_LIFT,
+      });
+    }
+  }
+  return result;
+}
 
 /** Two staff on the edge nearest a road, facing their job rather than inside its building. */
 function crew(id: string, role: WorkerRole, rect: Footprint, roads: ReadonlySet<string>, segment = false,
@@ -51,8 +81,12 @@ function crew(id: string, role: WorkerRole, rect: Footprint, roads: ReadonlySet<
   });
 }
 
-/** Visual assignments follow authoritative jobs; they never advance construction or resolve incidents. */
-export function workerAssignments(state: CityState, transportOnly = false, includeEmergency = true): WorkerAssignment[] {
+/**
+ * Visual assignments follow authoritative jobs; they never advance construction or resolve incidents.
+ * Where crews arrive in their own vehicles (see vehicleCrewAssignments), leave out the crews standing at
+ * incidents and at construction sites: they would only take places from the farmhands.
+ */
+export function workerAssignments(state: CityState, transportOnly = false, includeEmergency = true, includeConstruction = true): WorkerAssignment[] {
   const buildings = new Map(state.buildings.map(b => [b.id, b]));
   const roads = new Set<string>();
   for (const b of state.buildings) if (isRoad(b.type)) roads.add(`${b.position.x},${b.position.z}`);
@@ -68,7 +102,7 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
   }
   const now = state.clock?.gameTimeMs ?? 0;
   const lots = new Set<string>();
-  for (const b of state.buildings) {
+  for (const b of includeConstruction ? state.buildings : []) {
     if (!b.construction || now < b.construction.start || (!b.construction.crewPending && now >= b.construction.end)) continue;
     if (b.construction.crewPending || b.construction.crewStarted) continue;
     const segment = isRoad(b.type) || isRailTrack(b.type);
@@ -80,6 +114,7 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
     result.push(...crew(`construction:${b.id}`, 'construction', rect, roads, segment));
     if (result.length >= MAX_WORKERS) break;
   }
+  if (!transportOnly && result.length < MAX_WORKERS) result.push(...farmhands(state).slice(0, MAX_WORKERS - result.length));
   return result;
 }
 

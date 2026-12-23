@@ -103,8 +103,8 @@ export interface Footprint {
 }
 
 /** The cells a building covers, in tile cells. */
-export function buildingFootprint(building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation'>): Footprint {
-  const { w, d } = getEffectiveSize(building.type, building.orientation);
+export function buildingFootprint(building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'farm'>): Footprint {
+  const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
   return { x: building.position.x, z: building.position.z, w, d };
 }
 

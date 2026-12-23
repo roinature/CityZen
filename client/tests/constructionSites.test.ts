@@ -32,6 +32,24 @@ test('a delivery reservation keeps the site visible and its work mask closed unt
   site.clear();
 });
 
+test('one roller works a road stroke, from its first segment to its last, and none waits on the rest', () => {
+  const site = new ConstructionSites();
+  const segments: PlacedBuilding[] = [2, 3, 4].map(x => ({ id: `s${x}`, type: BuildingType.ROAD_STREET,
+    position: { x, z: 2 }, placedBy: 'p', placedAt: 0, construction: { start: (x - 2) * 100, end: (x - 1) * 100, dx: 1, crewPending: true } }));
+  site.start(segments, b => ({ rect: { x: b.position.x, z: 2, w: 1, d: 1 }, height: 0, base: 0 }));
+  const shown = () => site.group.children.filter(prop => prop.visible).length;
+  site.update(500, 500);
+  assert.equal(shown(), 0, 'no roller before the crew arrives');
+  // The crew arrives at 500 and goes on through the stroke.
+  const started = segments.map((b, i) => ({ ...b, construction: { start: 500 + i * 100, end: 600 + i * 100, dx: 1, crewStarted: true } }));
+  site.reconcile(started);
+  for (const now of [550, 650, 750]) {
+    site.update(now, now);
+    assert.equal(shown(), 1, `one roller at ${now}`);
+  }
+  site.clear();
+});
+
 /** A town on the tile at `tx`, laying one road cell and drawing with `material`. */
 function town(tx: number, cell: number, material: THREE.Material) {
   const tile = new THREE.Group();

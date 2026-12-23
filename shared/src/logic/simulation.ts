@@ -1,6 +1,6 @@
 import type { CityState } from '../types/city.js';
 import {
-  calculateNetIncome, calculatePopulationGrowth, calculateHappiness,
+  calculateNetIncome, calculatePopulationGrowth, calculateHappiness, calculateTaxBreakdown,
   evaluateMilestones, clamp,
 } from './resources.js';
 import { calculateDemand, processZoneGrowth } from './demand.js';
@@ -65,7 +65,9 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
   }
 
   // Calculate resource changes based on updated state
-  const netIncome = calculateNetIncome(working);
+  const utilityReport = evaluateCityUtilities(working);
+  const taxes = calculateTaxBreakdown(working, utilityReport);
+  const netIncome = calculateNetIncome(working, taxes.total);
   const popGrowth = calculatePopulationGrowth(working);
   const nextPopulation = Math.max(0, working.resources.population + popGrowth);
   const happiness = calculateHappiness(working);
@@ -79,7 +81,6 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
 
   // Supply contracts sell spare power, water, sewage treatment and waste
   // collection to neighbouring towns across the map edge.
-  const utilityReport = evaluateCityUtilities(working);
   const utilityExports = calculateUtilityExports(working, utilityReport, context?.neighbors ?? []);
 
   // Loan instalments come out after the regular budget. They can't push the
@@ -102,6 +103,7 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
       happiness: clamp(happiness, 0, 100),
       utilities: utilityReport.summary,
       utilityExports,
+      farmShipments: taxes.farmShipments.length ? taxes.farmShipments : undefined,
     },
     tick: state.tick + 1,
     updatedAt: Date.now(),

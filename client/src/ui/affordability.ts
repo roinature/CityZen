@@ -1,7 +1,8 @@
-import { BUILDING_DEFS, BuildingType, ROUNDABOUT_TYPES, ZONE_DENSITY_COSTS, isZone } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, FARM_USES, ROUNDABOUT_TYPES, ZONE_DENSITY_COSTS, isZone } from '@cityzen/shared';
 
 /** The least a toolbar item can cost: zones vary by density, and a roundabout by the roads it joins. */
 export function getMinimumBuildCost(type: BuildingType): number {
+  if (type === BuildingType.ZONE_AGRICULTURE) return FARM_USES.crops.minArea * FARM_USES.crops.cost;
   if (isZone(type)) return Math.min(...Object.values(ZONE_DENSITY_COSTS));
   if (type === BuildingType.ROAD_ROUNDABOUT) return Math.min(...[...ROUNDABOUT_TYPES].map(t => BUILDING_DEFS[t].cost));
   return BUILDING_DEFS[type].cost;

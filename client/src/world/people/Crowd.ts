@@ -154,6 +154,8 @@ export interface CrowdHit {
   dz: number;
   speed: number;
   strength: number;
+  /** Shot, not run down. */
+  shot?: boolean;
 }
 
 /** Traffic lights for people: whether they may cross road cell (x, z) walking along x (or z); null where no lights stand. */
@@ -614,6 +616,25 @@ export class Crowd {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Someone out walking is shot: they go down where they stand, falling the
+   * way the bullet went (a unit vector). `power` is 0 to 1. False if they are
+   * no longer out on the street.
+   */
+  shoot(walker: Walker, dx: number, dz: number, power: number): boolean {
+    const i = this.agents.indexOf(walker as Agent);
+    if (i < 0 || walker.presence < 0.5) return false;
+    // Staggered and dropped, never thrown as by a car.
+    const speed = Math.min(THROW_SPEED * 0.9, MIN_STRIKE_SPEED + 0.3 * power);
+    this.knockDown(this.agents[i], {
+      x: walker.x - dx * 0.01, z: walker.z - dz * 0.01, yaw: Math.atan2(-dz, dx),
+      vx: dx * speed, vz: dz * speed, halfLength: 0.01, halfWidth: 1,
+    });
+    this.hitsSince[this.hitsSince.length - 1].shot = true;
+    this.agents.splice(i, 1);
+    return true;
   }
 
   private knockDown(a: Agent, s: CrowdStriker): void {

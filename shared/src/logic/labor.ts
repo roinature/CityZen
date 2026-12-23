@@ -1,3 +1,5 @@
+import { getFarmJobs } from '../constants/agriculture.js';
+import { getOperatingFarmEntrance } from './agriculture.js';
 import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
@@ -10,10 +12,11 @@ import {
 } from '../constants/economy.js';
 
 export interface LaborStats {
-  /** Jobs offered by developed commercial + industrial zones. */
+  /** Jobs offered by developed zones and operating standalone facilities. */
   jobs: number;
   commercialJobs: number;
   industrialJobs: number;
+  agricultureJobs: number;
   /** Residents who want a job. */
   workers: number;
   /** Filled jobs in the city, by residents and commuters (these are the ones businesses pay tax on). */
@@ -43,7 +46,9 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
   if (!includeConstruction) state = operatingCity(state);
   let commercialJobs = 0;
   let industrialJobs = 0;
+  let agricultureJobs = 0;
   let housingCapacity = 0;
+  const byId = state.buildings.some(b => b.farm) ? new Map(state.buildings.map(b => [b.id, b])) : undefined;
 
   for (const b of state.buildings) {
     const upgradeMult = getUpgradeOutputMultiplier(b);
@@ -53,6 +58,10 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     if (standaloneJobs > 0) commercialJobs += Math.round(standaloneJobs * upgradeMult);
     if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
 
+    if (b.farm) {
+      if (byId && getOperatingFarmEntrance(state, b, byId)) agricultureJobs += getFarmJobs(b.farm);
+      continue;
+    }
     const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel);
     housingCapacity += levelDef.populationCapacity;
     if (b.type === BuildingType.ZONE_COMMERCIAL) commercialJobs += levelDef.jobs;
@@ -64,7 +73,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     ? (summary.youngAdults + summary.adults) * WORKFORCE_PARTICIPATION
     : state.resources.population * WORKFORCE_SHARE_FALLBACK;
 
-  const jobs = commercialJobs + industrialJobs;
+  const jobs = commercialJobs + industrialJobs + agricultureJobs;
   // Commuters were counted at the start of the tick; people and jobs may have gone since.
   const links = state.resources.commuting ?? [];
   const commutersIn = Math.min(jobs, links.reduce((sum, l) => sum + l.incoming, 0));
@@ -77,7 +86,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     ? Math.min(1, (employedLocally + commutersOut + commutersElsewhere) / workers) : 1;
 
   return {
-    jobs, commercialJobs, industrialJobs, workers, employed, employedLocally,
+    jobs, commercialJobs, industrialJobs, agricultureJobs, workers, employed, employedLocally,
     commutersIn, commutersAvailable, commutersOut, commutersElsewhere, employmentRate, housingCapacity,
   };
 }

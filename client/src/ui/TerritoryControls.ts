@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
+  calculateEdgeConnections,
+  operatingCity,
   getSite,
   isTileInRegion,
   neighbourTile,
@@ -21,6 +23,8 @@ export interface TerritoryControlsOptions {
   onExpand(direction: EdgeDirection, name: string): void;
   /** Open the town already across this edge. */
   onTravel(town: WorldCityEntry): void;
+  /** Expanding across this edge waits for a road or rail to reach it. */
+  onRoadNeeded(direction: EdgeDirection): void;
 }
 
 const DIRECTIONS: readonly EdgeDirection[] = ['north', 'east', 'south', 'west'];
@@ -65,7 +69,7 @@ export function stepAside(box: Box, points: ReadonlyArray<{ x: number; y: number
   return box.x > covered.x ? covered.x + reach : covered.x - reach;
 }
 
-type EdgeState = { kind: 'expand' } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
+type EdgeState = { kind: 'expand'; road: boolean } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
 
 /**
  * One button at the middle of each edge of the town on screen: "Expand" where
@@ -101,7 +105,7 @@ export class TerritoryControls {
   }
 
   /**
-   * Work out what lies across each edge. `enabled` is false wherever the player
+   * Work out what lies across each edge, and whether a road reaches the free ones. `enabled` is false wherever the player
    * can't expand: someone else's town, a read-only view, or a mode without it.
    */
   setCity(city: CityState | null, world: WorldState | null, enabled: boolean): void {
@@ -112,21 +116,26 @@ export class TerritoryControls {
       this.hide();
       return;
     }
+    const roads = new Set(calculateEdgeConnections(operatingCity(city).buildings).flatMap(e => e.positions.length || e.rails?.length ? [e.direction] : []));
     const towns = new Map((world?.cities ?? []).flatMap(c => c.siteId ? [[tileKey(c.siteId, c.tile), c] as const] : []));
     for (const direction of DIRECTIONS) {
       const tile = neighbourTile(tileOf(city), direction);
       const town = towns.get(tileKey(city.siteId, tile));
-      const state: EdgeState = town ? { kind: 'travel', town } : isTileInRegion(tile) ? { kind: 'expand' } : { kind: 'none' };
+      const state: EdgeState = town ? { kind: 'travel', town }
+        : isTileInRegion(tile) ? { kind: 'expand', road: roads.has(direction) } : { kind: 'none' };
       this.states.set(direction, state);
       const button = this.buttons.get(direction)!;
       button.hidden = state.kind === 'none';
       button.classList.toggle('is-travel', state.kind === 'travel');
+      button.classList.toggle('needs-road', state.kind === 'expand' && !state.road);
       if (state.kind === 'travel') {
         button.textContent = `${ARROW[direction]} ${state.town.name}`;
         button.title = `Go to ${state.town.name}`;
       } else {
         button.textContent = `＋ Expand ${direction}`;
-        button.title = `Found a new town to the ${direction}`;
+        button.title = state.kind === 'expand' && !state.road
+          ? `Build a road or rail to the ${direction} edge to found a town there`
+          : `Found a new town to the ${direction}`;
       }
     }
     this.sizes.clear();
@@ -186,6 +195,8 @@ export class TerritoryControls {
     if (!this.enabled || !state) return;
     if (state.kind === 'travel') {
       this.options.onTravel(state.town);
+    } else if (state.kind === 'expand' && !state.road) {
+      this.options.onRoadNeeded(direction);
     } else if (state.kind === 'expand') {
       const taken = (this.world?.cities ?? []).map(town => town.name);
       this.nameDialog.open({

@@ -13,6 +13,7 @@ import { isRoundabout, isHeading, type Heading, type PlacedBuilding, type RoadOr
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
+import { quoteFarmParcel } from '../logic/agriculture.js';
 import { calculateLaborStats } from '../logic/labor.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
@@ -33,6 +34,7 @@ import {
   getRailStationTrackRow,
   isRailStationFlipped,
   getReplacedBuildings,
+  getRoadUpgradeCredit,
   levelRoadTerrain,
   normalizeGridSlots,
   resolveWaterfrontOrientation,
@@ -130,7 +132,7 @@ export class CityRoom {
 
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
-    tile?: TilePosition, entrance?: StarterEntrance,
+    tile?: TilePosition, entrance?: StarterEntrance, tracks?: readonly StarterEntrance[],
   ) {
     this.id = id;
     this.ownerName = ownerName;
@@ -140,7 +142,7 @@ export class CityRoom {
       ownerId,
       siteId,
       ...(tile && !isHomeTile(tile) ? { tile } : {}),
-      ...createStarterLayout(id, ownerId, siteId, tile, entrance),
+      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,
@@ -456,42 +458,63 @@ export class CityRoom {
     c.crewPending = true;
     c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
     this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
-    // Keep the rest of the same road/rail stroke behind a delayed first segment.
-    const queue = [b], seen = new Set([b.id]);
-    const byStart = new Map<number, PlacedBuilding[]>();
-    for (const candidate of this.state.buildings) if (candidate.construction) {
-      const list = byStart.get(candidate.construction.start) ?? [];
-      list.push(candidate); byStart.set(candidate.construction.start, list);
-    }
-    while (queue.length) {
-      const previous = queue.shift()!;
-      if (!isRoad(previous.type) && !isRailTrack(previous.type)) continue;
-      const size = getEffectiveSize(previous.type, previous.orientation);
-      for (const next of byStart.get(previous.construction!.end) ?? []) {
-        const work = next.construction;
-        if (seen.has(next.id) || !work || work.crewStarted || work.start !== previous.construction!.end
-          || isRoad(next.type) !== isRoad(previous.type) || isRailTrack(next.type) !== isRailTrack(previous.type)) continue;
-        const dx = Math.abs(next.position.x - previous.position.x), dz = Math.abs(next.position.z - previous.position.z);
-        if (!((dx === size.w && dz === 0) || (dz === size.d && dx === 0))) continue;
-        seen.add(next.id); queue.push(next);
-        work.crewPending = true; work.crewDeadline ??= c.crewDeadline;
-        this.broadcast(S2C.BUILDING_UPDATED, { building: next, resources: this.state.resources });
-      }
+    // The rest of the same road/rail stroke waits for this crew, which builds it all.
+    for (const next of this.strokeAfter(b, work => !work.crewStarted)) {
+      next.construction!.crewPending = true;
+      next.construction!.crewDeadline ??= c.crewDeadline;
+      this.broadcast(S2C.BUILDING_UPDATED, { building: next, resources: this.state.resources });
     }
     this.onMutated();
     return { success: true };
   }
 
-  /** Start the original work duration after the delivered crew reaches the work point. */
+  /**
+   * The segments of a road or rail stroke that come after `b`, in order: each starts as the one
+   * before it ends, beside it, and is of the same kind.
+   */
+  private strokeAfter(b: PlacedBuilding, include: (work: NonNullable<PlacedBuilding['construction']>) => boolean): PlacedBuilding[] {
+    if (!isRoad(b.type) && !isRailTrack(b.type)) return [];
+    const byStart = new Map<number, PlacedBuilding[]>();
+    for (const candidate of this.state.buildings) if (candidate.construction) {
+      const list = byStart.get(candidate.construction.start) ?? [];
+      list.push(candidate); byStart.set(candidate.construction.start, list);
+    }
+    const stroke: PlacedBuilding[] = [];
+    const queue = [b], seen = new Set([b.id]);
+    while (queue.length) {
+      const previous = queue.shift()!;
+      const size = getEffectiveSize(previous.type, previous.orientation);
+      for (const next of byStart.get(previous.construction!.end) ?? []) {
+        const work = next.construction;
+        if (seen.has(next.id) || !work || !include(work) || work.start !== previous.construction!.end
+          || isRoad(next.type) !== isRoad(previous.type) || isRailTrack(next.type) !== isRailTrack(previous.type)) continue;
+        const dx = Math.abs(next.position.x - previous.position.x), dz = Math.abs(next.position.z - previous.position.z);
+        if (!((dx === size.w && dz === 0) || (dz === size.d && dx === 0))) continue;
+        seen.add(next.id); queue.push(next); stroke.push(next);
+      }
+    }
+    return stroke;
+  }
+
+  /**
+   * Start the original work duration after the delivered crew reaches the work point. On a road
+   * or railway the one crew then goes on through the rest of its stroke, segment after segment.
+   */
   startConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
     if (!b || !c) return { success: false };
     if (!c.crewPending) return { success: !!c.crewStarted };
-    const duration = Math.max(GAME_MS_PER_TICK, c.end - c.start);
-    c.start = Math.max(this.state.clock.gameTimeMs, c.start);
-    c.end = c.start + duration;
-    c.crewPending = false; c.crewStarted = true; delete c.crewDeadline;
-    this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    const stroke = this.strokeAfter(b, work => !!work.crewPending);
+    let start = Math.max(this.state.clock.gameTimeMs, c.start);
+    for (const segment of [b, ...stroke]) {
+      const work = segment.construction!;
+      const duration = Math.max(GAME_MS_PER_TICK, work.end - work.start);
+      work.start = start;
+      work.end = start + duration;
+      start = work.end;
+      work.crewPending = false; work.crewStarted = true; delete work.crewDeadline;
+      this.broadcast(S2C.BUILDING_UPDATED, { building: segment, resources: this.state.resources });
+    }
     this.onMutated();
     return { success: true };
   }
@@ -580,9 +603,29 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
+    if (type === BuildingType.ZONE_AGRICULTURE) {
+      const quote = quoteFarmParcel(this.state, positions, farmUse, this.unlimitedMoney);
+      if (!quote.valid) return { success: false, buildings: [], error: quote.reason };
+      const { existing, position, farm, cost } = quote;
+      const building: PlacedBuilding = {
+        id: existing?.id ?? newId(), type, position, farm, placedBy: playerId,
+        placedAt: this.state.tick, developmentLevel: 0,
+      };
+      if (existing) this.state.buildings[this.state.buildings.indexOf(existing)] = building;
+      else this.state.buildings.push(building);
+      setGridBuilding(this.state.grid, building);
+      if (!this.unlimitedMoney) this.state.resources.money -= cost;
+      this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+      this.state.updatedAt = Date.now();
+      if (existing) this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+      else this.broadcast(S2C.BUILDINGS_PLACED, { buildings: [building], resources: this.state.resources });
+      this.onMutated();
+      return { success: true, buildings: [building] };
+    }
+
     const buildings: PlacedBuilding[] = [];
     let error: string | undefined;
 
@@ -652,10 +695,15 @@ export class CityRoom {
       return { success: false, error: result.reason };
     }
 
-    // Quote total cost (including road grading) before leveling clears steep terrain.
-    const { totalCost: cost } = getPlacementCost(
+    // Quote total cost (including road grading) before leveling clears steep terrain. A road built
+    // over smaller ones costs only the difference: what they cost comes off, and they are not refunded.
+    const { totalCost } = getPlacementCost(
       this.state.grid, position, type, density, effOrientation,
     );
+    const upgrade = getRoadUpgradeCredit(this.state.grid, position, type, this.state.buildings, effOrientation);
+    const cost = Math.max(0, totalCost - upgrade.credit);
+    const upgradedIds = new Set(upgrade.roads.map(b => b.id));
+    const oldLook = upgrade.roads.find(b => b.bridgeStyle || b.bridgePaint);
 
     const flipped = isRailStationFlipped(this.state.grid, position, type, effOrientation, this.state.buildings);
 
@@ -664,7 +712,9 @@ export class CityRoom {
     const replacedBuildings = getReplacedBuildings(
       this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density,
     );
-    for (const replaced of replacedBuildings) this.demolishBuildingByEntity(replaced);
+    for (const replaced of replacedBuildings) {
+      this.demolishBuildingByEntity(replaced, replaced.position, !upgradedIds.has(replaced.id));
+    }
 
     const building: PlacedBuilding = {
       id: newId(),
@@ -677,6 +727,9 @@ export class CityRoom {
       ...(flipped ? { flipped } : {}),
       ...(type === BuildingType.STUNT_RAMP && isHeading(heading) ? { heading } : {}),
       ...(isRoad(type) ? getAdjoiningBridgeLook(this.state.grid, this.state.buildings, { position, type, orientation: effOrientation }) : {}),
+      // An upgraded bridge keeps the style and paint it had.
+      ...(oldLook?.bridgeStyle ? { bridgeStyle: oldLook.bridgeStyle } : {}),
+      ...(oldLook?.bridgePaint ? { bridgePaint: oldLook.bridgePaint } : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break
@@ -759,7 +812,9 @@ export class CityRoom {
     }
   }
 
-  protected demolishBuildingByEntity(building: PlacedBuilding, position: Position = building.position): { success: boolean; error?: string } {
+  protected demolishBuildingByEntity(
+    building: PlacedBuilding, position: Position = building.position, refund = true,
+  ): { success: boolean; error?: string } {
     const buildingId = building.id;
 
     // Clear grid layer slot(s)
@@ -767,7 +822,7 @@ export class CityRoom {
 
     // Remove building, refund half of what was actually paid (including any purchased upgrades)
     this.state.buildings = this.state.buildings.filter((b: PlacedBuilding) => b.id !== buildingId);
-    if (!this.unlimitedMoney) {
+    if (!this.unlimitedMoney && refund) {
       const paid = getBuildingTotalInvestedCost(building) + getBridgeUpgradeSpend(this.state.grid, building);
       this.state.resources.money += Math.floor(paid / 2);
     }
@@ -997,7 +1052,7 @@ export class CityRoom {
       return { success: false, error: 'Building not found' };
     }
     const building = this.state.buildings[idx];
-    if (isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
+    if (building.farm || isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
       return { success: false, error: 'This structure cannot be moved' };
     }
 

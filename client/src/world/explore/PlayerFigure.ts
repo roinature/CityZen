@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
+import { activeWallet } from './PlayerWallet.js';
 
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / .21;
 const SHIRTS = [0x2f6fb0, 0xc2453a, 0x3c8d5a, 0xe0a23a, 0x6b4fa0, 0x2d2f33];
@@ -17,8 +18,10 @@ export class PlayerFigure {
   private elbows: THREE.Group[] = [];
   private torso = new THREE.Group();
   private disposed = false;
+  private unfollow: (() => void) | null = null;
 
-  constructor() {
+  /** `player`: the explorer themselves, dressed from their wallet; otherwise the character as it comes. */
+  constructor(player = false) {
     this.group.name = 'player-figure';
     const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: .8 });
     const skin = mat(0xd9a77f), cloth = mat(SHIRTS[Math.floor(Math.random() * SHIRTS.length)]);
@@ -50,6 +53,11 @@ export class PlayerFigure {
     this.fallback.scale.setScalar(BODY_SCALE);
     this.avatar = new PersonAvatar(() => { this.fallback.visible = false; });
     this.group.add(this.fallback, this.avatar.group);
+    const wallet = player ? activeWallet() : null;
+    if (wallet) {
+      this.avatar.setLook(wallet.getLook());
+      this.unfollow = wallet.subscribe(() => this.avatar.setLook(wallet.getLook()));
+    }
   }
 
   get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
@@ -90,6 +98,16 @@ export class PlayerFigure {
     return chosen;
   }
 
+  /** Raises the carried gun along a unit vector in the world; call after `walk`, each frame it is aimed. */
+  aimGun(direction: THREE.Vector3, weight: number): void {
+    this.avatar.aimGun(direction, weight);
+  }
+
+  /** Where the carried gun's barrel ends, in the world; false when none is in sight. */
+  muzzle(out: THREE.Vector3): boolean {
+    return this.group.visible && this.avatar.muzzle(out);
+  }
+
   bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
     this.resetFallback();
     this.hips.forEach((hip, i) => {
@@ -115,6 +133,7 @@ export class PlayerFigure {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unfollow?.();
     this.avatar.dispose();
     const materials = new Set<THREE.Material>();
     this.fallback.traverse(node => {

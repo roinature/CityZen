@@ -11,6 +11,8 @@ import {
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
+import { addPoliceForecourt } from './PoliceForecourt.js';
+import { POLICE_STATION_PLAN } from './floorplans/policeStation.js';
 
 /** Which edge of a depot building its driveway opens onto. */
 export type DrivewayFacing = 'N' | 'S' | 'E' | 'W';
@@ -223,6 +225,8 @@ export interface GarageBayOptions {
   hazardStripe?: boolean;
   /** Whether to draw the rolled-up overhead door panel. */
   rollerDoor?: boolean;
+  /** A side (-1 is -x, 1 is +x) whose apron kerb is left out, where a yard opens off the driveway. */
+  openSide?: -1 | 1;
 }
 
 /**
@@ -240,6 +244,7 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
     bayWidth = 0.76,
     hazardStripe = false,
     rollerDoor = true,
+    openSide,
   } = opts;
 
   const { apronDepth, bayBackDepth } = drivewayDepths(axisDepth);
@@ -273,7 +278,7 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
   const kerbW = 0.035;
   const apronCenterZ = edgeZ - apronDepth / 2;
   for (const sign of [-1, 1]) {
-    addBox(kerbW, 0.026, apronDepth, style.kerb, sign * (DRIVEWAY_WIDTH / 2 + kerbW / 2), 0.024, apronCenterZ, 0.9, false);
+    if (sign !== openSide) addBox(kerbW, 0.026, apronDepth, style.kerb, sign * (DRIVEWAY_WIDTH / 2 + kerbW / 2), 0.024, apronCenterZ, 0.9, false);
     // Crisp white/paint edge guide lines on the driveway apron
     addBox(0.018, 0.004, apronDepth - 0.04, style.paint, sign * (DRIVEWAY_WIDTH / 2 - 0.035), 0.036, apronCenterZ, 0.85, false);
   }
@@ -332,6 +337,8 @@ export function buildCivicGarageBayMesh(
   style: CityStyle,
   facing: DrivewayFacing = 'S',
   orientation?: RoadOrientation,
+  /** Stands the building's vehicles outside it for show. In a city they are the traffic system's own. */
+  parkedUnits = false,
 ): THREE.Group {
   const def = BUILDING_DEFS[type];
   const { w, d } = getEffectiveSize(type, orientation);
@@ -365,7 +372,12 @@ export function buildCivicGarageBayMesh(
     bayWidth: axisDepth >= 3 ? 0.84 : 0.74,
     hazardStripe,
     rollerDoor: true,
+    openSide: type === BuildingType.POLICE_STATION ? 1 : undefined,
   });
+  if (type === BuildingType.POLICE_STATION) {
+    const precinct = POLICE_STATION_PLAN.wings[0].height * (0.5 + def.height * 0.2);
+    addPoliceForecourt(group, style, 0.03 + precinct + 0.057, parkedUnits);
+  }
 
   // For Health Clinic / Hospital, add a crisp red cross emblem above the ambulance bay canopy
   if (type === BuildingType.HEALTH_CLINIC || type === BuildingType.HEALTH_HOSPITAL) {

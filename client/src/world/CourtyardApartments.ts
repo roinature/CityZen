@@ -23,6 +23,8 @@ export type CourtyardPlan = ReturnType<typeof planCourtyard>;
 type Module = 'solid' | 'window' | 'lobby' | 'glass' | 'screen' | 'ribbon' | 'hedge' | 'tree' | 'bench' | 'pergola';
 export const COURTYARD_FLOOR_HEIGHT = FLOOR;
 export const COURTYARD_FRONT = 0.414;
+/** How far below the building's foot the garden lawn lies. */
+export const COURTYARD_LAWN_DROP = 0.015;
 export function courtyardDoor(plan: CourtyardPlan) {
   return ((Math.floor(plan.bays / 2) + plan.lobby + 0.5) / plan.bays - 0.5) * 0.94;
 }

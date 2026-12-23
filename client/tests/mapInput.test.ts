@@ -55,7 +55,7 @@ function setup(type: BuildingType | null = BuildingType.RAIL_TRACK) {
       shiftKey: false, altKey: false, ctrlKey: false,
     }));
   }
-  return { build, input, painted, pointer, pans: () => pans, orbits: () => orbits };
+  return { build, input, canvas, painted, pointer, pans: () => pans, orbits: () => orbits };
 }
 
 test('touch tap then drag adjusts pending rail and waits for confirmation', () => {
@@ -194,6 +194,36 @@ test('window pointer cancellation clears rail drawing without placing it', () =>
   window.dispatchEvent(Object.assign(new Event('pointercancel'), { pointerId: 1 }));
   s.pointer('up', 14, 3, 'mouse');
   assert.equal(s.painted.length, 0);
+});
+
+test('losing pointer capture in place of a mouse release still builds the stroke', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const type of [BuildingType.RAIL_TRACK, BuildingType.ROAD_STREET, BuildingType.ZONE_RESIDENTIAL]) {
+    const s = setup(type);
+    s.pointer('down', 2, 3, 'mouse');
+    s.pointer('move', 14, 3, 'mouse');
+    // The webview drops capture at the release and never sends pointerup.
+    (s.canvas as EventTarget).dispatchEvent(Object.assign(new Event('lostpointercapture'), { pointerId: 1 }));
+    t.mock.timers.tick(1000);
+    assert.equal(s.painted.length, 1);
+    assert.deepEqual(s.painted[0].positions.at(-1), { x: 14, z: 3 });
+    // Hovering afterwards neither extends nor repeats it.
+    s.pointer('move', 20, 3, 'mouse', 1, -1, 0);
+    t.mock.timers.tick(1000);
+    assert.equal(s.painted.length, 1);
+  }
+});
+
+test('a release that follows lost pointer capture ends the stroke where it was released', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = setup();
+  s.pointer('down', 2, 3, 'mouse');
+  s.pointer('move', 10, 3, 'mouse');
+  (s.canvas as EventTarget).dispatchEvent(Object.assign(new Event('lostpointercapture'), { pointerId: 1 }));
+  s.pointer('up', 14, 3, 'mouse', 1, 0, 0, window);
+  t.mock.timers.tick(1000);
+  assert.equal(s.painted.length, 1);
+  assert.deepEqual(s.painted[0].positions.at(-1), { x: 14, z: 3 });
 });
 
 test('mouse release outside the canvas finishes the rail exactly once', () => {

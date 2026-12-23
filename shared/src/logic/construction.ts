@@ -14,7 +14,7 @@ export function scheduleConstruction(buildings: PlacedBuilding[], now: number): 
       const dx = first && last ? Math.sign(last.x - first.x) : 0;
       const dz = first && last ? Math.sign(last.z - first.z) : 0;
       const direction = dx || dz ? { dx, dz } : { dx: b.orientation === 'NS' ? 0 : 1, dz: b.orientation === 'NS' ? 1 : 0 };
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       const duration = GAME_MS_PER_TICK * (direction.dx ? w : d);
       b.construction = { start: nextSegment, end: nextSegment + duration, ...direction };
       nextSegment += duration;
@@ -36,7 +36,7 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
   const ids = new Set(pending.map(b => b.id));
   const grid = state.grid.slice();
   for (const b of pending) {
-    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     for (let x = b.position.x; x < b.position.x + w; x++) {
       for (let z = b.position.z; z < b.position.z + d; z++) {
         const slot = isRailTrack(b.type) ? 'railId' : 'buildingId';

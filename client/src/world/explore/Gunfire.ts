@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { CELL_SIZE } from '@cityzen/shared';
+import { damageVehicle } from '../CarDamage.js';
+import { HUMAN_HEIGHT } from '../HumanScale.js';
+import { bodyExtents } from '../VehicleExtents.js';
+import { GUN_SPECS, scatter, traceShot, type ShotCar, type ShotPerson, type Vec3 } from './Ballistics.js';
+import type { ExploreWorld } from './ExploreWorld.js';
+import type { GunShape } from './PlayerWallet.js';
+
+/** Someone out walking, as the crowd keeps them. */
+export interface GunWalker {
+  readonly x: number;
+  readonly z: number;
+  readonly scale: number;
+  /** 0 inside a door, 1 out on the street. */
+  readonly presence: number;
+}
+
+/** The people a bullet can find, and what becomes of one it does. */
+export interface GunTargets {
+  people(): readonly GunWalker[];
+  /** `walker` is hit by a bullet going the way of the unit vector (dx, dz). */
+  shoot(walker: GunWalker, dx: number, dz: number, power: number): boolean;
+}
+
+/** A person's half width as a bullet meets them, in cells. */
+const BODY_RADIUS = 0.024;
+/** How much a bullet dents a car, as the change of speed of a knock that would do the same, at full power. */
+const CAR_DENT = 0.14;
+const TRACER_SECONDS = 0.07;
+const FLASH_SECONDS = 0.05;
+const PUFF_SECONDS = 0.4;
+const TRACERS = 24;
+const PUFFS = 32;
+
+interface Tracer { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }
+interface Puff { sprite: THREE.Sprite; material: THREE.SpriteMaterial; age: number; size: number; rise: number }
+
+/** A soft round dot, for flashes, sparks and dust. */
+function dotTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(0.4, 'rgba(255,255,255,0.6)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * The shots of the explorer's gun: finds what each bullet meets, and draws
+ * its streak, the flash at the muzzle and what flies off where it lands.
+ */
+export class Gunfire {
+  readonly group = new THREE.Group();
+  targets: GunTargets | null = null;
+  /** Told of each shot, for its sound: 0 a light pistol, 1 a shotgun. */
+  onShot: ((weight: number) => void) | null = null;
+  /** Told each time a bullet brings someone down. */
+  onVictim: (() => void) | null = null;
+  private dot = dotTexture();
+  private streak = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
+  private tracers: Tracer[] = [];
+  private puffs: Puff[] = [];
+  private nextTracer = 0;
+  private nextPuff = 0;
+  private flash: Puff;
+  private heights = new WeakMap<THREE.Object3D, number>();
+
+  constructor() {
+    this.group.name = 'gunfire';
+    for (let i = 0; i < TRACERS; i++) {
+      const material = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const mesh = new THREE.Mesh(this.streak, material);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      this.tracers.push({ mesh, material, age: Infinity });
+      this.group.add(mesh);
+    }
+    const puff = (): Puff => {
+      const material = new THREE.SpriteMaterial({ map: this.dot, transparent: true, opacity: 0, depthWrite: false });
+      const sprite = new THREE.Sprite(material);
+      sprite.visible = false;
+      this.group.add(sprite);
+      return { sprite, material, age: Infinity, size: 0, rise: 0 };
+    };
+    for (let i = 0; i < PUFFS; i++) this.puffs.push(puff());
+    this.flash = puff();
+    this.flash.material.blending = THREE.AdditiveBlending;
+    this.flash.material.color.set(0xffc46b);
+  }
+
+  /** How tall a vehicle stands, in world units; measured once. */
+  private heightOf(mesh: THREE.Object3D): number {
+    let height = this.heights.get(mesh);
+    if (height === undefined) {
+      const box = new THREE.Box3().setFromObject(mesh);
+      height = THREE.MathUtils.clamp(box.isEmpty() ? 0.13 : box.max.y - box.min.y, 0.08, 0.45);
+      this.heights.set(mesh, height);
+    }
+    return height;
+  }
+
+  /**
+   * Fires `gun` once. The bullets go along `direction` from `eye` (both in
+   * world units; the camera's line through the crosshair), starting `from`
+   * along it, past the one who shoots. Their streaks are drawn from `muzzle`.
+   */
+  fire(gun: GunShape, muzzle: THREE.Vector3, eye: THREE.Vector3, direction: THREE.Vector3, from: number, world: ExploreWorld): void {
+    const spec = GUN_SPECS[gun];
+    const origin: Vec3 = { x: eye.x / CELL_SIZE, y: eye.y, z: eye.z / CELL_SIZE };
+    const reach = from + spec.range + 1;
+    const near = (x: number, z: number) => Math.abs(x - origin.x) < reach && Math.abs(z - origin.z) < reach;
+    const traffic = world.traffic.getCars().filter(car => near(car.x, car.z));
+    const cars: ShotCar[] = traffic.map(car => ({
+      x: car.x, z: car.z, yaw: car.yaw, ...bodyExtents(car.mesh),
+      base: world.groundY(car.x, car.z), height: this.heightOf(car.mesh),
+    }));
+    const walkers = (this.targets?.people() ?? []).filter(w => w.presence >= 0.5 && near(w.x, w.z));
+    const people: ShotPerson[] = walkers.map(w => ({
+      x: w.x, z: w.z, base: world.groundY(w.x, w.z), height: HUMAN_HEIGHT * w.scale, radius: BODY_RADIUS,
+    }));
+    const scene = {
+      ground: (x: number, z: number) => world.groundY(x, z),
+      solid: (x: number, y: number, z: number) => world.obstacles.hits(x, z, 0.004, y, y),
+      cars, people,
+    };
+    const end = new THREE.Vector3();
+    for (let i = 0; i < spec.pellets; i++) {
+      const way = scatter(direction, spec.spread, Math.random);
+      const hit = traceShot(origin, way, from, from + spec.range, scene);
+      end.set((origin.x + way.x * hit.distance) * CELL_SIZE, origin.y + way.y * hit.distance, (origin.z + way.z * hit.distance) * CELL_SIZE);
+      this.streakTo(muzzle, end);
+      const flat = Math.hypot(way.x, way.z) || 1;
+      if (hit.kind === 'person') {
+        if (this.targets?.shoot(walkers[hit.index], way.x / flat, way.z / flat, spec.power)) this.onVictim?.();
+        // Down already: the rest of a shotgun's pellets fly on past.
+        people[hit.index].x = Infinity;
+      } else if (hit.kind === 'car') {
+        const car = traffic[hit.index];
+        damageVehicle(car.mesh, end.x / CELL_SIZE, end.z / CELL_SIZE, way.x / flat, way.z / flat, CAR_DENT * spec.power, CELL_SIZE);
+        this.puff(end, 0xffd27a, 0.018, 0, true);
+      } else if (hit.kind !== 'none') {
+        this.puff(end, hit.kind === 'ground' ? 0x8f8574 : 0xb9b4aa, 0.03, 0.05, false);
+      }
+    }
+    const f = this.flash;
+    f.age = 0;
+    f.size = 0.02 + 0.02 * spec.power;
+    f.sprite.position.copy(muzzle);
+    f.material.rotation = Math.random() * Math.PI;
+    this.onShot?.(gun === 'shotgun' ? 1 : gun === 'rifle' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
+  }
+
+  /** Someone else's shot, from `muzzle` to `end` (world units): its streak, flash and bang. */
+  shotFrom(muzzle: THREE.Vector3, end: THREE.Vector3, struck: boolean): void {
+    this.streakTo(muzzle, end);
+    this.puff(muzzle, 0xffc46b, 0.022, 0, true);
+    if (!struck) this.puff(end, 0xb9b4aa, 0.03, 0.05, false);
+    this.onShot?.(0.1);
+  }
+
+  private streakTo(from: THREE.Vector3, to: THREE.Vector3): void {
+    const t = this.tracers[this.nextTracer];
+    this.nextTracer = (this.nextTracer + 1) % TRACERS;
+    const length = from.distanceTo(to);
+    if (length < 1e-4) return;
+    t.age = 0;
+    t.mesh.position.copy(from);
+    t.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), to.clone().sub(from).divideScalar(length));
+    t.mesh.scale.set(length, 0.0022, 0.0022);
+  }
+
+  private puff(at: THREE.Vector3, color: number, size: number, rise: number, glow: boolean): void {
+    const p = this.puffs[this.nextPuff];
+    this.nextPuff = (this.nextPuff + 1) % PUFFS;
+    p.age = 0;
+    p.size = size;
+    p.rise = rise;
+    p.sprite.position.copy(at);
+    p.material.color.set(color);
+    p.material.blending = glow ? THREE.AdditiveBlending : THREE.NormalBlending;
+    p.material.needsUpdate = true;
+  }
+
+  update(dt: number): void {
+    for (const t of this.tracers) {
+      if (t.age === Infinity) continue;
+      t.age += dt;
+      const left = 1 - t.age / TRACER_SECONDS;
+      t.mesh.visible = left > 0;
+      t.material.opacity = Math.max(0, left) * 0.85;
+      if (left <= 0) t.age = Infinity;
+    }
+    for (const p of this.puffs) {
+      if (p.age === Infinity) continue;
+      p.age += dt;
+      const u = p.age / (p.rise ? PUFF_SECONDS : PUFF_SECONDS * 0.4);
+      p.sprite.visible = u < 1;
+      p.sprite.scale.setScalar(p.size * (0.6 + 1.6 * u));
+      p.sprite.position.y += p.rise * dt;
+      p.material.opacity = Math.max(0, 1 - u) * (p.rise ? 0.6 : 1);
+      if (u >= 1) p.age = Infinity;
+    }
+    const f = this.flash;
+    if (f.age !== Infinity) {
+      f.age += dt;
+      // Drawn for at least one frame, however long that frame took.
+      const lit = f.age - dt < FLASH_SECONDS;
+      f.sprite.visible = lit;
+      f.sprite.scale.setScalar(f.size);
+      f.material.opacity = lit ? 1 : 0;
+      if (!lit) f.age = Infinity;
+    }
+  }
+
+  /** Puts out whatever is still in the air, as when the trip ends. */
+  clear(): void {
+    for (const t of this.tracers) { t.age = Infinity; t.mesh.visible = false; }
+    for (const p of [...this.puffs, this.flash]) { p.age = Infinity; p.sprite.visible = false; }
+  }
+}

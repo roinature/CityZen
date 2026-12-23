@@ -1,0 +1,29 @@
+{
+  "triangles": 13789,
+  "gearTriangles": 4460,
+  "bytes": 555140,
+  "dimensionsMetres": [
+    14.518,
+    5.034,
+    16.001
+  ],
+  "axis": "Y-up, -Z nose, wheels at Y = 0",
+  "gearTop": 0.884,
+  "lights": {
+    "port": [
+      -7.259,
+      2.703,
+      2.458
+    ],
+    "starboard": [
+      7.259,
+      2.703,
+      2.457
+    ],
+    "tail": [
+      0.0,
+      1.778,
+      7.423
+    ]
+  }
+}

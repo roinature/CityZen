@@ -1,3 +1,4 @@
+import { FARM_USES } from '../constants/agriculture.js';
 import { operatingCity } from './construction.js';
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
 import {
@@ -286,7 +287,8 @@ export function edgeCellPosition(direction: EdgeDirection, along: number, size: 
   }
 }
 
-function effectiveFootprint(type: BuildingType, orientation?: RoadOrientation): { w: number; d: number } {
+function effectiveFootprint({ type, orientation, farm }: PlacedBuilding): { w: number; d: number } {
+  if (farm) return farm;
   const def = BUILDING_DEFS[type];
   if (!orientation || orientation === 'EW') return { w: def.size.w, d: def.size.d };
   return { w: def.size.d, d: def.size.w };
@@ -359,6 +361,16 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
     const level = building.developmentLevel ?? 0;
     if (level <= 0) {
       return { powerDemandMW: 0, waterDemandM3: 0, sewageOutputM3: 0, priority: 3, countedConsumer: false };
+    }
+    if (building.farm) {
+      const { use, w, d } = building.farm;
+      const farm = FARM_USES[use];
+      const area = w * d;
+      const waterDemandM3 = round3(area * farm.water);
+      return {
+        powerDemandMW: round6(area * farm.power), waterDemandM3,
+        sewageOutputM3: round3(waterDemandM3 * farm.sewageShare), priority: 3, countedConsumer: true,
+      };
     }
     // Sized for a full building: every home lived in and every job filled.
     const { populationCapacity, jobs } = getZoneLevelDef(type as ZoneType, building.density, Math.min(3, level));
@@ -504,7 +516,7 @@ export function computePowerCableSpans(
   const nodes: ConductorNode[] = [];
   for (const b of buildings) {
     if (!isPowerConductorBuilding(b.type)) continue;
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
     nodes.push({
       id: b.id,
       x0: b.position.x,
@@ -710,7 +722,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
 
   for (const b of state.buildings) {
     byId.set(b.id, b);
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
 
     if (isPowerConductorBuilding(b.type)) {
       powerConductors.push(b);
@@ -795,7 +807,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
             compOfBuilding.set(bid, compId);
             // Enqueue all footprint cells of multi-tile buildings
             const b = byId.get(bid)!;
-            const { w, d } = effectiveFootprint(b.type, b.orientation);
+            const { w, d } = effectiveFootprint(b);
             for (let dx = 0; dx < w; dx++) {
               for (let dz = 0; dz < d; dz++) {
                 const fx = b.position.x + dx, fz = b.position.z + dz;
@@ -908,7 +920,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         ? POWER_GENERATOR_RADIUS
         : POWER_LINE_RADIUS;
     const rSq = (radius + 0.35) * (radius + 0.35);
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
 
     for (let fx = 0; fx < w; fx++) {
       for (let fz = 0; fz < d; fz++) {
@@ -1005,7 +1017,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         : isGeneratorBuilding(b.type)
           ? POWER_GENERATOR_RADIUS
           : POWER_LINE_RADIUS;
-      const { w, d } = effectiveFootprint(b.type, b.orientation);
+      const { w, d } = effectiveFootprint(b);
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           stampCircle(powerCoverage, size, b.position.x + dx, b.position.z + dz, radius, cid, preferMoreGen);
@@ -1055,7 +1067,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     const profile = getBuildingUtilityProfile(b);
     profiles.set(b.id, profile);
 
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
     let bestSubgrid = -1;
     let touchedDeadPowerLine = false;
     for (let dx = 0; dx < w; dx++) {
@@ -1197,7 +1209,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
       const b = byId.get(bid)!;
       if (!isWaterFacilityBuilding(b.type)) continue;
       const st = statusMap.get(b.id)!;
-      const { w, d } = effectiveFootprint(b.type, b.orientation);
+      const { w, d } = effectiveFootprint(b);
       const capMult = getPumpCapacityMultiplier(b) * getUpgradeOutputMultiplier(b);
 
       let maxSourceRichness = 0;
@@ -1293,7 +1305,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         : isWaterFacilityBuilding(b.type)
           ? WATER_FACILITY_RADIUS + levelRadiusBonus
           : WATER_PIPE_RADIUS;
-      const { w, d } = effectiveFootprint(b.type, b.orientation);
+      const { w, d } = effectiveFootprint(b);
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           stampSquare(allPipeCoverage, size, b.position.x + dx, b.position.z + dz, radius, wid);
@@ -1315,7 +1327,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   for (const b of state.buildings) {
     const profile = profiles.get(b.id)!;
     if (profile.waterDemandM3 <= 0) continue;
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
     let bestSubnet = -1;
     let dryPipeNearby = false;
     for (let dx = 0; dx < w; dx++) {
@@ -1423,7 +1435,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
       const radius = isSewageFacilityBuilding(b.type)
         ? SEWAGE_FACILITY_RADIUS + levelRadiusBonus
         : SEWAGE_PIPE_RADIUS;
-      const { w, d } = effectiveFootprint(b.type, b.orientation);
+      const { w, d } = effectiveFootprint(b);
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           stampSquare(allSewerPipeCoverage, size, b.position.x + dx, b.position.z + dz, radius, sid);
@@ -1445,7 +1457,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   for (const b of state.buildings) {
     const profile = profiles.get(b.id)!;
     if (profile.sewageOutputM3 <= 0) continue;
-    const { w, d } = effectiveFootprint(b.type, b.orientation);
+    const { w, d } = effectiveFootprint(b);
     let bestSubnet = -1;
     let disconnectedPipeNearby = false;
     for (let dx = 0; dx < w; dx++) {

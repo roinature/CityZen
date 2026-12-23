@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type CarLegPose } from './CharacterCarPose.js';
+import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
+import type { PlayerLook } from './PlayerWallet.js';
 
 /**
  * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
@@ -55,6 +57,20 @@ export class PersonAvatar {
   private feet: { bone: THREE.Object3D; rest: number }[] = [];
   private disposed = false;
   private carRig?: CharacterCarPose;
+  /** World units per metre of the character. */
+  private unit = 1;
+  /** What the player has bought to wear and carry; null for the character as it comes. */
+  private look: PlayerLook | null = null;
+  private lookKey = '';
+  /** The character's own skins, and this avatar's repainted copies of them. */
+  private skins: { mesh: THREE.Mesh; original: THREE.MeshStandardMaterial; own?: THREE.MeshStandardMaterial }[] = [];
+  private gun?: THREE.Group;
+  /** Where a gun sits in the right hand, worked out once in the standing pose. */
+  private gunMount?: THREE.Matrix4;
+  /** How the gun sits in the hand while it hangs at the side. */
+  private gunRest = new THREE.Quaternion();
+  /** Things to fix to bones once the figure has loaded. */
+  private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -104,6 +120,14 @@ export class PersonAvatar {
         return bones.map(bone => ({ bone, rest }));
       });
       this.carRig = new CharacterCarPose(this.group);
+      this.unit = explorer.unit;
+      figure.traverse(child => {
+        if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+        if (['body', 'head', 'opacity'].includes(child.material.name)) this.skins.push({ mesh: child, original: child.material });
+      });
+      this.gunMount = this.mountGun(figure);
+      for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
+      this.applyLook();
       this.seated = seated;
       this.pose();
       onReady();
@@ -147,6 +171,134 @@ export class PersonAvatar {
     this.pose();
   }
 
+  /**
+   * Fixes something worn (a cap, a badge) to a bone, such as 'Bip01_Head'. The
+   * object is built in world units facing +X; `place` is told where the bone
+   * is as the figure stands, in the avatar's frame (feet at the origin,
+   * facing +X), and answers where the object goes. Call before the walking starts.
+   */
+  attach(bone: string, object: THREE.Object3D, place: (bone: THREE.Vector3) => THREE.Vector3): void {
+    if (this.figure) this.fix(bone, object, place);
+    else this.pendingKit.push({ bone, object, place });
+  }
+
+  private fix(name: string, object: THREE.Object3D, place: (bone: THREE.Vector3) => THREE.Vector3): void {
+    const bone = this.figure?.getObjectByName(name);
+    if (!bone) return;
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    const at = place(new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup));
+    const worn = new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    toGroup.multiply(bone.matrixWorld).invert().multiply(worn).decompose(object.position, object.quaternion, object.scale);
+    bone.add(object);
+  }
+
+  /** Dresses the character in what the player has bought; null puts it back as it came. */
+  setLook(look: PlayerLook | null): void {
+    this.look = look;
+    if (this.figure) this.applyLook();
+  }
+
+  private applyLook(): void {
+    const look = this.look;
+    const key = look ? JSON.stringify(look) : '';
+    if (key === this.lookKey) return;
+    this.lookKey = key;
+    this.clearLook();
+    if (!look) return;
+    const sheet = (name: string) => this.skins.find(skin => skin.original.name === name)?.original.map ?? null;
+    const textures = lookTextures(sheet('body'), sheet('head'), sheet('opacity'), look);
+    for (const skin of this.skins) {
+      const name = skin.original.name;
+      // The tufts on top are the first thing a barber's clippers take off.
+      if (name === 'opacity') skin.mesh.visible = !look.hair.crop;
+      const map = name === 'body' ? textures.body : name === 'head' ? textures.head : textures.tufts;
+      if (!map) continue;
+      skin.own = skin.original.clone();
+      skin.own.map = map;
+      skin.mesh.material = skin.own;
+    }
+    const hand = this.figure!.getObjectByName('Bip01_R_Hand');
+    if (look.gun && hand && this.gunMount) {
+      this.gun = createGun(look.gun);
+      this.gunMount.decompose(this.gun.position, this.gun.quaternion, this.gun.scale);
+      this.gunRest.copy(this.gun.quaternion);
+      this.gun.visible = !this.seated;
+      hand.add(this.gun);
+    }
+  }
+
+  private clearLook(): void {
+    for (const skin of this.skins) {
+      skin.mesh.visible = true;
+      if (!skin.own) continue;
+      skin.mesh.material = skin.original;
+      skin.own.map?.dispose();
+      skin.own.dispose();
+      skin.own = undefined;
+    }
+    if (this.gun) disposeGun(this.gun);
+    this.gun = undefined;
+  }
+
+  /**
+   * A gun's place in the right hand, as a matrix under the hand bone: gripped
+   * in the fist, pointing ahead and down as the arm hangs. Call in the standing pose.
+   */
+  private mountGun(figure: THREE.Object3D): THREE.Matrix4 | undefined {
+    const hand = figure.getObjectByName('Bip01_R_Hand'), finger = figure.getObjectByName('Bip01_R_Finger1');
+    if (!hand || !finger) return undefined;
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    const at = (bone: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup);
+    // The avatar faces +X in its group.
+    const held = new THREE.Matrix4().compose(
+      at(hand).lerp(at(finger), 0.75),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.95),
+      new THREE.Vector3().setScalar(this.unit),
+    );
+    return toGroup.multiply(hand.matrixWorld).invert().multiply(held);
+  }
+
+  /**
+   * Raises the right arm and points the carried gun along `direction`, a unit
+   * vector in the world. Call after the walking pose, each frame it is aimed.
+   */
+  aimGun(direction: THREE.Vector3, weight: number): void {
+    const figure = this.figure, gun = this.gun;
+    if (!figure || !gun || !this.carRig || this.seated || weight <= 0) return;
+    const bone = (part: string) => figure.getObjectByName(`Bip01_R_${part}`);
+    const upper = bone('UpperArm'), fore = bone('Forearm'), hand = bone('Hand');
+    if (!upper || !fore || !hand) return;
+    this.group.updateWorldMatrix(true, true);
+    const at = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    const shoulder = at(upper), elbow = at(fore);
+    const arm = shoulder.distanceTo(elbow) + elbow.distanceTo(at(hand));
+    // A handgun is held out at arm's length; a long one is kept in closer.
+    const reach = this.look?.gun === 'pistol' || this.look?.gun === 'revolver' ? 0.94 : 0.72;
+    this.carRig.reachForDoor(shoulder.addScaledVector(direction, arm * reach), weight, 'R');
+    // The barrel along the line of fire, the sights on top.
+    const side = new THREE.Vector3().crossVectors(direction, THREE.Object3D.DEFAULT_UP);
+    if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
+    side.normalize();
+    const aimed = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(direction, new THREE.Vector3().crossVectors(side, direction), side));
+    hand.updateWorldMatrix(true, false);
+    aimed.premultiply(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
+    gun.quaternion.copy(this.gunRest).slerp(aimed, Math.min(1, weight));
+    gun.updateWorldMatrix(false, true);
+  }
+
+  /** Where the carried gun's barrel ends, in the world; false with no gun in hand. */
+  muzzle(out: THREE.Vector3): boolean {
+    const gun = this.gun;
+    if (!gun || !gun.visible) return false;
+    const [along, up] = gun.userData.muzzle as [number, number];
+    gun.updateWorldMatrix(true, false);
+    out.set(along, up, 0).applyMatrix4(gun.matrixWorld);
+    return true;
+  }
+
   /** Blend the same skinned character into the seat without swapping models or clips. */
   carPose(amount: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
     this.seated = { amount, duck, steer, recline, entry };
@@ -179,6 +331,10 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    if (this.gun) {
+      this.gun.visible = !this.seated;
+      this.gun.quaternion.copy(this.gunRest);
+    }
     if (this.seated) {
       this.figure!.position.y = 0;
       this.carRig?.reset();
@@ -226,6 +382,7 @@ export class PersonAvatar {
 
   dispose(): void {
     this.disposed = true;
+    this.clearLook();
     if (this.figure) {
       this.mixer!.stopAllAction();
       this.mixer!.uncacheRoot(this.figure);

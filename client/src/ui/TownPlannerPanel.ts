@@ -209,7 +209,7 @@ export class TownPlannerPanel {
     for (const b of ordered) {
       // Mains run under the streets, and would hide them.
       if (isUtilityConduit(b.type)) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       if (isRoad(b.type)) streets++;
       else if (isZone(b.type)) lots++;
       else if (b.type === BuildingType.PARK) parks++;
@@ -217,6 +217,7 @@ export class TownPlannerPanel {
         : isRoad(b.type) ? '#33363b'
         : b.type === BuildingType.PARK ? '#4f8f3f'
         : b.type === BuildingType.PARKING ? '#70747a'
+        : b.type === BuildingType.ZONE_AGRICULTURE ? '#b69243'
         : b.type === BuildingType.ZONE_INDUSTRIAL ? '#a39a7c'
         : isZone(b.type) && b.density === 'high' ? '#6f8fb5'
         : b.type === BuildingType.ZONE_COMMERCIAL ? '#d99a5f'

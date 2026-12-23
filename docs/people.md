@@ -43,15 +43,15 @@ starting on the same footfall, with the metres per loop in the scene's extras.
 
 ## Worker crews
 
-Construction, fire, police and medical staff use four additional Rocketbox
-profession characters: `Construction_Male_01`, `Fire_Male_01`, `Police_Male_01`
-and `Medical_Female_01`. Their optimized GLBs and MIT notices are in
+Construction, fire, police and medical staff and farmhands use five additional
+Rocketbox profession characters: `Construction_Male_01`, `Fire_Male_01`,
+`Police_Male_01`, `Medical_Female_01` and `Gardener_Male_01`. Their optimized GLBs and MIT notices are in
 `client/public/models/workers/`. They are also available in Model Gallery → People.
 
 Run `npm run models:workers:sources` to fetch the FBXs, colour/normal TGAs and
 motion clips from the pinned upstream revision into the ignored Rocketbox source
-cache. Run `npm run models:workers` with Blender installed to rebuild the four
-GLBs. The bake reuses the explorer's material conversion and bone animation
+cache. Run `npm run models:workers` with Blender installed to rebuild the five
+GLBs, or name the roles to rebuild after `-- --` (`npm run models:workers -- -- farm`). The bake reuses the explorer's material conversion and bone animation
 helpers, retaining uniforms, helmets, hair and equipment. Each asset includes
 idle, in-place walk and role-specific work clips. Construction uses Rocketbox's
 `m_work_mid`, police use `m_cell_phone_talk_01` with a radio, and medical staff use
@@ -68,6 +68,18 @@ construction footprints share a crew; responders have priority within a limit of
 48 people per town. Staff face their building from its road-facing edge; road and
 rail crews stand on the work site's verge. These are visual assignments and do
 not change staffing counts, construction timing or incident resolution.
+
+Every working farm also has one to three farmhands (`Gardener_Male_01`, with the
+`m_work_mid` clip and a hoe), up to twelve a town and only in places no crew with a
+job needs. `FarmYard.ts` gives each a round of spots that follows the farm's layout in
+`FarmModels.ts`: between the crop rows and at the shed door, along the paths past the
+glasshouses and chicken houses, and on the open ground between a barn's end and the
+pasture fence. A hand works a spell at one spot, walks straight to the next, and so
+round again (`rounds` and `shift` on the assignment, stepped by `WorkerMotion.ts`).
+`client/tests/farmYard.test.ts` checks every leg against the farm's sheds and fences,
+so a changed layout that puts a building in the way fails there. A working crop farm
+also keeps a tractor in its yard: see `Tractor.ts`, and `scripts/check-farm-yard.mjs`
+renders it and the hands in a running client.
 
 `people/WorkerFigures.ts` lazily loads each profession once across towns and
 clones its skeleton while sharing geometry and textures. Idle phases vary per

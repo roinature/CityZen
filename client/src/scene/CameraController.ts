@@ -88,7 +88,7 @@ export class CameraController {
       let minX = this.plotSize, minZ = this.plotSize, maxX = 0, maxZ = 0;
       for (const building of city.buildings) {
         const { x, z } = building.position;
-        const { w, d } = getEffectiveSize(building.type, building.orientation);
+        const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
         minX = Math.min(minX, x * CELL_SIZE);
         minZ = Math.min(minZ, z * CELL_SIZE);
         maxX = Math.max(maxX, (x + w) * CELL_SIZE);

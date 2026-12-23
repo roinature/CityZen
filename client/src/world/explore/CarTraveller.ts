@@ -5,6 +5,12 @@ import type { Traffic } from './RegionFleet.js';
 import { createContactShadow, disposeCarMesh } from '../CarManager.js';
 import type { Rideable } from '../CarManager.js';
 import { createCivic, loadCivic } from '../Civic.js';
+import { createFiesta, loadFiesta } from '../Fiesta.js';
+import { createMiniCountryman, loadMiniCountryman } from '../MiniCountryman.js';
+import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
+import { createCheetah, loadCheetah } from '../Cheetah.js';
+import { createKawasakiNinja, loadKawasakiNinja } from '../KawasakiNinja.js';
+import type { CarModelId } from './PlayerWallet.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
@@ -54,6 +60,15 @@ const SQUAT_RATE = 14;
 const MAX_SQUAT = 0.015;
 /** Most the nose tips while airborne, following the flight path, in radians. */
 const MAX_AIR_PITCH = 0.6;
+/** The cars a player can own: how each is fetched and built. */
+const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: number): THREE.Group | null }> = {
+  civic: { load: loadCivic, create: paint => createCivic(paint, createContactShadow) },
+  fiesta: { load: loadFiesta, create: paint => createFiesta(paint, createContactShadow) },
+  mini: { load: loadMiniCountryman, create: paint => createMiniCountryman(paint, createContactShadow) },
+  kansai: { load: loadKansaiSpirit, create: paint => createKansaiSpirit(paint, createContactShadow) },
+  cheetah: { load: loadCheetah, create: paint => createCheetah(paint, createContactShadow) },
+  kawasaki: { load: loadKawasakiNinja, create: () => createKawasakiNinja(createContactShadow) },
+};
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;
@@ -218,18 +233,35 @@ export class CarTraveller implements Traveller {
       yaw: this.yaw, exact: !!this.driver };
   }
 
-  constructor(loadDefault = true) {
+  /** `own`: the player's car to set off in; without one (`loadDefault` false) a traffic car is boarded. */
+  constructor(loadDefault = true, own: { model: CarModelId; paint: number } = { model: 'civic', paint: PLAYER_COLOR }) {
     this.driverRoot.name = 'car-driver';
     this.object.add(this.body, this.driverRoot);
     if (!loadDefault) return;
-    void loadCivic().then(() => {
+    const car = PLAYER_CARS[own.model];
+    this.dynamics = new CarDynamics(own.model);
+    void car.load().then(() => {
       if (this.disposed || this.target) return;
-      const model = createCivic(PLAYER_COLOR, createContactShadow)!;
+      const model = car.create(own.paint)!;
+      if (model.userData.vehicleModel === 'kawasaki') {
+        // The bike comes with a rider of its own: it is the player's, so send them off at once.
+        model.userData.playerControlled = true;
+        model.userData.dismountRider?.();
+        model.userData.updateVehicleMotion?.(0, 0, 60);
+        this.halfLength = .14 * model.scale.x / CELL_SIZE;
+        this.halfWidth = .057 * model.scale.z / CELL_SIZE;
+      } else if (own.model !== 'civic') {
+        // Measured on its own, before it takes up the car's heading.
+        const size = closedVehicleBounds(model).getSize(new THREE.Vector3());
+        this.halfLength = Math.max(.04, size.x / (2 * CELL_SIZE));
+        this.halfWidth = Math.max(.025, size.z / (2 * CELL_SIZE));
+        this.top = Math.max(.08, size.y);
+      }
       this.body.add(model);
       this.createDriver();
       setVehicleDoor(model, 1, true, .45);
     }).catch(error => {
-      if (!this.disposed) console.warn('Driving Civic unavailable.', error);
+      if (!this.disposed) console.warn(`Driving ${own.model} unavailable.`, error);
     });
   }
 
@@ -771,7 +803,7 @@ export class CarTraveller implements Traveller {
 
   private createDriver(): void {
     if (!this.supportsDriver || this.driver) return;
-    this.driver = new PlayerFigure();
+    this.driver = new PlayerFigure(true);
     this.driverRoot.add(this.driver.group);
     // Only the occupied instance needs clear windows; ambient cars keep their shared material.
     this.body.children[0].traverse(node => {

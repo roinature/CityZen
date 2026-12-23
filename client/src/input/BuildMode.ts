@@ -1,3 +1,4 @@
+import { FARM_USES, getFarmTileProblem, quoteFarmParcel, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
   BuildingType, resolveRoundaboutPlacement,
@@ -38,6 +39,7 @@ import {
   computePowerCableSpans,
   getEffectiveSize,
   getPlacementCost,
+  getRoadUpgradeCredit,
   planZoneStreets,
   getSubstationUpgradeRadiusBonus,
   getBaseServiceRadius,
@@ -65,6 +67,7 @@ import {
   computeWideRoadStroke,
   isWideRoadType,
   resolveWideRoadPlacement,
+  type CursorPoint,
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
 import { drapeAt } from '../world/drape.js';
@@ -439,7 +442,10 @@ export class BuildMode {
     this.factory = new BuildingFactory();
   }
 
-  select(type: BuildingType): void {
+  private farmUse: FarmUse = 'crops';
+
+  select(type: BuildingType, farmUse: FarmUse = 'crops'): void {
+    this.farmUse = farmUse;
     this.endTouch();
     if (this.movingBuilding) {
       this.movingBuilding = null;
@@ -587,7 +593,8 @@ export class BuildMode {
       ? this.computeActiveDragFlowDir()
       : '';
     return [
-      this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity,
+      this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse,
+      previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
@@ -939,6 +946,7 @@ export class BuildMode {
         type,
         this.preferredOrientation,
         this.manualOrientationOverride ?? undefined,
+        this.cursorPoint(this.currentHoverWorld),
       ).orientation;
     }
     const def = BUILDING_DEFS[type];
@@ -946,6 +954,11 @@ export class BuildMode {
       return this.preferredOrientation;
     }
     return undefined;
+  }
+
+  /** The pointer in grid cells, not rounded down: which half of a cell it is over. */
+  private cursorPoint(world: { x: number; z: number } | null | undefined): CursorPoint | undefined {
+    return world ? { x: world.x / CELL_SIZE, z: world.z / CELL_SIZE } : undefined;
   }
 
   private canAfford(state: CityState, cost: number): boolean {
@@ -1012,6 +1025,7 @@ export class BuildMode {
           activeType,
           this.preferredOrientation,
           this.manualOrientationOverride ?? undefined,
+          this.cursorPoint(this.currentHoverWorld),
         )
       : null;
     const stationPlacement = !widePlacement && isRailStation(activeType)
@@ -1034,15 +1048,21 @@ export class BuildMode {
     const connKey = conduitConnections
       ? `${Number(conduitConnections.n)}${Number(conduitConnections.s)}${Number(conduitConnections.e)}${Number(conduitConnections.w)}${conduitConnections.flowDir ?? ''}`
       : '';
+    const farm = activeType === BuildingType.ZONE_AGRICULTURE ? FARM_USES[this.farmUse] : undefined;
     const activeDensity = this.movingBuilding ? this.movingBuilding.density : (this.selectedDensity ?? undefined);
     const zoneInfo = !isZone(activeType)
       ? undefined
       : this.movingBuilding
         ? { density: this.movingBuilding.density, developmentLevel: this.movingBuilding.developmentLevel }
-        : { density: activeDensity };
-    const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}` : '';
+        : { density: activeDensity, color: farm?.color };
+    const zoneKey = zoneInfo ? `${zoneInfo.density ?? ''}:${zoneInfo.developmentLevel ?? 0}:${farm?.color ?? ''}` : '';
 
-    const result = canPlaceBuilding(
+    const occupantId = farm ? state.grid[hoverPos.x]?.[hoverPos.z]?.buildingId : undefined;
+    const occupant = occupantId ? state.buildings.find(b => b.id === occupantId) : undefined;
+    const redrawId = occupant?.farm && occupant.farm.use !== this.farmUse ? occupant.id : undefined;
+    const farmProblem = farm && (getFarmTileProblem(state.grid, hoverPos, redrawId)
+      ?? (!redrawId && !this.canAfford(state, farm.cost) ? 'Not enough money' : undefined));
+    const result = farm ? { valid: !farmProblem, reason: farmProblem } : canPlaceBuilding(
       state.grid, hoverPos, activeType,
       state.resources, this.movingBuilding ? true : this.unlimitedMoney, state.buildings,
       activeDensity, orientation, ignoreBuildingId,
@@ -1151,12 +1171,17 @@ export class BuildMode {
       return;
     }
 
-    const { totalCost, gradingCost } = getPlacementCost(
+    const quote = getPlacementCost(
       state.grid,
       hoverPos,
       activeType,
       this.selectedDensity ?? undefined,
       orientation,
+    );
+    const { gradingCost } = quote;
+    // Building over a smaller road costs only the difference.
+    const totalCost = farm?.cost ?? Math.max(
+      0, quote.totalCost - getRoadUpgradeCredit(state.grid, hoverPos, activeType, state.buildings, orientation).credit,
     );
     const invalidHint = !result.valid && result.reason && result.reason !== 'Cell occupied' && result.reason !== 'Not enough money'
       ? result.reason
@@ -1178,6 +1203,25 @@ export class BuildMode {
     this.clearRectPreview();
     if (!this.rectDragStart || !this.currentHoverPos || !this.selectedType) return;
 
+    const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
+    if (this.selectedType === BuildingType.ZONE_AGRICULTURE) {
+      const quote = quoteFarmParcel(state, positions, this.farmUse, this.unlimitedMoney);
+      const color = quote.valid ? new THREE.Color(FARM_USES[this.farmUse].color).getHex() : 0xff0000;
+      this.drawRectPreview([[positions, color, 0.6, 1]]);
+      if (quote.valid && quote.entrance) {
+        const { x, z, dx, dz } = quote.entrance;
+        const entry = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46 * CELL_SIZE, 0.08 * CELL_SIZE, 0.46 * CELL_SIZE),
+          new THREE.MeshBasicMaterial({ color: 0xffe6ab }),
+        );
+        const gx = x - dx * 0.24, gz = z - dz * 0.24;
+        entry.position.set(gx * CELL_SIZE, (getGround()?.heightAt(gx, gz) ?? 0) + 0.36 * CELL_SIZE, gz * CELL_SIZE);
+        this.rectPreviewGroup?.add(entry);
+      }
+      this.onDragCostUpdate?.(quote.cost, quote.valid || quote.reason !== 'Not enough money', 0, quote.valid ? undefined : quote.reason);
+      return;
+    }
+
     const placeable: Position[] = [];
     const rezoned: Position[] = [];
     const blocked: Position[] = [];
@@ -1185,7 +1229,6 @@ export class BuildMode {
     let cost = 0;
     let gradingCost = 0;
     let outOfMoney = false;
-    const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
 
     // The streets the zone will come with are built, and paid for, before its lots.
     const streets: Position[] = [];
@@ -1224,22 +1267,25 @@ export class BuildMode {
         outOfMoney ||= free;
       }
     }
-    this.rectPreviewGroup = new THREE.Group();
     // Valid tiles show the colour (density shade) they will become; rezoned tiles are more opaque
     // so the change stands out over the existing zone tint.
     const zoneColor = isZone(this.selectedType)
       ? new THREE.Color(getZoneColor(this.selectedType as ZoneType, this.selectedDensity ?? undefined)).getHex()
       : 0x00ff00;
-    const groups = [
-      [placeable, zoneColor, 0.5],
-      [rezoned, zoneColor, 0.85],
-      [blocked, 0xff0000, 0.5],
-      [streets, new THREE.Color(BUILDING_DEFS[BuildingType.ROAD_STREET].color).getHex(), 0.85],
-    ] as const;
-    for (const [positions, color, opacity] of groups) {
+    this.drawRectPreview([
+      [placeable, zoneColor, 0.5, 0.85],
+      [rezoned, zoneColor, 0.85, 0.85],
+      [blocked, 0xff0000, 0.5, 0.85],
+      [streets, new THREE.Color(BUILDING_DEFS[BuildingType.ROAD_STREET].color).getHex(), 0.85, 1],
+    ]);
+    this.onDragCostUpdate?.(cost, !outOfMoney, gradingCost);
+  }
+
+  private drawRectPreview(groups: readonly (readonly [Position[], number, number, number])[]): void {
+    this.rectPreviewGroup = new THREE.Group();
+    for (const [positions, color, opacity, cellWidth] of groups) {
       if (!positions.length) continue;
-      // Streets join up; lots stay apart.
-      const width = CELL_SIZE * (positions === streets ? 1 : 0.85);
+      const width = CELL_SIZE * cellWidth;
       const geometry = new THREE.BoxGeometry(width, 0.3, width);
       const material = new THREE.MeshLambertMaterial({
         color,
@@ -1258,8 +1304,6 @@ export class BuildMode {
     }
 
     this.scene.add(this.rectPreviewGroup);
-
-    this.onDragCostUpdate?.(cost, !outOfMoney, gradingCost);
   }
 
   canDraw(): boolean {
@@ -1356,6 +1400,8 @@ export class BuildMode {
             type,
             this.preferredOrientation,
             this.manualOrientationOverride,
+            this.cursorPoint(this.dragStartWorld),
+            this.cursorPoint(this.currentHoverWorld),
           );
           this.onPaint?.({ positions: stroke.positions, type, orientation: stroke.orientation });
         } else {
@@ -1368,7 +1414,13 @@ export class BuildMode {
         }
       } else if (this.rectDragStart && isRectDragType(type)) {
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
-        this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined, streets: true });
+        if (type === BuildingType.ZONE_AGRICULTURE) {
+          if (this.currentCityState && quoteFarmParcel(this.currentCityState, positions, this.farmUse, this.unlimitedMoney).valid) {
+            this.onPaint?.({ positions, type, farmUse: this.farmUse });
+          }
+        } else {
+          this.onPaint?.({ positions, type, density: this.selectedDensity ?? undefined, streets: true });
+        }
       }
     }
   }
@@ -1440,6 +1492,7 @@ export class BuildMode {
         this.selectedType,
         this.preferredOrientation,
         this.manualOrientationOverride ?? undefined,
+        this.cursorPoint(this.currentHoverWorld),
       );
       this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
     } else if (this.currentCityState && isRailStation(this.selectedType)) {
@@ -1632,6 +1685,8 @@ export class BuildMode {
           type,
           this.preferredOrientation,
           this.manualOrientationOverride,
+          this.cursorPoint(this.dragStartWorld),
+          this.cursorPoint(this.currentHoverWorld),
         )
       : null;
     const orientation = wideStroke
@@ -1663,7 +1718,8 @@ export class BuildMode {
       let segValid = false;
       if (placeable) {
         const quote = getPlacementCost(state.grid, pos, type, undefined, orientation, leveled);
-        const nextTotal = totalCost + quote.totalCost;
+        const { credit } = getRoadUpgradeCredit(state.grid, pos, type, state.buildings, orientation);
+        const nextTotal = totalCost + Math.max(0, quote.totalCost - credit);
         segValid = this.canAfford(state, nextTotal);
         totalCost = nextTotal;
         gradingCost += quote.gradingCost;
@@ -1792,14 +1848,16 @@ export class BuildMode {
           continue;
         }
 
-        const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation);
+        const { w: effW, d: effD } = getEffectiveSize(building.type, building.orientation, building.farm);
         const w = effW * CELL_SIZE;
         const d = effD * CELL_SIZE;
 
         const preview = this.factory.createBulldozePreview(building.type, building.orientation);
+        if (building.farm) preview.scale.set(effW, 1, effD);
         preview.position.set(
           building.position.x * CELL_SIZE + w / 2,
-          groundPad(building.type, building.orientation, building.position.x, building.position.z),
+          building.farm ? (getGround()?.padY({ ...building.position, w: effW, d: effD }) ?? 0)
+            : groundPad(building.type, building.orientation, building.position.x, building.position.z),
           building.position.z * CELL_SIZE + d / 2,
         );
         this.bulldozePreviewGroup.add(preview);

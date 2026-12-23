@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { AIRPORT_LIFT, METRES_TO_TILES, createAircraft, createTruck, hasAirport, setAirportNight, showParkedAircraft, standCount } from './Airport.js';
+import { AIRPORT_LIFT, METRES_TO_TILES, type AircraftKind, createAircraft, createTruck, hasAirport, setAirportNight, showParkedAircraft, standCount } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
 
 /**
@@ -43,14 +43,25 @@ const WINGSPAN = 15;
 /** The gear folds away between these heights. */
 const GEAR_DOWN = 6, GEAR_UP = 16;
 
-/** Lights on the airliner: red to port, green to starboard, white at the tail, and the two that flash. */
-const LIGHTS: { at: [number, number, number]; color: number; flash?: number }[] = [
-  { at: [-7.42, 1.73, 1.3], color: 0xff2818 },
-  { at: [7.42, 1.73, 1.3], color: 0x18ff50 },
-  { at: [0, 2.6, 6.15], color: 0xfff4e0 },
-  { at: [0, 3.02, 0.2], color: 0xff2010, flash: 0 },
-  { at: [0, 0.87, 0.2], color: 0xff2010, flash: 0.55 },
-];
+interface Lamp { at: [number, number, number]; color: number; flash?: number }
+/** Lights on each type of aircraft: red to port, green to starboard, white at the tail, and the two that flash. */
+const LIGHTS: Record<AircraftKind, Lamp[]> = {
+  airliner: [
+    { at: [-7.42, 1.73, 1.3], color: 0xff2818 },
+    { at: [7.42, 1.73, 1.3], color: 0x18ff50 },
+    { at: [0, 2.6, 6.15], color: 0xfff4e0 },
+    { at: [0, 3.02, 0.2], color: 0xff2010, flash: 0 },
+    { at: [0, 0.87, 0.2], color: 0xff2010, flash: 0.55 },
+  ],
+  // From client/public/models/jetliner/manifest.json: the winglets' roots, the tail cone and the fuselage's top and belly.
+  jetliner: [
+    { at: [-7.2, 2.7, 2.45], color: 0xff2818 },
+    { at: [7.2, 2.7, 2.45], color: 0x18ff50 },
+    { at: [0, 1.78, 7.5], color: 0xfff4e0 },
+    { at: [0, 1.9, 0.2], color: 0xff2010, flash: 0 },
+    { at: [0, 0.4, 0.2], color: 0xff2010, flash: 0.55 },
+  ],
+};
 /** A truck at a plane's forward right door, from the gate: it must be clear of the engine behind it. */
 const TRUCK_SIDE = 2.1, TRUCK_AT_DOOR = -6, TRUCK_HOME = -13.6;
 const TRUCK_SPEED = 3.5;
@@ -91,6 +102,7 @@ interface Truck {
 export interface Aircraft {
   model: THREE.Group;
   lights: THREE.Mesh[];
+  lamps: Lamp[];
   gear: THREE.Object3D;
   materials: THREE.Material[];
   opacity: number;
@@ -321,16 +333,18 @@ export class AirTraffic {
   /** Bring an airport's fleet up to its level: standing at the gates, or, when it has just been upgraded, on their way. */
   private addPlanes(airport: Airport, arriving: boolean): void {
     const { group, planes } = airport;
-    createAircraft(airport.level).forEach(({ model: aircraft, gate }, i) => {
+    createAircraft(airport.level).forEach(({ model: aircraft, kind, gate }, i) => {
       if (i < planes.length) return;
       aircraft.name = 'plane';
       aircraft.rotation.order = 'YXZ';
       const gear = aircraft.getObjectByName('gear')!;
-      const materials = [(gear as THREE.Mesh).material as THREE.Material];
-      const lights = LIGHTS.map(({ at, color }) => {
+      const materials = new Set<THREE.Material>();
+      aircraft.traverse(child => { if (child instanceof THREE.Mesh) materials.add(child.material as THREE.Material); });
+      const lamps = LIGHTS[kind];
+      const lights = lamps.map(({ at, color }) => {
         const light = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color }));
         light.position.set(...at);
-        materials.push(light.material);
+        materials.add(light.material);
         return light;
       });
       aircraft.add(...lights);
@@ -341,7 +355,7 @@ export class AirTraffic {
       // One plane starts on its way in, so a new airport has traffic at once.
       const away = arriving || i === 1;
       const plane: Plane = {
-        craft: { model: aircraft, lights, gear, materials, opacity: 1 }, shadow, truck, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
+        craft: { model: aircraft, lights, lamps, gear, materials: [...materials], opacity: 1 }, shadow, truck, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
         phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8,
         patience: PATIENCE, trip: null, expected: false, routed: false,
       };
@@ -551,7 +565,7 @@ export class AirTraffic {
     craft.gear.visible = gear > 0.02;
     craft.gear.scale.y = Math.max(0.02, gear);
     craft.lights.forEach((light, i) => {
-      const { flash } = LIGHTS[i];
+      const { flash } = craft.lamps[i];
       light.visible = lit && (flash === undefined || (this.time + flash) % 1.1 < 0.16);
       light.scale.setScalar(1 + this.night);
     });

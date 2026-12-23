@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { WALK_Y } from './RoadSurface.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { InstanceDetail } from './DetailLevels.js';
+import { simplifyBlocks } from './SimpleMesh.js';
 
 export interface PropPlacement { x: number; z: number; fx: number; fz: number }
 export type NvidiaPropKind = 'litter-bin' | 'storage-crate' | 'wood-pallet';
@@ -10,6 +12,30 @@ const KINDS: NvidiaPropKind[] = ['litter-bin', 'storage-crate', 'wood-pallet'];
 // Grounded, unit-size GLBs. Dimensions here follow CityZen's miniature streets.
 const SIZES: Record<NvidiaPropKind, number> = { 'litter-bin': 0.065, 'storage-crate': 0.095, 'wood-pallet': 0.11 };
 let templates: Promise<Map<NvidiaPropKind, Template>> | undefined;
+
+/**
+ * Finest detail kept at levels 1 and 2, as a share of a prop's size: about a
+ * pixel and a half where each level begins (DetailLevels: the prop 5% and 2%
+ * of the view's height). The scanned models are far finer than that.
+ */
+const LEVEL_STEPS = [0.03, 0.08];
+const simpler = new Map<NvidiaPropKind, Array<THREE.BufferGeometry | null>>();
+
+/** A prop's model at levels 1 and 2, made once. A model of several materials is kept whole. */
+function simplerModels(kind: NvidiaPropKind, { geometry, material }: Template): Array<THREE.BufferGeometry | null> {
+  let levels = simpler.get(kind);
+  if (!levels) {
+    if (Array.isArray(material) || geometry.groups.length > 1) levels = [geometry, geometry];
+    else {
+      geometry.computeBoundingBox();
+      const size = geometry.boundingBox!.getSize(new THREE.Vector3());
+      const across = Math.max(size.x, size.y, size.z);
+      levels = LEVEL_STEPS.map(step => simplifyBlocks(geometry, new THREE.Vector3().setScalar(step * across)));
+    }
+    simpler.set(kind, levels);
+  }
+  return levels;
+}
 
 function loadTemplates(): Promise<Map<NvidiaPropKind, Template>> {
   return templates ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
@@ -33,9 +59,13 @@ function loadTemplates(): Promise<Map<NvidiaPropKind, Template>> {
   });
 }
 
-/** Shared GLB resources, one instanced draw per prop type; no per-frame work. */
+/** Shared GLB resources, one instanced draw per prop type and level of detail. */
 export class NvidiaProps {
   readonly group = new THREE.Group();
+  /** Draws each prop as detailed as it looks: one for each kind, as each is its own size. */
+  private details = new Map(KINDS.map(kind => [kind, new InstanceDetail(SIZES[kind] * CELL_SIZE)] as const));
+  /** Each kind's mesh of every prop where it stands, which the details draw from. */
+  private sources: Array<[NvidiaPropKind, THREE.InstancedMesh]> = [];
   private loaded: Map<NvidiaPropKind, Template> | undefined;
   private loading = false;
   private placements: Record<NvidiaPropKind, readonly PropPlacement[]> = { 'litter-bin': [], 'storage-crate': [], 'wood-pallet': [] };
@@ -80,10 +110,20 @@ export class NvidiaProps {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
       this.group.add(mesh);
+      this.details.get(kind)!.add(mesh, simplerModels(kind, this.loaded!.get(kind)!));
+      this.sources.push([kind, mesh]);
     }
   }
 
+  /** Call before drawing each frame. */
+  prepareDraw(camera: THREE.Camera): void {
+    for (const detail of this.details.values()) detail.update(camera);
+  }
+
   clear(): void {
+    // The simpler models are kept for the next build; only their meshes go.
+    for (const [kind, mesh] of this.sources) this.details.get(kind)!.forget(mesh);
+    this.sources = [];
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       (child as THREE.InstancedMesh).dispose(); // Geometry/material belong to the shared cache.

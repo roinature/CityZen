@@ -70,6 +70,65 @@ export function simplifySolid(source: THREE.BufferGeometry, step: number): THREE
 }
 
 /**
+ * A model of blocks and panels, such as a building's kit pieces, with its
+ * corners gathered onto a grid of `step` (per axis, in the model's own units):
+ * anything finer than a step disappears. Unlike simplifySolid, each triangle
+ * keeps its own colours, facing and sharp edges, so a thin panel drawn from one
+ * side is never left showing its back. Returns the source when that would save
+ * little, and null when nothing is left.
+ */
+export function simplifyBlocks(source: THREE.BufferGeometry, step: THREE.Vector3): THREE.BufferGeometry | null {
+  const position = source.getAttribute('position');
+  const count = source.index?.count ?? position.count;
+  if (count / 3 <= ALREADY_SIMPLE) return source;
+  const at = (i: number) => source.index?.getX(i) ?? i;
+  const clusters = new Map<number, number>();
+  const clusterOf = new Int32Array(position.count).fill(-1);
+  const sums: number[] = [];
+  const cluster = (vertex: number): number => {
+    if (clusterOf[vertex] >= 0) return clusterOf[vertex];
+    const x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
+    const key = ((Math.round(x / step.x) + 1024) * 2048 + Math.round(y / step.y) + 1024) * 2048 + Math.round(z / step.z) + 1024;
+    let id = clusters.get(key);
+    if (id === undefined) {
+      id = sums.length / 4;
+      clusters.set(key, id);
+      sums.push(0, 0, 0, 0);
+    }
+    sums[id * 4] += x; sums[id * 4 + 1] += y; sums[id * 4 + 2] += z; sums[id * 4 + 3]++;
+    return clusterOf[vertex] = id;
+  };
+
+  /** The corners kept, as places in the source's list of corners. */
+  const corners: number[] = [];
+  const cornerCluster: number[] = [];
+  const seen = new Set<number>();
+  for (let i = 0; i < count; i += 3) {
+    const a = cluster(at(i)), b = cluster(at(i + 1)), c = cluster(at(i + 2));
+    if (a === b || b === c || a === c) continue;
+    // The same three corners in the same turn are one triangle; the other turn faces the other way, and stays.
+    const [p, q, r] = a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b];
+    const n = position.count;
+    const key = (p * n + q) * n + r;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    corners.push(i, i + 1, i + 2);
+    cornerCluster.push(a, b, c);
+  }
+  if (!corners.length) return null;
+  if (corners.length > count * 0.75) return source;
+  const out = pick(source, corners.map(at));
+  const places = new Float32Array(corners.length * 3);
+  cornerCluster.forEach((id, i) => {
+    for (let k = 0; k < 3; k++) places[i * 3 + k] = sums[id * 4 + k] / sums[id * 4 + 3];
+  });
+  out.setAttribute('position', new THREE.BufferAttribute(places, 3));
+  // Every triangle has corners of its own, so these are flat, as the kit pieces are.
+  if (source.hasAttribute('normal')) out.computeVertexNormals();
+  return out;
+}
+
+/**
  * Foliage with one leaf (or sprig) in `every`, each grown to cover for the
  * missing ones. Null when the foliage is not made of many like pieces.
  */

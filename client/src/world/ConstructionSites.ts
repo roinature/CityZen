@@ -274,7 +274,9 @@ export class ConstructionSites {
       const z = rect.z + rect.d * (0.5 + dz * (p - 0.5));
       const facade = THREE.MathUtils.clamp((p - 0.28) / 0.65, 0, 1);
       const cutoff = segment ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
-      prop.visible = confirmed >= site.start && (!this.transportOnly || isTransportType(site.building.type));
+      // Rollers and track layers come with the crew: none waits on a segment the crew has not reached.
+      prop.visible = confirmed >= site.start && !(pending && segment)
+        && (!this.transportOnly || isTransportType(site.building.type));
       prop.position.set(x, segment ? groundAt(x, z) + 0.04 : base, z);
       if (segment) {
         const yaw = Math.atan2(-dz, dx);

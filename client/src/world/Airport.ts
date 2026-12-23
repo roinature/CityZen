@@ -7,16 +7,18 @@ export const METRES_TO_TILES = 1 / 12;
 export const AIRPORT_LIFT = 0.02;
 /** The group of parked aircraft in an airport model, hidden while AirTraffic flies them. */
 const PARKED = 'parked-aircraft';
+/** The aircraft types: `airliner`, the original, and `jetliner`, a twin-jet with winglets. */
+export type AircraftKind = 'airliner' | 'jetliner';
 /**
  * The stands, in the airport's metres, whose boarding bridges are out from upgrade level `from` on (see
- * scripts/build-airport.mjs), and the paint of the plane at home on each.
+ * scripts/build-airport.mjs), and the type and paint of the plane at home on each.
  */
-const STANDS = [
-  { x: -38, z: 1, livery: 0x2452b8, from: 0 },
-  { x: 0, z: 2.6, livery: 0xc23a22, from: 0 },
-  { x: 38, z: 1, livery: 0x0f7a5c, from: 0 },
-  { x: 19, z: 1, livery: 0xd07a10, from: 1 },
-  { x: -19, z: 1, livery: 0x6a35a0, from: 1 },
+const STANDS: { x: number; z: number; livery: number; from: number; kind: AircraftKind }[] = [
+  { x: -38, z: 1, livery: 0x2452b8, from: 0, kind: 'airliner' },
+  { x: 0, z: 2.6, livery: 0xc23a22, from: 0, kind: 'jetliner' },
+  { x: 38, z: 1, livery: 0x0f7a5c, from: 0, kind: 'airliner' },
+  { x: 19, z: 1, livery: 0xd07a10, from: 1, kind: 'jetliner' },
+  { x: -19, z: 1, livery: 0x6a35a0, from: 1, kind: 'airliner' },
 ];
 /** How brightly windows are lit, 0 to 1; shared by every airport and plane. */
 const night = { value: 0 };
@@ -25,8 +27,8 @@ const MAX_LEVEL = 3;
 let site: { mesh: THREE.Mesh; from: number; to: number }[] = [];
 /** The whole airport at each level, put together the first time one is needed. */
 const templates = new Map<number, THREE.Group>();
-/** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top. */
-let airliner: THREE.Group | undefined;
+/** In metres, nose to -z, wheels at y = 0: a `body`, and a `gear` hung from its top, one mesh. */
+const aircraft = new Map<AircraftKind, THREE.Group>();
 /** The catering truck that calls at parked planes: in metres, facing +x, wheels on the apron. */
 let truck: THREE.Group | undefined;
 let pending: Promise<void> | undefined;
@@ -41,8 +43,10 @@ export function loadAirport(): Promise<void> {
       scene.updateMatrixWorld(true);
       return scene;
     };
-    const [airport, plane] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb')]);
-    if (!plane.getObjectByName('body') || !plane.getObjectByName('gear')) throw new Error('Airliner is missing a part');
+    const [airport, plane, jet] = await Promise.all([load('airport/airport.glb'), load('airliner/airliner.glb'), load('jetliner/jetliner.glb')]);
+    for (const model of [plane, jet]) {
+      if (!model.getObjectByName('body') || !(model.getObjectByName('gear') instanceof THREE.Mesh)) throw new Error('Aircraft is missing a part');
+    }
     const parts: typeof site = [], truckParts: THREE.Mesh[] = [];
     airport.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -59,7 +63,7 @@ export function loadAirport(): Promise<void> {
     // Moving things cast no shadow map shadow: see ShadowCache.
     truck = batchByMaterial(truckParts);
     for (const mesh of truck.children) mesh.castShadow = false;
-    airliner = plane;
+    aircraft.set('airliner', plane).set('jetliner', jet);
     site = parts;
   }).catch(error => { pending = undefined; throw error; });
 }
@@ -252,18 +256,26 @@ export function setAirportNight(amount: number): void {
 /** How many stands are in use at an upgrade level. */
 export const standCount = (level: number): number => STANDS.filter(stand => stand.from <= level).length;
 
-/** The aircraft of an airport at an upgrade level, those of lower levels first, each with a material of its own; the geometry is shared, so don't dispose it. */
-export function createAircraft(level: number): { model: THREE.Group; gate: { x: number; z: number } }[] {
-  if (!airliner) return [];
-  return STANDS.filter(stand => stand.from <= level).map(({ x, z, livery }) => {
-    const model = airliner!.clone();
-    let material: THREE.Material | undefined;
+/** The aircraft of an airport at an upgrade level, those of lower levels first, each with materials of its own; the geometry is shared, so don't dispose it. */
+export function createAircraft(level: number): { model: THREE.Group; kind: AircraftKind; gate: { x: number; z: number } }[] {
+  if (!aircraft.size) return [];
+  return STANDS.filter(stand => stand.from <= level).map(({ x, z, livery, kind }) => {
+    const model = aircraft.get(kind)!.clone();
+    const own = new Map<THREE.Material, THREE.Material>();
     model.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
-      if (!material) paint(material = child.material.clone() as THREE.Material, livery);
+      const source = child.material as THREE.Material;
+      let material = own.get(source);
+      if (!material) {
+        material = source.clone();
+        // The airliner's one textured material is repainted; the jetliner has a material for its tail.
+        if (kind === 'airliner') paint(material, livery);
+        else if (material.name === 'jetliner-livery') (material as THREE.MeshStandardMaterial).color.setHex(livery);
+        own.set(source, material);
+      }
       child.material = material;
     });
-    return { model, gate: { x, z } };
+    return { model, kind, gate: { x, z } };
   });
 }
 

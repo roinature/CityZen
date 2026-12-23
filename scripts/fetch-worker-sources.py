@@ -6,7 +6,7 @@ import urllib.request
 
 REVISION = '0943055db6ec570bcef9f2c8b41c9e5467c808f9'
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'client/assets-src/rocketbox'
-MODELS = ('Construction_Male_01', 'Fire_Male_01', 'Police_Male_01', 'Medical_Female_01')
+MODELS = ('Construction_Male_01', 'Fire_Male_01', 'Police_Male_01', 'Medical_Female_01', 'Gardener_Male_01')
 ANIMATIONS = (
     'Assets/Animations/all_animations_max_motextr_static/m_idle_breathe_01.max.fbx',
     'Assets/Animations/all_animations_max_motextr_xy/m_walk_fast_01.max.fbx',

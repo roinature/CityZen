@@ -22,6 +22,7 @@ import {
 import { getGround, setGround } from '../world/ground.js';
 
 function estimateBuildingTopWorldY(b: PlacedBuilding): number {
+  if (b.farm) return (b.developmentLevel ? 0.46 : 0.05) * CELL_SIZE;
   if (isZone(b.type)) {
     const level = b.developmentLevel ?? 0;
     if (level <= 0) return 0.08 * CELL_SIZE;
@@ -138,7 +139,7 @@ export class GridRaycaster {
     for (const b of state.buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
       if (pickable && !pickable(b.type)) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
       const x0 = b.position.x * CELL_SIZE;
       const z0 = b.position.z * CELL_SIZE;
       const x1 = (b.position.x + w) * CELL_SIZE;

@@ -1,0 +1,12 @@
+PolyPixel "Freebie_01" urban street kit
+
+Meshes and textures by PolyPixel (the kit's chalkboard is signed "PolyPixel Team"), a 2015 Maya scene
+distributed as a free sample pack named Freebie_01. Converted for CityZen by scripts/build-polypixel-street.py.
+
+Licence: NOT RECORDED. The pack arrived without a licence or readme file, and its terms have not been
+confirmed with the author. Settle them before these assets ship in a public build.
+
+Changes made for CityZen: one level of detail kept per piece, converted from centimetres to metres, recentred
+and turned to the game's placement convention, textures shrunk from 2048 px TGA to 128-1024 px JPEG/PNG,
+roughness and metal packed into one map. The newspaper box uses the kit's second livery ("National Gazette");
+the chalkboard writing is laid over a flat slate colour.

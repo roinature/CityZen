@@ -26,7 +26,7 @@ const main = boat(kind, 20, 20, 0, n('v', 1.5), n('turn', 0));
 const fleet = [main];
 if (q.has('fleet')) fleet.push(boat('ferry', 21, 23, 0.5, 0.8), boat('cargo', 27, 17, Math.PI, 0.55), boat('sailboat', 22, 18.5, -0.4, 0.45), boat('fishing', 26, 23, 2.4, 0.6));
 const camera = new THREE.PerspectiveCamera(n('fov', 40), 1280 / 760, 0.05, 3000);
-const post = new PostProcessing(renderer, 4); post.setSize(1280, 760);
+const post = new PostProcessing(renderer); post.setSize(1280, 760);
 const up = new THREE.Vector3();
 function frame(dt: number) {
   for (const b of fleet) {

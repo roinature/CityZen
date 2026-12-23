@@ -18,13 +18,13 @@ export interface TreePlacement {
   roll: number;
 }
 
-interface TreePart {
+export interface TreePart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   foliage: boolean;
 }
 
-interface TreeTemplate {
+export interface TreeTemplate {
   parts: TreePart[];
   proceduralTrunk: boolean;
   /** Foliage takes the city style's leaf colours; Flora trees keep their own (blossom, autumn leaves). */
@@ -129,8 +129,12 @@ function floraTemplate(plant: FloraPlant): Promise<TreeTemplate> {
   return pending;
 }
 
+/** The trunk under a template with `proceduralTrunk`, for a tree of scale 1. */
+export const treeTrunkGeometry = () => new THREE.CylinderGeometry(0.026, 0.042, 0.44, 6).translate(0, 0.22, 0);
+export const treeTrunkMaterial = () => new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.96 });
+
 /** The imported trees plus the Flora trees that suit the city style; a Flora tree that fails is left out. */
-async function templatesFor(style: CityStyleId): Promise<TreeTemplate[]> {
+export async function templatesFor(style: CityStyleId): Promise<TreeTemplate[]> {
   const [base, ...flora] = await Promise.allSettled([
     templateRequest ??= loadTreeTemplates().catch(error => { templateRequest = undefined; throw error; }),
     ...floraFor('tree', style).map(floraTemplate),
@@ -177,8 +181,8 @@ export class TreeModels {
   private loading = new Set<CityStyleId>();
   private placements: readonly TreePlacement[] = [];
   private style: CityStyle | undefined;
-  private readonly trunkGeometry = new THREE.CylinderGeometry(0.026, 0.042, 0.44, 6).translate(0, 0.22, 0);
-  private readonly trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.96 });
+  private readonly trunkGeometry = treeTrunkGeometry();
+  private readonly trunkMaterial = treeTrunkMaterial();
 
   /** The ground of the town these stand in, kept for a build that finishes after the download. */
   private ground: HeightField | null = null;

@@ -1,4 +1,4 @@
-import { isRoadDrivable, isZone, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
+import { isRoadDrivable, isZone, type BuildingType, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
 import type { Grid, Position } from '../types/grid.js';
 
 /** Lots are served by a street at most this many cells away, so blocks are twice as deep. */
@@ -24,10 +24,12 @@ export interface ZoneStreet {
  * between them, and a link to a road nearby. Land that existing roads already serve gets none, and
  * neither do strokes too shallow to hold a street. Streets take flat, vacant cells; only the link
  * may also cross zoned lots that nothing has been built on. None reach the map edge, where a road
- * would open a way out of town.
+ * would open a way out of town. `servesZone` selects which existing roads count as
+ * frontage and as places for the new streets to connect.
  */
 export function planZoneStreets(
   grid: Grid, positions: readonly Position[], buildings: readonly PlacedBuilding[],
+  servesZone: (type: BuildingType) => boolean = isRoadDrivable,
 ): ZoneStreet[] {
   if (positions.length < MIN_STREET * MIN_STREET) return [];
   const size = grid.length;
@@ -46,7 +48,7 @@ export function planZoneStreets(
   const isInland = (x: number, z: number) => x > 0 && z > 0 && x < size - 1 && z < size - 1;
   const hasRoad = (x: number, z: number) => {
     const b = occupant(x, z);
-    return !!b && isRoadDrivable(b.type);
+    return !!b && servesZone(b.type);
   };
 
   const streets: ZoneStreet[] = [];
@@ -171,7 +173,7 @@ export function planZoneStreets(
     const canCross = (x: number, z: number) => {
       if (x < minX || x > maxX || z < minZ || z > maxZ || !isInland(x, z) || !isFlat(x, z)) return false;
       const b = occupant(x, z);
-      return b ? isZone(b.type) && !b.developmentLevel : !grid[x][z].buildingId;
+      return b ? isZone(b.type) && !b.farm && !b.developmentLevel : !grid[x][z].buildingId;
     };
 
     const finished = new Set<number>();

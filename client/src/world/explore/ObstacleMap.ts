@@ -1,6 +1,7 @@
 import type { PascalBuilding } from './PascalInterior.js';
 import type { InteriorPlanId } from './InteriorPlans.js';
 import type { FloorPlan } from '../floorplans/FloorPlan.js';
+import type { ShopKind } from './PlayerWallet.js';
 
 /** A generated street door, in city cell coordinates. */
 export interface BuildingEntrance {
@@ -16,6 +17,8 @@ export interface BuildingEntrance {
   liveBuilding?: PascalBuilding;
   /** Service buildings walk the floors of their plan instead of a home layout. */
   floorPlan?: FloorPlan;
+  /** A shop: its door opens on what it sells instead of on rooms. */
+  shop?: ShopKind;
 }
 
 /** A box standing on the ground, in cells. */

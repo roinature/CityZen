@@ -451,7 +451,7 @@ export class BuildingFactory {
     }
     return hasServiceModel(type)
       ? buildServiceModelMesh(type, style)
-      : CityBuildings.createServiceModelMesh(type, style);
+      : CityBuildings.createServiceModelMesh(type, style, undefined, 'S', true);
   }
 
   createPreview(
@@ -462,7 +462,7 @@ export class BuildingFactory {
     facing?: WaterfrontFacing,
     conduitConnections?: ConduitConnections,
     crossingRailOrientation?: RoadOrientation,
-    zoneInfo?: { density?: ZoneDensity; developmentLevel?: number },
+    zoneInfo?: { density?: ZoneDensity; developmentLevel?: number; color?: string },
     flipped = false,
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
@@ -472,7 +472,7 @@ export class BuildingFactory {
 
     if (isZone(type)) {
       const group = new THREE.Group();
-      const zoneColor = getZoneColor(type as ZoneType, zoneInfo?.density);
+      const zoneColor = zoneInfo?.color ?? getZoneColor(type as ZoneType, zoneInfo?.density);
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w * 0.9, 0.08, d * 0.9),
         new THREE.MeshLambertMaterial({

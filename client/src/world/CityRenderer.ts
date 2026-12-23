@@ -1,12 +1,12 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
-import type { BusControl, CabControl, CrowdHit, CrowdStriker } from './people/Crowd.js';
+import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
 import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
 import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
 import {
-  operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
+  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -18,6 +18,7 @@ import { BridgeStructures } from './BridgeStructures.js';
 import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
+import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
 import { EmergencyEffects } from './EmergencyEffects.js';
@@ -53,9 +54,11 @@ export class CityRenderer {
   private nextOpening = Infinity;
   private boundBuildings?: number;
   private buildings = new CityBuildings();
+  private cropSeason: CropSeason = 'spring';
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
   private furniture = new StreetFurniture();
+  private wildGrass = new WildGrass();
   private utilities = new UtilityOverlay();
   private waterImports = '[]';
   /** See setGround. */
@@ -106,6 +109,7 @@ export class CityRenderer {
       this.railSurface.group,
       this.bridges.group,
       this.furniture.group,
+      this.wildGrass.group,
       this.utilities.powerLinesGroup,
       this.utilities.layerGroup,
       this.serviceCoverage.group,
@@ -316,6 +320,16 @@ export class CityRenderer {
     return this.furniture.crowd.startProtest(buildingId);
   }
 
+  /** Everyone out walking in town, for a bullet to find. */
+  walkers(): readonly Walker[] {
+    return this.furniture.crowd.walkers;
+  }
+
+  /** One of `walkers()` is shot, by a bullet going the way of the unit vector (dx, dz). */
+  shootWalker(walker: Walker, dx: number, dz: number, power: number): boolean {
+    return this.furniture.crowd.shoot(walker, dx, dz, power);
+  }
+
   /** An ambulance is on its way to someone knocked down: they lie there until it takes them. */
   awaitHelp(fallenId: number): void {
     this.furniture.crowd.awaitHelp(fallenId);
@@ -342,6 +356,7 @@ export class CityRenderer {
     this.onGround(() => {
       this.distant = distant;
       this.furniture.setDistant(distant);
+      this.wildGrass.group.visible = !distant;
       this.syncImpostor();
     });
   }
@@ -349,7 +364,9 @@ export class CityRenderer {
   /** Call last before drawing each frame, paused or not: draws plants and houses as detailed as they look. */
   prepareDraw(camera: THREE.Camera): void {
     if (!this.distant) this.buildings.prepareDraw(camera);
+    this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
+    if (!this.distant) this.wildGrass.prepareDraw(camera);
   }
 
   isDistant(): boolean {
@@ -448,6 +465,8 @@ export class CityRenderer {
   }
 
   updateConstructionClock(state: CityState): void {
+    if (this.cropSeason !== getCropSeason(state.clock?.gameDay ?? 0)
+      && state.buildings.some(b => b.farm?.use === 'crops')) this.needsSync = true;
     // Water starting or ceasing to come in from a neighbour changes which lots have any.
     const imports = JSON.stringify(state.resources.waterImports ?? []);
     const waterChanged = this.state?.id === state.id && imports !== this.waterImports;
@@ -520,7 +539,7 @@ export class CityRenderer {
 
   getBuildingFootprint(building: PlacedBuilding): GridRect {
     return this.buildings.getDevelopedLot(building)
-      ?? { ...building.position, ...getEffectiveSize(building.type, building.orientation) };
+      ?? buildingFootprint(building);
   }
 
   private selectedVariant(building: PlacedBuilding): string {
@@ -670,6 +689,13 @@ export class CityRenderer {
     return Math.max(this.getObstacles().heightNear(x, z, radius), this.deck?.heightAt(x, z) ?? 0);
   }
 
+  private readonly blocksDog = (x: number, z: number, y: number) => this.getObstacles().hits(x, z, 0.03, y);
+
+  /** Where the player is walking, in the town's cells, or null: the farm dogs come over and walk along. */
+  setVisitor(visitor: { x: number; z: number } | null): void {
+    this.buildings.setVisitor(visitor, this.blocksDog);
+  }
+
   /** What stands where, for walking, sailing and flying through the city. */
   getObstacles(): ObstacleMap {
     return this.onGround(() => {
@@ -687,6 +713,7 @@ export class CityRenderer {
   }
 
   private rebuild(state: CityState): void {
+    this.cropSeason = getCropSeason(state.clock?.gameDay ?? 0);
     this.obstacles = null;
     this.entranceRoad.visible = !this.entranceBlocked && (state.buildings.length === 0
       || state.buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE)));
@@ -721,7 +748,8 @@ export class CityRenderer {
         this.railSurface.rebuild(state.buildings, state.grid.length, style);
         this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
         this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
-        this.furniture.alignStreetlightGlow(this.surface!.geometry);
+        this.furniture.alignStreetlightGlow(this.surface!.geometry, this.roadSurface.detailMeshes());
+        this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
       });
     }
     // People ride the lines that have buses on them.
@@ -738,7 +766,7 @@ export class CityRenderer {
       homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
     });
     this.buildings.rebuild(state.buildings, roads, {
-      style, skyline: look.skyline, featuredApartment: true, ground: this.ground,
+      style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid, cropSeason: this.cropSeason,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
@@ -839,7 +867,8 @@ export class CityRenderer {
   private clearSurface(): void {
     if (!this.surface) return;
     this.scene.remove(this.surface);
-    this.surface.geometry.dispose();
+    // Its fine detail is in children, which share its material.
+    this.surface.traverse(object => (object as THREE.Mesh).geometry?.dispose());
     (this.surface.material as THREE.Material).dispose();
     this.surface = null;
   }
@@ -859,6 +888,7 @@ export class CityRenderer {
     this.impostorMassing = null;
     this.disposeImpostor();
     this.furniture.clear();
+    this.wildGrass.clear();
     this.utilities.clear();
     this.emergencies.clear();
     this.workers.clear();

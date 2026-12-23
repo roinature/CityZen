@@ -7,6 +7,7 @@ export enum BuildingType {
   ZONE_RESIDENTIAL = 'zone_residential',
   ZONE_COMMERCIAL = 'zone_commercial',
   ZONE_INDUSTRIAL = 'zone_industrial',
+  ZONE_AGRICULTURE = 'zone_agriculture',
 
   // Roads (4 tiers)
   ROAD_DIRT = 'road_dirt',
@@ -116,6 +117,7 @@ export const ZONE_TYPES = [
   BuildingType.ZONE_RESIDENTIAL,
   BuildingType.ZONE_COMMERCIAL,
   BuildingType.ZONE_INDUSTRIAL,
+  BuildingType.ZONE_AGRICULTURE,
 ] as const;
 
 /** Selectable road tools; roundabout variants are chosen automatically on placement. */
@@ -305,6 +307,21 @@ export function canCrossRail(type: BuildingType): boolean {
     || type === BuildingType.ROAD_STREET
     || type === BuildingType.ROAD_AVENUE
     || type === BuildingType.ROAD_HIGHWAY;
+}
+
+/** Linear roads from smallest to biggest: each may be built over the ones before it. */
+export const ROAD_UPGRADE_ORDER = [
+  BuildingType.ROAD_DIRT,
+  BuildingType.ROAD_STREET,
+  BuildingType.ROAD_AVENUE,
+  BuildingType.ROAD_HIGHWAY,
+] as const;
+
+/** Whether a `type` road may be built over an `occupant` road, replacing it (e.g. a street over a dirt road). */
+export function upgradesRoad(type: BuildingType, occupant: BuildingType): boolean {
+  const order = ROAD_UPGRADE_ORDER as readonly BuildingType[];
+  const from = order.indexOf(occupant);
+  return from >= 0 && order.indexOf(type) > from;
 }
 
 export function isUtilityConduit(type: BuildingType): type is UtilityConduitType {
@@ -526,6 +543,7 @@ export interface PlacedBuilding {
   retireAt?: number;
   developmentLevel?: number;
   developedAt?: number;
+  farm?: import('../constants/agriculture.js').FarmParcel;
   density?: ZoneDensity;
   orientation?: RoadOrientation;
   /**
