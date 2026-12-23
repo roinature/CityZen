@@ -2208,9 +2208,14 @@ const desktopReady = __DESKTOP_BUILD__
   : Promise.resolve(null);
 
 // --- Options Panel ---
+/** The cell lines show in the map view, and in street view only while building. */
+function gridShown(options: GameOptions): boolean {
+  return options.showGrid && (!exploreMode.isActive() || exploreMode.isBuilding());
+}
+
 function applyOptions(options: GameOptions): void {
-  // Grid visibility
-  gridHelper.visible = options.showGrid;
+  // Grid visibility (also kept in step with explore mode every frame).
+  gridHelper.visible = gridShown(options);
 
   // Cars & boats
   carManager.setEnabled(options.showCars);
@@ -2613,6 +2618,7 @@ function gameLoop(now = performance.now()): void {
   const townsLabelled = townLabels.setViewHeight(sceneManager.getFrustumSize());
   territoryControls.setTownsLabelled(townsLabelled);
   connectionMarkers.setHidden(exploreMode.isActive() || explorePicking !== null);
+  gridHelper.visible = gridShown(optionsPanel.getOptions());
   connectionMarkers.setCompact(townsLabelled);
   territoryControls.update(sceneManager.camera, canvas, connectionMarkers.locate(sceneManager.camera, canvas));
   connectionMarkers.update(canvas, territoryControls.getBoxes());
