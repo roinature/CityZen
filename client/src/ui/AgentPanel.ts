@@ -3,7 +3,7 @@ import {
   type AgentLimits, type AgentMode, type AgentStep, type AgentStepResult,
 } from '@cityzen/shared';
 import { AgentController, type AgentLogEntry, type AgentProposal, type AgentTowns } from '../agent/AgentController.js';
-import { WEBGPU_MODELS, loadWebGpuModel, openAiCompatibleModel, webGpuAvailable } from '../agent/llm.js';
+import { WEBGPU_MODELS, loadWebGpuModel, openAiCompatibleModel, webGpuAvailable, type LlmEngine } from '../agent/llm.js';
 
 const STORE_KEY = 'cityzen_ai_mayor';
 const LOG_LIMIT = 60;
@@ -193,6 +193,11 @@ export class AgentPanel {
 
   isAutopilot(): boolean {
     return this.controller.isAutopilot();
+  }
+
+  /** Lends the loaded model to another feature; rejects when none is loaded or the mayor is thinking. */
+  useModel<T>(what: string, run: (engine: LlmEngine, signal: AbortSignal) => Promise<T>): Promise<T> {
+    return this.controller.borrow(what, run);
   }
 
   dispose(): void {

@@ -50,6 +50,38 @@
 
 .pascal-editor-retry { padding: 1rem; }
 
+.pascal-editor-ai {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #52645b;
+}
+
+.pascal-editor-ai[hidden],
+.pascal-editor-ai [hidden] { display: none; }
+
+.pascal-editor-ai input {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #52645b;
+  border-radius: 6px;
+  background: #222927;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.pascal-editor-ai-log {
+  flex-basis: 100%;
+  max-height: 7.5rem;
+  overflow-y: auto;
+}
+
+.pascal-editor-ai-log p + p { margin-top: 0.15rem; }
+.pascal-editor-ai-log p.bad { color: #ffb4a8; }
+
 @media (max-width: 950px) {
   .pascal-editor { width: 100vw; }
 }

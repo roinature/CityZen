@@ -3,6 +3,7 @@ import type { BuildingTarget, PascalBuilding, PascalScene } from '../world/explo
 import { readPascalBuilding } from '../world/explore/PascalInterior.js';
 import { getPascalTemplate, getStackedPascalTemplate, makeInteriorPlan } from '../world/explore/InteriorPlans.js';
 import { JUNIPER_COURT_MODEL, JUNIPER_COURT_SCENE } from '../world/JuniperCourt.js';
+import { PascalDesignAssistant, type UseModel } from './PascalDesignAssistant.js';
 import './styles/pascal-editor.css';
 
 interface Project {
@@ -25,6 +26,7 @@ export class PascalBuildingEditor {
   private readonly status: HTMLElement;
   private readonly retry: HTMLButtonElement;
   private readonly closeButton: HTMLButtonElement;
+  private readonly assistant: PascalDesignAssistant;
   private projects: Record<string, Project> = {};
   private cityId: string | null = null;
   private session: AbortController | null = null;
@@ -38,6 +40,7 @@ export class PascalBuildingEditor {
     private readonly apply: (lotId: string, plan: PascalBuilding) => void,
     private readonly clear: () => void,
     private readonly openConnection: () => Promise<PascalConnection>,
+    useModel: UseModel,
   ) {
     this.dialog.className = 'pascal-editor';
     this.dialog.setAttribute('aria-labelledby', 'pascal-editor-title');
@@ -56,6 +59,8 @@ export class PascalBuildingEditor {
     this.retry = this.dialog.querySelector('.pascal-editor-retry button')!;
     this.closeButton = this.dialog.querySelector('header button')!;
     this.closeButton.addEventListener('click', () => this.dialog.close());
+    this.assistant = new PascalDesignAssistant(this.frame, useModel);
+    this.dialog.querySelector('header')!.after(this.assistant.element);
     this.dialog.addEventListener('close', () => {
       if (!this.dialog.open && !this.nativeWindow) {
         this.previewUntil = Date.now() + 6000;
@@ -107,6 +112,7 @@ export class PascalBuildingEditor {
     clearTimeout(this.refreshTimer);
     this.frame.removeAttribute('src');
     this.frame.hidden = true;
+    this.assistant.setAvailable(false);
   }
 
   private persist(): boolean {
@@ -166,6 +172,7 @@ export class PascalBuildingEditor {
       } else {
         this.frame.src = connection.editorUrl?.(project.id) ?? `${connection.origin}/project/${encodeURIComponent(project.id)}`;
         this.frame.hidden = false;
+        this.assistant.setAvailable(!!connection.assistant);
       }
       this.status.textContent = remembered ? 'Pascal autosaves to CityZen' : 'Connected. CityZen could not store a local copy.';
       if ((!fresh && project.version !== revision!.version) || (fresh && !target.template && (target.initialFloors ?? 1) > 1)) {

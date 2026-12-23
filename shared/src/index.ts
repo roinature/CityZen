@@ -242,7 +242,7 @@ export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES
 export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export {
   AGENT_BUILDABLE, AGENT_CONNECT_CATEGORIES, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
-  MAX_AGENT_ZONE_LOTS, agentBriefing, agentMessages, agentSystemPrompt, executeAgentPlan, findBuildSite, findZoneLots, parseAgentPlan, summarizeSurvey,
+  MAX_AGENT_ZONE_LOTS, agentBriefing, agentMessages, agentSystemPrompt, executeAgentPlan, extractJson, findBuildSite, findZoneLots, parseAgentPlan, summarizeSurvey,
 } from './logic/agentPlan.js';
 export type {
   AgentCommandTarget, AgentContext, AgentLimits, AgentMode, AgentOp, AgentPlan, AgentStep, AgentStepResult, AgentZoneKind, ParsedAgentPlan,
