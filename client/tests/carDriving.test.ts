@@ -414,3 +414,16 @@ test('swimming splashes with every stroke, louder than treading water, and jumpi
   assert.ok(Math.min(...last) > Math.max(...treading), 'and louder');
   swimmer.dispose();
 });
+test('a car fording a puddle splashes going in and sloshes through, then goes quiet on dry road', () => {
+  const car = new CarTraveller(false); const world = waterFixture(1, 2);
+  const splashes: Array<{ x: number; s: number }> = [];
+  world.onSplash = (s: number) => splashes.push({ x: car.x, s });
+  car.v = 1.2;
+  for (let i = 0; i < 400 && car.x < 5; i++) car.update(1/60, {...idle, forward:true}, world);
+  assert.ok(car.x >= 5, `crossed (to ${car.x.toFixed(2)})`);
+  assert.ok(splashes.length >= 2, `splashed ${splashes.length} times`);
+  assert.ok(splashes[0].s > 0.4 && splashes[0].x < 1.4, 'a big splash driving in');
+  assert.ok(splashes.every(({ x }) => x >= 0.9 && x < 2.2), 'all of them in the water');
+  assert.ok(splashes.length >= 2 && splashes.slice(1).every(({ s }) => s < splashes[0].s), 'sloshing quieter than the way in');
+  car.dispose();
+});
