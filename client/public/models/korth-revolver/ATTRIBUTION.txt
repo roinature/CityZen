@@ -1,0 +1,8 @@
+Korth revolver (Korth Super Sport)
+Source: user-supplied Separated_Korth.fbx.
+No author or license included with the supplied file. No redistribution license is asserted.
+Changes: the 22 separated parts share one origin and were kept assembled; the single grey
+material was replaced with PBR finishes per part (polished stainless steel, satin steel sights,
+dark blued trigger and hammer, dark walnut grip); normalized axes, pivot and scale to the game's
+revolver (grip at the origin, barrel along +X, muzzle at x = 0.23); Draco-compressed.
+Built by scripts/convert-korth.py.
