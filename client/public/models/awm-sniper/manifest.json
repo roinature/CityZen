@@ -1,0 +1,38 @@
+{
+  "source": "ai_awm_LOD_00.fbx",
+  "sourceBytes": 6706156,
+  "sourceTriangles": 247462,
+  "sourceParts": 49,
+  "triangles": 60000,
+  "bytes": 162116,
+  "compression": "KHR_draco_mesh_compression",
+  "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
+  "boundsMin": [
+    -0.2708,
+    -0.0282,
+    -0.0438
+  ],
+  "boundsMax": [
+    0.9191,
+    0.2082,
+    0.0459
+  ],
+  "muzzle": [
+    0.9191,
+    0.1135
+  ],
+  "axis": "Y-up, barrel along +X, grip at the origin (same frame as ak-74.glb / createGun('rifle'))",
+  "scale": 0.9725,
+  "length": 1.1899,
+  "scope": "Included in the source FBX: scope tube, objective and ocular bells, elevation, windage and parallax turrets, two rings on the top rail, and lens discs.",
+  "lensFaces": 632,
+  "materials": [
+    "AWM olive drab polymer chassis and stock",
+    "AWM olive drab rubber butt pad",
+    "AWM parkerized steel barrel, receiver and action",
+    "AWM matte black anodized sniper scope and rings",
+    "AWM scope blue-green anti-reflective coated lenses"
+  ],
+  "notes": "Accuracy International AWM with its sniper scope mounted: olive-drab polymer thumbhole chassis, stock and cheek piece, dark rubber butt pad, parkerized steel barrel, receiver, bolt, muzzle brake, magazine and top rail, matte black anodized scope and rings, blue-green coated lenses.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}

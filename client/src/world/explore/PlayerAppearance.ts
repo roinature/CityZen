@@ -286,7 +286,7 @@ export function lookTextures(
  */
 /** Where each gun's barrel ends, in its own metres: along it, and up from the grip. */
 const MUZZLES: Record<GunShape, [number, number]> = {
-  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04],
+  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], sniper: [0.919, 0.1135],
 };
 
 /** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
@@ -337,6 +337,16 @@ export function createGun(shape: GunShape): THREE.Group {
       barrel(0.2, 0.016, 0.1, 0.085);
       box(steel, 0.03, 0.09, 0.024, 0.08, -0.04);
       break;
+    case 'sniper':
+      // A long bolt-action rifle with a thumbhole stock and a scope on top, until the AWM loads.
+      box(wood, 0.36, 0.08, 0.04, -0.2, 0.01, 0.08);
+      box(steel, 0.3, 0.05, 0.036, 0.08, 0.1);
+      box(wood, 0.36, 0.04, 0.04, 0.36, 0.085);
+      barrel(0.62, 0.011, 0.61, 0.1135);
+      barrel(0.34, 0.018, 0.12, 0.17);
+      box(steel, 0.03, 0.1, 0.026, 0.0, -0.03, 0.2);
+      box(steel, 0.06, 0.07, 0.014, 0.13, 0.02);
+      break;
   }
   group.userData.muzzle = MUZZLES[shape];
   // The pistol and the rifle get their modelled Glock 17 / AK-74 once it has loaded.
@@ -358,14 +368,16 @@ export function disposeGun(gun: THREE.Object3D): void {
 
 
 /**
- * The modelled guns: the Glock 17 stands in for the 9 mm pistol and the AK-74 for
- * the rifle. Both GLBs are Draco-compressed and exported in the procedural guns'
+ * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the AK-74 for
+ * the rifle and the Accuracy International AWM (with its sniper scope) for the
+ * sniper rifle. The GLBs are Draco-compressed and exported in the procedural guns'
  * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
  * so they drop straight into the group createGun hands out.
  */
 export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   pistol: 'glock-17/glock-17.glb',
   rifle: 'ak-74/ak-74.glb',
+  sniper: 'awm-sniper/awm-sniper.glb',
 };
 
 const templates = new Map<GunShape, THREE.Group>();

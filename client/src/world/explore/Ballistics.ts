@@ -20,6 +20,8 @@ export const GUN_SPECS: Record<GunShape, GunSpec> = {
   smg: { interval: 0.085, range: 10, pellets: 1, spread: 0.03, power: 0.3 },
   shotgun: { interval: 0.9, range: 6, pellets: 8, spread: 0.07, power: 0.5 },
   rifle: { interval: 0.13, range: 24, pellets: 1, spread: 0.01, power: 0.7 },
+  // Bolt-action: slow between shots, but it reaches furthest and shoots straightest and hardest.
+  sniper: { interval: 1.5, range: 48, pellets: 1, spread: 0.002, power: 1 },
 };
 
 export interface Vec3 { x: number; y: number; z: number }

@@ -50,6 +50,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
 
   ['glock-17/glock-17', 'Glock 17', 'Props', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
   ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
+  ['awm-sniper/awm-sniper', 'Accuracy International AWM', 'Props', 'The sniper rifle sold in the gun shop and carried by the player: an olive-drab polymer thumbhole chassis and stock, parkerized steel barrel, receiver and muzzle brake, and a matte black sniper scope with blue-green coated lenses mounted on the top rail.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],
