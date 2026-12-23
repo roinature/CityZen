@@ -20,6 +20,23 @@ The game caches the last playable design in the browser. They are independent of
 
 The Juniper Court walkthrough check is in [check-juniper-court.mjs](../scripts/check-juniper-court.mjs). The browser integration check is in [check-pascal-live-editor.mjs](../scripts/check-pascal-live-editor.mjs). It accepts `PASCAL_URL` and `QA_URL` for the editor and game under test. The desktop runtime integration test runs with `CITYZEN_TEST_PASCAL=1 go test ./internal/pascal`.
 
+## Ask the AI for a change
+
+In the web build, the editor has a bar under its title where you describe a change in words, such as "add a bedroom in the back left corner and furnish it". It uses the model loaded in **AI mayor**, so load one there first. The desktop app's editor does not have the bar.
+
+The model answers with a short plan, and the editor carries it out with Pascal's own agent tools on the floor you are viewing. Each step is listed with what it did or why it was refused, and refused steps get one more try. **Undo AI changes** takes the whole plan back until you edit by hand; after that, use the editor's own undo. If the result breaks the importer's rules above, the bar says which one and CityZen keeps the last playable version.
+
+| Piece | Where | What |
+|---|---|---|
+| Prompt, plan format, parser | [designPlan.ts](../client/src/agent/designPlan.ts) | Pure and tested ([designPlan.test.ts](../client/tests/designPlan.test.ts)) |
+| The bar | [PascalDesignAssistant.ts](../client/src/ui/PascalDesignAssistant.ts) | Briefing, model turn, run, one retry, undo |
+| Messages between game and editor | [pascalAgentProtocol.ts](../client/src/desktop/pascalAgentProtocol.ts) | `describe`, `run`, `undo` over `postMessage`, same origin only |
+| Editor side | [agent-bridge.ts](../pascal-embed/src/agent-bridge.ts) | Checks each step against Pascal's contract and runs its operation as one undo step |
+
+The model is offered the tools in `DESIGN_TOOLS`: `create_room`, `add_wall`, `furnish_room`, `place_in_room`, `paint`, `delete_node`, `delete_zone`, `add_level`, `duplicate_level` and `create_roof`. The editor refuses any other. To offer another of Pascal's tools, add it to `DESIGN_TOOLS`, to `FIELDS`, `DESIGN_PLAN_SCHEMA`, the TOOLS text and `readStep` in designPlan.ts, then run `npm run pascal:build`. Only tools with an entry in Pascal's `AGENT_OPERATIONS` can run this way.
+
+[check-pascal-design-assistant.mjs](../scripts/check-pascal-design-assistant.mjs) drives the bar in a browser with a scripted model. It needs the dev server and a built editor.
+
 ## Authoring a reusable building template
 
 1. Create or edit the design in the [Pascal Editor](https://github.com/pascalorg/editor). Codex can use the local Pascal MCP to create and edit the same projects. To restore a project from a CityZen JSON file, create a Pascal project and call `save_scene` with its `projectId`, `includeCurrentScene: false` and the parsed JSON as `graph`.

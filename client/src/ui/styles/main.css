@@ -6351,3 +6351,226 @@ textarea.ai-input {
   white-space: pre-wrap;
 }
 .ai-steps li.ai-automatic { border-left-style: dashed; }
+
+/* ── Town hall chat ───────────────────────────────────────── */
+
+.city-chat {
+  position: fixed;
+  left: calc(max(12px, var(--ui-left)) + 66px);
+  bottom: calc(max(12px, var(--ui-bottom, 0px)) + 84px);
+  width: min(350px, calc(100vw - 90px));
+  height: min(560px, calc(100dvh - 190px));
+  display: flex;
+  flex-direction: column;
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-edge);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgb(7 16 11 / 46%);
+  /* Under the build rail's fly-out menus, which open over the same strip of screen. */
+  z-index: 29;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.city-chat[hidden],
+.city-chat [hidden] {
+  display: none;
+}
+
+.city-chat header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 8px 14px;
+  border-bottom: 1px solid var(--hud-edge);
+}
+
+.city-chat h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.city-chat-people {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--hud-muted);
+}
+
+.city-chat-agenda {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--hud-edge);
+  font-size: 12px;
+}
+
+.city-chat-agenda summary {
+  cursor: pointer;
+  color: var(--hud-accent);
+  font-weight: 600;
+}
+
+.city-chat-agenda ul {
+  margin: 6px 0 2px;
+  padding-left: 18px;
+  color: var(--hud-muted);
+  line-height: 1.4;
+}
+
+.city-chat-messages {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.city-chat-bubble {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 7px 10px 5px;
+  border-radius: 4px 12px 12px 12px;
+  background: #ffffff12;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.city-chat-bubble.city-chat-mine {
+  align-self: flex-end;
+  border-radius: 12px 4px 12px 12px;
+  background: #314c3b;
+}
+
+.city-chat-bubble strong {
+  display: block;
+  font-size: 12px;
+}
+
+.city-chat-bubble strong small {
+  font-weight: 400;
+  color: var(--hud-muted);
+}
+
+.city-chat-bubble p {
+  margin: 1px 0 0;
+  white-space: pre-wrap;
+}
+
+.city-chat-bubble time {
+  display: block;
+  margin-top: 2px;
+  text-align: right;
+  font-size: 10px;
+  color: var(--hud-muted);
+}
+
+.city-chat-steps {
+  margin: 6px 0 0;
+  padding: 6px 0 0 16px;
+  border-top: 1px solid #ffffff1a;
+  font-size: 12px;
+  color: var(--hud-muted);
+}
+
+.city-chat-steps .city-chat-ok { list-style-type: "✓ "; }
+.city-chat-steps .city-chat-failed { list-style-type: "✗ "; color: #ffb4a8; }
+
+.city-chat-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.city-chat-notice {
+  align-self: center;
+  max-width: 92%;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #0000002e;
+  color: var(--hud-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.city-chat-typing,
+.city-chat-hint {
+  margin: 0;
+  padding: 0 14px 6px;
+  font-size: 11px;
+  color: var(--hud-muted);
+}
+
+.city-chat-typing { font-style: italic; }
+
+.city-chat-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hud-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.city-chat form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--hud-edge);
+}
+
+.city-chat textarea {
+  flex: 1;
+  min-height: 34px;
+  max-height: 96px;
+  padding: 7px 10px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 16px;
+  background: #ffffff0d;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  resize: none;
+  field-sizing: content;
+}
+
+.city-chat textarea:focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -1px;
+}
+
+.tool-round-btn[data-badge]::after {
+  content: attr(data-badge);
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #e2574c;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .city-chat {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    height: min(440px, calc(100dvh - 200px));
+  }
+}

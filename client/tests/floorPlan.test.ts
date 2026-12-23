@@ -19,6 +19,8 @@ const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads, SIDES } = await import('../src/world/RoadSurface.ts');
 const { BuildingInterior } = await import('../src/world/explore/BuildingInterior.ts');
 const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
+const { shopFloorPlan } = await import('../src/world/floorplans/shops.ts');
+const { SHOP_KINDS } = await import('../src/world/explore/PlayerWallet.ts');
 
 const plans = Object.entries(FLOOR_PLANS) as Array<[BuildingType, NonNullable<(typeof FLOOR_PLANS)[BuildingType]>]>;
 const station = FLOOR_PLANS[BuildingType.FIRE_STATION]!;
@@ -160,6 +162,36 @@ test('every room on every storey can be walked to from the street door and by li
       assert.equal(interior.liftDestination(up[0], up[1]), plan.floors[level + 1].name);
       start = interior.takeLift(up[0], up[1])!;
     }
+    await interior.ready;
+    interior.dispose();
+  }
+});
+
+test('a shop floor is walked from its door up to the counter, never behind it', async () => {
+  for (const kind of SHOP_KINDS) {
+    assert.deepEqual(validateFloorPlan(shopFloorPlan(kind), { w: 1.2, d: 1.3 }), [], kind);
+    const interior = new BuildingInterior();
+    // The shop's plan comes from what it sells; the entrance names no plan of its own.
+    interior.enter({ key: kind, x: 5, z: 5, fx: 0, fz: 1, label: kind, name: kind, shop: kind });
+    assert.equal(interior.shop, kind);
+    assert.ok(interior.group.getObjectByName('shopkeeper'), `${kind}: nobody behind the counter`);
+    const start = interior.entryPosition();
+    assert.ok(!interior.blocked(start.x, start.z, RADIUS), `${kind}: start is blocked`);
+    assert.ok(!interior.atCounter(start.x, start.z), `${kind}: served at the door`);
+    const step = 0.015;
+    const queue = [[0, 0]], seen = new Set(['0,0']);
+    for (let i = 0; i < queue.length; i++) {
+      for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = queue[i][0] + ox, nz = queue[i][1] + oz, key = `${nx},${nz}`;
+        if (seen.has(key) || interior.blocked(start.x + nx * step, start.z + nz * step, RADIUS)) continue;
+        seen.add(key);
+        queue.push([nx, nz]);
+      }
+    }
+    const walked = queue.map(([x, z]) => [start.x + x * step, start.z + z * step]);
+    assert.ok(walked.some(([x, z]) => interior.atCounter(x, z)), `${kind}: the counter cannot be reached`);
+    // Behind the counter is the shopkeeper's: the back wall's shelves stay out of reach.
+    assert.ok(!walked.some(([, z]) => z < 5 + 0.7 - 0.35 - 0.35 - 0.04), `${kind}: walked behind the counter`);
     await interior.ready;
     interior.dispose();
   }

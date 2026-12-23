@@ -40,7 +40,23 @@ export type AgentStep =
   | { op: 'road'; to: Position; from?: Position; kind?: RoadKind; why?: string }
   /** Lays out a new block of streets on the open land nearest `near`. */
   | { op: 'streets'; near: Position; size: StreetBlockSize; why?: string }
-  | { op: 'wait'; why?: string };
+  | { op: 'wait'; why?: string }
+  | AgentOfficeStep;
+
+/**
+ * Steps that change the administration instead of the town: its long-term goals and its staff.
+ * They are carried out by `AgentCommandTarget.office` (see agentStaff.ts), not by game commands.
+ */
+export type AgentOfficeStep =
+  /** Adds a long-term goal to the agenda, owned by the mayor or a member of staff. */
+  | { op: 'goal'; goal: string; owner?: string; why?: string }
+  | { op: 'closeGoal'; goalId: string; outcome: 'done' | 'dropped'; why?: string }
+  /** Creates a role under the mayor: another AI that takes turns within one department. */
+  | { op: 'hire'; title: string; department: AgentDepartment; brief?: string; why?: string }
+  | { op: 'dismiss'; staffId: string; why?: string };
+
+const OFFICE_OPS = ['goal', 'closeGoal', 'hire', 'dismiss'] as const;
+const TOWN_OPS = ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'road', 'streets', 'wait'] as const;
 
 export type AgentOp = AgentStep['op'];
 
@@ -59,6 +75,10 @@ const ZONE_ROAD_REACH = 2;
 export interface AgentPlan {
   summary: string;
   steps: AgentStep[];
+  /** What the model was thinking, in its character's voice: shown in the city chat. */
+  thought?: string;
+  /** A line the model asks to be reminded of on its next turn. */
+  note?: string;
 }
 
 /** Most steps one plan may carry: small models ramble, and a town changes under a long plan. */
@@ -77,18 +97,67 @@ export const AGENT_BUILDABLE: readonly BuildingType[] = [
 ];
 const BUILDABLE = new Set<string>(AGENT_BUILDABLE);
 
+/** What a member of the mayor's staff looks after: the commands, upkeep categories and buildings within their remit. */
+export type AgentDepartment = 'finance' | 'utilities' | 'planning' | 'services';
+
+export const AGENT_DEPARTMENTS: Readonly<Record<AgentDepartment, {
+  label: string;
+  does: string;
+  ops: readonly AgentOp[];
+  categories: readonly MaintenanceCategory[];
+  builds: readonly BuildingType[];
+}>> = {
+  finance: {
+    label: 'Finance', does: 'taxes and loans',
+    ops: ['setTaxes', 'takeLoan', 'repayLoan'], categories: [], builds: [],
+  },
+  utilities: {
+    label: 'Utilities', does: 'power, water and sewage',
+    ops: ['maintain', 'build', 'upgrade', 'setPumpLevel'], categories: ['power', 'water', 'sewage'],
+    builds: [
+      BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+      BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT,
+      BuildingType.SEWAGE_PUMP_STATION, BuildingType.WATER_SEWAGE_PLANT,
+    ],
+  },
+  planning: {
+    label: 'Planning', does: 'roads, streets, zoning and transport',
+    ops: ['maintain', 'zone', 'road', 'streets', 'build', 'upgrade'], categories: ['zoning', 'zones'],
+    builds: [BuildingType.TRANS_BUS_DEPOT],
+  },
+  services: {
+    label: 'Services', does: 'police, fire, health, schools, culture and parks',
+    ops: ['maintain', 'build', 'upgrade'], categories: ['police', 'fire', 'health', 'education', 'culture', 'parks'],
+    builds: [
+      BuildingType.POLICE_STATION, BuildingType.POLICE_HQ, BuildingType.FIRE_STATION, BuildingType.FIRE_HQ,
+      BuildingType.HEALTH_CLINIC, BuildingType.HEALTH_HOSPITAL,
+      BuildingType.EDU_ELEMENTARY, BuildingType.EDU_HIGH_SCHOOL, BuildingType.EDU_LIBRARY, BuildingType.EDU_UNIVERSITY,
+      BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK, BuildingType.ART_GALLERY, BuildingType.ART_THEATER,
+      BuildingType.GOV_CITY_HALL, BuildingType.TOUR_MUSEUM, BuildingType.TOUR_LANDMARK,
+    ],
+  },
+};
+const DEPARTMENTS = Object.keys(AGENT_DEPARTMENTS) as AgentDepartment[];
+
+/** Most staff a mayor may have, and most goals open at once: what a small model's context has room for. */
+export const MAX_AGENT_STAFF = 4;
+export const MAX_AGENT_GOALS = 5;
+
 /** JSON schema of a plan, for engines that can hold their output to one. */
 export const AGENT_PLAN_SCHEMA = {
   type: 'object',
   properties: {
+    // First, so a model held to the schema thinks before it commits to steps.
+    thought: { type: 'string' },
     summary: { type: 'string' },
+    note: { type: 'string' },
     steps: {
       type: 'array',
       maxItems: MAX_AGENT_STEPS,
       items: {
         type: 'object',
         properties: {
-          op: { type: 'string', enum: ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'road', 'streets', 'wait'] },
+          op: { type: 'string', enum: [...TOWN_OPS, ...OFFICE_OPS] },
           why: { type: 'string' },
           categories: { type: 'array', items: { type: 'string', enum: [...MAINTENANCE_CATEGORIES] } },
           budgetShare: { type: 'number' },
@@ -109,6 +178,14 @@ export const AGENT_PLAN_SCHEMA = {
           level: { type: 'integer' },
           lots: { type: 'integer' },
           density: { type: 'string', enum: Object.values(ZoneDensity) },
+          goal: { type: 'string' },
+          owner: { type: 'string' },
+          goalId: { type: 'string' },
+          outcome: { type: 'string', enum: ['done', 'dropped'] },
+          title: { type: 'string' },
+          department: { type: 'string', enum: DEPARTMENTS },
+          brief: { type: 'string' },
+          staffId: { type: 'string' },
         },
         required: ['op'],
       },
@@ -127,6 +204,23 @@ export interface AgentContext {
   autoMaintain?: readonly MaintenanceCategory[] | null;
   /** Whether a plan that builds is followed by Auto maintain connecting it (`AgentLimits.connectBuilt`). */
   connectBuilt?: boolean;
+  /** Who the model is in the town's administration. Left out, it is a nameless planner with every town command. */
+  seat?: AgentSeat;
+}
+
+/** A place in a town's administration: the mayor, or a member of staff with one department. */
+export interface AgentSeat {
+  /** Who the model is and how it behaves, in the second person: the opening of its instructions. */
+  intro: string;
+  /** Staff have their department's commands; the mayor has them all, and runs the office too. */
+  department?: AgentDepartment;
+}
+
+/** The commands a seat may use: every town command for the mayor, a department's for its staff. */
+export function seatOps(seat?: AgentSeat): readonly AgentOp[] {
+  if (!seat) return TOWN_OPS;
+  if (!seat.department) return [...TOWN_OPS, ...OFFICE_OPS];
+  return [...AGENT_DEPARTMENTS[seat.department].ops, 'closeGoal', 'wait'];
 }
 
 /** The rules of the game for the model: its role, the ops it may use, and the shape of its answer. */
@@ -138,35 +232,54 @@ export function agentSystemPrompt(mode: AgentMode, context: AgentContext = {}): 
   const follow = context.connectBuilt !== false
     ? '\n- After a plan that builds, zones or lays roads, Auto maintain connects power, water and sewage and covers police and fire there by itself, within the spending limit.'
     : '\n- Nothing connects what you build unless you add a "maintain" step for power, water and sewage after it.';
-  const buildable = AGENT_BUILDABLE.map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
-  return `You are the mayor's AI planner in CityZen, a city-building game. You read a report on one town and answer with a short plan of game commands.
+  const department = context.seat?.department ? AGENT_DEPARTMENTS[context.seat.department] : null;
+  const ops = new Set(seatOps(context.seat));
+  const buildable = (department?.builds ?? AGENT_BUILDABLE).map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
+  const categories = department?.categories ?? MAINTENANCE_CATEGORIES;
+  const commands: Array<[AgentOp, string]> = [
+    ['maintain', `{"op":"maintain","categories":[...],"budgetShare":0.5,"modernize":true}
+  Runs the built-in Auto maintain planner, which lays power lines and pipes, sites services and zones land by itself, spending at most budgetShare (0.05-1) of the treasury. The best tool for infrastructure.
+  categories: ${categories.map(c => c === 'zoning' ? 'zoning (zone new land for demand)' : c === 'zones' ? 'zones (upgrade fully grown lots to higher density)' : c).join(', ')}.`],
+    ['setTaxes', `{"op":"setTaxes","residential":9,"commercial":9,"industrial":9}  Integers ${MIN_TAX_RATE}-${MAX_TAX_RATE}; any may be left out. Above 12 lowers growth and happiness.`],
+    ['takeLoan', `{"op":"takeLoan","amount":5000000,"termDays":${LOAN_TERMS[0]?.days ?? 30}}  amount in dollars, at least ${LOAN_MIN_AMOUNT}, a multiple of ${LOAN_AMOUNT_STEP}. termDays from the report.`],
+    ['repayLoan', '{"op":"repayLoan","loanId":"..."}  Repays a loan in full from the treasury.'],
+    ['upgrade', '{"op":"upgrade","buildingId":"..."}  Upgrades a building from the Upgradable list.'],
+    ['build', `{"op":"build","type":"${department?.builds[0] ?? 'police_station'}","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.`],
+    ['setPumpLevel', '{"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.'],
+    ['zone', `{"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.`],
+    ['road', `{"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: street (1 cell wide), avenue (2) or highway (3); cost per piece: ${ROAD_KINDS.map(roadCost).join(', ')}. Avenues and highways carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).`],
+    ['streets', `{"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.`],
+    ['goal', `{"op":"goal","goal":"Reach 5,000 residents on clean power","owner":"mayor"}  Adds a long-term goal to the AGENDA, which you and your staff then work towards turn after turn. owner: "mayor" or a staff id. At most ${MAX_AGENT_GOALS} open goals.`],
+    ['closeGoal', `{"op":"closeGoal","goalId":"g1","outcome":"done"}  Closes ${department ? 'one of your goals' : 'a goal'} from the AGENDA: "done" when the report shows it is met, "dropped" when it no longer makes sense.`],
+    ['hire', `{"op":"hire","title":"Treasurer","department":"finance","brief":"Get income positive, then repay the loans"}  Creates a role under you: another AI with its own character, who takes turns after you and acts only within its department. You choose the title and the brief. Departments: ${DEPARTMENTS.map(d => `${d} (${AGENT_DEPARTMENTS[d].does})`).join(', ')}. At most ${MAX_AGENT_STAFF} staff. Hire when a goal needs steady attention.`],
+    ['dismiss', '{"op":"dismiss","staffId":"s1"}  Lets a member of staff go.'],
+    ['wait', '{"op":"wait"}  Do nothing this time.'],
+  ];
+  const intro = context.seat?.intro
+    ?? 'You are the mayor\'s AI planner in CityZen, a city-building game. You read a report on one town and answer with a short plan of game commands.';
+  const answer = context.seat
+    ? '{"thought":"...","summary":"one sentence","note":"...","steps":[...]}. "thought" is your message to the town\'s group chat: what you make of the situation and what you are about to do, in your own voice, one to three sentences. "note" is optional: one line you want to be reminded of on your next turn.'
+    : '{"summary":"one sentence","steps":[...]}.';
+  const office = !context.seat ? ''
+    : department
+      ? `\n- You act only within ${department.label.toLowerCase()} (${department.does}). Work on the AGENDA goals that are yours, oldest first, and follow your brief.\n- What the player says in the GROUP CHAT is an order: follow the latest one that concerns you.`
+      : '\n- Think long term: keep an AGENDA of goals that take many turns, and each turn take the steps that move the oldest open goal forward. Close goals that are met.\n- What the player says in the GROUP CHAT is an order: follow the latest one, and turn lasting wishes into goals.';
+  return `${intro}
 ${mode === 'advisor'
     ? 'You are ADVISING: the player reads your plan and decides whether to carry it out, so explain each step in "why".'
     : 'You are on AUTOPILOT: your plan is carried out at once, unreviewed. Be careful with money and only act when the report shows a need. When nothing is needed, answer with a single "wait" step.'}
 
 COMMANDS (each step is one JSON object with "op", its fields, and a short "why"):
-- {"op":"maintain","categories":[...],"budgetShare":0.5,"modernize":true}
-  Runs the built-in Auto maintain planner, which lays power lines and pipes, sites services and zones land by itself, spending at most budgetShare (0.05-1) of the treasury. The best tool for infrastructure.
-  categories: power, water, sewage, police, fire, health, education, culture, parks, zoning (zone new land for demand), zones (upgrade fully grown lots to higher density).
-- {"op":"setTaxes","residential":9,"commercial":9,"industrial":9}  Integers ${MIN_TAX_RATE}-${MAX_TAX_RATE}; any may be left out. Above 12 lowers growth and happiness.
-- {"op":"takeLoan","amount":5000000,"termDays":${LOAN_TERMS[0]?.days ?? 30}}  amount in dollars, at least ${LOAN_MIN_AMOUNT}, a multiple of ${LOAN_AMOUNT_STEP}. termDays from the report.
-- {"op":"repayLoan","loanId":"..."}  Repays a loan in full from the treasury.
-- {"op":"upgrade","buildingId":"..."}  Upgrades a building from the Upgradable list.
-- {"op":"build","type":"police_station","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.
-- {"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.
-- {"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.
-- {"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: street (1 cell wide), avenue (2) or highway (3); cost per piece: ${ROAD_KINDS.map(roadCost).join(', ')}. Avenues and highways carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).
-- {"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.
-- {"op":"wait"}  Do nothing this time.
+${commands.filter(([op]) => ops.has(op)).map(([, text]) => `- ${text}`).join('\n')}
 
 RULES:
-- Answer with ONE JSON object and nothing else: {"summary":"one sentence","steps":[...]}. At most ${MAX_AGENT_STEPS} steps, in the order to run them.
+- Answer with ONE JSON object and nothing else: ${answer} At most ${MAX_AGENT_STEPS} steps, in the order to run them.
 - Use only building ids, loan ids and categories that appear in the report.
 - Coordinates are grid cells (x east, z south). New lots need a paved street within 2 cells: when demand is positive but zoning has no room, lay streets first.
 - Utilities come first: unpowered, unwatered or undrained buildings do not grow.
 - Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
-- Roads, zones and buildings are not enough on their own: lots grow only with power, water, sewage and services.${follow}${background}
-- The mayor's instructions below take priority over general advice, within these rules.`;
+- Roads, zones and buildings are not enough on their own: lots grow only with power, water, sewage and services.${follow}${background}${office}
+- The ${context.seat ? 'player\'s' : 'mayor\'s'} instructions below take priority over general advice, within these rules.`;
 }
 
 /** The report on a town the model plans from. `survey` is an Auto maintain plan made with no budget limit. */
@@ -308,7 +421,11 @@ export function parseAgentPlan(raw: string): ParsedAgentPlan {
     else steps.push(step);
   });
   const summary = typeof root.summary === 'string' ? root.summary.trim().slice(0, 300) : '';
-  return { plan: { summary, steps }, problems };
+  const line = (value: unknown, most: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, most) : undefined;
+  // A model that thinks out loud before its answer said there what "thought" would have.
+  const thought = line(root.thought ?? root.thoughts, 600) ?? line(/<think>([\s\S]*?)<\/think>/i.exec(raw)?.[1], 600);
+  const note = line(root.note, 200);
+  return { plan: { summary, steps, ...(thought ? { thought } : {}), ...(note ? { note } : {}) }, problems };
 }
 
 /** The first balanced {...} or [...] in the text. */
@@ -425,6 +542,29 @@ function readStep(value: unknown): AgentStep | string {
     }
     case 'wait':
       return { op, ...extra };
+    case 'goal': {
+      const goal = typeof (s.goal ?? s.text) === 'string' ? String(s.goal ?? s.text).trim().slice(0, 160) : '';
+      if (!goal) return 'goal needs the goal in words';
+      const owner = id(s.owner);
+      return { op, goal, ...(owner ? { owner } : {}), ...extra };
+    }
+    case 'closeGoal': {
+      const goalId = id(s.goalId ?? s.goal_id ?? s.id);
+      if (!goalId) return 'closeGoal needs a goalId';
+      return { op, goalId, outcome: s.outcome === 'dropped' ? 'dropped' : 'done', ...extra };
+    }
+    case 'hire': {
+      const title = typeof (s.title ?? s.role) === 'string' ? String(s.title ?? s.role).trim().slice(0, 40) : '';
+      const department = String(s.department ?? '').toLowerCase() as AgentDepartment;
+      if (!title) return 'hire needs a title';
+      if (!DEPARTMENTS.includes(department)) return `hire needs a department: ${DEPARTMENTS.join(', ')}`;
+      const brief = typeof s.brief === 'string' && s.brief.trim() ? s.brief.trim().slice(0, 200) : undefined;
+      return { op, title, department, ...(brief ? { brief } : {}), ...extra };
+    }
+    case 'dismiss': {
+      const staffId = id(s.staffId ?? s.staff_id ?? s.id);
+      return staffId ? { op, staffId, ...extra } : 'dismiss needs a staffId';
+    }
     default:
       return `unknown op "${op}"`;
   }
@@ -447,6 +587,8 @@ export interface AgentLimits {
    * sewage to it and cover it with police and fire, as Auto maintain does for its own zoning.
    */
   connectBuilt: boolean;
+  /** The plan is a member of staff's: steps outside this department are turned down. */
+  department?: AgentDepartment;
 }
 
 export const DEFAULT_AGENT_LIMITS: AgentLimits = {
@@ -462,6 +604,8 @@ export interface AgentCommandTarget {
   city(): CityState | null;
   command(op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number };
   unlimitedMoney: boolean;
+  /** Carries out a step on the administration (goals, staff). Without it such steps are turned down. */
+  office?(step: AgentOfficeStep): { ok: boolean; detail: string };
 }
 
 export interface AgentStepResult {
@@ -491,7 +635,8 @@ export function executeAgentPlan(plan: AgentPlan, target: AgentCommandTarget, li
     const categories = AGENT_CONNECT_CATEGORIES.filter(c => !done.has(c));
     if (categories.length) {
       const step: AgentStep = { op: 'maintain', categories, budgetShare: limits.maxSpendShare, why: 'Connect and cover what this plan built' };
-      results.push({ step, ...runStep(step, city, target, limits), automatic: true });
+      // The follow-up is the game's own, so it is not held to the department of whoever built.
+      results.push({ step, ...runStep(step, city, target, { ...limits, department: undefined }), automatic: true });
     }
   }
   return results;
@@ -502,6 +647,8 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
   const allowance = target.unlimitedMoney ? Infinity : Math.max(0, money * limits.maxSpendShare);
   const done = (res: { success: boolean; error?: string }, text: string) =>
     res.success ? { ok: true, detail: text } : { ok: false, detail: res.error ?? 'Refused by the game' };
+  const outside = limits.department && outsideDepartment(step, city, limits.department);
+  if (outside) return { ok: false, detail: outside };
 
   switch (step.op) {
     case 'maintain': {
@@ -573,7 +720,29 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
       return done(target.command('buildingPumpLevel', { buildingId: step.buildingId, pumpLevel: step.level }), `Pump set to level ${step.level}`);
     case 'wait':
       return { ok: true, detail: 'Nothing to do' };
+    case 'goal':
+    case 'closeGoal':
+    case 'hire':
+    case 'dismiss':
+      return target.office?.(step) ?? { ok: false, detail: 'This town has no administration to change' };
   }
+}
+
+/** Why a step is not a department's to take, if it is not. */
+function outsideDepartment(step: AgentStep, city: CityState, id: AgentDepartment): string | null {
+  const department = AGENT_DEPARTMENTS[id];
+  const not = (what: string) => `${what} is not ${department.label.toLowerCase()}'s to decide`;
+  if (step.op === 'wait' || step.op === 'closeGoal') return null;
+  if (!department.ops.includes(step.op)) return not(`"${step.op}"`);
+  if (step.op === 'maintain') {
+    const stray = step.categories.filter(c => !department.categories.includes(c));
+    if (stray.length) return not(`Upkeep of ${stray.join(', ')}`);
+  }
+  const type = step.op === 'build' ? step.type
+    : step.op === 'upgrade' || step.op === 'setPumpLevel' ? city.buildings.find(b => b.id === step.buildingId)?.type
+    : undefined;
+  if (type && !department.builds.includes(type)) return not(`A ${BUILDING_DEFS[type].label}`);
+  return null;
 }
 
 /**

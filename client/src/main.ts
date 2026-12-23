@@ -72,6 +72,8 @@ import { SecondaryToolbar } from './ui/SecondaryToolbar.js';
 import { Lobby } from './ui/Lobby.js';
 import { WorldMap } from './ui/WorldMap.js';
 import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
+import { CityChatPanel } from './ui/CityChatPanel.js';
+import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
 import { ModelGallery } from './ui/ModelGallery.js';
@@ -934,6 +936,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     setToolMode('pointer');
     agentPanel.show();
   },
+  onTownChat: () => cityChat.toggle(),
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
       stopExploring(true);
@@ -1277,7 +1280,9 @@ connect({
     }
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid, city.tile);
+    const arrived = cityState?.id !== city.id;
     cityState = city;
+    if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
     buildMode.setCityState(city);
     cityRenderer.syncState(city);
@@ -2142,6 +2147,8 @@ let appliedAutoMaintenance: AutoMaintenance | null = null;
 
 /** Share of the treasury Auto maintain may spend per run beneath the AI mayor, when the player hasn't set it up. */
 const AUTOPILOT_BACKGROUND_SHARE = 0.3;
+/** Each town's AI administration and its group chat. */
+const townHalls = new TownHalls();
 /** A local language model that advises on the player's towns, or runs them with Auto maintain beneath it. */
 const agentPanel = new AgentPanel(uiRoot, {
   ids: () => gameClient?.ownedTownIds?.() ?? [],
@@ -2153,7 +2160,16 @@ const agentPanel = new AgentPanel(uiRoot, {
   currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
   onAutopilotChange: () => syncAutoMaintenance(),
   toast: text => footerIndicator.toast(text, 3500),
-});
+  onThinking: what => cityChat.setThinking(what),
+}, townHalls);
+/** The town hall's group chat, at the side of the game: its members think out loud there, and the player joins in. */
+const cityChat = new CityChatPanel(uiRoot, townHalls, {
+  currentTown: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? { id: cityState.id, name: cityState.name } : null,
+  hasModel: () => agentPanel.hasModel(),
+  say: (cityId, text) => agentPanel.say(cityId, text),
+  settle: (cityId, messageId, accept) => agentPanel.settle(cityId, messageId, accept),
+  openMayor: () => agentPanel.show(),
+}, { unread: count => secondaryToolbar.setChatUnread(count), shown: open => secondaryToolbar.setChatOpen(open) });
 
 function syncAutoMaintenance(): void {
   if (!gameClient) return;
@@ -2341,6 +2357,7 @@ function gameLoop(now = performance.now()): void {
     return;
   }
 
+  exploreMode.setHour(dayCycle.hour);
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
   ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);

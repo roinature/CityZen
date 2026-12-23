@@ -7,6 +7,22 @@ import { INTERIOR_FRONT } from './PascalInterior.js';
 import { floorWalls, type FloorPlan, type PlanDoor, type PlanFloor, type PlanRect, type PlanRoom, type RoomKind } from '../floorplans/FloorPlan.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { makeInteriorPlan, type InteriorBox, type InteriorPlan, type InteriorProp } from './InteriorPlans.js';
+import { SHOP_KEEPER, SHOP_SERVE, shopFloorPlan } from '../floorplans/shops.js';
+import { PlayerFigure } from './PlayerFigure.js';
+import type { PlayerLook, ShopKind } from './PlayerWallet.js';
+
+/** What each kind of shopkeeper wears behind the counter. */
+const KEEPER_LOOKS: Record<ShopKind, PlayerLook> = {
+  clothes: { outfit: { jacket: 0x2e3136, shirt: 0xeeeae0, trousers: 0x2e3136 }, hair: { shade: 0x3a2a1f }, tattoos: [], clean: 1, gun: null },
+  barber: { outfit: { jacket: 0xeeeae0, shirt: 0x1f2630, trousers: 0x1c1b1d }, hair: { crop: 0.6, shade: 0x17171a }, tattoos: [], clean: 1, gun: null },
+  laundry: { outfit: { jacket: 0x3fb6a8, shirt: 0xeeeae0, trousers: 0x2b3340 }, hair: {}, tattoos: [], clean: 1, gun: null },
+  tattoo: { outfit: { jacket: 0x1c1b1d, shirt: 0x26282b, trousers: 0x202226 }, hair: { shade: 0x2f6fe0 }, tattoos: ['star', 'bands', 'rose'], clean: 1, gun: null },
+  cars: { outfit: { jacket: 0x24365e, shirt: 0xbcd3ea, trousers: 0x24365e }, hair: { crop: 0.3 }, tattoos: [], clean: 1, gun: null },
+  guns: { outfit: { jacket: 0x55613a, shirt: 0x26282b, trousers: 0x3b3a33 }, hair: { crop: 0.8 }, tattoos: ['anchor'], clean: 1, gun: null },
+};
+/** How near (in cells) the customer must come for the shopkeeper to turn to them, and to be served. */
+const KEEPER_NOTICE = 1.2;
+const SERVE_REACH = 0.16;
 
 const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
   'double-bed': 'bedDouble',
@@ -32,7 +48,7 @@ const ROOM_FLOORS: Record<RoomKind, number> = {
   exam: 0xc4d3d1, ward: 0xcdd9d6, emergency: 0xb9c9c7, theatre: 0x9fb7b3, pharmacy: 0xc9c6b8, lab: 0xaebabd,
   cellblock: 0x83888b, corridor: 0x9a9891, cell: 0x74797c, yard: 0x8d9a78, gym: 0xc09560, classroom: 0xb0916c, gear: 0x8a8681, workshop: 0x827a70, tower: 0x8f8a84,
   mess: 0xc9c2ac, washroom: 0xb6c7c5, office: 0xb68b61, lobby: 0xa99a82,
-  dorm: 0xa98461, dayroom: 0xb68b61,
+  dorm: 0xa98461, dayroom: 0xb68b61, shop: 0xc8bba6,
 };
 const PLAN_HEIGHT = 0.34;
 const PLAN_DOOR_HEIGHT = 0.27;
@@ -104,6 +120,10 @@ export class BuildingInterior {
   private plan: InteriorPlan | null = null;
   private storey = 0;
   private lift: { x: number; z: number } | null = null;
+  /** The person behind a shop's counter, and where they stand relative to the entrance. */
+  private keeper: { figure: PlayerFigure; x: number; z: number; yaw: number } | null = null;
+  /** Where a shop's customer is served, relative to the entrance. */
+  private serve: { x: number; z: number } | null = null;
   /** Resolves after this visit's furniture has loaded (fallbacks remain on failure). */
   ready: Promise<void> = Promise.resolve();
   entrance: BuildingEntrance | null = null;
@@ -123,6 +143,10 @@ export class BuildingInterior {
   }
 
   private clear(): void {
+    // The figure owns its materials (and shares its model): it is let go of on its own.
+    this.keeper?.figure.dispose();
+    this.keeper = null;
+    this.serve = null;
     this.group.traverse(child => {
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
@@ -180,8 +204,10 @@ export class BuildingInterior {
     this.entrance = entrance;
     const floors = this.floors();
     this.storey = Math.max(0, floors.findIndex(floor => floor.id === storeyId));
-    if (entrance.floorPlan) {
-      this.enterPlan(entrance.floorPlan, generation);
+    const floorPlan = entrance.floorPlan ?? (entrance.shop ? shopFloorPlan(entrance.shop) : undefined);
+    if (floorPlan) {
+      this.enterPlan(floorPlan, generation);
+      if (entrance.shop) this.staffShop(entrance.shop, floorPlan);
       return;
     }
     const current = entrance.liveBuilding?.floors[this.storey];
@@ -293,6 +319,45 @@ export class BuildingInterior {
 
   private floors(): ReadonlyArray<{ id: string; name: string }> {
     return this.entrance?.floorPlan?.floors ?? this.entrance?.liveBuilding?.floors ?? [];
+  }
+
+  /** Puts the shopkeeper behind the counter, facing the door. */
+  private staffShop(kind: ShopKind, plan: FloorPlan): void {
+    const dx = -plan.streetDoor.x, dz = INTERIOR_FRONT - plan.streetDoor.z;
+    const figure = new PlayerFigure();
+    figure.avatar.setLook(KEEPER_LOOKS[kind]);
+    figure.group.name = 'shopkeeper';
+    // Facing +z, towards the street door.
+    const keeper = this.keeper = { figure, x: SHOP_KEEPER.x + dx, z: SHOP_KEEPER.z + dz, yaw: -Math.PI / 2 };
+    figure.group.position.set(keeper.x * CELL_SIZE, 0, keeper.z * CELL_SIZE);
+    figure.group.rotation.y = keeper.yaw;
+    figure.walk(1 / 60, 0, null);
+    this.group.add(figure.group);
+    this.serve = { x: SHOP_SERVE.x + dx, z: SHOP_SERVE.z + dz };
+  }
+
+  /** Each frame indoors: the shopkeeper idles and turns to watch a customer at (x, z), in city cells. */
+  update(dt: number, x: number, z: number): void {
+    const keeper = this.keeper, entrance = this.entrance;
+    if (!keeper || !entrance) return;
+    const ox = x - entrance.x - keeper.x, oz = z - entrance.z - keeper.z;
+    // Towards the customer when they are near and in front of the counter; otherwise back to the door.
+    const want = Math.hypot(ox, oz) < KEEPER_NOTICE && oz > 0.05 ? Math.atan2(-oz, ox) : -Math.PI / 2;
+    const turn = Math.atan2(Math.sin(want - keeper.yaw), Math.cos(want - keeper.yaw));
+    keeper.yaw += turn * (1 - Math.exp(-dt * 5));
+    keeper.figure.group.rotation.y = keeper.yaw;
+    keeper.figure.walk(dt, 0, null);
+  }
+
+  /** The shop this interior is, when it is one. */
+  get shop(): ShopKind | undefined {
+    return this.entrance?.shop;
+  }
+
+  /** True when a customer at (x, z) stands at the counter, close enough to be served. */
+  atCounter(x: number, z: number): boolean {
+    const entrance = this.entrance, serve = this.serve;
+    return !!entrance && !!serve && Math.hypot(x - entrance.x - serve.x, z - entrance.z - serve.z) < SERVE_REACH;
   }
 
   private addLights(x: number, height: number, z: number): void {

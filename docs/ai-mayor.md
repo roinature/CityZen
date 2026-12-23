@@ -23,25 +23,48 @@ water, sewage, police and fire (`AGENT_CONNECT_CATEGORIES`), leaving out categor
 already maintained after its last build. Roads and lots alone don't grow; this is what makes them
 count. The extra step shows in the plan as *Then: …*.
 
+## The town hall
+
+Every town the player runs has its own AI administration. Its mayor is drawn from the town's id: a name, two traits (frugal, bold, green, cautious, populist, technocrat, builder, dutiful) and a manner of speaking, all of which go into the model's instructions. So each town's mayor decides and talks differently, and the same town always has the same one.
+
+- **Long-term plans.** The mayor keeps an agenda of up to 5 open goals (`goal`, `closeGoal`). Every turn's prompt carries the agenda with each goal's age, and the mayor is told to move the oldest one forward. Each member can also leave one `note` per turn; their last three come back on their next turn.
+- **Staff.** The mayor can create up to 4 roles with `hire`, choosing the title, a department and a brief, and can `dismiss` them. Each hire is another AI with its own character. Staff take turns after the mayor, round and round, and may only use their department's commands: a step outside it is refused before it reaches the game.
+- **Group chat.** **Town hall chat** on the right-hand toolbar opens a side panel for the town on screen. Each model query's `thought` appears there as a message from whoever took the turn, followed by what their steps did. A badge on the button counts messages that arrived while it was closed.
+- **The player in the chat.** What the player writes is posted and shown to the members as an order on their next turn (the last 8 messages go into each prompt). A message that names a member, by name, title or `@id`, is answered by them next; otherwise the mayor answers. On autopilot the answer is carried out at once. Otherwise it arrives as a plan with **Go ahead** and **Not now**.
+
+| Department | Commands | Upkeep categories | May build |
+|---|---|---|---|
+| finance | `setTaxes`, `takeLoan`, `repayLoan` | | |
+| utilities | `maintain`, `build`, `upgrade`, `setPumpLevel` | power, water, sewage | power plants, water and sewage works |
+| planning | `maintain`, `zone`, `road`, `streets`, `build`, `upgrade` | zoning, zones | bus depot |
+| services | `maintain`, `build`, `upgrade` | police, fire, health, education, culture, parks | stations, clinics, schools, arts, parks, city hall |
+
+The administration and the chat are kept in this browser's local storage, per town (`cityzen_town_hall:<town id>`). Other players in the world do not see them. The player's limits apply to every member.
+
+The loaded model also powers the building editor's **Ask AI** bar; see [Pascal buildings](pascal-buildings.md#ask-the-ai-for-a-change). The mayor waits while it is in use.
+
 ## How it fits together
 
 | Piece | Where | What |
 |---|---|---|
 | Briefing, API, parser, executor | `shared/src/logic/agentPlan.ts` | Pure and tested (`shared/tests/agentPlan.test.ts`) |
 | Engines | `client/src/agent/llm.ts`, `llmWorker.ts` | WebLLM in a worker; OpenAI-compatible `fetch` |
-| Controller | `client/src/agent/AgentController.ts` | Survey → prompt → parse → execute; autopilot loop |
+| Administration | `shared/src/logic/agentStaff.ts` | Personas, agenda, notes, turn order, the member's prompt (`shared/tests/agentStaff.test.ts`) |
+| Controller | `client/src/agent/AgentController.ts` | Survey → prompt → parse → execute; autopilot loop; answers chat messages |
+| Town halls | `client/src/agent/townHall.ts` | Each town's administration and chat, saved in the browser |
 | Panel | `client/src/ui/AgentPanel.ts` | Settings, plan view, activity log |
+| Chat | `client/src/ui/CityChatPanel.ts` | The group chat side panel |
 
 One request goes like this:
 
 1. **Survey.** The Auto maintain planner runs in its worker with no budget limit, so the model
    sees what each category would cost and any notes (for example "no free land for…").
-2. **Prompt.** `agentSystemPrompt(mode)` holds the role, the commands and the rules.
+2. **Prompt.** `staffMessages` picks whose turn it is and builds their prompt. `agentSystemPrompt(mode, context)` holds who they are (`context.seat`), their commands and the rules; the town hall, agenda, notes and recent chat go in ahead of the report.
    `agentBriefing(city, survey)` is a compact text report: money, income, taxes, demand, loans,
    utilities, zones, facilities, the cheapest upgrades with their ids, and the survey. Both stay
    small enough for a 3B model's context. The panel shows the exact system prompt under
    *The API and rules the model is given*.
-3. **Answer.** The model returns `{"summary": "...", "steps": [...]}`. Engines that support it are
+3. **Answer.** The model returns `{"thought": "...", "summary": "...", "note": "...", "steps": [...]}`. Engines that support it are
    held to `AGENT_PLAN_SCHEMA`. `parseAgentPlan` copes with thinking tags, code fences and stray
    prose. It drops steps that don't check out (unknown ops, buildings it may not place, missing
    ids) and reports each one, instead of rejecting the whole plan.
@@ -76,9 +99,16 @@ model has coordinates to aim at.
 | `road` | `to`, `from?`, `kind?` (street/avenue/highway) | `placeBatch` of `road_street`, `road_avenue` or `road_highway`, one stroke per straight run, routed from the nearest paved road (or `from`) around buildings, water and rail; streets reuse existing roads on the way; at most 80 pieces |
 | `streets` | `near`, `size?` (small/medium/large: 9, 13 or 17 cells square) | a block of streets from `planZoneStreets` on the open land nearest `near`; refused unless it joins a paved road |
 | `wait` | | nothing |
+| `goal` | `goal`, `owner?` (mayor or a staff id) | adds a goal to the agenda; mayor only |
+| `closeGoal` | `goalId`, `outcome` (done/dropped) | closes a goal; the mayor, or the goal's owner |
+| `hire` | `title`, `department`, `brief?` | adds a member of staff; mayor only |
+| `dismiss` | `staffId` | removes one; their goals return to the mayor |
 
-To add a command: add it to `AgentStep`, `AGENT_PLAN_SCHEMA`, the COMMANDS text in
-`agentSystemPrompt`, `readStep` (validation) and `runStep` (execution), then add a test.
+To add a command: add it to `AgentStep`, `TOWN_OPS`, `AGENT_PLAN_SCHEMA`, the `commands` list in
+`agentSystemPrompt`, `readStep` (validation) and `runStep` (execution), give it to the departments
+that should have it in `AGENT_DEPARTMENTS`, then add a test.
+
+`scripts/check-town-hall-chat.mjs` drives the chat in a browser with a scripted model. It needs the dev server.
 
 ## Models
 
