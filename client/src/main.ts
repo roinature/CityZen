@@ -1082,7 +1082,7 @@ function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number,
 }
 
 /** Trips that can be carried into another town: the ones that bring their own way of getting about. */
-const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'boat']);
+const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'boat', 'swim']);
 
 /** Driving, walking, flying or sailing into another town of the region makes it the town on screen. */
 function carryTripAcrossBorder(cityId: string): void {

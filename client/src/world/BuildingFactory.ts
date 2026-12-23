@@ -301,9 +301,9 @@ function buildStuntRampPreview(facing: WaterfrontFacing = 'S'): THREE.Group {
 }
 
 /** A stunt-track piece centred on the origin, entered from its `facing` edge: from the south, heading north, by default. */
-function buildStuntPiecePreview(type: StuntType, facing: WaterfrontFacing = 'S'): THREE.Group {
+function buildStuntPiecePreview(type: StuntType, facing: WaterfrontFacing = 'S', level?: number): THREE.Group {
   const group = new THREE.Group();
-  group.add(stuntPiecePreview(type, ({ S: 'N', N: 'S', E: 'W', W: 'E' } as const)[facing]));
+  group.add(stuntPiecePreview(type, ({ S: 'N', N: 'S', E: 'W', W: 'E' } as const)[facing], level));
   return group;
 }
 
@@ -473,6 +473,8 @@ export class BuildingFactory {
     crossingRailOrientation?: RoadOrientation,
     zoneInfo?: { density?: ZoneDensity; developmentLevel?: number; color?: string },
     flipped = false,
+    /** Stunt pieces only: the level the piece starts at where it is being put, once it joins a track. */
+    stuntLevel?: number,
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -566,12 +568,13 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
     }
 
-    if (type === BuildingType.STUNT_RAMP) {
+    // A kicker on its own is the plain ramp; one ending a track is a piece of it, at its height.
+    if (type === BuildingType.STUNT_RAMP && stuntLevel === undefined) {
       return styleAsGhostPreview(buildStuntRampPreview(facing), valid, w, d);
     }
 
     if (isStuntPiece(type)) {
-      return styleAsGhostPreview(buildStuntPiecePreview(type, facing), valid, w, d);
+      return styleAsGhostPreview(buildStuntPiecePreview(type, facing, stuntLevel), valid, w, d);
     }
 
     // Until its model arrives, a building's preview is the frame of its lot.

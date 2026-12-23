@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BuildingType, CELL_SIZE, HEADING_STEP, STUNT_PIECES, isStuntPiece, layoutStuntTrack,
+  BuildingType, CELL_SIZE, HEADING_STEP, MAX_STUNT_LEVEL, STUNT_PIECES, isStuntPiece, layoutStuntTrack,
   type HeightField, type Heading, type PlacedBuilding, type StuntTrackSlot, type StuntType,
 } from '@cityzen/shared';
 import type { Obstacle } from './explore/ObstacleMap.js';
@@ -421,11 +421,16 @@ export function stuntTrackMesh(pieces: readonly TrackPiece[], ground?: HeightFie
   return mesh;
 }
 
-/** One piece on its own lot at ground level, for the placement preview and the gallery: centred on the origin. */
-export function stuntPiecePreview(type: StuntType, heading: Heading): THREE.Mesh {
+/**
+ * One piece on its own lot, for the placement preview and the gallery:
+ * centred on the origin, starting at `level` (by default where a piece on its
+ * own would), on legs down to y = 0.
+ */
+export function stuntPiecePreview(type: StuntType, heading: Heading, level?: number): THREE.Mesh {
   const shape = STUNT_PIECES[type];
-  const level = Math.max(0, -shape.rise);
-  const slot: StuntTrackSlot = { level, exitLevel: level + shape.rise, heading, exit: heading };
+  level ??= Math.max(0, -shape.rise);
+  const exitLevel = Math.max(0, Math.min(MAX_STUNT_LEVEL, level + shape.rise));
+  const slot: StuntTrackSlot = { level, exitLevel, heading, exit: heading };
   const { frames, length } = framePiece(type, -0.5, -0.5, slot, 0);
   return stuntTrackMesh([{ id: 'preview', type, cellX: -1, cellZ: -1, slot, frames, length, next: null, prev: null, base: 0 }]);
 }

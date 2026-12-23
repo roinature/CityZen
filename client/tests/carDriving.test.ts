@@ -183,16 +183,51 @@ test('a car fords a puddle, slowed by the water, and carries on', () => {
   assert.equal(car.handoff, null);
   car.dispose();
 });
-test('a car driven into the sea sinks and its driver swims ashore', () => {
+test('a car driven into the sea lets its driver out to swim, then goes under', () => {
   const car = new CarTraveller(false); const world = waterFixture(1);
   let steps = 0;
   while (!car.handoff && steps++ < 600) car.update(1/60, {...idle, forward:true}, world);
   assert.ok(car.handoff, 'handed off');
-  assert.equal(car.handoff!.kind, 'walk');
-  assert.ok(car.handoff!.x < 1, `came ashore at ${car.handoff!.x.toFixed(2)}`);
+  assert.equal(car.handoff!.kind, 'swim');
+  assert.equal(car.handoff!.fallback, 'walk');
+  assert.ok(car.handoff!.x >= 1, `swims off from beside the car at ${car.handoff!.x.toFixed(2)}`);
+  assert.ok(car.x < 2, `went in near the shore (${car.x.toFixed(2)})`);
+  const wreck = car.abandon();
+  assert.ok(wreck, 'leaves a wreck');
+  let done = false;
+  for (let i = 0; i < 600 && !done; i++) done = wreck!.update(1/60);
+  assert.ok(done, 'the wreck finishes going down');
   assert.ok(car.object.position.y < 0, 'the car went under');
-  assert.ok(car.x < 2, `sank near the shore (${car.x.toFixed(2)})`);
-  car.dispose();
+  wreck!.dispose();
+});
+function swimFixture(bank: 'road' | 'steep' = 'road') {
+  const world = waterFixture(1);
+  world.isWater = (x: number) => x >= 1;
+  world.surfaceAt = (x: number) => x >= 1 ? 'water' : bank;
+  world.groundY = () => .02;
+  world.size = 32;
+  return world;
+}
+test('a swimmer swims to the bank and climbs out on foot', async () => {
+  const { SwimTraveller } = await import('../src/world/explore/SwimTraveller.ts');
+  const swimmer = new SwimTraveller(); const world = swimFixture();
+  assert.ok(swimmer.place(world, 1.6, 0.5, true, { yaw: Math.PI }));
+  let steps = 0;
+  while (!swimmer.handoff && steps++ < 1200) swimmer.update(1/60, {...idle, forward:true}, world);
+  assert.ok(swimmer.handoff, `reached the bank (at ${swimmer.x.toFixed(2)})`);
+  assert.equal(swimmer.handoff!.kind, 'walk');
+  assert.ok(swimmer.handoff!.x < 1, `stepped out onto land at ${swimmer.handoff!.x.toFixed(2)}`);
+  assert.ok(swimmer.v > 0.05 && swimmer.v <= 0.081, `swims slower than walking (${swimmer.gauge().join(' ')})`);
+  swimmer.dispose();
+});
+test('a swimmer cannot climb a steep bank, and never leaves the water', async () => {
+  const { SwimTraveller } = await import('../src/world/explore/SwimTraveller.ts');
+  const swimmer = new SwimTraveller(); const world = swimFixture('steep');
+  assert.ok(swimmer.place(world, 1.6, 0.5, true, { yaw: Math.PI }));
+  for (let i = 0; i < 1200; i++) swimmer.update(1/60, {...idle, forward:true, shift:true}, world);
+  assert.equal(swimmer.handoff, null);
+  assert.ok(swimmer.x >= 1, `kept in the water at ${swimmer.x.toFixed(3)}`);
+  swimmer.dispose();
 });
 test('a car climbs a building plinth step by step and drives along its top', async () => {
   const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');

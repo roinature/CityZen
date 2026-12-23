@@ -121,6 +121,18 @@ export class PlayerFigure {
     this.avatar.bikePose(amount, swing, side, steer);
   }
 
+  /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 front crawl. */
+  swim(stroke: number, moving: number): void {
+    this.resetFallback();
+    const arm = (t: number) => Math.PI * moving * (t / (Math.PI * 2) % 1) * 2 + (1 - moving) * (.6 + .3 * Math.sin(stroke));
+    this.arms[0].rotation.z = arm(stroke);
+    this.arms[1].rotation.z = arm(stroke + Math.PI);
+    this.hips[0].rotation.z = .25 * Math.sin(3 * stroke) * moving + (1 - moving) * .4;
+    this.hips[1].rotation.z = -.25 * Math.sin(3 * stroke) * moving + (1 - moving) * .4;
+    for (const knee of this.knees) knee.rotation.z = -(1 - moving) * .6;
+    this.avatar.swimPose(stroke, moving);
+  }
+
   reset(): void {
     this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.visible = true;
     this.walk(1 / 60, 0, null);

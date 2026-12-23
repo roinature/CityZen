@@ -1,4 +1,4 @@
-import { FARM_USES, getFarmTileProblem, isStuntPiece, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
+import { FARM_USES, getFarmTileProblem, isStuntPiece, layoutStuntTrack, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
   BuildingType, resolveRoundaboutPlacement,
@@ -843,6 +843,21 @@ export class BuildMode {
     return this.snapStuntHeading(state, pos, ignoreId) ?? this.roadHeading(state, pos);
   }
 
+  /**
+   * The level a stunt piece put at `pos` heading `heading` would start at, as
+   * the track it joins has climbed by then; undefined for a kicker that joins
+   * no track (it stays the plain ramp).
+   */
+  private previewStuntLevel(state: CityState, pos: Position, type: BuildingType, heading: Heading, ignoreId?: string): number | undefined {
+    const probe: PlacedBuilding = { id: '__stunt-preview', type, position: pos, heading, placedBy: '', placedAt: 0 };
+    const others = state.buildings.filter(b => b.id !== ignoreId
+      && !(b.position.x === pos.x && b.position.z === pos.z && isStuntPiece(b.type)));
+    const slot = layoutStuntTrack([...others, probe]).get(probe.id);
+    if (!slot) return undefined;
+    if (type === BuildingType.STUNT_RAMP && !slot.prev) return undefined;
+    return slot.level;
+  }
+
   private snapStuntHeading(state: CityState | null | undefined, pos: Position | null | undefined, ignoreId?: string): Heading | null {
     return state && pos ? stuntSnapHeading(state.buildings, pos, undefined, ignoreId) : null;
   }
@@ -1087,7 +1102,10 @@ export class BuildMode {
       ? this.detectCrossingPreviewAxis(state, hoverPos, activeType, orientation)
       : undefined;
 
-    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}`;
+    const stuntLevel = isStuntPiece(activeType) && facing
+      ? this.previewStuntLevel(state, hoverPos, activeType, ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[facing], ignoreBuildingId)
+      : undefined;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}|${stuntLevel ?? ''}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
@@ -1100,6 +1118,7 @@ export class BuildMode {
         crossingAxis,
         zoneInfo,
         flipped,
+        stuntLevel,
       );
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);

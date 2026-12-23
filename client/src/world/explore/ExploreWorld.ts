@@ -162,6 +162,12 @@ export class ExploreWorld {
     return type ? 'lot' : 'ground';
   }
 
+  /** Whether the ground at this point is under water, bridge or not. */
+  isWater(x: number, z: number): boolean {
+    const at = this.locate(x, z);
+    return at?.tile.grid[at.cx]?.[at.cz]?.terrain === 'water';
+  }
+
   /**
    * How far out into water a point lies, in cells, from the nearest dry cell: 0
    * on land, and no more than `reach`. A puddle, pond or narrow stream stays

@@ -28,6 +28,7 @@ import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, t
 import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
 import { StuntRide } from './StuntRide.js';
 import { BoatSpray } from './BoatSpray.js';
+import type { Wreck } from './SwimTraveller.js';
 import { deckSpotAt, type TrackPiece } from '../StuntTrack.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
@@ -160,10 +161,10 @@ const SINK_BELOW = 0.06;
 const SINK_PITCH = 0.35;
 /** How fast the water stops a car that drove in (1/s). */
 const SINK_DRAG = 2.5;
-/** Seconds the wreck is watched settling before the driver swims ashore. */
+/** Seconds the wreck stays in sight once under, before it is taken away. */
 const SINK_LINGER = 0.8;
-/** How far, in cells, to look for a shore to swim to. */
-const SHORE_SEARCH = 10;
+/** Seconds after going in that the driver gets out and swims. */
+const SWIM_OUT = 0.7;
 /** How far from a clicked spot, in cells, the car may be placed on a road. */
 const MAX_PICK_DISTANCE = 6;
 /** Body lean: radians of pitch per cell/s² and of roll per cell/s² of cornering. */
@@ -838,7 +839,7 @@ export class CarTraveller implements Traveller {
 
   /** Forecourt status first; otherwise a warning when the tank runs low. */
   prompt(): string | null {
-    if (this.sinking !== null) return `${this.motorcycle ? 'The bike is' : 'Your car is'} sinking… · E swim ashore`;
+    if (this.sinking !== null) return `${this.motorcycle ? 'The bike is' : 'Your car is'} going under… · E get out`;
     if (this.entering) return this.motorcycle ? 'Mounting the bike…' : 'Getting into the car…';
     if (this.exiting !== null) return this.motorcycle ? 'Getting off the bike…' : 'Getting out of the car…';
     const model = this.body.children[0];
@@ -887,17 +888,32 @@ export class CarTraveller implements Traveller {
   }
 
   /**
-   * Going down: carried on a little by its own way, nose first, bubbling, until
-   * the roof is under. Then (or at E) the driver swims to the nearest shore.
+   * Going down: carried on a little by its own way, nose first, bubbling. A
+   * moment after it goes in (or at E) the driver gets out and swims; the car
+   * goes on sinking behind them as a wreck (see abandon).
    */
   private sink(dt: number, input: ExploreInput, world: ExploreWorld): void {
-    dt = Math.max(0, Math.min(dt, 0.25));
     const was = this.sinking!;
-    this.sinking = was + dt;
+    this.sinkStep(dt);
+    if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: this.v });
+    else world.traffic.setPlayer(null);
+    // Asked for once, as the driver gets free or at E: a failed handoff is not retried every frame.
+    const free = was < SWIM_OUT && this.sinking! >= SWIM_OUT;
+    if (free || (input.use && was > 0)) {
+      const model = this.body.children[0];
+      if (model && hasVehicleDoors(model)) setVehicleDoor(model, this.driverSide, true);
+      this.handoff = { ...this.getOut(), kind: 'swim', exact: true, fallback: 'walk' };
+    }
+  }
+
+  /** One frame of going under. */
+  private sinkStep(dt: number): void {
+    dt = Math.max(0, Math.min(dt, 0.25));
+    this.sinking! += dt;
     this.v *= Math.exp(-dt * SINK_DRAG);
     this.x += Math.cos(this.yaw) * this.v * dt;
     this.z -= Math.sin(this.yaw) * this.v * dt;
-    const t = Math.min(1, this.sinking / SINK_TIME);
+    const t = Math.min(1, this.sinking! / SINK_TIME);
     this.sunk = (this.top + SINK_BELOW) * t * t;
     // The engine is the heavy end: the nose goes first.
     const ease = 1 - Math.exp(-dt * 2);
@@ -921,36 +937,26 @@ export class CarTraveller implements Traveller {
     this.updateChaseCamera(dt);
     this.pose();
     this.updateDriver(dt);
-    if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: this.v });
-    else world.traffic.setPlayer(null);
-    // Asked for once, as the wreck settles or at E: a failed handoff is not retried every frame.
-    const settled = was < SINK_TIME + SINK_LINGER && this.sinking >= SINK_TIME + SINK_LINGER;
-    if (settled || input.use) this.handoff = this.swimAshore(world);
   }
 
-  /** Where the driver of a sunk car comes out of the water: the nearest dry cell they can stand on. */
-  private swimAshore(world: ExploreWorld): Handoff {
-    let best: [number, number] | null = null;
-    let bestDist = Infinity;
-    const cx = Math.floor(this.x), cz = Math.floor(this.z);
-    for (let r = 1; r <= SHORE_SEARCH && r < bestDist + 1; r++) {
-      for (let dx = -r; dx <= r; dx++) {
-        for (let dz = -r; dz <= r; dz++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          const x = cx + dx + 0.5, z = cz + dz + 0.5;
-          const s = world.surfaceAt(x, z);
-          if (s !== 'ground' && s !== 'lot' && s !== 'road') continue;
-          const dist = Math.hypot(x - this.x, z - this.z);
-          if (dist < bestDist) {
-            best = [x, z];
-            bestDist = dist;
-          }
-        }
-      }
-    }
-    const [x, z] = best ?? [this.x, this.z];
-    // Climb out facing inland, away from the water.
-    return { kind: 'walk', x, z, yaw: best ? Math.atan2(-(z - this.z), x - this.x) : this.yaw };
+  /**
+   * The driver has swum off: what is left is the car going down, for whoever
+   * now has the player to keep moving until it is under, and then dispose of.
+   * Null if the car is not sinking.
+   */
+  abandon(): Wreck | null {
+    if (this.sinking === null) return null;
+    return {
+      object: this.object,
+      update: (dt) => {
+        this.sinkStep(dt);
+        return this.sinking! >= SINK_TIME + SINK_LINGER;
+      },
+      dispose: () => {
+        this.object.removeFromParent();
+        this.dispose();
+      },
+    };
   }
 
   /** Spray off the wheels while fording, and the droplets already in the air. */

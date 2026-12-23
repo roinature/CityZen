@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 
-export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
+export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train' | 'swim';
 
 /** A stationary pose to resume after reloading; height is in world units. */
 export interface ExplorePose {

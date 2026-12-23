@@ -7,7 +7,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
-const { planStuntTrack, stuntTrackObstacles, stuntTrackGeometry, STUNT_LEVEL_HEIGHT } = await import('../src/world/StuntTrack.ts');
+const { planStuntTrack, stuntTrackObstacles, stuntTrackGeometry, stuntPiecePreview, STUNT_LEVEL_HEIGHT } = await import('../src/world/StuntTrack.ts');
 const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
@@ -209,4 +209,12 @@ test('the town draws its track, and keeps a kicker on its own as the plain ramp'
   assert.equal(city.getStuntTrack().pieces.length, 3);
   city.rebuild(buildings, indexRoads(buildings), { style: CITY_STYLES.classic, skyline: 1 });
   assert.equal(city.group.children.filter((child: any) => child.name === 'stunt-track').length, 1);
+});
+
+test('the placement preview stands a piece at the level it will join the track at, on legs to the ground', () => {
+  const box = (level?: number) => { const g = stuntPiecePreview(T.STUNT_STRAIGHT, 'N', level).geometry; g.computeBoundingBox(); return g.boundingBox!; };
+  assert.ok(box().max.y < .1, 'on the ground on its own');
+  const raised = box(3);
+  assert.ok(Math.abs(raised.max.y - (.03 + 3 * STUNT_LEVEL_HEIGHT + .035)) < .01, `three levels up: ${raised.max.y}`);
+  assert.ok(raised.min.y <= 1e-6, 'its legs reach the ground');
 });

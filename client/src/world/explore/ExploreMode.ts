@@ -11,6 +11,7 @@ import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js'
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
+import { SwimTraveller } from './SwimTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
 import { loadPubgHelicopter } from './PubgHelicopter.js';
@@ -53,7 +54,10 @@ interface ModeInfo {
   touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire']>;
 }
 
-export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string }> = {
+export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string;
+  /** Only ever reached from another mode (out of a sinking car), so not offered to start a trip with. */
+  internal?: boolean;
+}> = {
   drive: {
     label: 'Drive', key: 'C', pick: 'Click a road on the map to start driving', none: 'No road there. Click closer to a road',
     hint: 'W/↑ accelerate · S/↓ brake/reverse · A/D steer · Space handbrake/drift · E get out · drag to look · scroll to zoom · V camera · Esc exit',
@@ -83,6 +87,11 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
     label: 'Ride the train', key: 'T', pick: 'Click a train or a station to climb aboard', none: 'No train or station there. Click closer to the railway',
     hint: 'Drag to look · scroll to zoom · Space hop to a passing train · E get off · V camera · Esc exit',
     exit: 'Leave the train', touch: [['Hop', 'action'], ['Get off', 'use']],
+  },
+  swim: {
+    label: 'Swim', key: '', pick: '', none: 'No water there', internal: true,
+    hint: 'W/↑ swim · Shift sprint · S/↓ back · A/D turn · reach a bank to climb out · drag to look · scroll to zoom · V camera · Esc exit',
+    exit: 'Stop swimming', touch: [['Sprint', 'shift']],
   },
 };
 
@@ -902,7 +911,7 @@ export class ExploreMode {
   /** Whether this kind of trip is possible in the city at all. */
   canStart(kind: ExploreKind, state: CityState): boolean {
     if (kind === 'drive') return state.buildings.some(b => isRoad(b.type)) || !!this.fleets?.().length;
-    if (kind === 'boat') return state.grid.some(column => column.some(cell => cell.terrain === 'water'));
+    if (kind === 'boat' || kind === 'swim') return state.grid.some(column => column.some(cell => cell.terrain === 'water'));
     if (kind === 'ride') return this.world.traffic.getCars().length > 0 || this.world.boats.getBoats().length > 0;
     if (kind === 'train') return this.world.trains.hasNetwork(state);
     return true;
@@ -963,6 +972,7 @@ export class ExploreMode {
       case 'boat': return new BoatTraveller(this.ocean);
       case 'ride': return new RideTraveller();
       case 'train': return new TrainTraveller();
+      case 'swim': return new SwimTraveller(this.ocean);
     }
   }
 
@@ -1002,15 +1012,20 @@ export class ExploreMode {
     if (!next) return;
     if (old instanceof WalkTraveller && next instanceof CarTraveller && next.supportsDriver) {
       next.enterCharacter(old.takeCharacter());
-    } else if (old instanceof CarTraveller && next instanceof WalkTraveller) {
+    } else if ((old instanceof CarTraveller || old instanceof SwimTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
       const character = old.takeCharacter();
       if (character) next.acceptCharacter(character);
     }
-    this.scene.remove(old.object);
-    old.dispose();
+    // Out of a sinking car: the swimmer watches it go down, and clears it away once it is under.
+    const wreck = old instanceof CarTraveller && next instanceof SwimTraveller ? old.abandon() : null;
+    if (wreck) (next as SwimTraveller).adoptWreck(wreck);
+    else {
+      this.scene.remove(old.object);
+      old.dispose();
+    }
     this.world.traffic.setPlayer(null);
     // Step out facing the way the car was going.
-    if (next instanceof WalkTraveller) next.face(handoff.yaw);
+    if (next instanceof WalkTraveller || next instanceof SwimTraveller) next.face(handoff.yaw);
     this.mount(next);
     this.snapCamera = false;
     this.onChange?.(next.kind);
@@ -1203,7 +1218,7 @@ export class ExploreMode {
     this.gunfire.update(dt);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
-    if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat') {
+    if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat' || traveller.kind === 'swim') {
       if (!this.shot.rigid) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
     }
     this.look.x = this.look.y = 0;

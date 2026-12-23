@@ -10,7 +10,7 @@ export interface ExploreSession extends ExplorePose {
   helicopter: HelicopterId;
 }
 
-const kinds: ExploreKind[] = ['walk', 'drive', 'fly', 'boat', 'ride', 'train'];
+const kinds: ExploreKind[] = ['walk', 'drive', 'fly', 'boat', 'ride', 'train', 'swim'];
 
 /** Local to one browser and world, independent of the city's simulation save. */
 export class ExploreSessionStore {
