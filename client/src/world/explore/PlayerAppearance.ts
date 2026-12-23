@@ -339,7 +339,7 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol and the rifle get their modelled Glock 17 / AK-74 once it has loaded.
+  // The pistol, SMG and rifle get their modelled Glock 17 / Uzi / AK-74 once it has loaded.
   dressGun(group, shape);
   return group;
 }
@@ -358,14 +358,24 @@ export function disposeGun(gun: THREE.Object3D): void {
 
 
 /**
- * The modelled guns: the Glock 17 stands in for the 9 mm pistol and the AK-74 for
- * the rifle. Both GLBs are Draco-compressed and exported in the procedural guns'
- * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
- * so they drop straight into the group createGun hands out.
+ * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the Uzi for the
+ * submachine gun and the AK-74 for the rifle. The GLBs are Draco-compressed and
+ * exported in the procedural guns' own frame (metres, grip at the origin, barrel
+ * along +X, sights up along +Y), so they drop straight into the group createGun
+ * hands out.
  */
 export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   pistol: 'glock-17/glock-17.glb',
+  smg: 'uzi/uzi.glb',
   rifle: 'ak-74/ak-74.glb',
+};
+
+/**
+ * Where a modelled gun's barrel ends when it differs from its procedural
+ * stand-in: the Uzi's suppressor ends a little short of the stand-in's muzzle.
+ */
+const MODEL_MUZZLES: Partial<Record<GunShape, [number, number]>> = {
+  smg: [0.266, 0.08],
 };
 
 const templates = new Map<GunShape, THREE.Group>();
@@ -429,7 +439,9 @@ function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
     node.castShadow = true;
   });
   gun.add(model);
-  gun.userData.model = GUN_MODEL_FILES[gun.userData.shape as GunShape];
+  const shape = gun.userData.shape as GunShape;
+  gun.userData.model = GUN_MODEL_FILES[shape];
+  if (MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
   return true;
 }
 

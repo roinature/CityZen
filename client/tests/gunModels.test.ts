@@ -62,6 +62,7 @@ for (const [shape, dir, file, maxBytes] of [
 
 test('the pistol and rifle start as procedural stand-ins, and other guns have no model', async () => {
   assert.equal(await loadGunModel('revolver'), null);
+  assert.equal(await loadGunModel('shotgun'), null);
   for (const shape of ['pistol', 'rifle', 'revolver', 'smg', 'shotgun'] as const) {
     const gun = createGun(shape);
     assert.equal(gun.name, `gun-${shape}`);
@@ -70,15 +71,44 @@ test('the pistol and rifle start as procedural stand-ins, and other guns have no
     disposeGun(gun);
     assert.equal(gun.userData.disposed, true);
   }
-  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'rifle']);
+  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'rifle', 'smg']);
 });
 
-test('the model gallery lists the Glock 17 and the AK-74', async () => {
+test('the model gallery lists the Glock 17, the Uzi and the AK-74', async () => {
   const catalog = createGalleryCatalog();
-  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb']]) {
+  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['uzi/uzi', 'models/uzi/uzi.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb']]) {
     const entry = catalog.find(model => model.id === id);
     assert.ok(entry, `${id} in the gallery`);
     assert.equal(entry!.file, file);
     await stat(new URL(file.replace('models/', ''), models));
   }
+});
+
+test('uzi is a small Draco GLB for the submachine gun, grip at the origin', async () => {
+  const path = new URL('uzi/uzi.glb', models);
+  assert.equal(GUN_MODEL_FILES.smg, 'uzi/uzi.glb');
+  const manifest = JSON.parse(await readFile(new URL('uzi/manifest.json', models), 'utf8'));
+  const bytes = (await stat(path)).size;
+  assert.equal(manifest.bytes, bytes);
+  assert.ok(bytes < 150_000, `uzi is ${bytes} bytes`);
+  assert.ok(manifest.triangles >= 4_000 && manifest.triangles <= 20_000, `uzi has ${manifest.triangles} triangles`);
+  const json = await glbJson(path);
+  assert.ok(json.extensionsUsed?.includes('KHR_draco_mesh_compression'), 'Draco compressed');
+  assert.ok(json.extensionsRequired?.includes('KHR_draco_mesh_compression'));
+  assert.ok(json.materials.length >= 4, 'separate PBR finishes per part');
+  for (const material of json.materials) assert.ok(material.pbrMetallicRoughness, `${material.name} is PBR`);
+  await stat(new URL('uzi/ATTRIBUTION.txt', models));
+
+  // Manifest bounds are glTF Y-up: x along the barrel, y up, z across.
+  const [minX, minY, minZ] = manifest.boundsMin as [number, number, number];
+  const [maxX, maxY, maxZ] = manifest.boundsMax as [number, number, number];
+  near(maxX - minX, 0.477, 0.005, 'length, stock extended with suppressor');
+  near(maxX, manifest.muzzle[0], 0.001, 'muzzle at the suppressor tip');
+  assert.ok(minX < 0 && maxX > 0, 'grip origin lies between butt plate and muzzle');
+  assert.ok(minX > -0.25 && maxX < 0.3, 'compact, shorter than the rifle');
+  assert.ok(minY < -0.05, 'grip and magazine hang below the origin');
+  assert.ok(maxY > 0.1, 'sights and top rail rise above the origin');
+  const smg = createGun('smg');
+  assert.ok(smg.children.length > 0, 'smg has a mesh straight away');
+  disposeGun(smg);
 });
