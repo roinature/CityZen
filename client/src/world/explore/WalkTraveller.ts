@@ -9,6 +9,8 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
+import { vehicleCabin } from '../VehicleCabins.js';
+import { sampleDoorSwingStand } from './CarEntryMotion.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { SHOPS, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
@@ -704,19 +706,24 @@ export class WalkTraveller implements Traveller {
 
   private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean): void {
     const handle = vehicleDoorHandle(target.mesh, side, row);
+    const lift = !!vehicleCabin(target.mesh)?.lift;
+    const from = vehicleDoorOpenness(target.mesh, side, row);
+    const stand = { position: new THREE.Vector3(), yaw: 0 };
+    sampleDoorSwingStand(handle, target.yaw, side, from, lift, stand);
     const inverse = new THREE.Matrix4().makeRotationY(-target.yaw);
     const local = (x: number, z: number) => new THREE.Vector3(x - target.x * CELL_SIZE, 0, z - target.z * CELL_SIZE).applyMatrix4(inverse);
-    const start = local(this.x * CELL_SIZE, this.z * CELL_SIZE), grip = local(handle.x, handle.z);
-    const outer = Math.max(Math.abs(start.z), Math.abs(grip.z) + .028);
+    const start = local(this.x * CELL_SIZE, this.z * CELL_SIZE);
+    const standLocal = local(stand.position.x, stand.position.z);
+    const outer = Math.max(Math.abs(start.z), Math.abs(standLocal.z));
     const point = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, target.yaw)
       .add(new THREE.Vector3(target.x * CELL_SIZE, 0, target.z * CELL_SIZE));
     const route: THREE.Vector3[] = [];
     // Get outside the body before walking along it, then close the last gap to
-    // the handle. This also works when E was pressed in front of the bonnet.
-    if (side * start.z < Math.abs(grip.z) + .028) route.push(point(start.x, side * outer));
-    route.push(point(grip.x + .020, side * outer), point(grip.x + .020, grip.z + side * .028));
+    // the door stand-off point. Works even when E was pressed in front of the bonnet.
+    if (side * start.z < Math.abs(standLocal.z)) route.push(point(start.x, side * outer));
+    route.push(point(standLocal.x, side * outer), point(standLocal.x, standLocal.z));
     this.boarding = { target, side, row, drive, open: drive || !vehicleDoorIsOpen(target.mesh, side, row),
-      phase: 'approach', elapsed: 0, route, from: vehicleDoorOpenness(target.mesh, side, row) };
+      phase: 'approach', elapsed: 0, route, from };
     this.v = 0;
   }
 
@@ -734,6 +741,8 @@ export class WalkTraveller implements Traveller {
     dt = Math.max(0, Math.min(dt, .05));
     const previous = new THREE.Vector3(this.x * CELL_SIZE, this.y, this.z * CELL_SIZE);
     const position = previous.clone();
+    const lift = !!vehicleCabin(target.mesh)?.lift;
+    const stand = { position: new THREE.Vector3(), yaw: 0 };
     let grip = 0;
     let desiredYaw = target.yaw + side * Math.PI / 2;
     action.elapsed += dt;
@@ -748,27 +757,32 @@ export class WalkTraveller implements Traveller {
       if (position.distanceTo(next.clone().setY(position.y)) < .001) action.route.shift();
       if (!action.route.length) { action.phase = 'reach'; action.elapsed = 0; }
     } else if (action.phase === 'reach') {
-      grip = THREE.MathUtils.smoothstep(action.elapsed, 0, .4);
-      if (action.elapsed >= .4) {
+      grip = THREE.MathUtils.smoothstep(action.elapsed, 0, .28);
+      sampleDoorSwingStand(vehicleDoorHandle(target.mesh, side, row), target.yaw, side, vehicleDoorOpenness(target.mesh, side, row), lift, stand);
+      desiredYaw = stand.yaw;
+      if (action.elapsed >= .28) {
         action.phase = 'swing'; action.elapsed = 0;
         action.from = vehicleDoorOpenness(target.mesh, side, row);
         setVehicleDoor(target.mesh, side, action.open, null, row);
       }
     } else if (action.phase === 'swing') {
       grip = 1;
-      const t = THREE.MathUtils.smoothstep(action.elapsed, 0, 1.05);
-      poseVehicleDoor(target.mesh, side, THREE.MathUtils.lerp(action.from, action.open ? 1 : 0, t), row);
-      const handle = vehicleDoorHandle(target.mesh, side, row);
-      position.copy(handle)
-        .add(new THREE.Vector3(Math.sin(target.yaw), 0, Math.cos(target.yaw)).multiplyScalar(side * .028))
-        .add(new THREE.Vector3(Math.cos(target.yaw), 0, -Math.sin(target.yaw)).multiplyScalar(.020));
-      if (action.elapsed >= 1.05) {
+      const t = THREE.MathUtils.smoothstep(action.elapsed, 0, .78);
+      const openness = THREE.MathUtils.lerp(action.from, action.open ? 1 : 0, t);
+      poseVehicleDoor(target.mesh, side, openness, row);
+      sampleDoorSwingStand(vehicleDoorHandle(target.mesh, side, row), target.yaw, side, openness, lift, stand);
+      const delta = stand.position.clone().setY(position.y).sub(position);
+      const step = Math.min(delta.length(), WALK * 1.6 * CELL_SIZE * dt);
+      if (delta.length() > 1e-6) position.addScaledVector(delta.normalize(), step);
+      desiredYaw = stand.yaw;
+      if (action.elapsed >= .78) {
         action.phase = 'release'; action.elapsed = 0;
         setVehicleDoor(target.mesh, side, action.open, null, row);
       }
     } else {
-      grip = 1 - THREE.MathUtils.smoothstep(action.elapsed, 0, .24);
-      if (action.elapsed >= .24) {
+      grip = 1 - THREE.MathUtils.smoothstep(action.elapsed, 0, .18);
+      if (action.drive) desiredYaw = target.yaw + side * Math.PI / 2;
+      if (action.elapsed >= .18) {
         if (action.drive) this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target };
         this.boarding = null;
       }

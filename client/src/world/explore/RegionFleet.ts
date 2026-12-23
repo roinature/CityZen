@@ -5,7 +5,7 @@ import type { TrainManager, TrainRideInfo } from '../TrainManager.js';
 import { withGround } from '../ground.js';
 
 /** What travellers ask of the cars around them: one town's (CarManager) or the region's (RegionTraffic). */
-export type Traffic = Pick<CarManager, 'getCars' | 'nearestRideable' | 'takeControl' | 'isControlled' | 'syncControlled'
+export type Traffic = Pick<CarManager, 'getCars' | 'nearestRideable' | 'hasDriver' | 'takeControl' | 'isControlled' | 'syncControlled'
   | 'parkControlled' | 'setPlayer' | 'motionOf' | 'knock' | 'setRiding' | 'getRiding'>;
 
 /** What travellers ask of the railway: one town's (TrainManager) or the region's (RegionTrains). */
@@ -90,6 +90,11 @@ export class RegionTraffic implements Traffic {
    * A car taken in another town joins the traffic of the town on screen, which
    * runs for as long as the trip does: its own town's may stop as it is driven away.
    */
+  hasDriver(target: Rideable): boolean {
+    const view = target as RegionCar;
+    return view.fleet.traffic.hasDriver(view.car);
+  }
+
   takeControl(target: Rideable): boolean {
     const view = target as RegionCar;
     const { car, fleet } = view;

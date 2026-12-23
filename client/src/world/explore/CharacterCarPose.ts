@@ -51,17 +51,20 @@ export class CharacterCarPose {
         bone.updateWorldMatrix(false, true);
       }
     }
-    // Lean from the waist to pass beneath the door frame, then settle back.
+    // Natural duck under the roof rail (~32 deg) rather than an extreme fold.
     // Rocketbox parents its thighs to the lowest spine bone. Bend the next
     // joint instead so leaning does not drag the hips or the planted legs.
-    this.aim('Bip01Spine1', 'Bip01Spine2', (.2 - recline) * seated + 2 * duck, 1, 0, Math.max(seated, duck));
-    this.aim('Bip01Neck', 'Bip01Head', .3 * duck, 1, 0, Math.max(duck, recline > 0 ? seated : 0));
+    this.aim('Bip01Spine1', 'Bip01Spine2', (.18 - recline) * seated + .68 * duck, 1, 0, Math.max(seated, duck));
+    this.aim('Bip01Neck', 'Bip01Head', .24 * duck, 1, 0, Math.max(duck, recline > 0 ? seated : 0));
     if (head?.parent && headLook) {
       // A reclined back should not leave the driver looking up at the roof.
       const localLook = head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(headLook);
       head.quaternion.slerp(localLook, seated * (1 - duck));
       head.updateWorldMatrix(false, true);
     }
+    // Only bring hands onto the steering wheel as the torso pivots forward
+    // into the cabin; while lowering onto the seat facing the street, keep arms relaxed.
+    const wheelBlend = entry ? seated * THREE.MathUtils.smoothstep(entry.legs, .18, .92) : seated;
     for (const side of ['L', 'R']) {
       const spread = side === 'L' ? -1 : 1;
       const prefix = `Bip01${side}`;
@@ -74,18 +77,20 @@ export class CharacterCarPose {
         this.aim(prefix + name, prefix + child, x * Math.cos(yaw) + z * Math.sin(yaw), y,
           z * Math.cos(yaw) - x * Math.sin(yaw), seated);
       };
-      // Thighs reach forward, knees bend, and the feet stay pointed at the pedals.
-      legAim('Thigh', 'Calf', 1, .55, spread * .05);
-      legAim('Calf', 'Foot', 1, -.6, 0);
+      // Natural seated thigh angle; shins hang toward the pavement while outside,
+      // then angle smoothly toward the pedals as each leg enters the footwell.
+      const calfY = THREE.MathUtils.lerp(-1.1, -.6, legTurn);
+      legAim('Thigh', 'Calf', 1, .28, spread * .05);
+      legAim('Calf', 'Foot', 1, calfY, 0);
       legAim('Foot', 'Toe0', 1, -.08, 0);
-      // Both hands move from the sides to the steering wheel.
-      this.aim(prefix + 'UpperArm', prefix + 'Forearm', .48, -.85, spread * .08, seated);
-      this.aim(prefix + 'Forearm', prefix + 'Hand', 1, .35 + spread * steer * .25, -spread * .18, seated);
+      // Both hands move from the sides to the steering wheel once facing forward.
+      this.aim(prefix + 'UpperArm', prefix + 'Forearm', .48, -.85, spread * .08, wheelBlend);
+      this.aim(prefix + 'Forearm', prefix + 'Hand', 1, .35 + spread * steer * .25, -spread * .18, wheelBlend);
     }
   }
 
-  /** Two-bone IK: keep a bent elbow while the hand follows a moving door handle. */
-  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R'): 'L' | 'R' {
+  /** Two-bone IK: keep a bent elbow while the hand follows a moving door handle or grab point. */
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R', skipLean = false): 'L' | 'R' {
     this.root.updateWorldMatrix(true, true);
     if (!hand) {
       const distance = (side: string) => this.bones.get(`Bip01${side}UpperArm`)?.getWorldPosition(new THREE.Vector3()).distanceToSquared(target) ?? Infinity;
@@ -94,9 +99,11 @@ export class CharacterCarPose {
     const prefix = `Bip01${hand}`, upper = this.bones.get(prefix + 'UpperArm');
     const elbow = this.bones.get(prefix + 'Forearm'), palm = this.bones.get(prefix + 'Hand');
     if (!upper || !elbow || !palm || weight <= 0) return hand;
-    const localTarget = this.root.worldToLocal(target.clone());
-    if (localTarget.y < this.hipHeight + .045) {
-      this.aim('Bip01Spine1', 'Bip01Spine2', .55, 1, 0, weight * .85);
+    if (!skipLean) {
+      const localTarget = this.root.worldToLocal(target.clone());
+      if (localTarget.y < this.hipHeight + .018) {
+        this.aim('Bip01Spine1', 'Bip01Spine2', .26, 1, 0, weight * .75);
+      }
     }
     const shoulder = upper.getWorldPosition(new THREE.Vector3());
     const joint = elbow.getWorldPosition(new THREE.Vector3()), end = palm.getWorldPosition(new THREE.Vector3());
@@ -121,6 +128,46 @@ export class CharacterCarPose {
     aimAt(upper, elbow, bend);
     aimAt(elbow, palm, target);
     return hand;
+  }
+
+  /** Lean into the doorway and reach both hands toward the seated driver to pull them out. */
+  pullDriverPose(target: THREE.Vector3, weight: number, lean: number, side: number): void {
+    const w = THREE.MathUtils.clamp(weight, 0, 1);
+    const l = THREE.MathUtils.clamp(lean, 0, 1);
+    if (w <= 0 && l <= 0) return;
+    this.root.updateWorldMatrix(true, true);
+    if (l > 0) this.aim('Bip01Spine1', 'Bip01Spine2', .38 * l, 1, 0, l);
+    if (w <= 0) return;
+    // Lead hand (on the driver's side as the player steps aside) grips the collar/shoulder;
+    // off hand braces slightly lower on the torso without crossing behind the door.
+    const offset = new THREE.Vector3(0, -.010, -side * .014).transformDirection(this.root.matrixWorld);
+    const lead: 'L' | 'R' = side === 1 ? 'L' : 'R';
+    const off: 'L' | 'R' = lead === 'L' ? 'R' : 'L';
+    this.reachForDoor(target, w, lead, true);
+    this.reachForDoor(target.clone().add(offset), w * .65, off, true);
+  }
+
+  /** Driver defensive reaction when grabbed and stumble/recovery posture on landing. */
+  driverReactPose(react: number, stumble: number, side: number): void {
+    const r = THREE.MathUtils.clamp(react, 0, 1);
+    const s = THREE.MathUtils.clamp(stumble, 0, 1);
+    if (r <= 0 && s <= 0) return;
+    this.root.updateWorldMatrix(true, true);
+    if (r > 0) {
+      // Turn head toward the open door and raise the near arm defensively.
+      this.aim('Bip01Neck', 'Bip01Head', .2, 1, side * .55, r);
+      const near = side === 1 ? 'R' : 'L';
+      this.aim(`Bip01${near}UpperArm`, `Bip01${near}Forearm`, .35, -.25, side * .85, r * .85);
+      this.aim(`Bip01${near}Forearm`, `Bip01${near}Hand`, .65, .75, side * .35, r * .85);
+    }
+    if (s > 0) {
+      // Slight backward-outward stumble lean with arms out for balance.
+      this.aim('Bip01Spine1', 'Bip01Spine2', -.28 * s, 1, side * .22 * s, s);
+      for (const [name, spread] of [['L', -1], ['R', 1]] as const) {
+        this.aim(`Bip01${name}UpperArm`, `Bip01${name}Forearm`, .25, -.65, spread * .75, s * .75);
+        this.aim(`Bip01${name}Forearm`, `Bip01${name}Hand`, .55, -.15, spread * .45, s * .75);
+      }
+    }
   }
 
   /** Sport riding: hips straddle the saddle, feet fold back onto the pegs. */
