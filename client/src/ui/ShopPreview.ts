@@ -114,7 +114,7 @@ export class ShopPreview {
   start(): void {
     if (this.renderer) return;
     this.disposed = false;
-    // The pistol and rifle start as procedural stand-ins; re-centre and re-frame once their model arrives.
+    // The pistol, revolver, shotgun and rifle start as procedural stand-ins; re-centre and re-frame once their model arrives.
     this.listeners.push(onGunModel(gun => {
       const holder = this.gun;
       if (this.disposed || !holder || holder.userData.gun !== gun) return;
