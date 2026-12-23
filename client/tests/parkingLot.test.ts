@@ -41,7 +41,7 @@ test('parking lots are filled with real, boardable cars in their bays', () => {
   assert.equal(parked.length, f.m.cars.length, 'traffic is off: only lot cars exist');
   for (const car of parked) {
     assert.equal(car.manual, 'parked');
-    assert.equal(car.mesh.parent, f.scene);
+    assert.equal(car.mesh.parent, f.scene.getObjectByName('cars'));
     assert.ok(car.x > 6 && car.x < 12 && car.z > 9 && car.z < 10, 'inside a lot');
     assert.equal(f.manager.nearestRideable(car.x, car.z, .05), car);
   }

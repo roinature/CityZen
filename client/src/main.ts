@@ -77,6 +77,8 @@ import { findShops } from './agent/findShops.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
+import type { FrameStyle } from './cart/frame.js';
+import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
 import { ModelGallery } from './ui/ModelGallery.js';
 import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
@@ -2251,13 +2253,24 @@ function exportCart(): void {
   }
   const current = towns.find(town => town.id === cityState?.id)?.id ?? null;
   const photo = current ? photographTown(768) : null;
-  townCartDialog.showExport(towns, current, photo, async (ids) => {
+  const photoFor = (ids: string[]) => current && ids.includes(current) ? photo : null;
+  const modules = () => Promise.all([import('./cart/townCart.js'), import('./cart/cover.js')]);
+  // The preview's map stays as it was when first drawn; exporting takes the towns as they are then.
+  const labels = new Map<string, Promise<TownCartLabel>>();
+  const preview = async (ids: string[], frame: FrameStyle | null) => {
+    const [{ labelTownCart }, { drawTownCover }] = await modules();
+    const key = ids.join();
+    let label = labels.get(key);
+    if (!label) labels.set(key, label = labelTownCart(gameClient.exportTowns!(ids)));
+    return drawTownCover(await label, photoFor(ids), frame).canvas;
+  };
+  townCartDialog.showExport(towns, photo ? current : null, preview, async (ids, style) => {
     const records = gameClient.exportTowns!(ids);
-    const [{ packTownCart, townCartName }, { drawTownCover }] = await Promise.all([
-      import('./cart/townCart.js'), import('./cart/cover.js'),
-    ]);
-    const cart = await packTownCart(records,
-      (map, title) => drawTownCover(map, title, current && ids.includes(current) ? photo : null));
+    const [{ packTownCart, townCartName }, { drawTownCover, toPng }] = await modules();
+    const cart = await packTownCart(records, async (label) => {
+      const { canvas, frame } = drawTownCover(label, photoFor(ids), style);
+      return { png: await toPng(canvas), frame };
+    });
     const filename = `${townCartName(records)}.cart.png`;
     if (desktop) {
       if (!await desktop.saveCart(filename, cart)) return false;

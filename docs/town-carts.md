@@ -20,6 +20,10 @@ The picture is the player's own view of the town on screen, in perspective and w
 (`SceneManager.photograph`). Only that town is drawn in full, so a cart without it gets a drawn map instead
 (`cover.ts`).
 
+Around it goes a cartridge shell, unless the player picks **None**: `frame.ts` redraws the classic, pocket and slim
+shells of pngcart's `internal/cart/frame.go`. The manifest's `frame` says where the picture sits, so that Cart
+Launcher can change or remove the shell. A change to those shells in pngcart has to be made here too.
+
 ## Importing
 
 - Everything is checked on the way in (`readTownCart`), since a cart can come from anyone. A new field on

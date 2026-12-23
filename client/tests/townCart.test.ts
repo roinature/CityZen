@@ -19,7 +19,7 @@ const HOME = EARTH_SITES[0].id;
 
 /** A one-pixel PNG. */
 const PIXEL = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
-const cover = async () => PIXEL;
+const cover = async () => ({ png: PIXEL });
 
 function makeHost(owner: string, sites: [string, string][] = []) {
   const events: { cityId: string; event: string }[] = [];

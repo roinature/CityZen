@@ -5,6 +5,7 @@ import {
   type CityState, type PlacedBuilding, type ResourceState, type SerializedPerson,
 } from '@cityzen/shared';
 import { CART_LAUNCHER_URL, CartError, encodeCart, gunzip, gzip, readCartFile } from './cartFile.js';
+import type { CartFrame } from './frame.js';
 import { MAP_LEGEND, describeTown, type MapFile } from './townMap.js';
 import { VIEWER_HTML } from './viewerPage.js';
 
@@ -40,22 +41,32 @@ function anonymous({ city, residents }: TownRecord): TownRecord {
   return { city: { ...city, ownerId: '', buildings: city.buildings.map(b => ({ ...b, placedBy: '' })) }, residents };
 }
 
-/** Packs towns into a cart. `drawCover` makes its picture, a PNG, from their maps. */
-export async function packTownCart(
-  towns: TownRecord[], drawCover: (map: MapFile, title: string) => Promise<Uint8Array>, exportedAt = Date.now(),
-): Promise<Uint8Array> {
+/** What a cart of towns is called, and their map. */
+export interface TownCartLabel { id: string; title: string; map: MapFile }
+
+export async function labelTownCart(towns: readonly TownRecord[], exportedAt = Date.now()): Promise<TownCartLabel> {
   if (!towns.length) throw new CartError('There is no town to export');
   const map: MapFile = {
     format: 'cityzen-map', version: 1, exportedAt, cellMetres: CELL_METRES, legend: MAP_LEGEND,
     towns: await Promise.all(towns.map(town => describeTown(town.city, town.residents.length))),
   };
-  const file: TownsFile = { format: 'cityzen-towns', version: 1, exportedAt, towns: towns.map(anonymous) };
   const title = towns.length === 1 ? towns[0].city.name : `CityZen map: ${towns.length} towns`;
   // The launcher tells carts apart by id, so exporting a town again replaces its cart.
   const id = `cityzen-${townCartName(towns)}-${slug(towns[0].city.id).slice(0, 8)}`.replace(/-+$/, '');
-  return encodeCart(await drawCover(map, title), {
+  return { id, title, map };
+}
+
+/** Packs towns into a cart. `drawCover` makes its picture, a PNG, and says which shell it drew around it. */
+export async function packTownCart(
+  towns: TownRecord[], drawCover: (label: TownCartLabel) => Promise<{ png: Uint8Array; frame?: CartFrame }>, exportedAt = Date.now(),
+): Promise<Uint8Array> {
+  const label = await labelTownCart(towns, exportedAt);
+  const { id, title, map } = label;
+  const file: TownsFile = { format: 'cityzen-towns', version: 1, exportedAt, towns: towns.map(anonymous) };
+  const { png, frame } = await drawCover(label);
+  return encodeCart(png, {
     id, title, author: 'CityZen', entry: 'index.html', width: 1100, height: 800,
-    input: ['mouse', 'touch'], orientation: 'any',
+    input: ['mouse', 'touch'], orientation: 'any', ...(frame ? { frame } : {}),
   }, {
     'index.html': strToU8(VIEWER_HTML),
     'map.json': strToU8(JSON.stringify(map)),

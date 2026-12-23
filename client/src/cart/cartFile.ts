@@ -1,4 +1,5 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import type { CartFrame } from './frame.js';
 
 /**
  * Reads and writes pngcart files (.cart.png): an ordinary PNG with a small web page and its
@@ -24,6 +25,8 @@ export interface CartManifest {
   height: number;
   input?: string[];
   orientation?: string;
+  /** The cartridge shell drawn into the picture, if any. */
+  frame?: CartFrame;
 }
 
 /** What is wrong with a file, in words for the player. */
