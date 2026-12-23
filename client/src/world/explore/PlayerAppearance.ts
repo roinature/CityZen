@@ -349,7 +349,7 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol, revolver, shotgun, rifle and sniper get their modelled Glock 17 / Korth revolver / pump shotgun / AK-74 / AWM once it has loaded.
+  // The pistol, revolver, SMG, shotgun, rifle and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / AWM once it has loaded.
   dressGun(group, shape);
   return group;
 }
@@ -369,18 +369,27 @@ export function disposeGun(gun: THREE.Object3D): void {
 
 /**
  * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the Korth revolver
- * for the revolver, the pump shotgun model for the Pump shotgun, the AK-74 for
- * the rifle and the Accuracy International AWM (with its sniper scope) for the
- * sniper rifle. All GLBs are Draco-compressed and exported in the procedural guns'
+ * for the revolver, the Uzi for the submachine gun, the pump shotgun model for the
+ * Pump shotgun, the AK-74 for the rifle and the Accuracy International AWM (with
+ * its sniper scope) for the sniper rifle. All GLBs are Draco-compressed and exported in the procedural guns'
  * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
  * so they drop straight into the group createGun hands out.
  */
 export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   pistol: 'glock-17/glock-17.glb',
   revolver: 'korth-revolver/korth-revolver.glb',
+  smg: 'uzi/uzi.glb',
   shotgun: 'shotgun/shotgun.glb',
   rifle: 'ak-74/ak-74.glb',
   sniper: 'awm-sniper/awm-sniper.glb',
+};
+
+/**
+ * Where a modelled gun's barrel ends when it differs from its procedural
+ * stand-in: the Uzi's suppressor ends a little short of the stand-in's muzzle.
+ */
+const MODEL_MUZZLES: Partial<Record<GunShape, [number, number]>> = {
+  smg: [0.266, 0.08],
 };
 
 const templates = new Map<GunShape, THREE.Group>();
@@ -444,7 +453,9 @@ function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
     node.castShadow = true;
   });
   gun.add(model);
-  gun.userData.model = GUN_MODEL_FILES[gun.userData.shape as GunShape];
+  const shape = gun.userData.shape as GunShape;
+  gun.userData.model = GUN_MODEL_FILES[shape];
+  if (MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
   return true;
 }
 

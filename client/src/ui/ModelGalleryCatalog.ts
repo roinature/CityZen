@@ -50,6 +50,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
 
   ['glock-17/glock-17', 'Glock 17', 'Props', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
   ['korth-revolver/korth-revolver', 'Korth revolver', 'Props', 'The revolver sold in the gun shop and carried by the player: a Korth Super Sport with a polished stainless steel frame, long compensated barrel, adjustable sights and a dark walnut grip.'],
+  ['uzi/uzi', 'Uzi', 'Props', 'The submachine gun sold in the gun shop and carried by the player: a compact Uzi with its folding stock extended, a suppressor, a vertical foregrip and dark parkerized steel.'],
   ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
   ['shotgun/shotgun', 'Pump shotgun', 'Props', 'The pump shotgun sold in the gun shop and carried by the player: an Ithaca Model 37 with a blued steel barrel and receiver, a walnut stock and a ribbed walnut pump forend.'],
   ['awm-sniper/awm-sniper', 'Accuracy International AWM', 'Props', 'The sniper rifle sold in the gun shop and carried by the player: an olive-drab polymer thumbhole chassis and stock, parkerized steel barrel, receiver and muzzle brake, and a matte black sniper scope with blue-green coated lenses mounted on the top rail.'],
