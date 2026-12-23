@@ -76,8 +76,8 @@ export interface CityConnection {
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;
   /** Builds the utilities and services the city is missing, spending at most `budget`. With `modernize`, old plants make way for new ones. */
   autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, modernize: boolean, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
-  /** Has Auto maintain run by itself in all of the player's towns, or stops it with null. */
-  setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenance | null): void;
+  /** Has Auto maintain run by itself in the player's towns, each with its own settings, or stops it with null. */
+  setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenanceSchedule | null): void;
   /** Optional (P2P mode): holds the player's own towns still (no ticks, building or upkeep), or lets them go on. */
   setSimulationSuspended?(suspended: boolean): void;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;

@@ -1,7 +1,7 @@
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BuildingType, CityRoom, EARTH_SITES, ZoneDensity, createEmptyGrid, type AutoMaintenance } from '@cityzen/shared';
+import { BuildingType, CityRoom, EARTH_SITES, ZoneDensity, createEmptyGrid, type AutoMaintenance, type AutoMaintenanceSchedule } from '@cityzen/shared';
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) return nextResolve(specifier.slice(0, -3) + '.ts', context);
   return nextResolve(specifier, context);
@@ -9,6 +9,8 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 const { LocalCityHost } = await import('../src/network/p2p/LocalCityHost.ts');
 
 const SETTINGS: AutoMaintenance = { categories: ['power'], modernize: true, budgetShare: 0.8, unlimitedMoney: true };
+/** The same settings in every town. */
+const EVERYWHERE: AutoMaintenanceSchedule = { towns: {}, others: SETTINGS };
 
 function fixture(speed = 1) {
   const rooms = ['Wellford', 'Dryden'].map((id, tx) => {
@@ -26,6 +28,8 @@ function fixture(speed = 1) {
   }, { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, onAutoMaintained: name => worked.push(name), persist: async () => {} });
   // A stopped clock: every look takes no time, so how fast this machine is cannot change when towns are looked at.
   (host as unknown as { now: () => number }).now = () => 0;
+  // And a plan's work is ordered at once rather than a few frames apart.
+  (host as unknown as { later: (step: () => void) => () => void }).later = step => { step(); return () => {}; };
   const run = (ticks: number) => { for (let i = 0; i < ticks; i++) (host as unknown as { engine: { step(): void } }).engine.step(); };
   return { host, worked, run };
 }
@@ -35,7 +39,7 @@ test('Auto maintain runs by itself in every town in turn, and orders nothing twi
   try {
     run(30);
     assert.deepEqual(worked, [], 'off unless turned on');
-    host.setAutoMaintenance(SETTINGS);
+    host.setAutoMaintenance(EVERYWHERE);
     run(120);
     assert.deepEqual([...worked].sort(), ['Dryden', 'Wellford']);
     for (const id of worked) assert.ok(host.getCityState(id)!.resources.utilities!.powerGenerationMW > 0);
@@ -46,8 +50,8 @@ test('automatic runs wait while the game is paused and stop when turned off', ()
   const paused = fixture(0);
   const off = fixture();
   try {
-    paused.host.setAutoMaintenance(SETTINGS);
-    off.host.setAutoMaintenance(SETTINGS);
+    paused.host.setAutoMaintenance(EVERYWHERE);
+    off.host.setAutoMaintenance(EVERYWHERE);
     off.host.setAutoMaintenance(null);
     paused.run(60);
     off.run(60);
@@ -80,7 +84,7 @@ test('a plan made off the page is ordered when it comes back, one town at a time
     dispose() {},
   };
   try {
-    host.setAutoMaintenance(SETTINGS);
+    host.setAutoMaintenance(EVERYWHERE);
     run(60);
     assert.equal(waiting.length, 1, 'no second town is started while one is being planned');
     assert.deepEqual(worked, []);
@@ -111,7 +115,7 @@ test('a town that needed nothing is not handed to the planner again until it cha
   };
   const of = (name: string) => looks.filter(look => look.name === name);
   try {
-    host.setAutoMaintenance(SETTINGS);
+    host.setAutoMaintenance(EVERYWHERE);
     run(30);
     assert.deepEqual([...new Set(looks.map(look => look.name))].sort(), ['Dryden', 'Wellford'], 'each town is looked at');
     const room = (host as unknown as { rooms: Map<string, CityRoom> }).rooms.get('Wellford')!;
@@ -139,7 +143,7 @@ test('a town that is building a road is left to finish it before Auto maintain o
   const road = room.state.buildings.find(b => b.type === BuildingType.ROAD_STREET)!;
   road.construction!.end = Number.MAX_SAFE_INTEGER;
   try {
-    host.setAutoMaintenance(SETTINGS);
+    host.setAutoMaintenance(EVERYWHERE);
     run(120);
     assert.deepEqual(worked, ['Dryden'], 'only the town with no road being built');
     for (const b of room.state.buildings) if (b.id === road.id) delete b.construction;
@@ -162,11 +166,57 @@ test('after a slow look the next town waits, the longer the slower it was', () =
       dispose() {},
     };
     try {
-      host.setAutoMaintenance(SETTINGS);
+      host.setAutoMaintenance(EVERYWHERE);
       run(40);
       return looks;
     } finally { host.stop(); }
   };
   assert.equal(looksBy(0), 2, 'quick looks: both towns in turn');
   assert.equal(looksBy(1000), 1, 'a slow look holds the other town back');
+});
+
+test('a plan is ordered a step at a time, frames apart, and the next town waits for it', () => {
+  const { host, worked, run } = fixture();
+  const steps: (() => void)[] = [];
+  (host as unknown as { later: (step: () => void) => () => void }).later = step => { steps.push(step); return () => {}; };
+  const room = (host as unknown as { rooms: Map<string, CityRoom> }).rooms.get('Wellford')!;
+  const plan = {
+    actions: [...Array(40)].map((_, i) => ({
+      kind: 'place' as const, buildingId: `p${i}`, type: BuildingType.ZONE_RESIDENTIAL, cost: 0,
+      position: { x: 10 + i % 20, z: 40 + Math.floor(i / 20) }, density: ZoneDensity.LOW,
+    })),
+    cost: 0, refund: 0, incomeBefore: 0, incomeAfter: 0, clearedLots: 0, limitedByBudget: false, notes: {},
+  };
+  let looks = 0;
+  (host as unknown as { maintainPlanner: unknown }).maintainPlanner = {
+    plan: (_city: unknown, _options: unknown, done: (p: unknown) => void) => { looks++; done(plan); },
+    dispose() {},
+  };
+  const before = room.state.buildings.length;
+  try {
+    (host as unknown as { maintainQueue: string[] }).maintainQueue = ['Wellford'];
+    host.setAutoMaintenance(EVERYWHERE);
+    run(5);
+    assert.equal(looks, 1);
+    assert.equal(room.state.buildings.length, before + 40, 'the town has all of it at once');
+    assert.equal(steps.length, 1, 'but the rest waits for a later frame');
+    assert.deepEqual(worked, []);
+    run(30);
+    assert.equal(looks, 1, 'no other town is looked at meanwhile');
+    while (steps.length) steps.shift()!();
+    assert.deepEqual(worked, ['Wellford']);
+  } finally { host.stop(); }
+});
+
+test('each town runs by its own settings, and one without any is left alone', () => {
+  const { host, worked, run } = fixture();
+  try {
+    host.setAutoMaintenance({ towns: { Wellford: SETTINGS, Dryden: { ...SETTINGS, categories: [] } } });
+    run(200);
+    assert.deepEqual(worked, ['Wellford']);
+    assert.ok(!host.getCityState('Dryden')!.resources.utilities?.powerGenerationMW, 'Dryden has it off');
+    host.setAutoMaintenance({ towns: { Dryden: SETTINGS } });
+    run(200);
+    assert.deepEqual(worked, ['Wellford', 'Dryden']);
+  } finally { host.stop(); }
 });

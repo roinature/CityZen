@@ -38,7 +38,8 @@ import {
   setSiteRegionLoader,
   getSite,
   DEFAULT_MAINTENANCE_CATEGORIES,
-  type AutoMaintenance,
+  type AutoMaintenanceSchedule,
+  autoMaintenanceFor,
   type BusLine,
   type FarmUse,
 } from '@cityzen/shared';
@@ -2006,14 +2007,16 @@ function expandTerritory(direction: EdgeDirection, name: string): void {
 let territoryKey = '';
 // The world the town labels were last drawn for: a new one arrives with every tick, as people come and go.
 let labelledWorld: WorldState | null = null;
-/** Whether Auto maintain runs by itself in the player's towns, which their labels show. */
-let autoMaintaining = false;
+/** Whether the player's town is looked after by itself (Auto maintain or the AI mayor), which its label shows. */
+function autoMaintained(town: { cityId: string; ownerId: string }): boolean {
+  return town.ownerId === playerId && (agentPanel.isAutopilot() || !!autoMaintenanceFor(appliedAutoMaintenance, town.cityId));
+}
 
 function syncTerritoryControls(): void {
   const exploring = exploreMode.isActive() || explorePicking !== null;
   if (worldState !== labelledWorld) {
     labelledWorld = worldState;
-    townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
+    townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintained);
   }
   // On the way from one town to another there is no town on screen, but the region stays up.
   const travelling = !cityState && keepViewOnArrival;
@@ -2024,7 +2027,7 @@ function syncTerritoryControls(): void {
   const owned = !!entry && entry.ownerId === playerId;
   resourceBar.setRenamable(owned && !isReadOnlyCity);
   territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
-  townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintaining ? playerId : null);
+  townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintained);
   if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
   // The road out of the home town runs south across two tiles; a town on either stands across it.
@@ -2462,7 +2465,7 @@ function syncTownSuspension(now: number): void {
 }
 
 /** The built-in Auto maintain settings in force, which the AI mayor is told about. */
-let appliedAutoMaintenance: AutoMaintenance | null = null;
+let appliedAutoMaintenance: AutoMaintenanceSchedule | null = null;
 
 /** Share of the treasury Auto maintain may spend per run beneath the AI mayor, when the player hasn't set it up. */
 const AUTOPILOT_BACKGROUND_SHARE = 0.3;
@@ -2474,7 +2477,7 @@ const agentPanel = new AgentPanel(uiRoot, {
   state: id => gameClient?.getTownState?.(id) ?? null,
   command: (id, op, args) => gameClient?.runTownCommand?.(id, op, args) ?? { success: false, error: 'Only towns hosted in this browser can be run' },
   unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
-  autoMaintain: () => appliedAutoMaintenance?.categories ?? null,
+  autoMaintain: cityId => autoMaintenanceFor(appliedAutoMaintenance, cityId)?.categories ?? null,
   suspended: () => townsSuspended,
   find: (id, what) => findShops(gameClient?.getTownState?.(id) ?? null, what),
 }, {
@@ -2499,16 +2502,16 @@ const cityChat = new CityChatPanel(uiRoot, townHalls, {
 function syncAutoMaintenance(): void {
   if (!gameClient) return;
   const unlimitedMoney = optionsPanel.getOptions().unlimitedMoney;
-  const own = maintenancePanel.getAutomatic(unlimitedMoney);
-  // Under the AI mayor's autopilot, Auto maintain keeps running beneath it (with its defaults if
-  // the player hasn't turned it on), unless the player lets the AI run the towns alone.
+  maintenancePanel.adoptShared(gameClient.ownedTownIds?.() ?? []);
+  const towns = maintenancePanel.getAutomatic(unlimitedMoney);
+  // Under the AI mayor's autopilot, Auto maintain keeps running beneath it (with its defaults in
+  // towns the player hasn't turned it on for), unless the player lets the AI run the towns alone.
   const autopilot = agentPanel.isAutopilot();
-  const settings = !autopilot ? own
+  const schedule: AutoMaintenanceSchedule | null = !autopilot ? { towns }
     : !agentPanel.keepsAutoMaintain() ? null
-    : own ?? { categories: DEFAULT_MAINTENANCE_CATEGORIES, modernize: true, budgetShare: AUTOPILOT_BACKGROUND_SHARE, unlimitedMoney };
-  appliedAutoMaintenance = settings;
-  gameClient.setAutoMaintenance(settings);
-  autoMaintaining = autopilot || !!settings?.categories.length;
+    : { towns, others: { categories: DEFAULT_MAINTENANCE_CATEGORIES, modernize: true, budgetShare: AUTOPILOT_BACKGROUND_SHARE, unlimitedMoney } };
+  appliedAutoMaintenance = schedule;
+  gameClient.setAutoMaintenance(schedule);
   // Draw the labels again on the next frame.
   labelledWorld = null;
 }

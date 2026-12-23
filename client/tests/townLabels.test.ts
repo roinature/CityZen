@@ -122,9 +122,11 @@ test('a badge marks the towns Auto maintain runs in by itself', () => {
   const f = fixture();
   f.world.cities[2].ownerId = 'friend';
   const shown = () => f.buttons().map(b => !b.children[6].hidden);
-  f.labels.setTowns(f.city, f.world, 'me');
+  f.labels.setTowns(f.city, f.world, town => town.ownerId === 'me');
   assert.deepEqual(shown(), [true, true, false], 'only the player\'s own');
   assert.equal(f.buttons()[1].title, 'Go to Town west\nAuto maintain is running here');
+  f.labels.setTowns(f.city, f.world, town => town.cityId === f.world.cities[1].cityId);
+  assert.deepEqual(shown(), [false, true, false], 'only the towns it is turned on in');
   f.labels.setTowns(f.city, f.world);
   assert.deepEqual(shown(), [false, false, false]);
 });

@@ -16,7 +16,7 @@ export interface AgentTowns {
   command(cityId: string, op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number };
   unlimitedMoney(): boolean;
   /** Categories the built-in Auto maintain runs by itself meanwhile, if any. */
-  autoMaintain?(): readonly MaintenanceCategory[] | null;
+  autoMaintain?(cityId: string): readonly MaintenanceCategory[] | null;
   /** Whether the towns are held still for now (the player is exploring): autopilot waits meanwhile. */
   suspended?(): boolean;
   /** Places in a town only the client knows of (what each shop sells), or null to search its buildings. */
@@ -138,7 +138,7 @@ export class AgentController {
       this.events.onBusy(true, `${persona.name} is thinking about ${city.name}…`);
       // The survey took a moment: plan from the town as it is now.
       const now = this.towns.state(cityId) ?? city;
-      let messages: ChatMessage[] = staffMessages(now, mode, instructions, survey, this.context(limits), admin, persona, this.chatLines(cityId));
+      let messages: ChatMessage[] = staffMessages(now, mode, instructions, survey, this.context(limits, cityId), admin, persona, this.chatLines(cityId));
       let raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
       let { plan, problems } = parseAgentPlan(raw);
       // Lookups are answered at once, and the member is asked again with what they found.
@@ -214,9 +214,9 @@ export class AgentController {
     }
   }
 
-  /** What else looks after the towns, for the model's rules. */
-  context(limits: AgentLimits): AgentContext {
-    return { autoMaintain: this.towns.autoMaintain?.() ?? null, connectBuilt: limits.connectBuilt };
+  /** What else looks after the town, for the model's rules. */
+  context(limits: AgentLimits, cityId: string | null): AgentContext {
+    return { autoMaintain: (cityId && this.towns.autoMaintain?.(cityId)) || null, connectBuilt: limits.connectBuilt };
   }
 
   /**

@@ -1,6 +1,6 @@
 import {
-  BuildingType, isFarmUse,
-  type AutoMaintenance,
+  BuildingType, autoMaintenanceFor, isFarmUse,
+  type AutoMaintenanceSchedule,
   type CityState,
   type MaintenanceCategory,
   type MaintenancePlan,
@@ -166,6 +166,11 @@ const AUTO_MAINTAIN_TICKS = 5;
 const AUTO_MAINTAIN_REST = 40;
 /** A town that needed nothing is looked at again once its buildings change, or after this many ticks anyway. */
 const AUTO_MAINTAIN_IDLE_TICKS = 60;
+/**
+ * Between the steps Auto maintain orders a plan in. Each new building, upgrade or retirement
+ * has the page redraw the town, so they come a few frames apart instead of all in one.
+ */
+const AUTO_MAINTAIN_STEP_GAP_MS = 80;
 
 /** Whether a road or railway in the town is still being built. */
 function buildingTransport(city: CityState): boolean {
@@ -213,7 +218,7 @@ export class LocalCityHost {
   private suspended = false;
   private dirty = false;
   private ticksSinceSave = 0;
-  private autoMaintenance: AutoMaintenance | null = null;
+  private autoMaintenance: AutoMaintenanceSchedule | null = null;
   private ticksToMaintain = AUTO_MAINTAIN_TICKS;
   /** The towns still to be looked at on this round. */
   private maintainQueue: string[] = [];
@@ -225,6 +230,13 @@ export class LocalCityHost {
   private maintainIdle = new Map<string, { signature: string; until: number }>();
   /** The clock Auto maintain times its looks by, to rest after a slow one. Tests stop it, so the machine's speed cannot change their schedule. */
   private now = () => performance.now();
+  /** Runs the next step of a plan being ordered a little later, and gives a way to call it off. Tests run it at once. */
+  private later = (step: () => void): (() => void) => {
+    const timer = setTimeout(step, AUTO_MAINTAIN_STEP_GAP_MS);
+    return () => clearTimeout(timer);
+  };
+  /** A plan being ordered step by step: finishes it at once, or drops what is left. */
+  private ordering: { finish(): void; cancel(): void } | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDelay = SAVE_DEBOUNCE_MS;
   /** Counts saves, so that one still being prepared gives way to the next. */
@@ -320,6 +332,7 @@ export class LocalCityHost {
   stop(): void {
     this.running = false;
     this.engine.stop();
+    this.ordering?.finish(); // Saved with the rest of the plan in.
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -339,28 +352,31 @@ export class LocalCityHost {
     this.running = false;
     this.engine.stop();
     this.disposePlanner();
+    this.ordering?.cancel();
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
   }
 
-  /** Run Auto maintain by itself in every owned town from now on, or stop with null. */
-  setAutoMaintenance(settings: AutoMaintenance | null): void {
-    this.autoMaintenance = settings;
+  /** Run Auto maintain by itself in the owned towns from now on, each with its own settings, or stop with null. */
+  setAutoMaintenance(schedule: AutoMaintenanceSchedule | null): void {
+    this.autoMaintenance = schedule;
     this.maintainIdle.clear();
   }
 
   /**
    * Every few ticks, has the next town in turn look for missing work and order it.
-   * The looking happens on a copy of the town in a worker; only ordering the work is done here.
+   * The looking happens on a copy of the town in a worker; only ordering the work is done here,
+   * a step at a time (see `orderInSteps`).
    */
   private tickAutoMaintenance(): void {
-    const settings = this.autoMaintenance;
-    if (!settings?.categories.length || this.discarded || this.maintainInFlight || --this.ticksToMaintain > 0) return;
+    const schedule = this.autoMaintenance;
+    if (!schedule || this.discarded || this.maintainInFlight || --this.ticksToMaintain > 0) return;
     this.ticksToMaintain = AUTO_MAINTAIN_TICKS;
-    if (!this.maintainQueue.length) this.maintainQueue = [...this.rooms.keys()];
+    if (!this.maintainQueue.length) this.maintainQueue = [...this.rooms.keys()].filter(id => autoMaintenanceFor(schedule, id));
     const cityId = this.maintainQueue.shift() ?? '';
     const room = this.rooms.get(cityId);
-    if (!room) return;
+    const settings = autoMaintenanceFor(schedule, cityId);
+    if (!room || !settings) return;
     // Roads and railways are built first: new work would take their contractor trucks.
     if (buildingTransport(room.state)) {
       this.ticksToMaintain = 1;
@@ -390,21 +406,69 @@ export class LocalCityHost {
     const handedOver = () => { if (busy < 0) busy = this.now() - started; };
     this.maintainPlanner.plan(room.state, options, plan => {
       handedOver(); // Only counts if planned in place, when all of it was on the page's thread.
-      this.maintainInFlight = false;
       // Turned off, stopped or the town removed while the plan was being made.
-      if (!plan || !this.autoMaintenance?.categories.length || this.discarded || this.rooms.get(cityId) !== room) return;
-      const applying = this.now();
-      const res = this.applyPlan(room, room.state.ownerId || this.ownerId, plan, suppliers, true);
-      busy += this.now() - applying;
-      this.ticksToMaintain = Math.max(this.ticksToMaintain, Math.ceil(busy * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS));
-      if (res.success) {
-        this.maintainIdle.delete(cityId);
-        this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
-      } else {
-        this.maintainIdle.set(cityId, { signature: maintenanceSignature(room.state), until: room.state.tick + AUTO_MAINTAIN_IDLE_TICKS });
+      if (!plan || !autoMaintenanceFor(this.autoMaintenance, cityId) || this.discarded || this.rooms.get(cityId) !== room) {
+        this.maintainInFlight = false;
+        return;
       }
+      const playerId = room.state.ownerId || this.ownerId;
+      // The next town waits until this one's work has all been ordered.
+      this.orderInSteps(room, room.applyMaintenancePlanInSteps(playerId, plan, suppliers, true), (res, spent) => {
+        this.maintainInFlight = false;
+        busy += spent;
+        this.ticksToMaintain = Math.max(this.ticksToMaintain, Math.ceil(busy * AUTO_MAINTAIN_REST / TICK_INTERVAL_MS));
+        if (res.success) {
+          this.settleMaintenance(room, playerId, res);
+          this.maintainIdle.delete(cityId);
+          this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+        } else {
+          this.maintainIdle.set(cityId, { signature: maintenanceSignature(room.state), until: room.state.tick + AUTO_MAINTAIN_IDLE_TICKS });
+        }
+      });
     });
     handedOver();
+  }
+
+  /**
+   * Orders a plan's work one step at a time, a few frames apart, so the page redraws the
+   * town for a little of it at a time rather than stalling on all of it at once. Calls back
+   * with the result and the time spent on the page's thread, unless the town goes meanwhile.
+   */
+  private orderInSteps(
+    room: OwnedPeerCityRoom, steps: Generator<void, MaintenanceResult, void>,
+    done: (res: MaintenanceResult, busy: number) => void,
+  ): void {
+    let busy = 0;
+    let cancelTimer: (() => void) | null = null;
+    const gone = () => this.discarded || this.rooms.get(room.id) !== room;
+    const step = (): boolean => {
+      const started = this.now();
+      const next = steps.next();
+      busy += this.now() - started;
+      if (!next.done) return false;
+      this.ordering = null;
+      done(next.value, busy);
+      return true;
+    };
+    const ordering = {
+      finish: () => {
+        cancelTimer?.();
+        while (this.ordering === ordering && !step());
+      },
+      cancel: () => {
+        cancelTimer?.();
+        if (this.ordering === ordering) this.ordering = null;
+        this.maintainInFlight = false;
+      },
+    };
+    const go = () => {
+      cancelTimer = null;
+      if (this.ordering !== ordering) return;
+      if (gone()) return ordering.cancel();
+      if (!step()) cancelTimer = this.later(go);
+    };
+    this.ordering = ordering;
+    go();
   }
 
   private maintain(
@@ -414,14 +478,6 @@ export class LocalCityHost {
     const suppliers = findWaterSuppliers(room.state, this.world.cities, id => this.getCityState(id));
     const res = room.autoMaintain(playerId, categories, budget, modernize, suppliers, keepSolvent);
     return this.settleMaintenance(room, playerId, res);
-  }
-
-  /** Orders the work in a plan made elsewhere (see `tickAutoMaintenance`). */
-  private applyPlan(
-    room: OwnedPeerCityRoom, playerId: string, plan: MaintenancePlan,
-    suppliers: readonly WaterSupplier[], keepSolvent: boolean,
-  ): MaintenanceResult {
-    return this.settleMaintenance(room, playerId, room.applyMaintenancePlan(playerId, plan, suppliers, keepSolvent));
   }
 
   private settleMaintenance(room: OwnedPeerCityRoom, playerId: string, res: MaintenanceResult): MaintenanceResult {
