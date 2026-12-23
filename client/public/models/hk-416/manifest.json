@@ -1,0 +1,32 @@
+{
+  "source": "HK416.fbx",
+  "sourceBytes": 2116380,
+  "sourceTextureBytes": 27342662,
+  "sourceTriangles": 77935,
+  "triangles": 23376,
+  "bytes": 188136,
+  "compression": "KHR_draco_mesh_compression",
+  "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
+  "textures": "512x512 WebP: base colour, normal, metallic-roughness (G roughness, B metallic); height map not used",
+  "boundsMin": [
+    -0.3688,
+    -0.2032,
+    -0.0572
+  ],
+  "boundsMax": [
+    0.7246,
+    0.0951,
+    0.0419
+  ],
+  "muzzle": [
+    0.7246,
+    0.04
+  ],
+  "axis": "Y-up, barrel along +X, grip origin at (0, 0, 0) (matches the rifle frame of ak-74.glb)",
+  "scale": 0.79313,
+  "materials": [
+    "HK416 textured finish"
+  ],
+  "notes": "HK416 carbine with its supplied PBR textures: railed handguard, flash hider, telescoping stock, 30-round magazine and iron sights.",
+  "license": "Marketplace editorial license noted in the supplied README; redistribution terms unverified."
+}

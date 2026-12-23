@@ -286,7 +286,7 @@ export function lookTextures(
  */
 /** Where each gun's barrel ends, in its own metres: along it, and up from the grip. */
 const MUZZLES: Record<GunShape, [number, number]> = {
-  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04],
+  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], hk416: [0.7246, 0.04], sniper: [0.919, 0.1135],
 };
 
 /** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
@@ -329,6 +329,7 @@ export function createGun(shape: GunShape): THREE.Group {
       barrel(0.52, 0.013, 0.4, 0.045);
       box(wood, 0.16, 0.04, 0.045, 0.3, 0.012);
       break;
+    case 'hk416':
     case 'rifle':
       box(wood, 0.3, 0.07, 0.036, -0.17, 0, 0.14);
       box(steel, 0.26, 0.055, 0.04, 0.07, 0.035);
@@ -337,9 +338,19 @@ export function createGun(shape: GunShape): THREE.Group {
       barrel(0.2, 0.016, 0.1, 0.085);
       box(steel, 0.03, 0.09, 0.024, 0.08, -0.04);
       break;
+    case 'sniper':
+      // A long bolt-action rifle with a thumbhole stock and a scope on top, until the AWM loads.
+      box(wood, 0.36, 0.08, 0.04, -0.2, 0.01, 0.08);
+      box(steel, 0.3, 0.05, 0.036, 0.08, 0.1);
+      box(wood, 0.36, 0.04, 0.04, 0.36, 0.085);
+      barrel(0.62, 0.011, 0.61, 0.1135);
+      barrel(0.34, 0.018, 0.12, 0.17);
+      box(steel, 0.03, 0.1, 0.026, 0.0, -0.03, 0.2);
+      box(steel, 0.06, 0.07, 0.014, 0.13, 0.02);
+      break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol, revolver and rifle get their modelled Glock 17 / Korth revolver / AK-74 once it has loaded.
+  // The pistol, revolver, SMG, shotgun, rifle, HK416 and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / HK416 / AWM once it has loaded.
   dressGun(group, shape);
   return group;
 }
@@ -359,14 +370,28 @@ export function disposeGun(gun: THREE.Object3D): void {
 
 /**
  * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the Korth revolver
- * for the revolver and the AK-74 for the rifle. All GLBs are Draco-compressed and exported in the procedural guns'
+ * for the revolver, the Uzi for the submachine gun, the pump shotgun model for the
+ * Pump shotgun, the AK-74 for the rifle, the HK416 for the HK416 and the Accuracy
+ * International AWM (with its sniper scope) for the sniper rifle. All GLBs are Draco-compressed and exported in the procedural guns'
  * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
  * so they drop straight into the group createGun hands out.
  */
 export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   pistol: 'glock-17/glock-17.glb',
   revolver: 'korth-revolver/korth-revolver.glb',
+  smg: 'uzi/uzi.glb',
+  shotgun: 'shotgun/shotgun.glb',
   rifle: 'ak-74/ak-74.glb',
+  sniper: 'awm-sniper/awm-sniper.glb',
+  hk416: 'hk-416/hk-416.glb',
+};
+
+/**
+ * Where a modelled gun's barrel ends when it differs from its procedural
+ * stand-in: the Uzi's suppressor ends a little short of the stand-in's muzzle.
+ */
+const MODEL_MUZZLES: Partial<Record<GunShape, [number, number]>> = {
+  smg: [0.266, 0.08],
 };
 
 const templates = new Map<GunShape, THREE.Group>();
@@ -430,7 +455,9 @@ function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
     node.castShadow = true;
   });
   gun.add(model);
-  gun.userData.model = GUN_MODEL_FILES[gun.userData.shape as GunShape];
+  const shape = gun.userData.shape as GunShape;
+  gun.userData.model = GUN_MODEL_FILES[shape];
+  if (MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
   return true;
 }
 

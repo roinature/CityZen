@@ -1,0 +1,70 @@
+{
+  "source": "uzI+1+v34.fbx",
+  "sourceBytes": 1762128,
+  "sourceTriangles": 56932,
+  "parts": {
+    "uzi-butt-plate": {
+      "source": 1210,
+      "kept": 500
+    },
+    "uzi-foregrip": {
+      "source": 2992,
+      "kept": 1200
+    },
+    "uzi-grip": {
+      "source": 8094,
+      "kept": 2400
+    },
+    "uzi-magazine": {
+      "source": 1150,
+      "kept": 498
+    },
+    "uzi-receiver": {
+      "source": 23658,
+      "kept": 6200
+    },
+    "uzi-side-selector": {
+      "source": 3604,
+      "kept": 400
+    },
+    "uzi-stock": {
+      "source": 3812,
+      "kept": 1400
+    },
+    "uzi-suppressor": {
+      "source": 12412,
+      "kept": 3198
+    }
+  },
+  "triangles": 15796,
+  "bytes": 61636,
+  "compression": "KHR_draco_mesh_compression",
+  "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
+  "boundsMin": [
+    -0.211,
+    -0.0748,
+    -0.032
+  ],
+  "boundsMax": [
+    0.266,
+    0.137,
+    0.0233
+  ],
+  "muzzle": [
+    0.266,
+    0.08
+  ],
+  "axis": "Y-up, barrel along +X, pistol grip at (0, 0, 0) (same frame as createGun('smg'))",
+  "scale": 1.0,
+  "materials": [
+    "Uzi parkerized steel receiver",
+    "Uzi dark steel controls",
+    "Uzi matte black polymer grip and foregrip",
+    "Uzi dark steel barrel and suppressor",
+    "Uzi parkerized steel folding stock",
+    "Uzi dark steel magazine",
+    "Uzi black rubber butt plate"
+  ],
+  "notes": "Compact Uzi-style SMG with the folding stock extended, a suppressor and a vertical foregrip: parkerized steel receiver and stock, dark steel suppressor and magazine, matte black polymer pistol grip and foregrip, rubber butt plate.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}

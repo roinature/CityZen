@@ -1,0 +1,9 @@
+Pump shotgun (Ithaca Model 37)
+Source: user-supplied Shotgun_Model.fbx (an Ithaca Model 37 pump shotgun in six parts: barrel, receiver
+body, forend, forend slide bars, stock and trigger).
+No author or license included with the supplied file. No redistribution license is asserted.
+Changes: replaced the model's materials, whose textures were only referenced by a path on the author's
+machine and not included, with PBR finishes (blued steel barrel and magazine tube, blued steel receiver,
+dark steel trigger and slide bars, walnut stock, ribbed walnut pump forend); normalized axes, pivot and
+scale to the game's shotgun (grip origin at the origin, barrel along +X, muzzle at x = 0.66);
+Draco-compressed. Built by scripts/convert-shotgun.py.

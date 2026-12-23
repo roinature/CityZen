@@ -1,0 +1,9 @@
+Uzi
+Source: user-supplied uzI+1+v34.fbx.
+No author or license included with the supplied file. No redistribution license is asserted.
+Changes: replaced the single plain "Steel - Satin" material, which had no textures, with PBR
+finishes per part (parkerized steel receiver, dark steel barrel and suppressor, parkerized steel
+folding stock, matte black polymer pistol grip and vertical foregrip, dark steel magazine, dark
+steel controls, black rubber butt plate); simplified the geometry from 56,932 to 15,796 triangles;
+normalized axes and pivot to the game's guns (pistol grip at the origin, barrel along +X, sights
+up along +Y), kept at its source size in metres; Draco-compressed. Built by scripts/convert-uzi.py.
