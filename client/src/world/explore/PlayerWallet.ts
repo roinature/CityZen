@@ -26,7 +26,7 @@ export const SHOPS: Record<ShopKind, ShopInfo> = {
   laundry: { name: 'Laundromat', icon: '🧺', color: '#3fb6a8', tagline: 'Clothes get grubby on the road', hours: null, keeper: 'attendant' },
   tattoo: { name: 'Tattoo parlour', icon: '✒', color: '#8a5fd0', tagline: 'Ink that stays', hours: [12, 24], keeper: 'tattoo artist' },
   cars: { name: 'Car dealership', icon: '🚗', color: '#e0a23a', tagline: 'Your own set of wheels for Drive mode', hours: [9, 19], keeper: 'salesperson' },
-  guns: { name: 'Gun shop', icon: '🔫', color: '#70787f', tagline: 'Carried in hand · Q or right mouse to fire', hours: [10, 18], keeper: 'gunsmith' },
+  guns: { name: 'Gun shop', icon: '🔫', color: '#70787f', tagline: 'Carried in hand · Q or right mouse to fire', hours: null, keeper: 'gunsmith' },
 };
 
 /** Whether a shop of this kind is open at `hour` (0..24) of the day. */
