@@ -30,10 +30,23 @@ import { ShopSigns } from './ShopSigns.js';
 import { ShopDoors } from './ShopDoors.js';
 import { Gunfire, type GunTargets } from './Gunfire.js';
 import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
-import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
+import { FULL_HEALTH, MAX_ARMOR, Pursuit, type Officer } from './Pursuit.js';
+import { GUN_SPECS } from './Ballistics.js';
+import {
+  AMMO_SPECS, GUN_LABELS, ReloadController, SIGHT_SPECS, effectiveSpread, usableItemSpec,
+  type SightKind,
+} from './WeaponSystem.js';
+import {
+  AUTO_AIM_CONE_ADS, AUTO_AIM_CONE_HIP, findAutoAimTarget, steerAimDirection,
+  type AutoAimCandidate, type AutoAimLock,
+} from './AutoAim.js';
+import { LaserSight3D, computeLaserBeam } from './LaserSight.js';
+import { WeaponWheel } from '../../ui/WeaponWheel.js';
+import type { WheelSlot } from './WeaponWheelModel.js';
+import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { activeWallet, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
+import { activeWallet, formatCash, setActiveWallet, type GunShape, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
 import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlaces, drawPlayerArrow, paintTileImage, type PlaceMark } from './MapPaint.js';
 import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
 import { ExploreMap } from './ExploreMap.js';
@@ -48,8 +61,6 @@ export type { ExploreKind } from './types.js';
 const BUILD_HINT = 'Pick a tool and click to build · right-click demolish · R rotate · drag to look · scroll to zoom · B drive on · Esc drop tool';
 /** Minimap: cells from centre to rim. */
 const MAP_RADIUS_CELLS = 14;
-/** How much closer the sniper rifle's scope brings the view while it is aimed. */
-const SNIPER_SCOPE_ZOOM = 1.8;
 
 interface ModeInfo {
   hint: string;
@@ -69,7 +80,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, then Space up · Shift down) · F car door · E enter a home or shop / drive / ride a boat · Q or right mouse fire a gun · V camera · Esc exit',
+    hint: 'W/A/S/D walk · drag to look · Tab weapon wheel · RMB aim · LMB/Q fire · R reload · X auto-aim · L laser · E enter/drive · V camera · Esc exit',
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire']],
   },
   fly: {
@@ -140,13 +151,38 @@ export class ExploreMode {
   private doorPending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
-  /** The right mouse button is down on the view, and the view was tapped since the last frame: both pull the trigger. */
+  /** Right mouse button aims down sights (ADS); left click tap (or LMB while aiming) pulls the trigger. */
+  private mouseAim = false;
   private mouseFire = false;
   private tapFire = false;
   private gunfire = new Gunfire();
+  private laser = new LaserSight3D();
+  private laserOn = false;
+  private autoAimOn = true;
+  private autoAimLock: AutoAimLock | null = null;
+  private reload = new ReloadController();
+  private emptyFlash = 0;
+  private wheel: WeaponWheel;
   private crosshair: HTMLDivElement;
   /** The sniper scope sight: a round view with a mil-dot reticle, shown while the sniper rifle is up. */
   private scope: HTMLDivElement;
+  /** Tactical rifle sight overlay (AK-74 / HK416) and reflex red-dot (Uzi). */
+  private rifleSight: HTMLDivElement;
+  private reflexSight: HTMLDivElement;
+  /** Projected lock-on bracket over the current auto-aim target. */
+  private autoAimEl: HTMLDivElement;
+  /** Tactical combat HUD: active weapon, ammo counter, reload bar, and wheel/auto-aim/laser toggles. */
+  private combatHud: HTMLDivElement;
+  private ammoWeaponEl: HTMLSpanElement;
+  private ammoCountEl: HTMLSpanElement;
+  private ammoSightEl: HTMLSpanElement;
+  private reloadBarEl: HTMLDivElement;
+  private reloadFillEl: HTMLSpanElement;
+  private wheelBtn: HTMLButtonElement;
+  private autoAimBtn: HTMLButtonElement;
+  private laserBtn: HTMLButtonElement;
+  private armorEl: HTMLDivElement;
+  private armorShown = -1;
   /** How far the scope sight is in, 0..1, eased with the rifle coming up. */
   private scopeAmount = 0;
   /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
@@ -361,12 +397,43 @@ export class ExploreMode {
     this.crosshair.className = 'drive-crosshair';
     this.crosshair.hidden = true;
     this.world.shoot = (gun, muzzle, x, z) => {
+      if (this.reload.reloading) return false;
+      if (this.wallet) {
+        const ammo = this.wallet.getAmmo(gun);
+        if (ammo.mag <= 0) {
+          if (ammo.reserve > 0) {
+            this.startReload(gun);
+          } else {
+            this.emptyFlash = 0.65;
+            this.onNotice?.('Out of ammo · buy an Ammo pack at the Gun shop');
+          }
+          return false;
+        }
+        if (!this.wallet.consumeRound(gun)) return false;
+      }
       const eye = this.camPos, way = this.camLook.clone().sub(eye);
-      if (way.lengthSq() < 1e-8) return;
+      if (way.lengthSq() < 1e-8) return false;
       way.normalize();
+      const walker = this.traveller instanceof WalkTraveller ? this.traveller : null;
+      const aimWeight = walker?.aimWeight ?? 0;
+      const spread = effectiveSpread(gun, GUN_SPECS[gun].spread, aimWeight, this.laserOn);
+      if (this.autoAimOn && this.autoAimLock) {
+        const steered = steerAimDirection(
+          { x: way.x, y: way.y, z: way.z },
+          this.autoAimLock.direction,
+          0.92,
+        );
+        way.set(steered.x, steered.y, steered.z);
+      }
       // Start past the one who shoots: nothing between the camera and them is hit.
       const from = Math.max(0, (x * CELL_SIZE - eye.x) * way.x + (muzzle.y - eye.y) * way.y + (z * CELL_SIZE - eye.z) * way.z) + 0.03;
-      this.gunfire.fire(gun, muzzle, eye, way, from, this.world);
+      this.gunfire.fire(gun, muzzle, eye, way, from, this.world, spread);
+      // Auto-reload cleanly when the last round in the magazine is fired and reserve remains.
+      if (this.wallet) {
+        const after = this.wallet.getAmmo(gun);
+        if (after.mag <= 0 && after.reserve > 0) this.startReload(gun);
+      }
+      return true;
     };
     this.wantedEl = document.createElement('div');
     this.wantedEl.className = 'drive-wanted';
@@ -391,11 +458,113 @@ export class ExploreMode {
         return true;
       },
     };
+    this.armorEl = document.createElement('div');
+    this.armorEl.className = 'drive-armor';
+    this.armorEl.title = 'Ballistic armor';
+    this.armorEl.hidden = true;
+    this.armorEl.append(document.createElement('span'));
+
     this.scope = document.createElement('div');
     this.scope.className = 'sniper-scope';
     this.scope.hidden = true;
     this.scope.setAttribute('aria-hidden', 'true');
-    this.hud.append(this.hurtEl, this.scope, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
+
+    this.rifleSight = document.createElement('div');
+    this.rifleSight.className = 'rifle-sight';
+    this.rifleSight.hidden = true;
+    this.rifleSight.setAttribute('aria-hidden', 'true');
+    this.rifleSight.innerHTML = `
+      <div class="rifle-sight-ring"></div>
+      <div class="rifle-sight-h"></div>
+      <div class="rifle-sight-v"></div>
+      <div class="rifle-sight-ticks"></div>
+      <div class="rifle-sight-dot"></div>
+      <span class="rifle-sight-tag">OPTIC</span>
+    `;
+
+    this.reflexSight = document.createElement('div');
+    this.reflexSight.className = 'reflex-sight';
+    this.reflexSight.hidden = true;
+    this.reflexSight.setAttribute('aria-hidden', 'true');
+    this.reflexSight.innerHTML = '<div class="reflex-sight-ring"></div><div class="reflex-sight-dot"></div>';
+
+    this.autoAimEl = document.createElement('div');
+    this.autoAimEl.className = 'auto-aim-reticle';
+    this.autoAimEl.hidden = true;
+    this.autoAimEl.setAttribute('aria-hidden', 'true');
+    this.autoAimEl.innerHTML = '<span class="aa-c tl"></span><span class="aa-c tr"></span><span class="aa-c bl"></span><span class="aa-c br"></span><span class="aa-tag">LOCK</span>';
+
+    // Combat HUD (weapon, ammo, reload bar, tactical toggles)
+    this.combatHud = document.createElement('div');
+    this.combatHud.className = 'combat-hud';
+    this.combatHud.hidden = true;
+
+    const ammoRow = document.createElement('div');
+    ammoRow.className = 'combat-ammo-row';
+    const weaponCol = document.createElement('div');
+    weaponCol.className = 'combat-weapon-col';
+    this.ammoWeaponEl = document.createElement('span');
+    this.ammoWeaponEl.className = 'combat-weapon-name';
+    this.ammoSightEl = document.createElement('span');
+    this.ammoSightEl.className = 'combat-sight-badge';
+    weaponCol.append(this.ammoWeaponEl, this.ammoSightEl);
+    this.ammoCountEl = document.createElement('span');
+    this.ammoCountEl.className = 'combat-ammo-count';
+    ammoRow.append(weaponCol, this.ammoCountEl);
+
+    this.reloadBarEl = document.createElement('div');
+    this.reloadBarEl.className = 'combat-reload-bar';
+    this.reloadBarEl.hidden = true;
+    this.reloadFillEl = document.createElement('span');
+    this.reloadBarEl.append(this.reloadFillEl);
+
+    const toggleRow = document.createElement('div');
+    toggleRow.className = 'combat-toggles';
+
+    this.wheelBtn = document.createElement('button');
+    this.wheelBtn.type = 'button';
+    this.wheelBtn.className = 'combat-pill';
+    this.wheelBtn.innerHTML = '<kbd>Tab</kbd> Wheel';
+    this.wheelBtn.title = 'Open weapon & item wheel (Tab)';
+    this.wheelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.wheel.isOpen()) this.closeWheel();
+      else this.openWheel();
+    });
+
+    this.autoAimBtn = document.createElement('button');
+    this.autoAimBtn.type = 'button';
+    this.autoAimBtn.className = 'combat-pill active';
+    this.autoAimBtn.innerHTML = '<kbd>X</kbd> Auto-Aim';
+    this.autoAimBtn.title = 'Toggle target auto-aim (X)';
+    this.autoAimBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleAutoAim();
+    });
+
+    this.laserBtn = document.createElement('button');
+    this.laserBtn.type = 'button';
+    this.laserBtn.className = 'combat-pill';
+    this.laserBtn.innerHTML = '<kbd>L</kbd> Laser';
+    this.laserBtn.title = 'Toggle 3D laser sight (L)';
+    this.laserBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleLaser();
+    });
+
+    toggleRow.append(this.wheelBtn, this.autoAimBtn, this.laserBtn);
+    this.combatHud.append(ammoRow, this.reloadBarEl, toggleRow);
+
+    this.wheel = new WeaponWheel(this.hud);
+    this.wheel.onSelect = (slot) => this.applyWheelSlot(slot);
+    this.wheel.onClose = () => this.releaseControls();
+
+    this.hud.append(
+      this.hurtEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
+      this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.combatHud,
+      this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl,
+      this.exitEl, this.buildEl, pad, this.aircraftPicker,
+    );
     parent.appendChild(this.hud);
 
     const mode = this;
@@ -419,9 +588,13 @@ export class ExploreMode {
     window.addEventListener('blur', () => this.releaseControls());
     // Drag on the view to look around; scroll or pinch to zoom.
     canvas.addEventListener('pointerdown', (e) => {
-      // While building, the map's own input takes the pointer and hands drags back through lookBy.
-      if (!this.traveller || this.building || this.pointers.size >= 2) return;
-      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      // While building or wheel open, the map/wheel takes the pointer.
+      if (!this.traveller || this.building || this.wheel.isOpen() || this.pointers.size >= 2) return;
+      if (e.pointerType === 'mouse') {
+        this.mouseAim = (e.buttons & 2) !== 0;
+        // Clicking LMB while holding RMB fires smoothly without leaving ADS.
+        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+      }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0 });
       // Keep the drag when it passes over the HUD or leaves the window.
       canvas.setPointerCapture(e.pointerId);
@@ -430,7 +603,10 @@ export class ExploreMode {
       const from = this.pointers.get(e.pointerId);
       if (!from) return;
       // A second mouse button going down or up arrives as a move.
-      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      if (e.pointerType === 'mouse') {
+        this.mouseAim = (e.buttons & 2) !== 0;
+        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+      }
       from.moved += Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y);
       const spread = this.pinchSpread();
       if (!spread) {
@@ -444,7 +620,10 @@ export class ExploreMode {
     const release = (e: PointerEvent) => {
       const from = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
-      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      if (e.pointerType === 'mouse') {
+        this.mouseAim = (e.buttons & 2) !== 0;
+        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+      }
       if (from && e.type === 'pointerup' && e.button === 0 && !this.pointers.size
         && from.moved < TAP_PX && e.timeStamp - from.at < TAP_MS) this.tapFire = true;
     };
@@ -488,6 +667,81 @@ export class ExploreMode {
 
   closeShop(): void {
     this.shopPanel?.close();
+  }
+
+  /** Whether the radial weapon & item wheel is open. */
+  isWheelOpen(): boolean {
+    return this.wheel.isOpen();
+  }
+
+  openWheel(): void {
+    if (!this.traveller || !this.wallet || this.building || this.isShopping() || this.map.isOpen()) return;
+    if (!(this.traveller instanceof WalkTraveller)) return;
+    this.releaseControls();
+    this.wheel.open(this.wallet);
+  }
+
+  closeWheel(): void {
+    this.wheel.close();
+  }
+
+  toggleAutoAim(): void {
+    this.autoAimOn = !this.autoAimOn;
+    if (!this.autoAimOn) {
+      this.autoAimLock = null;
+      this.autoAimEl.hidden = true;
+    }
+    this.onNotice?.(`Auto-aim ${this.autoAimOn ? 'ON' : 'OFF'}`);
+  }
+
+  toggleLaser(): void {
+    this.laserOn = !this.laserOn;
+    if (!this.laserOn) this.laser.hide();
+    const color = this.wallet?.hasGreenLaser() ? 'green' : 'red';
+    this.onNotice?.(`Laser sight ${this.laserOn ? `ON (${color})` : 'OFF'}`);
+  }
+
+  private startReload(gun: GunShape): void {
+    if (!this.wallet) return;
+    const ammo = this.wallet.getAmmo(gun);
+    if (this.reload.start(gun, ammo)) {
+      this.onNotice?.(`Reloading ${GUN_LABELS[gun].short}…`);
+    }
+  }
+
+  private applyWheelSlot(slot: WheelSlot): void {
+    if (!this.wallet) return;
+    if (slot.kind === 'unarmed') {
+      this.wallet.equipGun(null);
+      this.reload.cancel();
+      this.onNotice?.('Weapon holstered');
+      return;
+    }
+    if (slot.kind === 'weapon') {
+      this.wallet.equipGun(slot.id);
+      this.reload.cancel();
+      const ammo = this.wallet.getAmmo(slot.gun);
+      this.onNotice?.(`Equipped ${slot.shortLabel} · ${ammo.mag}/${ammo.reserve}`);
+      return;
+    }
+    // Usable item
+    const spec = usableItemSpec(slot.id);
+    if (!this.wallet.useItem(slot.id)) return;
+    const notes: string[] = [];
+    if (spec.heal) {
+      const gained = this.pursuit.heal(spec.heal);
+      notes.push(gained > 0 ? `+${Math.round(gained)} HP` : 'Health full');
+    }
+    if (spec.armor) {
+      const gained = this.pursuit.addArmor(spec.armor);
+      notes.push(gained > 0 ? `+${Math.round(gained)} Armor` : 'Armor full');
+    }
+    if (spec.sprintBoostSeconds && this.traveller instanceof WalkTraveller) {
+      this.traveller.grantSprintBoost(spec.sprintBoostSeconds);
+      notes.push(`${spec.sprintBoostSeconds}s sprint boost`);
+    }
+    this.showHealth();
+    this.onNotice?.(`Used ${spec.name}${notes.length ? ` · ${notes.join(', ')}` : ''}`);
   }
 
   // ── Map and GPS ───────────────────────────────────────────
@@ -831,6 +1085,12 @@ export class ExploreMode {
     this.healthEl.hidden = shown < 0;
     (this.healthEl.firstElementChild as HTMLElement).style.width = `${Math.max(0, shown)}%`;
     this.healthEl.classList.toggle('drive-health-low', shown >= 0 && shown <= 30);
+    const armorPct = this.pursuit.armor > 0 ? Math.round((this.pursuit.armor / MAX_ARMOR) * 100) : -1;
+    if (armorPct !== this.armorShown) {
+      this.armorShown = armorPct;
+      this.armorEl.hidden = armorPct < 0;
+      (this.armorEl.firstElementChild as HTMLElement).style.width = `${Math.max(0, armorPct)}%`;
+    }
   }
 
   /** Counts the wanted level on: sends the police, lets it fade out of their sight, and makes the arrest. */
@@ -993,7 +1253,7 @@ export class ExploreMode {
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.officers.group);
+    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group);
     this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -1207,8 +1467,17 @@ export class ExploreMode {
     this.shopDoors.group.removeFromParent();
     this.gunfire.group.removeFromParent();
     this.gunfire.clear();
+    this.laser.group.removeFromParent();
+    this.laser.hide();
+    this.reload.cancel();
+    this.wheel.close();
+    this.autoAimLock = null;
+    this.autoAimEl.hidden = true;
+    this.combatHud.hidden = true;
+    this.armorEl.hidden = true;
+    this.armorShown = -1;
     this.crosshair.hidden = true;
-    this.updateSniperScope(null);
+    this.updateOptics(null);
     this.wanted.clear();
     this.pursuit.reset();
     this.officers.clear();
@@ -1245,12 +1514,16 @@ export class ExploreMode {
     const pay = this.wallet?.work(deltaTime) ?? 0;
     if (pay) this.onNotice?.(`Paycheck · ${formatCash(pay)} in your wallet`);
 
-    const dt = Math.min(deltaTime, 0.05);
+    const rawDt = Math.min(deltaTime, 0.05);
+    const wheelOpen = this.wheel.isOpen();
+    // Subtle tactical slow-motion while choosing from the weapon & item wheel.
+    const dt = wheelOpen ? rawDt * 0.25 : rawDt;
+    const lookMag = Math.hypot(this.look.x, this.look.y);
     const k = this.keys, t = this.touch;
-    // Parked to build, in a shop or reading the map: hold the brake where there is one (a passenger just rides on).
-    if (this.building || this.isShopping() || this.map.isOpen()) traveller.update(dt, {
+    // Parked to build, in a shop, reading the map or choosing from the wheel: freeze movement controls.
+    if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen) traveller.update(dt, {
       ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
-      use: false, door: false, lookX: this.look.x, lookY: this.look.y,
+      use: false, door: false, lookX: wheelOpen ? 0 : this.look.x, lookY: wheelOpen ? 0 : this.look.y,
     }, this.world);
     else traveller.update(dt, {
       forward: k.forward || t.forward,
@@ -1262,6 +1535,7 @@ export class ExploreMode {
       use: this.usePending,
       door: this.doorPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
+      aim: this.mouseAim,
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
@@ -1283,12 +1557,22 @@ export class ExploreMode {
       if (this.traveller) this.traveller.handoff = null;
     }
     const current = this.traveller!;
-    const armed = current instanceof WalkTraveller && current.armed && !this.building && !this.isShopping() && !this.map.isOpen();
+    const walker = current instanceof WalkTraveller ? current : null;
+    const armed = !!walker && walker.armed && !this.building && !this.isShopping() && !this.map.isOpen() && !wheelOpen;
+    this.emptyFlash = Math.max(0, this.emptyFlash - rawDt);
+    const finishedReload = this.reload.update(rawDt, walker?.gunInHand ?? null);
+    if (finishedReload && this.wallet) {
+      const loaded = this.wallet.finishReload(finishedReload);
+      if (loaded > 0) this.onNotice?.(`Reloaded ${GUN_LABELS[finishedReload].short}`);
+    }
     this.crosshair.hidden = !armed;
-    this.updateSniperScope(armed && current instanceof WalkTraveller ? current : null);
+    this.updateOptics(armed ? walker : null);
     const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
+    this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
+    this.updateLaserSight(armed ? walker : null);
+    this.updateCombatHud(walker && !this.building && !this.isShopping() && !this.map.isOpen() ? walker : null);
     this.showTown();
     this.updateGps(dt);
     this.drawMinimap();
@@ -1351,6 +1635,32 @@ export class ExploreMode {
       }
       return;
     }
+    // Weapon & Item Wheel: Tab opens/toggles (hold >220ms & release confirms); 1-9 / Arrows / Enter / Esc navigate.
+    if (e.code === 'Tab' && !this.building) {
+      if (down && !e.repeat) {
+        if (this.wheel.isOpen()) this.closeWheel();
+        else this.openWheel();
+      } else if (!down && this.wheel.isOpen() && this.wheel.openDurationMs() > 220) {
+        this.wheel.confirm();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (this.wheel.isOpen()) {
+      if (down) {
+        if (e.code === 'Escape') { this.closeWheel(); e.preventDefault(); return; }
+        if (e.code === 'Enter' || e.code === 'Space') { this.wheel.confirm(); e.preventDefault(); return; }
+        if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'ArrowDown' || e.code === 'KeyS') { this.wheel.step(1); e.preventDefault(); return; }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowUp' || e.code === 'KeyW') { this.wheel.step(-1); e.preventDefault(); return; }
+        if (/^Digit[0-9]$/.test(e.code)) {
+          this.wheel.selectByNumber(Number(e.code.slice(5)));
+          e.preventDefault();
+          return;
+        }
+      }
+      e.preventDefault();
+      return;
+    }
     // Parked to build: the keys belong to the build tools, apart from the camera.
     if (this.building && e.code !== 'KeyV') return;
     const k = this.keys;
@@ -1368,6 +1678,17 @@ export class ExploreMode {
         if (down && !e.repeat) this.doorPending = true;
         break;
       case 'KeyQ': k.fire = down; break;
+      case 'KeyR':
+        if (down && !e.repeat && this.traveller instanceof WalkTraveller && this.traveller.gunInHand) {
+          this.startReload(this.traveller.gunInHand);
+        }
+        break;
+      case 'KeyX':
+        if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleAutoAim();
+        break;
+      case 'KeyL':
+        if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleLaser();
+        break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();
         break;
@@ -1383,7 +1704,7 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
-    this.mouseFire = this.tapFire = false;
+    this.mouseAim = this.mouseFire = this.tapFire = false;
     this.pointers.clear();
   }
 
@@ -1556,27 +1877,49 @@ export class ExploreMode {
    * narrows into a round sight with a mil-dot reticle and zooms in a little. Other guns keep
    * the plain crosshair.
    */
-  private updateSniperScope(walker: WalkTraveller | null): void {
-    const scoped = !!walker && walker.gunInHand === 'sniper';
-    const target = scoped ? Math.min(1, Math.max(0, (walker!.aimWeight - 0.15) / 0.6)) : 0;
+  /**
+   * Drives ADS optics for all guns:
+   * - AWM sniper: circular 1.8× mil-dot sniper scope
+   * - AK-74 / HK416 rifles: 1.35×–1.4× illuminated tactical rifle sight (Holo / ACOG / PSO)
+   * - Uzi SMG: 1.18× red-dot reflex sight
+   * - Pistols / shotgun: subtle 1.08×–1.12× iron-sight zoom
+   */
+  private updateOptics(walker: WalkTraveller | null): void {
+    const gun = walker?.gunInHand ?? null;
+    const sight = gun ? SIGHT_SPECS[gun] : null;
+    const target = walker && sight ? Math.min(1, Math.max(0, (walker.aimWeight - 0.15) / 0.6)) : 0;
     this.scopeAmount = target;
-    const on = target > 0.01;
-    this.scope.hidden = !on;
-    if (on) {
+    const on = target > 0.01 && !!sight;
+    const kind: SightKind | null = on && sight ? sight.kind : null;
+
+    this.scope.hidden = kind !== 'sniper';
+    this.rifleSight.hidden = kind !== 'rifle';
+    this.reflexSight.hidden = kind !== 'reflex';
+
+    if (kind === 'sniper') {
       this.scope.style.opacity = target.toFixed(3);
       this.crosshair.hidden = true;
-    } else if (scoped) {
-      // Carrying the sniper low: a small mil-dot crosshair instead of the plain one.
-      this.crosshair.classList.add('drive-crosshair-mildot');
+    } else if (kind === 'rifle') {
+      this.rifleSight.style.opacity = target.toFixed(3);
+      const tag = this.rifleSight.querySelector('.rifle-sight-tag');
+      if (tag && sight && tag.textContent !== sight.label) tag.textContent = sight.label;
+      this.crosshair.hidden = true;
+    } else if (kind === 'reflex') {
+      this.reflexSight.style.opacity = target.toFixed(3);
+      this.crosshair.hidden = true;
     }
-    if (!scoped) this.crosshair.classList.remove('drive-crosshair-mildot');
+
+    const isSniper = !!walker && walker.gunInHand === 'sniper';
+    if (isSniper && kind !== 'sniper') this.crosshair.classList.add('drive-crosshair-mildot');
+    else this.crosshair.classList.remove('drive-crosshair-mildot');
+
     const camera = this.sceneManager.camera;
     if (this.scopeBase && this.scopeBase.camera !== camera) this.restoreScopeZoom();
-    if (on) {
+    if (on && sight && sight.zoom > 1) {
       if (!this.scopeBase) {
         this.scopeBase = { camera, zoom: camera.zoom, fov: camera instanceof THREE.PerspectiveCamera ? camera.fov : undefined };
       }
-      const magnification = 1 + (SNIPER_SCOPE_ZOOM - 1) * target;
+      const magnification = 1 + (sight.zoom - 1) * target;
       if (camera instanceof THREE.PerspectiveCamera && this.scopeBase.fov !== undefined) {
         camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.scopeBase.fov) / 2) / magnification));
       } else {
@@ -1586,6 +1929,144 @@ export class ExploreMode {
     } else {
       this.restoreScopeZoom();
     }
+  }
+
+  /** Finds and smoothly locks onto the best target in the forward assist cone when Auto-Aim is enabled. */
+  private updateAutoAim(walker: WalkTraveller | null, dt: number, lookMag: number): void {
+    const gun = walker?.gunInHand ?? null;
+    if (!walker || !gun || !this.autoAimOn || lookMag > 14) {
+      this.autoAimLock = null;
+      this.autoAimEl.hidden = true;
+      return;
+    }
+    const eye = this.camPos;
+    const camDir = this.camLook.clone().sub(eye);
+    if (camDir.lengthSq() < 1e-8) {
+      this.autoAimLock = null;
+      this.autoAimEl.hidden = true;
+      return;
+    }
+    camDir.normalize();
+    const originCell = { x: eye.x / CELL_SIZE, y: eye.y, z: eye.z / CELL_SIZE };
+    const people = this.gunfire.targets?.people() ?? [];
+    const officers = this.pursuit.officers;
+    const candidates: AutoAimCandidate[] = [];
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i];
+      if (p.presence < 0.5) continue;
+      candidates.push({
+        id: i,
+        x: p.x,
+        z: p.z,
+        base: this.world.groundY(p.x, p.z),
+        height: HUMAN_HEIGHT * p.scale,
+        priority: officers.includes(p as Officer) ? 1 : 0,
+      });
+    }
+    const lock = findAutoAimTarget(originCell, { x: camDir.x, y: camDir.y, z: camDir.z }, candidates, {
+      maxRange: GUN_SPECS[gun].range,
+      maxAngle: walker.aimWeight > 0.35 ? AUTO_AIM_CONE_ADS : AUTO_AIM_CONE_HIP,
+      hasLineOfSight: (a, b) => {
+        const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.15));
+        for (let s = 1; s < steps; s++) {
+          const u = s / steps;
+          const sx = a.x + (b.x - a.x) * u;
+          const sy = a.y + (b.y - a.y) * u;
+          const sz = a.z + (b.z - a.z) * u;
+          if (this.world.obstacles.hits(sx, sz, 0.01, sy, sy)) return false;
+        }
+        return true;
+      },
+    });
+    this.autoAimLock = lock;
+    if (!lock) {
+      this.autoAimEl.hidden = true;
+      return;
+    }
+    // Gently steer aim toward the locked target while aiming or firing.
+    if (walker.aimWeight > 0.2) {
+      const targetHeading = Math.atan2(-lock.direction.z, lock.direction.x);
+      const horiz = Math.hypot(lock.direction.x, lock.direction.z);
+      const targetPitch = Math.atan2(lock.direction.y, horiz);
+      walker.steerAim(targetHeading, targetPitch, 1 - Math.exp(-dt * 9));
+    }
+    // Project locked target's chest into 2D HUD coordinates.
+    const worldPt = new THREE.Vector3(lock.aimPoint.x * CELL_SIZE, lock.aimPoint.y, lock.aimPoint.z * CELL_SIZE);
+    const projected = worldPt.project(this.sceneManager.camera);
+    if (projected.z >= -1 && projected.z <= 1) {
+      const sx = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      this.autoAimEl.hidden = false;
+      this.autoAimEl.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+    } else {
+      this.autoAimEl.hidden = true;
+    }
+  }
+
+  /** Projects the 3D laser sight beam and target dot from the equipped gun's muzzle. */
+  private updateLaserSight(walker: WalkTraveller | null): void {
+    const gun = walker?.gunInHand ?? null;
+    if (!walker || !gun || !this.laserOn) {
+      this.laser.hide();
+      return;
+    }
+    const muzzle = new THREE.Vector3();
+    if (!walker.muzzleWorld(muzzle)) {
+      this.laser.hide();
+      return;
+    }
+    const aimDir = walker.aimWeight > 0.25
+      ? this.camLook.clone().sub(this.camPos).normalize()
+      : walker.aimDirection();
+    if (this.autoAimOn && this.autoAimLock && walker.aimWeight > 0.25) {
+      aimDir.set(this.autoAimLock.direction.x, this.autoAimLock.direction.y, this.autoAimLock.direction.z).normalize();
+    }
+    const muzzleCell = { x: muzzle.x / CELL_SIZE, y: muzzle.y, z: muzzle.z / CELL_SIZE };
+    const range = GUN_SPECS[gun].range;
+    const { scene } = this.gunfire.buildScene(muzzleCell, range + 1, this.world);
+    const result = computeLaserBeam(muzzleCell, { x: aimDir.x, y: aimDir.y, z: aimDir.z }, range, scene, 0.02);
+    const endWorld = new THREE.Vector3(result.end.x * CELL_SIZE, result.end.y, result.end.z * CELL_SIZE);
+    this.laser.setColor(this.wallet?.hasGreenLaser() ? 'green' : 'red');
+    this.laser.updateBeam(muzzle, endWorld, result.hit.kind !== 'none', walker.aimWeight > 0.2 ? 1 : 0.78);
+  }
+
+  /** Keeps the bottom-right combat HUD synchronized with active weapon, ammo, reload, and toggles. */
+  private updateCombatHud(walker: WalkTraveller | null): void {
+    if (!walker || !this.wallet) {
+      this.combatHud.hidden = true;
+      return;
+    }
+    this.combatHud.hidden = false;
+    const gun = walker.gunInHand;
+    if (!gun) {
+      this.ammoWeaponEl.textContent = 'Unarmed';
+      this.ammoSightEl.textContent = 'Fists';
+      this.ammoCountEl.textContent = '—';
+      this.ammoCountEl.classList.remove('low', 'empty');
+      this.reloadBarEl.hidden = true;
+    } else {
+      const ammo = this.wallet.getAmmo(gun);
+      const spec = AMMO_SPECS[gun];
+      const sight = SIGHT_SPECS[gun];
+      this.ammoWeaponEl.textContent = GUN_LABELS[gun].short;
+      this.ammoSightEl.textContent = sight.label;
+      if (this.reload.reloading) {
+        this.ammoCountEl.textContent = 'RELOAD';
+        this.reloadBarEl.hidden = false;
+        this.reloadFillEl.style.width = `${Math.round(this.reload.progress * 100)}%`;
+      } else {
+        this.ammoCountEl.textContent = `${ammo.mag} / ${ammo.reserve}`;
+        this.reloadBarEl.hidden = true;
+      }
+      this.ammoCountEl.classList.toggle('low', ammo.mag > 0 && ammo.mag <= Math.ceil(spec.magSize * 0.25));
+      this.ammoCountEl.classList.toggle('empty', ammo.mag === 0 || this.emptyFlash > 0);
+    }
+    this.autoAimBtn.classList.toggle('active', this.autoAimOn);
+    this.autoAimBtn.classList.toggle('locked', this.autoAimOn && !!this.autoAimLock);
+    const greenLaser = this.wallet.hasGreenLaser();
+    this.laserBtn.classList.toggle('active', this.laserOn);
+    this.laserBtn.classList.toggle('laser-green', this.laserOn && greenLaser);
+    this.laserBtn.classList.toggle('laser-red', this.laserOn && !greenLaser);
   }
 
   private restoreScopeZoom(): void {

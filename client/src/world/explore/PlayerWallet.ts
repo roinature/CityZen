@@ -69,6 +69,108 @@ export function shopKindFor(roll: number): ShopKind {
 export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'gigant';
 export type GunShape = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'hk416' | 'sniper';
 
+/** Ammunition and reload parameters for a firearm. */
+export interface AmmoSpec {
+  /** Rounds in a full magazine or cylinder. */
+  magSize: number;
+  /** Reserve rounds granted when the gun is first bought. */
+  startReserve: number;
+  /** Maximum reserve rounds that can be carried for this gun. */
+  maxReserve: number;
+  /** Seconds to complete a reload. */
+  reloadSeconds: number;
+  /** Rounds added per gun-shop ammo pack purchase. */
+  packSize: number;
+  /** Short calibre / gauge label for HUD and wheel. */
+  caliber: string;
+}
+
+export const AMMO_SPECS: Record<GunShape, AmmoSpec> = {
+  pistol: { magSize: 17, startReserve: 51, maxReserve: 170, reloadSeconds: 1.35, packSize: 34, caliber: '9mm' },
+  revolver: { magSize: 6, startReserve: 24, maxReserve: 72, reloadSeconds: 1.8, packSize: 18, caliber: '.357' },
+  smg: { magSize: 32, startReserve: 96, maxReserve: 256, reloadSeconds: 1.6, packSize: 64, caliber: '9mm SMG' },
+  shotgun: { magSize: 6, startReserve: 24, maxReserve: 60, reloadSeconds: 2.1, packSize: 18, caliber: '12 ga' },
+  rifle: { magSize: 30, startReserve: 90, maxReserve: 240, reloadSeconds: 1.9, packSize: 60, caliber: '5.45mm' },
+  hk416: { magSize: 30, startReserve: 90, maxReserve: 240, reloadSeconds: 1.7, packSize: 60, caliber: '5.56mm' },
+  sniper: { magSize: 5, startReserve: 20, maxReserve: 50, reloadSeconds: 2.4, packSize: 15, caliber: '.338' },
+};
+
+export interface AmmoCount {
+  mag: number;
+  reserve: number;
+}
+
+export function defaultAmmoFor(gun: GunShape): AmmoCount {
+  const spec = AMMO_SPECS[gun];
+  return { mag: spec.magSize, reserve: spec.startReserve };
+}
+
+/** Usable tactical / recovery items carried in the explorer's radial wheel. */
+export type UsableItemId = 'item-medkit' | 'item-bandage' | 'item-energy' | 'item-armor';
+
+export interface UsableItemSpec {
+  id: UsableItemId;
+  name: string;
+  shortName: string;
+  icon: string;
+  description: string;
+  maxStack: number;
+  starterCount: number;
+  heal?: number;
+  armor?: number;
+  sprintBoostSeconds?: number;
+}
+
+export const USABLE_ITEMS: readonly UsableItemSpec[] = [
+  {
+    id: 'item-medkit',
+    name: 'First-aid kit',
+    shortName: 'Medkit',
+    icon: '✚',
+    description: 'Restores +50 health immediately',
+    maxStack: 5,
+    starterCount: 1,
+    heal: 50,
+  },
+  {
+    id: 'item-bandage',
+    name: 'Field bandage',
+    shortName: 'Bandage',
+    icon: '🩹',
+    description: 'Quick patch · +25 health',
+    maxStack: 8,
+    starterCount: 2,
+    heal: 25,
+  },
+  {
+    id: 'item-energy',
+    name: 'Energy drink',
+    shortName: 'Energy',
+    icon: '⚡',
+    description: '+15 health & 15s sprint boost',
+    maxStack: 6,
+    starterCount: 1,
+    heal: 15,
+    sprintBoostSeconds: 15,
+  },
+  {
+    id: 'item-armor',
+    name: 'Kevlar vest',
+    shortName: 'Armor',
+    icon: '🛡',
+    description: '+50 ballistic armor · halves bullet harm',
+    maxStack: 3,
+    starterCount: 0,
+    armor: 50,
+  },
+];
+
+const USABLE_MAP = new Map<UsableItemId, UsableItemSpec>(USABLE_ITEMS.map(item => [item.id, item]));
+export const usableItemSpec = (id: UsableItemId): UsableItemSpec => USABLE_MAP.get(id)!;
+export function isUsableItemId(id: string): id is UsableItemId {
+  return USABLE_MAP.has(id as UsableItemId);
+}
+
 /** Colours of the three garments, as 0xRRGGBB; absent keeps what the character came with. */
 export interface Outfit { jacket: number; shirt: number; trousers: number }
 /** `shade` recolours the hair; `crop` (0..1) fades it towards the scalp, for a short cut. */
@@ -88,7 +190,15 @@ export type ShopItem = ItemBase & (
   | { shop: 'tattoo'; tattoo: string }
   | { shop: 'cars'; car: CarModelId; paint: number }
   | { shop: 'guns'; gun: GunShape }
+  | { shop: 'guns'; ammoPack: true }
+  | { shop: 'guns'; laserUpgrade: true }
+  | { shop: 'guns'; consumable: UsableItemId; quantity: number }
 );
+
+export type GunShopWeapon = Extract<ShopItem, { shop: 'guns'; gun: GunShape }>;
+export function isGunWeaponItem(item: ShopItem | undefined): item is GunShopWeapon {
+  return !!item && item.shop === 'guns' && 'gun' in item;
+}
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
   // Clothes: bought once, worn whenever.
@@ -138,6 +248,14 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'gun-rifle', shop: 'guns', name: 'Rifle', price: 2400, note: 'Full length', gun: 'rifle' },
   { id: 'gun-sniper', shop: 'guns', name: 'Sniper rifle', price: 4800, note: 'AWM with sniper scope', gun: 'sniper' },
   { id: 'gun-hk416', shop: 'guns', name: 'HK416', price: 2900, note: 'Tactical 5.56 carbine · fast and accurate', gun: 'hk416' },
+
+  // Ammunition, optics/laser upgrade & tactical consumables sold at the Gun shop.
+  { id: 'ammo-pack', shop: 'guns', name: 'Ammo pack', price: 95, note: 'Refills reserve ammunition for every gun you own', ammoPack: true },
+  { id: 'gear-laser', shop: 'guns', name: 'Green tactical laser', price: 220, note: 'Upgrades your weapon laser sight (L) to high-visibility green', laserUpgrade: true },
+  { id: 'buy-medkit', shop: 'guns', name: 'First-aid kit', price: 120, note: 'Restores +50 health from the weapon wheel (Tab)', consumable: 'item-medkit', quantity: 1 },
+  { id: 'buy-bandage', shop: 'guns', name: 'Field bandages (×2)', price: 75, note: 'Two quick patches · +25 health each', consumable: 'item-bandage', quantity: 2 },
+  { id: 'buy-energy', shop: 'guns', name: 'Energy drinks (×2)', price: 60, note: '+15 health & 15s sprint boost each', consumable: 'item-energy', quantity: 2 },
+  { id: 'buy-armor', shop: 'guns', name: 'Kevlar vest', price: 350, note: '+50 ballistic armor · halves incoming bullet damage', consumable: 'item-armor', quantity: 1 },
 ];
 
 const ITEMS = new Map(SHOP_ITEMS.map(item => [item.id, item]));
@@ -175,13 +293,23 @@ interface Saved {
   gun: string | null;
   clean: number;
   paid: number;
+  ammo: Partial<Record<GunShape, AmmoCount>>;
+  items: Partial<Record<UsableItemId, number>>;
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+const starterItems = (): Partial<Record<UsableItemId, number>> => {
+  const out: Partial<Record<UsableItemId, number>> = {};
+  for (const spec of USABLE_ITEMS) {
+    if (spec.starterCount > 0) out[spec.id] = spec.starterCount;
+  }
+  return out;
+};
+
 const fresh = (): Saved => ({
   cash: STARTING_CASH, owned: ['outfit-original', 'car-civic'], outfit: 'outfit-original', hair: 'hair-trim',
-  car: 'car-civic', gun: null, clean: 1, paid: 0,
+  car: 'car-civic', gun: null, clean: 1, paid: 0, ammo: {}, items: starterItems(),
 });
 
 export class PlayerWallet {
@@ -207,9 +335,36 @@ export class PlayerWallet {
       data.outfit = pick(value.outfit, 'clothes', true) ?? data.outfit;
       data.hair = pick(value.hair, 'barber', false) ?? data.hair;
       data.car = pick(value.car, 'cars', true) ?? data.car;
-      data.gun = pick(value.gun, 'guns', true);
+      const gunPick = pick(value.gun, 'guns', true);
+      data.gun = gunPick && isGunWeaponItem(ITEMS.get(gunPick)) ? gunPick : null;
       if (typeof value.clean === 'number' && value.clean >= 0 && value.clean <= 1) data.clean = value.clean;
       if (typeof value.paid === 'number' && value.paid >= 0 && value.paid < PAY_SECONDS) data.paid = value.paid;
+      if (value.ammo && typeof value.ammo === 'object') {
+        for (const [shape, raw] of Object.entries(value.ammo as Record<string, unknown>)) {
+          if (!(shape in AMMO_SPECS) || !raw || typeof raw !== 'object') continue;
+          const spec = AMMO_SPECS[shape as GunShape];
+          const r = raw as { mag?: unknown; reserve?: unknown };
+          const mag = typeof r.mag === 'number' && Number.isFinite(r.mag) ? Math.max(0, Math.min(spec.magSize, Math.floor(r.mag))) : spec.magSize;
+          const reserve = typeof r.reserve === 'number' && Number.isFinite(r.reserve) ? Math.max(0, Math.min(spec.maxReserve, Math.floor(r.reserve))) : spec.startReserve;
+          data.ammo[shape as GunShape] = { mag, reserve };
+        }
+      }
+      // Backward compatibility: ensure every owned gun has an initialized ammo entry.
+      for (const id of data.owned) {
+        const item = ITEMS.get(id);
+        if (isGunWeaponItem(item) && !data.ammo[item.gun]) {
+          data.ammo[item.gun] = defaultAmmoFor(item.gun);
+        }
+      }
+      if (value.items && typeof value.items === 'object') {
+        data.items = {};
+        for (const [id, qty] of Object.entries(value.items as Record<string, unknown>)) {
+          if (!isUsableItemId(id)) continue;
+          if (typeof qty !== 'number' || !Number.isFinite(qty)) continue;
+          const clamped = Math.max(0, Math.min(usableItemSpec(id).maxStack, Math.floor(qty)));
+          if (clamped > 0) data.items[id] = clamped;
+        }
+      }
     } catch { /* A damaged save starts over. */ }
     return data;
   }
@@ -241,16 +396,27 @@ export class PlayerWallet {
   /** Whether this item is the one worn, driven or carried now (a tattoo: whether it is on). */
   using(id: string): boolean {
     const d = this.data;
+    const item = ITEMS.get(id);
     return id === d.outfit || id === d.hair || id === d.car || id === d.gun
-      || (ITEMS.get(id)?.shop === 'tattoo' && this.owns(id));
+      || (item?.shop === 'tattoo' && this.owns(id))
+      || (item?.shop === 'guns' && 'laserUpgrade' in item && this.owns(id));
   }
 
   /** Whether buying or using this item would do anything. */
   available(item: ShopItem): boolean {
     if (item.shop === 'laundry') return this.data.clean < 1;
     if (item.shop === 'tattoo') return !this.owns(item.id);
-    // The carried gun can be put away again.
-    if (item.shop === 'guns') return true;
+    if (item.shop === 'guns') {
+      if ('ammoPack' in item) {
+        return this.ownedGuns().some(g => this.getAmmo(g.gun).reserve < AMMO_SPECS[g.gun].maxReserve);
+      }
+      if ('laserUpgrade' in item) return !this.owns(item.id);
+      if ('consumable' in item) {
+        return this.itemCount(item.consumable) < usableItemSpec(item.consumable).maxStack;
+      }
+      // The carried gun can be put away again.
+      return true;
+    }
     return !this.using(item.id);
   }
 
@@ -260,8 +426,20 @@ export class PlayerWallet {
     if (!item) return { ok: false, error: 'Not for sale' };
     const d = this.data;
     const owned = this.owns(id);
-    const keeps = item.shop === 'clothes' || item.shop === 'cars' || item.shop === 'guns' || item.shop === 'tattoo';
-    if (!this.available(item)) return { ok: false, error: item.shop === 'laundry' ? 'Your clothes are clean' : 'You already have this' };
+    const keeps = item.shop === 'clothes'
+      || item.shop === 'cars'
+      || item.shop === 'tattoo'
+      || (item.shop === 'guns' && ('gun' in item || 'laserUpgrade' in item));
+    if (!this.available(item)) {
+      if (item.shop === 'laundry') return { ok: false, error: 'Your clothes are clean' };
+      if (item.shop === 'guns' && 'ammoPack' in item) {
+        return { ok: false, error: this.ownedGuns().length ? 'Ammo is already full' : 'Buy a gun first' };
+      }
+      if (item.shop === 'guns' && 'consumable' in item) {
+        return { ok: false, error: 'Carrying the maximum amount' };
+      }
+      return { ok: false, error: 'You already have this' };
+    }
     const price = keeps && owned ? 0 : item.price;
     if (price > d.cash) return { ok: false, error: `You are ${formatCash(price - d.cash)} short` };
     d.cash -= price;
@@ -271,11 +449,130 @@ export class PlayerWallet {
       case 'barber': d.hair = id; break;
       case 'laundry': d.clean = 1; break;
       case 'cars': d.car = id; break;
-      case 'guns': d.gun = d.gun === id ? null : id; break;
+      case 'guns':
+        if ('gun' in item) {
+          if (!owned || !d.ammo[item.gun]) d.ammo[item.gun] = defaultAmmoFor(item.gun);
+          d.gun = d.gun === id ? null : id;
+        } else if ('ammoPack' in item) {
+          this.refillAllAmmoInternal();
+        } else if ('consumable' in item) {
+          const spec = usableItemSpec(item.consumable);
+          d.items[item.consumable] = Math.min(spec.maxStack, (d.items[item.consumable] ?? 0) + item.quantity);
+        }
+        break;
       case 'tattoo': break;
     }
     this.changed();
     return { ok: true, item };
+  }
+
+  /** Equips an owned weapon by shop item id, or holsters when passed null. */
+  equipGun(id: string | null): boolean {
+    if (id === null) {
+      if (this.data.gun === null) return true;
+      this.data.gun = null;
+      this.changed();
+      return true;
+    }
+    const item = ITEMS.get(id);
+    if (!isGunWeaponItem(item) || !this.owns(id)) return false;
+    if (!this.data.ammo[item.gun]) this.data.ammo[item.gun] = defaultAmmoFor(item.gun);
+    if (this.data.gun === id) return true;
+    this.data.gun = id;
+    this.changed();
+    return true;
+  }
+
+  /** All firearms currently owned by the explorer, in catalog order. */
+  ownedGuns(): GunShopWeapon[] {
+    return SHOP_ITEMS.filter((item): item is GunShopWeapon => isGunWeaponItem(item) && this.owns(item.id));
+  }
+
+  /** Whether the explorer has upgraded to the green tactical laser sight. */
+  hasGreenLaser(): boolean {
+    return this.owns('gear-laser');
+  }
+
+  /** Current magazine and reserve counts for `gun`. */
+  getAmmo(gun: GunShape): AmmoCount {
+    const entry = this.data.ammo[gun];
+    if (entry) return { mag: entry.mag, reserve: entry.reserve };
+    return defaultAmmoFor(gun);
+  }
+
+  /** Consumes 1 round from `gun`'s magazine. Returns false when the magazine is empty. */
+  consumeRound(gun: GunShape): boolean {
+    const entry = this.data.ammo[gun] ?? (this.data.ammo[gun] = defaultAmmoFor(gun));
+    if (entry.mag <= 0) return false;
+    entry.mag -= 1;
+    this.changed();
+    return true;
+  }
+
+  /** Moves rounds from reserve into the magazine up to magSize. Returns rounds loaded. */
+  finishReload(gun: GunShape): number {
+    const spec = AMMO_SPECS[gun];
+    const entry = this.data.ammo[gun] ?? (this.data.ammo[gun] = defaultAmmoFor(gun));
+    const needed = Math.max(0, spec.magSize - entry.mag);
+    const loaded = Math.min(needed, entry.reserve);
+    if (loaded <= 0) return 0;
+    entry.mag += loaded;
+    entry.reserve -= loaded;
+    this.changed();
+    return loaded;
+  }
+
+  /** Adds reserve rounds for `gun`, clamped to maxReserve. Returns rounds actually added. */
+  addAmmo(gun: GunShape, rounds: number): number {
+    if (!(rounds > 0)) return 0;
+    const spec = AMMO_SPECS[gun];
+    const entry = this.data.ammo[gun] ?? (this.data.ammo[gun] = defaultAmmoFor(gun));
+    const before = entry.reserve;
+    entry.reserve = Math.min(spec.maxReserve, before + Math.floor(rounds));
+    const added = entry.reserve - before;
+    if (added > 0) this.changed();
+    return added;
+  }
+
+  private refillAllAmmoInternal(): number {
+    let total = 0;
+    for (const g of this.ownedGuns()) {
+      const spec = AMMO_SPECS[g.gun];
+      const entry = this.data.ammo[g.gun] ?? (this.data.ammo[g.gun] = defaultAmmoFor(g.gun));
+      const before = entry.reserve;
+      entry.reserve = Math.min(spec.maxReserve, before + spec.packSize);
+      total += entry.reserve - before;
+    }
+    return total;
+  }
+
+  /** How many of usable item `id` the explorer is carrying. */
+  itemCount(id: UsableItemId): number {
+    return this.data.items[id] ?? 0;
+  }
+
+  /** Consumes one usable item from inventory. Returns false if none left. */
+  useItem(id: UsableItemId): boolean {
+    const count = this.data.items[id] ?? 0;
+    if (count <= 0) return false;
+    if (count === 1) delete this.data.items[id];
+    else this.data.items[id] = count - 1;
+    this.changed();
+    return true;
+  }
+
+  /** Adds `qty` usable items to inventory, clamped to maxStack. Returns amount added. */
+  addItem(id: UsableItemId, qty = 1): number {
+    if (!(qty > 0)) return 0;
+    const spec = usableItemSpec(id);
+    const before = this.data.items[id] ?? 0;
+    const next = Math.min(spec.maxStack, before + Math.floor(qty));
+    const added = next - before;
+    if (added > 0) {
+      this.data.items[id] = next;
+      this.changed();
+    }
+    return added;
   }
 
   /**
@@ -348,7 +645,7 @@ export class PlayerWallet {
       hair: hair?.shop === 'barber' ? hair.hair : {},
       tattoos: SHOP_ITEMS.flatMap(item => item.shop === 'tattoo' && this.owns(item.id) ? [item.tattoo] : []),
       clean: Math.ceil(d.clean / CLEAN_STEP) * CLEAN_STEP,
-      gun: gun?.shop === 'guns' ? gun.gun : null,
+      gun: isGunWeaponItem(gun) ? gun.gun : null,
     };
   }
 }

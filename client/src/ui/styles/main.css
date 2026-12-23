@@ -4223,6 +4223,543 @@ body.driving .compass-indicator {
   display: none;
 }
 
+/* Ballistic armor bar, stacked neatly below the health bar */
+.drive-armor {
+  position: fixed;
+  left: 50%;
+  top: 128px;
+  width: 150px;
+  height: 6px;
+  transform: translateX(-50%);
+  border: 1px solid var(--hud-edge);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.drive-armor[hidden] {
+  display: none;
+}
+
+.drive-armor span {
+  display: block;
+  height: 100%;
+  background: #4fa8ff;
+  transition: width 0.15s;
+}
+
+/* Tactical rifle sight (AK-74 PSO / HK416 Holo-ACOG): illuminated reticle + soft housing vignette */
+.rifle-sight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 22%, rgba(8, 12, 16, 0.22) 38%, rgba(4, 7, 10, 0.72) 72%, rgba(2, 4, 6, 0.88) 100%);
+}
+
+.rifle-sight[hidden] {
+  display: none;
+}
+
+.rifle-sight-ring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(38vmin, 300px);
+  height: min(38vmin, 300px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(56, 240, 160, 0.52);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 22px rgba(40, 230, 145, 0.22),
+    inset 0 0 30px rgba(8, 18, 14, 0.35);
+}
+
+.rifle-sight-h {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(34vmin, 260px);
+  height: 1.5px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    90deg,
+    rgba(56, 240, 160, 0.8) 0 36%,
+    transparent 36% 64%,
+    rgba(56, 240, 160, 0.8) 64% 100%
+  );
+  box-shadow: 0 0 6px rgba(56, 240, 160, 0.45);
+}
+
+.rifle-sight-v {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 1.5px;
+  height: min(30vmin, 230px);
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    180deg,
+    rgba(56, 240, 160, 0.45) 0 36%,
+    transparent 36% 58%,
+    rgba(56, 240, 160, 0.85) 58% 100%
+  );
+  box-shadow: 0 0 6px rgba(56, 240, 160, 0.45);
+}
+
+.rifle-sight-ticks {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 18px);
+  width: 34px;
+  height: 46px;
+  transform: translateX(-50%);
+  background:
+    linear-gradient(90deg, transparent 20%, rgba(56, 240, 160, 0.85) 20% 80%, transparent 80%) center 0 / 100% 1.5px no-repeat,
+    linear-gradient(90deg, transparent 30%, rgba(56, 240, 160, 0.78) 30% 70%, transparent 70%) center 15px / 100% 1.5px no-repeat,
+    linear-gradient(90deg, transparent 38%, rgba(56, 240, 160, 0.7) 38% 62%, transparent 62%) center 30px / 100% 1.5px no-repeat;
+}
+
+.rifle-sight-dot {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #ff4757;
+  box-shadow: 0 0 8px #ff4757, 0 0 14px rgba(255, 71, 87, 0.7);
+}
+
+.rifle-sight-tag {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + min(19vmin, 150px) + 12px);
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(110, 255, 190, 0.85);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Reflex red-dot sight (Uzi SMG) */
+.reflex-sight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 34%, rgba(6, 10, 14, 0.32) 100%);
+}
+
+.reflex-sight[hidden] {
+  display: none;
+}
+
+.reflex-sight-ring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 71, 87, 0.65);
+  box-shadow: 0 0 10px rgba(255, 71, 87, 0.3);
+}
+
+.reflex-sight-dot {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #ff4757;
+  box-shadow: 0 0 8px #ff4757;
+}
+
+/* Auto-aim target lock-on reticle projected over locked target */
+.auto-aim-reticle {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.auto-aim-reticle[hidden] {
+  display: none;
+}
+
+.auto-aim-reticle .aa-c {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-color: #38f0a0;
+  border-style: solid;
+  filter: drop-shadow(0 0 4px rgba(56, 240, 160, 0.75));
+}
+
+.auto-aim-reticle .aa-c.tl { top: 0; left: 0; border-width: 2px 0 0 2px; }
+.auto-aim-reticle .aa-c.tr { top: 0; right: 0; border-width: 2px 2px 0 0; }
+.auto-aim-reticle .aa-c.bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+.auto-aim-reticle .aa-c.br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+.auto-aim-reticle .aa-tag {
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #38f0a0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+/* Tactical Combat HUD (bottom-right, above speed gauge) */
+.combat-hud {
+  position: fixed;
+  right: 18px;
+  bottom: 92px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 236px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(14, 20, 28, 0.88);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  color: #f2f6fc;
+  pointer-events: auto;
+}
+
+.combat-hud[hidden] {
+  display: none;
+}
+
+.combat-ammo-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.combat-weapon-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.combat-weapon-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.combat-sight-badge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(188, 208, 232, 0.78);
+}
+
+.combat-ammo-count {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #f4f7fb;
+}
+
+.combat-ammo-count.low {
+  color: #f5b942;
+}
+
+.combat-ammo-count.empty {
+  color: #ff5252;
+}
+
+.combat-reload-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.combat-reload-bar[hidden] {
+  display: none;
+}
+
+.combat-reload-bar span {
+  display: block;
+  height: 100%;
+  background: #38f0a0;
+  transition: width 0.06s linear;
+}
+
+.combat-toggles {
+  display: flex;
+  gap: 5px;
+}
+
+.combat-pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(224, 234, 246, 0.88);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.combat-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.combat-pill kbd {
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+}
+
+.combat-pill.active {
+  border-color: rgba(56, 240, 160, 0.55);
+  background: rgba(56, 240, 160, 0.16);
+  color: #88ffd0;
+}
+
+.combat-pill.locked {
+  border-color: #38f0a0;
+  box-shadow: 0 0 10px rgba(56, 240, 160, 0.35);
+}
+
+.combat-pill.laser-red {
+  border-color: rgba(255, 65, 80, 0.65);
+  background: rgba(255, 65, 80, 0.18);
+  color: #ff9aa2;
+}
+
+.combat-pill.laser-green {
+  border-color: rgba(40, 240, 112, 0.65);
+  background: rgba(40, 240, 112, 0.18);
+  color: #8bffb3;
+}
+
+/* Radial Weapon & Item Wheel Overlay */
+.weapon-wheel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(circle at center, rgba(10, 14, 20, 0.42) 0%, rgba(6, 9, 14, 0.72) 100%);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.weapon-wheel-overlay[hidden] {
+  display: none;
+}
+
+.weapon-wheel-box {
+  position: relative;
+  width: min(84vmin, 420px);
+  height: min(84vmin, 420px);
+}
+
+.weapon-wheel-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.55));
+}
+
+.weapon-wheel-wedge {
+  fill: rgba(18, 24, 34, 0.84);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1.5;
+  transition: fill 0.12s, stroke 0.12s, transform 0.12s;
+  transform-origin: 210px 210px;
+  cursor: pointer;
+}
+
+.weapon-wheel-wedge.kind-item {
+  fill: rgba(20, 32, 30, 0.84);
+}
+
+.weapon-wheel-wedge.active {
+  stroke: rgba(56, 240, 160, 0.75);
+  stroke-width: 2.2;
+}
+
+.weapon-wheel-wedge.hovered {
+  fill: rgba(38, 54, 74, 0.94);
+  stroke: #38f0a0;
+  stroke-width: 2.6;
+  transform: scale(1.03);
+}
+
+.weapon-wheel-wedge.kind-item.hovered {
+  fill: rgba(26, 62, 52, 0.94);
+  stroke: #64ffda;
+}
+
+.weapon-wheel-wedge.empty {
+  fill: rgba(46, 20, 24, 0.84);
+}
+
+.weapon-wheel-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.weapon-wheel-slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+  color: rgba(235, 242, 250, 0.88);
+  transition: transform 0.12s, color 0.12s;
+}
+
+.weapon-wheel-slot.hovered {
+  transform: translate(-50%, -50%) scale(1.08);
+  color: #ffffff;
+}
+
+.weapon-wheel-key {
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 1px;
+}
+
+.weapon-wheel-icon {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.weapon-wheel-name {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.weapon-wheel-badge {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #88ffd0;
+}
+
+.weapon-wheel-badge.low {
+  color: #ff6b6b;
+}
+
+.weapon-wheel-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 146px;
+  height: 146px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: radial-gradient(circle at 35% 30%, rgba(28, 36, 48, 0.96), rgba(12, 16, 24, 0.96));
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.55), 0 6px 20px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.weapon-wheel-center-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #38f0a0;
+  margin-bottom: 4px;
+}
+
+.weapon-wheel-center-tag[data-kind="item"] {
+  color: #64d2ff;
+}
+
+.weapon-wheel-center-tag[data-kind="unarmed"] {
+  color: #cbd5e1;
+}
+
+.weapon-wheel-center-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.2;
+  margin-bottom: 4px;
+}
+
+.weapon-wheel-center-detail {
+  font-size: 10px;
+  line-height: 1.3;
+  color: rgba(215, 226, 240, 0.78);
+}
+
+.weapon-wheel-hint {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 16, 24, 0.82);
+  color: rgba(226, 234, 244, 0.85);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .drive-wallet::before {
   content: "Wallet ";
   color: var(--hud-muted);
