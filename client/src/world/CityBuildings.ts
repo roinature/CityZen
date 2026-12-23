@@ -721,6 +721,12 @@ export class CityBuildings {
       && z >= cells.z && z < cells.z + cells.d)?.unit.pascalTarget;
   }
 
+  /** The design target of the building whose entrance carries this key, as an explorer inside it knows it. */
+  getPascalBuildingByKey(key: string): BuildingTarget | undefined {
+    for (const { unit } of this.drawn.values()) if (unit.key === key && unit.pascalTarget) return unit.pascalTarget;
+    return undefined;
+  }
+
   /** Ground footprint and height of every building, in cells. */
   getFootprints(): readonly Obstacle[] {
     return this.footprints;

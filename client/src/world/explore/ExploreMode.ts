@@ -191,6 +191,8 @@ export class ExploreMode {
   onTownChange: ((town: ExploreTown) => void) | null = null;
   /** Called when the player presses B to build from here, or to carry on. */
   onBuildToggle: (() => void) | null = null;
+  /** While true, keys are left alone: another screen over the trip has them. */
+  inputBlocked: (() => boolean) | null = null;
   /** Called with news for the player, such as a paycheck. */
   onNotice: ((text: string) => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
@@ -642,6 +644,17 @@ export class ExploreMode {
   }
 
   /** Where the player is, in cells of the town on screen; null when not exploring. */
+  /** The key of the building the player is walking around inside; null out of doors. */
+  indoorsKey(): string | null {
+    const t = this.traveller;
+    return t instanceof WalkTraveller ? t.insideKey : null;
+  }
+
+  /** Lets the trip go of the keys while another screen, such as an editor, has them. */
+  releaseInput(): void {
+    this.releaseControls();
+  }
+
   getPosition(): { x: number; z: number } | null {
     return this.traveller && { x: this.traveller.x, z: this.traveller.z };
   }
@@ -994,7 +1007,7 @@ export class ExploreMode {
   // ── Input ─────────────────────────────────────────────────
 
   private onKey(e: KeyboardEvent, down: boolean): void {
-    if (!this.traveller) return;
+    if (!this.traveller || this.inputBlocked?.()) return;
     if (down && (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey)) return;
     if (e.code === 'KeyB') {
       if (down && !e.repeat) this.onBuildToggle?.();

@@ -555,6 +555,11 @@ export class WalkTraveller implements Traveller {
     return !!this.outside;
   }
 
+  /** The key of the building walked inside; null out of doors. */
+  get insideKey(): string | null {
+    return this.outside ? this.interior.entrance?.key ?? null : null;
+  }
+
   /** Height of the feet, in world units. */
   get height(): number {
     return this.y;
