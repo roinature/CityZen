@@ -267,6 +267,10 @@ export class CarTraveller implements Traveller {
   readonly environment: THREE.Object3D = this.spray.points;
   /** Droplets owed to the wheels' wash, carried between frames. */
   private washDebt = 0;
+  /** Splash sounds owed to the wheels while wading, carried between frames. */
+  private sloshDebt = 0;
+  /** The wheels were in water last frame (so driving in splashes once). */
+  private wading = false;
   /** Seconds since the car went into deep water, while it sinks; null until then. */
   private sinking: number | null = null;
   /** How far the body has gone down into the water. */
@@ -963,6 +967,17 @@ export class CarTraveller implements Traveller {
   private wash(dt: number, world: ExploreWorld): void {
     const depth = this.airborne || this.ride ? 0 : this.depth(world);
     const speed = Math.min(1, Math.abs(this.v) / 1.5);
+    // Heard: a splash driving in, by how fast; then the wheels sloshing on, quicker and louder with speed and depth.
+    const deep = Math.min(1, depth / WADE_DEPTH);
+    if (depth > 0 && !this.wading && speed > 0.05) world.onSplash?.(Math.min(0.75, 0.15 + 0.6 * speed));
+    if (depth > 0 && speed > 0.03) {
+      this.sloshDebt += (1.5 + 7 * speed) * dt;
+      while (this.sloshDebt >= 1) {
+        this.sloshDebt -= 1;
+        world.onSplash?.((0.05 + 0.3 * speed + 0.1 * deep) * (0.75 + Math.random() * 0.5));
+      }
+    } else this.sloshDebt = 0;
+    this.wading = depth > 0;
     if (depth > 0 && speed > 0.03) {
       this.washDebt += (30 + 220 * speed) * dt;
       const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
