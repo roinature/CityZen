@@ -67,14 +67,14 @@ function checkHold(a, shape, label) {
 }
 
 test('rifle, shotgun and SMG are two-handed; pistol and revolver are one-handed', () => {
-  for (const shape of ['rifle', 'shotgun', 'smg']) assert.equal(isTwoHandedGun(shape), true, shape);
+  for (const shape of ['rifle', 'shotgun', 'smg', 'hk416', 'sniper']) assert.equal(isTwoHandedGun(shape), true, shape);
   for (const shape of ['pistol', 'revolver']) assert.equal(isTwoHandedGun(shape), false, shape);
   assert.equal(isTwoHandedGun(null), false);
-  for (const shape of ['rifle', 'shotgun', 'smg']) assert.ok(GUN_HOLDS[shape].forend[0] > 0.08, `${shape} has a forend ahead of the grip`);
+  for (const shape of ['rifle', 'shotgun', 'smg', 'hk416', 'sniper']) assert.ok(GUN_HOLDS[shape].forend[0] > 0.08, `${shape} has a forend ahead of the grip`);
 });
 
 test('two-handed guns are carried across the body with both hands, barrel forward, not down at the floor', async () => {
-  for (const shape of ['rifle', 'shotgun', 'smg']) {
+  for (const shape of ['rifle', 'shotgun', 'smg', 'hk416', 'sniper']) {
     const a = await avatar(shape);
     settle(a);
     const { barrel: b } = checkHold(a, shape, `${shape} carry`);
@@ -85,7 +85,7 @@ test('two-handed guns are carried across the body with both hands, barrel forwar
 });
 
 test('aiming a two-handed gun shoulders it, both hands on it, barrel along the aim; the muzzle is the barrel tip', async () => {
-  for (const shape of ['rifle', 'shotgun', 'smg']) {
+  for (const shape of ['rifle', 'shotgun', 'smg', 'hk416', 'sniper']) {
     const a = await avatar(shape);
     settle(a);
     for (const dir of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.9, 0.35, 0.2).normalize()]) {
@@ -159,4 +159,52 @@ test('seated in a car, a two-handed gun is hidden and the seated pose is untouch
     assert.ok(world(bone(a, name)).distanceTo(world(bone(bare, name))) < 1e-6, `seated ${name} matches the unarmed pose`);
   }
   a.dispose(); bare.dispose();
+});
+
+test('both hands have natural wrist/palm orientation and downward elbows across all five two-handed guns', async () => {
+  const twoHanded = ['rifle', 'shotgun', 'smg', 'hk416', 'sniper'];
+  for (const shape of twoHanded) {
+    const a = await avatar(shape);
+    settle(a);
+    for (const aim of [false, true]) {
+      if (aim) {
+        a.aimGun(new THREE.Vector3(1, 0, 0), 1);
+        a.group.updateWorldMatrix(true, true);
+      }
+      const label = `${shape} ${aim ? 'aim' : 'carry'}`;
+      const gun = gunOf(a, shape);
+      const gq = gun.getWorldQuaternion(new THREE.Quaternion());
+      const gunUp = new THREE.Vector3(0, 1, 0).applyQuaternion(gq);
+      const gunRight = new THREE.Vector3(0, 0, 1).applyQuaternion(gq);
+
+      // Left hand: +Y is palm normal (must face up cradling forend), +X is fingers (must wrap toward gun +Z, not back toward -Z).
+      const lq = bone(a, 'Bip01_L_Hand').getWorldQuaternion(new THREE.Quaternion());
+      const leftPalm = new THREE.Vector3(0, 1, 0).applyQuaternion(lq);
+      const leftFingers = new THREE.Vector3(1, 0, 0).applyQuaternion(lq);
+      assert.ok(leftPalm.dot(gunUp) > 0.65, `${label}: left palm faces up into forend (${leftPalm.dot(gunUp).toFixed(2)})`);
+      assert.ok(leftFingers.dot(gunRight) > 0.6, `${label}: left fingers wrap across to right side of forend (${leftFingers.dot(gunRight).toFixed(2)})`);
+
+      // Right hand: +Y is palm normal (must press left into gun -Z side of grip).
+      const rq = bone(a, 'Bip01_R_Hand').getWorldQuaternion(new THREE.Quaternion());
+      const rightPalm = new THREE.Vector3(0, 1, 0).applyQuaternion(rq);
+      assert.ok(rightPalm.dot(gunRight) < -0.65, `${label}: right palm presses inward against grip (${rightPalm.dot(gunRight).toFixed(2)})`);
+
+      // Both elbows must sit below the shoulder-to-wrist midpoint (downward pole, no inverted arms).
+      for (const side of ['L', 'R']) {
+        const sh = world(bone(a, `Bip01_${side}_UpperArm`));
+        const el = world(bone(a, `Bip01_${side}_Forearm`));
+        const ha = world(bone(a, `Bip01_${side}_Hand`));
+        const midY = (sh.y + ha.y) * 0.5;
+        assert.ok(el.y < midY, `${label}: ${side} elbow hangs below shoulder-wrist midpoint`);
+      }
+    }
+
+    // Finger curl must be deterministic (not accumulate when aimGun is called repeatedly on the same frame).
+    const f1 = bone(a, 'Bip01_L_Finger1');
+    a.aimGun(new THREE.Vector3(1, 0, 0), 1);
+    const q1 = f1.quaternion.clone();
+    a.aimGun(new THREE.Vector3(1, 0, 0), 1);
+    assert.ok(q1.angleTo(f1.quaternion) < 1e-6, `${shape}: finger curl does not accumulate across repeated aimGun calls`);
+    a.dispose();
+  }
 });
