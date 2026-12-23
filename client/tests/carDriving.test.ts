@@ -163,6 +163,37 @@ test('a car stopped nose to a wall can steer away from it', () => {
   assert.ok(car.z < -0.2 && car.x < 0.4, `and drove off along it to ${car.x.toFixed(2)}, ${car.z.toFixed(2)}`);
   car.dispose();
 });
+function waterFixture(shoreAt: number, farShoreAt = Infinity) {
+  const world = worldFixture();
+  const wet = (x: number) => x >= shoreAt && x < farShoreAt;
+  world.surfaceAt = (x: number) => wet(x) ? 'water' : 'road';
+  world.shoreDistance = (x: number, _z: number, reach = 2) => wet(x) ? Math.min(reach, x - shoreAt, farShoreAt - x) : 0;
+  return world;
+}
+test('a car fords a puddle, slowed by the water, and carries on', () => {
+  const car = new CarTraveller(false); const world = waterFixture(1, 2);
+  car.v = 1;
+  let slowest = Infinity;
+  for (let i = 0; i < 240 && car.x < 3; i++) {
+    car.update(1/60, {...idle, forward:true}, world);
+    if (car.x > 1.3 && car.x < 1.7) slowest = Math.min(slowest, car.v);
+  }
+  assert.ok(car.x > 2.5, `crossed to ${car.x.toFixed(2)}`);
+  assert.ok(slowest < 1, `held back in the water (${(slowest * 36).toFixed(0)} km/h)`);
+  assert.equal(car.handoff, null);
+  car.dispose();
+});
+test('a car driven into the sea sinks and its driver swims ashore', () => {
+  const car = new CarTraveller(false); const world = waterFixture(1);
+  let steps = 0;
+  while (!car.handoff && steps++ < 600) car.update(1/60, {...idle, forward:true}, world);
+  assert.ok(car.handoff, 'handed off');
+  assert.equal(car.handoff!.kind, 'walk');
+  assert.ok(car.handoff!.x < 1, `came ashore at ${car.handoff!.x.toFixed(2)}`);
+  assert.ok(car.object.position.y < 0, 'the car went under');
+  assert.ok(car.x < 2, `sank near the shore (${car.x.toFixed(2)})`);
+  car.dispose();
+});
 test('a car climbs a building plinth step by step and drives along its top', async () => {
   const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
   const car = new CarTraveller(false);

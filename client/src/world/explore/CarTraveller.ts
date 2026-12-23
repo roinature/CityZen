@@ -27,6 +27,7 @@ import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, t
 
 import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
 import { StuntRide } from './StuntRide.js';
+import { BoatSpray } from './BoatSpray.js';
 import { deckSpotAt, type TrackPiece } from '../StuntTrack.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
@@ -143,6 +144,26 @@ const WALL_CREEP = 0.25;
 const WALL_PROBE = [0.02, 0.05, 0.1];
 /** Largest distance moved per collision substep. */
 const SUBSTEP = 0.08;
+/**
+ * Water: the car fords anything up to WADE_DEPTH cells from dry land (a
+ * puddle, a pond, a stream a cell wide), dragged back by WADE_DRAG plus
+ * WADE_DEEP_DRAG as it gets deeper (1/s). Past that the bottom drops away.
+ */
+const WADE_DEPTH = 0.55;
+const WADE_DRAG = 0.6;
+const WADE_DEEP_DRAG = 2.4;
+/** Height of the water's surface, as the boats float at it. */
+const WATER_Y = 0.012;
+/** Seconds to go under, how far below the surface the roof ends up, and the nose-down tilt on the way. */
+const SINK_TIME = 2.6;
+const SINK_BELOW = 0.06;
+const SINK_PITCH = 0.35;
+/** How fast the water stops a car that drove in (1/s). */
+const SINK_DRAG = 2.5;
+/** Seconds the wreck is watched settling before the driver swims ashore. */
+const SINK_LINGER = 0.8;
+/** How far, in cells, to look for a shore to swim to. */
+const SHORE_SEARCH = 10;
 /** How far from a clicked spot, in cells, the car may be placed on a road. */
 const MAX_PICK_DISTANCE = 6;
 /** Body lean: radians of pitch per cell/s² and of roll per cell/s² of cornering. */
@@ -240,6 +261,15 @@ export class CarTraveller implements Traveller {
   private exitStart = new THREE.Vector3();
   private entryFrame: CarEntryFrame & { swing: number } = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   private glass: Array<{ mesh: THREE.Mesh; original: THREE.Material; occupied: THREE.Material }> = [];
+  /** Water thrown up by the wheels and by a car going in; it lives in world space. */
+  private spray = new BoatSpray();
+  readonly environment: THREE.Object3D = this.spray.points;
+  /** Droplets owed to the wheels' wash, carried between frames. */
+  private washDebt = 0;
+  /** Seconds since the car went into deep water, while it sinks; null until then. */
+  private sinking: number | null = null;
+  /** How far the body has gone down into the water. */
+  private sunk = 0;
 
   private get motorcycle(): boolean { return this.body.children[0]?.userData.vehicleModel === 'kawasaki'; }
   get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
@@ -424,7 +454,8 @@ export class CarTraveller implements Traveller {
 
   private solid(world: ExploreWorld, x: number, z: number): boolean {
     const s = world.surfaceAt(x, z);
-    if (s === 'water' || s === 'steep' || s === 'outside') return true;
+    // Water is not a wall: shallow water is forded and deep water swallows the car (see update).
+    if (s === 'steep' || s === 'outside') return true;
     // Up on a bridge, the parapets stand inside the deck's edge.
     const p = this.parapet;
     if (p && deckLiftAt(x, z) > 0.05
@@ -463,12 +494,16 @@ export class CarTraveller implements Traveller {
 
   /** What the engine is doing, for its sound. */
   engineState(): EngineState {
-    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled };
+    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled && this.sinking === null };
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     if (this.target && !this.owner?.isControlled(this.target)) {
       this.handoff = this.getOut();
+      return;
+    }
+    if (this.sinking !== null) {
+      this.sink(dt, input, world);
       return;
     }
     const doorModel = this.body.children[0];
@@ -531,6 +566,9 @@ export class CarTraveller implements Traveller {
       if (!this.airborne) {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
         this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
+        // Wading: the water holds the car back, the more the deeper it is.
+        const depth = this.depth(world);
+        if (depth > 0) this.v *= Math.exp(-h * (WADE_DRAG + WADE_DEEP_DRAG * Math.min(1, depth / WADE_DEPTH)));
       }
       const x = this.x, z = this.z, sign = Math.sign(this.v);
       this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate);
@@ -569,9 +607,12 @@ export class CarTraveller implements Traveller {
       const was = this.footing();
       this.settle(world, dt);
       this.boardTrack(world, was);
+      // Wheels down past the shallows: the bottom drops away and the car goes in.
+      if (!this.airborne && !this.ride && this.depth(world) > WADE_DEPTH) this.plunge(world);
     } else {
       [this.squat, this.squatVel] = spring(this.squat, this.squatVel, 0, SQUAT_RATE, dt);
     }
+    this.wash(dt, world);
     this.pose();
     this.updateDriver(dt);
     const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
@@ -797,6 +838,7 @@ export class CarTraveller implements Traveller {
 
   /** Forecourt status first; otherwise a warning when the tank runs low. */
   prompt(): string | null {
+    if (this.sinking !== null) return `${this.motorcycle ? 'The bike is' : 'Your car is'} sinking… · E swim ashore`;
     if (this.entering) return this.motorcycle ? 'Mounting the bike…' : 'Getting into the car…';
     if (this.exiting !== null) return this.motorcycle ? 'Getting off the bike…' : 'Getting out of the car…';
     const model = this.body.children[0];
@@ -820,6 +862,121 @@ export class CarTraveller implements Traveller {
       damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
       this.dynamics.damage = vehicleDamage(model);
     }
+  }
+
+  /** How far out into water the car's centre is, in cells; 0 on land and on a bridge. */
+  private depth(world: ExploreWorld): number {
+    if (world.surfaceAt(this.x, this.z) !== 'water') return 0;
+    return world.shoreDistance?.(this.x, this.z, 1) ?? 1;
+  }
+
+  /** Drove off the shallows into deep water: a splash, and the car starts to go down. */
+  private plunge(world: ExploreWorld): void {
+    this.sinking = 0;
+    const speed = Math.abs(this.v);
+    const dir = Math.sign(this.v || 1);
+    const fx = Math.cos(this.yaw) * dir, fz = -Math.sin(this.yaw) * dir;
+    const strength = Math.min(1, 0.3 + speed / 1.5);
+    this.spray.burst((this.x + fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z + fz * this.halfLength) * CELL_SIZE, fx, fz, strength);
+    this.spray.burst((this.x - fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z - fz * this.halfLength) * CELL_SIZE, -fz, fx, strength * 0.5);
+    world.onCrash?.(strength * 0.6);
+    this.throttle = false;
+    this.dynamics.slip = this.dynamics.yawRate = 0;
+    const model = this.body.children[0];
+    if (model) model.userData.lamps = { brake: false, left: false, right: false };
+  }
+
+  /**
+   * Going down: carried on a little by its own way, nose first, bubbling, until
+   * the roof is under. Then (or at E) the driver swims to the nearest shore.
+   */
+  private sink(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    dt = Math.max(0, Math.min(dt, 0.25));
+    const was = this.sinking!;
+    this.sinking = was + dt;
+    this.v *= Math.exp(-dt * SINK_DRAG);
+    this.x += Math.cos(this.yaw) * this.v * dt;
+    this.z -= Math.sin(this.yaw) * this.v * dt;
+    const t = Math.min(1, this.sinking / SINK_TIME);
+    this.sunk = (this.top + SINK_BELOW) * t * t;
+    // The engine is the heavy end: the nose goes first.
+    const ease = 1 - Math.exp(-dt * 2);
+    this.surfacePitch += (-SINK_PITCH - this.surfacePitch) * ease;
+    this.surfaceRoll += (0 - this.surfaceRoll) * ease;
+    this.pitch += (0 - this.pitch) * ease;
+    this.roll += (0 - this.roll) * ease;
+    this.throttle = false;
+    this.dynamics.synchronize(0);
+    // Air escaping from the cabin.
+    this.washDebt += (40 * (1 - t) + 6) * dt;
+    while (this.washDebt >= 1) {
+      this.washDebt -= 1;
+      const a = (Math.random() - 0.5) * 2 * this.halfLength, b = (Math.random() - 0.5) * 2 * this.halfWidth;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      this.spray.emit((this.x + fx * a - fz * b) * CELL_SIZE, WATER_Y, (this.z + fz * a + fx * b) * CELL_SIZE,
+        (Math.random() - 0.5) * 0.1, 0.15 + Math.random() * 0.25, (Math.random() - 0.5) * 0.1,
+        0.006 + Math.random() * 0.01, 0.3 + Math.random() * 0.3);
+    }
+    this.spray.update(dt, () => WATER_Y);
+    this.updateChaseCamera(dt);
+    this.pose();
+    this.updateDriver(dt);
+    if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: this.v });
+    else world.traffic.setPlayer(null);
+    // Asked for once, as the wreck settles or at E: a failed handoff is not retried every frame.
+    const settled = was < SINK_TIME + SINK_LINGER && this.sinking >= SINK_TIME + SINK_LINGER;
+    if (settled || input.use) this.handoff = this.swimAshore(world);
+  }
+
+  /** Where the driver of a sunk car comes out of the water: the nearest dry cell they can stand on. */
+  private swimAshore(world: ExploreWorld): Handoff {
+    let best: [number, number] | null = null;
+    let bestDist = Infinity;
+    const cx = Math.floor(this.x), cz = Math.floor(this.z);
+    for (let r = 1; r <= SHORE_SEARCH && r < bestDist + 1; r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const x = cx + dx + 0.5, z = cz + dz + 0.5;
+          const s = world.surfaceAt(x, z);
+          if (s !== 'ground' && s !== 'lot' && s !== 'road') continue;
+          const dist = Math.hypot(x - this.x, z - this.z);
+          if (dist < bestDist) {
+            best = [x, z];
+            bestDist = dist;
+          }
+        }
+      }
+    }
+    const [x, z] = best ?? [this.x, this.z];
+    // Climb out facing inland, away from the water.
+    return { kind: 'walk', x, z, yaw: best ? Math.atan2(-(z - this.z), x - this.x) : this.yaw };
+  }
+
+  /** Spray off the wheels while fording, and the droplets already in the air. */
+  private wash(dt: number, world: ExploreWorld): void {
+    const depth = this.airborne || this.ride ? 0 : this.depth(world);
+    const speed = Math.min(1, Math.abs(this.v) / 1.5);
+    if (depth > 0 && speed > 0.03) {
+      this.washDebt += (30 + 220 * speed) * dt;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      const rx = -fz, rz = fx;
+      const dir = Math.sign(this.v);
+      while (this.washDebt >= 1) {
+        this.washDebt -= 1;
+        // From a wheel, thrown out to its side and up, the front ones harder.
+        const a = Math.random() < 0.6 ? dir : -dir;
+        const b = Math.random() < 0.5 ? -1 : 1;
+        const axle = this.halfLength * WHEEL_BASE, track = this.halfWidth * WHEEL_TRACK;
+        const x = (this.x + fx * axle * a + rx * track * b) * CELL_SIZE, z = (this.z + fz * axle * a + rz * track * b) * CELL_SIZE;
+        const out = (0.15 + 0.5 * speed) * (0.6 + Math.random() * 0.8);
+        const v = this.v * CELL_SIZE * 0.4;
+        this.spray.emit(x, WATER_Y + 0.005, z,
+          fx * v + rx * b * out, 0.2 + 0.6 * speed * Math.random(), fz * v + rz * b * out,
+          0.007 + Math.random() * 0.01 + 0.01 * speed, 0.3 + Math.random() * 0.35);
+      }
+    } else this.washDebt = 0;
+    this.spray.update(dt, () => WATER_Y);
   }
 
   /** Ran nose (or tail) first into a wall moving along (dx, dz). */
@@ -1067,7 +1224,7 @@ export class CarTraveller implements Traveller {
       this.object.quaternion.setFromRotationMatrix(scratchM.makeBasis(f, n, scratchC.crossVectors(f, n).normalize()));
       this.body.rotation.set(0, 0, this.pitch);
     } else {
-      this.object.position.set(this.x * CELL_SIZE, this.rideY + this.kerb, this.z * CELL_SIZE);
+      this.object.position.set(this.x * CELL_SIZE, this.rideY + this.kerb - this.sunk, this.z * CELL_SIZE);
       // Tilt with the surface under the wheels; the body's own pitch and roll from driving sit on top.
       this.object.rotation.set(0, this.yaw, this.surfacePitch);
       this.body.rotation.set(this.roll + this.surfaceRoll, 0, this.pitch);
@@ -1247,6 +1404,7 @@ export class CarTraveller implements Traveller {
 
   dispose(): void {
     this.disposed = true;
+    this.spray.dispose();
     this.driver?.dispose();
     this.driver = null;
     for (const { mesh, original, occupied } of this.glass) {

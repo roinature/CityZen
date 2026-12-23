@@ -129,6 +129,17 @@ test('resuming a car, boat or helicopter keeps its exact pose within another reg
   fly.dispose();
 });
 
+test('a car set down from the overview points along the street the way the camera looked', () => {
+  const world = regionWorld();
+  for (const facing of [Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3]) {
+    const car = new CarTraveller(true);
+    assert.ok(car.place(world, 74.62, 30.27, true, undefined, facing));
+    // The street runs north-south, so the car points straight along it, the end nearer `facing`.
+    assert.equal(car.yaw, Math.sign(facing) * Math.PI / 2);
+    car.dispose();
+  }
+});
+
 test('a saved boat position that became land moves to nearby open water', () => {
   const boat = new BoatTraveller();
   assert.ok(boat.place(regionWorld(), 93.9, 30.4, true, { yaw: 0 }));

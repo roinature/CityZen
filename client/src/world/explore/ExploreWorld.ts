@@ -162,6 +162,32 @@ export class ExploreWorld {
     return type ? 'lot' : 'ground';
   }
 
+  /**
+   * How far out into water a point lies, in cells, from the nearest dry cell: 0
+   * on land, and no more than `reach`. A puddle, pond or narrow stream stays
+   * near 0 all across; open water passes `reach` a couple of cells out.
+   */
+  shoreDistance(x: number, z: number, reach = 2): number {
+    const cellAt = (px: number, pz: number) => {
+      const at = this.locate(px, pz);
+      return at?.tile.grid[at.cx]?.[at.cz];
+    };
+    if (cellAt(x, z)?.terrain !== 'water') return 0;
+    const cx = Math.floor(x), cz = Math.floor(z), r = Math.ceil(reach);
+    let best = reach;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        const nx = cx + dx, nz = cz + dz;
+        const cell = cellAt(nx + 0.5, nz + 0.5);
+        if (!cell || cell.terrain === 'water') continue;
+        // Distance from the point to that cell's square.
+        const ex = Math.max(nx - x, 0, x - nx - 1), ez = Math.max(nz - z, 0, z - nz - 1);
+        best = Math.min(best, Math.hypot(ex, ez));
+      }
+    }
+    return best;
+  }
+
   /** Top speed multiplier of the road here, 1 off-road. */
   roadSpeedAt(x: number, z: number): number {
     const type = this.typeAt(x, z);
