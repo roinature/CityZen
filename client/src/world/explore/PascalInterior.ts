@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { PASCAL_MATERIAL_COLORS } from './PascalMaterialColors.js';
 import type { InteriorBox } from './InteriorPlans.js';
 
@@ -34,8 +35,19 @@ interface SceneNode {
   interiorMaterialPreset?: string;
   materialPreset?: string;
   material?: PascalMaterial;
-  asset?: { id?: string; name?: string; dimensions?: readonly number[] };
+  asset?: {
+    id?: string;
+    name?: string;
+    src?: string;
+    dimensions?: readonly number[];
+    attachTo?: string;
+    offset?: readonly number[];
+    rotation?: readonly number[];
+    scale?: readonly number[];
+  };
   scale?: readonly number[];
+  side?: string;
+  justification?: string;
 }
 
 interface PascalMaterial {
@@ -78,7 +90,34 @@ export interface PascalInterior {
   facades: PascalFacade[];
   /** The floor inside the exterior walls: one rectangle, or several for L, U and other shapes. */
   outline: Array<{ x0: number; x1: number; z0: number; z1: number }>;
-  items: Array<{ assetId?: string; name: string; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }>;
+  items: PascalItem[];
+}
+
+export type Vec3 = [number, number, number];
+
+/** A piece Pascal placed on a floor, wall, ceiling or another piece, in the floor's cells. */
+export interface PascalItem {
+  assetId?: string;
+  name: string;
+  /** Pascal's model path, such as `/items/kettle/model.glb`. */
+  src?: string;
+  /** What holds it up: only floor pieces stand in the player's way. */
+  mount: 'floor' | 'wall' | 'ceiling' | 'surface';
+  /** The item's origin: the middle of its base. */
+  x: number;
+  y: number;
+  z: number;
+  /** Its scaled bounding box, for the placeholder and collision. */
+  w: number;
+  h: number;
+  d: number;
+  /** Turn about the vertical axis, for its footprint. */
+  yaw: number;
+  /** The full turn, in the floor's axes, as a quaternion (x, y, z, w). */
+  quaternion: [number, number, number, number];
+  /** Pascal's own scale for the item, then the model's offset, turn and scale within it, in metres. */
+  scale: Vec3;
+  model: { offset: Vec3; rotation: Vec3; scale: Vec3 };
 }
 
 export interface BuildingTarget {
@@ -394,17 +433,27 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
     };
   });
   const outline = cells.map(r => ({ x0: xCell(r.x0), x1: xCell(r.x1), z0: zCell(r.z0), z1: zCell(r.z1) }));
-  const items = nodes.flatMap(node => {
-    if (node.type !== 'item' || node.parentId !== level.id || !node.asset?.name) return [];
-    const [x, y, z] = node.position ?? [];
-    const [scaleX = 1, scaleY = 1, scaleZ = 1] = node.scale ?? [];
-    const [w, h, d] = node.asset.dimensions ?? [];
-    const rotation = Array.isArray(node.rotation) ? node.rotation[1] : 0;
-    if (![x, y, z, w, h, d, scaleX, scaleY, scaleZ, rotation].every(Number.isFinite)
-      || Math.min(w, h, d, scaleX, scaleY, scaleZ) <= 0) return [];
-    return [{ assetId: node.asset.id, name: node.asset.name, x: xCell(x), y: y / METRES_PER_CELL, z: zCell(z),
-      w: w * scaleX / METRES_PER_CELL, h: h * scaleY / METRES_PER_CELL,
-      d: d * scaleZ / METRES_PER_CELL, yaw: rotation }];
+  const storeyHeight = level.height ?? frontage[0]?.wall.height ?? 2.72;
+  const items = nodes.flatMap((node): PascalItem[] => {
+    if (node.type !== 'item' || !node.asset?.name) return [];
+    const placed = itemFrame(scene, node, level, storeyHeight);
+    const scale = vec3(node.scale, [1, 1, 1]);
+    const dimensions = vec3(node.asset.dimensions);
+    const offset = vec3(node.asset.offset, [0, 0, 0]);
+    const rotation = vec3(node.asset.rotation, [0, 0, 0]);
+    const modelScale = vec3(node.asset.scale, [1, 1, 1]);
+    if (!placed || !scale || !dimensions || !offset || !rotation || !modelScale
+      || Math.min(...dimensions, ...scale, ...modelScale) <= 0) return [];
+    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+    placed.matrix.decompose(position, quaternion, new THREE.Vector3());
+    const [w, h, d] = dimensions.map((size, axis) => size * scale[axis] / METRES_PER_CELL);
+    return [{
+      assetId: node.asset.id, name: node.asset.name, src: node.asset.src, mount: placed.mount,
+      x: xCell(position.x), y: position.y / METRES_PER_CELL, z: zCell(position.z), w, h, d,
+      yaw: new THREE.Euler().setFromQuaternion(quaternion, 'YXZ').y,
+      quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w],
+      scale, model: { offset, rotation, scale: modelScale },
+    }];
   });
   const windows = (side: PascalFacade['side']) => {
     const outermost = facades.find(facade => facade.side === side)!;
@@ -420,6 +469,65 @@ function readFloor(scene: PascalScene, nodes: SceneNode[], level: SceneNode, ele
   };
 }
 
+const vec3 = (value: readonly number[] | undefined, fallback?: Vec3): Vec3 | undefined => value === undefined
+  ? fallback : value.length === 3 && value.every(Number.isFinite) ? [value[0], value[1], value[2]] : undefined;
+
+/** Where a wall's face or middle lies across it, as Pascal's wall frame measures it. */
+function wallFaceOffsets(wall: SceneNode): { a: number; b: number } {
+  const thickness = wall.thickness ?? 0.1;
+  if (wall.justification === 'a') return { a: thickness, b: 0 };
+  if (wall.justification === 'b') return { a: 0, b: -thickness };
+  return { a: thickness / 2, b: -thickness / 2 };
+}
+
+/** A node's own frame within its host's, as Pascal's viewer draws it; undefined when it cannot be read. */
+function localFrame(node: SceneNode, host: SceneNode, storeyHeight: number): THREE.Matrix4 | undefined {
+  const matrix = new THREE.Matrix4();
+  if (node.type === 'wall') {
+    // Wall children are drawn along the wall: x from its start, z across it.
+    const [sx, sz] = node.start ?? [], [ex, ez] = node.end ?? [];
+    if (![sx, sz, ex, ez].every(Number.isFinite)) return undefined;
+    return matrix.makeRotationY(-Math.atan2(ez - sz, ex - sx)).setPosition(sx, 0, sz);
+  }
+  if (node.type === 'ceiling') {
+    // Pascal draws a ceiling 1 cm below its height, which defaults to the top of the storey.
+    const height = node.height ?? storeyHeight;
+    return Number.isFinite(height) ? matrix.makeTranslation(0, height - 0.01, 0) : undefined;
+  }
+  const position = vec3(node.position, [0, 0, 0]);
+  const rotation = typeof node.rotation === 'number' ? [0, node.rotation, 0] as Vec3 : vec3(node.rotation, [0, 0, 0]);
+  if (!position || !rotation) return undefined;
+  if (node.type === 'item' && host.type === 'wall') {
+    // Pascal's item system moves wall-mounted pieces onto the wall's middle or onto one face.
+    const faces = wallFaceOffsets(host);
+    if (node.asset?.attachTo === 'wall') position[2] += (faces.a + faces.b) / 2;
+    if (node.asset?.attachTo === 'wall-side') position[2] = node.side === 'front' ? faces.a : faces.b;
+  }
+  return matrix.compose(new THREE.Vector3(...position),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(1, 1, 1));
+}
+
+/** An item's frame within its storey, found by walking up through whatever holds it. */
+function itemFrame(scene: PascalScene, item: SceneNode, level: SceneNode, storeyHeight: number):
+  { matrix: THREE.Matrix4; mount: PascalItem['mount'] } | undefined {
+  const parent = item.parentId ? scene.nodes[item.parentId] : undefined;
+  const mount = parent?.type === 'wall' ? 'wall' : parent?.type === 'ceiling' ? 'ceiling'
+    : parent?.type === 'level' || parent?.type === 'slab' ? 'floor' : 'surface';
+  const matrix = new THREE.Matrix4();
+  let node = item;
+  // Pascal nests only a few deep; the limit guards against a cycle in a damaged file.
+  for (let depth = 0; depth < 16; depth++) {
+    const host = node.parentId ? scene.nodes[node.parentId] : undefined;
+    if (!host || host.visible === false) return undefined;
+    const local = localFrame(node, host, storeyHeight);
+    if (!local) return undefined;
+    matrix.premultiply(local);
+    if (host.id === level.id) return { matrix, mount };
+    if (host.type === 'level') return undefined;
+    node = host;
+  }
+  return undefined;
+}
 
 function readRoofs(
   scene: PascalScene,

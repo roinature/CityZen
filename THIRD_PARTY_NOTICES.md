@@ -249,6 +249,8 @@ Provenance is recorded in `client/public/models/daf-xf/ATTRIBUTION.txt`.
 
 Building material swatches are from the [Pascal Editor material catalog](https://github.com/pascalorg/editor/blob/main/packages/core/src/material-library.ts).
 
+The furniture and fittings in `client/public/models/pascal-items` are the Pascal Editor's item models (`apps/editor/public/items` in [pascalorg/editor](https://github.com/pascalorg/editor), version 1.1.6), copied unchanged. They are shown in building interiors and in the model gallery.
+
 MIT License
 
 Copyright (c) 2026 Pascal Group Inc.
@@ -270,6 +272,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Draco decoder
+
+`client/public/draco` holds the Draco glTF decoder shipped with three.js (`examples/jsm/libs/draco/gltf`), used to read the compressed Pascal item models. Draco is by Google, under the [Apache License 2.0](https://github.com/google/draco/blob/main/LICENSE).
 
 ## Soil Studio
 

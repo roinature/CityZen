@@ -1,0 +1,11 @@
+Pascal Editor item models
+
+Each folder holds one model.glb from the Pascal Editor's item catalogue
+(apps/editor/public/items in https://github.com/pascalorg/editor, version 1.1.6), copied unchanged.
+Most are Draco-compressed; CityZen decodes them with the three.js Draco decoder in /draco.
+
+CityZen shows them in building interiors, where Edit Design places them, and in the model gallery.
+
+License: MIT
+Copyright (c) 2026 Pascal Group Inc.
+https://github.com/pascalorg/editor/blob/main/LICENSE

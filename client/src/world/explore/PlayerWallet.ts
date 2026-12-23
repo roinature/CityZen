@@ -14,16 +14,43 @@ export interface ShopInfo {
   icon: string;
   color: string;
   tagline: string;
+  /** Opening and closing hour (0..24, closing may be 24); null for a shop that never closes. */
+  hours: readonly [number, number] | null;
+  /** What the person behind the counter is called in the prompt. */
+  keeper: string;
 }
 
 export const SHOPS: Record<ShopKind, ShopInfo> = {
-  clothes: { name: 'Clothing store', icon: '👕', color: '#4f8fd9', tagline: 'Outfits to wear around town' },
-  barber: { name: 'Barber', icon: '✂', color: '#d9534f', tagline: 'A fresh cut or a new colour' },
-  laundry: { name: 'Laundromat', icon: '🧺', color: '#3fb6a8', tagline: 'Clothes get grubby on the road' },
-  tattoo: { name: 'Tattoo parlour', icon: '✒', color: '#8a5fd0', tagline: 'Ink that stays' },
-  cars: { name: 'Car dealership', icon: '🚗', color: '#e0a23a', tagline: 'Your own set of wheels for Drive mode' },
-  guns: { name: 'Gun shop', icon: '🔫', color: '#70787f', tagline: 'Carried in hand · Q or right mouse to fire' },
+  clothes: { name: 'Clothing store', icon: '👕', color: '#4f8fd9', tagline: 'Outfits to wear around town', hours: [9, 19], keeper: 'shop assistant' },
+  barber: { name: 'Barber', icon: '✂', color: '#d9534f', tagline: 'A fresh cut or a new colour', hours: [9, 19], keeper: 'barber' },
+  laundry: { name: 'Laundromat', icon: '🧺', color: '#3fb6a8', tagline: 'Clothes get grubby on the road', hours: null, keeper: 'attendant' },
+  tattoo: { name: 'Tattoo parlour', icon: '✒', color: '#8a5fd0', tagline: 'Ink that stays', hours: [12, 24], keeper: 'tattoo artist' },
+  cars: { name: 'Car dealership', icon: '🚗', color: '#e0a23a', tagline: 'Your own set of wheels for Drive mode', hours: [9, 19], keeper: 'salesperson' },
+  guns: { name: 'Gun shop', icon: '🔫', color: '#70787f', tagline: 'Carried in hand · Q or right mouse to fire', hours: [10, 18], keeper: 'gunsmith' },
 };
+
+/** Whether a shop of this kind is open at `hour` (0..24) of the day. */
+export function shopOpenAt(kind: ShopKind, hour: number): boolean {
+  const hours = SHOPS[kind].hours;
+  if (!hours) return true;
+  const h = ((hour % 24) + 24) % 24;
+  const [open, close] = hours;
+  return open < close ? h >= open && h < close : h >= open || h < close;
+}
+
+const clock = (hour: number) => `${String(Math.floor(hour) % 24).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+
+/** "09:00–19:00", or "Open 24 hours". */
+export function shopHoursLabel(kind: ShopKind): string {
+  const hours = SHOPS[kind].hours;
+  return hours ? `${clock(hours[0])}–${clock(hours[1])}` : 'Open 24 hours';
+}
+
+/** When a closed shop next opens, as "09:00"; null for one that never closes. */
+export function shopOpensAt(kind: ShopKind): string | null {
+  const hours = SHOPS[kind].hours;
+  return hours ? clock(hours[0]) : null;
+}
 
 /** Which kind of shop a commercial building is, from a number 0..1 fixed for that building. */
 export function shopKindFor(roll: number): ShopKind {

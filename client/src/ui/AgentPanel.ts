@@ -1,8 +1,9 @@
 import {
-  BUILDING_DEFS, DEFAULT_AGENT_LIMITS, agentSystemPrompt,
+  AGENT_DEPARTMENTS, BUILDING_DEFS, DEFAULT_AGENT_LIMITS, agentSystemPrompt, personaSeat,
   type AgentLimits, type AgentMode, type AgentStep, type AgentStepResult,
 } from '@cityzen/shared';
 import { AgentController, type AgentLogEntry, type AgentProposal, type AgentTowns } from '../agent/AgentController.js';
+import type { TownHalls } from '../agent/townHall.js';
 import { WEBGPU_MODELS, loadWebGpuModel, openAiCompatibleModel, webGpuAvailable, type LlmEngine } from '../agent/llm.js';
 
 const STORE_KEY = 'cityzen_ai_mayor';
@@ -55,23 +56,29 @@ export class AgentPanel {
 
   constructor(
     parent: HTMLElement,
-    towns: AgentTowns,
+    private readonly towns: AgentTowns,
     private readonly host: {
       /** The town on screen, if the player owns it. */
       currentCityId(): string | null;
       /** Autopilot took over from, or handed back to, the built-in Auto maintain. */
       onAutopilotChange(on: boolean): void;
       toast(text: string): void;
+      /** Someone in a town hall started or stopped thinking, for the chat's typing line. */
+      onThinking?(what: string | null): void;
     },
+    private readonly halls: TownHalls,
   ) {
     this.saved = this.load();
     this.controller = new AgentController(towns, {
       onLog: entry => this.addLog(entry),
-      onBusy: (busy, what) => this.setStatus(busy ? what : this.readyText(), busy),
+      onBusy: (busy, what) => {
+        this.setStatus(busy ? what : this.readyText(), busy);
+        this.host.onThinking?.(busy ? what : null);
+      },
       onAutopilotPlan: (proposal, results) => {
         if (this.isVisible()) this.showProposal(proposal, results);
       },
-    });
+    }, halls);
 
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
@@ -200,6 +207,25 @@ export class AgentPanel {
     return this.controller.borrow(what, run);
   }
 
+  hasModel(): boolean {
+    return !!this.controller.getEngine();
+  }
+
+  /** The player says something in a town's chat; whoever it names answers when the model is free. */
+  say(cityId: string, text: string): void {
+    this.controller.say(cityId, text, { instructions: this.saved.instructions, limits: this.saved.limits });
+  }
+
+  /** Carries out, or turns down, the plan proposed in a chat message. */
+  settle(cityId: string, messageId: number, accept: boolean): void {
+    this.controller.settle(cityId, messageId, accept, this.saved.limits);
+    if (this.proposal?.messageId === messageId) {
+      this.proposal = null;
+      this.renderPlan();
+      this.render();
+    }
+  }
+
   dispose(): void {
     this.controller.dispose();
     this.overlay.remove();
@@ -325,6 +351,8 @@ export class AgentPanel {
       this.loading = false;
       progress.hidden = true;
       this.render();
+      // The chat shows whether anybody is in.
+      this.host.onThinking?.(null);
     }
   }
 
@@ -388,7 +416,7 @@ export class AgentPanel {
   private applyProposal(): void {
     const proposal = this.proposal;
     if (!proposal?.plan) return;
-    const results = this.controller.apply(proposal.cityId, proposal.plan, this.saved.limits);
+    const results = this.controller.apply(proposal.cityId, proposal.plan, this.saved.limits, proposal);
     this.proposal = null;
     this.renderPlan(proposal, results);
     const done = results.filter(r => r.ok && r.step.op !== 'wait').length;
@@ -411,7 +439,11 @@ export class AgentPanel {
     ask.disabled = !this.controller.getEngine() || busy || this.mode === 'autopilot';
     ask.textContent = busy ? 'Thinking…' : 'Ask for a plan';
     (el['ai-apply'] as HTMLButtonElement).disabled = !this.proposal?.plan?.steps.length || this.mode === 'autopilot';
-    el['ai-api'].textContent = agentSystemPrompt(this.mode, this.controller.context(this.saved.limits));
+    // The mayor of the town on screen, whose instructions these are; staff get their department's part of them.
+    const cityId = this.host.currentCityId();
+    const admin = cityId ? this.halls.administration(cityId) : null;
+    const seat = admin ? personaSeat(admin, admin.mayor, this.towns.state(cityId!)?.name ?? 'the town') : undefined;
+    el['ai-api'].textContent = agentSystemPrompt(this.mode, { ...this.controller.context(this.saved.limits), seat });
     if (!this.el['ai-status'].textContent) this.setStatus(this.readyText(), false);
   }
 
@@ -484,7 +516,7 @@ export class AgentPanel {
   }
 }
 
-function describeStep(step: AgentStep): string {
+export function describeStep(step: AgentStep): string {
   switch (step.op) {
     case 'maintain': return `Auto maintain ${step.categories.join(', ')} with up to ${Math.round(step.budgetShare * 100)}% of the treasury`;
     case 'setTaxes': return `Set taxes: ${(['residential', 'commercial', 'industrial'] as const).filter(k => step[k] !== undefined).map(k => `${k} ${step[k]}`).join(', ')}`;
@@ -497,6 +529,10 @@ function describeStep(step: AgentStep): string {
     case 'road': return `Lay ${step.kind === 'avenue' ? 'an avenue' : step.kind === 'highway' ? 'a highway' : 'a street'} ${step.from ? `from (${step.from.x},${step.from.z}) ` : ''}to (${step.to.x},${step.to.z})`;
     case 'streets': return `Lay out a ${step.size} block of streets near (${step.near.x},${step.near.z})`;
     case 'wait': return 'Wait: nothing needed';
+    case 'goal': return `Set a goal: ${step.goal}`;
+    case 'closeGoal': return `Close goal ${step.goalId} as ${step.outcome}`;
+    case 'hire': return `Hire a ${step.title} for ${AGENT_DEPARTMENTS[step.department].label.toLowerCase()}`;
+    case 'dismiss': return `Dismiss ${step.staffId}`;
   }
 }
 

@@ -48,7 +48,7 @@ export type RoomKind =
   | 'dorm' | 'washroom' | 'dayroom' | 'tower' | 'briefing' | 'control'
   | 'library' | 'lecture' | 'courtroom' | 'chamber' | 'gallery' | 'auditorium' | 'stage'
   | 'exam' | 'ward' | 'emergency' | 'theatre' | 'pharmacy' | 'lab'
-  | 'interview' | 'evidence' | 'corridor' | 'cellblock' | 'cell' | 'yard' | 'gym' | 'classroom';
+  | 'interview' | 'evidence' | 'corridor' | 'cellblock' | 'cell' | 'yard' | 'gym' | 'classroom' | 'shop';
 
 export interface PlanRoom extends PlanRect {
   kind: RoomKind;

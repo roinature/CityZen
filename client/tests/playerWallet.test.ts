@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PAYCHECK, PAY_SECONDS, PlayerWallet, SHOP_ITEMS, SHOP_KINDS, STARTING_CASH, itemsOf, shopKindFor,
+  PAYCHECK, PAY_SECONDS, PlayerWallet, SHOP_ITEMS, SHOP_KINDS, STARTING_CASH, itemsOf, shopKindFor, shopOpenAt, shopOpensAt,
 } from '../src/world/explore/PlayerWallet.ts';
 import { paintClothes, paintHair } from '../src/world/explore/PlayerAppearance.ts';
 
@@ -160,4 +160,18 @@ test('dirt dulls the clothes without an outfit, and hair takes its dye', () => {
   const face = pixelAt(500, 300, [55, 42, 32]);
   paintHair(face.pixels, { shade: 0x2f6fe0 });
   assert.deepEqual(face.read(), [55, 42, 32], 'brows keep their colour');
+});
+
+test('shops keep their hours, and the laundromat never closes', () => {
+  assert.equal(shopOpenAt('clothes', 8.99), false);
+  assert.equal(shopOpenAt('clothes', 9), true);
+  assert.equal(shopOpenAt('clothes', 18.99), true);
+  assert.equal(shopOpenAt('clothes', 19), false);
+  assert.equal(shopOpenAt('guns', 10.5), true);
+  assert.equal(shopOpenAt('guns', 18), false);
+  assert.equal(shopOpenAt('tattoo', 23.9), true);
+  assert.equal(shopOpenAt('tattoo', 0.5), false);
+  for (const hour of [0, 3, 12, 23.99]) assert.equal(shopOpenAt('laundry', hour), true);
+  assert.equal(shopOpensAt('barber'), '09:00');
+  assert.equal(shopOpensAt('laundry'), null);
 });

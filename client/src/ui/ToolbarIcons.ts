@@ -31,6 +31,10 @@ export const SECONDARY_ICONS = {
     '<path d="M14.6 6.2a4.2 4.2 0 0 1 5.2-1.6l-2.7 2.7.4 2.2 2.2.4 2.7-2.7" transform="translate(-1.6 0)" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M20.8 7.2a4.2 4.2 0 0 1-5.6 4.8l-7.4 7.4a2 2 0 0 1-2.9-2.9l7.4-7.4"/>',
   ),
+  townChat: svg(
+    '<path d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8 10.5h8M8 13.5h5"/>',
+  ),
   aiMayor: svg(
     '<rect x="5" y="7" width="14" height="11" rx="3" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M12 7V4M9.5 4h5M9.5 12h.01M14.5 12h.01M9.5 15h5M3 11v3M21 11v3"/>',

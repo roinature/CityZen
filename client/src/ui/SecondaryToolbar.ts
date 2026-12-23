@@ -6,6 +6,7 @@ export interface SecondaryToolbarCallbacks {
   onPlanTown: () => void;
   onAutoMaintain: () => void;
   onAiMayor: () => void;
+  onTownChat: () => void;
   onExploreToggle: () => boolean;
   onExploreSelect: (kind: ExploreKind) => void;
   onPerspective: () => void;
@@ -17,6 +18,7 @@ export class SecondaryToolbar {
   private dock: HTMLDivElement;
   private exploreRail: HTMLDivElement;
   private exploreBtn: HTMLButtonElement;
+  private townChatBtn: HTMLButtonElement;
   private nightBtn: HTMLButtonElement;
   private tooltip: HTMLDivElement;
   private exploreItemButtons = new Map<ExploreKind, HTMLButtonElement>();
@@ -102,6 +104,13 @@ export class SecondaryToolbar {
       },
     );
 
+    this.townChatBtn = this.createButton(
+      'Town hall chat',
+      'The mayor and staff think out loud; tell them what you want',
+      SECONDARY_ICONS.townChat,
+      () => this.callbacks.onTownChat(),
+    );
+
     this.exploreBtn = this.createButton(
       'Explore',
       'Drive, walk, fly or sail',
@@ -155,6 +164,7 @@ export class SecondaryToolbar {
       planTownBtn,
       autoMaintainBtn,
       aiMayorBtn,
+      this.townChatBtn,
       this.exploreBtn,
       sep1,
       perspectiveBtn,
@@ -177,6 +187,16 @@ export class SecondaryToolbar {
         this.setExploreOpen(false);
       }
     });
+  }
+
+  /** Marks the chat button while the town hall has said things the player has not read. */
+  setChatUnread(count: number): void {
+    if (count) this.townChatBtn.dataset.badge = count > 9 ? '9+' : String(count);
+    else delete this.townChatBtn.dataset.badge;
+  }
+
+  setChatOpen(open: boolean): void {
+    this.townChatBtn.setAttribute('aria-pressed', String(open));
   }
 
   private createButton(

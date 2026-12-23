@@ -10,7 +10,7 @@ import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { GUN_SPECS } from './Ballistics.js';
-import type { GunShape } from './PlayerWallet.js';
+import { SHOPS, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
@@ -284,11 +284,23 @@ export class WalkTraveller implements Traveller {
       }
       const destination = this.interior.liftDestination(this.x, this.z);
       if (destination) return `E: take lift to ${destination}`;
+      const shop = this.interior.shop;
+      if (shop) {
+        const { keeper, name } = SHOPS[shop];
+        if (this.interior.atCounter(this.x, this.z) && this.world?.openShop) {
+          return this.world.shopOpen(shop) ? `E: talk to the ${keeper}` : `The ${keeper} is closing up · opens again at ${shopOpensAt(shop)}`;
+        }
+        return `Inside the ${name.toLowerCase()} · walk up to the counter · E at the door to leave`;
+      }
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
-    if (this.door?.shop) return `E: shop at the ${this.door.label}`;
+    if (this.door?.shop) {
+      const shop = this.door.shop;
+      return this.world?.shopOpen(shop) ? `E: enter the ${this.door.label}`
+        : `${SHOPS[shop].name} · Closed · opens at ${shopOpensAt(shop)}`;
+    }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
@@ -360,10 +372,17 @@ export class WalkTraveller implements Traveller {
         this.cameraCut = true;
         return;
       }
+      const shop = this.interior.shop;
+      if (shop && world.openShop && this.interior.atCounter(this.x, this.z) && world.shopOpen(shop)) {
+        this.v = 0;
+        world.openShop(this.interior.entrance!);
+        return;
+      }
     }
-    if (input.use && this.door?.shop) {
+    if (this.outside) this.interior.update(dt, this.x, this.z);
+    // A closed shop's door stays shut.
+    if (input.use && this.door?.shop && !world.shopOpen(this.door.shop)) {
       this.v = 0;
-      world.openShop?.(this.door);
       return;
     }
     if (input.use && this.door) {

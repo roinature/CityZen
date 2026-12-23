@@ -3,7 +3,7 @@ import type { BoatManager } from '../BoatManager.js';
 import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
 import type { BuildingEntrance, ObstacleMap, Obstacles } from './ObstacleMap.js';
 import type * as THREE from 'three';
-import type { GunShape, PlayerWallet } from './PlayerWallet.js';
+import { shopOpenAt, type GunShape, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
 import type { Traffic, Trains } from './RegionFleet.js';
 import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
@@ -58,6 +58,8 @@ export class ExploreWorld {
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
   /** The explorer's own money and belongings; absent when nothing is kept for them. */
   wallet?: PlayerWallet;
+  /** Hour of the day (0..24) by the sky's clock: shops keep their hours by it. */
+  hour = 12;
   /** Shows what the shop behind this door sells. */
   openShop?: (door: BuildingEntrance) => void;
   /** Fires the explorer's gun once, from where its barrel ends (in the world), by someone standing at (x, z). */
@@ -93,6 +95,11 @@ export class ExploreWorld {
       if (slab !== undefined) this.slabById.set(b.id, slab);
     }
     return true;
+  }
+
+  /** Whether a shop of this kind is open now. */
+  shopOpen(kind: ShopKind): boolean {
+    return shopOpenAt(kind, this.hour);
   }
 
   /** The shop doors of the town on screen; the same list until the town is redrawn. */

@@ -22,6 +22,7 @@ import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Trave
 import type { ExploreSession } from './ExploreSession.js';
 import { ShopPanel } from '../../ui/ShopPanel.js';
 import { ShopSigns } from './ShopSigns.js';
+import { ShopDoors } from './ShopDoors.js';
 import { Gunfire, type GunTargets } from './Gunfire.js';
 import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
@@ -177,6 +178,7 @@ export class ExploreMode {
   private wallet: PlayerWallet | null = null;
   private shopPanel: ShopPanel | null = null;
   private signs = new ShopSigns();
+  private shopDoors = new ShopDoors();
   private walletEl: HTMLDivElement;
 
   /**
@@ -379,6 +381,11 @@ export class ExploreMode {
     const show = () => { this.walletEl.textContent = formatCash(wallet.cash); };
     wallet.subscribe(show);
     show();
+  }
+
+  /** The hour of the day (0..24) by the sky: shops open and close by it. */
+  setHour(hour: number): void {
+    this.world.hour = hour;
   }
 
   /** Whether the player is looking through a shop's gallery. */
@@ -713,7 +720,8 @@ export class ExploreMode {
     this.releaseControls();
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.gunfire.group, this.officers.group);
+    this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
+    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.officers.group);
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -869,6 +877,7 @@ export class ExploreMode {
     this.traveller = null;
     this.closeShop();
     this.signs.group.removeFromParent();
+    this.shopDoors.group.removeFromParent();
     this.gunfire.group.removeFromParent();
     this.gunfire.clear();
     this.crosshair.hidden = true;
@@ -904,6 +913,7 @@ export class ExploreMode {
     if (this.world.sync(state)) this.paintCityImage(state);
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
+    this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     const pay = this.wallet?.work(deltaTime) ?? 0;
     if (pay) this.onNotice?.(`Paycheck · ${formatCash(pay)} in your wallet`);
 
@@ -928,6 +938,8 @@ export class ExploreMode {
       lookY: this.look.y,
     }, this.world);
     this.tapFire = false;
+    const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
+    this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot);
     this.gunfire.update(dt);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
