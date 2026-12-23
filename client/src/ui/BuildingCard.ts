@@ -1,6 +1,6 @@
 import {
   CELL_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
-  formatMoney, formatYearly, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
+  formatMoney, formatYearly, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
   BUILDING_DEFS,
@@ -197,7 +197,7 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
   if (type === BuildingType.PARKING) return { label: 'Parking Facility', icon: '🅿️' };
   if (type === BuildingType.AUTO_GARAGE) return { label: 'Car Repairs', icon: '🔧' };
   if (type === BuildingType.GAS_STATION) return { label: 'Fuel Station', icon: '⛽' };
-  if (type === BuildingType.STUNT_RAMP) return { label: 'Stunt Driving', icon: '🏁' };
+  if (isStuntPiece(type)) return { label: 'Stunt Driving', icon: '🏁' };
   const cat = INFRA_CATEGORIES.find(c => c.types.includes(type));
   if (cat) return { label: `${cat.label} Service`, icon: cat.icon };
   return { label: 'City Building', icon: '🏢' };

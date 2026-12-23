@@ -92,6 +92,25 @@ export async function loadWebGpuModel(modelId: string, onProgress: (p: LoadProgr
 }
 
 /**
+ * The reason in a failed answer's body, readable in the chat: the message of a JSON error, the
+ * title or text of an HTML page, never the markup itself. Empty (or ": reason") for the error line.
+ */
+export function serverReason(body: string): string {
+  let reason = '';
+  try {
+    const data = JSON.parse(body) as { error?: string | { message?: string }; message?: string; detail?: string };
+    const error = data?.error;
+    reason = (typeof error === 'string' ? error : error?.message) ?? data?.message ?? data?.detail ?? '';
+    if (typeof reason !== 'string') reason = '';
+  } catch {
+    const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1];
+    reason = title ?? body.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ');
+  }
+  reason = reason.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+  return reason ? `: ${reason.slice(0, 160)}` : '';
+}
+
+/**
  * A model served on this machine with an OpenAI-style API: Ollama (http://localhost:11434/v1),
  * LM Studio (http://localhost:1234/v1), llama.cpp's server and others. The server must allow
  * requests from the game's page (for Ollama, set OLLAMA_ORIGINS).
@@ -111,7 +130,7 @@ export function openAiCompatibleModel(baseUrl: string, model: string, apiKey = '
       let res = await post(schema ? { ...base, response_format: { type: 'json_schema', json_schema: { name: 'plan', schema } } } : base, signal);
       // Older servers don't know JSON schemas: ask again without one, the parser copes.
       if (!res.ok && schema && res.status >= 400 && res.status < 500) res = await post(base, signal);
-      if (!res.ok) throw new Error(`The model server answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) throw new Error(`The model server answered ${res.status}${serverReason(await res.text())}`);
       const data = await res.json() as { choices?: Array<{ message?: { content?: string } }> };
       return data.choices?.[0]?.message?.content ?? '';
     },

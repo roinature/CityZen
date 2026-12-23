@@ -63,6 +63,14 @@ const CATEGORY_BY_TYPE: Partial<Record<BuildingType, PoiCategory>> = {
   [BuildingType.GAS_STATION]: 'car',
   [BuildingType.PARKING]: 'car',
   [BuildingType.STUNT_RAMP]: 'car',
+  [BuildingType.STUNT_STRAIGHT]: 'car',
+  [BuildingType.STUNT_CLIMB]: 'car',
+  [BuildingType.STUNT_LANDING]: 'car',
+  [BuildingType.STUNT_TURN_LEFT]: 'car',
+  [BuildingType.STUNT_TURN_RIGHT]: 'car',
+  [BuildingType.STUNT_LOOP]: 'car',
+  [BuildingType.STUNT_CORKSCREW]: 'car',
+  [BuildingType.STUNT_WALL_RIDE]: 'car',
 };
 
 /** The category a building of this type is pointed out under; null for one the map leaves out. */

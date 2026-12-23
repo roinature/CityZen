@@ -60,6 +60,11 @@ export class RegionObstacles implements Obstacles {
     return copy;
   }
 
+  /** Only the on-screen town's track is ridden. */
+  get stunts() {
+    return this.home.stunts;
+  }
+
   private map(dx: number, dz: number): ObstacleMap | null {
     return dx || dz ? this.tileAt(dx, dz) : this.home;
   }

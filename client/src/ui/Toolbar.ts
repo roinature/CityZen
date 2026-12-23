@@ -23,7 +23,15 @@ const CATEGORIES: readonly MainCategory[] = [
   { label: 'Roads', types: ROAD_TYPES },
   { label: 'Rail', types: RAIL_CATALOG_TYPES },
   { label: 'Zones', types: ZONE_TYPES },
-  { label: 'Parks', types: [BuildingType.PARK, BuildingType.PARKING, BuildingType.AUTO_GARAGE, BuildingType.GAS_STATION, BuildingType.STUNT_RAMP] },
+  { label: 'Parks', types: [BuildingType.PARK, BuildingType.PARKING, BuildingType.AUTO_GARAGE, BuildingType.GAS_STATION] },
+  {
+    label: 'Stunts',
+    types: [
+      BuildingType.STUNT_STRAIGHT, BuildingType.STUNT_CLIMB, BuildingType.STUNT_LANDING,
+      BuildingType.STUNT_TURN_LEFT, BuildingType.STUNT_TURN_RIGHT,
+      BuildingType.STUNT_LOOP, BuildingType.STUNT_CORKSCREW, BuildingType.STUNT_WALL_RIDE, BuildingType.STUNT_RAMP,
+    ],
+  },
   { label: 'Waterfront', types: INFRA_WATERFRONT_TYPES },
   { label: 'Services', types: [] },
 ];

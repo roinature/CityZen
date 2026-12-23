@@ -253,6 +253,11 @@ export class RegionView {
     if (town.trains) town.trains.border = this.railBorder(dx, dz);
   }
 
+  /** Resolves once the woods around the towns have their tree models (or failed to get them). */
+  whenTreesReady(): Promise<void> {
+    return this.woods.whenReady();
+  }
+
   setLook(look: CityLook): void {
     this.look = look;
     this.woods.group.visible = look.trees;

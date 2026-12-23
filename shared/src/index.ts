@@ -1,4 +1,6 @@
 export { operatingCity, isUnderConstruction, scheduleConstruction } from './logic/construction.js';
+export { STUNT_TRACK_TYPES, STUNT_PIECES, MAX_STUNT_LEVEL, HEADING_STEP, isStuntPiece, layoutStuntTrack, stuntExitHeading, stuntSnapHeading } from './logic/stuntTrack.js';
+export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTrack.js';
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
@@ -242,7 +244,7 @@ export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES
 export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export {
   AGENT_BUILDABLE, AGENT_CONNECT_CATEGORIES, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
-  MAX_AGENT_ZONE_LOTS, agentBriefing, agentLookupFollowUp, agentMessages, agentSystemPrompt, executeAgentPlan, extractJson, findBuildSite, findZoneLots,
+  MAX_AGENT_ZONE_LOTS, agentBriefing, agentLookupFollowUp, agentMessages, agentSystemPrompt, chatText, executeAgentPlan, extractJson, findBuildSite, findZoneLots,
   isLookupStep, parseAgentPlan, summarizeSurvey,
 } from './logic/agentPlan.js';
 export type {

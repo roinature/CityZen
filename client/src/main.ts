@@ -268,6 +268,11 @@ const exploreMode = new ExploreMode(
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets());
+// Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.
+// A saved trip to resume needs its models now; otherwise fetch the character and car once the page is idle.
+if (pendingExploreSession) exploreMode.preload(pendingExploreSession.kind);
+else if ('requestIdleCallback' in window) requestIdleCallback(() => exploreMode.preload(), { timeout: 8000 });
+else setTimeout(() => exploreMode.preload(), 3000);
 // The sea along coast sites, drawn while exploring.
 const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)').matches);
 exploreMode.setOcean(ocean);
@@ -315,6 +320,7 @@ let keepViewOnArrival = false;
 
 function beginCityLoad(label: string, keepView = false): void {
   keepViewOnArrival = keepView;
+  pendingFrame = null;
   // Another town is opening: no rising out of the street into the one being left.
   stopExploring(false, false);
   lobby.hide();
@@ -338,6 +344,45 @@ function beginCityLoad(label: string, keepView = false): void {
   setInCity(true);
   cityLoading.show(label, () => abortCityLoad('The city took too long to load. Please try again.'));
   soundManager.prepare(); // no-op once built; a stall here hides behind the loading screen
+}
+
+/** The framing of a town that arrived behind the loading screen, run as the screen lifts. */
+let pendingFrame: (() => void) | null = null;
+/** Longest the loading screen waits for a town's models before showing it anyway. */
+const MODEL_WAIT_MS = 8000;
+
+/**
+ * Lifts the loading screen once the town's buildings, trees, plants and street furniture have arrived (or after MODEL_WAIT_MS),
+ * so the opening zoom never shows stand-in boxes. Does nothing if another town was opened meanwhile.
+ */
+function revealWhenModelsReady(cityId: string): void {
+  cityLoading.hold('Loading the town…');
+  const timeout = new Promise<void>(resolve => setTimeout(resolve, MODEL_WAIT_MS));
+  void Promise.race([townModelsSettled(), timeout]).then(() => {
+    if (cityState?.id !== cityId || !cityLoading.isVisible()) return;
+    const frame = pendingFrame;
+    pendingFrame = null;
+    frame?.();
+    cityLoading.hide();
+  });
+}
+
+const nextFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
+
+/**
+ * Resolves once the town's buildings, trees, plants and street furniture, and the woods around it, have their models.
+ * The town is built on the frames after it arrives, and each build may ask for more, so this waits
+ * until a pass finds nothing left to fetch.
+ */
+async function townModelsSettled(): Promise<void> {
+  for (;;) {
+    await nextFrame();
+    await nextFrame();
+    const asked = performance.now();
+    await Promise.all([cityRenderer.whenModelsReady(), regionView.whenTreesReady()]);
+    // Nothing was loading: the wait ended at once.
+    if (performance.now() - asked < 5) return;
+  }
 }
 
 function abortCityLoad(message: string): void {
@@ -837,6 +882,8 @@ let explorePicking: ExploreKind | null = null;
 
 function setExplorePicking(kind: ExploreKind | null): void {
   if (kind) busLineEditor.close();
+  // The player is about to choose a spot: fetch what the trip shows first meanwhile.
+  if (kind) exploreMode.preload(kind);
   explorePicking = kind;
   mapInput.onTap = kind ? pickExploreStart : null;
   canvas.classList.toggle('drive-picking', !!kind);
@@ -1337,10 +1384,17 @@ connect({
       cityRenderer.setSelectedBuilding(null);
       // A trip that ended here keeps its zoom on the spot; otherwise the city fills the screen.
       const endsTrip = arrivalLook?.cityId === city.id;
-      cameraController.frameCity(city, !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle');
+      const keep = !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle';
+      const look = arrivalLook && endsTrip ? arrivalLook : null;
       keepViewOnArrival = false;
-      if (arrivalLook && endsTrip) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
       arrivalLook = null;
+      const frame = () => {
+        cameraController.frameCity(city, keep);
+        if (look) cameraController.lookAt(look.x * CELL_SIZE, look.z * CELL_SIZE);
+      };
+      // Behind the loading screen the framing (and its zoom glide) waits for the town's models.
+      if (cityLoading.isVisible()) pendingFrame = frame;
+      else frame();
     }
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid, city.tile);
@@ -1367,7 +1421,7 @@ connect({
     refreshCityAdvisor(cityState);
     lobby.hide();
     worldMap.hide();
-    cityLoading.hide();
+    if (cityLoading.isVisible()) revealWhenModelsReady(city.id);
     setInCity(true);
     footerIndicator.hideToast();
     saveSession(city.id, currentPlayerName);
@@ -2501,7 +2555,8 @@ function gameLoop(now = performance.now()): void {
   const savedDx = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.x / cityState.grid.length) : 0;
   const savedDz = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.z / cityState.grid.length) : 0;
   const savedTileReady = (!savedDx && !savedDz) || regionView.exploreTile(savedDx, savedDz) !== null;
-  if (cityState && pendingExploreSession && (savedTileReady || exploreRestoreElapsed >= 10)) {
+  // Not behind the loading screen either: the trip's glide down waits for the town to be shown.
+  if (cityState && pendingExploreSession && !cityLoading.isVisible() && (savedTileReady || exploreRestoreElapsed >= 10)) {
     const session = pendingExploreSession;
     pendingExploreSession = null;
     // A trip carried over a border goes on at street level; one resumed on opening the game sinks into it.

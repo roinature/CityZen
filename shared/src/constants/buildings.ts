@@ -270,6 +270,86 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     height: 0.25,
   },
 
+  [BuildingType.STUNT_STRAIGHT]: {
+    type: BuildingType.STUNT_STRAIGHT,
+    label: 'Stunt Track',
+    cost: BUILD_COST[BuildingType.STUNT_STRAIGHT],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_STRAIGHT] },
+    color: '#5d6269',
+    height: 0.1,
+  },
+
+  [BuildingType.STUNT_CLIMB]: {
+    type: BuildingType.STUNT_CLIMB,
+    label: 'Stunt Climb',
+    cost: BUILD_COST[BuildingType.STUNT_CLIMB],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_CLIMB] },
+    color: '#d8362b',
+    height: 0.3,
+  },
+
+  [BuildingType.STUNT_LANDING]: {
+    type: BuildingType.STUNT_LANDING,
+    label: 'Landing Ramp',
+    cost: BUILD_COST[BuildingType.STUNT_LANDING],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_LANDING] },
+    color: '#d8362b',
+    height: 0.3,
+  },
+
+  [BuildingType.STUNT_TURN_LEFT]: {
+    type: BuildingType.STUNT_TURN_LEFT,
+    label: 'Banked Left Turn',
+    cost: BUILD_COST[BuildingType.STUNT_TURN_LEFT],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_TURN_LEFT] },
+    color: '#f2c230',
+    height: 0.2,
+  },
+
+  [BuildingType.STUNT_TURN_RIGHT]: {
+    type: BuildingType.STUNT_TURN_RIGHT,
+    label: 'Banked Right Turn',
+    cost: BUILD_COST[BuildingType.STUNT_TURN_RIGHT],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_TURN_RIGHT] },
+    color: '#f2c230',
+    height: 0.2,
+  },
+
+  [BuildingType.STUNT_LOOP]: {
+    type: BuildingType.STUNT_LOOP,
+    label: 'Loop-the-Loop',
+    cost: BUILD_COST[BuildingType.STUNT_LOOP],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_LOOP] },
+    color: '#d8362b',
+    height: 0.8,
+  },
+
+  [BuildingType.STUNT_CORKSCREW]: {
+    type: BuildingType.STUNT_CORKSCREW,
+    label: 'Corkscrew',
+    cost: BUILD_COST[BuildingType.STUNT_CORKSCREW],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_CORKSCREW] },
+    color: '#f2c230',
+    height: 0.5,
+  },
+
+  [BuildingType.STUNT_WALL_RIDE]: {
+    type: BuildingType.STUNT_WALL_RIDE,
+    label: 'Wall Ride',
+    cost: BUILD_COST[BuildingType.STUNT_WALL_RIDE],
+    size: { w: 1, d: 1 },
+    effects: { happiness: 1, maintenance: UPKEEP[BuildingType.STUNT_WALL_RIDE] },
+    color: '#5d6269',
+    height: 0.4,
+  },
+
   // === UTILITY CONDUITS ===
   [BuildingType.UTILITY_POWER_LINE]: {
     type: BuildingType.UTILITY_POWER_LINE,

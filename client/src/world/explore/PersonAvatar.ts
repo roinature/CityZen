@@ -26,6 +26,11 @@ function loadExplorer(): Promise<Explorer> {
   }).catch(error => { pending = undefined; throw error; });
 }
 
+/** Fetches the character (and the cloning code) ahead of the first trip, so it is there when the trip starts. */
+export function preloadExplorer(): Promise<unknown> {
+  return Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]);
+}
+
 /**
  * The explore character (Microsoft Rocketbox, baked by scripts/build-explorer.py),
  * with its poses blended: the two gaits nearest its speed, standing, and the

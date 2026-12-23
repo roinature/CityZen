@@ -1,3 +1,4 @@
+import { isStuntPiece } from './stuntTrack.js';
 import { FARM_USES } from '../constants/agriculture.js';
 import { operatingCity } from './construction.js';
 import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
@@ -396,7 +397,7 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
     return { powerDemandMW: mw, waterDemandM3: 0, sewageOutputM3: 0, priority: 0, countedConsumer: false };
   }
 
-  if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK || type === BuildingType.PARKING || type === BuildingType.HEALTH_CEMETERY || type === BuildingType.GOV_MONUMENT || type === BuildingType.STUNT_RAMP) {
+  if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK || type === BuildingType.PARKING || type === BuildingType.HEALTH_CEMETERY || type === BuildingType.GOV_MONUMENT || isStuntPiece(type)) {
     const isPark = type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK;
     return {
       powerDemandMW: round6(CELL_POWER_MW.openSpace * upgradeDemandMult),

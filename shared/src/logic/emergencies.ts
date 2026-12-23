@@ -1,3 +1,4 @@
+import { isStuntPiece } from './stuntTrack.js';
 import { findUnconnectedRoadCells, roadCellKey } from './unconnectedRoads.js';
 import { isUnderConstruction } from './construction.js';
 import { newId } from '../sim/id.js';
@@ -159,7 +160,7 @@ function getTargetCandidates(
         isZone(b.type) ||
         (b.type !== BuildingType.PARK &&
           b.type !== BuildingType.PARKING &&
-          b.type !== BuildingType.STUNT_RAMP &&
+          !isStuntPiece(b.type) &&
           b.type !== BuildingType.HEALTH_CEMETERY &&
           b.type !== BuildingType.ART_SCULPTURE_PARK &&
           !KIND_SERVICE_BUILDINGS.fire.includes(b.type))

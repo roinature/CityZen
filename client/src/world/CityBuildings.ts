@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
-  isRailTrack, isRoad, isUtilityConduit, isZone,
+  isRailTrack, isRoad, isStuntPiece, isUtilityConduit, isZone,
   type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
@@ -31,7 +31,8 @@ import {
   type DrivewayFacing,
 } from './DepotDriveway.js';
 import { ownOpacity } from './Glass.js';
-import { planStuntRamp, stuntRampFacing, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
+import { planStuntRamp, stuntRampFacing, stuntRampHeading, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
+import { planStuntTrack, stuntTrackMesh, stuntTrackObstacles, StuntTrackMap } from './StuntTrack.js';
 import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
@@ -627,6 +628,7 @@ export class CityBuildings {
   private layerOpacity = 1;
   private transform = new THREE.Matrix4();
   private footprints: Obstacle[] = [];
+  private stuntTrack = new StuntTrackMap();
   private massing: Massing[] = [];
   private residentialModels = new Map<ResidentialModelId, ResidentialModel[]>();
   private juniperPreview?: ResidentialModel[];
@@ -691,6 +693,11 @@ export class CityBuildings {
       }));
   }
 
+  /** Resolves once every model asked for so far, garden plants included, has arrived or failed. */
+  async whenModelsLoaded(): Promise<void> {
+    while (this.loading.size) await Promise.race(this.loading.values());
+  }
+
   /** Resolves once no building is left undrawn for want of its model. */
   async whenDrawn(): Promise<void> {
     while (this.awaitingModels && this.loading.size) await Promise.race(this.loading.values());
@@ -722,6 +729,11 @@ export class CityBuildings {
   }
 
   /** Ground footprint and height of every building, in cells. */
+  /** The town's stunt track as last laid out, for cars to ride. */
+  getStuntTrack(): StuntTrackMap {
+    return this.stuntTrack;
+  }
+
   getFootprints(): readonly Obstacle[] {
     return this.footprints;
   }
@@ -859,13 +871,18 @@ export class CityBuildings {
     });
     const ramps = planRamps(foundations);
     for (const ramp of ramps) this.footprints.push(...rampObstacles(ramp));
-    // Stunt ramps point where the player turned them, or else away from the road beside them.
-    const stunts = buildings.filter(b => b.type === BuildingType.STUNT_RAMP)
+    // Stunt pieces join into tracks; a kicker on its own keeps its plain ramp.
+    // Each points where the player turned it, or a kicker away from the road beside it.
+    this.stuntTrack = planStuntTrack(buildings, b => stuntRampHeading(b, roads), options.ground);
+    const onTrack = new Set(this.stuntTrack.pieces.map(p => p.id));
+    const stunts = buildings.filter(b => b.type === BuildingType.STUNT_RAMP && !onTrack.has(b.id))
       .map(b => planStuntRamp(b, stuntRampFacing(b, roads), options.ground));
     for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
+    for (const piece of this.stuntTrack.pieces) this.footprints.push(...stuntTrackObstacles(piece, options.ground));
     this.drawUnits(units, options.style);
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track');
     if (stunts.length) this.group.add(stuntRampMesh(stunts));
+    if (this.stuntTrack.pieces.length) this.group.add(stuntTrackMesh(this.stuntTrack.pieces, options.ground));
     this.addFoundations(this.group, foundations, options.style);
     this.addRamps(this.group, ramps, options.style);
     const transportLots = new Set(buildings.filter(b => isTransportType(b.type)).map(b => `${b.position.x},${b.position.z}`));
@@ -1110,7 +1127,7 @@ export class CityBuildings {
     this.farms.clear();
     this.revision++;
     this.disposeBatches();
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'zone-tints');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints');
     this.zoneTints = undefined;
     this.footprints = [];
     this.massing = [];
@@ -1300,7 +1317,7 @@ export class CityBuildings {
     }
     for (const b of buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
-        || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || b.type === BuildingType.STUNT_RAMP) continue;
+        || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || isStuntPiece(b.type)) continue;
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
       const facing = isFleetBuilding(b.type) || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';

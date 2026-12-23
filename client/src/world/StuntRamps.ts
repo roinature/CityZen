@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL_SIZE, type HeightField, type PlacedBuilding } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, type HeightField, type Heading, type PlacedBuilding } from '@cityzen/shared';
 import { findDepotDriveway, type DrivewayFacing } from './DepotDriveway.js';
 import type { RoadMap } from './RoadSurface.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
@@ -53,6 +53,13 @@ const FOOT_EDGE = { N: 'S', S: 'N', E: 'W', W: 'E' } as const;
  */
 export function stuntRampFacing(b: PlacedBuilding, roads: RoadMap): DrivewayFacing {
   return b.heading ? FOOT_EDGE[b.heading] : findDepotDriveway(b, roads).facing;
+}
+
+/** The way a car drives onto a stunt lot: as the player turned it, or onto an unturned kicker from its road. */
+export function stuntRampHeading(b: PlacedBuilding, roads: RoadMap): Heading {
+  if (b.heading) return b.heading;
+  if (b.type !== BuildingType.STUNT_RAMP) return 'N';
+  return ({ S: 'N', N: 'S', W: 'E', E: 'W' } as const)[findDepotDriveway(b, roads).facing];
 }
 
 /**

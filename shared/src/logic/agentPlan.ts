@@ -474,12 +474,37 @@ export function parseAgentPlan(raw: string): ParsedAgentPlan {
     if (typeof step === 'string') problems.push(`Step ${i + 1}: ${step}`);
     else steps.push(step);
   });
-  const summary = typeof root.summary === 'string' ? root.summary.trim().slice(0, 300) : '';
-  const line = (value: unknown, most: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, most) : undefined;
+  const line = (value: unknown, most: number) => {
+    const text = typeof value === 'string' ? chatText(value) : '';
+    return text ? text.slice(0, most) : undefined;
+  };
+  const summary = line(root.summary, 300) ?? '';
   // A model that thinks out loud before its answer said there what "thought" would have.
   const thought = line(root.thought ?? root.thoughts, 600) ?? line(/<think>([\s\S]*?)<\/think>/i.exec(raw)?.[1], 600);
   const note = line(root.note, 200);
   return { plan: { summary, steps, ...(thought ? { thought } : {}), ...(note ? { note } : {}) }, problems };
+}
+
+/**
+ * What a model wrote for the chat, as plain words: markup and code fences taken out, and
+ * nothing at all when it is JSON (a plan, or a draft of one) rather than something said.
+ */
+export function chatText(value: string): string {
+  const text = value
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+  if (/^[{[]/.test(text)) {
+    try {
+      JSON.parse(extractJson(text) ?? '');
+      return '';
+    } catch { /* Words that happen to start with a bracket. */ }
+  }
+  return text;
 }
 
 /** The first balanced {...} or [...] in the text. */

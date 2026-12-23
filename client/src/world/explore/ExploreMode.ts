@@ -9,10 +9,13 @@ import type { Ocean } from '../Ocean.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
-import { CarTraveller } from './CarTraveller.js';
+import { CarTraveller, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
+import { loadPubgHelicopter } from './PubgHelicopter.js';
+import { loadSeahawk } from './Seahawk.js';
+import { preloadExplorer } from './PersonAvatar.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
@@ -28,7 +31,7 @@ import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { SHOPS, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
+import { SHOPS, activeWallet, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
 import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlayerArrow, paintTileImage } from './MapPaint.js';
 import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
 import { ExploreMap } from './ExploreMap.js';
@@ -903,6 +906,18 @@ export class ExploreMode {
     if (kind === 'ride') return this.world.traffic.getCars().length > 0 || this.world.boats.getBoats().length > 0;
     if (kind === 'train') return this.world.trains.hasNetwork(state);
     return true;
+  }
+
+  /**
+   * Fetches the models a trip of `kind` shows first, so they are ready before the camera glides
+   * down: the character always (on foot and at the wheel), the player's car, or the chosen helicopter.
+   * Failures are left for the trip itself to report.
+   */
+  preload(kind: ExploreKind = 'drive'): void {
+    const quiet = (p: Promise<unknown>) => void p.catch(() => {});
+    quiet(preloadExplorer());
+    if (kind === 'drive') quiet(preloadPlayerCar((this.wallet ?? activeWallet())?.car().model ?? 'civic'));
+    if (kind === 'fly' && this.helicopter !== 'scout') quiet(this.helicopter === 'pubg' ? loadPubgHelicopter() : loadSeahawk());
   }
 
   /**

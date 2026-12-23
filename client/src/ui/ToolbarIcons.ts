@@ -309,6 +309,39 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<path d="M13 5.5l4-2.2M17 3.3l-.4 2.6M17 3.3l-2.6-.3"/>',
   ),
 
+  [BuildingType.STUNT_STRAIGHT]: svg(
+    '<path d="M3 15h18v3H3z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 15h18v3H3zM6 18v3M18 18v3M7 16.5h2M11 16.5h2M15 16.5h2"/>',
+  ),
+  [BuildingType.STUNT_CLIMB]: svg(
+    '<path d="M3 19h4c6 0 8-9 14-9v3c-5 0-8 9-14 9H3z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 19h4c6 0 8-9 14-9M3 22h4c6 0 9-9 14-9M13 5l3-2 3 2M16 3v5"/>',
+  ),
+  [BuildingType.STUNT_LANDING]: svg(
+    '<path d="M3 10c6 0 8 9 14 9h4v3h-4C11 22 8 13 3 13z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 10c6 0 8 9 14 9h4M3 13c5 0 8 9 14 9h4M5 3l3 3 3-3M8 6V1"/>',
+  ),
+  [BuildingType.STUNT_TURN_LEFT]: svg(
+    '<path d="M14 21v-5a4 4 0 0 0-4-4H3V8h7a8 8 0 0 1 8 8v5z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M14 21v-5a4 4 0 0 0-4-4H3M18 21v-5a8 8 0 0 0-8-8H3"/>',
+  ),
+  [BuildingType.STUNT_TURN_RIGHT]: svg(
+    '<path d="M10 21v-5a4 4 0 0 1 4-4h7V8h-7a8 8 0 0 0-8 8v5z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M10 21v-5a4 4 0 0 1 4-4h7M6 21v-5a8 8 0 0 1 8-8h7"/>',
+  ),
+  [BuildingType.STUNT_LOOP]: svg(
+    '<circle cx="12" cy="10" r="6" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M2 20h8a6 6 0 1 1 4 0h8"/>',
+  ),
+  [BuildingType.STUNT_CORKSCREW]: svg(
+    '<path d="M2 12c3 0 3-6 6-6s3 12 6 12 3-12 6-12M2 12h2M20 6c1 0 2 3 2 6"/>' +
+    '<path d="M8 6c3 0 3 12 6 12" stroke-opacity="0.4"/>',
+  ),
+  [BuildingType.STUNT_WALL_RIDE]: svg(
+    '<path d="M3 20h12a6 6 0 0 0 6-6V3h-3v11a3 3 0 0 1-3 3H3z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M3 20h12a6 6 0 0 0 6-6V3M3 17h12a3 3 0 0 0 3-3V3"/>',
+  ),
+
   // Utility conduits & stations without facade textures
   [BuildingType.UTILITY_POWER_LINE]: svg(
     '<path d="M12 3v18M8 7h8M6 12h12"/>' +

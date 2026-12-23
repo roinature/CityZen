@@ -2,6 +2,7 @@ import type { PascalBuilding } from './PascalInterior.js';
 import type { InteriorPlanId } from './InteriorPlans.js';
 import type { FloorPlan } from '../floorplans/FloorPlan.js';
 import type { ShopKind } from './PlayerWallet.js';
+import type { StuntTrackMap } from '../StuntTrack.js';
 
 /** A generated street door, in city cell coordinates. */
 export interface BuildingEntrance {
@@ -53,6 +54,8 @@ export interface Obstacles {
   /** Highest tread or deck at a point at most `maxY` up; `grounded` leaves out ones held up off the ground, like catwalks. */
   walkableTopAt(x: number, z: number, maxY: number, grounded?: boolean): number;
   hits(x: number, z: number, radius: number, y?: number, head?: number): boolean;
+  /** The stunt track a car can ride, if the town has one. */
+  readonly stunts?: StuntTrackMap | null;
 }
 
 /** Height of a box's top above y = 0 at a point, or at the nearest point of the box: its one top, or where on its slope that is. */
@@ -74,6 +77,8 @@ export const STEP_HEIGHT = 0.08;
 export class ObstacleMap implements Obstacles {
   private buckets: Obstacle[][];
   readonly entrances: readonly BuildingEntrance[];
+  /** The town's stunt track, set by whoever lays it out. */
+  stunts: StuntTrackMap | null = null;
 
   constructor(private size: number, obstacles: readonly Obstacle[]) {
     this.entrances = obstacles.flatMap(o => o.entrance ? [o.entrance] : []);

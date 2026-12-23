@@ -22,6 +22,7 @@ import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDrivew
 import { groundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit } from './KnockableProps.js';
+import { whenFurnitureLoaded } from './furnitureLoads.js';
 
 interface Tree {
   x: number;
@@ -488,6 +489,11 @@ export class StreetFurniture {
       pool.geometry.dispose();
     }
     this.detailPools = [];
+  }
+
+  /** Resolves once the town's trees, plants and street furniture are drawn as models (or have failed to load). */
+  async whenModelsReady(): Promise<void> {
+    await Promise.all([this.importedTrees.whenReady(), this.flora.whenReady(), whenFurnitureLoaded()]);
   }
 
   rebuild(

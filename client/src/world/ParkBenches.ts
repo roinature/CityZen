@@ -5,12 +5,13 @@ import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
+import { trackFurnitureLoad } from './furnitureLoads.js';
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
 
 function loadParts(): Promise<Part[]> {
-  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+  return pending ??= trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/park-bench/park-bench.glb`);
     const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
     scene.updateMatrixWorld(true);
@@ -30,7 +31,7 @@ function loadParts(): Promise<Part[]> {
       if (!geometry) throw new Error('Could not merge park bench geometry');
       return { geometry, material };
     });
-  }).catch(error => { pending = undefined; throw error; });
+  }).catch(error => { pending = undefined; throw error; }));
 }
 
 /** Real-metre source asset, instanced at the existing 0.12-cell bench width. */
