@@ -9,6 +9,7 @@ import { builtinPlugin } from '@pascal-app/nodes';
 import { StrictMode, useCallback, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getLocalScene, type LocalPascalScene, saveLocalScene } from '../../client/src/desktop/pascalLocalStore';
+import { installAgentBridge } from './agent-bridge';
 import './styles.css';
 
 const projectId = new URLSearchParams(location.search).get('project');
@@ -85,6 +86,7 @@ async function start(): Promise<void> {
     root.render(<Message text="This building's design was not found in this browser." />);
     return;
   }
+  installAgentBridge();
   root.render(
     <StrictMode>
       <BuildingEditor id={projectId} initial={scene} />

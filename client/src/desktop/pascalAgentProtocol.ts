@@ -1,0 +1,73 @@
+/**
+ * How CityZen asks the in-browser building editor (pascal-embed) to read and edit the scene
+ * it has open, for the AI design assistant. The game page posts a request to the editor frame
+ * and the frame posts the answer back; both are on one origin.
+ *
+ * This file is also compiled into the editor page, so it must stay free of other CityZen imports.
+ */
+
+export const PASCAL_AGENT_REQUEST = 'cityzen-pascal-agent';
+export const PASCAL_AGENT_REPLY = 'cityzen-pascal-agent:reply';
+
+/** The Pascal agent tools the assistant may call. The editor refuses any other. */
+export const DESIGN_TOOLS = [
+  'create_room', 'add_wall', 'furnish_room', 'place_in_room', 'paint',
+  'delete_node', 'delete_zone', 'add_level', 'duplicate_level', 'create_roof',
+] as const;
+
+export type DesignTool = typeof DESIGN_TOOLS[number];
+
+export interface DesignStep {
+  tool: DesignTool;
+  /** The tool's fields, as Pascal's contract for it reads them. */
+  input: Record<string, unknown>;
+}
+
+export interface DesignStepResult {
+  tool: string;
+  ok: boolean;
+  detail: string;
+}
+
+export type DesignPoint = [x: number, z: number];
+
+export interface DesignLevel {
+  id: string;
+  name: string;
+  floor: number;
+  /** A level that only carries the roof is not a storey. */
+  roof: boolean;
+  rooms: Array<{ id: string; name: string; polygon: DesignPoint[] }>;
+  walls: Array<{ id: string; start: DesignPoint; end: DesignPoint; doors: number; windows: number }>;
+  items: number;
+}
+
+export interface DesignBriefing {
+  /** The floor the player is looking at, which tools use when a step names none. */
+  viewingLevelId: string | null;
+  levels: DesignLevel[];
+}
+
+export interface DesignRun {
+  results: DesignStepResult[];
+  /** The scene after the steps, for CityZen's own importer to check. */
+  graph: { nodes: Record<string, unknown>; rootNodeIds: readonly string[] };
+  /** Whether `undo` can take the assistant's edits back. */
+  undoable: boolean;
+}
+
+export type PascalAgentRequest =
+  | { kind: 'describe' }
+  | { kind: 'run'; steps: DesignStep[] }
+  /** Takes back the assistant's edits, unless the scene has changed since. */
+  | { kind: 'undo' };
+
+export interface PascalAgentRequestMessage {
+  type: typeof PASCAL_AGENT_REQUEST;
+  id: number;
+  request: PascalAgentRequest;
+}
+
+export type PascalAgentReplyMessage =
+  | { type: typeof PASCAL_AGENT_REPLY; id: number; ok: true; value: unknown }
+  | { type: typeof PASCAL_AGENT_REPLY; id: number; ok: false; error: string };

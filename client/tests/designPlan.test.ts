@@ -1,0 +1,110 @@
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { DesignBriefing } from '../src/desktop/pascalAgentProtocol.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+const { MAX_DESIGN_STEPS, designBriefing, designFollowUp, designMessages, parseDesignPlan } = await import('../src/agent/designPlan.ts');
+
+const briefing: DesignBriefing = {
+  viewingLevelId: 'level_up',
+  levels: [
+    {
+      id: 'level_ground', name: 'Ground floor', floor: 0, roof: false, items: 2,
+      rooms: [{ id: 'zone_hall', name: 'Hall', polygon: [[0, -8], [8, -8], [8, 0], [0, 0]] }],
+      walls: [{ id: 'wall_street', start: [8, 0], end: [0, 0], doors: 1, windows: 0 }],
+    },
+    {
+      id: 'level_up', name: 'Floor 1', floor: 1, roof: false, items: 0,
+      rooms: [{ id: 'zone_loft', name: 'Loft', polygon: [[0, -8], [8, -8], [8, 0], [0, 0]] }],
+      walls: [
+        { id: 'wall_back', start: [0, -8], end: [8, -8], doors: 0, windows: 2 },
+        { id: 'wall_front', start: [8, 0], end: [0, 0], doors: 0, windows: 0 },
+      ],
+    },
+    { id: 'level_roof', name: 'Roof', floor: 2, roof: true, items: 0, rooms: [], walls: [] },
+  ],
+};
+
+test('the briefing details the floor being viewed and lists the rest', () => {
+  const text = designBriefing(briefing);
+  assert.match(text, /level_up "Floor 1": 1 rooms, 2 walls, 0 items \(the floor being viewed\)/);
+  assert.match(text, /level_roof "Roof": the roof/);
+  assert.match(text, /x from 0 to 8, z from -8 to 0\. The street wall is at z = 0\./);
+  assert.match(text, /zone_loft "Loft" 64 m2, corners \[0,-8\] \[8,-8\] \[8,0\] \[0,0\]/);
+  assert.match(text, /wall_back \[0,-8\] to \[8,-8\], 2 windows/);
+  assert.match(text, /"Ground floor": zone_hall "Hall"/);
+  assert.doesNotMatch(text, /wall_street/);
+});
+
+test('the briefing falls back to the lowest storey when a roof or nothing is viewed', () => {
+  assert.match(designBriefing({ ...briefing, viewingLevelId: 'level_roof' }), /level_ground "Ground floor".*\(the floor being viewed\)/);
+  assert.equal(designBriefing({ viewingLevelId: null, levels: [] }), 'The building has no storeys yet.');
+});
+
+test('a plan is read through fences, thinking and stray fields', () => {
+  const { plan, problems } = parseDesignPlan(`<think>hmm</think>Here you go:
+\`\`\`json
+{"summary": "Adds a bedroom", "steps": [
+  {"tool": "paint", "targets": ["wall_back"], "color": "#AA5533", "zoneId": null},
+  {"tool": "create_room", "name": "Bedroom", "polygon": [[0,-8],[4,-8],[4,-4],[0,-4]], "levelId": "level_up",
+   "doors": [{"wallIndex": 2, "t": 0.5, "style": "fancy"}, {"t": 0.2}], "windows": []},
+  {"tool": "furnish_room", "input": {"zoneId": "zone_loft", "roomType": "bedroom"}},
+  {"tool": "place_in_room", "zoneId": "zone_loft", "item": "sofa"},
+  {"tool": "delete_zone", "zoneId": "zone_loft"},
+  {"tool": "duplicate_level", "level": "level_up"}
+]}
+\`\`\``);
+  assert.deepEqual(problems, []);
+  assert.equal(plan?.summary, 'Adds a bedroom');
+  assert.deepEqual(plan?.steps, [
+    { tool: 'paint', input: { targets: ['wall_back'], color: '#AA5533' } },
+    { tool: 'create_room', input: { name: 'Bedroom', polygon: [[0, -8], [4, -8], [4, -4], [0, -4]], level: 'level_up', doors: [{ wallIndex: 2, t: 0.5 }] } },
+    { tool: 'furnish_room', input: { zoneId: 'zone_loft', roomType: 'bedroom' } },
+    { tool: 'place_in_room', input: { zoneId: 'zone_loft', assetId: 'sofa' } },
+    { tool: 'delete_zone', input: { zoneId: 'zone_loft', contents: 'delete' } },
+    { tool: 'duplicate_level', input: { levelId: 'level_up' } },
+  ]);
+});
+
+test('steps that do not check out are left out with the reason', () => {
+  const { plan, problems } = parseDesignPlan(JSON.stringify({ summary: '', steps: [
+    { tool: 'clear_scene' },
+    { tool: 'create_room', name: 'Den', polygon: [[0, 0], [1, 1]] },
+    { tool: 'paint', targets: ['wall_back'], color: 'red' },
+    { tool: 'furnish_room', zoneId: 'zone_loft', roomType: 'garage' },
+    { tool: 'create_roof', roofType: 'hip' },
+  ] }));
+  assert.deepEqual(plan?.steps, [{ tool: 'create_roof', input: { roofType: 'hip' } }]);
+  assert.equal(problems.length, 4);
+  assert.match(problems[0], /Step 1: unknown tool "clear_scene"/);
+});
+
+test('an unreadable answer gives no plan, and a long one is cut', () => {
+  assert.equal(parseDesignPlan('I cannot help with that.').plan, null);
+  assert.equal(parseDesignPlan('{"summary": "x"}').plan, null);
+  const many = Array.from({ length: MAX_DESIGN_STEPS + 3 }, () => ({ tool: 'add_level' }));
+  const { plan, problems } = parseDesignPlan(JSON.stringify(many));
+  assert.equal(plan?.steps.length, MAX_DESIGN_STEPS);
+  assert.deepEqual(problems, [`Only the first ${MAX_DESIGN_STEPS} steps are used`]);
+});
+
+test('the follow-up carries the refusals and the building as it now is', () => {
+  const first = designMessages(briefing, '  add a bedroom ');
+  assert.equal(first.length, 2);
+  assert.match(first[1].content, /REQUEST\nadd a bedroom$/);
+  const next = designFollowUp(first, '{"steps":[]}', [
+    { tool: 'paint', ok: true, detail: 'Painted.' },
+    { tool: 'delete_node', ok: false, detail: 'Node not found: wall_x.' },
+  ], briefing);
+  assert.equal(next.length, 4);
+  assert.equal(next[2].role, 'assistant');
+  assert.match(next[3].content, /1\. paint: done\. Painted\.\n2\. delete_node: REFUSED\. Node not found: wall_x\./);
+  assert.match(next[3].content, /LEVELS \(bottom to top\)/);
+});

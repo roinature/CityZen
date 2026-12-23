@@ -8,6 +8,8 @@ export interface PascalConnection {
   editorUrl?(id: string): string;
   openProject?(id: string): Promise<void>;
   onWindowClosed?(handler: () => void): () => void;
+  /** The editor page answers the AI design assistant (see pascalAgentProtocol). */
+  assistant?: boolean;
   request(id: string | undefined, body: string | undefined, signal: AbortSignal): Promise<Response>;
 }
 
@@ -52,6 +54,7 @@ export async function localPascalConnection(base: string): Promise<PascalConnect
   return {
     origin: location.origin,
     key: 'local-browser',
+    assistant: true,
     editorUrl: id => `${page.href}?project=${encodeURIComponent(id)}`,
     async request(id, body, signal) {
       signal.throwIfAborted();

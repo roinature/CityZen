@@ -638,6 +638,7 @@ const pascalEditor = new PascalBuildingEditor(
     }
     return hostedPascal ? browserPascalConnection(hostedPascal) : localPascalConnection(import.meta.env.BASE_URL);
   },
+  (what, run) => agentPanel.useModel(what, run),
 );
 const buildingCard = new BuildingCard(uiRoot, {
   getDesignName: building => cityRenderer.getPascalBuilding(building)?.name,

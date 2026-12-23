@@ -312,7 +312,7 @@ export function parseAgentPlan(raw: string): ParsedAgentPlan {
 }
 
 /** The first balanced {...} or [...] in the text. */
-function extractJson(text: string): string | null {
+export function extractJson(text: string): string | null {
   const start = text.search(/[{[]/);
   if (start < 0) return null;
   let depth = 0;

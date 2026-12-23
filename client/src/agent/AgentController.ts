@@ -110,6 +110,26 @@ export class AgentController {
     }
   }
 
+  /**
+   * Lends the loaded model to another feature (the building design assistant). The mayor does
+   * not think meanwhile, and stopping the mayor stops the borrower too.
+   */
+  async borrow<T>(what: string, run: (engine: LlmEngine, signal: AbortSignal) => Promise<T>): Promise<T> {
+    const engine = this.engine;
+    if (!engine) throw new Error('Load a model first');
+    if (this.busy) throw new Error('The AI mayor is already thinking');
+    this.busy = true;
+    const abort = this.abort = new AbortController();
+    try {
+      this.events.onBusy(true, what);
+      return await run(engine, abort.signal);
+    } finally {
+      this.busy = false;
+      if (this.abort === abort) this.abort = null;
+      this.events.onBusy(false, '');
+    }
+  }
+
   /** What else looks after the towns, for the model's rules. */
   context(limits: AgentLimits): AgentContext {
     return { autoMaintain: this.towns.autoMaintain?.() ?? null, connectBuilt: limits.connectBuilt };
