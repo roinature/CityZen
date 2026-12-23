@@ -638,6 +638,12 @@ export class CarManager {
     return best;
   }
 
+  /** Whether this vehicle currently has a traffic driver inside (not parked or empty). */
+  hasDriver(target: Rideable): boolean {
+    const car = target as Car;
+    return this.cars.includes(car) && car.leaving < 0 && !car.manual && !car.lotSlot && !car.service?.parkedInBay;
+  }
+
   /** Transfer the actual vehicle to the driving controller, retaining its identity. */
   takeControl(target: Rideable): boolean {
     const car = target as Car;

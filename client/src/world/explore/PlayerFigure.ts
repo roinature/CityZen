@@ -80,14 +80,15 @@ export class PlayerFigure {
       }
     });
     for (const knee of this.knees) knee.rotation.z = -seated * Math.PI / 2;
-    this.torso.rotation.z = -((.1 - Math.atan(recline)) * seated + .6 * duck);
-    for (const arm of this.arms) arm.rotation.z = seated * .5;
-    for (const elbow of this.elbows) elbow.rotation.z = seated * .9;
+    this.torso.rotation.z = -((.1 - Math.atan(recline)) * seated + .32 * duck);
+    const wheelBlend = entry ? seated * THREE.MathUtils.smoothstep(entry.legs, .18, .92) : seated;
+    for (const arm of this.arms) arm.rotation.z = wheelBlend * .5;
+    for (const elbow of this.elbows) elbow.rotation.z = wheelBlend * .9;
     this.avatar.carPose(seated, duck, steer, recline, entry);
   }
 
-  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R'): 'L' | 'R' | undefined {
-    const chosen = this.avatar.reachForDoor(target, weight, hand);
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R', skipLean = false): 'L' | 'R' | undefined {
+    const chosen = this.avatar.reachForDoor(target, weight, hand, skipLean);
     if (this.fallback.visible) {
       const local = this.group.worldToLocal(target.clone());
       const index = (chosen ?? hand ?? (local.z < 0 ? 'L' : 'R')) === 'L' ? 0 : 1;
@@ -96,6 +97,28 @@ export class PlayerFigure {
       this.elbows[index].rotation.z = .6 * weight;
     }
     return chosen;
+  }
+
+  pullDriver(target: THREE.Vector3, weight: number, lean: number, side: number): void {
+    this.avatar.pullDriver(target, weight, lean, side);
+    if (this.fallback.visible) {
+      this.torso.rotation.z = -.25 * lean;
+      for (const arm of this.arms) arm.rotation.z = weight * .95;
+      for (const elbow of this.elbows) elbow.rotation.z = weight * .5;
+    }
+  }
+
+  reactPose(react: number, stumble: number, side: number): void {
+    this.avatar.reactPose(react, stumble, side);
+    if (this.fallback.visible) {
+      this.torso.rotation.z += .22 * stumble;
+      const near = side === 1 ? 1 : 0;
+      this.arms[near].rotation.z = Math.max(this.arms[near].rotation.z, react * 1.1);
+      if (stumble > 0) {
+        this.arms[0].rotation.x = -stumble * .5;
+        this.arms[1].rotation.x = stumble * .5;
+      }
+    }
   }
 
   /** Raises the carried gun along a unit vector in the world; call after `walk`, each frame it is aimed. */

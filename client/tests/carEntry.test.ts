@@ -3,7 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 registerHooks({ resolve(s, c, n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c); } });
-const { sampleCarEntry } = await import('../src/world/explore/CarEntryMotion.ts');
+const {
+  CAR_DOOR_CLOSE_DURATION, CAR_DRIVER_FLEE_DURATION, CAR_ENTRY_DURATION, CAR_PULLOUT_DURATION,
+  sampleCarEntry, sampleDoorClose, sampleDoorSwingStand, sampleDriverPullOut,
+} = await import('../src/world/explore/CarEntryMotion.ts');
+const { VEHICLE_CABINS } = await import('../src/world/VehicleCabins.ts');
+const { CAR_SCALE } = await import('../src/world/CarScale.ts');
 const { CharacterCarPose } = await import('../src/world/explore/CharacterCarPose.ts');
 
 const frame = () => ({ position: new THREE.Vector3(), yaw: 0, seated: 0, duck: 0 });
@@ -193,5 +198,161 @@ test('door-handle IK keeps the same hand on a moving target on rotated and scale
       const palm = root.getObjectByName(`Bip01_${hand}_Hand`)!.getWorldPosition(new THREE.Vector3());
       assert.ok(palm.distanceTo(target) < 1e-8, `hand stays attached to handle: ${palm.distanceTo(target)}`);
     }
+  }
+});
+
+test('door swing stand stays clear of the door panel and within arm reach across all cabins', () => {
+  const OPEN_ANGLE = Math.PI * .38;
+  for (const [name, cabin] of Object.entries(VEHICLE_CABINS)) {
+    for (const side of [-1, 1] as const) {
+      for (const carYaw of [0, 1.1, -2.2]) {
+        const hinge = new THREE.Vector3(cabin.hinge[0] * CAR_SCALE, cabin.hinge[1] * CAR_SCALE, side * cabin.hinge[2] * CAR_SCALE);
+        const handle0 = new THREE.Vector3(cabin.handle[0] * CAR_SCALE, cabin.handle[1] * CAR_SCALE, side * cabin.handle[2] * CAR_SCALE);
+        const stand = { position: new THREE.Vector3(), yaw: 0 };
+        const prev = new THREE.Vector3();
+        for (let i = 0; i <= 50; i++) {
+          const p = i / 50;
+          const theta = cabin.lift ? 0 : p * OPEN_ANGLE;
+          const rel = handle0.clone().sub(hinge).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side * theta);
+          const handleWorld = hinge.clone().add(rel).applyAxisAngle(THREE.Object3D.DEFAULT_UP, carYaw);
+          sampleDoorSwingStand(handleWorld, carYaw, side, p, !!cabin.lift, stand);
+          assert.ok(Number.isFinite(stand.position.x) && Number.isFinite(stand.position.z) && Number.isFinite(stand.yaw));
+          const distToHandle = Math.hypot(stand.position.x - handleWorld.x, stand.position.z - handleWorld.z);
+          assert.ok(distToHandle < .052, `${name} side ${side} p=${p}: handle within arm reach (${distToHandle})`);
+          if (!cabin.lift) {
+            // Closest distance from stand point to the door segment [hinge, handle] must exceed torso radius.
+            const hingeWorld = hinge.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, carYaw);
+            const abx = handleWorld.x - hingeWorld.x, abz = handleWorld.z - hingeWorld.z;
+            const apx = stand.position.x - hingeWorld.x, apz = stand.position.z - hingeWorld.z;
+            const proj = THREE.MathUtils.clamp((apx * abx + apz * abz) / (abx * abx + abz * abz), 0, 1);
+            const cx = hingeWorld.x + abx * proj, cz = hingeWorld.z + abz * proj;
+            const clearance = Math.hypot(stand.position.x - cx, stand.position.z - cz);
+            assert.ok(clearance >= .035, `${name} side ${side} p=${p}: clear of door segment (${clearance})`);
+          }
+          if (i > 0) assert.ok(stand.position.distanceTo(prev) < .01, `${name}: continuous stand motion`);
+          prev.copy(stand.position);
+        }
+      }
+    }
+  }
+});
+
+test('driver pull-out is continuous, keeps player and driver separated, and lands the driver grounded before fleeing', () => {
+  for (const [name, cabin] of Object.entries(VEHICLE_CABINS)) {
+    for (const side of [-1, 1] as const) {
+      const groundY = -.01;
+      const seat = new THREE.Vector3(cabin.seat[0] * CAR_SCALE, cabin.seat[1] * CAR_SCALE - .077, side * cabin.seat[2] * CAR_SCALE);
+      const start = new THREE.Vector3(cabin.doorway[0] * CAR_SCALE, groundY, side * (cabin.doorway[1] * CAR_SCALE + .04));
+      const out = {
+        playerPos: new THREE.Vector3(), playerYaw: 0, playerLean: 0, playerGrab: 0, grabTarget: new THREE.Vector3(),
+        driverPos: new THREE.Vector3(), driverYaw: 0, driverSeated: 1, driverDuck: 0, driverLegs: 1,
+        driverReact: 0, driverStumble: 0, driverFleeing: false,
+      };
+      const prevPlayer = new THREE.Vector3(), prevDriver = new THREE.Vector3();
+      let minSep = Infinity;
+      for (let i = 0; i <= 260; i++) {
+        const t = (i / 260) * CAR_DRIVER_FLEE_DURATION;
+        sampleDriverPullOut(t, start, seat, side, side * Math.PI / 2, CAR_SCALE, out, cabin.doorway);
+        assert.ok(Number.isFinite(out.playerPos.x) && Number.isFinite(out.driverPos.x));
+        assert.equal(out.playerPos.y, groundY, 'player stays grounded');
+        if (t >= .62) assert.ok(Math.abs(out.driverPos.y - groundY) < 1e-9, `${name}: driver grounded after landing`);
+        else assert.ok(out.driverPos.y >= Math.min(seat.y, groundY) - 1e-9);
+        const sep = Math.hypot(out.playerPos.x - out.driverPos.x, out.playerPos.z - out.driverPos.z);
+        minSep = Math.min(minSep, sep);
+        if (i > 0) {
+          assert.ok(out.playerPos.distanceTo(prevPlayer) < .008, `${name}: continuous player pull-out`);
+          assert.ok(out.driverPos.distanceTo(prevDriver) < .008, `${name}: continuous driver pull-out`);
+        }
+        prevPlayer.copy(out.playerPos);
+        prevDriver.copy(out.driverPos);
+      }
+      assert.ok(minSep >= .032, `${name} side ${side}: player and driver never overlap (min sep ${minSep})`);
+      // At end of flee, driver is well clear of the cabin.
+      assert.ok(Math.abs(out.driverPos.z) > Math.abs(seat.z) + .12, `${name}: driver flees clear of cabin`);
+      assert.equal(out.driverFleeing, true);
+    }
+  }
+});
+
+test('door close reaches for handle, pulls door smoothly shut, and releases back to the wheel', () => {
+  const out = { doorOpenness: 1, reachWeight: 0 };
+  sampleDoorClose(0, out);
+  assert.equal(out.doorOpenness, 1); assert.equal(out.reachWeight, 0);
+  sampleDoorClose(.5, out);
+  assert.equal(out.reachWeight, 1); assert.ok(out.doorOpenness > 0 && out.doorOpenness < 1);
+  sampleDoorClose(1, out);
+  assert.equal(out.doorOpenness, 0); assert.equal(out.reachWeight, 0);
+});
+
+test('entry keeps arms relaxed while facing the street and ducks gently instead of folding in half', () => {
+  const root = skeleton(), rig = new CharacterCarPose(root);
+  const at = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  // Facing the street (legs = 0): hands should not reach forward into the street.
+  rig.apply(1, 0, 0, 0, { yaw: -Math.PI / 2, legs: 0, side: 1 });
+  assert.ok(Math.abs(at('Bip01_L_Hand').x - at('Bip01_L_UpperArm').x) < .012, 'arms stay relaxed while hips settle');
+  // Peak duck: spine tilts ~30-40 deg, not 65+ deg.
+  rig.reset();
+  rig.apply(.5, 1);
+  const mid = at('Bip01_Spine1'), chest = at('Bip01_Spine2');
+  const duckAngle = Math.atan2(chest.x - mid.x, chest.y - mid.y);
+  assert.ok(duckAngle > .35 && duckAngle < .85, `natural duck angle (${duckAngle} rad)`);
+  // Pull and react poses run cleanly without NaN.
+  rig.reset();
+  rig.pullDriverPose(new THREE.Vector3(.03, .11, 0), 1, .5, 1);
+  assert.ok(Number.isFinite(at('Bip01_R_Hand').x));
+  rig.reset();
+  rig.driverReactPose(1, .6, 1);
+  assert.ok(Number.isFinite(at('Bip01_Spine2').x));
+});
+
+test('CarTraveller runs pull-out on occupied cars and skips pull-out on empty cars, closing the door after boarding', async () => {
+  const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
+  const { createVehicleDoorPivots, vehicleDoorOpenness, disposeVehicleDoors } = await import('../src/world/VehicleDoors.ts');
+  const { PlayerFigure } = await import('../src/world/explore/PlayerFigure.ts');
+  const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+
+  for (const occupied of [true, false]) {
+    const mesh = new THREE.Group(); mesh.scale.setScalar(CAR_SCALE);
+    mesh.userData.vehicleModel = 'civic';
+    createVehicleDoorPivots(mesh, 'civic');
+    const car = { id: 1, mesh, x: 10, z: 10, yaw: 0, v: 0 };
+    const world: any = {
+      surfaceAt: () => 'road', groundY: () => .02, roadSpeedAt: () => 1,
+      state: { buildings: [] },
+      obstacles: { hits: () => false, walkableTopAt: () => -Infinity },
+      traffic: {
+        hasDriver: () => occupied,
+        takeControl: () => true,
+        isControlled: () => true,
+        syncControlled() {},
+        parkControlled() {},
+        setPlayer() {},
+        getCars: () => [car],
+      },
+    };
+    const ct = new CarTraveller(null, false) as any;
+    assert.equal(ct.board(world, car), true);
+    const fig = new PlayerFigure(false);
+    ct.enterCharacter({ character: fig, position: new THREE.Vector3(10, .02, 10.16), yaw: Math.PI / 2 });
+    assert.equal(ct.entering?.phase, occupied ? 'pullout' : 'board');
+    assert.equal(!!ct.ejectedDriver, occupied);
+
+    const phases = new Set<string>([ct.entering.phase]);
+    for (let i = 0; i < 400 && ct.entering; i++) {
+      ct.update(1 / 60, idle, world);
+      if (ct.entering) phases.add(ct.entering.phase);
+    }
+    assert.equal(ct.entering, null, 'takeover sequence completes');
+    assert.equal(phases.has('pullout'), occupied);
+    assert.equal(phases.has('board'), true);
+    assert.equal(phases.has('closeDoor'), true);
+    assert.equal(vehicleDoorOpenness(mesh, 1), 0, 'door is cleanly closed when driving begins');
+    // Finish fleeing timer if occupied
+    if (occupied) {
+      for (let i = 0; i < 200 && ct.ejectedDriver; i++) ct.update(1 / 60, idle, world);
+      assert.equal(ct.ejectedDriver, null, 'ejected driver disposes cleanly after fleeing');
+    }
+    ct.dispose();
+    disposeVehicleDoors(mesh);
   }
 });

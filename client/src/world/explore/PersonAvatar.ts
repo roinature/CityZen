@@ -319,8 +319,16 @@ export class PersonAvatar {
     if (this.figure) this.pose();
   }
 
-  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R'): 'L' | 'R' | undefined {
-    return this.carRig?.reachForDoor(target, weight, hand);
+  reachForDoor(target: THREE.Vector3, weight: number, hand?: 'L' | 'R', skipLean = false): 'L' | 'R' | undefined {
+    return this.carRig?.reachForDoor(target, weight, hand, skipLean);
+  }
+
+  pullDriver(target: THREE.Vector3, weight: number, lean: number, side: number): void {
+    this.carRig?.pullDriverPose(target, weight, lean, side);
+  }
+
+  reactPose(react: number, stumble: number, side: number): void {
+    this.carRig?.driverReactPose(react, stumble, side);
   }
 
   bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
