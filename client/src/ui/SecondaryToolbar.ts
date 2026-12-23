@@ -40,7 +40,8 @@ export class SecondaryToolbar {
     this.exploreRail.hidden = true;
 
     for (const kind of Object.keys(EXPLORE_MODES) as ExploreKind[]) {
-      const { label, key } = EXPLORE_MODES[kind];
+      const { label, key, internal } = EXPLORE_MODES[kind];
+      if (internal) continue;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tool-round-btn';

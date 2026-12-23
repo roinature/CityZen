@@ -147,7 +147,7 @@ test('a member is told who they are, what is on the agenda and what was said, an
   const mayorPrompt = agentSystemPrompt('autopilot', { seat: personaSeat(admin, admin.mayor, 'Staffville') });
   for (const op of ['hire', 'dismiss', 'goal', 'zone', 'setTaxes']) assert.match(mayorPrompt, new RegExp(`"op":"${op}"`));
   assert.match(mayorPrompt, /Think long term/);
-  assert.deepEqual(seatOps({ intro: '', department: 'finance' }), ['setTaxes', 'takeLoan', 'repayLoan', 'closeGoal', 'wait']);
+  assert.deepEqual(seatOps({ intro: '', department: 'finance' }), ['setTaxes', 'takeLoan', 'repayLoan', 'closeGoal', 'wait', 'find', 'report']);
   assert.doesNotMatch(agentSystemPrompt('advisor'), /"op":"hire"|"thought"/, 'the plain planner is as it was');
   assert.match(administrationBriefing(createAdministration('empty'), createAdministration('empty').mayor), /AGENDA\n- empty: set goals with "goal"/);
 });

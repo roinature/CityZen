@@ -4,6 +4,7 @@ import { WALK_Y } from './RoadSurface.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { InstanceDetail } from './DetailLevels.js';
 import { simplifyBlocks } from './SimpleMesh.js';
+import { trackFurnitureLoad } from './furnitureLoads.js';
 
 export interface PropPlacement { x: number; z: number; fx: number; fz: number }
 export type NvidiaPropKind = 'litter-bin' | 'storage-crate' | 'wood-pallet';
@@ -38,7 +39,7 @@ function simplerModels(kind: NvidiaPropKind, { geometry, material }: Template): 
 }
 
 function loadTemplates(): Promise<Map<NvidiaPropKind, Template>> {
-  return templates ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+  return templates ??= trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const loader = new GLTFLoader();
     return new Map(await Promise.all(KINDS.map(async kind => {
       const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/nvidia/${kind}.glb`);
@@ -56,7 +57,7 @@ function loadTemplates(): Promise<Map<NvidiaPropKind, Template>> {
   }).catch(error => {
     templates = undefined; // A later city/rebuild can retry after a transient failure.
     throw error;
-  });
+  }));
 }
 
 /** Shared GLB resources, one instanced draw per prop type and level of detail. */

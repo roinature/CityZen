@@ -10,6 +10,7 @@ import {
   ZoneDensity,
   agentBriefing,
   agentMessages,
+  chatText,
   createEmptyGrid,
   executeAgentPlan,
   findBuildSite,
@@ -369,3 +370,14 @@ for (const [kind, width] of [['avenue', 2], ['highway', 3]] as const) {
     assert.equal(findUnconnectedRoadCells(room.state.buildings, room.state.grid.length).size, 0, 'one network');
   });
 }
+
+test('chat text from a plan is plain words, never markup or JSON', () => {
+  const html = parseAgentPlan('{"thought":"<p>We need <b>more power</b>.</p>","summary":"<i>Power</i>","steps":[]}');
+  assert.equal(html.plan?.thought, 'We need more power.');
+  assert.equal(html.plan?.summary, 'Power');
+  const nested = parseAgentPlan('{"thought":"{\\"op\\":\\"wait\\"}","summary":"Waiting","steps":[]}');
+  assert.equal(nested.plan?.thought, undefined);
+  const drafted = parseAgentPlan('<think>{"steps":[]}</think>{"summary":"","steps":[]}');
+  assert.equal(drafted.plan?.thought, undefined);
+  assert.equal(chatText('[Sam] says hi'), '[Sam] says hi');
+});

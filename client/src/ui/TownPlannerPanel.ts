@@ -40,7 +40,7 @@ export class TownPlannerPanel {
   private busy = false;
   private previewQueued = false;
 
-  constructor(parent: HTMLElement, private onGenerate: (settings: TownSettings) => Promise<boolean>, private getWorld: () => WorldState | null = () => null) {
+  constructor(parent: HTMLElement, private onGenerate: (settings: TownSettings) => Promise<boolean>, private getWorld: () => WorldState | null = () => null, private onChange?: () => void) {
     this.settings = this.load();
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
@@ -157,6 +157,7 @@ export class TownPlannerPanel {
     } catch { /* Not remembered; nothing else depends on it. */ }
     this.setConfirming(false);
     this.sync();
+    this.onChange?.();
   }
 
   private load(): TownSettings {

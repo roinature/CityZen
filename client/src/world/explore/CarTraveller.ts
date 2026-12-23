@@ -16,7 +16,7 @@ import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
 import { absorbBump, damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
-import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
+import { CAR_WHEELBASE, CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
@@ -26,6 +26,10 @@ import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from '../Ve
 import { CAR_DOOR_WAIT, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, sampleCarEntry, type CarEntryFrame } from './CarEntryMotion.js';
 
 import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
+import { StuntRide } from './StuntRide.js';
+import { BoatSpray } from './BoatSpray.js';
+import type { Wreck } from './SwimTraveller.js';
+import { deckSpotAt, entryApronSpot, type TrackPiece } from '../StuntTrack.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
 const PLAYER_COLOR = 0xf2f4f8;
@@ -38,6 +42,12 @@ const WHEEL_BASE = 0.75;
 const WHEEL_TRACK = 0.8;
 /** Tallest step a wheel rolls up: kerbs, building plinths and their ramps. Higher is a wall. */
 const CLIMB = 0.08;
+/** Height of the car's origin over a stunt deck, along the deck's normal (CAR_Y over ROAD_Y). */
+const TRACK_RIDE = 0.01;
+const scratchA = new THREE.Vector3();
+const scratchB = new THREE.Vector3();
+const scratchC = new THREE.Vector3();
+const scratchM = new THREE.Matrix4();
 /** Points checked for collisions, as shares of half length and half width: corners, edges, centre. */
 const FOOTPRINT = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]] as const;
 const CENTRE = 1 << (FOOTPRINT.length - 1);
@@ -60,6 +70,12 @@ const SQUAT_RATE = 14;
 const MAX_SQUAT = 0.015;
 /** Most the nose tips while airborne, following the flight path, in radians. */
 const MAX_AIR_PITCH = 0.6;
+/** Seconds the body takes to swing from the way a stunt track held it back to its usual stance. */
+const TRACK_BLEND = 0.4;
+/** Seconds before a car that left a piece of track can get back on that piece. */
+const REBOARD_DELAY = 0.25;
+/** Least share of its heading a car on the ground must point along a track to drive onto it. */
+const BOARD_ALIGN = 0.5;
 /** The cars a player can own: how each is fetched and built. */
 const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: number): THREE.Group | null }> = {
   civic: { load: loadCivic, create: paint => createCivic(paint, createContactShadow) },
@@ -69,6 +85,10 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
   cheetah: { load: loadCheetah, create: paint => createCheetah(paint, createContactShadow) },
   kawasaki: { load: loadKawasakiNinja, create: () => createKawasakiNinja(createContactShadow) },
 };
+/** Fetches a player car ahead of the first drive, so the trip does not start on an empty body. */
+export function preloadPlayerCar(model: CarModelId): Promise<void> {
+  return PLAYER_CARS[model].load();
+}
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;
@@ -107,8 +127,44 @@ const CRASH_MIN_SPEED = 0.12;
 /** Closing speed of the loudest crash: about 70 km/h. */
 const CRASH_FULL_SPEED = 2;
 
+/**
+ * Walls: a car meeting one more square-on than this (cosine of the angle) stops
+ * dead; anything shallower slides along it, slowed by SCRAPE_DRAG plus
+ * SCRAPE_SQUARE by how square-on it was (1/s), and turned to run with the wall
+ * at WALL_ALIGN radians per cell travelled. Steering into a wall pushes the
+ * body out by up to the last of PIVOT_PUSH (cells) so it can still turn.
+ */
+const HEAD_ON = 0.8;
+const SCRAPE_DRAG = 0.6;
+const SCRAPE_SQUARE = 4;
+const WALL_ALIGN = 4;
+const PIVOT_PUSH = [0.003, 0.008, 0.016];
+/** Pressed nose-on against a wall with the wheels turned, the car scrubs round as if rolling this fast (cells/s). */
+const WALL_CREEP = 0.25;
+/** Distances (cells) felt round a point that hits a wall for its open side, nearest first. */
+const WALL_PROBE = [0.02, 0.05, 0.1];
 /** Largest distance moved per collision substep. */
 const SUBSTEP = 0.08;
+/**
+ * Water: the car fords anything up to WADE_DEPTH cells from dry land (a
+ * puddle, a pond, a stream a cell wide), dragged back by WADE_DRAG plus
+ * WADE_DEEP_DRAG as it gets deeper (1/s). Past that the bottom drops away.
+ */
+const WADE_DEPTH = 0.55;
+const WADE_DRAG = 0.6;
+const WADE_DEEP_DRAG = 2.4;
+/** Height of the water's surface, as the boats float at it. */
+const WATER_Y = 0.012;
+/** Seconds to go under, how far below the surface the roof ends up, and the nose-down tilt on the way. */
+const SINK_TIME = 2.6;
+const SINK_BELOW = 0.06;
+const SINK_PITCH = 0.35;
+/** How fast the water stops a car that drove in (1/s). */
+const SINK_DRAG = 2.5;
+/** Seconds the wreck stays in sight once under, before it is taken away. */
+const SINK_LINGER = 0.8;
+/** Seconds after going in that the driver gets out and swims. */
+const SWIM_OUT = 0.7;
 /** How far from a clicked spot, in cells, the car may be placed on a road. */
 const MAX_PICK_DISTANCE = 6;
 /** Body lean: radians of pitch per cell/s² and of roll per cell/s² of cornering. */
@@ -188,6 +244,14 @@ export class CarTraveller implements Traveller {
   /** Height of the surface under the car's centre: road, sidewalk, plinth or deck. */
   private floor = ROAD_Y;
   private surfaceRoll = 0;
+  /** The stunt track holding the car, while it rides one. */
+  private ride: StuntRide | null = null;
+  /** The body's attitude when it left the track, and how much of it still shows (1 → 0). */
+  private trackPose = new THREE.Quaternion();
+  private trackBlend = 0;
+  /** The piece just left, and seconds until it can be boarded again. */
+  private leftPiece: TrackPiece | null = null;
+  private leftFor = 0;
   /** The garage or gas station forecourt we are on, if any. */
   private services = new ServiceStop();
   private exiting: number | null = null;
@@ -198,6 +262,15 @@ export class CarTraveller implements Traveller {
   private exitStart = new THREE.Vector3();
   private entryFrame: CarEntryFrame & { swing: number } = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   private glass: Array<{ mesh: THREE.Mesh; original: THREE.Material; occupied: THREE.Material }> = [];
+  /** Water thrown up by the wheels and by a car going in; it lives in world space. */
+  private spray = new BoatSpray();
+  readonly environment: THREE.Object3D = this.spray.points;
+  /** Droplets owed to the wheels' wash, carried between frames. */
+  private washDebt = 0;
+  /** Seconds since the car went into deep water, while it sinks; null until then. */
+  private sinking: number | null = null;
+  /** How far the body has gone down into the water. */
+  private sunk = 0;
 
   private get motorcycle(): boolean { return this.body.children[0]?.userData.vehicleModel === 'kawasaki'; }
   get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
@@ -313,7 +386,18 @@ export class CarTraveller implements Traveller {
     return true;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+  /**
+   * Which way to point along a road through (x, z): the one of `yaw` and its reverse
+   * nearer `facing` that isn't blocked, or just `yaw` with no preference; null if blocked.
+   */
+  private alongRoad(world: ExploreWorld, x: number, z: number, yaw: number, facing?: number): number | null {
+    const reverse = yaw + Math.PI;
+    const options = facing === undefined ? [yaw]
+      : Math.abs(angleDelta(facing, yaw)) <= Math.PI / 2 ? [yaw, reverse] : [reverse, yaw];
+    return options.find((option) => !this.blocked(world, x, z, option)) ?? null;
+  }
+
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
     const nearby = !resume && world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
     if (nearby && this.board(world, nearby)) return true;
     let best: { x: number; z: number; yaw: number } | null = null;
@@ -330,8 +414,8 @@ export class CarTraveller implements Traveller {
       const dist = (x - tx) ** 2 + (z - tz) ** 2;
       if (dist >= bestDist) continue;
       // Pointing along the road: an NS road runs along z.
-      const yaw = b.orientation === 'NS' ? -Math.PI / 2 : 0;
-      if (this.blocked(world, x, z, yaw)) continue;
+      const yaw = this.alongRoad(world, x, z, b.orientation === 'NS' ? -Math.PI / 2 : 0, facing);
+      if (yaw === null) continue;
       best = { x, z, yaw };
       bestDist = dist;
     }
@@ -342,8 +426,9 @@ export class CarTraveller implements Traveller {
           const x = cx + 0.5, z = cz + 0.5;
           const dist = (x - tx) ** 2 + (z - tz) ** 2;
           if (dist >= bestDist || world.surfaceAt(x, z) !== 'road') continue;
-          const yaw = world.surfaceAt(x + 1, z) === 'road' || world.surfaceAt(x - 1, z) === 'road' ? 0 : -Math.PI / 2;
-          if (this.blocked(world, x, z, yaw)) continue;
+          const yaw = this.alongRoad(world, x, z,
+            world.surfaceAt(x + 1, z) === 'road' || world.surfaceAt(x - 1, z) === 'road' ? 0 : -Math.PI / 2, facing);
+          if (yaw === null) continue;
           best = { x, z, yaw };
           bestDist = dist;
         }
@@ -370,14 +455,16 @@ export class CarTraveller implements Traveller {
 
   private solid(world: ExploreWorld, x: number, z: number): boolean {
     const s = world.surfaceAt(x, z);
-    if (s === 'water' || s === 'steep' || s === 'outside') return true;
+    // Water is not a wall: shallow water is forded and deep water swallows the car (see update).
+    if (s === 'steep' || s === 'outside') return true;
     // Up on a bridge, the parapets stand inside the deck's edge.
     const p = this.parapet;
     if (p && deckLiftAt(x, z) > 0.05
       && [[p, 0], [-p, 0], [0, p], [0, -p]].some(([ox, oz]) => world.surfaceAt(x + ox, z + oz) === 'water')) return true;
     // Curbs, sidewalks and building plinths are driveable; actual buildings and tall props are not.
     if (!world.obstacles) return s === 'lot';
-    const y = this.surfaceY(world, x, z, this.footing());
+    // In the air the wheels are where the car is, so it clears anything lower than them.
+    const y = Math.max(this.surfaceY(world, x, z, this.footing()), this.airborne ? this.footing() : -Infinity);
     return world.obstacles.hits(x, z, 0, y + CLIMB, y + this.top);
   }
 
@@ -408,12 +495,16 @@ export class CarTraveller implements Traveller {
 
   /** What the engine is doing, for its sound. */
   engineState(): EngineState {
-    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled };
+    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled && this.sinking === null };
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     if (this.target && !this.owner?.isControlled(this.target)) {
       this.handoff = this.getOut();
+      return;
+    }
+    if (this.sinking !== null) {
+      this.sink(dt, input, world);
       return;
     }
     const doorModel = this.body.children[0];
@@ -422,6 +513,8 @@ export class CarTraveller implements Traveller {
       this.holdStill(dt);
       return;
     }
+    // On a stunt track the doors stay shut until the car is back on the ground.
+    if (input.use && this.ride) input = { ...input, use: false };
     if (input.use && this.exiting === null) {
       if (this.motorcycle || hasVehicleDoors(doorModel)) {
         this.exiting = 0;
@@ -463,11 +556,20 @@ export class CarTraveller implements Traveller {
     // An empty tank cuts the engine: the car only coasts and brakes.
     this.dynamics.fuelled = vehicleFuel(model) > 0;
     this.throttle = input.forward || input.back;
+    this.leftFor = Math.max(0, this.leftFor - dt);
+    this.trackBlend = Math.max(0, this.trackBlend - dt / TRACK_BLEND);
     for (let i = 0; i < steps; i++) {
+      if (this.ride) {
+        wheelTravel += this.rideTrack(world, h, input);
+        continue;
+      }
       // In the air the wheels have no grip: the car keeps its speed and heading.
       if (!this.airborne) {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
         this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
+        // Wading: the water holds the car back, the more the deeper it is.
+        const depth = this.depth(world);
+        if (depth > 0) this.v *= Math.exp(-h * (WADE_DRAG + WADE_DEEP_DRAG * Math.min(1, depth / WADE_DEPTH)));
       }
       const x = this.x, z = this.z, sign = Math.sign(this.v);
       this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate);
@@ -491,7 +593,8 @@ export class CarTraveller implements Traveller {
         right: turning && input.right && !input.left,
       };
     }
-    this.bumpTraffic(world);
+    // Up on a track the car passes over traffic rather than into it.
+    if (!this.ride) this.bumpTraffic(world);
 
     // The body squats under power, dives under braking and leans out of turns.
     const ease = 1 - Math.exp(-dt * 8);
@@ -501,7 +604,16 @@ export class CarTraveller implements Traveller {
       : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
     this.roll += (bank - this.roll) * ease;
     this.updateChaseCamera(dt);
-    this.settle(world, dt);
+    if (!this.ride) {
+      const was = this.footing();
+      this.settle(world, dt);
+      this.boardTrack(world, was);
+      // Wheels down past the shallows: the bottom drops away and the car goes in.
+      if (!this.airborne && !this.ride && this.depth(world) > WADE_DEPTH) this.plunge(world);
+    } else {
+      [this.squat, this.squatVel] = spring(this.squat, this.squatVel, 0, SQUAT_RATE, dt);
+    }
+    this.wash(dt, world);
     this.pose();
     this.updateDriver(dt);
     const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
@@ -529,8 +641,8 @@ export class CarTraveller implements Traveller {
   }
 
   private move(world: ExploreWorld, h: number, yawRate: number): void {
-    const yaw = this.yaw + yawRate * h;
-    if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
+    // Turning against a wall swings the body off it instead of locking the steering.
+    if (yawRate) this.turnAgainstWall(world, this.yaw + yawRate * h);
 
     // Speed is along the surface (or the launch path): on a slope less of it is over the ground.
     const run = this.v * Math.cos(this.climb) * h;
@@ -539,17 +651,119 @@ export class CarTraveller implements Traveller {
     if (!this.blocked(world, this.x + dx, this.z + dz, this.yaw)) {
       this.x += dx;
       this.z += dz;
+      this.scraping = false;
       return;
     }
+    if (this.glance(world, h, dx, dz)) return;
     // Scrape along the wall on whichever axis is free.
     const slideX = Math.abs(dx) > 1e-5 && !this.blocked(world, this.x + dx, this.z, this.yaw);
     const slideZ = !slideX && Math.abs(dz) > 1e-5 && !this.blocked(world, this.x, this.z + dz, this.yaw);
     if (slideX) this.x += dx;
     else if (slideZ) this.z += dz;
     // A head-on impact stops the car instead of producing a rubbery bounce.
-    if (!slideX && !slideZ) this.hitWall(world, Math.cos(this.yaw) * Math.sign(this.v), -Math.sin(this.yaw) * Math.sign(this.v));
-    this.v *= slideX || slideZ ? 0.96 : 0;
-    if (!slideX && !slideZ) this.dynamics.reset();
+    if (slideX || slideZ) {
+      this.v *= Math.exp(-h * SCRAPE_DRAG);
+      return;
+    }
+    this.hitWall(world, Math.cos(this.yaw) * Math.sign(this.v), -Math.sin(this.yaw) * Math.sign(this.v));
+    // Pushing on into the wall with the wheels turned scrubs the nose round along it.
+    const steer = this.dynamics.steer;
+    if (this.throttle && Math.abs(steer) > 1e-3) {
+      const creep = Math.sign(this.v || 1) * Math.max(Math.abs(run) / h, WALL_CREEP) * h;
+      this.turnAgainstWall(world, this.yaw + creep * Math.tan(steer) / CAR_WHEELBASE);
+    }
+    this.v = 0;
+    // Stopped, but the wheels stay turned so the car can steer away.
+    this.dynamics.stopDead();
+  }
+
+  private turnAgainstWall(world: ExploreWorld, yaw: number): void {
+    if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
+    else this.pivotOffWall(world, yaw);
+  }
+
+  /** Whether the car is already sliding along a wall (so a scrape thuds once, not every step). */
+  private scraping = false;
+
+  /**
+   * Which way is out of whatever the footprint at this pose touches: felt
+   * round each point that hits for the side the wall is open to, or failing
+   * that, from those points towards the middle of the car. Null if nothing new is hit.
+   */
+  private wallNormal(world: ExploreWorld, x: number, z: number, yaw: number): { nx: number; nz: number } | null {
+    const mask = this.contacts(world, x, z, yaw) & ~this.stuck & ~CENTRE;
+    if (!mask) return null;
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw), rx = -fz, rz = fx;
+    let gx = 0, gz = 0, cx = 0, cz = 0;
+    FOOTPRINT.forEach(([a, b], i) => {
+      if (!(mask & 1 << i)) return;
+      const ox = fx * this.halfLength * a + rx * this.halfWidth * b;
+      const oz = fz * this.halfLength * a + rz * this.halfWidth * b;
+      cx -= ox;
+      cz -= oz;
+      const px = x + ox, pz = z + oz;
+      for (const e of WALL_PROBE) {
+        const sx = Number(this.solid(world, px - e, pz)) - Number(this.solid(world, px + e, pz));
+        const sz = Number(this.solid(world, px, pz - e)) - Number(this.solid(world, px, pz + e));
+        if (!sx && !sz) continue;
+        gx += sx;
+        gz += sz;
+        break;
+      }
+    });
+    const [nx, nz] = Math.hypot(gx, gz) > 1e-6 ? [gx, gz] : [cx, cz];
+    const length = Math.hypot(nx, nz);
+    return length < 1e-6 ? null : { nx: nx / length, nz: nz / length };
+  }
+
+  /** Steered into a wall: push the car out a little so it can turn to the new yaw. */
+  private pivotOffWall(world: ExploreWorld, yaw: number): void {
+    const n = this.wallNormal(world, this.x, this.z, yaw);
+    if (!n) return;
+    for (const push of PIVOT_PUSH) {
+      const x = this.x + n.nx * push, z = this.z + n.nz * push;
+      if (this.blocked(world, x, z, yaw)) continue;
+      this.x = x;
+      this.z = z;
+      this.yaw = yaw;
+      return;
+    }
+  }
+
+  /**
+   * A glancing hit: slide along the wall, losing the part of the motion that
+   * went into it, and turn the car to run with the wall. False for a head-on hit.
+   */
+  private glance(world: ExploreWorld, h: number, dx: number, dz: number): boolean {
+    const n = this.wallNormal(world, this.x + dx, this.z + dz, this.yaw);
+    const length = Math.hypot(dx, dz);
+    if (!n || length < 1e-7) return false;
+    const into = -(dx * n.nx + dz * n.nz) / length;
+    if (into > HEAD_ON) return false;
+    const along = dx * n.nx + dz * n.nz;
+    const sx = dx - along * n.nx, sz = dz - along * n.nz;
+    // A hair out of the wall as it slides, so a rough edge does not catch it.
+    const out = Math.max(0, into) * 2e-3;
+    let moved = false;
+    for (const [x, z] of [[this.x + sx + n.nx * out, this.z + sz + n.nz * out], [this.x + sx, this.z + sz]]) {
+      if (this.blocked(world, x, z, this.yaw)) continue;
+      this.x = x;
+      this.z = z;
+      moved = true;
+      break;
+    }
+    if (!moved) return false;
+    if (!this.scraping && into > 0.35) {
+      const speed = Math.abs(this.v) * into;
+      if (speed > CRASH_MIN_SPEED) world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
+    }
+    this.scraping = true;
+    // The wall takes speed by how square-on it was met, and turns the car to run along it.
+    this.v *= Math.exp(-h * (SCRAPE_DRAG + SCRAPE_SQUARE * Math.max(0, into)));
+    const heading = Math.atan2(-sz, sx) + (this.v < 0 ? Math.PI : 0);
+    const most = WALL_ALIGN * Math.abs(this.v) * h;
+    this.turnAgainstWall(world, this.yaw + THREE.MathUtils.clamp(angleDelta(this.yaw, heading), -most, most));
+    return true;
   }
 
   /**
@@ -625,6 +839,7 @@ export class CarTraveller implements Traveller {
 
   /** Forecourt status first; otherwise a warning when the tank runs low. */
   prompt(): string | null {
+    if (this.sinking !== null) return `${this.motorcycle ? 'The bike is' : 'Your car is'} going under… · E get out`;
     if (this.entering) return this.motorcycle ? 'Mounting the bike…' : 'Getting into the car…';
     if (this.exiting !== null) return this.motorcycle ? 'Getting off the bike…' : 'Getting out of the car…';
     const model = this.body.children[0];
@@ -648,6 +863,126 @@ export class CarTraveller implements Traveller {
       damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
       this.dynamics.damage = vehicleDamage(model);
     }
+  }
+
+  /** How far out into water the car's centre is, in cells; 0 on land and on a bridge. */
+  private depth(world: ExploreWorld): number {
+    if (world.surfaceAt(this.x, this.z) !== 'water') return 0;
+    return world.shoreDistance?.(this.x, this.z, 1) ?? 1;
+  }
+
+  /** Drove off the shallows into deep water: a splash, and the car starts to go down. */
+  private plunge(world: ExploreWorld): void {
+    this.sinking = 0;
+    const speed = Math.abs(this.v);
+    const dir = Math.sign(this.v || 1);
+    const fx = Math.cos(this.yaw) * dir, fz = -Math.sin(this.yaw) * dir;
+    const strength = Math.min(1, 0.3 + speed / 1.5);
+    this.spray.burst((this.x + fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z + fz * this.halfLength) * CELL_SIZE, fx, fz, strength);
+    this.spray.burst((this.x - fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z - fz * this.halfLength) * CELL_SIZE, -fz, fx, strength * 0.5);
+    world.onSplash?.(strength);
+    this.throttle = false;
+    this.dynamics.slip = this.dynamics.yawRate = 0;
+    const model = this.body.children[0];
+    if (model) model.userData.lamps = { brake: false, left: false, right: false };
+  }
+
+  /**
+   * Going down: carried on a little by its own way, nose first, bubbling. A
+   * moment after it goes in (or at E) the driver gets out and swims; the car
+   * goes on sinking behind them as a wreck (see abandon).
+   */
+  private sink(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    const was = this.sinking!;
+    this.sinkStep(dt);
+    if (this.target) this.owner!.syncControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: this.v });
+    else world.traffic.setPlayer(null);
+    // Asked for once, as the driver gets free or at E: a failed handoff is not retried every frame.
+    const free = was < SWIM_OUT && this.sinking! >= SWIM_OUT;
+    if (free || (input.use && was > 0)) {
+      const model = this.body.children[0];
+      if (model && hasVehicleDoors(model)) setVehicleDoor(model, this.driverSide, true);
+      this.handoff = { ...this.getOut(), kind: 'swim', exact: true, fallback: 'walk' };
+    }
+  }
+
+  /** One frame of going under. */
+  private sinkStep(dt: number): void {
+    dt = Math.max(0, Math.min(dt, 0.25));
+    this.sinking! += dt;
+    this.v *= Math.exp(-dt * SINK_DRAG);
+    this.x += Math.cos(this.yaw) * this.v * dt;
+    this.z -= Math.sin(this.yaw) * this.v * dt;
+    const t = Math.min(1, this.sinking! / SINK_TIME);
+    this.sunk = (this.top + SINK_BELOW) * t * t;
+    // The engine is the heavy end: the nose goes first.
+    const ease = 1 - Math.exp(-dt * 2);
+    this.surfacePitch += (-SINK_PITCH - this.surfacePitch) * ease;
+    this.surfaceRoll += (0 - this.surfaceRoll) * ease;
+    this.pitch += (0 - this.pitch) * ease;
+    this.roll += (0 - this.roll) * ease;
+    this.throttle = false;
+    this.dynamics.synchronize(0);
+    // Air escaping from the cabin.
+    this.washDebt += (40 * (1 - t) + 6) * dt;
+    while (this.washDebt >= 1) {
+      this.washDebt -= 1;
+      const a = (Math.random() - 0.5) * 2 * this.halfLength, b = (Math.random() - 0.5) * 2 * this.halfWidth;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      this.spray.emit((this.x + fx * a - fz * b) * CELL_SIZE, WATER_Y, (this.z + fz * a + fx * b) * CELL_SIZE,
+        (Math.random() - 0.5) * 0.1, 0.15 + Math.random() * 0.25, (Math.random() - 0.5) * 0.1,
+        0.006 + Math.random() * 0.01, 0.3 + Math.random() * 0.3);
+    }
+    this.spray.update(dt, () => WATER_Y);
+    this.updateChaseCamera(dt);
+    this.pose();
+    this.updateDriver(dt);
+  }
+
+  /**
+   * The driver has swum off: what is left is the car going down, for whoever
+   * now has the player to keep moving until it is under, and then dispose of.
+   * Null if the car is not sinking.
+   */
+  abandon(): Wreck | null {
+    if (this.sinking === null) return null;
+    return {
+      object: this.object,
+      update: (dt) => {
+        this.sinkStep(dt);
+        return this.sinking! >= SINK_TIME + SINK_LINGER;
+      },
+      dispose: () => {
+        this.object.removeFromParent();
+        this.dispose();
+      },
+    };
+  }
+
+  /** Spray off the wheels while fording, and the droplets already in the air. */
+  private wash(dt: number, world: ExploreWorld): void {
+    const depth = this.airborne || this.ride ? 0 : this.depth(world);
+    const speed = Math.min(1, Math.abs(this.v) / 1.5);
+    if (depth > 0 && speed > 0.03) {
+      this.washDebt += (30 + 220 * speed) * dt;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      const rx = -fz, rz = fx;
+      const dir = Math.sign(this.v);
+      while (this.washDebt >= 1) {
+        this.washDebt -= 1;
+        // From a wheel, thrown out to its side and up, the front ones harder.
+        const a = Math.random() < 0.6 ? dir : -dir;
+        const b = Math.random() < 0.5 ? -1 : 1;
+        const axle = this.halfLength * WHEEL_BASE, track = this.halfWidth * WHEEL_TRACK;
+        const x = (this.x + fx * axle * a + rx * track * b) * CELL_SIZE, z = (this.z + fz * axle * a + rz * track * b) * CELL_SIZE;
+        const out = (0.15 + 0.5 * speed) * (0.6 + Math.random() * 0.8);
+        const v = this.v * CELL_SIZE * 0.4;
+        this.spray.emit(x, WATER_Y + 0.005, z,
+          fx * v + rx * b * out, 0.2 + 0.6 * speed * Math.random(), fz * v + rz * b * out,
+          0.007 + Math.random() * 0.01 + 0.01 * speed, 0.3 + Math.random() * 0.35);
+      }
+    } else this.washDebt = 0;
+    this.spray.update(dt, () => WATER_Y);
   }
 
   /** Ran nose (or tail) first into a wall moving along (dx, dz). */
@@ -780,11 +1115,134 @@ export class CarTraveller implements Traveller {
     }
   }
 
+  /**
+   * One substep riding a stunt track: the pedals as on a road, steering
+   * across the deck. Returns the distance the wheels rolled.
+   */
+  private rideTrack(world: ExploreWorld, h: number, input: ExploreInput): number {
+    const ride = this.ride!;
+    const steer = Number(input.right) - Number(input.left);
+    // Tracks let every car reach its full top speed.
+    const v = this.dynamics.step(h, this.v, { ...input, left: false, right: false }, true, 2);
+    const next = ride.step(h, v, steer, this.halfWidth);
+    if (next === null) {
+      this.leaveTrack(world);
+      return v * h;
+    }
+    this.v = next;
+    const at = ride.contact(scratchA);
+    this.x = at.x;
+    this.z = at.z;
+    this.rideY = at.y + CAR_Y - ROAD_Y;
+    this.yaw = ride.aim();
+    this.dynamics.yawRate = 0;
+    return next * h;
+  }
+
+  /** Off the end of a track, or fallen from it: carry on as a projectile with the velocity it had. */
+  private leaveTrack(world: ExploreWorld): void {
+    const ride = this.ride!;
+    this.ride = null;
+    this.leftPiece = ride.piece;
+    this.leftFor = REBOARD_DELAY;
+    this.trackPose.copy(this.object.quaternion);
+    this.trackBlend = 1;
+    const vel = ride.leaving;
+    // Point the way the nose points over the ground, or keep the track's line when it points straight up or down.
+    const f = ride.forward(scratchB);
+    const flat = Math.hypot(f.x, f.z);
+    this.yaw = flat > 0.3 ? Math.atan2(-f.z, f.x) : ride.aim();
+    this.v = vel.x * Math.cos(this.yaw) - vel.z * Math.sin(this.yaw);
+    this.vy = vel.y;
+    this.climb = 0;
+    this.dynamics.slip = 0;
+    this.dynamics.synchronize(this.v);
+    const at = ride.contact(scratchA);
+    this.x = at.x;
+    this.z = at.z;
+    this.rideY = at.y + CAR_Y - ROAD_Y;
+    this.surfacePitch = THREE.MathUtils.clamp(Math.atan2(vel.y, Math.max(Math.abs(this.v), 0.3)) * Math.sign(this.v || 1), -MAX_AIR_PITCH, MAX_AIR_PITCH);
+    this.surfaceRoll = 0;
+    // Clear of the ground already: flying.
+    const ground = world.groundY?.(this.x, this.z) ?? groundAt(this.x, this.z) + ROAD_Y;
+    this.airborne = at.y - ground > DROOP;
+  }
+
+  /**
+   * Drive or drop onto a stunt track under the car: rolling onto a deck at
+   * road level heading along it, or coming down onto one from the air
+   * (`was` is the wheels' height before this frame's fall).
+   */
+  private boardTrack(world: ExploreWorld, was: number): void {
+    const stunts = world.obstacles?.stunts;
+    if (!stunts) return;
+    const falling = this.airborne || this.vy < 0;
+    const feet = this.rideY - (CAR_Y - ROAD_Y);
+    const usable = (p: TrackPiece | null): p is TrackPiece => !!p && !(p === this.leftPiece && this.leftFor > 0);
+    let piece = stunts.at(this.x, this.z);
+    let spot = usable(piece) ? deckSpotAt(piece, this.x, this.z, feet, falling ? Infinity : CLIMB) : null;
+    if (!spot && !falling) {
+      // Nose over the foot of a track: get on now, before the deck rises under it.
+      const ahead = stunts.at(this.x + Math.cos(this.yaw) * this.halfLength, this.z - Math.sin(this.yaw) * this.halfLength);
+      const entry = usable(ahead) ? entryApronSpot(ahead, this.x, this.z) : null;
+      if (entry && Math.abs(entry.y - feet) <= CLIMB) { piece = ahead; spot = entry; }
+    }
+    if (!spot || !piece) return;
+    // From the air: only once it has come down through the deck this frame.
+    if (falling && !(spot.y <= was + 1e-3 && spot.y >= feet - CLIMB)) return;
+    const heading = this.yaw + this.dynamics.slip;
+    const over = this.v * Math.cos(this.climb);
+    const vel = scratchA.set(Math.cos(heading) * over, falling ? this.vy : this.v * Math.sin(this.climb), -Math.sin(heading) * over);
+    const t = spot.frame.t;
+    const along = Math.cos(this.yaw) * t.x - Math.sin(this.yaw) * t.z;
+    const flatT = Math.hypot(t.x, t.z);
+    if (!falling && Math.abs(along) < BOARD_ALIGN * flatT) return;
+    const sign: 1 | -1 = along >= 0 ? 1 : -1;
+    const impact = Math.max(0, -vel.dot(spot.frame.n));
+    this.ride = new StuntRide(piece, spot.s, spot.offset, sign);
+    this.v = vel.dot(t) * sign;
+    this.dynamics.synchronize(this.v);
+    this.airborne = false;
+    this.vy = this.kerb = 0;
+    this.climb = 0;
+    this.surfacePitch = this.surfaceRoll = 0;
+    this.trackBlend = 0;
+    this.rideY = spot.y + CAR_Y - ROAD_Y;
+    this.yaw = this.ride.aim();
+    if (falling) this.touchDown(world, impact);
+  }
+
+  /** The springs take a landing; a hard one dents the car. */
+  private touchDown(world: ExploreWorld, impact: number): void {
+    this.squatVel -= impact * LANDING_SQUAT;
+    if (impact < HARD_LANDING) return;
+    world.onCrash?.(Math.min(1, impact / CRASH_FULL_SPEED));
+    const model = this.body.children[0];
+    const dent = model ? absorbBump(model, impact) : 0;
+    if (model && dent > 0) {
+      const dx = Math.cos(this.yaw), dz = -Math.sin(this.yaw);
+      damageVehicle(model, this.x + dx * this.halfLength, this.z + dz * this.halfLength, -dx, -dz, dent, CELL_SIZE);
+      this.dynamics.damage = vehicleDamage(model);
+    }
+  }
+
   private pose(): void {
-    this.object.position.set(this.x * CELL_SIZE, this.rideY + this.kerb, this.z * CELL_SIZE);
-    // Tilt with the surface under the wheels; the body's own pitch and roll from driving sit on top.
-    this.object.rotation.set(0, this.yaw, this.surfacePitch);
-    this.body.rotation.set(this.roll + this.surfaceRoll, 0, this.pitch);
+    const ride = this.ride;
+    if (ride) {
+      // Square to the deck however it turns: nose along it, roof off it.
+      const at = ride.contact(scratchA);
+      const n = ride.frame.n, f = ride.forward(scratchB);
+      this.object.position.set(at.x * CELL_SIZE + n.x * TRACK_RIDE, at.y + n.y * TRACK_RIDE, at.z * CELL_SIZE + n.z * TRACK_RIDE);
+      this.object.quaternion.setFromRotationMatrix(scratchM.makeBasis(f, n, scratchC.crossVectors(f, n).normalize()));
+      this.body.rotation.set(0, 0, this.pitch);
+    } else {
+      this.object.position.set(this.x * CELL_SIZE, this.rideY + this.kerb - this.sunk, this.z * CELL_SIZE);
+      // Tilt with the surface under the wheels; the body's own pitch and roll from driving sit on top.
+      this.object.rotation.set(0, this.yaw, this.surfacePitch);
+      this.body.rotation.set(this.roll + this.surfaceRoll, 0, this.pitch);
+      // Just off a track: swing round from how it held the car.
+      if (this.trackBlend > 0) this.object.quaternion.slerpQuaternions(this.object.quaternion.clone(), this.trackPose, this.trackBlend * this.trackBlend);
+    }
     this.driverRoot.rotation.copy(this.body.rotation);
     this.body.position.y = this.driverRoot.position.y = this.squat;
   }
@@ -928,6 +1386,14 @@ export class CarTraveller implements Traveller {
 
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
+    if (view === 1 && this.ride) {
+      // From the bonnet, round the loop with the car.
+      const f = this.ride.forward(scratchB), n = this.ride.frame.n, p = this.object.position;
+      out.position.copy(p).addScaledVector(f, this.halfLength * .35 * CELL_SIZE).addScaledVector(n, this.top * .85 * CELL_SIZE);
+      out.look.copy(p).addScaledVector(f, 3 * CELL_SIZE).addScaledVector(n, this.top * .75 * CELL_SIZE);
+      out.rigid = true;
+      return;
+    }
     if (view === 1) {
       const hx = Math.cos(this.yaw), hz = -Math.sin(this.yaw);
       out.position.set(cx + hx * this.halfLength * .35, this.rideY + this.kerb + this.top * .85, cz + hz * this.halfLength * .35);
@@ -950,6 +1416,7 @@ export class CarTraveller implements Traveller {
 
   dispose(): void {
     this.disposed = true;
+    this.spray.dispose();
     this.driver?.dispose();
     this.driver = null;
     for (const { mesh, original, occupied } of this.glass) {

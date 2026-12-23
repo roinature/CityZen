@@ -1,3 +1,4 @@
+import { isStuntPiece } from '../logic/stuntTrack.js';
 import { operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
@@ -725,7 +726,7 @@ export class CityRoom {
       ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
       ...(effOrientation ? { orientation: effOrientation } : {}),
       ...(flipped ? { flipped } : {}),
-      ...(type === BuildingType.STUNT_RAMP && isHeading(heading) ? { heading } : {}),
+      ...(isStuntPiece(type) && isHeading(heading) ? { heading } : {}),
       ...(isRoad(type) ? getAdjoiningBridgeLook(this.state.grid, this.state.buildings, { position, type, orientation: effOrientation }) : {}),
       // An upgraded bridge keeps the style and paint it had.
       ...(oldLook?.bridgeStyle ? { bridgeStyle: oldLook.bridgeStyle } : {}),
@@ -1066,8 +1067,8 @@ export class CityRoom {
           building.id,
         )
       : (orientation ?? building.orientation);
-    // A stunt ramp keeps the way it points unless it is turned as it moves.
-    const effHeading = building.type === BuildingType.STUNT_RAMP ? heading ?? building.heading : undefined;
+    // A stunt piece keeps the way it points unless it is turned as it moves.
+    const effHeading = isStuntPiece(building.type) ? heading ?? building.heading : undefined;
 
     if (
       position.x === building.position.x

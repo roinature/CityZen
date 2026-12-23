@@ -79,6 +79,46 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Spectator Stand', description: 'A small grandstand turns every jump into a show.', happinessBonus: 2 },
     { name: 'Floodlit Stunt Arena', description: 'Lights and a landing zone draw weekend crowds.', happinessBonus: 4 },
   ]),
+  [BuildingType.STUNT_STRAIGHT]: makeTiers([
+    { name: 'Fresh Deck Paint', description: 'Bright edge lines show drivers where the deck ends.', happinessBonus: 1 },
+    { name: 'Trackside Banners', description: 'Sponsor banners line the run.', happinessBonus: 2 },
+    { name: 'Timing Gantry', description: 'A lap timer over the track logs every run.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_CLIMB]: makeTiers([
+    { name: 'Grit-Coated Climb', description: 'Grit on the deck keeps tyres biting on the way up.', happinessBonus: 1 },
+    { name: 'Steel Trestles', description: 'Heavier legs hold the climb steady at speed.', happinessBonus: 2 },
+    { name: 'Summit Lookout', description: 'A viewing deck at the top draws a crowd.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_LANDING]: makeTiers([
+    { name: 'Shock-Absorbing Deck', description: 'A sprung deck softens hard touchdowns.', happinessBonus: 1 },
+    { name: 'Landing Lights', description: 'Lit landing marks show where to come down.', happinessBonus: 2 },
+    { name: 'Crash Netting', description: 'Nets along the ramp catch anything that bounces.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_TURN_LEFT]: makeTiers([
+    { name: 'Steeper Banking', description: 'A deeper bank holds cars round the corner.', happinessBonus: 1 },
+    { name: 'Kerb Rumble Strips', description: 'Painted kerbs mark the racing line.', happinessBonus: 2 },
+    { name: 'Corner Grandstand', description: 'Seats on the inside watch every slide.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_TURN_RIGHT]: makeTiers([
+    { name: 'Banked Deck Plates', description: 'New plates on the bank give more grip.', happinessBonus: 1 },
+    { name: 'Apex Markers', description: 'Cones mark the apex of the turn.', happinessBonus: 2 },
+    { name: 'Hairpin Viewing Stand', description: 'A stand on the corner watches the pack go round.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_LOOP]: makeTiers([
+    { name: 'Reinforced Loop Ring', description: 'A stiffer ring takes the load at the top.', happinessBonus: 1 },
+    { name: 'Loop Floodlights', description: 'Lights round the ring make night runs a show.', happinessBonus: 2 },
+    { name: 'Loop Spectator Gallery', description: 'A gallery under the loop watches cars pass overhead.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_CORKSCREW]: makeTiers([
+    { name: 'Tube Bracing', description: 'Bracing hoops keep the twist true.', happinessBonus: 1 },
+    { name: 'Spiral Light Strip', description: 'A light strip follows the roll round the tube.', happinessBonus: 2 },
+    { name: 'Corkscrew Camera Rig', description: 'Cameras film every barrel roll for the big screen.', happinessBonus: 4 },
+  ]),
+  [BuildingType.STUNT_WALL_RIDE]: makeTiers([
+    { name: 'Grippy Wall Panels', description: 'Textured panels keep tyres on the wall.', happinessBonus: 1 },
+    { name: 'Painted Wall Art', description: 'A mural on the wall makes a backdrop for the riders.', happinessBonus: 2 },
+    { name: 'Wall Ride Arena', description: 'Stands face the wall for the boldest runs.', happinessBonus: 4 },
+  ]),
 
   // === ENERGY ===
   [BuildingType.ENERGY_SUBSTATION]: makeTiers([

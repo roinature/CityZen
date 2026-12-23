@@ -712,6 +712,7 @@ export class CityRenderer {
       const boxes: Obstacle[] = [...footprints];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
+      this.obstacles.stunts = this.buildings.getStuntTrack();
       return this.obstacles;
     });
   }
@@ -809,6 +810,18 @@ export class CityRenderer {
       }
     }
     this.refreshSeriesFocus();
+  }
+
+  /**
+   * Resolves once every building, tree, plant and street furniture model the town on screen asked for has arrived (or given up),
+   * so it can be shown without stand-ins. Imported models are drawn on the frame after.
+   */
+  async whenModelsReady(): Promise<void> {
+    await Promise.all([
+      ...[...this.modelsLoading].map(type => loadBuildingModel(type)),
+      this.buildings.whenModelsLoaded(),
+      this.furniture.whenModelsReady(),
+    ]);
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {

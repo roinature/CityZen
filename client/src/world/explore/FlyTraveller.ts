@@ -135,7 +135,7 @@ export class FlyTraveller implements Traveller {
     this.tilt.add(this.rotor, this.tailRotor);
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, _strict = false, resume?: ExplorePose): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, _strict = false, resume?: ExplorePose, facing?: number): boolean {
     // Anywhere in the region; a spot past it takes off from the nearest point of the town.
     const inside = world.surfaceAt(tx, tz) !== 'outside';
     this.x = inside ? tx : THREE.MathUtils.clamp(tx, 0.5, world.size - 0.5);
@@ -145,6 +145,8 @@ export class FlyTraveller implements Traveller {
     // Face into the city.
     const mid = world.size / 2;
     if (Math.hypot(mid - this.x, mid - this.z) > 2) this.yaw = Math.atan2(-(mid - this.z), mid - this.x);
+    // Coming down from the overview, keep looking the way it did.
+    if (facing !== undefined) this.yaw = facing;
     this.vx = this.vz = this.vy = this.turn = this.v = 0;
     if (resume) {
       this.yaw = resume.yaw;

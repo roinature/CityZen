@@ -5,6 +5,7 @@ import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
 import { BUS_STOP_CELLS_PER_METRE } from './BusStops.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { trackFurnitureLoad } from './furnitureLoads.js';
 
 /** Props from the PolyPixel street kit that dress a shopping street (see models/polypixel-street/README.md). */
 export const SIDEWALK_PROPS = ['newspaper-box', 'sandwich-board'] as const;
@@ -16,7 +17,7 @@ const pending = new Map<SidewalkPropKind, Promise<Part[]>>();
 function loadParts(kind: SidewalkPropKind): Promise<Part[]> {
   let request = pending.get(kind);
   if (!request) {
-    request = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    request = trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
       const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/polypixel-street/${kind}.glb`);
       const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
       scene.updateMatrixWorld(true);
@@ -36,7 +37,7 @@ function loadParts(kind: SidewalkPropKind): Promise<Part[]> {
         if (!geometry) throw new Error(`Could not merge ${kind} geometry`);
         return { geometry, material };
       });
-    }).catch(error => { pending.delete(kind); throw error; });
+    }).catch(error => { pending.delete(kind); throw error; }));
     pending.set(kind, request);
   }
   return request;

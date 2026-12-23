@@ -73,6 +73,7 @@ import { Lobby } from './ui/Lobby.js';
 import { WorldMap } from './ui/WorldMap.js';
 import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
 import { CityChatPanel } from './ui/CityChatPanel.js';
+import { findShops } from './agent/findShops.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -102,6 +103,7 @@ import { browserPascalConnection, localPascalConnection } from './desktop/pascal
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
+import { FirstCityGuide } from './ui/FirstCityGuide.js';
 import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { AgentPanel } from './ui/AgentPanel.js';
 import { TownLabels } from './ui/TownLabels.js';
@@ -211,7 +213,7 @@ const sceneManager = new SceneManager(canvas);
 const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -267,6 +269,11 @@ const exploreMode = new ExploreMode(
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets());
+// Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.
+// A saved trip to resume needs its models now; otherwise fetch the character and car once the page is idle.
+if (pendingExploreSession) exploreMode.preload(pendingExploreSession.kind);
+else if ('requestIdleCallback' in window) requestIdleCallback(() => exploreMode.preload(), { timeout: 8000 });
+else setTimeout(() => exploreMode.preload(), 3000);
 // The sea along coast sites, drawn while exploring.
 const ocean = new Ocean(sceneManager.scene, window.matchMedia('(pointer: coarse)').matches);
 exploreMode.setOcean(ocean);
@@ -274,7 +281,10 @@ boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 regionView.setHomeTown(cityRenderer);
 regionView.setHomeGrid(() => cityState?.grid ?? null);
-exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
+exploreMode.onTownChange = town => {
+  footerIndicator.toast(`Entering ${town.name}`);
+  carryTripAcrossBorder(town.cityId);
+};
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 // The explorer's own money and belongings, kept in this browser for this world.
 exploreMode.setWallet(new PlayerWallet(`cityzen_wallet_p2p_${P2P_WORLD}`, localStorage), uiRoot);
@@ -286,6 +296,7 @@ exploreMode.setGunTargets({
 exploreMode.setPoliceCaller((x, z) => carManager.callPolice(x, z));
 exploreMode.setGunshotListener(weight => soundManager.triggerGunshot(weight));
 exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
+exploreMode.setSplashListener(strength => soundManager.triggerSplash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
   if (cityId === cityState?.id) return gameClient.payCarService(service, buildingId, amount, playerId);
@@ -305,13 +316,17 @@ function setInCity(inCity: boolean): void {
 // Switch to the city screen the instant the player picks a city; the state
 // arrives a moment later and fills it in.
 const cityLoading = new CityLoading(uiRoot);
+const firstCityGuide = new FirstCityGuide(uiRoot);
 
 /** Going from one town straight to another keeps the camera's angle, and the region around them. */
 let keepViewOnArrival = false;
 
 function beginCityLoad(label: string, keepView = false): void {
+  firstCityGuide.stop();
   keepViewOnArrival = keepView;
-  stopExploring();
+  pendingFrame = null;
+  // Another town is opening: no rising out of the street into the one being left.
+  stopExploring(false, false);
   lobby.hide();
   worldMap.hide();
   cityState = null;
@@ -333,6 +348,46 @@ function beginCityLoad(label: string, keepView = false): void {
   setInCity(true);
   cityLoading.show(label, () => abortCityLoad('The city took too long to load. Please try again.'));
   soundManager.prepare(); // no-op once built; a stall here hides behind the loading screen
+}
+
+/** The framing of a town that arrived behind the loading screen, run as the screen lifts. */
+let pendingFrame: (() => void) | null = null;
+/** Longest the loading screen waits for a town's models before showing it anyway. */
+const MODEL_WAIT_MS = 8000;
+
+/**
+ * Lifts the loading screen once the town's buildings, trees, plants and street furniture have arrived (or after MODEL_WAIT_MS),
+ * so the opening zoom never shows stand-in boxes. Does nothing if another town was opened meanwhile.
+ */
+function revealWhenModelsReady(cityId: string): void {
+  cityLoading.hold('Loading the town…');
+  const timeout = new Promise<void>(resolve => setTimeout(resolve, MODEL_WAIT_MS));
+  void Promise.race([townModelsSettled(), timeout]).then(() => {
+    if (cityState?.id !== cityId || !cityLoading.isVisible()) return;
+    const frame = pendingFrame;
+    pendingFrame = null;
+    frame?.();
+    cityLoading.hide();
+    if (cityState?.ownerId === playerId && !isReadOnlyCity && !FirstCityGuide.hasCompleted()) firstCityGuide.start();
+  });
+}
+
+const nextFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
+
+/**
+ * Resolves once the town's buildings, trees, plants and street furniture, and the woods around it, have their models.
+ * The town is built on the frames after it arrives, and each build may ask for more, so this waits
+ * until a pass finds nothing left to fetch.
+ */
+async function townModelsSettled(): Promise<void> {
+  for (;;) {
+    await nextFrame();
+    await nextFrame();
+    const asked = performance.now();
+    await Promise.all([cityRenderer.whenModelsReady(), regionView.whenTreesReady()]);
+    // Nothing was loading: the wait ended at once.
+    if (performance.now() - asked < 5) return;
+  }
 }
 
 function abortCityLoad(message: string): void {
@@ -430,6 +485,7 @@ const toolbar = new Toolbar(
     buildMode.select(type, farmUse);
     buildMode.setDensity(density ?? null);
     toolbar.setActive(type, farmUse);
+    firstCityGuide.selected(type);
     utilityLayerEditor.setActiveTool('build', type);
     cityRenderer.highlightZones(isZone(type));
   },
@@ -832,6 +888,8 @@ let explorePicking: ExploreKind | null = null;
 
 function setExplorePicking(kind: ExploreKind | null): void {
   if (kind) busLineEditor.close();
+  // The player is about to choose a spot: fetch what the trip shows first meanwhile.
+  if (kind) exploreMode.preload(kind);
   explorePicking = kind;
   mapInput.onTap = kind ? pickExploreStart : null;
   canvas.classList.toggle('drive-picking', !!kind);
@@ -899,9 +957,9 @@ function toggleExplore(kind: ExploreKind): void {
 
 /** Leaves explore mode, or stops waiting for a starting spot. */
 /** `chosen` when the player ended the trip, so they arrive in whichever town they stopped in. */
-function stopExploring(chosen = false): void {
+function stopExploring(chosen = false, glide = true): void {
   setExplorePicking(null);
-  exploreMode.stop(chosen);
+  exploreMode.stop(chosen, glide);
 }
 
 function openTownPlanner(): void {
@@ -913,6 +971,7 @@ function openTownPlanner(): void {
   if (exploreMode.isActive() || explorePicking) stopExploring();
   toolbar.close();
   townPlanner.show(cityState);
+  firstCityGuide.plannerOpened();
 }
 
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
@@ -1042,18 +1101,60 @@ function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number,
     footerIndicator.toast(`Only the owner can build in ${town.name}`, 2500);
     return;
   }
+  if (carryTripInto(town, dx, dz, size)) buildOnArrival = town.cityId;
+}
+
+/** Trips that can be carried into another town: the ones that bring their own way of getting about. */
+const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'boat', 'swim']);
+
+/** Driving, walking, flying or sailing into another town of the region makes it the town on screen. */
+function carryTripAcrossBorder(cityId: string): void {
+  const at = exploreMode.getPosition();
+  const kind = exploreMode.getKind();
+  if (!at || !kind || !cityState || cityId === cityState.id || !CARRIED_TRIPS.has(kind)) return;
+  if (exploreMode.isBuilding() || pascalEditor.isOpen()) return;
+  const size = cityState.grid.length;
+  const dx = Math.floor(at.x / size), dz = Math.floor(at.z / size);
+  if (!dx && !dz) return;
+  const town = regionView.townAt(at.x * CELL_SIZE, at.z * CELL_SIZE);
+  if (town?.cityId !== cityId || crossing) return;
+  // The trip goes on while the town is opened behind it: no loading screen, no new start.
+  crossing = { cityId, dx: dx * size, dz: dz * size };
+  (async () => {
+    await gameClient.leave(playerId);
+    await gameClient.joinCity(cityId, currentPlayerName, playerId);
+  })().catch(() => {
+    if (crossing?.cityId !== cityId) return;
+    crossing = null;
+    // The quiet way failed: take the trip over the long way, through the loading screen.
+    if (exploreMode.isActive()) carryTripInto(town, dx, dz, size);
+    else travelToCity(town.cityId, town.name);
+  });
+}
+
+/** A trip crossing into another town, which is opening behind it: its origin, in the last town's cells. */
+let crossing: { cityId: string; dx: number; dz: number } | null = null;
+
+/**
+ * Opens a town of the region with the trip carried into it, at the same spot in
+ * its own cells: travelling ends the trip, and it resumes once the town opens.
+ */
+function carryTripInto(town: { cityId: string; name: string }, dx: number, dz: number, size: number): boolean {
   const session = exploreMode.getSession(town.cityId);
-  if (!session) return;
+  if (!session) return false;
   session.x -= dx * size;
   session.z -= dz * size;
   travelToCity(town.cityId, town.name);
-  // Travelling ended the trip; it resumes in the new town once that opens.
-  buildOnArrival = town.cityId;
   pendingExploreSession = session;
   restoreExploreOnArrival = true;
+  carriedTrip = true;
   exploreRestoreElapsed = 0;
   exploreSessionStore.save(session);
+  return true;
 }
+
+/** The trip waiting to resume was carried over from another town, so it goes on without a glide. */
+let carriedTrip = false;
 
 /** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
 let arrivalLook: { cityId: string; x: number; z: number } | null = null;
@@ -1289,16 +1390,40 @@ connect({
       busLineEditor.close();
       cityRenderer.clearConstruction();
     }
-    if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
-      exploreMode.stop();
+    // A trip that crossed into this town goes on in it, moved into its cells.
+    const crossed = crossing?.cityId === city.id && cityState?.id !== city.id && exploreMode.isActive() ? crossing : null;
+    if (crossing?.cityId === city.id || !exploreMode.isActive()) crossing = null;
+    if (crossed) {
+      exploreMode.rebase(crossed.dx, crossed.dz);
+      buildingCard.hide();
+      cityRenderer.setSelectedBuilding(null);
+      // The town left is taken down here, as opening one through the loading screen does, and
+      // the new one drawn below before the next frame: the town just left joins the region around.
+      setToolMode('pointer');
+      cityRenderer.clear();
+      edgeRoadIndicator.clear();
+      unconnectedRoadOverlay.clear();
+      utilityExportIndicator.clear();
+      contractPanel.hide();
+      const target = cameraController.getTarget();
+      cameraController.lookAt(target.x - crossed.dx * CELL_SIZE, target.z - crossed.dz * CELL_SIZE);
+    } else if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
+      exploreMode.stop(false, false);
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
       // A trip that ended here keeps its zoom on the spot; otherwise the city fills the screen.
       const endsTrip = arrivalLook?.cityId === city.id;
-      cameraController.frameCity(city, !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle');
+      const keep = !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle';
+      const look = arrivalLook && endsTrip ? arrivalLook : null;
       keepViewOnArrival = false;
-      if (arrivalLook && endsTrip) cameraController.lookAt(arrivalLook.x * CELL_SIZE, arrivalLook.z * CELL_SIZE);
       arrivalLook = null;
+      const frame = () => {
+        cameraController.frameCity(city, keep);
+        if (look) cameraController.lookAt(look.x * CELL_SIZE, look.z * CELL_SIZE);
+      };
+      // Behind the loading screen the framing (and its zoom glide) waits for the town's models.
+      if (cityLoading.isVisible()) pendingFrame = frame;
+      else frame();
     }
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid, city.tile);
@@ -1311,7 +1436,7 @@ connect({
     utilityLayerEditor.update(city);
     refreshConnectionPoints(city);
     if (!sameCity) {
-      carManager.clear();
+      carManager.clear(crossed ?? undefined);
       boatManager.clear();
       trainManager.clear();
     }
@@ -1325,7 +1450,7 @@ connect({
     refreshCityAdvisor(cityState);
     lobby.hide();
     worldMap.hide();
-    cityLoading.hide();
+    if (cityLoading.isVisible()) revealWhenModelsReady(city.id);
     setInCity(true);
     footerIndicator.hideToast();
     saveSession(city.id, currentPlayerName);
@@ -1348,6 +1473,7 @@ connect({
     const existingIds = new Set(cityState.buildings.map(building => building.id));
     const additions = payload.buildings.filter(building => !existingIds.has(building.id));
     if (!additions.length) return;
+    for (const building of additions) firstCityGuide.placed(building.type);
     let terrainLeveled = false;
     for (const building of additions) {
       // A rezoned tile replaces the old zone; drop it now in case its demolish broadcast lags.
@@ -1944,7 +2070,7 @@ const worldMap = new WorldMap(uiRoot, {
 
 /** Clears the town on screen and goes back to the globe. */
 function closeCity(): void {
-  exploreMode.stop();
+  exploreMode.stop(false, false);
   setReadOnlyCity(false);
   cityState = null;
   cityRenderer.clear();
@@ -1992,12 +2118,22 @@ const gameMenu = new GameMenu(uiRoot, {
     return gameClient.listCities();
   },
   onPlanTown: openTownPlanner,
+  onIntroduction: () => {
+    if (!cityState || isReadOnlyCity || cityState.ownerId !== playerId) {
+      footerIndicator.toast('Open one of your towns to play the introduction', 2800);
+      return;
+    }
+    townPlanner.hide();
+    toolbar.close();
+    setToolMode('pointer');
+    firstCityGuide.start();
+  },
   onRestart: () => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — cannot restart', 2500);
       return;
     }
-    exploreMode.stop();
+    exploreMode.stop(false, false);
     cityRenderer.clear();
     edgeRoadIndicator.clear();
     unconnectedRoadOverlay.clear();
@@ -2095,9 +2231,14 @@ const desktopReady = __DESKTOP_BUILD__
   : Promise.resolve(null);
 
 // --- Options Panel ---
+/** The cell lines show in the map view, and in street view only while building. */
+function gridShown(options: GameOptions): boolean {
+  return options.showGrid && (!exploreMode.isActive() || exploreMode.isBuilding());
+}
+
 function applyOptions(options: GameOptions): void {
-  // Grid visibility
-  gridHelper.visible = options.showGrid;
+  // Grid visibility (also kept in step with explore mode every frame).
+  gridHelper.visible = gridShown(options);
 
   // Cars & boats
   carManager.setEnabled(options.showCars);
@@ -2154,7 +2295,7 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
   const built = await gameClient.generateTown(settings, playerId);
   if (built && cityState) cameraController.frameCity(cityState);
   return built;
-}, () => worldState);
+}, () => worldState, () => firstCityGuide.plannerChanged());
 
 const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
   const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
@@ -2163,6 +2304,38 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
     ? `Work has started: ${formatMoney(result.cost ?? 0)} spent`
     : result.error ?? 'The work could not be started', 3500);
 }, syncAutoMaintenance);
+
+// --- Exploring holds the towns still ---
+// While the player explores, their towns stop growing, building and maintaining themselves (and
+// the AI mayor stops planning), so the frame time goes to the trip. Building from a trip lets the
+// towns go on, and so does leaving the game alone for a while: the city lives on while nobody plays.
+/** Real seconds without any input after which the towns go on while exploring. */
+const EXPLORE_IDLE_RESUME_S = 60;
+let lastInputAt = performance.now();
+for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'] as const) {
+  window.addEventListener(type, () => { lastInputAt = performance.now(); }, { capture: true, passive: true });
+}
+/** Whether the towns are held still now, and the connection that was told so. */
+let townsSuspended = false;
+let suspendedClient: CityConnection | null = null;
+let suspensionExplained = false;
+
+function syncTownSuspension(now: number): void {
+  const idle = now - lastInputAt >= EXPLORE_IDLE_RESUME_S * 1000;
+  const suspend = exploreMode.isActive() && !exploreMode.isBuilding() && !idle;
+  if (suspend === townsSuspended && gameClient === suspendedClient) return;
+  const started = suspend && !townsSuspended;
+  townsSuspended = suspend;
+  suspendedClient = gameClient ?? null;
+  gameClient?.setSimulationSuspended?.(suspend);
+  document.body.classList.toggle('towns-suspended', suspend);
+  if (!started) return;
+  agentPanel.holdAutopilot();
+  if (!suspensionExplained && gameClient?.setSimulationSuspended) {
+    suspensionExplained = true;
+    footerIndicator.toast('Your towns rest while you explore', 3000);
+  }
+}
 
 /** The built-in Auto maintain settings in force, which the AI mayor is told about. */
 let appliedAutoMaintenance: AutoMaintenance | null = null;
@@ -2178,6 +2351,8 @@ const agentPanel = new AgentPanel(uiRoot, {
   command: (id, op, args) => gameClient?.runTownCommand?.(id, op, args) ?? { success: false, error: 'Only towns hosted in this browser can be run' },
   unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
   autoMaintain: () => appliedAutoMaintenance?.categories ?? null,
+  suspended: () => townsSuspended,
+  find: (id, what) => findShops(gameClient?.getTownState?.(id) ?? null, what),
 }, {
   currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
   onAutopilotChange: () => syncAutoMaintenance(),
@@ -2191,6 +2366,10 @@ const cityChat = new CityChatPanel(uiRoot, townHalls, {
   say: (cityId, text) => agentPanel.say(cityId, text),
   settle: (cityId, messageId, accept) => agentPanel.settle(cityId, messageId, accept),
   openMayor: () => agentPanel.show(),
+  show: (x, z) => {
+    if (exploreMode.isActive()) footerIndicator.toast('Leave explore mode to look around the map', 3000);
+    else cameraController.lookAt((x + 0.5) * CELL_SIZE, (z + 0.5) * CELL_SIZE);
+  },
 }, { unread: count => secondaryToolbar.setChatUnread(count), shown: open => secondaryToolbar.setChatOpen(open) });
 
 function syncAutoMaintenance(): void {
@@ -2247,6 +2426,8 @@ window.addEventListener('keydown', (e) => {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
+  } else if (exploreMode.isMapOpen()) {
+    exploreMode.closeMap();
   } else if (exploreMode.isShopping()) {
     exploreMode.closeShop();
   } else if (exploreMode.isBuilding()) {
@@ -2283,8 +2464,8 @@ window.addEventListener('keydown', (e) => {
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
 
-  // In a shop, the keys are the gallery's.
-  if (exploreMode.isShopping()) return;
+  // In a shop or on the map, the keys are the gallery's or the map's.
+  if (exploreMode.isShopping() || exploreMode.isMapOpen()) return;
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
     toggleExplore(exploreKey);
@@ -2327,6 +2508,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- Show world map helper ---
 function showWorldMap(): void {
+  firstCityGuide.stop();
   keepViewOnArrival = false;
   pascalEditor.setCity(null);
   stopExploring();
@@ -2379,6 +2561,7 @@ function gameLoop(now = performance.now()): void {
     return;
   }
 
+  syncTownSuspension(now);
   exploreMode.setHour(dayCycle.hour);
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
@@ -2418,10 +2601,14 @@ function gameLoop(now = performance.now()): void {
   const savedDx = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.x / cityState.grid.length) : 0;
   const savedDz = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.z / cityState.grid.length) : 0;
   const savedTileReady = (!savedDx && !savedDz) || regionView.exploreTile(savedDx, savedDz) !== null;
-  if (cityState && pendingExploreSession && (savedTileReady || exploreRestoreElapsed >= 10)) {
+  // Not behind the loading screen either: the trip's glide down waits for the town to be shown.
+  if (cityState && pendingExploreSession && !cityLoading.isVisible() && (savedTileReady || exploreRestoreElapsed >= 10)) {
     const session = pendingExploreSession;
     pendingExploreSession = null;
-    if (exploreMode.restore(session, cityRenderer.getOperatingCity() ?? cityState)) {
+    // A trip carried over a border goes on at street level; one resumed on opening the game sinks into it.
+    const glide = !carriedTrip;
+    carriedTrip = false;
+    if (exploreMode.restore(session, cityRenderer.getOperatingCity() ?? cityState, glide)) {
       if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
       setExplorePicking(null);
       mapInput.enabled = false;
@@ -2454,6 +2641,9 @@ function gameLoop(now = performance.now()): void {
   const townsLabelled = townLabels.setViewHeight(sceneManager.getFrustumSize());
   territoryControls.setTownsLabelled(townsLabelled);
   connectionMarkers.setHidden(exploreMode.isActive() || explorePicking !== null);
+  gridHelper.visible = gridShown(optionsPanel.getOptions());
+  // The plot's outline is a map-view guide too.
+  setBorderVisible(!exploreMode.isActive() || exploreMode.isBuilding());
   connectionMarkers.setCompact(townsLabelled);
   territoryControls.update(sceneManager.camera, canvas, connectionMarkers.locate(sceneManager.camera, canvas));
   connectionMarkers.update(canvas, territoryControls.getBoxes());

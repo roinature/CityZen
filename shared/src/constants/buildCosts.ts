@@ -122,6 +122,15 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.GAS_STATION]: floorCost(T.GAS_STATION, office),
   // A paved cell with a steel deck on it.
   [T.STUNT_RAMP]: B.parkingCell.value,
+  // Track pieces: steel deck on trestles; the inverting ones are a rolled tube of it.
+  [T.STUNT_STRAIGHT]: B.parkingCell.value,
+  [T.STUNT_CLIMB]: B.parkingCell.value * 1.5,
+  [T.STUNT_LANDING]: B.parkingCell.value * 1.5,
+  [T.STUNT_TURN_LEFT]: B.parkingCell.value * 2,
+  [T.STUNT_TURN_RIGHT]: B.parkingCell.value * 2,
+  [T.STUNT_WALL_RIDE]: B.parkingCell.value * 2.5,
+  [T.STUNT_LOOP]: B.parkingCell.value * 4,
+  [T.STUNT_CORKSCREW]: B.parkingCell.value * 4,
 
   [T.UTILITY_POWER_LINE]: B.powerPole.value,
   [T.UTILITY_WATER_PIPE]: B.waterMain.value * FEET_PER_CELL,

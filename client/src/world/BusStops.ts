@@ -4,12 +4,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import type { PropPlacement } from './NvidiaProps.js';
 import { getGround, groundAt, withGround } from './ground.js';
+import { trackFurnitureLoad } from './furnitureLoads.js';
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
 
 function loadParts(): Promise<Part[]> {
-  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+  return pending ??= trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/bus-stop/bus-stop.glb`);
     const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
     scene.updateMatrixWorld(true);
@@ -29,7 +30,7 @@ function loadParts(): Promise<Part[]> {
       if (!geometry) throw new Error('Could not merge bus stop geometry');
       return { geometry, material };
     });
-  }).catch(error => { pending = undefined; throw error; });
+  }).catch(error => { pending = undefined; throw error; }));
 }
 
 /** Cells per metre: the same scale as the park bench (1.8 m = 0.12 cells), so a shelter reads at bench size. */

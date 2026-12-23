@@ -1,11 +1,12 @@
 import {
   AGENT_PLAN_SCHEMA, MAINTENANCE_CATEGORIES,
-  addressedPersona, applyOfficeStep, endTurn, executeAgentPlan, findPersona, nextSpeaker, parseAgentPlan, staffMessages,
-  type AgentChatLine, type AgentContext, type AgentLimits, type AgentMode, type MaintenanceCategory, type AgentPlan, type AgentStepResult,
-  type CityState, type MaintenancePlan,
+  addressedPersona, administrationReport, agentLookupFollowUp, applyOfficeStep, endTurn, executeAgentPlan, findPersona, isLookupStep, nextSpeaker,
+  parseAgentPlan, staffMessages,
+  type AgentChatLine, type AgentCommandTarget, type AgentContext, type AgentFinding, type AgentLimits, type AgentMode, type AgentPersona,
+  type MaintenanceCategory, type AgentPlan, type AgentStep, type AgentStepResult, type CityState, type MaintenancePlan,
 } from '@cityzen/shared';
 import { createMaintenancePlanner, type MaintenancePlanner } from '../network/p2p/maintenancePlanner.js';
-import type { LlmEngine } from './llm.js';
+import type { ChatMessage, LlmEngine } from './llm.js';
 import type { TownHalls } from './townHall.js';
 
 /** The player's towns, as the AI mayor sees and acts on them. */
@@ -16,6 +17,10 @@ export interface AgentTowns {
   unlimitedMoney(): boolean;
   /** Categories the built-in Auto maintain runs by itself meanwhile, if any. */
   autoMaintain?(): readonly MaintenanceCategory[] | null;
+  /** Whether the towns are held still for now (the player is exploring): autopilot waits meanwhile. */
+  suspended?(): boolean;
+  /** Places in a town only the client knows of (what each shop sells), or null to search its buildings. */
+  find?(cityId: string, what: string): AgentFinding | null;
 }
 
 export interface AgentProposal {
@@ -25,7 +30,10 @@ export interface AgentProposal {
   personaId: string;
   /** Their message in the town's chat, which the results are added to. */
   messageId?: number;
+  /** What the plan was carried out with: the actions and office steps left once its lookups were answered. */
   plan: AgentPlan | null;
+  /** The lookups (find, report) that were answered before the plan was made. */
+  lookups: AgentStepResult[];
   problems: string[];
   /** The model's answer as it came, for when the plan can't be read. */
   raw: string;
@@ -55,6 +63,10 @@ export interface AgentEvents {
 const IDLE_RECHECK_MS = 3000;
 /** Room for a thought, a note and the steps. */
 const PLAN_TOKENS = 1100;
+/** Places a search keeps with its chat message, for the Show buttons: the chat is saved in the browser. */
+const SHOWN_PLACES = 24;
+/** Times a member may look things up and be asked again before their answer stands. */
+const LOOKUP_ROUNDS = 2;
 
 /** The player's standing wishes, which a turn is planned and carried out under. */
 export interface AgentSettings {
@@ -83,6 +95,8 @@ export class AgentController {
   private autopilot: AutopilotSettings | null = null;
   private autopilotTimer: ReturnType<typeof setTimeout> | null = null;
   private autopilotQueue: string[] = [];
+  /** The request an autopilot turn is waiting on, which `holdAutopilot` may call off. */
+  private autopilotAbort: AbortController | null = null;
   private abort: AbortController | null = null;
   private asks: Ask[] = [];
 
@@ -124,17 +138,40 @@ export class AgentController {
       this.events.onBusy(true, `${persona.name} is thinking about ${city.name}…`);
       // The survey took a moment: plan from the town as it is now.
       const now = this.towns.state(cityId) ?? city;
-      const messages = staffMessages(now, mode, instructions, survey, this.context(limits), admin, persona, this.chatLines(cityId));
-      const raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
-      const { plan, problems } = parseAgentPlan(raw);
+      let messages: ChatMessage[] = staffMessages(now, mode, instructions, survey, this.context(limits), admin, persona, this.chatLines(cityId));
+      let raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
+      let { plan, problems } = parseAgentPlan(raw);
+      // Lookups are answered at once, and the member is asked again with what they found.
+      const lookups: AgentStepResult[] = [];
+      for (let round = 0; plan?.steps.some(isLookupStep); round++) {
+        // Small models ask again for what they were just told: that is not asked twice.
+        const seen = new Set(lookups.map(({ step }) => lookupKey(step)));
+        const asked = plan.steps.filter(isLookupStep).filter(step => !seen.has(lookupKey(step)));
+        plan = { ...plan, steps: plan.steps.filter(step => !isLookupStep(step)) };
+        if (!asked.length) break;
+        const found = executeAgentPlan({ summary: '', steps: asked }, this.target(cityId, persona), { ...limits, connectBuilt: false });
+        lookups.push(...found);
+        if (round >= LOOKUP_ROUNDS) break;
+        this.events.onBusy(true, `${persona.name} is reading what they found…`);
+        messages = [...messages, { role: 'assistant', content: raw }, { role: 'user', content: agentLookupFollowUp(found) }];
+        raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
+        const again = parseAgentPlan(raw);
+        // An answer that can't be read keeps the first one, whose lookups are done.
+        if (again.plan) ({ plan, problems } = again);
+        else break;
+      }
+      const results = lookups.map(({ ok, detail, places }) => ({
+        ok, text: detail, ...(places?.length ? { places: places.slice(0, SHOWN_PLACES).map(({ name, at }) => ({ name, at })) } : {}),
+      }));
       const said = plan
         ? this.halls.post(cityId, {
           from: persona.id, name: persona.name, title: persona.title, text: plan.thought || plan.summary || 'Nothing to add.',
+          ...(results.length ? { results } : {}),
           // An advisor's plan waits in the chat for the player's word.
           ...(mode === 'advisor' && plan.steps.some(step => step.op !== 'wait') ? { pending: plan } : {}),
         })
         : this.halls.post(cityId, { from: 'system', name: '', text: `${persona.name} could not put a plan into words (${problems.join('; ')}).` });
-      return { cityId, cityName: now.name, personaId: persona.id, ...(plan ? { messageId: said.id } : {}), plan, problems, raw, ms: performance.now() - started };
+      return { cityId, cityName: now.name, personaId: persona.id, ...(plan ? { messageId: said.id } : {}), plan, lookups, problems, raw, ms: performance.now() - started };
     } finally {
       this.busy = false;
       if (this.abort === abort) this.abort = null;
@@ -191,12 +228,7 @@ export class AgentController {
     const admin = this.halls.administration(cityId);
     const persona = (by.personaId && findPersona(admin, by.personaId)) || admin.mayor;
     const staffBefore = [...admin.staff];
-    const results = executeAgentPlan(plan, {
-      city: () => this.towns.state(cityId),
-      command: (op, args) => this.towns.command(cityId, op, args),
-      unlimitedMoney: this.towns.unlimitedMoney(),
-      office: step => applyOfficeStep(admin, persona, step),
-    }, { ...limits, department: persona.department ?? undefined });
+    const results = executeAgentPlan(plan, this.target(cityId, persona), { ...limits, department: persona.department ?? undefined });
     endTurn(admin, persona, plan.note);
 
     const lines: Array<{ ok: boolean; text: string }> = [];
@@ -209,7 +241,8 @@ export class AgentController {
     const said = this.halls.chat(cityId).find(message => message.id === by.messageId);
     if (said) {
       delete said.pending;
-      if (lines.length) said.results = lines;
+      // After what the member looked up before saying it.
+      if (lines.length) said.results = [...said.results ?? [], ...lines];
     } else if (lines.length) {
       this.halls.post(cityId, { from: persona.id, name: persona.name, title: persona.title, text: plan.summary || 'Done.', results: lines });
     }
@@ -221,6 +254,19 @@ export class AgentController {
     }
     this.halls.changed(cityId);
     return results;
+  }
+
+  /** How `persona`'s steps reach the town: its commands, the town hall, and what the client knows of its places. */
+  private target(cityId: string, persona: AgentPersona): AgentCommandTarget {
+    const admin = this.halls.administration(cityId);
+    return {
+      city: () => this.towns.state(cityId),
+      command: (op, args) => this.towns.command(cityId, op, args),
+      unlimitedMoney: this.towns.unlimitedMoney(),
+      office: step => applyOfficeStep(admin, persona, step),
+      find: what => this.towns.find?.(cityId, what) ?? null,
+      report: topic => topic === 'townhall' ? administrationReport(admin) : null,
+    };
   }
 
   /** Carries out the plan a member proposed in a chat message, or (`accept` false) turns it down. */
@@ -310,7 +356,7 @@ export class AgentController {
     this.autopilotTimer = null;
     const settings = this.autopilot;
     if (!settings) return;
-    if (!this.engine || this.busy) return this.schedule(IDLE_RECHECK_MS);
+    if (!this.engine || this.busy || this.towns.suspended?.()) return this.schedule(IDLE_RECHECK_MS);
     if (!this.autopilotQueue.length) this.autopilotQueue = this.towns.ids();
     const cityId = this.autopilotQueue.shift();
     const city = cityId ? this.towns.state(cityId) : null;
@@ -321,9 +367,16 @@ export class AgentController {
       return this.schedule(IDLE_RECHECK_MS);
     }
     try {
-      const proposal = await this.propose(cityId, 'autopilot', settings.instructions, settings.limits);
+      const pending = this.propose(cityId, 'autopilot', settings.instructions, settings.limits);
+      this.autopilotAbort = this.abort;
+      const proposal = await pending;
       // Stopped or changed while the model was thinking.
       if (this.autopilot !== settings) return;
+      // The towns were held still meanwhile: this town gets its turn again later.
+      if (this.towns.suspended?.()) {
+        this.autopilotQueue.unshift(cityId);
+        return this.schedule(IDLE_RECHECK_MS);
+      }
       if (!proposal.plan) {
         this.events.onLog({ at: Date.now(), cityName: proposal.cityName, ok: false, text: proposal.problems.join('; ') });
       } else {
@@ -333,12 +386,23 @@ export class AgentController {
       }
     } catch (error) {
       if (this.autopilot !== settings) return;
+      if ((error as Error).name === 'AbortError' && this.towns.suspended?.()) {
+        this.autopilotQueue.unshift(cityId);
+        return this.schedule(IDLE_RECHECK_MS);
+      }
       if ((error as Error).name !== 'AbortError') {
         this.events.onLog({ at: Date.now(), cityName: city.name, ok: false, text: `Planning failed: ${(error as Error).message}` });
       }
+    } finally {
+      this.autopilotAbort = null;
     }
     if (this.autopilot === settings) this.schedule(settings.restMs);
     void this.answerAsks();
+  }
+
+  /** Calls off the autopilot turn being thought about, if any; the town gets its turn again later. Questions from the player are left to finish. */
+  holdAutopilot(): void {
+    this.autopilotAbort?.abort();
   }
 
   /** What Auto maintain would do in each category with no budget limit, made in a worker. */
@@ -347,4 +411,9 @@ export class AgentController {
     return new Promise(resolve =>
       this.planner!.plan(city, { categories: MAINTENANCE_CATEGORIES, budget: Number.MAX_SAFE_INTEGER, modernize: true }, resolve));
   }
+}
+
+/** What a lookup asks, whatever the model gave as its reason. */
+function lookupKey(step: AgentStep): string {
+  return step.op === 'find' ? `find:${step.what.toLowerCase()}:${step.near?.x},${step.near?.z}` : step.op === 'report' ? `report:${step.topic}` : step.op;
 }

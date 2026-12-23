@@ -26,6 +26,11 @@ function loadExplorer(): Promise<Explorer> {
   }).catch(error => { pending = undefined; throw error; });
 }
 
+/** Fetches the character (and the cloning code) ahead of the first trip, so it is there when the trip starts. */
+export function preloadExplorer(): Promise<unknown> {
+  return Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]);
+}
+
 /**
  * The explore character (Microsoft Rocketbox, baked by scripts/build-explorer.py),
  * with its poses blended: the two gaits nearest its speed, standing, and the
@@ -71,6 +76,8 @@ export class PersonAvatar {
   private gunRest = new THREE.Quaternion();
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
+  /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
+  private swimming: { stroke: number; moving: number } | null = null;
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -139,8 +146,8 @@ export class PersonAvatar {
    * share of a jump's at take-off, so 1 down to -1 over a jump, or null on the ground.
    */
   update(dt: number, distance: number, rise: number | null): void {
-    if (this.seated) this.carRig?.reset();
-    this.seated = null;
+    if (this.seated || this.swimming) this.carRig?.reset();
+    this.seated = this.swimming = null;
     if (!this.figure || dt <= 0) return;
     const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
@@ -299,6 +306,13 @@ export class PersonAvatar {
     return true;
   }
 
+  /** Swimming or treading water; call each frame it lasts, in place of `update`. */
+  swimPose(stroke: number, moving: number): void {
+    this.seated = null;
+    this.swimming = { stroke, moving };
+    if (this.figure) this.pose();
+  }
+
   /** Blend the same skinned character into the seat without swapping models or clips. */
   carPose(amount: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
     this.seated = { amount, duck, steer, recline, entry };
@@ -334,6 +348,18 @@ export class PersonAvatar {
     if (this.gun) {
       this.gun.visible = !this.seated;
       this.gun.quaternion.copy(this.gunRest);
+    }
+    if (this.swimming) {
+      if (this.gun) this.gun.visible = false;
+      this.figure!.position.y = 0;
+      this.carRig?.reset();
+      for (const { action } of this.gaits) action.setEffectiveWeight(0);
+      this.idle!.time = 0;
+      this.idle!.setEffectiveWeight(1);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
+      this.mixer!.update(0);
+      this.carRig?.swimPose(this.swimming.stroke, this.swimming.moving);
+      return;
     }
     if (this.seated) {
       this.figure!.position.y = 0;

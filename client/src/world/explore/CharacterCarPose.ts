@@ -139,6 +139,42 @@ export class CharacterCarPose {
     }
   }
 
+  /**
+   * In the water: treading at rest (arms sculling out to the sides, legs
+   * cycling under), front crawl on the move. `stroke` is the arm cycle in
+   * radians; `moving` blends 0 treading → 1 crawl. Directions are in the
+   * body's own frame (+Y to the head, +X the way the chest faces), so the
+   * caller tips the whole figure forward to lie it in the water.
+   */
+  swimPose(stroke: number, moving: number): void {
+    moving = THREE.MathUtils.clamp(moving, 0, 1);
+    this.root.updateWorldMatrix(true, true);
+    const mix = (a: number, b: number) => a + (b - a) * moving;
+    // Arch the back a little and lift the head to look the way it swims.
+    this.aim('Bip01Spine1', 'Bip01Spine2', mix(.05, -.15), 1, 0, 1);
+    this.aim('Bip01Neck', 'Bip01Head', mix(.1, -.7), 1, 0, 1);
+    for (const [name, spread] of [['L', -1], ['R', 1]] as const) {
+      const prefix = `Bip01${name}`;
+      // Crawl: the arms take turns, reaching overhead, pulling down under the chest, recovering over the back.
+      const t = stroke + (spread > 0 ? Math.PI : 0);
+      const s = Math.sin(t), c = Math.cos(t);
+      // Treading: both hands scull out and in together, just under the surface.
+      const scull = Math.sin(stroke);
+      this.aim(prefix + 'UpperArm', prefix + 'Forearm',
+        mix(.35 + .25 * scull, .9 * s), mix(-.35, c), spread * mix(.85, .22), 1);
+      this.aim(prefix + 'Forearm', prefix + 'Hand',
+        mix(.75 + .3 * scull, .9 * s + .35), mix(-.15, c), spread * mix(.45, .12), 1);
+      // Legs: an eggbeater kick treading, a quick flutter (three to a stroke) swimming.
+      const kick = 3 * stroke + (spread > 0 ? Math.PI : 0);
+      const cycle = stroke * .8 + (spread > 0 ? Math.PI : 0);
+      this.aim(prefix + 'Thigh', prefix + 'Calf',
+        mix(.45 + .2 * Math.sin(cycle), .22 * Math.sin(kick)), -1, spread * mix(.35, .06), 1);
+      this.aim(prefix + 'Calf', prefix + 'Foot',
+        mix(-.3 + .2 * Math.cos(cycle), -.25 + .25 * Math.sin(kick - 1)), -1, spread * mix(.2, .03), 1);
+      this.aim(prefix + 'Foot', prefix + 'Toe0', mix(1, -.15), mix(-.1, -1), 0, 1);
+    }
+  }
+
   private aim(name: string, childName: string, x: number, y: number, z: number, weight: number): void {
     if (weight <= 0) return;
     const bone = this.bones.get(name), child = this.bones.get(childName);

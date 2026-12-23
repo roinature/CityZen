@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 
-export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train';
+export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train' | 'swim';
 
 /** A stationary pose to resume after reloading; height is in world units. */
 export interface ExplorePose {
@@ -106,8 +106,11 @@ export interface Traveller {
 
   /** What its engine is doing, for its sound; absent for a traveller without one. */
   engineState?(): EngineState | null;
-  /** Finds a starting spot near (x, z); false if there is none close enough. */
-  place(world: ExploreWorld, x: number, z: number, strict: boolean, resume?: ExplorePose): boolean;
+  /**
+   * Finds a starting spot near (x, z); false if there is none close enough.
+   * `facing` is the yaw to prefer arriving at, such as the way the overview camera looked.
+   */
+  place(world: ExploreWorld, x: number, z: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean;
   update(dt: number, input: ExploreInput, world: ExploreWorld): void;
   /** Number and unit for the HUD gauge. */
   gauge(): [value: string, unit: string];

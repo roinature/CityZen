@@ -46,6 +46,21 @@ const STEER_IN_PER_SPEED = 0.05;
 /** Seconds to unwind or swap sides: always quicker than winding on. */
 const STEER_OUT_TIME = 0.1;
 const STEER_OUT_PER_SPEED = 0.025;
+/**
+ * A steering key winds on with how long it is held: a tap asks for this share
+ * of the lock, a hold the whole of it after STEER_RAMP (+ per cell/s) seconds.
+ */
+const STEER_TAP = 0.3;
+const STEER_RAMP = 0.12;
+const STEER_RAMP_PER_SPEED = 0.14;
+/**
+ * Corner assist: with a turn held on the throttle, the car eases down to a
+ * speed it can take a city corner at (cells/s, about 40 km/h), at this rate (cells/s²).
+ */
+const CORNER_SPEED = 1.1;
+const CORNER_EASE = 0.8;
+/** Share of the steering ramp past which a held key counts as a turn, not a lane change. */
+const CORNER_HOLD = 0.6;
 /** Seconds for the pedals to build to full: removes the on/off lurch of keys. */
 const THROTTLE_TIME = 0.12;
 const BRAKE_TIME = 0.05;
@@ -83,6 +98,9 @@ export class CarDynamics {
   private brakeHold = 0;
   /** Whether that stop was braking forward motion with the back key (else reverse with the forward key). */
   private holdingBack = true;
+  /** Which way a steering key is held (1 left, -1 right) and for how long. */
+  private steerSide = 0;
+  private steerHeld = 0;
   /** Crash damage, 0..1: costs power and top speed, and bends the steering. */
   damage = 0;
   /** False once the tank is empty. */
@@ -97,6 +115,15 @@ export class CarDynamics {
   reset(): void {
     this.steer = this.yawRate = this.slip = 0;
     this.throttle = this.brake = this.brakeHold = 0;
+    this.steerSide = this.steerHeld = 0;
+    this.gear = 1;
+    this.rpm = IDLE_RPM;
+    this.shiftTime = 0;
+  }
+
+  /** Stopped dead by a wall: no turning or sliding, but the wheels keep their lock and the pedals their travel. */
+  stopDead(): void {
+    this.yawRate = this.slip = 0;
     this.gear = 1;
     this.rpm = IDLE_RPM;
     this.shiftTime = 0;
@@ -143,8 +170,15 @@ export class CarDynamics {
       this.updateRpm(kmh);
     }
     const pressing = braking || (input.forward && input.back);
+    const key = Number(input.left) - Number(input.right);
+    this.steerHeld = key && key === this.steerSide ? this.steerHeld + dt : 0;
+    this.steerSide = key;
+    const ramp = Math.min(1, this.steerHeld / (STEER_RAMP + STEER_RAMP_PER_SPEED * Math.abs(speed)));
+    const wind = STEER_TAP + (1 - STEER_TAP) * ramp * ramp * (3 - 2 * ramp);
+    // Holding a turn on the throttle lifts off, easing the car to a speed the corner can be taken at.
+    const cornering = key !== 0 && input.forward && !pressing && ramp > CORNER_HOLD && speed > CORNER_SPEED;
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / BRAKE_TIME);
-    this.throttle = approach(this.throttle, input.forward && !pressing ? 1 : 0, dt / THROTTLE_TIME);
+    this.throttle = approach(this.throttle, input.forward && !pressing && !cornering ? 1 : 0, dt / THROTTLE_TIME);
     // The foot brake acts on all wheels. Space locks the rear wheels and keeps
     // enough momentum for a controlled slide.
     if (pressing) {
@@ -157,6 +191,7 @@ export class CarDynamics {
         this.holdingBack = before > 0;
       }
     }
+    else if (cornering) speed = approach(speed, CORNER_SPEED, CORNER_EASE * dt);
     else if (input.forward) {
       const revs = clamp((this.rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0, 1);
       const torque = 0.68 + 0.32 * Math.sin(Math.PI * revs);
@@ -176,7 +211,7 @@ export class CarDynamics {
     if (speed > top) speed = approach(speed, top, 0.12 * dt);
 
     // A bent track rod pulls a damaged car to the left.
-    const steerInput = Number(input.left) - Number(input.right) + WRECKED_PULL * this.damage;
+    const steerInput = key * wind + WRECKED_PULL * this.damage;
     const sliding = onRoad && input.action && speed > 0.7;
     const grip = (onRoad ? (sliding ? SLIDING_GRIP : footBraking ? BRAKING_GRIP : ROAD_GRIP) : GRASS_GRIP) * this.handling.grip;
     // Full parking lock at low speed; at road speed a held key asks for just

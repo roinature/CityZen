@@ -179,6 +179,8 @@ export class TreeModels {
   private ready = new Map<CityStyleId, TreeTemplate[]>();
   private templates: TreeTemplate[] | undefined;
   private loading = new Set<CityStyleId>();
+  /** The download of the current style's trees, while it lasts. */
+  private request: Promise<void> | null = null;
   private placements: readonly TreePlacement[] = [];
   private style: CityStyle | undefined;
   private readonly trunkGeometry = treeTrunkGeometry();
@@ -235,7 +237,7 @@ export class TreeModels {
     if (this.templates) this.build();
     else if (!this.loading.has(id)) {
       this.loading.add(id);
-      void templatesFor(id).then(templates => {
+      const request = templatesFor(id).then(templates => {
         this.ready.set(id, templates);
         // The city may have changed style while this one was loading.
         if (!this.style || styleIdOf(this.style) !== id) return;
@@ -244,10 +246,19 @@ export class TreeModels {
         this.showDetail();
         this.onReady();
       }).catch(error => console.warn('Imported trees unavailable; keeping procedural trees.', error))
-        .finally(() => { this.loading.delete(id); });
+        .finally(() => {
+          this.loading.delete(id);
+          if (this.request === request) this.request = null;
+        });
+      this.request = request;
     }
     this.showDetail();
     return Boolean(this.templates);
+  }
+
+  /** Resolves once the trees being fetched are drawn (or have failed). */
+  whenReady(): Promise<void> {
+    return this.request ?? Promise.resolve();
   }
 
   private build(): void {

@@ -13,13 +13,14 @@ import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
-  type RoadOrientation, type WaterfrontFacing, type ZoneType,
+  isStuntPiece, type RoadOrientation, type StuntType, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
 import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
+import { stuntPiecePreview } from './StuntTrack.js';
 
 const VALID_BORDER = 0x4ade80;
 const VALID_PAD = 0x22c55e;
@@ -299,6 +300,13 @@ function buildStuntRampPreview(facing: WaterfrontFacing = 'S'): THREE.Group {
   return group;
 }
 
+/** A stunt-track piece centred on the origin, entered from its `facing` edge: from the south, heading north, by default. */
+function buildStuntPiecePreview(type: StuntType, facing: WaterfrontFacing = 'S', level?: number): THREE.Group {
+  const group = new THREE.Group();
+  group.add(stuntPiecePreview(type, ({ S: 'N', N: 'S', E: 'W', W: 'E' } as const)[facing], level));
+  return group;
+}
+
 function styleAsGhostPreview(model: THREE.Group, valid: boolean, w: number, d: number): THREE.Group {
   const meshes: THREE.Mesh[] = [];
   model.traverse((child) => {
@@ -428,6 +436,7 @@ export class BuildingFactory {
     if (type === BuildingType.PARK) return buildParkPreview(style);
     if (type === BuildingType.PARKING) return buildParkingPreview(style);
     if (type === BuildingType.STUNT_RAMP) return buildStuntRampPreview();
+    if (isStuntPiece(type)) return buildStuntPiecePreview(type);
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
     if (isRailTrack(type)) return buildRailTrackPreview(type);
     if (isUtilityConduit(type)) return buildConduitPreview(type);
@@ -464,6 +473,8 @@ export class BuildingFactory {
     crossingRailOrientation?: RoadOrientation,
     zoneInfo?: { density?: ZoneDensity; developmentLevel?: number; color?: string },
     flipped = false,
+    /** Stunt pieces only: the level the piece starts at where it is being put, once it joins a track. */
+    stuntLevel?: number,
   ): THREE.Group {
     const def = BUILDING_DEFS[type];
     const { w: effW, d: effD } = getEffectiveSize(type, orientation);
@@ -557,8 +568,13 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
     }
 
-    if (type === BuildingType.STUNT_RAMP) {
+    // A kicker on its own is the plain ramp; one ending a track is a piece of it, at its height.
+    if (type === BuildingType.STUNT_RAMP && stuntLevel === undefined) {
       return styleAsGhostPreview(buildStuntRampPreview(facing), valid, w, d);
+    }
+
+    if (isStuntPiece(type)) {
+      return styleAsGhostPreview(buildStuntPiecePreview(type, facing, stuntLevel), valid, w, d);
     }
 
     // Until its model arrives, a building's preview is the frame of its lot.

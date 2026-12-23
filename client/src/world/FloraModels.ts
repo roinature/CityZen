@@ -33,6 +33,8 @@ export class FloraModels {
   private ground: HeightField | null = null;
   /** Counts rebuilds, so a download that finishes after the next rebuild is ignored. */
   private generation = 0;
+  /** The downloads of the plants of the latest rebuild. */
+  private pending: Promise<unknown>[] = [];
 
   /** Call before drawing each frame: draws each plant as detailed as it looks from the camera. */
   prepareDraw(camera: THREE.Camera): void {
@@ -55,12 +57,15 @@ export class FloraModels {
       entry.at.push(p);
       bySpecies.set(plant.id, entry);
     }
-    for (const { plant, at } of bySpecies.values()) {
-      void loadFlora(plant).then(model => {
-        if (generation !== this.generation) return;
-        withGround(this.ground, () => this.build(model, at));
-      }).catch(error => console.warn(`Flora plant ${plant.name} unavailable.`, error));
-    }
+    this.pending = [...bySpecies.values()].map(({ plant, at }) => loadFlora(plant).then(model => {
+      if (generation !== this.generation) return;
+      withGround(this.ground, () => this.build(model, at));
+    }).catch(error => console.warn(`Flora plant ${plant.name} unavailable.`, error)));
+  }
+
+  /** Resolves once the plants of the latest rebuild are drawn (or have failed). */
+  async whenReady(): Promise<void> {
+    await Promise.all(this.pending);
   }
 
   private build(model: FloraModel, at: readonly FloraPlacement[]): void {

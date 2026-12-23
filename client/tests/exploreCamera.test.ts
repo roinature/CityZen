@@ -30,14 +30,33 @@ function walker() {
   return { t, run };
 }
 
-test('the camera comes round behind the walker, whose path stays straight', () => {
-  for (const [input, turn] of [[{ left: true }, Math.PI / 2], [{ right: true }, -Math.PI / 2], [{ back: true }, Math.PI], [{ forward: true }, 0]] as const) {
+test('W walks straight on with the camera behind; S backs off without turning round', () => {
+  for (const [input, course] of [[{ forward: true }, 0.4], [{ back: true }, 0.4 + Math.PI]] as const) {
     const { t, run } = walker();
-    run(input, 3);
-    assert.ok(Math.abs(turned(0.4 + turn, t.yaw)) < 1e-6, `faces ${turn}`);
+    run(input, 2);
+    assert.ok(Math.abs(turned(0.4, t.yaw)) < 1e-6, 'still faces the same way');
     assert.ok(Math.abs(turned(t.heading, t.yaw)) < 0.02, 'the camera is behind');
-    run(input, 3);
-    assert.ok(Math.abs(turned(0.4 + turn, t.yaw)) < 1e-6, 'and the walker has not gone in a circle');
+    const moved = Math.atan2(-(t.z - 50), t.x - 50);
+    assert.ok(Math.abs(turned(course, moved)) < 1e-6, 'and went straight');
+  }
+});
+
+test('A/D turn the walker by how long they are held, and the camera follows', () => {
+  for (const [input, sign] of [[{ left: true }, 1], [{ right: true }, -1]] as const) {
+    const tap = walker();
+    tap.run(input, 0.1);
+    tap.run({}, 1);
+    const nudge = turned(0.4, tap.t.yaw) * sign;
+    assert.ok(nudge > 0.05 && nudge < 0.25, `a tap nudges (${nudge.toFixed(3)} rad)`);
+    const hold = walker();
+    hold.run(input, 0.5);
+    const half = turned(0.4, hold.t.yaw) * sign;
+    assert.ok(half > nudge * 3 && half < Math.PI / 2, `a hold turns further (${half.toFixed(3)} rad)`);
+    hold.run(input, 0.5);
+    assert.ok(turned(0.4, hold.t.yaw) * sign > half + 1, 'and keeps turning faster');
+    hold.run({}, 2);
+    assert.ok(Math.abs(turned(hold.t.heading, hold.t.yaw)) < 0.02, 'the camera comes round behind');
+    assert.equal(hold.t.v, 0, 'turning on the spot');
   }
 });
 
@@ -121,4 +140,30 @@ test('a vehicle camera can be dragged round and zoomed, and returns once under w
   const zoomed = base(); orbit.apply(zoomed, 10, 5);
   assert.ok(zoomed.position.distanceTo(new THREE.Vector3(4, 3, 5)) < 1e-9);
   assert.equal(clampZoom(100), ZOOM_MAX); assert.equal(clampZoom(0), ZOOM_MIN);
+});
+
+test('arriving next to a building, the walker turns so the camera stands clear and up, not in the ground', () => {
+  // A tall building fills everything west of x = 49.6; the walker lands just east of it.
+  const walled: any = {
+    ...world,
+    surfaceAt: () => 'lot',
+    obstacles: { ...world.obstacles, hits: (x: number) => x < 49.6 },
+  };
+  const { t } = walker();
+  t.blocked = (_w: unknown, x: number) => x < 49.6;
+  t.land = () => {};
+  assert.ok(t.place(walled, 49.9, 50.5, true));
+  assert.ok(Math.cos(t.heading) > -0.5, `does not face into the wall (heading ${t.heading.toFixed(2)})`);
+  const open = newShot();
+  const { t: clear } = walker();
+  clear.place(world, 49.9, 50.5, true);
+  clear.shot(0, open);
+  const full = Math.hypot(open.position.x - clear.x * CELL_SIZE, open.position.z - clear.z * CELL_SIZE);
+  const shot = newShot();
+  t.shot(0, shot);
+  assert.ok(shot.position.x >= 49.6 * CELL_SIZE, 'the camera is not inside the building');
+  assert.ok(shot.position.y > t.y, 'the camera is above the ground');
+  const back = Math.hypot(shot.position.x - t.x * CELL_SIZE, shot.position.z - t.z * CELL_SIZE);
+  assert.ok(back > full * 0.99, `the camera stands as far back as in the open (${back.toFixed(3)} of ${full.toFixed(3)})`);
+  assert.ok(shot.position.y > t.y + 0.5 * (open.position.y - clear.y), 'and as high');
 });

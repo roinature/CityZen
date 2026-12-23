@@ -34,6 +34,15 @@ export class CityLoading {
     }, timeoutMs);
   }
 
+  /** The city has arrived but is not ready to show: keep the screen up, without the timeout. */
+  hold(label: string): void {
+    this.labelEl.textContent = label;
+    if (this.timeout) {
+      clearTimeout(this.timeout);
+      this.timeout = null;
+    }
+  }
+
   hide(): void {
     this.overlay.style.display = 'none';
     if (this.timeout) {

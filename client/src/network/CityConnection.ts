@@ -78,6 +78,8 @@ export interface CityConnection {
   autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, modernize: boolean, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   /** Has Auto maintain run by itself in all of the player's towns, or stops it with null. */
   setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenance | null): void;
+  /** Optional (P2P mode): holds the player's own towns still (no ticks, building or upkeep), or lets them go on. */
+  setSimulationSuspended?(suspended: boolean): void;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;
   setTaxRates(taxRates: Partial<TaxRates>, playerId?: string): Promise<void>;
   takeLoan(amount: number, termDays: number, playerId?: string): Promise<{ success: boolean; error?: string }>;

@@ -192,12 +192,17 @@ export class AgentPanel {
     return this.overlay.style.display !== 'none';
   }
 
-  /** Whether Autopilot is running the player's towns. */
   /** Whether the built-in Auto maintain should keep running under autopilot. */
   keepsAutoMaintain(): boolean {
     return this.saved.keepAutoMaintain;
   }
 
+  /** Calls off the autopilot turn being thought about; it is taken again once the towns go on. */
+  holdAutopilot(): void {
+    this.controller.holdAutopilot();
+  }
+
+  /** Whether Autopilot is running the player's towns. */
   isAutopilot(): boolean {
     return this.controller.isAutopilot();
   }
@@ -479,6 +484,23 @@ export class AgentPanel {
       return;
     }
     if (proposal.plan.summary) para(proposal.plan.summary, 'ai-plan-summary');
+    // What the member looked up, and what they made of it.
+    if (proposal.lookups.length) {
+      const looked = document.createElement('ul');
+      looked.className = 'ai-steps';
+      for (const { step, ok, detail } of proposal.lookups) {
+        const item = document.createElement('li');
+        item.classList.add(ok ? 'ai-ok' : 'ai-failed');
+        const title = document.createElement('strong');
+        title.textContent = describeStep(step);
+        const small = document.createElement('small');
+        small.textContent = detail;
+        item.append(title, small);
+        looked.append(item);
+      }
+      box.append(looked);
+      if (proposal.plan.thought) para(proposal.plan.thought);
+    }
     const list = document.createElement('ol');
     list.className = 'ai-steps';
     // Steps the executor added itself (Auto maintain connecting what was built) come after the plan's own.
@@ -525,10 +547,18 @@ export function describeStep(step: AgentStep): string {
     case 'upgrade': return `Upgrade building ${step.buildingId}`;
     case 'build': return `Build a ${BUILDING_DEFS[step.type].label}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
     case 'setPumpLevel': return `Set pump ${step.buildingId} to level ${step.level}`;
-    case 'zone': return `Zone ${step.lots} ${step.density} ${step.kind} lot${step.lots === 1 ? '' : 's'}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
+    case 'zone':
+      if (step.shape) {
+        const size = step.shape === 'ring' ? ` ${step.radius} cells out with a hole of ${step.inner}`
+          : step.width ? ` ${step.width}×${step.height} cells` : step.radius ? ` ${step.radius} cells out` : '';
+        return `Zone ${step.density} ${step.kind} land in ${/^[aeiou]/.test(step.shape) ? 'an' : 'a'} ${step.shape}${size} around (${step.near?.x},${step.near?.z}), streets included`;
+      }
+      return `Zone ${step.lots} ${step.density} ${step.kind} lot${step.lots === 1 ? '' : 's'}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
     case 'road': return `Lay ${step.kind === 'avenue' ? 'an avenue' : step.kind === 'highway' ? 'a highway' : 'a street'} ${step.from ? `from (${step.from.x},${step.from.z}) ` : ''}to (${step.to.x},${step.to.z})`;
     case 'streets': return `Lay out a ${step.size} block of streets near (${step.near.x},${step.near.z})`;
     case 'wait': return 'Wait: nothing needed';
+    case 'find': return `Find ${step.what}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
+    case 'report': return `Get the ${step.topic === 'townhall' ? 'town hall' : step.topic} report`;
     case 'goal': return `Set a goal: ${step.goal}`;
     case 'closeGoal': return `Close goal ${step.goalId} as ${step.outcome}`;
     case 'hire': return `Hire a ${step.title} for ${AGENT_DEPARTMENTS[step.department].label.toLowerCase()}`;

@@ -385,6 +385,8 @@ export function createTerrain(scene: THREE.Scene) {
     entranceRoad,
     setSite,
     setTreesVisible,
+    /** Show or hide the plot's outline (hidden in street view, as the grid is). */
+    setBorderVisible(visible: boolean) { border.visible = visible; },
     countrysideReady,
     /** The ground of the town on screen. */
     getHeightField: () => heightField,

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
+import { trackFurnitureLoad } from './furnitureLoads.js';
 
 export interface LampPlacement { x: number; z: number; dx: number; dz: number }
 export const STREETLIGHT_HEIGHT = 0.82;
@@ -14,7 +15,7 @@ type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 let pending: Promise<Part[]> | undefined;
 
 function loadParts(): Promise<Part[]> {
-  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+  return pending ??= trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/streetlight/streetlight.glb`);
     const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
     scene.updateMatrixWorld(true);
@@ -34,7 +35,7 @@ function loadParts(): Promise<Part[]> {
       if (!geometry) throw new Error('Could not merge streetlight geometry');
       return { geometry, material };
     });
-  }).catch(error => { pending = undefined; throw error; });
+  }).catch(error => { pending = undefined; throw error; }));
 }
 
 /** Real-metre Forma asset, instanced at the existing streetlight height. */

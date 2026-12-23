@@ -35,6 +35,15 @@ export enum BuildingType {
   GAS_STATION = 'gas_station',
   /** Kicker ramp for explore-mode drivers to jump from; it rises away from the road beside it. */
   STUNT_RAMP = 'stunt_ramp',
+  /** Stunt-track pieces: each snaps onto the open end of the track before it and carries on at its height. */
+  STUNT_STRAIGHT = 'stunt_straight',
+  STUNT_CLIMB = 'stunt_climb',
+  STUNT_LANDING = 'stunt_landing',
+  STUNT_TURN_LEFT = 'stunt_turn_left',
+  STUNT_TURN_RIGHT = 'stunt_turn_right',
+  STUNT_LOOP = 'stunt_loop',
+  STUNT_CORKSCREW = 'stunt_corkscrew',
+  STUNT_WALL_RIDE = 'stunt_wall_ride',
 
   // --- Utility Network Conduits & Substations ---
   UTILITY_POWER_LINE = 'utility_power_line',
@@ -552,8 +561,8 @@ export interface PlacedBuilding {
    */
   flipped?: boolean;
   /**
-   * Stunt ramps only: the way the ramp launches, when the player turned it.
-   * Without it the ramp rises away from the road beside it.
+   * Stunt ramps and track pieces only: the way a car drives onto it, when the
+   * player turned it. Without it a ramp rises away from the road beside it.
    */
   heading?: Heading;
   /** Player-configured vehicle fleet count for service depots (overrides defaultFleet). */

@@ -251,6 +251,14 @@ export function administrationBriefing(admin: Administration, persona: AgentPers
   return lines.join('\n');
 }
 
+/** The town hall's own report for the player: who works there, on what, and the agenda. */
+export function administrationReport(admin: Administration): string {
+  const people = roster(admin).map(member => `${member.name} (${member.title}${member.department ? `, ${AGENT_DEPARTMENTS[member.department].label.toLowerCase()}` : ''})`);
+  const goals = admin.goals.map(goal => `${goal.id} ${goal.text} [${goal.closed ?? 'open'}, ${findPersona(admin, goal.owner)?.name ?? 'nobody'}]`);
+  const notes = roster(admin).flatMap(member => member.notes.length ? [`${member.name.split(' ')[0]}: ${member.notes.at(-1)}`] : []);
+  return `Town hall after ${admin.turn} turn${admin.turn === 1 ? '' : 's'}: ${people.join(', ')}. Agenda: ${goals.length ? goals.join('; ') : 'no goals yet'}.${notes.length ? ` Latest notes: ${notes.join('; ')}.` : ''}`;
+}
+
 /** The whole conversation for one member's turn. `instructions` is the player's standing goal, in their words. */
 export function staffMessages(
   city: CityState, mode: AgentMode, instructions: string, survey: MaintenancePlan | null | undefined, context: AgentContext,

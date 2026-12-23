@@ -10,8 +10,8 @@ export interface TownMessage {
   name: string;
   title?: string;
   text: string;
-  /** What was done after saying it, one line a step. */
-  results?: Array<{ ok: boolean; text: string }>;
+  /** What was done after saying it, one line a step; a search keeps what it found, to show on the map. */
+  results?: Array<{ ok: boolean; text: string; places?: Array<{ name: string; at: { x: number; z: number } }> }>;
   /** A plan the member proposes and the player has not yet carried out or turned down. */
   pending?: AgentPlan;
 }

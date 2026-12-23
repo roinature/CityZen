@@ -10,9 +10,14 @@ import {
   MAX_AGENT_ROAD_CELLS, ROAD_KINDS, ROAD_KIND_TYPE, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns,
   type RoadKind, type StreetBlockSize, type StreetRun,
 } from './agentRoads.js';
+import {
+  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, readShape, shapeCells, shapeSize, sortPlaces,
+  townReport, type AgentFinding, type AgentPlace, type AgentReportTopic, type AgentShape,
+} from './agentLookups.js';
 import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
 import { calculateCreditRating, getAvailableCredit } from './loans.js';
 import { canPlaceBuilding, getEffectiveSize } from './placement.js';
+import { planZoneStreets } from './zoneStreets.js';
 import { calculateNetIncome, getEffectiveTaxRates } from './resources.js';
 
 /*
@@ -34,14 +39,31 @@ export type AgentStep =
   /** Places one building on the open roadside site nearest `near` (or the middle of town). */
   | { op: 'build'; type: BuildingType; near?: Position; why?: string }
   | { op: 'setPumpLevel'; buildingId: string; level: number; why?: string }
-  /** Zones up to `lots` empty roadside cells of one kind, nearest `near` (the middle of town by default). */
-  | { op: 'zone'; kind: AgentZoneKind; lots: number; density: ZoneDensity; near?: Position; why?: string }
+  /**
+   * Zones up to `lots` empty roadside cells of one kind, nearest `near` (the middle of town by default).
+   * With a `shape`, zones the open land that shape covers around `near` instead, streets included.
+   */
+  | {
+    op: 'zone'; kind: AgentZoneKind; lots: number; density: ZoneDensity; near?: Position;
+    shape?: AgentShape; radius?: number; inner?: number; width?: number; height?: number; why?: string;
+  }
   /** Lays a road (a street unless `kind` says otherwise) from `from` (the nearest paved road by default) to `to`. */
   | { op: 'road'; to: Position; from?: Position; kind?: RoadKind; why?: string }
   /** Lays out a new block of streets on the open land nearest `near`. */
   | { op: 'streets'; near: Position; size: StreetBlockSize; why?: string }
   | { op: 'wait'; why?: string }
+  | AgentLookupStep
   | AgentOfficeStep;
+
+/**
+ * Steps that look rather than act: carried out at once, even for an advisor, and their answers
+ * go back to the model so it can tell the player (see `agentLookupFollowUp`).
+ */
+export type AgentLookupStep =
+  /** Lists the buildings answering to `what` ("barber shops", "police stations", "unpowered buildings"), nearest `near` first. */
+  | { op: 'find'; what: string; near?: Position; why?: string }
+  /** A report on one side of the town. */
+  | { op: 'report'; topic: AgentReportTopic; why?: string };
 
 /**
  * Steps that change the administration instead of the town: its long-term goals and its staff.
@@ -56,7 +78,12 @@ export type AgentOfficeStep =
   | { op: 'dismiss'; staffId: string; why?: string };
 
 const OFFICE_OPS = ['goal', 'closeGoal', 'hire', 'dismiss'] as const;
-const TOWN_OPS = ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'road', 'streets', 'wait'] as const;
+const LOOKUP_OPS = ['find', 'report'] as const;
+const TOWN_OPS = ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'road', 'streets', 'wait', ...LOOKUP_OPS] as const;
+
+export function isLookupStep(step: AgentStep): step is AgentLookupStep {
+  return (LOOKUP_OPS as readonly string[]).includes(step.op);
+}
 
 export type AgentOp = AgentStep['op'];
 
@@ -178,6 +205,13 @@ export const AGENT_PLAN_SCHEMA = {
           level: { type: 'integer' },
           lots: { type: 'integer' },
           density: { type: 'string', enum: Object.values(ZoneDensity) },
+          shape: { type: 'string', enum: [...AGENT_SHAPES] },
+          radius: { type: 'integer' },
+          inner: { type: 'integer' },
+          width: { type: 'integer' },
+          height: { type: 'integer' },
+          what: { type: 'string' },
+          topic: { type: 'string', enum: [...AGENT_REPORT_TOPICS] },
           goal: { type: 'string' },
           owner: { type: 'string' },
           goalId: { type: 'string' },
@@ -220,7 +254,7 @@ export interface AgentSeat {
 export function seatOps(seat?: AgentSeat): readonly AgentOp[] {
   if (!seat) return TOWN_OPS;
   if (!seat.department) return [...TOWN_OPS, ...OFFICE_OPS];
-  return [...AGENT_DEPARTMENTS[seat.department].ops, 'closeGoal', 'wait'];
+  return [...AGENT_DEPARTMENTS[seat.department].ops, 'closeGoal', 'wait', ...LOOKUP_OPS];
 }
 
 /** The rules of the game for the model: its role, the ops it may use, and the shape of its answer. */
@@ -247,12 +281,15 @@ export function agentSystemPrompt(mode: AgentMode, context: AgentContext = {}): 
     ['build', `{"op":"build","type":"${department?.builds[0] ?? 'police_station'}","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.`],
     ['setPumpLevel', '{"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.'],
     ['zone', `{"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.`],
+    ['zone', `{"op":"zone","kind":"residential","shape":"ring","near":{"x":50,"z":30},"radius":7,"inner":3,"density":"low"}  Zones a SHAPE of open land centred on "near", with streets laid through it like the zone brush: ${AGENT_SHAPES.join(', ')} (a bagel or donut is a ring). radius is half its width in cells (1-20); inner is a ring's hole; a rectangle takes width and height. At most ${MAX_AGENT_SHAPE_CELLS} cells. Put it on open land a few cells from a road (see the report), or lay a "road" there first.`],
     ['road', `{"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: street (1 cell wide), avenue (2) or highway (3); cost per piece: ${ROAD_KINDS.map(roadCost).join(', ')}. Avenues and highways carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).`],
     ['streets', `{"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.`],
     ['goal', `{"op":"goal","goal":"Reach 5,000 residents on clean power","owner":"mayor"}  Adds a long-term goal to the AGENDA, which you and your staff then work towards turn after turn. owner: "mayor" or a staff id. At most ${MAX_AGENT_GOALS} open goals.`],
     ['closeGoal', `{"op":"closeGoal","goalId":"g1","outcome":"done"}  Closes ${department ? 'one of your goals' : 'a goal'} from the AGENDA: "done" when the report shows it is met, "dropped" when it no longer makes sense.`],
     ['hire', `{"op":"hire","title":"Treasurer","department":"finance","brief":"Get income positive, then repay the loans"}  Creates a role under you: another AI with its own character, who takes turns after you and acts only within its department. You choose the title and the brief. Departments: ${DEPARTMENTS.map(d => `${d} (${AGENT_DEPARTMENTS[d].does})`).join(', ')}. At most ${MAX_AGENT_STAFF} staff. Hire when a goal needs steady attention.`],
     ['dismiss', '{"op":"dismiss","staffId":"s1"}  Lets a member of staff go.'],
+    ['find', '{"op":"find","what":"barber shops"}  Lists where things are in town, with ids: any kind of building ("police stations", "power plants", "parks"), shops ("barber shops", "tattoo parlours", "car dealerships", "laundromats"), homes or businesses, or "unpowered buildings", "buildings without water", "empty lots". Add "near" to list the nearest first.'],
+    ['report', `{"op":"report","topic":"budget"}  Fetches a report from the town hall: ${AGENT_REPORT_TOPICS.join(', ')}. Use it when the player asks for figures or reports.`],
     ['wait', '{"op":"wait"}  Do nothing this time.'],
   ];
   const intro = context.seat?.intro
@@ -275,6 +312,7 @@ ${commands.filter(([op]) => ops.has(op)).map(([, text]) => `- ${text}`).join('\n
 RULES:
 - Answer with ONE JSON object and nothing else: ${answer} At most ${MAX_AGENT_STEPS} steps, in the order to run them.
 - Use only building ids, loan ids and categories that appear in the report.
+- When the player asks a question (where, how many, show me, how is…), answer it: use "find" or "report" steps and you will be shown their results before you answer. Do only what the player asked.
 - Coordinates are grid cells (x east, z south). New lots need a paved street within 2 cells: when demand is positive but zoning has no room, lay streets first.
 - Utilities come first: unpowered, unwatered or undrained buildings do not grow.
 - Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
@@ -384,6 +422,22 @@ export function agentMessages(
   ];
 }
 
+/** Most of one lookup's answer the model is shown, so that several fit a small model's context. */
+const LOOKUP_ANSWER_LENGTH = 900;
+
+/**
+ * What the model is told after its lookups ran: their answers, and to answer the player with
+ * them. It goes after the model's first answer in the same conversation.
+ */
+export function agentLookupFollowUp(results: ReadonlyArray<{ step: AgentStep; ok: boolean; detail: string }>): string {
+  const asked = (step: AgentStep) => step.op === 'find' ? `find "${step.what}"` : step.op === 'report' ? `${step.topic} report` : step.op;
+  const lines = results.map(({ step, ok, detail }) => `- ${asked(step)}: ${ok ? '' : 'FAILED: '}${detail.slice(0, LOOKUP_ANSWER_LENGTH)}`);
+  return `RESULTS OF YOUR LOOKUPS:
+${lines.join('\n')}
+
+Now answer the player in "thought" from these results: quote the figures and places they asked about. Add steps only for what the player asked to be done, and do not repeat the lookups. Answer with the JSON plan.`;
+}
+
 // ── Reading the answer ───────────────────────────────────────
 
 export interface ParsedAgentPlan {
@@ -420,12 +474,37 @@ export function parseAgentPlan(raw: string): ParsedAgentPlan {
     if (typeof step === 'string') problems.push(`Step ${i + 1}: ${step}`);
     else steps.push(step);
   });
-  const summary = typeof root.summary === 'string' ? root.summary.trim().slice(0, 300) : '';
-  const line = (value: unknown, most: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, most) : undefined;
+  const line = (value: unknown, most: number) => {
+    const text = typeof value === 'string' ? chatText(value) : '';
+    return text ? text.slice(0, most) : undefined;
+  };
+  const summary = line(root.summary, 300) ?? '';
   // A model that thinks out loud before its answer said there what "thought" would have.
   const thought = line(root.thought ?? root.thoughts, 600) ?? line(/<think>([\s\S]*?)<\/think>/i.exec(raw)?.[1], 600);
   const note = line(root.note, 200);
   return { plan: { summary, steps, ...(thought ? { thought } : {}), ...(note ? { note } : {}) }, problems };
+}
+
+/**
+ * What a model wrote for the chat, as plain words: markup and code fences taken out, and
+ * nothing at all when it is JSON (a plan, or a draft of one) rather than something said.
+ */
+export function chatText(value: string): string {
+  const text = value
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+  if (/^[{[]/.test(text)) {
+    try {
+      JSON.parse(extractJson(text) ?? '');
+      return '';
+    } catch { /* Words that happen to start with a bracket. */ }
+  }
+  return text;
 }
 
 /** The first balanced {...} or [...] in the text. */
@@ -513,6 +592,18 @@ function readStep(value: unknown): AgentStep | string {
     case 'zone': {
       const kind = String(s.kind ?? s.zone ?? s.type ?? '').toLowerCase().replace(/^zone_/, '') as AgentZoneKind;
       if (!ZONE_KINDS.includes(kind)) return `zone needs a kind: ${ZONE_KINDS.join(', ')}`;
+      if (s.shape !== undefined && s.shape !== null && s.shape !== '') {
+        const shape = readShape(s.shape);
+        if (!shape) return `zone cannot take the shape "${String(s.shape)}": ${AGENT_SHAPES.join(', ')}`;
+        const near = point(s.near ?? s.center ?? s.centre ?? s.at);
+        if (!near) return 'a shaped zone needs a "near" centre';
+        const asked = String(s.density ?? ZoneDensity.MEDIUM).toLowerCase();
+        const density = (Object.values(ZoneDensity) as string[]).includes(asked) ? asked as ZoneDensity : ZoneDensity.MEDIUM;
+        const size = shapeSize(shape, { radius: num(s.radius ?? s.size), inner: num(s.inner ?? s.hole ?? s.innerRadius), width: num(s.width), height: num(s.height ?? s.depth) });
+        const sizes = shape === 'ring' ? { radius: size.radius, inner: size.inner }
+          : shape === 'rectangle' || shape === 'square' ? { width: size.width, height: size.height } : { radius: size.radius };
+        return { op, kind, lots: 0, density, near, shape, ...sizes, ...extra };
+      }
       const lots = Math.round(num(s.lots ?? s.count ?? s.amount ?? 8));
       if (!(lots >= 1)) return 'zone needs at least 1 lot';
       const asked = String(s.density ?? ZoneDensity.MEDIUM).toLowerCase();
@@ -542,6 +633,16 @@ function readStep(value: unknown): AgentStep | string {
     }
     case 'wait':
       return { op, ...extra };
+    case 'find': {
+      const what = typeof (s.what ?? s.query ?? s.type ?? s.kind) === 'string' ? String(s.what ?? s.query ?? s.type ?? s.kind).trim().slice(0, 80) : '';
+      if (!what) return 'find needs "what" to look for';
+      const near = point(s.near);
+      return { op, what, ...(near ? { near } : {}), ...extra };
+    }
+    case 'report': {
+      const topic = readReportTopic(s.topic ?? s.about ?? s.subject);
+      return topic ? { op, topic, ...extra } : `report has no topic "${String(s.topic)}": ${AGENT_REPORT_TOPICS.join(', ')}`;
+    }
     case 'goal': {
       const goal = typeof (s.goal ?? s.text) === 'string' ? String(s.goal ?? s.text).trim().slice(0, 160) : '';
       if (!goal) return 'goal needs the goal in words';
@@ -606,6 +707,10 @@ export interface AgentCommandTarget {
   unlimitedMoney: boolean;
   /** Carries out a step on the administration (goals, staff). Without it such steps are turned down. */
   office?(step: AgentOfficeStep): { ok: boolean; detail: string };
+  /** Places only the client knows (what trade a shop is in), or null to search the town's buildings. */
+  find?(what: string): AgentFinding | null;
+  /** Reports only the client can make (the town hall's), or null for the game's own. */
+  report?(topic: AgentReportTopic): string | null;
 }
 
 export interface AgentStepResult {
@@ -614,6 +719,8 @@ export interface AgentStepResult {
   detail: string;
   /** Added by the executor rather than asked for by the model (the `connectBuilt` follow-up). */
   automatic?: true;
+  /** What a `find` step found, in the order its detail lists them: for showing on the map. */
+  places?: AgentPlace[];
 }
 
 /** Runs a plan's steps in order against the live town, each checked against `limits`. One failing step doesn't stop the rest. */
@@ -642,13 +749,14 @@ export function executeAgentPlan(plan: AgentPlan, target: AgentCommandTarget, li
   return results;
 }
 
-function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string } {
+function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string; places?: AgentPlace[] } {
   const money = city.resources.money;
   const allowance = target.unlimitedMoney ? Infinity : Math.max(0, money * limits.maxSpendShare);
   const done = (res: { success: boolean; error?: string }, text: string) =>
     res.success ? { ok: true, detail: text } : { ok: false, detail: res.error ?? 'Refused by the game' };
   const outside = limits.department && outsideDepartment(step, city, limits.department);
   if (outside) return { ok: false, detail: outside };
+  if (step.op === 'zone' && step.shape) return zoneShape(step, city, target, allowance);
 
   switch (step.op) {
     case 'maintain': {
@@ -720,6 +828,16 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
       return done(target.command('buildingPumpLevel', { buildingId: step.buildingId, pumpLevel: step.level }), `Pump set to level ${step.level}`);
     case 'wait':
       return { ok: true, detail: 'Nothing to do' };
+    case 'find': {
+      const finding = target.find?.(step.what) ?? findInTown(city, step.what);
+      if (!finding) return { ok: false, detail: `Nothing in the game is called "${step.what}"` };
+      const places = sortPlaces(finding.places, step.near);
+      return { ok: true, detail: describeFinding(finding, step.near), ...(places.length ? { places } : {}) };
+    }
+    case 'report': {
+      const report = target.report?.(step.topic) ?? townReport(city, step.topic);
+      return report ? { ok: true, detail: report } : { ok: false, detail: `No ${step.topic} report to give` };
+    }
     case 'goal':
     case 'closeGoal':
     case 'hire':
@@ -732,7 +850,7 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
 function outsideDepartment(step: AgentStep, city: CityState, id: AgentDepartment): string | null {
   const department = AGENT_DEPARTMENTS[id];
   const not = (what: string) => `${what} is not ${department.label.toLowerCase()}'s to decide`;
-  if (step.op === 'wait' || step.op === 'closeGoal') return null;
+  if (step.op === 'wait' || step.op === 'closeGoal' || isLookupStep(step)) return null;
   if (!department.ops.includes(step.op)) return not(`"${step.op}"`);
   if (step.op === 'maintain') {
     const stray = step.categories.filter(c => !department.categories.includes(c));
@@ -786,6 +904,45 @@ export function findBuildSite(city: CityState, type: BuildingType, near?: Positi
     if (canPlaceBuilding(city.grid, { x, z }, type, city.resources, true, city.buildings).valid) return { x, z };
   }
   return null;
+}
+
+/** Paints a shaped zone in one stroke, its streets planned through it as the zone brush plans them. */
+function zoneShape(
+  step: Extract<AgentStep, { op: 'zone' }>, city: CityState, target: AgentCommandTarget, allowance: number,
+): { ok: boolean; detail: string } {
+  const shape = step.shape!;
+  const centre = step.near ?? { x: city.grid.length >> 1, z: city.grid.length >> 1 };
+  const size = city.grid.length;
+  const what = `${article(shape)} ${shape} of ${step.density} ${step.kind} land around (${centre.x},${centre.z})`;
+  const covered = shapeCells(shape, centre, step, size);
+  if (covered.length > MAX_AGENT_SHAPE_CELLS) return { ok: false, detail: `${what[0].toUpperCase()}${what.slice(1)} covers ${covered.length} cells, more than ${MAX_AGENT_SHAPE_CELLS}: make it smaller` };
+  // Open land only: what is built, water, rail and the map edge are left as they are.
+  const cells = covered.filter(({ x, z }) => {
+    const cell = city.grid[x][z];
+    return x > 0 && z > 0 && x < size - 1 && z < size - 1 && !cell.buildingId && !cell.railId && cell.terrain !== 'water';
+  });
+  if (!cells.length) return { ok: false, detail: `No open land for ${what}` };
+  const streets = planZoneStreets(city.grid, cells, city.buildings);
+  const streetCells = new Set(streets.flatMap(s => s.positions.map(p => `${p.x},${p.z}`)));
+  const lots = cells.filter(p => !streetCells.has(`${p.x},${p.z}`)).length;
+  const cost = lots * ZONE_DENSITY_COSTS[step.density] + streetCells.size * BUILDING_DEFS[BuildingType.ROAD_STREET].cost;
+  if (cost > allowance) return { ok: false, detail: `${what[0].toUpperCase()}${what.slice(1)} at about ${formatMoney(cost)} is over the spending limit` };
+
+  const res = target.command('placeBatch', { type: ZONE_TYPE_OF[step.kind], density: step.density, positions: cells, streets: true });
+  const after = target.city() ?? city;
+  const byId = new Map(after.buildings.map(b => [b.id, b.type]));
+  let zoned = 0, paved = 0;
+  for (const { x, z } of cells) {
+    const type = byId.get(after.grid[x]?.[z]?.buildingId ?? '');
+    if (type === ZONE_TYPE_OF[step.kind]) zoned++;
+    else if (type && isRoadDrivable(type)) paved++;
+  }
+  if (!zoned) return { ok: false, detail: res.error ?? `Could not zone ${what}` };
+  const blocked = covered.length - cells.length;
+  return {
+    ok: true,
+    detail: `Zoned ${what}: ${zoned} lots${paved ? ` and ${paved} street pieces` : ''}${blocked ? ` (${blocked} cells were already taken)` : ''}${res.error ? ` (some refused: ${res.error})` : ''}`,
+  };
 }
 
 /** Checks, prices and sends street runs, one stroke each, as the road tool does. */

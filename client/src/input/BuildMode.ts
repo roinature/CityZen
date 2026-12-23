@@ -1,4 +1,4 @@
-import { FARM_USES, getFarmTileProblem, quoteFarmParcel, type FarmUse } from '@cityzen/shared';
+import { FARM_USES, getFarmTileProblem, isStuntPiece, layoutStuntTrack, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
   BuildingType, resolveRoundaboutPlacement,
@@ -497,7 +497,7 @@ export class BuildMode {
 
   isRotatableType(type: BuildingType): boolean {
     return isWaterfront(type)
-      || type === BuildingType.STUNT_RAMP
+      || isStuntPiece(type)
       || type === BuildingType.TRANS_HARBOR
       || isRailStation(type)
       || (!isZone(type) && !isRoad(type) && BUILDING_DEFS[type].size.w !== BUILDING_DEFS[type].size.d);
@@ -509,9 +509,10 @@ export class BuildMode {
   }
 
   rotateSelection(): void {
-    // A stunt ramp turns a quarter clockwise each time, starting from the way it stands.
-    if ((this.movingBuilding?.type ?? this.selectedType) === BuildingType.STUNT_RAMP) {
-      const from = this.heading ?? this.roadHeading(this.currentCityState, this.currentHoverPos);
+    // A stunt piece turns a quarter clockwise each time, starting from the way it stands.
+    const stuntType = this.movingBuilding?.type ?? this.selectedType;
+    if (stuntType && isStuntPiece(stuntType)) {
+      const from = this.heading ?? this.unturnedStuntHeading(this.currentCityState, this.currentHoverPos, this.movingBuilding?.id);
       this.heading = HEADINGS[(HEADINGS.indexOf(from) + 1) % HEADINGS.length];
       this.lastPreviewKey = null;
       return;
@@ -834,6 +835,33 @@ export class BuildMode {
       .some(c => c.x === x && c.z === z);
   }
 
+  /**
+   * The way a stunt piece left unturned would head at `pos`: on from the open
+   * end of a track pointing into that cell, or else away from the road beside it.
+   */
+  private unturnedStuntHeading(state: CityState | null | undefined, pos: Position | null | undefined, ignoreId?: string): Heading {
+    return this.snapStuntHeading(state, pos, ignoreId) ?? this.roadHeading(state, pos);
+  }
+
+  /**
+   * The level a stunt piece put at `pos` heading `heading` would start at, as
+   * the track it joins has climbed by then; undefined for a kicker that joins
+   * no track (it stays the plain ramp).
+   */
+  private previewStuntLevel(state: CityState, pos: Position, type: BuildingType, heading: Heading, ignoreId?: string): number | undefined {
+    const probe: PlacedBuilding = { id: '__stunt-preview', type, position: pos, heading, placedBy: '', placedAt: 0 };
+    const others = state.buildings.filter(b => b.id !== ignoreId
+      && !(b.position.x === pos.x && b.position.z === pos.z && isStuntPiece(b.type)));
+    const slot = layoutStuntTrack([...others, probe]).get(probe.id);
+    if (!slot) return undefined;
+    if (type === BuildingType.STUNT_RAMP && !slot.prev) return undefined;
+    return slot.level;
+  }
+
+  private snapStuntHeading(state: CityState | null | undefined, pos: Position | null | undefined, ignoreId?: string): Heading | null {
+    return state && pos ? stuntSnapHeading(state.buildings, pos, undefined, ignoreId) : null;
+  }
+
   /** The way a stunt ramp left unturned would launch at `pos`: away from the road beside it, or north. */
   private roadHeading(state: CityState | null | undefined, pos: Position | null | undefined): Heading {
     if (!state || !pos) return 'N';
@@ -1039,8 +1067,8 @@ export class BuildMode {
     const facing = (isWaterfront(activeType) || activeType === BuildingType.TRANS_HARBOR)
       ? getWaterfrontFacing(state.grid, hoverPos, activeType, orientation) ?? undefined
       // A stunt ramp is shown the way it will stand: its foot at the edge opposite where it launches.
-      : activeType === BuildingType.STUNT_RAMP
-        ? ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[this.heading ?? this.roadHeading(state, hoverPos)]
+      : isStuntPiece(activeType)
+        ? ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[this.heading ?? this.unturnedStuntHeading(state, hoverPos, ignoreBuildingId)]
         : undefined;
     const conduitConnections = isUtilityConduit(activeType)
       ? this.computeHoverConduitConnections(state, hoverPos, activeType, orientation ?? 'EW')
@@ -1074,7 +1102,10 @@ export class BuildMode {
       ? this.detectCrossingPreviewAxis(state, hoverPos, activeType, orientation)
       : undefined;
 
-    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}`;
+    const stuntLevel = isStuntPiece(activeType) && facing
+      ? this.previewStuntLevel(state, hoverPos, activeType, ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[facing], ignoreBuildingId)
+      : undefined;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}|${stuntLevel ?? ''}`;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
@@ -1087,6 +1118,7 @@ export class BuildMode {
         crossingAxis,
         zoneInfo,
         flipped,
+        stuntLevel,
       );
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
@@ -1502,7 +1534,17 @@ export class BuildMode {
       const orientation = this.currentCityState
         ? this.resolveHoverOrientation(this.currentCityState, pos, this.selectedType)
         : undefined;
-      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation, this.heading ?? undefined);
+      // A track piece heads on from the track it joins; an unturned kicker on its own keeps facing its road.
+      const stunt = isStuntPiece(this.selectedType);
+      const heading = this.heading
+        ?? (stunt ? this.snapStuntHeading(this.currentCityState, pos)
+          ?? (this.selectedType === BuildingType.STUNT_RAMP ? null : this.roadHeading(this.currentCityState, pos)) : null);
+      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation, heading ?? undefined);
+      // The next piece snaps on to this one rather than keeping this one's turn.
+      if (stunt) {
+        this.heading = null;
+        this.lastPreviewKey = null;
+      }
     }
   }
 

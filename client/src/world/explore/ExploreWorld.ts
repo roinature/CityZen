@@ -52,6 +52,8 @@ export class ExploreWorld {
   private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), slabOf: id => this.slabById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
+  /** Something of the player's hit the water: 0 a hand going in, 1 a car. */
+  onSplash?: (strength: number) => void;
   /** A footfall of the explorer; strength 1 is a walking step. */
   onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
@@ -160,6 +162,38 @@ export class ExploreWorld {
     if (cell.terrain === 'water') return 'water';
     if (cell.terrain === 'steep') return 'steep';
     return type ? 'lot' : 'ground';
+  }
+
+  /** Whether the ground at this point is under water, bridge or not. */
+  isWater(x: number, z: number): boolean {
+    const at = this.locate(x, z);
+    return at?.tile.grid[at.cx]?.[at.cz]?.terrain === 'water';
+  }
+
+  /**
+   * How far out into water a point lies, in cells, from the nearest dry cell: 0
+   * on land, and no more than `reach`. A puddle, pond or narrow stream stays
+   * near 0 all across; open water passes `reach` a couple of cells out.
+   */
+  shoreDistance(x: number, z: number, reach = 2): number {
+    const cellAt = (px: number, pz: number) => {
+      const at = this.locate(px, pz);
+      return at?.tile.grid[at.cx]?.[at.cz];
+    };
+    if (cellAt(x, z)?.terrain !== 'water') return 0;
+    const cx = Math.floor(x), cz = Math.floor(z), r = Math.ceil(reach);
+    let best = reach;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        const nx = cx + dx, nz = cz + dz;
+        const cell = cellAt(nx + 0.5, nz + 0.5);
+        if (!cell || cell.terrain === 'water') continue;
+        // Distance from the point to that cell's square.
+        const ex = Math.max(nx - x, 0, x - nx - 1), ez = Math.max(nz - z, 0, z - nz - 1);
+        best = Math.min(best, Math.hypot(ex, ez));
+      }
+    }
+    return best;
   }
 
   /** Top speed multiplier of the road here, 1 off-road. */

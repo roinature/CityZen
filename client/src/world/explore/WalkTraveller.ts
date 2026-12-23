@@ -20,9 +20,16 @@ const BACKWARD = 0.12;
 const ACCEL = 1.5;
 /** How fast the body turns to the way it is told to walk, in radians per second. */
 const TURN_RATE = 9;
+/**
+ * A/D turn the walker from behind: radians per second at the first touch, and
+ * once held for TURN_RAMP seconds, so a tap nudges and a hold swings round.
+ */
+const TURN_SLOW = 1.1;
+const TURN_FAST = 3.4;
+const TURN_RAMP = 0.45;
 /** How quickly the camera swings round behind the walker, and its top speed in radians per second. */
 const FOLLOW_RATE = 4;
-const FOLLOW_MAX = 3;
+const FOLLOW_MAX = 4;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
@@ -55,6 +62,9 @@ const LIFT_STEP = 0.08;
 const LIFT_IN = 8;
 const LIFT_OUT = 2;
 const MAX_PICK_DISTANCE = 4;
+/** Ways tried for facing on arrival, and how far ahead (cells) an open view is looked for. */
+const ARRIVAL_HEADINGS = 8;
+const ARRIVAL_VIEW = 8;
 /** Jetpack: hold Space this long (seconds) after a jump to light it. */
 const JET_DELAY = 0.18;
 /**
@@ -69,7 +79,11 @@ const JET_ACCEL = 3;
 /** Highest it goes above the ground, in cells. */
 const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
+/** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
+const WADE_IN = 0.2;
 const BOARD_CAR = 0.7;
+/** Height of the water's surface, as the boats float at it. */
+const WATER_Y = 0.012;
 const BOARD_BOAT = 1.6;
 /** Seconds the gun stays up after the last pull of the trigger. */
 const AIM_HOLD = 1.6;
@@ -97,7 +111,9 @@ export class WalkTraveller implements Traveller {
   heading = 0;
   /** Where the held keys lead. Fixed when they change, so the camera can swing round without bending the path. */
   private way: number | null = null;
-  private wayKeys = 0;
+  /** Which way A/D is held (1 left, -1 right) and for how long, in seconds. */
+  private turnSide = 0;
+  private turnHeld = 0;
   /** The camera is swinging round behind the body. */
   private following = false;
   /** The way the last step went. */
@@ -167,7 +183,7 @@ export class WalkTraveller implements Traveller {
     this.object.add(character.group);
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
     const limit = strict ? MAX_PICK_DISTANCE : world.size;
     // Spiral out from the spot to the nearest place a person can stand, preferring sidewalks.
     let best: [number, number] | null = null;
@@ -196,15 +212,52 @@ export class WalkTraveller implements Traveller {
     }
     if (!best) return false;
     [this.x, this.z] = best;
-    // Face along the street if there is one next to us.
-    this.face(world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0);
-    if (resume) this.face(resume.yaw);
+    this.world = world;
     this.y = this.ground = world.groundY(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
     this.land();
+    this.face(resume ? resume.yaw : this.arrivalYaw(world, facing));
+    // Arrive with the camera already over whatever stands behind, not easing up out of the ground.
+    this.lift = this.sightLift();
     this.pose();
     return true;
+  }
+
+  /**
+   * The way to face on arriving from the overview: the camera behind clear of
+   * buildings, and an open view of the town ahead. Then the way the overview looked
+   * (`facing`), so the glide down doesn't swing round; along the street wins a tie.
+   */
+  private arrivalYaw(world: ExploreWorld, facing?: number): number {
+    const street = world.surfaceAt(this.x + 1, this.z) === 'road' || world.surfaceAt(this.x - 1, this.z) === 'road' ? -Math.PI / 2 : 0;
+    const pivot = this.y + PIVOT;
+    const sp = Math.sin(this.zoomedPitch()), cp = Math.cos(this.zoomedPitch());
+    const boom = this.boom(sp);
+    const wanted = boom * cp / CELL_SIZE;
+    let best = street, bestScore = -Infinity;
+    for (let i = 0; i < ARRIVAL_HEADINGS; i++) {
+      const yaw = street + (i * Math.PI * 2) / ARRIVAL_HEADINGS;
+      const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+      const behind = this.clearReach(fx, fz, wanted, pivot, -sp * boom) / wanted;
+      const ahead = this.openAhead(world, fx, fz, pivot) / ARRIVAL_VIEW;
+      // A camera with room behind matters most; then how far the view runs; then the overview's way; then the street.
+      const along = facing === undefined ? 0 : Math.cos(angleDelta(facing, yaw));
+      const score = behind * 4 + ahead + along * 0.6 + (i % (ARRIVAL_HEADINGS / 2) === 0 ? 0.15 : 0) + (i === 0 ? 0.05 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = yaw;
+      }
+    }
+    return best;
+  }
+
+  /** How far, in cells, the view runs ahead at head height before a building stops it. */
+  private openAhead(world: ExploreWorld, fx: number, fz: number, y: number): number {
+    for (let d = 0.25; d <= ARRIVAL_VIEW; d += 0.25) {
+      if (world.obstacles.hits(this.x + fx * d, this.z + fz * d, CAMERA_CLEARANCE, y, y)) return d - 0.25;
+    }
+    return ARRIVAL_VIEW;
   }
 
   /** Outdoor coordinates to use when the game reloads. */
@@ -264,6 +317,27 @@ export class WalkTraveller implements Traveller {
       if (s === 'water' || s === 'outside') return true;
     }
     return world.obstacles.hits(x, z, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT);
+  }
+
+  /**
+   * Heading off a bank into the water: on from here, past the edge, is open
+   * water at the walker's own level, so go in and swim. Not up on a bridge,
+   * a roof or a jetpack, and not indoors.
+   */
+  private intoWater(world: ExploreWorld, dx: number, dz: number): boolean {
+    if (this.outside || this.jet || this.handoff) return false;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-9) return false;
+    const fx = dx / length, fz = dz / length;
+    // A body's width past where it stands: the spot it would swim from.
+    const x = this.x + fx * RADIUS * 3, z = this.z + fz * RADIUS * 3;
+    if (!world.isWater(x, z) || world.surfaceAt(x, z) !== 'water' || deckLiftAt(x, z) > 0.05) return false;
+    if (this.y - WATER_Y > WADE_IN) return false;
+    // Whatever stops the step must be the water, not a wall or a boat in the way.
+    const y = world.groundY(this.x, this.z);
+    if (world.obstacles.hits(this.x + fx * RADIUS * 2, this.z + fz * RADIUS * 2, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT)) return false;
+    this.handoff = { kind: 'swim', x, z, yaw: Math.atan2(-fz, fx), exact: true };
+    return true;
   }
 
   /** A traffic car or boat close enough to climb into. */
@@ -418,8 +492,8 @@ export class WalkTraveller implements Traveller {
     const lift = this.aimHold > 0 ? 0 : this.sightLift();
     this.lift += (lift - this.lift) * (1 - Math.exp(-dt * (lift > this.lift ? LIFT_IN : LIFT_OUT)));
 
-    // The keys set off relative to the camera. The body turns to go that way and
-    // the camera comes round behind it; dragging steers, or circles a standing figure.
+    // The body goes where the keys lead and the camera comes round behind it;
+    // dragging steers, or circles a standing figure.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
     if (this.gun && input.fire) {
       this.shotDue = true;
@@ -431,30 +505,39 @@ export class WalkTraveller implements Traveller {
     this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
     // With the gun up the body faces where the camera looks, and steps sideways and back.
     const eyes = this.view === 1 || aiming;
-    const keys = ahead * 3 + aside;
-    if (eyes || !keys) {
+    // From behind, A/D turn the walker: a tap nudges, a held key swings round
+    // faster and faster. W walks the way it faces, S backs off without turning round.
+    const turnKey = eyes ? 0 : aside;
+    this.turnHeld = turnKey && turnKey === this.turnSide ? this.turnHeld + dt : 0;
+    this.turnSide = turnKey;
+    if (eyes || (!ahead && !aside)) {
       this.way = null;
-    } else if (this.way === null || keys !== this.wayKeys) {
-      this.way = this.heading + Math.atan2(aside, ahead);
     } else {
-      this.way -= input.lookX * LOOK_RATE;
+      // A fresh press of W sets off where the camera looks; anything else turns from where the body faces.
+      if (this.way === null) this.way = ahead > 0 ? this.heading : this.yaw;
+      const ramp = Math.min(1, this.turnHeld / TURN_RAMP);
+      const rate = TURN_SLOW + (TURN_FAST - TURN_SLOW) * ramp * ramp * (3 - 2 * ramp);
+      this.way += turnKey * rate * dt - input.lookX * LOOK_RATE;
     }
-    this.wayKeys = keys;
     if (this.view === 1) this.yaw = this.heading;
     else if (aiming) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
-      const way = this.way ?? this.heading + Math.atan2(aside, ahead);
-      const steep = world.surfaceAt(this.x, this.z) === 'steep';
-      target = this.jet ? JET_SPEED
-        : (eyes && ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * (steep ? 0.6 : 1);
+      const steep = world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1;
       if (eyes) {
-        this.course = way;
+        this.course = this.heading + Math.atan2(aside, ahead);
+        target = this.jet ? JET_SPEED : (ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * steep;
       } else {
+        const way = this.way!;
         this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, way), -TURN_RATE * dt, TURN_RATE * dt);
-        this.course = this.yaw;
-        // Turn round on the spot rather than in an arc.
-        target *= Math.max(0, Math.cos(angleDelta(this.yaw, way)));
+        if (ahead > 0) {
+          this.course = this.yaw;
+          // Turn round on the spot rather than in an arc.
+          target = (this.jet ? JET_SPEED : (input.shift ? RUN : WALK) * steep) * Math.max(0, Math.cos(angleDelta(this.yaw, way)));
+        } else if (ahead < 0) {
+          this.course = this.yaw + Math.PI;
+          target = this.jet ? JET_SPEED * 0.5 : BACKWARD * (input.shift ? 1.5 : 1) * steep;
+        }
       }
     }
     if (this.way !== null) this.following = true;
@@ -477,6 +560,8 @@ export class WalkTraveller implements Traveller {
       if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
         this.x += dx;
         this.z += dz;
+      } else if (this.intoWater(world, dx, dz)) {
+        break;
       } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {
         this.x += dx;
       } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {

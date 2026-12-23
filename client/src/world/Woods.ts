@@ -397,6 +397,8 @@ export class Woods {
   private eye = new THREE.Vector3();
   private chosenAt = -Infinity;
   private stale = true;
+  /** The download of the site's tree species, while it lasts. */
+  private request: Promise<void> = Promise.resolve();
 
   constructor() {
     this.group.name = 'region-trees';
@@ -413,7 +415,7 @@ export class Woods {
     this.kinds = kinds;
     // Node, in tests, has no models to fetch.
     if (typeof window === 'undefined') return;
-    void Promise.allSettled(kinds.map(loadModel)).then(results => {
+    this.request = Promise.allSettled(kinds.map(loadModel)).then(results => {
       if (this.kinds !== kinds) return;
       this.species = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
       this.failed = !this.species.some(model => !model.kind.pine);
@@ -421,6 +423,11 @@ export class Woods {
       for (const plot of this.plots.values()) this.draw(plot);
       this.stale = true;
     });
+  }
+
+  /** Resolves once the site's tree species have arrived (or failed). */
+  whenReady(): Promise<void> {
+    return this.request;
   }
 
   /** Plant a tile's trees, placed from its north-west corner, in place of any there. */

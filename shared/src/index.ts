@@ -1,4 +1,6 @@
 export { operatingCity, isUnderConstruction, scheduleConstruction } from './logic/construction.js';
+export { STUNT_TRACK_TYPES, STUNT_PIECES, MAX_STUNT_LEVEL, HEADING_STEP, isStuntPiece, layoutStuntTrack, stuntExitHeading, stuntSnapHeading } from './logic/stuntTrack.js';
+export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTrack.js';
 // Types
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
@@ -242,20 +244,25 @@ export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES
 export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export {
   AGENT_BUILDABLE, AGENT_CONNECT_CATEGORIES, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
-  MAX_AGENT_ZONE_LOTS, agentBriefing, agentMessages, agentSystemPrompt, executeAgentPlan, extractJson, findBuildSite, findZoneLots, parseAgentPlan, summarizeSurvey,
+  MAX_AGENT_ZONE_LOTS, agentBriefing, agentLookupFollowUp, agentMessages, agentSystemPrompt, chatText, executeAgentPlan, extractJson, findBuildSite, findZoneLots,
+  isLookupStep, parseAgentPlan, summarizeSurvey,
 } from './logic/agentPlan.js';
 export type {
-  AgentCommandTarget, AgentContext, AgentDepartment, AgentLimits, AgentMode, AgentOfficeStep, AgentOp, AgentPlan, AgentSeat, AgentStep,
+  AgentCommandTarget, AgentContext, AgentDepartment, AgentLimits, AgentLookupStep, AgentMode, AgentOfficeStep, AgentOp, AgentPlan, AgentSeat, AgentStep,
   AgentStepResult, AgentZoneKind, ParsedAgentPlan,
 } from './logic/agentPlan.js';
 export { AGENT_DEPARTMENTS, MAX_AGENT_GOALS, MAX_AGENT_STAFF, seatOps } from './logic/agentPlan.js';
 export {
-  AGENT_TRAITS, addressedPersona, administrationBriefing, applyOfficeStep, createAdministration, endTurn, findPersona, nextSpeaker,
+  AGENT_TRAITS, addressedPersona, administrationBriefing, administrationReport, applyOfficeStep, createAdministration, endTurn, findPersona, nextSpeaker,
   openGoals, personaSeat, reviveAdministration, roster, staffMessages,
 } from './logic/agentStaff.js';
 export type { Administration, AgentChatLine, AgentGoal, AgentPersona, AgentTrait } from './logic/agentStaff.js';
 export { MAX_AGENT_ROAD_CELLS, ROAD_KINDS, ROAD_KIND_TYPE, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns } from './logic/agentRoads.js';
 export type { RoadKind, StreetBlockSize, StreetRun } from './logic/agentRoads.js';
+export {
+  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, sortPlaces, readShape, searchWords, shapeCells, townReport, wordsMatch,
+} from './logic/agentLookups.js';
+export type { AgentFinding, AgentPlace, AgentReportTopic, AgentShape, AgentShapeSize } from './logic/agentLookups.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,
