@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager, Rideable } from '../CarManager.js';
@@ -452,7 +452,40 @@ export class ExploreMode {
   private bust(stars: number): void {
     const { paid, gun } = this.wallet?.arrest(stars * FINE_PER_STAR) ?? { paid: 0, gun: null };
     this.wanted.clear();
-    this.onNotice?.(`Busted · ${formatCash(paid)} fine${gun ? ` · ${gun.name} confiscated` : ''}`);
+    const taken = this.sendTo([BuildingType.POLICE_STATION, BuildingType.POLICE_HQ]);
+    this.onNotice?.(`Busted · ${formatCash(paid)} fine${gun ? ` · ${gun.name} confiscated` : ''}${taken ? ' · released at the police station' : ''}`);
+  }
+
+  /**
+   * Puts the explorer on foot outside the nearest building of one of these
+   * kinds in the town on screen. False, leaving them where they are, if the town has none.
+   */
+  private sendTo(types: readonly BuildingType[]): boolean {
+    const me = this.traveller!;
+    let best: { x: number; z: number } | null = null, bestDistance = Infinity;
+    for (const b of this.world.state.buildings) {
+      if (!types.includes(b.type) || b.construction) continue;
+      const size = BUILDING_DEFS[b.type].size;
+      const x = b.position.x + size.w / 2, z = b.position.z + size.d / 2;
+      const distance = Math.hypot(x - me.x, z - me.z);
+      if (distance < bestDistance) {
+        best = { x, z };
+        bestDistance = distance;
+      }
+    }
+    if (!best) return false;
+    if (me instanceof WalkTraveller) {
+      if (!me.place(this.world, best.x, best.z, false)) return false;
+      this.snapCamera = true;
+      return true;
+    }
+    // Out of the car: it stays where it was stopped.
+    const walker = new WalkTraveller();
+    const stands = walker.place(this.world, best.x, best.z, false);
+    walker.dispose();
+    if (!stands) return false;
+    me.handoff = { kind: 'walk', x: walker.x, z: walker.z, yaw: 0, exact: true };
+    return true;
   }
 
   /**
@@ -521,7 +554,8 @@ export class ExploreMode {
       const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
       this.wanted.clear();
       this.pursuit.recover();
-      this.onNotice?.(`Wasted · ${formatCash(paid)} hospital bill`);
+      const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
+      this.onNotice?.(`Wasted · ${formatCash(paid)} hospital bill${taken ? ' · discharged from the hospital' : ''}`);
     } else if (tick.arrested && stars) {
       this.bust(stars);
     }

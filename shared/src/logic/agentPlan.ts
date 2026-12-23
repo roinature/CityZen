@@ -6,6 +6,10 @@ import { getNextUpgradeTier, getUpgradeTierCost } from '../constants/upgrades.js
 import { BuildingType, ZoneDensity, isRoadDrivable, isRoundabout, isZone, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
+import {
+  MAX_AGENT_ROAD_CELLS, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns,
+  type StreetBlockSize, type StreetRun,
+} from './agentRoads.js';
 import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
 import { calculateCreditRating, getAvailableCredit } from './loans.js';
 import { canPlaceBuilding, getEffectiveSize } from './placement.js';
@@ -32,6 +36,10 @@ export type AgentStep =
   | { op: 'setPumpLevel'; buildingId: string; level: number; why?: string }
   /** Zones up to `lots` empty roadside cells of one kind, nearest `near` (the middle of town by default). */
   | { op: 'zone'; kind: AgentZoneKind; lots: number; density: ZoneDensity; near?: Position; why?: string }
+  /** Lays a paved street from `from` (the nearest paved road by default) to `to`. */
+  | { op: 'road'; to: Position; from?: Position; why?: string }
+  /** Lays out a new block of streets on the open land nearest `near`. */
+  | { op: 'streets'; near: Position; size: StreetBlockSize; why?: string }
   | { op: 'wait'; why?: string };
 
 export type AgentOp = AgentStep['op'];
@@ -56,7 +64,7 @@ export interface AgentPlan {
 /** Most steps one plan may carry: small models ramble, and a town changes under a long plan. */
 export const MAX_AGENT_STEPS = 8;
 
-/** What the model may place directly with `build`. Roads and conduits go through `maintain`, zones through `zone`. */
+/** What the model may place directly with `build`. Streets go through `road` and `streets`, zones through `zone`, conduits through `maintain`. */
 export const AGENT_BUILDABLE: readonly BuildingType[] = [
   BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
   BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT,
@@ -80,7 +88,7 @@ export const AGENT_PLAN_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          op: { type: 'string', enum: ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'wait'] },
+          op: { type: 'string', enum: ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'road', 'streets', 'wait'] },
           why: { type: 'string' },
           categories: { type: 'array', items: { type: 'string', enum: [...MAINTENANCE_CATEGORIES] } },
           budgetShare: { type: 'number' },
@@ -94,6 +102,9 @@ export const AGENT_PLAN_SCHEMA = {
           buildingId: { type: 'string' },
           type: { type: 'string', enum: [...AGENT_BUILDABLE] },
           near: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
+          to: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
+          from: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
+          size: { type: 'string', enum: [...STREET_BLOCK_SIZES] },
           level: { type: 'integer' },
           kind: { type: 'string', enum: [...ZONE_KINDS] },
           lots: { type: 'integer' },
@@ -129,11 +140,14 @@ COMMANDS (each step is one JSON object with "op", its fields, and a short "why")
 - {"op":"build","type":"police_station","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.
 - {"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.
 - {"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.
+- {"op":"road","to":{"x":50,"z":30}}  Lays a paved street (${shortMoney(BUILDING_DEFS[BuildingType.ROAD_STREET].cost)}/cell) from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} new cells. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the street is cut off). Use it to reach open land or join two parts of town.
+- {"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.
 - {"op":"wait"}  Do nothing this time.
 
 RULES:
 - Answer with ONE JSON object and nothing else: {"summary":"one sentence","steps":[...]}. At most ${MAX_AGENT_STEPS} steps, in the order to run them.
 - Use only building ids, loan ids and categories that appear in the report.
+- Coordinates are grid cells (x east, z south). New lots need a paved street within 2 cells: when demand is positive but zoning has no room, lay streets first.
 - Utilities come first: unpowered, unwatered or undrained buildings do not grow.
 - Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
 - The mayor's instructions below take priority over general advice, within these rules.`;
@@ -169,6 +183,15 @@ export function agentBriefing(city: CityState, survey?: MaintenancePlan | null):
     const lots = zones.filter(b => b.type === type);
     return `${label} ${lots.length} (${lots.filter(b => b.developmentLevel).length} built)`;
   }).join(', ')}`);
+
+  const roads = city.buildings.filter(b => isRoadDrivable(b.type));
+  if (roads.length) {
+    const xs = roads.map(b => b.position.x), zs = roads.map(b => b.position.z);
+    const open = openLandForStreets(city, middle);
+    lines.push(`Roads: ${roads.length} cells, spanning x ${Math.min(...xs)}-${Math.max(...xs)}, z ${Math.min(...zs)}-${Math.max(...zs)} · open land for new streets: ${open.length ? open.map(o => `${o.side} (${o.at.x},${o.at.z})`).join(', ') : 'none near the roads'}`);
+  } else {
+    lines.push('Roads: none');
+  }
 
   const facilities = new Map<string, number>();
   for (const b of city.buildings) if (BUILDABLE.has(b.type)) facilities.set(BUILDING_DEFS[b.type].label, (facilities.get(BUILDING_DEFS[b.type].label) ?? 0) + 1);
@@ -300,6 +323,11 @@ function readStep(value: unknown): AgentStep | string {
   const why = typeof s.why === 'string' ? s.why.slice(0, 200) : typeof s.reason === 'string' ? s.reason.slice(0, 200) : undefined;
   const extra = why ? { why } : {};
   const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN);
+  const point = (v: unknown): Position | null => {
+    const p = v as Record<string, unknown> | undefined;
+    const x = num(p?.x), z = num(p?.z);
+    return Number.isFinite(x) && Number.isFinite(z) ? { x: Math.round(x), z: Math.round(z) } : null;
+  };
   const id = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v).trim() : null;
 
   switch (op) {
@@ -362,6 +390,19 @@ function readStep(value: unknown): AgentStep | string {
         op, kind, lots: Math.min(MAX_AGENT_ZONE_LOTS, lots), density,
         ...(Number.isFinite(x) && Number.isFinite(z) ? { near: { x: Math.round(x), z: Math.round(z) } } : {}), ...extra,
       };
+    }
+    case 'road': {
+      const to = point(s.to ?? s.target ?? s.near);
+      if (!to) return 'road needs a "to" point';
+      const from = point(s.from ?? s.start);
+      return { op, to, ...(from ? { from } : {}), ...extra };
+    }
+    case 'streets': {
+      const near = point(s.near ?? s.at ?? s.to);
+      if (!near) return 'streets needs a "near" point';
+      const asked = String(s.size ?? 'medium').toLowerCase();
+      const size = (STREET_BLOCK_SIZES as readonly string[]).includes(asked) ? asked as StreetBlockSize : 'medium';
+      return { op, near, size, ...extra };
     }
     case 'wait':
       return { op, ...extra };
@@ -467,6 +508,21 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
       const short = positions.length < step.lots ? ` (of ${step.lots} asked)` : '';
       return done(res, `Zoned ${positions.length} ${step.density} ${step.kind} lot${positions.length === 1 ? '' : 's'}${short}${where}`);
     }
+    case 'road': {
+      if (!limits.allowBuild) return { ok: false, detail: 'Building roads is not allowed' };
+      const runs = planRoadRoute(city, step.to, step.from);
+      if (!runs) return { ok: false, detail: `No way for a street to (${step.to.x},${step.to.z})` };
+      if (!runs.length) return { ok: true, detail: `A road already reaches (${step.to.x},${step.to.z})` };
+      const cells = runs.reduce((n, r) => n + r.positions.length, 0);
+      if (cells > MAX_AGENT_ROAD_CELLS) return { ok: false, detail: `The street would take ${cells} cells, more than ${MAX_AGENT_ROAD_CELLS}` };
+      return layStreets(runs, city, target, allowance, `a street to (${step.to.x},${step.to.z})`);
+    }
+    case 'streets': {
+      if (!limits.allowBuild) return { ok: false, detail: 'Building roads is not allowed' };
+      const runs = planStreetBlock(city, step.near, step.size);
+      if (!runs) return { ok: false, detail: `No open land near (${step.near.x},${step.near.z}) within reach of a paved road` };
+      return layStreets(runs, city, target, allowance, `a ${step.size} block of streets near (${step.near.x},${step.near.z})`);
+    }
     case 'setPumpLevel':
       return done(target.command('buildingPumpLevel', { buildingId: step.buildingId, pumpLevel: step.level }), `Pump set to level ${step.level}`);
     case 'wait':
@@ -515,6 +571,28 @@ export function findBuildSite(city: CityState, type: BuildingType, near?: Positi
     if (canPlaceBuilding(city.grid, { x, z }, type, city.resources, true, city.buildings).valid) return { x, z };
   }
   return null;
+}
+
+/** Checks, prices and sends street runs, one stroke each, as the road tool does. */
+function layStreets(runs: readonly StreetRun[], city: CityState, target: AgentCommandTarget, allowance: number, what: string): { ok: boolean; detail: string } {
+  const quote = quoteStreetRuns(city, runs);
+  if (quote.problem) return { ok: false, detail: `Cannot lay ${what}: ${quote.problem}` };
+  if (quote.cost > allowance) return { ok: false, detail: `${what[0].toUpperCase()}${what.slice(1)} at ${formatMoney(quote.cost)} is over the spending limit` };
+  let error: string | undefined;
+  for (const { orientation, positions } of runs) {
+    const res = target.command('placeBatch', { type: BuildingType.ROAD_STREET, orientation, positions });
+    if (!res.success || res.error) error ??= res.error;
+  }
+  // A stroke can be partly refused, so count what the town has now.
+  const after = target.city() ?? city;
+  const ids = new Map(after.buildings.map(b => [b.id, b.type]));
+  const laid = runs.reduce((n, r) => n + r.positions.filter(({ x, z }) => {
+    const id = after.grid[x]?.[z]?.buildingId;
+    return id !== null && id !== undefined && ids.get(id) !== undefined && isRoadDrivable(ids.get(id)!);
+  }).length, 0);
+  if (!laid) return { ok: false, detail: error ?? 'Refused by the game' };
+  const partly = laid < quote.cells ? ` (${quote.cells - laid} cells refused${error ? `: ${error}` : ''})` : '';
+  return { ok: true, detail: `Laid ${what}: ${laid} street cells for about ${formatMoney(quote.cost)}${partly}` };
 }
 
 /**

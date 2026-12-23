@@ -135,7 +135,7 @@ export class AgentPanel {
           </div>
           <label class="maintenance-item"><input type="checkbox" data-limit="keepSolvent" /><strong class="maintenance-plain">Keep towns solvent</strong>
             <small>Turns down maintenance whose upkeep would leave a town losing money.</small></label>
-          <label class="maintenance-item"><input type="checkbox" data-limit="allowBuild" /><strong class="maintenance-plain">May place buildings and zone land</strong></label>
+          <label class="maintenance-item"><input type="checkbox" data-limit="allowBuild" /><strong class="maintenance-plain">May build, zone and lay streets</strong></label>
           <label class="maintenance-item"><input type="checkbox" data-limit="allowTaxes" /><strong class="maintenance-plain">May change taxes</strong></label>
           <label class="maintenance-item"><input type="checkbox" data-limit="allowLoans" /><strong class="maintenance-plain">May take loans</strong></label>
           <div class="option-row">
@@ -464,6 +464,8 @@ function describeStep(step: AgentStep): string {
     case 'build': return `Build a ${BUILDING_DEFS[step.type].label}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
     case 'setPumpLevel': return `Set pump ${step.buildingId} to level ${step.level}`;
     case 'zone': return `Zone ${step.lots} ${step.density} ${step.kind} lot${step.lots === 1 ? '' : 's'}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
+    case 'road': return `Lay a street ${step.from ? `from (${step.from.x},${step.from.z}) ` : ''}to (${step.to.x},${step.to.z})`;
+    case 'streets': return `Lay out a ${step.size} block of streets near (${step.near.x},${step.near.z})`;
     case 'wait': return 'Wait: nothing needed';
   }
 }

@@ -13,7 +13,10 @@ import {
   createEmptyGrid,
   executeAgentPlan,
   findBuildSite,
+  findUnconnectedRoadCells,
   findZoneLots,
+  planRoadRoute,
+  planStreetBlock,
   getEffectiveTaxRates,
   parseAgentPlan,
   planMaintenance,
@@ -192,4 +195,103 @@ test('zoning is trimmed to what the spending limit can pay for', () => {
   assert.equal(none.ok, false);
   assert.match(none.detail, /over the spending limit/);
   assert.deepEqual(t.ops, ['placeBatch'], 'nothing is sent when not one lot can be paid for');
+});
+
+const isStreetAt = (room: CityRoom, x: number, z: number) =>
+  room.state.buildings.some(b => b.id === room.state.grid[x][z].buildingId && b.type.startsWith('road_'));
+
+test('reads road and street steps, with their points', () => {
+  const { plan, problems } = parseAgentPlan(JSON.stringify({
+    summary: 'Roads',
+    steps: [
+      { op: 'road', to: { x: '50', z: 40 }, why: 'reach the east' },
+      { op: 'road', from: { x: 1, z: 2 } },
+      { op: 'streets', near: { x: 50, z: 40 }, size: 'huge' },
+    ],
+  }));
+  assert.deepEqual(plan!.steps, [
+    { op: 'road', to: { x: 50, z: 40 }, why: 'reach the east' },
+    { op: 'streets', near: { x: 50, z: 40 }, size: 'medium' },
+  ]);
+  assert.deepEqual(problems, ['Step 2: road needs a "to" point']);
+});
+
+test('routes a street from the network to a point, straight where it can and around water', () => {
+  const room = makeRoom();
+  // A lake east of town, with a way round it to the south.
+  for (let z = 1; z < 50; z++) room.state.grid[45][z].terrain = 'water';
+  const runs = planRoadRoute(room.state, { x: 52, z: 30 })!;
+  assert.ok(runs?.length);
+  const cells = runs.flatMap(r => r.positions);
+  for (const { x, z } of cells) {
+    assert.notEqual(room.state.grid[x][z].terrain, 'water');
+    assert.equal(room.state.grid[x][z].buildingId, null, 'only open land');
+  }
+  for (let i = 1; i < cells.length; i++) {
+    assert.equal(Math.abs(cells[i].x - cells[i - 1].x) + Math.abs(cells[i].z - cells[i - 1].z), 1, 'one unbroken street');
+  }
+  assert.deepEqual(cells.at(-1), { x: 52, z: 30 });
+  assert.ok(runs.length <= 5, `few turns, got ${runs.length} runs`);
+  for (const run of runs) {
+    for (let i = 1; i < run.positions.length; i++) {
+      const [a, b] = [run.positions[i - 1], run.positions[i]];
+      assert.equal(run.orientation, a.x !== b.x ? 'EW' : 'NS', 'each run is straight along its orientation');
+    }
+  }
+
+  const t = target(room);
+  const [result] = executeAgentPlan({ summary: '', steps: [{ op: 'road', to: { x: 52, z: 30 } }] }, t, { ...DEFAULT_AGENT_LIMITS, keepSolvent: false });
+  assert.ok(result.ok, result.detail);
+  assert.match(result.detail, /Laid a street to \(52,30\): \d+ street cells/);
+  assert.ok(isStreetAt(room, 52, 30));
+  assert.equal(findUnconnectedRoadCells(room.state.buildings, room.state.grid.length).size, 0, 'the new street joins the old ones');
+});
+
+test('a street with no way through, or over the spending limit, is turned down', () => {
+  const room = makeRoom();
+  for (let z = 0; z < 64; z++) room.state.grid[45][z].terrain = 'water';
+  const t = target(room);
+  const [blocked] = executeAgentPlan({ summary: '', steps: [{ op: 'road', to: { x: 55, z: 30 } }] }, t);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.detail, /No way for a street/);
+
+  room.state.resources.money = 1000;
+  const [poor] = executeAgentPlan({ summary: '', steps: [{ op: 'road', to: { x: 30, z: 40 } }] }, t);
+  assert.equal(poor.ok, false);
+  assert.match(poor.detail, /over the spending limit/);
+  assert.deepEqual(t.ops, [], 'nothing reaches the game');
+});
+
+test('lays out a block of streets on open land beside the town, then zones it', () => {
+  const room = makeRoom();
+  assert.equal(planStreetBlock(room.state, { x: 5, z: 5 }), null, 'too far from any road');
+  const runs = planStreetBlock(room.state, { x: 30, z: 38 }, 'medium')!;
+  assert.ok(runs?.length);
+
+  const t = target(room);
+  const limits = { ...DEFAULT_AGENT_LIMITS, keepSolvent: false };
+  const lots = () => findZoneLots(room.state, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.MEDIUM, 999, { x: 30, z: 38 }).length;
+  const lotsBefore = lots();
+  const [laid] = executeAgentPlan({ summary: '', steps: [{ op: 'streets', near: { x: 30, z: 38 }, size: 'medium' }] }, t, limits);
+  assert.ok(laid.ok, laid.detail);
+  assert.match(laid.detail, /medium block of streets/);
+  assert.equal(findUnconnectedRoadCells(room.state.buildings, room.state.grid.length).size, 0, 'the block joins the town');
+  assert.ok(lots() > lotsBefore + 30, `new streets open up land to zone (${lotsBefore} -> ${lots()})`);
+
+  const [zoned] = executeAgentPlan({ summary: '', steps: [
+    { op: 'zone', kind: 'residential', lots: 20, density: ZoneDensity.MEDIUM, near: { x: 30, z: 38 } },
+  ] }, t, limits);
+  assert.ok(zoned.ok, zoned.detail);
+  assert.match(zoned.detail, /Zoned 20 /);
+
+  const [refused] = executeAgentPlan({ summary: '', steps: [{ op: 'streets', near: { x: 30, z: 20 }, size: 'small' }] }, t,
+    { ...limits, allowBuild: false });
+  assert.match(refused.detail, /not allowed/);
+});
+
+test('the briefing shows where the roads are and where open land is', () => {
+  const room = makeRoom();
+  const text = agentBriefing(room.state, null);
+  assert.match(text, /Roads: 20 cells, spanning x 20-39, z 30-30/);
+  assert.match(text, /open land for new streets: .*south \(\d+,\d+\)/);
 });
