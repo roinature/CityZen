@@ -4382,6 +4382,8 @@ body.driving .compass-indicator {
 
 
 /* Clothing store: outfit names on the left, the character on a turning stand to the right. */
+
+.shop-panel-preview,
 .shop-panel-clothes {
   width: min(880px, 100%);
   height: min(660px, 100%);
@@ -4440,6 +4442,7 @@ body.driving .compass-indicator {
 }
 
 .clothes-swatch {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: none;
@@ -4448,6 +4451,28 @@ body.driving .compass-indicator {
   overflow: hidden;
   border-radius: 4px;
   border: 1px solid #ffffff26;
+}
+
+.clothes-swatch-mark {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: none;
+}
+
+.clothes-swatch[data-mark]::after {
+  content: attr(data-mark);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.clothes-swatch-mark[data-mark]::after {
+  font-size: 15px;
 }
 
 .clothes-swatch > span {
@@ -4616,6 +4641,7 @@ body.driving .compass-indicator {
 }
 
 @media (max-width: 640px) {
+  .shop-panel-preview,
   .shop-panel-clothes {
     height: 100%;
   }
