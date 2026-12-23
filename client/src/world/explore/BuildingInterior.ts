@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFireTruck, loadFireTruck } from '../FireTruck.js';
 import { createAmbulance, loadAmbulance } from '../Ambulance.js';
+import { createGarbageTruck, loadGarbageTruck } from '../GarbageTruck.js';
 import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
 import { createServiceVehicleMesh } from '../ServiceVehicles.js';
 import { CELL_SIZE } from '@cityzen/shared';
@@ -130,7 +131,7 @@ const WORK_ROOMS: ReadonlySet<RoomKind> = new Set(['vehicle-bay', 'gear', 'tower
   'exam', 'ward', 'emergency', 'theatre', 'lab', 'classroom', 'lecture', 'courtroom', 'chamber',
   'auditorium', 'stage']);
 /** Props that are the city's own vehicles rather than furniture. */
-const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance', 'bus']);
+const VEHICLES: ReadonlySet<string> = new Set(['fire-truck', 'police-car', 'ambulance', 'garbage-truck', 'bus']);
 const BARS = 0x59646c;
 
 /** Whether the wall along `axis` at `at` separates a cell from its corridor at `middle`. */
@@ -150,6 +151,7 @@ async function loadProp(name: string): Promise<THREE.Group> {
   if (name === 'fire-truck') return createFireTruck(await loadFireTruck()).group;
   if (name === 'police-car') return createPoliceCar(await loadPoliceCar()).group;
   if (name === 'ambulance') return createAmbulance(await loadAmbulance()).group;
+  if (name === 'garbage-truck') return createGarbageTruck(await loadGarbageTruck()).group;
   if (name === 'bus') {
     const { group } = createServiceVehicleMesh(name);
     // The street shadow is wider than the body and would shrink the fit.

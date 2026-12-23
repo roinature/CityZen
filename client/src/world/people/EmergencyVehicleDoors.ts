@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { hasVehicleDoors, poseVehicleDoor } from '../VehicleDoors.js';
 import { poseAmbulanceRearDoors } from '../Ambulance.js';
-export { poseAmbulanceRearDoors };
+import { poseGarbageHopper } from '../GarbageTruck.js';
+export { poseAmbulanceRearDoors, poseGarbageHopper };
 
 type Vertex = number[][];
 interface Rig { pivots: Map<number, THREE.Group>; restore: () => void }
@@ -36,18 +37,18 @@ export function emergencyVehicleDoors(vehicle: EmergencyCrewVehicle): Rig {
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.name === 'contact-shadow') return;
     for (let node: THREE.Object3D | null = object; node && node !== root; node = node.parent)
-      if (/wheel|tyre|tire|spinner|rear-door/i.test(node.name)) return;
+      if (/wheel|tyre|tire|spinner|rear-door|hopper-blade|hopper-tailgate/i.test(node.name)) return;
     sources.push(object);
     object.geometry.computeBoundingBox();
     bounds.union(object.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld)));
   });
   const halfLength = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x));
   const halfWidth = Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z));
-  const x0 = halfLength * (vehicle.kind === 'police' ? -.40 : vehicle.kind === 'ambulance' ? .44 : .30);
-  const x1 = halfLength * (vehicle.kind === 'police' ? .42 : .91);
+  const x0 = halfLength * (vehicle.kind === 'police' ? -.40 : vehicle.kind === 'ambulance' ? .44 : vehicle.kind === 'garbage' ? .36 : .30);
+  const x1 = halfLength * (vehicle.kind === 'police' ? .42 : vehicle.kind === 'garbage' ? .88 : .91);
   const y0 = bounds.min.y + (bounds.max.y - bounds.min.y) * .20;
   const y1 = Math.min(bounds.min.y + (bounds.max.y - bounds.min.y) * .84,
-    vehicle.kind === 'ambulance' ? bounds.min.y + .195 : Infinity);
+    vehicle.kind === 'ambulance' ? bounds.min.y + .195 : vehicle.kind === 'garbage' ? bounds.min.y + .245 : Infinity);
   const pivots = new Map<number, THREE.Group>();
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group(); pivot.name = `crew-door-${side}`;
@@ -122,5 +123,6 @@ export function poseEmergencyVehicleDoor(vehicle: EmergencyCrewVehicle, side: nu
 
 export function disposeEmergencyVehicleDoors(root: THREE.Group): void {
   poseAmbulanceRearDoors(root, 0);
+  poseGarbageHopper(root, 0, 0);
   rigs.get(root)?.restore(); rigs.delete(root);
 }

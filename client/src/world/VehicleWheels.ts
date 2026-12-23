@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 interface WheelSpec { x: number; y: number; z: number; radius: number; width: number; front: boolean }
 interface Wheel { steering: THREE.Group; spinner: THREE.Group; radius: number; front: boolean }
-export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'daf' | 'police' | 'fire' | 'taxi' | 'ambulance';
+export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'daf' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
 interface Layout { wheels: WheelSpec[]; materials: RegExp; roundOnly?: RegExp }
 const axle = (x: number, y: number, z: number, radius: number, width: number, front: boolean): WheelSpec[] =>
   [-1, 1].map(side => ({ x, y, z: z * side, radius, width, front }));
@@ -28,6 +28,7 @@ const layouts: Record<WheelModel, Layout> = {
   taxi: { wheels: [...axle(.16602, .03462, .08028, .03462, .03, true), ...axle(-.12598, .03462, .08028, .03462, .03, false)], materials: /^taxi-(tyre-rubber|wheel-steel|chrome)$/ },
   fire: { wheels: [...axle(.17052, .03479, .074, .0357, .04, true), ...axle(-.18391, .03479, .0555, .0357, .068, false)], materials: /^(bombllanta|bombruedafron|bomruedaback)$/ },
   ambulance: { wheels: [...axle(.185, .044, .106, .044, .036, true), ...axle(-.155, .044, .108, .044, .038, false)], materials: /^ambulance-(tyre|rim|rim-hub|brake)$/ },
+  garbage: { wheels: [...axle(.205, .048, .122, .048, .036, true), ...axle(-.105, .048, .122, .048, .038, false), ...axle(-.210, .048, .122, .048, .038, false)], materials: /^garbage-(tyre|rim|hub|brake)$/ },
 };
 
 interface Piece { geometry: THREE.BufferGeometry; wheel: number }

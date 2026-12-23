@@ -2090,6 +2090,7 @@ export class CarManager {
   /** Seconds a responder stays on scene once it pulls up. */
   private arrivalDwell(sv: ServiceTrip): number {
     const call = sv.emergencyId ? this.accidentCalls.get(sv.emergencyId) : undefined;
+    if (!call && sv.kind === 'garbage' && sv.emergencyId) return rand([4.5, 6.5]);
     return rand(call ? ACCIDENT_DWELL[call.kind] : SERVICE_PROFILES[sv.kind].dwell);
   }
 
@@ -2418,9 +2419,9 @@ export class CarManager {
     // A road accident is the town's own: no crew walks to a building, and the server never hears of it.
     if (this.accidentCalls.has(emergencyId)) return;
     const kind = car.service?.kind;
-    if ((kind === 'fire' || kind === 'police' || kind === 'ambulance') && this.emergencyCrews?.deploy({
-      id: car.id, incidentId: emergencyId, kind, x: car.x, z: car.z, yaw: car.yaw,
-      mesh: car.mesh, ...bodyExtents(car.mesh),
+    if ((kind === 'fire' || kind === 'police' || kind === 'ambulance' || kind === 'garbage') && this.emergencyCrews?.deploy({
+      id: car.id, incidentId: emergencyId, kind, garbageMode: kind === 'garbage' ? 'sewage' : undefined,
+      x: car.x, z: car.z, yaw: car.yaw, mesh: car.mesh, ...bodyExtents(car.mesh),
     })) car.service!.crew = { incidentId: emergencyId, returning: false };
     this.onEmergencyArrived?.(emergencyId);
   }
@@ -2434,15 +2435,20 @@ export class CarManager {
       control.recall(crew.incidentId);
       if (control.aboard(crew.incidentId)) {
         control.release(crew.incidentId);
-        sv.crew = undefined; sv.emergencyId = undefined; sv.dwell = 0; sv.stopsLeft = 0;
+        const wasEmergency = !!sv.emergencyId;
+        sv.crew = undefined; sv.emergencyId = undefined; sv.dwell = 0;
+        if (wasEmergency) sv.stopsLeft = 0;
         if (!this.continueService(car)) this.requestRetirement(car);
       }
     } else if (control.working(crew.incidentId)) {
       sv.dwell -= dt;
       if (sv.dwell <= 0) {
         crew.returning = true;
-        sv.emergencyId = undefined; sv.stopsLeft = 0; sv.dwell = .001;
-        this.notifyEmergencyResolved(crew.incidentId);
+        if (sv.emergencyId) {
+          sv.emergencyId = undefined; sv.stopsLeft = 0;
+          this.notifyEmergencyResolved(crew.incidentId);
+        }
+        sv.dwell = .001;
         control.recall(crew.incidentId);
       }
     }
@@ -3187,6 +3193,13 @@ export class CarManager {
         if (sv.returning) this.requestRetirement(car);
         else {
           if (sv.emergencyId) this.notifyEmergencyArrived(sv.emergencyId, car);
+          else if (sv.kind === 'garbage' && this.emergencyCrews) {
+            const stopId = `garbage-stop:${car.id}:${Math.round(this.time * 100)}`;
+            if (this.emergencyCrews.deploy({
+              id: car.id, incidentId: stopId, kind: 'garbage', garbageMode: 'trash',
+              x: car.x, z: car.z, yaw: car.yaw, mesh: car.mesh, ...bodyExtents(car.mesh),
+            })) sv.crew = { incidentId: stopId, returning: false };
+          }
           sv.dwell = this.arrivalDwell(sv); car.v = 0;
           const fare = sv.fare;
           if (fare?.stage === 'coming') {

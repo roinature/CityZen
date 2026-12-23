@@ -121,19 +121,46 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
 /** Exit on the incident-facing side, clear the body, then follow the frontage to the work point. */
 export function vehicleCrewAssignments(state: CityState, vehicle: EmergencyCrewVehicle): WorkerAssignment[] {
   const incident = state.emergencies?.find(e => e.id === vehicle.incidentId);
-  const building = state.buildings.find(b => b.id === (vehicle.siteId ?? incident?.buildingId));
-  if (!building || (!incident && vehicle.kind !== 'construction') || incident?.kind === 'sewage_overflow') return [];
-  const rect = buildingFootprint(building);
-  const roads = new Set(state.buildings.filter(b => isRoad(b.type)).map(b => `${b.position.x},${b.position.z}`));
-  const role = vehicle.kind === 'construction' ? 'construction' : incident!.kind === 'robbery' ? 'police' : incident!.kind as WorkerRole;
-  const assignments = crew(`incident:${vehicle.incidentId}:vehicle:${vehicle.id}`, role, rect, roads,
-    vehicle.kind === 'construction' && (isRoad(building.type) || isRailTrack(building.type)), vehicle);
+  let building = state.buildings.find(b => b.id === (vehicle.siteId ?? incident?.buildingId));
+  if (!building && vehicle.kind === 'garbage') {
+    let bestDist = 2.6;
+    for (const b of state.buildings) {
+      if (isRoad(b.type) || isRailTrack(b.type)) continue;
+      const r = buildingFootprint(b);
+      const d = Math.hypot(r.x + r.w / 2 - vehicle.x, r.z + r.d / 2 - vehicle.z);
+      if (d < bestDist) { bestDist = d; building = b; }
+    }
+  }
   const sin = Math.sin(vehicle.yaw), cos = Math.cos(vehicle.yaw);
-  const side: -1 | 1 = (rect.x + rect.w / 2 - vehicle.x) * sin + (rect.z + rect.d / 2 - vehicle.z) * cos < 0 ? -1 : 1;
   const local = (along: number, across: number) => ({ x: vehicle.x + along * cos + across * sin,
     z: vehicle.z - along * sin + across * cos });
+  if (!building) {
+    if (vehicle.kind !== 'garbage') return [];
+    // Routine curbside trash collection stop with no adjacent building footprint
+    const side: -1 | 1 = 1;
+    const along = vehicle.halfLength * .62;
+    const cabin = local(along, side * vehicle.halfWidth * .5);
+    const exit = local(along, side * (vehicle.halfWidth + .045));
+    const clear = local(along, side * (vehicle.halfWidth + .085));
+    const curbPt = local(-0.08, side * (vehicle.halfWidth + .24));
+    return [0, 1].map(i => ({
+      id: `incident:${vehicle.incidentId}:vehicle:${vehicle.id}:${i}`,
+      role: 'construction' as WorkerRole,
+      x: curbPt.x, z: curbPt.z, yaw: Math.atan2(sin * side, cos * side), sidewalk: true,
+      startX: exit.x, startZ: exit.z,
+      route: [{ ...exit, lift: ROAD_Y }, { ...clear, lift: ROAD_Y }, { ...curbPt, lift: WALK_Y }],
+      vehicle: { id: vehicle.id, incidentId: vehicle.incidentId, cabinX: cabin.x, cabinZ: cabin.z, side, delay: i * .55 },
+    }));
+  }
+  if (!incident && vehicle.kind !== 'construction' && vehicle.kind !== 'garbage') return [];
+  const rect = buildingFootprint(building);
+  const roads = new Set(state.buildings.filter(b => isRoad(b.type)).map(b => `${b.position.x},${b.position.z}`));
+  const role: WorkerRole = vehicle.kind === 'construction' || vehicle.kind === 'garbage' ? 'construction' : incident!.kind === 'robbery' ? 'police' : incident!.kind as WorkerRole;
+  const assignments = crew(`incident:${vehicle.incidentId}:vehicle:${vehicle.id}`, role, rect, roads,
+    vehicle.kind === 'construction' && (isRoad(building.type) || isRailTrack(building.type)), vehicle);
+  const side: -1 | 1 = (rect.x + rect.w / 2 - vehicle.x) * sin + (rect.z + rect.d / 2 - vehicle.z) * cos < 0 ? -1 : 1;
   return assignments.map((a, i) => {
-    const along = vehicle.halfLength * (vehicle.kind === 'ambulance' ? .70 : vehicle.kind === 'police' ? .05 : vehicle.kind === 'construction' ? .28 : .45);
+    const along = vehicle.halfLength * (vehicle.kind === 'ambulance' ? .70 : vehicle.kind === 'garbage' ? .62 : vehicle.kind === 'police' ? .05 : vehicle.kind === 'construction' ? .28 : .45);
     const cabin = local(along, side * vehicle.halfWidth * .5);
     const exit = local(along, side * (vehicle.halfWidth + .045));
     const clear = local(along - i * .07, side * (vehicle.halfWidth + .08));
