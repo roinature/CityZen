@@ -1,0 +1,42 @@
+{
+  "source": "AK-74_pack.fbx",
+  "sourceBytes": 8258556,
+  "packTriangles": 267710,
+  "parts": [
+    "ak74-body",
+    "ak74-grip",
+    "ak74-handguard",
+    "ak74-magazine",
+    "ak74-stock"
+  ],
+  "sourceTriangles": 18576,
+  "triangles": 18576,
+  "bytes": 63644,
+  "compression": "KHR_draco_mesh_compression",
+  "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
+  "boundsMin": [
+    -0.3234,
+    -0.2024,
+    -0.0396
+  ],
+  "boundsMax": [
+    0.77,
+    0.1009,
+    0.0396
+  ],
+  "muzzle": [
+    0.77,
+    0.04
+  ],
+  "axis": "Y-up, barrel along +X, grip origin at (0, 0, 0) (matches createGun('rifle'))",
+  "scale": 1.1614,
+  "materials": [
+    "AK-74 parkerized steel receiver and barrel",
+    "AK-74 laminated wood stock",
+    "AK-74 laminated wood pistol grip",
+    "AK-74 laminated wood handguard",
+    "AK-74 bakelite magazine"
+  ],
+  "notes": "Classic wooden AK-74 from the pack: parkerized steel receiver and barrel, laminated wood stock, handguard and pistol grip, orange bakelite 30-round magazine, iron sights and muzzle brake.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}

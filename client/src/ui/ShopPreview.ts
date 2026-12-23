@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../world/HumanScale.js';
 import { PersonAvatar } from '../world/explore/PersonAvatar.js';
-import { createGun, disposeGun } from '../world/explore/PlayerAppearance.js';
+import { createGun, disposeGun, onGunModel } from '../world/explore/PlayerAppearance.js';
 import type { CarModelId, GunShape } from '../world/explore/PlayerWallet.js';
 import { TURN_STEP, type ShopPreviewModel } from './ShopPreviewModel.js';
 
@@ -27,6 +27,19 @@ let sharedShadow: THREE.PlaneGeometry | undefined;
 const shadowGeometry = () => sharedShadow ??= new THREE.PlaneGeometry(1, 1);
 function shadowPlane(): THREE.Mesh {
   return new THREE.Mesh(shadowGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+}
+
+/** A gun's bounds in its own frame, whatever its parents' transforms. */
+function gunBox(gun: THREE.Object3D): THREE.Box3 {
+  gun.updateWorldMatrix(true, true);
+  const toGun = gun.matrixWorld.clone().invert();
+  const box = new THREE.Box3(), m = new THREE.Matrix4();
+  gun.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry.computeBoundingBox();
+    box.union(node.geometry.boundingBox!.clone().applyMatrix4(m.multiplyMatrices(toGun, node.matrixWorld)));
+  });
+  return box;
 }
 
 /** Camera framing: the vertical span shown, and how wide a span must fit across. */
@@ -100,6 +113,13 @@ export class ShopPreview {
   start(): void {
     if (this.renderer) return;
     this.disposed = false;
+    // The pistol and rifle start as procedural stand-ins; re-centre and re-frame once their model arrives.
+    this.listeners.push(onGunModel(gun => {
+      const holder = this.gun;
+      if (this.disposed || !holder || holder.userData.gun !== gun) return;
+      this.layOutGun(gun, holder);
+      if (this.subject === 'gun') { this.frameGun(); this.resize(); }
+    }));
     try {
       this.createStage();
     } catch (error) {
@@ -184,23 +204,33 @@ export class ShopPreview {
     if (this.gunShape !== shape) {
       if (this.gun) disposeGun(this.gun);
       const gun = createGun(shape);
-      // The gun is modelled in metres, lying along +X; centre it over the turntable, a little above it.
       const holder = new THREE.Group();
       holder.add(gun);
-      const raw = new THREE.Box3().setFromObject(gun).getSize(new THREE.Vector3());
-      const scale = (H * 1.05) / Math.max(raw.x, raw.y, raw.z);
-      gun.scale.setScalar(scale);
-      const box = new THREE.Box3().setFromObject(gun);
-      gun.position.sub(box.getCenter(new THREE.Vector3()));
-      const size = new THREE.Box3().setFromObject(gun).getSize(new THREE.Vector3());
-      holder.position.y = H * 0.03 + size.y / 2;
-      holder.rotation.y = -Math.PI * 0.1;
+      this.layOutGun(gun, holder);
       this.turntable!.add(holder);
       this.gun = holder;
       this.gunShape = shape;
       holder.userData.gun = gun;
     }
     this.gun!.visible = true;
+    this.frameGun();
+  }
+
+  /** The gun is modelled in metres, lying along +X; centre it over the turntable, a little above it. */
+  private layOutGun(gun: THREE.Group, holder: THREE.Group): void {
+    gun.scale.setScalar(1);
+    gun.position.set(0, 0, 0);
+    // Measure in the gun's own frame: the holder is already raised and turned, and the turntable may be turned too.
+    const raw = gunBox(gun).getSize(new THREE.Vector3());
+    gun.scale.setScalar((H * 1.05) / Math.max(raw.x, raw.y, raw.z));
+    const box = gunBox(gun).applyMatrix4(gun.matrix);
+    gun.position.sub(box.getCenter(new THREE.Vector3()));
+    const size = box.getSize(new THREE.Vector3());
+    holder.position.y = H * 0.03 + size.y / 2;
+    holder.rotation.y = -Math.PI * 0.1;
+  }
+
+  private frameGun(): void {
     const box = new THREE.Box3().setFromObject(this.gun!);
     const size = box.getSize(new THREE.Vector3());
     const span = Math.max(size.x, size.z);

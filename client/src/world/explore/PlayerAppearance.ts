@@ -339,10 +339,13 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
+  // The pistol and the rifle get their modelled Glock 17 / AK-74 once it has loaded.
+  dressGun(group, shape);
   return group;
 }
 
 export function disposeGun(gun: THREE.Object3D): void {
+  gun.traverse(releaseGun);
   const materials = new Set<THREE.Material>();
   gun.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
@@ -351,4 +354,105 @@ export function disposeGun(gun: THREE.Object3D): void {
   });
   for (const material of materials) material.dispose();
   gun.removeFromParent();
+}
+
+
+/**
+ * The modelled guns: the Glock 17 stands in for the 9 mm pistol and the AK-74 for
+ * the rifle. Both GLBs are Draco-compressed and exported in the procedural guns'
+ * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
+ * so they drop straight into the group createGun hands out.
+ */
+export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
+  pistol: 'glock-17/glock-17.glb',
+  rifle: 'ak-74/ak-74.glb',
+};
+
+const templates = new Map<GunShape, THREE.Group>();
+const pending = new Map<GunShape, Promise<THREE.Group | null>>();
+/** Guns still showing their procedural stand-in, waiting for their model. */
+const waiting = new Map<GunShape, Set<THREE.Group>>();
+const listeners = new Set<(gun: THREE.Group) => void>();
+let draco: import('three/addons/loaders/DRACOLoader.js').DRACOLoader | undefined;
+
+/** Where the game is served from; '/' outside Vite, as in the unit tests. */
+function baseUrl(): string {
+  return (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+}
+
+export function loadGunModel(shape: GunShape): Promise<THREE.Group | null> {
+  const file = GUN_MODEL_FILES[shape];
+  if (!file) return Promise.resolve(null);
+  const ready = templates.get(shape);
+  if (ready) return Promise.resolve(ready);
+  let load = pending.get(shape);
+  if (!load) {
+    load = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/loaders/DRACOLoader.js'),
+    ]).then(async ([{ GLTFLoader }, { DRACOLoader }]) => {
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(draco ??= new DRACOLoader().setDecoderPath(`${baseUrl()}draco/`));
+      const gltf = await loader.loadAsync(`${baseUrl()}models/${file}`);
+      const template = gltf.scene;
+      template.updateMatrixWorld(true);
+      templates.set(shape, template);
+      for (const gun of waiting.get(shape) ?? []) if (installGunModel(gun, template)) for (const listener of listeners) listener(gun);
+      waiting.delete(shape);
+      return template;
+    }).catch(() => {
+      // Keep the procedural stand-in; a later gun can try the download again.
+      pending.delete(shape);
+      return null;
+    });
+    pending.set(shape, load);
+  }
+  return load;
+}
+
+function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
+  if (gun.userData.disposed || gun.userData.model) return false;
+  for (const child of [...gun.children]) {
+    child.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.geometry.dispose();
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
+    });
+    gun.remove(child);
+  }
+  // Each gun owns its geometry and materials, so disposeGun can free it as before.
+  const model = template.clone(true);
+  model.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry = node.geometry.clone();
+    node.material = Array.isArray(node.material) ? node.material.map(m => m.clone()) : node.material.clone();
+    node.castShadow = true;
+  });
+  gun.add(model);
+  gun.userData.model = GUN_MODEL_FILES[gun.userData.shape as GunShape];
+  return true;
+}
+
+/** Called by createGun: fits the model now if it is loaded, otherwise when it arrives. */
+export function dressGun(gun: THREE.Group, shape: GunShape): void {
+  if (!GUN_MODEL_FILES[shape]) return;
+  gun.userData.shape = shape;
+  const ready = templates.get(shape);
+  if (ready) { installGunModel(gun, ready); return; }
+  let set = waiting.get(shape);
+  if (!set) waiting.set(shape, set = new Set());
+  set.add(gun);
+  void loadGunModel(shape);
+}
+
+/** Called by disposeGun so a model arriving later does not refill a freed gun. */
+export function releaseGun(gun: THREE.Object3D): void {
+  gun.userData.disposed = true;
+  for (const set of waiting.values()) set.delete(gun as THREE.Group);
+}
+
+/** Told whenever a gun swaps its procedural stand-in for its model, e.g. to re-frame a preview. */
+export function onGunModel(listener: (gun: THREE.Group) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
