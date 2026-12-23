@@ -11,6 +11,7 @@ import { TrashBins } from './TrashBins.js';
 import { BusStops } from './BusStops.js';
 import { FireHydrants } from './FireHydrants.js';
 import { SidewalkProps } from './SidewalkProps.js';
+import { BIKE_RACK_LENGTH, BIKE_RACK_REACH, BIKE_RACK_SLOTS, BikeRacks, bikePaint, type BikeRackPlacement, type ParkedBike } from './BikeRacks.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
 import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
 import { TreeModels, type TreePlacement } from './TreeModels.js';
@@ -158,6 +159,23 @@ function createPineCrownGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+/** Lots whose sidewalks get a bike grill more often than a quiet street's: shops, parks and where people study, work and go out. */
+const CYCLED_TO = new Set<string>([
+  BuildingType.EDU_HIGH_SCHOOL, BuildingType.EDU_UNIVERSITY, BuildingType.EDU_LIBRARY, BuildingType.GOV_CITY_HALL,
+  BuildingType.TOUR_MUSEUM, BuildingType.TOUR_STADIUM, BuildingType.TRANS_TRAIN_STATION, BuildingType.HEALTH_HOSPITAL,
+  BuildingType.ART_THEATER, BuildingType.ART_CONCERT_HALL, BuildingType.ART_SCULPTURE_PARK,
+]);
+
+/** How likely a sidewalk in front of this lot is to have a bike grill. */
+function bikeRackChance(lot: PlacedBuilding | undefined): number {
+  if (!lot) return 0;
+  if (CYCLED_TO.has(lot.type)) return 0.6;
+  if (lot.type === BuildingType.ZONE_COMMERCIAL) return 0.3;
+  if (lot.type === BuildingType.PARK) return 0.3;
+  if (lot.type === BuildingType.ZONE_RESIDENTIAL) return lot.density === ZoneDensity.HIGH ? 0.2 : lot.density === ZoneDensity.LOW ? 0.04 : 0.1;
+  return 0;
+}
+
 function roll(x: number, z: number, salt: number): number {
   const v = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
   return v - Math.floor(v);
@@ -195,6 +213,8 @@ export class StreetFurniture {
   private signs = new StreetSigns(() => this.hideProceduralSigns());
   /** Newspaper boxes and sandwich boards outside the shops. */
   private sidewalkProps = new SidewalkProps();
+  /** Wheel-slot grills with bikes parked in them. */
+  private bikeRacks = new BikeRacks();
   /** People walking the sidewalks between the town's buildings. */
   readonly crowd = new Crowd();
   private crowdView = new CrowdRenderer();
@@ -233,6 +253,7 @@ export class StreetFurniture {
     this.group.add(this.hydrants.group);
     this.group.add(this.signs.group);
     this.group.add(this.sidewalkProps.group);
+    this.group.add(this.bikeRacks.group);
     this.group.add(this.crowdView.group);
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
@@ -537,6 +558,7 @@ export class StreetFurniture {
     const stopBins: Item[] = [];
     const newspaperBoxes: Item[] = [];
     const sandwichBoards: Item[] = [];
+    const bikeRacks: BikeRackPlacement[] = [];
     const sheltered = new Set<string>();
     const signs: StreetSignPlacement[] = [];
     const namedStreets = collectStreets(buildings, streetNaming);
@@ -600,6 +622,19 @@ export class StreetFurniture {
         if (phase === 2 && shopFront && roll(x, z, d + 70) < 0.4) {
           const sp = at(SIDEWALK * 0.82, -0.2);
           if (clear(sp)) sandwichBoards.push({ ...sp, ...facing });
+        }
+        // A bike grill against the building line, along from the tree, its bikes' front wheels toward the wall
+        // so their back wheels stay short of the walking line.
+        if (phase === 0 && !stop && roll(x, z, d + 80) < bikeRackChance(lots.get(`${lx},${lz}`))) {
+          const rp = at(SIDEWALK * 0.96 - BIKE_RACK_REACH, -0.28);
+          if (clear(rp)) {
+            const bikes: ParkedBike[] = [];
+            for (let slot = 0; slot < BIKE_RACK_SLOTS; slot++) {
+              if (roll(x, z, d * 10 + slot + 90) < 0.5) bikes.push({ slot, yaw: (roll(x, z, d * 10 + slot + 140) - 0.5) * 0.14, paint: bikePaint(roll(x, z, d * 10 + slot + 190)) });
+            }
+            if (!bikes.length) bikes.push({ slot: Math.floor(roll(x, z, d + 240) * BIKE_RACK_SLOTS), yaw: 0, paint: bikePaint(roll(x, z, d + 241)) });
+            bikeRacks.push({ ...rp, fx: dx, fz: dz, bikes });
+          }
         }
         // No street trees where the next cell is railway: they would stand on or over the track.
         if (phase === 0 && !stop && !rails.has(`${lx},${lz}`)) {
@@ -689,6 +724,10 @@ export class StreetFurniture {
     for (const board of sandwichBoards) fixture(board.x, board.z, 0.05, 0.05, 0.11);
     for (const crate of crates) fixture(crate.x, crate.z, 0.08, 0.08, 0.11);
     for (const pallet of pallets) fixture(pallet.x, pallet.z, 0.1, 0.1, 0.11);
+    for (const rack of bikeRacks) {
+      const across = BIKE_RACK_REACH * 2;
+      fixture(rack.x, rack.z, rack.fx ? across : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : across, 0.07);
+    }
     this.obstacles = obstacles;
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
     if (this.benches.rebuild(benchList)) this.hideProceduralBenches();
@@ -696,6 +735,7 @@ export class StreetFurniture {
     if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
     if (this.signs.rebuild(signs)) this.hideProceduralSigns();
     this.sidewalkProps.rebuild({ 'newspaper-box': newspaperBoxes, 'sandwich-board': sandwichBoards });
+    this.bikeRacks.rebuild(bikeRacks);
     // Forma now supplies every street bin; NVIDIA still supplies logistics props.
     if (this.useNvidiaProps) this.nvidia.rebuild([], crates, pallets);
     this.setNight(this.nightAmount);
@@ -849,6 +889,7 @@ export class StreetFurniture {
     this.hydrants.clear();
     this.signs.clear();
     this.sidewalkProps.clear();
+    this.bikeRacks.clear();
     this.importedTrees.clear();
     this.flora.clear();
     this.clearDetailPools();
@@ -856,7 +897,7 @@ export class StreetFurniture {
     this.glowRanges = null;
     this.darkLamps.clear();
     for (const child of [...this.group.children]) {
-      if (child === this.knocked.group || child === this.knocked.water.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.sidewalkProps.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
+      if (child === this.knocked.group || child === this.knocked.water.group || child === this.nvidia.group || child === this.benches.group || child === this.streetlights.group || child === this.bins.group || child === this.busStops.group || child === this.hydrants.group || child === this.signs.group || child === this.sidewalkProps.group || child === this.bikeRacks.group || child === this.crowdView.group || child === this.importedTrees.group || child === this.flora.group) continue;
       this.group.remove(child);
       if (!(child instanceof THREE.InstancedMesh)) continue;
       child.geometry.dispose();
