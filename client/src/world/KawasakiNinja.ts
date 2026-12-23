@@ -1,18 +1,42 @@
 import * as THREE from 'three';
-import { rigVehicleWheels } from './VehicleWheels.js';
+import { rigVehicleWheels, type WheelModel } from './VehicleWheels.js';
 import { PlayerFigure } from './explore/PlayerFigure.js';
 import { sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
 import { CAR_SCALE } from './CarScale.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
-let parts: Part[] | undefined;
-let pending: Promise<void> | undefined;
 
-/** Share the motorcycle geometry; riders have independent skinned skeletons. */
-export function loadKawasakiNinja(): Promise<void> {
-  if (parts) return Promise.resolve();
-  return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kawasaki-ninja/kawasaki-ninja.glb`);
+interface BikeModel {
+  id: WheelModel;
+  /** Root name; CarLights looks its lamp layout up by this name. */
+  name: string;
+  file: string;
+  /** Rider hips sit at this point (cells, before CAR_SCALE) when seated. */
+  seat: readonly [number, number];
+  parts?: Part[];
+  pending?: Promise<void>;
+}
+
+const NINJA: BikeModel = {
+  id: 'kawasaki', name: 'kawasaki-ninja-zx10r-2007', file: 'models/kawasaki-ninja/kawasaki-ninja.glb', seat: [-.033, .096],
+};
+const GIGANT: BikeModel = {
+  id: 'gigant', name: 'gigant-road', file: 'models/gigant-road/gigant-road.glb', seat: [-.05, .138],
+};
+
+/** Two-wheelers: the models whose rider sits astride rather than behind a door. */
+export function isMotorcycleModel(model: unknown): boolean {
+  return model === 'kawasaki' || model === 'gigant';
+}
+
+/** Share each bike's geometry; riders have independent skinned skeletons. */
+function loadBike(bike: BikeModel): Promise<void> {
+  if (bike.parts) return Promise.resolve();
+  return bike.pending ??= Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
+  ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${bike.file}`);
     const loaded: Part[] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(child => {
@@ -22,32 +46,21 @@ export function loadKawasakiNinja(): Promise<void> {
       child.geometry.dispose();
       const material = child.material as THREE.Material;
       if (material.name.startsWith('Rider ')) { geometry.dispose(); return; }
-      // The old helmet shared the fairing material. It is above all bodywork.
-      if (material.name === 'Kawasaki lime green fairings') {
-        const p = geometry.getAttribute('position'), index = geometry.index;
-        const kept: number[] = [];
-        for (let i = 0; i < (index?.count ?? p.count); i += 3) {
-          const triangle = [0, 1, 2].map(k => index?.getX(i + k) ?? i + k);
-          if (triangle.some(v => p.getY(v) < .18)) kept.push(...triangle);
-        }
-        geometry.setIndex(kept);
-        geometry.computeBoundingBox(); geometry.computeBoundingSphere();
-      }
       loaded.push({ geometry, material });
     });
-    if (!loaded.length) throw new Error('Kawasaki Ninja GLB contains no geometry');
-    parts = loaded;
-  }).catch(error => { pending = undefined; throw error; });
+    if (!loaded.length) throw new Error(`${bike.name} GLB contains no geometry`);
+    bike.parts = loaded;
+  }).catch(error => { bike.pending = undefined; throw error; });
 }
 
-export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group | null {
-  if (!parts) return null;
+function createBike(bike: BikeModel, createShadow: () => THREE.Mesh): THREE.Group | null {
+  if (!bike.parts) return null;
   const group = new THREE.Group();
-  group.name = 'kawasaki-ninja-zx10r-2007';
+  group.name = bike.name;
   const visual = new THREE.Group();
   visual.name = 'motorcycle-bank';
   group.add(visual);
-  for (const part of parts) {
+  for (const part of bike.parts) {
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.receiveShadow = true;
     visual.add(mesh);
@@ -71,7 +84,7 @@ export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group
     const bank = controlled ? 0 : -THREE.MathUtils.clamp(Math.atan(speed * speed * Math.tan(steer) / .9), -.5, .5);
     visual.rotation.x = THREE.MathUtils.damp(visual.rotation.x, bank, 8, dt);
     if (released) return;
-    seat.set(-.033, .087 - rider.hipHeight, 0);
+    seat.set(bike.seat[0], bike.seat[1] - rider.hipHeight, 0);
     if (departure !== null) {
       departure += dt;
       start.z = departureSide * .13;
@@ -94,8 +107,13 @@ export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group
     shadow.geometry.dispose();
     (shadow.material as THREE.Material).dispose();
   };
-  rigVehicleWheels(visual, 'kawasaki');
-  group.userData.vehicleModel = 'kawasaki';
+  rigVehicleWheels(visual, bike.id);
+  group.userData.vehicleModel = bike.id;
   group.userData.updateVehicleMotion(0, 0, 0);
   return group;
 }
+
+export function loadKawasakiNinja(): Promise<void> { return loadBike(NINJA); }
+export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(NINJA, createShadow); }
+export function loadGigantRoad(): Promise<void> { return loadBike(GIGANT); }
+export function createGigantRoad(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(GIGANT, createShadow); }

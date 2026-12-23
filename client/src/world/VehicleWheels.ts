@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 interface WheelSpec { x: number; y: number; z: number; radius: number; width: number; front: boolean }
 interface Wheel { steering: THREE.Group; spinner: THREE.Group; radius: number; front: boolean }
-export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'daf' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
+export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'daf' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
 interface Layout { wheels: WheelSpec[]; materials: RegExp; roundOnly?: RegExp }
 const axle = (x: number, y: number, z: number, radius: number, width: number, front: boolean): WheelSpec[] =>
   [-1, 1].map(side => ({ x, y, z: z * side, radius, width, front }));
@@ -14,7 +14,9 @@ const layouts: Record<WheelModel, Layout> = {
   civic: { wheels: [...axle(.1577, .0377, .100, .038, .034, true), ...axle(-.1658, .0377, .100, .038, .034, false)], materials: /^civic-(rubber|rim|chrome)$/ },
   fiesta: { wheels: [...axle(.15443, .03802, .097, .038, .03, true), ...axle(-.17132, .0379, .097, .038, .03, false)], materials: /^fiesta-(llanta|FIESTA_rin|disk)$/ },
   kansai: { wheels: [...axle(.1265, .0483, .106, .0485, .06, true), ...axle(-.148, .0483, .106, .0485, .06, false)], materials: /^kansai-wheels_and_bottom$/, roundOnly: /./ },
-  kawasaki: { wheels: [{ x: .09808, y: .04860, z: -.02064, radius: .049, width: .085, front: true }, { x: -.09099, y: .04590, z: -.01303, radius: .049, width: .085, front: false }], materials: /^(Black rubber and saddle|Brushed alloy frame and engine)$/ },
+  // The replacement Ninja GLB: tyre centres measured on the loaded (x0.28) geometry.
+  kawasaki: { wheels: [{ x: .0947, y: .0380, z: .0035, radius: .0415, width: .055, front: true }, { x: -.1013, y: .0372, z: .001, radius: .0408, width: .055, front: false }], materials: /^Ninja (black rubber and seat|alloy wheels and forks)$/ },
+  gigant: { wheels: [{ x: .0838, y: .0562, z: 0, radius: .0562, width: .03, front: true }, { x: -.0838, y: .0562, z: 0, radius: .0562, width: .03, front: false }], materials: /^(Tires|Rims|Rims2|Flat_black\.glossy|Flat_black|Material\.005|gigantDecal2|GIGANTLOGO\.001|blackdecal2|glossycolor|levers)$/ },
   daf: { wheels: [
     ...axle(.4175, .0325, .0643, .0325, .022, true),
     { x: .2043, y: .0325, z: -.0643, radius: .0325, width: .022, front: false },

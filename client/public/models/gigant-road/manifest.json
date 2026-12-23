@@ -1,0 +1,13 @@
+{
+  "source": "GigantRoad.obj",
+  "sourceBytes": 301094826,
+  "sourceTextureBytes": 28100351,
+  "sourceTriangles": 3708592,
+  "triangles": 39810,
+  "bytes": 335776,
+  "dimensionsXYZ": [1, 0.5912, 0.2942],
+  "axis": "Y-up, +X nose, grounded, unit length",
+  "compression": "EXT_meshopt_compression, KHR_mesh_quantization, EXT_texture_webp",
+  "notes": "Road bicycle with teal/black frame, decals, spoked wheels and disc brakes.",
+  "license": "No author or license supplied with the source files; redistribution terms unverified."
+}
