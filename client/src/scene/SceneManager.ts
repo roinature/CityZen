@@ -205,6 +205,47 @@ export class SceneManager {
     }
   }
 
+  /**
+   * A square picture of the scene in perspective, off screen: the middle of the player's view,
+   * or for an orthographic view the same ground from `overview`. `prepare` runs just before it
+   * is drawn, to choose what this camera sees.
+   */
+  photograph(size: number, overview: CameraPose, prepare: (camera: THREE.PerspectiveCamera) => void): HTMLCanvasElement {
+    const camera = new THREE.PerspectiveCamera().copy(this.perspectiveCamera);
+    if (!this.isPerspective()) {
+      camera.position.copy(overview.position);
+      camera.quaternion.copy(overview.quaternion);
+    }
+    camera.aspect = 1;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });
+    const pixels = new Uint8Array(size * size * 4);
+    const fog = this.scene.fog;
+    try {
+      this.scene.fog = this.fog;
+      this.post.setSize(size, size);
+      prepare(camera);
+      this.post.render(this.scene, camera, target);
+      this.renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+    } finally {
+      this.scene.fog = fog;
+      this.sizeScene();
+      target.dispose();
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('No canvas to put the picture on');
+    const image = ctx.createImageData(size, size);
+    // WebGL's rows run from the bottom up.
+    const row = size * 4;
+    for (let y = 0; y < size; y++) image.data.set(pixels.subarray((size - 1 - y) * row, (size - y) * row), y * row);
+    for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
   render(): void {
     if (this.adaptive) this.setResolutionScale(this.adaptive.frame(performance.now() / 1000));
     const camera = this.camera;

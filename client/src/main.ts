@@ -593,6 +593,9 @@ function setActiveLayer(layer: MapLayer): void {
   cityRenderer.setServiceView(layer === 'services', utilityLayerEditor.getServiceFilter());
   cityRenderer.setTransportView(transport);
   regionView.setTransportView(transport);
+  // Only the roads and railways: the cars and boats go out of sight, and the boats hold still (see gameLoop).
+  carManager.setHidden(transport);
+  boatManager.setHidden(transport);
   regionView.setHomeWooded(layer === 'surface');
   utilityLayerEditor.setLayer(layer);
   utilityLayerEditor.update(cityState, report);
@@ -2216,6 +2219,27 @@ const gameMenu = new GameMenu(uiRoot, {
 // --- Town carts: towns packed into a picture (see docs/town-carts.md) ---
 const townCartDialog = new TownCartDialog(uiRoot);
 
+/** The town on screen as the player sees it, without the guides drawn over it. Null if it can't be drawn. */
+function photographTown(size: number): HTMLCanvasElement | null {
+  const guides = [gridHelper, ...['edge-road-indicators', 'unconnected-roads', 'utility-export-indicators']
+    .flatMap(name => sceneManager.scene.getObjectByName(name) ?? [])];
+  const shown = guides.map(guide => guide.visible);
+  try {
+    for (const guide of guides) guide.visible = false;
+    setBorderVisible(false); // the next frame puts it back
+    return sceneManager.photograph(size, cameraController.overviewPose(), camera => {
+      cityRenderer.prepareDraw(camera);
+      carManager.prepareDraw(camera);
+      regionView.prepareDraw(camera, sceneManager.renderer);
+    });
+  } catch (err) {
+    console.error('Could not photograph the town:', err);
+    return null;
+  } finally {
+    guides.forEach((guide, i) => { guide.visible = shown[i]; });
+  }
+}
+
 function exportCart(): void {
   if (!gameClient?.exportTowns) return;
   const own = new Set(gameClient.ownedTownIds?.() ?? []);
@@ -2225,12 +2249,15 @@ function exportCart(): void {
     footerIndicator.toast('You have no towns to export', 3000);
     return;
   }
-  townCartDialog.showExport(towns, cityState?.id ?? null, async (ids) => {
+  const current = towns.find(town => town.id === cityState?.id)?.id ?? null;
+  const photo = current ? photographTown(768) : null;
+  townCartDialog.showExport(towns, current, photo, async (ids) => {
     const records = gameClient.exportTowns!(ids);
     const [{ packTownCart, townCartName }, { drawTownCover }] = await Promise.all([
       import('./cart/townCart.js'), import('./cart/cover.js'),
     ]);
-    const cart = await packTownCart(records, drawTownCover);
+    const cart = await packTownCart(records,
+      (map, title) => drawTownCover(map, title, current && ids.includes(current) ? photo : null));
     const filename = `${townCartName(records)}.cart.png`;
     if (desktop) {
       if (!await desktop.saveCart(filename, cart)) return false;
@@ -2678,7 +2705,7 @@ function gameLoop(now = performance.now()): void {
   carManager.setNight(isNight);
   if (!paused) {
     carManager.update(deltaTime, cityRenderer.getOperatingCity(), cityState);
-    boatManager.update(deltaTime, cityRenderer.getOperatingCity());
+    if (!cityRenderer.isTransportView()) boatManager.update(deltaTime, cityRenderer.getOperatingCity());
     trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
   }

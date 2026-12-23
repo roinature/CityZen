@@ -577,11 +577,22 @@ export class CarManager {
   private batches: CarBatches;
   private lamps: CarLights;
 
+  /** Every car, its batches and its lamps: hidden as one on the Transport map layer. */
+  private readonly layer = new THREE.Group();
+
   constructor(scene: THREE.Object3D) {
-    this.scene = scene;
-    this.batches = new CarBatches(scene);
-    this.lamps = new CarLights(scene);
+    this.layer.name = 'cars';
+    scene.add(this.layer);
+    this.scene = this.layer;
+    this.batches = new CarBatches(this.layer);
+    this.lamps = new CarLights(this.layer);
+    // The signals belong to the roads: they stay on the Transport layer.
     this.lights = new TrafficLights(scene);
+  }
+
+  /** The Transport map layer hides the cars; they keep driving out of sight. */
+  setHidden(hidden: boolean): void {
+    this.layer.visible = !hidden;
   }
 
   /** Headlights and tail lights come on (fading in) at night. */

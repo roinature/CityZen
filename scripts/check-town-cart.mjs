@@ -43,7 +43,17 @@ try {
   await alice.waitForFunction(() => window.__cartQA.inCity() === 'Port Alice');
   await alice.evaluate(() => window.__cartQA.plan());
   await alice.evaluate(() => window.__cartQA.menu());
+  await alice.waitForTimeout(4000); // the town is built over several frames
   await alice.click('[data-action="export-cart"]');
+  const shades = await alice.evaluate(() => {
+    const photo = document.querySelector('.cart-picture canvas');
+    const { data } = photo.getContext('2d').getImageData(0, 0, photo.width, photo.height);
+    const seen = new Set();
+    for (let i = 0; i < data.length; i += 4) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
+    return seen.size;
+  });
+  assert.ok(shades > 1000, `the photo shows the town (${shades} colours)`);
+  assert.equal(await alice.isVisible('.cart-picture'), true);
   await alice.screenshot({ path: out.replace(/(\.cart)?\.png$/, '-export.png') });
   const [download] = await Promise.all([alice.waitForEvent('download'), alice.click('.cart-confirm')]);
   assert.equal(download.suggestedFilename(), 'port-alice.cart.png');
