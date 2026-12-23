@@ -6350,3 +6350,4 @@ textarea.ai-input {
   line-height: 1.4;
   white-space: pre-wrap;
 }
+.ai-steps li.ai-automatic { border-left-style: dashed; }

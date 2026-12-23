@@ -1,7 +1,7 @@
 import {
   AGENT_PLAN_SCHEMA, MAINTENANCE_CATEGORIES,
   agentMessages, executeAgentPlan, parseAgentPlan,
-  type AgentLimits, type AgentMode, type AgentPlan, type AgentStepResult, type CityState, type MaintenancePlan,
+  type AgentContext, type AgentLimits, type AgentMode, type MaintenanceCategory, type AgentPlan, type AgentStepResult, type CityState, type MaintenancePlan,
 } from '@cityzen/shared';
 import { createMaintenancePlanner, type MaintenancePlanner } from '../network/p2p/maintenancePlanner.js';
 import type { LlmEngine } from './llm.js';
@@ -12,6 +12,8 @@ export interface AgentTowns {
   state(cityId: string): CityState | null;
   command(cityId: string, op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number };
   unlimitedMoney(): boolean;
+  /** Categories the built-in Auto maintain runs by itself meanwhile, if any. */
+  autoMaintain?(): readonly MaintenanceCategory[] | null;
 }
 
 export interface AgentProposal {
@@ -50,8 +52,8 @@ const IDLE_RECHECK_MS = 3000;
 
 /**
  * Asks a language model for plans and carries them out. As an advisor it proposes a plan for
- * the player to apply; on autopilot it goes round the player's towns by itself, in place of the
- * built-in Auto maintain.
+ * the player to apply; on autopilot it goes round the player's towns by itself, with the
+ * built-in Auto maintain running underneath unless the player turns that off.
  */
 export class AgentController {
   private engine: LlmEngine | null = null;
@@ -83,7 +85,7 @@ export class AgentController {
   }
 
   /** Asks the model what to do in a town. */
-  async propose(cityId: string, mode: AgentMode, instructions: string): Promise<AgentProposal> {
+  async propose(cityId: string, mode: AgentMode, instructions: string, limits: AgentLimits): Promise<AgentProposal> {
     const engine = this.engine;
     const city = this.towns.state(cityId);
     if (!engine) throw new Error('Load a model first');
@@ -98,7 +100,7 @@ export class AgentController {
       this.events.onBusy(true, `${engine.label} is planning for ${city.name}…`);
       // The survey took a moment: plan from the town as it is now.
       const now = this.towns.state(cityId) ?? city;
-      const raw = await engine.complete(agentMessages(now, mode, instructions, survey), { schema: AGENT_PLAN_SCHEMA, signal: abort.signal });
+      const raw = await engine.complete(agentMessages(now, mode, instructions, survey, this.context(limits)), { schema: AGENT_PLAN_SCHEMA, signal: abort.signal });
       const { plan, problems } = parseAgentPlan(raw);
       return { cityId, cityName: now.name, plan, problems, raw, ms: performance.now() - started };
     } finally {
@@ -106,6 +108,11 @@ export class AgentController {
       if (this.abort === abort) this.abort = null;
       this.events.onBusy(false, '');
     }
+  }
+
+  /** What else looks after the towns, for the model's rules. */
+  context(limits: AgentLimits): AgentContext {
+    return { autoMaintain: this.towns.autoMaintain?.() ?? null, connectBuilt: limits.connectBuilt };
   }
 
   /** Carries out a plan in a town, within the player's limits, and logs each step. */
@@ -116,9 +123,9 @@ export class AgentController {
       command: (op, args) => this.towns.command(cityId, op, args),
       unlimitedMoney: this.towns.unlimitedMoney(),
     }, limits);
-    for (const { ok, detail, step } of results) {
+    for (const { ok, detail, step, automatic } of results) {
       if (step.op === 'wait' && ok) continue;
-      this.events.onLog({ at: Date.now(), cityName: name, ok, text: detail });
+      this.events.onLog({ at: Date.now(), cityName: name, ok, text: automatic ? `Then ${detail}` : detail });
     }
     return results;
   }
@@ -172,7 +179,7 @@ export class AgentController {
       return this.schedule(IDLE_RECHECK_MS);
     }
     try {
-      const proposal = await this.propose(cityId, 'autopilot', settings.instructions);
+      const proposal = await this.propose(cityId, 'autopilot', settings.instructions, settings.limits);
       // Stopped or changed while the model was thinking.
       if (this.autopilot !== settings) return;
       if (!proposal.plan) {

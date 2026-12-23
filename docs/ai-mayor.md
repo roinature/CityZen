@@ -8,13 +8,20 @@ Open it from the right-hand toolbar (**AI mayor**, under Auto maintain).
 
 - **Advisor**: *Ask for a plan* for the town on screen. The plan lists each step and why;
   nothing happens until **Apply plan**.
-- **Autopilot**: takes over from the built-in Auto maintain. It goes round the player's towns
-  one at a time, asks for a plan, and carries it out. It rests between towns and skips them
-  while the game is paused. Turning it off hands control back to Auto maintain's own settings.
+- **Autopilot**: goes round the player's towns one at a time, asks for a plan, and carries it
+  out. It rests between towns and skips them while the game is paused. By default the built-in
+  Auto maintain keeps running underneath, with the player's settings or, if it is off, its
+  defaults at 30% of the treasury per run; *Keep Auto maintain running under autopilot* turns
+  that off so the model runs the towns alone. The model is told which categories Auto maintain
+  is covering, so it can leave routine upkeep to it.
 
 The **scenario and instructions** box is the player's goal in their own words (the chips fill in
 ready-made ones). **Limits** bound every plan, whoever made it: the share of the treasury one step
-may spend, and whether the model may place buildings, change taxes or borrow.
+may spend, and whether the model may build, change taxes or borrow. *Connect what it builds* (on
+by default) follows any plan that built, zoned or laid roads with an Auto maintain run for power,
+water, sewage, police and fire (`AGENT_CONNECT_CATEGORIES`), leaving out categories the plan
+already maintained after its last build. Roads and lots alone don't grow; this is what makes them
+count. The extra step shows in the plan as *Then: …*.
 
 ## How it fits together
 
@@ -45,8 +52,12 @@ One request goes like this:
 The model never works cell by cell. Infrastructure goes through `maintain`, which steers the
 deterministic planner by category and budget. `build` takes a building type and an optional
 `near` point, and the executor finds the nearest open roadside site. Roads work the same way: the
-model names a target point, and `shared/src/logic/agentRoads.ts` routes the street (Dijkstra over
+model names a target point, and `shared/src/logic/agentRoads.ts` routes the road (Dijkstra over
 cell and heading, so turns cost extra) or lays out a block with the game's zone-street planner.
+Avenues (2 wide) and highways (3 wide) are routed over their anchor cell with the whole
+width-by-width square clear, so they fit through turns; at a turn the corner square is filled by
+the new leg. They may cross one-cell streets, which they are built over, but never cut into other
+wide roads, rail, water or buildings.
 The briefing lists where the roads span and the nearest open land on each side of town, so the
 model has coordinates to aim at.
 
@@ -62,7 +73,7 @@ model has coordinates to aim at.
 | `build` | `type` (see `AGENT_BUILDABLE`), `near?` | `place` at the nearest roadside site |
 | `setPumpLevel` | `buildingId`, `level` | `buildingPumpLevel` |
 | `zone` | `kind` (residential/commercial/industrial), `lots` (1–40), `density?` (low/medium/high), `near?` | `placeBatch` on the empty cells within 2 of a paved road nearest `near`, trimmed to the spend limit; needs *may build, zone and lay streets* (as do `build`, `road` and `streets`) |
-| `road` | `to`, `from?` | `placeBatch` of `road_street`, one stroke per straight run, routed from the nearest paved road (or `from`) around buildings, water and rail; existing roads on the way are reused; at most 80 new cells |
+| `road` | `to`, `from?`, `kind?` (street/avenue/highway) | `placeBatch` of `road_street`, `road_avenue` or `road_highway`, one stroke per straight run, routed from the nearest paved road (or `from`) around buildings, water and rail; streets reuse existing roads on the way; at most 80 pieces |
 | `streets` | `near`, `size?` (small/medium/large: 9, 13 or 17 cells square) | a block of streets from `planZoneStreets` on the open land nearest `near`; refused unless it joins a paved road |
 | `wait` | | nothing |
 

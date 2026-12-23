@@ -18,6 +18,8 @@ interface Saved {
   instructions: string;
   limits: AgentLimits;
   restSeconds: number;
+  /** Under autopilot, keep the built-in Auto maintain running too. */
+  keepAutoMaintain: boolean;
 }
 
 const DEFAULTS: Saved = {
@@ -28,6 +30,7 @@ const DEFAULTS: Saved = {
   instructions: '',
   limits: DEFAULT_AGENT_LIMITS,
   restSeconds: 20,
+  keepAutoMaintain: true,
 };
 
 /** Ready-made goals to start a scenario from; the player can edit them freely. */
@@ -113,7 +116,7 @@ export class AgentPanel {
             <label class="maintenance-item">
               <input type="radio" name="ai-mode" value="autopilot" />
               <strong class="maintenance-plain">Autopilot</strong>
-              <small>Takes over from Auto maintain: plans for each of your towns in turn and carries the plans out, within the limits on the right.</small>
+              <small>Plans for each of your towns in turn and carries the plans out, within the limits on the right. Auto maintain keeps running underneath unless you turn that off.</small>
             </label>
           </div>
           <h3 class="ai-heading">Activity</h3>
@@ -135,9 +138,13 @@ export class AgentPanel {
           </div>
           <label class="maintenance-item"><input type="checkbox" data-limit="keepSolvent" /><strong class="maintenance-plain">Keep towns solvent</strong>
             <small>Turns down maintenance whose upkeep would leave a town losing money.</small></label>
+          <label class="maintenance-item"><input type="checkbox" data-limit="connectBuilt" /><strong class="maintenance-plain">Connect what it builds</strong>
+            <small>After a plan builds, zones or lays roads, Auto maintain brings power, water and sewage and covers it with police and fire.</small></label>
           <label class="maintenance-item"><input type="checkbox" data-limit="allowBuild" /><strong class="maintenance-plain">May build, zone and lay streets</strong></label>
           <label class="maintenance-item"><input type="checkbox" data-limit="allowTaxes" /><strong class="maintenance-plain">May change taxes</strong></label>
           <label class="maintenance-item"><input type="checkbox" data-limit="allowLoans" /><strong class="maintenance-plain">May take loans</strong></label>
+          <label class="maintenance-item"><input type="checkbox" id="ai-keep-auto" /><strong class="maintenance-plain">Keep Auto maintain running under autopilot</strong>
+            <small>Auto maintain goes on with its own settings (or its defaults, if it is off) while the AI steers. Turn off to let the AI run the towns alone.</small></label>
           <div class="option-row">
             <label for="ai-rest">Autopilot rests</label>
             <input type="range" id="ai-rest" min="5" max="120" step="5" />
@@ -178,7 +185,12 @@ export class AgentPanel {
     return this.overlay.style.display !== 'none';
   }
 
-  /** Whether Autopilot is running the player's towns, in place of Auto maintain. */
+  /** Whether Autopilot is running the player's towns. */
+  /** Whether the built-in Auto maintain should keep running under autopilot. */
+  keepsAutoMaintain(): boolean {
+    return this.saved.keepAutoMaintain;
+  }
+
   isAutopilot(): boolean {
     return this.controller.isAutopilot();
   }
@@ -231,9 +243,17 @@ export class AgentPanel {
     rest.value = String(this.saved.restSeconds);
     rest.addEventListener('input', () => { this.saved.restSeconds = rest.valueAsNumber; this.save(); this.render(); this.refreshAutopilot(); });
     this.overlay.querySelectorAll<HTMLInputElement>('[data-limit]').forEach(box => {
-      const key = box.dataset.limit as 'keepSolvent' | 'allowBuild' | 'allowTaxes' | 'allowLoans';
+      const key = box.dataset.limit as 'keepSolvent' | 'allowBuild' | 'allowTaxes' | 'allowLoans' | 'connectBuilt';
       box.checked = this.saved.limits[key];
-      box.addEventListener('change', () => { this.saved.limits = { ...this.saved.limits, [key]: box.checked }; this.save(); this.refreshAutopilot(); });
+      box.addEventListener('change', () => { this.saved.limits = { ...this.saved.limits, [key]: box.checked }; this.save(); this.render(); this.refreshAutopilot(); });
+    });
+    const keepAuto = el['ai-keep-auto'] as HTMLInputElement;
+    keepAuto.checked = this.saved.keepAutoMaintain;
+    keepAuto.addEventListener('change', () => {
+      this.saved.keepAutoMaintain = keepAuto.checked;
+      this.save();
+      if (this.controller.isAutopilot()) this.host.onAutopilotChange(true);
+      this.render();
     });
 
     this.overlay.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]').forEach(radio => radio.addEventListener('change', () => {
@@ -316,7 +336,9 @@ export class AgentPanel {
     if (mode === 'autopilot') {
       this.controller.startAutopilot(this.autopilotSettings());
       this.host.onAutopilotChange(true);
-      this.host.toast('AI mayor autopilot is on: Auto maintain hands over to it');
+      this.host.toast(this.saved.keepAutoMaintain
+        ? 'AI mayor autopilot is on, with Auto maintain running underneath'
+        : 'AI mayor autopilot is on: Auto maintain hands over to it');
     } else if (this.controller.isAutopilot()) {
       this.controller.stopAutopilot();
       this.host.onAutopilotChange(false);
@@ -344,7 +366,7 @@ export class AgentPanel {
     this.proposal = null;
     this.renderPlan();
     try {
-      const proposal = await this.controller.propose(cityId, 'advisor', this.saved.instructions);
+      const proposal = await this.controller.propose(cityId, 'advisor', this.saved.instructions, this.saved.limits);
       this.showProposal(proposal);
     } catch (error) {
       if ((error as Error).name !== 'AbortError') this.setStatus((error as Error).message, false, true);
@@ -384,7 +406,7 @@ export class AgentPanel {
     ask.disabled = !this.controller.getEngine() || busy || this.mode === 'autopilot';
     ask.textContent = busy ? 'Thinking…' : 'Ask for a plan';
     (el['ai-apply'] as HTMLButtonElement).disabled = !this.proposal?.plan?.steps.length || this.mode === 'autopilot';
-    el['ai-api'].textContent = agentSystemPrompt(this.mode);
+    el['ai-api'].textContent = agentSystemPrompt(this.mode, this.controller.context(this.saved.limits));
     if (!this.el['ai-status'].textContent) this.setStatus(this.readyText(), false);
   }
 
@@ -422,12 +444,15 @@ export class AgentPanel {
     if (proposal.plan.summary) para(proposal.plan.summary, 'ai-plan-summary');
     const list = document.createElement('ol');
     list.className = 'ai-steps';
-    proposal.plan.steps.forEach((step, i) => {
+    // Steps the executor added itself (Auto maintain connecting what was built) come after the plan's own.
+    const steps = [...proposal.plan.steps, ...(results ?? []).slice(proposal.plan.steps.length).map(r => r.step)];
+    steps.forEach((step, i) => {
       const item = document.createElement('li');
       const result = results?.[i];
+      if (result?.automatic) item.classList.add('ai-automatic');
       if (result) item.classList.add(result.ok ? 'ai-ok' : 'ai-failed');
       const title = document.createElement('strong');
-      title.textContent = describeStep(step);
+      title.textContent = result?.automatic ? `Then: ${describeStep(step)}` : describeStep(step);
       item.append(title);
       const detail = result ? result.detail : step.why;
       if (detail) {
@@ -464,7 +489,7 @@ function describeStep(step: AgentStep): string {
     case 'build': return `Build a ${BUILDING_DEFS[step.type].label}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
     case 'setPumpLevel': return `Set pump ${step.buildingId} to level ${step.level}`;
     case 'zone': return `Zone ${step.lots} ${step.density} ${step.kind} lot${step.lots === 1 ? '' : 's'}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;
-    case 'road': return `Lay a street ${step.from ? `from (${step.from.x},${step.from.z}) ` : ''}to (${step.to.x},${step.to.z})`;
+    case 'road': return `Lay ${step.kind === 'avenue' ? 'an avenue' : step.kind === 'highway' ? 'a highway' : 'a street'} ${step.from ? `from (${step.from.x},${step.from.z}) ` : ''}to (${step.to.x},${step.to.z})`;
     case 'streets': return `Lay out a ${step.size} block of streets near (${step.near.x},${step.near.z})`;
     case 'wait': return 'Wait: nothing needed';
   }

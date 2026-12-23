@@ -241,14 +241,14 @@ export type { TownSettings, TownCharacter, TownPlan } from './logic/townPlan.js'
 export { planMaintenance, MAINTENANCE_CATEGORIES, DEFAULT_MAINTENANCE_CATEGORIES } from './logic/autoMaintain.js';
 export type { AutoMaintenance, MaintenanceAction, MaintenanceCategory, MaintenanceOptions, MaintenancePlan } from './logic/autoMaintain.js';
 export {
-  AGENT_BUILDABLE, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
+  AGENT_BUILDABLE, AGENT_CONNECT_CATEGORIES, AGENT_PLAN_SCHEMA, DEFAULT_AGENT_LIMITS, MAX_AGENT_STEPS,
   MAX_AGENT_ZONE_LOTS, agentBriefing, agentMessages, agentSystemPrompt, executeAgentPlan, findBuildSite, findZoneLots, parseAgentPlan, summarizeSurvey,
 } from './logic/agentPlan.js';
 export type {
-  AgentCommandTarget, AgentLimits, AgentMode, AgentOp, AgentPlan, AgentStep, AgentStepResult, AgentZoneKind, ParsedAgentPlan,
+  AgentCommandTarget, AgentContext, AgentLimits, AgentMode, AgentOp, AgentPlan, AgentStep, AgentStepResult, AgentZoneKind, ParsedAgentPlan,
 } from './logic/agentPlan.js';
-export { MAX_AGENT_ROAD_CELLS, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns } from './logic/agentRoads.js';
-export type { StreetBlockSize, StreetRun } from './logic/agentRoads.js';
+export { MAX_AGENT_ROAD_CELLS, ROAD_KINDS, ROAD_KIND_TYPE, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns } from './logic/agentRoads.js';
+export type { RoadKind, StreetBlockSize, StreetRun } from './logic/agentRoads.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,
