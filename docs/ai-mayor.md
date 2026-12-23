@@ -1,0 +1,76 @@
+# AI mayor
+
+A local language model that reads a town and answers with a plan of game commands. It runs either
+in the browser on WebGPU (WebLLM) or on a local OpenAI-compatible server (Ollama, LM Studio,
+llama.cpp). Nothing leaves the machine.
+
+Open it from the right-hand toolbar (**AI mayor**, under Auto maintain).
+
+- **Advisor**: *Ask for a plan* for the town on screen. The plan lists each step and why;
+  nothing happens until **Apply plan**.
+- **Autopilot**: takes over from the built-in Auto maintain. It goes round the player's towns
+  one at a time, asks for a plan, and carries it out. It rests between towns and skips them
+  while the game is paused. Turning it off hands control back to Auto maintain's own settings.
+
+The **scenario and instructions** box is the player's goal in their own words (the chips fill in
+ready-made ones). **Limits** bound every plan, whoever made it: the share of the treasury one step
+may spend, and whether the model may place buildings, change taxes or borrow.
+
+## How it fits together
+
+| Piece | Where | What |
+|---|---|---|
+| Briefing, API, parser, executor | `shared/src/logic/agentPlan.ts` | Pure and tested (`shared/tests/agentPlan.test.ts`) |
+| Engines | `client/src/agent/llm.ts`, `llmWorker.ts` | WebLLM in a worker; OpenAI-compatible `fetch` |
+| Controller | `client/src/agent/AgentController.ts` | Survey → prompt → parse → execute; autopilot loop |
+| Panel | `client/src/ui/AgentPanel.ts` | Settings, plan view, activity log |
+
+One request goes like this:
+
+1. **Survey.** The Auto maintain planner runs in its worker with no budget limit, so the model
+   sees what each category would cost and any notes (for example "no free land for…").
+2. **Prompt.** `agentSystemPrompt(mode)` holds the role, the commands and the rules.
+   `agentBriefing(city, survey)` is a compact text report: money, income, taxes, demand, loans,
+   utilities, zones, facilities, the cheapest upgrades with their ids, and the survey. Both stay
+   small enough for a 3B model's context. The panel shows the exact system prompt under
+   *The API and rules the model is given*.
+3. **Answer.** The model returns `{"summary": "...", "steps": [...]}`. Engines that support it are
+   held to `AGENT_PLAN_SCHEMA`. `parseAgentPlan` copes with thinking tags, code fences and stray
+   prose. It drops steps that don't check out (unknown ops, buildings it may not place, missing
+   ids) and reports each one, instead of rejecting the whole plan.
+4. **Execute.** `executeAgentPlan` checks each step against the limits and then runs it as the
+   same host command the game's own buttons send (`maintain`, `tax`, `place`, `buildingUpgrade`,
+   `loanTake`, …) through `P2PGameClient.runTownCommand`. A step that fails doesn't stop the rest.
+
+The model never works cell by cell. Infrastructure goes through `maintain`, which steers the
+deterministic planner by category and budget. `build` takes a building type and an optional
+`near` point, and the executor finds the nearest open roadside site.
+
+## Commands
+
+| op | fields | runs |
+|---|---|---|
+| `maintain` | `categories[]`, `budgetShare` 0–1, `modernize?` | Auto maintain, capped by the spend limit; *keep solvent* applies |
+| `setTaxes` | `residential?`, `commercial?`, `industrial?` (1–25) | `tax` |
+| `takeLoan` | `amount`, `termDays` | `loanTake` (rounded to the bank's steps and terms) |
+| `repayLoan` | `loanId` | `loanRepay` |
+| `upgrade` | `buildingId` | `buildingUpgrade` |
+| `build` | `type` (see `AGENT_BUILDABLE`), `near?` | `place` at the nearest roadside site |
+| `setPumpLevel` | `buildingId`, `level` | `buildingPumpLevel` |
+| `zone` | `kind` (residential/commercial/industrial), `lots` (1–40), `density?` (low/medium/high), `near?` | `placeBatch` on the empty cells within 2 of a paved road nearest `near`, trimmed to the spend limit; needs *may place buildings* |
+| `wait` | | nothing |
+
+To add a command: add it to `AgentStep`, `AGENT_PLAN_SCHEMA`, the COMMANDS text in
+`agentSystemPrompt`, `readStep` (validation) and `runStep` (execution), then add a test.
+
+## Models
+
+WebGPU needs a recent Chrome or Edge, or Safari 26 or later. The first load downloads the
+weights; after that WebLLM serves them from the browser's cache. *Qwen 2.5 3B* is the default and
+the smallest model that reliably follows the format. *Qwen 2.5 7B* makes better plans if the GPU
+has the memory. The WebLLM runtime (about 6 MB) loads only when a model is started, and is kept
+out of the offline precache.
+
+For a local server, point the panel at its `/v1` address. Ollama only answers pages it trusts,
+so start it with, for example, `OLLAMA_ORIGINS=http://localhost:5173 ollama serve` (add the
+deployed site's origin too).

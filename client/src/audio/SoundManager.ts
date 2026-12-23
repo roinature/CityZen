@@ -127,6 +127,8 @@ export class SoundManager {
     private _sfxOn = true;
     /** The rush of water from broken hydrants, while one is in earshot. */
     private gush: { source: AudioBufferSourceNode; bus: GainNode; level: number } | null = null;
+    /** White noise the gunshots are cut from. */
+    private shotNoise: AudioBuffer | null = null;
     private _ambienceOn = true;
     /** The player has interacted, so the browser lets sound play. */
     private unlocked = false;
@@ -473,6 +475,45 @@ export class SoundManager {
             // The post hits the ground a moment later.
             this.play(this.pick('crashHeavy'), { gain: 0.45, rate: rand(0.7, 0.8), delay: rand(1, 1.3) });
         }
+    }
+
+    /**
+     * A gunshot, made on the spot: a crack of noise that dies away fast over a
+     * low thump. `weight` 0 is a light pistol, 1 a shotgun.
+     */
+    triggerGunshot(weight: number): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running' || !this._sfxOn) return;
+        const w = Math.max(0, Math.min(1, weight));
+        if (!this.shotNoise) {
+            this.shotNoise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+            const data = this.shotNoise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+        const now = ctx.currentTime, length = 0.16 + 0.22 * w;
+        const crack = ctx.createBufferSource();
+        crack.buffer = this.shotNoise;
+        crack.playbackRate.value = rand(0.9, 1.1) * (1.25 - 0.5 * w);
+        const tone = ctx.createBiquadFilter();
+        tone.type = 'lowpass';
+        tone.frequency.setValueAtTime(7000 - 3000 * w, now);
+        tone.frequency.exponentialRampToValueAtTime(500, now + length);
+        const level = ctx.createGain();
+        level.gain.setValueAtTime(0.5 + 0.3 * w, now);
+        level.gain.exponentialRampToValueAtTime(0.001, now + length);
+        crack.connect(tone).connect(level).connect(this.sfxGain);
+        crack.start(now, Math.random() * 0.2);
+        crack.stop(now + length + 0.02);
+        const thump = ctx.createOscillator();
+        thump.frequency.setValueAtTime(170 - 60 * w, now);
+        thump.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+        const body = ctx.createGain();
+        body.gain.setValueAtTime(0.5 + 0.4 * w, now);
+        body.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        thump.connect(body).connect(this.sfxGain);
+        thump.start(now);
+        thump.stop(now + 0.16);
+        thump.onended = () => { level.disconnect(); body.disconnect(); };
     }
 
     /**

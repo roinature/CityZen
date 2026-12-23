@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@cityzen/shared": "*",
+    "@mlc-ai/web-llm": "^0.2.89",
     "three": "^0.187.0",
     "trystero": "0.27.0"
   },

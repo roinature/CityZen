@@ -80,6 +80,7 @@ import { BoatManager } from './world/BoatManager.js';
 import { TrainManager } from './world/TrainManager.js';
 import { EXPLORE_MODES, ExploreMode, type ExploreKind } from './world/explore/ExploreMode.js';
 import { ExploreSessionStore } from './world/explore/ExploreSession.js';
+import { PlayerWallet } from './world/explore/PlayerWallet.js';
 import { GridRaycaster } from './input/Raycaster.js';
 import { BuildTools, type ToolMode } from './ui/BuildTools.js';
 import { FinancePanel } from './ui/FinancePanel.js';
@@ -98,6 +99,7 @@ import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
 import { MaintenancePanel } from './ui/MaintenancePanel.js';
+import { AgentPanel } from './ui/AgentPanel.js';
 import { TownLabels } from './ui/TownLabels.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
 import { RegionView } from './world/RegionView.js';
@@ -236,7 +238,7 @@ const trainManager = new TrainManager(sceneManager.scene);
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
 cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => {
-  soundManager.triggerPedestrianHit(hit.strength);
+  if (!hit.shot) soundManager.triggerPedestrianHit(hit.strength);
   // Someone run down: the nearest ambulance and police crew are sent to the scene.
   if (carManager.reportAccident(hit.fallenId, hit.x, hit.z)) cityRenderer.awaitHelp(hit.fallenId);
 });
@@ -270,6 +272,15 @@ regionView.setHomeTown(cityRenderer);
 regionView.setHomeGrid(() => cityState?.grid ?? null);
 exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
+// The explorer's own money and belongings, kept in this browser for this world.
+exploreMode.setWallet(new PlayerWallet(`cityzen_wallet_p2p_${P2P_WORLD}`, localStorage), uiRoot);
+exploreMode.onNotice = text => footerIndicator.toast(text);
+exploreMode.setGunTargets({
+  people: () => cityRenderer.walkers(),
+  shoot: (walker, dx, dz, power) => cityRenderer.shootWalker(walker as Parameters<typeof cityRenderer.shootWalker>[0], dx, dz, power),
+});
+exploreMode.setPoliceCaller((x, z) => carManager.callPolice(x, z));
+exploreMode.setGunshotListener(weight => soundManager.triggerGunshot(weight));
 exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
@@ -914,6 +925,12 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
     maintenancePanel.show(cityState, optionsPanel.getOptions().unlimitedMoney,
       () => cityState ? findWaterSuppliers(cityState, worldState?.cities ?? [], id => gameClient?.getTownState?.(id) ?? null) : []);
   },
+  onAiMayor: () => {
+    if (exploreMode.isActive() || explorePicking) stopExploring();
+    toolbar.close();
+    setToolMode('pointer');
+    agentPanel.show();
+  },
   onExploreToggle: () => {
     if (exploreMode.isActive() || explorePicking) {
       stopExploring(true);
@@ -1164,6 +1181,7 @@ function setReadOnlyCity(readOnly: boolean, reason?: string): void {
     financePanel.hide();
     townPlanner.hide();
     maintenancePanel.hide();
+    agentPanel.hide();
     streetAtelier.hide();
     if (reason) footerIndicator.toast(reason, 5000);
   } else if (wasReadOnly) {
@@ -2116,11 +2134,25 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
     : result.error ?? 'The work could not be started', 3500);
 }, syncAutoMaintenance);
 
+/** A local language model that advises on the player's towns, or runs them in place of Auto maintain. */
+const agentPanel = new AgentPanel(uiRoot, {
+  ids: () => gameClient?.ownedTownIds?.() ?? [],
+  state: id => gameClient?.getTownState?.(id) ?? null,
+  command: (id, op, args) => gameClient?.runTownCommand?.(id, op, args) ?? { success: false, error: 'Only towns hosted in this browser can be run' },
+  unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
+}, {
+  currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
+  onAutopilotChange: () => syncAutoMaintenance(),
+  toast: text => footerIndicator.toast(text, 3500),
+});
+
 function syncAutoMaintenance(): void {
   if (!gameClient) return;
-  const settings = maintenancePanel.getAutomatic(optionsPanel.getOptions().unlimitedMoney);
+  // While the AI mayor's autopilot runs the towns, the built-in runs stand aside.
+  const autopilot = agentPanel.isAutopilot();
+  const settings = autopilot ? null : maintenancePanel.getAutomatic(optionsPanel.getOptions().unlimitedMoney);
   gameClient.setAutoMaintenance(settings);
-  autoMaintaining = !!settings?.categories.length;
+  autoMaintaining = autopilot || !!settings?.categories.length;
   // Draw the labels again on the next frame.
   labelledWorld = null;
 }
@@ -2153,6 +2185,8 @@ window.addEventListener('keydown', (e) => {
     townPlanner.hide();
   } else if (maintenancePanel.isVisible()) {
     maintenancePanel.hide();
+  } else if (agentPanel.isVisible()) {
+    agentPanel.hide();
   } else if (optionsPanel.isVisible()) {
     optionsPanel.hide();
     gameMenu.show();
@@ -2160,6 +2194,8 @@ window.addEventListener('keydown', (e) => {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
+  } else if (exploreMode.isShopping()) {
+    exploreMode.closeShop();
   } else if (exploreMode.isBuilding()) {
     // Esc puts down what is in hand first; with nothing left, the trip carries on.
     if (buildMode.isMoving()) finishMoveMode(buildMode.getMovingBuilding());
@@ -2192,8 +2228,10 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const el = e.target as HTMLElement | null;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || streetAtelier.isVisible()) return;
+  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
 
+  // In a shop, the keys are the gallery's.
+  if (exploreMode.isShopping()) return;
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
     toggleExplore(exploreKey);

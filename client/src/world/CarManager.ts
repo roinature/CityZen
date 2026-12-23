@@ -548,6 +548,7 @@ export class CarManager {
   private reportedResolved = new Set<string>();
   /** Ambulance and police calls to people knocked down by cars, until each is answered or dropped. */
   private accidentCalls = new Map<string, AccidentCall>();
+  private wantedCalls = 0;
   /** Fired when the ambulance has taken away someone knocked down. */
   onAccidentCleared?: (fallenId: number) => void;
 
@@ -2056,6 +2057,18 @@ export class CarManager {
       if (kind === 'ambulance') ambulance = true;
     }
     return ambulance;
+  }
+
+  /**
+   * Sends a patrol car to (x, z), in cells: where someone the police want was
+   * last seen. False if the town has no police to send.
+   */
+  callPolice(x: number, z: number): boolean {
+    const available = [...this.depots.values()].some(d => d.kind === 'police' && d.fleet > 0)
+      || this.cars.some(c => !c.manual && c.service?.kind === 'police');
+    if (!available) return false;
+    this.accidentCalls.set(`wanted:${++this.wantedCalls}`, { fallenId: -1, kind: 'police', x, z, since: this.time });
+    return true;
   }
 
   /** The road cell responders pull up on: where the body lies, or beside it if traffic is held back there. */

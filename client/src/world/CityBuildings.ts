@@ -40,6 +40,7 @@ import {
 } from './Haussmann.js';
 import type { BuildingTarget, PascalBuilding } from './explore/PascalInterior.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
+import { SHOPS, shopKindFor, type ShopKind } from './explore/PlayerWallet.js';
 
 /** Values of the `kind` attribute the facade shader switches on. */
 const HOUSE = 0, SHOP = 1, TOWER = 2, WORKS = 3;
@@ -157,6 +158,8 @@ interface Unit {
   cells?: GridRect;
   /** A Paris apartment block from the module kit, in place of the box tower. */
   haussmann?: { design: HaussmannDesign; facing: number; streets: number[] };
+  /** What a shop sells, and the side its door is on. */
+  shop?: { kind: ShopKind; facing: number };
   /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
   site?: GridRect;
   /** World y of the building's pad: every part of the unit stands on it. */
@@ -781,7 +784,7 @@ export class CityBuildings {
       const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse && !u.cottage ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = streetCorner ? 0 : u.rowhouse ? 0.028 : u.cottage ? 0.012 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
-      const [fx, fz] = SIDES[u.residential?.facing ?? 1];
+      const [fx, fz] = SIDES[u.residential?.facing ?? u.shop?.facing ?? 1];
       const frontage = u.residential && !pascalExterior && !u.cottage && !streetCorner && block?.front !== false ? 0.1 : 0;
       const entranceDepth = (fx ? u.w : u.d) * (streetCorner ? CORNER_FRONT : 0.5) + 0.028;
       const footprintScale = streetCorner ? CORNER_FRONT * 2 : grow;
@@ -810,6 +813,10 @@ export class CityBuildings {
           name: u.pascalTarget?.name,
           interiorPlanId: u.residential.family === 'cottage' ? 'cottage' : undefined,
           liveBuilding: u.liveDesign?.building,
+        } : u.shop ? {
+          key: u.key,
+          x: u.x + fx * entranceDepth, z: u.z + fz * entranceDepth, fx, fz,
+          label: SHOPS[u.shop.kind].name.toLowerCase(), name: SHOPS[u.shop.kind].name, shop: u.shop.kind,
         } : undefined,
       };
       mass(u, obstacle, roof, block);
@@ -1632,6 +1639,12 @@ export class CityBuildings {
     }
 
     const key = `${lot.id}:${level}`;
+    // A shop keeps its trade as it grows, and opens onto a street where it has one.
+    const shopStreets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+    const shop = kind === SHOP ? {
+      kind: shopKindFor(hash(x, z, 301)),
+      facing: shopStreets.length ? shopStreets[Math.floor(hash(x, z, 32) * shopStreets.length)] : 1,
+    } : undefined;
     const pascalTarget = isResidential || office ? {
       id: lot.id, key, cottage: residential?.family === 'cottage', office,
       initialFloors: suburban ? 1 : density === ZoneDensity.HIGH ? 6 : 3,
@@ -1640,7 +1653,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, ...shaped,
     };
   }
 

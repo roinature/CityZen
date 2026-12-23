@@ -1,5 +1,5 @@
 import type { PascalBuilding } from './explore/PascalInterior.js';
-import type { BusControl, CabControl, CrowdHit, CrowdStriker } from './people/Crowd.js';
+import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
 import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
 import { hasAirport } from './Airport.js';
@@ -318,6 +318,16 @@ export class CityRenderer {
   /** Starts a demonstration outside a government building now; false if one is already on or nobody can walk there. */
   startProtest(buildingId: string): boolean {
     return this.furniture.crowd.startProtest(buildingId);
+  }
+
+  /** Everyone out walking in town, for a bullet to find. */
+  walkers(): readonly Walker[] {
+    return this.furniture.crowd.walkers;
+  }
+
+  /** One of `walkers()` is shot, by a bullet going the way of the unit vector (dx, dz). */
+  shootWalker(walker: Walker, dx: number, dz: number, power: number): boolean {
+    return this.furniture.crowd.shoot(walker, dx, dz, power);
   }
 
   /** An ambulance is on its way to someone knocked down: they lie there until it takes them. */

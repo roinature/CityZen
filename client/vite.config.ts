@@ -35,6 +35,8 @@ export default defineConfig(({ mode }) => {
             if (id.endsWith('/explore/plans/juniper-court.json')) return 'juniper-court-plan';
             // Plan data is bulky; its own file keeps the main bundle within the offline cache's limit.
             if (/\/world\/floorplans\/(?!FloorPlan\.)/.test(id)) return 'floor-plans';
+            // The AI mayor's in-browser model runtime: loaded only when a player starts one.
+            if (id.includes('/@mlc-ai/web-llm/')) return 'web-llm';
           },
         },
       },
@@ -79,7 +81,9 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html}'],
-          globIgnores: ['**/textures/**', '**/pascal/**'],
+          // The AI mayor's model runtime is large and optional; it is fetched when first used, and
+          // needs the network then anyway to download the model.
+          globIgnores: ['**/textures/**', '**/pascal/**', '**/assets/web-llm-*.js', '**/assets/llmWorker-*.js'],
           // The main bundle is past Workbox's 2 MiB default; keep it precached so the game works offline.
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // The building editor is its own page; the game's fallback must not answer for it.

@@ -816,6 +816,16 @@ export class P2PGameClient implements CityConnection {
     return this.host.getCityState(cityId);
   }
 
+  ownedTownIds(): string[] {
+    return this.host.getOwnedCityIds();
+  }
+
+  /** Runs a command in one of the player's own towns, as its owner, whether or not it is on screen. */
+  runTownCommand(cityId: string, op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number } {
+    if (!this.host.ownsCity(cityId)) return { success: false, error: 'Not one of your towns' };
+    return clone(this.host.handleCommand(cityId, op, args, this.playerId, 'local')) as { success: boolean; error?: string; cost?: number };
+  }
+
   async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string, playerId = this.playerId): Promise<void> {
     const result = await this.host.expandTerritory(fromCityId, direction, cityName, playerName);
     if (!result.success || typeof result.cityId !== 'string') throw new Error(result.error || 'Could not found a town there');

@@ -883,7 +883,9 @@ export class LocalCityHost {
         if (!isOwner) return { success: false, error: 'Only the city owner can use Auto maintain', code: 'FORBIDDEN' };
         const budget = Number(args.budget);
         if (!Array.isArray(args.categories) || !(budget >= 0)) return { success: false, error: 'Invalid maintenance request' };
-        return this.maintain(room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false);
+        return this.maintain(
+          room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false, args.keepSolvent === true,
+        );
       }
       default:
         return { success: false, error: `Unknown command: ${op}` };

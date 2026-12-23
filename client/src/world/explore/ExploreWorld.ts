@@ -1,7 +1,9 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { BoatManager } from '../BoatManager.js';
 import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
-import type { ObstacleMap, Obstacles } from './ObstacleMap.js';
+import type { BuildingEntrance, ObstacleMap, Obstacles } from './ObstacleMap.js';
+import type * as THREE from 'three';
+import type { GunShape, PlayerWallet } from './PlayerWallet.js';
 import type { Traffic, Trains } from './RegionFleet.js';
 import { RegionObstacles } from './RegionObstacles.js';
 import { groundAt } from '../ground.js';
@@ -54,6 +56,14 @@ export class ExploreWorld {
   onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** The explorer's own money and belongings; absent when nothing is kept for them. */
+  wallet?: PlayerWallet;
+  /** Shows what the shop behind this door sells. */
+  openShop?: (door: BuildingEntrance) => void;
+  /** Fires the explorer's gun once, from where its barrel ends (in the world), by someone standing at (x, z). */
+  shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => void;
+  private shops: readonly BuildingEntrance[] = [];
+  private shopsOf: ObstacleMap | null = null;
 
   constructor(
     readonly traffic: Traffic,
@@ -83,6 +93,16 @@ export class ExploreWorld {
       if (slab !== undefined) this.slabById.set(b.id, slab);
     }
     return true;
+  }
+
+  /** The shop doors of the town on screen; the same list until the town is redrawn. */
+  shopDoors(): readonly BuildingEntrance[] {
+    const obstacles = this.home.obstacles;
+    if (obstacles !== this.shopsOf) {
+      this.shopsOf = obstacles;
+      this.shops = obstacles?.entrances.filter(door => door.shop) ?? [];
+    }
+    return this.shops;
   }
 
   get grid(): Grid {

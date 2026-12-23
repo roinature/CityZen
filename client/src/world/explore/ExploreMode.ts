@@ -20,6 +20,11 @@ import { groundAt } from '../ground.js';
 import { CameraOrbit, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
+import { ShopPanel } from '../../ui/ShopPanel.js';
+import { ShopSigns } from './ShopSigns.js';
+import { Gunfire, type GunTargets } from './Gunfire.js';
+import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
+import { SHOPS, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
 
 export type { ExploreKind } from './types.js';
 
@@ -45,7 +50,7 @@ interface ModeInfo {
   hint: string;
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use' | 'door']>;
+  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string }> = {
@@ -56,8 +61,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, then Space up · Shift down) · F car door · E enter a home / drive / ride a boat · V camera · Esc exit',
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door']],
+    hint: 'W/A/S/D walk · drag to look · scroll to zoom · Shift run · Space jump (hold for jetpack, then Space up · Shift down) · F car door · E enter a home or shop / drive / ride a boat · Q or right mouse fire a gun · V camera · Esc exit',
+    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
@@ -85,7 +90,10 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, select, textarea, [contenteditable="true"]');
 
 type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
-const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false });
+const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, fire: false });
+/** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
+const TAP_MS = 250;
+const TAP_PX = 5;
 
 /**
  * Explore mode: the player takes a car, goes on foot, flies a helicopter or
@@ -101,7 +109,17 @@ export class ExploreMode {
   private usePending = false;
   private doorPending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
-  private pointers = new Map<number, { x: number; y: number }>();
+  private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
+  /** The right mouse button is down on the view, and the view was tapped since the last frame: both pull the trigger. */
+  private mouseFire = false;
+  private tapFire = false;
+  private gunfire = new Gunfire();
+  private crosshair: HTMLDivElement;
+  /** How badly the police want the explorer, its stars in the HUD, and who sends the patrol cars. */
+  private wanted = new Wanted();
+  private wantedEl: HTMLDivElement;
+  private wantedShown = '';
+  private callPolice: ((x: number, z: number) => boolean) | null = null;
   private orbit = new CameraOrbit();
   /** Parked while the player builds: the map takes clicks, and drags still turn this camera. */
   private building = false;
@@ -137,6 +155,11 @@ export class ExploreMode {
   private fleets: FleetLookup | null = null;
   /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
   private tileImages = new WeakMap<ExploreTile, HTMLCanvasElement>();
+  /** The explorer's own money, the shops' gallery and the signs over their doors; absent until setWallet. */
+  private wallet: PlayerWallet | null = null;
+  private shopPanel: ShopPanel | null = null;
+  private signs = new ShopSigns();
+  private walletEl: HTMLDivElement;
 
   /**
    * Called whenever explore mode ends. `at` is where the player chose to stop,
@@ -148,6 +171,8 @@ export class ExploreMode {
   onTownChange: ((town: ExploreTown) => void) | null = null;
   /** Called when the player presses B to build from here, or to carry on. */
   onBuildToggle: (() => void) | null = null;
+  /** Called with news for the player, such as a paycheck. */
+  onNotice: ((text: string) => void) | null = null;
   /** Called when the trip changes kind mid-way (getting into or out of a vehicle). */
   onChange: ((kind: ExploreKind) => void) | null = null;
 
@@ -216,6 +241,11 @@ export class ExploreMode {
     this.townEl = document.createElement('div');
     this.townEl.className = 'drive-town';
 
+    this.walletEl = document.createElement('div');
+    this.walletEl.className = 'drive-wallet';
+    this.walletEl.title = 'Your own money, for the shops';
+    this.walletEl.hidden = true;
+
     this.aircraftPicker = document.createElement('label');
     this.aircraftPicker.className = 'drive-aircraft-picker';
     this.aircraftPicker.hidden = true;
@@ -234,7 +264,23 @@ export class ExploreMode {
       aircraft.blur();
     });
     this.aircraftPicker.append(aircraft);
-    this.hud.append(this.minimap, this.townEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
+    this.crosshair = document.createElement('div');
+    this.crosshair.className = 'drive-crosshair';
+    this.crosshair.hidden = true;
+    this.world.shoot = (gun, muzzle, x, z) => {
+      const eye = this.camPos, way = this.camLook.clone().sub(eye);
+      if (way.lengthSq() < 1e-8) return;
+      way.normalize();
+      // Start past the one who shoots: nothing between the camera and them is hit.
+      const from = Math.max(0, (x * CELL_SIZE - eye.x) * way.x + (muzzle.y - eye.y) * way.y + (z * CELL_SIZE - eye.z) * way.z) + 0.03;
+      this.gunfire.fire(gun, muzzle, eye, way, from, this.world);
+    };
+    this.wantedEl = document.createElement('div');
+    this.wantedEl.className = 'drive-wanted';
+    this.wantedEl.title = 'Wanted by the police';
+    this.wantedEl.hidden = true;
+    this.gunfire.onVictim = () => this.wanted.crime();
+    this.hud.append(this.crosshair, this.wantedEl, this.minimap, this.townEl, this.walletEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -244,13 +290,17 @@ export class ExploreMode {
     canvas.addEventListener('pointerdown', (e) => {
       // While building, the map's own input takes the pointer and hands drags back through lookBy.
       if (!this.traveller || this.building || this.pointers.size >= 2) return;
-      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0 });
       // Keep the drag when it passes over the HUD or leaves the window.
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
       const from = this.pointers.get(e.pointerId);
       if (!from) return;
+      // A second mouse button going down or up arrives as a move.
+      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      from.moved += Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y);
       const spread = this.pinchSpread();
       if (!spread) {
         this.look.x += e.clientX - from.x;
@@ -260,7 +310,13 @@ export class ExploreMode {
       from.y = e.clientY;
       if (spread) this.zoomBy(spread / Math.max(1, this.pinchSpread()));
     });
-    const release = (e: PointerEvent) => { this.pointers.delete(e.pointerId); };
+    const release = (e: PointerEvent) => {
+      const from = this.pointers.get(e.pointerId);
+      this.pointers.delete(e.pointerId);
+      this.mouseFire = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+      if (from && e.type === 'pointerup' && e.button === 0 && !this.pointers.size
+        && from.moved < TAP_PX && e.timeStamp - from.at < TAP_MS) this.tapFire = true;
+    };
     canvas.addEventListener('wheel', (e) => {
       if (!this.traveller) return;
       e.preventDefault();
@@ -270,6 +326,38 @@ export class ExploreMode {
     }, { passive: false });
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
+  }
+
+  /**
+   * Gives the explorer a wallet: shops open their doors, the figure wears what
+   * it has bought, and time spent exploring is paid.
+   */
+  setWallet(wallet: PlayerWallet, parent: HTMLElement): void {
+    this.wallet = wallet;
+    this.world.wallet = wallet;
+    setActiveWallet(wallet);
+    this.shopPanel = new ShopPanel(parent, wallet);
+    this.shopPanel.onClose = () => this.releaseControls();
+    this.world.openShop = door => this.openShop(door.shop!);
+    this.walletEl.hidden = false;
+    const show = () => { this.walletEl.textContent = formatCash(wallet.cash); };
+    wallet.subscribe(show);
+    show();
+  }
+
+  /** Whether the player is looking through a shop's gallery. */
+  isShopping(): boolean {
+    return !!this.shopPanel?.isOpen();
+  }
+
+  closeShop(): void {
+    this.shopPanel?.close();
+  }
+
+  private openShop(kind: ShopKind): void {
+    if (!this.shopPanel || this.building) return;
+    this.releaseControls();
+    this.shopPanel.open(kind);
   }
 
   /** Whether the trip is parked for building. */
@@ -307,6 +395,53 @@ export class ExploreMode {
   zoomBy(factor: number): void {
     const outside = this.traveller?.kind === 'walk' ? this.view === 0 : !this.shot.rigid;
     if (outside) this.orbit.zoom = clampZoom(this.orbit.zoom * factor);
+  }
+
+  /** Who a bullet can hit, beyond the buildings and cars explore mode already knows. */
+  setGunTargets(targets: GunTargets | null): void {
+    this.gunfire.targets = targets;
+  }
+
+  /** Who sends a patrol car to a spot in the town on screen, in cells; false when there are none to send. */
+  setPoliceCaller(call: ((x: number, z: number) => boolean) | null): void {
+    this.callPolice = call;
+  }
+
+  /** How many stars the police want the explorer by, 0 to 5. */
+  getWanted(): number {
+    return this.wanted.stars;
+  }
+
+  /** Counts the wanted level on: sends the police, lets it fade out of their sight, and makes the arrest. */
+  private updateWanted(dt: number): void {
+    const me = this.traveller!;
+    let police = Infinity;
+    if (this.wanted.stars) {
+      for (const car of this.world.traffic.getCars()) {
+        if (car.mesh.userData.vehicleModel !== 'police') continue;
+        police = Math.min(police, Math.hypot(car.x - me.x, car.z - me.z));
+      }
+    }
+    // Only someone on the ground can be stopped.
+    const grounded = me.kind === 'walk' ? !(me as WalkTraveller).flying : me.kind === 'drive';
+    const tick = this.wanted.update(dt, grounded ? police : Math.max(police, 1), me.v);
+    if (tick.call) this.callPolice?.(me.x, me.z);
+    if (tick.busted) {
+      const { paid, gun } = this.wallet?.arrest(tick.busted * FINE_PER_STAR) ?? { paid: 0, gun: null };
+      this.onNotice?.(`Busted · ${formatCash(paid)} fine${gun ? ` · ${gun.name} confiscated` : ''}`);
+    }
+    const stars = this.wanted.stars;
+    const shown = `${stars}${this.wanted.cooling ? 'c' : ''}`;
+    if (shown === this.wantedShown) return;
+    this.wantedShown = shown;
+    this.wantedEl.hidden = !stars;
+    this.wantedEl.textContent = '★'.repeat(stars) + '☆'.repeat(MAX_STARS - stars);
+    this.wantedEl.classList.toggle('drive-wanted-cooling', this.wanted.cooling);
+  }
+
+  /** Hears each shot, with its weight from 0 (a light pistol) to 1 (a shotgun). */
+  setGunshotListener(listener: ((weight: number) => void) | null): void {
+    this.gunfire.onShot = listener;
   }
 
   private touchButton(label: string, key: keyof Held | 'use' | 'door', cls: string): HTMLButtonElement {
@@ -410,6 +545,8 @@ export class ExploreMode {
     this.showTown();
     this.releaseControls();
     this.updateOcean(state);
+    this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
+    this.scene.add(this.signs.group, this.gunfire.group);
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -418,7 +555,7 @@ export class ExploreMode {
 
   private create(kind: ExploreKind, target?: Rideable): Traveller {
     switch (kind) {
-      case 'drive': return new CarTraveller(!target);
+      case 'drive': return new CarTraveller(!target, this.wallet?.car());
       case 'walk': return new WalkTraveller();
       case 'fly': return new FlyTraveller(this.helicopter);
       case 'boat': return new BoatTraveller(this.ocean);
@@ -563,6 +700,14 @@ export class ExploreMode {
     const traveller = this.traveller;
     if (!traveller) return;
     this.traveller = null;
+    this.closeShop();
+    this.signs.group.removeFromParent();
+    this.gunfire.group.removeFromParent();
+    this.gunfire.clear();
+    this.crosshair.hidden = true;
+    this.wanted.clear();
+    this.wantedEl.hidden = true;
+    this.wantedShown = '';
     this.setBuilding(false);
     this.releaseControls();
     this.scene.remove(traveller.object);
@@ -586,11 +731,14 @@ export class ExploreMode {
     }
     if (this.world.sync(state)) this.paintCityImage(state);
     this.updateOcean(state);
+    this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
+    const pay = this.wallet?.work(deltaTime) ?? 0;
+    if (pay) this.onNotice?.(`Paycheck · ${formatCash(pay)} in your wallet`);
 
     const dt = Math.min(deltaTime, 0.05);
     const k = this.keys, t = this.touch;
-    // Parked to build: hold the brake where there is one (a passenger just rides on).
-    if (this.building) traveller.update(dt, {
+    // Parked to build, or in a shop: hold the brake where there is one (a passenger just rides on).
+    if (this.building || this.isShopping()) traveller.update(dt, {
       ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
       use: false, door: false, lookX: this.look.x, lookY: this.look.y,
     }, this.world);
@@ -603,9 +751,13 @@ export class ExploreMode {
       shift: k.shift || t.shift,
       use: this.usePending,
       door: this.doorPending,
+      fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
+    this.tapFire = false;
+    this.gunfire.update(dt);
+    this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
     if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat') {
       if (!this.shot.rigid) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
@@ -619,6 +771,7 @@ export class ExploreMode {
       if (this.traveller) this.traveller.handoff = null;
     }
     const current = this.traveller!;
+    this.crosshair.hidden = !(current instanceof WalkTraveller && current.armed) || this.building || this.isShopping();
     const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
@@ -664,6 +817,14 @@ export class ExploreMode {
       e.preventDefault();
       return;
     }
+    // In a shop the keys are the gallery's; E walks back out, as it walked in.
+    if (this.isShopping()) {
+      if (down && !e.repeat && e.code === 'KeyE') {
+        this.closeShop();
+        e.preventDefault();
+      }
+      return;
+    }
     // Parked to build: the keys belong to the build tools, apart from the camera.
     if (this.building && e.code !== 'KeyV') return;
     const k = this.keys;
@@ -680,6 +841,7 @@ export class ExploreMode {
       case 'KeyF':
         if (down && !e.repeat) this.doorPending = true;
         break;
+      case 'KeyQ': k.fire = down; break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();
         break;
@@ -695,6 +857,7 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
+    this.mouseFire = this.tapFire = false;
     this.pointers.clear();
   }
 
@@ -782,6 +945,14 @@ export class ExploreMode {
       ctx.moveTo(train.x, train.z);
       ctx.lineTo(train.x - hx * train.length, train.z - hz * train.length);
       ctx.stroke();
+    }
+    // Shops: a dot in each one's colour.
+    for (const door of this.world.shopDoors()) {
+      if (!near(door.x, door.z)) continue;
+      ctx.fillStyle = SHOPS[door.shop!].color;
+      ctx.beginPath();
+      ctx.arc(door.x, door.z, 0.34, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.fillStyle = '#ffffff';
     for (const boat of this.world.boats.getBoats()) {

@@ -9,6 +9,8 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
+import { GUN_SPECS } from './Ballistics.js';
+import type { GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
@@ -69,6 +71,11 @@ const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 const BOARD_CAR = 0.7;
 const BOARD_BOAT = 1.6;
+/** Seconds the gun stays up after the last pull of the trigger. */
+const AIM_HOLD = 1.6;
+/** How fast it comes up and goes down again (1/s), and how fast the body turns to the sights (rad/s). */
+const AIM_RATE = 9;
+const AIM_TURN = 14;
 
 /** A pedestrian on foot: sidewalks, parks, plazas and crossings. Traffic stops for you. */
 export class WalkTraveller implements Traveller {
@@ -118,12 +125,20 @@ export class WalkTraveller implements Traveller {
   private footPhase = 0;
   private distance = 0;
   private view = 0;
-  private character = new PlayerFigure();
+  private character = new PlayerFigure(true);
   private ownsCharacter = true;
   private get figure(): THREE.Group { return this.character.group; }
   private get fallback(): THREE.Group { return this.character.fallback; }
   private get avatar() { return this.character.avatar; }
   private carDoor: { target: Rideable; side: DoorSide; row: DoorRow } | null = null;
+  /** The gun in hand out on the street; null with none, and indoors. */
+  private gun: GunShape | null = null;
+  /** How far it is raised, 0 at the side to 1 on aim, and the seconds it stays up. */
+  private aim = 0;
+  private aimHold = 0;
+  /** A shot is owed for the trigger's last pull, and the seconds until the gun can fire again. */
+  private shotDue = false;
+  private cooldown = 0;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
@@ -272,7 +287,8 @@ export class WalkTraveller implements Traveller {
       return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
         : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
     }
-    if (this.jet) return 'Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look · V camera · Esc exit';
+    if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
+    if (this.door?.shop) return `E: shop at the ${this.door.label}`;
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
@@ -302,6 +318,11 @@ export class WalkTraveller implements Traveller {
         }
         this.cameraCut = true;
       }
+    }
+    this.gun = this.outside || this.boarding ? null : world.wallet?.getLook().gun ?? null;
+    if (!this.gun) {
+      this.aim = this.aimHold = 0;
+      this.shotDue = false;
     }
     this.door = this.outside ? null : world.obstacles.entranceNear(this.x, this.z);
     this.reach = this.outside ? null : this.inReach(world);
@@ -340,6 +361,11 @@ export class WalkTraveller implements Traveller {
         return;
       }
     }
+    if (input.use && this.door?.shop) {
+      this.v = 0;
+      world.openShop?.(this.door);
+      return;
+    }
     if (input.use && this.door) {
       this.outside = { x: this.x, z: this.z, yaw: this.yaw };
       this.interior.enter(this.door);
@@ -369,13 +395,23 @@ export class WalkTraveller implements Traveller {
     }
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
-    const lift = this.sightLift();
+    // With the gun up the camera stays on the sights: it comes in closer rather than tipping down.
+    const lift = this.aimHold > 0 ? 0 : this.sightLift();
     this.lift += (lift - this.lift) * (1 - Math.exp(-dt * (lift > this.lift ? LIFT_IN : LIFT_OUT)));
 
     // The keys set off relative to the camera. The body turns to go that way and
     // the camera comes round behind it; dragging steers, or circles a standing figure.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
-    const eyes = this.view === 1;
+    if (this.gun && input.fire) {
+      this.shotDue = true;
+      this.aimHold = AIM_HOLD;
+    }
+    this.aimHold = Math.max(0, this.aimHold - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    const aiming = this.aimHold > 0;
+    this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
+    // With the gun up the body faces where the camera looks, and steps sideways and back.
+    const eyes = this.view === 1 || aiming;
     const keys = ahead * 3 + aside;
     if (eyes || !keys) {
       this.way = null;
@@ -385,7 +421,8 @@ export class WalkTraveller implements Traveller {
       this.way -= input.lookX * LOOK_RATE;
     }
     this.wayKeys = keys;
-    if (eyes) this.yaw = this.heading;
+    if (this.view === 1) this.yaw = this.heading;
+    else if (aiming) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
       const way = this.way ?? this.heading + Math.atan2(aside, ahead);
@@ -431,6 +468,8 @@ export class WalkTraveller implements Traveller {
     }
     const moved = Math.hypot(this.x - x0, this.z - z0);
     if (!this.outside && !this.airborne) this.avoidTraffic(world);
+    // Clothes pick up the street's dirt on foot, not in the air or indoors.
+    if (!this.outside && !this.jet) world.wallet?.wear(moved);
     this.distance += Math.hypot(this.x - x0, this.z - z0);
 
     // Kerbs are stepped onto; jumps arc under gravity.
@@ -484,11 +523,38 @@ export class WalkTraveller implements Traveller {
     this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing);
     this.jetpack.update(dt, this.jet, this.thrust);
     this.pose();
+    this.shoot(world);
     this.footsteps(world, dt, this.jet ? 0 : speed, input.shift, landedFrom === null ? null : THREE.MathUtils.clamp(landedFrom, -1, 1));
 
     // Cars stop for a pedestrian in the road (not for one flying over it).
     const onRoad = !this.outside && this.y - street < EXPLORE_HUMAN_HEIGHT && world.surfaceAt(this.x, this.z) === 'road';
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
+  }
+
+  /** Whether a gun is in hand and can be fired here, for the HUD's crosshair. */
+  get armed(): boolean {
+    return !!this.gun;
+  }
+
+  /** Holds the gun on the camera's line, and fires it when a shot is due and it has come up. */
+  private shoot(world: ExploreWorld): void {
+    const gun = this.gun;
+    if (!gun || this.aim <= 0) return;
+    const behind = this.view !== 1;
+    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    const sight = new THREE.Vector3(Math.cos(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.sin(this.heading) * Math.cos(pitch));
+    this.character.aimGun(sight, this.aim);
+    if (!this.shotDue || this.cooldown > 0 || this.aim < 0.85 || Math.abs(angleDelta(this.yaw, this.heading)) > 0.4) return;
+    this.shotDue = false;
+    this.cooldown = GUN_SPECS[gun].interval;
+    const muzzle = new THREE.Vector3();
+    if (!this.character.muzzle(muzzle)) {
+      // Through the eyes there is no gun in sight: from just under them, to the right.
+      muzzle.set(this.x * CELL_SIZE, this.y + EYE * 0.86, this.z * CELL_SIZE)
+        .addScaledVector(sight, 0.05 * BODY_SCALE)
+        .add(new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(0.02 * BODY_SCALE));
+    }
+    world.shoot?.(gun, muzzle, this.x, this.z);
   }
 
   /**

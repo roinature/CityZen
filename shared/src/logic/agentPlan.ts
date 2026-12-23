@@ -1,0 +1,579 @@
+import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
+import { LOAN_AMOUNT_STEP, LOAN_MIN_AMOUNT, LOAN_TERMS } from '../constants/economy.js';
+import { BUDGET_YEAR_TICKS, formatMoney } from '../constants/money.js';
+import { MAX_TAX_RATE, MIN_TAX_RATE } from '../constants/simulation.js';
+import { getNextUpgradeTier, getUpgradeTierCost } from '../constants/upgrades.js';
+import { BuildingType, ZoneDensity, isRoadDrivable, isRoundabout, isZone, type PlacedBuilding } from '../types/building.js';
+import type { CityState } from '../types/city.js';
+import type { Position } from '../types/grid.js';
+import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
+import { calculateCreditRating, getAvailableCredit } from './loans.js';
+import { canPlaceBuilding, getEffectiveSize } from './placement.js';
+import { calculateNetIncome, getEffectiveTaxRates } from './resources.js';
+
+/*
+ * The game's side of an AI mayor: what a language model is told about a town, the plan it
+ * answers with, and how that plan is checked and carried out. The model never touches the
+ * grid cell by cell: the heavy lifting (power lines, pipes, siting services) stays with the
+ * Auto maintain planner, which the model steers by category and budget.
+ */
+
+// ── Plan ─────────────────────────────────────────────────────
+
+export type AgentStep =
+  /** Runs Auto maintain for these categories, spending up to `budgetShare` of the treasury. */
+  | { op: 'maintain'; categories: MaintenanceCategory[]; budgetShare: number; modernize?: boolean; why?: string }
+  | { op: 'setTaxes'; residential?: number; commercial?: number; industrial?: number; why?: string }
+  | { op: 'takeLoan'; amount: number; termDays: number; why?: string }
+  | { op: 'repayLoan'; loanId: string; why?: string }
+  | { op: 'upgrade'; buildingId: string; why?: string }
+  /** Places one building on the open roadside site nearest `near` (or the middle of town). */
+  | { op: 'build'; type: BuildingType; near?: Position; why?: string }
+  | { op: 'setPumpLevel'; buildingId: string; level: number; why?: string }
+  /** Zones up to `lots` empty roadside cells of one kind, nearest `near` (the middle of town by default). */
+  | { op: 'zone'; kind: AgentZoneKind; lots: number; density: ZoneDensity; near?: Position; why?: string }
+  | { op: 'wait'; why?: string };
+
+export type AgentOp = AgentStep['op'];
+
+export type AgentZoneKind = 'residential' | 'commercial' | 'industrial';
+const ZONE_KINDS: readonly AgentZoneKind[] = ['residential', 'commercial', 'industrial'];
+const ZONE_TYPE_OF: Record<AgentZoneKind, BuildingType> = {
+  residential: BuildingType.ZONE_RESIDENTIAL,
+  commercial: BuildingType.ZONE_COMMERCIAL,
+  industrial: BuildingType.ZONE_INDUSTRIAL,
+};
+/** Most lots one `zone` step may paint. */
+export const MAX_AGENT_ZONE_LOTS = 40;
+/** How far from a paved road a lot may be and still be reached (as with Auto maintain). */
+const ZONE_ROAD_REACH = 2;
+
+export interface AgentPlan {
+  summary: string;
+  steps: AgentStep[];
+}
+
+/** Most steps one plan may carry: small models ramble, and a town changes under a long plan. */
+export const MAX_AGENT_STEPS = 8;
+
+/** What the model may place directly with `build`. Roads and conduits go through `maintain`, zones through `zone`. */
+export const AGENT_BUILDABLE: readonly BuildingType[] = [
+  BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+  BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT,
+  BuildingType.SEWAGE_PUMP_STATION, BuildingType.WATER_SEWAGE_PLANT,
+  BuildingType.POLICE_STATION, BuildingType.POLICE_HQ, BuildingType.FIRE_STATION, BuildingType.FIRE_HQ,
+  BuildingType.HEALTH_CLINIC, BuildingType.HEALTH_HOSPITAL,
+  BuildingType.EDU_ELEMENTARY, BuildingType.EDU_HIGH_SCHOOL, BuildingType.EDU_LIBRARY, BuildingType.EDU_UNIVERSITY,
+  BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK, BuildingType.ART_GALLERY, BuildingType.ART_THEATER,
+  BuildingType.TRANS_BUS_DEPOT, BuildingType.GOV_CITY_HALL, BuildingType.TOUR_MUSEUM, BuildingType.TOUR_LANDMARK,
+];
+const BUILDABLE = new Set<string>(AGENT_BUILDABLE);
+
+/** JSON schema of a plan, for engines that can hold their output to one. */
+export const AGENT_PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    steps: {
+      type: 'array',
+      maxItems: MAX_AGENT_STEPS,
+      items: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['maintain', 'setTaxes', 'takeLoan', 'repayLoan', 'upgrade', 'build', 'setPumpLevel', 'zone', 'wait'] },
+          why: { type: 'string' },
+          categories: { type: 'array', items: { type: 'string', enum: [...MAINTENANCE_CATEGORIES] } },
+          budgetShare: { type: 'number' },
+          modernize: { type: 'boolean' },
+          residential: { type: 'integer' },
+          commercial: { type: 'integer' },
+          industrial: { type: 'integer' },
+          amount: { type: 'number' },
+          termDays: { type: 'integer' },
+          loanId: { type: 'string' },
+          buildingId: { type: 'string' },
+          type: { type: 'string', enum: [...AGENT_BUILDABLE] },
+          near: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
+          level: { type: 'integer' },
+          kind: { type: 'string', enum: [...ZONE_KINDS] },
+          lots: { type: 'integer' },
+          density: { type: 'string', enum: Object.values(ZoneDensity) },
+        },
+        required: ['op'],
+      },
+    },
+  },
+  required: ['summary', 'steps'],
+} as const;
+
+// ── What the model is told ───────────────────────────────────
+
+export type AgentMode = 'advisor' | 'autopilot';
+
+/** The rules of the game for the model: its role, the ops it may use, and the shape of its answer. */
+export function agentSystemPrompt(mode: AgentMode): string {
+  const buildable = AGENT_BUILDABLE.map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
+  return `You are the mayor's AI planner in CityZen, a city-building game. You read a report on one town and answer with a short plan of game commands.
+${mode === 'advisor'
+    ? 'You are ADVISING: the player reads your plan and decides whether to carry it out, so explain each step in "why".'
+    : 'You are on AUTOPILOT: your plan is carried out at once, unreviewed. Be careful with money and only act when the report shows a need. When nothing is needed, answer with a single "wait" step.'}
+
+COMMANDS (each step is one JSON object with "op", its fields, and a short "why"):
+- {"op":"maintain","categories":[...],"budgetShare":0.5,"modernize":true}
+  Runs the built-in Auto maintain planner, which lays power lines and pipes, sites services and zones land by itself, spending at most budgetShare (0.05-1) of the treasury. The best tool for infrastructure.
+  categories: power, water, sewage, police, fire, health, education, culture, parks, zoning (zone new land for demand), zones (upgrade fully grown lots to higher density).
+- {"op":"setTaxes","residential":9,"commercial":9,"industrial":9}  Integers ${MIN_TAX_RATE}-${MAX_TAX_RATE}; any may be left out. Above 12 lowers growth and happiness.
+- {"op":"takeLoan","amount":5000000,"termDays":${LOAN_TERMS[0]?.days ?? 30}}  amount in dollars, at least ${LOAN_MIN_AMOUNT}, a multiple of ${LOAN_AMOUNT_STEP}. termDays from the report.
+- {"op":"repayLoan","loanId":"..."}  Repays a loan in full from the treasury.
+- {"op":"upgrade","buildingId":"..."}  Upgrades a building from the Upgradable list.
+- {"op":"build","type":"police_station","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.
+- {"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.
+- {"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.
+- {"op":"wait"}  Do nothing this time.
+
+RULES:
+- Answer with ONE JSON object and nothing else: {"summary":"one sentence","steps":[...]}. At most ${MAX_AGENT_STEPS} steps, in the order to run them.
+- Use only building ids, loan ids and categories that appear in the report.
+- Utilities come first: unpowered, unwatered or undrained buildings do not grow.
+- Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
+- The mayor's instructions below take priority over general advice, within these rules.`;
+}
+
+/** The report on a town the model plans from. `survey` is an Auto maintain plan made with no budget limit. */
+export function agentBriefing(city: CityState, survey?: MaintenancePlan | null): string {
+  const r = city.resources;
+  const lines: string[] = [];
+  const zones = city.buildings.filter(b => isZone(b.type));
+  const middle = zones.length ? centroid(zones) : { x: city.grid.length >> 1, z: city.grid.length >> 1 };
+  lines.push(`TOWN "${city.name}" · tick ${city.tick} · grid ${city.grid.length}x${city.grid.length} · centre of town (${middle.x},${middle.z})`);
+  const income = calculateNetIncome(city) * BUDGET_YEAR_TICKS;
+  lines.push(`Money ${shortMoney(r.money)} · net income ${income >= 0 ? '+' : ''}${shortMoney(income)}/yr · population ${r.population} · happiness ${Math.round(r.happiness)}/100`);
+  const taxes = getEffectiveTaxRates(r);
+  const d = r.demand;
+  lines.push(`Taxes R${taxes.residential} C${taxes.commercial} I${taxes.industrial} · demand residential ${signed(d.residential)}, commercial ${signed(d.commercial)}, industrial ${signed(d.industrial)} (positive = wants to grow)`);
+
+  const loans = r.loans ?? [];
+  const credit = calculateCreditRating(city);
+  lines.push(`Loans: ${loans.length ? loans.map(l => `${l.id} ${shortMoney(l.remaining)} left`).join(', ') : 'none'} · credit ${credit.rating}, can borrow ${shortMoney(getAvailableCredit(city))} · loan terms (days): ${LOAN_TERMS.map(t => t.days).join(', ')}`);
+
+  const u = r.utilities;
+  if (u) {
+    lines.push(`Power ${round(u.powerDemandMW)}/${round(u.powerGenerationMW)} MW (${Math.round(u.powerLoadPct)}%), ${u.unpoweredBuildings} unpowered, ${u.brownoutBuildings} in brownout`);
+    lines.push(`Water ${round(u.waterDemandM3)}/${round(u.waterSupplyM3)} m3 (${Math.round(u.waterLoadPct)}%), ${u.unwateredBuildings} without water · Sewage ${round(u.sewageDemandM3)}/${round(u.sewageCapacityM3)} m3 (${Math.round(u.sewageLoadPct)}%), ${u.backedUpBuildings} backed up`);
+  }
+
+  const kinds: Array<[string, BuildingType]> = [
+    ['residential', BuildingType.ZONE_RESIDENTIAL], ['commercial', BuildingType.ZONE_COMMERCIAL], ['industrial', BuildingType.ZONE_INDUSTRIAL],
+  ];
+  lines.push(`Zoned lots: ${kinds.map(([label, type]) => {
+    const lots = zones.filter(b => b.type === type);
+    return `${label} ${lots.length} (${lots.filter(b => b.developmentLevel).length} built)`;
+  }).join(', ')}`);
+
+  const facilities = new Map<string, number>();
+  for (const b of city.buildings) if (BUILDABLE.has(b.type)) facilities.set(BUILDING_DEFS[b.type].label, (facilities.get(BUILDING_DEFS[b.type].label) ?? 0) + 1);
+  lines.push(`Facilities: ${facilities.size ? [...facilities].map(([label, n]) => `${n}x ${label}`).join(', ') : 'none'}`);
+  const emergencies = city.emergencies?.length ?? 0;
+  if (emergencies) lines.push(`Active emergencies: ${emergencies}`);
+
+  const upgradable = city.buildings
+    .filter(b => BUILDABLE.has(b.type) && !b.construction)
+    .flatMap(b => {
+      const tier = getNextUpgradeTier(b);
+      return tier ? [{ b, cost: getUpgradeTierCost(b.type, tier.tier), tier: tier.tier }] : [];
+    })
+    .sort((a, b) => a.cost - b.cost)
+    .slice(0, 12);
+  if (upgradable.length) {
+    lines.push('Upgradable:');
+    for (const { b, cost, tier } of upgradable) lines.push(`  ${b.id} ${BUILDING_DEFS[b.type].label} at (${b.position.x},${b.position.z}) to tier ${tier} for ${shortMoney(cost)}`);
+  }
+
+  if (survey) {
+    lines.push('Auto maintain survey (what each category would do now, with no budget limit):');
+    for (const [category, { cost, work, note }] of Object.entries(summarizeSurvey(survey))) {
+      lines.push(`  ${category}: ${work ? `${shortMoney(cost)}: ${work}` : 'nothing needed'}${note ? ` (${note})` : ''}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** An Auto maintain plan as cost, work and planner notes per category, for the report. */
+export function summarizeSurvey(plan: MaintenancePlan): Partial<Record<MaintenanceCategory, { cost: number; work: string; note?: string }>> {
+  const out: Partial<Record<MaintenanceCategory, { cost: number; work: string; note?: string }>> = {};
+  for (const category of MAINTENANCE_CATEGORIES) {
+    const actions = plan.actions.filter(a => a.category === category);
+    const note = plan.notes[category];
+    if (!actions.length && !note) continue;
+    const counts = new Map<string, number>();
+    for (const a of actions) {
+      const text = a.kind === 'place' ? BUILDING_DEFS[a.type].label
+        : a.kind === 'import' ? `water deal with ${a.cityName}`
+          : `${BUILDING_DEFS[a.type].label} ${a.kind}`;
+      counts.set(text, (counts.get(text) ?? 0) + 1);
+    }
+    out[category] = {
+      cost: actions.reduce((sum, a) => sum + a.cost, 0),
+      work: [...counts].map(([text, n]) => `${n}x ${text}`).join(', '),
+      ...(note ? { note } : {}),
+    };
+  }
+  return out;
+}
+
+/** The whole conversation for one request. `instructions` is the player's scenario or goal, in their words. */
+export function agentMessages(
+  city: CityState, mode: AgentMode, instructions: string, survey?: MaintenancePlan | null,
+): Array<{ role: 'system' | 'user'; content: string }> {
+  const goal = instructions.trim() || 'Keep the town growing, served and solvent.';
+  return [
+    { role: 'system', content: agentSystemPrompt(mode) },
+    { role: 'user', content: `MAYOR'S INSTRUCTIONS:\n${goal}\n\nREPORT:\n${agentBriefing(city, survey)}\n\nAnswer with the JSON plan.` },
+  ];
+}
+
+// ── Reading the answer ───────────────────────────────────────
+
+export interface ParsedAgentPlan {
+  plan: AgentPlan | null;
+  /** Why steps were left out, or why there is no plan. */
+  problems: string[];
+}
+
+/**
+ * Reads a plan out of a model's answer. Tolerant of what small models do: thinking before the
+ * answer, code fences, prose around the JSON, a bare list of steps. Steps that don't check out
+ * are left out, each with the reason, rather than failing the whole plan.
+ */
+export function parseAgentPlan(raw: string): ParsedAgentPlan {
+  const problems: string[] = [];
+  const text = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '');
+  let data: unknown;
+  try {
+    data = JSON.parse(extractJson(text) ?? '');
+  } catch {
+    return { plan: null, problems: ['The answer had no readable JSON plan'] };
+  }
+  const root = Array.isArray(data) ? { summary: '', steps: data } : data as Record<string, unknown>;
+  const rawSteps = Array.isArray(root?.steps) ? root.steps : Array.isArray(root?.plan) ? root.plan : null;
+  if (!rawSteps) return { plan: null, problems: ['The answer had no list of steps'] };
+
+  const steps: AgentStep[] = [];
+  rawSteps.forEach((value, i) => {
+    if (steps.length >= MAX_AGENT_STEPS) {
+      if (i === MAX_AGENT_STEPS) problems.push(`Only the first ${MAX_AGENT_STEPS} steps are used`);
+      return;
+    }
+    const step = readStep(value);
+    if (typeof step === 'string') problems.push(`Step ${i + 1}: ${step}`);
+    else steps.push(step);
+  });
+  const summary = typeof root.summary === 'string' ? root.summary.trim().slice(0, 300) : '';
+  return { plan: { summary, steps }, problems };
+}
+
+/** The first balanced {...} or [...] in the text. */
+function extractJson(text: string): string | null {
+  const start = text.search(/[{[]/);
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{' || c === '[') depth++;
+    else if (c === '}' || c === ']') {
+      if (--depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+/** A checked step, or why it was refused. */
+function readStep(value: unknown): AgentStep | string {
+  if (!value || typeof value !== 'object') return 'not an object';
+  const s = value as Record<string, unknown>;
+  const op = String(s.op ?? s.action ?? s.command ?? '');
+  const why = typeof s.why === 'string' ? s.why.slice(0, 200) : typeof s.reason === 'string' ? s.reason.slice(0, 200) : undefined;
+  const extra = why ? { why } : {};
+  const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN);
+  const id = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v).trim() : null;
+
+  switch (op) {
+    case 'maintain': {
+      const given = Array.isArray(s.categories) ? s.categories : typeof s.categories === 'string' ? s.categories.split(/[\s,]+/) : [];
+      const categories = MAINTENANCE_CATEGORIES.filter(c => given.map(g => String(g).toLowerCase()).includes(c));
+      if (!categories.length) return 'maintain needs at least one known category';
+      let share = num(s.budgetShare ?? s.budget_share ?? 0.5);
+      if (share > 1 && share <= 100) share /= 100; // "50" meaning 50%.
+      if (!(share > 0)) return 'maintain needs a budgetShare above 0';
+      return { op, categories, budgetShare: Math.min(1, share), ...(s.modernize === false ? { modernize: false } : {}), ...extra };
+    }
+    case 'setTaxes': {
+      const rates: Partial<Record<'residential' | 'commercial' | 'industrial', number>> = {};
+      for (const sector of ['residential', 'commercial', 'industrial'] as const) {
+        const rate = num(s[sector]);
+        if (Number.isFinite(rate)) rates[sector] = Math.round(Math.min(MAX_TAX_RATE, Math.max(MIN_TAX_RATE, rate)));
+      }
+      if (!Object.keys(rates).length) return 'setTaxes needs at least one rate';
+      return { op, ...rates, ...extra };
+    }
+    case 'takeLoan': {
+      const amount = Math.round(num(s.amount) / LOAN_AMOUNT_STEP) * LOAN_AMOUNT_STEP;
+      if (!(amount >= LOAN_MIN_AMOUNT)) return `takeLoan needs an amount of at least ${LOAN_MIN_AMOUNT}`;
+      const asked = num(s.termDays ?? s.term_days ?? s.term);
+      const term = LOAN_TERMS.reduce((best, t) => Math.abs(t.days - asked) < Math.abs(best.days - asked) ? t : best, LOAN_TERMS[0]);
+      return { op, amount, termDays: term.days, ...extra };
+    }
+    case 'repayLoan': {
+      const loanId = id(s.loanId ?? s.loan_id ?? s.id);
+      return loanId ? { op, loanId, ...extra } : 'repayLoan needs a loanId';
+    }
+    case 'upgrade': {
+      const buildingId = id(s.buildingId ?? s.building_id ?? s.id);
+      return buildingId ? { op, buildingId, ...extra } : 'upgrade needs a buildingId';
+    }
+    case 'build': {
+      const type = String(s.type ?? s.building ?? '').toLowerCase();
+      if (!BUILDABLE.has(type)) return `build cannot place "${type || 'nothing'}"`;
+      const near = s.near as Record<string, unknown> | undefined;
+      const x = num(near?.x ?? s.x), z = num(near?.z ?? s.z);
+      return { op, type: type as BuildingType, ...(Number.isFinite(x) && Number.isFinite(z) ? { near: { x: Math.round(x), z: Math.round(z) } } : {}), ...extra };
+    }
+    case 'setPumpLevel': {
+      const buildingId = id(s.buildingId ?? s.building_id ?? s.id);
+      const level = Math.round(num(s.level ?? s.pumpLevel));
+      if (!buildingId || !(level >= 1)) return 'setPumpLevel needs a buildingId and a level of 1 or more';
+      return { op, buildingId, level, ...extra };
+    }
+    case 'zone': {
+      const kind = String(s.kind ?? s.zone ?? s.type ?? '').toLowerCase().replace(/^zone_/, '') as AgentZoneKind;
+      if (!ZONE_KINDS.includes(kind)) return `zone needs a kind: ${ZONE_KINDS.join(', ')}`;
+      const lots = Math.round(num(s.lots ?? s.count ?? s.amount ?? 8));
+      if (!(lots >= 1)) return 'zone needs at least 1 lot';
+      const asked = String(s.density ?? ZoneDensity.MEDIUM).toLowerCase();
+      const density = (Object.values(ZoneDensity) as string[]).includes(asked) ? asked as ZoneDensity : ZoneDensity.MEDIUM;
+      const near = s.near as Record<string, unknown> | undefined;
+      const x = num(near?.x ?? s.x), z = num(near?.z ?? s.z);
+      return {
+        op, kind, lots: Math.min(MAX_AGENT_ZONE_LOTS, lots), density,
+        ...(Number.isFinite(x) && Number.isFinite(z) ? { near: { x: Math.round(x), z: Math.round(z) } } : {}), ...extra,
+      };
+    }
+    case 'wait':
+      return { op, ...extra };
+    default:
+      return `unknown op "${op}"`;
+  }
+}
+
+// ── Carrying it out ──────────────────────────────────────────
+
+/** What the player allows an AI plan to do, whoever made it. */
+export interface AgentLimits {
+  /** Most of the treasury (0..1) one step may spend. */
+  maxSpendShare: number;
+  allowLoans: boolean;
+  /** Placing buildings and zoning land. */
+  allowBuild: boolean;
+  allowTaxes: boolean;
+  /** Turn down maintenance whose upkeep would leave the town losing money. */
+  keepSolvent: boolean;
+}
+
+export const DEFAULT_AGENT_LIMITS: AgentLimits = {
+  maxSpendShare: 0.6, allowLoans: false, allowBuild: true, allowTaxes: true, keepSolvent: true,
+};
+
+/** How a town's commands are run: the same ones the game's own buttons send. */
+export interface AgentCommandTarget {
+  city(): CityState | null;
+  command(op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number };
+  unlimitedMoney: boolean;
+}
+
+export interface AgentStepResult {
+  step: AgentStep;
+  ok: boolean;
+  detail: string;
+}
+
+/** Runs a plan's steps in order against the live town, each checked against `limits`. One failing step doesn't stop the rest. */
+export function executeAgentPlan(plan: AgentPlan, target: AgentCommandTarget, limits: AgentLimits = DEFAULT_AGENT_LIMITS): AgentStepResult[] {
+  return plan.steps.map(step => {
+    const city = target.city();
+    if (!city) return { step, ok: false, detail: 'The town is not available' };
+    const outcome = runStep(step, city, target, limits);
+    return { step, ...outcome };
+  });
+}
+
+function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string } {
+  const money = city.resources.money;
+  const allowance = target.unlimitedMoney ? Infinity : Math.max(0, money * limits.maxSpendShare);
+  const done = (res: { success: boolean; error?: string }, text: string) =>
+    res.success ? { ok: true, detail: text } : { ok: false, detail: res.error ?? 'Refused by the game' };
+
+  switch (step.op) {
+    case 'maintain': {
+      const share = Math.min(step.budgetShare, limits.maxSpendShare);
+      const budget = target.unlimitedMoney ? Number.MAX_SAFE_INTEGER : Math.floor(money * share);
+      const res = target.command('maintain', {
+        categories: step.categories, budget, modernize: step.modernize !== false, keepSolvent: limits.keepSolvent,
+      });
+      // CityRoom.applyMaintenancePlan's answer when the town already has all it needs: not a failure.
+      if (!res.success && res.error === 'Nothing needs doing') return { ok: true, detail: `Auto maintain (${step.categories.join(', ')}): nothing needed` };
+      return done(res, `Auto maintain (${step.categories.join(', ')}) started work worth ${formatMoney(res.cost ?? 0)}`);
+    }
+    case 'setTaxes': {
+      if (!limits.allowTaxes) return { ok: false, detail: 'Tax changes are not allowed' };
+      const { residential, commercial, industrial } = step;
+      const taxRates = Object.fromEntries(Object.entries({ residential, commercial, industrial }).filter(([, v]) => v !== undefined));
+      return done(target.command('tax', { taxRates }), `Taxes set to ${Object.entries(taxRates).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    }
+    case 'takeLoan':
+      if (!limits.allowLoans) return { ok: false, detail: 'Loans are not allowed' };
+      return done(target.command('loanTake', { amount: step.amount, termDays: step.termDays }), `Borrowed ${formatMoney(step.amount)} over ${step.termDays} days`);
+    case 'repayLoan':
+      return done(target.command('loanRepay', { loanId: step.loanId }), `Repaid loan ${step.loanId}`);
+    case 'upgrade': {
+      const building = city.buildings.find(b => b.id === step.buildingId);
+      const tier = building && getNextUpgradeTier(building);
+      if (!building || !tier) return { ok: false, detail: `No upgradable building ${step.buildingId}` };
+      const cost = getUpgradeTierCost(building.type, tier.tier);
+      if (cost > allowance) return { ok: false, detail: `${formatMoney(cost)} is over the spending limit` };
+      return done(target.command('buildingUpgrade', { buildingId: building.id }), `Upgraded ${BUILDING_DEFS[building.type].label} to tier ${tier.tier}`);
+    }
+    case 'build': {
+      if (!limits.allowBuild) return { ok: false, detail: 'Placing buildings is not allowed' };
+      const { cost, label } = BUILDING_DEFS[step.type];
+      if (cost > allowance) return { ok: false, detail: `${label} at ${formatMoney(cost)} is over the spending limit` };
+      const position = findBuildSite(city, step.type, step.near);
+      if (!position) return { ok: false, detail: `No open roadside land for a ${label}` };
+      return done(target.command('place', { position, type: step.type }), `Placed a ${label} at (${position.x},${position.z})`);
+    }
+    case 'zone': {
+      if (!limits.allowBuild) return { ok: false, detail: 'Zoning is not allowed' };
+      const perLot = ZONE_DENSITY_COSTS[step.density];
+      const affordable = perLot > 0 ? Math.floor(allowance / perLot) : step.lots;
+      if (affordable < 1) return { ok: false, detail: `A ${step.density} lot at ${formatMoney(perLot)} is over the spending limit` };
+      const positions = findZoneLots(city, ZONE_TYPE_OF[step.kind], step.density, Math.min(step.lots, affordable), step.near);
+      if (!positions.length) return { ok: false, detail: `No empty land beside a paved road to zone ${step.kind}` };
+      const res = target.command('placeBatch', { type: ZONE_TYPE_OF[step.kind], density: step.density, positions });
+      const where = step.near ? ` near (${step.near.x},${step.near.z})` : '';
+      const short = positions.length < step.lots ? ` (of ${step.lots} asked)` : '';
+      return done(res, `Zoned ${positions.length} ${step.density} ${step.kind} lot${positions.length === 1 ? '' : 's'}${short}${where}`);
+    }
+    case 'setPumpLevel':
+      return done(target.command('buildingPumpLevel', { buildingId: step.buildingId, pumpLevel: step.level }), `Pump set to level ${step.level}`);
+    case 'wait':
+      return { ok: true, detail: 'Nothing to do' };
+  }
+}
+
+/**
+ * The open site for `type` nearest `near` (the middle of town by default): vacant land, or
+ * zoned lots nothing has grown on, beside a road. Null when there is none.
+ */
+export function findBuildSite(city: CityState, type: BuildingType, near?: Position): Position | null {
+  const size = city.grid.length;
+  const { w, d } = getEffectiveSize(type);
+  const zones = city.buildings.filter(b => isZone(b.type));
+  const target = near ?? (zones.length ? centroid(zones) : { x: size >> 1, z: size >> 1 });
+  const byId = new Map(city.buildings.map(b => [b.id, b]));
+  const open = (x: number, z: number) => {
+    const cell = city.grid[x]?.[z];
+    if (!cell || cell.terrain || cell.railId) return false;
+    if (!cell.buildingId) return true;
+    const b = byId.get(cell.buildingId);
+    return b !== undefined && isZone(b.type) && !b.developmentLevel;
+  };
+  const road = (x: number, z: number) => {
+    const b = byId.get(city.grid[x]?.[z]?.buildingId ?? '');
+    return b !== undefined && isRoadDrivable(b.type) && !isRoundabout(b.type);
+  };
+
+  const candidates: Array<{ x: number; z: number; score: number }> = [];
+  for (let x = 0; x + w <= size; x++) {
+    for (let z = 0; z + d <= size; z++) {
+      let fits = true;
+      for (let cx = x; cx < x + w && fits; cx++) for (let cz = z; cz < z + d && fits; cz++) fits = open(cx, cz);
+      if (!fits) continue;
+      let beside = false;
+      for (let i = 0; i < w && !beside; i++) beside = road(x + i, z - 1) || road(x + i, z + d);
+      for (let i = 0; i < d && !beside; i++) beside = road(x - 1, z + i) || road(x + w, z + i);
+      if (!beside) continue;
+      candidates.push({ x, z, score: Math.hypot(x + w / 2 - target.x, z + d / 2 - target.z) });
+    }
+  }
+  candidates.sort((a, b) => a.score - b.score);
+  // The game's own check is the slow part, so only the nearest few get it.
+  for (const { x, z } of candidates.slice(0, 200)) {
+    if (canPlaceBuilding(city.grid, { x, z }, type, city.resources, true, city.buildings).valid) return { x, z };
+  }
+  return null;
+}
+
+/**
+ * Up to `count` empty cells for a zone of `type`, nearest `near` (the middle of town by default):
+ * vacant flat land within reach of a paved road, as Auto maintain zones it.
+ */
+export function findZoneLots(city: CityState, type: BuildingType, density: ZoneDensity, count: number, near?: Position): Position[] {
+  const size = city.grid.length;
+  const zones = city.buildings.filter(b => isZone(b.type));
+  const target = near ?? (zones.length ? centroid(zones) : { x: size >> 1, z: size >> 1 });
+  const byId = new Map(city.buildings.map(b => [b.id, b]));
+  const paved = (x: number, z: number) => {
+    const b = byId.get(city.grid[x]?.[z]?.buildingId ?? '');
+    return b !== undefined && isRoadDrivable(b.type) && b.type !== BuildingType.ROAD_DIRT && b.type !== BuildingType.ROAD_ROUNDABOUT_DIRT;
+  };
+  const reached = (x: number, z: number) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => {
+    for (let i = 1; i <= ZONE_ROAD_REACH; i++) if (paved(x + dx * i, z + dz * i)) return true;
+    return false;
+  });
+
+  const candidates: Array<{ x: number; z: number; score: number }> = [];
+  for (let x = 0; x < size; x++) {
+    for (let z = 0; z < size; z++) {
+      const cell = city.grid[x][z];
+      if (cell.buildingId || cell.terrain || cell.railId || !reached(x, z)) continue;
+      candidates.push({ x, z, score: Math.hypot(x - target.x, z - target.z) });
+    }
+  }
+  candidates.sort((a, b) => a.score - b.score);
+  const lots: Position[] = [];
+  for (const { x, z } of candidates) {
+    if (lots.length >= count) break;
+    if (canPlaceBuilding(city.grid, { x, z }, type, city.resources, true, city.buildings, density).valid) lots.push({ x, z });
+  }
+  return lots;
+}
+
+// ── Helpers ──────────────────────────────────────────────────
+
+function centroid(buildings: readonly PlacedBuilding[]): Position {
+  return {
+    x: Math.round(buildings.reduce((s, b) => s + b.position.x, 0) / buildings.length),
+    z: Math.round(buildings.reduce((s, b) => s + b.position.z, 0) / buildings.length),
+  };
+}
+
+function shortMoney(amount: number): string {
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}$${Math.round(abs / 1e3)}K`;
+  return `${sign}$${Math.round(abs)}`;
+}
+
+function signed(n: number): string {
+  return `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+}
+
+function round(n: number): number {
+  return Math.round(n * 10) / 10;
+}
