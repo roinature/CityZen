@@ -47,6 +47,16 @@ export async function webGpuAvailable(): Promise<boolean> {
   }
 }
 
+/** Whether a WebLLM model's weights are already in the browser cache, so loading it downloads nothing. */
+export async function webGpuModelCached(modelId: string): Promise<boolean> {
+  try {
+    const webllm = await import('@mlc-ai/web-llm');
+    return await webllm.hasModelInCache(modelId);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Downloads (the first time; the browser caches it after) and starts a WebLLM model in a worker.
  * The library is loaded only now, so players who never use the AI mayor never download it.

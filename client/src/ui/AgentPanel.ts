@@ -4,7 +4,7 @@ import {
 } from '@cityzen/shared';
 import { AgentController, type AgentLogEntry, type AgentProposal, type AgentTowns } from '../agent/AgentController.js';
 import type { TownHalls } from '../agent/townHall.js';
-import { WEBGPU_MODELS, loadWebGpuModel, openAiCompatibleModel, webGpuAvailable, type LlmEngine } from '../agent/llm.js';
+import { WEBGPU_MODELS, loadWebGpuModel, openAiCompatibleModel, webGpuAvailable, webGpuModelCached, type LlmEngine } from '../agent/llm.js';
 
 const STORE_KEY = 'cityzen_ai_mayor';
 const LOG_LIMIT = 60;
@@ -21,6 +21,10 @@ interface Saved {
   restSeconds: number;
   /** Under autopilot, keep the built-in Auto maintain running too. */
   keepAutoMaintain: boolean;
+  /** Load the model again when the game opens, as if Reload model were pressed, once one has loaded. */
+  autoLoad: boolean;
+  /** A model has loaded successfully at least once. */
+  loadedOnce: boolean;
 }
 
 const DEFAULTS: Saved = {
@@ -32,6 +36,8 @@ const DEFAULTS: Saved = {
   limits: DEFAULT_AGENT_LIMITS,
   restSeconds: 20,
   keepAutoMaintain: true,
+  autoLoad: true,
+  loadedOnce: false,
 };
 
 /** Ready-made goals to start a scenario from; the player can edit them freely. */
@@ -112,6 +118,8 @@ export class AgentPanel {
             <button type="button" class="menu-btn" id="ai-load">Load model</button>
             <progress id="ai-progress" max="1" value="0" hidden></progress>
           </div>
+          <label class="maintenance-item"><input type="checkbox" id="ai-auto-load" /><strong class="maintenance-plain">Auto-load on start</strong>
+            <small>Loads the last model again when the game opens, if it needs no download.</small></label>
           <p class="town-planner-connection-hint" id="ai-status" aria-live="polite"></p>
 
           <div class="ai-mode" role="radiogroup" aria-label="What the AI mayor does">
@@ -176,6 +184,7 @@ export class AgentPanel {
     for (const node of this.overlay.querySelectorAll<HTMLElement>('[id]')) this.el[node.id] = node;
     this.bind();
     this.render();
+    void this.autoLoad();
   }
 
   show(): void {
@@ -260,6 +269,9 @@ export class AgentPanel {
       input.addEventListener('change', () => { this.saved[key] = input.value.trim(); this.save(); });
     }
     el['ai-load'].addEventListener('click', () => void this.loadModel());
+    const autoLoad = el['ai-auto-load'] as HTMLInputElement;
+    autoLoad.checked = this.saved.autoLoad;
+    autoLoad.addEventListener('change', () => { this.saved.autoLoad = autoLoad.checked; this.save(); });
 
     const instructions = el['ai-instructions'] as HTMLTextAreaElement;
     instructions.value = this.saved.instructions;
@@ -322,6 +334,15 @@ export class AgentPanel {
     }
   }
 
+  /** Loads again the model the player loaded last time, if it needs no download (a local server is just reconnected). */
+  private async autoLoad(): Promise<void> {
+    if (!this.saved.autoLoad || !this.saved.loadedOnce) return;
+    if (this.saved.provider === 'webgpu') {
+      if (!await webGpuAvailable() || !await webGpuModelCached(this.saved.modelId)) return;
+    }
+    await this.loadModel();
+  }
+
   private async loadModel(): Promise<void> {
     if (this.loading) return;
     this.loading = true;
@@ -346,6 +367,8 @@ export class AgentPanel {
         await engine.complete([{ role: 'user', content: 'Answer with the word ready.' }], { maxTokens: 5 });
         this.controller.setEngine(engine);
       }
+      this.saved.loadedOnce = true;
+      this.save();
       this.setStatus(this.readyText(), false);
     } catch (error) {
       const text = (error as Error).message || String(error);
