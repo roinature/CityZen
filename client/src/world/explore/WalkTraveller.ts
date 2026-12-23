@@ -786,7 +786,10 @@ export class WalkTraveller implements Traveller {
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
     const pivot = this.y + PIVOT;
     let best = 0, longest = 0;
-    for (let pitch = base; ; pitch = Math.max(PITCH_DOWN, pitch - LIFT_STEP)) {
+    // Counted, so a pitch or zoom that is not a number gives no lift rather than a frozen frame.
+    const tips = Math.ceil((base - PITCH_DOWN) / LIFT_STEP);
+    for (let tip = 0; tip <= tips; tip++) {
+      const pitch = Math.max(PITCH_DOWN, base - tip * LIFT_STEP);
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       const boom = this.boom(sp);
       const wanted = boom * cp / CELL_SIZE;
@@ -797,8 +800,8 @@ export class WalkTraveller implements Traveller {
         longest = left;
         best = base - pitch;
       }
-      if (pitch <= PITCH_DOWN) return best;
     }
+    return best;
   }
 
   /**

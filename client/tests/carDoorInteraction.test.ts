@@ -16,6 +16,8 @@ function fixture(side: -1 | 1, yaw: number) {
   const start = new THREE.Vector3(.047, 0, side * .19).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
   let held = 0;
   Object.assign(t, {
+    // Object.create skips the class's field defaults, so set the ones update reads.
+    zoom: 1, lift: 0, aim: 0, aimHold: 0, cooldown: 0,
     view: 0, v: 0, y: .02, vy: 0, ground: .02, airborne: false, pitch: -.08, stride: 0, distance: 0, footPhase: 0,
     x: car.x + start.x, z: car.z + start.z, yaw, heading: yaw, way: null, wayKeys: 0, course: yaw,
     outside: null, boarding: null, handoff: null, pose() {}, interior: {}, avoidTraffic() {},
@@ -107,4 +109,12 @@ test('a blocked approach stops on foot with the door still shut', () => {
   assert.equal(t.handoff, null);
   assert.equal(vehicleDoorIsOpen(mesh, 1), false);
   disposeVehicleDoors(mesh);
+});
+
+test('a camera zoom that is not a number gives no lift instead of freezing the walk', () => {
+  const { t, step } = fixture(1, 0);
+  t.zoom = undefined;
+  step({ forward: true });
+  assert.equal(t.lift, 0);
+  assert.ok(Number.isFinite(t.x) && Number.isFinite(t.z));
 });
