@@ -49,6 +49,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['kansai-spirit/kansai-spirit', 'Kansai Spirit 3.0 TDI', 'Vehicles', 'A tall passenger van from the everyday city traffic fleet, with two-tone bodywork and a sliding side door.'],
 
   ['glock-17/glock-17', 'Glock 17', 'Props', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
+  ['korth-revolver/korth-revolver', 'Korth revolver', 'Props', 'The revolver sold in the gun shop and carried by the player: a Korth Super Sport with a polished stainless steel frame, long compensated barrel, adjustable sights and a dark walnut grip.'],
   ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
