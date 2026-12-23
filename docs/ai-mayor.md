@@ -44,7 +44,11 @@ One request goes like this:
 
 The model never works cell by cell. Infrastructure goes through `maintain`, which steers the
 deterministic planner by category and budget. `build` takes a building type and an optional
-`near` point, and the executor finds the nearest open roadside site.
+`near` point, and the executor finds the nearest open roadside site. Roads work the same way: the
+model names a target point, and `shared/src/logic/agentRoads.ts` routes the street (Dijkstra over
+cell and heading, so turns cost extra) or lays out a block with the game's zone-street planner.
+The briefing lists where the roads span and the nearest open land on each side of town, so the
+model has coordinates to aim at.
 
 ## Commands
 
@@ -57,7 +61,9 @@ deterministic planner by category and budget. `build` takes a building type and 
 | `upgrade` | `buildingId` | `buildingUpgrade` |
 | `build` | `type` (see `AGENT_BUILDABLE`), `near?` | `place` at the nearest roadside site |
 | `setPumpLevel` | `buildingId`, `level` | `buildingPumpLevel` |
-| `zone` | `kind` (residential/commercial/industrial), `lots` (1–40), `density?` (low/medium/high), `near?` | `placeBatch` on the empty cells within 2 of a paved road nearest `near`, trimmed to the spend limit; needs *may place buildings* |
+| `zone` | `kind` (residential/commercial/industrial), `lots` (1–40), `density?` (low/medium/high), `near?` | `placeBatch` on the empty cells within 2 of a paved road nearest `near`, trimmed to the spend limit; needs *may build, zone and lay streets* (as do `build`, `road` and `streets`) |
+| `road` | `to`, `from?` | `placeBatch` of `road_street`, one stroke per straight run, routed from the nearest paved road (or `from`) around buildings, water and rail; existing roads on the way are reused; at most 80 new cells |
+| `streets` | `near`, `size?` (small/medium/large: 9, 13 or 17 cells square) | a block of streets from `planZoneStreets` on the open land nearest `near`; refused unless it joins a paved road |
 | `wait` | | nothing |
 
 To add a command: add it to `AgentStep`, `AGENT_PLAN_SCHEMA`, the COMMANDS text in

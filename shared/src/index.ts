@@ -247,6 +247,8 @@ export {
 export type {
   AgentCommandTarget, AgentLimits, AgentMode, AgentOp, AgentPlan, AgentStep, AgentStepResult, AgentZoneKind, ParsedAgentPlan,
 } from './logic/agentPlan.js';
+export { MAX_AGENT_ROAD_CELLS, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns } from './logic/agentRoads.js';
+export type { StreetBlockSize, StreetRun } from './logic/agentRoads.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';
 export {
   getBuildingMaintenance, getEffectiveTaxRates, getAverageTaxRate,
