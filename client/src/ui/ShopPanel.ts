@@ -322,7 +322,7 @@ export class ShopPanel {
         break;
       case 'cars':
         band(hex(item.paint), 1);
-        box.dataset.mark = item.car === 'kawasaki' ? '🏍' : '🚗';
+        box.dataset.mark = item.car === 'kawasaki' ? '🏍' : item.car === 'gigant' ? '🚲' : '🚗';
         break;
       case 'tattoo': box.dataset.mark = TATTOO_MARKS[item.tattoo] ?? '✒'; break;
       case 'guns': box.dataset.mark = '🔫'; break;

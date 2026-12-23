@@ -9,7 +9,7 @@ import { createFiesta, loadFiesta } from '../Fiesta.js';
 import { createMiniCountryman, loadMiniCountryman } from '../MiniCountryman.js';
 import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
 import { createCheetah, loadCheetah } from '../Cheetah.js';
-import { createKawasakiNinja, loadKawasakiNinja } from '../KawasakiNinja.js';
+import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja } from '../KawasakiNinja.js';
 import type { CarModelId } from './PlayerWallet.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
@@ -84,6 +84,7 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
   kansai: { load: loadKansaiSpirit, create: paint => createKansaiSpirit(paint, createContactShadow) },
   cheetah: { load: loadCheetah, create: paint => createCheetah(paint, createContactShadow) },
   kawasaki: { load: loadKawasakiNinja, create: () => createKawasakiNinja(createContactShadow) },
+  gigant: { load: loadGigantRoad, create: () => createGigantRoad(createContactShadow) },
 };
 /** Fetches a player car ahead of the first drive, so the trip does not start on an empty body. */
 export function preloadPlayerCar(model: CarModelId): Promise<void> {
@@ -288,7 +289,7 @@ export class CarTraveller implements Traveller {
   /** How far the body has gone down into the water. */
   private sunk = 0;
 
-  private get motorcycle(): boolean { return this.body.children[0]?.userData.vehicleModel === 'kawasaki'; }
+  private get motorcycle(): boolean { return isMotorcycleModel(this.body.children[0]?.userData.vehicleModel); }
   get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
 
   /** The walker keeps its exact skinned mesh as it bends into the seat. */
@@ -343,7 +344,7 @@ export class CarTraveller implements Traveller {
     void car.load().then(() => {
       if (this.disposed || this.target) return;
       const model = car.create(own.paint)!;
-      if (model.userData.vehicleModel === 'kawasaki') {
+      if (isMotorcycleModel(model.userData.vehicleModel)) {
         // The bike comes with a rider of its own: it is the player's, so send them off at once.
         model.userData.playerControlled = true;
         model.userData.dismountRider?.();
@@ -1321,7 +1322,8 @@ export class CarTraveller implements Traveller {
       const mesh = this.body.children[0];
       // Traffic's previous rider gets off on the opposite side before we mount.
       if (this.entering || this.exiting !== null) mesh.userData.updateVehicleMotion?.(0, 0, Math.max(0, dt));
-      const seat = new THREE.Vector3(-.033, .087 - driver.hipHeight, 0);
+      const bikeSeat = mesh.userData.vehicleModel === 'gigant' ? [-.05, .138] : [-.033, .096];
+      const seat = new THREE.Vector3(bikeSeat[0], bikeSeat[1] - driver.hipHeight, 0);
       const entry = this.entering;
       if (entry) {
         entry.elapsed = Math.min(BIKE_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
