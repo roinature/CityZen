@@ -3,7 +3,8 @@ import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { hasVehicleDoors, poseVehicleDoor } from '../VehicleDoors.js';
 import { poseAmbulanceRearDoors } from '../Ambulance.js';
 import { poseGarbageHopper } from '../GarbageTruck.js';
-export { poseAmbulanceRearDoors, poseGarbageHopper };
+import { hasPoliceFrontDoors, posePoliceFrontDoor, posePoliceRearDoor } from '../PoliceCar.js';
+export { poseAmbulanceRearDoors, poseGarbageHopper, posePoliceFrontDoor, posePoliceRearDoor };
 
 type Vertex = number[][];
 interface Rig { pivots: Map<number, THREE.Group>; restore: () => void }
@@ -37,7 +38,7 @@ export function emergencyVehicleDoors(vehicle: EmergencyCrewVehicle): Rig {
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.name === 'contact-shadow') return;
     for (let node: THREE.Object3D | null = object; node && node !== root; node = node.parent)
-      if (/wheel|tyre|tire|spinner|rear-door|hopper-blade|hopper-tailgate/i.test(node.name)) return;
+      if (/wheel|tyre|tire|spinner|front-door|rear-door|hopper-blade|hopper-tailgate/i.test(node.name)) return;
     sources.push(object);
     object.geometry.computeBoundingBox();
     bounds.union(object.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld)));
@@ -117,6 +118,10 @@ export function poseEmergencyVehicleDoor(vehicle: EmergencyCrewVehicle, side: nu
     poseVehicleDoor(vehicle.mesh, side as -1 | 1, amount);
     return;
   }
+  if (vehicle.kind === 'police' && hasPoliceFrontDoors(vehicle.mesh)) {
+    posePoliceFrontDoor(vehicle.mesh, side as -1 | 1, amount);
+    return;
+  }
   const pivot = emergencyVehicleDoors(vehicle).pivots.get(side);
   if (pivot) pivot.rotation.y = side * Math.PI * .38 * amount;
 }
@@ -124,5 +129,9 @@ export function poseEmergencyVehicleDoor(vehicle: EmergencyCrewVehicle, side: nu
 export function disposeEmergencyVehicleDoors(root: THREE.Group): void {
   poseAmbulanceRearDoors(root, 0);
   poseGarbageHopper(root, 0, 0);
+  posePoliceFrontDoor(root, -1, 0);
+  posePoliceFrontDoor(root, 1, 0);
+  posePoliceRearDoor(root, -1, 0);
+  posePoliceRearDoor(root, 1, 0);
   rigs.get(root)?.restore(); rigs.delete(root);
 }

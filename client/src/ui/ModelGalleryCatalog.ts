@@ -10,6 +10,7 @@ import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { createGurney, loadGurney } from '../world/Ambulance.js';
 import { createTrashCart, createVacuumWand, loadTrashCart, loadVacuumWand } from '../world/GarbageTruck.js';
+import { createLootBag, loadLootBag } from '../world/PoliceCar.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
@@ -243,7 +244,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     },
   });
   for (const [kind, name, description] of [
-    ['police', 'Police cruiser', 'Responds to robberies and patrols city streets.'],
+    ['police', 'Police cruiser', 'Police interceptor sedan with push bumper, LED lightbar, prisoner cage backseat, and articulated front and rear doors.'],
     ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],
     ['ambulance', 'Ambulance', 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
     ['garbage', 'Garbage truck', 'Cab-over sanitation truck with hollow rear compactor hopper, cycling packer blade, and side sewage vacuum ports.'],
@@ -263,6 +264,11 @@ export function createGalleryCatalog(): GalleryModel[] {
     const template = await loadTrashCart().catch(() => undefined);
     const { group, dispose } = createTrashCart(template);
     return { object: group, dispose };
+  } });
+  models.push({ id: 'police-loot-bag', name: 'Robbery loot bag', category: 'Vehicles', description: 'Bulging canvas heist sack stuffed with cash and gold coins recovered during police robbery arrests.', create: async () => {
+    const template = await loadLootBag();
+    const object = createLootBag(template);
+    return { object };
   } });
   models.push({ id: 'garbage-vacuum-wand', name: 'Sewage vacuum wand', category: 'Vehicles', description: 'Heavy-duty sanitation suction wand with flared intake nozzle and quick-connect hose coupling.', create: async () => {
     const template = await loadVacuumWand().catch(() => undefined);

@@ -13,7 +13,7 @@
     "test": "npm run build -w shared && node --experimental-transform-types --no-warnings --test \"client/tests/*.test.ts\" \"shared/tests/*.test.ts\"",
     "lint": "eslint . --ext .ts",
     "models:textures": "python3 scripts/optimize-model-textures.py",
-    "models:police-car": "node scripts/simplify-police-car.mjs",
+    "models:police-car": "node scripts/build-police-car.mjs",
     "models:building-textures": "python3 scripts/convert-building-textures.py",
     "models:residential-geometry": "node scripts/optimize-residential-geometry.mjs",
     "models:park-bench": "node scripts/build-park-bench.mjs",
