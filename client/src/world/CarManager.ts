@@ -1114,8 +1114,11 @@ export class CarManager {
   prepareDraw(camera: THREE.Camera): void {
     this.batches.begin(camera);
     for (const car of this.cars) {
-      // Everyone on the road has a driver; parked, player-driven and service vehicles see to their own.
-      const occupied = car.leaving < 0 && !car.manual && !car.lotSlot && !car.service;
+      // Everyone on the road has a driver; parked and player-driven cars stand empty, and so does
+      // a service vehicle or a building crew's pickup while its crew are out at work.
+      const onSite = car.constructionTrip && !['claiming', 'driving', 'returning'].includes(car.constructionTrip.phase);
+      const occupied = car.leaving < 0 && !car.manual && !car.lotSlot && !onSite
+        && !car.service?.parkedInBay && !car.service?.crew;
       if (!car.handedOff && syncCarOccupants(car.mesh, car.id, occupied)) this.batches.release(car.mesh);
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
@@ -1503,7 +1506,7 @@ export class CarManager {
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
     // A tractor and a cruiser come at their own scale.
-    if (!slot.tractor && !slot.police) mesh.scale.setScalar(CAR_SCALE);
+    if (!slot.tractor && !slot.police) mesh.scale.setScalar(mesh.userData.trafficScale ?? CAR_SCALE);
     placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };

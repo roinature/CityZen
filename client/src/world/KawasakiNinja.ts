@@ -137,6 +137,8 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
   group.add(shadow);
   group.scale.setScalar(bike.scale);
   group.userData.bikeSeat = bike.seat;
+  // A bicycle runs on its rider's legs: no tank to fill, no engine to hear.
+  group.userData.pedalled = !!bike.pedals;
   // The cranks turn with the back wheel, and say where the rider's feet go.
   let crank = 0;
   group.userData.bikeRig = () => bikeRig(bike, crank);

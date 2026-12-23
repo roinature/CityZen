@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POLICE_CAR_SCALE, TAXI_SCALE } from './CarScale.js';
 
 interface WheelSpec { x: number; y: number; z: number; radius: number; width: number; front: boolean }
 interface Wheel { steering: THREE.Group; spinner: THREE.Group; radius: number; front: boolean }
@@ -6,6 +7,8 @@ export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'k
 interface Layout { wheels: WheelSpec[]; materials: RegExp; roundOnly?: RegExp }
 const axle = (x: number, y: number, z: number, radius: number, width: number, front: boolean): WheelSpec[] =>
   [-1, 1].map(side => ({ x, y, z: z * side, radius, width, front }));
+const scaled = (k: number, wheels: WheelSpec[]): WheelSpec[] =>
+  wheels.map(w => ({ ...w, x: w.x * k, y: w.y * k, z: w.z * k, radius: w.radius * k, width: w.width * k }));
 // Measured in each factory's baked geometry coordinates; rolling accounts for instance scale.
 const layouts: Record<WheelModel, Layout> = {
   pickup: { wheels: [...axle(.1795, .0393, .078, .0395, .032, true), ...axle(-.1628, .0393, .078, .0395, .032, false)], materials: /^pickup-(rubber|chrome)$/ },
@@ -25,10 +28,10 @@ const layouts: Record<WheelModel, Layout> = {
     { x: .2043, y: .0325, z: .0424, radius: .0325, width: .022, front: false },
     ...[-.1595, -.2375, -.3155].flatMap(x => axle(x, .0341, .0614, .0341, .022, false)),
   ], materials: /^daf-rubber$/, roundOnly: /./ },
-  // police-car.glb measurements x PoliceCar's POLICE_CAR_SCALE (0.75).
-  police: { wheels: [...axle(.126, .0285, .078, .0285, .024, true), ...axle(-.123, .0285, .078, .0285, .024, false)], materials: /^police-(tyre|rim|hub|brake)$/ },
-  // img2threejs-taxi bake.json wheel centres (unit length) x Taxi's TAXI_SCALE (0.40).
-  taxi: { wheels: [...axle(.12074, .02518, .05839, .02518, .02182, true), ...axle(-.09162, .02518, .05839, .02518, .02182, false)], materials: /^taxi-(tyre-rubber|wheel-steel|chrome)$/ },
+  // police-car.glb measurements, scaled as PoliceCar bakes it.
+  police: { wheels: scaled(POLICE_CAR_SCALE, [...axle(.168, .038, .104, .038, .032, true), ...axle(-.164, .038, .104, .038, .032, false)]), materials: /^police-(tyre|rim|hub|brake)$/ },
+  // img2threejs-taxi bake.json wheel centres (unit length), scaled as Taxi bakes it.
+  taxi: { wheels: scaled(TAXI_SCALE, [...axle(.30185, .06295, .14596, .06295, .05455, true), ...axle(-.22905, .06295, .14596, .06295, .05455, false)]), materials: /^taxi-(tyre-rubber|wheel-steel|chrome)$/ },
   fire: { wheels: [...axle(.17052, .03479, .074, .0357, .04, true), ...axle(-.18391, .03479, .0555, .0357, .068, false)], materials: /^(bombllanta|bombruedafron|bomruedaback)$/ },
   ambulance: { wheels: [...axle(.185, .044, .106, .044, .036, true), ...axle(-.155, .044, .108, .044, .038, false)], materials: /^ambulance-(tyre|rim|rim-hub|brake)$/ },
   garbage: { wheels: [...axle(.205, .048, .122, .048, .036, true), ...axle(-.105, .048, .122, .048, .038, false), ...axle(-.210, .048, .122, .048, .038, false)], materials: /^garbage-(tyre|rim|hub|brake)$/ },

@@ -119,7 +119,7 @@ function windows(group: THREE.Group, glass: THREE.Material, x: number, y: number
 }
 
 function glassMat(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: 0x223344, metalness: 0.8, roughness: 0.15 });
+  return new THREE.MeshStandardMaterial({ color: 0x223344, metalness: 0.8, roughness: 0.15, name: 'service-glass' });
 }
 
 function police(group: THREE.Group): THREE.MeshStandardMaterial[] {
@@ -313,7 +313,8 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       for (const child of [...group.children]) {
-        if (child === shadow) continue;
+        // The people inside are shared by the whole fleet (see CarOccupants), and stay aboard.
+        if (child === shadow || child.userData.sharedOccupants) continue;
         group.remove(child);
         child.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;

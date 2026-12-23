@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { simplifyGlass } from './Glass.js';
 import { rigVehicleWheels } from './VehicleWheels.js';
+import { POLICE_CAR_SCALE } from './CarScale.js';
 
 interface Part {
   geometry: THREE.BufferGeometry;
@@ -31,12 +32,8 @@ interface PoliceDoorRig {
   rear: Record<-1 | 1, THREE.Group | undefined>;
 }
 
-/**
- * The GLB is ~0.57 long: under the service wrapper's 0.9 that drew the cruiser half again
- * as long as traffic (unit-length GLBs x CAR_SCALE ~= 0.34). Baked in so the fleet, the
- * station forecourt and the arrest sequence all share one size: ~0.385 once wrapped.
- */
-export const POLICE_CAR_SCALE = 0.75;
+/** Baked in (see CarScale) so the fleet, the station forecourt and the arrest sequence share one size. */
+export { POLICE_CAR_SCALE };
 
 /** Rear prisoner compartment bench center in cruiser local coordinates (+X forward, +Y up). */
 export const POLICE_BACKSEAT_LOCAL = {

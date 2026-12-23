@@ -24,6 +24,72 @@ const REAR_ROW = .1;
 const HEAD_TOP = .12;
 /** The DAF lorry's driving seat (hips), in its own units: the cab is the front tenth of the rig. */
 const DAF_SEAT = [.452, .13, .04] as const;
+/** Scale of the wrapper every service vehicle is drawn in (see createServiceVehicleMesh). */
+const SERVICE_SCALE = .9;
+/**
+ * Service vehicles, by model: the driver's seat (hips) and the top of the cabin
+ * glass in the wrapper's units, and how many ride up front. A cab and a bus
+ * carry only their driver; their passengers are real ones. The fire engine's
+ * windows are painted on, so its crew are there but cannot be seen.
+ */
+const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean }> = {
+  police: { seat: [-.011, .037, .04], roof: .134, crew: 2 },
+  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true },
+  ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true },
+  garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true },
+  fire: { seat: [.2, .07, .055], roof: .185, crew: 2, solid: true },
+  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true },
+};
+/**
+ * A solid body (one with no cab modelled inside) hides anyone seated in it, so
+ * its windows are drawn as a mask: the panes clear the frame's alpha where they
+ * show, the people are drawn nearer the camera by up to SEEN_DEPTH but only
+ * where alpha was cleared, and the panes put alpha back. The tinted glass then
+ * goes over them as usual.
+ */
+const SEEN_DEPTH = .15;
+const MASK_ORDER = 10;
+const SEEN_ORDER = 11;
+const UNMASK_ORDER = 12;
+
+/** Leaves colour as it is and sets alpha to `alpha` wherever a pane shows. */
+function maskMaterial(alpha: 0 | 1): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    name: alpha ? 'cab-window-unmask' : 'cab-window-mask',
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: alpha ? THREE.OneFactor : THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
+    // The panes of a solid body lie flush with its paint.
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+}
+const windowMask = maskMaterial(0);
+const windowUnmask = maskMaterial(1);
+
+/** A person's material as seen through a solid body's window mask (see above). */
+const seenThrough = new Map<THREE.Material, THREE.Material>();
+function seenThroughMaterial(material: THREE.MeshStandardMaterial): THREE.Material {
+  let seen = seenThrough.get(material);
+  if (seen) return seen;
+  const copy = material.clone();
+  copy.name = `${material.name}-seen-through`;
+  copy.blending = THREE.CustomBlending;
+  copy.blendEquation = THREE.AddEquation;
+  copy.blendSrc = THREE.OneMinusDstAlphaFactor; copy.blendDst = THREE.DstAlphaFactor;
+  copy.blendSrcAlpha = THREE.ZeroFactor; copy.blendDstAlpha = THREE.OneFactor;
+  copy.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 towardEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : -normalize(mvPosition.xyz);
+      vec4 nearer = projectionMatrix * vec4(mvPosition.xyz + towardEye * ${SEEN_DEPTH.toFixed(3)}, 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
+  };
+  copy.customProgramCacheKey = () => 'seen-through';
+  seenThrough.set(material, seen = copy);
+  return seen;
+}
+
 /** Opacity of tinted cabin glass, dark but enough to make out who is inside. */
 const GLASS_OPACITY = .42;
 
@@ -44,6 +110,10 @@ interface Layout {
   recline: number;
   /** Figure units to the model's own units, which its traffic scale makes world units. */
   scale: number;
+  /** A fixed crew, in place of a random number of passengers. */
+  crew?: number;
+  /** The body is solid behind its glass: the windows are cut through to show who is inside. */
+  solid?: boolean;
 }
 
 const layouts = new Map<string, Layout | null>();
@@ -69,6 +139,12 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     current.removeFromParent();
     return true;
   }
+  // A service vehicle's detailed body arrives after it is on the road, with glass of its own.
+  if (mesh.userData.tintedFor !== mesh.name) {
+    mesh.userData.tintedFor = mesh.name;
+    tintGlass(mesh);
+    if (layoutOf(mesh)?.solid) maskWindows(mesh);
+  }
   if (current) {
     if (current.parent) return false;
     mesh.add(current);
@@ -81,10 +157,10 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     mesh.add(mesh.userData.occupants);
     return false;
   }
-  tintGlass(mesh);
   const group = new THREE.Group();
   group.name = 'car-occupants';
-  const count = Math.min(layout.seats.length, occupantCount(id));
+  group.userData.sharedOccupants = true;
+  const count = Math.min(layout.seats.length, layout.crew ?? occupantCount(id));
   for (let i = 0; i < count; i++) {
     const seat = layout.seats[i];
     const look = hash(id * 7 + i * 13) % LOOKS;
@@ -93,11 +169,12 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
       [figureGeometry(seat.role, layout.recline, 'shirt', look), shirt],
       [figureGeometry(seat.role, layout.recline, 'rest', look), restMaterial],
     ] as const) {
-      const part = new THREE.Mesh(geometry, material);
+      const part = new THREE.Mesh(geometry, layout.solid ? seenThroughMaterial(material) : material);
       part.name = 'car-occupant';
       part.userData.occupant = true;
       part.position.set(seat.x, seat.y, seat.z);
       part.scale.setScalar(layout.scale);
+      if (layout.solid) part.renderOrder = SEEN_ORDER;
       group.add(part);
     }
   }
@@ -151,6 +228,14 @@ function measureLayout(mesh: THREE.Group): Layout | null {
     }
     return { seats, recline: cabin.recline, scale };
   }
+  const service = SERVICE_SEATS[mesh.userData.vehicleModel as string];
+  if (service) {
+    // Service bodies sit in a wrapper at their own scale; their seats are in its units.
+    const [x, y, z] = service.seat;
+    const fitted = Math.min(FIGURE_SCALE / SERVICE_SCALE, (service.roof - y) * .9 / HEAD_TOP);
+    const seats: Seat[] = [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }];
+    return { seats, recline: 0, scale: fitted, crew: service.crew, solid: service.solid };
+  }
   if (mesh.userData.vehicleModel === 'daf') {
     // The lorry has no cabin of record: its crew sit high up behind the windscreen.
     const [x, y, z] = DAF_SEAT;
@@ -175,9 +260,12 @@ function glassBounds(mesh: THREE.Group, name: string): THREE.Box3 {
   return glass;
 }
 
-/** How far back a seated torso leans, as the explorer's does in the same seat. */
+/**
+ * How far back a seated torso leans, as the explorer's does in the same seat,
+ * short of a supercar's full recline, which would put the head through its sloping roof.
+ */
 function torsoTilt(recline: number): number {
-  return Math.atan(recline) - .1;
+  return Math.min(Math.atan(recline) - .1, .45);
 }
 
 /** Let the people inside show through dark cabin glass. The material is shared by every car of a model. */
@@ -193,6 +281,23 @@ function tintGlass(mesh: THREE.Group): void {
     material.opacity = GLASS_OPACITY;
     material.needsUpdate = true;
   });
+}
+
+/** Draw each pane of a solid body's glass as the mask its people are seen through. */
+function maskWindows(mesh: THREE.Group): void {
+  const panes: THREE.Mesh[] = [];
+  mesh.traverse(node => {
+    if (node instanceof THREE.Mesh && !Array.isArray(node.material) && /glass|window/i.test(node.material.name)) panes.push(node);
+  });
+  for (const pane of panes) {
+    for (const [material, order] of [[windowMask, MASK_ORDER], [windowUnmask, UNMASK_ORDER]] as const) {
+      const mask = new THREE.Mesh(pane.geometry, material);
+      mask.name = 'cab-window-mask';
+      mask.renderOrder = order;
+      mask.userData.occupant = true;
+      pane.add(mask);
+    }
+  }
 }
 
 /**

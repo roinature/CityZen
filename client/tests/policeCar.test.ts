@@ -42,8 +42,9 @@ test('upgraded police car is grounded, faces +X, has 4 rigged wheels, independen
 
   const bounds = new THREE.Box3().setFromObject(a.group);
   const size = bounds.getSize(new THREE.Vector3());
-  // Traffic-sized once ServiceVehicles' 0.9 wrapper applies (~0.385 vs ~0.34 for traffic).
-  assert.ok(size.x >= 0.40 && size.x <= 0.45, `expected cruiser length ~0.43, got ${size.x}`);
+  // Baked to a real patrol sedan's length once ServiceVehicles' 0.9 wrapper applies (see CarScale).
+  const { carScaleFor } = await import('../src/world/CarScale.ts');
+  assert.ok(Math.abs(size.x * 0.9 - carScaleFor('police', 1)) < 0.005, `cruiser length ${size.x}`);
   assert.ok(Math.abs(bounds.min.y) < 1e-4, `expected grounded minY=0, got ${bounds.min.y}`);
   assert.ok(size.x > size.z * 2 && size.z > size.y, 'expected sedan cruiser proportions');
 

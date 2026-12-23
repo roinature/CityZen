@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { rigVehicleWheels } from './VehicleWheels.js';
 import { createVehicleDoorPivots } from './VehicleDoors.js';
-import { CAR_SCALE } from './CarScale.js';
+import { carScaleFor } from './CarScale.js';
+
+/** The unit-length GLB is baked to this, then scaled to a real cheetah's length. */
+const BAKE = 0.53;
+const SCALE = carScaleFor('cheetah', BAKE);
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; door: -1 | 1 | null }
 let parts: Part[] | undefined;
@@ -17,7 +21,7 @@ export function loadCheetah(): Promise<void> {
     gltf.scene.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
       // The source GLB is unit length, nose +X, with its wheels on Y=0.
-      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(0.53, 0.53, 0.53);
+      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(BAKE, BAKE, BAKE);
       child.geometry.dispose();
       let node: THREE.Object3D | null = child;
       let door: -1 | 1 | null = null;
@@ -53,7 +57,8 @@ export function createCheetah(color: number, createShadow: () => THREE.Mesh): TH
     } else group.add(mesh);
   }
   const shadow = createShadow(); group.add(shadow);
-  group.scale.setScalar(CAR_SCALE);
+  group.scale.setScalar(SCALE);
+  group.userData.trafficScale = SCALE;
   group.userData.disposeVehicle = () => {
     for (const material of owned) material.dispose();
     shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();

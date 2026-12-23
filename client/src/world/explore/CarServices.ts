@@ -14,9 +14,14 @@ import type { ExploreWorld } from './ExploreWorld.js';
 
 // ── Fuel ─────────────────────────────────────────────────────
 
-/** Fraction of a tank, 0..1; a car never fuelled by the player is full. */
+/** A vehicle its rider pedals, which has no tank. */
+export function isPedalled(model: THREE.Object3D | undefined): boolean {
+  return !!model?.userData.pedalled;
+}
+
+/** Fraction of a tank, 0..1; a car never fuelled by the player is full, and a bicycle always is. */
 export function vehicleFuel(model: THREE.Object3D | undefined): number {
-  return model?.userData.fuel ?? 1;
+  return isPedalled(model) ? 1 : model?.userData.fuel ?? 1;
 }
 
 /** Below this the hint line warns the driver. */
@@ -28,7 +33,7 @@ const COASTING_BURN = 0.3;
 
 /** Burns fuel for `distance` cells travelled, more on the throttle. */
 export function burnFuel(model: THREE.Object3D | undefined, distance: number, throttle: boolean): void {
-  if (!model || distance <= 0) return;
+  if (!model || distance <= 0 || isPedalled(model)) return;
   const fuel = vehicleFuel(model) - distance * FUEL_PER_CELL * (throttle ? 1 : COASTING_BURN);
   model.userData.fuel = Math.max(0, fuel);
 }

@@ -17,7 +17,7 @@ import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, poseVehicleDoor, setVehicleDoor, vehicleDoorHandle, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
 import { absorbBump, damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
-import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
+import { LOW_FUEL, ServiceStop, burnFuel, isPedalled, vehicleFuel } from './CarServices.js';
 import { CAR_WHEELBASE, CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
@@ -561,7 +561,9 @@ export class CarTraveller implements Traveller {
   }
 
   /** What the engine is doing, for its sound. */
-  engineState(): EngineState {
+  engineState(): EngineState | null {
+    // A bicycle is pedalled: there is no engine to hear.
+    if (isPedalled(this.body.children[0])) return null;
     return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled && this.sinking === null };
   }
 
@@ -1531,6 +1533,7 @@ export class CarTraveller implements Traveller {
   }
 
   gearLabel(): string {
+    if (isPedalled(this.body.children[0])) return this.v < -0.01 ? 'R' : `gear ${this.dynamics.gear}`;
     const gear = this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
     return `${gear} · fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
   }

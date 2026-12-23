@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { rigVehicleWheels } from './VehicleWheels.js';
+import { TAXI_SCALE } from './CarScale.js';
+
+export { TAXI_SCALE };
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 let parts: Part[] | undefined;
@@ -14,18 +17,14 @@ export function loadTaxi(): Promise<void> {
   }).catch(error => { pending = undefined; throw error; });
 }
 
-/** Loader scale for the unit-length taxi GLB. */
-export const TAXI_SCALE = 0.40;
-
 /** Bake-space GLB scene -> shared, traffic-scale parts (kept separate so it can be tested offline). */
 export function prepareTaxi(scene: THREE.Object3D): Part[] {
   const loaded: Part[] = [];
   scene.updateMatrixWorld(true);
   scene.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
-    // Baked by img2threejs-taxi: unit length, nose +X, wheels on Y=0. Under the service wrapper's
-    // 0.9 this lands at ~0.36, a full-size sedan a little longer than traffic (~0.34) and a
-    // little shorter than the police cruiser (~0.385).
+    // Baked by img2threejs-taxi: unit length, nose +X, wheels on Y=0; TAXI_SCALE makes it a
+    // full-size sedan once the service wrapper applies (see CarScale).
     const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(TAXI_SCALE, TAXI_SCALE, TAXI_SCALE);
     child.geometry.dispose();
     loaded.push({ geometry, material: child.material as THREE.MeshStandardMaterial });
