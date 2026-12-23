@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDING_DEFS, BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRailTrack, isRoad, type CityState, type Grid } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRoad, type CityState } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
 import type { CarManager, Rideable } from '../CarManager.js';
@@ -29,26 +29,19 @@ import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { SHOPS, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
+import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlayerArrow, paintTileImage } from './MapPaint.js';
+import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
+import { ExploreMap } from './ExploreMap.js';
+import { tilePois, type Poi } from './PointsOfInterest.js';
+import { METRES_PER_CELL } from './types.js';
+import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
 export type { ExploreKind } from './types.js';
 
-/** Minimap: pixels per cell in the cached city image, and cells from centre to rim. */
-const MAP_PX_PER_CELL = 4;
 /** Shown while the trip is parked so the player can build from where they are. */
 const BUILD_HINT = 'Pick a tool and click to build · right-click demolish · R rotate · drag to look · scroll to zoom · B drive on · Esc drop tool';
+/** Minimap: cells from centre to rim. */
 const MAP_RADIUS_CELLS = 14;
-const MAP_COLORS = {
-  outside: '#2b3a30',
-  ground: '#b9cc98',
-  road: '#4d5157',
-  rail: '#7d6f5f',
-  residential: '#79b46a',
-  commercial: '#5b8fd4',
-  industrial: '#d4ae4a',
-  service: '#c98d6b',
-  water: '#5c9fd2',
-  steep: '#a88f63',
-};
 
 interface ModeInfo {
   hint: string;
@@ -103,6 +96,18 @@ const OFFICERS_OUT_WITHIN = 2.5;
 const OFFICERS_AGAIN_SECONDS = 45;
 /** What being shot down costs at the hospital. */
 const HOSPITAL_BILL = 500;
+/** The fastest road's speed multiplier: the GPS's estimate of what is left never overshoots with it. */
+const FASTEST_ROAD = Math.max(1, ...Object.values(BUILDING_DEFS).map(def => def.speedMultiplier ?? 1));
+/** What the GPS says for each kind of instruction. */
+const TURN_ICONS: Record<Guidance['turn'], string> = {
+  left: '↰', right: '↱', straight: '↑', uturn: '⤺', arrive: '⚑', direct: '↑',
+};
+
+/** A waypoint, in cells of the town `cityId` it was set from. */
+interface Waypoint extends Point {
+  name: string;
+  cityId: string;
+}
 
 /**
  * Explore mode: the player takes a car, goes on foot, flies a helicopter or
@@ -180,6 +185,20 @@ export class ExploreMode {
   private signs = new ShopSigns();
   private shopDoors = new ShopDoors();
   private walletEl: HTMLDivElement;
+  /** The full map of the region, opened from the minimap or with M. */
+  private map: ExploreMap;
+  /** Where the GPS takes the player, its route there, and what it last said. */
+  private waypoint: Waypoint | null = null;
+  private gps = new GpsNavigator();
+  private guidance: Guidance | null = null;
+  private gpsEl: HTMLDivElement;
+  private gpsIcon: HTMLSpanElement;
+  private gpsMain: HTMLElement;
+  private gpsSub: HTMLElement;
+  /** The places on each of the region's other tiles, found once per tile and offset. */
+  private tilePoiCache = new WeakMap<ExploreTile, { dx: number; dz: number; pois: Poi[] }>();
+  /** The places of the town on screen; found again when it changes. */
+  private homePois: Poi[] | null = null;
 
   /**
    * Called whenever explore mode ends. `at` is where the player chose to stop,
@@ -256,7 +275,35 @@ export class ExploreMode {
 
     this.minimap = document.createElement('canvas');
     this.minimap.className = 'drive-minimap';
-    this.minimap.setAttribute('aria-hidden', 'true');
+    this.minimap.title = 'Open the map (M)';
+    this.minimap.setAttribute('role', 'button');
+    this.minimap.setAttribute('aria-label', 'Open the map');
+    this.minimap.addEventListener('click', () => this.openMap());
+
+    this.gpsEl = document.createElement('div');
+    this.gpsEl.className = 'drive-gps';
+    this.gpsEl.hidden = true;
+    this.gpsEl.setAttribute('role', 'status');
+    this.gpsIcon = document.createElement('span');
+    this.gpsIcon.className = 'drive-gps-icon';
+    this.gpsIcon.setAttribute('aria-hidden', 'true');
+    const gpsText = document.createElement('div');
+    gpsText.className = 'drive-gps-text';
+    this.gpsMain = document.createElement('strong');
+    this.gpsSub = document.createElement('small');
+    gpsText.append(this.gpsMain, this.gpsSub);
+    const gpsClear = document.createElement('button');
+    gpsClear.className = 'drive-gps-clear';
+    gpsClear.textContent = '✕';
+    gpsClear.title = 'Clear the waypoint';
+    gpsClear.setAttribute('aria-label', 'Clear the waypoint');
+    gpsClear.addEventListener('click', () => {
+      gpsClear.blur();
+      this.clearWaypoint();
+    });
+    this.gpsEl.append(this.gpsIcon, gpsText, gpsClear);
+    // A click on the instruction opens the map, to see the whole way.
+    gpsText.addEventListener('click', () => this.openMap());
 
     this.townEl = document.createElement('div');
     this.townEl.className = 'drive-town';
@@ -318,8 +365,24 @@ export class ExploreMode {
         return true;
       },
     };
-    this.hud.append(this.hurtEl, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
+    this.hud.append(this.hurtEl, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
+
+    const mode = this;
+    this.map = new ExploreMap(parent, {
+      get size() { return mode.world.size; },
+      radius: REGION_RADIUS,
+      tileImage: (dx, dz) => this.tileImage(dx, dz),
+      tileTown: (dx, dz) => !dx && !dz ? { cityId: this.world.state.id, name: this.world.state.name } : this.world.region?.(dx, dz)?.town ?? null,
+      pois: () => this.allPois(),
+      player: () => this.traveller && { x: this.traveller.x, z: this.traveller.z, yaw: this.traveller.yaw },
+      route: () => this.gps.getRoute()?.slice(this.gps.getLeg() + 1) ?? null,
+      waypoint: () => this.waypointHere(),
+      metresPerCell: () => this.metresPerCell(),
+    });
+    this.map.onPick = (at, name) => this.setWaypoint(at, name);
+    this.map.onClear = () => this.clearWaypoint();
+    this.map.onClose = () => this.releaseControls();
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
@@ -1198,35 +1261,5 @@ export class ExploreMode {
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
     camera.updateMatrixWorld();
-  }
-}
-
-/** Paints one tile's cells into `img`, one pixel block per cell. */
-function paintTileImage(img: HTMLCanvasElement, grid: Grid, typeOf: (id: string) => BuildingType | undefined): void {
-  const size = grid.length;
-  img.width = img.height = size * MAP_PX_PER_CELL;
-  const ctx = img.getContext('2d');
-  if (!ctx) return;
-  ctx.fillStyle = MAP_COLORS.ground;
-  ctx.fillRect(0, 0, img.width, img.height);
-  for (let x = 0; x < size; x++) {
-    for (let z = 0; z < size; z++) {
-      const cell = grid[x][z];
-      let color: string | null = null;
-      if (cell.terrain) color = MAP_COLORS[cell.terrain];
-      else if (cell.buildingId || cell.railId) {
-        const type = typeOf((cell.buildingId ?? cell.railId)!);
-        if (!type) continue;
-        if (isRoad(type) || type === BuildingType.RAIL_CROSSING) color = MAP_COLORS.road;
-        else if (isRailTrack(type)) color = MAP_COLORS.rail;
-        else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
-        else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
-        else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
-        else color = MAP_COLORS.service;
-      }
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
-    }
   }
 }

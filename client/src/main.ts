@@ -274,7 +274,10 @@ boatManager.setOcean(ocean);
 regionView.setHomeTraffic(carManager, trainManager);
 regionView.setHomeTown(cityRenderer);
 regionView.setHomeGrid(() => cityState?.grid ?? null);
-exploreMode.onTownChange = town => footerIndicator.toast(`Entering ${town.name}`);
+exploreMode.onTownChange = town => {
+  footerIndicator.toast(`Entering ${town.name}`);
+  carryTripAcrossBorder(town.cityId);
+};
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
 // The explorer's own money and belongings, kept in this browser for this world.
 exploreMode.setWallet(new PlayerWallet(`cityzen_wallet_p2p_${P2P_WORLD}`, localStorage), uiRoot);
@@ -1020,17 +1023,40 @@ function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number,
     footerIndicator.toast(`Only the owner can build in ${town.name}`, 2500);
     return;
   }
+  if (carryTripInto(town, dx, dz, size)) buildOnArrival = town.cityId;
+}
+
+/** Trips that can be carried into another town: the ones that bring their own way of getting about. */
+const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'boat']);
+
+/** Driving, walking, flying or sailing into another town of the region makes it the town on screen. */
+function carryTripAcrossBorder(cityId: string): void {
+  const at = exploreMode.getPosition();
+  const kind = exploreMode.getKind();
+  if (!at || !kind || !cityState || cityId === cityState.id || !CARRIED_TRIPS.has(kind)) return;
+  if (exploreMode.isBuilding() || pascalEditor.isOpen()) return;
+  const size = cityState.grid.length;
+  const dx = Math.floor(at.x / size), dz = Math.floor(at.z / size);
+  if (!dx && !dz) return;
+  const town = regionView.townAt(at.x * CELL_SIZE, at.z * CELL_SIZE);
+  if (town?.cityId === cityId) carryTripInto(town, dx, dz, size);
+}
+
+/**
+ * Opens a town of the region with the trip carried into it, at the same spot in
+ * its own cells: travelling ends the trip, and it resumes once the town opens.
+ */
+function carryTripInto(town: { cityId: string; name: string }, dx: number, dz: number, size: number): boolean {
   const session = exploreMode.getSession(town.cityId);
-  if (!session) return;
+  if (!session) return false;
   session.x -= dx * size;
   session.z -= dz * size;
   travelToCity(town.cityId, town.name);
-  // Travelling ended the trip; it resumes in the new town once that opens.
-  buildOnArrival = town.cityId;
   pendingExploreSession = session;
   restoreExploreOnArrival = true;
   exploreRestoreElapsed = 0;
   exploreSessionStore.save(session);
+  return true;
 }
 
 /** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
