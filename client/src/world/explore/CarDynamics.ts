@@ -121,6 +121,14 @@ export class CarDynamics {
     this.shiftTime = 0;
   }
 
+  /** Stopped dead by a wall: no turning or sliding, but the wheels keep their lock and the pedals their travel. */
+  stopDead(): void {
+    this.yawRate = this.slip = 0;
+    this.gear = 1;
+    this.rpm = IDLE_RPM;
+    this.shiftTime = 0;
+  }
+
   /** Match the transmission to a traffic car's speed when taking control. */
   synchronize(speed: number): void {
     const kmh = Math.abs(speed) * 36;

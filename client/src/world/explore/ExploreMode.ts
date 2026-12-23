@@ -927,6 +927,8 @@ export class ExploreMode {
   start(kind: ExploreKind, state: CityState, at?: { x: number; z: number }, resume?: ExploreSession, glide = true): boolean {
     // Setting off from the overview sinks into the street; changing one trip for another cuts.
     const from = glide && !this.traveller ? this.cameraController.overviewPose() : undefined;
+    // Arrive facing the way the overview looked, so the glide down doesn't swing round.
+    const facing = from ? this.cameraController.getRotationAngle() + Math.PI / 2 : undefined;
     if (this.traveller) this.stop(false, false);
     this.world.sync(state);
     this.paintCityImage(state);
@@ -935,7 +937,7 @@ export class ExploreMode {
     const target = this.cameraController.getTarget();
     const tx = at ? at.x : target.x / CELL_SIZE;
     const tz = at ? at.z : target.z / CELL_SIZE;
-    if (!traveller.place(this.world, tx, tz, !!at, resume)) {
+    if (!traveller.place(this.world, tx, tz, !!at, resume, facing)) {
       traveller.dispose();
       return false;
     }

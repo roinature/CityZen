@@ -143,6 +143,26 @@ test('a car crosses the curb but stops at a building', () => {
   assert.ok(car.object.position.y > .03);
   car.dispose();
 });
+test('a car meeting a wall at a shallow angle slides along it and lines up with it', () => {
+  const car = new CarTraveller(false); const world = worldFixture();
+  world.obstacles = { hits: (_x: number, z: number) => z <= -0.4, walkableTopAt: () => -Infinity };
+  car.yaw = 0.35;
+  for (let i = 0; i < 180; i++) car.update(1/60, {...idle, forward:true}, world);
+  assert.ok(car.v > 0.5, `kept going at ${(car.v * 36).toFixed(0)} km/h`);
+  assert.ok(car.x > 1.5 && car.z > -0.4, `slid along to ${car.x.toFixed(2)}, ${car.z.toFixed(2)}`);
+  assert.ok(Math.abs(car.yaw) < 0.08, `lined up with the wall (${car.yaw.toFixed(3)})`);
+  car.dispose();
+});
+test('a car stopped nose to a wall can steer away from it', () => {
+  const car = new CarTraveller(false); const world = worldFixture();
+  world.obstacles = { hits: (x: number) => x >= 0.4, walkableTopAt: () => -Infinity };
+  for (let i = 0; i < 120; i++) car.update(1/60, {...idle, forward:true}, world);
+  assert.equal(car.v, 0);
+  for (let i = 0; i < 180; i++) car.update(1/60, {...idle, forward:true, left:true}, world);
+  assert.ok(car.yaw > 1, `turned to ${car.yaw.toFixed(2)} rad`);
+  assert.ok(car.z < -0.2 && car.x < 0.4, `and drove off along it to ${car.x.toFixed(2)}, ${car.z.toFixed(2)}`);
+  car.dispose();
+});
 test('a car climbs a building plinth step by step and drives along its top', async () => {
   const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
   const car = new CarTraveller(false);

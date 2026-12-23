@@ -90,7 +90,7 @@ export class BoatTraveller implements Traveller {
     this.environment = this.spray.points;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
     let best: { x: number; z: number; yaw: number } | null = null;
     let bestScore = strict ? MAX_PICK_DISTANCE : Infinity;
     if (resume && !this.blocked(world, tx, tz, resume.yaw)) {
@@ -117,7 +117,9 @@ export class BoatTraveller implements Traveller {
         for (let i = 0; i < 8; i++) {
           const yaw = (i * Math.PI) / 4;
           if (this.blocked(world, x, z, yaw)) continue;
-          const score = dist + Math.max(0, 3 - this.openWater(world, x, z, yaw));
+          // Turning away from the way the overview looked costs up to a cell.
+          const away = facing === undefined ? 0 : (1 - Math.cos(angleDelta(facing, yaw))) / 2;
+          const score = dist + Math.max(0, 3 - this.openWater(world, x, z, yaw)) + away;
           if (score >= bestScore) continue;
           best = { x, z, yaw };
           bestScore = score;

@@ -16,7 +16,7 @@ import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, setVehicleDoor, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
 import { absorbBump, damageVehicle, restoreVehicleMaterial, updateVehicleDamage, vehicleDamage } from '../CarDamage.js';
 import { LOW_FUEL, ServiceStop, burnFuel, vehicleFuel } from './CarServices.js';
-import { CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
+import { CAR_WHEELBASE, CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
@@ -125,6 +125,22 @@ const CRASH_MIN_SPEED = 0.12;
 /** Closing speed of the loudest crash: about 70 km/h. */
 const CRASH_FULL_SPEED = 2;
 
+/**
+ * Walls: a car meeting one more square-on than this (cosine of the angle) stops
+ * dead; anything shallower slides along it, slowed by SCRAPE_DRAG plus
+ * SCRAPE_SQUARE by how square-on it was (1/s), and turned to run with the wall
+ * at WALL_ALIGN radians per cell travelled. Steering into a wall pushes the
+ * body out by up to the last of PIVOT_PUSH (cells) so it can still turn.
+ */
+const HEAD_ON = 0.8;
+const SCRAPE_DRAG = 0.6;
+const SCRAPE_SQUARE = 4;
+const WALL_ALIGN = 4;
+const PIVOT_PUSH = [0.003, 0.008, 0.016];
+/** Pressed nose-on against a wall with the wheels turned, the car scrubs round as if rolling this fast (cells/s). */
+const WALL_CREEP = 0.25;
+/** Distances (cells) felt round a point that hits a wall for its open side, nearest first. */
+const WALL_PROBE = [0.02, 0.05, 0.1];
 /** Largest distance moved per collision substep. */
 const SUBSTEP = 0.08;
 /** How far from a clicked spot, in cells, the car may be placed on a road. */
@@ -339,7 +355,18 @@ export class CarTraveller implements Traveller {
     return true;
   }
 
-  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose): boolean {
+  /**
+   * Which way to point along a road through (x, z): the one of `yaw` and its reverse
+   * nearer `facing` that isn't blocked, or just `yaw` with no preference; null if blocked.
+   */
+  private alongRoad(world: ExploreWorld, x: number, z: number, yaw: number, facing?: number): number | null {
+    const reverse = yaw + Math.PI;
+    const options = facing === undefined ? [yaw]
+      : Math.abs(angleDelta(facing, yaw)) <= Math.PI / 2 ? [yaw, reverse] : [reverse, yaw];
+    return options.find((option) => !this.blocked(world, x, z, option)) ?? null;
+  }
+
+  place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
     const nearby = !resume && world.traffic.nearestRideable?.(tx, tz, strict ? 0.8 : MAX_PICK_DISTANCE);
     if (nearby && this.board(world, nearby)) return true;
     let best: { x: number; z: number; yaw: number } | null = null;
@@ -356,8 +383,8 @@ export class CarTraveller implements Traveller {
       const dist = (x - tx) ** 2 + (z - tz) ** 2;
       if (dist >= bestDist) continue;
       // Pointing along the road: an NS road runs along z.
-      const yaw = b.orientation === 'NS' ? -Math.PI / 2 : 0;
-      if (this.blocked(world, x, z, yaw)) continue;
+      const yaw = this.alongRoad(world, x, z, b.orientation === 'NS' ? -Math.PI / 2 : 0, facing);
+      if (yaw === null) continue;
       best = { x, z, yaw };
       bestDist = dist;
     }
@@ -368,8 +395,9 @@ export class CarTraveller implements Traveller {
           const x = cx + 0.5, z = cz + 0.5;
           const dist = (x - tx) ** 2 + (z - tz) ** 2;
           if (dist >= bestDist || world.surfaceAt(x, z) !== 'road') continue;
-          const yaw = world.surfaceAt(x + 1, z) === 'road' || world.surfaceAt(x - 1, z) === 'road' ? 0 : -Math.PI / 2;
-          if (this.blocked(world, x, z, yaw)) continue;
+          const yaw = this.alongRoad(world, x, z,
+            world.surfaceAt(x + 1, z) === 'road' || world.surfaceAt(x - 1, z) === 'road' ? 0 : -Math.PI / 2, facing);
+          if (yaw === null) continue;
           best = { x, z, yaw };
           bestDist = dist;
         }
@@ -571,8 +599,8 @@ export class CarTraveller implements Traveller {
   }
 
   private move(world: ExploreWorld, h: number, yawRate: number): void {
-    const yaw = this.yaw + yawRate * h;
-    if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
+    // Turning against a wall swings the body off it instead of locking the steering.
+    if (yawRate) this.turnAgainstWall(world, this.yaw + yawRate * h);
 
     // Speed is along the surface (or the launch path): on a slope less of it is over the ground.
     const run = this.v * Math.cos(this.climb) * h;
@@ -581,17 +609,119 @@ export class CarTraveller implements Traveller {
     if (!this.blocked(world, this.x + dx, this.z + dz, this.yaw)) {
       this.x += dx;
       this.z += dz;
+      this.scraping = false;
       return;
     }
+    if (this.glance(world, h, dx, dz)) return;
     // Scrape along the wall on whichever axis is free.
     const slideX = Math.abs(dx) > 1e-5 && !this.blocked(world, this.x + dx, this.z, this.yaw);
     const slideZ = !slideX && Math.abs(dz) > 1e-5 && !this.blocked(world, this.x, this.z + dz, this.yaw);
     if (slideX) this.x += dx;
     else if (slideZ) this.z += dz;
     // A head-on impact stops the car instead of producing a rubbery bounce.
-    if (!slideX && !slideZ) this.hitWall(world, Math.cos(this.yaw) * Math.sign(this.v), -Math.sin(this.yaw) * Math.sign(this.v));
-    this.v *= slideX || slideZ ? 0.96 : 0;
-    if (!slideX && !slideZ) this.dynamics.reset();
+    if (slideX || slideZ) {
+      this.v *= Math.exp(-h * SCRAPE_DRAG);
+      return;
+    }
+    this.hitWall(world, Math.cos(this.yaw) * Math.sign(this.v), -Math.sin(this.yaw) * Math.sign(this.v));
+    // Pushing on into the wall with the wheels turned scrubs the nose round along it.
+    const steer = this.dynamics.steer;
+    if (this.throttle && Math.abs(steer) > 1e-3) {
+      const creep = Math.sign(this.v || 1) * Math.max(Math.abs(run) / h, WALL_CREEP) * h;
+      this.turnAgainstWall(world, this.yaw + creep * Math.tan(steer) / CAR_WHEELBASE);
+    }
+    this.v = 0;
+    // Stopped, but the wheels stay turned so the car can steer away.
+    this.dynamics.stopDead();
+  }
+
+  private turnAgainstWall(world: ExploreWorld, yaw: number): void {
+    if (!this.blocked(world, this.x, this.z, yaw)) this.yaw = yaw;
+    else this.pivotOffWall(world, yaw);
+  }
+
+  /** Whether the car is already sliding along a wall (so a scrape thuds once, not every step). */
+  private scraping = false;
+
+  /**
+   * Which way is out of whatever the footprint at this pose touches: felt
+   * round each point that hits for the side the wall is open to, or failing
+   * that, from those points towards the middle of the car. Null if nothing new is hit.
+   */
+  private wallNormal(world: ExploreWorld, x: number, z: number, yaw: number): { nx: number; nz: number } | null {
+    const mask = this.contacts(world, x, z, yaw) & ~this.stuck & ~CENTRE;
+    if (!mask) return null;
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw), rx = -fz, rz = fx;
+    let gx = 0, gz = 0, cx = 0, cz = 0;
+    FOOTPRINT.forEach(([a, b], i) => {
+      if (!(mask & 1 << i)) return;
+      const ox = fx * this.halfLength * a + rx * this.halfWidth * b;
+      const oz = fz * this.halfLength * a + rz * this.halfWidth * b;
+      cx -= ox;
+      cz -= oz;
+      const px = x + ox, pz = z + oz;
+      for (const e of WALL_PROBE) {
+        const sx = Number(this.solid(world, px - e, pz)) - Number(this.solid(world, px + e, pz));
+        const sz = Number(this.solid(world, px, pz - e)) - Number(this.solid(world, px, pz + e));
+        if (!sx && !sz) continue;
+        gx += sx;
+        gz += sz;
+        break;
+      }
+    });
+    const [nx, nz] = Math.hypot(gx, gz) > 1e-6 ? [gx, gz] : [cx, cz];
+    const length = Math.hypot(nx, nz);
+    return length < 1e-6 ? null : { nx: nx / length, nz: nz / length };
+  }
+
+  /** Steered into a wall: push the car out a little so it can turn to the new yaw. */
+  private pivotOffWall(world: ExploreWorld, yaw: number): void {
+    const n = this.wallNormal(world, this.x, this.z, yaw);
+    if (!n) return;
+    for (const push of PIVOT_PUSH) {
+      const x = this.x + n.nx * push, z = this.z + n.nz * push;
+      if (this.blocked(world, x, z, yaw)) continue;
+      this.x = x;
+      this.z = z;
+      this.yaw = yaw;
+      return;
+    }
+  }
+
+  /**
+   * A glancing hit: slide along the wall, losing the part of the motion that
+   * went into it, and turn the car to run with the wall. False for a head-on hit.
+   */
+  private glance(world: ExploreWorld, h: number, dx: number, dz: number): boolean {
+    const n = this.wallNormal(world, this.x + dx, this.z + dz, this.yaw);
+    const length = Math.hypot(dx, dz);
+    if (!n || length < 1e-7) return false;
+    const into = -(dx * n.nx + dz * n.nz) / length;
+    if (into > HEAD_ON) return false;
+    const along = dx * n.nx + dz * n.nz;
+    const sx = dx - along * n.nx, sz = dz - along * n.nz;
+    // A hair out of the wall as it slides, so a rough edge does not catch it.
+    const out = Math.max(0, into) * 2e-3;
+    let moved = false;
+    for (const [x, z] of [[this.x + sx + n.nx * out, this.z + sz + n.nz * out], [this.x + sx, this.z + sz]]) {
+      if (this.blocked(world, x, z, this.yaw)) continue;
+      this.x = x;
+      this.z = z;
+      moved = true;
+      break;
+    }
+    if (!moved) return false;
+    if (!this.scraping && into > 0.35) {
+      const speed = Math.abs(this.v) * into;
+      if (speed > CRASH_MIN_SPEED) world.onCrash?.(Math.min(1, speed / CRASH_FULL_SPEED));
+    }
+    this.scraping = true;
+    // The wall takes speed by how square-on it was met, and turns the car to run along it.
+    this.v *= Math.exp(-h * (SCRAPE_DRAG + SCRAPE_SQUARE * Math.max(0, into)));
+    const heading = Math.atan2(-sz, sx) + (this.v < 0 ? Math.PI : 0);
+    const most = WALL_ALIGN * Math.abs(this.v) * h;
+    this.turnAgainstWall(world, this.yaw + THREE.MathUtils.clamp(angleDelta(this.yaw, heading), -most, most));
+    return true;
   }
 
   /**
