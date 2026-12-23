@@ -7,8 +7,8 @@ import { BuildingType, ZoneDensity, isRoadDrivable, isRoundabout, isZone, type P
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import {
-  MAX_AGENT_ROAD_CELLS, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns,
-  type StreetBlockSize, type StreetRun,
+  MAX_AGENT_ROAD_CELLS, ROAD_KINDS, ROAD_KIND_TYPE, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns,
+  type RoadKind, type StreetBlockSize, type StreetRun,
 } from './agentRoads.js';
 import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
 import { calculateCreditRating, getAvailableCredit } from './loans.js';
@@ -36,8 +36,8 @@ export type AgentStep =
   | { op: 'setPumpLevel'; buildingId: string; level: number; why?: string }
   /** Zones up to `lots` empty roadside cells of one kind, nearest `near` (the middle of town by default). */
   | { op: 'zone'; kind: AgentZoneKind; lots: number; density: ZoneDensity; near?: Position; why?: string }
-  /** Lays a paved street from `from` (the nearest paved road by default) to `to`. */
-  | { op: 'road'; to: Position; from?: Position; why?: string }
+  /** Lays a road (a street unless `kind` says otherwise) from `from` (the nearest paved road by default) to `to`. */
+  | { op: 'road'; to: Position; from?: Position; kind?: RoadKind; why?: string }
   /** Lays out a new block of streets on the open land nearest `near`. */
   | { op: 'streets'; near: Position; size: StreetBlockSize; why?: string }
   | { op: 'wait'; why?: string };
@@ -105,8 +105,8 @@ export const AGENT_PLAN_SCHEMA = {
           to: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
           from: { type: 'object', properties: { x: { type: 'integer' }, z: { type: 'integer' } }, required: ['x', 'z'] },
           size: { type: 'string', enum: [...STREET_BLOCK_SIZES] },
+          kind: { type: 'string', enum: [...new Set([...ZONE_KINDS, ...ROAD_KINDS])] },
           level: { type: 'integer' },
-          kind: { type: 'string', enum: [...ZONE_KINDS] },
           lots: { type: 'integer' },
           density: { type: 'string', enum: Object.values(ZoneDensity) },
         },
@@ -121,8 +121,23 @@ export const AGENT_PLAN_SCHEMA = {
 
 export type AgentMode = 'advisor' | 'autopilot';
 
+/** What else looks after the town, so the model knows what it can leave alone. */
+export interface AgentContext {
+  /** Categories the built-in Auto maintain runs by itself meanwhile, if any. */
+  autoMaintain?: readonly MaintenanceCategory[] | null;
+  /** Whether a plan that builds is followed by Auto maintain connecting it (`AgentLimits.connectBuilt`). */
+  connectBuilt?: boolean;
+}
+
 /** The rules of the game for the model: its role, the ops it may use, and the shape of its answer. */
-export function agentSystemPrompt(mode: AgentMode): string {
+export function agentSystemPrompt(mode: AgentMode, context: AgentContext = {}): string {
+  const roadCost = (kind: RoadKind) => `${kind} ${shortMoney(BUILDING_DEFS[ROAD_KIND_TYPE[kind]].cost)}`;
+  const background = context.autoMaintain?.length
+    ? `\n- Auto maintain also runs by itself every so often for: ${context.autoMaintain.join(', ')}. Leave routine upkeep to it; use "maintain" only to push a category harder now.`
+    : '';
+  const follow = context.connectBuilt !== false
+    ? '\n- After a plan that builds, zones or lays roads, Auto maintain connects power, water and sewage and covers police and fire there by itself, within the spending limit.'
+    : '\n- Nothing connects what you build unless you add a "maintain" step for power, water and sewage after it.';
   const buildable = AGENT_BUILDABLE.map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
   return `You are the mayor's AI planner in CityZen, a city-building game. You read a report on one town and answer with a short plan of game commands.
 ${mode === 'advisor'
@@ -140,7 +155,7 @@ COMMANDS (each step is one JSON object with "op", its fields, and a short "why")
 - {"op":"build","type":"police_station","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.
 - {"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.
 - {"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.
-- {"op":"road","to":{"x":50,"z":30}}  Lays a paved street (${shortMoney(BUILDING_DEFS[BuildingType.ROAD_STREET].cost)}/cell) from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} new cells. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the street is cut off). Use it to reach open land or join two parts of town.
+- {"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: street (1 cell wide), avenue (2) or highway (3); cost per piece: ${ROAD_KINDS.map(roadCost).join(', ')}. Avenues and highways carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).
 - {"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.
 - {"op":"wait"}  Do nothing this time.
 
@@ -150,6 +165,7 @@ RULES:
 - Coordinates are grid cells (x east, z south). New lots need a paved street within 2 cells: when demand is positive but zoning has no room, lay streets first.
 - Utilities come first: unpowered, unwatered or undrained buildings do not grow.
 - Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
+- Roads, zones and buildings are not enough on their own: lots grow only with power, water, sewage and services.${follow}${background}
 - The mayor's instructions below take priority over general advice, within these rules.`;
 }
 
@@ -246,11 +262,11 @@ export function summarizeSurvey(plan: MaintenancePlan): Partial<Record<Maintenan
 
 /** The whole conversation for one request. `instructions` is the player's scenario or goal, in their words. */
 export function agentMessages(
-  city: CityState, mode: AgentMode, instructions: string, survey?: MaintenancePlan | null,
+  city: CityState, mode: AgentMode, instructions: string, survey?: MaintenancePlan | null, context: AgentContext = {},
 ): Array<{ role: 'system' | 'user'; content: string }> {
   const goal = instructions.trim() || 'Keep the town growing, served and solvent.';
   return [
-    { role: 'system', content: agentSystemPrompt(mode) },
+    { role: 'system', content: agentSystemPrompt(mode, context) },
     { role: 'user', content: `MAYOR'S INSTRUCTIONS:\n${goal}\n\nREPORT:\n${agentBriefing(city, survey)}\n\nAnswer with the JSON plan.` },
   ];
 }
@@ -395,7 +411,10 @@ function readStep(value: unknown): AgentStep | string {
       const to = point(s.to ?? s.target ?? s.near);
       if (!to) return 'road needs a "to" point';
       const from = point(s.from ?? s.start);
-      return { op, to, ...(from ? { from } : {}), ...extra };
+      const asked = String(s.kind ?? s.type ?? s.road ?? 'street').toLowerCase().replace(/^road_/, '');
+      if (!(ROAD_KINDS as readonly string[]).includes(asked)) return `road cannot be a "${asked}": ${ROAD_KINDS.join(', ')}`;
+      const kind = asked as RoadKind;
+      return { op, to, ...(from ? { from } : {}), ...(kind !== 'street' ? { kind } : {}), ...extra };
     }
     case 'streets': {
       const near = point(s.near ?? s.at ?? s.to);
@@ -423,11 +442,20 @@ export interface AgentLimits {
   allowTaxes: boolean;
   /** Turn down maintenance whose upkeep would leave the town losing money. */
   keepSolvent: boolean;
+  /**
+   * After a plan that builds, zones or lays roads, run Auto maintain to bring power, water and
+   * sewage to it and cover it with police and fire, as Auto maintain does for its own zoning.
+   */
+  connectBuilt: boolean;
 }
 
 export const DEFAULT_AGENT_LIMITS: AgentLimits = {
-  maxSpendShare: 0.6, allowLoans: false, allowBuild: true, allowTaxes: true, keepSolvent: true,
+  maxSpendShare: 0.6, allowLoans: false, allowBuild: true, allowTaxes: true, keepSolvent: true, connectBuilt: true,
 };
+
+/** What `connectBuilt` runs: what new streets, lots and buildings need before anything grows. */
+export const AGENT_CONNECT_CATEGORIES: readonly MaintenanceCategory[] = ['power', 'water', 'sewage', 'police', 'fire'];
+const CONSTRUCTION_OPS = new Set<AgentOp>(['build', 'zone', 'road', 'streets']);
 
 /** How a town's commands are run: the same ones the game's own buttons send. */
 export interface AgentCommandTarget {
@@ -440,16 +468,33 @@ export interface AgentStepResult {
   step: AgentStep;
   ok: boolean;
   detail: string;
+  /** Added by the executor rather than asked for by the model (the `connectBuilt` follow-up). */
+  automatic?: true;
 }
 
 /** Runs a plan's steps in order against the live town, each checked against `limits`. One failing step doesn't stop the rest. */
 export function executeAgentPlan(plan: AgentPlan, target: AgentCommandTarget, limits: AgentLimits = DEFAULT_AGENT_LIMITS): AgentStepResult[] {
-  return plan.steps.map(step => {
+  const results: AgentStepResult[] = plan.steps.map(step => {
     const city = target.city();
     if (!city) return { step, ok: false, detail: 'The town is not available' };
     const outcome = runStep(step, city, target, limits);
     return { step, ...outcome };
   });
+
+  // Roads, lots and buildings on their own don't grow a town: Auto maintain connects them, as it
+  // does what it zones itself. Categories the plan already maintained after its last build are left out.
+  let lastBuilt = -1;
+  results.forEach((r, i) => { if (r.ok && CONSTRUCTION_OPS.has(r.step.op)) lastBuilt = i; });
+  const city = target.city();
+  if (limits.connectBuilt && lastBuilt >= 0 && city) {
+    const done = new Set(results.slice(lastBuilt + 1).flatMap(r => r.ok && r.step.op === 'maintain' ? r.step.categories : []));
+    const categories = AGENT_CONNECT_CATEGORIES.filter(c => !done.has(c));
+    if (categories.length) {
+      const step: AgentStep = { op: 'maintain', categories, budgetShare: limits.maxSpendShare, why: 'Connect and cover what this plan built' };
+      results.push({ step, ...runStep(step, city, target, limits), automatic: true });
+    }
+  }
+  return results;
 }
 
 function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string } {
@@ -510,12 +555,13 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
     }
     case 'road': {
       if (!limits.allowBuild) return { ok: false, detail: 'Building roads is not allowed' };
-      const runs = planRoadRoute(city, step.to, step.from);
-      if (!runs) return { ok: false, detail: `No way for a street to (${step.to.x},${step.to.z})` };
+      const kind = step.kind ?? 'street';
+      const runs = planRoadRoute(city, step.to, step.from, kind);
+      if (!runs) return { ok: false, detail: `No way for ${article(kind)} ${kind} to (${step.to.x},${step.to.z})` };
       if (!runs.length) return { ok: true, detail: `A road already reaches (${step.to.x},${step.to.z})` };
-      const cells = runs.reduce((n, r) => n + r.positions.length, 0);
-      if (cells > MAX_AGENT_ROAD_CELLS) return { ok: false, detail: `The street would take ${cells} cells, more than ${MAX_AGENT_ROAD_CELLS}` };
-      return layStreets(runs, city, target, allowance, `a street to (${step.to.x},${step.to.z})`);
+      const pieces = runs.reduce((n, r) => n + r.positions.length, 0);
+      if (pieces > MAX_AGENT_ROAD_CELLS) return { ok: false, detail: `The ${kind} would take ${pieces} pieces, more than ${MAX_AGENT_ROAD_CELLS}` };
+      return layStreets(runs, city, target, allowance, `${article(kind)} ${kind} to (${step.to.x},${step.to.z})`);
     }
     case 'streets': {
       if (!limits.allowBuild) return { ok: false, detail: 'Building roads is not allowed' };
@@ -579,8 +625,8 @@ function layStreets(runs: readonly StreetRun[], city: CityState, target: AgentCo
   if (quote.problem) return { ok: false, detail: `Cannot lay ${what}: ${quote.problem}` };
   if (quote.cost > allowance) return { ok: false, detail: `${what[0].toUpperCase()}${what.slice(1)} at ${formatMoney(quote.cost)} is over the spending limit` };
   let error: string | undefined;
-  for (const { orientation, positions } of runs) {
-    const res = target.command('placeBatch', { type: BuildingType.ROAD_STREET, orientation, positions });
+  for (const { type, orientation, positions } of runs) {
+    const res = target.command('placeBatch', { type: type ?? BuildingType.ROAD_STREET, orientation, positions });
     if (!res.success || res.error) error ??= res.error;
   }
   // A stroke can be partly refused, so count what the town has now.
@@ -591,8 +637,8 @@ function layStreets(runs: readonly StreetRun[], city: CityState, target: AgentCo
     return id !== null && id !== undefined && ids.get(id) !== undefined && isRoadDrivable(ids.get(id)!);
   }).length, 0);
   if (!laid) return { ok: false, detail: error ?? 'Refused by the game' };
-  const partly = laid < quote.cells ? ` (${quote.cells - laid} cells refused${error ? `: ${error}` : ''})` : '';
-  return { ok: true, detail: `Laid ${what}: ${laid} street cells for about ${formatMoney(quote.cost)}${partly}` };
+  const partly = laid < quote.cells ? ` (${quote.cells - laid} pieces refused${error ? `: ${error}` : ''})` : '';
+  return { ok: true, detail: `Laid ${what}: ${laid} road pieces for about ${formatMoney(quote.cost)}${partly}` };
 }
 
 /**
@@ -631,6 +677,10 @@ export function findZoneLots(city: CityState, type: BuildingType, density: ZoneD
 }
 
 // ── Helpers ──────────────────────────────────────────────────
+
+function article(word: string): string {
+  return /^[aeiou]/i.test(word) ? 'an' : 'a';
+}
 
 function centroid(buildings: readonly PlacedBuilding[]): Position {
   return {

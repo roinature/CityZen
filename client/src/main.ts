@@ -37,6 +37,8 @@ import {
   DisplayType,
   setSiteRegionLoader,
   getSite,
+  DEFAULT_MAINTENANCE_CATEGORIES,
+  type AutoMaintenance,
   type BusLine,
   type FarmUse,
 } from '@cityzen/shared';
@@ -2134,12 +2136,18 @@ const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget,
     : result.error ?? 'The work could not be started', 3500);
 }, syncAutoMaintenance);
 
-/** A local language model that advises on the player's towns, or runs them in place of Auto maintain. */
+/** The built-in Auto maintain settings in force, which the AI mayor is told about. */
+let appliedAutoMaintenance: AutoMaintenance | null = null;
+
+/** Share of the treasury Auto maintain may spend per run beneath the AI mayor, when the player hasn't set it up. */
+const AUTOPILOT_BACKGROUND_SHARE = 0.3;
+/** A local language model that advises on the player's towns, or runs them with Auto maintain beneath it. */
 const agentPanel = new AgentPanel(uiRoot, {
   ids: () => gameClient?.ownedTownIds?.() ?? [],
   state: id => gameClient?.getTownState?.(id) ?? null,
   command: (id, op, args) => gameClient?.runTownCommand?.(id, op, args) ?? { success: false, error: 'Only towns hosted in this browser can be run' },
   unlimitedMoney: () => optionsPanel.getOptions().unlimitedMoney,
+  autoMaintain: () => appliedAutoMaintenance?.categories ?? null,
 }, {
   currentCityId: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? cityState.id : null,
   onAutopilotChange: () => syncAutoMaintenance(),
@@ -2148,9 +2156,15 @@ const agentPanel = new AgentPanel(uiRoot, {
 
 function syncAutoMaintenance(): void {
   if (!gameClient) return;
-  // While the AI mayor's autopilot runs the towns, the built-in runs stand aside.
+  const unlimitedMoney = optionsPanel.getOptions().unlimitedMoney;
+  const own = maintenancePanel.getAutomatic(unlimitedMoney);
+  // Under the AI mayor's autopilot, Auto maintain keeps running beneath it (with its defaults if
+  // the player hasn't turned it on), unless the player lets the AI run the towns alone.
   const autopilot = agentPanel.isAutopilot();
-  const settings = autopilot ? null : maintenancePanel.getAutomatic(optionsPanel.getOptions().unlimitedMoney);
+  const settings = !autopilot ? own
+    : !agentPanel.keepsAutoMaintain() ? null
+    : own ?? { categories: DEFAULT_MAINTENANCE_CATEGORIES, modernize: true, budgetShare: AUTOPILOT_BACKGROUND_SHARE, unlimitedMoney };
+  appliedAutoMaintenance = settings;
   gameClient.setAutoMaintenance(settings);
   autoMaintaining = autopilot || !!settings?.categories.length;
   // Draw the labels again on the next frame.
