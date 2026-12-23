@@ -25,6 +25,9 @@ const panelGeometry = new THREE.BoxGeometry(WIDTH / 2 * CELL_SIZE, (HEIGHT - FRA
 const railGeometry = new THREE.BoxGeometry(WIDTH / 2 * CELL_SIZE, 0.008 * CELL_SIZE, 0.008 * CELL_SIZE);
 const postGeometry = new THREE.BoxGeometry(FRAME * CELL_SIZE, HEIGHT * CELL_SIZE, 0.014 * CELL_SIZE);
 const headGeometry = new THREE.BoxGeometry((WIDTH + 2 * FRAME) * CELL_SIZE, FRAME * CELL_SIZE, 0.014 * CELL_SIZE);
+/** The lit shop seen through the doorway, just behind the doors. */
+const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x4a3f33 });
+const insideGeometry = new THREE.PlaneGeometry(WIDTH * CELL_SIZE, (HEIGHT - FRAME) * CELL_SIZE);
 const plaqueGeometry = new THREE.PlaneGeometry(PLAQUE_W * CELL_SIZE, PLAQUE_H * CELL_SIZE);
 
 function plaqueTexture(text: string, sub: string | null, color: string): THREE.Texture {
@@ -97,6 +100,9 @@ export class ShopDoors {
       const head = new THREE.Mesh(headGeometry, frameMaterial);
       head.position.y = (HEIGHT - FRAME / 2) * CELL_SIZE;
       root.add(head);
+      const inside = new THREE.Mesh(insideGeometry, insideMaterial);
+      inside.position.set(0, (HEIGHT - FRAME) / 2 * CELL_SIZE, -0.008 * CELL_SIZE);
+      root.add(inside);
       const leaf = () => {
         const group = new THREE.Group();
         const glass = new THREE.Mesh(panelGeometry, glassMaterial);

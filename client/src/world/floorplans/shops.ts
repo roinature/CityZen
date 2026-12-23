@@ -30,19 +30,19 @@ function counter(accent: number, wares: readonly number[]): PlanProp[] {
   const { x, z, w, d } = SHOP_COUNTER;
   const side = (E - W - w) / 2;
   const props: PlanProp[] = [
-    block(x, z, w, d, 0.1, WOOD),
-    block(x, z, w + 0.01, d + 0.01, 0.008, 0xe9e2d2, 0.1, false),
-    block(x, z + d / 2 + 0.002, w * 0.9, 0.004, 0.03, accent, 0.05, false),
-    block(x + 0.14, z, 0.06, 0.04, 0.035, 0x2b2d31, 0.108, false),
-    block(W + side / 2, z, side, d, 0.12, accent),
-    block(E - side / 2, z, side, d, 0.12, accent),
+    block(x, z, w, d, 0.085, WOOD),
+    block(x, z, w + 0.01, d + 0.01, 0.008, 0xe9e2d2, 0.085, false),
+    block(x, z + d / 2 + 0.002, w * 0.9, 0.004, 0.03, accent, 0.04, false),
+    block(x + 0.14, z, 0.06, 0.04, 0.03, 0x2b2d31, 0.093, false),
+    block(W + side / 2, z, side, d, 0.1, accent),
+    block(E - side / 2, z, side, d, 0.1, accent),
     block(0, N + 0.03, E - W - 0.02, 0.05, 0.26, WOOD),
   ];
   // Rows of goods on the back shelves.
   for (const [row, y] of [0.07, 0.14, 0.21].entries()) {
     for (let i = 0; i < 9; i++) {
       const color = wares[(i + row * 2) % wares.length];
-      props.push(block(W + 0.1 + i * 0.125, N + 0.035, 0.08, 0.035, 0.045, color, y, false));
+      props.push(block(W + 0.1 + i * 0.125, N + 0.07, 0.08, 0.03, 0.045, color, y, false));
     }
   }
   return props;

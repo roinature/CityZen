@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { PASCAL_MATERIAL_COLORS } from './PascalMaterialColors.js';
 import type { InteriorBox } from './InteriorPlans.js';
 
@@ -34,8 +35,19 @@ interface SceneNode {
   interiorMaterialPreset?: string;
   materialPreset?: string;
   material?: PascalMaterial;
-  asset?: { id?: string; name?: string; dimensions?: readonly number[] };
+  asset?: {
+    id?: string;
+    name?: string;
+    src?: string;
+    dimensions?: readonly number[];
+    attachTo?: string;
+    offset?: readonly number[];
+    rotation?: readonly number[];
+    scale?: readonly number[];
+  };
   scale?: readonly number[];
+  side?: string;
+  justification?: string;
 }
 
 interface PascalMaterial {
@@ -78,7 +90,34 @@ export interface PascalInterior {
   facades: PascalFacade[];
   /** The floor inside the exterior walls: one rectangle, or several for L, U and other shapes. */
   outline: Array<{ x0: number; x1: number; z0: number; z1: number }>;
-  items: Array<{ assetId?: string; name: string; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }>;
+  items: PascalItem[];
+}
+
+export type Vec3 = [number, number, number];
+
+/** A piece Pascal placed on a floor, wall, ceiling or another piece, in the floor's cells. */
+export interface PascalItem {
+  assetId?: string;
+  name: string;
+  /** Pascal's model path, such as `/items/kettle/model.glb`. */
+  src?: string;
+  /** What holds it up: only floor pieces stand in the player's way. */
+  mount: 'floor' | 'wall' | 'ceiling' | 'surface';
+  /** The item's origin: the middle of its base. */
+  x: number;
+  y: number;
+  z: number;
+  /** Its scaled bounding box, for the placeholder and collision. */
+  w: number;
+  h: number;
+  d: number;
+  /** Turn about the vertical axis, for its footprint. */
+  yaw: number;
+  /** The full turn, in the floor's axes, as a quaternion (x, y, z, w). */
+  quaternion: [number, number, number, number];
+  /** Pascal's own scale for the item, then the model's offset, turn and scale within it, in metres. */
+  scale: Vec3;
+  model: { offset: Vec3; rotation: Vec3; scale: Vec3 };
 }
 
 export interface BuildingTarget {
