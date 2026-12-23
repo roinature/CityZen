@@ -3,7 +3,7 @@ import { createFireTruck, loadFireTruck } from '../FireTruck.js';
 import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
 import { createServiceVehicleMesh } from '../ServiceVehicles.js';
 import { CELL_SIZE } from '@cityzen/shared';
-import { INTERIOR_FRONT } from './PascalInterior.js';
+import { INTERIOR_FRONT, METRES_PER_CELL, type PascalItem } from './PascalInterior.js';
 import { floorWalls, type FloorPlan, type PlanDoor, type PlanFloor, type PlanRect, type PlanRoom, type RoomKind } from '../floorplans/FloorPlan.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { makeInteriorPlan, type InteriorBox, type InteriorPlan, type InteriorProp } from './InteriorPlans.js';
@@ -24,6 +24,7 @@ const KEEPER_LOOKS: Record<ShopKind, PlayerLook> = {
 const KEEPER_NOTICE = 1.2;
 const SERVE_REACH = 0.16;
 
+/** Kenney stand-ins for Pascal pieces, used only when Pascal's own model cannot be loaded. */
 const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
   'double-bed': 'bedDouble',
   'single-bed': 'bedSingle',
@@ -69,6 +70,58 @@ function loadFurniture(name: string): Promise<THREE.Group> {
     void pending.catch(() => models.delete(name));
   }
   return pending;
+}
+
+/** Floor pieces lower than this (rugs, mats) are walked over, in metres. */
+const SOLID_ITEM_HEIGHT = 0.15;
+
+/**
+ * Where to look for a Pascal item's model, best first. Catalogue pieces, whether the desktop editor's
+ * `/items/<id>/model.glb` or the web editor's hosted `.../items/system/<id>/model.glb`, come from the
+ * copies bundled under models/pascal-items; a hosted model is also tried at its own address. Uploads
+ * that live only in the editor's own storage (`asset://`, `blob:`) are not readable here.
+ */
+export function pascalItemUrls(src: string | undefined, base?: string): string[] {
+  if (!src) return [];
+  const catalogue = /^(?:\/|https:\/\/[^?#]*\/)?items\/(?:system\/)?([a-z0-9-]+)\/model\.glb$/i.exec(src);
+  const hosted = /^https:\/\//i.test(src) ? [src] : [];
+  // Vite supplies BASE_URL; outside it (the unit tests) the game is served from the root.
+  base ??= import.meta.env?.BASE_URL ?? '/';
+  return catalogue ? [`${base}models/pascal-items/${catalogue[1].toLowerCase()}/model.glb`, ...hosted] : hosted;
+}
+
+const pascalItems = new Map<string, Promise<THREE.Group>>();
+let dracoLoader: import('three/addons/loaders/DRACOLoader.js').DRACOLoader | undefined;
+/** Pascal's models are mostly Draco-compressed; three's decoder is served from /draco. */
+function loadPascalItem(url: string): Promise<THREE.Group> {
+  let pending = pascalItems.get(url);
+  if (!pending) {
+    pending = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/loaders/DRACOLoader.js'),
+    ]).then(([{ GLTFLoader }, { DRACOLoader }]) => {
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(dracoLoader ??= new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
+      return loader.loadAsync(url);
+    }).then(gltf => gltf.scene);
+    pascalItems.set(url, pending);
+    // A temporary download failure can be retried on the next visit.
+    void pending.catch(() => pascalItems.delete(url));
+  }
+  return pending;
+}
+
+/** The first of a piece's addresses that loads. */
+async function loadFirstPascalItem(urls: readonly string[]): Promise<THREE.Group> {
+  let failure: unknown = new Error('No address for this Pascal item');
+  for (const url of urls) {
+    try {
+      return await loadPascalItem(url);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
 }
 
 /** Working and formal rooms get a painted or panelled lower wall. */
@@ -198,6 +251,44 @@ export class BuildingInterior {
     }
   }
 
+  /** Pascal's own model for a piece, placed as the editor draws it; else the Kenney stand-in, else the box. */
+  private async placePascalItem(item: PascalItem, urls: readonly string[], generation: number, fallback: THREE.Mesh,
+    stand?: InteriorProp): Promise<void> {
+    try {
+      const source = await loadFirstPascalItem(urls);
+      if (generation !== this.generation) return;
+      const model = source.clone(true);
+      model.position.fromArray(item.model.offset);
+      model.rotation.fromArray(item.model.rotation);
+      model.scale.fromArray(item.model.scale);
+      const scaled = new THREE.Group();
+      scaled.scale.fromArray(item.scale);
+      scaled.add(model);
+      const placed = new THREE.Group();
+      placed.name = `pascal-item-${item.assetId ?? item.name}`;
+      placed.position.set(item.x * CELL_SIZE, item.y * CELL_SIZE, item.z * CELL_SIZE);
+      placed.quaternion.fromArray(item.quaternion);
+      placed.scale.setScalar(CELL_SIZE / METRES_PER_CELL);
+      placed.add(scaled);
+      // Each visit owns its geometry/material copies; the shared source survives disposal.
+      placed.traverse(child => {
+        if (child instanceof THREE.Mesh) {
+          child.geometry = child.geometry.clone();
+          child.material = Array.isArray(child.material)
+            ? child.material.map(material => material.clone()) : child.material.clone();
+        }
+      });
+      fallback.removeFromParent();
+      fallback.geometry.dispose();
+      (fallback.material as THREE.Material).dispose();
+      this.group.add(placed);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      console.warn(`Pascal item ${item.assetId ?? item.name} unavailable; using a stand-in.`, error);
+      if (stand) await this.furnish(stand, generation, fallback);
+    }
+  }
+
   enter(entrance: BuildingEntrance, storeyId?: string): void {
     const generation = ++this.generation;
     this.clear();
@@ -284,14 +375,20 @@ export class BuildingInterior {
     this.addProps(plan.props, generation, plan.accent);
     const furniture = [this.ready];
     for (const item of current?.items ?? []) {
-      const model = item.assetId ? PASCAL_FURNITURE[item.assetId] : undefined;
-      const mesh = this.box(model ? `fallback-${model}` : item.name,
+      const urls = pascalItemUrls(item.src);
+      const kenney = item.assetId ? PASCAL_FURNITURE[item.assetId] : undefined;
+      // The placeholder is Pascal's own: the item's box, standing on its origin.
+      const mesh = this.box(urls.length || kenney ? `fallback-${item.assetId ?? item.name}` : item.name,
         item.x, item.y, item.z, item.w, item.h, item.d, 0xab8b6a);
-      mesh.rotation.y = item.yaw;
+      mesh.quaternion.fromArray(item.quaternion);
+      mesh.position.sub(new THREE.Vector3(0, item.h / 2 * CELL_SIZE, 0))
+        .add(new THREE.Vector3(0, item.h / 2 * CELL_SIZE, 0).applyQuaternion(mesh.quaternion));
       const sin = Math.abs(Math.sin(item.yaw)), cos = Math.abs(Math.cos(item.yaw));
       const footprint = { ...item, w: item.w * cos + item.d * sin, d: item.w * sin + item.d * cos };
-      this.solids.push(footprint);
-      if (model) furniture.push(this.furnish({ ...footprint, model }, generation, mesh));
+      // Pieces on walls, ceilings or other furniture, and rugs, are not in the way.
+      if (item.mount === 'floor' && item.h * METRES_PER_CELL >= SOLID_ITEM_HEIGHT) this.solids.push(footprint);
+      if (urls.length) furniture.push(this.placePascalItem(item, urls, generation, mesh, kenney ? { ...footprint, model: kenney } : undefined));
+      else if (kenney) furniture.push(this.furnish({ ...footprint, model: kenney }, generation, mesh));
     }
     this.ready = Promise.all(furniture).then(() => {});
     this.lift = stacked ? this.placeLift(height) : null;

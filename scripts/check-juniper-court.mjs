@@ -134,7 +134,7 @@ try {
           name: storey.name,
           items: storey.items.length,
           beds: storey.items.filter(item => ['double-bed', 'single-bed'].includes(item.assetId)).length,
-          detailedFurniture: t.environment.children.filter(child => child.name.startsWith('kenney-')).length,
+          detailedFurniture: t.environment.children.filter(child => child.name.startsWith('pascal-item-')).length,
           blockedRooms: rooms.filter(room => !roomPoints.some(point => includesPoint(room.polygon, point))).map(room => room.name),
         });
         const inside = new THREE.Scene();
@@ -173,7 +173,7 @@ try {
   }
   assert.deepEqual(result.floors.map(floor => floor.items), [15, 16, 18]);
   assert.deepEqual(result.floors.map(floor => floor.beds), [1, 1, 3]);
-  assert.ok(result.floors.every(floor => floor.detailedFurniture > 10), JSON.stringify(result.floors));
+  assert.ok(result.floors.every(floor => floor.detailedFurniture === floor.items), JSON.stringify(result.floors));
   for (const floor of result.floors) assert.deepEqual(floor.blockedRooms, [], floor.name);
   assert.deepEqual(errors, []);
   if (process.env.QA_OUTPUT) {

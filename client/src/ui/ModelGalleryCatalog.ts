@@ -10,6 +10,7 @@ import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
+import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
@@ -17,9 +18,11 @@ interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
 export interface GalleryModel {
   id: string;
   name: string;
-  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Props' | 'People' | 'Flora';
+  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Interiors' | 'Props' | 'People' | 'Flora';
   description: string;
   file?: string;
+  /** The credits file, when it is not ATTRIBUTION.txt beside the model. */
+  credit?: string;
   create?: () => GalleryObject | Promise<GalleryObject>;
 }
 
@@ -304,6 +307,15 @@ export function createGalleryCatalog(): GalleryModel[] {
             : loadBuildingModel(def.type).then(() => ({ object: factory.createGalleryModel(def.type) })) }),
     });
   }
+  const pascalUse = {
+    furniture: 'A furnishing', kitchen: 'A kitchen piece', bathroom: 'A bathroom fitting', appliance: 'An appliance',
+    outdoor: 'An outdoor piece', structure: 'A building fitting',
+  } as const;
+  for (const [id, name, kind] of PASCAL_ITEMS) models.push({
+    id: `pascal-items/${id}`, name, category: kind === 'outdoor' ? 'Props' : 'Interiors',
+    description: `${pascalUse[kind]} from the Pascal Editor catalogue. Pieces placed with Edit Design appear in the building when you walk in.`,
+    file: `models/pascal-items/${id}/model.glb`, credit: 'models/pascal-items/ATTRIBUTION.txt',
+  });
   return models;
 }
 

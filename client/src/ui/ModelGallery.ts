@@ -22,6 +22,7 @@ export class ModelGallery {
   private visible = false;
   private autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private previousFocus: HTMLElement | null = null;
+  private draco?: import('three/addons/loaders/DRACOLoader.js').DRACOLoader;
   private readonly viewport: HTMLDivElement;
   private readonly status: HTMLDivElement;
   private readonly list: HTMLDivElement;
@@ -140,6 +141,9 @@ export class ModelGallery {
     this.renderer?.forceContextLoss();
     this.renderer?.domElement.remove();
     this.renderer = undefined;
+    // Its decoding workers are started again on the next Pascal piece.
+    this.draco?.dispose();
+    this.draco = undefined;
     this.controls = undefined;
     this.camera = undefined;
     this.onClose();
@@ -279,7 +283,7 @@ export class ModelGallery {
     credit.replaceChildren();
     if (entry.file) {
       const link = document.createElement('a');
-      link.href = `${import.meta.env.BASE_URL}${entry.file.slice(0, entry.file.lastIndexOf('/'))}/ATTRIBUTION.txt`;
+      link.href = `${import.meta.env.BASE_URL}${entry.credit ?? `${entry.file.slice(0, entry.file.lastIndexOf('/'))}/ATTRIBUTION.txt`}`;
       link.textContent = 'Model credits & license'; link.target = '_blank'; link.rel = 'noopener'; credit.append(link);
     }
     this.status.textContent = 'Preparing the stage…';
@@ -287,7 +291,13 @@ export class ModelGallery {
     try {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
-      const gltf = entry.file ? await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      // The Pascal Editor's pieces are Draco-compressed.
+      if (entry.file?.startsWith('models/pascal-items/')) {
+        const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+        loader.setDRACOLoader(this.draco ??= new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
+      }
+      const gltf = entry.file ? await loader.loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
       const result = gltf ? { object: gltf.scene, dispose: undefined } : await entry.create!();
       if (revision !== this.revision || !this.visible || !this.scene) {
         if (result.dispose) result.dispose(); else disposeGalleryObject(result.object);
