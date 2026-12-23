@@ -314,7 +314,8 @@ let keepViewOnArrival = false;
 
 function beginCityLoad(label: string, keepView = false): void {
   keepViewOnArrival = keepView;
-  stopExploring();
+  // Another town is opening: no rising out of the street into the one being left.
+  stopExploring(false, false);
   lobby.hide();
   worldMap.hide();
   cityState = null;
@@ -902,9 +903,9 @@ function toggleExplore(kind: ExploreKind): void {
 
 /** Leaves explore mode, or stops waiting for a starting spot. */
 /** `chosen` when the player ended the trip, so they arrive in whichever town they stopped in. */
-function stopExploring(chosen = false): void {
+function stopExploring(chosen = false, glide = true): void {
   setExplorePicking(null);
-  exploreMode.stop(chosen);
+  exploreMode.stop(chosen, glide);
 }
 
 function openTownPlanner(): void {
@@ -1039,8 +1040,23 @@ function carryTripAcrossBorder(cityId: string): void {
   const dx = Math.floor(at.x / size), dz = Math.floor(at.z / size);
   if (!dx && !dz) return;
   const town = regionView.townAt(at.x * CELL_SIZE, at.z * CELL_SIZE);
-  if (town?.cityId === cityId) carryTripInto(town, dx, dz, size);
+  if (town?.cityId !== cityId || crossing) return;
+  // The trip goes on while the town is opened behind it: no loading screen, no new start.
+  crossing = { cityId, dx: dx * size, dz: dz * size };
+  (async () => {
+    await gameClient.leave(playerId);
+    await gameClient.joinCity(cityId, currentPlayerName, playerId);
+  })().catch(() => {
+    if (crossing?.cityId !== cityId) return;
+    crossing = null;
+    // The quiet way failed: take the trip over the long way, through the loading screen.
+    if (exploreMode.isActive()) carryTripInto(town, dx, dz, size);
+    else travelToCity(town.cityId, town.name);
+  });
 }
+
+/** A trip crossing into another town, which is opening behind it: its origin, in the last town's cells. */
+let crossing: { cityId: string; dx: number; dz: number } | null = null;
 
 /**
  * Opens a town of the region with the trip carried into it, at the same spot in
@@ -1054,10 +1070,14 @@ function carryTripInto(town: { cityId: string; name: string }, dx: number, dz: n
   travelToCity(town.cityId, town.name);
   pendingExploreSession = session;
   restoreExploreOnArrival = true;
+  carriedTrip = true;
   exploreRestoreElapsed = 0;
   exploreSessionStore.save(session);
   return true;
 }
+
+/** The trip waiting to resume was carried over from another town, so it goes on without a glide. */
+let carriedTrip = false;
 
 /** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
 let arrivalLook: { cityId: string; x: number; z: number } | null = null;
@@ -1293,8 +1313,25 @@ connect({
       busLineEditor.close();
       cityRenderer.clearConstruction();
     }
-    if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
-      exploreMode.stop();
+    // A trip that crossed into this town goes on in it, moved into its cells.
+    const crossed = crossing?.cityId === city.id && cityState?.id !== city.id && exploreMode.isActive() ? crossing : null;
+    if (crossing?.cityId === city.id || !exploreMode.isActive()) crossing = null;
+    if (crossed) {
+      exploreMode.rebase(crossed.dx, crossed.dz);
+      buildingCard.hide();
+      cityRenderer.setSelectedBuilding(null);
+      // The town left is taken down here, as opening one through the loading screen does, and
+      // the new one drawn below before the next frame: the town just left joins the region around.
+      setToolMode('pointer');
+      cityRenderer.clear();
+      edgeRoadIndicator.clear();
+      unconnectedRoadOverlay.clear();
+      utilityExportIndicator.clear();
+      contractPanel.hide();
+      const target = cameraController.getTarget();
+      cameraController.lookAt(target.x - crossed.dx * CELL_SIZE, target.z - crossed.dz * CELL_SIZE);
+    } else if (cityState?.id !== city.id || (city.tick === 0 && cityState.tick > 0)) {
+      exploreMode.stop(false, false);
       buildingCard.hide();
       cityRenderer.setSelectedBuilding(null);
       // A trip that ended here keeps its zoom on the spot; otherwise the city fills the screen.
@@ -1315,7 +1352,7 @@ connect({
     utilityLayerEditor.update(city);
     refreshConnectionPoints(city);
     if (!sameCity) {
-      carManager.clear();
+      carManager.clear(crossed ?? undefined);
       boatManager.clear();
       trainManager.clear();
     }
@@ -1948,7 +1985,7 @@ const worldMap = new WorldMap(uiRoot, {
 
 /** Clears the town on screen and goes back to the globe. */
 function closeCity(): void {
-  exploreMode.stop();
+  exploreMode.stop(false, false);
   setReadOnlyCity(false);
   cityState = null;
   cityRenderer.clear();
@@ -2001,7 +2038,7 @@ const gameMenu = new GameMenu(uiRoot, {
       footerIndicator.toast('Read-only view — cannot restart', 2500);
       return;
     }
-    exploreMode.stop();
+    exploreMode.stop(false, false);
     cityRenderer.clear();
     edgeRoadIndicator.clear();
     unconnectedRoadOverlay.clear();
@@ -2251,6 +2288,8 @@ window.addEventListener('keydown', (e) => {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
+  } else if (exploreMode.isMapOpen()) {
+    exploreMode.closeMap();
   } else if (exploreMode.isShopping()) {
     exploreMode.closeShop();
   } else if (exploreMode.isBuilding()) {
@@ -2287,8 +2326,8 @@ window.addEventListener('keydown', (e) => {
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
 
-  // In a shop, the keys are the gallery's.
-  if (exploreMode.isShopping()) return;
+  // In a shop or on the map, the keys are the gallery's or the map's.
+  if (exploreMode.isShopping() || exploreMode.isMapOpen()) return;
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
     toggleExplore(exploreKey);
@@ -2425,7 +2464,10 @@ function gameLoop(now = performance.now()): void {
   if (cityState && pendingExploreSession && (savedTileReady || exploreRestoreElapsed >= 10)) {
     const session = pendingExploreSession;
     pendingExploreSession = null;
-    if (exploreMode.restore(session, cityRenderer.getOperatingCity() ?? cityState)) {
+    // A trip carried over a border goes on at street level; one resumed on opening the game sinks into it.
+    const glide = !carriedTrip;
+    carriedTrip = false;
+    if (exploreMode.restore(session, cityRenderer.getOperatingCity() ?? cityState, glide)) {
       if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
       setExplorePicking(null);
       mapInput.enabled = false;

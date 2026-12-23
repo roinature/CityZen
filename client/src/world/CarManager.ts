@@ -934,7 +934,21 @@ export class CarManager {
     }
   }
 
-  clear(): void {
+  /**
+   * Takes every car away. With `keepDriven`, the car the player is driving stays, moved into the
+   * cells of a town whose origin is (dx, dz) cells from this one's: the trip goes on into it.
+   */
+  clear(keepDriven?: { dx: number; dz: number }): void {
+    const driven = keepDriven ? this.cars.filter(car => car.manual === 'driving') : [];
+    for (const car of driven) {
+      this.batches.release(car.mesh);
+      car.x -= keepDriven!.dx;
+      car.z -= keepDriven!.dz;
+      car.service = undefined;
+      car.garage = undefined;
+      car.leader = null;
+    }
+    this.cars = this.cars.filter(car => !driven.includes(car));
     this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear(); this.constructionReachable.clear();
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
@@ -949,7 +963,7 @@ export class CarManager {
     for (const car of this.cars) this.removeMesh(car);
     this.batches.clear();
     this.lamps.clear();
-    this.cars = [];
+    this.cars = driven;
     this.expected = [];
     this.riding = null;
     this.takenStalls.clear();

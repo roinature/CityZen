@@ -32,7 +32,7 @@ import { SHOPS, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } 
 import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlayerArrow, paintTileImage } from './MapPaint.js';
 import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
 import { ExploreMap } from './ExploreMap.js';
-import { tilePois, type Poi } from './PointsOfInterest.js';
+import { POI_CATEGORIES, tilePois, type Poi } from './PointsOfInterest.js';
 import { METRES_PER_CELL } from './types.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
@@ -460,8 +460,152 @@ export class ExploreMode {
     this.shopPanel?.close();
   }
 
+  // ── Map and GPS ───────────────────────────────────────────
+
+  /** Whether the full map is open. */
+  isMapOpen(): boolean {
+    return this.map.isOpen();
+  }
+
+  openMap(): void {
+    if (!this.traveller || this.isShopping()) return;
+    this.releaseControls();
+    this.map.open();
+  }
+
+  closeMap(): void {
+    this.map.close();
+  }
+
+  /** Sends the GPS to a point, in cells of the town on screen. */
+  setWaypoint(at: Point, name: string): void {
+    if (!this.world.state) return;
+    this.waypoint = { x: at.x, z: at.z, name, cityId: this.world.state.id };
+    this.gps.reset();
+    this.guidance = null;
+    this.onNotice?.(`Waypoint set · ${name}`);
+  }
+
+  clearWaypoint(): void {
+    this.waypoint = null;
+    this.gps.reset();
+    this.guidance = null;
+    this.showGps();
+  }
+
+  /**
+   * The waypoint in cells of the town on screen. One set from another town of
+   * the region is moved over once that town's tile is found; null until then.
+   */
+  private waypointHere(): Waypoint | null {
+    const w = this.waypoint;
+    const state = this.world.state;
+    if (!w || !state) return null;
+    if (w.cityId === state.id) return w;
+    const size = this.world.size;
+    for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
+        if ((dx || dz) && this.world.region?.(dx, dz)?.town?.cityId === w.cityId) {
+          this.waypoint = { ...w, x: w.x + dx * size, z: w.z + dz * size, cityId: state.id };
+          return this.waypoint;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The roads of the whole region, as the GPS routes along them. */
+  private roadNetwork(): RoadNetwork {
+    const world = this.world, size = world.size;
+    return {
+      isRoad: (x, z) => world.surfaceAt(x + 0.5, z + 0.5) === 'road',
+      cost: (x, z) => 1 / Math.max(0.25, world.roadSpeedAt(x + 0.5, z + 0.5)),
+      minCost: 1 / FASTEST_ROAD,
+      bounds: { x0: -REGION_RADIUS * size, z0: -REGION_RADIUS * size, x1: (REGION_RADIUS + 1) * size, z1: (REGION_RADIUS + 1) * size },
+    };
+  }
+
+  /** Metres in a cell, as this trip's own gauge counts them. */
+  private metresPerCell(): number {
+    return this.traveller?.kind === 'drive' ? DRIVING_METRES_PER_CELL : METRES_PER_CELL;
+  }
+
+  /** Keeps the GPS's route and instruction up to date; announces arrival. */
+  private updateGps(dt: number): void {
+    const me = this.traveller!;
+    const target = this.waypointHere();
+    if (!target) {
+      this.guidance = null;
+      this.showGps();
+      return;
+    }
+    // Drivers and walkers keep to the streets; in the air, at sea or along for the ride, it points the way.
+    const roads = me.kind === 'drive' || me.kind === 'walk' ? this.roadNetwork() : null;
+    this.guidance = this.gps.update(dt, me, me.yaw, target, roads);
+    if (!this.guidance) {
+      this.onNotice?.(`You have arrived · ${target.name}`);
+      this.clearWaypoint();
+      return;
+    }
+    this.showGps();
+  }
+
+  /** The GPS panel: the next instruction, where to, and how far. */
+  private showGps(): void {
+    const g = this.guidance;
+    const target = this.waypoint;
+    this.gpsEl.hidden = !g || !target;
+    if (!g || !target) return;
+    const metres = this.metresPerCell();
+    const turnIn = formatDistance(g.turnIn, metres);
+    const main = g.turn === 'left' || g.turn === 'right'
+      ? g.turnIn < 0.8 ? `Turn ${g.turn} now` : `Turn ${g.turn} in ${turnIn}`
+      : g.turn === 'uturn' ? 'Turn around'
+      : g.turn === 'arrive' ? `Arrive in ${turnIn}`
+      : g.turn === 'direct' ? `Head this way · ${turnIn}`
+      : `Continue · ${turnIn}`;
+    const sub = `${target.name} · ${formatDistance(g.remaining, metres)}${g.onRoads ? '' : ' as the crow flies'}`;
+    if (this.gpsMain.textContent !== main) this.gpsMain.textContent = main;
+    if (this.gpsSub.textContent !== sub) this.gpsSub.textContent = sub;
+    const icon = TURN_ICONS[g.turn];
+    if (this.gpsIcon.textContent !== icon) this.gpsIcon.textContent = icon;
+    // Off the roads the arrow turns with the view, towards the waypoint.
+    const me = this.traveller!;
+    const angle = g.turn === 'direct' ? angleBetween(g.bearing, me.heading ?? me.yaw) : 0;
+    this.gpsIcon.style.transform = angle ? `rotate(${angle.toFixed(3)}rad)` : '';
+  }
+
+  /** Every place on the map: the town on screen's (shops included) and the region's other tiles'. */
+  private allPois(): Poi[] {
+    const state = this.world.state;
+    if (!state) return [];
+    if (!this.homePois) {
+      this.homePois = tilePois(state.grid, id => this.world.typeOf(id), 0, 0, state.name);
+    }
+    const shops: Poi[] = this.world.shopDoors().map(door => ({
+      key: door.key, x: door.x, z: door.z, name: door.name ?? SHOPS[door.shop!].name,
+      category: 'shop', town: state.name, icon: SHOPS[door.shop!].icon,
+    }));
+    const all = [...this.homePois, ...shops];
+    const size = this.world.size;
+    for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
+        const tile = (dx || dz) ? this.world.region?.(dx, dz) : null;
+        if (!tile) continue;
+        let cached = this.tilePoiCache.get(tile);
+        if (!cached || cached.dx !== dx || cached.dz !== dz) {
+          cached = { dx, dz, pois: tilePois(tile.grid, id => tile.typeOf(id), dx * size, dz * size, tile.town?.name) };
+          this.tilePoiCache.set(tile, cached);
+        }
+        all.push(...cached.pois);
+      }
+    }
+    return all;
+  }
+
   private openShop(kind: ShopKind): void {
     if (!this.shopPanel || this.building) return;
+    this.closeMap();
     this.releaseControls();
     this.shopPanel.open(kind);
   }
@@ -740,13 +884,13 @@ export class ExploreMode {
       view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller ? t.y : undefined };
   }
 
-  restore(session: ExploreSession, state: CityState): boolean {
+  restore(session: ExploreSession, state: CityState, glide = true): boolean {
     if (session.cityId !== state.id) return false;
     this.helicopter = session.helicopter;
     this.aircraftPicker.querySelector('select')!.value = this.helicopter;
     // Traffic is regenerated on reload. If the former ride is gone, resume on foot nearby.
-    const started = this.start(session.kind, state, session, session)
-      || this.start('walk', state, session, session);
+    const started = this.start(session.kind, state, session, session, glide)
+      || this.start('walk', state, session, session, glide);
     if (started) this.setView(Math.min(session.view, this.traveller!.views.length - 1));
     return started;
   }
@@ -764,8 +908,10 @@ export class ExploreMode {
    * Sets off near a ground point (in cells), or near the view without one.
    * Returns false if there is nowhere suitable close enough.
    */
-  start(kind: ExploreKind, state: CityState, at?: { x: number; z: number }, resume?: ExploreSession): boolean {
-    if (this.traveller) this.stop();
+  start(kind: ExploreKind, state: CityState, at?: { x: number; z: number }, resume?: ExploreSession, glide = true): boolean {
+    // Setting off from the overview sinks into the street; changing one trip for another cuts.
+    const from = glide && !this.traveller ? this.cameraController.overviewPose() : undefined;
+    if (this.traveller) this.stop(false, false);
     this.world.sync(state);
     this.paintCityImage(state);
 
@@ -785,7 +931,7 @@ export class ExploreMode {
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.officers.group);
-    this.sceneManager.setCloseUp(true);
+    this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
     document.body.classList.add('driving');
     return true;
@@ -933,12 +1079,45 @@ export class ExploreMode {
     this.world.payService = payer;
   }
 
-  /** Ends the trip; `chosen` when the player stopped it themselves, so they arrive where they are. */
-  stop(chosen = false): void {
+  /**
+   * The town on screen is now the one whose origin is (dx, dz) cells from the last: the trip
+   * goes on as it was, moved into the new town's cells. The police of the last town give up.
+   */
+  rebase(dx: number, dz: number): void {
     const traveller = this.traveller;
     if (!traveller) return;
+    traveller.x -= dx;
+    traveller.z -= dz;
+    const shift = new THREE.Vector3(dx * CELL_SIZE, 0, dz * CELL_SIZE);
+    this.camPos.sub(shift);
+    this.camLook.sub(shift);
+    // Moved now, not next frame: the new town may be drawn before the trip moves again.
+    traveller.object.position.sub(shift);
+    this.sceneManager.camera.position.sub(shift);
+    this.sceneManager.camera.updateMatrixWorld();
+    this.gunfire.clear();
+    this.wanted.clear();
+    this.pursuit.reset();
+    this.officers.clear();
+    this.wantedEl.hidden = true;
+    this.wantedShown = '';
+    this.world.traffic.setPlayer(null);
+    this.townKey = null;
+  }
+
+  /**
+   * Ends the trip; `chosen` when the player stopped it themselves, so they arrive where they are.
+   * The camera rises back to the overview unless `glide` is false, as when another town is opened.
+   */
+  stop(chosen = false, glide = true): void {
+    const traveller = this.traveller;
+    if (!traveller) return;
+    const camera = this.sceneManager.camera;
+    const from = glide ? { position: camera.position.clone(), quaternion: camera.quaternion.clone() } : undefined;
     this.traveller = null;
     this.closeShop();
+    this.closeMap();
+    this.gpsEl.hidden = true;
     this.signs.group.removeFromParent();
     this.shopDoors.group.removeFromParent();
     this.gunfire.group.removeFromParent();
@@ -958,7 +1137,7 @@ export class ExploreMode {
     traveller.dispose();
     this.world.traffic.setPlayer(null);
     this.ocean?.setVisible(false);
-    this.sceneManager.setCloseUp(false);
+    this.sceneManager.setCloseUp(false, from);
     this.sceneManager.setPerspective(this.cameraController.isPerspectiveView());
     this.cameraController.lookAt(traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
     this.hud.hidden = true;
@@ -970,7 +1149,7 @@ export class ExploreMode {
     const traveller = this.traveller;
     if (!traveller) return;
     if (!state) {
-      this.stop();
+      this.stop(false, false);
       return;
     }
     if (this.world.sync(state)) this.paintCityImage(state);
@@ -982,8 +1161,8 @@ export class ExploreMode {
 
     const dt = Math.min(deltaTime, 0.05);
     const k = this.keys, t = this.touch;
-    // Parked to build, or in a shop: hold the brake where there is one (a passenger just rides on).
-    if (this.building || this.isShopping()) traveller.update(dt, {
+    // Parked to build, in a shop or reading the map: hold the brake where there is one (a passenger just rides on).
+    if (this.building || this.isShopping() || this.map.isOpen()) traveller.update(dt, {
       ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
       use: false, door: false, lookX: this.look.x, lookY: this.look.y,
     }, this.world);
@@ -1018,12 +1197,14 @@ export class ExploreMode {
       if (this.traveller) this.traveller.handoff = null;
     }
     const current = this.traveller!;
-    this.crosshair.hidden = !(current instanceof WalkTraveller && current.armed) || this.building || this.isShopping();
+    this.crosshair.hidden = !(current instanceof WalkTraveller && current.armed) || this.building || this.isShopping() || this.map.isOpen();
     const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
     this.showTown();
+    this.updateGps(dt);
     this.drawMinimap();
+    this.map.draw();
     const [value, unit] = current.gauge();
     this.speedEl.textContent = value;
     this.unitEl.textContent = current instanceof CarTraveller ? `${unit} · ${current.gearLabel()}` : unit;
@@ -1064,6 +1245,16 @@ export class ExploreMode {
       e.preventDefault();
       return;
     }
+    // M opens and closes the map; while it is open, the other keys are its own.
+    if (e.code === 'KeyM' && !this.building && !this.isShopping()) {
+      if (down && !e.repeat) {
+        if (this.map.isOpen()) this.closeMap();
+        else this.openMap();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (this.map.isOpen()) return;
     // In a shop the keys are the gallery's; E walks back out, as it walked in.
     if (this.isShopping()) {
       if (down && !e.repeat && e.code === 'KeyE') {
@@ -1113,6 +1304,7 @@ export class ExploreMode {
   /** One pixel block per cell; redrawn only when the city changes. */
   private paintCityImage(state: CityState): void {
     paintTileImage(this.cityImage, state.grid, id => this.world.typeOf(id));
+    this.homePois = null;
   }
 
   /** The picture of the tile at this offset from the town on screen; null where the player can't go. */
@@ -1173,6 +1365,25 @@ export class ExploreMode {
         if (image) ctx.drawImage(image, dx * size, dz * size, size, size);
       }
     }
+    // The GPS route from here: along the roads, or a dashed line straight there.
+    const target = this.guidance && this.waypointHere();
+    if (target) {
+      const route = this.guidance!.onRoads ? this.gps.getRoute() : null;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(me.x, me.z);
+      for (const p of route ? route.slice(this.gps.getLeg() + 1) : [target]) ctx.lineTo(p.x, p.z);
+      if (route) {
+        ctx.strokeStyle = '#1b1b1b';
+        ctx.lineWidth = 6 / scale;
+        ctx.stroke();
+      } else ctx.setLineDash([5 / scale, 4 / scale]);
+      ctx.strokeStyle = ROUTE_COLOR;
+      ctx.lineWidth = 3.5 / scale;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     const near = (x: number, z: number) => Math.abs(x - me.x) <= radius * 1.5 && Math.abs(z - me.z) <= radius * 1.5;
     ctx.fillStyle = '#f5f5f0';
     for (const car of this.world.traffic.getCars()) {
@@ -1193,6 +1404,17 @@ export class ExploreMode {
       ctx.lineTo(train.x - hx * train.length, train.z - hz * train.length);
       ctx.stroke();
     }
+    // Places of interest: a dot in their category's colour (shops come next, in their own).
+    ctx.lineWidth = 0.12;
+    ctx.strokeStyle = '#ffffff';
+    for (const poi of this.allPois()) {
+      if (poi.category === 'shop' || !near(poi.x, poi.z)) continue;
+      ctx.fillStyle = POI_CATEGORIES[poi.category].color;
+      ctx.beginPath();
+      ctx.arc(poi.x, poi.z, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     // Shops: a dot in each one's colour.
     for (const door of this.world.shopDoors()) {
       if (!near(door.x, door.z)) continue;
@@ -1210,20 +1432,27 @@ export class ExploreMode {
     }
     ctx.restore();
 
+    // The waypoint: a pin where it is, or held at the rim pointing the way when it is out of sight.
+    if (target) {
+      const ox = (target.x - me.x) * scale, oz = (target.z - me.z) * scale;
+      const c = Math.cos(turn), s = Math.sin(turn);
+      let px = ox * c - oz * s, py = ox * s + oz * c;
+      const rim = r - 9, out = Math.hypot(px, py);
+      if (out > rim) {
+        px *= rim / out;
+        py *= rim / out;
+        ctx.beginPath();
+        ctx.arc(r + px, r + py, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff4fa3';
+        ctx.strokeStyle = '#1b1b1b';
+        ctx.lineWidth = 1.5;
+        ctx.fill();
+        ctx.stroke();
+      } else drawPin(ctx, r + px, r + py, 12);
+    }
+
     // The player: an arrow the way they face, up unless the camera looks elsewhere.
-    ctx.translate(r, r);
-    ctx.rotate(heading - me.yaw);
-    ctx.fillStyle = '#ff6d3a';
-    ctx.strokeStyle = '#1b1b1b';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(6, 6);
-    ctx.lineTo(0, 3);
-    ctx.lineTo(-6, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    drawPlayerArrow(ctx, r, r, heading - me.yaw);
     ctx.restore();
 
     // North (-z) sits at canvas angle -90° before the map is turned.

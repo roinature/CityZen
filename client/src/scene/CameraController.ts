@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, clamp, getEffectiveSize, getStarterEntranceX, type CityState } from '@cityzen/shared';
-import type { SceneManager } from './SceneManager.js';
+import type { CameraPose, SceneManager } from './SceneManager.js';
 import { groundAt } from '../world/ground.js';
 
 const START_ANGLE = Math.PI / 4;
@@ -218,6 +218,18 @@ export class CameraController {
   /** Ground height at a world point; outside the plot the nearest edge holds. */
   private groundUnder(point: THREE.Vector3): number {
     return groundAt(point.x / CELL_SIZE, point.z / CELL_SIZE);
+  }
+
+  /**
+   * Where the overview's camera stands, as a perspective camera framing the same ground
+   * even when the view is orthographic: where a glide down to the street sets off from.
+   */
+  overviewPose(): CameraPose {
+    const position = this.offset.clone().setLength(this.sceneManager.getViewDistance()).add(this.target);
+    position.y = Math.max(position.y, this.groundUnder(position) + CAMERA_CLEARANCE);
+    const quaternion = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().lookAt(position, this.target, THREE.Object3D.DEFAULT_UP));
+    return { position, quaternion };
   }
 
   getTarget(): THREE.Vector3 {

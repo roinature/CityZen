@@ -6,6 +6,18 @@ import { streetDetail } from '../world/StreetTextures.js';
 
 /** Vertical field of view of the perspective camera. */
 const FOV = 40;
+/** Seconds the camera takes to sink from the overview to the street, and to rise back out of it. */
+const GLIDE_DOWN = 1.8;
+const GLIDE_UP = 1.5;
+
+/** Where a camera stands and which way it faces. */
+export interface CameraPose {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+}
+
+/** Slow at both ends, like the sun easing to the horizon and up from it. */
+const easeInOut = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 
 export class SceneManager {
   scene: THREE.Scene;
@@ -27,6 +39,15 @@ export class SceneManager {
   private frustumSize = 50;
   /** Close-up mode for a camera riding along at street level. */
   private closeUp = false;
+  /** How far the haze and near plane have come to the street's (1) from the overview's (0). */
+  private closeness = 0;
+  /**
+   * A camera move under way between the overview and the street: each frame the view is
+   * drawn part way from `from` to wherever the controllers put the camera, so it follows them.
+   */
+  private glide: { from: CameraPose; closeFrom: number; elapsed: number; duration: number } | null = null;
+  private glideClock = 0;
+  private readonly heldPose: CameraPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   /** At street level, draw photographed surfaces and ambient occlusion (StreetTextures, PostProcessing). */
   streetLook = true;
 
@@ -95,11 +116,12 @@ export class SceneManager {
   }
 
   get camera(): THREE.OrthographicCamera | THREE.PerspectiveCamera {
-    return this.perspective ? this.perspectiveCamera : this.orthographic;
+    return this.isPerspective() ? this.perspectiveCamera : this.orthographic;
   }
 
+  /** Perspective throughout a glide: an orthographic view comes in, or goes out, at its end. */
   isPerspective(): boolean {
-    return this.perspective;
+    return this.perspective || !!this.glide;
   }
 
   setPerspective(perspective: boolean): void {
@@ -122,31 +144,47 @@ export class SceneManager {
     orthographic.updateProjectionMatrix();
 
     const distance = this.getViewDistance();
+    // Haze starts beyond the city in overview, or softly across distant blocks at street level;
+    // on the way between them it closes in, or lifts, as the camera sinks or rises.
+    const k = this.closeness;
+    const between = (street: number, overview: number) => Math.exp(THREE.MathUtils.lerp(Math.log(overview), Math.log(street), k));
     perspectiveCamera.aspect = aspect;
-    perspectiveCamera.near = this.closeUp ? 0.03 : Math.max(0.2, distance * 0.04);
+    perspectiveCamera.near = between(0.03, Math.max(0.2, distance * 0.04));
     perspectiveCamera.updateProjectionMatrix();
-    // Haze starts beyond the city in overview, or softly across distant blocks at street level.
-    if (this.closeUp) {
-      this.fog.near = 24;
-      this.fog.far = 165;
-    } else {
-      this.fog.near = distance + 60;
-      this.fog.far = distance * 2 + 420;
-    }
+    this.fog.near = between(24, distance + 60);
+    this.fog.far = between(165, distance * 2 + 420);
     if (this.scene.background instanceof THREE.Color) this.fog.color = this.scene.background;
-    this.scene.fog = this.perspective ? this.fog : null;
+    this.scene.fog = this.isPerspective() ? this.fog : null;
   }
 
   /** How far anything can be seen through the haze at street level; Infinity otherwise. */
   getDrawDistance(): number {
-    return this.closeUp && this.perspective ? this.fog.far : Infinity;
+    return this.closeness >= 1 && this.isPerspective() ? this.fog.far : Infinity;
   }
 
-  /** A perspective view from just behind a car, with a near plane to match. */
-  setCloseUp(closeUp: boolean): void {
+  /**
+   * A perspective view from just behind a car, with a near plane to match. With `from`, the
+   * camera glides there from that pose (or back up out of it) instead of cutting.
+   */
+  setCloseUp(closeUp: boolean, from?: CameraPose): void {
     this.closeUp = closeUp;
     if (closeUp) this.perspective = true;
+    if (from) {
+      this.glide = {
+        from: { position: from.position.clone(), quaternion: from.quaternion.clone() },
+        closeFrom: this.closeness, elapsed: 0, duration: closeUp ? GLIDE_DOWN : GLIDE_UP,
+      };
+      this.glideClock = performance.now();
+    } else {
+      this.glide = null;
+      this.closeness = closeUp ? 1 : 0;
+    }
     this.updateProjection();
+  }
+
+  /** Whether the camera is gliding between the overview and the street. */
+  isGliding(): boolean {
+    return !!this.glide;
   }
 
   getFrustumSize(): number {
@@ -169,9 +207,39 @@ export class SceneManager {
 
   render(): void {
     if (this.adaptive) this.setResolutionScale(this.adaptive.frame(performance.now() / 1000));
-    const street = this.streetLook && this.closeUp && this.perspective;
+    const camera = this.camera;
+    const glide = this.glide;
+    let e = 1;
+    if (glide) {
+      const now = performance.now();
+      // A stalled frame (a town loading) moves the glide on by no more than a tenth of a second.
+      glide.elapsed += Math.min(0.1, (now - this.glideClock) / 1000);
+      this.glideClock = now;
+      const t = Math.min(1, glide.elapsed / glide.duration);
+      e = easeInOut(t);
+      this.closeness = THREE.MathUtils.lerp(glide.closeFrom, this.closeUp ? 1 : 0, e);
+      if (t >= 1) {
+        this.glide = null;
+        this.updateProjection();
+      } else {
+        this.updateProjection();
+        // Drawn part way there; the camera is put back after, for the controllers to carry on from.
+        this.heldPose.position.copy(camera.position);
+        this.heldPose.quaternion.copy(camera.quaternion);
+        camera.position.lerpVectors(glide.from.position, this.heldPose.position, e);
+        camera.quaternion.slerpQuaternions(glide.from.quaternion, this.heldPose.quaternion, e);
+        camera.updateMatrixWorld();
+      }
+    }
+    const street = this.streetLook && this.closeness > 0.5 && this.isPerspective();
     streetDetail.value = street ? 1 : 0;
     this.post.ambientOcclusion = street;
-    this.post.render(this.scene, this.camera);
+    // The camera the frame was placed with: an orthographic view the glide ends in is placed from the next frame.
+    this.post.render(this.scene, camera);
+    if (e < 1) {
+      camera.position.copy(this.heldPose.position);
+      camera.quaternion.copy(this.heldPose.quaternion);
+      camera.updateMatrixWorld();
+    }
   }
 }
