@@ -1,0 +1,43 @@
+{
+  "source": "Shotgun_Model.fbx",
+  "sourceBytes": 450396,
+  "parts": [
+    "shotgun-barrel",
+    "shotgun-forend",
+    "shotgun-receiver",
+    "shotgun-slide-bars",
+    "shotgun-stock",
+    "shotgun-trigger"
+  ],
+  "sourceTriangles": 8627,
+  "triangles": 8627,
+  "bytes": 34528,
+  "compression": "KHR_draco_mesh_compression",
+  "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
+  "boundsMin": [
+    -0.283,
+    -0.0986,
+    -0.0203
+  ],
+  "boundsMax": [
+    0.6605,
+    0.0614,
+    0.0203
+  ],
+  "muzzle": [
+    0.66,
+    0.045
+  ],
+  "axis": "Y-up, barrel along +X, grip origin at (0, 0, 0) (matches createGun('shotgun'))",
+  "scale": 1.0557,
+  "lengthMetres": 0.9435,
+  "materials": [
+    "Shotgun blued steel barrel and magazine tube",
+    "Shotgun blued steel receiver",
+    "Shotgun walnut stock",
+    "Shotgun dark steel trigger and slide bars",
+    "Shotgun ribbed walnut pump forend"
+  ],
+  "notes": "Ithaca Model 37 pump shotgun: blued steel barrel and receiver, dark steel trigger and forend slide bars, walnut stock and ribbed forend, bead front sight.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}
