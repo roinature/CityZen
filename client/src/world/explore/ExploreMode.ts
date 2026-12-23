@@ -24,6 +24,9 @@ import { ShopPanel } from '../../ui/ShopPanel.js';
 import { ShopSigns } from './ShopSigns.js';
 import { Gunfire, type GunTargets } from './Gunfire.js';
 import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
+import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
+import { PoliceOfficers } from './PoliceOfficers.js';
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { SHOPS, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
 
 export type { ExploreKind } from './types.js';
@@ -94,6 +97,11 @@ const idle = (): Held => ({ forward: false, back: false, left: false, right: fal
 /** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
 const TAP_MS = 250;
 const TAP_PX = 5;
+/** A police car stopped within this many cells of the wanted lets its officers out, and again after these seconds. */
+const OFFICERS_OUT_WITHIN = 2.5;
+const OFFICERS_AGAIN_SECONDS = 45;
+/** What being shot down costs at the hospital. */
+const HOSPITAL_BILL = 500;
 
 /**
  * Explore mode: the player takes a car, goes on foot, flies a helicopter or
@@ -120,6 +128,16 @@ export class ExploreMode {
   private wantedEl: HTMLDivElement;
   private wantedShown = '';
   private callPolice: ((x: number, z: number) => boolean) | null = null;
+  /** The officers on foot after the explorer, their figures, and the explorer's health in the HUD. */
+  private pursuit = new Pursuit();
+  private officers = new PoliceOfficers();
+  private healthEl: HTMLDivElement;
+  private healthShown = -1;
+  private hurtEl: HTMLDivElement;
+  /** Police cars whose officers are out, and when (seconds of trip) they got out. */
+  private deployed = new WeakMap<object, number>();
+  private tripTime = 0;
+  private townPeople: GunTargets | null = null;
   private orbit = new CameraOrbit();
   /** Parked while the player builds: the map takes clicks, and drags still turn this camera. */
   private building = false;
@@ -280,7 +298,25 @@ export class ExploreMode {
     this.wantedEl.title = 'Wanted by the police';
     this.wantedEl.hidden = true;
     this.gunfire.onVictim = () => this.wanted.crime();
-    this.hud.append(this.crosshair, this.wantedEl, this.minimap, this.townEl, this.walletEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
+    this.healthEl = document.createElement('div');
+    this.healthEl.className = 'drive-health';
+    this.healthEl.title = 'Your health';
+    this.healthEl.hidden = true;
+    this.healthEl.append(document.createElement('span'));
+    this.hurtEl = document.createElement('div');
+    this.hurtEl.className = 'drive-hurt';
+    // The townspeople and the officers alike can be shot.
+    this.gunfire.targets = {
+      people: () => [...this.townPeople?.people() ?? [], ...this.pursuit.officers],
+      shoot: (walker, dx, dz, power) => {
+        if (!this.pursuit.officers.includes(walker as Officer)) return this.townPeople?.shoot(walker, dx, dz, power) ?? false;
+        // An officer down is worth two stars: one here, one as for anyone shot.
+        if (!this.pursuit.shoot(walker)) return false;
+        this.wanted.crime();
+        return true;
+      },
+    };
+    this.hud.append(this.hurtEl, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -399,7 +435,7 @@ export class ExploreMode {
 
   /** Who a bullet can hit, beyond the buildings and cars explore mode already knows. */
   setGunTargets(targets: GunTargets | null): void {
-    this.gunfire.targets = targets;
+    this.townPeople = targets;
   }
 
   /** Who sends a patrol car to a spot in the town on screen, in cells; false when there are none to send. */
@@ -410,6 +446,105 @@ export class ExploreMode {
   /** How many stars the police want the explorer by, 0 to 5. */
   getWanted(): number {
     return this.wanted.stars;
+  }
+
+  /** Arrested with this many stars: the fine, the gun, and the search is over. */
+  private bust(stars: number): void {
+    const { paid, gun } = this.wallet?.arrest(stars * FINE_PER_STAR) ?? { paid: 0, gun: null };
+    this.wanted.clear();
+    this.onNotice?.(`Busted · ${formatCash(paid)} fine${gun ? ` · ${gun.name} confiscated` : ''}`);
+  }
+
+  /**
+   * The officers on foot: out of any police car that has pulled up nearby,
+   * after the explorer, shooting once the stars call for it.
+   */
+  private updatePursuit(dt: number, grounded: boolean): void {
+    const me = this.traveller!;
+    const world = this.world;
+    const stars = this.wanted.stars;
+    this.tripTime += dt;
+    const walker = me instanceof WalkTraveller ? me : null;
+    const feet = walker ? walker.height : world.groundY(me.x, me.z);
+    if (stars) {
+      for (const car of world.traffic.getCars()) {
+        if (car.mesh.userData.vehicleModel !== 'police' || Math.abs(car.v) > 0.05) continue;
+        if (Math.hypot(car.x - me.x, car.z - me.z) > OFFICERS_OUT_WITHIN) continue;
+        if (this.tripTime - (this.deployed.get(car.mesh) ?? -Infinity) < OFFICERS_AGAIN_SECONDS) continue;
+        this.deployed.set(car.mesh, this.tripTime);
+        // One out of each front door.
+        for (const side of [-1, 1]) {
+          const x = car.x + Math.sin(car.yaw) * side * 0.16, z = car.z + Math.cos(car.yaw) * side * 0.16;
+          if (!this.footBlocked(x, z)) this.pursuit.spawn(x, z, car.yaw);
+        }
+      }
+    }
+    if (!this.pursuit.officers.length && this.pursuit.health >= FULL_HEALTH) {
+      this.showHealth();
+      return;
+    }
+    const tick = this.pursuit.update(dt, {
+      x: me.x, z: me.z, speed: me.v, stars,
+      reachable: grounded && !walker?.indoors && feet - world.groundY(me.x, me.z) < EXPLORE_HUMAN_HEIGHT,
+      exposure: me.kind === 'drive' ? 0.4 : 1,
+    }, {
+      blocked: (x, z) => this.footBlocked(x, z),
+      sight: (ax, az, bx, bz) => {
+        const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.05);
+        for (let i = 1; i < steps; i++) {
+          const x = ax + (bx - ax) * i / steps, z = az + (bz - az) * i / steps;
+          const y = world.groundY(x, z) + EXPLORE_HUMAN_HEIGHT * 0.75;
+          if (world.obstacles.hits(x, z, 0.004, y, y)) return false;
+        }
+        return true;
+      },
+    });
+    const chest = new THREE.Vector3(me.x * CELL_SIZE, feet + EXPLORE_HUMAN_HEIGHT * 0.7, me.z * CELL_SIZE);
+    this.officers.update(dt, this.pursuit.officers, (x, z) => world.groundY(x, z), chest);
+    const muzzle = new THREE.Vector3();
+    for (const shot of tick.shots) {
+      this.officers.muzzle(shot.officer, muzzle);
+      const end = chest.clone();
+      // A miss goes wide and on past.
+      if (!shot.hit) {
+        end.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.25))
+          .add(end.clone().sub(muzzle).normalize().multiplyScalar(1.5));
+      }
+      this.gunfire.shotFrom(muzzle, end, shot.hit);
+      if (shot.hit) {
+        this.hurtEl.classList.remove('drive-hurt-on');
+        void this.hurtEl.offsetWidth;
+        this.hurtEl.classList.add('drive-hurt-on');
+      }
+    }
+    if (tick.wasted) {
+      const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
+      this.wanted.clear();
+      this.pursuit.recover();
+      this.onNotice?.(`Wasted · ${formatCash(paid)} hospital bill`);
+    } else if (tick.arrested && stars) {
+      this.bust(stars);
+    }
+    this.showHealth();
+  }
+
+  /** Whether someone on foot cannot stand at a point of the street. */
+  private footBlocked(x: number, z: number): boolean {
+    const surface = this.world.surfaceAt(x, z);
+    if (surface === 'water' || surface === 'outside') return true;
+    const y = this.world.groundY(x, z);
+    return this.world.obstacles.hits(x, z, 0.03, y + 0.06, y + EXPLORE_HUMAN_HEIGHT);
+  }
+
+  /** The health bar: shown while hurt or wanted. */
+  private showHealth(): void {
+    const health = Math.round(this.pursuit.health);
+    const shown = health < FULL_HEALTH || this.wanted.stars > 0 ? health : -1;
+    if (shown === this.healthShown) return;
+    this.healthShown = shown;
+    this.healthEl.hidden = shown < 0;
+    (this.healthEl.firstElementChild as HTMLElement).style.width = `${Math.max(0, shown)}%`;
+    this.healthEl.classList.toggle('drive-health-low', shown >= 0 && shown <= 30);
   }
 
   /** Counts the wanted level on: sends the police, lets it fade out of their sight, and makes the arrest. */
@@ -426,10 +561,8 @@ export class ExploreMode {
     const grounded = me.kind === 'walk' ? !(me as WalkTraveller).flying : me.kind === 'drive';
     const tick = this.wanted.update(dt, grounded ? police : Math.max(police, 1), me.v);
     if (tick.call) this.callPolice?.(me.x, me.z);
-    if (tick.busted) {
-      const { paid, gun } = this.wallet?.arrest(tick.busted * FINE_PER_STAR) ?? { paid: 0, gun: null };
-      this.onNotice?.(`Busted · ${formatCash(paid)} fine${gun ? ` · ${gun.name} confiscated` : ''}`);
-    }
+    if (tick.busted) this.bust(tick.busted);
+    this.updatePursuit(dt, grounded);
     const stars = this.wanted.stars;
     const shown = `${stars}${this.wanted.cooling ? 'c' : ''}`;
     if (shown === this.wantedShown) return;
@@ -546,7 +679,7 @@ export class ExploreMode {
     this.releaseControls();
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.gunfire.group);
+    this.scene.add(this.signs.group, this.gunfire.group, this.officers.group);
     this.sceneManager.setCloseUp(true);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -706,6 +839,11 @@ export class ExploreMode {
     this.gunfire.clear();
     this.crosshair.hidden = true;
     this.wanted.clear();
+    this.pursuit.reset();
+    this.officers.clear();
+    this.officers.group.removeFromParent();
+    this.healthEl.hidden = true;
+    this.healthShown = -1;
     this.wantedEl.hidden = true;
     this.wantedShown = '';
     this.setBuilding(false);

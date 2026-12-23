@@ -3686,6 +3686,54 @@ body.driving .compass-indicator {
   to { opacity: 0.45; }
 }
 
+/* The explorer's health, under the stars */
+.drive-health {
+  position: fixed;
+  left: 50%;
+  top: 116px;
+  width: 150px;
+  height: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--hud-edge);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.drive-health[hidden] {
+  display: none;
+}
+
+.drive-health span {
+  display: block;
+  height: 100%;
+  background: #58c26a;
+  transition: width 0.15s;
+}
+
+.drive-health-low span {
+  background: #e0483a;
+}
+
+/* A bullet lands: the edges of the view flash red */
+.drive-hurt {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(200, 20, 20, 0.55) 100%);
+}
+
+.drive-hurt-on {
+  animation: drive-hurt-flash 0.45s ease-out;
+}
+
+@keyframes drive-hurt-flash {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 /* Where the gun in hand points: the middle of the view */
 .drive-crosshair {
   position: fixed;

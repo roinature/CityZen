@@ -46,6 +46,11 @@ export class Wanted {
     this.callDue = true;
   }
 
+  /** Shooting an officer is worth two. */
+  crimes(count: number): void {
+    for (let i = 0; i < count; i++) this.crime();
+  }
+
   clear(): void {
     this.level = this.sinceCrime = this.hidden = this.held = this.sinceCall = 0;
     this.callDue = false;

@@ -155,6 +155,14 @@ export class Gunfire {
     this.onShot?.(gun === 'shotgun' ? 1 : gun === 'rifle' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
   }
 
+  /** Someone else's shot, from `muzzle` to `end` (world units): its streak, flash and bang. */
+  shotFrom(muzzle: THREE.Vector3, end: THREE.Vector3, struck: boolean): void {
+    this.streakTo(muzzle, end);
+    this.puff(muzzle, 0xffc46b, 0.022, 0, true);
+    if (!struck) this.puff(end, 0xb9b4aa, 0.03, 0.05, false);
+    this.onShot?.(0.1);
+  }
+
   private streakTo(from: THREE.Vector3, to: THREE.Vector3): void {
     const t = this.tracers[this.nextTracer];
     this.nextTracer = (this.nextTracer + 1) % TRACERS;

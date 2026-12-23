@@ -531,6 +531,16 @@ export class WalkTraveller implements Traveller {
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
   }
 
+  /** Inside a building, where the street cannot reach. */
+  get indoors(): boolean {
+    return !!this.outside;
+  }
+
+  /** Height of the feet, in world units. */
+  get height(): number {
+    return this.y;
+  }
+
   /** Whether a gun is in hand and can be fired here, for the HUD's crosshair. */
   get armed(): boolean {
     return !!this.gun;

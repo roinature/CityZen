@@ -263,6 +263,15 @@ export class PlayerWallet {
     return { paid, gun };
   }
 
+  /** Pays a bill that cannot be refused, as much of it as there is cash for. Returns what was paid. */
+  bill(amount: number): number {
+    const paid = Math.max(0, Math.min(this.data.cash, Math.round(amount)));
+    if (!paid) return 0;
+    this.data.cash -= paid;
+    this.changed();
+    return paid;
+  }
+
   /** Adds money; whole dollars. */
   earn(amount: number): void {
     if (!(amount > 0)) return;
