@@ -711,7 +711,7 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
   model.traverse(child => {
-    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number }> | undefined;
+    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number; walkable?: boolean }> | undefined;
     if (!parts) return;
     for (const part of parts) {
       box.min.set(part.x - part.w / 2, 0, part.z - part.d / 2);
@@ -719,7 +719,8 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
       box.applyMatrix4(child.matrixWorld);
       boxes.push({ x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
         x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
-        top: box.max.y / CELL_SIZE - base, base });
+        top: box.max.y / CELL_SIZE - base, base,
+        walkable: part.walkable });
     }
   });
   const pump = model.getObjectByName('forma-pumping-station');

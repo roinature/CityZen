@@ -857,7 +857,8 @@ export class CityRenderer {
       const drivewayFacing = roads && isFleetBuilding(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
-      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}`;
+      const foundationInset = civicBay ? this.buildings.getFoundationInset(buildingFootprint(building)) : undefined;
+      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
@@ -871,7 +872,7 @@ export class CityRenderer {
         model = createServiceModel(building, style, grid, roads);
       } else {
         const { w, d } = getEffectiveSize(building.type, building.orientation);
-        model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation);
+        model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation, false, foundationInset);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
       model.position.y = this.ground?.padY(buildingFootprint(building)) ?? 0;
