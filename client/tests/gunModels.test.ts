@@ -28,7 +28,9 @@ const near = (a: number, b: number, tolerance: number, message: string) =>
 
 for (const [shape, dir, file, maxBytes] of [
   ['pistol', 'glock-17', 'glock-17.glb', 150_000],
+  ['revolver', 'korth-revolver', 'korth-revolver.glb', 150_000],
   ['rifle', 'ak-74', 'ak-74.glb', 400_000],
+  ['shotgun', 'shotgun', 'shotgun.glb', 150_000],
   ['sniper', 'awm-sniper', 'awm-sniper.glb', 400_000],
 ] as const) {
   test(`${dir} is a small Draco GLB in the procedural ${shape}'s frame`, async () => {
@@ -66,8 +68,8 @@ for (const [shape, dir, file, maxBytes] of [
   });
 }
 
-test('the pistol, rifle and sniper start as procedural stand-ins, and other guns have no model', async () => {
-  assert.equal(await loadGunModel('revolver'), null);
+test('the pistol, revolver, shotgun, rifle and sniper start as procedural stand-ins, and other guns have no model', async () => {
+  assert.equal(await loadGunModel('smg'), null);
   for (const shape of ['pistol', 'rifle', 'sniper', 'revolver', 'smg', 'shotgun'] as const) {
     const gun = createGun(shape);
     assert.equal(gun.name, `gun-${shape}`);
@@ -76,12 +78,12 @@ test('the pistol, rifle and sniper start as procedural stand-ins, and other guns
     disposeGun(gun);
     assert.equal(gun.userData.disposed, true);
   }
-  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'rifle', 'sniper']);
+  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'revolver', 'rifle', 'shotgun', 'sniper']);
 });
 
-test('the model gallery lists the Glock 17, the AK-74 and the AWM sniper', async () => {
+test('the model gallery lists the Glock 17, the Korth revolver, the AK-74, the pump shotgun and the AWM sniper', async () => {
   const catalog = createGalleryCatalog();
-  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb'], ['awm-sniper/awm-sniper', 'models/awm-sniper/awm-sniper.glb']]) {
+  for (const [id, file] of [['glock-17/glock-17', 'models/glock-17/glock-17.glb'], ['korth-revolver/korth-revolver', 'models/korth-revolver/korth-revolver.glb'], ['ak-74/ak-74', 'models/ak-74/ak-74.glb'], ['shotgun/shotgun', 'models/shotgun/shotgun.glb'], ['awm-sniper/awm-sniper', 'models/awm-sniper/awm-sniper.glb']]) {
     const entry = catalog.find(model => model.id === id);
     assert.ok(entry, `${id} in the gallery`);
     assert.equal(entry!.file, file);

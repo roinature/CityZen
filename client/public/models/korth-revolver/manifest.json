@@ -1,0 +1,56 @@
+{
+  "source": "Separated_Korth.fbx",
+  "sourceBytes": 1604928,
+  "sourceTriangles": 17674,
+  "sourceParts": [
+    "Barrel",
+    "Barrel_Lug",
+    "Barrel_Plate",
+    "Compensator_Bottom",
+    "Compensator_Upper",
+    "Cylinder",
+    "Extractor_Rod",
+    "Frame",
+    "Frame_Bottom",
+    "Frame_Bottom_Screw",
+    "Frame_Upper",
+    "FrontSight",
+    "FrontSight_Cylinder",
+    "Grip",
+    "Hammer",
+    "RearSight",
+    "RearSight_Adjustable",
+    "RearSight_Adjustable_Cylinder",
+    "Release",
+    "Stopper",
+    "Trigger",
+    "Yoke"
+  ],
+  "triangles": 17674,
+  "bytes": 88088,
+  "compression": "KHR_draco_mesh_compression",
+  "boundsMin": [
+    -0.0427,
+    -0.0925,
+    -0.0167
+  ],
+  "boundsMax": [
+    0.2299,
+    0.0402,
+    0.0167
+  ],
+  "muzzle": [
+    0.23,
+    0.038
+  ],
+  "axis": "Y-up, barrel along +X, grip at the origin (matches createGun('revolver'))",
+  "scale": 0.8374,
+  "materials": [
+    "Korth revolver polished stainless steel",
+    "Korth revolver satin steel sights",
+    "Korth revolver dark blued steel controls",
+    "Korth revolver dark walnut grip"
+  ],
+  "notes": "The 22 separated parts share one origin and arrive assembled. Polished stainless steel frame, barrel, cylinder and compensator, dark blued trigger and hammer, satin steel sights, dark walnut grip.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}
