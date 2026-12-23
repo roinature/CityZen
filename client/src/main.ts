@@ -2555,6 +2555,8 @@ window.addEventListener('keydown', (e) => {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
     secondaryToolbar.setExploreOpen(false);
+  } else if (exploreMode.isWheelOpen()) {
+    exploreMode.closeWheel();
   } else if (exploreMode.isMapOpen()) {
     exploreMode.closeMap();
   } else if (exploreMode.isShopping()) {
@@ -2594,7 +2596,7 @@ window.addEventListener('keydown', (e) => {
   if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || townCartDialog.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
 
   // In a shop or on the map, the keys are the gallery's or the map's.
-  if (exploreMode.isShopping() || exploreMode.isMapOpen()) return;
+  if (exploreMode.isShopping() || exploreMode.isMapOpen() || exploreMode.isWheelOpen()) return;
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
   if (exploreKey) {
     toggleExplore(exploreKey);

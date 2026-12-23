@@ -3,7 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { damageVehicle } from '../CarDamage.js';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { bodyExtents } from '../VehicleExtents.js';
-import { GUN_SPECS, scatter, traceShot, type ShotCar, type ShotPerson, type Vec3 } from './Ballistics.js';
+import { GUN_SPECS, scatter, traceShot, type ShotCar, type ShotPerson, type ShotScene, type Vec3 } from './Ballistics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { GunShape } from './PlayerWallet.js';
 
@@ -109,10 +109,12 @@ export class Gunfire {
    * world units; the camera's line through the crosshair), starting `from`
    * along it, past the one who shoots. Their streaks are drawn from `muzzle`.
    */
-  fire(gun: GunShape, muzzle: THREE.Vector3, eye: THREE.Vector3, direction: THREE.Vector3, from: number, world: ExploreWorld): void {
-    const spec = GUN_SPECS[gun];
-    const origin: Vec3 = { x: eye.x / CELL_SIZE, y: eye.y, z: eye.z / CELL_SIZE };
-    const reach = from + spec.range + 1;
+  /** Builds a Ballistics ShotScene centered on `origin` within `reach` cells for gunfire and laser sight raycasts. */
+  buildScene(origin: Vec3, reach: number, world: ExploreWorld): {
+    scene: ShotScene;
+    traffic: ReturnType<ExploreWorld['traffic']['getCars']>;
+    walkers: GunWalker[];
+  } {
     const near = (x: number, z: number) => Math.abs(x - origin.x) < reach && Math.abs(z - origin.z) < reach;
     const traffic = world.traffic.getCars().filter(car => near(car.x, car.z));
     const cars: ShotCar[] = traffic.map(car => ({
@@ -123,14 +125,24 @@ export class Gunfire {
     const people: ShotPerson[] = walkers.map(w => ({
       x: w.x, z: w.z, base: world.groundY(w.x, w.z), height: HUMAN_HEIGHT * w.scale, radius: BODY_RADIUS,
     }));
-    const scene = {
+    const scene: ShotScene = {
       ground: (x: number, z: number) => world.groundY(x, z),
       solid: (x: number, y: number, z: number) => world.obstacles.hits(x, z, 0.004, y, y),
       cars, people,
     };
+    return { scene, traffic, walkers };
+  }
+
+  fire(gun: GunShape, muzzle: THREE.Vector3, eye: THREE.Vector3, direction: THREE.Vector3, from: number, world: ExploreWorld, spreadOverride?: number): void {
+    const spec = GUN_SPECS[gun];
+    const origin: Vec3 = { x: eye.x / CELL_SIZE, y: eye.y, z: eye.z / CELL_SIZE };
+    const reach = from + spec.range + 1;
+    const { scene, traffic, walkers } = this.buildScene(origin, reach, world);
+    const people = scene.people as ShotPerson[];
+    const spread = spreadOverride ?? spec.spread;
     const end = new THREE.Vector3();
     for (let i = 0; i < spec.pellets; i++) {
-      const way = scatter(direction, spec.spread, Math.random);
+      const way = scatter(direction, spread, Math.random);
       const hit = traceShot(origin, way, from, from + spec.range, scene);
       end.set((origin.x + way.x * hit.distance) * CELL_SIZE, origin.y + way.y * hit.distance, (origin.z + way.z * hit.distance) * CELL_SIZE);
       this.streakTo(muzzle, end);

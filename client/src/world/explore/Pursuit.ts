@@ -22,6 +22,7 @@ const LEAVE_SECONDS = 20;
 const HEAL_AFTER = 6;
 const HEAL_RATE = 4;
 export const FULL_HEALTH = 100;
+export const MAX_ARMOR = 100;
 /** Most officers out at once. */
 export const MAX_OFFICERS = 6;
 
@@ -79,6 +80,7 @@ export interface PursuitTick {
 export class Pursuit {
   readonly officers: Officer[] = [];
   health = FULL_HEALTH;
+  armor = 0;
   private ids = 0;
   private held = 0;
   private sinceHit = Infinity;
@@ -101,6 +103,22 @@ export class Pursuit {
     return officer;
   }
 
+  /** Restores health from a usable item (medkit, bandage, energy drink). Returns actual HP restored. */
+  heal(amount: number): number {
+    if (!(amount > 0)) return 0;
+    const before = this.health;
+    this.health = Math.min(FULL_HEALTH, before + amount);
+    return this.health - before;
+  }
+
+  /** Adds ballistic armor from a Kevlar vest. Returns actual armor added. */
+  addArmor(amount: number): number {
+    if (!(amount > 0)) return 0;
+    const before = this.armor;
+    this.armor = Math.min(MAX_ARMOR, before + amount);
+    return this.armor - before;
+  }
+
   /** A bullet brings this officer down. False if they were down already, or are not one of ours. */
   shoot(officer: unknown): boolean {
     const o = this.officers.find(candidate => candidate === officer);
@@ -116,6 +134,7 @@ export class Pursuit {
   reset(): void {
     this.officers.length = 0;
     this.health = FULL_HEALTH;
+    this.armor = 0;
     this.held = 0;
     this.sinceHit = Infinity;
   }
@@ -172,7 +191,13 @@ export class Pursuit {
         const hit = this.random() < chance;
         tick.shots.push({ officer: o, hit });
         if (hit && this.health > 0) {
-          this.health = Math.max(0, this.health - BULLET_DAMAGE * quarry.exposure);
+          let dmg = BULLET_DAMAGE * quarry.exposure;
+          if (this.armor > 0) {
+            const absorbed = Math.min(this.armor, dmg * 0.5);
+            this.armor = Math.max(0, this.armor - absorbed);
+            dmg -= absorbed;
+          }
+          this.health = Math.max(0, this.health - dmg);
           this.sinceHit = 0;
           if (this.health <= 0) tick.wasted = true;
         }

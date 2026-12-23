@@ -67,7 +67,7 @@ export class ExploreWorld {
   /** Shows what the shop behind this door sells. */
   openShop?: (door: BuildingEntrance) => void;
   /** Fires the explorer's gun once, from where its barrel ends (in the world), by someone standing at (x, z). */
-  shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => void;
+  shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => boolean | void;
   private shops: readonly BuildingEntrance[] = [];
   private shopsOf: ObstacleMap | null = null;
 

@@ -1,7 +1,8 @@
 import {
-  cleanlinessLabel, formatCash, itemsOf, shopItem,
-  type Outfit, type PlayerLook, type PlayerWallet, type ShopItem, type ShopKind,
+  cleanlinessLabel, formatCash, isGunWeaponItem, itemsOf, shopItem,
+  type GunShape, type Outfit, type PlayerLook, type PlayerWallet, type ShopItem, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
+import { AMMO_SPECS, usableItemSpec } from '../world/explore/WeaponSystem.js';
 
 /** The colours the character came with, for the original outfit's swatch. */
 const ORIGINAL: Outfit = { jacket: 0x55574f, shirt: 0xa5563a, trousers: 0x33495c };
@@ -111,7 +112,10 @@ export class ShopPreviewModel {
   rows(): ShopRow[] {
     return this.items().map(item => {
       const owned = this.wallet.owns(item.id), current = this.wallet.using(item.id) && item.shop !== 'laundry';
-      const pill = current && this.currentLabel() ? this.currentLabel()
+      const isConsumable = item.shop === 'guns' && ('ammoPack' in item || 'consumable' in item);
+      const pill = isConsumable
+        ? formatCash(item.price)
+        : current && this.currentLabel() ? (item.shop === 'guns' && 'laserUpgrade' in item ? 'Fitted' : this.currentLabel())
         : owned && item.shop !== 'barber' ? 'Owned'
         : item.price ? formatCash(item.price) : 'Free';
       let swatch: number[] | null = null, mark = '';
@@ -127,7 +131,12 @@ export class ShopPreviewModel {
           break;
         case 'cars': swatch = [item.paint]; mark = item.car === 'kawasaki' ? '🏍' : item.car === 'gigant' ? '🚲' : ''; break;
         case 'tattoo': mark = TATTOO_MARKS[item.tattoo] ?? '✒'; break;
-        case 'guns': mark = '🔫'; break;
+        case 'guns':
+          if ('ammoPack' in item) mark = '📦';
+          else if ('laserUpgrade' in item) mark = '🟢';
+          else if ('consumable' in item) mark = usableItemSpec(item.consumable).icon;
+          else mark = '🔫';
+          break;
         case 'laundry': mark = '🧺'; break;
       }
       return { id: item.id, name: item.name, pill, current, owned, swatch, mark };
@@ -137,9 +146,25 @@ export class ShopPreviewModel {
   /** The note under the selected item's name. */
   note(): string {
     const item = this.selected;
-    return item.shop === 'laundry'
-      ? `${item.note} · now: ${cleanlinessLabel(this.wallet.cleanliness).toLowerCase()}`
-      : item.note;
+    if (item.shop === 'laundry') {
+      return `${item.note} · now: ${cleanlinessLabel(this.wallet.cleanliness).toLowerCase()}`;
+    }
+    if (isGunWeaponItem(item) && this.wallet.owns(item.id)) {
+      const ammo = this.wallet.getAmmo(item.gun);
+      return `${item.note} · ammo: ${ammo.mag} / ${ammo.reserve} (${AMMO_SPECS[item.gun].caliber})`;
+    }
+    if (item.shop === 'guns' && 'consumable' in item) {
+      const spec = usableItemSpec(item.consumable);
+      return `${item.note} · carrying ${this.wallet.itemCount(item.consumable)}/${spec.maxStack}`;
+    }
+    return item.note;
+  }
+
+  /** Gun shape to display on the gun-shop turntable (for ammo/laser/gear rows, shows your carried gun or HK416). */
+  previewGunShape(): GunShape {
+    const item = this.selected;
+    if (isGunWeaponItem(item)) return item.gun;
+    return this.wallet.getLook().gun ?? this.wallet.ownedGuns()[0]?.gun ?? 'hk416';
   }
 
   get subject(): PreviewSubject {
@@ -184,16 +209,26 @@ export class ShopPreviewModel {
     switch (item.shop) {
       case 'clothes': label = using ? 'Wearing' : owned ? 'Wear' : 'Buy'; break;
       case 'cars': label = using ? 'In use' : owned ? 'Use' : 'Buy'; break;
-      case 'guns': label = using ? 'Put away' : owned ? 'Carry' : 'Buy'; break;
+      case 'guns':
+        if ('ammoPack' in item || 'consumable' in item) label = `Buy — ${formatCash(item.price)}`;
+        else if ('laserUpgrade' in item) label = owned ? 'Fitted' : `Buy — ${formatCash(item.price)}`;
+        else label = using ? 'Put away' : owned ? 'Carry' : 'Buy';
+        break;
       case 'tattoo': label = owned ? 'Inked' : 'Get inked'; break;
       case 'barber': label = using ? 'Current' : 'Cut'; break;
       case 'laundry': label = wallet.cleanliness < 1 ? 'Wash' : 'Clean'; break;
     }
     if (!wallet.available(item)) {
-      return { label, disabled: true, reason: item.shop === 'laundry' ? 'Your clothes are clean' : item.shop === 'clothes' ? 'You are wearing this' : 'You already have this' };
+      const reason = item.shop === 'laundry' ? 'Your clothes are clean'
+        : item.shop === 'clothes' ? 'You are wearing this'
+        : item.shop === 'guns' && 'ammoPack' in item ? (wallet.ownedGuns().length ? 'Ammo is already full' : 'Buy a gun first')
+        : item.shop === 'guns' && 'consumable' in item ? 'Carrying the maximum amount'
+        : 'You already have this';
+      return { label, disabled: true, reason };
     }
     // Owned things are used for free, as the wallet charges.
-    const keeps = item.shop === 'clothes' || item.shop === 'cars' || item.shop === 'guns' || item.shop === 'tattoo';
+    const keeps = item.shop === 'clothes' || item.shop === 'cars' || item.shop === 'tattoo'
+      || (item.shop === 'guns' && ('gun' in item || 'laserUpgrade' in item));
     const short = keeps && owned ? 0 : item.price - wallet.cash;
     if (short > 0) return { label: `${formatCash(short)} short`, disabled: true, reason: `You are ${formatCash(short)} short` };
     if (item.shop === 'clothes' && !owned) label = `Buy — ${formatCash(item.price)}`;
@@ -220,7 +255,12 @@ export class ShopPreviewModel {
     switch (item.shop) {
       case 'clothes': message = `Wearing ${item.name}${paid}`; break;
       case 'cars': message = `${item.name} is your car now: start Drive to take it out${paid}`; break;
-      case 'guns': message = this.wallet.using(item.id) ? `Carrying the ${item.name.toLowerCase()}${paid}` : `${item.name} put away`; break;
+      case 'guns':
+        if ('ammoPack' in item) message = `Ammo restocked for all owned guns${paid}`;
+        else if ('laserUpgrade' in item) message = `Green tactical laser fitted · press L to toggle${paid}`;
+        else if ('consumable' in item) message = `Added ${item.name} to your weapon wheel${paid}`;
+        else message = this.wallet.using(item.id) ? `Carrying the ${item.name.toLowerCase()}${paid}` : `${item.name} put away`;
+        break;
       case 'tattoo': message = `${item.name} tattoo done${paid}`; break;
       case 'barber': message = `${item.name} done${paid}`; break;
       case 'laundry': message = `Fresh and clean${paid}`; break;
