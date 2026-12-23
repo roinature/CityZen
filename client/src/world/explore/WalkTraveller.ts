@@ -160,6 +160,8 @@ export class WalkTraveller implements Traveller {
   /** How far it is raised, 0 at the side to 1 on aim, and the seconds it stays up. */
   private aim = 0;
   private aimHold = 0;
+  /** Seconds of energy-drink sprint boost remaining. */
+  private sprintBoost = 0;
   /** A shot is owed for the trigger's last pull, and the seconds until the gun can fire again. */
   private shotDue = false;
   private cooldown = 0;
@@ -512,13 +514,17 @@ export class WalkTraveller implements Traveller {
     // The body goes where the keys lead and the camera comes round behind it;
     // dragging steers, or circles a standing figure.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
+    this.sprintBoost = Math.max(0, this.sprintBoost - dt);
+    if (this.gun && input.aim) {
+      this.aimHold = Math.max(this.aimHold, 0.12);
+    }
     if (this.gun && input.fire) {
       this.shotDue = true;
       this.aimHold = AIM_HOLD;
     }
     this.aimHold = Math.max(0, this.aimHold - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
-    const aiming = this.aimHold > 0;
+    const aiming = !!(this.gun && (input.aim || this.aimHold > 0));
     this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
     // With the gun up the body faces where the camera looks, and steps sideways and back.
     const eyes = this.view === 1 || aiming;
@@ -540,7 +546,8 @@ export class WalkTraveller implements Traveller {
     else if (aiming) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
-      const steep = world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1;
+      const boost = this.sprintBoost > 0 ? 1.35 : 1;
+      const steep = (world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
       if (eyes) {
         this.course = this.heading + Math.atan2(aside, ahead);
         target = this.jet ? JET_SPEED : (ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * steep;
@@ -682,6 +689,37 @@ export class WalkTraveller implements Traveller {
     return this.gun ? this.aim : 0;
   }
 
+  /** Grants temporary sprint speed boost (from an energy drink). */
+  grantSprintBoost(seconds: number): void {
+    this.sprintBoost = Math.max(this.sprintBoost, seconds);
+  }
+
+  /** Smoothly steers walker camera aim toward an auto-aim target. */
+  steerAim(targetHeading: number, targetPitch: number, blend: number): void {
+    const t = Math.max(0, Math.min(1, blend));
+    this.heading += angleDelta(this.heading, targetHeading) * t;
+    const clampedPitch = THREE.MathUtils.clamp(targetPitch, PITCH_DOWN, PITCH_UP[this.view]);
+    this.pitch += (clampedPitch - this.pitch) * t;
+  }
+
+  /** Current unit sight direction of the walker's view/gun. */
+  aimDirection(out = new THREE.Vector3()): THREE.Vector3 {
+    const behind = this.view !== 1;
+    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    return out.set(Math.cos(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.sin(this.heading) * Math.cos(pitch)).normalize();
+  }
+
+  /** World-space position of the equipped gun's muzzle (or eye-offset fallback in first-person). */
+  muzzleWorld(out = new THREE.Vector3()): boolean {
+    if (!this.gun) return false;
+    if (this.character.muzzle(out)) return true;
+    const sight = this.aimDirection();
+    out.set(this.x * CELL_SIZE, this.y + EYE * 0.86, this.z * CELL_SIZE)
+      .addScaledVector(sight, 0.05 * BODY_SCALE)
+      .add(new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(0.02 * BODY_SCALE));
+    return true;
+  }
+
   /** Holds the gun on the camera's line, and fires it when a shot is due and it has come up. */
   private shoot(world: ExploreWorld): void {
     const gun = this.gun;
@@ -692,15 +730,10 @@ export class WalkTraveller implements Traveller {
     this.character.aimGun(sight, this.aim);
     if (!this.shotDue || this.cooldown > 0 || this.aim < 0.85 || Math.abs(angleDelta(this.yaw, this.heading)) > 0.4) return;
     this.shotDue = false;
-    this.cooldown = GUN_SPECS[gun].interval;
     const muzzle = new THREE.Vector3();
-    if (!this.character.muzzle(muzzle)) {
-      // Through the eyes there is no gun in sight: from just under them, to the right.
-      muzzle.set(this.x * CELL_SIZE, this.y + EYE * 0.86, this.z * CELL_SIZE)
-        .addScaledVector(sight, 0.05 * BODY_SCALE)
-        .add(new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(0.02 * BODY_SCALE));
-    }
-    world.shoot?.(gun, muzzle, this.x, this.z);
+    this.muzzleWorld(muzzle);
+    const fired = world.shoot?.(gun, muzzle, this.x, this.z);
+    this.cooldown = fired === false ? 0.25 : GUN_SPECS[gun].interval;
   }
 
   /**

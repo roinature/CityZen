@@ -181,7 +181,7 @@ export class ShopPreview {
       this.avatar?.setLook(this.model.previewLook());
       this.frameCharacter(this.model.focus());
     } else if (subject === 'gun' && item.shop === 'guns') {
-      this.showGun(item.gun);
+      this.showGun(this.model.previewGunShape());
     } else if (subject === 'vehicle' && item.shop === 'cars') {
       void this.showVehicle(item.car, item.paint);
     }
