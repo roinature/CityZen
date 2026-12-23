@@ -4269,6 +4269,10 @@ body.driving .compass-indicator {
   border-color: var(--hud-edge);
 }
 
+.shop-grid[hidden] {
+  display: none;
+}
+
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -4373,6 +4377,257 @@ body.driving .compass-indicator {
 
   .shop-cash-label {
     display: none;
+  }
+}
+
+
+/* Clothing store: outfit names on the left, the character on a turning stand to the right. */
+.shop-panel-clothes {
+  width: min(880px, 100%);
+  height: min(660px, 100%);
+}
+
+.clothes-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+}
+
+.clothes-layout[hidden] {
+  display: none;
+}
+
+.clothes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.clothes-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #ffffff06;
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clothes-row:hover {
+  background: #ffffff10;
+}
+
+.clothes-row:focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -2px;
+}
+
+.clothes-row[aria-selected="true"] {
+  border-color: var(--hud-accent);
+  background: #a7dfb81c;
+}
+
+.clothes-swatch {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 12px;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1px solid #ffffff26;
+}
+
+.clothes-swatch > span {
+  flex: 1;
+}
+
+.clothes-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.clothes-pill {
+  flex: none;
+  min-width: 58px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff0f;
+  color: var(--hud-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.clothes-pill-owned {
+  color: var(--hud-muted);
+  font-weight: 600;
+}
+
+.clothes-pill-wearing {
+  background: #a7dfb826;
+  color: var(--hud-accent);
+}
+
+.clothes-fitting {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+}
+
+.clothes-preview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.clothes-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--hud-edge);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 38%, #3b5a47 0%, #22382b 48%, #142219 100%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.clothes-stage:focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -2px;
+}
+
+.clothes-stage-dragging {
+  cursor: grabbing;
+}
+
+.clothes-stage-unavailable::before {
+  content: 'The 3D preview could not start';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--hud-muted);
+  font-size: 13px;
+}
+
+.clothes-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.clothes-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #0b140ecc;
+  color: var(--hud-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.clothes-turn {
+  position: absolute;
+  bottom: 10px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 50%;
+  background: #0b140eb3;
+  color: var(--hud-text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clothes-turn[data-turn="left"] { left: 10px; }
+.clothes-turn[data-turn="right"] { right: 10px; }
+
+.clothes-turn:hover {
+  border-color: var(--hud-accent);
+}
+
+.clothes-details {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 10px 12px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 10px;
+  background: #ffffff08;
+}
+
+.clothes-details-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.clothes-details h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.clothes-details-note {
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font-size: 12px;
+}
+
+.clothes-details-status {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clothes-details-action {
+  flex: none;
+  min-width: 112px;
+  padding: 7px 14px;
+}
+
+@media (max-width: 640px) {
+  .shop-panel-clothes {
+    height: 100%;
+  }
+
+  .clothes-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(260px, 1fr);
+    padding: 10px 12px;
+  }
+
+  .clothes-list {
+    max-height: 170px;
   }
 }
 
