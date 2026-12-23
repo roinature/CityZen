@@ -106,6 +106,10 @@ export function addPoliceForecourt(
   group: THREE.Group, style: CityStyle, roofY: number, parkedUnit: boolean,
 ): void {
   const solid = new Parts(), glow = new Parts();
+  // The merged visual mesh covers the whole court. Keep collision to the actual fixtures.
+  const collisionBoxes: Array<{ x: number; z: number; w: number; d: number; top: number }> = [];
+  const block = (x: number, z: number, w: number, d: number, top: number) =>
+    collisionBoxes.push({ x, z, w, d, top });
   const court = POLICE_STATION_PARKING;
   const door = POLICE_STATION_PLAN.streetDoor;
   const paintY = GROUND + 0.006;
@@ -140,11 +144,13 @@ export function addPoliceForecourt(
     const planterX = door.x + side * (door.width / 2 + 0.16);
     solid.box(planterX, door.z + 0.04, 0.1, 0.055, GROUND, 0.05, STONE);
     solid.box(planterX, door.z + 0.04, 0.086, 0.041, GROUND + 0.05, 0.045, HEDGE);
+    block(planterX, door.z + 0.04, 0.1, 0.055, GROUND + 0.095);
   }
   for (let i = 0; i < 5; i++) {
     const x = -0.9 + i * 0.125;
     solid.post(x, 0.94, 0.013, GROUND, 0.075, STEEL);
     solid.post(x, 0.94, 0.0135, GROUND + 0.05, 0.012, 0xf2c230);
+    block(x, 0.94, 0.027, 0.027, GROUND + 0.075);
   }
 
   // Flagpole at the street corner of the forecourt.
@@ -154,6 +160,8 @@ export function addPoliceForecourt(
   solid.post(poleX, poleZ, 0.012, GROUND + poleH, 0.012, 0xc9a33b);
   solid.box(poleX + 0.09, poleZ, 0.16, 0.005, GROUND + poleH - 0.115, 0.1, NAVY);
   solid.box(poleX + 0.09, poleZ, 0.161, 0.006, GROUND + poleH - 0.075, 0.02, 0xf4f6f8);
+  block(poleX, poleZ, 0.05, 0.05, GROUND + poleH);
+  group.userData.collisionBoxes = collisionBoxes;
 
   // Radio mast and a whip aerial on the precinct roof.
   const mastX = 0.74, mastZ = -0.79, mastH = 0.5;

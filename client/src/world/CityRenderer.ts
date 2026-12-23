@@ -709,7 +709,7 @@ export class CityRenderer {
       if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
       // Imported assets can replace procedural footprints after loading, without a city edit.
       this.obstacleFootprints = footprints;
-      const boxes: Obstacle[] = [...footprints];
+      const boxes: Obstacle[] = [...footprints, ...this.furniture.getObstacles()];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
       this.obstacles.stunts = this.buildings.getStuntTrack();
@@ -753,6 +753,7 @@ export class CityRenderer {
         this.railSurface.rebuild(state.buildings, state.grid.length, style);
         this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
         this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
+        this.obstacles = null;
         this.furniture.alignStreetlightGlow(this.surface!.geometry, this.roadSurface.detailMeshes());
         this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
       });

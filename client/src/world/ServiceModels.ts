@@ -710,6 +710,18 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   // The model stands on its pad (see CityRenderer); heights are measured from there.
   const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
+  model.traverse(child => {
+    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number }> | undefined;
+    if (!parts) return;
+    for (const part of parts) {
+      box.min.set(part.x - part.w / 2, 0, part.z - part.d / 2);
+      box.max.set(part.x + part.w / 2, part.top, part.z + part.d / 2);
+      box.applyMatrix4(child.matrixWorld);
+      boxes.push({ x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+        x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        top: box.max.y / CELL_SIZE - base, base });
+    }
+  });
   const pump = model.getObjectByName('forma-pumping-station');
   if (pump) {
     for (const part of pump.userData.collisionParts as PumpCollisionPart[]) {

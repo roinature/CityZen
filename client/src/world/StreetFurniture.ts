@@ -179,6 +179,9 @@ function createGlowTexture(): THREE.CanvasTexture {
 /** Trees, street lamps and sidewalk props, instanced. (Parking-lot cars are real traffic cars.) */
 export class StreetFurniture {
   readonly group = new THREE.Group();
+  private obstacles: Obstacle[] = [];
+
+  getObstacles(): readonly Obstacle[] { return this.obstacles; }
   private glow: THREE.MeshBasicMaterial | null = null;
   private glowTexture = createGlowTexture();
   private nightAmount = 0;
@@ -670,6 +673,23 @@ export class StreetFurniture {
     const stopsBuilt = this.busStops.rebuild(stops);
     const benchList = stopsBuilt ? benches : [...benches, ...stopBenches];
     const binList = stopsBuilt ? bins : [...bins, ...stopBins];
+    const obstacles: Obstacle[] = [];
+    const fixture = (x: number, z: number, w: number, d: number, top: number) => {
+      const base = groundAt(x, z) / CELL_SIZE;
+      obstacles.push({ x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, base, top });
+    };
+    if (showTrees) for (const tree of trees) fixture(tree.x, tree.z, 0.065 * tree.scale, 0.065 * tree.scale, 0.3 * tree.scale);
+    for (const lamp of lamps) fixture(lamp.x, lamp.z, 0.034, 0.034, LAMP_HEIGHT);
+    for (const hydrant of hydrants) fixture(hydrant.x, hydrant.z, 0.028, 0.028, 0.11);
+    for (const bin of binList) fixture(bin.x, bin.z, 0.036, 0.036, 0.11);
+    for (const bench of benchList) fixture(bench.x, bench.z, 0.12, 0.04, 0.11);
+    for (const sign of signs) fixture(sign.x, sign.z, 0.018, 0.018, 0.3);
+    for (const stop of stopsBuilt ? stops : []) fixture(stop.x, stop.z, 0.15, 0.07, 0.25);
+    for (const box of newspaperBoxes) fixture(box.x, box.z, 0.05, 0.05, 0.11);
+    for (const board of sandwichBoards) fixture(board.x, board.z, 0.05, 0.05, 0.11);
+    for (const crate of crates) fixture(crate.x, crate.z, 0.08, 0.08, 0.11);
+    for (const pallet of pallets) fixture(pallet.x, pallet.z, 0.1, 0.1, 0.11);
+    this.obstacles = obstacles;
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
     if (this.benches.rebuild(benchList)) this.hideProceduralBenches();
     if (this.bins.rebuild(binList)) this.hideProceduralBins();
@@ -811,6 +831,7 @@ export class StreetFurniture {
 
   /** Removes everything; a rebuild of the same town keeps its people walking. */
   clear(keepCrowd = false): void {
+    this.obstacles = [];
     if (!keepCrowd) {
       this.crowd.clear();
       this.crowdView.hide();
