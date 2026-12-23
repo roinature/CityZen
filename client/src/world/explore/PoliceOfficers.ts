@@ -31,13 +31,18 @@ function policeKit(): { cap: THREE.Group; badge: THREE.Mesh } {
     cap.add(mesh);
   };
   // Band round the head, a crown wider than it and higher at the front, the peak, and the cap badge.
-  part(new THREE.CylinderGeometry(0.05 * H, 0.05 * H, 0.022 * H, 20), black, 0, 0.011);
-  part(new THREE.CylinderGeometry(0.066 * H, 0.052 * H, 0.024 * H, 20), navy, 0.002, 0.034, 0.12);
-  part(new THREE.CylinderGeometry(0.05 * H, 0.05 * H, 0.004 * H, 20, 1, false, 0, Math.PI).rotateY(Math.PI), black, 0.03, 0.006, -0.2);
-  part(new THREE.BoxGeometry(0.004 * H, 0.016 * H, 0.014 * H), gold, 0.052, 0.026, 0.12);
+  part(new THREE.CylinderGeometry(0.063 * H, 0.063 * H, 0.022 * H, 20), black, 0, 0.011);
+  part(new THREE.CylinderGeometry(0.08 * H, 0.065 * H, 0.024 * H, 20), navy, 0.002, 0.034, 0.12);
+  part(new THREE.CylinderGeometry(0.06 * H, 0.06 * H, 0.004 * H, 20, 1, false, 0, Math.PI), black, 0.032, 0.004, -0.2);
+  part(new THREE.BoxGeometry(0.004 * H, 0.016 * H, 0.014 * H), gold, 0.068, 0.03, 0.12);
+  // A head is longer front to back than it is wide.
+  cap.scale.x = 1.18;
   // A shield on the left of the chest.
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * H, 0.009 * H, 0.004 * H, 5).rotateZ(Math.PI / 2), gold);
-  return kit = { cap, badge };
+  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * H, 0.009 * H, 0.004 * H, 5).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), gold);
+  // Fixing it to the head sets the outer group's own scale: the stretch is kept inside.
+  const fitted = new THREE.Group();
+  fitted.add(cap);
+  return kit = { cap: fitted, badge };
 }
 
 /** Puts an avatar in police uniform: the look, the cap and the badge. */
@@ -50,9 +55,9 @@ export function dressOfficer(avatar: PersonAvatar): void {
 }
 
 /** Where the kit sits, as shares of the figure's height. */
-const CAP_FORWARD = 0.005;
-const CAP_HEIGHT = 0.945;
-const BADGE_FORWARD = 0.075;
+const CAP_FORWARD = 0.022;
+const CAP_HEIGHT = 0.943;
+const BADGE_FORWARD = 0.078;
 const BADGE_HEIGHT = 0.77;
 const BADGE_LEFT = 0.05;
 
