@@ -15,23 +15,24 @@ export interface GunHold {
 }
 
 /**
- * Per-gun hold specs. A new gun model only needs an entry here (or falls back to
- * its shape's default) to be held properly: the carry and aim poses place the
- * right hand on the grip and the left hand on `forend` from these points.
+ * Per-gun hold specs measured directly from the GLB models. A new gun model only
+ * needs an entry here (or falls back to its shape's default) to be held properly:
+ * the carry and aim poses place the right hand on the grip and the left hand on
+ * `forend` from these points.
  */
 export const GUN_HOLDS: Record<GunShape, GunHold> = {
   pistol: { twoHanded: false, forend: [0.06, -0.03, 0], butt: null },
   revolver: { twoHanded: false, forend: [0.07, -0.03, 0], butt: null },
-  // Compact: the left hand cups the magazine / front of the receiver from below.
-  smg: { twoHanded: true, forend: [0.12, -0.035, 0], butt: null },
-  // The wooden pump under the barrel.
-  shotgun: { twoHanded: true, forend: [0.30, -0.012, 0], butt: [-0.27, -0.025, 0] },
-  // The AK-74's lower wooden handguard.
-  rifle: { twoHanded: true, forend: [0.31, -0.012, 0], butt: [-0.31, -0.035, 0] },
-  // The AWM's forend ahead of the magazine; its butt plate sits at the rear of the thumbhole stock.
-  sniper: { twoHanded: true, forend: [0.36, -0.012, 0], butt: [-0.26, -0.02, 0] },
-  // The HK416's railed handguard, held like the AK-74's (same grip frame and length).
-  hk416: { twoHanded: true, forend: [0.31, -0.012, 0], butt: [-0.35, -0.035, 0] },
+  // Uzi: left hand cups the front receiver / lower guard ahead of the grip.
+  smg: { twoHanded: true, forend: [0.135, -0.025, 0], butt: [-0.20, 0.06, 0] },
+  // Pump shotgun: center underside of the wooden pump forend (x=0.295..0.437, minY=-0.004).
+  shotgun: { twoHanded: true, forend: [0.36, -0.004, 0], butt: [-0.28, -0.045, 0] },
+  // AK-74: underside of the lower wooden handguard ahead of the magazine (x=0.261..0.440, minY=0.002).
+  rifle: { twoHanded: true, forend: [0.35, 0.005, -0.012], butt: [-0.32, -0.005, -0.012] },
+  // AWM sniper: underside of the forend ahead of the magazine (x=0.24..0.45, minY=0.054..0.085).
+  sniper: { twoHanded: true, forend: [0.34, 0.072, 0], butt: [-0.27, 0.05, 0] },
+  // HK416: underside of the railed handguard ahead of the magazine (x=0.28..0.50, minY=0.001).
+  hk416: { twoHanded: true, forend: [0.36, 0.0, -0.008], butt: [-0.365, -0.015, -0.02] },
 };
 
 export const gunHold = (shape: GunShape | null | undefined): GunHold | null => (shape ? GUN_HOLDS[shape] ?? null : null);
@@ -58,13 +59,13 @@ export interface TwoHandedStance {
 }
 
 export const TWO_HANDED_CARRY: TwoHandedStance = {
-  grip: [0.20, -0.27, 0.13],
-  barrel: [0.80, -0.36, -0.48],
-  roll: 0.25,
+  grip: [0.14, -0.29, 0.11],
+  barrel: [0.75, -0.34, -0.56],
+  roll: 0.22,
 };
 
 export const TWO_HANDED_AIM: TwoHandedStance = {
-  grip: [0.27, -0.13, 0.075],
+  grip: [0.19, -0.10, 0.105],
   barrel: [1, 0, 0],
   roll: 0,
 };
