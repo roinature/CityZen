@@ -9,7 +9,9 @@ import { createFiesta, loadFiesta } from '../Fiesta.js';
 import { createMiniCountryman, loadMiniCountryman } from '../MiniCountryman.js';
 import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
 import { createCheetah, loadCheetah } from '../Cheetah.js';
-import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja } from '../KawasakiNinja.js';
+import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, riderRig } from '../KawasakiNinja.js';
+import type { BikeRig } from './CharacterCarPose.js';
+import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { CarModelId } from './PlayerWallet.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
@@ -364,6 +366,42 @@ export class CarTraveller implements Traveller {
     }).catch(error => {
       if (!this.disposed) console.warn(`Driving ${own.model} unavailable.`, error);
     });
+  }
+
+  /** A bike taken from the street, to leave standing where the rider gets off. */
+  private streetBike: { bikes: StreetBikes; paint: number } | null = null;
+
+  /**
+   * Rides off on a bike standing in the street: a Gigant Road in that bike's paint, where it stood. False
+   * if the bike is gone, or the Gigant Road is not loaded yet (it is fetched for next time).
+   */
+  rideStreetBike(world: ExploreWorld, bike: StreetBike): boolean {
+    const bikes = world.bikes;
+    const model = bikes && createGigantRoad(createContactShadow, { paint: bike.paint, riderless: true });
+    if (!bikes || !model) {
+      void loadGigantRoad().catch(() => {});
+      return false;
+    }
+    if (!bikes.take(bike.id)) {
+      disposeCarMesh(model);
+      return false;
+    }
+    for (const old of this.body.children) disposeCarMesh(old as THREE.Group);
+    this.body.clear();
+    this.streetBike = { bikes, paint: bike.paint };
+    this.dynamics = new CarDynamics('gigant');
+    model.userData.playerControlled = true;
+    model.userData.updateVehicleMotion?.(0, 0, 0);
+    this.halfLength = .14 * model.scale.x / CELL_SIZE;
+    this.halfWidth = .057 * model.scale.z / CELL_SIZE;
+    this.body.add(model);
+    ({ x: this.x, z: this.z, yaw: this.yaw } = bike);
+    this.v = this.pitch = this.roll = 0;
+    this.dynamics.reset();
+    this.settle(world, 0, true);
+    this.resetChaseCamera();
+    this.pose();
+    return true;
   }
 
   /** Drive the selected traffic vehicle itself, with no clone or model swap. */
@@ -1322,7 +1360,7 @@ export class CarTraveller implements Traveller {
       const mesh = this.body.children[0];
       // Traffic's previous rider gets off on the opposite side before we mount.
       if (this.entering || this.exiting !== null) mesh.userData.updateVehicleMotion?.(0, 0, Math.max(0, dt));
-      const bikeSeat = mesh.userData.vehicleModel === 'gigant' ? [-.05, .138] : [-.033, .096];
+      const bikeSeat = (mesh.userData.bikeSeat as readonly [number, number] | undefined) ?? [-.033, .096];
       const seat = new THREE.Vector3(bikeSeat[0], bikeSeat[1] - driver.hipHeight, 0);
       const entry = this.entering;
       if (entry) {
@@ -1336,7 +1374,10 @@ export class CarTraveller implements Traveller {
       }
       driver.group.position.copy(this.entryFrame.position);
       driver.group.rotation.y = this.entryFrame.yaw;
-      driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer);
+      // A bicycle's pedals and bars, where the rider stands now.
+      const rig = (mesh.userData.bikeRig as (() => BikeRig | null) | undefined)?.();
+      driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer,
+        rig ? riderRig(rig, this.entryFrame.position, this.entryFrame.yaw) : undefined);
       if (entry && entry.elapsed >= BIKE_ENTRY_DURATION) this.entering = null;
       return;
     }
@@ -1591,6 +1632,9 @@ export class CarTraveller implements Traveller {
     if (this.target) {
       this.owner?.parkControlled(this.target, { x: this.x, z: this.z, yaw: this.yaw, v: 0 });
     } else for (const model of this.body.children) disposeCarMesh(model as THREE.Group);
+    // A bike from the street stays standing where it was got off.
+    if (this.streetBike && this.sinking === null) this.streetBike.bikes.leave(this.x, this.z, this.yaw, this.streetBike.paint, this.object.position.y);
+    this.streetBike = null;
     this.body.clear();
   }
 }

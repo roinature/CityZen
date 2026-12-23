@@ -2,6 +2,18 @@ import * as THREE from 'three';
 
 export interface CarLegPose { yaw: number; legs: number; side: number }
 
+/**
+ * A bicycle's controls in the rider's own frame (+X the way they face, Y up, +Z their right): the
+ * pedals under the left and right feet, and the left and right grips.
+ */
+export interface BikeRig {
+  feet: readonly [THREE.Vector3, THREE.Vector3];
+  hands: readonly [THREE.Vector3, THREE.Vector3];
+}
+
+/** The ankle rides this far above and behind the pedal it pushes, ball of the foot on the pedal, in the rider's frame. */
+const ANKLE_OVER_PEDAL = new THREE.Vector3(-.004, .006, 0);
+
 /** Poses the existing explorer skeleton in its controller's +X-forward frame. */
 export class CharacterCarPose {
   private bones = new Map<string, THREE.Bone>();
@@ -173,20 +185,90 @@ export class CharacterCarPose {
     }
   }
 
-  /** Sport riding: hips straddle the saddle, feet fold back onto the pegs. */
-  bikePose(amount: number, swing: number, side: number, steer = 0): void {
+  /**
+   * Astride a bike. With a `rig` (a bicycle) the back leans down to the bars, the feet stay on the pedals
+   * as they go round and the hands on the grips; without one (a motorcycle) the feet fold back onto the
+   * pegs. `swing` lifts the leg on the far side from `side` over the frame while getting on or off.
+   */
+  bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig): void {
     amount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
-    this.aim('Bip01Spine1', 'Bip01Spine2', .7, 1, 0, amount);
-    for (const [name, spread] of [['L', -1], ['R', 1]] as const) {
+    if (rig) {
+      // Down to a road bike's bars from the lower back, the head lifted to see ahead. The thighs hang
+      // from the lowest spine bone, but the legs are put on the pedals after, wherever the hips end up.
+      this.aim('Bip01Spine', 'Bip01Spine1', 1.1, 1, 0, amount);
+      this.aim('Bip01Spine1', 'Bip01Spine2', 1.4, 1, 0, amount);
+      this.aim('Bip01Neck', 'Bip01Head', .3, 1, 0, amount);
+    } else this.aim('Bip01Spine1', 'Bip01Spine2', .7, 1, 0, amount);
+    for (const [name, spread, i] of [['L', -1, 0], ['R', 1, 1]] as const) {
       const prefix = `Bip01${name}`;
       const lift = spread === -side ? swing : 0;
-      this.aim(prefix + 'Thigh', prefix + 'Calf', .7, -.65 + lift * 1.5, spread * (.45 + lift), amount);
-      this.aim(prefix + 'Calf', prefix + 'Foot', -.55, -1, spread * .08, amount);
-      this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
-      this.aim(prefix + 'UpperArm', prefix + 'Forearm', .7, -1.1, spread * .2, amount);
-      this.aim(prefix + 'Forearm', prefix + 'Hand', 1, -.65 + spread * steer * .3, 0, amount);
+      if (rig && !lift) {
+        // The knee bends forward and a little out, over the pedal.
+        this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, 0, spread * .15, amount);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.25, 0, amount);
+      } else {
+        this.aim(prefix + 'Thigh', prefix + 'Calf', .7, -.65 + lift * 1.5, spread * (.45 + lift), amount);
+        this.aim(prefix + 'Calf', prefix + 'Foot', -.55, -1, spread * .08, amount);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
+      }
+      if (rig) {
+        // Elbows bend down and out.
+        this.reach(prefix + 'UpperArm', prefix + 'Forearm', prefix + 'Hand', this.point.copy(rig.hands[i]), -.3, -1, spread * .6, amount);
+      } else {
+        this.aim(prefix + 'UpperArm', prefix + 'Forearm', .7, -1.1, spread * .2, amount);
+        this.aim(prefix + 'Forearm', prefix + 'Hand', 1, -.65 + spread * steer * .3, 0, amount);
+      }
     }
+  }
+
+  private target = new THREE.Vector3();
+  private bend = new THREE.Vector3();
+  private elbow = new THREE.Vector3();
+  private joint = new THREE.Vector3();
+
+  /**
+   * Two-bone reach: turns `upper` and `middle` so that `tip` lands on `goal` (in the root's frame), or as
+   * near as the limb stretches, with the middle joint bending toward (bx, by, bz) in the root's frame.
+   */
+  private reach(upper: string, middle: string, tip: string, goal: THREE.Vector3, bx: number, by: number, bz: number, weight: number): void {
+    if (weight <= 0) return;
+    const a = this.bones.get(upper), b = this.bones.get(middle), c = this.bones.get(tip);
+    if (!a || !b || !c) return;
+    const base = a.getWorldPosition(this.joint);
+    const upperLength = base.distanceTo(b.getWorldPosition(this.elbow));
+    const lowerLength = this.elbow.distanceTo(c.getWorldPosition(this.end));
+    const target = this.target.copy(goal).applyMatrix4(this.root.matrixWorld);
+    const toward = this.end.copy(target).sub(base);
+    const distance = THREE.MathUtils.clamp(toward.length(), Math.abs(upperLength - lowerLength) + 1e-5, (upperLength + lowerLength) * .999);
+    toward.normalize();
+    // The bend, square to the reach, in the plane the bend hint makes with it.
+    const bend = this.bend.set(bx, by, bz).transformDirection(this.root.matrixWorld);
+    bend.addScaledVector(toward, -bend.dot(toward));
+    if (bend.lengthSq() < 1e-8) bend.set(0, 1, 0).addScaledVector(toward, -toward.y);
+    bend.normalize();
+    // Law of cosines: how far off the straight line to the goal the upper bone points.
+    const cos = (upperLength ** 2 + distance ** 2 - lowerLength ** 2) / (2 * upperLength * distance);
+    const angle = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
+    const upperDirection = toward.clone().multiplyScalar(Math.cos(angle)).addScaledVector(bend, Math.sin(angle));
+    const knee = base.clone().addScaledVector(upperDirection, upperLength);
+    const end = base.clone().addScaledVector(toward, distance);
+    this.aimWorld(a, b, upperDirection, weight);
+    this.aimWorld(b, c, end.sub(knee).normalize(), weight);
+  }
+
+  /** Turns `bone` so the way to `child` points along a world direction. */
+  private aimWorld(bone: THREE.Bone, child: THREE.Bone, direction: THREE.Vector3, weight: number): void {
+    if (!bone.parent) return;
+    bone.getWorldPosition(this.point);
+    child.getWorldPosition(this.end).sub(this.point).normalize();
+    this.turn.setFromUnitVectors(this.end, direction);
+    bone.getWorldQuaternion(this.world);
+    this.world.premultiply(this.turn);
+    bone.parent.getWorldQuaternion(this.parent).invert();
+    this.world.premultiply(this.parent);
+    bone.quaternion.slerp(this.world, weight);
+    bone.updateWorldMatrix(false, true);
   }
 
   /**

@@ -8,6 +8,8 @@ import { createContactShadow } from '../CarManager.js';
 import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
+import type { StreetBike } from '../BikeRacks.js';
+import { loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import { sampleDoorSwingStand } from './CarEntryMotion.js';
@@ -84,6 +86,8 @@ const JET_CEILING = 25;
 /** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
 const WADE_IN = 0.2;
 const BOARD_CAR = 0.7;
+/** How near a bike standing in the street must be to get on it, in cells: right beside it. */
+const BOARD_BIKE = 0.12;
 /** Height of the water's surface, as the boats float at it. */
 const WATER_Y = 0.012;
 const BOARD_BOAT = 1.6;
@@ -105,6 +109,8 @@ export class WalkTraveller implements Traveller {
   private cameraCut = false;
   private outside: { x: number; z: number; yaw: number } | null = null;
   private reach: { target: Rideable; vessel: boolean } | null = null;
+  /** A bike standing close enough to get on. */
+  private bike: StreetBike | null = null;
   x = 0;
   z = 0;
   /** Where the body faces. */
@@ -378,6 +384,7 @@ export class WalkTraveller implements Traveller {
         : `${SHOPS[shop].name} · Closed · opens at ${shopOpensAt(shop)}`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
+    if (this.bike) return 'E: ride this bike';
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
     return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
@@ -416,6 +423,9 @@ export class WalkTraveller implements Traveller {
     this.reach = this.outside ? null : this.inReach(world);
     this.carDoor = this.outside ? null : nearbyVehicleDoor(world.traffic.getCars(), this.x, this.z);
     if (this.carDoor) this.reach = { target: this.carDoor.target, vessel: false };
+    this.bike = this.outside ? null : world.bikes?.nearest(this.x, this.z, BOARD_BIKE) ?? null;
+    // Fetched ahead, so getting on does not wait for the model.
+    if (this.bike) void loadGigantRoad().catch(() => {});
     if (this.boarding) {
       const boarding = this.boarding;
       const moving = input.forward || input.back || input.left || input.right || input.action;
@@ -474,9 +484,14 @@ export class WalkTraveller implements Traveller {
       this.land();
       this.pitch = -0.08;
       this.reach = null;
+      this.bike = null;
       this.cameraCut = true;
       world.traffic.setPlayer(null);
       this.pose();
+      return;
+    }
+    if (input.use && this.bike && !this.airborne) {
+      this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, bike: this.bike };
       return;
     }
     if (input.use && this.reach && !this.airborne) {

@@ -3,6 +3,7 @@ import { rigVehicleWheels, type WheelModel } from './VehicleWheels.js';
 import { PlayerFigure } from './explore/PlayerFigure.js';
 import { sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
 import { CAR_SCALE } from './CarScale.js';
+import type { BikeRig } from './explore/CharacterCarPose.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
 
@@ -11,18 +12,49 @@ interface BikeModel {
   /** Root name; CarLights looks its lamp layout up by this name. */
   name: string;
   file: string;
-  /** Rider hips sit at this point (cells, before CAR_SCALE) when seated. */
+  /** Rider hips sit at this point (in cells) when seated. */
   seat: readonly [number, number];
+  /** Cells per unit of the model as loaded. */
+  scale: number;
+  /** A bicycle's cranks, grips and the rider's lean, in the model as loaded; a motorcycle has pegs instead. */
+  pedals?: {
+    /** Bottom bracket (x, y), crank length, and how far out from the middle each pedal is. */
+    bracket: readonly [number, number]; crank: number; tread: number;
+    /** Where the hands hold the bars (x, y, out from the middle). */
+    grips: readonly [number, number, number];
+    /** Turns of the cranks per turn of the back wheel, and the wheel's radius. */
+    gear: number; wheel: number;
+  };
   parts?: Part[];
   pending?: Promise<void>;
 }
 
 const NINJA: BikeModel = {
-  id: 'kawasaki', name: 'kawasaki-ninja-zx10r-2007', file: 'models/kawasaki-ninja/kawasaki-ninja.glb', seat: [-.033, .096],
+  id: 'kawasaki', name: 'kawasaki-ninja-zx10r-2007', file: 'models/kawasaki-ninja/kawasaki-ninja.glb', seat: [-.033, .096], scale: CAR_SCALE,
 };
+/**
+ * Sized to its rider rather than to the cars: at this scale an explorer seated on the saddle (whose top
+ * is at .1655 in the model) reaches the pedals at the bottom of the stroke with the leg nearly straight.
+ */
+const GIGANT_SCALE = .44;
 const GIGANT: BikeModel = {
-  id: 'gigant', name: 'gigant-road', file: 'models/gigant-road/gigant-road.glb', seat: [-.05, .138],
+  id: 'gigant', name: 'gigant-road', file: 'models/gigant-road/gigant-road.glb', scale: GIGANT_SCALE,
+  // Hips a little behind the middle of the saddle and just above it.
+  seat: [-.052 * GIGANT_SCALE, .1655 * GIGANT_SCALE + .005],
+  pedals: { bracket: [-.0141, .0449], crank: .029, tread: .02, grips: [.083, .148, .035], gear: 1 / 2.4, wheel: .0562 },
 };
+/** Model units per metre of the Gigant Road: its 700c wheels are .1124 across in the model. */
+export const GIGANT_UNITS_PER_METRE = .1124 / .67;
+/** Cells per metre of a Gigant Road as ridden. */
+export const GIGANT_CELLS_PER_METRE = GIGANT_SCALE * GIGANT_UNITS_PER_METRE;
+
+/** Options for a bike made to be ridden by the player. */
+export interface BikeOptions {
+  /** Repaint the frame. */
+  paint?: number;
+  /** Comes without a rider of its own (a bike standing in the street). */
+  riderless?: boolean;
+}
 
 /** Two-wheelers: the models whose rider sits astride rather than behind a door. */
 export function isMotorcycleModel(model: unknown): boolean {
@@ -53,7 +85,41 @@ function loadBike(bike: BikeModel): Promise<void> {
   }).catch(error => { bike.pending = undefined; throw error; });
 }
 
-function createBike(bike: BikeModel, createShadow: () => THREE.Mesh): THREE.Group | null {
+/** The frame paint of a Gigant Road, recoloured once per colour and shared. */
+const repaints = new Map<string, THREE.Material>();
+function repaint(material: THREE.Material, paint: number): THREE.Material {
+  if (material.name !== 'glossycolor' || !('color' in material)) return material;
+  const key = `${material.uuid}:${paint}`;
+  let painted = repaints.get(key);
+  if (!painted) {
+    painted = material.clone();
+    (painted as THREE.MeshStandardMaterial).color.setHex(paint);
+    repaints.set(key, painted);
+  }
+  return painted;
+}
+
+/**
+ * Where a bicycle's rider puts feet and hands, in cells in the bike's frame, with the cranks turned to
+ * `crank` (0 the right pedal at the top, rising forward of it as the bike goes forward).
+ */
+function bikeRig(bike: BikeModel, crank: number): BikeRig | null {
+  const p = bike.pedals;
+  if (!p) return null;
+  const s = bike.scale;
+  const pedal = (turn: number, side: number) => new THREE.Vector3(
+    (p.bracket[0] + Math.sin(turn) * p.crank) * s,
+    (p.bracket[1] + Math.cos(turn) * p.crank) * s,
+    side * p.tread * s,
+  );
+  return {
+    // The left foot is on the -z side; its crank is half a turn on from the right one.
+    feet: [pedal(crank + Math.PI, -1), pedal(crank, 1)],
+    hands: [new THREE.Vector3(p.grips[0] * s, p.grips[1] * s, -p.grips[2] * s), new THREE.Vector3(p.grips[0] * s, p.grips[1] * s, p.grips[2] * s)],
+  };
+}
+
+function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: BikeOptions = {}): THREE.Group | null {
   if (!bike.parts) return null;
   const group = new THREE.Group();
   group.name = bike.name;
@@ -61,24 +127,31 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh): THREE.Grou
   visual.name = 'motorcycle-bank';
   group.add(visual);
   for (const part of bike.parts) {
-    const mesh = new THREE.Mesh(part.geometry, part.material);
+    const material = options.paint === undefined || Array.isArray(part.material) ? part.material : repaint(part.material, options.paint);
+    const mesh = new THREE.Mesh(part.geometry, material);
     mesh.receiveShadow = true;
     visual.add(mesh);
   }
   const shadow = createShadow();
   shadow.scale.set(0.54, 1, 0.4);
   group.add(shadow);
-  group.scale.setScalar(CAR_SCALE);
+  group.scale.setScalar(bike.scale);
+  group.userData.bikeSeat = bike.seat;
+  // The cranks turn with the back wheel, and say where the rider's feet go.
+  let crank = 0;
+  group.userData.bikeRig = () => bikeRig(bike, crank);
   const rider = new PlayerFigure();
-  rider.group.scale.setScalar(1 / CAR_SCALE);
-  visual.add(rider.group);
+  rider.group.scale.setScalar(1 / bike.scale);
+  if (options.riderless) rider.dispose();
+  else visual.add(rider.group);
   let departure: number | null = null;
-  let released = false;
+  let released = !!options.riderless;
   let departureSide = 1;
   const seat = new THREE.Vector3(), start = new THREE.Vector3(-.03, 0, .13);
   const frame = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   group.userData.dismountRider = (side = 1) => { departureSide = side; departure ??= 0; };
   group.userData.updateVehicleMotion = (distance: number, steer: number, dt: number) => {
+    if (bike.pedals) crank += distance / (bike.pedals.wheel * bike.scale) * bike.pedals.gear;
     const controlled = !!group.userData.playerControlled;
     const speed = dt > 0 ? distance / dt : 0;
     const bank = controlled ? 0 : -THREE.MathUtils.clamp(Math.atan(speed * speed * Math.tan(steer) / .9), -.5, .5);
@@ -93,13 +166,13 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh): THREE.Grou
         frame.position.z += departureSide * (departure - BIKE_ENTRY_DURATION) * .09;
         frame.yaw = -departureSide * Math.PI / 2;
         rider.walk(dt, dt * .09, null);
-      } else rider.bikePose(frame.seated, frame.swing, departureSide);
+      } else rider.bikePose(frame.seated, frame.swing, departureSide, 0, bike.pedals ? riderRig(bikeRig(bike, crank)!, frame.position, frame.yaw) : undefined);
       rider.group.rotation.y = frame.yaw;
-      rider.group.position.copy(frame.position).divideScalar(CAR_SCALE);
+      rider.group.position.copy(frame.position).divideScalar(bike.scale);
       if (departure > BIKE_ENTRY_DURATION + 1.5) { rider.dispose(); released = true; }
     } else {
-      rider.group.position.copy(seat).divideScalar(CAR_SCALE);
-      rider.bikePose(1, 0, 1, steer);
+      rider.group.position.copy(seat).divideScalar(bike.scale);
+      rider.bikePose(1, 0, 1, steer, bike.pedals ? riderRig(bikeRig(bike, crank)!, seat) : undefined);
     }
   };
   group.userData.disposeVehicle = () => {
@@ -116,4 +189,20 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh): THREE.Grou
 export function loadKawasakiNinja(): Promise<void> { return loadBike(NINJA); }
 export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(NINJA, createShadow); }
 export function loadGigantRoad(): Promise<void> { return loadBike(GIGANT); }
-export function createGigantRoad(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(GIGANT, createShadow); }
+/**
+ * The Gigant Road's parts as loaded (+X forward, Y up, ground at 0, in model units: GIGANT_SCALE cells
+ * each), for drawing it parked; null until loadGigantRoad has finished. Shared: do not dispose.
+ */
+export function gigantRoadParts(): ReadonlyArray<{ geometry: THREE.BufferGeometry; material: THREE.Material }> | null {
+  return GIGANT.parts?.filter((part): part is { geometry: THREE.BufferGeometry; material: THREE.Material } => !Array.isArray(part.material)) ?? null;
+}
+export function createGigantRoad(createShadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null { return createBike(GIGANT, createShadow, options); }
+
+/**
+ * A bike's rig moved into the frame of a rider standing at `at` (in the bike's frame, turned `yaw` from
+ * it), which is where the rider's pose wants it.
+ */
+export function riderRig(rig: BikeRig, at: THREE.Vector3, yaw = 0): BikeRig {
+  const into = (p: THREE.Vector3) => p.clone().sub(at).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+  return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])] };
+}

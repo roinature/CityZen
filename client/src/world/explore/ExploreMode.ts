@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { StreetBikes } from '../BikeRacks.js';
 import { BUILDING_DEFS, BuildingType, CELL_SIZE, REGION_RADIUS, getSite, isRoad, type CityState } from '@cityzen/shared';
 import type { SceneManager } from '../../scene/SceneManager.js';
 import type { CameraController } from '../../scene/CameraController.js';
@@ -999,9 +1000,10 @@ export class ExploreMode {
     return true;
   }
 
-  private create(kind: ExploreKind, target?: Rideable): Traveller {
+  /** `borrowed`: the vehicle comes from the street (a bike), not from the player's garage. */
+  private create(kind: ExploreKind, target?: Rideable, borrowed = false): Traveller {
     switch (kind) {
-      case 'drive': return new CarTraveller(!target, this.wallet?.car());
+      case 'drive': return new CarTraveller(!target && !borrowed, this.wallet?.car());
       case 'walk': return new WalkTraveller();
       case 'fly': return new FlyTraveller(this.helicopter);
       case 'boat': return new BoatTraveller(this.ocean);
@@ -1032,8 +1034,10 @@ export class ExploreMode {
     let next: Traveller | null = null;
     for (const kind of [handoff.kind, handoff.fallback]) {
       if (!kind) continue;
-      const candidate = this.create(kind, handoff.target);
-      const ok = candidate instanceof CarTraveller && handoff.target
+      const candidate = this.create(kind, handoff.target, !!handoff.bike);
+      const ok = candidate instanceof CarTraveller && handoff.bike
+        ? candidate.rideStreetBike(this.world, handoff.bike)
+        : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
         : candidate instanceof RideTraveller && handoff.target
         ? (candidate.board(this.world, handoff.target, !!handoff.vessel), true)
@@ -1078,6 +1082,11 @@ export class ExploreMode {
   /** The engine of the vehicle being driven or flown; null on foot or as a passenger. */
   getEngine(): EngineState | null {
     return this.traveller?.engineState?.() ?? null;
+  }
+
+  /** The bikes standing in the town's streets, for the explorer to ride. */
+  setStreetBikes(bikes: StreetBikes): void {
+    this.world.bikes = bikes;
   }
 
   /** The vehicle being driven ran into something loose and lost `loss` of its speed. */

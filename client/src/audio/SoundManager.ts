@@ -453,7 +453,7 @@ export class SoundManager {
      * A car knocking over street furniture: a hollow bin, a bench going over,
      * a sign pole's clang, or a lamp post coming down with its glass.
      */
-    triggerPropHit(kind: 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant', strength: number): void {
+    triggerPropHit(kind: 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant' | 'bike' | 'bikeRack', strength: number): void {
         if (!this.ctx) return;
         const s = Math.max(0, Math.min(1, strength));
         if (kind === 'bin') {
@@ -462,6 +462,14 @@ export class SoundManager {
         } else if (kind === 'bench') {
             this.play(this.pick('crashLight'), { gain: 0.45 + 0.35 * s, rate: rand(0.75, 0.9) });
             this.play(this.pick('rubble'), { gain: 0.35, rate: rand(0.8, 1), delay: rand(0.3, 0.5) });
+        } else if (kind === 'bike') {
+            // A light frame clattering over, its bell and spokes ringing.
+            this.play(this.pick('crashLight'), { gain: 0.3 + 0.3 * s, rate: rand(1.5, 1.75) });
+            this.play(this.pick('crashLight'), { gain: 0.2, rate: rand(1.8, 2), delay: rand(0.3, 0.45) });
+        } else if (kind === 'bikeRack') {
+            // Steel torn from its bolts and dragged along.
+            this.play(this.pick('crashHeavy'), { gain: 0.4 + 0.35 * s, rate: rand(1.2, 1.35) });
+            this.play(this.pick('rubble'), { gain: 0.3, rate: rand(1.2, 1.4), delay: rand(0.2, 0.35) });
         } else if (kind === 'sign') {
             this.play(this.pick('crashLight'), { gain: 0.4 + 0.3 * s, rate: rand(1.4, 1.6) });
             this.play(this.pick('crashLight'), { gain: 0.3, rate: rand(1.5, 1.7), delay: rand(0.7, 0.9) });

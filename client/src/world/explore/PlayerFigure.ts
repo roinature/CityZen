@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BikeRig } from './CharacterCarPose.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
@@ -131,7 +132,7 @@ export class PlayerFigure {
     return this.group.visible && this.avatar.muzzle(out);
   }
 
-  bikePose(amount: number, swing = 0, side = 1, steer = 0): void {
+  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig): void {
     this.resetFallback();
     this.hips.forEach((hip, i) => {
       hip.rotation.z = amount * .8;
@@ -141,7 +142,7 @@ export class PlayerFigure {
     this.torso.rotation.z = -amount * .55;
     for (const arm of this.arms) arm.rotation.z = amount * .75;
     for (const elbow of this.elbows) elbow.rotation.z = amount * .5;
-    this.avatar.bikePose(amount, swing, side, steer);
+    this.avatar.bikePose(amount, swing, side, steer, rig);
   }
 
   /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 front crawl. */

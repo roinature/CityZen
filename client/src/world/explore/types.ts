@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
+import type { StreetBike } from '../BikeRacks.js';
 
 export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train' | 'swim';
 
@@ -68,6 +69,8 @@ export interface Handoff {
   exact?: boolean;
   /** The existing vehicle to drive or ride. */
   target?: Rideable;
+  /** A bike standing in the street, to ride away on. */
+  bike?: StreetBike;
   vessel?: boolean;
   /** Tried when `kind` finds nowhere to start. */
   fallback?: ExploreKind;

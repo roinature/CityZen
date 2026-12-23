@@ -18,6 +18,7 @@ import { BridgeStructures } from './BridgeStructures.js';
 import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
+import type { StreetBikes } from './BikeRacks.js';
 import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
@@ -280,6 +281,9 @@ export class CityRenderer {
   }
 
   emergencyCrewControl() { return this.workers.vehicleControl(); }
+
+  /** The bikes standing in the town's streets, for someone exploring on foot to ride. */
+  streetBikes(): StreetBikes { return this.furniture.streetBikes; }
 
   /**
    * The vehicles on the move (cells, cells/s), which knock down the people they

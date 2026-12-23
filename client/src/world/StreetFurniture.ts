@@ -11,7 +11,7 @@ import { TrashBins } from './TrashBins.js';
 import { BusStops } from './BusStops.js';
 import { FireHydrants } from './FireHydrants.js';
 import { SidewalkProps } from './SidewalkProps.js';
-import { BIKE_RACK_LENGTH, BIKE_RACK_REACH, BIKE_RACK_SLOTS, BikeRacks, bikePaint, type BikeRackPlacement, type ParkedBike } from './BikeRacks.js';
+import { BIKE_GRILL_AHEAD, BIKE_GRILL_DEPTH, BIKE_RACK_LENGTH, BIKE_RACK_REACH, BIKE_RACK_SLOTS, BikeRacks, bikePaint, type BikeRackPlacement, type ParkedBike, type StreetBikes } from './BikeRacks.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
 import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
 import { TreeModels, type TreePlacement } from './TreeModels.js';
@@ -200,6 +200,9 @@ export class StreetFurniture {
   private obstacles: Obstacle[] = [];
 
   getObstacles(): readonly Obstacle[] { return this.obstacles; }
+
+  /** The town's bikes, for someone on foot to ride. */
+  get streetBikes(): StreetBikes { return this.bikeRacks; }
   private glow: THREE.MeshBasicMaterial | null = null;
   private glowTexture = createGlowTexture();
   private nightAmount = 0;
@@ -258,7 +261,7 @@ export class StreetFurniture {
     this.group.add(this.importedTrees.group);
     this.group.add(this.flora.group);
     this.group.add(this.knocked.group, this.knocked.water.group);
-    for (const set of [this.bins, this.benches, this.signs, this.streetlights, this.hydrants]) this.knocked.add(set);
+    for (const set of [this.bins, this.benches, this.signs, this.streetlights, this.hydrants, this.bikeRacks.bikes, this.bikeRacks.grills]) this.knocked.add(set);
     this.streetlights.onLit = (i, lit) => this.setLampLit(i, lit);
     const carriageway = (x: number, z: number) => this.onCarriageway(x, z);
     this.crowd.setCarriageway(carriageway);
@@ -344,6 +347,7 @@ export class StreetFurniture {
     this.crowdView.update(dt, this.crowd.walkers, this.crowd.fallen, hits);
     if (this.onHit) for (const hit of hits) this.onHit(hit);
     this.knocked.update(dt, strikers, this.seen ? this.camera : null);
+    this.bikeRacks.update(dt, this.seen ? this.camera : null);
     const knocks = this.knocked.takeHits();
     if (this.onPropHit) for (const hit of knocks) this.onPropHit(hit);
   }
@@ -724,9 +728,10 @@ export class StreetFurniture {
     for (const board of sandwichBoards) fixture(board.x, board.z, 0.05, 0.05, 0.11);
     for (const crate of crates) fixture(crate.x, crate.z, 0.08, 0.08, 0.11);
     for (const pallet of pallets) fixture(pallet.x, pallet.z, 0.1, 0.1, 0.11);
+    // Only the grill stands in the way: a bike taken from it backs out with its front wheel in it.
     for (const rack of bikeRacks) {
-      const across = BIKE_RACK_REACH * 2;
-      fixture(rack.x, rack.z, rack.fx ? across : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : across, 0.07);
+      fixture(rack.x + rack.fx * BIKE_GRILL_AHEAD, rack.z + rack.fz * BIKE_GRILL_AHEAD,
+        rack.fx ? BIKE_GRILL_DEPTH : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : BIKE_GRILL_DEPTH, 0.02);
     }
     this.obstacles = obstacles;
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
@@ -889,7 +894,7 @@ export class StreetFurniture {
     this.hydrants.clear();
     this.signs.clear();
     this.sidewalkProps.clear();
-    this.bikeRacks.clear();
+    this.bikeRacks.clear(keepCrowd);
     this.importedTrees.clear();
     this.flora.clear();
     this.clearDetailPools();

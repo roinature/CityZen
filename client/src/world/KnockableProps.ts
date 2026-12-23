@@ -11,7 +11,7 @@ import { WaterBursts } from './WaterBurst.js';
  * has lain a while and nobody is looking, it stands back up where it was.
  */
 
-export type PropKind = 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant';
+export type PropKind = 'bin' | 'bench' | 'sign' | 'lamp' | 'hydrant' | 'bike' | 'bikeRack';
 
 interface PropSpec {
   /** Half extents of the footprint a car hits, along the prop's own x (across its facing) and z, in cells. */
@@ -31,6 +31,9 @@ export const PROP_SPECS: Record<PropKind, PropSpec> = {
   sign: { halfLength: 0.01, halfDepth: 0.01, height: 0.3, topple: true, mass: 0.1 },
   lamp: { halfLength: 0.014, halfDepth: 0.014, height: 0.82, topple: true, mass: 0.3 },
   hydrant: { halfLength: 0.013, halfDepth: 0.013, height: 0.057, topple: false, mass: 0.25 },
+  // A bike is long along its facing and narrow across it; a grill is long across its facing and low.
+  bike: { halfLength: 0.022, halfDepth: 0.06, height: 0.075, topple: false, mass: 0.03 },
+  bikeRack: { halfLength: 0.1, halfDepth: 0.018, height: 0.02, topple: false, mass: 0.15 },
 };
 
 /** Slower than this (cells/s, about 7 km/h), a car only nudges a prop. */
@@ -134,6 +137,8 @@ interface Wreck {
   /** Where it stood, to find it again after a rebuild. */
   key: string;
   copy: THREE.Object3D;
+  /** How far its middle sits off the ground lying down: its half size the way it fell. */
+  lying: number;
   /** Its foot, in cells, and its height above where it rests. */
   x: number;
   z: number;
@@ -279,11 +284,14 @@ export class KnockedProps {
     const dl = Math.hypot(dx, dz) || 1;
     dx /= dl;
     dz /= dl;
-    // A bench goes over its back or onto its front, never up on an end.
+    // A bench goes over its back or onto its front, never up on an end; a bike or grill goes over onto its side.
     const facing = Math.sign(dx * p.fx + dz * p.fz) || 1;
-    const [tx, tz] = set.kind === 'bench' ? [p.fx * facing, p.fz * facing] : [dx, dz];
+    const sideways = Math.sign(dx * p.fz - dz * p.fx) || 1;
+    const [tx, tz] = set.kind === 'bench' ? [p.fx * facing, p.fz * facing]
+      : set.kind === 'bike' || set.kind === 'bikeRack' ? [p.fz * sideways, -p.fx * sideways] : [dx, dz];
     const w: Wreck = {
       kind: set.kind, set, key: keyOf(set.kind, p.x, p.z), copy,
+      lying: Math.abs(tx * p.fx + tz * p.fz) > 0.7 ? spec.halfDepth : spec.halfLength,
       x: p.x, z: p.z, y: 0, vx: 0, vz: 0, vy: 0,
       base: copy.position.y,
       dx: tx, dz: tz, angle: 0, spin: 0,
@@ -297,7 +305,7 @@ export class KnockedProps {
       w.vz = dz * shove;
       w.spin = Math.max(0.5, speed / spec.height * 0.5);
     } else {
-      const light = set.kind === 'bin';
+      const light = set.kind === 'bin' || set.kind === 'bike';
       // A hydrant is squat cast iron: sheared off its pipe, it does not go far.
       const iron = set.kind === 'hydrant';
       const push = speed * (light ? 0.95 + 0.25 * Math.random() : iron ? 0.35 + 0.15 * Math.random() : 0.6 + 0.2 * Math.random());
@@ -348,9 +356,9 @@ export class KnockedProps {
     }
     this.skid(w, dt);
     // Rolls to rest on whichever face is nearest down.
-    // A hydrant sheared off its pipe has no flat foot left: it lies on its side.
+    // A hydrant sheared off its pipe has no flat foot left, and a bike will not stand on its wheels or saddle: each lies on its side.
     const quarter = Math.PI / 2;
-    const rest = w.kind === 'hydrant'
+    const rest = w.kind === 'hydrant' || w.kind === 'bike'
       ? (Math.round((w.angle - quarter) / Math.PI) * Math.PI + quarter)
       : Math.round(w.angle / quarter) * quarter;
     w.spin += ((rest - w.angle) * 40 - w.spin * 8) * dt;
@@ -377,7 +385,7 @@ export class KnockedProps {
     const c = w.copy;
     // Its middle sits as high as the face it lies on is deep.
     const mid = spec.height / 2;
-    const lift = spec.topple ? 0 : mid * Math.abs(Math.cos(w.angle)) + spec.halfDepth * Math.abs(Math.sin(w.angle));
+    const lift = spec.topple ? 0 : mid * Math.abs(Math.cos(w.angle)) + w.lying * Math.abs(Math.sin(w.angle));
     const pivot = spec.topple ? 0 : mid;
     // A toppled prop keeps its foot; a thrown one lies on whatever ground it reached.
     const floor = spec.topple ? w.base : this.ground(w.x, w.z);

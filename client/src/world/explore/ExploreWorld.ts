@@ -1,4 +1,5 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
+import type { StreetBikes } from '../BikeRacks.js';
 import type { BoatManager } from '../BoatManager.js';
 import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
 import type { BuildingEntrance, ObstacleMap, Obstacles } from './ObstacleMap.js';
@@ -60,6 +61,8 @@ export class ExploreWorld {
   onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
+  /** The bikes standing in the town's streets, to ride; absent where there are none. */
+  bikes?: StreetBikes;
   /** The explorer's own money and belongings; absent when nothing is kept for them. */
   wallet?: PlayerWallet;
   /** Hour of the day (0..24) by the sky's clock: shops keep their hours by it. */
