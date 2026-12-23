@@ -219,13 +219,18 @@ export function findInTown(city: CityState, what: string): AgentFinding | null {
   return { label, places };
 }
 
+/** The places a search found, nearest `near` first, else north to south and west to east. */
+export function sortPlaces(places: readonly AgentPlace[], near?: Position): AgentPlace[] {
+  return near
+    ? [...places].sort((a, b) => Math.hypot(a.at.x - near.x, a.at.z - near.z) - Math.hypot(b.at.x - near.x, b.at.z - near.z))
+    : [...places].sort((a, b) => a.at.z - b.at.z || a.at.x - b.at.x);
+}
+
 /** A search's result in a line for the chat (and the model): how many, and where, nearest `near` first. */
 export function describeFinding(finding: AgentFinding, near?: Position): string {
   const { places } = finding;
   if (!places.length) return `No ${finding.label} in town`;
-  const sorted = near
-    ? [...places].sort((a, b) => Math.hypot(a.at.x - near.x, a.at.z - near.z) - Math.hypot(b.at.x - near.x, b.at.z - near.z))
-    : [...places].sort((a, b) => a.at.z - b.at.z || a.at.x - b.at.x);
+  const sorted = sortPlaces(places, near);
   const names = new Set(sorted.map(p => p.name));
   const listed = sorted.slice(0, MAX_LISTED_PLACES).map(p =>
     `${names.size > 1 ? `${p.name} ` : ''}at (${p.at.x},${p.at.z})${p.id ? ` [${p.id}]` : ''}`);

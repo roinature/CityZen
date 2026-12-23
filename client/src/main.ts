@@ -2267,6 +2267,10 @@ const cityChat = new CityChatPanel(uiRoot, townHalls, {
   say: (cityId, text) => agentPanel.say(cityId, text),
   settle: (cityId, messageId, accept) => agentPanel.settle(cityId, messageId, accept),
   openMayor: () => agentPanel.show(),
+  show: (x, z) => {
+    if (exploreMode.isActive()) footerIndicator.toast('Leave explore mode to look around the map', 3000);
+    else cameraController.lookAt((x + 0.5) * CELL_SIZE, (z + 0.5) * CELL_SIZE);
+  },
 }, { unread: count => secondaryToolbar.setChatUnread(count), shown: open => secondaryToolbar.setChatOpen(open) });
 
 function syncAutoMaintenance(): void {

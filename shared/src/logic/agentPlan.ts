@@ -11,8 +11,8 @@ import {
   type RoadKind, type StreetBlockSize, type StreetRun,
 } from './agentRoads.js';
 import {
-  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, readShape, shapeCells, shapeSize, townReport,
-  type AgentFinding, type AgentReportTopic, type AgentShape,
+  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, readShape, shapeCells, shapeSize, sortPlaces,
+  townReport, type AgentFinding, type AgentPlace, type AgentReportTopic, type AgentShape,
 } from './agentLookups.js';
 import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
 import { calculateCreditRating, getAvailableCredit } from './loans.js';
@@ -694,6 +694,8 @@ export interface AgentStepResult {
   detail: string;
   /** Added by the executor rather than asked for by the model (the `connectBuilt` follow-up). */
   automatic?: true;
+  /** What a `find` step found, in the order its detail lists them: for showing on the map. */
+  places?: AgentPlace[];
 }
 
 /** Runs a plan's steps in order against the live town, each checked against `limits`. One failing step doesn't stop the rest. */
@@ -722,7 +724,7 @@ export function executeAgentPlan(plan: AgentPlan, target: AgentCommandTarget, li
   return results;
 }
 
-function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string } {
+function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, limits: AgentLimits): { ok: boolean; detail: string; places?: AgentPlace[] } {
   const money = city.resources.money;
   const allowance = target.unlimitedMoney ? Infinity : Math.max(0, money * limits.maxSpendShare);
   const done = (res: { success: boolean; error?: string }, text: string) =>
@@ -803,7 +805,9 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
       return { ok: true, detail: 'Nothing to do' };
     case 'find': {
       const finding = target.find?.(step.what) ?? findInTown(city, step.what);
-      return finding ? { ok: true, detail: describeFinding(finding, step.near) } : { ok: false, detail: `Nothing in the game is called "${step.what}"` };
+      if (!finding) return { ok: false, detail: `Nothing in the game is called "${step.what}"` };
+      const places = sortPlaces(finding.places, step.near);
+      return { ok: true, detail: describeFinding(finding, step.near), ...(places.length ? { places } : {}) };
     }
     case 'report': {
       const report = target.report?.(step.topic) ?? townReport(city, step.topic);

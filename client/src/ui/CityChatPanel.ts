@@ -10,6 +10,8 @@ export interface CityChatHost {
   /** Carries out, or turns down, the plan proposed in a message. */
   settle(cityId: string, messageId: number, accept: boolean): void;
   openMayor(): void;
+  /** Moves the camera to a cell of the town on screen. */
+  show(x: number, z: number): void;
 }
 
 /** Bubble colours for the members of a town hall, by seat, readable on the panel's dark ground. */
@@ -88,6 +90,11 @@ export class CityChatPanel {
       });
     }
     this.list.addEventListener('click', event => {
+      const place = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-show-x]');
+      if (place) {
+        this.host.show(Number(place.dataset.showX), Number(place.dataset.showZ));
+        return;
+      }
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-settle]');
       const town = this.host.currentTown();
       if (button && town) this.host.settle(town.id, Number(button.dataset.message), button.dataset.settle === 'yes');
@@ -256,6 +263,26 @@ export class CityChatPanel {
         const line = document.createElement('li');
         line.className = result.ok ? 'city-chat-ok' : 'city-chat-failed';
         line.textContent = result.text;
+        if (result.places?.length) {
+          // One button a place found, to look at it on the map.
+          const places = document.createElement('div');
+          places.className = 'city-chat-places';
+          const label = document.createElement('span');
+          label.textContent = 'Show on map:';
+          places.append(label);
+          const names = new Set(result.places.map(place => place.name));
+          for (const { name, at } of result.places) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'city-chat-place';
+            button.dataset.showX = String(at.x);
+            button.dataset.showZ = String(at.z);
+            button.textContent = `${names.size > 1 ? `${name} ` : ''}(${at.x},${at.z})`;
+            button.title = `Show this ${name.toLowerCase()} on the map`;
+            places.append(button);
+          }
+          line.append(places);
+        }
         return line;
       }));
       item.append(done);

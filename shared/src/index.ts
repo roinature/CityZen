@@ -258,7 +258,7 @@ export type { Administration, AgentChatLine, AgentGoal, AgentPersona, AgentTrait
 export { MAX_AGENT_ROAD_CELLS, ROAD_KINDS, ROAD_KIND_TYPE, STREET_BLOCK_SIZES, openLandForStreets, planRoadRoute, planStreetBlock, quoteStreetRuns } from './logic/agentRoads.js';
 export type { RoadKind, StreetBlockSize, StreetRun } from './logic/agentRoads.js';
 export {
-  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, readShape, searchWords, shapeCells, townReport, wordsMatch,
+  AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, sortPlaces, readShape, searchWords, shapeCells, townReport, wordsMatch,
 } from './logic/agentLookups.js';
 export type { AgentFinding, AgentPlace, AgentReportTopic, AgentShape, AgentShapeSize } from './logic/agentLookups.js';
 export type { TaxBreakdown, ExpenseBreakdown, MilestoneEvaluation } from './logic/resources.js';

@@ -144,6 +144,8 @@ test('a find step lists places, the client first, and a report gives figures', (
     report: topic => topic === 'townhall' ? 'Town hall: Mayor Ada' : null,
   }), DEFAULT_AGENT_LIMITS);
   assert.equal(results[0].detail, '2 barbers: at (2,1), at (9,9)', 'nearest first');
+  assert.deepEqual(results[0].places?.map(p => p.at), [{ x: 2, z: 1 }, { x: 9, z: 9 }], 'the places to show, in the same order');
+  assert.equal(results[2].places, undefined);
   assert.match(results[1].detail, /^1 police station: at \(34,27\) \[/);
   assert.equal(results[2].ok, false);
   assert.match(results[3].detail, /^Budget per year: treasury .*; net [+−-]\$/);

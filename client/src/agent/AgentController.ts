@@ -63,6 +63,8 @@ export interface AgentEvents {
 const IDLE_RECHECK_MS = 3000;
 /** Room for a thought, a note and the steps. */
 const PLAN_TOKENS = 1100;
+/** Places a search keeps with its chat message, for the Show buttons: the chat is saved in the browser. */
+const SHOWN_PLACES = 24;
 /** Times a member may look things up and be asked again before their answer stands. */
 const LOOKUP_ROUNDS = 2;
 
@@ -158,7 +160,9 @@ export class AgentController {
         if (again.plan) ({ plan, problems } = again);
         else break;
       }
-      const results = lookups.map(({ ok, detail }) => ({ ok, text: detail }));
+      const results = lookups.map(({ ok, detail, places }) => ({
+        ok, text: detail, ...(places?.length ? { places: places.slice(0, SHOWN_PLACES).map(({ name, at }) => ({ name, at })) } : {}),
+      }));
       const said = plan
         ? this.halls.post(cityId, {
           from: persona.id, name: persona.name, title: persona.title, text: plan.thought || plan.summary || 'Nothing to add.',

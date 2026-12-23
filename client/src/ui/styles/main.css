@@ -6810,6 +6810,29 @@ textarea.ai-input {
 .city-chat-steps .city-chat-ok { list-style-type: "✓ "; }
 .city-chat-steps .city-chat-failed { list-style-type: "✗ "; color: #ffb4a8; }
 
+.city-chat-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 2px;
+  align-items: center;
+}
+
+.city-chat-place {
+  padding: 1px 7px;
+  border: 1px solid #ffffff2e;
+  border-radius: 10px;
+  background: #ffffff0f;
+  color: var(--hud-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.city-chat-place::before { content: "⌖ "; }
+.city-chat-place:hover,
+.city-chat-place:focus-visible { background: #ffffff24; border-color: var(--hud-accent); }
+
 .city-chat-actions {
   display: flex;
   gap: 6px;
