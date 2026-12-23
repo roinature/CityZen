@@ -9,6 +9,56 @@ body {
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
+/* First city introduction */
+.first-city-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  pointer-events: none !important;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom));
+}
+.first-city-guide[hidden] { display: none; }
+.guide-card {
+  width: min(100%, 520px);
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  pointer-events: auto;
+  color: #f5f4e9;
+  background: linear-gradient(145deg, #234737 0%, #172d29 56%, #132327 100%);
+  border: 1px solid #83b8a177;
+  border-radius: 24px;
+  box-shadow: 0 20px 70px #061614aa, 0 0 0 1px #ffffff0d inset;
+  padding: 24px 28px 26px;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+.guide-card-hero {
+  align-self: center;
+  padding: 34px;
+  background: radial-gradient(circle at 20% 0%, #508768 0%, #244839 43%, #132a2b 100%);
+}
+.guide-top { display: flex; align-items: center; gap: 10px; }
+.guide-mark { color: #e7cf8d; font-size: 25px; line-height: 1; }
+.guide-eyebrow { color: #c8e2c5; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+.guide-skip { margin-left: auto; border: 0; background: none; color: #b6cfc2; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.guide-skip:hover { color: white; }
+.guide-progress { display: flex; gap: 5px; margin: 20px 0; }
+.guide-progress span { height: 4px; flex: 1; border-radius: 4px; background: #ffffff32; }
+.guide-progress span.complete { background: #a2d1ac; }
+.guide-progress span.current { background: #efcf8d; }
+.guide-card h2 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 5vw, 37px); font-weight: 500; line-height: 1.12; letter-spacing: -.025em; margin-bottom: 12px; }
+.guide-body { color: #e0ebe1; font-size: 15px; line-height: 1.55; }
+.guide-cue { margin-top: 18px; padding: 11px 13px; border-radius: 10px; background: #d3e7cf15; border-left: 3px solid #e5cf92; color: #dce9cd; font-size: 13px; line-height: 1.4; }
+.guide-primary { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 23px; padding: 13px 17px; border: 0; border-radius: 10px; background: #e8d49b; color: #193327; font: inherit; font-size: 15px; font-weight: 750; cursor: pointer; }
+.guide-primary:hover { background: #f5e4b5; }
+.guide-primary span { font-size: 21px; line-height: 0; }
+.guide-highlight { position: relative; z-index: 126; outline: 3px solid #f1d58d !important; outline-offset: 5px; box-shadow: 0 0 0 9px #f1d58d44, 0 0 30px #f1d58d88 !important; animation: guide-pulse 2s ease-in-out infinite; }
+@keyframes guide-pulse { 50% { box-shadow: 0 0 0 14px #f1d58d15, 0 0 42px #f1d58d99; } }
+@media (max-width: 650px) { .guide-card { max-height: 48vh; padding: 18px 20px; } .guide-card-hero { max-height: 80vh; padding: 27px; } .guide-progress { margin: 13px 0; } .guide-cue { margin-top: 12px; } }
+@media (prefers-reduced-motion: reduce) { .guide-highlight { animation: none; } }
+
 /* The city camera owns pinch zoom. Keep native scrolling in HUD panels. */
 body.in-city {
   touch-action: pan-x pan-y;

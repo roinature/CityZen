@@ -1,0 +1,112 @@
+import { BuildingType, isRoad, isZone } from '@cityzen/shared';
+
+const STORAGE_KEY = 'cityzen_first_city_guide_v1';
+
+type Step = 'welcome' | 'roads' | 'roadTool' | 'placeRoad' | 'zones' | 'zoneTool' | 'placeZone' | 'planner' | 'plannerTune' | 'done';
+
+const STEPS: readonly Step[] = [
+  'welcome', 'roads', 'roadTool', 'placeRoad', 'zones', 'zoneTool', 'placeZone', 'planner', 'plannerTune', 'done',
+];
+
+const COPY: Record<Step, { eyebrow: string; title: string; body: string; cue: string }> = {
+  welcome: { eyebrow: 'A CITY BEGINS', title: 'Your first little world', body: 'Every great town starts with a street and a place to call home. Let’s build both, then try the Town Planner together.', cue: 'You can explore freely, skip, or replay this guide from the Menu.' },
+  roads: { eyebrow: '01 / THE FOUNDATION', title: 'Open the Roads catalog', body: 'Roads connect your neighbourhoods and bring your town to life. Choose Roads in the left build dock.', cue: 'Tap the highlighted Roads button.' },
+  roadTool: { eyebrow: '01 / THE FOUNDATION', title: 'Choose a road', body: 'Pick a street style from the catalog. Dirt roads are a gentle way to start; streets work too.', cue: 'Select any road tile.' },
+  placeRoad: { eyebrow: '01 / THE FOUNDATION', title: 'Draw your first street', body: 'Place a road on the map. You can drag to lay a longer stretch, or tap for a single tile.', cue: 'Your step completes when a road is built.' },
+  zones: { eyebrow: '02 / A PLACE TO GROW', title: 'Open the Zones catalog', body: 'Zones tell the city where people can live, shop, and work. Open Zones in the left dock.', cue: 'Tap the highlighted Zones button.' },
+  zoneTool: { eyebrow: '02 / A PLACE TO GROW', title: 'Choose a neighbourhood', body: 'Select a zone, then choose its density. Low density homes make a lovely first neighbourhood.', cue: 'Choose any zone and density.' },
+  placeZone: { eyebrow: '02 / A PLACE TO GROW', title: 'Make room for people', body: 'Paint a zone near your street. Road access helps lots develop as your city grows.', cue: 'Your step completes when a zone is built.' },
+  planner: { eyebrow: '03 / THINK BIGGER', title: 'Meet the Town Planner', body: 'The Town Planner sketches whole neighbourhoods for you. Open it from the right dock to see a live preview.', cue: 'Tap the highlighted Town Planner button.' },
+  plannerTune: { eyebrow: '03 / THINK BIGGER', title: 'Shape your town', body: 'Try a town character or move a slider. Watch the preview change. “Build town” replaces the current layout, so you can simply cancel when you’re done looking.', cue: 'Try a preset or adjust a setting.' },
+  done: { eyebrow: 'YOUR CITY, YOUR WAY', title: 'You’re the mayor now', body: 'You’ve built a street, made room for a neighbourhood, and seen how to sketch an entire town. Keep growing from here!', cue: 'Need a refresher? Replay this guide from the Menu.' },
+};
+
+/** A lightweight coach that observes real game actions without blocking the map. */
+export class FirstCityGuide {
+  private root: HTMLDivElement;
+  private step: Step = 'welcome';
+  private active = false;
+  private highlighted: HTMLElement | null = null;
+
+  constructor(parent: HTMLElement) {
+    this.root = document.createElement('div');
+    this.root.className = 'first-city-guide';
+    this.root.hidden = true;
+    parent.appendChild(this.root);
+    document.addEventListener('click', (event) => {
+      if (!this.active) return;
+      const button = (event.target as Element | null)?.closest<HTMLButtonElement>('.build-categories button');
+      if (this.step === 'roads' && button?.getAttribute('aria-label') === 'Roads') this.advance();
+      else if (this.step === 'zones' && button?.getAttribute('aria-label') === 'Zones') this.advance();
+    });
+  }
+
+  static hasCompleted(): boolean {
+    try { return localStorage.getItem(STORAGE_KEY) === 'done'; } catch { return false; }
+  }
+
+  start(): void {
+    this.step = 'welcome';
+    this.active = true;
+    this.render();
+  }
+
+  stop(): void {
+    this.active = false;
+    this.root.hidden = true;
+    this.highlighted?.classList.remove('guide-highlight');
+    this.highlighted = null;
+  }
+
+  selected(type: BuildingType): void {
+    if (!this.active) return;
+    if (this.step === 'roadTool' && isRoad(type)) this.advance();
+    else if (this.step === 'zoneTool' && isZone(type)) this.advance();
+  }
+
+  placed(type: BuildingType): void {
+    if (!this.active) return;
+    if (this.step === 'placeRoad' && isRoad(type)) this.advance();
+    else if (this.step === 'placeZone' && isZone(type)) this.advance();
+  }
+
+  plannerOpened(): void {
+    if (this.active && this.step === 'planner') this.advance();
+  }
+
+  plannerChanged(): void {
+    if (this.active && this.step === 'plannerTune') this.advance();
+  }
+
+  private advance(): void {
+    this.step = STEPS[STEPS.indexOf(this.step) + 1] ?? 'done';
+    this.render();
+  }
+
+  private finish(): void {
+    try { localStorage.setItem(STORAGE_KEY, 'done'); } catch { /* Still works for this visit. */ }
+    this.stop();
+  }
+
+  private render(): void {
+    this.root.hidden = false;
+    const { eyebrow, title, body, cue } = COPY[this.step];
+    const index = STEPS.indexOf(this.step);
+    this.root.innerHTML = `
+      <div class="guide-card ${this.step === 'welcome' || this.step === 'done' ? 'guide-card-hero' : ''}" role="status" aria-live="polite">
+        <div class="guide-top"><span class="guide-mark" aria-hidden="true">✦</span><span class="guide-eyebrow">${eyebrow}</span><button type="button" class="guide-skip">Skip guide</button></div>
+        <div class="guide-progress" aria-label="Guide progress">${STEPS.slice(1, -1).map((_, i) => `<span class="${i < index ? 'complete' : ''} ${i === index - 1 ? 'current' : ''}"></span>`).join('')}</div>
+        <h2>${title}</h2><p class="guide-body">${body}</p><p class="guide-cue">${cue}</p>
+        ${this.step === 'welcome' ? '<button type="button" class="guide-primary">Let’s build <span aria-hidden="true">→</span></button>' : ''}
+        ${this.step === 'done' ? '<button type="button" class="guide-primary">Start creating <span aria-hidden="true">→</span></button>' : ''}
+      </div>`;
+    this.root.querySelector('.guide-skip')?.addEventListener('click', () => this.finish());
+    this.root.querySelector('.guide-primary')?.addEventListener('click', () => this.step === 'done' ? this.finish() : this.advance());
+    this.highlighted?.classList.remove('guide-highlight');
+    const selector = this.step === 'roads' ? '.build-categories button[aria-label="Roads"]'
+      : this.step === 'zones' ? '.build-categories button[aria-label="Zones"]'
+        : this.step === 'planner' ? '.secondary-dock button[aria-label="Town Planner"]' : null;
+    this.highlighted = selector ? document.querySelector<HTMLElement>(selector) : null;
+    this.highlighted?.classList.add('guide-highlight');
+  }
+}

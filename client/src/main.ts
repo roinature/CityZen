@@ -103,6 +103,7 @@ import { browserPascalConnection, localPascalConnection } from './desktop/pascal
 import { connectDesktop, type DesktopBridge } from './desktop/nativeBridge.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { TownPlannerPanel } from './ui/TownPlannerPanel.js';
+import { FirstCityGuide } from './ui/FirstCityGuide.js';
 import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { AgentPanel } from './ui/AgentPanel.js';
 import { TownLabels } from './ui/TownLabels.js';
@@ -314,11 +315,13 @@ function setInCity(inCity: boolean): void {
 // Switch to the city screen the instant the player picks a city; the state
 // arrives a moment later and fills it in.
 const cityLoading = new CityLoading(uiRoot);
+const firstCityGuide = new FirstCityGuide(uiRoot);
 
 /** Going from one town straight to another keeps the camera's angle, and the region around them. */
 let keepViewOnArrival = false;
 
 function beginCityLoad(label: string, keepView = false): void {
+  firstCityGuide.stop();
   keepViewOnArrival = keepView;
   pendingFrame = null;
   // Another town is opening: no rising out of the street into the one being left.
@@ -364,6 +367,7 @@ function revealWhenModelsReady(cityId: string): void {
     pendingFrame = null;
     frame?.();
     cityLoading.hide();
+    if (cityState?.ownerId === playerId && !isReadOnlyCity && !FirstCityGuide.hasCompleted()) firstCityGuide.start();
   });
 }
 
@@ -480,6 +484,7 @@ const toolbar = new Toolbar(
     buildMode.select(type, farmUse);
     buildMode.setDensity(density ?? null);
     toolbar.setActive(type, farmUse);
+    firstCityGuide.selected(type);
     utilityLayerEditor.setActiveTool('build', type);
     cityRenderer.highlightZones(isZone(type));
   },
@@ -965,6 +970,7 @@ function openTownPlanner(): void {
   if (exploreMode.isActive() || explorePicking) stopExploring();
   toolbar.close();
   townPlanner.show(cityState);
+  firstCityGuide.plannerOpened();
 }
 
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
@@ -1444,6 +1450,7 @@ connect({
     const existingIds = new Set(cityState.buildings.map(building => building.id));
     const additions = payload.buildings.filter(building => !existingIds.has(building.id));
     if (!additions.length) return;
+    for (const building of additions) firstCityGuide.placed(building.type);
     let terrainLeveled = false;
     for (const building of additions) {
       // A rezoned tile replaces the old zone; drop it now in case its demolish broadcast lags.
@@ -2088,6 +2095,16 @@ const gameMenu = new GameMenu(uiRoot, {
     return gameClient.listCities();
   },
   onPlanTown: openTownPlanner,
+  onIntroduction: () => {
+    if (!cityState || isReadOnlyCity || cityState.ownerId !== playerId) {
+      footerIndicator.toast('Open one of your towns to play the introduction', 2800);
+      return;
+    }
+    townPlanner.hide();
+    toolbar.close();
+    setToolMode('pointer');
+    firstCityGuide.start();
+  },
   onRestart: () => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — cannot restart', 2500);
@@ -2250,7 +2267,7 @@ const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {
   const built = await gameClient.generateTown(settings, playerId);
   if (built && cityState) cameraController.frameCity(cityState);
   return built;
-}, () => worldState);
+}, () => worldState, () => firstCityGuide.plannerChanged());
 
 const maintenancePanel = new MaintenancePanel(uiRoot, async (categories, budget, modernize) => {
   const result = await gameClient.autoMaintain(categories, budget, modernize, playerId);
@@ -2463,6 +2480,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- Show world map helper ---
 function showWorldMap(): void {
+  firstCityGuide.stop();
   keepViewOnArrival = false;
   pascalEditor.setCity(null);
   stopExploring();
