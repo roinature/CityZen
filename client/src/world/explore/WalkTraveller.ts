@@ -657,6 +657,16 @@ export class WalkTraveller implements Traveller {
     return !!this.gun;
   }
 
+  /** The gun in hand, for the HUD's sight: the sniper rifle looks through its scope. */
+  get gunInHand(): GunShape | null {
+    return this.gun;
+  }
+
+  /** How far the gun is raised onto the sights, 0 (carried low) to 1 (aimed). */
+  get aimWeight(): number {
+    return this.gun ? this.aim : 0;
+  }
+
   /** Holds the gun on the camera's line, and fires it when a shot is due and it has come up. */
   private shoot(world: ExploreWorld): void {
     const gun = this.gun;

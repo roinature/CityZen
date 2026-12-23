@@ -1,0 +1,10 @@
+Accuracy International AWM
+Source: user-supplied ai_awm_LOD_00.fbx (one mesh of 49 loose parts, already assembled with its
+sniper scope, two scope rings and top rail). Its 4K textures were referenced but not included.
+No author or license included with the supplied file. No redistribution license is asserted.
+Changes: replaced the missing textured material with PBR finishes (olive-drab polymer chassis,
+stock and cheek piece, dark rubber butt pad, parkerized steel barrel, receiver, bolt, muzzle brake,
+magazine and rail, matte black anodized scope and rings, blue-green coated ocular and objective
+lenses); simplified from 247,462 to about 60,000 triangles; normalized axes, pivot and scale to the
+game's rifle frame (grip at the origin, barrel along +X, 1.19 m long); Draco-compressed.
+Built by scripts/convert-awm.py.
