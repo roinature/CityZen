@@ -340,7 +340,7 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol, revolver, rifle and HK416 get their modelled Glock 17 / Korth revolver / AK-74 / HK416 once it has loaded.
+  // The pistol, revolver, shotgun, rifle and HK416 get their modelled Glock 17 / Korth revolver / pump shotgun / AK-74 / HK416 once it has loaded.
   dressGun(group, shape);
   return group;
 }
@@ -360,13 +360,15 @@ export function disposeGun(gun: THREE.Object3D): void {
 
 /**
  * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the Korth revolver
- * for the revolver, the AK-74 for the rifle and the HK416 for the HK416. All GLBs are Draco-compressed and exported in the procedural guns'
+ * for the revolver, the pump shotgun model for the Pump shotgun, the AK-74 for
+ * the rifle and the HK416 for the HK416. All GLBs are Draco-compressed and exported in the procedural guns'
  * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
  * so they drop straight into the group createGun hands out.
  */
 export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   pistol: 'glock-17/glock-17.glb',
   revolver: 'korth-revolver/korth-revolver.glb',
+  shotgun: 'shotgun/shotgun.glb',
   rifle: 'ak-74/ak-74.glb',
   hk416: 'hk-416/hk-416.glb',
 };
