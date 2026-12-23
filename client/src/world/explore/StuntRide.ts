@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { STUNT_TRACK_WIDTH, trackFrameAt, type TrackFrame, type TrackPiece } from '../StuntTrack.js';
+import { STUNT_TRACK_WIDTH, stuntEntryApron, trackFrameAt, type TrackFrame, type TrackPiece } from '../StuntTrack.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
 /** Gravity, in cells/s². */
@@ -94,11 +94,13 @@ export class StuntRide {
       this.s -= this.piece.length;
       this.piece = this.piece.next;
     }
-    while (this.s < 0) {
-      if (!this.piece.prev) { this.s = 0; return this.leave(v); }
+    while (this.s < 0 && this.piece.prev) {
       this.piece = this.piece.prev;
       this.s += this.piece.length;
     }
+    // Backed off the start of the track: past its lead-in, back on the road.
+    const apron = stuntEntryApron(this.piece);
+    if (this.s < -apron) { this.s = -apron; return this.leave(v); }
     trackFrameAt(this.piece, this.s, this.frame);
     return v;
   }

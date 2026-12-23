@@ -250,3 +250,37 @@ test('ramming a container ship is a marine accident, not a drive-through', () =>
   assert.match(boat.prompt() ?? '', /container ship|Hull/);
   boat.dispose();
 });
+
+function lakeWorld() {
+  const traffic = { getCars: () => [], nearestRideable: () => null, setPlayer() {}, motionOf: () => ({ vx: 0, vz: 0, spin: 0 }) };
+  const boats = { getBoats: () => [], getHulls: () => [], nearestRideable: () => null };
+  const world = new ExploreWorld(traffic as never, boats as never, {} as never, () => new ObstacleMap(32, []));
+  const grid = createEmptyGrid(32);
+  for (let x = 10; x < 20; x++) for (let z = 0; z < 32; z++) grid[x][z].terrain = 'water';
+  world.sync({ grid, buildings: [] } as never);
+  return world;
+}
+const still = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, door: false, fire: false, lookX: 0, lookY: 0 };
+
+test('a walker runs off the bank into the water and swims, then climbs back out', async () => {
+  const { SwimTraveller } = await import('../src/world/explore/SwimTraveller.ts');
+  const world = lakeWorld();
+  const walker = new WalkTraveller();
+  assert.ok(walker.place(world, 9.5, 5.5, true, { yaw: 0 }));
+  walker.face(0);
+  let steps = 0;
+  while (!walker.handoff && steps++ < 600) walker.update(1 / 60, { ...still, forward: true, shift: true }, world);
+  assert.ok(walker.handoff, `went in (stopped at ${walker.x.toFixed(2)})`);
+  assert.equal(walker.handoff!.kind, 'swim');
+  assert.ok(walker.handoff!.x > 10, `into the water at ${walker.handoff!.x.toFixed(2)}`);
+  const swimmer = new SwimTraveller();
+  assert.ok(swimmer.place(world, walker.handoff!.x, walker.handoff!.z, true, { yaw: walker.handoff!.yaw }));
+  assert.ok(Math.abs(swimmer.x - walker.handoff!.x) < 1e-9, 'swims from right where it went in');
+  // Turn round and swim back to the bank.
+  swimmer.face(Math.PI);
+  steps = 0;
+  while (!swimmer.handoff && steps++ < 1200) swimmer.update(1 / 60, { ...still, forward: true }, world);
+  assert.equal(swimmer.handoff?.kind, 'walk');
+  assert.ok(swimmer.handoff!.x < 10, 'back out on the bank');
+  walker.dispose(); swimmer.dispose();
+});

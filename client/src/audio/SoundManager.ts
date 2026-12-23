@@ -485,11 +485,7 @@ export class SoundManager {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running' || !this._sfxOn) return;
         const w = Math.max(0, Math.min(1, weight));
-        if (!this.shotNoise) {
-            this.shotNoise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
-            const data = this.shotNoise.getChannelData(0);
-            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-        }
+        this.whiteNoise(ctx);
         const now = ctx.currentTime, length = 0.16 + 0.22 * w;
         const crack = ctx.createBufferSource();
         crack.buffer = this.shotNoise;
@@ -514,6 +510,84 @@ export class SoundManager {
         thump.start(now);
         thump.stop(now + 0.16);
         thump.onended = () => { level.disconnect(); body.disconnect(); };
+    }
+
+    /** Half a second of white noise, made once, for sounds built on the spot. */
+    private whiteNoise(ctx: AudioContext): AudioBuffer {
+        if (!this.shotNoise) {
+            this.shotNoise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+            const data = this.shotNoise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+        return this.shotNoise;
+    }
+
+    /**
+     * Water, made on the spot: a slap of filtered noise that darkens as the
+     * spray falls back, now and then a bubble's bloop, and for a big one (a body
+     * jumping in, a car going in) the deep thump of the plunge under it.
+     * `strength` 0 is a hand slipping in, 1 a car hitting the water.
+     */
+    triggerSplash(strength: number): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running' || !this._sfxOn) return;
+        const s = Math.max(0, Math.min(1, strength));
+        const noise = this.whiteNoise(ctx);
+        const now = ctx.currentTime;
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = rand(-0.25, 0.25);
+        pan.connect(this.sfxGain);
+        const parts: AudioNode[] = [pan];
+        // Whichever part ends last frees the lot.
+        let latest: { node: AudioScheduledSourceNode; end: number } | null = null;
+        const ending = (node: AudioScheduledSourceNode, end: number) => {
+            if (!latest || end > latest.end) latest = { node, end };
+        };
+        const burst = (length: number, peak: number, from: number, to: number, centre: number, rate: number, delay = 0) => {
+            const at = now + delay;
+            const source = ctx.createBufferSource();
+            source.buffer = noise;
+            source.loop = true;
+            source.playbackRate.value = rate;
+            const band = ctx.createBiquadFilter();
+            band.type = 'bandpass';
+            band.frequency.value = centre;
+            band.Q.value = 0.7;
+            const tone = ctx.createBiquadFilter();
+            tone.type = 'lowpass';
+            tone.frequency.setValueAtTime(from, at);
+            tone.frequency.exponentialRampToValueAtTime(to, at + length);
+            const level = ctx.createGain();
+            level.gain.setValueAtTime(0.0001, at);
+            level.gain.exponentialRampToValueAtTime(peak, at + 0.012);
+            level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+            source.connect(band).connect(tone).connect(level).connect(pan);
+            source.start(at, Math.random() * 0.4);
+            source.stop(at + length + 0.02);
+            parts.push(band, tone, level);
+            ending(source, at + length);
+        };
+        // The slap, and its spray pattering back down a moment later.
+        burst(0.16 + 0.45 * s, 0.12 + 0.5 * s, 5500 + 2500 * s, 700, rand(1100, 1600) + 600 * s, rand(0.85, 1.15));
+        if (s > 0.15) burst(0.2 + 0.5 * s, 0.05 + 0.18 * s, 7000, 1500, 2600, rand(1.1, 1.3), 0.07 + 0.1 * s);
+        if (s > 0.45) burst(0.4 + 0.5 * s, 0.25 + 0.4 * s, 900, 120, 260, rand(0.5, 0.65));
+        // A bubble: a sine sweeping quickly up as it closes.
+        if (Math.random() < 0.6) {
+            const at = now + rand(0.03, 0.12);
+            const bloop = ctx.createOscillator();
+            bloop.frequency.setValueAtTime(rand(280, 420), at);
+            bloop.frequency.exponentialRampToValueAtTime(rand(900, 1300), at + 0.05);
+            const level = ctx.createGain();
+            level.gain.setValueAtTime(0.0001, at);
+            level.gain.exponentialRampToValueAtTime(0.05 + 0.08 * s, at + 0.008);
+            level.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+            bloop.connect(level).connect(pan);
+            bloop.start(at);
+            bloop.stop(at + 0.08);
+            parts.push(level);
+            ending(bloop, at + 0.08);
+        }
+        latest!.node.onended = () => { for (const node of parts) node.disconnect(); };
     }
 
     /**

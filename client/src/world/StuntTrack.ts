@@ -197,6 +197,8 @@ function framePiece(type: StuntType, cellX: number, cellZ: number, slot: StuntTr
 /** The frame `s` cells along a piece, blended between its samples. */
 export function trackFrameAt(piece: TrackPiece, s: number, out?: TrackFrame): TrackFrame {
   const f = piece.frames;
+  // Before the entry: on the entry's line, out over its lead-in (see stuntEntryApron).
+  const before = Math.min(0, s);
   s = Math.max(0, Math.min(piece.length, s));
   let lo = 0, hi = f.length - 1;
   while (hi - lo > 1) {
@@ -214,7 +216,37 @@ export function trackFrameAt(piece: TrackPiece, s: number, out?: TrackFrame): Tr
   r.b.crossVectors(r.t, r.n).normalize();
   r.bend = a.bend + (b.bend - a.bend) * k;
   r.aim = a.aim + (b.aim - a.aim) * k;
+  if (before < 0) {
+    r.s = before;
+    r.x += r.t.x * before; r.y += r.t.y * before * CELL_SIZE; r.z += r.t.z * before;
+  }
   return r;
+}
+
+/**
+ * How far back from its entry a track starting on the ground can be got onto,
+ * in cells: half a car and a little, so a car is on the track by the time its
+ * nose reaches the first rise. A track starting off the ground has none.
+ */
+export const ENTRY_APRON = 0.3;
+export function stuntEntryApron(piece: TrackPiece): number {
+  return !piece.prev && piece.slot.level === 0 ? ENTRY_APRON : 0;
+}
+
+/**
+ * The spot behind the entry of a track starting on the ground where (x, z)
+ * stands, on its lead-in, if it is there; s is negative.
+ */
+export function entryApronSpot(piece: TrackPiece, x: number, z: number): DeckSpot | null {
+  const apron = stuntEntryApron(piece);
+  if (!apron) return null;
+  const f = piece.frames[0];
+  const th = Math.hypot(f.t.x, f.t.z), bh = Math.hypot(f.b.x, f.b.z);
+  if (th < 0.5 || bh < 0.5) return null;
+  const s = ((x - f.x) * f.t.x + (z - f.z) * f.t.z) / th;
+  const offset = ((x - f.x) * f.b.x + (z - f.z) * f.b.z) / bh;
+  if (s < -apron || s > 0 || Math.abs(offset) > STUNT_TRACK_WIDTH / 2) return null;
+  return { s, offset, y: f.y + f.b.y * offset * CELL_SIZE, frame: trackFrameAt(piece, s) };
 }
 
 /** Where a point lies on a piece's deck: how far along, how far across, and the deck's height there. */

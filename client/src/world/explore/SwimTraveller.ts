@@ -66,6 +66,8 @@ export class SwimTraveller implements Traveller {
   private camYaw = 0;
   private distance = 0;
   private wreck: Wreck | null = null;
+  /** A splash owed to the sound from jumping in, heard on the next update. */
+  private plunge = 0;
 
   constructor(ocean: Ocean | null = null) {
     this.ocean = ocean;
@@ -123,6 +125,13 @@ export class SwimTraveller implements Traveller {
     this.v = 0;
     this.pose(0);
     return true;
+  }
+
+  /** Jumped or stepped in off a bank: a splash where the body went in. */
+  splashIn(): void {
+    const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
+    this.spray.burst(cx, this.waterAt(cx, cz), cz, Math.cos(this.yaw), -Math.sin(this.yaw), 0.35);
+    this.plunge = 0.6;
   }
 
   face(yaw: number): void {
@@ -185,7 +194,16 @@ export class SwimTraveller implements Traveller {
     const pace = Math.min(1, Math.abs(this.v) / SWIM);
     this.moving = THREE.MathUtils.damp(this.moving, Math.abs(top) > 0 || Math.abs(this.v) > 0.01 ? 1 : 0, 3, dt);
     const sprint = Math.max(0, (Math.abs(this.v) - SWIM) / (SPRINT - SWIM));
+    const was = this.stroke;
     this.stroke += Math.PI * 2 * dt * (TREAD_RATE + (STROKE_RATE * (1 + 0.5 * sprint) - TREAD_RATE) * pace) * Math.sign(this.v || 1);
+    // A hand goes in every half cycle: a slap when swimming, a soft slosh treading.
+    if (Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {
+      world.onSplash?.(0.06 + this.moving * (0.12 + 0.12 * pace + 0.15 * sprint) * (0.85 + Math.random() * 0.3));
+    }
+    if (this.plunge) {
+      world.onSplash?.(this.plunge);
+      this.plunge = 0;
+    }
     this.camYaw += angleDelta(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 3));
     this.splash(dt);
     this.pose(dt);

@@ -296,6 +296,7 @@ exploreMode.setGunTargets({
 exploreMode.setPoliceCaller((x, z) => carManager.callPolice(x, z));
 exploreMode.setGunshotListener(weight => soundManager.triggerGunshot(weight));
 exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
+exploreMode.setSplashListener(strength => soundManager.triggerSplash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
   if (cityId === cityState?.id) return gameClient.payCarService(service, buildingId, amount, playerId);

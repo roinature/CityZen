@@ -52,6 +52,8 @@ export class ExploreWorld {
   private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), slabOf: id => this.slabById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
+  /** Something of the player's hit the water: 0 a hand going in, 1 a car. */
+  onSplash?: (strength: number) => void;
   /** A footfall of the explorer; strength 1 is a walking step. */
   onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */

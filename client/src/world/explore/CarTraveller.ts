@@ -29,7 +29,7 @@ import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
 import { StuntRide } from './StuntRide.js';
 import { BoatSpray } from './BoatSpray.js';
 import type { Wreck } from './SwimTraveller.js';
-import { deckSpotAt, type TrackPiece } from '../StuntTrack.js';
+import { deckSpotAt, entryApronSpot, type TrackPiece } from '../StuntTrack.js';
 
 // All distances in cells, speeds in cells per second, angles in radians.
 const PLAYER_COLOR = 0xf2f4f8;
@@ -880,7 +880,7 @@ export class CarTraveller implements Traveller {
     const strength = Math.min(1, 0.3 + speed / 1.5);
     this.spray.burst((this.x + fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z + fz * this.halfLength) * CELL_SIZE, fx, fz, strength);
     this.spray.burst((this.x - fx * this.halfLength) * CELL_SIZE, WATER_Y, (this.z - fz * this.halfLength) * CELL_SIZE, -fz, fx, strength * 0.5);
-    world.onCrash?.(strength * 0.6);
+    world.onSplash?.(strength);
     this.throttle = false;
     this.dynamics.slip = this.dynamics.yawRate = 0;
     const model = this.body.children[0];
@@ -1174,14 +1174,20 @@ export class CarTraveller implements Traveller {
    * (`was` is the wheels' height before this frame's fall).
    */
   private boardTrack(world: ExploreWorld, was: number): void {
-    const piece = world.obstacles?.stunts?.at(this.x, this.z);
-    if (!piece || (piece === this.leftPiece && this.leftFor > 0)) return;
-    const feet = this.rideY - (CAR_Y - ROAD_Y);
-    const spot = this.airborne || this.vy < 0
-      ? deckSpotAt(piece, this.x, this.z, feet, Infinity)
-      : deckSpotAt(piece, this.x, this.z, feet, CLIMB);
-    if (!spot) return;
+    const stunts = world.obstacles?.stunts;
+    if (!stunts) return;
     const falling = this.airborne || this.vy < 0;
+    const feet = this.rideY - (CAR_Y - ROAD_Y);
+    const usable = (p: TrackPiece | null): p is TrackPiece => !!p && !(p === this.leftPiece && this.leftFor > 0);
+    let piece = stunts.at(this.x, this.z);
+    let spot = usable(piece) ? deckSpotAt(piece, this.x, this.z, feet, falling ? Infinity : CLIMB) : null;
+    if (!spot && !falling) {
+      // Nose over the foot of a track: get on now, before the deck rises under it.
+      const ahead = stunts.at(this.x + Math.cos(this.yaw) * this.halfLength, this.z - Math.sin(this.yaw) * this.halfLength);
+      const entry = usable(ahead) ? entryApronSpot(ahead, this.x, this.z) : null;
+      if (entry && Math.abs(entry.y - feet) <= CLIMB) { piece = ahead; spot = entry; }
+    }
+    if (!spot || !piece) return;
     // From the air: only once it has come down through the deck this frame.
     if (falling && !(spot.y <= was + 1e-3 && spot.y >= feet - CLIMB)) return;
     const heading = this.yaw + this.dynamics.slip;

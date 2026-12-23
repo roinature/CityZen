@@ -1012,6 +1012,9 @@ export class ExploreMode {
     if (!next) return;
     if (old instanceof WalkTraveller && next instanceof CarTraveller && next.supportsDriver) {
       next.enterCharacter(old.takeCharacter());
+    } else if (old instanceof WalkTraveller && next instanceof SwimTraveller) {
+      next.acceptCharacter(old.takeCharacter().character);
+      next.splashIn();
     } else if ((old instanceof CarTraveller || old instanceof SwimTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
       const character = old.takeCharacter();
       if (character) next.acceptCharacter(character);
@@ -1045,6 +1048,11 @@ export class ExploreMode {
   /** The vehicle being driven ran into something loose and lost `loss` of its speed. */
   bumpVehicle(loss: number): void {
     this.traveller?.bump?.(loss);
+  }
+
+  /** Hears every splash the player makes: swimming strokes, jumping in, a car going in. */
+  setSplashListener(listener: (strength: number) => void): void {
+    this.world.onSplash = listener;
   }
 
   setCrashListener(listener: (strength: number) => void): void {

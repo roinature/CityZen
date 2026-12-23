@@ -79,7 +79,11 @@ const JET_ACCEL = 3;
 /** Highest it goes above the ground, in cells. */
 const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
+/** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
+const WADE_IN = 0.2;
 const BOARD_CAR = 0.7;
+/** Height of the water's surface, as the boats float at it. */
+const WATER_Y = 0.012;
 const BOARD_BOAT = 1.6;
 /** Seconds the gun stays up after the last pull of the trigger. */
 const AIM_HOLD = 1.6;
@@ -315,6 +319,27 @@ export class WalkTraveller implements Traveller {
     return world.obstacles.hits(x, z, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT);
   }
 
+  /**
+   * Heading off a bank into the water: on from here, past the edge, is open
+   * water at the walker's own level, so go in and swim. Not up on a bridge,
+   * a roof or a jetpack, and not indoors.
+   */
+  private intoWater(world: ExploreWorld, dx: number, dz: number): boolean {
+    if (this.outside || this.jet || this.handoff) return false;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-9) return false;
+    const fx = dx / length, fz = dz / length;
+    // A body's width past where it stands: the spot it would swim from.
+    const x = this.x + fx * RADIUS * 3, z = this.z + fz * RADIUS * 3;
+    if (!world.isWater(x, z) || world.surfaceAt(x, z) !== 'water' || deckLiftAt(x, z) > 0.05) return false;
+    if (this.y - WATER_Y > WADE_IN) return false;
+    // Whatever stops the step must be the water, not a wall or a boat in the way.
+    const y = world.groundY(this.x, this.z);
+    if (world.obstacles.hits(this.x + fx * RADIUS * 2, this.z + fz * RADIUS * 2, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT)) return false;
+    this.handoff = { kind: 'swim', x, z, yaw: Math.atan2(-fz, fx), exact: true };
+    return true;
+  }
+
   /** A traffic car or boat close enough to climb into. */
   private inReach(world: ExploreWorld): { target: Rideable; vessel: boolean } | null {
     const car = world.traffic.nearestRideable(this.x, this.z, BOARD_CAR);
@@ -535,6 +560,8 @@ export class WalkTraveller implements Traveller {
       if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
         this.x += dx;
         this.z += dz;
+      } else if (this.intoWater(world, dx, dz)) {
+        break;
       } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {
         this.x += dx;
       } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {

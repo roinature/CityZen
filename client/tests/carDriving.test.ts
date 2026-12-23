@@ -392,3 +392,25 @@ test('actual traveller substeps produce the same route at 15 and 60 fps', () => 
   assert.ok(Math.abs(a.yaw-b.yaw) < 1e-8);
   a.dispose(); b.dispose();
 });
+test('swimming splashes with every stroke, louder than treading water, and jumping in splashes hard', async () => {
+  const { SwimTraveller } = await import('../src/world/explore/SwimTraveller.ts');
+  const world = swimFixture();
+  const splashes: number[] = [];
+  world.onSplash = (s: number) => splashes.push(s);
+  const swimmer = new SwimTraveller();
+  assert.ok(swimmer.place(world, 3, 0.5, true, { yaw: 0 }));
+  swimmer.splashIn();
+  swimmer.update(1/60, idle, world);
+  assert.ok(splashes[0] >= 0.5, 'a big splash going in');
+  splashes.length = 0;
+  for (let i = 0; i < 300; i++) swimmer.update(1/60, idle, world);
+  const treading = [...splashes];
+  splashes.length = 0;
+  for (let i = 0; i < 300; i++) swimmer.update(1/60, {...idle, forward:true}, world);
+  for (let i = 0; i < 300; i++) swimmer.update(1/60, {...idle, forward:true}, world);
+  const last = splashes.slice(-5);
+  assert.ok(treading.length >= 4, `treading sloshes (${treading.length} in 5 s)`);
+  assert.ok(splashes.length > treading.length * 1.3, `swimming strokes come faster (${splashes.length} in 10 s)`);
+  assert.ok(Math.min(...last) > Math.max(...treading), 'and louder');
+  swimmer.dispose();
+});

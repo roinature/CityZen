@@ -218,3 +218,27 @@ test('the placement preview stands a piece at the level it will join the track a
   assert.ok(Math.abs(raised.max.y - (.03 + 3 * STUNT_LEVEL_HEIGHT + .035)) < .01, `three levels up: ${raised.max.y}`);
   assert.ok(raised.min.y <= 1e-6, 'its legs reach the ground');
 });
+
+test('a car on the road drives straight onto a track starting with any piece, even from a standstill', () => {
+  for (const first of [T.STUNT_STRAIGHT, T.STUNT_CLIMB, T.STUNT_LOOP, T.STUNT_TURN_LEFT, T.STUNT_TURN_RIGHT, T.STUNT_CORKSCREW, T.STUNT_WALL_RIDE]) {
+    for (const speed of [0, 2]) {
+      const { w } = world([put(first, 5, 14, 'N'), put(T.STUNT_CLIMB, 5, 13, 'N')]);
+      const c = car(w, 5.5, 15.6, speed);
+      const seen = drive(c, w, gas, 4);
+      assert.ok(seen.boarded, `${first} at ${speed}: got on`);
+      assert.ok(c.z < 14.5 || Math.abs(c.x - 5.5) > .4, `${first} at ${speed}: got past its foot, at (${c.x}, ${c.z})`);
+      c.dispose();
+    }
+  }
+});
+
+test('a car backing off the foot of a track rolls back onto the road', () => {
+  const { w } = world([put(T.STUNT_CLIMB, 5, 14, 'N')]);
+  const c = car(w, 5.5, 15.25, 0.6);
+  drive(c, w, idle, 1, () => !!c['ride']);
+  assert.ok(c['ride'], 'got on');
+  drive(c, w, { ...idle, back: true }, 4);
+  assert.equal(c['ride'], null);
+  assert.ok(c.z > 15.3, `back on the road: ${c.z}`);
+  c.dispose();
+});
