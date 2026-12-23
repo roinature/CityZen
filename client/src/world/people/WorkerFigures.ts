@@ -8,9 +8,10 @@ import { advanceWorker, BOARDING_SECONDS, recallWorker, workerMotion, workerPosi
 import { WorkerEquipment } from './WorkerEquipment.js';
 import type { EmergencyCrewControl, EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { CharacterCarPose } from '../explore/CharacterCarPose.js';
-import { poseAmbulanceRearDoors, poseEmergencyVehicleDoor, poseGarbageHopper } from './EmergencyVehicleDoors.js';
+import { poseAmbulanceRearDoors, poseEmergencyVehicleDoor, poseGarbageHopper, posePoliceFrontDoor, posePoliceRearDoor } from './EmergencyVehicleDoors.js';
 import { AmbulanceGurneySequence, type GurneyWorkerPose } from './AmbulanceGurneySequence.js';
 import { GarbageCrewSequence, type GarbageWorkerPose } from './GarbageCrewSequence.js';
+import { PoliceCrewSequence, type PoliceWorkerPose } from './PoliceCrewSequence.js';
 
 interface WorkerModel { scene: THREE.Group; clips: Record<'idle' | 'walk' | 'work', THREE.AnimationClip>; height: number; stride: number }
 interface Worker extends WorkerMotion {
@@ -48,7 +49,7 @@ export class WorkerFigures {
   private gameTime = -1;
   private transportOnly = false;
   private incidentKey = '';
-  private crews = new Map<string, { vehicle: EmergencyCrewVehicle; ids: string[]; recalling: boolean; gurney?: AmbulanceGurneySequence; garbage?: GarbageCrewSequence }>();
+  private crews = new Map<string, { vehicle: EmergencyCrewVehicle; ids: string[]; recalling: boolean; gurney?: AmbulanceGurneySequence; garbage?: GarbageCrewSequence; police?: PoliceCrewSequence }>();
 
   constructor(private vehicleMode = false) { this.group.name = 'city-workers'; }
 
@@ -69,7 +70,8 @@ export class WorkerFigures {
         if (this.workers.size + assignments.length > MAX_WORKERS) return false;
         const gurney = vehicle.kind === 'ambulance' ? new AmbulanceGurneySequence(vehicle, assignments, this.group) : undefined;
         const garbage = vehicle.kind === 'garbage' ? new GarbageCrewSequence(vehicle, assignments, this.group) : undefined;
-        this.crews.set(vehicle.incidentId, { vehicle, ids: assignments.map(a => a.id), recalling: false, gurney, garbage });
+        const police = vehicle.kind === 'police' ? new PoliceCrewSequence(vehicle, assignments, this.group) : undefined;
+        this.crews.set(vehicle.incidentId, { vehicle, ids: assignments.map(a => a.id), recalling: false, gurney, garbage, police });
         for (const assignment of assignments) this.create(assignment);
         return true;
       },
@@ -78,15 +80,17 @@ export class WorkerFigures {
         if (!crew) return true;
         if (crew.gurney) return crew.gurney.isWorking();
         if (crew.garbage) return crew.garbage.isWorking();
+        if (crew.police) return crew.police.isWorking();
         return crew.ids.every(id => this.workers.get(id)?.phase === 'working' || !this.workers.has(id));
       },
       recall: id => {
         const crew = this.crews.get(id);
         if (!crew) return;
         crew.recalling = true;
-        if (crew.gurney || crew.garbage) {
+        if (crew.gurney || crew.garbage || crew.police) {
           crew.gurney?.recall();
           crew.garbage?.recall();
+          crew.police?.recall();
           for (const wid of crew.ids) {
             const worker = this.workers.get(wid);
             if (worker && !worker.figure) this.remove(wid, worker);
@@ -106,9 +110,16 @@ export class WorkerFigures {
         if (crew) {
           crew.gurney?.dispose();
           crew.garbage?.dispose();
+          crew.police?.dispose();
           for (const side of [-1, 1]) poseEmergencyVehicleDoor(crew.vehicle, side, 0);
           if (crew.vehicle.kind === 'ambulance') poseAmbulanceRearDoors(crew.vehicle.mesh, 0);
           if (crew.vehicle.kind === 'garbage') poseGarbageHopper(crew.vehicle.mesh, 0, 0);
+          if (crew.vehicle.kind === 'police') {
+            posePoliceFrontDoor(crew.vehicle.mesh, -1, 0);
+            posePoliceFrontDoor(crew.vehicle.mesh, 1, 0);
+            posePoliceRearDoor(crew.vehicle.mesh, -1, 0);
+            posePoliceRearDoor(crew.vehicle.mesh, 1, 0);
+          }
         }
         this.crews.delete(id);
       },
@@ -151,10 +162,10 @@ export class WorkerFigures {
       }
     }
     const elapsed = Math.max(0, dt) * (state.clock?.speed ?? 1);
-    const gurneyPoses = new Map<string, GurneyWorkerPose>();
-    const garbagePoses = new Map<string, GarbageWorkerPose>();
+    const seqPoses = new Map<string, GurneyWorkerPose | GarbageWorkerPose | PoliceWorkerPose>();
+    const suppressEquipIds = new Set<string>();
     for (const crew of this.crews.values()) {
-      const seq = crew.gurney ?? crew.garbage;
+      const seq = crew.gurney ?? crew.garbage ?? crew.police;
       if (!seq) continue;
       const crewWorkers = crew.ids.map(wid => this.workers.get(wid)).filter((w): w is Worker => !!w);
       const anyFigure = crewWorkers.some(w => !!w.figure);
@@ -163,8 +174,10 @@ export class WorkerFigures {
       const anyDisembarking = crewWorkers.some(w => w.phase === 'disembarking' && w.transition >= 0);
       const poses = seq.update(elapsed, allDisembarked, anyDisembarking, crewWorkers.length);
       if (poses) {
-        const target = crew.gurney ? gurneyPoses : garbagePoses;
-        for (let i = 0; i < crewWorkers.length; i++) target.set(crewWorkers[i].assignment.id, poses[i]);
+        for (let i = 0; i < crewWorkers.length; i++) {
+          seqPoses.set(crewWorkers[i].assignment.id, poses[i]);
+          if (crew.garbage) suppressEquipIds.add(crewWorkers[i].assignment.id);
+        }
       } else if (seq.stage === 'boarding') {
         for (const w of crewWorkers) {
           if (w.phase !== 'boarding' && w.phase !== 'finished') {
@@ -176,8 +189,8 @@ export class WorkerFigures {
       }
     }
     for (const [id, worker] of this.workers) {
-      const gPose = gurneyPoses.get(id) ?? garbagePoses.get(id);
-      const suppressEquipment = garbagePoses.has(id);
+      const gPose = seqPoses.get(id);
+      const suppressEquipment = suppressEquipIds.has(id);
       const distance = gPose ? gPose.distanceDelta : (worker.figure ? advanceWorker(worker, elapsed) : 0);
       if (gPose) worker.phase = gPose.phase;
       if (worker.phase === 'finished') { this.remove(id, worker); continue; }
