@@ -1,0 +1,162 @@
+import { registerHooks } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+registerHooks({ resolve(s, c, n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c); } });
+
+// Let three's FileLoader fetch the character from client/public in Node.
+const RealRequest = globalThis.Request;
+globalThis.Request = class extends RealRequest {
+  constructor(u, o) { super(typeof u === 'string' && u.startsWith('/') ? 'http://local.test' + u : u, o); }
+};
+globalThis.ProgressEvent ??= class extends Event { constructor(t, i = {}) { super(t); Object.assign(this, i); } };
+globalThis.self ??= globalThis;
+globalThis.fetch = async req => {
+  const u = typeof req === 'string' ? req : req.url;
+  return new Response(await readFile(new URL('../public' + new URL(u, 'http://local.test').pathname, import.meta.url)));
+};
+
+const THREE = await import('three');
+const { PersonAvatar } = await import('../src/world/explore/PersonAvatar.ts');
+const { isTwoHandedGun, GUN_HOLDS } = await import('../src/world/explore/GunHold.ts');
+
+const look = gun => ({ outfit: null, hair: {}, tattoos: [], clean: 1, gun });
+
+async function avatar(gun) {
+  const a = await new Promise(res => { const av = new PersonAvatar(() => res(av)); });
+  a.setLook(look(gun));
+  return a;
+}
+
+function settle(a, frames = 40, distance = 0) {
+  for (let i = 0; i < frames; i++) a.update(1 / 60, distance, null);
+  a.group.updateWorldMatrix(true, true);
+}
+
+const bone = (a, name) => a.group.getObjectByName(name);
+const world = o => o.getWorldPosition(new THREE.Vector3());
+/** The fist: between the wrist and the middle knuckle, where a grip sits. */
+const fist = (a, side) => world(bone(a, `Bip01_${side}_Hand`)).lerp(world(bone(a, `Bip01_${side}_Finger1`)), 0.75);
+const gunOf = (a, shape) => a.group.getObjectByName(`gun-${shape}`);
+const inGun = (gun, p) => gun.worldToLocal(p.clone());
+const barrel = gun => new THREE.Vector3(1, 0, 0).applyQuaternion(gun.getWorldQuaternion(new THREE.Quaternion()));
+/** Metres per world unit, from the gun's own scale. */
+const scale = gun => gun.getWorldScale(new THREE.Vector3()).x;
+
+function checkHold(a, shape, label) {
+  const gun = gunOf(a, shape);
+  assert.ok(gun, `${label}: the ${shape} is in hand`);
+  gun.updateWorldMatrix(true, false);
+  void scale;
+  const hold = GUN_HOLDS[shape];
+  const right = inGun(gun, fist(a, 'R')).clone();
+  const left = inGun(gun, fist(a, 'L')).clone();
+  const leftPalm = inGun(gun, world(bone(a, 'Bip01_L_Hand'))).clone();
+  assert.ok(right.length() < 0.06, `${label}: right fist on the pistol grip (${right.length().toFixed(3)} m)`);
+  const forend = new THREE.Vector3(...hold.forend);
+  // The support hand cradles the forend: wrist, palm or fingers lie against the handguard
+  // (the stretch of the gun from just ahead of the magazine to the forend point).
+  const bones = ['Hand', 'Finger0', 'Finger1', 'Finger2', 'Finger3', 'Finger01', 'Finger11', 'Finger12', 'Finger21']
+    .map(n => inGun(gun, world(bone(a, `Bip01_L_${n}`))));
+  const segment = new THREE.Line3(new THREE.Vector3(Math.min(0.17, forend.x), forend.y, 0), forend);
+  const near = Math.min(...bones.flatMap(p => [0, 0.25, 0.5, 0.75, 1].map(t => p.distanceTo(segment.at(t, new THREE.Vector3())))));
+  assert.ok(near < 0.07, `${label}: left hand on the handguard (${near.toFixed(3)} m)`);
+  assert.ok(left.x > 0.05, `${label}: left hand is forward of the grip`);
+  return { gun, barrel: barrel(gun) };
+}
+
+test('rifle, shotgun and SMG are two-handed; pistol and revolver are one-handed', () => {
+  for (const shape of ['rifle', 'shotgun', 'smg']) assert.equal(isTwoHandedGun(shape), true, shape);
+  for (const shape of ['pistol', 'revolver']) assert.equal(isTwoHandedGun(shape), false, shape);
+  assert.equal(isTwoHandedGun(null), false);
+  for (const shape of ['rifle', 'shotgun', 'smg']) assert.ok(GUN_HOLDS[shape].forend[0] > 0.08, `${shape} has a forend ahead of the grip`);
+});
+
+test('two-handed guns are carried across the body with both hands, barrel forward, not down at the floor', async () => {
+  for (const shape of ['rifle', 'shotgun', 'smg']) {
+    const a = await avatar(shape);
+    settle(a);
+    const { barrel: b } = checkHold(a, shape, `${shape} carry`);
+    assert.ok(b.x > 0.6, `${shape} carry: barrel points forward (${b.x.toFixed(2)})`);
+    assert.ok(b.y > -0.6, `${shape} carry: barrel is not pointing down at the feet (${b.y.toFixed(2)})`);
+    a.dispose();
+  }
+});
+
+test('aiming a two-handed gun shoulders it, both hands on it, barrel along the aim; the muzzle is the barrel tip', async () => {
+  for (const shape of ['rifle', 'shotgun', 'smg']) {
+    const a = await avatar(shape);
+    settle(a);
+    for (const dir of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.9, 0.35, 0.2).normalize()]) {
+      a.aimGun(dir, 1);
+      a.group.updateWorldMatrix(true, true);
+      const { gun, barrel: b } = checkHold(a, shape, `${shape} aim`);
+      assert.ok(b.dot(dir) > 0.995, `${shape} aim: barrel along the aim (${b.dot(dir).toFixed(3)})`);
+      const shoulder = a.group.worldToLocal(world(bone(a, 'Bip01_R_UpperArm')));
+      const grip = a.group.worldToLocal(world(gun));
+      assert.ok(grip.y > shoulder.y - 0.03, `${shape} aim: raised to shoulder level`);
+      const muzzle = new THREE.Vector3();
+      assert.ok(a.muzzle(muzzle));
+      const [along, up] = gun.userData.muzzle;
+      const tip = new THREE.Vector3(along, up, 0).applyMatrix4(gun.matrixWorld);
+      assert.ok(muzzle.distanceTo(tip) < 1e-9, 'muzzle is the barrel tip');
+      assert.ok(inGun(gun, muzzle).x > 0.1 * scale(gun), 'muzzle is ahead of the grip');
+      settle(a);
+    }
+    a.dispose();
+  }
+});
+
+test('walking with a two-handed gun keeps the left hand on the forend and the arms from swinging away', async () => {
+  const a = await avatar('rifle');
+  for (let step = 0; step < 24; step++) {
+    settle(a, 2, 0.004);
+    checkHold(a, 'rifle', `rifle walk ${step}`);
+  }
+  a.dispose();
+});
+
+test('one-handed guns and unarmed keep the old carry, and switching back restores the arm swing', async () => {
+  const pistol = await avatar('pistol');
+  settle(pistol);
+  const gun = gunOf(pistol, 'pistol');
+  const b = barrel(gun);
+  assert.ok(b.y < -0.6, `pistol still hangs pointing down (${b.y.toFixed(2)})`);
+  const leftHang = pistol.group.worldToLocal(world(bone(pistol, 'Bip01_L_Hand')));
+  assert.ok(leftHang.y < 0.085, 'pistol: left arm hangs at the side');
+
+  const rifle = await avatar('rifle');
+  settle(rifle);
+  const leftHold = rifle.group.worldToLocal(world(bone(rifle, 'Bip01_L_Hand')));
+  assert.ok(leftHold.y > leftHang.y + 0.01, 'rifle: left hand is raised to the gun');
+  rifle.setLook(look('pistol'));
+  settle(rifle);
+  const back = rifle.group.worldToLocal(world(bone(rifle, 'Bip01_L_Hand')));
+  assert.ok(Math.abs(back.y - leftHang.y) < 0.003 && Math.abs(back.x - leftHang.x) < 0.003, 'switching to the pistol restores the hanging arm');
+  rifle.setLook(look(null));
+  settle(rifle);
+  const bare = rifle.group.worldToLocal(world(bone(rifle, 'Bip01_L_Hand')));
+  assert.ok(Math.abs(bare.y - leftHang.y) < 0.003, 'unarmed restores the hanging arm');
+  // Walking unarmed, the arms swing.
+  const ys = [];
+  for (let i = 0; i < 20; i++) { settle(rifle, 1, 0.004); ys.push(rifle.group.worldToLocal(world(bone(rifle, 'Bip01_L_Hand'))).x); }
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 0.005, 'unarmed arms swing while walking');
+  pistol.dispose(); rifle.dispose();
+});
+
+test('seated in a car, a two-handed gun is hidden and the seated pose is untouched', async () => {
+  const a = await avatar('rifle');
+  settle(a);
+  a.carPose(1, 0);
+  a.group.updateWorldMatrix(true, true);
+  assert.equal(gunOf(a, 'rifle').visible, false);
+  const bare = await avatar(null);
+  settle(bare);
+  bare.carPose(1, 0);
+  bare.group.updateWorldMatrix(true, true);
+  for (const name of ['Bip01_L_Hand', 'Bip01_R_Hand']) {
+    assert.ok(world(bone(a, name)).distanceTo(world(bone(bare, name))) < 1e-6, `seated ${name} matches the unarmed pose`);
+  }
+  a.dispose(); bare.dispose();
+});

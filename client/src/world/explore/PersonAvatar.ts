@@ -3,6 +3,7 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import type { PlayerLook } from './PlayerWallet.js';
+import { gunHold, gunOrientation, isTwoHandedGun, TWO_HANDED_AIM, TWO_HANDED_CARRY } from './GunHold.js';
 
 /**
  * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
@@ -21,7 +22,7 @@ let pending: Promise<Explorer> | undefined;
 /** Loads the character once; every avatar clones it and shares its geometry and textures. */
 function loadExplorer(): Promise<Explorer> {
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const { scene, animations } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/explorer/explorer.glb`);
+    const { scene, animations } = await new GLTFLoader().loadAsync(`${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? `/`}models/explorer/explorer.glb`);
     return { scene, clips: animations, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
   }).catch(error => { pending = undefined; throw error; });
 }
@@ -74,6 +75,8 @@ export class PersonAvatar {
   private gunMount?: THREE.Matrix4;
   /** How the gun sits in the hand while it hangs at the side. */
   private gunRest = new THREE.Quaternion();
+  /** Where the middle of the shoulders is as the figure stands, in the avatar's frame (metres). */
+  private shoulderMid = new THREE.Vector3();
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
@@ -133,6 +136,7 @@ export class PersonAvatar {
         if (['body', 'head', 'opacity'].includes(child.material.name)) this.skins.push({ mesh: child, original: child.material });
       });
       this.gunMount = this.mountGun(figure);
+      this.measureShoulders(figure);
       for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
       this.applyLook();
       this.seated = seated;
@@ -269,11 +273,16 @@ export class PersonAvatar {
 
   /**
    * Raises the right arm and points the carried gun along `direction`, a unit
-   * vector in the world. Call after the walking pose, each frame it is aimed.
+   * vector in the world. A two-handed gun comes up to the shoulder instead,
+   * both hands on it. Call after the walking pose, each frame it is aimed.
    */
   aimGun(direction: THREE.Vector3, weight: number): void {
     const figure = this.figure, gun = this.gun;
     if (!figure || !gun || !this.carRig || this.seated || weight <= 0) return;
+    if (this.twoHandedCarry()) {
+      this.holdTwoHanded(direction, weight);
+      return;
+    }
     const bone = (part: string) => figure.getObjectByName(`Bip01_R_${part}`);
     const upper = bone('UpperArm'), fore = bone('Forearm'), hand = bone('Hand');
     if (!upper || !fore || !hand) return;
@@ -294,6 +303,140 @@ export class PersonAvatar {
     aimed.premultiply(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
     gun.quaternion.copy(this.gunRest).slerp(aimed, Math.min(1, weight));
     gun.updateWorldMatrix(false, true);
+  }
+
+  private measureShoulders(figure: THREE.Object3D): void {
+    const l = figure.getObjectByName('Bip01_L_UpperArm'), r = figure.getObjectByName('Bip01_R_UpperArm');
+    if (!l || !r) return;
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    const at = (bone: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup);
+    this.shoulderMid.copy(at(l).add(at(r)).multiplyScalar(0.5)).divideScalar(this.unit);
+  }
+
+  /** On foot, not swimming, with a two-handed gun in hand. */
+  private twoHandedCarry(): boolean {
+    return !!this.gun && !!this.carRig && !this.seated && !this.swimming && isTwoHandedGun(this.look?.gun);
+  }
+
+  /**
+   * Two-handed hold. The gun is placed on the body (not hung from the arm): at
+   * low-ready across the chest, angled forward-left and down, and as `weight`
+   * rises toward `direction` it comes up to the shoulder with the barrel along
+   * the aim. The right hand is brought to the pistol grip and the left hand to
+   * the gun's forend, both by IK, so the hands follow the gun through the
+   * walking sway and stay on it.
+   */
+  private holdTwoHanded(direction: THREE.Vector3 | null, weight: number): void {
+    const figure = this.figure!, gun = this.gun!, rig = this.carRig!;
+    const hold = gunHold(this.look?.gun);
+    const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');
+    const handL = figure.getObjectByName('Bip01_L_Hand'), fingerL = figure.getObjectByName('Bip01_L_Finger1');
+    if (!hold || !handR || !fingerR || !handL || !fingerL) return;
+    const w = direction ? THREE.MathUtils.smoothstep(Math.min(1, weight), 0, 1) : 0;
+    this.group.updateWorldMatrix(true, true);
+    // Aiming a long gun, the shooter blades the torso a little, left shoulder toward the target.
+    const spine = figure.getObjectByName('Bip01_Spine1');
+    if (spine && w > 0) {
+      const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.22 * w);
+      const world = spine.getWorldQuaternion(new THREE.Quaternion()).premultiply(this.group.getWorldQuaternion(new THREE.Quaternion()).multiply(twist).multiply(this.group.getWorldQuaternion(new THREE.Quaternion()).invert()));
+      spine.quaternion.copy(spine.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
+      spine.updateWorldMatrix(false, true);
+    }
+    this.group.updateWorldMatrix(true, true);
+    const groupQ = this.group.getWorldQuaternion(new THREE.Quaternion());
+
+    // Blend the stance from carry to aim, in the body's frame.
+    const mix = (a: readonly [number, number, number], b: readonly [number, number, number]) =>
+      new THREE.Vector3(...a).lerp(new THREE.Vector3(...b), w);
+    const gripBody = mix(TWO_HANDED_CARRY.grip, TWO_HANDED_AIM.grip);
+    const barrelBody = mix(TWO_HANDED_CARRY.barrel, TWO_HANDED_AIM.barrel).normalize();
+    const roll = TWO_HANDED_CARRY.roll + (TWO_HANDED_AIM.roll - TWO_HANDED_CARRY.roll) * w;
+    // Walking: a small bob and sway of the gun, the arms following it.
+    const sway = Math.sin(this.phase * Math.PI * 4) * this.moving * (1 - 0.6 * w);
+    gripBody.y += 0.008 * sway;
+    gripBody.x += 0.004 * Math.cos(this.phase * Math.PI * 4) * this.moving * (1 - w);
+    barrelBody.y += 0.03 * sway;
+    barrelBody.normalize();
+
+    // Aiming turns the gun onto the line of fire, pitched up or down with it.
+    const aimBody = direction ? direction.clone().applyQuaternion(groupQ.clone().invert()).normalize() : new THREE.Vector3(1, 0, 0);
+    if (w > 0) {
+      const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), aimBody);
+      barrelBody.applyQuaternion(new THREE.Quaternion().slerp(turn, w)).normalize();
+    }
+
+    const orientBody = gunOrientation(barrelBody, roll);
+    // Anchored to the shoulders as they are now, so the gun rides with the torso's walk bob and the arms keep their reach.
+    const mid = new THREE.Vector3();
+    const sl = figure.getObjectByName('Bip01_L_UpperArm'), sr = figure.getObjectByName('Bip01_R_UpperArm');
+    if (sl && sr) {
+      const toGroup = this.group.matrixWorld.clone().invert();
+      mid.copy(sl.getWorldPosition(new THREE.Vector3()).add(sr.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5).applyMatrix4(toGroup)).divideScalar(this.unit);
+    } else mid.copy(this.shoulderMid);
+    const gripGroup = mid.add(gripBody).multiplyScalar(this.unit);
+    const gunWorldQ = groupQ.clone().multiply(orientBody);
+    const gripWorld = gripGroup.clone().applyMatrix4(this.group.matrixWorld);
+
+    // Right hand onto the grip: the grip sits in the fist, between wrist and knuckle.
+    const palm = (hand: THREE.Object3D, finger: THREE.Object3D) =>
+      hand.getWorldPosition(new THREE.Vector3()).lerp(finger.getWorldPosition(new THREE.Vector3()), 0.75);
+    const rightPole = new THREE.Vector3(-0.35, -1, 0.55);
+    for (let i = 0; i < 3; i++) {
+      this.group.updateWorldMatrix(true, true);
+      const delta = gripWorld.clone().sub(palm(handR, fingerR));
+      rig.reachForDoor(handR.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'R', true, rightPole);
+    }
+    // The gun rides in the right fist, turned to the stance rather than hanging with the wrist.
+    gun.quaternion.copy(handR.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(gunWorldQ));
+    gun.updateWorldMatrix(false, true);
+
+    // Left hand under the forend, palm up and fingers wrapped across it.
+    const forendWorld = this.reachableForend(figure, gun, hold.forend);
+    const leftPole = new THREE.Vector3(0.1, -1, -0.45);
+    const orientLeft = () => {
+      const gq = gun.getWorldQuaternion(new THREE.Quaternion());
+      const ax = new THREE.Vector3(0, 0, -1).applyQuaternion(gq);
+      const ay = new THREE.Vector3(0, 1, 0).applyQuaternion(gq);
+      const az = new THREE.Vector3().crossVectors(ax, ay);
+      const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
+      handL.quaternion.copy(handL.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
+      handL.updateWorldMatrix(false, true);
+    };
+    for (let i = 0; i < 4; i++) {
+      this.group.updateWorldMatrix(true, true);
+      orientLeft();
+      const delta = forendWorld.clone().sub(palm(handL, fingerL));
+      rig.reachForDoor(handL.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'L', true, leftPole);
+    }
+    this.group.updateWorldMatrix(true, true);
+    orientLeft();
+    for (const f of ['Finger01', 'Finger02', 'Finger1', 'Finger11', 'Finger12', 'Finger2', 'Finger21', 'Finger22', 'Finger3', 'Finger31', 'Finger32']) {
+      figure.getObjectByName(`Bip01_L_${f}`)?.rotateZ(-0.6);
+    }
+    this.group.updateWorldMatrix(true, true);
+  }
+
+  /**
+   * The gun's forend point in the world. If the left arm cannot reach it (a long
+   * gun held out at the shoulder, or the torso turning mid-stride), the point
+   * slides back along the gun toward the grip, so the left hand still lands on
+   * the handguard rather than stopping short of it in the air.
+   */
+  private reachableForend(figure: THREE.Object3D, gun: THREE.Object3D, forend: readonly [number, number, number]): THREE.Vector3 {
+    const shoulder = figure.getObjectByName('Bip01_L_UpperArm'), elbow = figure.getObjectByName('Bip01_L_Forearm'), hand = figure.getObjectByName('Bip01_L_Hand');
+    const point = new THREE.Vector3(...forend);
+    if (!shoulder || !elbow || !hand) return point.applyMatrix4(gun.matrixWorld);
+    const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+    // The palm sits a little past the wrist; leave some bend in the elbow.
+    const reach = (at(shoulder).distanceTo(at(elbow)) + at(elbow).distanceTo(at(hand))) * 0.9;
+    const from = at(shoulder);
+    const nearest = Math.max(0.1, forend[0] * 0.55);
+    for (let i = 0; i < 12 && point.x > nearest; i++) {
+      if (point.clone().applyMatrix4(gun.matrixWorld).distanceTo(from) <= reach) break;
+      point.x -= 0.015;
+    }
+    return point.applyMatrix4(gun.matrixWorld);
   }
 
   /** Where the carried gun's barrel ends, in the world; false with no gun in hand. */
@@ -395,6 +538,7 @@ export class PersonAvatar {
     this.land!.setEffectiveWeight((1 - this.flying) * this.landing);
     this.mixer!.update(0);
     this.plant();
+    if (this.twoHandedCarry()) this.holdTwoHanded(null, 0);
   }
 
   /**
