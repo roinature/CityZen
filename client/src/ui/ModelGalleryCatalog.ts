@@ -47,6 +47,8 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['tractor/tractor', 'Farm tractor', 'Vehicles', 'Parked in the yard of every working crop farm: walk up to it in Explore and drive it away.'],
   ['daf-xf/daf-xf-2013', 'DAF XF 2013', 'Vehicles', 'A full-size tractor-trailer from the everyday city traffic fleet, with an orange DAF XF cab and matching box trailer.'],
   ['kansai-spirit/kansai-spirit', 'Kansai Spirit 3.0 TDI', 'Vehicles', 'A tall passenger van from the everyday city traffic fleet, with two-tone bodywork and a sliding side door.'],
+  ['glock-17/glock-17', 'Glock 17', 'Props', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
+  ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
   ['fiesta/fiesta', '2009 Ford Fiesta Zetec S', 'Vehicles', 'A sporty three-door hatchback from the everyday city traffic fleet.'],
   ['tree/english-oak', 'English oak', 'Props', 'A broad English oak with textured bark, simplified for instancing. One of the street and park trees; its leaves take the city style\'s foliage colors.'],

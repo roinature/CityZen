@@ -1,0 +1,8 @@
+AK-74
+Source: user-supplied AK-74_pack.fbx (a pack of AK-74 variants, furniture options and optics).
+No author or license included with the supplied file. No redistribution license is asserted.
+Changes: kept only the classic wooden configuration (receiver/barrel body, wooden stock, wooden
+handguard, wooden pistol grip, bakelite 30-round magazine) and dropped the other variants and
+attachments; replaced the pack's materials, whose textures were not included, with PBR finishes
+(parkerized steel, laminated wood, orange bakelite); normalized axes, pivot and scale to the game's
+rifle (grip origin at the origin, barrel along +X); Draco-compressed. Built by scripts/convert-ak74.py.

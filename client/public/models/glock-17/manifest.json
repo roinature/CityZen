@@ -1,0 +1,34 @@
+{
+  "source": "cgtrader_optimized_Glock17.fbx",
+  "sourceBytes": 164224,
+  "sourceTriangles": 4460,
+  "triangles": 4568,
+  "bytes": 21372,
+  "compression": "KHR_draco_mesh_compression",
+  "boundsMin": [
+    -0.0361,
+    -0.0842,
+    -0.0133
+  ],
+  "boundsMax": [
+    0.16,
+    0.048,
+    0.0139
+  ],
+  "muzzle": [
+    0.16,
+    0.03
+  ],
+  "axis": "Y-up, barrel along +X, grip at the origin (matches createGun('pistol'))",
+  "scale": 3.003,
+  "materials": [
+    "Glock 17 matte black polymer frame",
+    "Glock 17 satin gunmetal slide",
+    "Glock 17 dark steel",
+    "Glock 17 white sight dots",
+    "Glock 17 magazine base plate"
+  ],
+  "sightDots": 3,
+  "notes": "Matte black polymer frame and magazine, satin gunmetal slide, dark steel barrel, trigger and sights, white contrast dots on the sights.",
+  "license": "No author or license supplied with the source file; redistribution terms unverified."
+}
