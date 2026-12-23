@@ -1,0 +1,9 @@
+HK416
+Source: user-supplied HK416-FBX (HK416.fbx with five 4096 x 4096 PBR maps in Textures/).
+The supplied README says: "Follow the marketplace's editorial license and rights restrictions for the
+depicted HK416 and markings." No author is named. No redistribution license is asserted.
+Changes: joined the 58 meshes; normalized axes, pivot and scale to the game's rifle frame (grip origin at
+the origin, barrel along +X, the AK-74's overall length); simplified from 77,935 to 23,376 triangles with
+meshoptimizer; downscaled the base colour, normal, metallic and roughness maps to 512 px WebP and packed
+metallic and roughness into one texture (the height map is not used); Draco-compressed.
+Built by scripts/convert-hk416.py.

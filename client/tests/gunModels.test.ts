@@ -70,7 +70,7 @@ test('the pistol and rifle start as procedural stand-ins, and other guns have no
     disposeGun(gun);
     assert.equal(gun.userData.disposed, true);
   }
-  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['pistol', 'rifle']);
+  assert.deepEqual(Object.keys(GUN_MODEL_FILES).sort(), ['hk416', 'pistol', 'rifle']);
 });
 
 test('the model gallery lists the Glock 17 and the AK-74', async () => {
@@ -81,4 +81,44 @@ test('the model gallery lists the Glock 17 and the AK-74', async () => {
     assert.equal(entry!.file, file);
     await stat(new URL(file.replace('models/', ''), models));
   }
+});
+
+test('hk-416 is a small textured Draco GLB in the rifle frame, sold as its own gun', async () => {
+  const path = new URL('hk-416/hk-416.glb', models);
+  assert.equal(GUN_MODEL_FILES.hk416, 'hk-416/hk-416.glb');
+  assert.equal(GUN_MODEL_FILES.rifle, 'ak-74/ak-74.glb', 'the AK-74 stays the rifle');
+  const manifest = JSON.parse(await readFile(new URL('hk-416/manifest.json', models), 'utf8'));
+  const bytes = (await stat(path)).size;
+  assert.equal(manifest.bytes, bytes);
+  assert.ok(bytes < 200_000, `hk-416 is ${bytes} bytes`);
+  assert.ok(manifest.triangles >= 5_000 && manifest.triangles <= 25_000, `${manifest.triangles} triangles`);
+  const json = await glbJson(path);
+  assert.ok(json.extensionsUsed?.includes('KHR_draco_mesh_compression'), 'Draco compressed');
+  assert.ok(json.extensionsRequired?.includes('KHR_draco_mesh_compression'));
+  assert.ok(json.images.length >= 1, 'keeps its supplied textures');
+  for (const material of json.materials) assert.ok(material.pbrMetallicRoughness, `${material.name} is PBR`);
+  await stat(new URL('hk-416/ATTRIBUTION.txt', models));
+
+  const [minX, minY, minZ] = manifest.boundsMin as [number, number, number];
+  const [maxX, maxY, maxZ] = manifest.boundsMax as [number, number, number];
+  const length = maxX - minX;
+  assert.ok(length > 0.8 && length < 1.15, `carbine length ${length}`);
+  near(maxX, manifest.muzzle[0], 0.01, 'muzzle at the front');
+  assert.ok(minY < -0.05, 'grip and magazine hang below the origin');
+  assert.ok(minX < 0 && maxX > 0, 'grip origin lies between butt and muzzle');
+  assert.ok(maxZ - minZ < 0.12, 'slim across');
+
+  const gun = createGun('hk416');
+  assert.equal(gun.name, 'gun-hk416');
+  assert.ok(gun.children.length > 0, 'procedural rifle stand-in straight away');
+  near((gun.userData.muzzle as [number, number])[0], manifest.muzzle[0], 0.01, 'muzzle marker');
+  disposeGun(gun);
+
+  const { itemsOf } = await import('../src/world/explore/PlayerWallet.ts');
+  const hk = itemsOf('guns').find(item => item.id === 'gun-hk416');
+  assert.ok(hk && hk.shop === 'guns' && hk.gun === 'hk416', 'HK416 listed in the gun shop');
+  assert.ok(itemsOf('guns').some(item => item.id === 'gun-rifle' && item.shop === 'guns' && item.gun === 'rifle'), 'Rifle still listed');
+  const entry = createGalleryCatalog().find(model => model.id === 'hk-416/hk-416');
+  assert.ok(entry, 'HK416 in the gallery');
+  assert.equal(entry!.file, 'models/hk-416/hk-416.glb');
 });

@@ -20,6 +20,7 @@ export const GUN_SPECS: Record<GunShape, GunSpec> = {
   smg: { interval: 0.085, range: 10, pellets: 1, spread: 0.03, power: 0.3 },
   shotgun: { interval: 0.9, range: 6, pellets: 8, spread: 0.07, power: 0.5 },
   rifle: { interval: 0.13, range: 24, pellets: 1, spread: 0.01, power: 0.7 },
+  hk416: { interval: 0.11, range: 26, pellets: 1, spread: 0.007, power: 0.68 },
 };
 
 export interface Vec3 { x: number; y: number; z: number }
