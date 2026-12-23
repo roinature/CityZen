@@ -1,5 +1,5 @@
 import { isStuntPiece } from '../logic/stuntTrack.js';
-import { operatingCity, scheduleConstruction } from '../logic/construction.js';
+import { crewClaimCheck, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
@@ -114,6 +114,11 @@ export type MaintenanceResult = {
   error?: string;
 };
 
+/** Ticks work waits for a contractor's crew that has not arrived before it starts without one. */
+const CREW_WAIT_TICKS = 30;
+
+/** New buildings from a maintenance plan sent to viewers at a time, when it is ordered in steps. */
+const PLAN_STEP_BUILDINGS = 32;
 
 /**
  * The authoritative rules for one city: placement, demolition, budget, loans and
@@ -455,9 +460,9 @@ export class CityRoom {
   /** Reserve a reachable job while its contractor truck delivers the crew. */
   claimConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
-    if (!b || !c || c.crewStarted || (!c.crewPending && this.state.clock.gameTimeMs >= c.end)) return { success: false };
+    if (!b || !c || !crewClaimCheck(this.state.buildings)(b, this.state.clock.gameTimeMs)) return { success: false };
     c.crewPending = true;
-    c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
+    c.crewDeadline ??= this.state.clock.gameTimeMs + CREW_WAIT_TICKS * GAME_MS_PER_TICK;
     this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
     // The rest of the same road/rail stroke waits for this crew, which builds it all.
     for (const next of this.strokeAfter(b, work => !work.crewStarted)) {
@@ -1453,6 +1458,21 @@ export class CityRoom {
   applyMaintenancePlan(
     playerId: string, plan: MaintenancePlan, waterSuppliers?: readonly WaterSupplier[], keepSolvent = false,
   ): MaintenanceResult {
+    const steps = this.applyMaintenancePlanInSteps(playerId, plan, waterSuppliers, keepSolvent);
+    for (;;) {
+      const next = steps.next();
+      if (next.done) return next.value;
+    }
+  }
+
+  /**
+   * `applyMaintenancePlan` a little at a time: it stops after each piece of work that viewers
+   * redraw the town for, so a caller can let the page draw a frame before going on. The town
+   * is whole at every stop; work that no longer fits when its turn comes is skipped.
+   */
+  *applyMaintenancePlanInSteps(
+    playerId: string, plan: MaintenancePlan, waterSuppliers?: readonly WaterSupplier[], keepSolvent = false,
+  ): Generator<void, MaintenanceResult, void> {
     if (!plan.actions.length) {
       return { success: false, error: plan.limitedByBudget ? 'Not enough money for any of the work' : 'Nothing needs doing' };
     }
@@ -1476,27 +1496,34 @@ export class CityRoom {
     if (placed.length) {
       scheduleConstruction(placed, this.state.clock.gameTimeMs);
       this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
-      for (let start = 0; start < placed.length; start += 128) {
+      for (let start = 0; start < placed.length; start += PLAN_STEP_BUILDINGS) {
+        if (start) yield;
         this.broadcast(S2C.BUILDINGS_PLACED, {
-          buildings: placed.slice(start, start + 128),
+          buildings: placed.slice(start, start + PLAN_STEP_BUILDINGS),
           resources: this.state.resources,
         });
       }
     }
     for (const action of plan.actions) {
       const id = realIds.get(action.buildingId) ?? action.buildingId;
+      if (action.kind !== 'upgrade' && action.kind !== 'pump') continue;
+      yield;
       if (action.kind === 'upgrade') this.upgradeBuilding(id);
-      else if (action.kind === 'pump') this.setBuildingPumpLevel(id, action.level);
+      else this.setBuildingPumpLevel(id, action.level);
     }
-    this.densifyZones(plan.actions.flatMap(a => a.kind === 'densify' ? [a.buildingId] : []));
+    const densify = plan.actions.flatMap(a => a.kind === 'densify' ? [a.buildingId] : []);
+    if (densify.length) {
+      yield;
+      this.densifyZones(densify);
+    }
     // Old plants run until everything being built is ready, so the city never goes dark.
     // If part of the plan could not be built they are still needed, and stay.
     if (placed.length === plan.actions.filter(a => a.kind === 'place').length) {
       const now = this.state.clock.gameTimeMs;
       const readyAt = this.state.buildings.reduce((at, b) => Math.max(at, b.construction?.end ?? 0), now);
       const retired = new Set(plan.actions.filter(a => a.kind === 'retire').map(a => a.buildingId));
-      for (const building of this.state.buildings) {
-        if (!retired.has(building.id)) continue;
+      for (const building of this.state.buildings.filter(b => retired.has(b.id))) {
+        yield;
         building.retireAt = readyAt;
         this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
       }

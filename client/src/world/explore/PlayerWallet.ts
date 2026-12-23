@@ -66,7 +66,7 @@ export function shopKindFor(roll: number): ShopKind {
   return 'clothes';
 }
 
-export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki';
+export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'gigant';
 export type GunShape = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle';
 
 /** Colours of the three garments, as 0xRRGGBB; absent keeps what the character came with. */
@@ -126,6 +126,7 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'car-fiesta', shop: 'cars', name: 'Fiesta', price: 6500, note: 'Nimble around town', car: 'fiesta', paint: 0x2f6fb0 },
   { id: 'car-mini', shop: 'cars', name: 'Mini Countryman', price: 14000, note: 'Grippy and quick to turn', car: 'mini', paint: 0xc2453a },
   { id: 'car-kawasaki', shop: 'cars', name: 'Kawasaki Ninja', price: 11000, note: 'Motorbike · 300 km/h', car: 'kawasaki', paint: 0x3c8d5a },
+  { id: 'car-gigant', shop: 'cars', name: 'Gigant Road', price: 2500, note: 'Road bicycle · pedal-powered · 45 km/h', car: 'gigant', paint: 0x1f6f63 },
   { id: 'car-kansai', shop: 'cars', name: 'Kansai Spirit', price: 28000, note: 'Fast saloon · 230 km/h', car: 'kansai', paint: 0x1d1f24 },
   { id: 'car-cheetah', shop: 'cars', name: 'Cheetah', price: 85000, note: 'Supercar · 280 km/h', car: 'cheetah', paint: 0xe0a23a },
 

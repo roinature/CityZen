@@ -471,7 +471,7 @@ export class AgentPanel {
     const cityId = this.host.currentCityId();
     const admin = cityId ? this.halls.administration(cityId) : null;
     const seat = admin ? personaSeat(admin, admin.mayor, this.towns.state(cityId!)?.name ?? 'the town') : undefined;
-    el['ai-api'].textContent = agentSystemPrompt(this.mode, { ...this.controller.context(this.saved.limits), seat });
+    el['ai-api'].textContent = agentSystemPrompt(this.mode, { ...this.controller.context(this.saved.limits, cityId), seat });
     if (!this.el['ai-status'].textContent) this.setStatus(this.readyText(), false);
   }
 

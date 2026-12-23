@@ -98,6 +98,18 @@ export interface AutoMaintenance {
   unlimitedMoney: boolean;
 }
 
+/** Auto maintain for each of the player's towns: its own settings, or `others` for a town without any (none if left out). */
+export interface AutoMaintenanceSchedule {
+  towns: Readonly<Record<string, AutoMaintenance>>;
+  others?: AutoMaintenance | null;
+}
+
+/** The settings Auto maintain runs by in one town, if it runs there at all. */
+export function autoMaintenanceFor(schedule: AutoMaintenanceSchedule | null | undefined, cityId: string): AutoMaintenance | null {
+  const settings = schedule ? schedule.towns[cityId] ?? schedule.others ?? null : null;
+  return settings?.categories.length ? settings : null;
+}
+
 export interface MaintenancePlan {
   actions: MaintenanceAction[];
   cost: number;

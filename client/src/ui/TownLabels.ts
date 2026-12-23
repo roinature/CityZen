@@ -135,8 +135,8 @@ export class TownLabels {
     parent.append(this.container);
   }
 
-  /** The towns around `city`, itself included; null for no labels. Auto maintain runs by itself in the towns of `autoOwnerId`. */
-  setTowns(city: CityState | null, world: WorldState | null, autoOwnerId: string | null = null): void {
+  /** The towns around `city`, itself included; null for no labels. `auto`: whether a town is looked after by itself. */
+  setTowns(city: CityState | null, world: WorldState | null, auto: (town: WorldCityEntry) => boolean = () => false): void {
     const site = getSite(city?.siteId);
     const towns = city && site ? (world?.cities ?? []).filter(town => town.siteId === site.id) : [];
     this.homeId = city?.id ?? null;
@@ -158,7 +158,7 @@ export class TownLabels {
         label.width = 0;
       }
       label.button.classList.toggle('is-here', here);
-      this.showZones(label, here, town.ownerId === autoOwnerId);
+      this.showZones(label, here, auto(town));
     }
     for (const [id, label] of this.labels) {
       if (kept.has(id)) continue;

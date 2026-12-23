@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILDING_DEFS,
-  BuildingType, CityRoom, GAME_MS_PER_TICK, createEmptyGrid, operatingCity,
+  BuildingType, CityRoom, GAME_MS_PER_TICK, SEGMENT_LEAD_MS, createEmptyGrid, operatingCity,
   evaluateCityUtilities, calculateHousingCapacity, calculateMaintenance, scheduleConstruction,
 } from '../dist/index.js';
 
@@ -21,18 +21,18 @@ test('accepted road segments open in draw order, including after reloading a pau
   assert.equal(buildings.length, 3);
   assert.deepEqual(buildings.map(b => b.construction?.dx), [-1, -1, -1]);
   assert.equal(room.state.grid[9][12].buildingId, buildings[1].id);
-  const partial = operatingCity(room.state, GAME_MS_PER_TICK);
+  const partial = operatingCity(room.state, SEGMENT_LEAD_MS + GAME_MS_PER_TICK);
   assert.deepEqual(partial.buildings.map(b => b.position), positions.slice(0, 1));
   assert.equal(partial.grid[9][12].buildingId, null);
   assert.equal(room.state.grid[9][12].buildingId, buildings[1].id);
 
-  room.worldTick({ ...room.state.clock, gameTimeMs: GAME_MS_PER_TICK, speed: 0 });
+  room.worldTick({ ...room.state.clock, gameTimeMs: SEGMENT_LEAD_MS + GAME_MS_PER_TICK, speed: 0 });
   const saved = JSON.parse(JSON.stringify(room.state));
   const loaded = new CityRoom('build', 'Town', 'owner', 'Mayor', saved);
   loaded.worldTick(loaded.state.clock);
   assert.equal(operatingCity(loaded.state).buildings.length, 1);
   loaded.demolishBuilding(positions[1]);
-  loaded.worldTick({ ...loaded.state.clock, speed: 2, gameTimeMs: 3 * GAME_MS_PER_TICK });
+  loaded.worldTick({ ...loaded.state.clock, speed: 2, gameTimeMs: SEGMENT_LEAD_MS + 3 * GAME_MS_PER_TICK });
   assert.deepEqual(operatingCity(loaded.state).buildings.map(b => b.position), [positions[0], positions[2]]);
 });
 
@@ -73,12 +73,12 @@ test('electrified track opens segment by segment across an already operational s
   const { buildings } = room.placeBuildings('owner', { type: BuildingType.RAIL_ELECTRIFIED, orientation: 'NS',
     positions: [11, 10, 9].map(z => ({ x: 10, z })) });
   assert.equal(buildings.length, 3);
-  const partial = operatingCity(room.state, 2 * GAME_MS_PER_TICK);
+  const partial = operatingCity(room.state, SEGMENT_LEAD_MS + 2 * GAME_MS_PER_TICK);
   assert.equal(partial.grid[10][11].railId, buildings[0].id);
   assert.equal(partial.grid[10][10].railId, null);
   assert.equal(partial.grid[10][10].buildingId, road.id);
   assert.equal(room.state.grid[10][10].railId, buildings[1].id);
-  const crossed = operatingCity(room.state, 3 * GAME_MS_PER_TICK);
+  const crossed = operatingCity(room.state, SEGMENT_LEAD_MS + 3 * GAME_MS_PER_TICK);
   assert.equal(crossed.grid[10][10].railId, buildings[1].id);
   assert.equal(crossed.grid[10][9].railId, null);
 });
@@ -142,4 +142,34 @@ test('the crew that reaches a stroke first builds the whole of it, from its star
     assert.equal(buildings[i].construction!.start, buildings[i - 1].construction!.end, 'one segment after another');
   }
   assert.ok(buildings.at(-1)!.construction!.end > now + 3 * GAME_MS_PER_TICK - 1);
+});
+
+test('a road is marked out a moment before work starts, and a crew takes it on only from the start', () => {
+  const room = emptyRoom();
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.ROAD_STREET,
+    positions: [10, 11, 12, 13].map(x => ({ x, z: 12 })) });
+  assert.equal(buildings[0].construction!.start, SEGMENT_LEAD_MS, 'marked out first');
+  assert.equal(room.claimConstructionCrew(buildings[2].id).success, false, 'not half way along');
+  assert.ok(buildings.every(b => !b.construction!.crewPending));
+  assert.equal(room.claimConstructionCrew(buildings[0].id).success, true);
+  assert.ok(buildings.every(b => b.construction!.crewPending));
+});
+
+test('a road already being built goes on by itself: no truck stops it half way', () => {
+  const room = emptyRoom();
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.ROAD_STREET,
+    positions: [10, 11, 12, 13].map(x => ({ x, z: 12 })) });
+  const ends = buildings.map(b => b.construction!.end);
+  room.state.clock.gameTimeMs = SEGMENT_LEAD_MS + GAME_MS_PER_TICK / 2; // Every truck was busy.
+  for (const b of buildings) assert.equal(room.claimConstructionCrew(b.id).success, false);
+  assert.deepEqual(buildings.map(b => b.construction!.end), ends, 'it opens when it was going to');
+  assert.ok(buildings.every(b => !b.construction!.crewPending));
+});
+
+test('a crew that never arrives holds the road for a short while only', () => {
+  const room = emptyRoom(); room.addPlayer('owner', 'Mayor');
+  const { buildings } = room.placeBuildings('owner', { type: BuildingType.ROAD_STREET, positions: [{ x: 10, z: 12 }] });
+  room.claimConstructionCrew(buildings[0].id);
+  room.worldTick({ ...room.state.clock, speed: 1, gameTimeMs: 30 * GAME_MS_PER_TICK });
+  assert.equal(buildings[0].construction?.crewStarted, true);
 });

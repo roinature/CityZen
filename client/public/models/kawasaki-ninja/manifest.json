@@ -1,14 +1,12 @@
 {
-  "source": "kawasaki_ninja_zx10r_2007.glb",
-  "sourceTriangles": 1200480,
-  "triangles": 28621,
-  "bytes": 539956,
-  "dimensionsXYZ": [
-    1,
-    0.8449999690055847,
-    0.4068464162991303
-  ],
-  "axis": "Y-up, +X nose, grounded",
-  "notes": "Green fairings, black tires/saddle, alloy frame, smoked windshield; posed rider with leather suit, helmet, visor, gloves and boots; static wheels.",
-  "license": "No author or license supplied in GLB asset metadata; redistribution terms unverified."
+  "source": "Motorcycle+Kawasaki+Ninja+N211115.obj",
+  "sourceBytes": 6701361,
+  "sourceTriangles": 66366,
+  "triangles": 35280,
+  "bytes": 206924,
+  "dimensionsXYZ": [1, 0.5191, 0.3489],
+  "axis": "Y-up, +X nose, grounded, unit length",
+  "compression": "EXT_meshopt_compression, KHR_mesh_quantization",
+  "notes": "Green fairings, black seat/tyres/lower trim, alloy wheels and forks, engine metal; no baked rider.",
+  "license": "No author or license supplied with the OBJ; redistribution terms unverified."
 }

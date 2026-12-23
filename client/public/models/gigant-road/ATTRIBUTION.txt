@@ -1,0 +1,4 @@
+Gigant Road
+Source: user-supplied GigantRoad.obj/.mtl with Textures/ (Blender 3.3 export of a Giant-style road bicycle model).
+No author or license included with the supplied files. No redistribution license is asserted.
+Changes: weld and split into loose parts; decimate per part while keeping the spokes; downscale textures to 512 px or less and convert them to WebP; normalize axes, pivot and scale (+X nose, Y-up, unit length, grounded); meshopt-compress the geometry.

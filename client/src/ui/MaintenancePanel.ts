@@ -7,6 +7,9 @@ import {
   type CityState, type MaintenanceAction, type MaintenanceCategory, type MaintenancePlan,
 } from '@cityzen/shared';
 
+/** Each town's settings, by town id. */
+const TOWNS_KEY = 'cityzen_maintenance_towns';
+// From when one set of settings served every town: now where a town without its own starts from.
 const SETTINGS_KEY = 'cityzen_maintenance_categories';
 /** The options there were when the choice was saved, so ones added since start at their defaults. */
 const KNOWN_KEY = 'cityzen_maintenance_known';
@@ -14,8 +17,52 @@ const KNOWN_KEY = 'cityzen_maintenance_known';
 const ADDED_LATER: readonly MaintenanceCategory[] = ['zoning'];
 const MODERNIZE_KEY = 'cityzen_maintenance_modernize';
 const BUDGET_KEY = 'cityzen_maintenance_budget';
+/** Ran automatically in every town; handed on to the towns there were then (see `adoptShared`). */
 const AUTOMATIC_KEY = 'cityzen_maintenance_automatic';
+const DEFAULT_BUDGET = 80;
 const SCALE = 5;
+
+/** What Auto maintain does in one town. `known`: the options there were when it was saved. */
+interface TownMaintenance {
+  categories: MaintenanceCategory[];
+  known: MaintenanceCategory[];
+  modernize: boolean;
+  /** Percent of the treasury one run may spend. */
+  budget: number;
+  automatic: boolean;
+}
+
+/** Options ticked in `saved`, and those added since `known` that are on by default. */
+function withNewOptions(saved: readonly unknown[], known: readonly unknown[]): MaintenanceCategory[] {
+  return MAINTENANCE_CATEGORIES.filter(c => saved.includes(c) || (!known.includes(c) && DEFAULT_MAINTENANCE_CATEGORIES.includes(c)));
+}
+
+function readTowns(): Record<string, TownMaintenance> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(TOWNS_KEY) ?? 'null');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved as Record<string, TownMaintenance>;
+  } catch { /* Start afresh. */ }
+  return {};
+}
+
+/** The settings from when they were shared by every town, or the defaults; never automatic. */
+function readShared(): TownMaintenance {
+  const settings: TownMaintenance = {
+    categories: [...DEFAULT_MAINTENANCE_CATEGORIES], known: [...MAINTENANCE_CATEGORIES],
+    modernize: true, budget: DEFAULT_BUDGET, automatic: false,
+  };
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
+    if (Array.isArray(saved)) {
+      const stored: unknown = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? 'null');
+      settings.categories = withNewOptions(saved, Array.isArray(stored) ? stored : MAINTENANCE_CATEGORIES.filter(c => !ADDED_LATER.includes(c)));
+    }
+    settings.modernize = localStorage.getItem(MODERNIZE_KEY) !== 'false';
+    const budget = Number(localStorage.getItem(BUDGET_KEY));
+    if (budget > 0) settings.budget = budget;
+  } catch { /* Keep the defaults. */ }
+  return settings;
+}
 
 /** `about` says what an option does while it is off. */
 const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string; about?: string }> = {
@@ -85,8 +132,12 @@ export class MaintenancePanel {
   private buildButton: HTMLButtonElement;
   private budgetRow: HTMLElement;
   private budgetSlider: HTMLInputElement;
-  private selected: Set<MaintenanceCategory>;
+  private automaticBox: HTMLInputElement;
+  private modernizeBox: HTMLInputElement;
+  private selected = new Set<MaintenanceCategory>();
   private city: CityState | null = null;
+  /** Every town's settings; the panel shows and changes those of `city`. */
+  private towns = readTowns();
   private findSuppliers: () => WaterSupplier[] = () => [];
   /** Looked up by the first survey after opening. */
   private suppliers: WaterSupplier[] | null = null;
@@ -103,14 +154,13 @@ export class MaintenancePanel {
     /** The player turned automatic runs on or off, or changed what they do. */
     private onAutomaticChange: () => void = () => {},
   ) {
-    this.selected = this.load();
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
     this.overlay.style.display = 'none';
     this.overlay.innerHTML = `
       <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="maintenance-title">
         <div class="town-planner-preview">
-          <h2 id="maintenance-title">Auto maintain</h2>
+          <h2 id="maintenance-title">Auto maintain <span class="maintenance-town"></span></h2>
           <div class="maintenance-map">
             <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
             <div class="maintenance-spinner" aria-hidden="true"></div>
@@ -119,7 +169,7 @@ export class MaintenancePanel {
           <label class="maintenance-item">
             <input type="checkbox" id="maintenance-automatic" />
             <strong class="maintenance-plain">Run automatically</strong>
-            <small>Checks all your towns in turn and builds what is ticked here, up to the spending limit each time. Skips work that would leave a town losing money.</small>
+            <small>Checks this town every so often and builds what is ticked here, up to the spending limit each time. Skips work that would leave the town losing money. Each town has its own settings.</small>
           </label>
         </div>
         <div class="town-planner-settings">
@@ -139,7 +189,7 @@ export class MaintenancePanel {
           </label>
           <div class="option-row" id="maintenance-budget-row">
             <label for="maintenance-budget">Spend up to</label>
-            <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="80" />
+            <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="${DEFAULT_BUDGET}" />
             <span class="option-value" id="maintenance-budget-val"></span>
           </div>
           <p class="town-planner-connection-hint"></p>
@@ -164,68 +214,99 @@ export class MaintenancePanel {
     this.buildButton.addEventListener('click', () => void this.build());
     this.overlay.querySelectorAll<HTMLInputElement>('[data-category]').forEach(box => {
       const category = box.dataset.category as MaintenanceCategory;
-      box.checked = this.selected.has(category);
       box.addEventListener('change', () => {
         if (box.checked) this.selected.add(category);
         else this.selected.delete(category);
-        try {
-          localStorage.setItem(SETTINGS_KEY, JSON.stringify([...this.selected]));
-          localStorage.setItem(KNOWN_KEY, JSON.stringify(MAINTENANCE_CATEGORIES));
-        } catch { /* Not remembered; nothing else depends on it. */ }
-        this.onAutomaticChange();
+        this.save();
         this.survey(250);
       });
     });
-    const modernizeBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-modernize')!;
-    try {
-      this.modernize = localStorage.getItem(MODERNIZE_KEY) !== 'false';
-    } catch { /* Keep the default. */ }
-    modernizeBox.checked = this.modernize;
-    modernizeBox.addEventListener('change', () => {
-      this.modernize = modernizeBox.checked;
-      try {
-        localStorage.setItem(MODERNIZE_KEY, String(this.modernize));
-      } catch { /* Not remembered; nothing else depends on it. */ }
-      this.onAutomaticChange();
+    this.modernizeBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-modernize')!;
+    this.modernizeBox.addEventListener('change', () => {
+      this.modernize = this.modernizeBox.checked;
+      this.save();
       this.survey(250);
     });
-    try {
-      this.budgetSlider.value = localStorage.getItem(BUDGET_KEY) ?? this.budgetSlider.value;
-      this.automatic = localStorage.getItem(AUTOMATIC_KEY) === 'true';
-    } catch { /* Keep the defaults. */ }
     this.budgetSlider.addEventListener('input', () => {
       this.showBudget();
       this.survey(200);
     });
-    this.budgetSlider.addEventListener('change', () => {
-      try {
-        localStorage.setItem(BUDGET_KEY, this.budgetSlider.value);
-      } catch { /* Not remembered; nothing else depends on it. */ }
-      this.onAutomaticChange();
-    });
-    const automaticBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-automatic')!;
-    automaticBox.checked = this.automatic;
-    automaticBox.addEventListener('change', () => {
-      this.automatic = automaticBox.checked;
-      try {
-        localStorage.setItem(AUTOMATIC_KEY, String(this.automatic));
-      } catch { /* Not remembered; nothing else depends on it. */ }
-      this.onAutomaticChange();
+    this.budgetSlider.addEventListener('change', () => this.save());
+    this.automaticBox = this.overlay.querySelector<HTMLInputElement>('#maintenance-automatic')!;
+    this.automaticBox.addEventListener('change', () => {
+      this.automatic = this.automaticBox.checked;
+      this.save();
     });
   }
 
-  /** What automatic runs should do, or null while they are off. */
-  getAutomatic(unlimitedMoney: boolean): AutoMaintenance | null {
-    if (!this.automatic) return null;
-    return {
-      categories: [...this.selected], modernize: this.modernize,
-      budgetShare: this.budgetSlider.valueAsNumber / 100, unlimitedMoney,
+  /** A town's own settings, or where it starts from if it has none yet. */
+  private settingsOf(cityId: string): TownMaintenance {
+    const own = this.towns[cityId];
+    if (!own) return readShared();
+    return { ...own, categories: withNewOptions(own.categories ?? [], own.known ?? []) };
+  }
+
+  /** Puts a town's settings on the panel. */
+  private showSettings(settings: TownMaintenance): void {
+    this.selected = new Set(settings.categories);
+    this.modernize = settings.modernize;
+    this.automatic = settings.automatic;
+    this.budgetSlider.value = String(settings.budget);
+    this.modernizeBox.checked = this.modernize;
+    this.automaticBox.checked = this.automatic;
+    this.overlay.querySelectorAll<HTMLInputElement>('[data-category]').forEach(box => {
+      box.checked = this.selected.has(box.dataset.category as MaintenanceCategory);
+    });
+  }
+
+  /** Keeps what the panel shows as the town's settings. */
+  private save(): void {
+    if (!this.city) return;
+    this.towns[this.city.id] = {
+      categories: [...this.selected], known: [...MAINTENANCE_CATEGORIES], modernize: this.modernize,
+      budget: this.budgetSlider.valueAsNumber, automatic: this.automatic,
     };
+    this.store();
+    this.onAutomaticChange();
+  }
+
+  private store(): void {
+    try {
+      localStorage.setItem(TOWNS_KEY, JSON.stringify(this.towns));
+    } catch { /* Not remembered; nothing else depends on it. */ }
+  }
+
+  /**
+   * Automatic runs used to be one switch for every town: if it was on, each of `townIds`
+   * keeps them on with the settings there were. Done once, when the player's towns are known.
+   */
+  adoptShared(townIds: readonly string[]): void {
+    if (!townIds.length) return;
+    try {
+      if (localStorage.getItem(AUTOMATIC_KEY) === null) return;
+      if (localStorage.getItem(AUTOMATIC_KEY) === 'true') {
+        for (const id of townIds) this.towns[id] ??= { ...readShared(), automatic: true };
+        this.store();
+      }
+      localStorage.removeItem(AUTOMATIC_KEY);
+    } catch { /* Tried again next time. */ }
+  }
+
+  /** What automatic runs should do in each town where they are on, by town id. */
+  getAutomatic(unlimitedMoney: boolean): Record<string, AutoMaintenance> {
+    const runs: Record<string, AutoMaintenance> = {};
+    for (const id of Object.keys(this.towns)) {
+      const { automatic, categories, modernize, budget } = this.settingsOf(id);
+      if (automatic) runs[id] = { categories, modernize, budgetShare: budget / 100, unlimitedMoney };
+    }
+    return runs;
   }
 
   /** `findSuppliers`: finds the neighbouring towns that water can be bought from; slow, so it runs once the panel is up. */
   show(city: CityState, unlimitedMoney: boolean, findSuppliers: () => WaterSupplier[] = () => []): void {
     this.city = city;
+    this.showSettings(this.settingsOf(city.id));
+    this.overlay.querySelector('.maintenance-town')!.textContent = `· ${city.name}`;
     this.findSuppliers = findSuppliers;
     this.suppliers = null;
     this.unlimited = unlimitedMoney;
@@ -244,19 +325,6 @@ export class MaintenancePanel {
 
   isVisible(): boolean {
     return this.overlay.style.display !== 'none';
-  }
-
-  private load(): Set<MaintenanceCategory> {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
-      if (Array.isArray(saved)) {
-        const stored: unknown = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? 'null');
-        const known = Array.isArray(stored) ? stored : MAINTENANCE_CATEGORIES.filter(c => !ADDED_LATER.includes(c));
-        return new Set(MAINTENANCE_CATEGORIES.filter(c =>
-          saved.includes(c) || (!known.includes(c) && DEFAULT_MAINTENANCE_CATEGORIES.includes(c))));
-      }
-    } catch { /* Fall through to the defaults. */ }
-    return new Set(DEFAULT_MAINTENANCE_CATEGORIES);
   }
 
   private budget(): number {
