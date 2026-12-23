@@ -152,7 +152,7 @@ export class Gunfire {
     f.size = 0.02 + 0.02 * spec.power;
     f.sprite.position.copy(muzzle);
     f.material.rotation = Math.random() * Math.PI;
-    this.onShot?.(gun === 'shotgun' ? 1 : gun === 'rifle' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
+    this.onShot?.(gun === 'shotgun' ? 1 : gun === 'sniper' ? 0.9 : gun === 'rifle' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
   }
 
   /** Someone else's shot, from `muzzle` to `end` (world units): its streak, flash and bang. */
