@@ -21,6 +21,13 @@ body {
   padding: 16px max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom));
 }
 .first-city-guide[hidden] { display: none; }
+.first-city-guide.guide-beside-modal { display: block; padding: 0; }
+.guide-beside-modal .guide-card { position: absolute; }
+.guide-compact .guide-card { padding: 15px 17px; border-radius: 16px; }
+.guide-compact .guide-progress, .guide-compact .guide-body { display: none; }
+.guide-compact .guide-card h2 { font-size: 21px; margin: 8px 0 0; }
+.guide-compact .guide-cue { margin-top: 9px; padding: 7px 9px; }
+.guide-compact .guide-eyebrow { font-size: 9px; }
 .guide-card {
   width: min(100%, 520px);
   max-height: min(70vh, 560px);

@@ -1,6 +1,7 @@
 import { BuildingType, isRoad, isZone } from '@cityzen/shared';
 
 const STORAGE_KEY = 'cityzen_first_city_guide_v1';
+const MODAL_SELECTOR = '.menu-overlay, .finance-overlay, .maslow-overlay, .share-overlay, .shop-overlay';
 
 type Step = 'welcome' | 'roads' | 'roadTool' | 'placeRoad' | 'zones' | 'zoneTool' | 'placeZone' | 'planner' | 'plannerTune' | 'done';
 
@@ -27,12 +28,23 @@ export class FirstCityGuide {
   private step: Step = 'welcome';
   private active = false;
   private highlighted: HTMLElement | null = null;
+  private layoutQueued = false;
+  private readonly modalObserver = new MutationObserver(() => this.queueLayout());
 
   constructor(parent: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'first-city-guide';
     this.root.hidden = true;
     parent.appendChild(this.root);
+    const watchModals = () => {
+      parent.querySelectorAll<HTMLElement>(MODAL_SELECTOR).forEach(overlay => {
+        this.modalObserver.observe(overlay, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+      });
+      this.queueLayout();
+    };
+    new MutationObserver(watchModals).observe(parent, { childList: true });
+    watchModals();
+    window.addEventListener('resize', () => this.queueLayout());
     document.addEventListener('click', (event) => {
       if (!this.active) return;
       const button = (event.target as Element | null)?.closest<HTMLButtonElement>('.build-categories button');
@@ -56,6 +68,7 @@ export class FirstCityGuide {
     this.root.hidden = true;
     this.highlighted?.classList.remove('guide-highlight');
     this.highlighted = null;
+    this.root.classList.remove('guide-beside-modal', 'guide-compact');
   }
 
   selected(type: BuildingType): void {
@@ -108,5 +121,66 @@ export class FirstCityGuide {
         : this.step === 'planner' ? '.secondary-dock button[aria-label="Town Planner"]' : null;
     this.highlighted = selector ? document.querySelector<HTMLElement>(selector) : null;
     this.highlighted?.classList.add('guide-highlight');
+    this.queueLayout();
+  }
+
+  private queueLayout(): void {
+    if (!this.active || this.layoutQueued) return;
+    this.layoutQueued = true;
+    requestAnimationFrame(() => {
+      this.layoutQueued = false;
+      if (this.active) this.layoutAroundModal();
+    });
+  }
+
+  private layoutAroundModal(): void {
+    const card = this.root.querySelector<HTMLElement>('.guide-card');
+    if (!card) return;
+    const visible = [...document.querySelectorAll<HTMLElement>(MODAL_SELECTOR)].filter(overlay =>
+      getComputedStyle(overlay).display !== 'none' && overlay.getBoundingClientRect().width > 0,
+    );
+    const overlay = visible.at(-1);
+    const panel = overlay && [...overlay.children].find(child => {
+      const element = child as HTMLElement;
+      return getComputedStyle(element).display !== 'none' && element.getBoundingClientRect().width > 0;
+    }) as HTMLElement | undefined;
+    if (!panel) {
+      this.root.classList.remove('guide-beside-modal', 'guide-compact');
+      card.style.left = card.style.top = card.style.width = card.style.maxHeight = '';
+      return;
+    }
+
+    this.root.classList.add('guide-beside-modal');
+    const rect = panel.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const leftSpace = rect.left;
+    const rightSpace = viewportWidth - rect.right;
+    const side = Math.max(leftSpace, rightSpace);
+    const hasSide = side >= 280;
+    this.root.classList.toggle('guide-compact', !hasSide);
+    const width = hasSide ? Math.min(420, side - 32) : Math.min(360, viewportWidth - 32);
+    card.style.width = `${width}px`;
+    card.style.maxHeight = `${Math.max(100, viewportHeight - 32)}px`;
+    const height = card.getBoundingClientRect().height;
+    let x: number;
+    let y: number;
+    if (hasSide) {
+      x = rightSpace >= leftSpace ? rect.right + (rightSpace - width) / 2 : (leftSpace - width) / 2;
+      y = (viewportHeight - height) / 2;
+    } else {
+      const above = rect.top;
+      const below = viewportHeight - rect.bottom;
+      x = (viewportWidth - width) / 2;
+      if (Math.max(above, below) >= height + 16) y = above >= below ? (above - height) / 2 : rect.bottom + (below - height) / 2;
+      else {
+        // Full-screen dialogs have no empty side. Keep the tip small and away from footer actions.
+        card.style.width = `${Math.min(230, viewportWidth - 24)}px`;
+        x = viewportWidth - Math.min(230, viewportWidth - 24) - 12;
+        y = 12;
+      }
+    }
+    card.style.left = `${Math.max(12, x)}px`;
+    card.style.top = `${Math.max(12, y)}px`;
   }
 }
