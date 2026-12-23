@@ -61,6 +61,7 @@ import { commuterFlow, enteringChance, leavingChance, pickWeighted, type Commute
 import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
+import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
 import type { CrowdStriker } from './people/Crowd.js';
 import { placeOnGround } from './ground.js';
@@ -1113,6 +1114,9 @@ export class CarManager {
   prepareDraw(camera: THREE.Camera): void {
     this.batches.begin(camera);
     for (const car of this.cars) {
+      // Everyone on the road has a driver; parked, player-driven and service vehicles see to their own.
+      const occupied = car.leaving < 0 && !car.manual && !car.lotSlot && !car.service;
+      if (!car.handedOff && syncCarOccupants(car.mesh, car.id, occupied)) this.batches.release(car.mesh);
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
@@ -3371,6 +3375,7 @@ export function createContactShadow(): THREE.Mesh {
 }
 
 export function disposeCarMesh(group: THREE.Group): void {
+  detachCarOccupants(group);
   disposeEmergencyVehicleDoors(group);
   disposeVehicleDoors(group);
   disposeVehicleDamage(group);

@@ -33,7 +33,7 @@ const SCUFF = new THREE.Color(0x2b2b2b);
 const PUFFS = 8;
 
 const isBodywork = (o: THREE.Object3D): o is THREE.Mesh =>
-  o instanceof THREE.Mesh && o.name !== 'contact-shadow' && !o.name.startsWith('wheel-surface') && !o.userData.damageSmoke;
+  o instanceof THREE.Mesh && o.name !== 'contact-shadow' && !o.name.startsWith('wheel-surface') && !o.userData.damageSmoke && !o.userData.occupant;
 
 function stateOf(model: THREE.Object3D): DamageState {
   return model.userData.damage ??= { total: 0, owned: [], originals: [], paints: [], smoke: null, smokeTime: 0 } satisfies DamageState;

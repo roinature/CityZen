@@ -360,7 +360,7 @@ export class PoliceCrewSequence {
 
     // Cruiser door positions in cell coordinates
     const doorOffsetZ = this.rearDoorSide * (vehicle.halfWidth + 0.082);
-    this.rearDoorOutsidePos = local(-0.072, doorOffsetZ, ROAD_Y);
+    this.rearDoorOutsidePos = local(POLICE_BACKSEAT_LOCAL.x, doorOffsetZ, ROAD_Y);
     this.rearDoorEscortPos = local(-0.132, this.rearDoorSide * (vehicle.halfWidth + 0.115), ROAD_Y);
     this.rearDoorCoverPos = local(-0.015, this.rearDoorSide * (vehicle.halfWidth + 0.125), ROAD_Y);
 

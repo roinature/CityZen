@@ -31,8 +31,17 @@ interface PoliceDoorRig {
   rear: Record<-1 | 1, THREE.Group | undefined>;
 }
 
+/**
+ * The GLB is ~0.57 long: under the service wrapper's 0.9 that drew the cruiser half again
+ * as long as traffic (unit-length GLBs x CAR_SCALE ~= 0.34). Baked in so the fleet, the
+ * station forecourt and the arrest sequence all share one size: ~0.385 once wrapped.
+ */
+export const POLICE_CAR_SCALE = 0.75;
+
 /** Rear prisoner compartment bench center in cruiser local coordinates (+X forward, +Y up). */
-export const POLICE_BACKSEAT_LOCAL = { x: -0.072, y: 0.068, z: 0 } as const;
+export const POLICE_BACKSEAT_LOCAL = {
+  x: -0.072 * POLICE_CAR_SCALE, y: 0.068 * POLICE_CAR_SCALE, z: 0,
+} as const;
 
 const FRONT_DOOR_MAX_RAD = Math.PI * 0.38; // ~68 deg
 const REAR_DOOR_MAX_RAD = Math.PI * 0.40;  // ~72 deg
@@ -104,7 +113,7 @@ export function preparePoliceCar(scene: THREE.Object3D): PoliceCarModel {
   const offset = new THREE.Vector3(-center.x, -bounds.min.y, -center.z);
 
   for (const part of parts) {
-    part.geometry.translate(offset.x, offset.y, offset.z);
+    part.geometry.translate(offset.x, offset.y, offset.z).scale(POLICE_CAR_SCALE, POLICE_CAR_SCALE, POLICE_CAR_SCALE);
   }
 
   for (const [name, entry] of doorMeshes) {
@@ -115,7 +124,7 @@ export function preparePoliceCar(scene: THREE.Object3D): PoliceCarModel {
     const doorParts: Part[] = [];
     for (const mesh of entry.meshes) {
       const rel = new THREE.Matrix4().multiplyMatrices(invPivot, mesh.matrixWorld);
-      const localGeo = mesh.geometry.clone().applyMatrix4(rel);
+      const localGeo = mesh.geometry.clone().applyMatrix4(rel).scale(POLICE_CAR_SCALE, POLICE_CAR_SCALE, POLICE_CAR_SCALE);
       const mat = mesh.material as THREE.Material;
       const fk = flasherKind(mat.name);
       doorParts.push({ geometry: localGeo, material: mat, flasher: fk, lights: !!fk });
@@ -124,7 +133,7 @@ export function preparePoliceCar(scene: THREE.Object3D): PoliceCarModel {
       name,
       side: spec.side,
       row: spec.row,
-      pivot: pivotWorld.add(offset),
+      pivot: pivotWorld.add(offset).multiplyScalar(POLICE_CAR_SCALE),
       parts: doorParts,
     });
   }

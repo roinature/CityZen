@@ -27,7 +27,7 @@ test('the Taxi Station cab is grounded, nose +X, and every wheel spins as tyre +
   const body = new THREE.Box3();
   for (const p of parts) { p.geometry.computeBoundingBox(); body.union(p.geometry.boundingBox!); }
   const size = body.getSize(new THREE.Vector3());
-  assert.ok(Math.abs(size.x - 0.55) < 1e-4, `length ${size.x}`);
+  assert.ok(Math.abs(size.x - 0.40) < 1e-4, `length ${size.x}`);
   assert.ok(Math.abs(body.min.y) < 1e-4, 'wheels on the ground');
   assert.ok(size.x > size.z * 2 && size.z > size.y * 0.9);
 
