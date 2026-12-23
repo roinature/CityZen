@@ -28,6 +28,8 @@ export const GUN_HOLDS: Record<GunShape, GunHold> = {
   shotgun: { twoHanded: true, forend: [0.30, -0.012, 0], butt: [-0.27, -0.025, 0] },
   // The AK-74's lower wooden handguard.
   rifle: { twoHanded: true, forend: [0.31, -0.012, 0], butt: [-0.31, -0.035, 0] },
+  // The AWM's forend ahead of the magazine; its butt plate sits at the rear of the thumbhole stock.
+  sniper: { twoHanded: true, forend: [0.36, -0.012, 0], butt: [-0.26, -0.02, 0] },
   // The HK416's railed handguard, held like the AK-74's (same grip frame and length).
   hk416: { twoHanded: true, forend: [0.31, -0.012, 0], butt: [-0.35, -0.035, 0] },
 };

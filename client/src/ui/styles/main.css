@@ -4173,6 +4173,56 @@ body.driving .compass-indicator {
   display: none;
 }
 
+/* The sniper rifle's crosshair while it is carried low: a fine cross with mil-dots */
+.drive-crosshair-mildot {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  background:
+    linear-gradient(#fff, #fff) center / 3px 3px no-repeat,
+    linear-gradient(90deg, transparent 0 6px, #fff 6px calc(50% - 4px), transparent calc(50% - 4px) calc(50% + 4px), #fff calc(50% + 4px) calc(100% - 6px), transparent calc(100% - 6px)) center / 100% 1.5px no-repeat,
+    linear-gradient(transparent 0 6px, #fff 6px calc(50% - 4px), transparent calc(50% - 4px) calc(50% + 4px), #fff calc(50% + 4px) calc(100% - 6px), transparent calc(100% - 6px)) center / 1.5px 100% no-repeat,
+    radial-gradient(circle, #fff 0 1.6px, transparent 2px) calc(50% - 9px) center / 4px 4px no-repeat,
+    radial-gradient(circle, #fff 0 1.6px, transparent 2px) calc(50% + 9px) center / 4px 4px no-repeat,
+    radial-gradient(circle, #fff 0 1.6px, transparent 2px) center calc(50% - 9px) / 4px 4px no-repeat,
+    radial-gradient(circle, #fff 0 1.6px, transparent 2px) center calc(50% + 9px) / 4px 4px no-repeat;
+}
+
+/* Looking through the sniper rifle's scope: a round sight with a dark surround and a mil-dot reticle */
+.sniper-scope {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(86vmin, 760px);
+  height: min(86vmin, 760px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 3px rgba(10, 12, 14, 0.95),
+    inset 0 0 26px 8px rgba(0, 0, 0, 0.55),
+    0 0 0 200vmax rgba(0, 0, 0, 0.88);
+  background:
+    /* centre dot */
+    radial-gradient(circle, #0b0d0f 0 1.6px, transparent 2px) center / 100% 100% no-repeat,
+    /* mil-dots along the horizontal and vertical lines */
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) calc(50% - 12%) center / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) calc(50% - 6%) center / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) calc(50% + 6%) center / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) calc(50% + 12%) center / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) center calc(50% - 12%) / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) center calc(50% - 6%) / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) center calc(50% + 6%) / 6px 6px no-repeat,
+    radial-gradient(circle, #0b0d0f 0 2.2px, transparent 2.8px) center calc(50% + 12%) / 6px 6px no-repeat,
+    /* thin crosshair lines with a gap at the centre, thicker posts towards the edges */
+    linear-gradient(90deg, transparent 0 8%, #0b0d0f 8% calc(50% - 4px), transparent calc(50% - 4px) calc(50% + 4px), #0b0d0f calc(50% + 4px) 92%, transparent 92%) center / 100% 1.5px no-repeat,
+    linear-gradient(transparent 0 8%, #0b0d0f 8% calc(50% - 4px), transparent calc(50% - 4px) calc(50% + 4px), #0b0d0f calc(50% + 4px) 92%, transparent 92%) center / 1.5px 100% no-repeat;
+}
+
+.sniper-scope[hidden] {
+  display: none;
+}
+
 .drive-wallet::before {
   content: "Wallet ";
   color: var(--hud-muted);

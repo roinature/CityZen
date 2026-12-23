@@ -47,6 +47,8 @@ export type { ExploreKind } from './types.js';
 const BUILD_HINT = 'Pick a tool and click to build · right-click demolish · R rotate · drag to look · scroll to zoom · B drive on · Esc drop tool';
 /** Minimap: cells from centre to rim. */
 const MAP_RADIUS_CELLS = 14;
+/** How much closer the sniper rifle's scope brings the view while it is aimed. */
+const SNIPER_SCOPE_ZOOM = 1.8;
 
 interface ModeInfo {
   hint: string;
@@ -142,6 +144,12 @@ export class ExploreMode {
   private tapFire = false;
   private gunfire = new Gunfire();
   private crosshair: HTMLDivElement;
+  /** The sniper scope sight: a round view with a mil-dot reticle, shown while the sniper rifle is up. */
+  private scope: HTMLDivElement;
+  /** How far the scope sight is in, 0..1, eased with the rifle coming up. */
+  private scopeAmount = 0;
+  /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
+  private scopeBase: { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; fov?: number; zoom: number } | null = null;
   /** How badly the police want the explorer, its stars in the HUD, and who sends the patrol cars. */
   private wanted = new Wanted();
   private wantedEl: HTMLDivElement;
@@ -382,7 +390,11 @@ export class ExploreMode {
         return true;
       },
     };
-    this.hud.append(this.hurtEl, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
+    this.scope = document.createElement('div');
+    this.scope.className = 'sniper-scope';
+    this.scope.hidden = true;
+    this.scope.setAttribute('aria-hidden', 'true');
+    this.hud.append(this.hurtEl, this.scope, this.crosshair, this.wantedEl, this.healthEl, this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.exitEl, this.buildEl, pad, this.aircraftPicker);
     parent.appendChild(this.hud);
 
     const mode = this;
@@ -1187,6 +1199,7 @@ export class ExploreMode {
     this.gunfire.group.removeFromParent();
     this.gunfire.clear();
     this.crosshair.hidden = true;
+    this.updateSniperScope(null);
     this.wanted.clear();
     this.pursuit.reset();
     this.officers.clear();
@@ -1261,7 +1274,9 @@ export class ExploreMode {
       if (this.traveller) this.traveller.handoff = null;
     }
     const current = this.traveller!;
-    this.crosshair.hidden = !(current instanceof WalkTraveller && current.armed) || this.building || this.isShopping() || this.map.isOpen();
+    const armed = current instanceof WalkTraveller && current.armed && !this.building && !this.isShopping() && !this.map.isOpen();
+    this.crosshair.hidden = !armed;
+    this.updateSniperScope(armed && current instanceof WalkTraveller ? current : null);
     const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
     this.updateCamera(dt);
@@ -1525,6 +1540,52 @@ export class ExploreMode {
     ctx.fill();
     ctx.fillStyle = '#ff8a80';
     ctx.fillText('N', nx, ny + 0.5);
+  }
+
+  /**
+   * Looks through the sniper rifle's scope while it is raised (Q or right mouse): the view
+   * narrows into a round sight with a mil-dot reticle and zooms in a little. Other guns keep
+   * the plain crosshair.
+   */
+  private updateSniperScope(walker: WalkTraveller | null): void {
+    const scoped = !!walker && walker.gunInHand === 'sniper';
+    const target = scoped ? Math.min(1, Math.max(0, (walker!.aimWeight - 0.15) / 0.6)) : 0;
+    this.scopeAmount = target;
+    const on = target > 0.01;
+    this.scope.hidden = !on;
+    if (on) {
+      this.scope.style.opacity = target.toFixed(3);
+      this.crosshair.hidden = true;
+    } else if (scoped) {
+      // Carrying the sniper low: a small mil-dot crosshair instead of the plain one.
+      this.crosshair.classList.add('drive-crosshair-mildot');
+    }
+    if (!scoped) this.crosshair.classList.remove('drive-crosshair-mildot');
+    const camera = this.sceneManager.camera;
+    if (this.scopeBase && this.scopeBase.camera !== camera) this.restoreScopeZoom();
+    if (on) {
+      if (!this.scopeBase) {
+        this.scopeBase = { camera, zoom: camera.zoom, fov: camera instanceof THREE.PerspectiveCamera ? camera.fov : undefined };
+      }
+      const magnification = 1 + (SNIPER_SCOPE_ZOOM - 1) * target;
+      if (camera instanceof THREE.PerspectiveCamera && this.scopeBase.fov !== undefined) {
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.scopeBase.fov) / 2) / magnification));
+      } else {
+        camera.zoom = this.scopeBase.zoom * magnification;
+      }
+      camera.updateProjectionMatrix();
+    } else {
+      this.restoreScopeZoom();
+    }
+  }
+
+  private restoreScopeZoom(): void {
+    const base = this.scopeBase;
+    if (!base) return;
+    if (base.camera instanceof THREE.PerspectiveCamera && base.fov !== undefined) base.camera.fov = base.fov;
+    base.camera.zoom = base.zoom;
+    base.camera.updateProjectionMatrix();
+    this.scopeBase = null;
   }
 
   private updateCamera(dt: number): void {
