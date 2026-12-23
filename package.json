@@ -45,7 +45,8 @@
     "models:review": "node scripts/review-img2threejs-pass.mjs",
     "pascal:build": "npm install --prefix pascal-embed --legacy-peer-deps --no-audit --no-fund && npm run build --prefix pascal-embed",
     "desktop:dev": "wails3 dev -config ./build/config.yml",
-    "desktop:build": "wails3 task package"
+    "desktop:build": "wails3 task package",
+    "models:ambulance": "node scripts/build-ambulance.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.27.7",

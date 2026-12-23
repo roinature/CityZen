@@ -8,6 +8,7 @@ import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
+import { createGurney, loadGurney } from '../world/Ambulance.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
@@ -243,15 +244,20 @@ export function createGalleryCatalog(): GalleryModel[] {
   for (const [kind, name, description] of [
     ['police', 'Police cruiser', 'Responds to robberies and patrols city streets.'],
     ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],
-    ['ambulance', 'Ambulance', 'Carries medical response teams from city health facilities.'],
+    ['ambulance', 'Ambulance', 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
     ['garbage', 'Garbage truck', 'Collects waste along service routes before returning to its depot.'],
     ['bus', 'City bus', 'Carries passengers along the city road network.'],
   ] as const) {
     models.push({ id: kind, name, category: 'Vehicles', description, create: () => {
       const object = withoutContactShadows(createServiceVehicleMesh(kind as ServiceKind).group);
-      return { object, dispose: kind === 'police' || kind === 'fire' ? () => object.userData.disposeVehicle() : undefined };
+      return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' ? () => object.userData.disposeVehicle() : undefined };
     } });
   }
+  models.push({ id: 'ambulance-gurney', name: 'Ambulance gurney', category: 'Vehicles', description: 'Articulated wheeled ambulance stretcher with folding undercarriage legs and restraint straps.', create: async () => {
+    const template = await loadGurney().catch(() => undefined);
+    const { group, dispose } = createGurney(template);
+    return { object: group, dispose };
+  } });
   for (const [kind, name, description] of [
     ['cargo', 'Cargo ship', 'A container vessel that brings trade to the city port.'],
     ['ferry', 'Passenger ferry', 'A passenger vessel that calls at waterfront ferry terminals.'],

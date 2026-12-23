@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createFireTruck, loadFireTruck } from '../FireTruck.js';
+import { createAmbulance, loadAmbulance } from '../Ambulance.js';
 import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
 import { createServiceVehicleMesh } from '../ServiceVehicles.js';
 import { CELL_SIZE } from '@cityzen/shared';
@@ -148,7 +149,8 @@ const TRIM = 0x6d5646;
 async function loadProp(name: string): Promise<THREE.Group> {
   if (name === 'fire-truck') return createFireTruck(await loadFireTruck()).group;
   if (name === 'police-car') return createPoliceCar(await loadPoliceCar()).group;
-  if (name === 'ambulance' || name === 'bus') {
+  if (name === 'ambulance') return createAmbulance(await loadAmbulance()).group;
+  if (name === 'bus') {
     const { group } = createServiceVehicleMesh(name);
     // The street shadow is wider than the body and would shrink the fit.
     group.children[0].removeFromParent();

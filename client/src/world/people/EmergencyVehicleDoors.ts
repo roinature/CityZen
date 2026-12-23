@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { EmergencyCrewVehicle } from './EmergencyCrewControl.js';
 import { hasVehicleDoors, poseVehicleDoor } from '../VehicleDoors.js';
+import { poseAmbulanceRearDoors } from '../Ambulance.js';
+export { poseAmbulanceRearDoors };
 
 type Vertex = number[][];
 interface Rig { pivots: Map<number, THREE.Group>; restore: () => void }
@@ -34,7 +36,7 @@ export function emergencyVehicleDoors(vehicle: EmergencyCrewVehicle): Rig {
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.name === 'contact-shadow') return;
     for (let node: THREE.Object3D | null = object; node && node !== root; node = node.parent)
-      if (/wheel|tyre|tire|spinner/i.test(node.name)) return;
+      if (/wheel|tyre|tire|spinner|rear-door/i.test(node.name)) return;
     sources.push(object);
     object.geometry.computeBoundingBox();
     bounds.union(object.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld)));
@@ -119,5 +121,6 @@ export function poseEmergencyVehicleDoor(vehicle: EmergencyCrewVehicle, side: nu
 }
 
 export function disposeEmergencyVehicleDoors(root: THREE.Group): void {
+  poseAmbulanceRearDoors(root, 0);
   rigs.get(root)?.restore(); rigs.delete(root);
 }
