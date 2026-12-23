@@ -108,11 +108,14 @@ export function createRobberySuspect(seed: number): SuspectRig {
   const pelvis = new THREE.Group();
   pelvis.position.set(0, 0.068 * s, 0);
   group.add(pelvis);
+  pelvis.add(makeMesh(new THREE.BoxGeometry(0.028 * s, 0.014 * s, 0.017 * s), jeans, 0, -0.002, 0));
 
   // Torso (hoodie + kangaroo pocket)
   const torso = new THREE.Group();
   pelvis.add(torso);
-  torso.add(makeMesh(new THREE.BoxGeometry(0.032 * s, 0.044 * s, 0.020 * s), hoodie, 0, 0.024, 0));
+  const torsoMesh = makeMesh(new THREE.CapsuleGeometry(0.0135 * s, 0.024 * s, 6, 12), hoodie, 0, 0.024, 0);
+  torsoMesh.scale.set(1.25, 1.0, 0.80);
+  torso.add(torsoMesh);
   torso.add(makeMesh(new THREE.BoxGeometry(0.022 * s, 0.012 * s, 0.004 * s), mask, 0, 0.012, 0.010));
   // Hood collar around neck
   torso.add(makeMesh(new THREE.BoxGeometry(0.026 * s, 0.010 * s, 0.022 * s), hoodie, 0, 0.046, -0.003));
@@ -133,13 +136,13 @@ export function createRobberySuspect(seed: number): SuspectRig {
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.020 * s, 0.042 * s, 0);
   torso.add(leftArm);
-  leftArm.add(makeMesh(new THREE.BoxGeometry(0.009 * s, 0.036 * s, 0.009 * s), hoodie, 0, -0.016, 0));
+  leftArm.add(makeMesh(new THREE.CapsuleGeometry(0.0048 * s, 0.026 * s, 5, 10), hoodie, 0, -0.016, 0));
   leftArm.add(makeMesh(new THREE.SphereGeometry(0.0048 * s, 6, 6), skin, 0, -0.036, 0));
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.020 * s, 0.042 * s, 0);
   torso.add(rightArm);
-  rightArm.add(makeMesh(new THREE.BoxGeometry(0.009 * s, 0.036 * s, 0.009 * s), hoodie, 0, -0.016, 0));
+  rightArm.add(makeMesh(new THREE.CapsuleGeometry(0.0048 * s, 0.026 * s, 5, 10), hoodie, 0, -0.016, 0));
   rightArm.add(makeMesh(new THREE.SphereGeometry(0.0048 * s, 6, 6), skin, 0, -0.036, 0));
 
   // Silver Handcuffs (visible behind back when cuffed / walking / seated)
@@ -159,11 +162,11 @@ export function createRobberySuspect(seed: number): SuspectRig {
     const hip = new THREE.Group();
     hip.position.set(sx * 0.009 * s, 0, 0);
     pelvis.add(hip);
-    hip.add(makeMesh(new THREE.BoxGeometry(0.011 * s, 0.034 * s, 0.012 * s), jeans, 0, -0.017, 0));
+    hip.add(makeMesh(new THREE.CapsuleGeometry(0.0062 * s, 0.026 * s, 5, 10), jeans, 0, -0.016, 0));
     const knee = new THREE.Group();
     knee.position.set(0, -0.034 * s, 0);
     hip.add(knee);
-    knee.add(makeMesh(new THREE.BoxGeometry(0.010 * s, 0.028 * s, 0.011 * s), jeans, 0, -0.014, 0));
+    knee.add(makeMesh(new THREE.CapsuleGeometry(0.0056 * s, 0.022 * s, 5, 10), jeans, 0, -0.014, 0));
     knee.add(makeMesh(new THREE.BoxGeometry(0.011 * s, 0.009 * s, 0.017 * s), shoe, 0, -0.029, 0.003));
     return { hip, knee };
   };
