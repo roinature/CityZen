@@ -1,4 +1,4 @@
-export { operatingCity, isUnderConstruction, scheduleConstruction } from './logic/construction.js';
+export { operatingCity, isUnderConstruction, scheduleConstruction, crewClaimCheck, SEGMENT_LEAD_MS } from './logic/construction.js';
 export { STUNT_TRACK_TYPES, STUNT_PIECES, MAX_STUNT_LEVEL, HEADING_STEP, isStuntPiece, layoutStuntTrack, stuntExitHeading, stuntSnapHeading } from './logic/stuntTrack.js';
 export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTrack.js';
 // Types

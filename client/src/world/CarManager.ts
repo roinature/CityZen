@@ -20,6 +20,7 @@ import {
   type CityState,
   type PlacedBuilding,
   isUnderConstruction,
+  crewClaimCheck,
   CELL_SIZE,
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize, operatingCity,
@@ -2345,9 +2346,11 @@ export class CarManager {
       if (site && isConstructionSegment(site)) segmentTrips++; else otherTrips++;
     }
     // A road or railway segment already waiting for a crew is on a stroke whose crew is coming.
+    // One already being built, or further along a stroke, goes on without a truck.
+    const claimable = crewClaimCheck(state.buildings);
     const waiting = state.buildings.filter(b => b.construction && !b.construction.crewStarted
       && !(b.construction.crewPending && isConstructionSegment(b))
-      && !this.constructionDone.has(b.id) && isUnderConstruction(b, now));
+      && !this.constructionDone.has(b.id) && isUnderConstruction(b, now) && claimable(b, now));
     for (const id of this.constructionReachable) if (!byId.has(id) || this.constructionDone.has(id)) this.constructionReachable.delete(id);
     let roadsWaiting = false;
     if (segmentTrips < CONSTRUCTION_TRUCKS) {

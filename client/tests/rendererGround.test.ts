@@ -162,7 +162,7 @@ test('track being laid in a distant town is finished from afar', async () => {
 });
 
 test('construction opens road and rail segments on the confirmed clock and keeps buildings closed until completion', async () => {
-  const { scheduleConstruction, GAME_MS_PER_TICK } = await import('@cityzen/shared');
+  const { scheduleConstruction, GAME_MS_PER_TICK, SEGMENT_LEAD_MS } = await import('@cityzen/shared');
   const root = new THREE.Group();
   const renderer = new CityRenderer(root, new THREE.Group());
   const state = town();
@@ -180,13 +180,14 @@ test('construction opens road and rail segments on the confirmed clock and keeps
   assert.equal(renderer.getOperatingCity()!.buildings.length, 0, 'rendering alone cannot open construction');
 
   // Resource broadcasts advance the confirmed clock while retaining the layout.
-  state.clock = { ...state.clock, gameTimeMs: GAME_MS_PER_TICK };
+  // Roads and railways stay marked out a moment first; the school is under way meanwhile.
+  state.clock = { ...state.clock, gameTimeMs: SEGMENT_LEAD_MS };
+  renderer.updateConstructionClock(state);
+  assert.equal(renderer.getOperatingCity()!.buildings.length, 0);
+  state.clock = { ...state.clock, gameTimeMs: SEGMENT_LEAD_MS + GAME_MS_PER_TICK };
   renderer.updateConstructionClock(state);
   assert.deepEqual(renderer.getOperatingCity()!.buildings.map(b => b.id), ['road']);
-  state.clock = { ...state.clock, gameTimeMs: 2 * GAME_MS_PER_TICK };
-  renderer.updateConstructionClock(state);
-  assert.deepEqual(renderer.getOperatingCity()!.buildings.map(b => b.id), ['road', 'rail']);
-  state.clock = { ...state.clock, gameTimeMs: 3 * GAME_MS_PER_TICK };
+  state.clock = { ...state.clock, gameTimeMs: SEGMENT_LEAD_MS + 2 * GAME_MS_PER_TICK };
   renderer.updateConstructionClock(state);
   assert.equal(renderer.getOperatingCity()!.buildings.length, 3);
   renderer.clear();

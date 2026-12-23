@@ -1,5 +1,5 @@
 import { isStuntPiece } from '../logic/stuntTrack.js';
-import { operatingCity, scheduleConstruction } from '../logic/construction.js';
+import { crewClaimCheck, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
@@ -113,6 +113,9 @@ export type MaintenanceResult = {
   waterDeals?: WaterDeal[];
   error?: string;
 };
+
+/** Ticks work waits for a contractor's crew that has not arrived before it starts without one. */
+const CREW_WAIT_TICKS = 30;
 
 /** New buildings from a maintenance plan sent to viewers at a time, when it is ordered in steps. */
 const PLAN_STEP_BUILDINGS = 32;
@@ -457,9 +460,9 @@ export class CityRoom {
   /** Reserve a reachable job while its contractor truck delivers the crew. */
   claimConstructionCrew(buildingId: string): { success: boolean } {
     const b = this.state.buildings.find(b => b.id === buildingId), c = b?.construction;
-    if (!b || !c || c.crewStarted || (!c.crewPending && this.state.clock.gameTimeMs >= c.end)) return { success: false };
+    if (!b || !c || !crewClaimCheck(this.state.buildings)(b, this.state.clock.gameTimeMs)) return { success: false };
     c.crewPending = true;
-    c.crewDeadline ??= this.state.clock.gameTimeMs + 120 * GAME_MS_PER_TICK;
+    c.crewDeadline ??= this.state.clock.gameTimeMs + CREW_WAIT_TICKS * GAME_MS_PER_TICK;
     this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
     // The rest of the same road/rail stroke waits for this crew, which builds it all.
     for (const next of this.strokeAfter(b, work => !work.crewStarted)) {
