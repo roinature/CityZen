@@ -9,6 +9,7 @@ import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { createGurney, loadGurney } from '../world/Ambulance.js';
+import { createTrashCart, createVacuumWand, loadTrashCart, loadVacuumWand } from '../world/GarbageTruck.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
@@ -245,17 +246,27 @@ export function createGalleryCatalog(): GalleryModel[] {
     ['police', 'Police cruiser', 'Responds to robberies and patrols city streets.'],
     ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],
     ['ambulance', 'Ambulance', 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
-    ['garbage', 'Garbage truck', 'Collects waste along service routes before returning to its depot.'],
+    ['garbage', 'Garbage truck', 'Cab-over sanitation truck with hollow rear compactor hopper, cycling packer blade, and side sewage vacuum ports.'],
     ['bus', 'City bus', 'Carries passengers along the city road network.'],
   ] as const) {
     models.push({ id: kind, name, category: 'Vehicles', description, create: () => {
       const object = withoutContactShadows(createServiceVehicleMesh(kind as ServiceKind).group);
-      return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' ? () => object.userData.disposeVehicle() : undefined };
+      return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' || kind === 'garbage' ? () => object.userData.disposeVehicle() : undefined };
     } });
   }
   models.push({ id: 'ambulance-gurney', name: 'Ambulance gurney', category: 'Vehicles', description: 'Articulated wheeled ambulance stretcher with folding undercarriage legs and restraint straps.', create: async () => {
     const template = await loadGurney().catch(() => undefined);
     const { group, dispose } = createGurney(template);
+    return { object: group, dispose };
+  } });
+  models.push({ id: 'garbage-trash-cart', name: 'Sanitation trash cart', category: 'Vehicles', description: 'Wheeled curbside municipal trash cart with hinged lid and garbage bags for rear-hopper dumping.', create: async () => {
+    const template = await loadTrashCart().catch(() => undefined);
+    const { group, dispose } = createTrashCart(template);
+    return { object: group, dispose };
+  } });
+  models.push({ id: 'garbage-vacuum-wand', name: 'Sewage vacuum wand', category: 'Vehicles', description: 'Heavy-duty sanitation suction wand with flared intake nozzle and quick-connect hose coupling.', create: async () => {
+    const template = await loadVacuumWand().catch(() => undefined);
+    const { group, dispose } = createVacuumWand(template);
     return { object: group, dispose };
   } });
   for (const [kind, name, description] of [
