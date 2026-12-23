@@ -52,6 +52,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['korth-revolver/korth-revolver', 'Korth revolver', 'Props', 'The revolver sold in the gun shop and carried by the player: a Korth Super Sport with a polished stainless steel frame, long compensated barrel, adjustable sights and a dark walnut grip.'],
   ['uzi/uzi', 'Uzi', 'Props', 'The submachine gun sold in the gun shop and carried by the player: a compact Uzi with its folding stock extended, a suppressor, a vertical foregrip and dark parkerized steel.'],
   ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
+  ['shotgun/shotgun', 'Pump shotgun', 'Props', 'The pump shotgun sold in the gun shop and carried by the player: an Ithaca Model 37 with a blued steel barrel and receiver, a walnut stock and a ribbed walnut pump forend.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],
