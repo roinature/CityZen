@@ -76,6 +76,7 @@ import { CityChatPanel } from './ui/CityChatPanel.js';
 import { findShops } from './agent/findShops.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
+import { TownCartDialog } from './ui/TownCartDialog.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
 import { ModelGallery } from './ui/ModelGallery.js';
 import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
@@ -2051,6 +2052,7 @@ const lobby = new Lobby(uiRoot, {
 const worldMap = new WorldMap(uiRoot, {
   playerId,
   onInvite: shareWorldInvite,
+  onImportCart: () => void importCart(),
   onClaimPlot: (siteId, cityName) => {
     beginCityLoad(`Founding ${cityName}…`);
     gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId).catch((err) => {
@@ -2203,11 +2205,93 @@ const gameMenu = new GameMenu(uiRoot, {
     gameMenu.hide();
     showWorldMap();
   },
+  onExportCart: exportCart,
+  onImportCart: () => void importCart(),
   onResume: () => {
     // Menu closes itself
   },
   pickNativeBackup: () => desktop?.openBackup() ?? null,
 });
+
+// --- Town carts: towns packed into a picture (see docs/town-carts.md) ---
+const townCartDialog = new TownCartDialog(uiRoot);
+
+function exportCart(): void {
+  if (!gameClient?.exportTowns) return;
+  const own = new Set(gameClient.ownedTownIds?.() ?? []);
+  const towns = (worldState?.cities ?? []).filter(town => own.has(town.cityId))
+    .map(town => ({ id: town.cityId, name: town.name, detail: `${town.population.toLocaleString()} residents` }));
+  if (!towns.length) {
+    footerIndicator.toast('You have no towns to export', 3000);
+    return;
+  }
+  townCartDialog.showExport(towns, cityState?.id ?? null, async (ids) => {
+    const records = gameClient.exportTowns!(ids);
+    const [{ packTownCart, townCartName }, { drawTownCover }] = await Promise.all([
+      import('./cart/townCart.js'), import('./cart/cover.js'),
+    ]);
+    const cart = await packTownCart(records, drawTownCover);
+    const filename = `${townCartName(records)}.cart.png`;
+    if (desktop) {
+      if (!await desktop.saveCart(filename, cart)) return false;
+    } else {
+      const url = URL.createObjectURL(new Blob([cart as BlobPart], { type: 'image/png' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+    footerIndicator.toast(`Saved ${filename}`, 4000);
+    return true;
+  });
+}
+
+function pickCartFile(): Promise<Uint8Array | null> {
+  if (desktop) return desktop.openCart();
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.png,image/png';
+    input.oncancel = () => resolve(null);
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) file.arrayBuffer().then(data => resolve(new Uint8Array(data)), reject);
+      else resolve(null);
+    };
+    input.click();
+  });
+}
+
+async function importCart(): Promise<void> {
+  if (!gameClient?.importTowns) return;
+  try {
+    const file = await pickCartFile();
+    if (!file) return;
+    const { readTownCart } = await import('./cart/townCart.js');
+    const records = await readTownCart(file);
+    gameMenu.hide();
+    townCartDialog.showImport(records.map(({ city, residents }) => ({
+      name: city.name,
+      detail: `${getSite(city.siteId)?.name ?? 'No Earth site'} · ${residents.length.toLocaleString()} residents`,
+      holder: gameClient.landHolder?.(city) ?? null,
+    })), async (chosen) => {
+      if (cityState) {
+        await gameClient.leave(playerId);
+        closeCity();
+      }
+      const { imported, skipped } = gameClient.importTowns!(chosen.map(i => records[i]), currentPlayerName, playerId);
+      footerIndicator.toast([
+        imported.length ? `Added ${imported.length === 1 ? '1 town' : `${imported.length} towns`} to your map` : 'No towns were added',
+        skipped.length ? `Land taken: ${skipped.join(', ')}` : '',
+      ].filter(Boolean).join('. '), 5000);
+      return true;
+    });
+  } catch (err) {
+    console.error('Cart import failed:', err);
+    townCartDialog.showError(err);
+  }
+}
 
 // --- Desktop app ---
 let desktop: DesktopBridge | null = null;
@@ -2422,6 +2506,8 @@ window.addEventListener('keydown', (e) => {
   } else if (optionsPanel.isVisible()) {
     optionsPanel.hide();
     gameMenu.show();
+  } else if (townCartDialog.isVisible()) {
+    townCartDialog.hide();
   } else if (gameMenu.isVisible()) {
     gameMenu.hide();
   } else if (secondaryToolbar.isExploreOpen()) {
@@ -2462,7 +2548,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const el = e.target as HTMLElement | null;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
+  if (pascalEditor.isOpen() || !cityState || !gameClient || cityAdvisor.isOpen() || shareModal.isVisible() || townCartDialog.isVisible() || gameMenu.isVisible() || optionsPanel.isVisible() || townPlanner.isVisible() || maintenancePanel.isVisible() || agentPanel.isVisible() || streetAtelier.isVisible()) return;
 
   // In a shop or on the map, the keys are the gallery's or the map's.
   if (exploreMode.isShopping() || exploreMode.isMapOpen()) return;

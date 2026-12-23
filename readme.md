@@ -66,6 +66,10 @@ go test .               # Go tests (client/dist must exist, so build first)
 - **Signing**: the macOS bundle is ad-hoc signed, which is fine on the machine that built it. To distribute it, sign and notarize with a Developer ID (`wails3 task darwin:sign:notarize`).
 - **macOS version**: the bundle declares macOS 13 or later. `wails3 task common:update:build-assets` regenerates the `Info.plist` files with an older minimum, so restore `LSMinimumSystemVersion` afterwards.
 
+## Town Carts
+
+Menu → **Export Cart…** saves one or more of your towns as a picture (`.cart.png`) with the whole town inside: buildings, residents, budget and terrain map. **Import Cart…**, in the menu or on the globe, adds the towns to your map as your own. They go on the same land, and never displace a friend's town. The picture is also a [pngcart](https://roinature.github.io/carts-registry/) cart, so Cart Launcher opens it as a map to look around. Send it as a file, because apps that re-encode pictures remove the town. See [docs/town-carts.md](docs/town-carts.md).
+
 ## Project Structure
 
 ```
@@ -88,6 +92,7 @@ CityZen/
     │   ├── world/                  # Terrain, BuildingFactory, CityRenderer, CarManager, DriveMode
     │   ├── input/                  # BuildMode (placement, demolish, drag-draw)
     │   ├── desktop/                # Page side of the desktop app (nativeBridge.ts)
+    │   ├── cart/                   # Towns packed into pictures (.cart.png)
     │   ├── ui/                     # Toolbar, ResourceBar, Lobby, WorldMap, GameMenu, OptionsPanel
     │   └── network/
     │       ├── CityConnection.ts   # Shared transport interface

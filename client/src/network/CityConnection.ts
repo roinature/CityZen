@@ -102,6 +102,12 @@ export interface CityConnection {
   disconnect(): void;
   /** Optional: write unsaved local state to storage now (P2P mode). */
   flush?(): Promise<void>;
+  /** Optional (P2P mode): copies of these towns of the player's and the people in them, to pack into a cart. */
+  exportTowns?(cityIds: readonly string[]): import('../cart/townCart.js').TownRecord[];
+  /** Optional (P2P mode): the town already on the land of one from a cart, or null. */
+  landHolder?(city: Pick<CityState, 'siteId' | 'tile'>): import('./p2p/LocalCityHost.js').LandHolder | null;
+  /** Optional (P2P mode): adds towns from a cart to the world as the player's own. */
+  importTowns?(towns: readonly import('../cart/townCart.js').TownRecord[], playerName: string, playerId?: string): import('./p2p/LocalCityHost.js').TownImportResult;
   /** Optional local backup export (P2P mode). */
   exportBackup?(): Promise<string>;
   /** Optional local backup import (P2P mode). Returns true if applied. */

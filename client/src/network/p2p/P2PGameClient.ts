@@ -40,8 +40,9 @@ import {
   type UtilityContractRequest,
 } from '@cityzen/shared';
 import type { CityConnection, GameCallbacks } from '../CityConnection.js';
+import type { TownRecord } from '../../cart/townCart.js';
 import { LocalStore } from './LocalStore.js';
-import { LocalCityHost, createEmptyWorldRecord, type CommandResult } from './LocalCityHost.js';
+import { LocalCityHost, createEmptyWorldRecord, type CommandResult, type LandHolder, type TownImportResult } from './LocalCityHost.js';
 import { buildIceConfig } from './rtcConfig.js';
 
 const APP_ID = 'cityzen-p2p-v2';
@@ -1180,6 +1181,21 @@ export class P2PGameClient implements CityConnection {
     this.callbacks.onWorldState(clone(this.host.world));
     this.announceOwned(true);
     return true;
+  }
+
+  exportTowns(cityIds: readonly string[]): TownRecord[] {
+    return this.host.exportTowns(cityIds);
+  }
+
+  landHolder(city: Pick<CityState, 'siteId' | 'tile'>): LandHolder | null {
+    return this.host.landHolder(city);
+  }
+
+  importTowns(towns: readonly TownRecord[], playerName: string, playerId = this.playerId): TownImportResult {
+    const result = this.host.importTowns(towns, playerId, playerName);
+    this.callbacks.onWorldState(clone(this.host.world));
+    this.announceOwned(true);
+    return result;
   }
 
   async resetWorld(): Promise<void> {

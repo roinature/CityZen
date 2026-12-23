@@ -16,6 +16,9 @@ export interface GameMenuCallbacks {
   onImportBackup?: (rawJson: string) => void | Promise<void>;
   /** A native file picker, if there is one. Resolves null on cancel; returns null to use the browser's. */
   pickNativeBackup?: () => Promise<string | null> | null;
+  /** Pack towns into a cart picture, and add towns from one. */
+  onExportCart?: () => void;
+  onImportCart?: () => void;
   fetchCities: () => Promise<CityListItem[]>;
   /** Names of the towns a map reset would delete. */
   getOwnTownNames: () => string[];
@@ -56,6 +59,8 @@ export class GameMenu {
             ${callbacks.onGallery ? '<button class="menu-btn" data-action="gallery">Model Gallery</button>' : ''}
             ${callbacks.onExportBackup ? '<button class="menu-btn" data-action="export-backup">Export Backup</button>' : ''}
             ${callbacks.onImportBackup ? '<button class="menu-btn" data-action="import-backup">Import Backup</button>' : ''}
+            ${callbacks.onExportCart ? '<button class="menu-btn" data-action="export-cart">Export Cart…</button>' : ''}
+            ${callbacks.onImportCart ? '<button class="menu-btn" data-action="import-cart">Import Cart…</button>' : ''}
           </div>
           ${callbacks.onInvite ? '<button class="menu-btn" data-action="invite">Invite Friends</button>' : ''}
           <div class="menu-divider"></div>
@@ -133,6 +138,8 @@ export class GameMenu {
           case 'invite': this.hide(); this.callbacks.onInvite?.(); break;
           case 'export-backup': void this.callbacks.onExportBackup?.(); break;
           case 'import-backup': this.promptImportBackup(); break;
+          case 'export-cart': this.hide(); this.callbacks.onExportCart?.(); break;
+          case 'import-cart': this.callbacks.onImportCart?.(); break;
           case 'reset-map': this.showResetPanel(); break;
           case 'reset-cancel': this.show(); break;
           case 'reset-confirm': this.hide(); this.callbacks.onResetMap(); break;
@@ -194,9 +201,11 @@ export class GameMenu {
         const item = document.createElement('div');
         item.className = 'load-city-item';
         item.innerHTML = `
-          <span class="load-city-name">${city.name}</span>
+          <span class="load-city-name"></span>
           <span class="load-city-stats">${city.buildingCount} buildings, ${city.playerCount} online</span>
         `;
+        // Names come from other players and imported carts.
+        item.querySelector('.load-city-name')!.textContent = city.name;
         item.addEventListener('click', () => {
           this.hide();
           this.callbacks.onLoadCity(city.id);

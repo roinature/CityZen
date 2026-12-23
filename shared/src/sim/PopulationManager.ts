@@ -314,21 +314,27 @@ export class PopulationManager {
 
   /**
    * Admit serialized persons transferred from another peer into a local city.
-   * Clears their previous zone assignment so they settle into local housing.
+   * Clears their previous zone assignment so they settle into local housing, unless
+   * `keepHomes` says that the town came with them.
    */
-  admitPersons(cityId: string, data: unknown[]): number {
+  admitPersons(cityId: string, data: unknown[], keepHomes = false): number {
     let admitted = 0;
     for (const tuple of data) {
       if (!Array.isArray(tuple) || tuple.length < 11) continue;
       const person = deserializePerson(tuple as SerializedPerson);
       if (this.persons.has(person.id)) continue;
       person.cityId = cityId;
-      person.residenceZoneId = null;
+      if (!keepHomes) person.residenceZoneId = null;
       this.persons.set(person.id, person);
       this.addToCityIndex(cityId, person.id);
       admitted++;
     }
     return admitted;
+  }
+
+  /** Everyone in a city, serialized, homes included. */
+  serializeCity(cityId: string): SerializedPerson[] {
+    return this.viewCityPopulation(cityId).map(serializePerson);
   }
 
   /** Get all persons in a city. Callers may change how satisfied they are, but not where they live. */

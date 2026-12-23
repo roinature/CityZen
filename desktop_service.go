@@ -71,6 +71,38 @@ func (s *DesktopService) OpenBackup() (string, error) {
 	return readBackup(path, maxBackupBytes)
 }
 
+func addCartFilter(add func(displayName, pattern string)) {
+	add("CityZen Cart (*.png)", "*.png")
+}
+
+// SaveCart asks where to save a cart, a PNG picture with towns in it, and writes
+// it. It returns false if the player cancelled.
+func (s *DesktopService) SaveCart(defaultFilename string, content []byte) (bool, error) {
+	dialog := s.app.Dialog.SaveFile().SetFilename(filepath.Base(defaultFilename))
+	addCartFilter(func(name, pattern string) { dialog.AddFilter(name, pattern) })
+	path, err := dialog.PromptForSingleSelection()
+	if err != nil || path == "" {
+		return false, err
+	}
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		return false, fmt.Errorf("save cart: %w", err)
+	}
+	return true, nil
+}
+
+// OpenCart asks for a cart and returns its contents, or nothing if the player
+// cancelled.
+func (s *DesktopService) OpenCart() ([]byte, error) {
+	dialog := s.app.Dialog.OpenFile()
+	addCartFilter(func(name, pattern string) { dialog.AddFilter(name, pattern) })
+	path, err := dialog.PromptForSingleSelection()
+	if err != nil || path == "" {
+		return nil, err
+	}
+	content, err := readBackup(path, maxBackupBytes)
+	return []byte(content), err
+}
+
 func readBackup(path string, limit int64) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {

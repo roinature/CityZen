@@ -55,6 +55,7 @@ import {
   isHeading,
 } from '@cityzen/shared';
 import type { OwnedCityRecord, OwnedWorldRecord } from './LocalStore.js';
+import type { TownRecord } from '../../cart/townCart.js';
 import { resolveSiteConflicts } from './siteConflict.js';
 import { createMaintenancePlanner, type MaintenancePlanner } from './maintenancePlanner.js';
 
@@ -63,6 +64,20 @@ export interface CommandResult {
   error?: string;
   code?: string;
   [key: string]: unknown;
+}
+
+/** Who holds the land a town would go on. */
+export interface LandHolder {
+  cityId: string;
+  name: string;
+  /** One of this player's own towns. */
+  own: boolean;
+}
+
+export interface TownImportResult {
+  imported: string[];
+  /** Names of towns left out because someone else holds their land. */
+  skipped: string[];
 }
 
 export interface CityEventSink {
@@ -635,6 +650,100 @@ export class LocalCityHost {
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
     void this.flushSave();
     return { success: true, cityId };
+  }
+
+  /** Copies of these owned towns and the people in them, to pack into a cart. */
+  exportTowns(cityIds: readonly string[]): TownRecord[] {
+    return cityIds.flatMap(cityId => {
+      const room = this.rooms.get(cityId);
+      if (!room) return [];
+      const residents = this.population.serializeCity(cityId);
+      for (const person of residents) {
+        person[0] = '';
+        person[2] = null;
+      }
+      return [{ city: structuredClone(room.state), residents }];
+    });
+  }
+
+  /** The town already on the land of one from a cart, or null if the land is free. */
+  landHolder(city: Pick<CityState, 'siteId' | 'tile'>): LandHolder | null {
+    if (!city.siteId) return null;
+    const key = tileKey(city.siteId, city.tile);
+    const holders = this.world.cities.filter(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    const holder = holders[0];
+    return holder ? { cityId: holder.cityId, name: holder.name, own: this.rooms.has(holder.cityId) } : null;
+  }
+
+  /**
+   * Adds towns from a cart to this world, as this player's. One on land the player already
+   * has takes the place of the town there; one on someone else's land is left out.
+   * The towns must have been checked (see `readTownCart`).
+   */
+  importTowns(towns: readonly TownRecord[], playerId: string, playerName: string): TownImportResult {
+    const result: TownImportResult = { imported: [], skipped: [] };
+    const placed: { record: TownRecord; cityId: string; replaces: boolean }[] = [];
+    const landTaken = new Set<string>();
+    for (const record of towns) {
+      const { city } = record;
+      const key = city.siteId ? tileKey(city.siteId, city.tile) : null;
+      const holder = this.landHolder(city);
+      if ((holder && !holder.own) || (key && landTaken.has(key))) {
+        result.skipped.push(city.name);
+        continue;
+      }
+      if (key) landTaken.add(key);
+      placed.push({ record, cityId: holder?.cityId ?? newId(), replaces: !!holder });
+    }
+
+    // Towns that came together go on trading with each other, under their new ids.
+    const newIds = new Map(placed.map(({ record, cityId }) => [record.city.id, cityId]));
+    const { clock } = this.world;
+    const owner = playerId || this.ownerId;
+    for (const { record, cityId, replaces } of placed) {
+      const city = structuredClone(record.city);
+      // Building work carries on from where it was, by this world's clock.
+      const shift = clock.gameTimeMs - city.clock.gameTimeMs;
+      for (const building of city.buildings) {
+        building.placedBy = owner;
+        if (building.retireAt !== undefined) building.retireAt += shift;
+        if (building.construction) {
+          building.construction.start += shift;
+          building.construction.end += shift;
+        }
+      }
+      const { streetNaming } = city;
+      delete city.streetNaming;
+      city.id = cityId;
+      city.ownerId = owner;
+      city.clock = { ...clock };
+      city.resources.utilityContracts = (city.resources.utilityContracts ?? []).flatMap(contract => {
+        const buyer = newIds.get(contract.cityId);
+        return buyer ? [{ ...contract, cityId: buyer }] : [];
+      });
+      // Sets the town up as if loading it, and checks its street names, before anyone sees it.
+      const ready = new CityRoom(cityId, city.name, owner, playerName, city);
+      if (streetNaming) ready.setStreetNames(streetNaming);
+
+      const existing = this.rooms.get(cityId);
+      if (replaces && existing) {
+        existing.state = ready.state;
+        this.maintainIdle.delete(cityId);
+        this.population.extractCityPersons(cityId, this.population.viewCityPopulation(cityId).map(person => person.id));
+      } else {
+        this.rooms.set(cityId, this.createOwnedRoom(cityId, city.name, owner, playerName, ready.state, city.siteId));
+        // Counts as founded now, so that it can't take land from a friend who is away.
+        this.createdAtByCity.set(cityId, Date.now());
+      }
+      this.population.admitPersons(cityId, record.residents.map(([, ...person]) => [newId(), ...person]), true);
+      if (existing) this.sink.onCityEvent(cityId, S2C.CITY_STATE, { city: existing.state, players: existing.getPlayerList() });
+      result.imported.push(cityId);
+    }
+    if (result.imported.length) {
+      this.publishEdges();
+      void this.flushSave();
+    }
+    return result;
   }
 
   /** Relocate a conflicting owned city to another open site without losing buildings. */

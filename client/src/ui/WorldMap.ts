@@ -10,6 +10,7 @@ interface WorldMapCallbacks {
   onClaimPlot(siteId: string, cityName: string): void;
   onEnterCity(cityId: string): void;
   onInvite?: () => void;
+  onImportCart?: () => void;
 }
 
 type CityEntry = NonNullable<WorldState['cities'][number]>;
@@ -71,7 +72,10 @@ export class WorldMap {
       <section class="worldmap-panel earth-panel">
         <div class="worldmap-header-row">
           <h2>Earth</h2>
-          <button type="button" class="worldmap-invite-btn" hidden>Invite Friends</button>
+          <div class="worldmap-header-actions">
+            <button type="button" class="worldmap-invite-btn worldmap-import-btn" hidden>Import Cart</button>
+            <button type="button" class="worldmap-invite-btn worldmap-friends-btn" hidden>Invite Friends</button>
+          </div>
         </div>
         <p class="worldmap-subtitle">Spin the globe and pick a site to found your city, or enter an existing one.</p>
         <div class="earth-layout">
@@ -119,10 +123,15 @@ export class WorldMap {
         </form>
       </div>`;
     parent.append(this.overlay);
-    const inviteBtn = this.overlay.querySelector('.worldmap-invite-btn') as HTMLButtonElement;
+    const inviteBtn = this.overlay.querySelector('.worldmap-friends-btn') as HTMLButtonElement;
     if (callbacks.onInvite) {
       inviteBtn.hidden = false;
       inviteBtn.onclick = () => callbacks.onInvite?.();
+    }
+    if (callbacks.onImportCart) {
+      const importBtn = this.overlay.querySelector('.worldmap-import-btn') as HTMLButtonElement;
+      importBtn.hidden = false;
+      importBtn.onclick = () => callbacks.onImportCart?.();
     }
     this.globeHost = this.overlay.querySelector('.earth-globe')!;
     this.sites = this.overlay.querySelector('.earth-sites')!;

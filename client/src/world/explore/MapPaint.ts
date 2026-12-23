@@ -41,6 +41,8 @@ export function paintTileImage(img: HTMLCanvasElement, grid: Grid, typeOf: (id: 
         else if (type === BuildingType.ZONE_RESIDENTIAL) color = MAP_COLORS.residential;
         else if (type === BuildingType.ZONE_COMMERCIAL) color = MAP_COLORS.commercial;
         else if (type === BuildingType.ZONE_INDUSTRIAL) color = MAP_COLORS.industrial;
+        // Parks are open ground, not a place to go to.
+        else if (type === BuildingType.PARK || type === BuildingType.ART_SCULPTURE_PARK) color = MAP_COLORS.ground;
         else color = MAP_COLORS.service;
       }
       if (!color) continue;
@@ -48,6 +50,42 @@ export function paintTileImage(img: HTMLCanvasElement, grid: Grid, typeOf: (id: 
       ctx.fillRect(x * MAP_PX_PER_CELL, z * MAP_PX_PER_CELL, MAP_PX_PER_CELL, MAP_PX_PER_CELL);
     }
   }
+}
+
+/** A place's marker, at (x, y) in canvas pixels. */
+export interface PlaceMark { x: number; y: number; color: string; icon: string }
+
+/**
+ * Draws places as round badges with their icon, `radius` pixels across the
+ * middle. Where badges would pile up the earlier one in the list keeps its
+ * icon and the others shrink to dots.
+ */
+export function drawPlaces(ctx: CanvasRenderingContext2D, places: readonly PlaceMark[], radius: number): void {
+  const badges: PlaceMark[] = [], dots: PlaceMark[] = [];
+  const apart = radius * 1.7;
+  for (const place of places) {
+    (badges.some(b => Math.hypot(b.x - place.x, b.y - place.y) < apart) ? dots : badges).push(place);
+  }
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(radius * 1.15)}px system-ui, sans-serif`;
+  ctx.strokeStyle = '#ffffff';
+  const disc = (place: PlaceMark, r: number, edge: number) => {
+    ctx.beginPath();
+    ctx.arc(place.x, place.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = place.color;
+    ctx.fill();
+    ctx.lineWidth = edge;
+    ctx.stroke();
+  };
+  for (const dot of dots) disc(dot, 2.5, 0.75);
+  for (const badge of badges) {
+    disc(badge, radius, 1.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(badge.icon, badge.x, badge.y + 0.5);
+  }
+  ctx.restore();
 }
 
 /** A waypoint pin, its point at (x, y) in canvas pixels. */

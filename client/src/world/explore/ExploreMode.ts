@@ -32,11 +32,12 @@ import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, Pursuit, type Officer } from './Pursuit.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { SHOPS, activeWallet, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
-import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlayerArrow, paintTileImage } from './MapPaint.js';
+import { activeWallet, formatCash, setActiveWallet, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
+import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlaces, drawPlayerArrow, paintTileImage, type PlaceMark } from './MapPaint.js';
 import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
 import { ExploreMap } from './ExploreMap.js';
-import { POI_CATEGORIES, tilePois, type Poi } from './PointsOfInterest.js';
+import type { BuildingEntrance } from './ObstacleMap.js';
+import { POI_CATEGORIES, doorPois, outdoorPois, type Poi } from './PointsOfInterest.js';
 import { METRES_PER_CELL } from './types.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
@@ -211,6 +212,8 @@ export class ExploreMode {
   private tilePoiCache = new WeakMap<ExploreTile, { dx: number; dz: number; pois: Poi[] }>();
   /** The places of the town on screen; found again when it changes. */
   private homePois: Poi[] | null = null;
+  /** The doors `homePois` was made from. */
+  private homePoiDoors: readonly BuildingEntrance[] | null = null;
 
   /**
    * Called whenever explore mode ends. `at` is where the player chose to stop,
@@ -590,18 +593,19 @@ export class ExploreMode {
     this.gpsIcon.style.transform = angle ? `rotate(${angle.toFixed(3)}rad)` : '';
   }
 
-  /** Every place on the map: the town on screen's (shops included) and the region's other tiles'. */
+  /** Every place the explorer can use, in the town on screen and on the region's other tiles; shops come last. */
   private allPois(): Poi[] {
     const state = this.world.state;
     if (!state) return [];
-    if (!this.homePois) {
-      this.homePois = tilePois(state.grid, id => this.world.typeOf(id), 0, 0, state.name);
+    const doors = this.world.doors();
+    if (!this.homePois || this.homePoiDoors !== doors) {
+      this.homePoiDoors = doors;
+      this.homePois = [
+        ...outdoorPois(state.grid, id => this.world.typeOf(id), 0, 0, state.name),
+        ...doorPois(doors, 0, 0, state.name),
+      ];
     }
-    const shops: Poi[] = this.world.shopDoors().map(door => ({
-      key: door.key, x: door.x, z: door.z, name: door.name ?? SHOPS[door.shop!].name,
-      category: 'shop', town: state.name, icon: SHOPS[door.shop!].icon,
-    }));
-    const all = [...this.homePois, ...shops];
+    const all = [...this.homePois];
     const size = this.world.size;
     for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
       for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
@@ -609,13 +613,19 @@ export class ExploreMode {
         if (!tile) continue;
         let cached = this.tilePoiCache.get(tile);
         if (!cached || cached.dx !== dx || cached.dz !== dz) {
-          cached = { dx, dz, pois: tilePois(tile.grid, id => tile.typeOf(id), dx * size, dz * size, tile.town?.name) };
+          const ox = dx * size, oz = dz * size, town = tile.town?.name;
+          cached = { dx, dz, pois: [
+            // Boats and stunt tracks are only taken in the town on screen.
+            ...outdoorPois(tile.grid, id => tile.typeOf(id), ox, oz, town).filter(p => p.category === 'car'),
+            ...doorPois(tile.obstacles?.entrances ?? [], ox, oz, town),
+          ] };
           this.tilePoiCache.set(tile, cached);
         }
         all.push(...cached.pois);
       }
     }
-    return all;
+    // Where icons crowd, the first listed is the one drawn: civic places before shops.
+    return [...all.filter(p => p.category !== 'shop'), ...all.filter(p => p.category === 'shop')];
   }
 
   private openShop(kind: ShopKind): void {
@@ -1458,25 +1468,6 @@ export class ExploreMode {
       ctx.lineTo(train.x - hx * train.length, train.z - hz * train.length);
       ctx.stroke();
     }
-    // Places of interest: a dot in their category's colour (shops come next, in their own).
-    ctx.lineWidth = 0.12;
-    ctx.strokeStyle = '#ffffff';
-    for (const poi of this.allPois()) {
-      if (poi.category === 'shop' || !near(poi.x, poi.z)) continue;
-      ctx.fillStyle = POI_CATEGORIES[poi.category].color;
-      ctx.beginPath();
-      ctx.arc(poi.x, poi.z, 0.55, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    // Shops: a dot in each one's colour.
-    for (const door of this.world.shopDoors()) {
-      if (!near(door.x, door.z)) continue;
-      ctx.fillStyle = SHOPS[door.shop!].color;
-      ctx.beginPath();
-      ctx.arc(door.x, door.z, 0.34, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.fillStyle = '#ffffff';
     for (const boat of this.world.boats.getBoats()) {
       if (!near(boat.x, boat.z)) continue;
@@ -1485,6 +1476,17 @@ export class ExploreMode {
       ctx.fill();
     }
     ctx.restore();
+
+    // Places to go in or use: upright icons, whichever way the map is turned.
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const marks: PlaceMark[] = [];
+    for (const poi of this.allPois()) {
+      if (!near(poi.x, poi.z)) continue;
+      const ox = (poi.x - me.x) * scale, oz = (poi.z - me.z) * scale;
+      const info = POI_CATEGORIES[poi.category];
+      marks.push({ x: r + ox * cos - oz * sin, y: r + ox * sin + oz * cos, color: info.color, icon: poi.icon ?? info.icon });
+    }
+    drawPlaces(ctx, marks, 7.5);
 
     // The waypoint: a pin where it is, or held at the rim pointing the way when it is out of sight.
     if (target) {

@@ -838,6 +838,28 @@ body.in-city {
   margin: 0 0 12px;
 }
 
+/* Also opened from the globe, so above it. */
+.cart-overlay { z-index: 280; }
+
+.cart-panel { width: min(420px, calc(100% - 24px)); font-size: 13px; line-height: 1.5; }
+.cart-panel p { margin: 0 0 12px; }
+.cart-towns { display: grid; gap: 6px; max-height: min(300px, 40vh); margin-bottom: 12px; overflow-y: auto; }
+.cart-town {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cart-town:has(input:disabled) { cursor: default; opacity: 0.6; }
+.cart-town span { min-width: 0; overflow-wrap: anywhere; }
+.cart-town strong, .cart-town small { display: block; }
+.cart-town small { opacity: 0.75; }
+.cart-panel .menu-btn:disabled { opacity: 0.45; cursor: default; }
+.cart-town small.cart-warning { color: #ffb74d; opacity: 1; }
+
 .update-notice {
   position: fixed;
   bottom: 24px;
@@ -3148,6 +3170,7 @@ body:not(.in-city) .density-picker {
   cursor: pointer;
 }
 .worldmap-invite-btn:hover { background: #2d6256; }
+.worldmap-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .site-status-badge {
   display: inline-block !important;

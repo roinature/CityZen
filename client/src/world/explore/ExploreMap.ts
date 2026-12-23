@@ -1,6 +1,6 @@
 import type { ExploreTown } from './ExploreWorld.js';
 import { formatDistance, type Point } from './Gps.js';
-import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlayerArrow } from './MapPaint.js';
+import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlaces, drawPlayerArrow, type PlaceMark } from './MapPaint.js';
 import { POI_CATEGORIES, type Poi, type PoiCategory } from './PointsOfInterest.js';
 
 /** What the full map shows, all in cells of the town on screen. */
@@ -345,7 +345,7 @@ export class ExploreMap {
     if (!items.length) {
       const li = document.createElement('li');
       li.className = 'explore-map-empty';
-      li.textContent = 'No places to show. Build some services, shops or parks!';
+      li.textContent = 'No places to show. Build some services, shops or a gas station!';
       items.push(li);
     }
     this.list.replaceChildren(...items);
@@ -431,24 +431,24 @@ export class ExploreMap {
     }
 
     // The places: icons up close, dots from afar.
-    const iconSize = s >= 3 ? 10 : 0;
-    ctx.font = '11px system-ui, sans-serif';
+    const marks: PlaceMark[] = [];
     for (const poi of this.visiblePois()) {
       const [x, y] = this.toScreen(poi.x, poi.z);
       if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
       const info = POI_CATEGORIES[poi.category];
+      if (s >= 3) {
+        marks.push({ x, y, color: info.color, icon: poi.icon ?? info.icon });
+        continue;
+      }
       ctx.beginPath();
-      ctx.arc(x, y, iconSize || 3.5, 0, Math.PI * 2);
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
       ctx.fillStyle = info.color;
       ctx.fill();
-      ctx.lineWidth = iconSize ? 2 : 1;
+      ctx.lineWidth = 1;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
-      if (iconSize) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(poi.icon ?? info.icon, x, y + 0.5);
-      }
     }
+    drawPlaces(ctx, marks, 10);
 
     if (this.hover && !this.hidden.has(this.hover.category)) this.label(ctx, this.hover, w);
     if (waypoint) {

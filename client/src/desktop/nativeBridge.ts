@@ -21,6 +21,9 @@ export interface DesktopBridge {
   saveBackup(defaultFilename: string, content: string): Promise<boolean>;
   /** Show the open dialog. Resolves null if the player cancelled it. */
   openBackup(): Promise<string | null>;
+  /** The same two dialogs for a cart, a PNG file. */
+  saveCart(defaultFilename: string, content: Uint8Array): Promise<boolean>;
+  openCart(): Promise<Uint8Array | null>;
 }
 
 export interface DesktopHandlers {
@@ -28,6 +31,16 @@ export interface DesktopHandlers {
   onOpenUrl(url: string): void;
   /** The app is about to quit; it waits (briefly) for this to finish. */
   onBeforeQuit(): Promise<void>;
+}
+
+/** Go's byte slices cross to the page as base64. */
+function toBase64(bytes: Uint8Array): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(',', 2)[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([bytes as BlobPart]));
+  });
 }
 
 /** Resolves null when the desktop build is running outside Wails, e.g. in a browser tab. */
@@ -83,5 +96,10 @@ export async function connectDesktop(handlers: DesktopHandlers): Promise<Desktop
     }),
     saveBackup: (defaultFilename, content) => call<boolean>('SaveBackup', defaultFilename, content),
     openBackup: async () => (await call<string>('OpenBackup')) || null,
+    saveCart: async (defaultFilename, content) => call<boolean>('SaveCart', defaultFilename, await toBase64(content)),
+    openCart: async () => {
+      const content = await call<string | null>('OpenCart');
+      return content ? Uint8Array.from(atob(content), c => c.charCodeAt(0)) : null;
+    },
   };
 }

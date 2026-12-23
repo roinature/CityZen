@@ -39,6 +39,8 @@ export interface ExploreTown {
  */
 export type RegionLookup = (dx: number, dz: number) => ExploreTile | null;
 
+const NO_DOORS: readonly BuildingEntrance[] = [];
+
 /** The city as the explore modes see it: what each cell is, and how high the ground stands. */
 export class ExploreWorld {
   state!: CityState;
@@ -102,6 +104,11 @@ export class ExploreWorld {
   /** Whether a shop of this kind is open now. */
   shopOpen(kind: ShopKind): boolean {
     return shopOpenAt(kind, this.hour);
+  }
+
+  /** Every street door of the town on screen; the same list until the town is redrawn. */
+  doors(): readonly BuildingEntrance[] {
+    return this.home.obstacles?.entrances ?? NO_DOORS;
   }
 
   /** The shop doors of the town on screen; the same list until the town is redrawn. */
