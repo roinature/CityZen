@@ -67,7 +67,7 @@ export function shopKindFor(roll: number): ShopKind {
 }
 
 export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'gigant';
-export type GunShape = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
+export type GunShape = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'hk416' | 'sniper';
 
 /** Colours of the three garments, as 0xRRGGBB; absent keeps what the character came with. */
 export interface Outfit { jacket: number; shirt: number; trousers: number }
@@ -137,6 +137,7 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'gun-shotgun', shop: 'guns', name: 'Pump shotgun', price: 1100, note: 'Wooden stock', gun: 'shotgun' },
   { id: 'gun-rifle', shop: 'guns', name: 'Rifle', price: 2400, note: 'Full length', gun: 'rifle' },
   { id: 'gun-sniper', shop: 'guns', name: 'Sniper rifle', price: 4800, note: 'AWM with sniper scope', gun: 'sniper' },
+  { id: 'gun-hk416', shop: 'guns', name: 'HK416', price: 2900, note: 'Tactical 5.56 carbine · fast and accurate', gun: 'hk416' },
 ];
 
 const ITEMS = new Map(SHOP_ITEMS.map(item => [item.id, item]));

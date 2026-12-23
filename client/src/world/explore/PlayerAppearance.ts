@@ -286,7 +286,7 @@ export function lookTextures(
  */
 /** Where each gun's barrel ends, in its own metres: along it, and up from the grip. */
 const MUZZLES: Record<GunShape, [number, number]> = {
-  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], sniper: [0.919, 0.1135],
+  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], hk416: [0.7246, 0.04], sniper: [0.919, 0.1135],
 };
 
 /** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
@@ -329,6 +329,7 @@ export function createGun(shape: GunShape): THREE.Group {
       barrel(0.52, 0.013, 0.4, 0.045);
       box(wood, 0.16, 0.04, 0.045, 0.3, 0.012);
       break;
+    case 'hk416':
     case 'rifle':
       box(wood, 0.3, 0.07, 0.036, -0.17, 0, 0.14);
       box(steel, 0.26, 0.055, 0.04, 0.07, 0.035);
@@ -349,7 +350,7 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol, revolver, SMG, shotgun, rifle and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / AWM once it has loaded.
+  // The pistol, revolver, SMG, shotgun, rifle, HK416 and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / HK416 / AWM once it has loaded.
   dressGun(group, shape);
   return group;
 }
@@ -370,8 +371,8 @@ export function disposeGun(gun: THREE.Object3D): void {
 /**
  * The modelled guns: the Glock 17 stands in for the 9 mm pistol, the Korth revolver
  * for the revolver, the Uzi for the submachine gun, the pump shotgun model for the
- * Pump shotgun, the AK-74 for the rifle and the Accuracy International AWM (with
- * its sniper scope) for the sniper rifle. All GLBs are Draco-compressed and exported in the procedural guns'
+ * Pump shotgun, the AK-74 for the rifle, the HK416 for the HK416 and the Accuracy
+ * International AWM (with its sniper scope) for the sniper rifle. All GLBs are Draco-compressed and exported in the procedural guns'
  * own frame (metres, grip at the origin, barrel along +X, sights up along +Y),
  * so they drop straight into the group createGun hands out.
  */
@@ -382,6 +383,7 @@ export const GUN_MODEL_FILES: Partial<Record<GunShape, string>> = {
   shotgun: 'shotgun/shotgun.glb',
   rifle: 'ak-74/ak-74.glb',
   sniper: 'awm-sniper/awm-sniper.glb',
+  hk416: 'hk-416/hk-416.glb',
 };
 
 /**
