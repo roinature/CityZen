@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
+import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
+import type { PersonAvatar } from './PersonAvatar.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import type { PlayerLook } from './PlayerWallet.js';
 import type { Officer } from './Pursuit.js';
@@ -12,6 +14,48 @@ const UNIFORM: PlayerLook = {
   clean: 1,
   gun: 'pistol',
 };
+const H = EXPLORE_HUMAN_HEIGHT;
+let kit: { cap: THREE.Group; badge: THREE.Mesh } | null = null;
+
+/** A peaked cap and a chest badge, in world units facing +X; built once and copied for each officer. */
+function policeKit(): { cap: THREE.Group; badge: THREE.Mesh } {
+  if (kit) return kit;
+  const navy = new THREE.MeshStandardMaterial({ color: 0x16213d, roughness: 0.75 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.35 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe2b33c, roughness: 0.3, metalness: 0.8 });
+  const cap = new THREE.Group();
+  const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, tilt = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x * H, y * H, 0);
+    mesh.rotation.z = tilt;
+    cap.add(mesh);
+  };
+  // Band round the head, a crown wider than it and higher at the front, the peak, and the cap badge.
+  part(new THREE.CylinderGeometry(0.05 * H, 0.05 * H, 0.022 * H, 20), black, 0, 0.011);
+  part(new THREE.CylinderGeometry(0.066 * H, 0.052 * H, 0.024 * H, 20), navy, 0.002, 0.034, 0.12);
+  part(new THREE.CylinderGeometry(0.05 * H, 0.05 * H, 0.004 * H, 20, 1, false, 0, Math.PI).rotateY(Math.PI), black, 0.03, 0.006, -0.2);
+  part(new THREE.BoxGeometry(0.004 * H, 0.016 * H, 0.014 * H), gold, 0.052, 0.026, 0.12);
+  // A shield on the left of the chest.
+  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * H, 0.009 * H, 0.004 * H, 5).rotateZ(Math.PI / 2), gold);
+  return kit = { cap, badge };
+}
+
+/** Puts an avatar in police uniform: the look, the cap and the badge. */
+export function dressOfficer(avatar: PersonAvatar): void {
+  avatar.setLook(UNIFORM);
+  const { cap, badge } = policeKit();
+  // The head bone sits at the base of the skull: the cap goes on the crown, the height the figure stands.
+  avatar.attach('Bip01_Head', cap.clone(), head => new THREE.Vector3(head.x + CAP_FORWARD * H, CAP_HEIGHT * H, head.z));
+  avatar.attach('Bip01_Spine2', badge.clone(), chest => new THREE.Vector3(chest.x + BADGE_FORWARD * H, BADGE_HEIGHT * H, chest.z - BADGE_LEFT * H));
+}
+
+/** Where the kit sits, as shares of the figure's height. */
+const CAP_FORWARD = 0.005;
+const CAP_HEIGHT = 0.945;
+const BADGE_FORWARD = 0.075;
+const BADGE_HEIGHT = 0.77;
+const BADGE_LEFT = 0.05;
+
 /** Seconds an officer takes to go down. */
 const FALL_SECONDS = 0.45;
 
@@ -37,7 +81,7 @@ export class PoliceOfficers {
       let d = this.drawn.get(o);
       if (!d) {
         const figure = new PlayerFigure();
-        figure.avatar.setLook(UNIFORM);
+        dressOfficer(figure.avatar);
         const root = new THREE.Group();
         root.add(figure.group);
         this.group.add(root);

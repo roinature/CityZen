@@ -69,6 +69,8 @@ export class PersonAvatar {
   private gunMount?: THREE.Matrix4;
   /** How the gun sits in the hand while it hangs at the side. */
   private gunRest = new THREE.Quaternion();
+  /** Things to fix to bones once the figure has loaded. */
+  private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -124,6 +126,7 @@ export class PersonAvatar {
         if (['body', 'head', 'opacity'].includes(child.material.name)) this.skins.push({ mesh: child, original: child.material });
       });
       this.gunMount = this.mountGun(figure);
+      for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
       this.applyLook();
       this.seated = seated;
       this.pose();
@@ -166,6 +169,28 @@ export class PersonAvatar {
     if (moving) this.gait = damp(this.gait, this.gaitFor(distance / dt), 8, dt);
     this.phase += distance / this.strideAt(this.gait);
     this.pose();
+  }
+
+  /**
+   * Fixes something worn (a cap, a badge) to a bone, such as 'Bip01_Head'. The
+   * object is built in world units facing +X; `place` is told where the bone
+   * is as the figure stands, in the avatar's frame (feet at the origin,
+   * facing +X), and answers where the object goes. Call before the walking starts.
+   */
+  attach(bone: string, object: THREE.Object3D, place: (bone: THREE.Vector3) => THREE.Vector3): void {
+    if (this.figure) this.fix(bone, object, place);
+    else this.pendingKit.push({ bone, object, place });
+  }
+
+  private fix(name: string, object: THREE.Object3D, place: (bone: THREE.Vector3) => THREE.Vector3): void {
+    const bone = this.figure?.getObjectByName(name);
+    if (!bone) return;
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    const at = place(new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup));
+    const worn = new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    toGroup.multiply(bone.matrixWorld).invert().multiply(worn).decompose(object.position, object.quaternion, object.scale);
+    bone.add(object);
   }
 
   /** Dresses the character in what the player has bought; null puts it back as it came. */
