@@ -113,7 +113,7 @@ body.in-city {
   pointer-events: none;
 }
 
-.city-hud > :is(.resource-bar, .zoom-control, .message-banner, .weather-control) {
+.city-hud > :is(.resource-bar, .zoom-control, .message-banner) {
   pointer-events: auto;
 }
 
@@ -2412,6 +2412,11 @@ body:not(.in-city) .city-hud,
 body:not(.in-city) .build-dock,
 body:not(.in-city) .secondary-dock,
 body:not(.in-city) .density-picker {
+  display: none !important;
+}
+
+/* Weather control lives directly under #ui-root so it stacks above the build dock. */
+body:not(.in-city) .weather-control {
   display: none !important;
 }
 

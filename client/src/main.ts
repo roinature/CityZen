@@ -442,7 +442,10 @@ uiRoot.appendChild(cityHud);
 const resourceBar = new ResourceBar(cityHud);
 const footerIndicator = new FooterIndicator(uiRoot, cityHud);
 const compassIndicator = new CompassIndicator(cityHud);
-const weatherControl = new WeatherControl(cityHud, (kind) => weatherSystem.setWeather(kind));
+// Mounted on #ui-root (not .city-hud) so the weather pill and its open dropdown
+// share a stacking context with the build dock: .city-hud is z-index 28 while
+// .build-dock is 30, which otherwise paints the build rail over the dropdown.
+const weatherControl = new WeatherControl(uiRoot, (kind) => weatherSystem.setWeather(kind));
 weatherSystem.onChange = (kind, auto) => weatherControl.sync(kind, auto);
 weatherSystem.onThunder = (strength) => soundManager.triggerThunder(strength);
 const weatherCtx: WeatherUpdateContext = {
