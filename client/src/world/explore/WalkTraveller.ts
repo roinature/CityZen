@@ -57,9 +57,25 @@ const BOOM = 0.75 * BODY_SCALE;
 const ZOOM_TILT = 0.6;
 /** Lowest that camera goes above the feet. */
 const CAMERA_FLOOR = 0.04 * BODY_SCALE;
-/** Steepest looks down and up: from behind, and through the eyes. */
+/** Steepest looks down and up: from behind, through the eyes, and overhead. */
 const PITCH_DOWN = -1.2;
-const PITCH_UP = [0.6, 1.1];
+const PITCH_UP = [0.6, 1.1, 0.2];
+/** Indoor movement tuning: natural, unhurried pace inside rooms and doorways. */
+const INDOOR_WALK_SCALE = 0.78;
+const INDOOR_RUN_SCALE = 0.58;
+const INDOOR_TURN_SCALE = 0.85;
+/** Comfortable elevated indoor follow camera framing and overhead cutaway framing. */
+const INDOOR_PIVOT = 0.175 * BODY_SCALE;
+const INDOOR_BOOM = 0.62 * BODY_SCALE;
+const INDOOR_PITCH_DEFAULT = -0.34;
+const INDOOR_PITCH_MIN = -1.1;
+const INDOOR_PITCH_MAX = 0.25;
+const OVERHEAD_BOOM = 1.18 * BODY_SCALE;
+const OVERHEAD_PITCH = -0.92;
+/** Asymmetric damping and deadband for indoor camera reach so it never oscillates. */
+const INDOOR_REACH_IN = 12;
+const INDOOR_REACH_OUT = 4;
+const INDOOR_REACH_DEADBAND = 0.008;
 /** The camera behind tips down to see the walker over a building: tried this many radians at a time. */
 const LIFT_STEP = 0.08;
 /** Rates (1/s) at which it tips down for one, and settles back once past it. */
@@ -100,7 +116,7 @@ const AIM_TURN = 14;
 /** A pedestrian on foot: sidewalks, parks, plazas and crossings. Traffic stops for you. */
 export class WalkTraveller implements Traveller {
   readonly kind = 'walk';
-  readonly views = ['Behind', 'Eyes'] as const;
+  readonly views = ['Behind', 'Eyes', 'Overhead'] as const;
   readonly object = new THREE.Group();
   handoff: Handoff | null = null;
   private interior = new BuildingInterior();
@@ -108,6 +124,10 @@ export class WalkTraveller implements Traveller {
   private door: BuildingEntrance | null = null;
   private cameraCut = false;
   private outside: { x: number; z: number; yaw: number } | null = null;
+  private exitFace: { fx: number; fz: number } | null = null;
+  private indoorReach = INDOOR_BOOM * Math.cos(INDOOR_PITCH_DEFAULT);
+  private indoorDt = 1 / 60;
+  private transitions = 0;
   private reach: { target: Rideable; vessel: boolean } | null = null;
   /** A bike standing close enough to get on. */
   private bike: StreetBike | null = null;
@@ -364,7 +384,7 @@ export class WalkTraveller implements Traveller {
     if (this.outside) {
       if (this.interior.atExit(this.x, this.z)) {
         const name = this.interior.entrance?.name;
-        return name ? `E: leave ${name}` : 'E: leave home';
+        return name ? `E: step outside · ${name}` : 'E: step outside';
       }
       const destination = this.interior.liftDestination(this.x, this.z);
       if (destination) return `E: take lift to ${destination}`;
@@ -374,10 +394,13 @@ export class WalkTraveller implements Traveller {
         if (this.interior.atCounter(this.x, this.z) && this.world?.openShop) {
           return this.world.shopOpen(shop) ? `E: talk to the ${keeper}` : `The ${keeper} is closing up · opens again at ${shopOpensAt(shop)}`;
         }
-        return `Inside the ${name.toLowerCase()} · walk up to the counter · E at the door to leave`;
+        return `${name} · walk to the counter · V camera · E at door to step outside`;
       }
-      return this.interior.storeyName ? `${this.interior.storeyName} · Use the lift to change floors`
-        : `Inside ${this.interior.entrance?.floorPlan ? this.interior.entrance.name : 'home'} · W/A/S/D walk · drag to look · E at the door to leave`;
+      const loc = this.indoorLocation;
+      if (this.interior.storeyName) {
+        return `${loc ?? this.interior.storeyName} · Use lift to change floors · V camera · E at ground door to exit`;
+      }
+      return `${loc ?? 'Inside'} · W/A/S/D walk · drag to look · V camera · E at door to step outside`;
     }
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
     if (this.door?.shop) {
@@ -399,6 +422,7 @@ export class WalkTraveller implements Traveller {
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     this.world = world;
+    this.indoorDt = dt;
     if (this.outside && this.interior.entrance) {
       const previous = this.interior.entrance;
       const current = world.obstacles.entrance(previous.key);
@@ -458,6 +482,7 @@ export class WalkTraveller implements Traveller {
         this.land();
         this.y = this.ground = this.interior.floor;
         this.cameraCut = true;
+        this.transitions = (this.transitions ?? 0) + 1;
         return;
       }
       const shop = this.interior.shop;
@@ -475,6 +500,7 @@ export class WalkTraveller implements Traveller {
     }
     if (input.use && this.door) {
       this.outside = { x: this.x, z: this.z, yaw: this.yaw };
+      this.exitFace = { fx: this.door.fx, fz: this.door.fz };
       this.interior.enter(this.door);
       const entry = this.interior.entryPosition();
       this.x = entry.x;
@@ -484,10 +510,12 @@ export class WalkTraveller implements Traveller {
       this.v = this.vy = 0;
       this.airborne = false;
       this.land();
-      this.pitch = -0.08;
+      this.pitch = this.view === 1 ? 0 : INDOOR_PITCH_DEFAULT;
+      this.indoorReach = INDOOR_BOOM * Math.cos(INDOOR_PITCH_DEFAULT);
       this.reach = null;
       this.bike = null;
       this.cameraCut = true;
+      this.transitions = (this.transitions ?? 0) + 1;
       world.traffic.setPlayer(null);
       this.pose();
       return;
@@ -539,7 +567,8 @@ export class WalkTraveller implements Traveller {
       // A fresh press of W sets off where the camera looks; anything else turns from where the body faces.
       if (this.way === null) this.way = ahead > 0 ? this.heading : this.yaw;
       const ramp = Math.min(1, this.turnHeld / TURN_RAMP);
-      const rate = TURN_SLOW + (TURN_FAST - TURN_SLOW) * ramp * ramp * (3 - 2 * ramp);
+      const baseRate = TURN_SLOW + (TURN_FAST - TURN_SLOW) * ramp * ramp * (3 - 2 * ramp);
+      const rate = this.outside ? baseRate * INDOOR_TURN_SCALE : baseRate;
       this.way += turnKey * rate * dt - input.lookX * LOOK_RATE;
     }
     if (this.view === 1) this.yaw = this.heading;
@@ -547,20 +576,23 @@ export class WalkTraveller implements Traveller {
     let target = 0;
     if (ahead || aside) {
       const boost = this.sprintBoost > 0 ? 1.35 : 1;
-      const steep = (world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
+      const walkSpeed = this.outside ? WALK * INDOOR_WALK_SCALE : WALK;
+      const runSpeed = this.outside ? RUN * INDOOR_RUN_SCALE : RUN;
+      const backSpeed = this.outside ? BACKWARD * INDOOR_WALK_SCALE : BACKWARD;
+      const steep = (!this.outside && world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
       if (eyes) {
         this.course = this.heading + Math.atan2(aside, ahead);
-        target = this.jet ? JET_SPEED : (ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * steep;
+        target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift ? runSpeed : walkSpeed) * steep;
       } else {
         const way = this.way!;
         this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, way), -TURN_RATE * dt, TURN_RATE * dt);
         if (ahead > 0) {
           this.course = this.yaw;
           // Turn round on the spot rather than in an arc.
-          target = (this.jet ? JET_SPEED : (input.shift ? RUN : WALK) * steep) * Math.max(0, Math.cos(angleDelta(this.yaw, way)));
+          target = (this.jet ? JET_SPEED : (input.shift ? runSpeed : walkSpeed) * steep) * Math.max(0, Math.cos(angleDelta(this.yaw, way)));
         } else if (ahead < 0) {
           this.course = this.yaw + Math.PI;
-          target = this.jet ? JET_SPEED * 0.5 : BACKWARD * (input.shift ? 1.5 : 1) * steep;
+          target = this.jet ? JET_SPEED * 0.5 : backSpeed * (input.shift ? 1.4 : 1) * steep;
         }
       }
     }
@@ -590,6 +622,20 @@ export class WalkTraveller implements Traveller {
         this.x += dx;
       } else if (!this.blocked(world, this.x, this.z + dz, this.y, parapet)) {
         this.z += dz;
+      } else if (this.outside) {
+        // Gentle corner-glide indoors so brushing past doorframes or furniture slides smoothly instead of snagging.
+        const stepLen = Math.hypot(dx, dz);
+        const px = -dz / Math.max(stepLen, 1e-6), pz = dx / Math.max(stepLen, 1e-6);
+        const nudge = stepLen * 0.45;
+        if (!this.blocked(world, this.x + px * nudge, this.z + pz * nudge, this.y, parapet)) {
+          this.x += px * nudge;
+          this.z += pz * nudge;
+        } else if (!this.blocked(world, this.x - px * nudge, this.z - pz * nudge, this.y, parapet)) {
+          this.x -= px * nudge;
+          this.z -= pz * nudge;
+        } else {
+          this.v = 0;
+        }
       } else {
         this.v = 0;
       }
@@ -667,6 +713,23 @@ export class WalkTraveller implements Traveller {
   /** The key of the building walked inside; null out of doors. */
   get insideKey(): string | null {
     return this.outside ? this.interior.entrance?.key ?? null : null;
+  }
+
+  /** Human-readable indoor building and room/floor name; null out of doors. */
+  get indoorLocation(): string | null {
+    if (!this.outside) return null;
+    const entrance = this.interior.entrance;
+    const building = entrance?.name ?? (entrance?.shop ? SHOPS[entrance.shop].name : 'Home');
+    const room = this.interior.roomNameAt?.(this.x, this.z);
+    if (room && room.toLowerCase() !== building.toLowerCase()) return `${building} · ${room}`;
+    const storey = this.interior.storeyName;
+    if (storey) return `${building} · ${storey}`;
+    return building;
+  }
+
+  /** Monotonic counter incremented on indoor entry, exit, or floor lift transition (for fade scrim). */
+  get indoorTransition(): number {
+    return this.transitions ?? 0;
   }
 
   /** Height of the feet, in world units. */
@@ -862,18 +925,34 @@ export class WalkTraveller implements Traveller {
 
   private leaveHome(world: ExploreWorld): void {
     const outside = this.outside!;
+    const ef = this.exitFace;
     this.outside = null;
+    this.exitFace = null;
     this.interior.leave();
+    // Step cleanly onto the sidewalk facing out toward the street rather than back into the door.
+    const hasNormal = !!ef && Math.hypot(ef.fx, ef.fz) > 1e-4;
+    const exitYaw = hasNormal ? Math.atan2(-ef!.fz, ef!.fx) : outside.yaw + Math.PI;
     this.x = outside.x;
     this.z = outside.z;
-    this.face(outside.yaw);
     this.y = this.ground = world.groundY(this.x, this.z);
+    if (hasNormal) {
+      const stepX = outside.x + ef!.fx * 0.06, stepZ = outside.z + ef!.fz * 0.06;
+      const stepY = world.groundY(stepX, stepZ);
+      if (!this.blocked(world, stepX, stepZ, stepY)) {
+        this.x = stepX;
+        this.z = stepZ;
+        this.y = this.ground = stepY;
+      }
+    }
+    this.face(exitYaw);
     if (this.blocked(world, this.x, this.z, this.y)) this.place(world, this.x, this.z, false);
     this.v = this.vy = 0;
     this.airborne = false;
     this.land();
+    this.pitch = -0.08;
     this.door = null;
     this.cameraCut = true;
+    this.transitions = (this.transitions ?? 0) + 1;
     this.setView(this.view);
     this.pose();
   }
@@ -906,14 +985,86 @@ export class WalkTraveller implements Traveller {
     return m < 1000 ? [String(Math.round(m)), 'm walked'] : [(m / 1000).toFixed(2), 'km walked'];
   }
 
+  /** Asymmetric damped reach with deadband so indoor zoom/framing never ping-pongs or jitters. */
+  private dampIndoorReach(target: number, dt: number, snap: boolean): number {
+    const prev = this.indoorReach ?? target;
+    if (snap || dt <= 0) {
+      this.indoorReach = target;
+      return target;
+    }
+    const diff = target - prev;
+    if (Math.abs(diff) <= INDOOR_REACH_DEADBAND) return prev;
+    const rate = diff < 0 ? INDOOR_REACH_IN : INDOOR_REACH_OUT;
+    const next = prev + diff * (1 - Math.exp(-Math.min(dt, 0.1) * rate));
+    this.indoorReach = next;
+    return next;
+  }
+
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
     this.zoom = out.zoom ?? 1;
-    const behind = view !== 1 && !this.outside;
+    const dt = this.indoorDt ?? 1 / 60;
+    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, this.v / RUN);
+
+    // Indoors: rock-steady, cutaway-aware camera with zero wall-clamp oscillation or third/first-person strobing.
+    if (this.outside) {
+      const playerPos = new THREE.Vector3(cx, this.y + INDOOR_PIVOT, cz);
+      const snap = !!this.cameraCut;
+      if (view === 1) {
+        const pitch = THREE.MathUtils.clamp(this.pitch, PITCH_DOWN, PITCH_UP[1]);
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const eye = this.y + EYE + bob * 0.4;
+        this.figure.visible = false;
+        out.position.set(cx + fx * 0.02 * BODY_SCALE, eye, cz + fz * 0.02 * BODY_SCALE);
+        out.look.set(cx + fx * cp * 2, eye + sp * 2, cz + fz * cp * 2);
+        out.rigid = true;
+        this.interior.updateCutaway?.(out.position, playerPos, 'eyes', snap ? 0 : dt);
+        this.cameraCut = false;
+        return;
+      }
+      this.figure.visible = true;
+      const overhead = view === 2;
+      const pitch = overhead
+        ? OVERHEAD_PITCH
+        : THREE.MathUtils.clamp(this.pitch, INDOOR_PITCH_MIN, INDOOR_PITCH_MAX);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const zoomClamped = THREE.MathUtils.clamp(this.zoom, 0.65, overhead ? 2.4 : 2.2);
+      const boom = (overhead ? OVERHEAD_BOOM : INDOOR_BOOM) * zoomClamped;
+      const wanted = boom * cp;
+      const reach = this.dampIndoorReach(wanted, dt, snap);
+      const pivot = this.y + INDOOR_PIVOT;
+      const y = Math.max(this.y + CAMERA_FLOOR, pivot - sp * boom * (reach / Math.max(wanted, 1e-4)));
+      out.position.set(cx - fx * reach, y, cz - fz * reach);
+      const lead = overhead ? 0.05 * BODY_SCALE : 0.14 * BODY_SCALE;
+      const lookY = overhead ? this.y + INDOOR_PIVOT * 0.7 : this.y + INDOOR_PIVOT * 0.9;
+      out.look.set(cx + fx * lead, lookY, cz + fz * lead);
+      out.rigid = snap;
+      out.follow = overhead ? 12 : 14;
+      this.interior.updateCutaway?.(out.position, playerPos, overhead ? 'overhead' : 'follow', snap ? 0 : dt);
+      this.cameraCut = false;
+      return;
+    }
+
+    // Outdoors: Overhead view (V cycles Behind -> Eyes -> Overhead)
+    if (view === 2) {
+      this.figure.visible = true;
+      const pitch = OVERHEAD_PITCH;
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const boom = BOOM * 1.9 * THREE.MathUtils.clamp(this.zoom, 0.6, 3);
+      const reach = boom * cp;
+      const y = this.y + PIVOT - sp * boom;
+      out.position.set(cx - fx * reach, y, cz - fz * reach);
+      out.look.set(cx + fx * 0.08 * BODY_SCALE, this.y + PIVOT * 0.6, cz + fz * 0.08 * BODY_SCALE);
+      out.rigid = this.cameraCut;
+      out.follow = 10;
+      this.cameraCut = false;
+      return;
+    }
+
+    const behind = view !== 1;
     const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const bob = this.airborne ? 0 : Math.abs(Math.sin(this.stride)) * 0.004 * BODY_SCALE * Math.min(1, this.v / RUN);
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,
     // the camera comes in along the ground instead of sinking into it.
@@ -923,9 +1074,8 @@ export class WalkTraveller implements Traveller {
     let reach = wanted;
     if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot, -sp * boom) * CELL_SIZE;
     let y = pivot - sp * boom * reach / wanted;
-    if (this.outside) y = Math.min(y, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
     // Far back on a slope, the ground there can be higher than here.
-    else if (this.world) y = Math.max(y, this.world.groundY(this.x - fx * reach / CELL_SIZE, this.z - fz * reach / CELL_SIZE) + CAMERA_FLOOR);
+    if (this.world) y = Math.max(y, this.world.groundY(this.x - fx * reach / CELL_SIZE, this.z - fz * reach / CELL_SIZE) + CAMERA_FLOOR);
     // With a wall right behind, the over-the-shoulder camera would sit inside
     // the head: look through the eyes until there is room again.
     const eyes = view === 1 || reach < MIN_REACH * CELL_SIZE;
@@ -939,8 +1089,7 @@ export class WalkTraveller implements Traveller {
     }
     out.position.set(cx - fx * reach, y, cz - fz * reach);
     out.look.set(out.position.x + fx * cp * 3, out.position.y + sp * 3, out.position.z + fz * cp * 3);
-    // Easing indoors would swing the camera through walls on a turn.
-    out.rigid = this.cameraCut || !!this.outside;
+    out.rigid = this.cameraCut;
     this.cameraCut = false;
   }
 
