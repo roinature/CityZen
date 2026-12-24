@@ -351,6 +351,8 @@ const SNOW_VERTEX = /* glsl */ `
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     float sz = uFlakeSize * (0.65 + 0.7 * fract(aPhase * 19.3));
+    // Cap the on-screen size so flakes passing right by the lens never balloon into blobs
+    sz = min(sz, distance(center, cameraPosition) * 0.0035);
     vec3 worldPos = center + (right * aCorner.x + up * aCorner.y) * sz;
 
     vec3 edge = min(p, 1.0 - p);
@@ -482,7 +484,7 @@ function createSnowMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
       uBoxSize: { value: new THREE.Vector3(26, 15, 26) },
       uWind: { value: new THREE.Vector2(1.1, 0.4) },
       uFallSpeed: { value: 2.3 },
-      uFlakeSize: { value: 0.065 },
+      uFlakeSize: { value: 0.034 },
       uIntensity: { value: 0 },
       uColor: { value: new THREE.Color(0xf2f7ff) },
       uOpacity: { value: 0.85 },
@@ -795,7 +797,7 @@ export class WeatherSystem {
       );
       (u.uWind.value as THREE.Vector2).set(1.2 * p.windSpeed, 0.45 * p.windSpeed);
       u.uFallSpeed.value = THREE.MathUtils.lerp(3.2, 2.2, k);
-      u.uFlakeSize.value = THREE.MathUtils.lerp(0.24, 0.085, k);
+      u.uFlakeSize.value = THREE.MathUtils.lerp(0.095, 0.034, k);
       u.uIntensity.value = p.snowIntensity;
       u.uOpacity.value = THREE.MathUtils.lerp(0.76, 0.88, k);
       (u.uColor.value as THREE.Color)
