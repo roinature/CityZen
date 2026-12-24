@@ -63,11 +63,11 @@ export class PlayerFigure {
 
   get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
 
-  walk(dt: number, distance: number, rise: number | null, swing = 0): void {
+  walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1): void {
     this.resetFallback();
     this.hips[0].rotation.z = swing; this.hips[1].rotation.z = -swing;
     this.arms[0].rotation.z = -swing * .8; this.arms[1].rotation.z = swing * .8;
-    this.avatar.update(dt, distance, rise);
+    this.avatar.update(dt, distance, rise, moveDot);
   }
 
   carPose(seated: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
@@ -125,6 +125,16 @@ export class PlayerFigure {
   /** Raises the carried gun along a unit vector in the world; call after `walk`, each frame it is aimed. */
   aimGun(direction: THREE.Vector3, weight: number): void {
     this.avatar.aimGun(direction, weight);
+  }
+
+  /** Kicks the carried gun's recoil spring on firing. */
+  triggerRecoil(): void {
+    this.avatar.triggerRecoil();
+  }
+
+  /** Updates the reload choreography progress (0 = idle, 0..1 = reloading). */
+  setReloadProgress(progress: number): void {
+    this.avatar.setReloadProgress(progress);
   }
 
   /** Where the carried gun's barrel ends, in the world; false when none is in sight. */

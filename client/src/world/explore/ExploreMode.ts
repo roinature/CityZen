@@ -58,12 +58,21 @@ import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 export type { ExploreKind } from './types.js';
 
 /** Shown while the trip is parked so the player can build from where they are. */
-const BUILD_HINT = 'Pick a tool and click to build · right-click demolish · R rotate · drag to look · scroll to zoom · B drive on · Esc drop tool';
+const BUILD_HINT = 'Pick a tool and click to build';
+/** A row in the Ctrl controls overlay: keys (space-separated, "/" between alternatives) and what they do. */
+type Control = [keys: string, action: string];
+const BUILD_CONTROLS: Control[] = [
+  ['Click', 'Build with the picked tool'], ['Right-click', 'Demolish'], ['R', 'Rotate'],
+  ['Drag', 'Look around'], ['Scroll', 'Zoom'], ['B', 'Drive on'], ['Esc', 'Drop tool'],
+];
+/** Keys that work on every trip, listed after the mode's own. */
+const TRIP_CONTROLS: Control[] = [['M', 'Map'], ['B', 'Build from here'], ['V', 'Camera'], ['Esc', 'End trip']];
 /** Minimap: cells from centre to rim. */
 const MAP_RADIUS_CELLS = 14;
 
 interface ModeInfo {
-  hint: string;
+  /** Shown in the Ctrl overlay, ahead of TRIP_CONTROLS. */
+  controls: Control[];
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
   touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire']>;
@@ -75,37 +84,37 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
 }> = {
   drive: {
     label: 'Drive', key: 'C', pick: 'Click a road on the map to start driving', none: 'No road there. Click closer to a road',
-    hint: 'W/↑ accelerate · S/↓ brake/reverse · A/D steer · Space handbrake/drift · E get out · drag to look · scroll to zoom · V camera · Esc exit',
+    controls: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake / drift'], ['E', 'Get out'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Exit car', touch: [['Handbrake', 'action'], ['Get out', 'use']],
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    hint: 'W/A/S/D walk · drag to look · Tab weapon wheel · RMB aim · LMB/Q fire · R reload · X auto-aim · L laser · E enter/drive · V camera · Esc exit',
+    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['E', 'Enter / drive'], ['F', 'Car door']],
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
-    hint: 'W/S fly · A/D turn · Space climb · Shift descend · drag to look · scroll to zoom · V camera · Esc exit',
+    controls: [['W S', 'Fly forward / back'], ['A D', 'Turn'], ['Space', 'Climb'], ['Shift', 'Descend'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Land and exit', touch: [['Up', 'action'], ['Down', 'shift']],
   },
   boat: {
     label: 'Boat', key: 'N', pick: 'Click on water to launch the boat', none: 'No open water there. Click closer to water',
-    hint: 'W/S throttle · A/D steer · Space stop · drag to look · scroll to zoom · V camera · Esc exit',
+    controls: [['W S', 'Throttle'], ['A D', 'Steer'], ['Space', 'Stop'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Leave boat', touch: [['Stop', 'action']],
   },
   ride: {
     label: 'Ride along', key: 'J', pick: 'Click a car, bus, truck or boat to ride along', none: 'No vehicle there. Click right on one',
-    hint: 'Drag to look · scroll to zoom · Space jump to the next vehicle · E get out · V camera · Esc exit',
+    controls: [['Space', 'Jump to the next vehicle'], ['E', 'Get out'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Stop riding', touch: [['Jump', 'action'], ['Get out', 'use']],
   },
   train: {
     label: 'Ride the train', key: 'T', pick: 'Click a train or a station to climb aboard', none: 'No train or station there. Click closer to the railway',
-    hint: 'Drag to look · scroll to zoom · Space hop to a passing train · E get off · V camera · Esc exit',
+    controls: [['Space', 'Hop to a passing train'], ['E', 'Get off'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Leave the train', touch: [['Hop', 'action'], ['Get off', 'use']],
   },
   swim: {
     label: 'Swim', key: '', pick: '', none: 'No water there', internal: true,
-    hint: 'W/↑ swim · Shift sprint · S/↓ back · A/D turn · reach a bank to climb out · drag to look · scroll to zoom · V camera · Esc exit',
+    controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Back'], ['A D', 'Turn'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Stop swimming', touch: [['Sprint', 'shift']],
   },
 };
@@ -175,6 +184,8 @@ export class ExploreMode {
   private combatHud: HTMLDivElement;
   private ammoWeaponEl: HTMLSpanElement;
   private ammoCountEl: HTMLSpanElement;
+  private ammoMagEl: HTMLSpanElement;
+  private ammoReserveEl: HTMLSpanElement;
   private ammoSightEl: HTMLSpanElement;
   private reloadBarEl: HTMLDivElement;
   private reloadFillEl: HTMLSpanElement;
@@ -232,6 +243,9 @@ export class ExploreMode {
   private speedEl: HTMLSpanElement;
   private unitEl: HTMLSpanElement;
   private hintEl: HTMLDivElement;
+  /** Hold-Ctrl overlay listing the current trip's controls. */
+  private keysEl: HTMLDivElement;
+  private keysTipEl: HTMLButtonElement;
   private exitEl: HTMLButtonElement;
   private buildEl: HTMLButtonElement;
   private extraTouch: HTMLDivElement;
@@ -313,6 +327,27 @@ export class ExploreMode {
 
     this.hintEl = document.createElement('div');
     this.hintEl.className = 'drive-hint';
+    this.hintEl.hidden = true;
+
+    this.keysTipEl = document.createElement('button');
+    this.keysTipEl.type = 'button';
+    this.keysTipEl.className = 'drive-keys-tip';
+    this.keysTipEl.innerHTML = '<kbd>Ctrl</kbd> Controls';
+    this.keysTipEl.title = 'Hold Ctrl to see the controls';
+    this.keysTipEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.showKeys(this.keysEl.hidden);
+    });
+
+    this.keysEl = document.createElement('div');
+    this.keysEl.className = 'drive-keys';
+    this.keysEl.hidden = true;
+    this.keysEl.setAttribute('role', 'dialog');
+    this.keysEl.setAttribute('aria-label', 'Controls');
+    this.keysEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.showKeys(false);
+    });
 
     this.exitEl = document.createElement('button');
     this.exitEl.className = 'hud-button drive-exit';
@@ -510,7 +545,7 @@ export class ExploreMode {
     this.combatHud.hidden = true;
 
     const ammoRow = document.createElement('div');
-    ammoRow.className = 'combat-ammo-row';
+    ammoRow.className = 'combat-main';
     const weaponCol = document.createElement('div');
     weaponCol.className = 'combat-weapon-col';
     this.ammoWeaponEl = document.createElement('span');
@@ -520,6 +555,11 @@ export class ExploreMode {
     weaponCol.append(this.ammoWeaponEl, this.ammoSightEl);
     this.ammoCountEl = document.createElement('span');
     this.ammoCountEl.className = 'combat-ammo-count';
+    this.ammoMagEl = document.createElement('span');
+    this.ammoMagEl.className = 'combat-ammo-mag';
+    this.ammoReserveEl = document.createElement('span');
+    this.ammoReserveEl.className = 'combat-ammo-reserve';
+    this.ammoCountEl.append(this.ammoMagEl, this.ammoReserveEl);
     ammoRow.append(weaponCol, this.ammoCountEl);
 
     this.reloadBarEl = document.createElement('div');
@@ -534,7 +574,7 @@ export class ExploreMode {
     this.wheelBtn = document.createElement('button');
     this.wheelBtn.type = 'button';
     this.wheelBtn.className = 'combat-pill';
-    this.wheelBtn.innerHTML = '<kbd>Tab</kbd> Wheel';
+    this.wheelBtn.innerHTML = '<kbd>Tab</kbd>Wheel';
     this.wheelBtn.title = 'Open weapon & item wheel (Tab)';
     this.wheelBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -544,8 +584,8 @@ export class ExploreMode {
 
     this.autoAimBtn = document.createElement('button');
     this.autoAimBtn.type = 'button';
-    this.autoAimBtn.className = 'combat-pill active';
-    this.autoAimBtn.innerHTML = '<kbd>X</kbd> Auto-Aim';
+    this.autoAimBtn.className = 'combat-pill gun-toggle active';
+    this.autoAimBtn.innerHTML = '<kbd>X</kbd>Aim';
     this.autoAimBtn.title = 'Toggle target auto-aim (X)';
     this.autoAimBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -554,8 +594,8 @@ export class ExploreMode {
 
     this.laserBtn = document.createElement('button');
     this.laserBtn.type = 'button';
-    this.laserBtn.className = 'combat-pill';
-    this.laserBtn.innerHTML = '<kbd>L</kbd> Laser';
+    this.laserBtn.className = 'combat-pill gun-toggle';
+    this.laserBtn.innerHTML = '<kbd>L</kbd>Laser';
     this.laserBtn.title = 'Toggle 3D laser sight (L)';
     this.laserBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -572,7 +612,7 @@ export class ExploreMode {
     this.hud.append(
       this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
       this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.combatHud,
-      this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl,
+      this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
     );
     parent.appendChild(this.hud);
@@ -926,7 +966,8 @@ export class ExploreMode {
     this.hud.classList.toggle('drive-hud-building', on);
     this.buildEl.textContent = on ? 'Drive on' : 'Build here';
     this.buildEl.title = on ? 'Back to the trip (B)' : 'Build from here (B)';
-    this.hintEl.textContent = on ? BUILD_HINT : this.traveller ? EXPLORE_MODES[this.traveller.kind].hint : '';
+    this.setPrompt(on ? BUILD_HINT : '');
+    if (!this.keysEl.hidden) this.showKeys(true);
   }
 
   /** A drag over the view while building, in pixels. */
@@ -1289,7 +1330,7 @@ export class ExploreMode {
     this.scene.add(traveller.object);
     if (traveller.environment) this.scene.add(traveller.environment);
     const info = EXPLORE_MODES[traveller.kind];
-    this.hintEl.textContent = info.hint;
+    this.setPrompt('');
     this.exitEl.textContent = info.exit;
     this.extraTouch.replaceChildren(...info.touch.map(([label, key], i) =>
       this.touchButton(label, key, `drive-touch-extra-${i}`)));
@@ -1534,6 +1575,9 @@ export class ExploreMode {
     const dt = wheelOpen ? rawDt * 0.25 : rawDt;
     const lookMag = Math.hypot(this.look.x, this.look.y);
     const k = this.keys, t = this.touch;
+    if (traveller instanceof WalkTraveller) {
+      traveller.setReloadProgress(this.reload.reloading ? this.reload.progress : 0);
+    }
     // Parked to build, in a shop, reading the map or choosing from the wheel: freeze movement controls.
     if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen) traveller.update(dt, {
       ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
@@ -1582,8 +1626,7 @@ export class ExploreMode {
     }
     this.crosshair.hidden = !armed;
     this.updateOptics(armed ? walker : null);
-    const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
-    if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
+    this.setPrompt(this.building ? BUILD_HINT : current.prompt?.() ?? '');
     this.updateIndoorPresentation(walker, rawDt);
     this.updateCamera(dt);
     this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
@@ -1627,6 +1670,11 @@ export class ExploreMode {
 
   private onKey(e: KeyboardEvent, down: boolean): void {
     if (!this.traveller || this.inputBlocked?.()) return;
+    // Holding Ctrl shows the controls for as long as it is held.
+    if (e.key === 'Control') {
+      if (!e.repeat && !(down && isTyping(e.target))) this.showKeys(down);
+      return;
+    }
     if (down && (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey)) return;
     if (e.code === 'KeyB') {
       if (down && !e.repeat) this.onBuildToggle?.();
@@ -1714,7 +1762,54 @@ export class ExploreMode {
     e.preventDefault();
   }
 
+  /** Shows a context prompt above the Ctrl tip, or hides it when there is none. */
+  private setPrompt(text: string): void {
+    if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
+    this.hintEl.hidden = !text;
+  }
+
+  /** Opens or closes the controls overlay, filled for the current trip (or the build tools). */
+  private showKeys(on: boolean): void {
+    if (!on || !this.traveller) {
+      this.keysEl.hidden = true;
+      this.keysTipEl.classList.remove('active');
+      return;
+    }
+    const info = EXPLORE_MODES[this.traveller.kind];
+    const rows = this.building ? BUILD_CONTROLS : [...info.controls, ...TRIP_CONTROLS];
+    const head = document.createElement('div');
+    head.className = 'drive-keys-head';
+    head.textContent = this.building ? 'Build controls' : `${info.label} controls`;
+    const list = document.createElement('dl');
+    list.className = 'drive-keys-list';
+    for (const [keys, action] of rows) {
+      const dt = document.createElement('dt');
+      for (const token of keys.split(' ')) {
+        if (token === '/') {
+          const or = document.createElement('span');
+          or.className = 'drive-keys-or';
+          or.textContent = '/';
+          dt.append(or);
+        } else {
+          const kbd = document.createElement('kbd');
+          kbd.textContent = token;
+          dt.append(kbd);
+        }
+      }
+      const dd = document.createElement('dd');
+      dd.textContent = action;
+      list.append(dt, dd);
+    }
+    const foot = document.createElement('div');
+    foot.className = 'drive-keys-foot';
+    foot.textContent = 'Release Ctrl or click to close';
+    this.keysEl.replaceChildren(head, list, foot);
+    this.keysEl.hidden = false;
+    this.keysTipEl.classList.add('active');
+  }
+
   private releaseControls(): void {
+    this.showKeys(false);
     this.keys = idle();
     this.touch = idle();
     this.look.x = this.look.y = 0;
@@ -2055,9 +2150,9 @@ export class ExploreMode {
     this.combatHud.hidden = false;
     const gun = walker.gunInHand;
     if (!gun) {
-      this.ammoWeaponEl.textContent = 'Unarmed';
-      this.ammoSightEl.textContent = 'Fists';
-      this.ammoCountEl.textContent = '—';
+      this.ammoWeaponEl.textContent = 'Fists';
+      this.ammoSightEl.textContent = 'Unarmed';
+      this.ammoCountEl.hidden = true;
       this.ammoCountEl.classList.remove('low', 'empty');
       this.reloadBarEl.hidden = true;
     } else {
@@ -2066,17 +2161,22 @@ export class ExploreMode {
       const sight = SIGHT_SPECS[gun];
       this.ammoWeaponEl.textContent = GUN_LABELS[gun].short;
       this.ammoSightEl.textContent = sight.label;
+      this.ammoCountEl.hidden = false;
       if (this.reload.reloading) {
-        this.ammoCountEl.textContent = 'RELOAD';
+        this.ammoMagEl.textContent = 'Reloading';
+        this.ammoReserveEl.textContent = '';
         this.reloadBarEl.hidden = false;
         this.reloadFillEl.style.width = `${Math.round(this.reload.progress * 100)}%`;
       } else {
-        this.ammoCountEl.textContent = `${ammo.mag} / ${ammo.reserve}`;
+        this.ammoMagEl.textContent = String(ammo.mag);
+        this.ammoReserveEl.textContent = `/ ${ammo.reserve}`;
         this.reloadBarEl.hidden = true;
       }
       this.ammoCountEl.classList.toggle('low', ammo.mag > 0 && ammo.mag <= Math.ceil(spec.magSize * 0.25));
       this.ammoCountEl.classList.toggle('empty', ammo.mag === 0 || this.emptyFlash > 0);
     }
+    this.combatHud.classList.toggle('unarmed', !gun);
+    this.ammoCountEl.classList.toggle('reloading', !!gun && this.reload.reloading);
     this.autoAimBtn.classList.toggle('active', this.autoAimOn);
     this.autoAimBtn.classList.toggle('locked', this.autoAimOn && !!this.autoAimLock);
     const greenLaser = this.wallet.hasGreenLaser();

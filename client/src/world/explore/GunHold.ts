@@ -70,6 +70,122 @@ export const TWO_HANDED_AIM: TwoHandedStance = {
   roll: 0,
 };
 
+/** Two-handed Weaver/isosceles pistol aiming stance (metres from shoulder midpoint). */
+export const PISTOL_AIM: TwoHandedStance = {
+  grip: [0.42, -0.07, 0.04],
+  barrel: [1, 0, 0],
+  roll: 0,
+};
+
+/** Per-weapon recoil feel: linear kickback, muzzle rise, roll chatter, shoulder punch, and spring dynamics. */
+export interface GunRecoilSpec {
+  /** Backward kick along the barrel (metres). */
+  kickBack: number;
+  /** Upward muzzle rise (radians). */
+  muzzleRise: number;
+  /** Lateral roll kick amplitude (radians). */
+  rollKick: number;
+  /** Upper-torso / shoulder pitch-back punch (radians). */
+  shoulderPunch: number;
+  /** Subtle camera pitch kick (radians). */
+  cameraKick: number;
+  /** Spring stiffness (1/s^2) and damping (1/s). */
+  stiffness: number;
+  damping: number;
+  /** Duration (seconds) of a post-shot manual action (pump or bolt cycle), 0 if semi/auto. */
+  actionCycle: number;
+}
+
+export const GUN_RECOIL: Record<GunShape, GunRecoilSpec> = {
+  pistol: { kickBack: 0.032, muzzleRise: 0.17, rollKick: 0.03, shoulderPunch: 0.04, cameraKick: 0.014, stiffness: 260, damping: 20, actionCycle: 0 },
+  revolver: { kickBack: 0.046, muzzleRise: 0.25, rollKick: 0.05, shoulderPunch: 0.065, cameraKick: 0.024, stiffness: 210, damping: 17, actionCycle: 0 },
+  smg: { kickBack: 0.022, muzzleRise: 0.085, rollKick: 0.055, shoulderPunch: 0.028, cameraKick: 0.008, stiffness: 320, damping: 23, actionCycle: 0 },
+  shotgun: { kickBack: 0.075, muzzleRise: 0.26, rollKick: 0.06, shoulderPunch: 0.13, cameraKick: 0.038, stiffness: 150, damping: 14, actionCycle: 0.42 },
+  rifle: { kickBack: 0.042, muzzleRise: 0.135, rollKick: 0.045, shoulderPunch: 0.07, cameraKick: 0.016, stiffness: 220, damping: 18, actionCycle: 0 },
+  hk416: { kickBack: 0.035, muzzleRise: 0.11, rollKick: 0.035, shoulderPunch: 0.058, cameraKick: 0.013, stiffness: 250, damping: 20, actionCycle: 0 },
+  sniper: { kickBack: 0.085, muzzleRise: 0.29, rollKick: 0.05, shoulderPunch: 0.15, cameraKick: 0.045, stiffness: 130, damping: 13, actionCycle: 0.65 },
+};
+
+/**
+ * Damped spring driving weapon recoil (kickback, muzzle rise, roll, shoulder punch)
+ * and post-shot manual action cycles (shotgun pump / sniper bolt).
+ */
+export class GunRecoilSpring {
+  kick = 0;
+  private kickVel = 0;
+  rise = 0;
+  private riseVel = 0;
+  roll = 0;
+  private rollVel = 0;
+  punch = 0;
+  private punchVel = 0;
+  /** 0 when idle, 0..1 while cycling a pump shotgun or bolt-action sniper. */
+  cycle = 0;
+  private cycleTime = 0;
+  private cycleDuration = 0;
+  private rollSign = 1;
+
+  trigger(shape: GunShape): void {
+    const spec = GUN_RECOIL[shape];
+    this.rollSign = -this.rollSign;
+    // Instant velocity + slight immediate displacement so recoil reads on the very first frame.
+    this.kick = Math.min(spec.kickBack * 1.6, this.kick + spec.kickBack * 0.45);
+    this.kickVel += spec.kickBack * 14;
+    this.rise = Math.min(spec.muzzleRise * 1.8, this.rise + spec.muzzleRise * 0.4);
+    this.riseVel += spec.muzzleRise * 12;
+    this.rollVel += this.rollSign * spec.rollKick * 12;
+    this.punch = Math.min(spec.shoulderPunch * 1.6, this.punch + spec.shoulderPunch * 0.4);
+    this.punchVel += spec.shoulderPunch * 10;
+    if (spec.actionCycle > 0) {
+      this.cycleTime = 0;
+      this.cycleDuration = spec.actionCycle;
+      this.cycle = 0.001;
+    }
+  }
+
+  update(dt: number, shape: GunShape | null | undefined): void {
+    if (dt <= 0) return;
+    const clampedDt = Math.min(dt, 0.05);
+    const spec = shape ? GUN_RECOIL[shape] : GUN_RECOIL.rifle;
+    const step = (val: number, vel: number, k: number, c: number): [number, number] => {
+      const acc = -k * val - c * vel;
+      const nextVel = vel + acc * clampedDt;
+      const nextVal = val + nextVel * clampedDt;
+      if (Math.abs(nextVal) < 1e-4 && Math.abs(nextVel) < 1e-3) return [0, 0];
+      return [nextVal, nextVel];
+    };
+    [this.kick, this.kickVel] = step(this.kick, this.kickVel, spec.stiffness, spec.damping);
+    [this.rise, this.riseVel] = step(this.rise, this.riseVel, spec.stiffness * 0.85, spec.damping * 0.9);
+    [this.roll, this.rollVel] = step(this.roll, this.rollVel, spec.stiffness * 0.9, spec.damping * 0.95);
+    [this.punch, this.punchVel] = step(this.punch, this.punchVel, spec.stiffness * 0.7, spec.damping * 0.85);
+    // Clamp kickback to non-negative so the gun doesn't overshoot forward past its mount.
+    if (this.kick < 0) { this.kick = 0; this.kickVel = Math.max(0, this.kickVel); }
+    if (this.rise < -0.04) { this.rise = -0.04; this.riseVel = Math.max(0, this.riseVel); }
+    if (this.cycleDuration > 0) {
+      this.cycleTime += clampedDt;
+      if (this.cycleTime >= this.cycleDuration) {
+        this.cycle = 0;
+        this.cycleTime = 0;
+        this.cycleDuration = 0;
+      } else {
+        this.cycle = this.cycleTime / this.cycleDuration;
+      }
+    }
+  }
+
+  reset(): void {
+    this.kick = this.kickVel = 0;
+    this.rise = this.riseVel = 0;
+    this.roll = this.rollVel = 0;
+    this.punch = this.punchVel = 0;
+    this.cycle = this.cycleTime = this.cycleDuration = 0;
+  }
+
+  get active(): boolean {
+    return this.kick !== 0 || this.rise !== 0 || this.roll !== 0 || this.punch !== 0 || this.cycle > 0;
+  }
+}
+
 /** A gun's orientation from its barrel direction and roll, as a quaternion (gun frame → body frame). */
 export function gunOrientation(barrel: THREE.Vector3, roll: number, out = new THREE.Quaternion()): THREE.Quaternion {
   const x = barrel.clone().normalize();

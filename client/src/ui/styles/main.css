@@ -3487,7 +3487,7 @@ body.driving:not(.explore-building) .city-chat {
 .drive-hint {
   position: absolute;
   left: 50%;
-  bottom: 24px;
+  bottom: 58px;
   transform: translateX(-50%);
   max-width: calc(100% - 320px);
   padding: 6px 12px;
@@ -3528,6 +3528,10 @@ body.driving:not(.explore-building) .city-chat {
 /* Parked to build: the build dock owns the bottom of the screen. */
 .drive-hud-building .drive-gauge,
 .drive-hud-building .drive-exit {
+  display: none;
+}
+
+.drive-hint[hidden] {
   display: none;
 }
 
@@ -4418,23 +4422,23 @@ body.driving .compass-indicator {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
-/* Tactical Combat HUD (bottom-right, above speed gauge) */
+/* Combat HUD: a compact weapon card, bottom-right under the exit button. */
 .combat-hud {
   position: fixed;
-  right: 18px;
-  bottom: 92px;
+  right: 24px;
+  bottom: 24px;
   z-index: 8;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 236px;
-  padding: 10px 12px;
+  gap: 8px;
+  width: 232px;
+  padding: 10px 12px 9px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(14, 20, 28, 0.88);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-  color: #f2f6fc;
+  border: 1px solid var(--hud-edge);
+  background: color-mix(in srgb, var(--hud-surface) 90%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  color: var(--hud-text);
   pointer-events: auto;
 }
 
@@ -4442,54 +4446,83 @@ body.driving .compass-indicator {
   display: none;
 }
 
-.combat-ammo-row {
+.combat-main {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-height: 30px;
 }
 
 .combat-weapon-col {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  min-width: 0;
 }
 
 .combat-weapon-name {
-  font-size: 13px;
+  overflow: hidden;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .combat-sight-badge {
+  color: var(--hud-muted);
   font-size: 10px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: rgba(188, 208, 232, 0.78);
+  text-transform: uppercase;
 }
 
 .combat-ammo-count {
-  font-size: 18px;
-  font-weight: 800;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: #f4f7fb;
+  white-space: nowrap;
 }
 
-.combat-ammo-count.low {
+.combat-ammo-count[hidden] {
+  display: none;
+}
+
+.combat-ammo-mag {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.combat-ammo-reserve {
+  color: var(--hud-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.combat-ammo-count.reloading .combat-ammo-mag {
+  color: var(--hud-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.combat-ammo-count.low .combat-ammo-mag {
   color: #f5b942;
 }
 
-.combat-ammo-count.empty {
-  color: #ff5252;
+.combat-ammo-count.empty .combat-ammo-mag {
+  color: #ff5f5f;
 }
 
 .combat-reload-bar {
   width: 100%;
-  height: 4px;
+  height: 3px;
+  margin-top: -4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
 
@@ -4500,13 +4533,15 @@ body.driving .compass-indicator {
 .combat-reload-bar span {
   display: block;
   height: 100%;
-  background: #38f0a0;
+  background: var(--hud-accent);
   transition: width 0.06s linear;
 }
 
 .combat-toggles {
   display: flex;
-  gap: 5px;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--hud-edge) 70%, transparent);
 }
 
 .combat-pill {
@@ -4515,53 +4550,193 @@ body.driving .compass-indicator {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 5px 7px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(224, 234, 246, 0.88);
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hud-muted);
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 
 .combat-pill:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--hud-text);
 }
 
-.combat-pill kbd {
+.combat-pill kbd,
+.drive-keys-tip kbd,
+.drive-keys kbd {
+  flex: none;
+  display: inline-block;
+  min-width: 16px;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--hud-edge) 85%, white 15%);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--hud-text);
   font-family: inherit;
   font-size: 9px;
-  font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  color: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .combat-pill.active {
-  border-color: rgba(56, 240, 160, 0.55);
-  background: rgba(56, 240, 160, 0.16);
-  color: #88ffd0;
+  color: var(--hud-accent);
+}
+
+.combat-pill.active::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .combat-pill.locked {
-  border-color: #38f0a0;
-  box-shadow: 0 0 10px rgba(56, 240, 160, 0.35);
+  border-color: color-mix(in srgb, var(--hud-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--hud-accent) 12%, transparent);
 }
 
 .combat-pill.laser-red {
-  border-color: rgba(255, 65, 80, 0.65);
-  background: rgba(255, 65, 80, 0.18);
-  color: #ff9aa2;
+  color: #ff8a92;
 }
 
 .combat-pill.laser-green {
-  border-color: rgba(40, 240, 112, 0.65);
-  background: rgba(40, 240, 112, 0.18);
-  color: #8bffb3;
+  color: #7dffab;
+}
+
+/* Bare-handed, the gun toggles have nothing to act on. */
+.combat-hud.unarmed .gun-toggle {
+  opacity: 0.45;
+}
+
+/* On foot the HUD shows no gauge: the weapon card sits in its place. */
+.drive-hud[data-mode='walk'] .drive-gauge {
+  display: none;
+}
+
+@media (pointer: fine) {
+  .drive-hud[data-mode='walk'] .drive-exit {
+    bottom: 132px;
+  }
+
+  .drive-hud[data-mode='walk'] .drive-build {
+    bottom: 176px;
+  }
+}
+
+/* Hold-Ctrl controls overlay. */
+.drive-keys-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hud-surface) 60%, transparent);
+  color: var(--hud-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+
+.drive-keys-tip:hover,
+.drive-keys-tip.active {
+  border-color: var(--hud-edge);
+  opacity: 1;
+}
+
+.drive-keys {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 28;
+  width: min(520px, calc(100% - 48px));
+  max-height: calc(100% - 160px);
+  overflow: auto;
+  padding: 18px 22px 14px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--hud-surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  color: var(--hud-text);
+  pointer-events: auto;
+}
+
+.drive-keys[hidden] {
+  display: none;
+}
+
+.drive-keys-head {
+  margin-bottom: 12px;
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.drive-keys-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 7px 14px;
+  margin: 0;
+  align-items: center;
+}
+
+.drive-keys-list dt {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.drive-keys-list dd {
+  margin: 0;
+  font-size: 13px;
+}
+
+.drive-keys kbd {
+  min-width: 22px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.drive-keys-or {
+  color: var(--hud-muted);
+  font-size: 11px;
+}
+
+.drive-keys-foot {
+  margin-top: 14px;
+  color: var(--hud-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .drive-keys-tip {
+    display: none;
+  }
 }
 
 /* Radial Weapon & Item Wheel Overlay */

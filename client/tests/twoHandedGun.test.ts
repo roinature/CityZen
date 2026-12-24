@@ -208,3 +208,71 @@ test('both hands have natural wrist/palm orientation and downward elbows across 
     a.dispose();
   }
 });
+
+test('firing triggers damped recoil kickback and muzzle rise that settles back on target', async () => {
+  const a = await avatar('rifle');
+  settle(a);
+  const aim = new THREE.Vector3(1, 0, 0);
+  a.aimGun(aim, 1);
+  a.group.updateWorldMatrix(true, true);
+  const gun = gunOf(a, 'rifle');
+  const restBarrel = barrel(gun).clone();
+  const restGripX = a.group.worldToLocal(world(gun)).x;
+
+  a.triggerRecoil();
+  a.update(1 / 60, 0, null);
+  a.aimGun(aim, 1);
+  a.group.updateWorldMatrix(true, true);
+  const kickedBarrel = barrel(gun).clone();
+  const kickedGripX = a.group.worldToLocal(world(gun)).x;
+  assert.ok(kickedBarrel.y > restBarrel.y + 0.03, `muzzle rises on recoil (${kickedBarrel.y.toFixed(3)} vs ${restBarrel.y.toFixed(3)})`);
+  assert.ok(kickedGripX < restGripX - 0.002, `grip kicks back into shoulder (${kickedGripX.toFixed(4)} vs ${restGripX.toFixed(4)})`);
+
+  // Settles back onto aim after ~1 second.
+  settle(a, 70);
+  a.aimGun(aim, 1);
+  a.group.updateWorldMatrix(true, true);
+  assert.ok(barrel(gun).dot(aim) > 0.995, 'recoil settles back onto the aim line');
+  a.dispose();
+});
+
+test('aiming a pistol uses a two-handed grip with recoil and downward elbows', async () => {
+  const a = await avatar('pistol');
+  settle(a);
+  const aim = new THREE.Vector3(0.95, 0.3, 0).normalize();
+  a.aimGun(aim, 1);
+  a.group.updateWorldMatrix(true, true);
+  const gun = gunOf(a, 'pistol');
+  assert.ok(barrel(gun).dot(aim) > 0.99, `pistol barrel aligns with aim (${barrel(gun).dot(aim).toFixed(3)})`);
+  const leftDist = inGun(gun, fist(a, 'L')).length();
+  const rightDist = inGun(gun, fist(a, 'R')).length();
+  assert.ok(rightDist < 0.06, `pistol right hand on grip (${rightDist.toFixed(3)} m)`);
+  assert.ok(leftDist < 0.09, `pistol left hand supports the grip (${leftDist.toFixed(3)} m)`);
+  for (const side of ['L', 'R']) {
+    const sh = world(bone(a, `Bip01_${side}_UpperArm`));
+    const el = world(bone(a, `Bip01_${side}_Forearm`));
+    const ha = world(bone(a, `Bip01_${side}_Hand`));
+    assert.ok(el.y < (sh.y + ha.y) * 0.5, `pistol aim: ${side} elbow bends downward`);
+  }
+  a.dispose();
+});
+
+test('reloading animates the support hand away from the forend and returns when complete', async () => {
+  const a = await avatar('rifle');
+  settle(a);
+  const gun = gunOf(a, 'rifle');
+  const forend = new THREE.Vector3(...GUN_HOLDS.rifle.forend);
+  const atForend = inGun(gun, fist(a, 'L')).distanceTo(forend);
+
+  a.setReloadProgress(0.42);
+  a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  const midReload = inGun(gun, fist(a, 'L')).distanceTo(forend);
+  assert.ok(midReload > atForend + 0.1, `support hand moves off forend during reload (${midReload.toFixed(3)} vs ${atForend.toFixed(3)})`);
+
+  a.setReloadProgress(0);
+  a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  checkHold(a, 'rifle', 'post-reload');
+  a.dispose();
+});

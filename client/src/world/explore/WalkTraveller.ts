@@ -14,6 +14,7 @@ import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, 
 import { vehicleCabin } from '../VehicleCabins.js';
 import { sampleDoorSwingStand } from './CarEntryMotion.js';
 import { GUN_SPECS } from './Ballistics.js';
+import { GUN_RECOIL } from './GunHold.js';
 import { SHOPS, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
@@ -168,6 +169,8 @@ export class WalkTraveller implements Traveller {
   /** A shot is owed for the trigger's last pull, and the seconds until the gun can fire again. */
   private shotDue = false;
   private cooldown = 0;
+  /** Transient camera pitch kick from firing, settling smoothly back to 0. */
+  private recoilPitch = 0;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
@@ -533,6 +536,10 @@ export class WalkTraveller implements Traveller {
     }
     this.aimHold = Math.max(0, this.aimHold - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.recoilPitch) {
+      this.recoilPitch *= Math.exp(-dt * 12);
+      if (Math.abs(this.recoilPitch) < 1e-4) this.recoilPitch = 0;
+    }
     const aiming = !!(this.gun && (input.aim || this.aimHold > 0));
     this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
     // In first-person or with the gun up, the body faces where the camera looks and strafes/backpedals.
@@ -648,7 +655,8 @@ export class WalkTraveller implements Traveller {
     const speed = this.v;
     this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
-    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing);
+    const moveDot = moved > 1e-6 ? Math.cos(angleDelta(this.yaw, this.course)) : 1;
+    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing, moveDot);
     this.jetpack.update(dt, this.jet, this.thrust);
     this.pose();
     this.shoot(world);
@@ -737,6 +745,11 @@ export class WalkTraveller implements Traveller {
     return true;
   }
 
+  /** Updates the character's weapon reload animation progress (0 = idle, 0..1 = reloading). */
+  setReloadProgress(progress: number): void {
+    this.character.setReloadProgress(progress);
+  }
+
   /** Holds the gun on the camera's line, and fires it when a shot is due and it has come up. */
   private shoot(world: ExploreWorld): void {
     const gun = this.gun;
@@ -750,6 +763,10 @@ export class WalkTraveller implements Traveller {
     const muzzle = new THREE.Vector3();
     this.muzzleWorld(muzzle);
     const fired = world.shoot?.(gun, muzzle, this.x, this.z);
+    if (fired !== false) {
+      this.character.triggerRecoil();
+      this.recoilPitch = Math.min(0.12, this.recoilPitch + GUN_RECOIL[gun].cameraKick);
+    }
     this.cooldown = fired === false ? 0.25 : GUN_SPECS[gun].interval;
   }
 
@@ -1017,7 +1034,8 @@ export class WalkTraveller implements Traveller {
     }
 
     const behind = view !== 1;
-    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    const basePitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    const pitch = THREE.MathUtils.clamp(basePitch + (this.recoilPitch ?? 0), PITCH_DOWN, PITCH_UP[view] + 0.12);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,

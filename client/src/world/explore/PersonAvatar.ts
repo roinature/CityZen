@@ -3,7 +3,10 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikeRig, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import type { PlayerLook } from './PlayerWallet.js';
-import { gunHold, gunOrientation, isTwoHandedGun, TWO_HANDED_AIM, TWO_HANDED_CARRY } from './GunHold.js';
+import {
+  gunHold, gunOrientation, GunRecoilSpring, isTwoHandedGun,
+  PISTOL_AIM, TWO_HANDED_AIM, TWO_HANDED_CARRY,
+} from './GunHold.js';
 
 /**
  * Gaits from slowest to fastest. `hurry` is how far past its recorded pace a
@@ -77,8 +80,14 @@ export class PersonAvatar {
   private gunRest = new THREE.Quaternion();
   /** Where the middle of the shoulders is as the figure stands, in the avatar's frame (metres). */
   private shoulderMid = new THREE.Vector3();
-  /** Standing-pose local rotations of the finger bones, so two-handed grips curl deterministically. */
+  /** Standing-pose local rotations of the finger bones, so grips curl deterministically. */
   private fingerRest = new Map<string, THREE.Quaternion>();
+  /** Damped recoil spring & post-shot action cycle (pump / bolt). */
+  private recoil = new GunRecoilSpring();
+  /** Active reload progress (0 = idle, 0..1 = reloading). */
+  private reloadProgress = 0;
+  /** Smooth draw/equip transition (0 = holstered/low, 1 = ready). */
+  private equipBlend = 1;
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
@@ -150,13 +159,16 @@ export class PersonAvatar {
   /**
    * `distance` is the ground covered; `rise` the upward speed in the air as a
    * share of a jump's at take-off, so 1 down to -1 over a jump, or null on the ground.
+   * `moveDot` is cos(angle between facing and travel direction): +1 forward, -1 backpedal, 0 strafe.
    */
-  update(dt: number, distance: number, rise: number | null): void {
+  update(dt: number, distance: number, rise: number | null, moveDot = 1): void {
     if (this.seated || this.swimming) this.carRig?.reset();
     this.seated = this.swimming = null;
     if (!this.figure || dt <= 0) return;
     const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
+    this.recoil.update(dt, this.look?.gun);
+    if (this.equipBlend < 1) this.equipBlend = Math.min(1, this.equipBlend + dt * 3.4);
     if (rise !== null) {
       // The gait waits where it was, to carry on from there after landing.
       if (!this.flying) this.leapt = rise > 0;
@@ -180,8 +192,20 @@ export class PersonAvatar {
     }
     this.moving = damp(this.moving, moving ? 1 : 0, 12, dt);
     if (moving) this.gait = damp(this.gait, this.gaitFor(distance / dt), 8, dt);
-    this.phase += distance / this.strideAt(this.gait);
+    const stepDir = moveDot < -0.35 ? -1 : Math.abs(moveDot) < 0.35 ? 0.75 : 1;
+    this.phase += (distance / this.strideAt(this.gait)) * stepDir;
     this.pose();
+  }
+
+  /** Kicks the weapon recoil spring (and pump/bolt cycle where applicable). */
+  triggerRecoil(): void {
+    const shape = this.look?.gun;
+    if (shape) this.recoil.trigger(shape);
+  }
+
+  /** Updates the active reload choreography progress (0 when not reloading, 0..1 while reloading). */
+  setReloadProgress(progress: number): void {
+    this.reloadProgress = THREE.MathUtils.clamp(progress, 0, 1);
   }
 
   /**
@@ -232,12 +256,22 @@ export class PersonAvatar {
       skin.mesh.material = skin.own;
     }
     const hand = this.figure!.getObjectByName('Bip01_R_Hand');
+    const prevGun = this.gun?.name ?? '';
     if (look.gun && hand && this.gunMount) {
       this.gun = createGun(look.gun);
       this.gunMount.decompose(this.gun.position, this.gun.quaternion, this.gun.scale);
       this.gunRest.copy(this.gun.quaternion);
       this.gun.visible = !this.seated;
       hand.add(this.gun);
+      if (prevGun !== this.gun.name) {
+        this.recoil.reset();
+        this.reloadProgress = 0;
+        this.equipBlend = 0;
+      }
+    } else {
+      this.recoil.reset();
+      this.reloadProgress = 0;
+      this.equipBlend = 1;
     }
   }
 
@@ -274,37 +308,260 @@ export class PersonAvatar {
   }
 
   /**
-   * Raises the right arm and points the carried gun along `direction`, a unit
-   * vector in the world. A two-handed gun comes up to the shoulder instead,
-   * both hands on it. Call after the walking pose, each frame it is aimed.
+   * Raises the carried gun along `direction`, a unit vector in the world.
+   * Two-handed guns come up to the shoulder; pistols/revolvers come up into a
+   * two-handed Weaver/isosceles grip. Call after the walking pose each frame.
    */
   aimGun(direction: THREE.Vector3, weight: number): void {
     const figure = this.figure, gun = this.gun;
-    if (!figure || !gun || !this.carRig || this.seated || weight <= 0) return;
+    if (!figure || !gun || !this.carRig || this.seated) return;
+    if (weight <= 0 && this.reloadProgress <= 0 && !this.recoil.active) return;
     if (this.twoHandedCarry()) {
       this.holdTwoHanded(direction, weight);
       return;
     }
-    const bone = (part: string) => figure.getObjectByName(`Bip01_R_${part}`);
-    const upper = bone('UpperArm'), fore = bone('Forearm'), hand = bone('Hand');
-    if (!upper || !fore || !hand) return;
+    this.holdPistolAim(direction, weight);
+  }
+
+  /** Rotates `bone` around `axisInGroup` (in this.group's frame) by `angle` radians. */
+  private rotateBoneInGroup(bone: THREE.Object3D | undefined, axisInGroup: THREE.Vector3, angle: number): void {
+    if (!bone || !bone.parent || Math.abs(angle) < 1e-5) return;
+    const groupQ = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const deltaWorld = groupQ.clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(axisInGroup, angle))
+      .multiply(groupQ.clone().invert());
+    const nextWorld = deltaWorld.multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(nextWorld));
+    bone.updateWorldMatrix(false, true);
+  }
+
+  /**
+   * Upper-body posture while aiming/recoiling: blades the torso, pitches spine and
+   * head to follow aim elevation, lifts clavicles, and absorbs shoulder recoil punch.
+   */
+  private aimUpperBody(figure: THREE.Object3D, w: number, aimPitch: number, twoHanded: boolean): void {
+    const punch = this.recoil.punch;
+    if (w <= 0 && punch <= 0) return;
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const axisZ = new THREE.Vector3(0, 0, 1);
+    const axisX = new THREE.Vector3(1, 0, 0);
+    const pitchClamped = THREE.MathUtils.clamp(aimPitch, -0.85, 0.85);
+    const twist = (twoHanded ? 0.34 : 0.16) * w;
+
+    // Spine1: tactical blade twist + partial elevation pitch + recoil kick-back.
+    const spine1 = figure.getObjectByName('Bip01_Spine1');
+    this.rotateBoneInGroup(spine1, axisY, twist);
+    this.rotateBoneInGroup(spine1, axisZ, pitchClamped * 0.25 * w + punch * 0.65);
+
+    // Spine2 (chest): follows elevation pitch with slight forward combat lean + recoil.
+    const spine2 = figure.getObjectByName('Bip01_Spine2');
+    this.rotateBoneInGroup(spine2, axisZ, pitchClamped * 0.35 * w - 0.06 * w + punch * 0.45);
+
+    // Clavicles: subtle brace/lift when shouldering or raising arms.
+    if (w > 0) {
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_R_Clavicle'), axisZ, 0.08 * w);
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_L_Clavicle'), axisZ, 0.06 * w);
+    }
+
+    // Neck & head: counter-yaw onto the sightline, pitch with aim, subtle cheek weld on rifles.
+    const neck = figure.getObjectByName('Bip01_Neck');
+    const head = figure.getObjectByName('Bip01_Head');
+    this.rotateBoneInGroup(neck, axisY, -twist * 0.45);
+    this.rotateBoneInGroup(neck, axisZ, pitchClamped * 0.18 * w - punch * 0.25);
+    this.rotateBoneInGroup(head, axisY, -twist * 0.45);
+    this.rotateBoneInGroup(head, axisZ, pitchClamped * 0.22 * w - punch * 0.2);
+    if (twoHanded && w > 0) this.rotateBoneInGroup(head, axisX, 0.14 * w);
+  }
+
+  /** Sets a hand bone's world orientation from desired gun-space finger (+X) and palm (+Y) directions. */
+  private orientHand(hand: THREE.Object3D, gq: THREE.Quaternion, fingerGun: THREE.Vector3, palmGun: THREE.Vector3): void {
+    const ax = fingerGun.clone().normalize().applyQuaternion(gq);
+    const ayHint = palmGun.clone().normalize().applyQuaternion(gq);
+    const az = new THREE.Vector3().crossVectors(ax, ayHint).normalize();
+    const ay = new THREE.Vector3().crossVectors(az, ax).normalize();
+    const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
+    hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
+    hand.updateWorldMatrix(false, true);
+  }
+
+  /** Curls a hand's fingers deterministically from their standing rest pose (+Z curls inward toward +Y palm). */
+  private curlFingers(figure: THREE.Object3D, side: 'L' | 'R', map: Record<string, number>): void {
+    for (const [f, angle] of Object.entries(map)) {
+      const name = `Bip01_${side}_${f}`;
+      const b = figure.getObjectByName(name);
+      const rest = this.fingerRest.get(name);
+      if (!b || !rest) continue;
+      b.quaternion.copy(rest);
+      b.rotateZ(angle);
+    }
+  }
+
+  /**
+   * Computes reload choreography offsets for the gun (cant/lift) and support hand
+   * (reach to mag well -> hip pouch -> insert -> rack charging handle/slide -> return).
+   */
+  private reloadChoreography(twoHanded: boolean): {
+    gunShift: THREE.Vector3; gunPitch: number; gunRoll: number;
+    leftHandLocal: THREE.Vector3 | null; leftBlend: number;
+  } {
+    const p = this.reloadProgress;
+    if (p <= 0) {
+      return { gunShift: new THREE.Vector3(), gunPitch: 0, gunRoll: 0, leftHandLocal: null, leftBlend: 0 };
+    }
+    const { smoothstep } = THREE.MathUtils;
+    // Envelope: smoothly enter reload pose (0..0.15) and exit back to ready (0.85..1.0).
+    const env = smoothstep(p, 0, 0.14) * (1 - smoothstep(p, 0.86, 1));
+    const gunShift = new THREE.Vector3(-0.04 * env, -0.03 * env, -0.02 * env);
+    // Small jolt when seating mag (~0.62) and racking slide/bolt (~0.80).
+    const magTap = Math.exp(-Math.pow((p - 0.62) / 0.04, 2));
+    const rackJolt = Math.exp(-Math.pow((p - 0.80) / 0.045, 2));
+    gunShift.y += 0.014 * magTap;
+    gunShift.x -= 0.022 * rackJolt;
+    const gunPitch = (0.20 * env) + 0.05 * rackJolt;
+    const gunRoll = (twoHanded ? 0.44 : -0.42) * env;
+
+    // Support hand path in gun-local metres:
+    // 0.08..0.28: move to mag well -> 0.28..0.46: drop to belt pouch -> 0.46..0.64: seat mag -> 0.64..0.84: rack slide/charging handle -> 0.84..1.0: return
+    const magWell = twoHanded ? new THREE.Vector3(0.14, -0.09, 0) : new THREE.Vector3(0.0, -0.09, 0);
+    const hipPouch = twoHanded ? new THREE.Vector3(-0.04, -0.34, -0.14) : new THREE.Vector3(-0.14, -0.34, -0.14);
+    const rackStart = twoHanded ? new THREE.Vector3(0.12, 0.05, -0.04) : new THREE.Vector3(0.08, 0.06, 0);
+    const rackEnd = twoHanded ? new THREE.Vector3(0.01, 0.05, -0.04) : new THREE.Vector3(-0.02, 0.06, 0);
+
+    let leftHandLocal: THREE.Vector3;
+    let leftBlend = 1;
+    if (p < 0.22) {
+      leftBlend = smoothstep(p, 0.06, 0.22);
+      leftHandLocal = magWell.clone();
+    } else if (p < 0.42) {
+      leftHandLocal = magWell.clone().lerp(hipPouch, smoothstep(p, 0.22, 0.42));
+    } else if (p < 0.64) {
+      leftHandLocal = hipPouch.clone().lerp(magWell, smoothstep(p, 0.42, 0.60));
+      // Crisp upward seating push at 0.60..0.64
+      leftHandLocal.y += 0.03 * smoothstep(p, 0.58, 0.64);
+    } else if (p < 0.76) {
+      leftHandLocal = magWell.clone().lerp(rackStart, smoothstep(p, 0.64, 0.74));
+    } else if (p < 0.86) {
+      leftHandLocal = rackStart.clone().lerp(rackEnd, smoothstep(p, 0.76, 0.84));
+    } else {
+      leftHandLocal = rackEnd.clone();
+      leftBlend = 1 - smoothstep(p, 0.86, 0.98);
+    }
+    return { gunShift, gunPitch, gunRoll, leftHandLocal, leftBlend };
+  }
+
+  /**
+   * Two-handed Weaver/isosceles pistol aiming & reload stance.
+   * Both hands lock onto the pistol grip with downward elbows, full upper-body
+   * aim pitch tracking, and snappy recoil kickback + muzzle rise.
+   */
+  private holdPistolAim(direction: THREE.Vector3 | null, weight: number): void {
+    const figure = this.figure!, gun = this.gun!, rig = this.carRig!;
+    const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');
+    const handL = figure.getObjectByName('Bip01_L_Hand'), fingerL = figure.getObjectByName('Bip01_L_Finger1');
+    if (!handR || !fingerR || !handL || !fingerL) return;
+    const reloading = this.reloadProgress > 0;
+    const w = reloading ? Math.max(0.85, Math.min(1, weight)) : THREE.MathUtils.smoothstep(Math.min(1, weight), 0, 1);
+    if (w <= 0) return;
+
     this.group.updateWorldMatrix(true, true);
-    const at = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-    const shoulder = at(upper), elbow = at(fore);
-    const arm = shoulder.distanceTo(elbow) + elbow.distanceTo(at(hand));
-    // A handgun is held out at arm's length; a long one is kept in closer.
-    const reach = this.look?.gun === 'pistol' || this.look?.gun === 'revolver' ? 0.94 : 0.72;
-    this.carRig.reachForDoor(shoulder.addScaledVector(direction, arm * reach), weight, 'R');
-    // The barrel along the line of fire, the sights on top.
-    const side = new THREE.Vector3().crossVectors(direction, THREE.Object3D.DEFAULT_UP);
-    if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
-    side.normalize();
-    const aimed = new THREE.Quaternion().setFromRotationMatrix(
-      new THREE.Matrix4().makeBasis(direction, new THREE.Vector3().crossVectors(side, direction), side));
-    hand.updateWorldMatrix(true, false);
-    aimed.premultiply(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
-    gun.quaternion.copy(this.gunRest).slerp(aimed, Math.min(1, weight));
+    const groupQ0 = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const aimBody = direction ? direction.clone().applyQuaternion(groupQ0.clone().invert()).normalize() : new THREE.Vector3(1, 0, 0);
+    const aimPitch = Math.asin(THREE.MathUtils.clamp(aimBody.y, -1, 1));
+    this.aimUpperBody(figure, w, aimPitch, false);
+
+    this.group.updateWorldMatrix(true, true);
+    const groupQ = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const rel = this.reloadChoreography(false);
+
+    // Grip in body frame (metres from shoulder midpoint), with subtle breathing + recoil kickback.
+    const gripBody = new THREE.Vector3(...PISTOL_AIM.grip);
+    const breathe = Math.sin(this.idleTime * 2.1) * (1 - 0.55 * w);
+    const sway = Math.sin(this.phase * Math.PI * 4) * this.moving * 0.5;
+    gripBody.y += 0.004 * breathe + 0.005 * sway;
+    gripBody.add(rel.gunShift);
+    // Raise slightly from holstered/low during draw blend.
+    const drawDrop = (1 - THREE.MathUtils.smoothstep(this.equipBlend, 0, 1));
+    gripBody.y -= 0.18 * drawDrop;
+    gripBody.x -= 0.12 * drawDrop;
+
+    // Barrel direction along aim + recoil muzzle rise + reload cant.
+    const barrelBody = aimBody.clone();
+    const pitchTotal = this.recoil.rise + rel.gunPitch - 0.45 * drawDrop;
+    if (Math.abs(pitchTotal) > 1e-5) {
+      const rightAxis = new THREE.Vector3().crossVectors(barrelBody, THREE.Object3D.DEFAULT_UP);
+      if (rightAxis.lengthSq() < 1e-6) rightAxis.set(0, 0, 1);
+      rightAxis.normalize();
+      barrelBody.applyAxisAngle(rightAxis, pitchTotal).normalize();
+    }
+    // Kickback drives the grip straight back along the barrel.
+    gripBody.addScaledVector(barrelBody, -this.recoil.kick);
+    const orientBody = gunOrientation(barrelBody, this.recoil.roll + rel.gunRoll);
+
+    const mid = new THREE.Vector3();
+    const sl = figure.getObjectByName('Bip01_L_UpperArm'), sr = figure.getObjectByName('Bip01_R_UpperArm');
+    if (sl && sr) {
+      const toGroup = this.group.matrixWorld.clone().invert();
+      mid.copy(sl.getWorldPosition(new THREE.Vector3()).add(sr.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5).applyMatrix4(toGroup)).divideScalar(this.unit);
+    } else mid.copy(this.shoulderMid);
+
+    const gripWorld = mid.clone().add(gripBody).multiplyScalar(this.unit).applyMatrix4(this.group.matrixWorld);
+    const gunWorldQ = groupQ.clone().multiply(orientBody);
+    const palm = (hand: THREE.Object3D, finger: THREE.Object3D) =>
+      hand.getWorldPosition(new THREE.Vector3()).lerp(finger.getWorldPosition(new THREE.Vector3()), 0.75);
+
+    // Right hand grips the pistol frame.
+    const rightFingerDir = new THREE.Vector3(0.92, -0.26, -0.24);
+    const rightPalmDir = new THREE.Vector3(0.0, 0.14, -1.0);
+    const rightPole = new THREE.Vector3(-0.25, -1.0, 0.40);
+    for (let i = 0; i < 4; i++) {
+      this.group.updateWorldMatrix(true, true);
+      this.orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
+      const delta = gripWorld.clone().sub(palm(handR, fingerR));
+      rig.reachForDoor(handR.getWorldPosition(new THREE.Vector3()).add(delta), w, 'R', true, rightPole);
+    }
+    this.group.updateWorldMatrix(true, true);
+    this.orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
+
+    // Blend gun orientation from rest (hanging) to aimed.
+    const aimedLocalQ = handR.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(gunWorldQ);
+    gun.quaternion.copy(this.gunRest).slerp(aimedLocalQ, w);
     gun.updateWorldMatrix(false, true);
+
+    // Left support hand cups the front/left of the right grip (or executes reload choreography).
+    const gq = gun.getWorldQuaternion(new THREE.Quaternion());
+    const supportLocal = new THREE.Vector3(0.015, -0.012, -0.028);
+    const leftTargetLocal = rel.leftHandLocal
+      ? supportLocal.clone().lerp(rel.leftHandLocal, rel.leftBlend)
+      : supportLocal;
+    const leftWorld = leftTargetLocal.applyMatrix4(gun.matrixWorld);
+    const leftFingerDir = new THREE.Vector3(0.55, -0.15, 0.82);
+    const leftPalmDir = new THREE.Vector3(-0.35, 0.25, 0.90);
+    const leftPole = new THREE.Vector3(-0.20, -1.0, -0.45);
+    const leftWeight = reloading ? Math.max(w, 0.9) : w;
+    for (let i = 0; i < 4; i++) {
+      this.group.updateWorldMatrix(true, true);
+      this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
+      const delta = leftWorld.clone().sub(palm(handL, fingerL));
+      rig.reachForDoor(handL.getWorldPosition(new THREE.Vector3()).add(delta), leftWeight, 'L', true, leftPole);
+    }
+    this.group.updateWorldMatrix(true, true);
+    this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
+
+    this.curlFingers(figure, 'R', {
+      Finger01: 0.35, Finger02: 0.35,
+      Finger1: 0.25, Finger11: 0.38, Finger12: 0.28,
+      Finger2: 0.74, Finger21: 0.86, Finger22: 0.66,
+      Finger3: 0.76, Finger31: 0.86, Finger32: 0.66,
+      Finger4: 0.74, Finger41: 0.84, Finger42: 0.62,
+    });
+    this.curlFingers(figure, 'L', {
+      Finger01: 0.25, Finger02: 0.30,
+      Finger1: 0.60, Finger11: 0.74, Finger12: 0.55,
+      Finger2: 0.62, Finger21: 0.76, Finger22: 0.56,
+      Finger3: 0.62, Finger31: 0.76, Finger32: 0.56,
+      Finger4: 0.58, Finger41: 0.72, Finger42: 0.52,
+    });
+    this.group.updateWorldMatrix(true, true);
   }
 
   private measureShoulders(figure: THREE.Object3D): void {
@@ -339,43 +596,81 @@ export class PersonAvatar {
    */
   private holdTwoHanded(direction: THREE.Vector3 | null, weight: number): void {
     const figure = this.figure!, gun = this.gun!, rig = this.carRig!;
-    const hold = gunHold(this.look?.gun);
+    const shape = this.look?.gun;
+    const hold = gunHold(shape);
     const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');
     const handL = figure.getObjectByName('Bip01_L_Hand'), fingerL = figure.getObjectByName('Bip01_L_Finger1');
     if (!hold || !handR || !fingerR || !handL || !fingerL) return;
     const w = direction ? THREE.MathUtils.smoothstep(Math.min(1, weight), 0, 1) : 0;
     this.group.updateWorldMatrix(true, true);
-    // Aiming a long gun, the shooter blades the torso a little, left shoulder toward the target.
-    const spine = figure.getObjectByName('Bip01_Spine1');
-    if (spine && w > 0) {
-      const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.34 * w);
-      const groupQ0 = this.group.getWorldQuaternion(new THREE.Quaternion());
-      const world = spine.getWorldQuaternion(new THREE.Quaternion()).premultiply(groupQ0.clone().multiply(twist).multiply(groupQ0.invert()));
-      spine.quaternion.copy(spine.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
-      spine.updateWorldMatrix(false, true);
-    }
+    const groupQ0 = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const aimBody = direction ? direction.clone().applyQuaternion(groupQ0.clone().invert()).normalize() : new THREE.Vector3(1, 0, 0);
+    const aimPitch = Math.asin(THREE.MathUtils.clamp(aimBody.y, -1, 1));
+    this.aimUpperBody(figure, w, aimPitch, true);
+
     this.group.updateWorldMatrix(true, true);
     const groupQ = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const rel = this.reloadChoreography(true);
 
     // Blend the stance from carry to aim, in the body's frame.
     const mix = (a: readonly [number, number, number], b: readonly [number, number, number]) =>
       new THREE.Vector3(...a).lerp(new THREE.Vector3(...b), w);
     const gripBody = mix(TWO_HANDED_CARRY.grip, TWO_HANDED_AIM.grip);
     const barrelBody = mix(TWO_HANDED_CARRY.barrel, TWO_HANDED_AIM.barrel).normalize();
-    const roll = TWO_HANDED_CARRY.roll + (TWO_HANDED_AIM.roll - TWO_HANDED_CARRY.roll) * w;
-    // Walking: a small bob and sway of the gun, the arms following it.
-    const sway = Math.sin(this.phase * Math.PI * 4) * this.moving * (1 - 0.6 * w);
-    gripBody.y += 0.008 * sway;
+    let roll = TWO_HANDED_CARRY.roll + (TWO_HANDED_AIM.roll - TWO_HANDED_CARRY.roll) * w;
+
+    // Sprint-carry tuck: when running fast unaimed, pull the rifle slightly tighter across the chest.
+    const sprintTuck = THREE.MathUtils.clamp((this.gait - 1.1) / 0.9, 0, 1) * this.moving * (1 - w) * (this.reloadProgress > 0 ? 0 : 1);
+    if (sprintTuck > 0) {
+      gripBody.y += 0.03 * sprintTuck;
+      gripBody.z -= 0.02 * sprintTuck;
+      barrelBody.y += 0.10 * sprintTuck;
+      barrelBody.z -= 0.14 * sprintTuck;
+      barrelBody.normalize();
+      roll += 0.14 * sprintTuck;
+    }
+
+    // Idle breathing & walking sway (steadied while aiming down sights).
+    const breathe = Math.sin(this.idleTime * 2.1) * (1 - this.moving) * (1 - 0.65 * w);
+    const sway = Math.sin(this.phase * Math.PI * 4) * this.moving * (1 - 0.65 * w);
+    gripBody.y += 0.005 * breathe + 0.008 * sway;
     gripBody.x += 0.004 * Math.cos(this.phase * Math.PI * 4) * this.moving * (1 - w);
-    barrelBody.y += 0.03 * sway;
+    barrelBody.y += 0.012 * breathe + 0.03 * sway;
     barrelBody.normalize();
 
+    // Smooth weapon draw/equip raise from low-ready.
+    const drawDrop = 1 - THREE.MathUtils.smoothstep(this.equipBlend, 0, 1);
+    if (drawDrop > 0) {
+      gripBody.y -= 0.14 * drawDrop;
+      gripBody.x -= 0.05 * drawDrop;
+      barrelBody.y -= 0.35 * drawDrop;
+      barrelBody.normalize();
+    }
+
     // Aiming turns the gun onto the line of fire, pitched up or down with it.
-    const aimBody = direction ? direction.clone().applyQuaternion(groupQ.clone().invert()).normalize() : new THREE.Vector3(1, 0, 0);
     if (w > 0) {
       const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), aimBody);
       barrelBody.applyQuaternion(new THREE.Quaternion().slerp(turn, w)).normalize();
     }
+
+    // Apply reload cant/shift and recoil muzzle rise + roll chatter.
+    gripBody.add(rel.gunShift);
+    const pitchKick = this.recoil.rise + rel.gunPitch;
+    if (Math.abs(pitchKick) > 1e-5) {
+      const rightAxis = new THREE.Vector3().crossVectors(barrelBody, THREE.Object3D.DEFAULT_UP);
+      if (rightAxis.lengthSq() < 1e-6) rightAxis.set(0, 0, 1);
+      rightAxis.normalize();
+      barrelBody.applyAxisAngle(rightAxis, pitchKick).normalize();
+    }
+    // Kickback drives the stock straight back into the shoulder along the barrel axis.
+    gripBody.addScaledVector(barrelBody, -this.recoil.kick);
+    roll += this.recoil.roll + rel.gunRoll;
+
+    // Sniper bolt-action cycle cants the rifle slightly left while the right hand works the bolt.
+    const boltCycle = shape === 'sniper' && this.recoil.cycle > 0.15
+      ? Math.sin(THREE.MathUtils.clamp((this.recoil.cycle - 0.15) / 0.85, 0, 1) * Math.PI)
+      : 0;
+    if (boltCycle > 0) roll -= 0.16 * boltCycle;
 
     const orientBody = gunOrientation(barrelBody, roll);
     // Anchored to the shoulders as they are now, so the gun rides with the torso's walk bob and the arms keep their reach.
@@ -389,76 +684,68 @@ export class PersonAvatar {
     const gunWorldQ = groupQ.clone().multiply(orientBody);
     const gripWorld = gripGroup.clone().applyMatrix4(this.group.matrixWorld);
 
-    // Helper: set a hand bone's world orientation from desired gun-space finger (+X) and palm (+Y) directions.
-    // On this rig, both L and R hands have +X along fingers and +Y out of the palm (R: +Z thumb; L: -Z thumb).
-    const orientHand = (hand: THREE.Object3D, gq: THREE.Quaternion, fingerGun: THREE.Vector3, palmGun: THREE.Vector3) => {
-      const ax = fingerGun.clone().normalize().applyQuaternion(gq);
-      const ayHint = palmGun.clone().normalize().applyQuaternion(gq);
-      const az = new THREE.Vector3().crossVectors(ax, ayHint).normalize();
-      const ay = new THREE.Vector3().crossVectors(az, ax).normalize();
-      const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
-      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
-      hand.updateWorldMatrix(false, true);
-    };
-
     const palm = (hand: THREE.Object3D, finger: THREE.Object3D) =>
       hand.getWorldPosition(new THREE.Vector3()).lerp(finger.getWorldPosition(new THREE.Vector3()), 0.75);
 
-    // Right (trigger) hand onto the pistol grip / stock wrist: fingers forward-down, palm pressed left (-Z) against the grip, thumb on top (+Y).
+    // Right (trigger) hand onto the pistol grip / stock wrist (or lifting to cycle the sniper bolt).
     const rightFingerDir = new THREE.Vector3(0.92, -0.28, -0.24);
     const rightPalmDir = new THREE.Vector3(0.0, 0.14, -1.0);
     const rightPole = new THREE.Vector3(-0.35 + 0.10 * w, -1.0, 0.45 - 0.05 * w);
+    const rightTarget = gripWorld.clone();
+    if (boltCycle > 0) {
+      // Pull right hand up and back along the bolt handle, then forward again.
+      const boltOffset = new THREE.Vector3(-0.07 * boltCycle, 0.08 * boltCycle, 0.04 * boltCycle)
+        .applyQuaternion(gunWorldQ).multiplyScalar(this.unit);
+      rightTarget.add(boltOffset);
+    }
     for (let i = 0; i < 4; i++) {
       this.group.updateWorldMatrix(true, true);
-      orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
-      const delta = gripWorld.clone().sub(palm(handR, fingerR));
+      this.orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
+      const delta = rightTarget.clone().sub(palm(handR, fingerR));
       rig.reachForDoor(handR.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'R', true, rightPole);
     }
     this.group.updateWorldMatrix(true, true);
-    orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
+    this.orientHand(handR, gunWorldQ, rightFingerDir, rightPalmDir);
 
     // The gun rides in the right fist, turned to the stance rather than hanging with the wrist.
     gun.quaternion.copy(handR.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(gunWorldQ));
     gun.updateWorldMatrix(false, true);
 
-    // Left (support) hand under the forend: forearm arrives from the left (-Z), fingers wrap across to the right (+Z) and slightly forward/up,
-    // palm faces UP (+Y) and slightly inward (-Z) cradling the forend, thumb (-Z of L_Hand) lies forward along +X.
-    const forendTarget = this.reachableForend(figure, gun, hold.forend);
+    // Left (support) hand under the forend — slides back/forward on shotgun pump, or runs reload choreography.
+    const forendSpec: [number, number, number] = [...hold.forend];
+    if (shape === 'shotgun' && this.recoil.cycle > 0.12) {
+      const pump = Math.sin(THREE.MathUtils.clamp((this.recoil.cycle - 0.12) / 0.88, 0, 1) * Math.PI);
+      forendSpec[0] -= 0.095 * pump;
+    }
+    const forendTarget = this.reachableForend(figure, gun, forendSpec);
     // Offset the bone centerline slightly below the forend bottom so the palm surface sits cleanly against it without clipping through the barrel.
     const gunUp = new THREE.Vector3(0, 1, 0).applyQuaternion(gunWorldQ);
-    const forendWorld = forendTarget.clone().addScaledVector(gunUp, -0.012 * this.unit);
+    let forendWorld = forendTarget.clone().addScaledVector(gunUp, -0.012 * this.unit);
+    if (rel.leftHandLocal && rel.leftBlend > 0) {
+      const reloadWorld = rel.leftHandLocal.clone().applyMatrix4(gun.matrixWorld);
+      forendWorld = forendWorld.lerp(reloadWorld, rel.leftBlend);
+    }
     const leftFingerDir = new THREE.Vector3(0.28, 0.25, 0.93);
     const leftPalmDir = new THREE.Vector3(-0.10, 0.96, -0.26);
     const leftPole = new THREE.Vector3(-0.10, -1.0, -0.35);
     const gq = gun.getWorldQuaternion(new THREE.Quaternion());
     for (let i = 0; i < 4; i++) {
       this.group.updateWorldMatrix(true, true);
-      orientHand(handL, gq, leftFingerDir, leftPalmDir);
+      this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
       const delta = forendWorld.clone().sub(palm(handL, fingerL));
       rig.reachForDoor(handL.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'L', true, leftPole);
     }
     this.group.updateWorldMatrix(true, true);
-    orientHand(handL, gq, leftFingerDir, leftPalmDir);
+    this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
 
-    // Curl both hands' fingers deterministically from their standing rest pose (+Z curls inward toward the +Y palm).
-    const curl = (side: 'L' | 'R', map: Record<string, number>) => {
-      for (const [f, angle] of Object.entries(map)) {
-        const name = `Bip01_${side}_${f}`;
-        const b = figure.getObjectByName(name);
-        const rest = this.fingerRest.get(name);
-        if (!b || !rest) continue;
-        b.quaternion.copy(rest);
-        b.rotateZ(angle);
-      }
-    };
-    curl('R', {
+    this.curlFingers(figure, 'R', {
       Finger01: 0.35, Finger02: 0.35,
       Finger1: 0.28, Finger11: 0.40, Finger12: 0.30,
       Finger2: 0.72, Finger21: 0.85, Finger22: 0.65,
       Finger3: 0.75, Finger31: 0.85, Finger32: 0.65,
       Finger4: 0.72, Finger41: 0.82, Finger42: 0.60,
     });
-    curl('L', {
+    this.curlFingers(figure, 'L', {
       Finger01: 0.22, Finger02: 0.28,
       Finger1: 0.55, Finger11: 0.70, Finger12: 0.50,
       Finger2: 0.58, Finger21: 0.72, Finger22: 0.52,
@@ -578,7 +865,7 @@ export class PersonAvatar {
       else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline, this.seated.entry);
       return;
     }
-    const loop = this.phase % 1;
+    const loop = ((this.phase % 1) + 1) % 1;
     const upright = (1 - this.flying) * (1 - this.landing);
     this.gaits.forEach(({ action }, i) => {
       action.time = loop * action.getClip().duration;
@@ -593,6 +880,7 @@ export class PersonAvatar {
     this.mixer!.update(0);
     this.plant();
     if (this.twoHandedCarry()) this.holdTwoHanded(null, 0);
+    else if (this.gun && this.carRig && !this.seated && !this.swimming && this.reloadProgress > 0) this.holdPistolAim(null, 0);
   }
 
   /**
