@@ -65,3 +65,60 @@ export class CameraOrbit {
     look.z = z + lz * c - lx * s;
   }
 }
+
+/** Fraction of canvas width on each side that triggers smooth continuous edge-turning. */
+const EDGE_ZONE = 0.06;
+/** Maximum continuous edge-turn speed (equivalent drag pixels per second). */
+const EDGE_TURN_PX_PER_SEC = 320;
+/** Vertical sensitivity multiplier for hover-look so sideways touchpad swipes stay level. */
+const HOVER_PITCH_SCALE = 0.45;
+/** Ignore single-event cursor teleports larger than this many pixels (e.g. re-entering window). */
+const MAX_HOVER_JUMP = 250;
+
+/**
+ * Touchpad-friendly hover-to-look: moving the cursor across the view without
+ * holding a button rotates the camera as if dragging, and resting near the
+ * left/right edges gently continues turning for seamless 360° rotation.
+ */
+export class HoverLook {
+  private last: { x: number; y: number } | null = null;
+
+  reset(): void {
+    this.last = null;
+  }
+
+  /** Syncs the last cursor position without producing camera movement (e.g. during an active drag). */
+  sync(x: number, y: number): void {
+    this.last = { x, y };
+  }
+
+  /** Feeds a hover pointer position and returns equivalent (dx, dy) look deltas. */
+  move(x: number, y: number): { x: number; y: number } {
+    if (!this.last) {
+      this.last = { x, y };
+      return { x: 0, y: 0 };
+    }
+    const dx = x - this.last.x;
+    const dy = y - this.last.y;
+    this.last.x = x;
+    this.last.y = y;
+    if (Math.hypot(dx, dy) > MAX_HOVER_JUMP) return { x: 0, y: 0 };
+    return { x: dx, y: dy * HOVER_PITCH_SCALE };
+  }
+
+  /** Continuous horizontal look delta (pixels) when hovering in the outer left/right edge zone. */
+  edgeDelta(dt: number, rectLeft: number, rectWidth: number): number {
+    if (!this.last || rectWidth <= 0 || dt <= 0) return 0;
+    const u = (this.last.x - rectLeft) / rectWidth;
+    if (u < 0 || u > 1) return 0;
+    if (u < EDGE_ZONE) {
+      const t = 1 - u / EDGE_ZONE;
+      return -EDGE_TURN_PX_PER_SEC * t * t * dt;
+    }
+    if (u > 1 - EDGE_ZONE) {
+      const t = (u - (1 - EDGE_ZONE)) / EDGE_ZONE;
+      return EDGE_TURN_PX_PER_SEC * t * t * dt;
+    }
+    return 0;
+  }
+}

@@ -289,8 +289,11 @@ const RAIN_VERTEX = /* glsl */ `
     vec3 viewDir = normalize(cameraPosition - center);
     vec3 right = normalize(cross(streakDir, viewDir) + vec3(0.0001, 0.0, 0.0));
 
-    float len = uStreakLength * (0.75 + 0.5 * fract(aPhase * 7.13));
-    vec3 worldPos = center + right * (aCorner.x * uStreakWidth) + streakDir * (aCorner.y * len);
+    // Cap on-screen width and length so streaks passing by the lens stay fine hairlines
+    float camDist = distance(center, cameraPosition);
+    float len = min(uStreakLength * (0.75 + 0.5 * fract(aPhase * 7.13)), camDist * 0.05);
+    float width = min(uStreakWidth, camDist * 0.0008);
+    vec3 worldPos = center + right * (aCorner.x * width) + streakDir * (aCorner.y * len);
 
     // Soft fade near box edges so streaks never pop at volume boundaries
     vec3 edge = min(p, 1.0 - p);
@@ -451,7 +454,7 @@ function createRainMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
       uWind: { value: new THREE.Vector2(2.8, 1.0) },
       uFallSpeed: { value: 24.0 },
       uStreakLength: { value: 0.55 },
-      uStreakWidth: { value: 0.018 },
+      uStreakWidth: { value: 0.007 },
       uIntensity: { value: 0 },
       uColor: { value: new THREE.Color(0xc8dcf0) },
       uOpacity: { value: 0.45 },
@@ -770,7 +773,7 @@ export class WeatherSystem {
       (u.uWind.value as THREE.Vector2).set(2.2 * p.windSpeed, 0.85 * p.windSpeed);
       u.uFallSpeed.value = THREE.MathUtils.lerp(28, 22, k) * (0.85 + 0.25 * p.windSpeed);
       u.uStreakLength.value = THREE.MathUtils.lerp(2.1, 0.85, k);
-      u.uStreakWidth.value = THREE.MathUtils.lerp(0.075, 0.022, k);
+      u.uStreakWidth.value = THREE.MathUtils.lerp(0.022, 0.007, k);
       u.uIntensity.value = p.rainIntensity;
       u.uOpacity.value = THREE.MathUtils.lerp(0.54, 0.72, k) * (0.60 + 0.40 * p.rainIntensity);
       (u.uColor.value as THREE.Color)

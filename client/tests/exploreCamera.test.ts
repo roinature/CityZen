@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 registerHooks({ resolve(s, c, n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c); } });
-const { CameraOrbit, clampZoom, ZOOM_MAX, ZOOM_MIN } = await import('../src/world/explore/CameraOrbit.ts');
+const { CameraOrbit, HoverLook, clampZoom, ZOOM_MAX, ZOOM_MIN } = await import('../src/world/explore/CameraOrbit.ts');
 const { WalkTraveller } = await import('../src/world/explore/WalkTraveller.ts');
 
 const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
@@ -49,18 +49,27 @@ test('WASD moves relative to the camera without rotating the camera view (GTA-st
   }
 });
 
-test('dragging orbits a standing walker, and steers relative to the new camera view while walking', () => {
+test('looking around orbits freely without changing the active walking direction', () => {
   const { t, run } = walker();
   t.update(1 / 60, { ...idle, lookX: 200 }, world);
   run({}, 3);
   assert.equal(t.yaw, 0.4, 'standing body stays put when looking around');
-  assert.ok(Math.abs(t.heading - (0.4 - 1)) < 1e-9, 'the camera stays where it was dragged');
+  assert.ok(Math.abs(t.heading - (0.4 - 1)) < 1e-9, 'the camera stays where it was moved');
+  // Pressing W starts walking in the current camera direction.
   run({ forward: true }, 1);
-  assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'pressing W walks along the dragged camera view');
-  t.update(1 / 60, { ...idle, forward: true, lookX: 100 }, world);
+  assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'pressing W walks along the camera view');
+  // Looking sideways while still holding W does NOT bend the walking path.
+  const x0 = t.x, z0 = t.z;
+  t.update(1 / 60, { ...idle, forward: true, lookX: 200 }, world);
   run({ forward: true }, 1);
-  assert.ok(Math.abs(turned(0.4 - 1.5, t.yaw)) < 1e-6, 'dragging while holding W steers to the new look direction');
-  assert.ok(Math.abs(turned(t.heading, t.yaw)) < 1e-6, 'camera stays at the dragged heading');
+  assert.ok(Math.abs(turned(0.4 - 2, t.heading)) < 1e-6, 'camera turned freely to the new look direction');
+  assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'character keeps facing the original walking direction');
+  const moved = Math.atan2(-(t.z - z0), t.x - x0);
+  assert.ok(Math.abs(turned(0.4 - 1, moved)) < 1e-4, 'character keeps walking straight despite camera look');
+  // Releasing and pressing W again adopts the new camera direction.
+  run({}, 0.1);
+  run({ forward: true }, 1);
+  assert.ok(Math.abs(turned(0.4 - 2, t.yaw)) < 1e-6, 'fresh press of W walks toward the new camera view');
 });
 
 test('zooming out moves the walker\'s camera back', () => {
@@ -156,4 +165,25 @@ test('arriving next to a building, the walker turns so the camera stands clear a
   const back = Math.hypot(shot.position.x - t.x * CELL_SIZE, shot.position.z - t.z * CELL_SIZE);
   assert.ok(back > full * 0.99, `the camera stands as far back as in the open (${back.toFixed(3)} of ${full.toFixed(3)})`);
   assert.ok(shot.position.y > t.y + 0.5 * (open.position.y - clear.y), 'and as high');
+});
+
+test('HoverLook turns smoothly from cursor movement without jumping, and edge-turns near canvas edges', () => {
+  const hover = new HoverLook();
+  // First event initializes position with zero jump.
+  assert.deepEqual(hover.move(500, 300), { x: 0, y: 0 });
+  // Sideways move gives full horizontal delta and damped vertical delta.
+  const d = hover.move(540, 320);
+  assert.equal(d.x, 40);
+  assert.ok(Math.abs(d.y - 9) < 1e-6, `vertical damped (${d.y})`);
+  // Middle of canvas produces no edge-turn.
+  assert.equal(hover.edgeDelta(0.1, 0, 1000), 0);
+  // Resting near the right edge turns right; near the left edge turns left.
+  hover.sync(995, 300);
+  assert.ok(hover.edgeDelta(0.1, 0, 1000) > 10, 'right edge turns right');
+  hover.sync(5, 300);
+  assert.ok(hover.edgeDelta(0.1, 0, 1000) < -10, 'left edge turns left');
+  // Leaving the canvas stops edge-turning and avoids a jump on re-entry.
+  hover.reset();
+  assert.equal(hover.edgeDelta(0.1, 0, 1000), 0);
+  assert.deepEqual(hover.move(200, 200), { x: 0, y: 0 });
 });

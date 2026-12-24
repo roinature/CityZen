@@ -128,6 +128,9 @@ export class WalkTraveller implements Traveller {
   yaw = 0;
   /** Where the camera looks; controlled independently from movement (GTA-style). */
   heading = 0;
+  /** Encoded held WASD state and the camera heading captured when it last changed. */
+  private moveKey = 0;
+  private moveHeading = 0;
   /** The way the last step went. */
   private course = 0;
   private world: ExploreWorld | null = null;
@@ -291,7 +294,8 @@ export class WalkTraveller implements Traveller {
 
   /** Turns the body and the camera behind it to `yaw`. */
   face(yaw: number): void {
-    this.yaw = this.heading = this.course = yaw;
+    this.yaw = this.heading = this.course = this.moveHeading = yaw;
+    this.moveKey = 0;
   }
 
   /**
@@ -597,15 +601,25 @@ export class WalkTraveller implements Traveller {
       const backSpeed = this.outside ? BACKWARD * INDOOR_WALK_SCALE : BACKWARD;
       const turnRate = this.outside ? TURN_RATE * INDOOR_TURN_SCALE : TURN_RATE;
       const steep = (!this.outside && world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
-      const moveDir = this.heading + Math.atan2(aside, ahead);
-      this.course = moveDir;
       if (eyes) {
+        this.moveKey = 0;
+        this.course = this.heading + Math.atan2(aside, ahead);
         target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift ? runSpeed : walkSpeed) * steep;
       } else {
+        // Lock the movement basis when WASD keys change so free mouse/touchpad look never bends an active walk.
+        const key = (ahead + 2) * 4 + (aside + 2);
+        if (key !== this.moveKey) {
+          this.moveKey = key;
+          this.moveHeading = this.heading;
+        }
+        const moveDir = this.moveHeading + Math.atan2(aside, ahead);
+        this.course = moveDir;
         this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, moveDir), -turnRate * dt, turnRate * dt);
         const align = Math.max(0, Math.cos(angleDelta(this.yaw, moveDir)));
         target = (this.jet ? JET_SPEED : (input.shift ? runSpeed : walkSpeed) * steep) * (0.2 + 0.8 * align);
       }
+    } else {
+      this.moveKey = 0;
     }
     this.v = approach(this.v, target, (this.jet ? JET_ACCEL : ACCEL) * dt);
 

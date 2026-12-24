@@ -22,7 +22,7 @@ import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
 import { groundAt } from '../ground.js';
-import { CameraOrbit, clampZoom } from './CameraOrbit.js';
+import { CameraOrbit, HoverLook, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
 import { LastStreetMemory, type LastStreetLocation } from './LastStreet.js';
@@ -161,6 +161,8 @@ export class ExploreMode {
   private doorPending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
+  /** Touchpad-friendly hover-to-look without holding a mouse button down. */
+  private hoverLook = new HoverLook();
   /** Right mouse button aims down sights (ADS); left click tap (or LMB while aiming) pulls the trigger. */
   private mouseAim = false;
   private mouseFire = false;
@@ -658,11 +660,22 @@ export class ExploreMode {
     });
     canvas.addEventListener('pointermove', (e) => {
       const from = this.pointers.get(e.pointerId);
-      if (!from) return;
+      if (!from) {
+        // Touchpad-friendly hover-to-look: moving the mouse across the canvas turns the view without holding a button.
+        if (e.pointerType !== 'mouse' || this.pointers.size > 0 || !this.canHoverLook()) {
+          this.hoverLook.reset();
+          return;
+        }
+        const delta = this.hoverLook.move(e.clientX, e.clientY);
+        this.look.x += delta.x;
+        this.look.y += delta.y;
+        return;
+      }
       // A second mouse button going down or up arrives as a move.
       if (e.pointerType === 'mouse') {
         this.mouseAim = (e.buttons & 2) !== 0;
         this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+        this.hoverLook.sync(e.clientX, e.clientY);
       }
       from.moved += Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y);
       const spread = this.pinchSpread();
@@ -674,6 +687,7 @@ export class ExploreMode {
       from.y = e.clientY;
       if (spread) this.zoomBy(spread / Math.max(1, this.pinchSpread()));
     });
+    canvas.addEventListener('pointerleave', () => this.hoverLook.reset());
     const release = (e: PointerEvent) => {
       const from = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
@@ -1645,6 +1659,10 @@ export class ExploreMode {
     const wheelOpen = this.wheel.isOpen();
     // Subtle tactical slow-motion while choosing from the weapon & item wheel.
     const dt = wheelOpen ? rawDt * 0.25 : rawDt;
+    if (this.pointers.size === 0 && this.canHoverLook()) {
+      const rect = this.canvas.getBoundingClientRect();
+      this.look.x += this.hoverLook.edgeDelta(dt, rect.left, rect.width);
+    }
     const lookMag = Math.hypot(this.look.x, this.look.y);
     const k = this.keys, t = this.touch;
     if (traveller instanceof WalkTraveller) {
@@ -1880,6 +1898,11 @@ export class ExploreMode {
     this.keysTipEl.classList.add('active');
   }
 
+  private canHoverLook(): boolean {
+    return !!this.traveller && !this.building && !this.isShopping() && !this.map.isOpen()
+      && !this.wheel.isOpen() && !this.inputBlocked?.();
+  }
+
   private releaseControls(): void {
     this.showKeys(false);
     this.keys = idle();
@@ -1889,6 +1912,7 @@ export class ExploreMode {
     this.doorPending = false;
     this.mouseAim = this.mouseFire = this.tapFire = false;
     this.pointers.clear();
+    this.hoverLook.reset();
   }
 
   // ── Presentation ──────────────────────────────────────────
