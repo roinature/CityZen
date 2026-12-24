@@ -17,7 +17,7 @@ export interface LastStreetLocation {
 }
 
 /** Trips whose traveller can be put back exactly where it was (others come back on foot). */
-const RESUMABLE: ReadonlySet<ExploreKind> = new Set<ExploreKind>(['walk', 'drive', 'fly', 'boat', 'swim']);
+const RESUMABLE: ReadonlySet<ExploreKind> = new Set<ExploreKind>(['walk', 'drive', 'fly', 'plane', 'boat', 'swim']);
 
 /**
  * Remembers where the player last left street (explore) view, so City view can offer

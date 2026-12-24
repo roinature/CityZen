@@ -35,7 +35,7 @@ const STROKES = { top: [0, 1.75, 2, .5], middle: [0, 0, 2, .5], bottom: [0, -1.7
   topLeft: [-.75, .875, .5, 2.25], topRight: [.75, .875, .5, 2.25], bottomLeft: [-.75, -.875, .5, 2.25], bottomRight: [.75, -.875, .5, 2.25] };
 const DIGITS = { 0: ['top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'], 9: ['top', 'middle', 'bottom', 'topLeft', 'topRight', 'bottomRight'],
   2: ['top', 'middle', 'bottom', 'topRight', 'bottomLeft'], 7: ['top', 'topRight', 'bottomRight'] };
-const light = (name, x, y, material) => cyl(name, x, y, .34, .17, .32, 'z', material, 8);
+const light = (name, x, y, material) => cyl(name, x, y, .28, .11, .22, 'z', material, 8);
 /**
  * A runway along y, with its paint scaled to its width and its lights: white along it, green and red at its ends.
  * The links to the taxiway at x = ±45 are kept clear of lights on the sides listed in `crossed`.
@@ -217,39 +217,71 @@ const vehicle = (name, x, y, yaw, pieces) => pieces.forEach(([piece, px, py, bas
   const shape = piece === 'wheel' ? `cyl(${w / 2},${d},segs=12,axis=y)` : round ? `cyl(${d / 2},${w},segs=16,axis=x)` : `box(${w},${d},${h})`;
   part(`${name}_${piece}_${i}`, `${shape} | move(${px},${py},${n3(base + h / 2)}) | rot(0,0,${yaw}) | move(${x},${y},.2)`, material);
 });
-const wheels = (xs, half, radius) => xs.flatMap(x => [-half, half].map(y => ['wheel', x, y, 0, radius * 2, .22, radius * 2, 'dark']));
+const wheels = (xs, half, radius) => xs.flatMap(x => [
+  ...[-half, half].map(y => ['wheel', x, y, 0, radius * 2, .16, radius * 2, 'dark']),
+  ...[-half, half].map(y => ['hub', x, y + (y < 0 ? -.015 : .015), radius * .45, radius * 1.1, .16, radius * 1.1, 'steel']),
+]);
 const baggageTrain = (name, x, y, yaw, carts) => vehicle(name, x, y, yaw, [
-  ...wheels([-.6, .6], .5, .24), ['tug', 0, 0, .25, 2, 1.1, .55, 'yellow'], ['seat', -.35, 0, .8, .5, .8, .5, 'dark'], ['roof', -.3, 0, 1.75, 1.2, 1.1, .08, 'yellow'],
-  ['post', -.8, 0, .8, .08, 1, .95, 'dark'], ['post', .25, 0, .8, .06, 1, .95, 'windscreen'],
-  ...Array.from({ length: carts }, (_, i) => -2.6 - i * 2.4).flatMap((cx, i) => [
-    ...wheels([cx - .6, cx + .6], .5, .18), ['bar', cx + 1.2, 0, .3, .7, .08, .08, 'steel'], ['bed', cx, 0, .36, 1.9, 1.15, .12, 'steel'],
-    ['bags', cx - .45, .1, .48, .8, .8, .55, i % 2 ? 'blue' : 'red'], ['bags', cx + .4, -.12, .48, .7, .75, .42, 'dark'], ['cover', cx, 0, 1.4, 1.95, 1.2, .06, 'blue'],
-    ['post', cx - .92, 0, .48, .06, 1.1, .92, 'steel'], ['post', cx + .92, 0, .48, .06, 1.1, .92, 'steel'],
+  ...wheels([-.52, .52], .42, .18), ['tug', 0, 0, .18, 1.65, .92, .42, 'yellow'], ['bumper', .84, 0, .2, .08, .9, .14, 'dark'],
+  ['headlight_l', .84, -.28, .4, .06, .14, .1, 'lamp_white'], ['headlight_r', .84, .28, .4, .06, .14, .1, 'lamp_white'],
+  ['seat', -.28, 0, .6, .42, .68, .38, 'dark'], ['roof', -.24, 0, 1.38, .98, .92, .06, 'yellow'],
+  ['post', -.66, 0, .6, .06, .84, .78, 'dark'], ['post', .2, 0, .6, .05, .84, .78, 'windscreen'],
+  ...Array.from({ length: carts }, (_, i) => -2.1 - i * 1.95).flatMap((cx, i) => [
+    ...wheels([cx - .48, cx + .48], .42, .14), ['bar', cx + .96, 0, .22, .55, .06, .06, 'steel'], ['bed', cx, 0, .28, 1.55, .94, .1, 'steel'],
+    ['bags', cx - .35, .08, .38, .62, .64, .42, i % 2 ? 'blue' : 'red'], ['bags', cx + .32, -.1, .38, .56, .6, .34, 'dark'], ['cover', cx, 0, 1.12, 1.6, .96, .05, 'blue'],
+    ['post', cx - .74, 0, .38, .05, .88, .74, 'steel'], ['post', cx + .74, 0, .38, .05, .88, .74, 'steel'],
   ]),
 ]);
+// Low-profile airport ramp Jet-A fuel bowser, scaled to human (~1.87 m) and regional jet (~15 m span) proportions.
 const fuelTruck = (name, x, y, yaw) => vehicle(name, x, y, yaw, [
-  ...wheels([-2, -1.1, 1.9], .78, .36), ['frame', 0, 0, .45, 6, 1.1, .25, 'dark'], ['tank', -.9, 0, .72, 4, 1.7, 1.7, 'white', true],
-  ['stripe', -.9, 0, .7, .5, 1.74, 1.74, 'red', true], ['cab', 2.2, 0, .55, 1.5, 1.75, 1.6, 'red'], ['windscreen', 2.5, 0, 1.3, .94, 1.6, .6, 'windscreen'], ['walkway', -.9, 0, 2.38, 3, .5, .08, 'steel'],
+  ...wheels([-1.45, -.78, 1.38], .58, .24),
+  ['frame', 0, 0, .28, 4.3, .92, .16, 'dark'],
+  ['bumper_f', 2.18, 0, .26, .1, 1.28, .18, 'steel'],
+  ['bumper_r', -2.16, 0, .26, .1, 1.18, .16, 'steel'],
+  ['tank', -.65, 0, .46, 2.75, 1.08, 1.08, 'white', true],
+  ['stripe', -.65, 0, .44, .36, 1.12, 1.12, 'red', true],
+  ['walkway', -.65, 0, 1.54, 2.1, .38, .05, 'steel'],
+  ['hose_box', -2.02, 0, .44, .28, .92, .56, 'steel'],
+  ['hose_reel', -2.17, 0, .58, .08, .36, .36, 'dark'],
+  ['cab', 1.52, 0, .38, 1.16, 1.28, 1.16, 'red'],
+  ['grille', 2.11, 0, .44, .05, .72, .32, 'dark'],
+  ['headlight_l', 2.11, -.46, .48, .05, .18, .12, 'lamp_white'],
+  ['headlight_r', 2.11, .46, .48, .05, .18, .12, 'lamp_white'],
+  ['windscreen', 1.84, 0, .96, .58, 1.16, .44, 'windscreen'],
+  ['mirror_l', 1.88, -.68, .96, .08, .08, .22, 'dark'],
+  ['mirror_r', 1.88, .68, .96, .08, .08, .22, 'dark'],
+  ['beacon', 1.48, 0, 1.54, .16, .16, .1, 'orange'],
 ]);
 fuelTruck('fuel_0', 50.8, 8, 90);
 fuelTruck('fuel_1', 50.8, 0, 90);
 fuelTruck('fuel_2', -50.5, 11, -90);
 baggageTrain('baggage_1', -9.5, 8, 90, 3);
 baggageTrain('baggage_2', -50.5, 0, -90, 2);
-const towTractor = (name, x, y, yaw) => vehicle(name, x, y, yaw, [...wheels([-1, 1], .75, .36), ['body', 0, 0, .3, 3.4, 1.7, .75, 'orange'], ['cab', -.7, 0, 1.05, 1.1, 1.4, .75, 'windscreen'],
-  ['roof', -.7, 0, 1.8, 1.25, 1.5, .08, 'orange'], ['bar', 2.8, 0, .45, 2.4, .12, .12, 'steel']]);
+const towTractor = (name, x, y, yaw) => vehicle(name, x, y, yaw, [
+  ...wheels([-.8, .8], .56, .24), ['body', 0, 0, .22, 2.6, 1.26, .54, 'orange'], ['bumper', 1.32, 0, .22, .08, 1.24, .18, 'dark'],
+  ['cab', -.55, 0, .76, .88, 1.08, .54, 'windscreen'], ['roof', -.55, 0, 1.3, 1.02, 1.16, .06, 'orange'],
+  ['headlight_l', 1.31, -.4, .48, .05, .16, .1, 'lamp_white'], ['headlight_r', 1.31, .4, .48, .05, .16, .1, 'lamp_white'],
+  ['bar', 2.2, 0, .32, 1.9, .1, .1, 'steel'],
+]);
 atLevels(0, 0, () => {
   baggageTrain('baggage_0', 23.5, 11.5, 180, 3);
   towTractor('tow_0', 24.5, 2, 90);
-  vehicle('stairs_0', -24.5, 4, 90, [...wheels([-1.2, 1.2], .6, .28), ['frame', 0, 0, .4, 3.6, 1.2, .2, 'white'],
-    ...Array.from({ length: 8 }, (_, i) => ['step', -1.5 + i * .36, 0, .6 + i * .16, .4, 1.1, .12, 'steel']), ['landing', 1.6, 0, 1.85, 1, 1.2, .1, 'steel'], ['leg', 1.6, 0, .6, .2, 1, 1.25, 'white']]);
+  vehicle('stairs_0', -24.5, 4, 90, [
+    ...wheels([-.95, .95], .46, .2), ['frame', 0, 0, .28, 2.9, .96, .16, 'white'],
+    ...Array.from({ length: 8 }, (_, i) => ['step', -1.2 + i * .29, 0, .42 + i * .13, .32, .88, .09, 'steel']),
+    ['landing', 1.26, 0, 1.44, .82, .96, .08, 'steel'], ['leg', 1.26, 0, .44, .16, .82, 1.0, 'white'],
+    ['rail_l', 0, -.46, 1.1, 2.6, .05, .55, 'steel'], ['rail_r', 0, .46, 1.1, 2.6, .05, .55, 'steel'],
+  ]);
 });
 // With every stand in use they wait between the wingtips instead.
 atLevels(1, 3, () => { baggageTrain('baggage_0', 28.5, 8, 90, 3); towTractor('tow_0', -28.5, 3, 90); });
 // The catering truck: AirTraffic.ts drives one out to each plane. Airport.ts takes it off the site by its name.
 levels = 'truck';
-vehicle('body', 0, 0, 0, [...wheels([-1.4, 1.5], .72, .34), ['frame', 0, 0, .42, 4.9, 1.1, .22, 'dark'], ['cab', 1.75, 0, .5, 1.2, 1.6, 1.2, 'orange'], ['windscreen', 1.95, 0, 1.05, .84, 1.5, .5, 'windscreen'],
-  ['box', -.75, 0, .95, 3.4, 1.6, 1.6, 'white'], ['stripe', -.75, 0, 1.5, 3.42, 1.62, .3, 'orange'], ['deck', 1.35, 0, 1.75, 1, 1.5, .08, 'steel']]);
+vehicle('body', 0, 0, 0, [
+  ...wheels([-1.05, 1.15], .54, .24), ['frame', 0, 0, .28, 3.8, .9, .16, 'dark'],
+  ['cab', 1.38, 0, .36, .95, 1.24, .96, 'orange'], ['windscreen', 1.56, 0, .82, .62, 1.14, .4, 'windscreen'],
+  ['box', -.6, 0, .68, 2.65, 1.26, 1.2, 'white'], ['stripe', -.6, 0, 1.1, 2.67, 1.28, .22, 'orange'], ['deck', 1.02, 0, 1.32, .8, 1.18, .06, 'steel'],
+]);
 levels = 'at0to3';
 // Access road and curb on the public side.
 box('front_curb', 0, 38.1, .13, 112, 1.7, .14, 'white');

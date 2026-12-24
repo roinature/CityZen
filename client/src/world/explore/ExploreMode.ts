@@ -15,6 +15,8 @@ import { WalkTraveller } from './WalkTraveller.js';
 import { SwimTraveller } from './SwimTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
+import { LandedPlaneStore, PlaneTraveller } from './PlaneTraveller.js';
+import type { AirTraffic, BoardablePlane } from '../AirTraffic.js';
 import { loadPubgHelicopter } from './PubgHelicopter.js';
 import { loadSeahawk } from './Seahawk.js';
 import { preloadExplorer } from './PersonAvatar.js';
@@ -98,6 +100,11 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
     controls: [['W S', 'Fly forward / back'], ['A D', 'Turn'], ['Space', 'Climb'], ['Shift', 'Descend'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Land and exit', touch: [['Up', 'action'], ['Down', 'shift']],
   },
+  plane: {
+    label: 'Plane', key: '', pick: '', none: 'No plane there', internal: true,
+    controls: [['W / ↑', 'Throttle up'], ['S / ↓', 'Throttle down / brake'], ['A D', 'Steer / bank'], ['Space', 'Climb / lift off'], ['Shift', 'Descend'], ['E', 'Step out / parachute jump'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
+    exit: 'Leave plane', touch: [['Climb', 'action'], ['Descend', 'shift'], ['Jump / Exit', 'use']],
+  },
   boat: {
     label: 'Boat', key: 'N', pick: 'Click on water to launch the boat', none: 'No open water there. Click closer to water',
     controls: [['W S', 'Throttle'], ['A D', 'Steer'], ['Space', 'Stop'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
@@ -153,6 +160,7 @@ interface Waypoint extends Point {
 export class ExploreMode {
   private traveller: Traveller | null = null;
   private world: ExploreWorld;
+  private landedPlanes = new LandedPlaneStore();
   private keys = idle();
   private touch = idle();
   private look = { x: 0, y: 0 };
@@ -319,6 +327,8 @@ export class ExploreMode {
     const around: FleetLookup = () => this.fleets?.() ?? [];
     this.world = new ExploreWorld(new RegionTraffic(carManager, trainManager, around), boatManager,
       new RegionTrains(carManager, trainManager, around), loadObstacles);
+    this.world.landedPlanes = this.landedPlanes;
+    this.scene.add(this.landedPlanes.group);
     this.hud = document.createElement('div');
     this.hud.className = 'drive-hud';
     this.hud.hidden = true;
@@ -1262,7 +1272,7 @@ export class ExploreMode {
     if (!t) return null;
     const position = t instanceof WalkTraveller ? t.getResumePosition() : { x: t.x, z: t.z, yaw: t.yaw };
     return { cityId, kind: t.kind, ...position,
-      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller ? t.y : undefined };
+      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller || t instanceof PlaneTraveller ? t.y : undefined };
   }
 
   restore(session: ExploreSession, state: CityState, glide = true): boolean {
@@ -1333,11 +1343,12 @@ export class ExploreMode {
   }
 
   /** `borrowed`: the vehicle comes from the street (a bike), not from the player's garage. */
-  private create(kind: ExploreKind, target?: Rideable, borrowed = false): Traveller {
+  private create(kind: ExploreKind, target?: Rideable, borrowed = false, plane?: BoardablePlane): Traveller {
     switch (kind) {
       case 'drive': return new CarTraveller(!target && !borrowed, this.wallet?.car());
       case 'walk': return new WalkTraveller();
       case 'fly': return new FlyTraveller(this.helicopter);
+      case 'plane': return new PlaneTraveller(plane);
       case 'boat': return new BoatTraveller(this.ocean);
       case 'ride': return new RideTraveller();
       case 'train': return new TrainTraveller();
@@ -1366,13 +1377,20 @@ export class ExploreMode {
     let next: Traveller | null = null;
     for (const kind of [handoff.kind, handoff.fallback]) {
       if (!kind) continue;
-      const candidate = this.create(kind, handoff.target, !!handoff.bike);
+      const candidate = this.create(kind, handoff.target, !!handoff.bike, handoff.plane);
       const ok = candidate instanceof CarTraveller && handoff.bike
         ? candidate.rideStreetBike(this.world, handoff.bike)
         : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
         : candidate instanceof RideTraveller && handoff.target
         ? (candidate.board(this.world, handoff.target, !!handoff.vessel), true)
+        : candidate instanceof PlaneTraveller && handoff.plane
+        ? candidate.board(this.world, handoff.plane)
+        : candidate instanceof WalkTraveller && handoff.parachute
+        ? (candidate.startParachute(
+            this.world, handoff.x, handoff.z, handoff.parachute.y,
+            handoff.parachute.vx, handoff.parachute.vz, handoff.parachute.yaw,
+          ), true)
         : candidate.place(this.world, handoff.x, handoff.z, true, handoff.exact ? { yaw: handoff.yaw } : undefined);
       if (ok) {
         next = candidate;
@@ -1390,6 +1408,43 @@ export class ExploreMode {
       const character = old.takeCharacter();
       if (character) next.acceptCharacter(character);
     }
+    if (next instanceof PlaneTraveller && handoff.plane) {
+      if (handoff.plane.landedId !== undefined) this.landedPlanes.take(handoff.plane.landedId);
+      else if (handoff.plane.airportId !== undefined && handoff.plane.standIndex !== undefined) {
+        this.world.airTraffic?.claimPlane(handoff.plane.airportId, handoff.plane.standIndex);
+      }
+    }
+    if (old instanceof PlaneTraveller) {
+      if (handoff.parachute) {
+        const airportId = old.airportId;
+        const standIndex = old.standIndex;
+        this.landedPlanes.addGliding({
+          kind: old.planeKind,
+          livery: old.livery,
+          x: old.x,
+          y: old.y,
+          z: old.z,
+          yaw: old.yaw,
+          pitch: old.pitch,
+          roll: old.roll,
+          speed: old.v,
+          onDone: airportId !== undefined && standIndex !== undefined
+            ? () => this.world.airTraffic?.releasePlane(airportId, standIndex)
+            : undefined,
+        });
+      } else {
+        this.landedPlanes.park({
+          kind: old.planeKind,
+          livery: old.livery,
+          x: old.x,
+          z: old.z,
+          y: old.y,
+          yaw: old.yaw,
+          airportId: old.airportId,
+          standIndex: old.standIndex,
+        });
+      }
+    }
     // Out of a sinking car: the swimmer watches it go down, and clears it away once it is under.
     const wreck = old instanceof CarTraveller && next instanceof SwimTraveller ? old.abandon() : null;
     if (wreck) (next as SwimTraveller).adoptWreck(wreck);
@@ -1399,7 +1454,7 @@ export class ExploreMode {
     }
     this.world.traffic.setPlayer(null);
     // Step out facing the way the car was going.
-    if (next instanceof WalkTraveller || next instanceof SwimTraveller) next.face(handoff.yaw);
+    if ((next instanceof WalkTraveller && !handoff.parachute) || next instanceof SwimTraveller) next.face(handoff.yaw);
     this.mount(next);
     this.snapCamera = false;
     this.onChange?.(next.kind);
@@ -1419,6 +1474,11 @@ export class ExploreMode {
   /** The bikes standing in the town's streets, for the explorer to ride. */
   setStreetBikes(bikes: StreetBikes): void {
     this.world.bikes = bikes;
+  }
+
+  /** Lets walkers board parked planes at the town's airports. */
+  setAirTraffic(airTraffic: AirTraffic): void {
+    this.world.airTraffic = airTraffic;
   }
 
   /** The vehicle being driven ran into something loose and lost `loss` of its speed. */
@@ -1529,7 +1589,7 @@ export class ExploreMode {
     const position = t instanceof WalkTraveller ? t.getResumePosition() : { x: t.x, z: t.z, yaw: t.yaw };
     this.lastStreet.remember({
       cityId, kind: t.kind, ...position,
-      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller ? t.y : undefined,
+      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller || t instanceof PlaneTraveller ? t.y : undefined,
     });
   }
 
@@ -1576,7 +1636,7 @@ export class ExploreMode {
     this.aircraftPicker.querySelector('select')!.value = this.helicopter;
     const kind = LastStreetMemory.returnKind(last.kind);
     const session = (k: ExploreKind): ExploreSession => ({
-      cityId: state.id, kind: k, ...at, yaw: last.yaw, y: k === 'fly' ? last.y : undefined,
+      cityId: state.id, kind: k, ...at, yaw: last.yaw, y: k === 'fly' || k === 'plane' ? last.y : undefined,
       view: last.view, helicopter: last.helicopter,
     });
     // Resume exactly, or at the nearest suitable spot; a vehicle that cannot go back there comes back on foot.
@@ -1692,6 +1752,7 @@ export class ExploreMode {
     this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot, this.traveller);
     this.signs.update(this.traveller);
     this.gunfire.update(dt);
+    this.landedPlanes.update(dt);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
     if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat' || traveller.kind === 'swim') {
@@ -1951,7 +2012,7 @@ export class ExploreMode {
 
     const r = css / 2;
     // Zoom out with altitude when flying.
-    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller ? 1 + Math.min(2, me.altitude / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
+    const radius = MAP_RADIUS_CELLS * (me instanceof FlyTraveller || me instanceof PlaneTraveller ? 1 + Math.min(2, me.altitude / 8) : me.kind === 'walk' ? 0.6 : me.kind === 'train' ? 1.4 : 1);
     const scale = r / radius;
     // Turn the map so the way ahead, (cos, -sin) of the heading on the canvas, points up.
     const heading = me.heading ?? me.yaw;
