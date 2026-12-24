@@ -30,47 +30,37 @@ function walker() {
   return { t, run };
 }
 
-test('W walks straight on with the camera behind; S backs off without turning round', () => {
-  for (const [input, course] of [[{ forward: true }, 0.4], [{ back: true }, 0.4 + Math.PI]] as const) {
+test('WASD moves relative to the camera without rotating the camera view (GTA-style)', () => {
+  const cases = [
+    [{ forward: true }, 0.4, 'W walks away from camera'],
+    [{ back: true }, 0.4 + Math.PI, 'S turns and walks toward camera'],
+    [{ left: true }, 0.4 + Math.PI / 2, 'A turns and walks left of camera'],
+    [{ right: true }, 0.4 - Math.PI / 2, 'D turns and walks right of camera'],
+    [{ forward: true, left: true }, 0.4 + Math.PI / 4, 'W+A walks diagonally left-forward'],
+  ] as const;
+  for (const [input, expectedDir, label] of cases) {
     const { t, run } = walker();
-    run(input, 2);
-    assert.ok(Math.abs(turned(0.4, t.yaw)) < 1e-6, 'still faces the same way');
-    assert.ok(Math.abs(turned(t.heading, t.yaw)) < 0.02, 'the camera is behind');
+    run(input, 1.5);
+    assert.ok(Math.abs(turned(0.4, t.heading)) < 1e-9, `${label}: camera heading stays fixed`);
+    assert.ok(Math.abs(turned(expectedDir, t.yaw)) < 0.02, `${label}: body turns to travel direction`);
     const moved = Math.atan2(-(t.z - 50), t.x - 50);
-    assert.ok(Math.abs(turned(course, moved)) < 1e-6, 'and went straight');
+    assert.ok(Math.abs(turned(expectedDir, moved)) < 0.02, `${label}: moves straight along travel direction`);
+    assert.ok(t.v > 0.1, `${label}: actually walks`);
   }
 });
 
-test('A/D turn the walker by how long they are held, and the camera follows', () => {
-  for (const [input, sign] of [[{ left: true }, 1], [{ right: true }, -1]] as const) {
-    const tap = walker();
-    tap.run(input, 0.1);
-    tap.run({}, 1);
-    const nudge = turned(0.4, tap.t.yaw) * sign;
-    assert.ok(nudge > 0.05 && nudge < 0.25, `a tap nudges (${nudge.toFixed(3)} rad)`);
-    const hold = walker();
-    hold.run(input, 0.5);
-    const half = turned(0.4, hold.t.yaw) * sign;
-    assert.ok(half > nudge * 3 && half < Math.PI / 2, `a hold turns further (${half.toFixed(3)} rad)`);
-    hold.run(input, 0.5);
-    assert.ok(turned(0.4, hold.t.yaw) * sign > half + 1, 'and keeps turning faster');
-    hold.run({}, 2);
-    assert.ok(Math.abs(turned(hold.t.heading, hold.t.yaw)) < 0.02, 'the camera comes round behind');
-    assert.equal(hold.t.v, 0, 'turning on the spot');
-  }
-});
-
-test('dragging circles a standing walker, and steers a walking one', () => {
+test('dragging orbits a standing walker, and steers relative to the new camera view while walking', () => {
   const { t, run } = walker();
   t.update(1 / 60, { ...idle, lookX: 200 }, world);
   run({}, 3);
-  assert.equal(t.yaw, 0.4);
+  assert.equal(t.yaw, 0.4, 'standing body stays put when looking around');
   assert.ok(Math.abs(t.heading - (0.4 - 1)) < 1e-9, 'the camera stays where it was dragged');
   run({ forward: true }, 1);
+  assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'pressing W walks along the dragged camera view');
   t.update(1 / 60, { ...idle, forward: true, lookX: 100 }, world);
   run({ forward: true }, 1);
-  assert.ok(Math.abs(turned(0.4 - 1.5, t.yaw)) < 1e-6);
-  assert.ok(Math.abs(turned(t.heading, t.yaw)) < 1e-6);
+  assert.ok(Math.abs(turned(0.4 - 1.5, t.yaw)) < 1e-6, 'dragging while holding W steers to the new look direction');
+  assert.ok(Math.abs(turned(t.heading, t.yaw)) < 1e-6, 'camera stays at the dragged heading');
 });
 
 test('zooming out moves the walker\'s camera back', () => {

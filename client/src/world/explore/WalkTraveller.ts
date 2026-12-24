@@ -22,18 +22,8 @@ const WALK = 0.19;
 const RUN = 0.55;
 const BACKWARD = 0.12;
 const ACCEL = 1.5;
-/** How fast the body turns to the way it is told to walk, in radians per second. */
-const TURN_RATE = 9;
-/**
- * A/D turn the walker from behind: radians per second at the first touch, and
- * once held for TURN_RAMP seconds, so a tap nudges and a hold swings round.
- */
-const TURN_SLOW = 1.1;
-const TURN_FAST = 3.4;
-const TURN_RAMP = 0.45;
-/** How quickly the camera swings round behind the walker, and its top speed in radians per second. */
-const FOLLOW_RATE = 4;
-const FOLLOW_MAX = 4;
+/** How fast the body turns to face the direction it is moving, in radians per second. */
+const TURN_RATE = 12;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
@@ -115,15 +105,8 @@ export class WalkTraveller implements Traveller {
   z = 0;
   /** Where the body faces. */
   yaw = 0;
-  /** Where the camera looks; a newly pressed direction goes by it. */
+  /** Where the camera looks; controlled independently from movement (GTA-style). */
   heading = 0;
-  /** Where the held keys lead. Fixed when they change, so the camera can swing round without bending the path. */
-  private way: number | null = null;
-  /** Which way A/D is held (1 left, -1 right) and for how long, in seconds. */
-  private turnSide = 0;
-  private turnHeld = 0;
-  /** The camera is swinging round behind the body. */
-  private following = false;
   /** The way the last step went. */
   private course = 0;
   private world: ExploreWorld | null = null;
@@ -279,8 +262,6 @@ export class WalkTraveller implements Traveller {
   /** Turns the body and the camera behind it to `yaw`. */
   face(yaw: number): void {
     this.yaw = this.heading = this.course = yaw;
-    this.way = null;
-    this.following = false;
   }
 
   /**
@@ -511,8 +492,8 @@ export class WalkTraveller implements Traveller {
     const lift = this.aimHold > 0 ? 0 : this.sightLift();
     this.lift += (lift - this.lift) * (1 - Math.exp(-dt * (lift > this.lift ? LIFT_IN : LIFT_OUT)));
 
-    // The body goes where the keys lead and the camera comes round behind it;
-    // dragging steers, or circles a standing figure.
+    // Camera-relative movement (GTA-style): look (`heading`) and movement direction are independent.
+    // Dragging rotates the camera; WASD moves relative to where the camera looks without turning it.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
     this.sprintBoost = Math.max(0, this.sprintBoost - dt);
     if (this.gun && input.aim) {
@@ -526,50 +507,23 @@ export class WalkTraveller implements Traveller {
     this.cooldown = Math.max(0, this.cooldown - dt);
     const aiming = !!(this.gun && (input.aim || this.aimHold > 0));
     this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
-    // With the gun up the body faces where the camera looks, and steps sideways and back.
+    // In first-person or with the gun up, the body faces where the camera looks and strafes/backpedals.
     const eyes = this.view === 1 || aiming;
-    // From behind, A/D turn the walker: a tap nudges, a held key swings round
-    // faster and faster. W walks the way it faces, S backs off without turning round.
-    const turnKey = eyes ? 0 : aside;
-    this.turnHeld = turnKey && turnKey === this.turnSide ? this.turnHeld + dt : 0;
-    this.turnSide = turnKey;
-    if (eyes || (!ahead && !aside)) {
-      this.way = null;
-    } else {
-      // A fresh press of W sets off where the camera looks; anything else turns from where the body faces.
-      if (this.way === null) this.way = ahead > 0 ? this.heading : this.yaw;
-      const ramp = Math.min(1, this.turnHeld / TURN_RAMP);
-      const rate = TURN_SLOW + (TURN_FAST - TURN_SLOW) * ramp * ramp * (3 - 2 * ramp);
-      this.way += turnKey * rate * dt - input.lookX * LOOK_RATE;
-    }
     if (this.view === 1) this.yaw = this.heading;
     else if (aiming) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
       const boost = this.sprintBoost > 0 ? 1.35 : 1;
       const steep = (world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
+      const moveDir = this.heading + Math.atan2(aside, ahead);
+      this.course = moveDir;
       if (eyes) {
-        this.course = this.heading + Math.atan2(aside, ahead);
         target = this.jet ? JET_SPEED : (ahead < 0 ? BACKWARD : input.shift ? RUN : WALK) * steep;
       } else {
-        const way = this.way!;
-        this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, way), -TURN_RATE * dt, TURN_RATE * dt);
-        if (ahead > 0) {
-          this.course = this.yaw;
-          // Turn round on the spot rather than in an arc.
-          target = (this.jet ? JET_SPEED : (input.shift ? RUN : WALK) * steep) * Math.max(0, Math.cos(angleDelta(this.yaw, way)));
-        } else if (ahead < 0) {
-          this.course = this.yaw + Math.PI;
-          target = this.jet ? JET_SPEED * 0.5 : BACKWARD * (input.shift ? 1.5 : 1) * steep;
-        }
+        this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, moveDir), -TURN_RATE * dt, TURN_RATE * dt);
+        const align = Math.max(0, Math.cos(angleDelta(this.yaw, moveDir)));
+        target = (this.jet ? JET_SPEED : (input.shift ? RUN : WALK) * steep) * (0.2 + 0.8 * align);
       }
-    }
-    if (this.way !== null) this.following = true;
-    else if (eyes || input.lookX) this.following = false;
-    if (this.following) {
-      const off = angleDelta(this.heading, this.way ?? this.yaw);
-      const most = FOLLOW_MAX * dt;
-      this.heading += THREE.MathUtils.clamp(off * (1 - Math.exp(-dt * FOLLOW_RATE)), -most, most);
     }
     this.v = approach(this.v, target, (this.jet ? JET_ACCEL : ACCEL) * dt);
 
