@@ -175,6 +175,60 @@ export class Gunfire {
     this.onShot?.(0.1);
   }
 
+  /**
+   * Executes a close-range melee strike (bare-hands punch or baseball bat swing)
+   * from `(x, z)` along unit `(dirX, dirZ)`. Knocks back pedestrians/officers in
+   * the forward arc and dents nearby cars; returns true if a target was struck.
+   */
+  melee(kind: 'fists' | 'bat', x: number, z: number, dirX: number, dirZ: number, world: ExploreWorld, power: number): boolean {
+    const reach = kind === 'bat' ? 0.36 : 0.24;
+    const minDot = kind === 'bat' ? 0.2 : 0.35;
+    let struck = false;
+
+    // Hit pedestrians & police officers in the forward strike arc.
+    const walkers = (this.targets?.people() ?? []).filter(w => w.presence >= 0.5);
+    let hits = 0;
+    const maxHits = kind === 'bat' ? 3 : 1;
+    for (const w of walkers) {
+      if (hits >= maxHits) break;
+      const dx = w.x - x, dz = w.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > reach || dist < 1e-6) continue;
+      const dot = (dx * dirX + dz * dirZ) / dist;
+      if (dot < minDot) continue;
+      if (this.targets?.shoot(w, dx / dist, dz / dist, power)) {
+        this.onVictim?.();
+        struck = true;
+        hits++;
+        const impact = new THREE.Vector3(w.x * CELL_SIZE, world.groundY(w.x, w.z) + HUMAN_HEIGHT * w.scale * 0.65, w.z * CELL_SIZE);
+        this.puff(impact, kind === 'bat' ? 0xffe0a8 : 0xe8e2d8, kind === 'bat' ? 0.045 : 0.03, 0.04, kind === 'bat');
+      }
+    }
+
+    // Strike nearby parked/moving vehicles (dents hood/door with a thud).
+    if (!struck) {
+      for (const car of world.traffic.getCars()) {
+        const dx = car.x - x, dz = car.z - z;
+        const extents = bodyExtents(car.mesh);
+        const carReach = reach + Math.max(extents.halfLength, extents.halfWidth);
+        const dist = Math.hypot(dx, dz);
+        if (dist > carReach || dist < 1e-6) continue;
+        const dot = (dx * dirX + dz * dirZ) / dist;
+        if (dot < minDot) continue;
+        const hitX = x + dirX * Math.min(dist, reach);
+        const hitZ = z + dirZ * Math.min(dist, reach);
+        damageVehicle(car.mesh, hitX, hitZ, dirX, dirZ, CAR_DENT * power * (kind === 'bat' ? 1.35 : 0.6), CELL_SIZE);
+        const impact = new THREE.Vector3(hitX * CELL_SIZE, world.groundY(hitX, hitZ) + 0.08, hitZ * CELL_SIZE);
+        this.puff(impact, 0xffd27a, kind === 'bat' ? 0.032 : 0.02, 0.02, true);
+        struck = true;
+        break;
+      }
+    }
+
+    if (struck) world.onCrash?.(kind === 'bat' ? 0.45 : 0.25);
+    return struck;
+  }
+
   private streakTo(from: THREE.Vector3, to: THREE.Vector3): void {
     const t = this.tracers[this.nextTracer];
     this.nextTracer = (this.nextTracer + 1) % TRACERS;

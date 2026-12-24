@@ -137,6 +137,16 @@ export class PlayerFigure {
     this.avatar.setReloadProgress(progress);
   }
 
+  /** Starts a bare-hands punch (combo 0..2) or baseball bat swing (combo 0..1). */
+  triggerMelee(kind: 'fists' | 'bat', combo: number): void {
+    this.avatar.triggerMelee(kind, combo);
+  }
+
+  /** Sets the fighting guard / batting ready stance weight (0..1). */
+  setCombatGuard(weight: number): void {
+    this.avatar.setCombatGuard(weight);
+  }
+
   /** Where the carried gun's barrel ends, in the world; false when none is in sight. */
   muzzle(out: THREE.Vector3): boolean {
     return this.group.visible && this.avatar.muzzle(out);

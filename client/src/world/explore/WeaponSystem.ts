@@ -1,10 +1,10 @@
 import {
-  AMMO_SPECS, USABLE_ITEMS, defaultAmmoFor, isUsableItemId, usableItemSpec,
+  AMMO_SPECS, USABLE_ITEMS, defaultAmmoFor, isMeleeWeapon, isUsableItemId, usableItemSpec,
   type AmmoCount, type AmmoSpec, type GunShape, type UsableItemId, type UsableItemSpec,
 } from './PlayerWallet.js';
 
 export {
-  AMMO_SPECS, USABLE_ITEMS, defaultAmmoFor, isUsableItemId, usableItemSpec,
+  AMMO_SPECS, USABLE_ITEMS, defaultAmmoFor, isMeleeWeapon, isUsableItemId, usableItemSpec,
   type AmmoCount, type AmmoSpec, type UsableItemId, type UsableItemSpec,
 };
 
@@ -22,6 +22,7 @@ export interface SightSpec {
 }
 
 export const SIGHT_SPECS: Record<GunShape, SightSpec> = {
+  bat: { kind: 'iron', zoom: 1, spreadMultiplier: 1, label: 'Melee' },
   pistol: { kind: 'iron', zoom: 1.08, spreadMultiplier: 0.82, label: 'Iron Sights' },
   revolver: { kind: 'iron', zoom: 1.12, spreadMultiplier: 0.78, label: 'Target Iron' },
   smg: { kind: 'reflex', zoom: 1.18, spreadMultiplier: 0.68, label: 'Red Dot' },
@@ -70,7 +71,7 @@ export class ReloadController {
   /** Starts reloading `gun` if its magazine is not full and reserve ammo exists. */
   start(gun: GunShape, ammo: AmmoCount): boolean {
     const spec = AMMO_SPECS[gun];
-    if (this.gun === gun) return false;
+    if (this.gun === gun || spec.magSize <= 0) return false;
     if (ammo.mag >= spec.magSize || ammo.reserve <= 0) return false;
     this.gun = gun;
     this.elapsed = 0;
@@ -105,6 +106,7 @@ export class ReloadController {
 
 /** Short display names and category badges for each gun shape. */
 export const GUN_LABELS: Record<GunShape, { short: string; full: string; icon: string }> = {
+  bat: { short: 'Baseball bat', full: 'Hardwood baseball bat', icon: '⚾' },
   pistol: { short: 'Glock 17', full: '9 mm pistol (Glock 17)', icon: '🔫' },
   revolver: { short: 'Korth .357', full: 'Korth revolver', icon: '🔫' },
   smg: { short: 'Uzi SMG', full: 'Suppressed Uzi', icon: '⚡' },

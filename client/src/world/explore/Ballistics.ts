@@ -15,6 +15,7 @@ export interface GunSpec {
 }
 
 export const GUN_SPECS: Record<GunShape, GunSpec> = {
+  bat: { interval: 0.52, range: 0.34, pellets: 1, spread: 0.08, power: 0.75 },
   pistol: { interval: 0.28, range: 12, pellets: 1, spread: 0.012, power: 0.35 },
   revolver: { interval: 0.5, range: 14, pellets: 1, spread: 0.008, power: 0.6 },
   smg: { interval: 0.085, range: 10, pellets: 1, spread: 0.03, power: 0.3 },

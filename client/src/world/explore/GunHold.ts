@@ -21,6 +21,7 @@ export interface GunHold {
  * `forend` from these points.
  */
 export const GUN_HOLDS: Record<GunShape, GunHold> = {
+  bat: { twoHanded: false, forend: [0.16, 0, 0], butt: null },
   pistol: { twoHanded: false, forend: [0.06, -0.03, 0], butt: null },
   revolver: { twoHanded: false, forend: [0.07, -0.03, 0], butt: null },
   // Uzi: left hand cups the front receiver / lower guard ahead of the grip.
@@ -97,6 +98,7 @@ export interface GunRecoilSpec {
 }
 
 export const GUN_RECOIL: Record<GunShape, GunRecoilSpec> = {
+  bat: { kickBack: 0, muzzleRise: 0, rollKick: 0, shoulderPunch: 0.08, cameraKick: 0.018, stiffness: 180, damping: 16, actionCycle: 0 },
   pistol: { kickBack: 0.032, muzzleRise: 0.17, rollKick: 0.03, shoulderPunch: 0.04, cameraKick: 0.014, stiffness: 260, damping: 20, actionCycle: 0 },
   revolver: { kickBack: 0.046, muzzleRise: 0.25, rollKick: 0.05, shoulderPunch: 0.065, cameraKick: 0.024, stiffness: 210, damping: 17, actionCycle: 0 },
   smg: { kickBack: 0.022, muzzleRise: 0.085, rollKick: 0.055, shoulderPunch: 0.028, cameraKick: 0.008, stiffness: 320, damping: 23, actionCycle: 0 },

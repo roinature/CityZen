@@ -67,7 +67,10 @@ export function shopKindFor(roll: number): ShopKind {
 }
 
 export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'gigant';
-export type GunShape = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'hk416' | 'sniper';
+export type GunShape = 'bat' | 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'hk416' | 'sniper';
+
+/** Whether this weapon is a melee weapon (no ammunition, reload, or firearm optics). */
+export const isMeleeWeapon = (shape: GunShape | null | undefined): boolean => shape === 'bat';
 
 /** Ammunition and reload parameters for a firearm. */
 export interface AmmoSpec {
@@ -86,6 +89,7 @@ export interface AmmoSpec {
 }
 
 export const AMMO_SPECS: Record<GunShape, AmmoSpec> = {
+  bat: { magSize: 0, startReserve: 0, maxReserve: 0, reloadSeconds: 0, packSize: 0, caliber: 'Melee' },
   pistol: { magSize: 17, startReserve: 51, maxReserve: 170, reloadSeconds: 1.35, packSize: 34, caliber: '9mm' },
   revolver: { magSize: 6, startReserve: 24, maxReserve: 72, reloadSeconds: 1.8, packSize: 18, caliber: '.357' },
   smg: { magSize: 32, startReserve: 96, maxReserve: 256, reloadSeconds: 1.6, packSize: 64, caliber: '9mm SMG' },
@@ -240,7 +244,8 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'car-kansai', shop: 'cars', name: 'Kansai Spirit', price: 28000, note: 'Fast saloon · 230 km/h', car: 'kansai', paint: 0x1d1f24 },
   { id: 'car-cheetah', shop: 'cars', name: 'Cheetah', price: 85000, note: 'Supercar · 280 km/h', car: 'cheetah', paint: 0xe0a23a },
 
-  // Guns: bought once; one is carried at a time.
+  // Guns & melee weapons: bought once; one is carried at a time.
+  { id: 'gun-bat', shop: 'guns', name: 'Baseball bat', price: 85, note: 'Hardwood slugger · heavy melee swings', gun: 'bat' },
   { id: 'gun-pistol', shop: 'guns', name: '9 mm pistol', price: 450, note: 'Compact sidearm', gun: 'pistol' },
   { id: 'gun-revolver', shop: 'guns', name: 'Revolver', price: 700, note: 'Six shots, long barrel', gun: 'revolver' },
   { id: 'gun-smg', shop: 'guns', name: 'Submachine gun', price: 1400, note: 'Short and boxy', gun: 'smg' },

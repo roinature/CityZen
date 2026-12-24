@@ -88,6 +88,10 @@ export class PersonAvatar {
   private reloadProgress = 0;
   /** Smooth draw/equip transition (0 = holstered/low, 1 = ready). */
   private equipBlend = 1;
+  /** Active melee swing (bare-hands punch combo or baseball bat swing). */
+  private melee: { kind: 'fists' | 'bat'; combo: number; elapsed: number; duration: number } | null = null;
+  /** Combat guard weight (0 = relaxed, 1 = fists up / bat ready on shoulder). */
+  private guard = 0;
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
@@ -169,6 +173,10 @@ export class PersonAvatar {
     this.idleTime += dt;
     this.recoil.update(dt, this.look?.gun);
     if (this.equipBlend < 1) this.equipBlend = Math.min(1, this.equipBlend + dt * 3.4);
+    if (this.melee) {
+      this.melee.elapsed += dt;
+      if (this.melee.elapsed >= this.melee.duration) this.melee = null;
+    }
     if (rise !== null) {
       // The gait waits where it was, to carry on from there after landing.
       if (!this.flying) this.leapt = rise > 0;
@@ -206,6 +214,17 @@ export class PersonAvatar {
   /** Updates the active reload choreography progress (0 when not reloading, 0..1 while reloading). */
   setReloadProgress(progress: number): void {
     this.reloadProgress = THREE.MathUtils.clamp(progress, 0, 1);
+  }
+
+  /** Starts a bare-hands punch (combo 0..2) or baseball bat swing (combo 0..1). */
+  triggerMelee(kind: 'fists' | 'bat', combo: number): void {
+    const duration = kind === 'bat' ? 0.48 : combo === 2 ? 0.42 : 0.32;
+    this.melee = { kind, combo, elapsed: 0, duration };
+  }
+
+  /** Sets the melee guard/ready stance weight (0 = relaxed, 1 = fists raised / bat cocked). */
+  setCombatGuard(weight: number): void {
+    this.guard = THREE.MathUtils.clamp(weight, 0, 1);
   }
 
   /**
@@ -880,7 +899,247 @@ export class PersonAvatar {
     this.mixer!.update(0);
     this.plant();
     if (this.twoHandedCarry()) this.holdTwoHanded(null, 0);
+    else if (this.look?.gun === 'bat' && this.gun && this.carRig && !this.seated && !this.swimming) this.holdBat();
+    else if (!this.look?.gun && this.carRig && !this.seated && !this.swimming && (this.guard > 0.01 || this.melee?.kind === 'fists')) this.holdFists();
     else if (this.gun && this.carRig && !this.seated && !this.swimming && this.reloadProgress > 0) this.holdPistolAim(null, 0);
+  }
+
+  /**
+   * Bare-hands fighting: boxer's guard (both fists up protecting chin/cheek) and
+   * a 3-hit combo (0: left jab, 1: right cross, 2: left power hook).
+   */
+  private holdFists(): void {
+    const figure = this.figure!, rig = this.carRig!;
+    const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');
+    const handL = figure.getObjectByName('Bip01_L_Hand'), fingerL = figure.getObjectByName('Bip01_L_Finger1');
+    if (!handR || !fingerR || !handL || !fingerL) return;
+    const active = this.melee?.kind === 'fists' ? this.melee : null;
+    const g = active ? 1 : THREE.MathUtils.smoothstep(this.guard, 0, 1);
+    if (g <= 0.005) return;
+
+    const { smoothstep } = THREE.MathUtils;
+    const p = active ? Math.min(1, active.elapsed / active.duration) : 0;
+    // Strike envelope: brief windup (0..0.20), fast punch (0.20..0.46), hold (0.46..0.56), recover (0.56..1.0).
+    const windup = active ? smoothstep(p, 0, 0.18) * (1 - smoothstep(p, 0.18, 0.34)) : 0;
+    const ext = active ? smoothstep(p, 0.18, 0.44) * (1 - smoothstep(p, 0.54, 1.0)) : 0;
+    const combo = active ? active.combo % 3 : -1;
+
+    this.group.updateWorldMatrix(true, true);
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const axisZ = new THREE.Vector3(0, 0, 1);
+    const spine1 = figure.getObjectByName('Bip01_Spine1');
+    const spine2 = figure.getObjectByName('Bip01_Spine2');
+    const neck = figure.getObjectByName('Bip01_Neck');
+    const head = figure.getObjectByName('Bip01_Head');
+
+    // Boxer stance: slight left-lead blade + dynamic torso drive on each punch.
+    let torsoYaw = 0.24 * g;
+    let torsoLean = -0.08 * g;
+    if (combo === 0) {
+      torsoYaw += 0.12 * windup - 0.38 * ext;
+      torsoLean -= 0.10 * ext;
+    } else if (combo === 1) {
+      torsoYaw += -0.18 * windup + 0.52 * ext;
+      torsoLean -= 0.14 * ext;
+    } else if (combo === 2) {
+      torsoYaw += 0.28 * windup - 0.58 * ext;
+      torsoLean += 0.06 * ext;
+    }
+    this.rotateBoneInGroup(spine1, axisY, torsoYaw);
+    this.rotateBoneInGroup(spine2, axisZ, torsoLean);
+    this.rotateBoneInGroup(neck, axisY, -torsoYaw * 0.45);
+    this.rotateBoneInGroup(head, axisY, -torsoYaw * 0.45);
+    this.group.updateWorldMatrix(true, true);
+
+    const mid = new THREE.Vector3();
+    const sl = figure.getObjectByName('Bip01_L_UpperArm'), sr = figure.getObjectByName('Bip01_R_UpperArm');
+    if (sl && sr) {
+      const toGroup = this.group.matrixWorld.clone().invert();
+      mid.copy(sl.getWorldPosition(new THREE.Vector3()).add(sr.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5).applyMatrix4(toGroup)).divideScalar(this.unit);
+    } else mid.copy(this.shoulderMid);
+
+    // Subtle boxer guard bob.
+    const bob = Math.sin(this.idleTime * 5.2) * 0.014 * g * (1 - ext);
+    const leftBody = new THREE.Vector3(0.30, -0.05 + bob, -0.14);
+    const rightBody = new THREE.Vector3(0.20, -0.06 - bob * 0.6, 0.16);
+    if (combo === 0) {
+      // Left jab: snap straight out ahead.
+      leftBody.lerp(new THREE.Vector3(0.23, -0.07, -0.16), windup);
+      leftBody.lerp(new THREE.Vector3(0.66, -0.02, -0.03), ext);
+      rightBody.lerp(new THREE.Vector3(0.17, -0.05, 0.14), ext);
+    } else if (combo === 1) {
+      // Right cross: drive straight through with power.
+      rightBody.lerp(new THREE.Vector3(0.12, -0.08, 0.22), windup);
+      rightBody.lerp(new THREE.Vector3(0.68, -0.01, 0.01), ext);
+      leftBody.lerp(new THREE.Vector3(0.19, -0.07, -0.17), ext);
+    } else if (combo === 2) {
+      // Left power hook / uppercut arc.
+      leftBody.lerp(new THREE.Vector3(0.16, -0.16, -0.32), windup);
+      leftBody.lerp(new THREE.Vector3(0.56, 0.07, 0.10), ext);
+      rightBody.lerp(new THREE.Vector3(0.16, -0.07, 0.18), ext);
+    }
+
+    const leftWorld = mid.clone().add(leftBody).multiplyScalar(this.unit).applyMatrix4(this.group.matrixWorld);
+    const rightWorld = mid.clone().add(rightBody).multiplyScalar(this.unit).applyMatrix4(this.group.matrixWorld);
+    rig.reachForDoor(leftWorld, g, 'L', true, new THREE.Vector3(-0.25, -1.0, -0.55));
+    rig.reachForDoor(rightWorld, g, 'R', true, new THREE.Vector3(-0.25, -1.0, 0.55));
+
+    // Clench both hands into tight fists.
+    const fistCurl = {
+      Finger01: 0.65 * g, Finger02: 0.70 * g,
+      Finger1: 1.05 * g, Finger11: 1.25 * g, Finger12: 0.95 * g,
+      Finger2: 1.10 * g, Finger21: 1.30 * g, Finger22: 1.00 * g,
+      Finger3: 1.10 * g, Finger31: 1.30 * g, Finger32: 1.00 * g,
+      Finger4: 1.05 * g, Finger41: 1.25 * g, Finger42: 0.95 * g,
+    };
+    this.curlFingers(figure, 'L', fistCurl);
+    this.curlFingers(figure, 'R', fistCurl);
+    this.group.updateWorldMatrix(true, true);
+  }
+
+  /**
+   * Baseball bat carry, two-handed batting ready stance, and 2-hit swing combo
+   * (0: forehand home-run swing right->left, 1: backhand return swing left->right).
+   */
+  private holdBat(): void {
+    const figure = this.figure!, gun = this.gun!, rig = this.carRig!;
+    const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');
+    const handL = figure.getObjectByName('Bip01_L_Hand'), fingerL = figure.getObjectByName('Bip01_L_Finger1');
+    if (!handR || !fingerR || !handL || !fingerL) return;
+
+    const active = this.melee?.kind === 'bat' ? this.melee : null;
+    const ready = active ? 1 : THREE.MathUtils.smoothstep(this.guard, 0, 1);
+    const { smoothstep } = THREE.MathUtils;
+    const p = active ? Math.min(1, active.elapsed / active.duration) : 0;
+    const backhand = active ? (active.combo % 2) === 1 : false;
+
+    this.group.updateWorldMatrix(true, true);
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const axisZ = new THREE.Vector3(0, 0, 1);
+
+    // Torso twist for batting stance & swing follow-through.
+    let torsoYaw = -0.22 * ready;
+    let torsoLean = -0.06 * ready;
+    if (active) {
+      const coil = smoothstep(p, 0, 0.24) * (1 - smoothstep(p, 0.24, 0.42));
+      const whip = smoothstep(p, 0.22, 0.56) * (1 - smoothstep(p, 0.66, 1.0));
+      if (!backhand) {
+        torsoYaw = -0.22 - 0.38 * coil + 0.96 * whip;
+        torsoLean = -0.12 * whip;
+      } else {
+        torsoYaw = 0.24 + 0.32 * coil - 0.88 * whip;
+        torsoLean = -0.10 * whip;
+      }
+    }
+    this.rotateBoneInGroup(figure.getObjectByName('Bip01_Spine1'), axisY, torsoYaw);
+    this.rotateBoneInGroup(figure.getObjectByName('Bip01_Spine2'), axisZ, torsoLean);
+    this.rotateBoneInGroup(figure.getObjectByName('Bip01_Neck'), axisY, -torsoYaw * 0.4);
+    this.rotateBoneInGroup(figure.getObjectByName('Bip01_Head'), axisY, -torsoYaw * 0.4);
+    this.group.updateWorldMatrix(true, true);
+    const groupQ = this.group.getWorldQuaternion(new THREE.Quaternion());
+
+    // Carry pose (relaxed at right side) -> Ready pose (cocked over right shoulder) -> Swing arc.
+    const sway = Math.sin(this.phase * Math.PI * 4) * this.moving * (1 - ready);
+    const carryGrip = new THREE.Vector3(0.14, -0.34 + 0.015 * sway, 0.22);
+    const carryBarrel = new THREE.Vector3(0.52, 0.78, 0.18).normalize();
+    const readyGrip = new THREE.Vector3(0.16, -0.04, 0.22);
+    const readyBarrel = new THREE.Vector3(-0.22, 0.86, 0.45).normalize();
+
+    const gripBody = carryGrip.clone().lerp(readyGrip, ready);
+    const barrelBody = carryBarrel.clone().lerp(readyBarrel, ready).normalize();
+
+    if (active) {
+      const wind = smoothstep(p, 0, 0.26);
+      const strike = smoothstep(p, 0.24, 0.56);
+      const ret = smoothstep(p, 0.66, 1.0);
+      if (!backhand) {
+        // Forehand: right shoulder -> straight out front -> left follow-through -> ready.
+        const p0 = new THREE.Vector3(0.08, 0.02, 0.28);
+        const pMid = new THREE.Vector3(0.44, -0.05, 0.02);
+        const pEnd = new THREE.Vector3(0.22, -0.02, -0.24);
+        const b0 = new THREE.Vector3(-0.45, 0.68, 0.58).normalize();
+        const bMid = new THREE.Vector3(1.0, -0.06, 0.04).normalize();
+        const bEnd = new THREE.Vector3(-0.22, 0.36, -0.90).normalize();
+        const g1 = readyGrip.clone().lerp(p0, wind);
+        const g2 = strike < 0.5 ? p0.clone().lerp(pMid, strike * 2) : pMid.clone().lerp(pEnd, (strike - 0.5) * 2);
+        const b1 = readyBarrel.clone().lerp(b0, wind).normalize();
+        const b2 = (strike < 0.5 ? b0.clone().lerp(bMid, strike * 2) : bMid.clone().lerp(bEnd, (strike - 0.5) * 2)).normalize();
+        gripBody.copy(p < 0.24 ? g1 : g2).lerp(readyGrip, ret);
+        barrelBody.copy(p < 0.24 ? b1 : b2).lerp(readyBarrel, ret).normalize();
+      } else {
+        // Backhand: left side -> straight out front -> right follow-through -> ready.
+        const p0 = new THREE.Vector3(0.16, -0.04, -0.26);
+        const pMid = new THREE.Vector3(0.42, -0.05, -0.02);
+        const pEnd = new THREE.Vector3(0.14, 0.02, 0.28);
+        const b0 = new THREE.Vector3(-0.28, 0.42, -0.86).normalize();
+        const bMid = new THREE.Vector3(1.0, -0.04, -0.04).normalize();
+        const bEnd = new THREE.Vector3(-0.35, 0.58, 0.74).normalize();
+        const g1 = readyGrip.clone().lerp(p0, wind);
+        const g2 = strike < 0.5 ? p0.clone().lerp(pMid, strike * 2) : pMid.clone().lerp(pEnd, (strike - 0.5) * 2);
+        const b1 = readyBarrel.clone().lerp(b0, wind).normalize();
+        const b2 = (strike < 0.5 ? b0.clone().lerp(bMid, strike * 2) : bMid.clone().lerp(bEnd, (strike - 0.5) * 2)).normalize();
+        gripBody.copy(p < 0.24 ? g1 : g2).lerp(readyGrip, ret);
+        barrelBody.copy(p < 0.24 ? b1 : b2).lerp(readyBarrel, ret).normalize();
+      }
+    }
+
+    const drawDrop = 1 - smoothstep(this.equipBlend, 0, 1);
+    gripBody.y -= 0.14 * drawDrop;
+
+    const orientBody = gunOrientation(barrelBody, 0);
+    const mid = new THREE.Vector3();
+    const sl = figure.getObjectByName('Bip01_L_UpperArm'), sr = figure.getObjectByName('Bip01_R_UpperArm');
+    if (sl && sr) {
+      const toGroup = this.group.matrixWorld.clone().invert();
+      mid.copy(sl.getWorldPosition(new THREE.Vector3()).add(sr.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5).applyMatrix4(toGroup)).divideScalar(this.unit);
+    } else mid.copy(this.shoulderMid);
+
+    const gripWorld = mid.clone().add(gripBody).multiplyScalar(this.unit).applyMatrix4(this.group.matrixWorld);
+    const batWorldQ = groupQ.clone().multiply(orientBody);
+    const palm = (hand: THREE.Object3D, finger: THREE.Object3D) =>
+      hand.getWorldPosition(new THREE.Vector3()).lerp(finger.getWorldPosition(new THREE.Vector3()), 0.75);
+
+    const rightFingerDir = new THREE.Vector3(0.25, 0.0, -0.96);
+    const rightPalmDir = new THREE.Vector3(0.0, 1.0, 0.0);
+    const rightPole = new THREE.Vector3(-0.20, -1.0, 0.55);
+    for (let i = 0; i < 4; i++) {
+      this.group.updateWorldMatrix(true, true);
+      this.orientHand(handR, batWorldQ, rightFingerDir, rightPalmDir);
+      const delta = gripWorld.clone().sub(palm(handR, fingerR));
+      rig.reachForDoor(handR.getWorldPosition(new THREE.Vector3()).add(delta), 1, 'R', true, rightPole);
+    }
+    this.group.updateWorldMatrix(true, true);
+    this.orientHand(handR, batWorldQ, rightFingerDir, rightPalmDir);
+    gun.quaternion.copy(handR.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(batWorldQ));
+    gun.updateWorldMatrix(false, true);
+
+    // When ready or swinging, bring the left hand onto the bat handle for a two-handed grip.
+    if (ready > 0.02) {
+      const gq = gun.getWorldQuaternion(new THREE.Quaternion());
+      const leftHandleWorld = new THREE.Vector3(0.085, 0, 0).applyMatrix4(gun.matrixWorld);
+      const leftFingerDir = new THREE.Vector3(0.25, 0.0, 0.96);
+      const leftPalmDir = new THREE.Vector3(0.0, 1.0, 0.0);
+      const leftPole = new THREE.Vector3(-0.20, -1.0, -0.55);
+      for (let i = 0; i < 4; i++) {
+        this.group.updateWorldMatrix(true, true);
+        this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
+        const delta = leftHandleWorld.clone().sub(palm(handL, fingerL));
+        rig.reachForDoor(handL.getWorldPosition(new THREE.Vector3()).add(delta), ready, 'L', true, leftPole);
+      }
+      this.group.updateWorldMatrix(true, true);
+      this.orientHand(handL, gq, leftFingerDir, leftPalmDir);
+    }
+
+    const gripCurl = {
+      Finger01: 0.50, Finger02: 0.55,
+      Finger1: 0.95, Finger11: 1.15, Finger12: 0.90,
+      Finger2: 1.00, Finger21: 1.20, Finger22: 0.95,
+      Finger3: 1.00, Finger31: 1.20, Finger32: 0.95,
+      Finger4: 0.95, Finger41: 1.15, Finger42: 0.90,
+    };
+    this.curlFingers(figure, 'R', gripCurl);
+    if (ready > 0.02) this.curlFingers(figure, 'L', gripCurl);
+    this.group.updateWorldMatrix(true, true);
   }
 
   /**

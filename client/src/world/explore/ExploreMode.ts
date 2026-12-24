@@ -33,7 +33,7 @@ import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, MAX_ARMOR, Pursuit, type Officer } from './Pursuit.js';
 import { GUN_SPECS } from './Ballistics.js';
 import {
-  AMMO_SPECS, GUN_LABELS, ReloadController, SIGHT_SPECS, effectiveSpread, usableItemSpec,
+  AMMO_SPECS, GUN_LABELS, ReloadController, SIGHT_SPECS, effectiveSpread, isMeleeWeapon, usableItemSpec,
   type SightKind,
 } from './WeaponSystem.js';
 import {
@@ -477,6 +477,8 @@ export class ExploreMode {
       }
       return true;
     };
+    this.world.melee = (kind, x, z, dirX, dirZ, power) =>
+      this.gunfire.melee(kind, x, z, dirX, dirZ, this.world, power);
     this.wantedEl = document.createElement('div');
     this.wantedEl.className = 'drive-wanted';
     this.wantedEl.title = 'Wanted by the police';
@@ -2151,7 +2153,13 @@ export class ExploreMode {
     const gun = walker.gunInHand;
     if (!gun) {
       this.ammoWeaponEl.textContent = 'Fists';
-      this.ammoSightEl.textContent = 'Unarmed';
+      this.ammoSightEl.textContent = 'Melee';
+      this.ammoCountEl.hidden = true;
+      this.ammoCountEl.classList.remove('low', 'empty');
+      this.reloadBarEl.hidden = true;
+    } else if (isMeleeWeapon(gun)) {
+      this.ammoWeaponEl.textContent = GUN_LABELS[gun].short;
+      this.ammoSightEl.textContent = 'Melee';
       this.ammoCountEl.hidden = true;
       this.ammoCountEl.classList.remove('low', 'empty');
       this.reloadBarEl.hidden = true;

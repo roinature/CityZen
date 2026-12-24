@@ -1,6 +1,6 @@
 import type { GunShape, PlayerWallet } from './PlayerWallet.js';
 import {
-  AMMO_SPECS, GUN_LABELS, SIGHT_SPECS, USABLE_ITEMS, type UsableItemId,
+  AMMO_SPECS, GUN_LABELS, SIGHT_SPECS, USABLE_ITEMS, isMeleeWeapon, type UsableItemId,
 } from './WeaponSystem.js';
 
 export type WheelSlot =
@@ -47,11 +47,11 @@ export function buildWheelSlots(wallet: PlayerWallet): WheelSlot[] {
     {
       kind: 'unarmed',
       id: 'unarmed',
-      label: 'Unarmed',
+      label: 'Fists (Bare hands)',
       shortLabel: 'Fists',
-      icon: '✋',
-      detail: 'Holster weapon · walk empty-handed',
-      badge: activeGun === null ? 'Active' : 'Holster',
+      icon: '✊',
+      detail: 'Bare-hands fighting · LMB / Q punch · RMB guard',
+      badge: activeGun === null ? 'Active' : 'Melee',
       active: activeGun === null,
     },
   ];
@@ -62,6 +62,7 @@ export function buildWheelSlots(wallet: PlayerWallet): WheelSlot[] {
     const spec = AMMO_SPECS[gun];
     const sight = SIGHT_SPECS[gun];
     const meta = GUN_LABELS[gun];
+    const melee = isMeleeWeapon(gun);
     slots.push({
       kind: 'weapon',
       id: gunItem.id,
@@ -69,8 +70,8 @@ export function buildWheelSlots(wallet: PlayerWallet): WheelSlot[] {
       label: meta.full,
       shortLabel: meta.short,
       icon: meta.icon,
-      detail: `${spec.caliber} · ${sight.label} · ${ammo.mag} / ${ammo.reserve}`,
-      badge: `${ammo.mag}/${ammo.reserve}`,
+      detail: melee ? 'Melee · LMB / Q heavy swing · RMB ready' : `${spec.caliber} · ${sight.label} · ${ammo.mag} / ${ammo.reserve}`,
+      badge: melee ? 'Melee' : `${ammo.mag}/${ammo.reserve}`,
       mag: ammo.mag,
       reserve: ammo.reserve,
       magSize: spec.magSize,

@@ -276,3 +276,58 @@ test('reloading animates the support hand away from the forend and returns when 
   checkHold(a, 'rifle', 'post-reload');
   a.dispose();
 });
+
+test('bare-hands fighting raises a boxer guard and throws left/right combo punches', async () => {
+  const a = await avatar(null);
+  settle(a);
+  const idleLeftY = a.group.worldToLocal(world(bone(a, 'Bip01_L_Hand'))).y;
+
+  a.setCombatGuard(1);
+  a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  const guardLeft = a.group.worldToLocal(world(bone(a, 'Bip01_L_Hand')));
+  const guardRight = a.group.worldToLocal(world(bone(a, 'Bip01_R_Hand')));
+  assert.ok(guardLeft.y > idleLeftY + 0.03, 'left fist rises into boxer guard');
+  assert.ok(guardRight.y > idleLeftY + 0.03, 'right fist rises into boxer guard');
+
+  // Left jab extends left fist forward.
+  a.triggerMelee('fists', 0);
+  for (let i = 0; i < 8; i++) a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  const jabLeftX = a.group.worldToLocal(world(bone(a, 'Bip01_L_Hand'))).x;
+  assert.ok(jabLeftX > guardLeft.x + 0.02, `left jab thrusts forward (${jabLeftX.toFixed(3)} vs ${guardLeft.x.toFixed(3)})`);
+
+  // Right cross extends right fist forward.
+  a.triggerMelee('fists', 1);
+  for (let i = 0; i < 8; i++) a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  const crossRightX = a.group.worldToLocal(world(bone(a, 'Bip01_R_Hand'))).x;
+  assert.ok(crossRightX > guardRight.x + 0.02, `right cross thrusts forward (${crossRightX.toFixed(3)} vs ${guardRight.x.toFixed(3)})`);
+  a.dispose();
+});
+
+test('baseball bat is a melee weapon sold in the gun shop with a two-handed ready stance and swing', async () => {
+  const { SHOP_ITEMS, isMeleeWeapon } = await import('../src/world/explore/PlayerWallet.ts');
+  const { GUN_LABELS } = await import('../src/world/explore/WeaponSystem.ts');
+  assert.equal(isMeleeWeapon('bat'), true);
+  assert.equal(isMeleeWeapon('pistol'), false);
+  assert.ok(SHOP_ITEMS.some(item => item.id === 'gun-bat' && item.shop === 'guns' && 'gun' in item && item.gun === 'bat'));
+  assert.equal(GUN_LABELS.bat.short, 'Baseball bat');
+
+  const a = await avatar('bat');
+  settle(a);
+  const bat = gunOf(a, 'bat');
+  assert.ok(bat && bat.children.length >= 3, 'baseball bat mesh built with wood, grip tape, and accent band');
+  const carryDir = barrel(bat).clone();
+  assert.ok(carryDir.y > 0.4, `bat carried upright/angled forward (${carryDir.y.toFixed(2)})`);
+
+  // Swinging sweeps the bat horizontally across the front with both hands on the handle.
+  a.triggerMelee('bat', 0);
+  for (let i = 0; i < 12; i++) a.update(1 / 60, 0, null);
+  a.group.updateWorldMatrix(true, true);
+  const swingDir = barrel(bat).clone();
+  assert.ok(swingDir.x > 0.5, `bat swings forward across strike zone (${swingDir.x.toFixed(2)})`);
+  const leftDist = inGun(bat, fist(a, 'L')).distanceTo(new THREE.Vector3(0.085, 0, 0));
+  assert.ok(leftDist < 0.08, `left hand grips bat handle during swing (${leftDist.toFixed(3)} m)`);
+  a.dispose();
+});

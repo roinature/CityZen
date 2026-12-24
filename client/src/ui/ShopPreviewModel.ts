@@ -2,7 +2,7 @@ import {
   cleanlinessLabel, formatCash, isGunWeaponItem, itemsOf, shopItem,
   type GunShape, type Outfit, type PlayerLook, type PlayerWallet, type ShopItem, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
-import { AMMO_SPECS, usableItemSpec } from '../world/explore/WeaponSystem.js';
+import { AMMO_SPECS, isMeleeWeapon, usableItemSpec } from '../world/explore/WeaponSystem.js';
 
 /** The colours the character came with, for the original outfit's swatch. */
 const ORIGINAL: Outfit = { jacket: 0x55574f, shirt: 0xa5563a, trousers: 0x33495c };
@@ -150,6 +150,7 @@ export class ShopPreviewModel {
       return `${item.note} · now: ${cleanlinessLabel(this.wallet.cleanliness).toLowerCase()}`;
     }
     if (isGunWeaponItem(item) && this.wallet.owns(item.id)) {
+      if (isMeleeWeapon(item.gun)) return item.note;
       const ammo = this.wallet.getAmmo(item.gun);
       return `${item.note} · ammo: ${ammo.mag} / ${ammo.reserve} (${AMMO_SPECS[item.gun].caliber})`;
     }

@@ -286,7 +286,7 @@ export function lookTextures(
  */
 /** Where each gun's barrel ends, in its own metres: along it, and up from the grip. */
 const MUZZLES: Record<GunShape, [number, number]> = {
-  pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], hk416: [0.7246, 0.04], sniper: [0.919, 0.1135],
+  bat: [0.76, 0], pistol: [0.16, 0.03], revolver: [0.23, 0.038], smg: [0.33, 0.04], shotgun: [0.66, 0.045], rifle: [0.77, 0.04], hk416: [0.7246, 0.04], sniper: [0.919, 0.1135],
 };
 
 /** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
@@ -307,6 +307,37 @@ export function createGun(shape: GunShape): THREE.Group {
     group.add(mesh);
   };
   switch (shape) {
+    case 'bat': {
+      // Turned hardwood baseball bat (~0.84 m): handle centered at x=0, barrel extending along +X to x=0.78.
+      const ash = new THREE.MeshStandardMaterial({ color: 0xc89a60, roughness: 0.42, metalness: 0.04 });
+      const tape = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.88, metalness: 0.05 });
+      const stripe = new THREE.MeshStandardMaterial({ color: 0x5c361a, roughness: 0.5 });
+      // Lathe profile (radius, axial y) rotated so +Y maps to +X: knob -> taped grip -> taper -> thick barrel -> domed tip.
+      const woodProfile = [
+        new THREE.Vector2(0.001, -0.065),
+        new THREE.Vector2(0.025, -0.062),
+        new THREE.Vector2(0.026, -0.048),
+        new THREE.Vector2(0.015, -0.038),
+        new THREE.Vector2(0.015, 0.17),
+        new THREE.Vector2(0.019, 0.28),
+        new THREE.Vector2(0.028, 0.44),
+        new THREE.Vector2(0.034, 0.62),
+        new THREE.Vector2(0.034, 0.74),
+        new THREE.Vector2(0.026, 0.772),
+        new THREE.Vector2(0.001, 0.78),
+      ];
+      const batMesh = new THREE.Mesh(new THREE.LatheGeometry(woodProfile, 16).rotateZ(-Math.PI / 2), ash);
+      group.add(batMesh);
+      // Black athletic grip tape wrapped over the handle (-0.035..0.18).
+      const gripMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.016, 0.215, 14).rotateZ(-Math.PI / 2), tape);
+      gripMesh.position.x = 0.072;
+      group.add(gripMesh);
+      // Burned wood accent ring near the sweet spot.
+      const bandMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0345, 0.0338, 0.038, 16).rotateZ(-Math.PI / 2), stripe);
+      bandMesh.position.x = 0.56;
+      group.add(bandMesh);
+      break;
+    }
     case 'pistol':
       box(steel, 0.035, 0.11, 0.028, -0.008, -0.035, 0.2);
       box(steel, 0.18, 0.036, 0.026, 0.07, 0.03);

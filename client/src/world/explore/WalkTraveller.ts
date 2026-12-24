@@ -15,7 +15,7 @@ import { vehicleCabin } from '../VehicleCabins.js';
 import { sampleDoorSwingStand } from './CarEntryMotion.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
-import { SHOPS, shopOpensAt, type GunShape } from './PlayerWallet.js';
+import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
@@ -171,6 +171,13 @@ export class WalkTraveller implements Traveller {
   private cooldown = 0;
   /** Transient camera pitch kick from firing, settling smoothly back to 0. */
   private recoilPitch = 0;
+  /** Bare-hands / bat melee combo, cooldown, guard stance, and delayed contact check. */
+  private meleeCooldown = 0;
+  private meleeCombo = 0;
+  private meleeComboTimer = 0;
+  private guardHold = 0;
+  private guardWeight = 0;
+  private meleeHit: { kind: 'fists' | 'bat'; timer: number; power: number } | null = null;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
@@ -527,25 +534,61 @@ export class WalkTraveller implements Traveller {
     // Dragging rotates the camera; WASD moves relative to where the camera looks without turning it.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
     this.sprintBoost = Math.max(0, this.sprintBoost - dt);
-    if (this.gun && input.aim) {
+    const hasFirearm = !!this.gun && !isMeleeWeapon(this.gun);
+    const meleeMode = !this.outside && !this.boarding && !this.jet && (!this.gun || isMeleeWeapon(this.gun));
+    if (hasFirearm && input.aim) {
       this.aimHold = Math.max(this.aimHold, 0.12);
     }
-    if (this.gun && input.fire) {
+    if (hasFirearm && input.fire) {
       this.shotDue = true;
       this.aimHold = AIM_HOLD;
     }
     this.aimHold = Math.max(0, this.aimHold - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.meleeCooldown = Math.max(0, (this.meleeCooldown ?? 0) - dt);
+    this.meleeComboTimer = Math.max(0, (this.meleeComboTimer ?? 0) - dt);
+    if (this.meleeComboTimer === 0) this.meleeCombo = 0;
+    if (meleeMode && input.aim) this.guardHold = Math.max(this.guardHold ?? 0, 0.15);
+    if (meleeMode && input.fire && this.meleeCooldown <= 0) {
+      const kind: 'fists' | 'bat' = this.gun === 'bat' ? 'bat' : 'fists';
+      const combo = this.meleeCombo ?? 0;
+      this.character.triggerMelee?.(kind, combo);
+      this.meleeCombo = (combo + 1) % (kind === 'bat' ? 2 : 3);
+      this.meleeComboTimer = 1.15;
+      this.meleeCooldown = kind === 'bat' ? 0.52 : combo === 2 ? 0.44 : 0.32;
+      this.guardHold = 1.6;
+      const power = kind === 'bat' ? 0.75 : combo === 2 ? 0.55 : 0.38;
+      this.meleeHit = { kind, timer: kind === 'bat' ? 0.17 : 0.10, power };
+    }
+    if (!meleeMode) {
+      this.guardHold = 0;
+      this.meleeHit = null;
+    }
+    this.guardHold = Math.max(0, (this.guardHold ?? 0) - dt);
+    const guarding = meleeMode && (!!input.aim || this.guardHold > 0);
+    this.guardWeight = approach(this.guardWeight ?? 0, guarding ? 1 : 0, 8 * dt);
+    this.character.setCombatGuard?.(this.guardWeight);
+    if (this.meleeHit) {
+      this.meleeHit.timer -= dt;
+      if (this.meleeHit.timer <= 0) {
+        const hit = this.meleeHit;
+        this.meleeHit = null;
+        const struck = world.melee?.(hit.kind, this.x, this.z, Math.cos(this.heading), -Math.sin(this.heading), hit.power);
+        if (struck) {
+          this.recoilPitch = Math.min(0.12, this.recoilPitch + (hit.kind === 'bat' ? 0.022 : 0.012));
+        }
+      }
+    }
     if (this.recoilPitch) {
       this.recoilPitch *= Math.exp(-dt * 12);
       if (Math.abs(this.recoilPitch) < 1e-4) this.recoilPitch = 0;
     }
-    const aiming = !!(this.gun && (input.aim || this.aimHold > 0));
+    const aiming = !!(hasFirearm && (input.aim || this.aimHold > 0));
     this.aim = approach(this.aim, aiming ? 1 : 0, AIM_RATE * dt);
-    // In first-person or with the gun up, the body faces where the camera looks and strafes/backpedals.
-    const eyes = this.view === 1 || aiming;
+    // In first-person, aiming a gun, or in melee guard, the body faces where the camera looks and strafes/backpedals.
+    const eyes = this.view === 1 || aiming || guarding;
     if (this.view === 1) this.yaw = this.heading;
-    else if (aiming) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
+    else if (aiming || guarding) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
       const boost = this.sprintBoost > 0 ? 1.35 : 1;
@@ -699,9 +742,9 @@ export class WalkTraveller implements Traveller {
     return this.y;
   }
 
-  /** Whether a gun is in hand and can be fired here, for the HUD's crosshair. */
+  /** Whether a firearm is in hand and can be fired here, for the HUD's crosshair and optics. */
   get armed(): boolean {
-    return !!this.gun;
+    return !!this.gun && !isMeleeWeapon(this.gun);
   }
 
   /** The gun in hand, for the HUD's sight: the sniper rifle looks through its scope. */

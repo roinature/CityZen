@@ -71,6 +71,8 @@ export class ExploreWorld {
   openShop?: (door: BuildingEntrance) => void;
   /** Fires the explorer's gun once, from where its barrel ends (in the world), by someone standing at (x, z). */
   shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => boolean | void;
+  /** Swings a melee attack (bare hands or baseball bat) from (x, z) along unit (dirX, dirZ). Returns true if anything was struck. */
+  melee?: (kind: 'fists' | 'bat', x: number, z: number, dirX: number, dirZ: number, power: number) => boolean;
   private shops: readonly BuildingEntrance[] = [];
   private shopsOf: ObstacleMap | null = null;
 
