@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_GRID_SIZE, CELL_SIZE } from '@cityzen/shared';
 import { SKY_GLSL } from './skyShader.js';
+import type { WeatherLightingSnapshot } from './WeatherSystem.js';
 
 export interface LightingControls {
   /** Switches lamps and lit windows baked into materials on or off. */
@@ -10,6 +11,8 @@ export interface LightingControls {
    * is (0 day .. 1 night) and how golden the low sun is (0 .. 1).
    */
   setSky(sunDir: THREE.Vector3, night: number, golden: number): void;
+  /** Applies weather atmosphere modulation (cloud cover, sun dimming, tint, lightning). */
+  setWeather(weather: Readonly<WeatherLightingSnapshot>): void;
   /** Drifts the clouds. Call once per frame. */
   update(deltaTime: number): void;
   /** 0 day .. 1 night. */
@@ -55,6 +58,10 @@ const NIGHT: LightPreset = {
 const GOLD_SUN = new THREE.Color(0xffa35a);
 const GOLD_BACKGROUND = new THREE.Color(0xf2b48e);
 const GOLD_HEMI_SKY = new THREE.Color(0xf6b896);
+const OVERCAST_BG_DAY = new THREE.Color(0x96a4b5);
+const STORM_BG_DAY = new THREE.Color(0x536073);
+const OVERCAST_BG_NIGHT = new THREE.Color(0x0d1324);
+const LIGHTNING_COLOR = new THREE.Color(0xdbe8ff);
 
 /** How far the light sits from the middle of the plot, inside the shadow camera's reach. */
 const LIGHT_DISTANCE = 75;
@@ -78,10 +85,26 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform vec3 uSunDir;
   uniform float uNight;
   uniform float uTime;
+  uniform float uCloudCover;
+  uniform float uCloudDarkness;
+  uniform float uSkyDesat;
+  uniform float uLightning;
   varying vec3 vWorldDir;
   ${SKY_GLSL}
   void main() {
-    gl_FragColor = vec4(skyRadiance(normalize(vWorldDir), normalize(uSunDir), uNight, uTime), 1.0);
+    gl_FragColor = vec4(
+      skyRadianceWeather(
+        normalize(vWorldDir),
+        normalize(uSunDir),
+        uNight,
+        uTime,
+        uCloudCover,
+        uCloudDarkness,
+        uSkyDesat,
+        uLightning
+      ),
+      1.0
+    );
   }`;
 
 function createSkyDome(sunDir: THREE.Vector3): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
@@ -92,6 +115,10 @@ function createSkyDome(sunDir: THREE.Vector3): { mesh: THREE.Mesh; material: THR
       uSunDir: { value: sunDir.clone().normalize() },
       uNight: { value: 0 },
       uTime: { value: 0 },
+      uCloudCover: { value: 0.45 },
+      uCloudDarkness: { value: 0.12 },
+      uSkyDesat: { value: 0.0 },
+      uLightning: { value: 0.0 },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -167,6 +194,19 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
   let elapsed = 0;
   const lightDir = new THREE.Vector3();
   const placed = new THREE.Vector3(0, -1, 0);
+  const weatherBgScratch = new THREE.Color();
+  const weatherTintScratch = new THREE.Color(1, 1, 1);
+
+  const weatherState: WeatherLightingSnapshot = {
+    cloudCover: 0.45,
+    cloudDarkness: 0.12,
+    sunMultiplier: 1.0,
+    ambientTintR: 1.0,
+    ambientTintG: 1.0,
+    ambientTintB: 1.0,
+    skyDesaturation: 0.0,
+    lightningFlash: 0.0,
+  };
 
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   const smooth = (a: number, b: number, x: number) => {
@@ -188,23 +228,46 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
       placed.copy(lightDir);
       sun.position.copy(sun.target.position).addScaledVector(lightDir, LIGHT_DISTANCE);
     }
-    sun.intensity = moon
-      ? NIGHT.sunIntensity * smooth(0, -0.2, sunDirection.y)
-      : DAY.sunIntensity * smooth(-0.04, 0.25, sunDirection.y) * (1 - t);
-    if (moon) sun.color.copy(NIGHT.sunColor);
-    else sun.color.lerpColors(DAY.sunColor, GOLD_SUN, golden);
 
-    ambient.intensity = lerp(DAY.ambientIntensity, NIGHT.ambientIntensity, t);
-    ambient.color.lerpColors(DAY.ambientColor, NIGHT.ambientColor, t);
-    hemi.intensity = lerp(DAY.hemiIntensity, NIGHT.hemiIntensity, t);
-    hemi.color.lerpColors(DAY.hemiSky, GOLD_HEMI_SKY, golden * 0.4).lerp(NIGHT.hemiSky, t);
+    const sunMul = moon ? lerp(1.0, 0.55, weatherState.cloudDarkness) : weatherState.sunMultiplier;
+    const flash = weatherState.lightningFlash;
+
+    sun.intensity = (moon
+      ? NIGHT.sunIntensity * smooth(0, -0.2, sunDirection.y)
+      : DAY.sunIntensity * smooth(-0.04, 0.25, sunDirection.y) * (1 - t)) * sunMul;
+    if (moon) sun.color.copy(NIGHT.sunColor);
+    else sun.color.lerpColors(DAY.sunColor, GOLD_SUN, golden * (1 - weatherState.cloudDarkness * 0.6));
+
+    weatherTintScratch.setRGB(
+      weatherState.ambientTintR,
+      weatherState.ambientTintG,
+      weatherState.ambientTintB,
+    );
+
+    ambient.intensity = lerp(DAY.ambientIntensity, NIGHT.ambientIntensity, t) * lerp(1.0, 1.35, weatherState.cloudDarkness * 0.5) + flash * 0.9;
+    ambient.color.lerpColors(DAY.ambientColor, NIGHT.ambientColor, t).multiply(weatherTintScratch);
+    if (flash > 0.001) ambient.color.lerp(LIGHTNING_COLOR, Math.min(1, flash * 0.75));
+
+    hemi.intensity = lerp(DAY.hemiIntensity, NIGHT.hemiIntensity, t) * lerp(1.0, 0.78, weatherState.cloudDarkness * 0.65) + flash * 1.1;
+    hemi.color.lerpColors(DAY.hemiSky, GOLD_HEMI_SKY, golden * 0.4 * (1 - weatherState.cloudDarkness * 0.5)).lerp(NIGHT.hemiSky, t).multiply(weatherTintScratch);
+    if (flash > 0.001) hemi.color.lerp(LIGHTNING_COLOR, Math.min(1, flash * 0.7));
     hemi.groundColor.lerpColors(DAY.hemiGround, NIGHT.hemiGround, t);
-    background.lerpColors(DAY.background, GOLD_BACKGROUND, golden * 0.6).lerp(NIGHT.background, t);
+
+    background.lerpColors(DAY.background, GOLD_BACKGROUND, golden * 0.6 * (1 - weatherState.cloudDarkness * 0.6)).lerp(NIGHT.background, t);
+    weatherBgScratch.lerpColors(OVERCAST_BG_DAY, STORM_BG_DAY, weatherState.cloudDarkness).lerp(OVERCAST_BG_NIGHT, t);
+    background.lerp(weatherBgScratch, weatherState.skyDesaturation * 0.85);
+    if (flash > 0.001) background.lerp(LIGHTNING_COLOR, Math.min(0.65, flash * 0.5));
+
     sky.material.uniforms.uNight.value = t;
     sky.material.uniforms.uSunDir.value.copy(sunDirection);
+    sky.material.uniforms.uCloudCover.value = weatherState.cloudCover;
+    sky.material.uniforms.uCloudDarkness.value = weatherState.cloudDarkness;
+    sky.material.uniforms.uSkyDesat.value = weatherState.skyDesaturation;
+    sky.material.uniforms.uLightning.value = flash;
+
     if (dayEnv && nightEnv) {
       scene.environment = t > 0.5 ? nightEnv : dayEnv;
-      scene.environmentIntensity = lerp(0.9, 0.35, t);
+      scene.environmentIntensity = lerp(0.9, 0.35, t) * lerp(1.0, 0.62, weatherState.cloudDarkness);
     }
   }
 
@@ -234,6 +297,17 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
 
     setSky(sunDirection: THREE.Vector3, t: number, golden: number): void {
       apply(sunDirection, t, golden);
+    },
+
+    setWeather(weather: Readonly<WeatherLightingSnapshot>): void {
+      weatherState.cloudCover = weather.cloudCover;
+      weatherState.cloudDarkness = weather.cloudDarkness;
+      weatherState.sunMultiplier = weather.sunMultiplier;
+      weatherState.ambientTintR = weather.ambientTintR;
+      weatherState.ambientTintG = weather.ambientTintG;
+      weatherState.ambientTintB = weather.ambientTintB;
+      weatherState.skyDesaturation = weather.skyDesaturation;
+      weatherState.lightningFlash = weather.lightningFlash;
     },
 
     update(deltaTime: number): void {

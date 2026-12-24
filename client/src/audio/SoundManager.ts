@@ -599,6 +599,39 @@ export class SoundManager {
     }
 
     /**
+     * Distant rolling thunder synced with storm lightning: low-pass filtered
+     * noise with a soft crackle and slow tail. Respects mute and SFX toggle.
+     */
+    triggerThunder(strength = 0.8): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running' || !this._sfxOn) return;
+        const s = Math.max(0.15, Math.min(1, strength));
+        const now = ctx.currentTime + 0.18 + Math.random() * 0.35;
+        const duration = 1.6 + s * 1.1;
+        const source = ctx.createBufferSource();
+        source.buffer = this.whiteNoise(ctx);
+        source.loop = true;
+        source.playbackRate.value = 0.25 + Math.random() * 0.12;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(220 + s * 140, now);
+        filter.frequency.exponentialRampToValueAtTime(52, now + duration);
+        filter.Q.value = 1.2;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.16 * s, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        source.connect(filter).connect(gain).connect(this.sfxGain);
+        source.start(now, Math.random() * 0.5);
+        source.stop(now + duration + 0.04);
+        source.onended = () => {
+            source.disconnect();
+            filter.disconnect();
+            gain.disconnect();
+        };
+    }
+
+    /**
      * The rush of a broken hydrant: filtered noise, its loudness 0-1 by how
      * near the nearest one is. Called every frame; silent when 0.
      */
