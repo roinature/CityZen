@@ -46,7 +46,7 @@ test('boarding walks to the handle, grips before swinging, and hands off only af
       step();
       const moved = previous.distanceTo(new THREE.Vector2(t.x, t.z));
       if (phase === 'approach') {
-        assert.ok(moved <= .19 / 60 + 1e-8, 'approach uses walking speed without teleporting');
+        assert.ok(moved <= .285 / 60 + 1e-8, 'approach uses walking speed without teleporting');
         walked += moved;
         assert.equal(vehicleDoorOpenness(mesh, side), 0);
       }

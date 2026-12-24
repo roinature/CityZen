@@ -18,8 +18,8 @@ import { GUN_RECOIL } from './GunHold.js';
 import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
-/** Cells per second: a brisk walk and a fast run at the figure's size (about 2.2 and 6.4 m/s). */
-const WALK = 0.19;
+/** Cells per second: a brisk walk (1.5x the original 0.19) and a fast run at the figure's size (about 3.3 and 6.4 m/s). */
+const WALK = 0.285;
 const RUN = 0.55;
 const BACKWARD = 0.12;
 const ACCEL = 1.5;
