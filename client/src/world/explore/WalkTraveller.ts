@@ -22,7 +22,8 @@ import {
   ParachuteCanopy,
   PARACHUTE_DEPLOY_SECONDS,
   PARACHUTE_DESCENT_SPEED,
-  PARACHUTE_FREEFALL_SECONDS,
+  PARACHUTE_FREEFALL_TERMINAL,
+  PARACHUTE_FREEFALL_TRACK_SPEED,
   PARACHUTE_GLIDE_SPEED,
 } from './Parachute.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
@@ -157,7 +158,7 @@ export class WalkTraveller implements Traveller {
   private jetpack = createJetpack();
   private parachuteCanopy = new ParachuteCanopy();
   private plane: BoardablePlane | null = null;
-  private parachuteState: { age: number; vx: number; vz: number; sway: number; roll: number; pitch: number } | null = null;
+  private parachuteState: { phase: 'freefall' | 'canopy'; age: number; deployAge: number; vx: number; vz: number; sway: number; roll: number; pitch: number } | null = null;
   private pitch = -0.08;
   /** Radians the camera behind is tipped down past `pitch`, to see the walker over what stands between. */
   private lift = 0;
@@ -221,7 +222,7 @@ export class WalkTraveller implements Traveller {
     this.object.add(character.group);
   }
 
-  /** Begin a mid-air parachute descent right after bailing out of a flying plane. */
+  /** Begin true freefall right after bailing out of a flying plane; the player opens the chute manually with Space. */
   startParachute(world: ExploreWorld, x: number, z: number, y: number, vx: number, vz: number, yaw: number): void {
     this.world = world;
     this.x = x;
@@ -233,9 +234,10 @@ export class WalkTraveller implements Traveller {
     this.jet = false;
     this.v = Math.hypot(vx, vz);
     this.face(yaw);
-    this.pitch = -0.22;
-    this.parachuteState = { age: 0, vx, vz, sway: 0, roll: 0, pitch: 0 };
-    this.parachuteCanopy.update(0, 0, 0);
+    this.pitch = -0.38;
+    this.parachuteState = { phase: 'freefall', age: 0, deployAge: 0, vx, vz, sway: 0, roll: 0, pitch: 0 };
+    this.parachuteCanopy.update(true, 0, 0, 0, -Math.PI * 0.47);
+    this.character.skydivingPose?.('freefall', 0, 0, 0);
     this.pose();
   }
 
@@ -244,7 +246,7 @@ export class WalkTraveller implements Traveller {
   }
 
   get parachuteDeployed(): boolean {
-    return this.parachuteState !== null && this.parachuteState.age >= PARACHUTE_FREEFALL_SECONDS;
+    return this.parachuteState !== null && this.parachuteState.phase === 'canopy';
   }
 
   place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
@@ -436,8 +438,8 @@ export class WalkTraveller implements Traveller {
       return `${loc ?? 'Inside'} · W/A/S/D walk · drag to look · V camera · E at door to step outside`;
     }
     if (this.parachuteState) return this.parachuteDeployed
-      ? 'Parachute · W/A/S/D steer glide · drag to look · land on any street or roof'
-      : 'Freefall · parachute opening…';
+      ? 'Parachute · W/A/S/D steer glide · drag to look · Ctrl controls'
+      : 'Space: Open parachute · W/A/S/D steer freefall · Ctrl controls';
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
     if (this.door?.shop) {
       const shop = this.door.shop;
@@ -783,13 +785,20 @@ export class WalkTraveller implements Traveller {
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
 
-    const deployed = p.age >= PARACHUTE_FREEFALL_SECONDS;
-    const deploy = deployed
-      ? THREE.MathUtils.clamp((p.age - PARACHUTE_FREEFALL_SECONDS) / PARACHUTE_DEPLOY_SECONDS, 0, 1)
-      : 0;
+    // Player manually pulls the ripcord with Space while in freefall!
+    if (p.phase === 'freefall' && input.action) {
+      p.phase = 'canopy';
+      p.deployAge = 0;
+    }
 
     const steer = Number(input.left) - Number(input.right);
-    if (deployed) {
+    const track = Number(input.forward) - Number(input.back);
+    let deploy = 0;
+    let freefallTilt = 0;
+
+    if (p.phase === 'canopy') {
+      p.deployAge += step;
+      deploy = THREE.MathUtils.clamp(p.deployAge / PARACHUTE_DEPLOY_SECONDS, 0, 1);
       this.yaw += steer * 1.45 * step;
       if (Math.abs(input.lookX) < 1e-4) {
         this.heading += angleDelta(this.heading, this.yaw) * (1 - Math.exp(-step * 3.5));
@@ -799,16 +808,27 @@ export class WalkTraveller implements Traveller {
       const fz = -Math.sin(this.yaw);
       p.vx += (fx * speedTarget - p.vx) * (1 - Math.exp(-step * 3.5));
       p.vz += (fz * speedTarget - p.vz) * (1 - Math.exp(-step * 3.5));
-      this.vy = approach(this.vy, -PARACHUTE_DESCENT_SPEED, 3.8 * step);
+      this.vy = approach(this.vy, -PARACHUTE_DESCENT_SPEED, 4.4 * step);
       p.sway += step * 2.1;
       const targetRoll = -steer * 0.24 + Math.sin(p.sway) * 0.04;
       const targetPitch = input.forward ? -0.14 : input.back ? 0.14 : 0;
       p.roll += (targetRoll - p.roll) * (1 - Math.exp(-step * 6));
       p.pitch += (targetPitch - p.pitch) * (1 - Math.exp(-step * 6));
     } else {
-      this.vy -= GRAVITY * 0.75 * step;
-      p.vx *= Math.exp(-step * 0.8);
-      p.vz *= Math.exp(-step * 0.8);
+      // True belly-to-earth freefall: accelerates to terminal velocity while player tracks with WASD.
+      this.yaw += steer * 1.25 * step;
+      if (Math.abs(input.lookX) < 1e-4) {
+        this.heading += angleDelta(this.heading, this.yaw) * (1 - Math.exp(-step * 3.0));
+      }
+      const fx = Math.cos(this.yaw);
+      const fz = -Math.sin(this.yaw);
+      const trackSpeed = input.forward ? PARACHUTE_FREEFALL_TRACK_SPEED * 1.4 : input.back ? PARACHUTE_FREEFALL_TRACK_SPEED * 0.15 : PARACHUTE_FREEFALL_TRACK_SPEED * 0.55;
+      p.vx += (fx * trackSpeed - p.vx) * (1 - Math.exp(-step * 2.2));
+      p.vz += (fz * trackSpeed - p.vz) * (1 - Math.exp(-step * 2.2));
+      this.vy = Math.max(-PARACHUTE_FREEFALL_TERMINAL, this.vy - GRAVITY * 0.9 * step);
+      p.roll += (-steer * 0.45 - p.roll) * (1 - Math.exp(-step * 6));
+      p.pitch += (track * 0.18 - p.pitch) * (1 - Math.exp(-step * 6));
+      freefallTilt = -Math.PI * 0.47 - track * 0.14;
     }
 
     const nx = this.x + p.vx * step;
@@ -827,23 +847,25 @@ export class WalkTraveller implements Traveller {
     this.y += this.vy * step;
     this.v = Math.hypot(p.vx, p.vz);
 
-    this.parachuteCanopy.update(deploy, p.roll, p.pitch);
-    this.character.walk(step, 0, THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1), 0, 1);
+    this.parachuteCanopy.update(true, deploy, p.roll, p.pitch, freefallTilt);
+    this.character.skydivingPose?.(p.phase, -p.roll, track, p.age);
 
     if (this.y <= ground) {
+      const hardImpact = p.phase === 'freefall';
       this.y = ground;
       this.vy = 0;
       this.v = 0;
       this.airborne = false;
       this.parachuteState = null;
-      this.parachuteCanopy.update(0, 0, 0);
+      this.parachuteCanopy.update(false, 0, 0, 0, 0);
+      this.character.skydivingPose?.(null);
       this.land();
       this.pose();
       if (world.surfaceAt(this.x, this.z) === 'water' && roof <= street) {
         this.handoff = { kind: 'swim', x: this.x, z: this.z, yaw: this.yaw, exact: true };
         return;
       }
-      world.onFootstep?.(world.surfaceAt(this.x, this.z) === 'ground' ? 'grass' : 'concrete', 1.2);
+      world.onFootstep?.(world.surfaceAt(this.x, this.z) === 'ground' ? 'grass' : 'concrete', hardImpact ? 2.2 : 1.2);
       return;
     }
 

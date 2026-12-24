@@ -70,6 +70,20 @@ const BUILD_CONTROLS: Control[] = [
 ];
 /** Keys that work on every trip, listed after the mode's own. */
 const TRIP_CONTROLS: Control[] = [['M', 'Map'], ['B', 'Build from here'], ['V', 'Camera'], ['Esc', 'End trip']];
+export const FREEFALL_CONTROLS: Control[] = [
+  ['Space', 'Open parachute'],
+  ['W / S', 'Track forward / slow'],
+  ['A D / ← →', 'Bank / steer'],
+  ['Drag', 'Look around'],
+  ['Scroll', 'Zoom'],
+];
+export const PARACHUTE_CONTROLS: Control[] = [
+  ['W / ↑', 'Glide faster'],
+  ['S / ↓', 'Flare / slow'],
+  ['A D / ← →', 'Steer canopy'],
+  ['Drag', 'Look around'],
+  ['Scroll', 'Zoom'],
+];
 /** Minimap: cells from centre to rim. */
 const MAP_RADIUS_CELLS = 14;
 
@@ -102,8 +116,17 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   plane: {
     label: 'Plane', key: '', pick: '', none: 'No plane there', internal: true,
-    controls: [['W / ↑', 'Throttle up'], ['S / ↓', 'Throttle down / brake'], ['A D', 'Steer / bank'], ['Space', 'Climb / lift off'], ['Shift', 'Descend'], ['E', 'Step out / parachute jump'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Leave plane', touch: [['Climb', 'action'], ['Descend', 'shift'], ['Jump / Exit', 'use']],
+    controls: [
+      ['S / ↓', 'Pitch nose up / lift off'],
+      ['W / ↑', 'Pitch nose down / dive'],
+      ['A D / ← →', 'Bank / steer'],
+      ['Shift / R / +', 'Thruster up (faster)'],
+      ['Z / F / -', 'Thruster down / brake'],
+      ['E', 'Step out / parachute jump'],
+      ['Drag', 'Look around'],
+      ['Scroll', 'Zoom'],
+    ],
+    exit: 'Leave plane', touch: [['Thruster +', 'shift'], ['Jump / Exit', 'use']],
   },
   boat: {
     label: 'Boat', key: 'N', pick: 'Click on water to launch the boat', none: 'No open water there. Click closer to water',
@@ -131,7 +154,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, select, textarea, [contenteditable="true"]');
 
 type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
-const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, fire: false });
+const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false });
 /** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
 const TAP_MS = 250;
 const TAP_PX = 5;
@@ -1740,6 +1763,8 @@ export class ExploreMode {
       right: k.right || t.right,
       action: k.action || t.action,
       shift: k.shift || t.shift,
+      throttleUp: k.throttleUp || t.throttleUp,
+      throttleDown: k.throttleDown || t.throttleDown,
       use: this.usePending,
       door: this.doorPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
@@ -1885,15 +1910,19 @@ export class ExploreMode {
       case 'KeyA': case 'ArrowLeft': k.left = down; break;
       case 'KeyD': case 'ArrowRight': k.right = down; break;
       case 'Space': k.action = down; break;
-      case 'ShiftLeft': case 'ShiftRight': k.shift = down; break;
+      case 'ShiftLeft': case 'ShiftRight': k.shift = down; k.throttleUp = down; break;
+      case 'Equal': case 'NumpadAdd': case 'PageUp': k.throttleUp = down; break;
+      case 'KeyZ': case 'Minus': case 'NumpadSubtract': case 'PageDown': k.throttleDown = down; break;
       case 'KeyE':
         if (down && !e.repeat) this.usePending = true;
         break;
       case 'KeyF':
+        k.throttleDown = down;
         if (down && !e.repeat) this.doorPending = true;
         break;
       case 'KeyQ': k.fire = down; break;
       case 'KeyR':
+        k.throttleUp = down;
         if (down && !e.repeat && this.traveller instanceof WalkTraveller && this.traveller.gunInHand) {
           this.startReload(this.traveller.gunInHand);
         }
@@ -1927,10 +1956,16 @@ export class ExploreMode {
       return;
     }
     const info = EXPLORE_MODES[this.traveller.kind];
-    const rows = this.building ? BUILD_CONTROLS : [...info.controls, ...TRIP_CONTROLS];
+    const skydiving = this.traveller instanceof WalkTraveller && this.traveller.parachuting;
+    const deployed = skydiving && (this.traveller as WalkTraveller).parachuteDeployed;
+    const modeControls = skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS) : info.controls;
+    const title = this.building ? 'Build controls'
+      : skydiving ? (deployed ? 'Parachute controls' : 'Skydiving controls')
+      : `${info.label} controls`;
+    const rows = this.building ? BUILD_CONTROLS : [...modeControls, ...TRIP_CONTROLS];
     const head = document.createElement('div');
     head.className = 'drive-keys-head';
-    head.textContent = this.building ? 'Build controls' : `${info.label} controls`;
+    head.textContent = title;
     const list = document.createElement('dl');
     list.className = 'drive-keys-list';
     for (const [keys, action] of rows) {
