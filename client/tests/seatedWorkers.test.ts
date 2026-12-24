@@ -27,7 +27,7 @@ async function loadWorker(role: string) {
   return { scene, clips: clips as Record<'idle' | 'walk' | 'work', THREE.AnimationClip>, height: Number(scene.userData.height), stride: 1 };
 }
 
-for (const role of ['police', 'medical', 'construction']) {
+for (const role of ['police', 'medical', 'construction', 'farm']) {
   test(`${role} crew bake seated in their own figure, hips at the seat, facing the nose`, async () => {
     const model = await loadWorker(role);
     for (const seat of ['driver', 'passenger'] as const) {

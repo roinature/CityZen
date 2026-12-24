@@ -33,14 +33,15 @@ const SERVICE_SCALE = .9;
  * glass in the wrapper's units, and how many ride up front. A cab and a bus
  * carry only their driver; their passengers are real ones. The fire engine
  * has none: its windows are painted on, so no one could be seen inside.
- * A crew are the same workers who get out at the scene (see WorkerFigures).
+ * A crew are the same workers who get out at the scene (see WorkerFigures); a cab
+ * or bus driver, with no uniform of their own, is the gardener in plain work clothes.
  */
 const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean; worker?: WorkerRole }> = {
   police: { seat: [-.011, .037, .04], roof: .134, crew: 2, worker: 'police' },
-  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true },
+  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true, worker: 'farm' },
   ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true, worker: 'medical' },
   garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true, worker: 'construction' },
-  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true },
+  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true, worker: 'farm' },
 };
 /**
  * A solid body (one with no cab modelled inside) hides anyone seated in it, so
@@ -252,7 +253,7 @@ function measureLayout(mesh: THREE.Group): Layout | null {
   if (mesh.userData.vehicleModel === 'daf') {
     // The lorry has no cabin of record: its crew sit high up behind the windscreen.
     const [x, y, z] = DAF_SEAT;
-    return { seats: [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }], recline: 0, scale };
+    return { seats: [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }], recline: 0, scale, worker: 'construction' };
   }
   return null;
 }
