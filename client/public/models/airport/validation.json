@@ -10,12 +10,12 @@
     84
   ],
   "trianglesByLevel": [
-    15152,
-    15376,
-    16868,
-    19088
+    16568,
+    16720,
+    18212,
+    20432
   ],
-  "meshes": 68,
-  "bytes": 685188,
+  "meshes": 71,
+  "bytes": 739080,
   "strictGeometry": true
 }

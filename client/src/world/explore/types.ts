@@ -2,8 +2,9 @@ import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
+import type { BoardablePlane } from '../AirTraffic.js';
 
-export type ExploreKind = 'drive' | 'walk' | 'fly' | 'boat' | 'ride' | 'train' | 'swim';
+export type ExploreKind = 'drive' | 'walk' | 'fly' | 'plane' | 'boat' | 'ride' | 'train' | 'swim';
 
 /** A stationary pose to resume after reloading; height is in world units. */
 export interface ExplorePose {
@@ -73,6 +74,10 @@ export interface Handoff {
   target?: Rideable;
   /** A bike standing in the street, to ride away on. */
   bike?: StreetBike;
+  /** A parked or landed airplane to board and fly. */
+  plane?: BoardablePlane;
+  /** Bail out of a flying plane into a parachute descent. */
+  parachute?: { y: number; vx: number; vz: number; yaw: number };
   vessel?: boolean;
   /** Tried when `kind` finds nowhere to start. */
   fallback?: ExploreKind;

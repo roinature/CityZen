@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
-import { createAirport, hasAirport } from './Airport.js';
+import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
@@ -735,6 +735,22 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
         bottom: box.min.y / CELL_SIZE,
         top: box.max.y / CELL_SIZE - base, base,
         walkable: part.name === 'catwalk' || part.name === 'stair_landing' || part.name.startsWith('stair_tread_'),
+      });
+    }
+    return boxes;
+  }
+  const airport = model.getObjectByName('forma-airport');
+  if (airport) {
+    for (const part of (airport.userData.collisionParts as AirportCollisionPart[] | undefined) ?? []) {
+      box.min.fromArray(part.min);
+      box.max.fromArray(part.max);
+      box.applyMatrix4(airport.matrixWorld);
+      boxes.push({
+        x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+        x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        bottom: part.walkable ? undefined : box.min.y / CELL_SIZE,
+        top: box.max.y / CELL_SIZE - base, base,
+        walkable: part.walkable,
       });
     }
     return boxes;

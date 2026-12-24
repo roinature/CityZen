@@ -256,26 +256,99 @@ export function setAirportNight(amount: number): void {
 /** How many stands are in use at an upgrade level. */
 export const standCount = (level: number): number => STANDS.filter(stand => stand.from <= level).length;
 
+/** Scaled ground-support fuel truck height above the apron (metres), matching scripts/build-airport.mjs. */
+export const AIRPORT_FUEL_TRUCK_HEIGHT_M = 1.64;
+/** Scaled airliner / jetliner dimensions in airport metres (wingspan, tail height, length). */
+export const AIRPORT_AIRCRAFT_DIMENSIONS_M: Record<AircraftKind, { span: number; height: number; length: number }> = {
+  airliner: { span: 14.957, height: 5.545, length: 16.0 },
+  jetliner: { span: 14.518, height: 5.034, length: 16.001 },
+};
+
+/** Axis-aligned collision box in the airport model's local metres (Y up, terminal at -Z, runway at +Z). */
+export interface AirportCollisionPart {
+  name: string;
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+  walkable?: boolean;
+}
+
+/**
+ * Precise collision layout for the airport at a given upgrade level:
+ * the entire apron, taxiways, runways, and front curb are walkable surfaces,
+ * while solid collision is restricted to actual buildings, tower, bridge piers,
+ * and individual ground support vehicles so the player can walk freely onto the tarmac.
+ */
+export function airportCollisionParts(level = 0): AirportCollisionPart[] {
+  const shown = Math.max(0, Math.min(MAX_LEVEL, Math.floor(level)));
+  const parts: AirportCollisionPart[] = [
+    // Walkable paved surfaces (apron, taxiway, runway, front curb/road) — Forma Y maps to Three -Z.
+    { name: 'apron', min: [-55.5, 0, -18.5], max: [55.5, 0.2, 14.5], walkable: true },
+    { name: 'taxiway', min: [-53, 0, 15.75], max: [53, 0.18, 21.25], walkable: true },
+    { name: 'runway', min: [-57, 0, 22.5], max: [57, 0.19, 38], walkable: true },
+    { name: 'front_road', min: [-56, 0, -42], max: [56, 0.155, -37.2], walkable: true },
+    // Passenger terminal wings and central departures hall.
+    { name: 'terminal_wings', min: [-44.65, 0.2, -35.4], max: [43.45, 7.5, -19.8] },
+    { name: 'departures_hall', min: [-11.35, 0.2, -36.4], max: [11.35, 9.8, -13.2] },
+    // Control tower on the east side.
+    { name: 'control_tower', min: [45.5, 0.2, -32.5], max: [55.5, 22.2, -22.5] },
+    // Boarding bridge rotunda columns (elevated tunnels stay passable underneath).
+    ...[-38, -19, 0, 19, 38].map((x, i) => {
+      const z = x === 0 ? -11.6 : -18;
+      return { name: `bridge_pier_${i}`, min: [x - 6.3, 0.2, z - 1.3] as const, max: [x - 3.7, 4.4, z + 1.3] as const };
+    }),
+    // Individual parked fuel trucks (yaw ±90° so length runs along Z, width along X).
+    { name: 'fuel_0', min: [50.1, 0.2, -10.2], max: [51.5, 0.2 + AIRPORT_FUEL_TRUCK_HEIGHT_M, -5.8] },
+    { name: 'fuel_1', min: [50.1, 0.2, -2.2], max: [51.5, 0.2 + AIRPORT_FUEL_TRUCK_HEIGHT_M, 2.2] },
+    { name: 'fuel_2', min: [-51.2, 0.2, -13.2], max: [-49.8, 0.2 + AIRPORT_FUEL_TRUCK_HEIGHT_M, -8.8] },
+    // Individual parked baggage trains.
+    { name: 'baggage_1', min: [-10.0, 0.2, -8.9], max: [-9.0, 1.6, -1.2] },
+    { name: 'baggage_2', min: [-51.0, 0.2, -4.8], max: [-50.0, 1.6, 0.9] },
+  ];
+  if (shown === 0) {
+    parts.push(
+      { name: 'baggage_0', min: [22.6, 0.2, -12.0], max: [30.4, 1.6, -11.0] },
+      { name: 'tow_0', min: [23.8, 0.2, -3.5], max: [25.2, 1.55, -0.6] },
+      { name: 'stairs_0', min: [-25.0, 0.2, -5.5], max: [-24.0, 1.75, -2.5] },
+    );
+  } else {
+    parts.push(
+      { name: 'cargo_hall', min: [-59.0, 0.2, -34.8], max: [-47.4, 8.1, -20.8] },
+      { name: 'cargo_containers', min: [-55.2, 0.2, -12.4], max: [-52.8, 7.6, 12.4] },
+      { name: 'baggage_0', min: [28.0, 0.2, -8.9], max: [29.0, 1.6, -1.2] },
+      { name: 'tow_0', min: [-29.2, 0.2, -4.5], max: [-27.8, 1.55, -1.6] },
+    );
+  }
+  return parts;
+}
+
+/** Clones a single aircraft of the given kind and livery, with materials of its own; null before loadAirport(). */
+export function createAircraftModel(kind: AircraftKind, livery: number): THREE.Group | null {
+  const sourceModel = aircraft.get(kind);
+  if (!sourceModel) return null;
+  const model = sourceModel.clone();
+  const own = new Map<THREE.Material, THREE.Material>();
+  model.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const source = child.material as THREE.Material;
+    let material = own.get(source);
+    if (!material) {
+      material = source.clone();
+      // The airliner's one textured material is repainted; the jetliner has a material for its tail.
+      if (kind === 'airliner') paint(material, livery);
+      else if (material.name === 'jetliner-livery') (material as THREE.MeshStandardMaterial).color.setHex(livery);
+      own.set(source, material);
+    }
+    child.material = material;
+  });
+  return model;
+}
+
 /** The aircraft of an airport at an upgrade level, those of lower levels first, each with materials of its own; the geometry is shared, so don't dispose it. */
-export function createAircraft(level: number): { model: THREE.Group; kind: AircraftKind; gate: { x: number; z: number } }[] {
+export function createAircraft(level: number): { model: THREE.Group; kind: AircraftKind; livery: number; gate: { x: number; z: number } }[] {
   if (!aircraft.size) return [];
   return STANDS.filter(stand => stand.from <= level).map(({ x, z, livery, kind }) => {
-    const model = aircraft.get(kind)!.clone();
-    const own = new Map<THREE.Material, THREE.Material>();
-    model.traverse(child => {
-      if (!(child instanceof THREE.Mesh)) return;
-      const source = child.material as THREE.Material;
-      let material = own.get(source);
-      if (!material) {
-        material = source.clone();
-        // The airliner's one textured material is repainted; the jetliner has a material for its tail.
-        if (kind === 'airliner') paint(material, livery);
-        else if (material.name === 'jetliner-livery') (material as THREE.MeshStandardMaterial).color.setHex(livery);
-        own.set(source, material);
-      }
-      child.material = material;
-    });
-    return { model, kind, gate: { x, z } };
+    const model = createAircraftModel(kind, livery)!;
+    return { model, kind, livery, gate: { x, z } };
   });
 }
 
@@ -294,6 +367,7 @@ export function createAirport(level = 0): THREE.Group {
     mesh.geometry = mesh.geometry.clone();
     mesh.material = cloneMaterial(mesh.material);
   });
+  group.userData.collisionParts = airportCollisionParts(level);
   group.scale.setScalar(METRES_TO_TILES);
   group.position.y = AIRPORT_LIFT;
   return group;

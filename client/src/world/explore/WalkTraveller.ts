@@ -16,6 +16,15 @@ import { sampleDoorSwingStand } from './CarEntryMotion.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
 import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
+import type { BoardablePlane } from '../AirTraffic.js';
+import { PLANE_BOARD_DISTANCE } from './PlaneTraveller.js';
+import {
+  ParachuteCanopy,
+  PARACHUTE_DEPLOY_SECONDS,
+  PARACHUTE_DESCENT_SPEED,
+  PARACHUTE_FREEFALL_SECONDS,
+  PARACHUTE_GLIDE_SPEED,
+} from './Parachute.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk (1.5x the original 0.19) and a fast run at the figure's size (about 3.3 and 6.4 m/s). */
@@ -143,6 +152,9 @@ export class WalkTraveller implements Traveller {
   /** How hard it is firing: 1 climbing, about 0.6 hovering, 0.3 descending. */
   private thrust = 0;
   private jetpack = createJetpack();
+  private parachuteCanopy = new ParachuteCanopy();
+  private plane: BoardablePlane | null = null;
+  private parachuteState: { age: number; vx: number; vz: number; sway: number; roll: number; pitch: number } | null = null;
   private pitch = -0.08;
   /** Radians the camera behind is tipped down past `pitch`, to see the walker over what stands between. */
   private lift = 0;
@@ -187,7 +199,7 @@ export class WalkTraveller implements Traveller {
   constructor() {
     const shadow = createContactShadow();
     shadow.scale.set(0.3 * BODY_SCALE, 1, 0.5 * BODY_SCALE);
-    this.object.add(shadow, this.figure, this.jetpack.group);
+    this.object.add(shadow, this.figure, this.jetpack.group, this.parachuteCanopy.group);
   }
 
   /** Move the actual skeleton into the car, retaining its loaded mesh and materials. */
@@ -204,6 +216,32 @@ export class WalkTraveller implements Traveller {
     this.ownsCharacter = true;
     character.reset();
     this.object.add(character.group);
+  }
+
+  /** Begin a mid-air parachute descent right after bailing out of a flying plane. */
+  startParachute(world: ExploreWorld, x: number, z: number, y: number, vx: number, vz: number, yaw: number): void {
+    this.world = world;
+    this.x = x;
+    this.z = z;
+    this.ground = Math.max(world.groundY(x, z), world.obstacles.walkableTopAt(x, z, y + STEP_UP));
+    this.y = Math.max(this.ground + 0.1, y);
+    this.vy = -0.35;
+    this.airborne = true;
+    this.jet = false;
+    this.v = Math.hypot(vx, vz);
+    this.face(yaw);
+    this.pitch = -0.22;
+    this.parachuteState = { age: 0, vx, vz, sway: 0, roll: 0, pitch: 0 };
+    this.parachuteCanopy.update(0, 0, 0);
+    this.pose();
+  }
+
+  get parachuting(): boolean {
+    return this.parachuteState !== null;
+  }
+
+  get parachuteDeployed(): boolean {
+    return this.parachuteState !== null && this.parachuteState.age >= PARACHUTE_FREEFALL_SECONDS;
   }
 
   place(world: ExploreWorld, tx: number, tz: number, strict: boolean, resume?: ExplorePose, facing?: number): boolean {
@@ -393,6 +431,9 @@ export class WalkTraveller implements Traveller {
       }
       return `${loc ?? 'Inside'} · W/A/S/D walk · drag to look · V camera · E at door to step outside`;
     }
+    if (this.parachuteState) return this.parachuteDeployed
+      ? 'Parachute · W/A/S/D steer glide · drag to look · land on any street or roof'
+      : 'Freefall · parachute opening…';
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
     if (this.door?.shop) {
       const shop = this.door.shop;
@@ -400,6 +441,7 @@ export class WalkTraveller implements Traveller {
         : `${SHOPS[shop].name} · Closed · opens at ${shopOpensAt(shop)}`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
+    if (this.plane) return 'E: fly this plane';
     if (this.bike) return 'E: ride this bike';
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
@@ -440,6 +482,11 @@ export class WalkTraveller implements Traveller {
     this.reach = this.outside ? null : this.inReach(world);
     this.carDoor = this.outside ? null : nearbyVehicleDoor(world.traffic.getCars(), this.x, this.z);
     if (this.carDoor) this.reach = { target: this.carDoor.target, vessel: false };
+    if (this.parachuteState) {
+      this.updateParachute(dt, input, world);
+      return;
+    }
+    this.plane = this.outside ? null : world.nearestPlane?.(this.x, this.z, PLANE_BOARD_DISTANCE) ?? null;
     this.bike = this.outside ? null : world.bikes?.nearest(this.x, this.z, BOARD_BIKE) ?? null;
     // Fetched ahead, so getting on does not wait for the model.
     if (this.bike) void loadGigantRoad().catch(() => {});
@@ -509,6 +556,10 @@ export class WalkTraveller implements Traveller {
       this.transitions = (this.transitions ?? 0) + 1;
       world.traffic.setPlayer(null);
       this.pose();
+      return;
+    }
+    if (input.use && this.plane && !this.airborne) {
+      this.handoff = { kind: 'plane', x: this.plane.x, z: this.plane.z, yaw: this.plane.yaw, plane: this.plane };
       return;
     }
     if (input.use && this.bike && !this.airborne) {
@@ -710,6 +761,81 @@ export class WalkTraveller implements Traveller {
     world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
   }
 
+  private updateParachute(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    const p = this.parachuteState!;
+    const step = Math.min(dt, 0.08);
+    p.age += step;
+
+    this.heading -= input.lookX * LOOK_RATE;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+
+    const deployed = p.age >= PARACHUTE_FREEFALL_SECONDS;
+    const deploy = deployed
+      ? THREE.MathUtils.clamp((p.age - PARACHUTE_FREEFALL_SECONDS) / PARACHUTE_DEPLOY_SECONDS, 0, 1)
+      : 0;
+
+    const steer = Number(input.left) - Number(input.right);
+    if (deployed) {
+      this.yaw += steer * 1.45 * step;
+      if (Math.abs(input.lookX) < 1e-4) {
+        this.heading += angleDelta(this.heading, this.yaw) * (1 - Math.exp(-step * 3.5));
+      }
+      const speedTarget = input.forward ? PARACHUTE_GLIDE_SPEED * 1.45 : input.back ? PARACHUTE_GLIDE_SPEED * 0.35 : PARACHUTE_GLIDE_SPEED;
+      const fx = Math.cos(this.yaw);
+      const fz = -Math.sin(this.yaw);
+      p.vx += (fx * speedTarget - p.vx) * (1 - Math.exp(-step * 3.5));
+      p.vz += (fz * speedTarget - p.vz) * (1 - Math.exp(-step * 3.5));
+      this.vy = approach(this.vy, -PARACHUTE_DESCENT_SPEED, 3.8 * step);
+      p.sway += step * 2.1;
+      const targetRoll = -steer * 0.24 + Math.sin(p.sway) * 0.04;
+      const targetPitch = input.forward ? -0.14 : input.back ? 0.14 : 0;
+      p.roll += (targetRoll - p.roll) * (1 - Math.exp(-step * 6));
+      p.pitch += (targetPitch - p.pitch) * (1 - Math.exp(-step * 6));
+    } else {
+      this.vy -= GRAVITY * 0.75 * step;
+      p.vx *= Math.exp(-step * 0.8);
+      p.vz *= Math.exp(-step * 0.8);
+    }
+
+    const nx = this.x + p.vx * step;
+    const nz = this.z + p.vz * step;
+    if (world.surfaceAt(nx, nz) !== 'outside' && !world.obstacles.hits(nx, nz, RADIUS, this.y, this.y + EXPLORE_HUMAN_HEIGHT)) {
+      this.x = nx;
+      this.z = nz;
+    } else {
+      p.vx *= 0.2;
+      p.vz *= 0.2;
+    }
+
+    const street = world.groundY(this.x, this.z);
+    const roof = this.roofAt(world, street);
+    const ground = this.ground = Math.max(street, world.obstacles.walkableTopAt(this.x, this.z, this.y + STEP_UP), roof);
+    this.y += this.vy * step;
+    this.v = Math.hypot(p.vx, p.vz);
+
+    this.parachuteCanopy.update(deploy, p.roll, p.pitch);
+    this.character.walk(step, 0, THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1), 0, 1);
+
+    if (this.y <= ground) {
+      this.y = ground;
+      this.vy = 0;
+      this.v = 0;
+      this.airborne = false;
+      this.parachuteState = null;
+      this.parachuteCanopy.update(0, 0, 0);
+      this.land();
+      this.pose();
+      if (world.surfaceAt(this.x, this.z) === 'water' && roof <= street) {
+        this.handoff = { kind: 'swim', x: this.x, z: this.z, yaw: this.yaw, exact: true };
+        return;
+      }
+      world.onFootstep?.(world.surfaceAt(this.x, this.z) === 'ground' ? 'grass' : 'concrete', 1.2);
+      return;
+    }
+
+    this.pose();
+  }
+
   /** Inside a building, where the street cannot reach. */
   get indoors(): boolean {
     return !!this.outside;
@@ -836,7 +962,7 @@ export class WalkTraveller implements Traveller {
 
   /** Whether the jetpack is lit, for the HUD. */
   get flying(): boolean {
-    return this.jet;
+    return this.jet || this.parachuteState !== null;
   }
 
   private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean): void {
@@ -994,7 +1120,7 @@ export class WalkTraveller implements Traveller {
   }
 
   gauge(): [string, string] {
-    if (this.jet && this.world) return [String(Math.round((this.y - this.world.groundY(this.x, this.z)) * METRES_PER_CELL)), 'm altitude'];
+    if ((this.jet || this.parachuteState) && this.world) return [String(Math.round(Math.max(0, this.y - this.world.groundY(this.x, this.z)) * METRES_PER_CELL)), 'm altitude'];
     const m = this.distance * METRES_PER_CELL;
     return m < 1000 ? [String(Math.round(m)), 'm walked'] : [(m / 1000).toFixed(2), 'km walked'];
   }
@@ -1083,8 +1209,8 @@ export class WalkTraveller implements Traveller {
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,
     // the camera comes in along the ground instead of sinking into it.
-    const pivot = this.y + PIVOT;
-    const boom = this.boom(sp);
+    const pivot = this.y + (this.parachuteState ? PIVOT * 1.9 : PIVOT);
+    const boom = this.boom(sp) * (this.parachuteState ? 1.85 : 1);
     const wanted = boom * cp;
     let reach = wanted;
     if (view !== 1) reach = this.clearReach(fx, fz, wanted / CELL_SIZE, pivot, -sp * boom) * CELL_SIZE;
@@ -1177,6 +1303,8 @@ export class WalkTraveller implements Traveller {
     this.interior.dispose();
     this.jetpack.group.removeFromParent();
     this.jetpack.dispose();
+    this.parachuteCanopy?.group.removeFromParent();
+    this.parachuteCanopy?.dispose();
     if (this.ownsCharacter) this.character.dispose();
     this.object.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;

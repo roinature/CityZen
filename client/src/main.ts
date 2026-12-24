@@ -278,6 +278,7 @@ const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, c
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets());
 exploreMode.setStreetBikes(cityRenderer.streetBikes());
+exploreMode.setAirTraffic(cityRenderer.airTraffic);
 // Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.
 // A saved trip to resume needs its models now; otherwise fetch the character and car once the page is idle.
 if (pendingExploreSession) exploreMode.preload(pendingExploreSession.kind);
@@ -1176,7 +1177,7 @@ function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number,
 }
 
 /** Trips that can be carried into another town: the ones that bring their own way of getting about. */
-const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'boat', 'swim']);
+const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'plane', 'boat', 'swim']);
 
 /** Driving, walking, flying or sailing into another town of the region makes it the town on screen. */
 function carryTripAcrossBorder(cityId: string): void {
