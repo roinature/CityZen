@@ -926,7 +926,50 @@ function setExplorePicking(kind: ExploreKind | null): void {
 function refreshExploreButton(): void {
   const kind = explorePicking ?? exploreMode.getKind();
   secondaryToolbar?.setExploreActive(kind);
+  refreshBackToStreet();
 }
+
+// --- Back to street: one click from City view to where the last trip ended ---
+const backToStreetBtn = document.createElement('button');
+backToStreetBtn.type = 'button';
+backToStreetBtn.className = 'back-to-street';
+backToStreetBtn.hidden = true;
+backToStreetBtn.title = 'Go back to where you left the street';
+backToStreetBtn.setAttribute('aria-label', 'Back to street');
+backToStreetBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Back to street</span>';
+// Left of the right-hand toolbar, beside Explore: clear of the top bar at every width.
+uiRoot.appendChild(backToStreetBtn);
+
+/** Shown in City view once a trip in this city has ended, until the city is left or restarted. */
+function refreshBackToStreet(): void {
+  backToStreetBtn.hidden = !cityState || exploreMode.isActive() || !exploreMode.hasLastLocation();
+}
+
+function returnToLastStreet(): void {
+  if (!cityState || exploreMode.isActive() || !exploreMode.hasLastLocation()) return;
+  const state = cityRenderer.getOperatingCity() ?? cityState;
+  setExplorePicking(null);
+  if (!exploreMode.returnToLastLocation(state)) {
+    exploreMode.clearLastLocation();
+    refreshBackToStreet();
+    footerIndicator.toast('Cannot go back there now. Pick a spot with Explore', 3000);
+    return;
+  }
+  toolbar.close();
+  setToolMode('pointer');
+  secondaryToolbar.setExploreOpen(false);
+  // A trip runs into buildings, so they have to be seen.
+  if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
+  mapInput.enabled = false;
+  refreshExploreButton();
+  footerIndicator.toast('Back on the street · Esc to stop');
+  saveExploreSession();
+}
+
+backToStreetBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  returnToLastStreet();
+});
 
 function saveExploreSession(): void {
   if (cityState && !pendingExploreSession) exploreSessionStore.save(exploreMode.getSession(cityState.id));
@@ -1044,6 +1087,7 @@ const secondaryToolbar = new SecondaryToolbar(uiRoot, {
 
 exploreMode.onExit = (at) => {
   exploreSessionStore.save(null);
+  refreshBackToStreet();
   mapInput.look = null;
   mapInput.enabled = true;
   document.body.classList.remove('explore-building');
@@ -1185,6 +1229,8 @@ let carriedTrip = false;
 
 /** Where to look once a town opens, in its own cells: the spot a trip ended in it. */
 let arrivalLook: { cityId: string; x: number; z: number } | null = null;
+/** The town opening now is the one the last trip ended in, so its remembered street spot moves with it. */
+let endedTripTown = false;
 
 /** A trip that ends in another of the player's towns opens that town, looking at the spot. */
 function arriveAt(x: number, z: number): void {
@@ -1442,6 +1488,7 @@ connect({
       const endsTrip = arrivalLook?.cityId === city.id;
       const keep = !keepViewOnArrival ? 'nothing' : endsTrip ? 'angle-and-zoom' : 'angle';
       const look = arrivalLook && endsTrip ? arrivalLook : null;
+      endedTripTown = endsTrip;
       keepViewOnArrival = false;
       arrivalLook = null;
       const frame = () => {
@@ -1455,6 +1502,19 @@ connect({
     normalizeGridSlots(city.grid, city.buildings);
     setSite(city.siteId, city.grid, city.tile);
     const arrived = cityState?.id !== city.id;
+    // Back to street: keep the spot only within this city, moved into a neighbouring town the trip ended in.
+    if (!sameCity) {
+      const last = exploreMode.getLastLocation();
+      const size = cityState?.grid.length;
+      const shift = endedTripTown && last && size && last.cityId !== city.id
+        ? { dx: Math.floor(last.x / size) * size, dz: Math.floor(last.z / size) * size }
+        : null;
+      exploreMode.lastLocationTownChanged(city.id, !arrived, shift);
+    } else if (!exploreMode.hasLastLocation()) {
+      exploreMode.lastLocationTownChanged(city.id);
+    }
+    endedTripTown = false;
+    refreshBackToStreet();
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -2101,6 +2161,8 @@ const worldMap = new WorldMap(uiRoot, {
 /** Clears the town on screen and goes back to the globe. */
 function closeCity(): void {
   exploreMode.stop(false, false);
+  exploreMode.clearLastLocation();
+  refreshBackToStreet();
   setReadOnlyCity(false);
   cityState = null;
   cityRenderer.clear();
@@ -2164,6 +2226,8 @@ const gameMenu = new GameMenu(uiRoot, {
       return;
     }
     exploreMode.stop(false, false);
+    exploreMode.clearLastLocation();
+    refreshBackToStreet();
     cityRenderer.clear();
     edgeRoadIndicator.clear();
     unconnectedRoadOverlay.clear();
