@@ -2,6 +2,7 @@ import { updateVehicleDoors } from './world/VehicleDoors.js';
 import * as THREE from 'three';
 import {
   formatMoney,
+  getCropSeason,
   collectStreets,
   type CityState,
   BuildingType,
@@ -46,6 +47,8 @@ import {
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
+import { WeatherSystem, type WeatherUpdateContext } from './scene/WeatherSystem.js';
+import { WeatherControl } from './ui/WeatherControl.js';
 import { DayCycle, formatHour } from './scene/DayCycle.js';
 import { CarLights } from './world/CarLights.js';
 import { Ocean } from './world/Ocean.js';
@@ -217,6 +220,7 @@ const sceneManager = new SceneManager(canvas);
 const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.redraws, () => sceneManager.getResolutionScale());
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
+const weatherSystem = new WeatherSystem(sceneManager.scene);
 const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
@@ -438,6 +442,18 @@ uiRoot.appendChild(cityHud);
 const resourceBar = new ResourceBar(cityHud);
 const footerIndicator = new FooterIndicator(uiRoot, cityHud);
 const compassIndicator = new CompassIndicator(cityHud);
+const weatherControl = new WeatherControl(cityHud, (kind) => weatherSystem.setWeather(kind));
+weatherSystem.onChange = (kind, auto) => weatherControl.sync(kind, auto);
+weatherSystem.onThunder = (strength) => soundManager.triggerThunder(strength);
+const weatherCtx: WeatherUpdateContext = {
+  camera: sceneManager.camera,
+  focusTarget: cameraController.getTarget(),
+  closeness: 0,
+  night: 0,
+  golden: 0,
+  season: 'spring',
+  indoors: false,
+};
 const zoomControl = new ZoomControl(cityHud, cameraController);
 const townNameDialog = new TownNameDialog(cityHud);
 const territoryControls = new TerritoryControls(cityHud, townNameDialog, {
@@ -2705,6 +2721,17 @@ function gameLoop(now = performance.now()): void {
   ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
   // Paused, the sky's own clock stands still with everything else.
   dayCycle.update(deltaTime, cityState?.clock ?? null);
+  const weatherIndoors = exploreMode.isActive() && exploreMode.indoorsKey() !== null;
+  weatherCtx.camera = sceneManager.camera;
+  weatherCtx.focusTarget = cameraController.getTarget();
+  weatherCtx.closeness = sceneManager.getCloseness();
+  weatherCtx.night = dayCycle.night;
+  weatherCtx.golden = dayCycle.golden;
+  weatherCtx.season = cityState ? getCropSeason(cityState.clock.gameDay) : 'spring';
+  weatherCtx.indoors = weatherIndoors;
+  weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
+  lighting.setWeather(weatherSystem.getLightingSnapshot());
+  sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors);
   lighting.setSky(dayCycle.sunDir, dayCycle.night, dayCycle.golden);
   if (dayCycle.isNight !== isNight) setNightScenery(dayCycle.isNight);
   const time = formatHour(dayCycle.hour);
@@ -2981,6 +3008,7 @@ if (import.meta.env.DEV) {
       get region() { return regionView; },
       get camera() { return cameraController; },
       get scene() { return sceneManager; },
+      get weather() { return weatherSystem; },
     },
   });
 }

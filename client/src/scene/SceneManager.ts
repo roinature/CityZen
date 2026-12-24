@@ -41,6 +41,9 @@ export class SceneManager {
   private closeUp = false;
   /** How far the haze and near plane have come to the street's (1) from the overview's (0). */
   private closeness = 0;
+  /** Weather fog density (0 clear .. 1 dense fog) and indoor fog softening flag. */
+  private weatherFogDensity = 0;
+  private weatherIndoors = false;
   /**
    * A camera move under way between the overview and the street: each frame the view is
    * drawn part way from `from` to wherever the controllers put the camera, so it follows them.
@@ -151,10 +154,29 @@ export class SceneManager {
     perspectiveCamera.aspect = aspect;
     perspectiveCamera.near = between(0.03, Math.max(0.2, distance * 0.04));
     perspectiveCamera.updateProjectionMatrix();
-    this.fog.near = between(24, distance + 60);
-    this.fog.far = between(165, distance * 2 + 420);
+    const baseNear = between(24, distance + 60);
+    const baseFar = between(165, distance * 2 + 420);
+    const fogD = this.weatherIndoors ? this.weatherFogDensity * 0.12 : this.weatherFogDensity;
+    const denseNear = between(5.5, distance * 0.45);
+    const denseFar = between(48, distance * 1.55 + 90);
+    this.fog.near = THREE.MathUtils.lerp(baseNear, denseNear, fogD);
+    this.fog.far = THREE.MathUtils.lerp(baseFar, denseFar, fogD);
     if (this.scene.background instanceof THREE.Color) this.fog.color = this.scene.background;
     this.scene.fog = this.isPerspective() ? this.fog : null;
+  }
+
+  /** How far the camera has transitioned from overview (0) to street level (1). */
+  getCloseness(): number {
+    return this.closeness;
+  }
+
+  /** Modulates scene fog density for weather (0..1), softened automatically while indoors. */
+  setWeatherFog(density: number, indoors = false): void {
+    const d = Math.min(1, Math.max(0, density));
+    if (Math.abs(d - this.weatherFogDensity) < 0.002 && indoors === this.weatherIndoors) return;
+    this.weatherFogDensity = d;
+    this.weatherIndoors = indoors;
+    this.updateProjection();
   }
 
   /** How far anything can be seen through the haze at street level; Infinity otherwise. */
