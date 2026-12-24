@@ -2033,46 +2033,40 @@ body.in-city {
   max-width: calc(100vw - 90px);
   z-index: 150;
   pointer-events: none;
+  contain: layout style;
+  transform: translateZ(0);
 }
 
 .message-notification {
   background: rgba(24, 26, 44, 0.96);
-  border-radius: 12px;
-  padding: 16px;
-  margin-bottom: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   pointer-events: auto;
   cursor: pointer;
-  transform: translateX(400px);
-  opacity: 0;
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
-  will-change: transform, opacity;
+  opacity: 1;
+  transition: opacity 0.15s ease;
+  will-change: opacity;
+  contain: layout style paint;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .message-notification.enter {
-  transform: translateX(0);
   opacity: 1;
 }
 
 .message-notification.exit {
-  transform: translateX(400px);
   opacity: 0;
-  margin-bottom: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  max-height: 0;
+  pointer-events: none;
 }
 
 .message-notification:hover {
-  transform: translateX(-5px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-  border-color: rgba(76, 175, 80, 0.3);
+  border-color: rgba(76, 175, 80, 0.45);
 }
 
 .notification-content {
@@ -2100,9 +2094,8 @@ body.in-city {
 
 .notification-icon {
   font-size: 20px;
-  margin-right: 12px;
+  margin-right: 4px;
   flex-shrink: 0;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
 }
 
 .notification-close {
@@ -2355,8 +2348,8 @@ body.in-city {
   top: 108px;
   left: 50%;
   z-index: 300; /* above the lobby / world-map overlays, which also report errors here */
-  transform: translate(-50%, -8px);
-  background: rgba(183, 28, 28, 0.92);
+  transform: translateX(-50%);
+  background: rgba(183, 28, 28, 0.94);
   color: white;
   padding: 8px 18px;
   border-radius: 8px;
@@ -2367,12 +2360,13 @@ body.in-city {
   text-align: center;
   opacity: 0;
   pointer-events: none !important;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  contain: layout style paint;
+  will-change: opacity;
+  transition: opacity 0.15s ease;
 }
 
 .footer-toast.visible {
   opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 @keyframes money-flash-spend {

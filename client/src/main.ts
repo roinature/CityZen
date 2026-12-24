@@ -464,7 +464,10 @@ const messageManager = new MessageManager(cityHud, {
     if (pos && !exploreMode.isActive()) {
       cameraController.lookAt((pos.x + 0.5) * CELL_SIZE, (pos.z + 0.5) * CELL_SIZE);
     }
-  }
+  },
+  onToggleToasts: (enabled) => {
+    optionsPanel.setShowToasts(enabled);
+  },
 });
 const toolbar = new Toolbar(
   uiRoot,
@@ -2367,6 +2370,7 @@ function gridShown(options: GameOptions): boolean {
 function applyOptions(options: GameOptions): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
+  messageManager.setToastsEnabled(options.showToasts);
 
   // Cars & boats
   carManager.setEnabled(options.showCars);

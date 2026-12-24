@@ -25,14 +25,9 @@ export class MessageNotifications {
 
     const notification = this.createNotificationElement(message);
     this.notifications.set(message.id, notification);
-    
-    // Add to container
+
+    // Add to container (pure compositor fade, no forced rAF reflow)
     this.container.prepend(notification);
-    
-    // Trigger enter animation
-    requestAnimationFrame(() => {
-      if (this.notifications.get(message.id) === notification) notification.classList.add('enter');
-    });
 
     // Auto-remove after lifetime
     this.scheduleRemoval(message.id, this.notificationLifetime);
@@ -43,18 +38,29 @@ export class MessageNotifications {
 
   private createNotificationElement(message: GameMessage): HTMLDivElement {
     const notification = document.createElement('div');
-    notification.className = `message-notification ${message.category} priority-${message.priority}`;
-    notification.innerHTML = `
-      <div class="notification-icon">${this.getIconForCategory(message.category)}</div>
-      <div class="notification-content">
-        <div class="notification-title"></div>
-        <div class="notification-message"></div>
-      </div>
-      <button type="button" class="notification-close" aria-label="Dismiss notification">×</button>
-    `;
+    notification.className = `message-notification enter ${message.category} priority-${message.priority}`;
 
-    notification.querySelector('.notification-title')!.textContent = message.title;
-    notification.querySelector('.notification-message')!.textContent = message.content;
+    const icon = document.createElement('div');
+    icon.className = 'notification-icon';
+    icon.textContent = this.getIconForCategory(message.category);
+
+    const content = document.createElement('div');
+    content.className = 'notification-content';
+    const title = document.createElement('div');
+    title.className = 'notification-title';
+    title.textContent = message.title;
+    const body = document.createElement('div');
+    body.className = 'notification-message';
+    body.textContent = message.content;
+    content.append(title, body);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'notification-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.textContent = '×';
+
+    notification.append(icon, content, closeBtn);
     notification.tabIndex = 0;
     notification.setAttribute('role', 'group');
     notification.setAttribute('aria-label', message.title);
@@ -66,7 +72,6 @@ export class MessageNotifications {
     });
 
     // Add event listeners
-    const closeBtn = notification.querySelector('.notification-close')!;
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.removeNotification(message.id);
@@ -131,7 +136,7 @@ export class MessageNotifications {
       if (notification.parentNode) {
         notification.parentNode.removeChild(notification);
       }
-    }, 300);
+    }, 160);
   }
 
   private enforceNotificationLimit(): void {

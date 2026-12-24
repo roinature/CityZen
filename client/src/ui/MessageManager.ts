@@ -5,6 +5,7 @@ import { MessageNotifications } from './MessageNotifications.js';
 export interface MessageManagerCallbacks {
   onMessageRead?: (messageId: string) => void;
   onMessageClick?: (message: GameMessage) => void;
+  onToggleToasts?: (enabled: boolean) => void;
 }
 
 export class MessageManager {
@@ -12,6 +13,7 @@ export class MessageManager {
   private notifications: MessageNotifications;
   private state: MessageState;
   private callbacks: MessageManagerCallbacks;
+  private toastsEnabled = true;
 
   constructor(parent: HTMLElement, callbacks: MessageManagerCallbacks = {}) {
     this.callbacks = callbacks;
@@ -35,7 +37,20 @@ export class MessageManager {
       unread.forEach(message => { message.isRead = true; });
       this.syncHistory();
       unread.forEach(message => this.callbacks.onMessageRead?.(message.id));
+    }, (enabled) => {
+      this.setToastsEnabled(enabled);
+      this.callbacks.onToggleToasts?.(enabled);
     });
+  }
+
+  setToastsEnabled(enabled: boolean): void {
+    this.toastsEnabled = enabled;
+    this.history.setToastsEnabled(enabled);
+    if (!enabled) this.notifications.clearAllNotifications();
+  }
+
+  isToastsEnabled(): boolean {
+    return this.toastsEnabled;
   }
 
   // Add a new message to the system
@@ -66,6 +81,7 @@ export class MessageManager {
   }
 
   private showNotification(message: GameMessage): void {
+    if (!this.toastsEnabled) return;
     this.notifications.addNotification(message);
   }
 

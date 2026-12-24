@@ -25,6 +25,8 @@ export interface GameOptions {
   terrainRelief: number;
   crossings: boolean;
   trees: boolean;
+  /** Show pop-up toast notifications for city events; alerts remain in the Alerts inbox. */
+  showToasts: boolean;
   unlimitedMoney: boolean;
   soundEnabled: boolean;
   masterVolume: number;
@@ -58,6 +60,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   terrainRelief: DEFAULT_TERRAIN_RELIEF,
   crossings: true,
   trees: true,
+  showToasts: true,
   unlimitedMoney: false,
   soundEnabled: true,
   masterVolume: 50,
@@ -132,6 +135,7 @@ export class OptionsPanel {
             <label class="option-toggle" title="Cars always have their headlights on at night; this keeps them on by day too"><input type="checkbox" id="opt-day-headlights" /><span>Day Headlights</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-crossings" /><span>Crosswalks</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-trees" /><span>Trees</span></label>
+            <label class="option-toggle" title="Show pop-up toast notifications for city events (alerts remain in the Alerts inbox)"><input type="checkbox" id="opt-toasts" /><span>Event Toasts</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-post" /><span>Glow &amp; Grading</span></label>
             <label class="option-toggle" title="Softens the picture when the game runs slowly, to keep it smooth"><input type="checkbox" id="opt-resolution" /><span>Auto Resolution</span></label>
@@ -192,6 +196,7 @@ export class OptionsPanel {
     this.bindCheckbox('opt-crossings', 'crossings');
     this.bindCheckbox('opt-day-headlights', 'dayHeadlights');
     this.bindCheckbox('opt-trees', 'trees');
+    this.bindCheckbox('opt-toasts', 'showToasts');
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
     this.bindSelect('opt-day-cycle', 'dayCycle');
@@ -234,6 +239,14 @@ export class OptionsPanel {
     return { ...this.options };
   }
 
+  /** Changes the Event Toasts toggle from outside the panel, saving it like the panel does. */
+  setShowToasts(enabled: boolean): void {
+    if (this.options.showToasts === enabled) return;
+    this.options.showToasts = enabled;
+    this.syncUI();
+    this.saveAndNotify();
+  }
+
   /** Changes some sound settings from outside the panel, saving them like the panel does. */
   updateSound(patch: Partial<SoundOptions>): void {
     Object.assign(this.options, patch);
@@ -256,6 +269,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-crossings') as HTMLInputElement).checked = this.options.crossings;
     (this.overlay.querySelector('#opt-day-headlights') as HTMLInputElement).checked = this.options.dayHeadlights;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
+    (this.overlay.querySelector('#opt-toasts') as HTMLInputElement).checked = this.options.showToasts;
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
     (this.overlay.querySelector('#opt-day-cycle') as HTMLSelectElement).value = this.options.dayCycle;

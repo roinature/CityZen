@@ -6,12 +6,18 @@ export class MessageHistory {
   private toggle = document.createElement('button');
   private panel = document.createElement('section');
   private list = document.createElement('div');
+  private toastsBtn = document.createElement('button');
   private open = false;
+  private toastsEnabled = true;
   private messages: GameMessage[] = [];
   private dirty = true;
 
-  constructor(parent: HTMLElement, private onRead: (message: GameMessage) => void,
-    private onReadAll: () => void) {
+  constructor(
+    parent: HTMLElement,
+    private onRead: (message: GameMessage) => void,
+    private onReadAll: () => void,
+    private onToggleToasts?: (enabled: boolean) => void,
+  ) {
     this.root.className = 'message-history';
     this.toggle.className = 'message-history-toggle';
     this.toggle.type = 'button';
@@ -25,11 +31,18 @@ export class MessageHistory {
     header.className = 'message-history-header';
     const title = document.createElement('strong');
     title.textContent = 'Alerts';
+    this.toastsBtn.type = 'button';
+    this.toastsBtn.title = 'Toggle pop-up event toasts (alerts stay in this inbox)';
+    this.toastsBtn.addEventListener('click', () => {
+      this.setToastsEnabled(!this.toastsEnabled);
+      this.onToggleToasts?.(this.toastsEnabled);
+    });
+    this.setToastsEnabled(true);
     const readAll = document.createElement('button');
     readAll.type = 'button';
     readAll.textContent = 'Mark all read';
     readAll.addEventListener('click', () => this.onReadAll());
-    header.append(title, readAll);
+    header.append(title, this.toastsBtn, readAll);
     this.list.className = 'message-history-list';
     this.panel.append(header, this.list);
     this.root.append(this.toggle, this.panel);
@@ -46,6 +59,12 @@ export class MessageHistory {
       }
     }, true);
     this.update([]);
+  }
+
+  setToastsEnabled(enabled: boolean): void {
+    this.toastsEnabled = enabled;
+    this.toastsBtn.textContent = enabled ? 'Toasts: On' : 'Toasts: Off';
+    this.toastsBtn.setAttribute('aria-pressed', String(enabled));
   }
 
   private setOpen(open: boolean): void {
