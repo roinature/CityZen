@@ -162,6 +162,62 @@ async function loadProp(name: string): Promise<THREE.Group> {
   return (await loadFurniture(name)).clone(true);
 }
 
+export type InteriorCutawayMode = 'follow' | 'overhead' | 'eyes';
+
+const CUTAWAY_CEILING_NAMES: ReadonlySet<string> = new Set(['ceiling', 'ceiling-light']);
+const CUTAWAY_WALL_NAMES: ReadonlySet<string> = new Set([
+  'front-wall', 'back-wall', 'side-wall', 'outline-wall', 'partition', 'lintel',
+  'window-frame', 'daylight-window', 'exit-frame', 'exit-door', 'door-handle',
+  'door-jamb', 'door-head', 'dado', 'dado-stripe', 'skirting',
+  'engine-door-frame', 'engine-door-panel', 'engine-door-glazing', 'bar-rail', 'bar',
+]);
+const CUTAWAY_ENTER_MARGIN = 0.065;
+const CUTAWAY_EXIT_MARGIN = 0.095;
+const CUTAWAY_GHOST_OPACITY = 0.14;
+const CUTAWAY_FADE_RATE = 12;
+
+interface CutawayWall {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  occluded: boolean;
+  opacity: number;
+}
+
+/** True when the horizontal segment (ax, az) -> (bx, bz) intersects the AABB centered at (cx, cz) expanded by margin. */
+function segmentIntersectsBox(
+  ax: number, az: number, bx: number, bz: number,
+  cx: number, cz: number, hw: number, hd: number, margin: number,
+): boolean {
+  const minX = cx - hw - margin, maxX = cx + hw + margin;
+  const minZ = cz - hd - margin, maxZ = cz + hd + margin;
+  const dx = bx - ax, dz = bz - az;
+  let t0 = 0, t1 = 1;
+  if (Math.abs(dx) < 1e-9) {
+    if (ax < minX || ax > maxX) return false;
+  } else {
+    const inv = 1 / dx;
+    let lo = (minX - ax) * inv, hi = (maxX - ax) * inv;
+    if (lo > hi) { const tmp = lo; lo = hi; hi = tmp; }
+    t0 = Math.max(t0, lo);
+    t1 = Math.min(t1, hi);
+    if (t0 > t1) return false;
+  }
+  if (Math.abs(dz) < 1e-9) {
+    if (az < minZ || az > maxZ) return false;
+  } else {
+    const inv = 1 / dz;
+    let lo = (minZ - az) * inv, hi = (maxZ - az) * inv;
+    if (lo > hi) { const tmp = lo; lo = hi; hi = tmp; }
+    t0 = Math.max(t0, lo);
+    t1 = Math.min(t1, hi);
+    if (t0 > t1) return false;
+  }
+  return t1 >= 0 && t0 <= 1;
+}
+
 /** Furnished interiors below terrain, isolated from city geometry. */
 export class BuildingInterior {
   readonly group = new THREE.Group();
@@ -173,6 +229,15 @@ export class BuildingInterior {
   private height = 0.34;
   /** Walkable ground, relative to the entrance. */
   private area: PlanRect[] = [];
+  /** Named rooms on the current floor, relative to the entrance. */
+  private rooms: Array<{ name: string; kind: RoomKind; x0: number; x1: number; z0: number; z1: number }> = [];
+  /** Ceiling meshes hidden in third-person / overhead cutaway views. */
+  private ceilingMeshes: THREE.Mesh[] = [];
+  /** Wall and trim meshes that fade cleanly when between camera and player. */
+  private wallMeshes: CutawayWall[] = [];
+  /** Lights owned by this interior, toggled off cleanly on leave. */
+  private lights: THREE.Light[] = [];
+  private cutawayMode: InteriorCutawayMode = 'eyes';
   private generation = 0;
   private plan: InteriorPlan | null = null;
   private storey = 0;
@@ -196,6 +261,11 @@ export class BuildingInterior {
     mesh.name = name;
     mesh.position.set(x * CELL_SIZE, (y + h / 2) * CELL_SIZE, z * CELL_SIZE);
     this.group.add(mesh);
+    if (CUTAWAY_CEILING_NAMES.has(name)) {
+      this.ceilingMeshes.push(mesh);
+    } else if (CUTAWAY_WALL_NAMES.has(name)) {
+      this.wallMeshes.push({ mesh, x, z, w, d, occluded: false, opacity: 1 });
+    }
     return mesh;
   }
 
@@ -215,6 +285,11 @@ export class BuildingInterior {
     this.solids = [];
     this.walls = [];
     this.area = [];
+    this.rooms = [];
+    this.ceilingMeshes = [];
+    this.wallMeshes = [];
+    this.lights = [];
+    this.cutawayMode = 'eyes';
     this.plan = null;
     this.lift = null;
   }
@@ -462,16 +537,34 @@ export class BuildingInterior {
   }
 
   private addLights(x: number, height: number, z: number): void {
-    // Imported materials retain Kenney's colours and receive light indoors.
-    this.group.add(new THREE.AmbientLight(0xffffff, 1.8));
-    const light = new THREE.PointLight(0xffedcf, 0.5, 4 * CELL_SIZE, 1);
-    light.position.set(x * CELL_SIZE, (height - 0.05) * CELL_SIZE, z * CELL_SIZE);
-    this.group.add(light);
+    // Warm, balanced interior lighting so 3D furniture and avatars read crisply across every room.
+    const ambient = new THREE.AmbientLight(0xfff9f0, 1.15);
+    const hemi = new THREE.HemisphereLight(0xfff6e8, 0xa8947c, 0.95);
+    const main = new THREE.PointLight(0xffe8c2, 1.1, 6 * CELL_SIZE, 1.1);
+    main.position.set(x * CELL_SIZE, (height - 0.05) * CELL_SIZE, z * CELL_SIZE);
+    this.lights.push(ambient, hemi, main);
+    this.group.add(ambient, hemi, main);
+    // Multi-room floor plans get subtle warm fill lights in their largest rooms so side rooms never feel murky.
+    if (this.rooms.length > 1) {
+      const sorted = [...this.rooms]
+        .filter(r => r.kind !== 'yard')
+        .sort((a, b) => (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0))
+        .slice(0, 3);
+      for (const room of sorted) {
+        const rx = (room.x0 + room.x1) / 2, rz = (room.z0 + room.z1) / 2;
+        if (Math.hypot(rx - x, rz - z) < 0.35) continue;
+        const fill = new THREE.PointLight(0xffe9c8, 0.65, 4 * CELL_SIZE, 1.2);
+        fill.position.set(rx * CELL_SIZE, (height - 0.06) * CELL_SIZE, rz * CELL_SIZE);
+        this.lights.push(fill);
+        this.group.add(fill);
+      }
+    }
   }
 
   private show(): void {
     const entrance = this.entrance!;
     this.group.position.set(entrance.x * CELL_SIZE, this.floor, entrance.z * CELL_SIZE);
+    for (const light of this.lights) light.visible = true;
     this.group.visible = true;
   }
 
@@ -486,7 +579,9 @@ export class BuildingInterior {
     for (const room of floor.rooms) {
       const x = (room.x0 + room.x1) / 2 + dx, z = (room.z0 + room.z1) / 2 + dz;
       const w = room.x1 - room.x0, d = room.z1 - room.z0;
-      this.area.push({ x0: room.x0 + dx, x1: room.x1 + dx, z0: room.z0 + dz, z1: room.z1 + dz });
+      const rect = { x0: room.x0 + dx, x1: room.x1 + dx, z0: room.z0 + dz, z1: room.z1 + dz };
+      this.area.push(rect);
+      this.rooms.push({ name: room.name, kind: room.kind, ...rect });
       this.box(`floor-${room.kind}`, x, -0.025, z, w, 0.025, d, ROOM_FLOORS[room.kind]);
       // A yard is open to a painted sky; every other room has a strip light along its longer side.
       this.box('ceiling', x, height, z, w, 0.025, d, room.kind === 'yard' ? 0xbfe0ee : 0xf4eee1);
@@ -622,18 +717,111 @@ export class BuildingInterior {
 
   leave(): void {
     ++this.generation;
+    this.resetCutaway();
+    for (const light of this.lights) light.visible = false;
     this.entrance = null;
     this.group.visible = false;
+  }
+
+  /** Restores all ceiling and wall meshes to fully opaque and visible. */
+  resetCutaway(): void {
+    this.cutawayMode = 'eyes';
+    for (const mesh of this.ceilingMeshes) mesh.visible = true;
+    for (const wall of this.wallMeshes) {
+      wall.occluded = false;
+      wall.opacity = 1;
+      const mat = wall.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = 1;
+      mat.transparent = false;
+      mat.depthWrite = true;
+      wall.mesh.visible = true;
+    }
+  }
+
+  /**
+   * Smart indoor cutaway: hides ceilings in third-person / overhead views and smoothly fades
+   * walls standing between the camera and player (with hysteresis so walls never flicker).
+   * In first-person ('eyes') mode, every wall and ceiling stays solid.
+   */
+  updateCutaway(cameraPos: THREE.Vector3, playerPos: THREE.Vector3, mode: InteriorCutawayMode, dt: number): void {
+    const entrance = this.entrance;
+    if (!entrance) return;
+    this.cutawayMode = mode;
+    const hideCeilings = mode !== 'eyes';
+    for (const mesh of this.ceilingMeshes) mesh.visible = !hideCeilings;
+
+    const camX = cameraPos.x / CELL_SIZE - entrance.x;
+    const camZ = cameraPos.z / CELL_SIZE - entrance.z;
+    const px = playerPos.x / CELL_SIZE - entrance.x;
+    const pz = playerPos.z / CELL_SIZE - entrance.z;
+    const snap = dt <= 0;
+    const alpha = snap ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * CUTAWAY_FADE_RATE);
+
+    for (const wall of this.wallMeshes) {
+      let occluded = false;
+      if (mode !== 'eyes') {
+        const margin = wall.occluded ? CUTAWAY_EXIT_MARGIN : CUTAWAY_ENTER_MARGIN;
+        occluded = segmentIntersectsBox(camX, camZ, px, pz, wall.x, wall.z, wall.w / 2, wall.d / 2, margin);
+        if (!occluded && mode === 'follow') {
+          // Also fade walls/door-jambs right in front of the camera lens (on the camera side of the player)
+          // so foreground door frames never block the left/right edges of the viewport.
+          const vx = camX - px, vz = camZ - pz;
+          const vLenSq = vx * vx + vz * vz;
+          if (vLenSq > 1e-6) {
+            const wx = wall.x - px, wz = wall.z - pz;
+            const along = (wx * vx + wz * vz) / vLenSq;
+            if (along > 0.15 && along < 1.35) {
+              const distToCam = Math.hypot(
+                Math.max(Math.abs(camX - wall.x) - wall.w / 2, 0),
+                Math.max(Math.abs(camZ - wall.z) - wall.d / 2, 0),
+              );
+              const lensMargin = wall.occluded ? 0.34 : 0.28;
+              if (distToCam < lensMargin) occluded = true;
+            }
+          }
+        }
+      }
+      wall.occluded = occluded;
+      const target = occluded ? CUTAWAY_GHOST_OPACITY : 1;
+      wall.opacity = snap ? target : wall.opacity + (target - wall.opacity) * alpha;
+      if (Math.abs(wall.opacity - target) < 0.005) wall.opacity = target;
+      const mat = wall.mesh.material as THREE.MeshBasicMaterial;
+      const faded = wall.opacity < 0.99;
+      if (mat.transparent !== faded) {
+        mat.transparent = faded;
+        mat.depthWrite = !faded;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = wall.opacity;
+      wall.mesh.visible = wall.opacity > 0.04;
+    }
+  }
+
+  /** Current cutaway mode, for diagnostics and tests. */
+  get activeCutawayMode(): InteriorCutawayMode {
+    return this.cutawayMode;
+  }
+
+  /** Name of the room at world cell coordinates (x, z), when inside a multi-room floor plan. */
+  roomNameAt(x: number, z: number): string | null {
+    const entrance = this.entrance;
+    if (!entrance || !this.rooms.length) return null;
+    const lx = x - entrance.x, lz = z - entrance.z;
+    const room = this.rooms.find(r => lx >= r.x0 && lx <= r.x1 && lz >= r.z0 && lz <= r.z1);
+    return room?.name ?? null;
   }
 
   blocked(x: number, z: number, radius: number): boolean {
     if (!this.entrance || !this.area.length) return true;
     x -= this.entrance.x; z -= this.entrance.z;
-    // Every side of the walker has to stand on some room's floor.
-    for (const ox of [-radius, 0, radius]) {
-      for (const oz of [-radius, 0, radius]) {
-        if (!this.area.some(r => x + ox >= r.x0 && x + ox <= r.x1 && z + oz >= r.z0 && z + oz <= r.z1)) return true;
-      }
+    // Circular footprint check keeps the walker strictly on floor slabs without snagging square corners on doorways.
+    const diag = radius * Math.SQRT1_2;
+    const samples: ReadonlyArray<readonly [number, number]> = [
+      [0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius],
+      [diag, diag], [diag, -diag], [-diag, diag], [-diag, -diag],
+    ];
+    for (const [ox, oz] of samples) {
+      if (!this.area.some(r => x + ox >= r.x0 && x + ox <= r.x1 && z + oz >= r.z0 && z + oz <= r.z1)) return true;
     }
     return this.solids.some(o => {
       const dx = Math.max(Math.abs(x - o.x) - o.w / 2, 0);

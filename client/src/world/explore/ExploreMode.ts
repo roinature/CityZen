@@ -198,6 +198,13 @@ export class ExploreMode {
   private healthEl: HTMLDivElement;
   private healthShown = -1;
   private hurtEl: HTMLDivElement;
+  /** Soft full-screen fade scrim played when stepping through a building door or taking a lift. */
+  private doorFadeEl: HTMLDivElement;
+  private doorFade = 0;
+  private lastIndoorTransition = -1;
+  /** Smooth 0..1 blend toward wider indoor FOV so rooms feel open and readable. */
+  private indoorFovBlend = 0;
+  private indoorBaseFov: { camera: THREE.PerspectiveCamera; fov: number } | null = null;
   /** Police cars whose officers are out, and when (seconds of trip) they got out. */
   private deployed = new WeakMap<object, number>();
   private tripTime = 0;
@@ -447,6 +454,9 @@ export class ExploreMode {
     this.healthEl.append(document.createElement('span'));
     this.hurtEl = document.createElement('div');
     this.hurtEl.className = 'drive-hurt';
+    this.doorFadeEl = document.createElement('div');
+    this.doorFadeEl.className = 'drive-door-fade';
+    this.doorFadeEl.style.cssText = 'position:fixed;inset:0;background:#0e1117;pointer-events:none;opacity:0;z-index:25;';
     // The townspeople and the officers alike can be shot.
     this.gunfire.targets = {
       people: () => [...this.townPeople?.people() ?? [], ...this.pursuit.officers],
@@ -560,7 +570,7 @@ export class ExploreMode {
     this.wheel.onClose = () => this.releaseControls();
 
     this.hud.append(
-      this.hurtEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
+      this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
       this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
@@ -1478,6 +1488,10 @@ export class ExploreMode {
     this.armorShown = -1;
     this.crosshair.hidden = true;
     this.updateOptics(null);
+    this.restoreIndoorFov();
+    this.doorFade = 0;
+    this.lastIndoorTransition = -1;
+    this.doorFadeEl.style.opacity = '0';
     this.wanted.clear();
     this.pursuit.reset();
     this.officers.clear();
@@ -1569,6 +1583,7 @@ export class ExploreMode {
     this.updateOptics(armed ? walker : null);
     const prompt = this.building ? BUILD_HINT : current.prompt?.() ?? EXPLORE_MODES[current.kind].hint;
     if (this.hintEl.textContent !== prompt) this.hintEl.textContent = prompt;
+    this.updateIndoorPresentation(walker, rawDt);
     this.updateCamera(dt);
     this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
     this.updateLaserSight(armed ? walker : null);
@@ -2076,6 +2091,53 @@ export class ExploreMode {
     base.camera.zoom = base.zoom;
     base.camera.updateProjectionMatrix();
     this.scopeBase = null;
+  }
+
+  /** Smoothly eases vertical FOV to a wider 60° indoors and plays a soft fade scrim across door/lift transitions. */
+  private updateIndoorPresentation(walker: WalkTraveller | null, dt: number): void {
+    const indoors = !!walker?.indoors;
+    if (walker) {
+      const transition = walker.indoorTransition;
+      if (this.lastIndoorTransition !== -1 && transition !== this.lastIndoorTransition) {
+        this.doorFade = 0.68;
+      }
+      this.lastIndoorTransition = transition;
+    } else {
+      this.lastIndoorTransition = -1;
+    }
+    if (this.doorFade > 0) {
+      this.doorFade = Math.max(0, this.doorFade - dt * 2.6);
+      this.doorFadeEl.style.opacity = this.doorFade > 0.005 ? this.doorFade.toFixed(3) : '0';
+    }
+
+    // Only manage indoor FOV when ADS optics aren't actively overriding FOV (guns are holstered indoors).
+    if (this.scopeBase) return;
+    const camera = this.sceneManager.camera;
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const target = indoors ? 1 : 0;
+    if (target === 0 && this.indoorFovBlend <= 0.001) {
+      this.restoreIndoorFov();
+      return;
+    }
+    if (!this.indoorBaseFov || this.indoorBaseFov.camera !== camera) {
+      this.indoorBaseFov = { camera, fov: camera.fov };
+    }
+    this.indoorFovBlend += (target - this.indoorFovBlend) * (1 - Math.exp(-Math.min(dt, 0.1) * 6));
+    if (Math.abs(target - this.indoorFovBlend) < 0.002) this.indoorFovBlend = target;
+    const INDOOR_FOV = 60;
+    camera.fov = THREE.MathUtils.lerp(this.indoorBaseFov.fov, INDOOR_FOV, this.indoorFovBlend);
+    camera.updateProjectionMatrix();
+    if (this.indoorFovBlend === 0) this.restoreIndoorFov();
+  }
+
+  private restoreIndoorFov(): void {
+    const base = this.indoorBaseFov;
+    if (base) {
+      base.camera.fov = base.fov;
+      base.camera.updateProjectionMatrix();
+      this.indoorBaseFov = null;
+    }
+    this.indoorFovBlend = 0;
   }
 
   private updateCamera(dt: number): void {
