@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_SCALE } from './CarScale.js';
 import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
 import { vehicleCabin } from './VehicleCabins.js';
+import { seatedWorker } from './people/SeatedWorkers.js';
+import type { WorkerRole } from './people/WorkerAssignments.js';
 
 /**
  * The people inside ambient traffic: a driver in every car on the road, and
@@ -31,12 +33,13 @@ const SERVICE_SCALE = .9;
  * glass in the wrapper's units, and how many ride up front. A cab and a bus
  * carry only their driver; their passengers are real ones. The fire engine
  * has none: its windows are painted on, so no one could be seen inside.
+ * A crew are the same workers who get out at the scene (see WorkerFigures).
  */
-const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean }> = {
-  police: { seat: [-.011, .037, .04], roof: .134, crew: 2 },
+const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean; worker?: WorkerRole }> = {
+  police: { seat: [-.011, .037, .04], roof: .134, crew: 2, worker: 'police' },
   taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true },
-  ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true },
-  garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true },
+  ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true, worker: 'medical' },
+  garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true, worker: 'construction' },
   default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true },
 };
 /**
@@ -113,6 +116,8 @@ interface Layout {
   crew?: number;
   /** The body is solid behind its glass: the windows are cut through to show who is inside. */
   solid?: boolean;
+  /** A service crew, seated as the workers they are rather than as passers-by. */
+  worker?: WorkerRole;
 }
 
 const layouts = new Map<string, Layout | null>();
@@ -156,30 +161,39 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     mesh.add(mesh.userData.occupants);
     return false;
   }
+  // A crew's own figures load on first use; until then the cab waits empty, and if they never come, anyone will do.
+  const crew = layout.worker ? seatedWorker(layout.worker, FIGURE_HEIGHT) : undefined;
+  if (layout.worker && !crew) return false;
   const group = new THREE.Group();
   group.name = 'car-occupants';
   group.userData.sharedOccupants = true;
   const count = Math.min(layout.seats.length, layout.crew ?? occupantCount(id));
   for (let i = 0; i < count; i++) {
     const seat = layout.seats[i];
+    if (crew && crew !== 'failed') {
+      for (const { geometry, material } of crew[seat.role]) addPart(group, layout, seat, geometry, material);
+      continue;
+    }
     const look = hash(id * 7 + i * 13) % LOOKS;
     const shirt = shirtMaterials[hash(id * 11 + i * 5 + 3) % shirtMaterials.length];
     for (const [geometry, material] of [
       [figureGeometry(seat.role, layout.recline, 'shirt', look), shirt],
       [figureGeometry(seat.role, layout.recline, 'rest', look), restMaterial],
-    ] as const) {
-      const part = new THREE.Mesh(geometry, layout.solid ? seenThroughMaterial(material) : material);
-      part.name = 'car-occupant';
-      part.userData.occupant = true;
-      part.position.set(seat.x, seat.y, seat.z);
-      part.scale.setScalar(layout.scale);
-      if (layout.solid) part.renderOrder = SEEN_ORDER;
-      group.add(part);
-    }
+    ] as const) addPart(group, layout, seat, geometry, material);
   }
   mesh.userData.occupants = group;
   mesh.add(group);
   return true;
+}
+
+function addPart(group: THREE.Group, layout: Layout, seat: Seat, geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial): void {
+  const part = new THREE.Mesh(geometry, layout.solid ? seenThroughMaterial(material) : material);
+  part.name = 'car-occupant';
+  part.userData.occupant = true;
+  part.position.set(seat.x, seat.y, seat.z);
+  part.scale.setScalar(layout.scale);
+  if (layout.solid) part.renderOrder = SEEN_ORDER;
+  group.add(part);
 }
 
 /** Take the people out before a car's own parts are disposed of: their geometry is shared by the fleet. */
@@ -233,7 +247,7 @@ function measureLayout(mesh: THREE.Group): Layout | null {
     const [x, y, z] = service.seat;
     const fitted = Math.min(FIGURE_SCALE / SERVICE_SCALE, (service.roof - y) * .9 / HEAD_TOP);
     const seats: Seat[] = [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }];
-    return { seats, recline: 0, scale: fitted, crew: service.crew, solid: service.solid };
+    return { seats, recline: 0, scale: fitted, crew: service.crew, solid: service.solid, worker: service.worker };
   }
   if (mesh.userData.vehicleModel === 'daf') {
     // The lorry has no cabin of record: its crew sit high up behind the windscreen.

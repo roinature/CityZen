@@ -12,32 +12,14 @@ import { poseAmbulanceRearDoors, poseEmergencyVehicleDoor, poseGarbageHopper, po
 import { AmbulanceGurneySequence, type GurneyWorkerPose } from './AmbulanceGurneySequence.js';
 import { GarbageCrewSequence, type GarbageWorkerPose } from './GarbageCrewSequence.js';
 import { PoliceCrewSequence, type PoliceWorkerPose } from './PoliceCrewSequence.js';
+import { loadWorkerModel } from './WorkerModels.js';
 
-interface WorkerModel { scene: THREE.Group; clips: Record<'idle' | 'walk' | 'work', THREE.AnimationClip>; height: number; stride: number }
 interface Worker extends WorkerMotion {
   group: THREE.Group; mixer?: THREE.AnimationMixer; figure?: THREE.Object3D;
   actions?: Record<'idle' | 'walk' | 'work', THREE.AnimationAction>;
   stride?: number;
   equipment?: WorkerEquipment;
   carPose?: CharacterCarPose;
-}
-const models = new Map<WorkerRole, Promise<WorkerModel>>();
-
-function load(role: WorkerRole): Promise<WorkerModel> {
-  let pending = models.get(role);
-  if (!pending) {
-    pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-      const { scene, animations } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/workers/${role}.glb`);
-      const clips = Object.fromEntries(['idle', 'walk', 'work'].map(name => [name, THREE.AnimationClip.findByName(animations, name)])) as WorkerModel['clips'];
-      const height = Number(scene.userData.height);
-      const stride = Number(scene.userData.stride_walk) * HUMAN_HEIGHT / height / CELL_SIZE;
-      if (Object.values(clips).some(clip => !clip) || !Number.isFinite(height) || height <= 0
-        || !Number.isFinite(stride) || stride <= 0) throw new Error(`Invalid ${role} worker asset`);
-      return { scene, clips, height, stride };
-    }).catch(error => { models.delete(role); throw error; });
-    models.set(role, pending);
-  }
-  return pending;
 }
 
 /** Small, bounded crews; geometry and textures are shared across towns and workers. */
@@ -244,7 +226,7 @@ export class WorkerFigures {
     worker.group.userData.role = assignment.role;
     this.workers.set(assignment.id, worker);
     this.group.add(worker.group);
-    void Promise.all([load(assignment.role), import('three/addons/utils/SkeletonUtils.js')]).then(([model, { clone }]) => {
+    void Promise.all([loadWorkerModel(assignment.role), import('three/addons/utils/SkeletonUtils.js')]).then(([model, { clone }]) => {
       // A job may finish, or the town may close, while its asset is loading.
       if (this.workers.get(assignment.id) !== worker) return;
       const figure = clone(model.scene);
