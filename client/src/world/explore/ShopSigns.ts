@@ -8,6 +8,8 @@ const WIDTH = 0.2;
 const HEIGHT = 0.05;
 const LIFT = 0.235;
 const OUT = 0.03;
+/** Signs further than this from the explorer (in cells) are hidden. */
+const DRAW_RADIUS_SQ = 14 * 14;
 
 function signTexture(kind: ShopKind): THREE.Texture {
   const { name, icon, color } = SHOPS[kind];
@@ -38,6 +40,7 @@ export class ShopSigns {
   readonly group = new THREE.Group();
   private materials = new Map<ShopKind, THREE.SpriteMaterial>();
   private doors: readonly BuildingEntrance[] | null = null;
+  private entries: Array<{ sprite: THREE.Sprite; x: number; z: number }> = [];
 
   constructor() {
     this.group.name = 'shop-signs';
@@ -48,6 +51,7 @@ export class ShopSigns {
     if (doors === this.doors) return;
     this.doors = doors;
     this.group.clear();
+    this.entries = [];
     for (const door of doors) {
       const kind = door.shop!;
       let material = this.materials.get(kind);
@@ -60,12 +64,26 @@ export class ShopSigns {
       sprite.position.set(x * CELL_SIZE, groundY(x, z) + LIFT * CELL_SIZE, z * CELL_SIZE);
       sprite.scale.set(WIDTH * CELL_SIZE, HEIGHT * CELL_SIZE, 1);
       this.group.add(sprite);
+      this.entries.push({ sprite, x: door.x, z: door.z });
+    }
+  }
+
+  /** Distance-cull signs around the explorer. */
+  update(viewer: { x: number; z: number } | null): void {
+    for (const entry of this.entries) {
+      if (!viewer) {
+        entry.sprite.visible = true;
+        continue;
+      }
+      const dx = viewer.x - entry.x, dz = viewer.z - entry.z;
+      entry.sprite.visible = dx * dx + dz * dz <= DRAW_RADIUS_SQ;
     }
   }
 
   dispose(): void {
     this.group.removeFromParent();
     this.group.clear();
+    this.entries = [];
     for (const material of this.materials.values()) {
       material.map?.dispose();
       material.dispose();

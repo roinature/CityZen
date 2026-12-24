@@ -357,8 +357,8 @@ function tint(tree: CountryTree, color: THREE.Color): THREE.Color {
 const warmth = (tree: CountryTree) => (tree.angle * 7.3) % 1;
 
 /** Cells from the camera within which trees are models, and where each level of their detail ends. */
-const NEAR = 13 * CELL_SIZE;
-const LEVEL_ENDS = [2.5 * CELL_SIZE, 6 * CELL_SIZE, NEAR];
+const NEAR = 7.5 * CELL_SIZE;
+const LEVEL_ENDS = [2 * CELL_SIZE, 4.5 * CELL_SIZE, NEAR];
 /** The models are chosen again once the camera has gone this far, and this many seconds have passed. */
 const EYE_STEP = 0.7 * CELL_SIZE;
 const EYE_SECONDS = 0.15;

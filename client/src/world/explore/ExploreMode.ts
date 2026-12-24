@@ -1541,7 +1541,8 @@ export class ExploreMode {
     }, this.world);
     this.tapFire = false;
     const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
-    this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot);
+    this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot, this.traveller);
+    this.signs.update(this.traveller);
     this.gunfire.update(dt);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.

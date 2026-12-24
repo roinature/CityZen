@@ -447,34 +447,20 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
           if (m < 4.5) return vec3(0.98, 0.82, 0.12);  // bright gold
           return vec3(0.62, 0.24, 1.0);                // neon violet
         }
-        // What glass mirrors in world direction r (linear colour). seed: the building's own number.
+        // Fast sky/horizon/street glass reflection (linear colour).
         vec3 facadeReflection(vec3 r, float seed) {
-          float level = max(length(r.xz), 1e-3);
-          float elev = r.y / level;
-          vec3 horizon = mix(vec3(0.76, 0.85, 0.96), vec3(0.018, 0.024, 0.055), uNight);
+          float elev = r.y;
+          vec3 horizon = mix(vec3(0.74, 0.84, 0.95), vec3(0.018, 0.024, 0.055), uNight);
           vec3 zenith = mix(vec3(0.14, 0.40, 0.86), vec3(0.004, 0.008, 0.022), uNight);
-          vec3 c = mix(horizon, zenith, smoothstep(0.0, 1.05, elev));
-          // soft reflected clouds in the upper sky
-          float cloudBand = smoothstep(0.18, 0.65, elev) * (1.0 - uNight);
-          float cl = sin(r.x * 5.0 + seed * 12.0) * cos(r.z * 4.5 - seed * 7.0);
-          c = mix(c, vec3(0.96, 0.97, 1.0), smoothstep(0.25, 0.85, cl) * cloudBand * 0.45);
-          // the buildings across the street: a ragged skyline, filling everything below it
-          float az = atan(r.z, r.x) * 6.0 + seed * 40.0;
-          float block = floor(az);
-          float tall = 0.05 + 0.52 * pow(facadeHash(vec2(block, floor(seed * 9.0))), 2.0);
-          float there = (1.0 - smoothstep(tall - 0.015, tall + 0.015, elev)) * step(0.08, fract(az));
-          float shade = facadeHash(vec2(block, 11.0));
-          vec3 wall = mix(vec3(0.12, 0.14, 0.18), vec3(0.38, 0.36, 0.33), shade) * mix(1.0, 0.08, uNight);
-          vec2 g = vec2(az * 8.0, elev * 40.0);
-          // their windows, faded out once smaller than a pixel so the far city does not shimmer
-          float fine = 1.0 - smoothstep(0.25, 0.5, max(fwidth(g.x), fwidth(g.y)));
-          float pane = step(0.35, fract(g.x)) * step(0.4, fract(g.y)) * fine;
-          wall *= 1.0 - 0.32 * pane * (1.0 - uNight);
-          wall += vec3(1.0, 0.65, 0.32) * pane * step(0.68, facadeHash(floor(g) + block)) * uNight * 0.85;
-          c = mix(c, wall, there);
-          // and, looking steeply down, the street
+          vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.72, elev));
+          float band = smoothstep(0.06, 0.42, elev) * (1.0 - uNight);
+          float cloud = 0.5 + 0.5 * sin(r.x * 4.5 + seed * 12.0) * cos(r.z * 4.0 - seed * 7.0);
+          sky = mix(sky, vec3(0.95, 0.97, 1.0), smoothstep(0.62, 0.92, cloud) * band * 0.35);
+          // Warm/cool urban horizon band and dark street below
+          vec3 urban = mix(vec3(0.18, 0.21, 0.26), vec3(0.03, 0.035, 0.055), uNight);
           vec3 street = mix(vec3(0.09, 0.10, 0.12), vec3(0.008, 0.01, 0.016), uNight);
-          return mix(c, street, smoothstep(-0.5, -1.4, elev));
+          vec3 lower = mix(urban, street, smoothstep(-0.08, -0.55, elev));
+          return mix(lower, sky, smoothstep(-0.04, 0.14, elev));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         facadeLit = 0.0;

@@ -2371,6 +2371,7 @@ function applyOptions(options: GameOptions): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
   messageManager.setToastsEnabled(options.showToasts);
+  sceneManager.streetLook = options.streetLook;
 
   // Cars & boats
   carManager.setEnabled(options.showCars);

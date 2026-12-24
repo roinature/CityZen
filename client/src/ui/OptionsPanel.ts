@@ -11,6 +11,8 @@ export interface GameOptions {
   shadowsEnabled: boolean;
   /** Glow round lights, colour grading and lens falloff. */
   postEffects: boolean;
+  /** Photographed street surfaces and ambient occlusion in explore mode. */
+  streetLook: boolean;
   /** Draw the scene at a lower resolution while the game runs slowly. */
   adaptiveResolution: boolean;
   cityStyle: CityStyleId;
@@ -51,6 +53,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   cameraSpeed: 30,
   shadowsEnabled: true,
   postEffects: true,
+  streetLook: true,
   adaptiveResolution: true,
   cityStyle: 'classic',
   cameraView: 'hero',
@@ -138,6 +141,7 @@ export class OptionsPanel {
             <label class="option-toggle" title="Show pop-up toast notifications for city events (alerts remain in the Alerts inbox)"><input type="checkbox" id="opt-toasts" /><span>Event Toasts</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-post" /><span>Glow &amp; Grading</span></label>
+            <label class="option-toggle" title="Detailed street textures and ambient occlusion in explore mode"><input type="checkbox" id="opt-street-look" /><span>Street Detail &amp; AO</span></label>
             <label class="option-toggle" title="Softens the picture when the game runs slowly, to keep it smooth"><input type="checkbox" id="opt-resolution" /><span>Auto Resolution</span></label>
             <label class="option-toggle"><input type="checkbox" id="opt-unlimited" /><span>Unlimited Money</span></label>
           </div>
@@ -204,6 +208,7 @@ export class OptionsPanel {
     this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
     this.bindCheckbox('opt-shadows', 'shadowsEnabled');
     this.bindCheckbox('opt-post', 'postEffects');
+    this.bindCheckbox('opt-street-look', 'streetLook');
     this.bindCheckbox('opt-resolution', 'adaptiveResolution');
     this.bindCheckbox('opt-unlimited', 'unlimitedMoney');
     this.bindCheckbox('opt-sound', 'soundEnabled');
@@ -259,6 +264,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-cars') as HTMLInputElement).checked = this.options.showCars;
     (this.overlay.querySelector('#opt-shadows') as HTMLInputElement).checked = this.options.shadowsEnabled;
     (this.overlay.querySelector('#opt-post') as HTMLInputElement).checked = this.options.postEffects;
+    (this.overlay.querySelector('#opt-street-look') as HTMLInputElement).checked = this.options.streetLook;
     (this.overlay.querySelector('#opt-resolution') as HTMLInputElement).checked = this.options.adaptiveResolution;
     (this.overlay.querySelector('#opt-unlimited') as HTMLInputElement).checked = this.options.unlimitedMoney;
     (this.overlay.querySelector('#opt-sound') as HTMLInputElement).checked = this.options.soundEnabled;

@@ -13,6 +13,9 @@ const PROUD = 0.012;
 /** The doors slide open for someone this close (cells), at this rate (1/s). */
 const SENSE = 0.42;
 const SLIDE_RATE = 4;
+/** Shops further than this from the explorer (in cells) are hidden to save draw calls. */
+const DRAW_RADIUS = 12;
+const DRAW_RADIUS_SQ = DRAW_RADIUS * DRAW_RADIUS;
 /** The plaque on the glass, in cells. */
 const PLAQUE_W = 0.07;
 const PLAQUE_H = 0.028;
@@ -54,6 +57,7 @@ function plaqueTexture(text: string, sub: string | null, color: string): THREE.T
 }
 
 interface Door {
+  root: THREE.Group;
   entrance: BuildingEntrance;
   kind: ShopKind;
   left: THREE.Group;
@@ -121,7 +125,7 @@ export class ShopDoors {
       plaque.position.set(0, 0.135 * CELL_SIZE, 0.009 * CELL_SIZE);
       root.add(plaque);
       this.group.add(root);
-      const door: Door = { entrance, kind: entrance.shop!, left, right, plaque, open: 0, shownOpen: null };
+      const door: Door = { root, entrance, kind: entrance.shop!, left, right, plaque, open: 0, shownOpen: null };
       this.pose(door);
       return door;
     });
@@ -130,15 +134,29 @@ export class ShopDoors {
   /**
    * Each frame: `isOpen` says whether a shop keeps its doors open now; `walker`
    * is where the explorer stands on the street, null when not on foot outside.
+   * `viewer` is the explorer's position (on foot or in a vehicle) for distance culling.
    */
-  update(dt: number, isOpen: (kind: ShopKind) => boolean, walker: { x: number; z: number } | null): void {
+  update(
+    dt: number,
+    isOpen: (kind: ShopKind) => boolean,
+    walker: { x: number; z: number } | null,
+    viewer: { x: number; z: number } | null = walker,
+  ): void {
     for (const door of this.doors) {
+      const { x, z } = door.entrance;
+      if (viewer) {
+        const dx = viewer.x - x, dz = viewer.z - z;
+        const visible = dx * dx + dz * dz <= DRAW_RADIUS_SQ;
+        door.root.visible = visible;
+        if (!visible) continue;
+      } else {
+        door.root.visible = true;
+      }
       const open = isOpen(door.kind);
       if (open !== door.shownOpen) {
         door.shownOpen = open;
         door.plaque.material = this.plaque(door.kind, open);
       }
-      const { x, z } = door.entrance;
       const near = !!walker && Math.hypot(walker.x - x, walker.z - z) < SENSE;
       const target = open && near ? 1 : 0;
       if (target === door.open) continue;
