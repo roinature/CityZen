@@ -132,3 +132,110 @@ test('a ramp shorter than its side carries on flat at the pad\'s height to the s
   }
   assert.ok(Math.abs(y - site.top) < 1e-9);
 });
+
+const THREE = await import('three');
+const { buildCivicGarageBayMesh, worldToLocalInsets } = await import('../src/world/DepotDriveway.ts');
+const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
+const { modelObstacles, serviceFront } = await import('../src/world/ServiceModels.ts');
+const { CityBuildings } = await import('../src/world/CityBuildings.ts');
+const { indexRoads } = await import('../src/world/RoadSurface.ts');
+const { buildingFootprint, createEmptyGrid } = await import('@cityzen/shared');
+
+test('worldToLocalInsets maps world [+x, -x, +z, -z] insets into each driveway facing', () => {
+  const world = [0.1, 0.2, 0.3, 0.4] as const;
+  assert.deepEqual(worldToLocalInsets(world, 'S'), [0.1, 0.2, 0.3, 0.4]);
+  assert.deepEqual(worldToLocalInsets(world, 'N'), [0.2, 0.1, 0.4, 0.3]);
+  assert.deepEqual(worldToLocalInsets(world, 'E'), [0.4, 0.3, 0.1, 0.2]);
+  assert.deepEqual(worldToLocalInsets(world, 'W'), [0.3, 0.4, 0.2, 0.1]);
+});
+
+test('civic fleet garage bays and police forecourt never overhang an inset plinth sidewalk', () => {
+  const civicFleetTypes = [
+    BuildingType.POLICE_STATION,
+    BuildingType.POLICE_HQ,
+    BuildingType.FIRE_STATION,
+    BuildingType.FIRE_HQ,
+    BuildingType.HEALTH_CLINIC,
+    BuildingType.HEALTH_HOSPITAL,
+  ];
+  const worldInset = [0.14, 0.14, SIDEWALK, 0] as const;
+  for (const type of civicFleetTypes) {
+    const bay = buildCivicGarageBayMesh(type, CITY_STYLES.classic, 'S', undefined, false, worldInset);
+    bay.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(bay);
+    const { w, d } = buildingFootprint({ id: 'test', type, position: { x: 0, z: 0 }, placedBy: 'p', placedAt: 0 });
+    assert.ok(
+      bounds.max.z <= d / 2 - SIDEWALK + 1e-4,
+      `${type} overhangs front sidewalk: max.z=${bounds.max.z} > ${d / 2 - SIDEWALK}`,
+    );
+    assert.ok(
+      bounds.max.x <= w / 2 - worldInset[0] + 1e-4,
+      `${type} overhangs east sidewalk: max.x=${bounds.max.x} > ${w / 2 - worldInset[0]}`,
+    );
+    assert.ok(
+      bounds.min.x >= -w / 2 + worldInset[1] - 1e-4,
+      `${type} overhangs west sidewalk: min.x=${bounds.min.x} < ${-w / 2 + worldInset[1]}`,
+    );
+  }
+});
+
+test('police station parking court registers walkable paving on the raised plinth, clear of the sidewalk', () => {
+  const padY = 0.25;
+  const worldInset = [0, 0, SIDEWALK, 0] as const;
+  const bay = buildCivicGarageBayMesh(BuildingType.POLICE_STATION, CITY_STYLES.classic, 'S', undefined, false, worldInset);
+  bay.position.set(5, padY, 5);
+  bay.updateMatrixWorld(true);
+
+  const obstacles = modelObstacles(bay);
+  const map = new ObstacleMap(16, obstacles);
+  // Standing on the parking court inside the plinth (z = 5.4 < 6 - SIDEWALK = 5.74) stands on the asphalt at padY + 0.036.
+  const courtY = map.walkableTopAt(5.65, 5.4, padY + 0.06);
+  assert.ok(Math.abs(courtY - (padY + 0.036)) < 1e-4, `expected courtY ≈ ${padY + 0.036}, got ${courtY}`);
+  // Standing on the street-level sidewalk in front of the plinth (z = 5.85 > 5.74) has NO elevated slab overhead.
+  const sidewalkY = map.walkableTopAt(5.65, 5.85, padY + 0.1);
+  assert.equal(sidewalkY, -Infinity);
+});
+
+test('sloped civic fleet building gets a sidewalk inset and a walkable driveway ramp up to its pad', () => {
+  const grid = createEmptyGrid(16);
+  const station = { id: 'ps1', type: BuildingType.POLICE_STATION, position: { x: 4, z: 4 }, placedBy: 'p', placedAt: 0 };
+  const roadsList = [
+    { id: 'r1', type: BuildingType.ROAD_STREET, position: { x: 4, z: 6 }, placedBy: 'p', placedAt: 0 },
+    { id: 'r2', type: BuildingType.ROAD_STREET, position: { x: 5, z: 6 }, placedBy: 'p', placedAt: 0 },
+  ];
+  const buildings = [station, ...roadsList];
+  const roads = indexRoads(buildings);
+  // Slope descending towards +z (street at z=6 is lower than back of lot at z=4).
+  const descending = {
+    scale: 1,
+    heightAt: (_x: number, z: number) => Math.max(0, 1.5 - 0.15 * z),
+    footprintRange: ({ z, d }: { x: number; z: number; w: number; d: number }) => ({
+      min: Math.max(0, 1.5 - 0.15 * (z + d)),
+      max: Math.max(0, 1.5 - 0.15 * z),
+    }),
+    padY: ({ z }: { x: number; z: number; w: number; d: number }) => Math.max(0, 1.5 - 0.15 * z),
+  } as never;
+
+  const cb = new CityBuildings();
+  cb.rebuild(buildings, roads, {
+    style: CITY_STYLES.classic,
+    skyline: 1,
+    ground: descending,
+    grid,
+    modelFront: b => serviceFront(b, grid, roads),
+  });
+
+  const inset = cb.getFoundationInset(buildingFootprint(station));
+  assert.ok(inset, 'expected foundation inset for sloped Police Station');
+  assert.equal(inset[2], SIDEWALK);
+
+  // Verify walkable driveway ramp connects the street curb cut (z = 6.0) up to the plinth pad (z = 5.74, y = padY = 0.9).
+  const map = new ObstacleMap(16, cb.getFootprints());
+  const padY = 1.5 - 0.15 * 4; // 0.9
+  let y = 1.5 - 0.15 * 6.05; // street level at foot of driveway ramp
+  for (let z = 6.05; z >= 5.5; z -= 0.01) {
+    const next = map.walkableTopAt(5.0, z, y + 0.06);
+    if (next > y) y = next;
+  }
+  assert.ok(Math.abs(y - padY) < 1e-3, `expected walker to climb driveway ramp to padY=${padY}, reached ${y}`);
+});
