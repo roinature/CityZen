@@ -25,6 +25,7 @@ import { groundAt } from '../ground.js';
 import { CameraOrbit, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
+import { LastStreetMemory, type LastStreetLocation } from './LastStreet.js';
 import { ShopPanel } from '../../ui/ShopPanel.js';
 import { ShopSigns } from './ShopSigns.js';
 import { ShopDoors } from './ShopDoors.js';
@@ -254,6 +255,10 @@ export class ExploreMode {
   private townEl: HTMLDivElement;
   /** The town last shown in townEl ('' on open land), or null before the trip's first frame. */
   private townKey: string | null = null;
+  /** Where the last trip ended, for City view's "Back to street". */
+  private lastStreet = new LastStreetMemory();
+  /** The town on screen now, so a remembered spot can be tied to it. */
+  private screenCityId: string | null = null;
   private cityImage = document.createElement('canvas');
   private fleets: FleetLookup | null = null;
   /** The region's other tiles, painted once each; a town is painted again when it is redrawn (a new tile). */
@@ -1503,6 +1508,70 @@ export class ExploreMode {
     this.townKey = null;
   }
 
+  /** Saves where this trip is, in cells of the town on screen. Indoors, the spot outside the door is kept. */
+  private rememberStreet(t: Traveller): void {
+    const cityId = this.screenCityId ?? this.world.state?.id;
+    if (!cityId) return;
+    const position = t instanceof WalkTraveller ? t.getResumePosition() : { x: t.x, z: t.z, yaw: t.yaw };
+    this.lastStreet.remember({
+      cityId, kind: t.kind, ...position,
+      view: this.view, helicopter: this.helicopter, y: t instanceof FlyTraveller ? t.y : undefined,
+    });
+  }
+
+  /** Whether a trip in this city has ended, leaving a spot to go back to. */
+  hasLastLocation(): boolean {
+    return this.lastStreet.has();
+  }
+
+  getLastLocation(): LastStreetLocation | null {
+    return this.lastStreet.get();
+  }
+
+  /** Forgets the last street spot, such as when another city is opened or this one is restarted. */
+  clearLastLocation(): void {
+    this.lastStreet.clear();
+  }
+
+  /**
+   * The town on screen changed. A trip that ended in a neighbouring town opens that town, so the
+   * remembered spot moves into its cells; opening any other city, or restarting this one, forgets it.
+   */
+  lastLocationTownChanged(cityId: string, restarted = false, endedTripIn?: { dx: number; dz: number } | null): void {
+    const last = this.lastStreet.get();
+    this.screenCityId = cityId;
+    if (!last) return;
+    if (restarted) this.lastStreet.clear();
+    else if (endedTripIn && cityId !== last.cityId) this.lastStreet.shift(endedTripIn.dx, endedTripIn.dz, cityId);
+    else if (cityId !== last.cityId) this.lastStreet.clear();
+  }
+
+  /**
+   * Goes straight back to where the last trip ended, as the same kind of trip (on foot if that
+   * kind cannot be put back in place), facing the same way. If the spot is blocked now, such as by
+   * a building placed there, the nearest spot where the player can stand or drive is used.
+   * Returns false if there is nowhere to go back to.
+   */
+  returnToLastLocation(state: CityState, glide = true): boolean {
+    const last = this.lastStreet.get();
+    if (!last || this.traveller) return false;
+    this.world.sync(state);
+    const size = state.grid.length;
+    const at = LastStreetMemory.clampToRegion(last.x, last.z, size, REGION_RADIUS);
+    this.helicopter = last.helicopter;
+    this.aircraftPicker.querySelector('select')!.value = this.helicopter;
+    const kind = LastStreetMemory.returnKind(last.kind);
+    const session = (k: ExploreKind): ExploreSession => ({
+      cityId: state.id, kind: k, ...at, yaw: last.yaw, y: k === 'fly' ? last.y : undefined,
+      view: last.view, helicopter: last.helicopter,
+    });
+    // Resume exactly, or at the nearest suitable spot; a vehicle that cannot go back there comes back on foot.
+    const started = this.start(kind, state, at, session(kind), glide)
+      || (kind !== 'walk' && this.start('walk', state, at, session('walk'), glide));
+    if (started) this.setView(Math.min(last.view, this.traveller!.views.length - 1));
+    return started;
+  }
+
   /**
    * Ends the trip; `chosen` when the player stopped it themselves, so they arrive where they are.
    * The camera rises back to the overview unless `glide` is false, as when another town is opened.
@@ -1510,6 +1579,7 @@ export class ExploreMode {
   stop(chosen = false, glide = true): void {
     const traveller = this.traveller;
     if (!traveller) return;
+    this.rememberStreet(traveller);
     const camera = this.sceneManager.camera;
     const from = glide ? { position: camera.position.clone(), quaternion: camera.quaternion.clone() } : undefined;
     this.traveller = null;
