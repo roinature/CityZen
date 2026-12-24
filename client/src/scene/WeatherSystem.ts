@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CropSeason } from '@cityzen/shared';
+import { VolumetricClouds } from './VolumetricClouds.js';
 
 export type WeatherKind =
   | 'clear'
@@ -258,79 +259,6 @@ export interface WeatherLightingSnapshot {
   lightningFlash: number;
 }
 
-const CLOUD_VERTEX = /* glsl */ `
-  attribute vec3 aClusterCenter;
-  attribute vec3 aPuffOffset;
-  attribute vec3 aPuffScale;
-  attribute float aThreshold;
-
-  uniform float uTime;
-  uniform vec2 uWind;
-  uniform vec3 uAnchor;
-  uniform float uTileSize;
-  uniform float uCloudCover;
-  uniform float uAltitude;
-  uniform float uCloseness;
-
-  varying vec3 vNormal;
-  varying float vLocalY;
-  varying float vFade;
-
-  void main() {
-    // Visibility of this cluster scales smoothly with uCloudCover
-    float appear = smoothstep(aThreshold - 0.14, aThreshold + 0.12, uCloudCover);
-
-    // Wrap cluster center around uAnchor on XZ so clouds endlessly drift over the active view
-    vec2 drift = uWind * uTime;
-    vec2 rel = mod(aClusterCenter.xz + drift - uAnchor.xz + uTileSize * 0.5, uTileSize) - uTileSize * 0.5;
-    float dist = length(rel);
-
-    // Soft edge fade near tile boundary so clouds never pop in or out
-    float edgeFade = 1.0 - smoothstep(uTileSize * 0.36, uTileSize * 0.49, dist);
-
-    // In city overview (uCloseness ~ 0), keep clouds softly translucent over the town center
-    // and fuller across the skyline & harbor so the city stays readable while clouds are clearly visible.
-    float overviewCenterClear = mix(0.45 + 0.55 * smoothstep(10.0, 34.0, dist), 1.0, uCloseness);
-
-    float scaleMul = appear * mix(0.75, 1.18, uCloudCover) * mix(0.68, 1.0, uCloseness);
-    vec3 localPos = position * aPuffScale * scaleMul + aPuffOffset * scaleMul;
-    vec3 worldPos = vec3(uAnchor.x + rel.x, uAltitude + aClusterCenter.y, uAnchor.z + rel.y) + localPos;
-
-    vNormal = normalize(normal / max(aPuffScale, vec3(0.01)));
-    vLocalY = clamp((position.y + 1.0) * 0.5, 0.0, 1.0);
-    vFade = appear * edgeFade * overviewCenterClear;
-
-    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-  }
-`;
-
-const CLOUD_FRAGMENT = /* glsl */ `
-  uniform vec3 uLitColor;
-  uniform vec3 uShadeColor;
-  uniform vec3 uSunDir;
-  uniform float uOpacity;
-  uniform float uLightning;
-
-  varying vec3 vNormal;
-  varying float vLocalY;
-  varying float vFade;
-
-  void main() {
-    float alpha = vFade * uOpacity;
-    if (alpha < 0.01) discard;
-
-    vec3 n = normalize(vNormal);
-    float sunWrap = clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
-    float topShade = clamp(vLocalY * 0.65 + sunWrap * 0.35, 0.0, 1.0);
-    vec3 col = mix(uShadeColor, uLitColor, smoothstep(0.12, 0.92, topShade));
-
-    // Storm lightning illuminates cloud undersides from within
-    col += vec3(0.78, 0.87, 1.0) * uLightning * (0.45 + 0.55 * (1.0 - vLocalY));
-
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
 const RAIN_VERTEX = /* glsl */ `
   attribute vec3 aSeed;
   attribute vec2 aCorner;
@@ -451,100 +379,6 @@ const SNOW_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(uColor, a);
   }
 `;
-
-function createCloudMesh(): { mesh: THREE.InstancedMesh; material: THREE.ShaderMaterial } {
-  const rng = mulberry32(4219);
-  const clusterCount = 32;
-  const puffsPerCluster = 5;
-  const totalInstances = clusterCount * puffsPerCluster;
-
-  const baseGeo = new THREE.IcosahedronGeometry(1, 1);
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.index = baseGeo.index;
-  geo.attributes.position = baseGeo.attributes.position;
-  geo.attributes.normal = baseGeo.attributes.normal;
-  geo.instanceCount = totalInstances;
-
-  const clusterCenters = new Float32Array(totalInstances * 3);
-  const puffOffsets = new Float32Array(totalInstances * 3);
-  const puffScales = new Float32Array(totalInstances * 3);
-  const thresholds = new Float32Array(totalInstances);
-
-  const tileSize = 140;
-  let idx = 0;
-  for (let c = 0; c < clusterCount; c++) {
-    const cx = (rng() - 0.5) * tileSize;
-    const cy = (rng() - 0.5) * 9.0;
-    const cz = (rng() - 0.5) * tileSize;
-    // Spread appearance thresholds across 0.08..0.92 so clouds thicken gradually with cloudCover
-    const threshold = 0.08 + (c / clusterCount) * 0.84;
-    const clusterSize = 0.85 + rng() * 0.65;
-
-    for (let p = 0; p < puffsPerCluster; p++) {
-      const i3 = idx * 3;
-      clusterCenters[i3] = cx;
-      clusterCenters[i3 + 1] = cy;
-      clusterCenters[i3 + 2] = cz;
-
-      // Central dome + surrounding puffs for a classic soft cumulus silhouette
-      const angle = (p / Math.max(1, puffsPerCluster - 1)) * Math.PI * 2 + rng() * 0.8;
-      const radius = p === 0 ? 0 : (2.6 + rng() * 3.4) * clusterSize;
-      puffOffsets[i3] = Math.cos(angle) * radius;
-      puffOffsets[i3 + 1] = p === 0 ? 1.0 * clusterSize : (rng() - 0.35) * 1.1 * clusterSize;
-      puffOffsets[i3 + 2] = Math.sin(angle) * radius * 0.78;
-
-      const sx = (p === 0 ? 4.4 : 2.8 + rng() * 1.9) * clusterSize;
-      const sy = (p === 0 ? 2.0 : 1.3 + rng() * 0.75) * clusterSize;
-      const sz = (p === 0 ? 3.6 : 2.3 + rng() * 1.5) * clusterSize;
-      puffScales[i3] = sx;
-      puffScales[i3 + 1] = sy;
-      puffScales[i3 + 2] = sz;
-
-      thresholds[idx] = threshold;
-      idx++;
-    }
-  }
-
-  geo.setAttribute('aClusterCenter', new THREE.InstancedBufferAttribute(clusterCenters, 3));
-  geo.setAttribute('aPuffOffset', new THREE.InstancedBufferAttribute(puffOffsets, 3));
-  geo.setAttribute('aPuffScale', new THREE.InstancedBufferAttribute(puffScales, 3));
-  geo.setAttribute('aThreshold', new THREE.InstancedBufferAttribute(thresholds, 1));
-
-  const material = new THREE.ShaderMaterial({
-    vertexShader: CLOUD_VERTEX,
-    fragmentShader: CLOUD_FRAGMENT,
-    uniforms: {
-      uTime: { value: 0 },
-      uWind: { value: new THREE.Vector2(1.4, 0.55) },
-      uAnchor: { value: new THREE.Vector3() },
-      uTileSize: { value: tileSize },
-      uCloudCover: { value: 0.45 },
-      uAltitude: { value: 38 },
-      uCloseness: { value: 0 },
-      uLitColor: { value: new THREE.Color(0xffffff) },
-      uShadeColor: { value: new THREE.Color(0x9ab0cc) },
-      uSunDir: { value: new THREE.Vector3(-0.6, 0.7, 0.35) },
-      uOpacity: { value: 0.55 },
-      uLightning: { value: 0 },
-    },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-  });
-
-  // Use InstancedMesh wrapper with identity matrices so Three.js treats it as a single instanced draw call
-  const mesh = new THREE.InstancedMesh(geo, material, totalInstances);
-  mesh.name = 'weather-clouds';
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
-  mesh.raycast = noopRaycast;
-  const identity = new THREE.Matrix4();
-  for (let i = 0; i < totalInstances; i++) mesh.setMatrixAt(i, identity);
-  mesh.instanceMatrix.needsUpdate = true;
-  return { mesh, material };
-}
 
 function createBatchedQuadGeometry(count: number, seedNum: number): THREE.BufferGeometry {
   const rng = mulberry32(seedNum);
@@ -674,7 +508,7 @@ function createSnowMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
  * Dynamic clouds and weather system for CityZen.
  *
  * Performance design:
- *  - 1 InstancedMesh draw call for stylized 3D cloud puffs (GPU-drifted, 0 CPU matrix updates)
+ *  - 1 draw call for raymarched volumetric clouds (baked 3D noise, GPU-drifted)
  *  - 1 Mesh draw call for GPU camera-anchored rain streaks (hidden when dry or indoors)
  *  - 1 Mesh draw call for GPU camera-anchored snow flakes (hidden when dry or indoors)
  *  - 0 shadow casting from clouds or precipitation
@@ -682,7 +516,7 @@ function createSnowMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
  */
 export class WeatherSystem {
   private readonly group = new THREE.Group();
-  private readonly clouds: { mesh: THREE.InstancedMesh; material: THREE.ShaderMaterial };
+  private readonly clouds: VolumetricClouds;
   private readonly rain: { mesh: THREE.Mesh; material: THREE.ShaderMaterial };
   private readonly snow: { mesh: THREE.Mesh; material: THREE.ShaderMaterial };
 
@@ -703,15 +537,6 @@ export class WeatherSystem {
 
   // Scratch objects reused every frame (zero GC)
   private readonly scratchAnchor = new THREE.Vector3();
-  private readonly scratchLit = new THREE.Color();
-  private readonly scratchShade = new THREE.Color();
-  private readonly scratchNightLit = new THREE.Color(0x283450);
-  private readonly scratchNightShade = new THREE.Color(0x111728);
-  private readonly scratchDayLit = new THREE.Color(0xffffff);
-  private readonly scratchDayShade = new THREE.Color(0x98afc8);
-  private readonly scratchGoldLit = new THREE.Color(0xffc99e);
-  private readonly scratchStormLit = new THREE.Color(0x6d7788);
-  private readonly scratchStormShade = new THREE.Color(0x2c3340);
   private readonly scratchRainDay = new THREE.Color(0xc8dcf0);
   private readonly scratchRainNight = new THREE.Color(0x526480);
   private readonly scratchSnowDay = new THREE.Color(0xf4f8ff);
@@ -738,7 +563,7 @@ export class WeatherSystem {
     this.autoTimer = this.nextAutoHold();
 
     this.group.name = 'weather-system';
-    this.clouds = createCloudMesh();
+    this.clouds = new VolumetricClouds();
     this.rain = createRainMesh();
     this.snow = createSnowMesh();
     this.group.add(this.clouds.mesh, this.rain.mesh, this.snow.mesh);
@@ -820,7 +645,7 @@ export class WeatherSystem {
   }
 
   /** Accessors for visual mesh inspection & tests. */
-  getMeshes(): { clouds: THREE.InstancedMesh; rain: THREE.Mesh; snow: THREE.Mesh } {
+  getMeshes(): { clouds: THREE.Mesh; rain: THREE.Mesh; snow: THREE.Mesh } {
     return { clouds: this.clouds.mesh, rain: this.rain.mesh, snow: this.snow.mesh };
   }
 
@@ -909,29 +734,18 @@ export class WeatherSystem {
     const cloudVisible = p.cloudCover > 0.03 && !ctx.indoors;
     this.clouds.mesh.visible = cloudVisible;
     if (cloudVisible) {
-      const u = this.clouds.material.uniforms;
-      u.uTime.value = this.elapsed;
-      (u.uWind.value as THREE.Vector2).set(1.6 * p.windSpeed, 0.65 * p.windSpeed);
-      (u.uAnchor.value as THREE.Vector3).copy(this.scratchAnchor);
-      u.uCloudCover.value = p.cloudCover;
-      u.uCloseness.value = k;
-      // Float clouds cleanly above the skyline in overview (y~17.5) and high overhead in street view (y~34)
-      u.uAltitude.value = THREE.MathUtils.lerp(17.5, 34, k);
-      u.uTileSize.value = THREE.MathUtils.lerp(130, 175, k);
-      u.uOpacity.value = THREE.MathUtils.lerp(0.46, 0.88, k);
-      u.uLightning.value = p.lightningFlash;
-      if (sunDir) (u.uSunDir.value as THREE.Vector3).copy(sunDir);
-
-      // Blend cloud lit & shade colors by cloudDarkness, golden hour, and night
-      this.scratchLit.copy(this.scratchDayLit).lerp(this.scratchGoldLit, ctx.golden * 0.55);
-      this.scratchLit.lerp(this.scratchStormLit, p.cloudDarkness * 0.85);
-      this.scratchLit.lerp(this.scratchNightLit, ctx.night);
-
-      this.scratchShade.copy(this.scratchDayShade).lerp(this.scratchStormShade, p.cloudDarkness * 0.9);
-      this.scratchShade.lerp(this.scratchNightShade, ctx.night);
-
-      (u.uLitColor.value as THREE.Color).copy(this.scratchLit);
-      (u.uShadeColor.value as THREE.Color).copy(this.scratchShade);
+      this.clouds.update(dt, {
+        camera: ctx.camera,
+        anchor: this.scratchAnchor,
+        closeness: k,
+        cover: p.cloudCover,
+        darkness: p.cloudDarkness,
+        windSpeed: p.windSpeed,
+        night: ctx.night,
+        golden: ctx.golden,
+        lightning: p.lightningFlash,
+        sunDir,
+      });
     }
 
     // 6. Update GPU Rain uniforms (1 draw call, hidden when dry or indoors)
@@ -992,8 +806,7 @@ export class WeatherSystem {
 
   dispose(): void {
     this.group.removeFromParent();
-    this.clouds.mesh.geometry.dispose();
-    this.clouds.material.dispose();
+    this.clouds.dispose();
     this.rain.mesh.geometry.dispose();
     this.rain.material.dispose();
     this.snow.mesh.geometry.dispose();

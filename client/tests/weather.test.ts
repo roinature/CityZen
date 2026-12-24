@@ -1,14 +1,24 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {
+import { registerHooks } from 'node:module';
+import type { WeatherUpdateContext } from '../src/scene/WeatherSystem.ts';
+
+// WeatherSystem imports its cloud module the way the bundler resolves it, with `.js`.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+const {
   WeatherSystem,
   WEATHER_KINDS,
   WEATHER_PRESETS,
   SEASON_WEATHER_WEIGHTS,
   pickSeasonalWeather,
-  type WeatherUpdateContext,
-} from '../src/scene/WeatherSystem.ts';
+} = await import('../src/scene/WeatherSystem.ts');
 
 function makeContext(overrides: Partial<WeatherUpdateContext> = {}): WeatherUpdateContext {
   const camera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 1000);
@@ -182,7 +192,7 @@ describe('WeatherSystem', () => {
     weather.setWeather('rain', true);
     const { clouds, rain, snow } = weather.getMeshes();
 
-    assert.ok(clouds instanceof THREE.InstancedMesh);
+    assert.ok(clouds instanceof THREE.Mesh);
     for (const mesh of [clouds, rain, snow]) {
       assert.equal(mesh.castShadow, false);
       assert.equal(mesh.receiveShadow, false);
