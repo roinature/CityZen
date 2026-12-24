@@ -96,6 +96,7 @@ export class PersonAvatar {
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
   private swimming: { stroke: number; moving: number } | null = null;
+  private skydiving: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number } | null = null;
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -167,7 +168,11 @@ export class PersonAvatar {
    */
   update(dt: number, distance: number, rise: number | null, moveDot = 1): void {
     if (this.seated || this.swimming) this.carRig?.reset();
-    this.seated = this.swimming = null;
+    if (this.skydiving && this.figure) {
+      this.figure.rotation.set(0, 0, 0);
+      this.figure.position.set(0, 0, 0);
+    }
+    this.seated = this.swimming = this.skydiving = null;
     if (!this.figure || dt <= 0) return;
     const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
@@ -816,6 +821,24 @@ export class PersonAvatar {
     if (this.figure) this.pose();
   }
 
+  /** Horizontal spread-eagle belly-to-earth freefall arch, or upright harness hang gripping canopy toggles. */
+  skydivingPose(mode: 'freefall' | 'canopy' | null, bank = 0, track = 0, time = 0): void {
+    if (!mode) {
+      if (this.skydiving && this.figure) {
+        this.figure.rotation.set(0, 0, 0);
+        this.figure.position.set(0, 0, 0);
+      }
+      this.skydiving = null;
+      return;
+    }
+    if (this.seated || this.swimming) {
+      this.carRig?.reset();
+      this.seated = this.swimming = null;
+    }
+    this.skydiving = { mode, bank, track, time };
+    if (this.figure) this.pose();
+  }
+
   /** Blend the same skinned character into the seat without swapping models or clips. */
   carPose(amount: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
     this.seated = { amount, duck, steer, recline, entry };
@@ -859,6 +882,25 @@ export class PersonAvatar {
     if (this.gun) {
       this.gun.visible = !this.seated;
       this.gun.quaternion.copy(this.gunRest);
+    }
+    if (this.skydiving) {
+      if (this.gun) this.gun.visible = false;
+      const fig = this.figure!;
+      this.carRig?.reset();
+      for (const { action } of this.gaits) action.setEffectiveWeight(0);
+      this.idle!.time = 0;
+      this.idle!.setEffectiveWeight(1);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
+      this.mixer!.update(0);
+      fig.rotation.set(0, 0, 0);
+      fig.position.set(0, 0, 0);
+      this.group.updateMatrixWorld(true);
+      this.applySkydivingPose(fig, this.skydiving);
+      return;
+    }
+    if (this.figure && (this.figure.rotation.z !== 0 || this.figure.rotation.x !== 0 || this.figure.position.x !== 0)) {
+      this.figure.rotation.set(0, 0, 0);
+      this.figure.position.set(0, 0, 0);
     }
     if (this.swimming) {
       if (this.gun) this.gun.visible = false;
@@ -908,6 +950,70 @@ export class PersonAvatar {
    * Bare-hands fighting: boxer's guard (both fists up protecting chin/cheek) and
    * a 3-hit combo (0: left jab, 1: right cross, 2: left power hook).
    */
+  private applySkydivingPose(figure: THREE.Object3D, state: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number }): void {
+    const axisX = new THREE.Vector3(1, 0, 0);
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const axisZ = new THREE.Vector3(0, 0, 1);
+
+    if (state.mode === 'freefall') {
+      const flutter = Math.sin(state.time * 14) * 0.05;
+      const flutterAlt = Math.cos(state.time * 12.5) * 0.05;
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_Spine1'), axisZ, 0.16);
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_Spine2'), axisZ, 0.22);
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_Neck'), axisZ, 0.28);
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_Head'), axisZ, 0.34);
+
+      const lArm = figure.getObjectByName('Bip01_L_UpperArm');
+      const rArm = figure.getObjectByName('Bip01_R_UpperArm');
+      const lFore = figure.getObjectByName('Bip01_L_Forearm');
+      const rFore = figure.getObjectByName('Bip01_R_Forearm');
+      this.rotateBoneInGroup(lArm, axisX, 1.35 + flutter);
+      this.rotateBoneInGroup(rArm, axisX, -1.35 - flutterAlt);
+      this.rotateBoneInGroup(lArm, axisZ, -0.30 - state.track * 0.15);
+      this.rotateBoneInGroup(rArm, axisZ, -0.30 - state.track * 0.15);
+      this.rotateBoneInGroup(lFore, axisY, -0.80);
+      this.rotateBoneInGroup(rFore, axisY, 0.80);
+
+      const lThigh = figure.getObjectByName('Bip01_L_Thigh');
+      const rThigh = figure.getObjectByName('Bip01_R_Thigh');
+      const lCalf = figure.getObjectByName('Bip01_L_Calf');
+      const rCalf = figure.getObjectByName('Bip01_R_Calf');
+      this.rotateBoneInGroup(lThigh, axisX, 0.48 + flutterAlt * 0.4);
+      this.rotateBoneInGroup(rThigh, axisX, -0.48 - flutter * 0.4);
+      this.rotateBoneInGroup(lThigh, axisZ, -0.18);
+      this.rotateBoneInGroup(rThigh, axisZ, -0.18);
+      this.rotateBoneInGroup(lCalf, axisZ, -0.42 + flutter * 0.5);
+      this.rotateBoneInGroup(rCalf, axisZ, -0.42 - flutterAlt * 0.5);
+
+      figure.rotation.set(state.bank * 0.35, 0, -Math.PI * 0.47 - state.track * 0.14);
+      figure.position.set(EXPLORE_HUMAN_HEIGHT * 0.42, EXPLORE_HUMAN_HEIGHT * 0.50, 0);
+      return;
+    }
+
+    const lArm = figure.getObjectByName('Bip01_L_UpperArm');
+    const rArm = figure.getObjectByName('Bip01_R_UpperArm');
+    const lFore = figure.getObjectByName('Bip01_L_Forearm');
+    const rFore = figure.getObjectByName('Bip01_R_Forearm');
+    this.rotateBoneInGroup(lArm, axisX, 2.35);
+    this.rotateBoneInGroup(rArm, axisX, -2.35);
+    this.rotateBoneInGroup(lArm, axisZ, 0.36);
+    this.rotateBoneInGroup(rArm, axisZ, 0.36);
+    this.rotateBoneInGroup(lFore, axisX, -0.55);
+    this.rotateBoneInGroup(rFore, axisX, 0.55);
+
+    const lThigh = figure.getObjectByName('Bip01_L_Thigh');
+    const rThigh = figure.getObjectByName('Bip01_R_Thigh');
+    const lCalf = figure.getObjectByName('Bip01_L_Calf');
+    const rCalf = figure.getObjectByName('Bip01_R_Calf');
+    this.rotateBoneInGroup(lThigh, axisZ, 0.24);
+    this.rotateBoneInGroup(rThigh, axisZ, 0.16);
+    this.rotateBoneInGroup(lCalf, axisZ, -0.36);
+    this.rotateBoneInGroup(rCalf, axisZ, -0.28);
+
+    figure.rotation.set(state.bank * 0.14, 0, -0.06);
+    figure.position.set(0, 0, 0);
+  }
+
   private holdFists(): void {
     const figure = this.figure!, rig = this.carRig!;
     const handR = figure.getObjectByName('Bip01_R_Hand'), fingerR = figure.getObjectByName('Bip01_R_Finger1');

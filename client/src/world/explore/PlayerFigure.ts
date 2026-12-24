@@ -65,9 +65,37 @@ export class PlayerFigure {
 
   walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1): void {
     this.resetFallback();
+    this.fallback.rotation.set(0, 0, 0);
+    this.fallback.position.set(0, 0, 0);
+    this.avatar.skydivingPose(null);
     this.hips[0].rotation.z = swing; this.hips[1].rotation.z = -swing;
     this.arms[0].rotation.z = -swing * .8; this.arms[1].rotation.z = swing * .8;
     this.avatar.update(dt, distance, rise, moveDot);
+  }
+
+  skydivingPose(mode: 'freefall' | 'canopy' | null, bank = 0, track = 0, time = 0): void {
+    this.resetFallback();
+    if (!mode) {
+      this.fallback.rotation.set(0, 0, 0);
+      this.fallback.position.set(0, 0, 0);
+      this.avatar.skydivingPose(null);
+      return;
+    }
+    if (mode === 'freefall') {
+      this.fallback.rotation.set(bank * 0.35, 0, -Math.PI * 0.47 - track * 0.14);
+      this.fallback.position.set(EXPLORE_HUMAN_HEIGHT * 0.42, EXPLORE_HUMAN_HEIGHT * 0.50, 0);
+      this.arms[0].rotation.x = 1.3; this.arms[1].rotation.x = -1.3;
+      this.elbows[0].rotation.z = 0.5; this.elbows[1].rotation.z = 0.5;
+      this.hips[0].rotation.x = 0.45; this.hips[1].rotation.x = -0.45;
+      this.knees[0].rotation.z = -0.65; this.knees[1].rotation.z = -0.65;
+    } else {
+      this.fallback.rotation.set(bank * 0.14, 0, -0.06);
+      this.fallback.position.set(0, 0, 0);
+      this.arms[0].rotation.x = 2.3; this.arms[1].rotation.x = -2.3;
+      this.hips[0].rotation.z = 0.22; this.hips[1].rotation.z = 0.16;
+      this.knees[0].rotation.z = -0.35; this.knees[1].rotation.z = -0.28;
+    }
+    this.avatar.skydivingPose(mode, bank, track, time);
   }
 
   carPose(seated: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {

@@ -449,17 +449,17 @@ export class PlaneTraveller implements Traveller {
 
   prompt(): string | null {
     if (this.canBailout) {
-      return 'E: Parachute jump · W/S throttle · A/D bank · Space climb · Shift descend · V camera';
+      return 'E: Parachute jump · ↓/S pull up · ↑/W nose down · Shift/R + Z/F throttle · Ctrl controls';
     }
     if (this.airborne) {
-      return 'Landing approach · S slow down · Shift descend gently · Space climb · V camera';
+      return 'Landing approach · Z/F throttle down · ↓/S flare nose up · ↑/W nose down · Ctrl controls';
     }
     if (this.canStepOut) {
-      return 'E: step out · W throttle up · A/D steer · Space take off · S reverse/brake';
+      return 'E: step out · Shift/R throttle up · Z/F brake/reverse · ↓/S lift off · Ctrl controls';
     }
     return this.v >= PLANE_LIFTOFF_SPEED
-      ? 'Space: lift off! · W throttle · S brake · A/D steer'
-      : 'Taxiing · W accelerate · S brake · A/D steer · Space lift off at speed';
+      ? '↓ / S: pull back to lift off! · Shift/R + Z/F throttle · A/D steer'
+      : 'Taxiing · Shift/R throttle up · Z/F brake · A/D steer · ↓/S lift off at speed';
   }
 
   engineState(): EngineState | null {
@@ -471,11 +471,12 @@ export class PlaneTraveller implements Traveller {
 
   gauge(): [string, string] {
     const kmh = Math.round(Math.abs(this.v) * METRES_PER_CELL * 3.6);
+    const thr = Math.round(this.throttle * 100);
     if (this.airborne) {
       const altM = Math.round(this.altitude * METRES_PER_CELL);
-      return [String(kmh), 'km/h · ' + altM + ' m'];
+      return [String(kmh), 'km/h · THR ' + thr + '% · ' + altM + ' m'];
     }
-    return [String(kmh), 'km/h'];
+    return [String(kmh), 'km/h · THR ' + thr + '%'];
   }
 
   /** Computes a safe spot right beside the plane's left door for stepping out on foot. */
@@ -537,22 +538,26 @@ export class PlaneTraveller implements Traveller {
     }
 
     const steer = Number(input.left) - Number(input.right);
-    const pitchCmd = Number(input.action) - Number(input.shift);
+    // Flight-simulator inverted Y pitch: Down (S / ArrowDown) pulls nose UP; Up (W / ArrowUp) pushes nose DOWN.
+    const pitchCmd = Number(input.back) - Number(input.forward);
+    // Dedicated thruster / throttle lever (Shift / R / + increases thrust; Z / F / - decreases thrust / brakes).
+    const thrUp = Boolean(input.throttleUp || input.shift);
+    const thrDown = Boolean(input.throttleDown);
+    if (thrUp && !thrDown) this.throttle = approach(this.throttle, 1, 0.55 * step);
+    else if (thrDown && !thrUp) this.throttle = approach(this.throttle, 0, 0.65 * step);
 
     if (!this.airborne) {
-      if (input.forward) {
-        this.throttle = approach(this.throttle, 1, 1.6 * step);
-        this.v = approach(this.v, PLANE_MAX_AIRSPEED * 0.55, PLANE_GROUND_ACCEL * step);
-      } else if (input.back) {
-        this.throttle = approach(this.throttle, 0, 2.5 * step);
+      if (this.throttle > 0.01) {
+        const groundTarget = PLANE_MAX_AIRSPEED * 0.62 * this.throttle;
+        this.v = approach(this.v, groundTarget, PLANE_GROUND_ACCEL * (0.45 + 0.85 * this.throttle) * step);
+      } else if (thrDown) {
         if (this.v > 0.02) {
           this.v = approach(this.v, 0, PLANE_GROUND_BRAKE * step);
         } else {
           this.v = approach(this.v, -PLANE_REVERSE_SPEED, 0.7 * step);
         }
       } else {
-        this.throttle = approach(this.throttle, 0, 1.2 * step);
-        this.v = approach(this.v, 0, 0.42 * step);
+        this.v = approach(this.v, 0, 0.35 * step);
       }
 
       const steerFactor = Math.abs(this.v) > 0.03 ? Math.sign(this.v) * Math.min(1, Math.abs(this.v) / 0.35) : 0.35;
@@ -576,22 +581,23 @@ export class PlaneTraveller implements Traveller {
       }
       this.y = this.floor;
 
-      const wantLiftoff = (input.action && this.v >= PLANE_LIFTOFF_SPEED) || this.v >= PLANE_AUTO_LIFTOFF_SPEED;
+      // Pulling back (S / ArrowDown) at liftoff speed rotates the nose up and takes off.
+      const pullBack = pitchCmd > 0;
+      const wantLiftoff = (pullBack && this.v >= PLANE_LIFTOFF_SPEED) || this.v >= PLANE_AUTO_LIFTOFF_SPEED;
       if (wantLiftoff) {
         this.airborne = true;
         this.pitch = 0.22;
         this.v = Math.max(this.v, PLANE_MIN_AIRSPEED * 1.15);
         this.y = this.floor + 0.08;
       } else {
-        this.pitch = approach(this.pitch, input.action && this.v > 0.4 ? 0.1 : 0, 2.2 * step);
+        this.pitch = approach(this.pitch, pullBack && this.v > 0.4 ? 0.1 : 0, 2.2 * step);
       }
     } else {
-      if (input.forward) this.throttle = approach(this.throttle, 1, 0.9 * step);
-      else if (input.back) this.throttle = approach(this.throttle, 0, 1.1 * step);
-      else this.throttle = approach(this.throttle, 0.48, 0.25 * step);
-
-      const targetSpeed = THREE.MathUtils.lerp(PLANE_MIN_AIRSPEED, PLANE_MAX_AIRSPEED, this.throttle);
-      this.v = approach(this.v, targetSpeed, 2.2 * step);
+      // Airspeed follows the dedicated throttle lever plus slight gravity acceleration in dives / bleed in climbs.
+      const baseTarget = THREE.MathUtils.lerp(PLANE_MIN_AIRSPEED, PLANE_MAX_AIRSPEED, this.throttle);
+      const slopeBias = -Math.sin(this.pitch) * 0.85;
+      const targetSpeed = THREE.MathUtils.clamp(baseTarget + slopeBias, PLANE_MIN_AIRSPEED * 0.9, PLANE_MAX_AIRSPEED * 1.12);
+      this.v = approach(this.v, targetSpeed, 2.1 * step);
 
       const targetRoll = -steer * MAX_BANK;
       this.roll = approach(this.roll, targetRoll, 2.6 * step);

@@ -49,6 +49,10 @@ export interface ExploreInput {
   action: boolean;
   /** Shift: run, or descend when flying. */
   shift: boolean;
+  /** Increase airplane thruster / throttle (Shift / R / +). */
+  throttleUp?: boolean;
+  /** Decrease airplane thruster / brake (Z / F / -). */
+  throttleDown?: boolean;
   /** E pressed this frame: enter a building or get into or out of a vehicle. */
   use: boolean;
   /** F pressed this frame: open or close a nearby vehicle door. */
