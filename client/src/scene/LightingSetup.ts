@@ -127,7 +127,7 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
   sun.target.position.set(center, 0, center);
   scene.add(sun.target);
   sun.castShadow = true;
-  const shadowSize = matchMedia('(pointer: coarse)').matches ? 2048 : 4096;
+  const shadowSize = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;

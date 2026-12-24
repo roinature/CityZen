@@ -133,6 +133,7 @@ export class PlantDetail {
     const parts = meshes.map(({ mesh, foliage }): PlantPart => {
       // Worked out over every plant, and kept while some are drawn by another mesh.
       mesh.computeBoundingSphere();
+      mesh.userData.lodStableShadow = true;
       const byGeometry = new Map<THREE.BufferGeometry, THREE.InstancedMesh>([[mesh.geometry, mesh]]);
       const byLevel = [0, 1, 2, 3].map(level => {
         const geometry = plantGeometry(mesh.geometry, foliage, leaves, size, level);
@@ -334,6 +335,7 @@ function like(mesh: THREE.InstancedMesh, geometry: THREE.BufferGeometry): THREE.
   copy.castShadow = mesh.castShadow;
   copy.receiveShadow = mesh.receiveShadow;
   copy.frustumCulled = mesh.frustumCulled;
+  copy.userData.lodStableShadow = true;
   copy.boundingSphere = mesh.boundingSphere!.clone();
   copy.count = 0;
   copy.visible = false;

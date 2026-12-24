@@ -69,7 +69,7 @@ const TRAFFIC_SHARE = 0.5;
 /** How often neighbouring towns are redrawn as they grow. */
 const REFRESH_SECONDS = 4;
 /** How often the woods are checked against what has been built among them. */
-const CLEAR_SECONDS = 0.4;
+const CLEAR_SECONDS = 2.0;
 /** Half the width, in world units, of the gap the woods leave for the road out of town. */
 const ROAD_GAP = 1.6;
 /** The middle of the road out of the town on screen, which runs south (see Terrain). */
@@ -434,7 +434,7 @@ export class RegionView {
 
   /** Call last before drawing each frame: see CarManager.prepareDraw and CityRenderer.prepareDraw. */
   prepareDraw(camera: THREE.Camera, renderer?: THREE.WebGLRenderer): void {
-    if (renderer) this.woods.prepareDraw(camera, renderer);
+    if (renderer) this.woods.prepareDraw(camera, renderer, this.overview);
     for (const { town } of this.tiles) {
       if (!town?.group.visible) continue;
       town.renderer.prepareDraw(camera);

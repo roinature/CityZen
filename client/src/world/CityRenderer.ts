@@ -82,6 +82,8 @@ export class CityRenderer {
   private state: CityState | null = null;
   private needsSync = false;
   private surfaceKey = '';
+  private layoutKey = '';
+  private furnitureKey = '';
   private night = 0;
   /** A neighbouring town stands where the road out of town would run. */
   private entranceBlocked = false;
@@ -92,6 +94,8 @@ export class CityRenderer {
   private selectionGroup: THREE.Group | null = null;
   /** Seen from afar, the town is drawn as its impostor (see TownImpostor). */
   private distant = false;
+  /** Active-city overview zoom hid sub-pixel wild grass. */
+  private overviewGrassHidden = false;
   private impostor: TownImpostor | null = null;
   /** What the impostor was built from, to build it again when the town changes. */
   private impostorMassing: readonly Massing[] | null = null;
@@ -235,6 +239,8 @@ export class CityRenderer {
     if (look.style !== this.look.style) this.syncModels([], CITY_STYLES[look.style]);
     this.look = look;
     this.surfaceKey = '';
+    this.layoutKey = '';
+    this.furnitureKey = '';
     this.needsSync = true;
   }
 
@@ -364,9 +370,19 @@ export class CityRenderer {
     this.onGround(() => {
       this.distant = distant;
       this.furniture.setDistant(distant);
-      this.wildGrass.group.visible = !distant;
+      this.wildGrass.group.visible = !distant && !this.overviewGrassHidden;
       this.syncImpostor();
     });
+  }
+
+  /** Adjusts active-city street props, trees and wild grass for overview zoom distance. */
+  setOverviewZoom(frustumSize: number, exploring: boolean): void {
+    this.furniture.setOverviewZoom(frustumSize, exploring);
+    const hideGrass = !exploring && (this.overviewGrassHidden ? frustumSize >= 40 : frustumSize >= 46);
+    if (hideGrass !== this.overviewGrassHidden) {
+      this.overviewGrassHidden = hideGrass;
+      this.wildGrass.group.visible = !this.distant && !hideGrass;
+    }
   }
 
   /** Call last before drawing each frame, paused or not: draws plants and houses as detailed as they look. */
@@ -374,7 +390,7 @@ export class CityRenderer {
     if (!this.distant) this.buildings.prepareDraw(camera);
     this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
-    if (!this.distant) this.wildGrass.prepareDraw(camera);
+    if (!this.distant && !this.overviewGrassHidden) this.wildGrass.prepareDraw(camera);
   }
 
   isDistant(): boolean {
@@ -435,6 +451,8 @@ export class CityRenderer {
   private refreshGround(): void {
     this.syncModels([], CITY_STYLES[this.look.style]);
     this.surfaceKey = '';
+    this.layoutKey = '';
+    this.furnitureKey = '';
     this.needsSync = true;
     // Overlays draped over the old ground are drawn again over the new one.
     this.emergencies.clear();
@@ -751,24 +769,47 @@ export class CityRenderer {
         if (!busStops.has(cell)) busStops.set(cell, call ? (call.heading + 1) & 3 : -1);
       });
     }
-    let key = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    const commonPrefix = `${state.grid.length}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    let layoutKey = `${state.grid.length}`;
+    let furnitureKey = commonPrefix;
+    let key = commonPrefix;
     for (const b of state.buildings) {
-      key += `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.developmentLevel ? 1 : 0}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
+      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
+      const dev = b.developmentLevel ? 1 : 0;
+      layoutKey += base;
+      // StreetFurniture only depends on developmentLevel for low-density residential yards.
+      furnitureKey += b.type === BuildingType.ZONE_RESIDENTIAL && b.density === 'low' ? `${base},${dev}` : base;
+      key += `${base},${dev}`;
     }
-    if (key !== this.surfaceKey) {
-      this.surfaceKey = key;
-      this.clearSurface();
+    const layoutChanged = layoutKey !== this.layoutKey;
+    const furnitureChanged = furnitureKey !== this.furnitureKey;
+    const surfaceChanged = key !== this.surfaceKey;
+    if (layoutChanged || furnitureChanged || surfaceChanged) {
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
-      this.deck = raiseBridgeDecks(this.ground, state.buildings, state.grid.length, isWater);
+      if (layoutChanged) {
+        this.layoutKey = layoutKey;
+        this.deck = raiseBridgeDecks(this.ground, state.buildings, state.grid.length, isWater);
+      }
       withGround(this.deck, () => {
-        this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
-        this.scene.add(this.surface);
-        this.railSurface.rebuild(state.buildings, state.grid.length, style);
-        this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
-        this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
-        this.obstacles = null;
-        this.furniture.alignStreetlightGlow(this.surface!.geometry, this.roadSurface.detailMeshes());
-        this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
+        if (surfaceChanged) {
+          this.surfaceKey = key;
+          this.clearSurface();
+          this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
+          this.scene.add(this.surface);
+        }
+        if (layoutChanged) {
+          this.railSurface.rebuild(state.buildings, state.grid.length, style);
+          this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
+          this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
+        }
+        if (furnitureChanged) {
+          this.furnitureKey = furnitureKey;
+          this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
+          this.obstacles = null;
+        }
+        if ((surfaceChanged || furnitureChanged) && this.surface) {
+          this.furniture.alignStreetlightGlow(this.surface.geometry, this.roadSurface.detailMeshes());
+        }
       });
     }
     // People ride the lines that have buses on them.
@@ -910,6 +951,8 @@ export class CityRenderer {
     this.obstacles = null;
     this.needsSync = false;
     this.surfaceKey = '';
+    this.layoutKey = '';
+    this.furnitureKey = '';
     this.entranceRoad.visible = false;
     this.clearSurface();
     this.roadSurface.clear();

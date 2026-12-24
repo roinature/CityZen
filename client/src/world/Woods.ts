@@ -224,7 +224,7 @@ function loadModel(kind: TreeKind): Promise<WoodModel> {
         + (foliage ? (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 : 0), 0);
       const extent = Math.max(size.x, size.y, size.z) / size.y;
       const levels = [0, 1, 2].map(level => parts.flatMap(part => {
-        const geometry = kind.plant === 'pine' ? part.geometry : plantGeometry(part.geometry, part.foliage, leaves, extent, level);
+        const geometry = plantGeometry(part.geometry, part.foliage, leaves, extent, level);
         return geometry ? [{ ...part, geometry }] : [];
       }));
       return { kind, levels, radius };
@@ -395,8 +395,10 @@ export class Woods {
   /** By species, level and part. */
   private nearMeshes: NearMesh[][][] = [];
   private eye = new THREE.Vector3();
+  private tmpEye = new THREE.Vector3();
   private chosenAt = -Infinity;
   private stale = true;
+  private overview = false;
   /** The download of the site's tree species, while it lasts. */
   private request: Promise<void> = Promise.resolve();
 
@@ -484,14 +486,28 @@ export class Woods {
   }
 
   /** Call before drawing each frame: takes the pictures the first time, and puts models around the camera. */
-  prepareDraw(camera: THREE.Camera, renderer: THREE.WebGLRenderer, now = performance.now() / 1000): void {
+  prepareDraw(camera: THREE.Camera, renderer: THREE.WebGLRenderer, overview = false, now = performance.now() / 1000): void {
     if (!this.species.length || this.failed || !this.group.visible) return;
     if (!this.target) {
       this.target = takePictures(renderer, this.species);
       this.uniforms.uPictures.value = this.target.texture;
     }
+    if (overview) {
+      if (!this.overview) {
+        this.overview = true;
+        this.uniforms.uNear.value = 0;
+        this.near.visible = false;
+      }
+      return;
+    }
+    if (this.overview) {
+      this.overview = false;
+      this.uniforms.uNear.value = NEAR;
+      this.near.visible = true;
+      this.stale = true;
+    }
     camera.updateMatrixWorld();
-    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const eye = this.tmpEye.setFromMatrixPosition(camera.matrixWorld);
     if (!this.stale && (now - this.chosenAt < EYE_SECONDS || eye.distanceTo(this.eye) < EYE_STEP)) return;
     this.stale = false;
     this.chosenAt = now;
@@ -553,8 +569,9 @@ export class Woods {
     return levels[level] = parts.map(({ geometry, material }) => {
       const mesh = new THREE.InstancedMesh(geometry, material, room);
       mesh.name = `near-${this.species[s].kind.plant}-${level}`;
-      mesh.castShadow = level < 2;
+      mesh.castShadow = level === 0;
       mesh.receiveShadow = true;
+      mesh.userData.lodStableShadow = true;
       // They move with the camera, so their bounds would have to be measured each time.
       mesh.frustumCulled = false;
       this.near.add(mesh);

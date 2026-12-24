@@ -7,6 +7,8 @@ export class MessageHistory {
   private panel = document.createElement('section');
   private list = document.createElement('div');
   private open = false;
+  private messages: GameMessage[] = [];
+  private dirty = true;
 
   constructor(parent: HTMLElement, private onRead: (message: GameMessage) => void,
     private onReadAll: () => void) {
@@ -50,13 +52,22 @@ export class MessageHistory {
     this.open = open;
     this.panel.hidden = !open;
     this.toggle.setAttribute('aria-expanded', String(open));
+    if (open && this.dirty) this.renderList();
   }
 
   update(messages: GameMessage[]): void {
+    this.messages = messages;
     const unread = messages.filter(message => !message.isRead).length;
     this.toggle.textContent = unread ? `Alerts · ${unread}` : 'Alerts';
     this.toggle.setAttribute('aria-label', `Alerts, ${unread} unread`);
     this.toggle.classList.toggle('has-unread', unread > 0);
+    if (this.open) this.renderList();
+    else this.dirty = true;
+  }
+
+  private renderList(): void {
+    this.dirty = false;
+    const { messages } = this;
     this.list.replaceChildren();
     if (!messages.length) {
       const empty = document.createElement('p');

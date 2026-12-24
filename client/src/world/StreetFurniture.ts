@@ -245,6 +245,10 @@ export class StreetFurniture {
   private distant = false;
   /** What distant mode hid, to show again when the town comes near. */
   private distantHidden = new Set<THREE.Object3D>();
+  /** Zoomed out in city overview: hide sub-pixel street props and simplify trees. */
+  private overviewPropsHidden = false;
+  private overviewSimpleTrees = false;
+  private overviewHidden = new Set<THREE.Object3D>();
 
   constructor(private useNvidiaProps = true) {
     this.group.name = 'street-furniture';
@@ -284,6 +288,7 @@ export class StreetFurniture {
   private hideForGood(child: THREE.Object3D): void {
     child.visible = false;
     this.distantHidden.delete(child);
+    this.overviewHidden.delete(child);
   }
 
   /**
@@ -294,10 +299,33 @@ export class StreetFurniture {
     if (distant === this.distant) return;
     this.distant = distant;
     this.importedTrees.setDistant(distant);
-    if (distant) this.hideDetail();
-    else {
+    if (distant) {
+      this.restoreOverviewProps();
+      this.hideDetail();
+    } else {
       for (const child of this.distantHidden) child.visible = true;
       this.distantHidden.clear();
+      if (this.overviewPropsHidden) this.hideOverviewProps();
+    }
+  }
+
+  /**
+   * Adjusts active-city street detail for overview zoom: hides sub-pixel sidewalk props
+   * and switches street/park trees to low-poly canopies when zoomed far out.
+   */
+  setOverviewZoom(frustumSize: number, exploring: boolean): void {
+    const simpleTrees = !exploring && (this.overviewSimpleTrees ? frustumSize >= 56 : frustumSize >= 64);
+    if (simpleTrees !== this.overviewSimpleTrees) {
+      this.overviewSimpleTrees = simpleTrees;
+      this.importedTrees.setOverviewSimple(simpleTrees);
+    }
+    const hideProps = !exploring && (this.overviewPropsHidden ? frustumSize >= 48 : frustumSize >= 56);
+    if (hideProps !== this.overviewPropsHidden) {
+      this.overviewPropsHidden = hideProps;
+      if (!this.distant) {
+        if (hideProps) this.hideOverviewProps();
+        else this.restoreOverviewProps();
+      }
     }
   }
 
@@ -306,8 +334,32 @@ export class StreetFurniture {
     camera.getWorldPosition(this.camera);
     this.seen = true;
     this.importedTrees.prepareDraw(camera);
-    if (!this.distant) this.flora.prepareDraw(camera);
-    if (!this.distant) this.nvidia.prepareDraw(camera);
+    if (!this.distant && !this.overviewPropsHidden) {
+      this.flora.prepareDraw(camera);
+      this.nvidia.prepareDraw(camera);
+    }
+  }
+
+  private hideOverviewProps(): void {
+    const keep = new Set<THREE.Object3D>([
+      this.streetlights.group,
+      this.importedTrees.group,
+      this.crowdView.group,
+      this.busStops.group,
+      this.knocked.group,
+      this.knocked.water.group,
+    ]);
+    for (const child of this.group.children) {
+      if (keep.has(child) || child.name === 'procedural-streetlight' || child.name === 'procedural-tree'
+        || child.name === 'streetlight-glow-pools' || !child.visible) continue;
+      child.visible = false;
+      this.overviewHidden.add(child);
+    }
+  }
+
+  private restoreOverviewProps(): void {
+    for (const child of this.overviewHidden) child.visible = true;
+    this.overviewHidden.clear();
   }
 
   private hideDetail(): void {
@@ -745,6 +797,7 @@ export class StreetFurniture {
     if (this.useNvidiaProps) this.nvidia.rebuild([], crates, pallets);
     this.setNight(this.nightAmount);
     if (this.distant) this.hideDetail();
+    else if (this.overviewPropsHidden) this.hideOverviewProps();
   }
 
   private batch(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadows = true): THREE.InstancedMesh {
@@ -883,9 +936,10 @@ export class StreetFurniture {
       this.crowdView.clearBlood();
       this.knocked.clear();
     }
-    // Show what distant mode hid; a rebuild while distant hides it again.
+    // Show what distant/overview mode hid; a rebuild while distant/zoomed-out hides it again.
     for (const child of this.distantHidden) child.visible = true;
     this.distantHidden.clear();
+    this.restoreOverviewProps();
     this.nvidia.clear();
     this.benches.clear();
     this.streetlights.clear();

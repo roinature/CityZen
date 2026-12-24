@@ -2808,6 +2808,7 @@ function gameLoop(now = performance.now()): void {
   }
 
   updateVehicleDoors(deltaTime);
+  cityRenderer.setOverviewZoom(sceneManager.getFrustumSize(), exploreMode.isActive());
   cityRenderer.prepareDraw(sceneManager.camera);
   carManager.prepareDraw(sceneManager.camera);
   regionView.prepareDraw(sceneManager.camera, sceneManager.renderer);

@@ -13,7 +13,7 @@ import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type Cotta
 import { FAR_CHANGE_AT, InstanceDetail, plantGeometry } from './DetailLevels.js';
 import { floraFor, loadFlora, METRE, styleIdOf, type FloraModel } from './Flora.js';
 import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial, type TreeTemplate } from './TreeModels.js';
-import { simplifyBlocks } from './SimpleMesh.js';
+import { simplifyBlocks, simplifySolid } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
@@ -209,6 +209,24 @@ interface Batch {
   /** By index in the mesh. */
   parts: Part[];
   look: BatchLook;
+}
+
+/** Finest detail kept at levels 1, 2 and 3 for imported residential GLB parts (unit-normalized). */
+const RESIDENTIAL_LOD_STEPS = [0.025, 0.06, 0.14];
+const residentialLodCache = new WeakMap<THREE.BufferGeometry, Array<THREE.BufferGeometry | null>>();
+
+function residentialModelLevels(source: THREE.BufferGeometry): Pick<BatchLook, 'simpler' | 'detailChangeAt'> {
+  return {
+    detailChangeAt: FAR_CHANGE_AT,
+    simpler: batchGeometry => {
+      let cached = residentialLodCache.get(source);
+      if (!cached) {
+        cached = RESIDENTIAL_LOD_STEPS.map(step => simplifySolid(source, step));
+        residentialLodCache.set(source, cached);
+      }
+      return cached.map(geo => (geo === source ? batchGeometry : geo ? geo.clone() : null));
+    },
+  };
 }
 
 /**
@@ -1958,9 +1976,10 @@ export class CityBuildings {
       if (!selected.length) continue;
       const model = this.residentialModels.get(id)![facing];
       model.parts.forEach(({ geometry, material }, i) => {
-        add(`${id}-${facing}-${i}`, () => geometry.clone(), () => material.clone(), selected.map(unit => ({
+        const drafts = selected.map(unit => ({
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,
-        })));
+        }));
+        add(`${id}-${facing}-${i}`, () => geometry.clone(), () => material.clone(), drafts, residentialModelLevels(geometry));
       });
     }
 

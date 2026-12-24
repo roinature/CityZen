@@ -191,6 +191,8 @@ export class TreeModels {
 
   /** Far from the camera, the same trees drawn as simple low-poly ones instead. */
   private distant = false;
+  /** Zoomed out in overview of the active city: also use the low-poly tree canopies. */
+  private overviewSimple = false;
   private simple: THREE.Group | null = null;
   /** Near, each tree is drawn as detailed as it looks from the camera. */
   private detail = new PlantDetail('detailed-trees');
@@ -202,7 +204,7 @@ export class TreeModels {
 
   /** Call before drawing each frame. */
   prepareDraw(camera: THREE.Camera): void {
-    if (!this.distant) this.detail.update(camera);
+    if (!this.distant && !this.overviewSimple) this.detail.update(camera);
   }
 
   setDistant(distant: boolean): void {
@@ -211,11 +213,19 @@ export class TreeModels {
     this.showDetail();
   }
 
+  /** Switch to simple low-poly trees when zoomed far out in the active city overview. */
+  setOverviewSimple(simple: boolean): void {
+    if (simple === this.overviewSimple) return;
+    this.overviewSimple = simple;
+    this.showDetail();
+  }
+
   /** Shows the imported trees near, or the simple ones (built the first time) far. */
   private showDetail(): void {
-    this.detail.group.visible = !this.distant;
-    if (this.simple) this.simple.visible = this.distant;
-    if (!this.distant || this.simple || !this.placements.length || !this.style) return;
+    const useSimple = this.distant || this.overviewSimple;
+    this.detail.group.visible = !useSimple;
+    if (this.simple) this.simple.visible = useSimple;
+    if (!useSimple || this.simple || !this.placements.length || !this.style) return;
     const leaves = this.style.leaves;
     const trees: CountryTree[] = withGround(this.ground, () => this.placements.map(tree => ({
       x: tree.x * CELL_SIZE, y: 0.03 + groundAt(tree.x, tree.z), z: tree.z * CELL_SIZE,

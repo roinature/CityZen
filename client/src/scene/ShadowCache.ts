@@ -45,7 +45,7 @@ export class ShadowCache {
       mix(object.id);
       this.add(object, mix);
       const instanced = object as THREE.InstancedMesh;
-      if (instanced.isInstancedMesh) {
+      if (instanced.isInstancedMesh && !instanced.userData.lodStableShadow) {
         mix(instanced.count);
         mix(instanced.instanceMatrix.version);
       }

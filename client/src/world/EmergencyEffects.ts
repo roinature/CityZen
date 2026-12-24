@@ -88,6 +88,27 @@ function softTexture(stops: [number, string][], flame = false): THREE.CanvasText
   return texture;
 }
 
+let sharedFlameTexture: THREE.CanvasTexture | null = null;
+let sharedSmokeTexture: THREE.CanvasTexture | null = null;
+
+function getFlameTexture(): THREE.CanvasTexture {
+  return sharedFlameTexture ??= softTexture([
+    [0, 'rgba(255,250,205,1)'],
+    [0.24, 'rgba(255,209,57,0.98)'],
+    [0.55, 'rgba(255,91,12,0.82)'],
+    [0.82, 'rgba(180,35,6,0.38)'],
+    [1, 'rgba(100,20,0,0)'],
+  ], true);
+}
+
+function getSmokeTexture(): THREE.CanvasTexture {
+  return sharedSmokeTexture ??= softTexture([
+    [0, 'rgba(38,43,44,0.45)'],
+    [0.5, 'rgba(55,57,57,0.27)'],
+    [1, 'rgba(65,65,65,0)'],
+  ]);
+}
+
 /**
  * 3D markers and effects on buildings experiencing active city emergencies:
  * - Fire: flickering flames + rising smoke plume + orange ground ring
@@ -178,44 +199,42 @@ export class EmergencyEffects {
     const puffs: Puff[] = [];
 
     if (em.kind === 'fire') {
-      const flameTexture = softTexture([
-        [0, 'rgba(255,250,205,1)'],
-        [0.24, 'rgba(255,209,57,0.98)'],
-        [0.55, 'rgba(255,91,12,0.82)'],
-        [0.82, 'rgba(180,35,6,0.38)'],
-        [1, 'rgba(100,20,0,0)'],
-      ], true);
-      const smokeTexture = softTexture([
-        [0, 'rgba(38,43,44,0.45)'],
-        [0.5, 'rgba(55,57,57,0.27)'],
-        [1, 'rgba(65,65,65,0)'],
-      ]);
+      const flameTexture = getFlameTexture();
+      const smokeTexture = getSmokeTexture();
+      const flameWarmMat = new THREE.SpriteMaterial({
+        map: flameTexture,
+        color: 0xffd17a,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const flameBrightMat = new THREE.SpriteMaterial({
+        map: flameTexture,
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
       const fireWidth = Math.min(span * 0.55, 0.64);
       const roofY = Math.max(0.3, topY);
       // Put the bases inside the roof and against the upper walls. The sprites
       // extend out of the model instead of hovering over its plot center.
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 4; i++) {
         const angle = i * 2.39996;
-        const distance = i < 3 ? fireWidth * 0.16 : fireWidth * 0.35;
-        const height = fireWidth * (i % 3 === 0 ? 1.5 : 1.15);
+        const distance = i < 2 ? fireWidth * 0.16 : fireWidth * 0.35;
+        const height = fireWidth * (i % 2 === 0 ? 1.5 : 1.15);
         const origin = new THREE.Vector3(
           Math.cos(angle) * distance,
-          roofY * (i < 3 ? 0.9 : 0.65),
+          roofY * (i < 2 ? 0.9 : 0.65),
           Math.sin(angle) * distance,
         );
-        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: flameTexture,
-          color: i % 3 === 0 ? 0xffd17a : 0xffffff,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        }));
+        const flame = new THREE.Sprite(i % 2 === 0 ? flameWarmMat : flameBrightMat);
         flame.scale.set(fireWidth * 0.55, height, 1);
         flame.position.copy(origin).add(new THREE.Vector3(0, height * 0.43, 0));
         root.add(flame);
         puffs.push({ mesh: flame, kind: 'flame', phase: i * 1.7, speed: 6.2 + i * 0.27, radius: fireWidth, origin, height });
       }
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 3; i++) {
         const smoke = new THREE.Sprite(new THREE.SpriteMaterial({
           map: smokeTexture,
           transparent: true,
@@ -223,7 +242,7 @@ export class EmergencyEffects {
           depthWrite: false,
         }));
         root.add(smoke);
-        puffs.push({ mesh: smoke, kind: 'smoke', phase: i / 6, speed: 0.32, radius: roofY + fireWidth * 0.7 });
+        puffs.push({ mesh: smoke, kind: 'smoke', phase: i / 3, speed: 0.32, radius: roofY + fireWidth * 0.7 });
       }
     } else if (em.kind === 'robbery') {
       // Floating exclamation / siren diamond above roof
@@ -370,7 +389,9 @@ function disposeGroup(group: THREE.Group): void {
     }
   });
   for (const m of mats) {
-    if ('map' in m && m.map instanceof THREE.Texture) textures.add(m.map);
+    if ('map' in m && m.map instanceof THREE.Texture && m.map !== sharedFlameTexture && m.map !== sharedSmokeTexture) {
+      textures.add(m.map);
+    }
     m.dispose();
   }
   for (const texture of textures) texture.dispose();
