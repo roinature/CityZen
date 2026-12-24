@@ -1,6 +1,8 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { StreetBikes } from '../BikeRacks.js';
 import type { BoatManager } from '../BoatManager.js';
+import type { AirTraffic, BoardablePlane } from '../AirTraffic.js';
+import type { LandedPlaneStore } from './PlaneTraveller.js';
 import { SIDEWALK, WALK_Y, isPaved, lotSlabY } from '../RoadSurface.js';
 import type { BuildingEntrance, ObstacleMap, Obstacles } from './ObstacleMap.js';
 import type * as THREE from 'three';
@@ -63,6 +65,10 @@ export class ExploreWorld {
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
   /** The bikes standing in the town's streets, to ride; absent where there are none. */
   bikes?: StreetBikes;
+  /** Airport planes parked at gates that the player can board and fly. */
+  airTraffic?: AirTraffic;
+  /** Planes previously landed by the player, parked and re-boardable. */
+  landedPlanes?: LandedPlaneStore;
   /** The explorer's own money and belongings; absent when nothing is kept for them. */
   wallet?: PlayerWallet;
   /** Hour of the day (0..24) by the sky's clock: shops keep their hours by it. */
@@ -104,6 +110,15 @@ export class ExploreWorld {
       if (slab !== undefined) this.slabById.set(b.id, slab);
     }
     return true;
+  }
+
+  /** Nearest parked airport plane or player-landed plane within `maxDist` cells. */
+  nearestPlane(x: number, z: number, maxDist: number): BoardablePlane | null {
+    const landed = this.landedPlanes?.nearest(x, z, maxDist) ?? null;
+    const airport = this.airTraffic?.nearestBoardable(x, z, maxDist) ?? null;
+    if (!landed) return airport;
+    if (!airport) return landed;
+    return Math.hypot(landed.x - x, landed.z - z) <= Math.hypot(airport.x - x, airport.z - z) ? landed : airport;
   }
 
   /** Whether a shop of this kind is open now. */

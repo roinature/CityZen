@@ -108,8 +108,30 @@ export interface Aircraft {
   opacity: number;
 }
 
+/** A parked or landed plane that the player can walk up to and fly. */
+export interface BoardablePlane {
+  kind: AircraftKind;
+  livery: number;
+  /** Position in city cells. */
+  x: number;
+  z: number;
+  /** Ground elevation in world units / cells. */
+  y: number;
+  /** Heading in Explore convention: forward = (cos(yaw), -sin(yaw)). */
+  yaw: number;
+  /** Set when claimed from an airport stand (so AirTraffic hides that stand's AI plane). */
+  airportId?: string;
+  standIndex?: number;
+  /** Set when boarding a previously landed player plane. */
+  landedId?: number;
+}
+
 /** A gate and the aircraft that stands at it, is leaving it or is on its way to it. */
 interface Plane {
+  kind: AircraftKind;
+  livery: number;
+  /** True while the player is flying this gate's aircraft. */
+  claimed?: boolean;
   craft: Aircraft;
   shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   truck: Truck | null;
@@ -333,7 +355,7 @@ export class AirTraffic {
   /** Bring an airport's fleet up to its level: standing at the gates, or, when it has just been upgraded, on their way. */
   private addPlanes(airport: Airport, arriving: boolean): void {
     const { group, planes } = airport;
-    createAircraft(airport.level).forEach(({ model: aircraft, kind, gate }, i) => {
+    createAircraft(airport.level).forEach(({ model: aircraft, kind, livery, gate }, i) => {
       if (i < planes.length) return;
       aircraft.name = 'plane';
       aircraft.rotation.order = 'YXZ';
@@ -355,6 +377,7 @@ export class AirTraffic {
       // One plane starts on its way in, so a new airport has traffic at once.
       const away = arriving || i === 1;
       const plane: Plane = {
+        kind, livery,
         craft: { model: aircraft, lights, lamps, gear, materials: [...materials], opacity: 1 }, shadow, truck, gate, route: null, s: 0, v: 0, slope: MIN_SLOPE, runway: RUNWAY_Z, dir: 1,
         phase: away ? 'away' : 'parked', wait: away ? 1 : 6 + i * 8,
         patience: PATIENCE, trip: null, expected: false, routed: false,
@@ -399,10 +422,10 @@ export class AirTraffic {
   }
 
   /** Send the truck out to a plane that is staying a while, and home before it leaves. */
-  private serve({ truck, phase, wait, gate }: Plane, dt: number): void {
+  private serve({ truck, phase, wait, gate, claimed }: Plane, dt: number): void {
     if (!truck) return;
     const trip = truck.run / TRUCK_SPEED;
-    const called = phase === 'parked' && wait > trip + 1;
+    const called = !claimed && phase === 'parked' && wait > trip + 1;
     truck.out = THREE.MathUtils.clamp(truck.out + (called ? dt : -dt) / trip, 0, 1);
     const z = gate.z + TRUCK_AT_DOOR - truck.run * (1 - THREE.MathUtils.smootherstep(truck.out, 0, 1));
     truck.model.position.z = truck.shadow.position.z = z;
@@ -411,7 +434,7 @@ export class AirTraffic {
   }
 
   private advance(airport: Airport, plane: Plane, dt: number): void {
-    if (plane.phase === 'cruise' || (plane.expected && plane.phase === 'away')) return;
+    if (plane.claimed || plane.phase === 'cruise' || (plane.expected && plane.phase === 'away')) return;
     if (plane.wait > 0) {
       plane.wait -= dt;
       return;
@@ -511,7 +534,7 @@ export class AirTraffic {
    */
   freeStands(): Stand[] {
     return [...this.airports.values()].flatMap(airport => {
-      const plane = !airport.planes.some(p => p.expected) && airport.planes.find(p => p.phase === 'away' || p.phase === 'taxi' || p.phase === 'takeoff');
+      const plane = !airport.planes.some(p => p.expected) && airport.planes.find(p => !p.claimed && (p.phase === 'away' || p.phase === 'taxi' || p.phase === 'takeoff'));
       return plane ? [{ traffic: this, airport, plane }] : [];
     });
   }
@@ -611,6 +634,7 @@ export class AirTraffic {
     const { craft, shadow, gate, phase, route } = plane;
     const { model } = craft;
     shadow.visible = false;
+    if (plane.claimed) { model.visible = false; return; }
     if (phase === 'cruise') return;
     model.visible = phase !== 'away';
     if (phase === 'away') return;
@@ -648,5 +672,67 @@ export class AirTraffic {
     shadow.position.set(x, 0.3, z);
     shadow.rotation.y = yaw;
     shadow.material.opacity = strength;
+  }
+
+  /** Nearest parked airport plane within `maxDist` cells of (worldX, worldZ) that the player can board. */
+  nearestBoardable(worldX: number, worldZ: number, maxDist: number): BoardablePlane | null {
+    let best: BoardablePlane | null = null;
+    let bestDist = maxDist;
+    const pos = new THREE.Vector3();
+    const nose = new THREE.Vector3();
+    for (const [airportId, airport] of this.airports) {
+      airport.group.updateWorldMatrix(true, false);
+      for (let i = 0; i < airport.planes.length; i++) {
+        const plane = airport.planes[i];
+        if (plane.claimed) continue;
+        if (plane.phase !== 'parked' && !(plane.phase === 'pushback' && plane.v < 1)) continue;
+        pos.copy(plane.craft.model.position).applyMatrix4(airport.group.matrixWorld);
+        const cx = pos.x / CELL_SIZE;
+        const cz = pos.z / CELL_SIZE;
+        const d = Math.hypot(cx - worldX, cz - worldZ);
+        if (d > bestDist) continue;
+        // Hold the plane at the gate while the player walks up to board it.
+        if (plane.phase === 'parked') plane.wait = Math.max(plane.wait, 6);
+        // Aircraft nose points along local -Z.
+        nose.set(0, 0, -1).applyQuaternion(plane.craft.model.quaternion).applyQuaternion(airport.group.quaternion);
+        const yaw = Math.atan2(-nose.z, nose.x);
+        bestDist = d;
+        best = {
+          kind: plane.kind,
+          livery: plane.livery,
+          x: cx,
+          z: cz,
+          y: pos.y / CELL_SIZE,
+          yaw,
+          airportId,
+          standIndex: i,
+        };
+      }
+    }
+    return best;
+  }
+
+  /** Hide an airport gate's AI plane because the player just boarded it. */
+  claimPlane(airportId: string, standIndex: number): boolean {
+    const airport = this.airports.get(airportId);
+    const plane = airport?.planes[standIndex];
+    if (!plane || plane.claimed) return false;
+    plane.claimed = true;
+    plane.craft.model.visible = false;
+    plane.shadow.visible = false;
+    if (airport!.moving === plane) airport!.moving = null;
+    return true;
+  }
+
+  /** Return a replacement plane to a previously claimed airport gate. */
+  releasePlane(airportId: string, standIndex: number): void {
+    const airport = this.airports.get(airportId);
+    const plane = airport?.planes[standIndex];
+    if (!plane || !plane.claimed) return;
+    plane.claimed = false;
+    plane.phase = 'away';
+    plane.wait = 4;
+    plane.route = null;
+    plane.s = plane.v = 0;
   }
 }
