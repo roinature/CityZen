@@ -8166,3 +8166,71 @@ textarea.ai-input {
   text-align: center;
   font-size: 13.5px;
 }
+
+/* Back to street: City view pill just left of the right-hand toolbar, level with Explore. */
+.back-to-street {
+  position: fixed;
+  top: 50%;
+  right: calc(max(12px, var(--ui-right)) + 62px);
+  transform: translateY(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-edge);
+  background: var(--hud-surface);
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgb(8 16 14 / 24%);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.back-to-street:hover {
+  background: rgb(28 38 48 / 92%);
+  border-color: rgb(255 255 255 / 26%);
+}
+
+.back-to-street:focus-visible {
+  outline: 2px solid rgb(255 255 255 / 55%);
+  outline-offset: 2px;
+}
+
+.back-to-street svg {
+  flex: none;
+}
+
+.back-to-street[hidden],
+body.driving .back-to-street,
+body:not(.in-city) .back-to-street {
+  display: none;
+}
+
+@media (max-width: 800px), (pointer: coarse) {
+  .back-to-street {
+    right: calc(var(--ui-right) + 54px);
+  }
+}
+
+/* On phones the pill folds to its arrow, so it stays clear of the alerts and alerts-side controls. */
+@media (max-width: 520px) {
+  .back-to-street {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .back-to-street span {
+    display: none;
+  }
+}
