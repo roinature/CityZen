@@ -17,6 +17,20 @@ import { POLICE_STATION_PLAN } from './floorplans/policeStation.js';
 /** Which edge of a depot building its driveway opens onto. */
 export type DrivewayFacing = 'N' | 'S' | 'E' | 'W';
 
+/** Sidewalk insets `[+x, -x, +z, -z]` in cells, in either world or bay-local coordinates. */
+export type LotInsets = readonly [number, number, number, number];
+
+/** Turns world-space plinth insets `[+x, -x, +z, -z]` into the bay's local frame (where `+z` faces `facing`). */
+export function worldToLocalInsets(inset: LotInsets, facing: DrivewayFacing): LotInsets {
+  const [px, nx, pz, nz] = inset;
+  switch (facing) {
+    case 'S': return [px, nx, pz, nz];
+    case 'N': return [nx, px, nz, pz];
+    case 'E': return [nz, pz, px, nx];
+    case 'W': return [pz, nz, nx, px];
+  }
+}
+
 /** Direction vectors matching RoadNetwork / RoadSurface: 0=E(+x), 1=S(+z), 2=W(-x), 3=N(-z). */
 const SIDE_DX = [1, 0, -1, 0] as const;
 const SIDE_DZ = [0, 1, 0, -1] as const;
@@ -227,6 +241,8 @@ export interface GarageBayOptions {
   rollerDoor?: boolean;
   /** A side (-1 is -x, 1 is +x) whose apron kerb is left out, where a yard opens off the driveway. */
   openSide?: -1 | 1;
+  /** How far the lot's plinth stands back from the street edge (+z), in cells, so the apron never overhangs the sidewalk. */
+  frontInset?: number;
 }
 
 /**
@@ -245,6 +261,7 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
     hazardStripe = false,
     rollerDoor = true,
     openSide,
+    frontInset = 0,
   } = opts;
 
   const { apronDepth, bayBackDepth } = drivewayDepths(axisDepth);
@@ -253,6 +270,8 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
   const backZ = edgeZ - bayBackDepth;
   const bayLen = bayBackDepth - apronDepth; // ~1.00 cell
   const bayCenterZ = (portalZ + backZ) / 2;
+  const apronEndZ = edgeZ - Math.min(Math.max(0, frontInset), Math.max(0, apronDepth - 0.04));
+  const visibleApronDepth = apronEndZ - portalZ;
 
   const addBox = (
     w: number, h: number, d: number, color: number, x: number, y: number, z: number,
@@ -269,21 +288,26 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
     return mesh;
   };
 
-  // 1. Continuous asphalt driveway from the street edge all the way into the dark bay floor
-  const drivewayLen = bayBackDepth;
-  const drivewayCenterZ = edgeZ - drivewayLen / 2;
+  // 1. Continuous asphalt driveway from the plinth edge all the way into the dark bay floor
+  const drivewayLen = apronEndZ - backZ;
+  const drivewayCenterZ = (apronEndZ + backZ) / 2;
   addBox(DRIVEWAY_WIDTH, 0.012, drivewayLen, style.asphalt, 0, 0.024, drivewayCenterZ, 0.94, false);
 
   // Subtle side kerb edges along the outdoor apron
   const kerbW = 0.035;
-  const apronCenterZ = edgeZ - apronDepth / 2;
+  const apronCenterZ = (portalZ + apronEndZ) / 2;
   for (const sign of [-1, 1]) {
-    if (sign !== openSide) addBox(kerbW, 0.026, apronDepth, style.kerb, sign * (DRIVEWAY_WIDTH / 2 + kerbW / 2), 0.024, apronCenterZ, 0.9, false);
+    if (sign !== openSide) addBox(kerbW, 0.026, visibleApronDepth, style.kerb, sign * (DRIVEWAY_WIDTH / 2 + kerbW / 2), 0.024, apronCenterZ, 0.9, false);
     // Crisp white/paint edge guide lines on the driveway apron
-    addBox(0.018, 0.004, apronDepth - 0.04, style.paint, sign * (DRIVEWAY_WIDTH / 2 - 0.035), 0.036, apronCenterZ, 0.85, false);
+    if (visibleApronDepth > 0.06) {
+      addBox(0.018, 0.004, visibleApronDepth - 0.04, style.paint, sign * (DRIVEWAY_WIDTH / 2 - 0.035), 0.036, apronCenterZ, 0.85, false);
+    }
   }
   // Dashed centre guide mark on the apron
-  addBox(0.018, 0.004, Math.min(0.18, apronDepth * 0.4), style.centreLine, 0, 0.036, apronCenterZ + 0.02, 0.85, false);
+  const centreLen = Math.min(0.18, visibleApronDepth * 0.4);
+  if (centreLen > 0.03) {
+    addBox(0.018, 0.004, centreLen, style.centreLine, 0, 0.036, apronCenterZ, 0.85, false);
+  }
 
   // Optional hazard / safety threshold bar at the bay entrance
   if (hazardStripe) {
@@ -339,6 +363,8 @@ export function buildCivicGarageBayMesh(
   orientation?: RoadOrientation,
   /** Stands the building's vehicles outside it for show. In a city they are the traffic system's own. */
   parkedUnits = false,
+  /** World-space plinth sidewalk insets `[+x, -x, +z, -z]`, if the lot stands on a raised foundation. */
+  worldInsets?: LotInsets,
 ): THREE.Group {
   const def = BUILDING_DEFS[type];
   const { w, d } = getEffectiveSize(type, orientation);
@@ -361,6 +387,7 @@ export function buildCivicGarageBayMesh(
     hazardStripe = true;
   }
 
+  const localInsets: LotInsets = worldInsets ? worldToLocalInsets(worldInsets, facing) : [0, 0, 0, 0];
   const group = new THREE.Group();
   group.name = 'depot-driveway-bay';
   addGarageBayToGroup(group, {
@@ -373,10 +400,11 @@ export function buildCivicGarageBayMesh(
     hazardStripe,
     rollerDoor: true,
     openSide: type === BuildingType.POLICE_STATION ? 1 : undefined,
+    frontInset: localInsets[2],
   });
   if (type === BuildingType.POLICE_STATION) {
     const precinct = POLICE_STATION_PLAN.wings[0].height * (0.5 + def.height * 0.2);
-    addPoliceForecourt(group, style, 0.03 + precinct + 0.057, parkedUnits);
+    addPoliceForecourt(group, style, 0.03 + precinct + 0.057, parkedUnits, localInsets);
   }
 
   // For Health Clinic / Hospital, add a crisp red cross emblem above the ambulance bay canopy

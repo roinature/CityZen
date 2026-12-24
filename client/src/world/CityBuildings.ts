@@ -162,7 +162,7 @@ interface Unit {
   /** What a shop sells, and the side its door is on. */
   shop?: { kind: ShopKind; facing: number };
   /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
-  site?: GridRect;
+  site?: GridRect & Pick<Foundation, 'front' | 'driveway'>;
   /** World y of the building's pad: every part of the unit stands on it. */
   groundY?: number;
 }
@@ -628,6 +628,7 @@ export class CityBuildings {
   private layerOpacity = 1;
   private transform = new THREE.Matrix4();
   private footprints: Obstacle[] = [];
+  private foundationInsets = new Map<string, readonly [number, number, number, number]>();
   private stuntTrack = new StuntTrackMap();
   private massing: Massing[] = [];
   private residentialModels = new Map<ResidentialModelId, ResidentialModel[]>();
@@ -742,6 +743,11 @@ export class CityBuildings {
 
   getFootprints(): readonly Obstacle[] {
     return this.footprints;
+  }
+
+  /** Sidewalk insets `[+x, -x, +z, -z]` (in cells) applied to a building lot's foundation plinth, if any. */
+  getFoundationInset(site: GridRect): readonly [number, number, number, number] | undefined {
+    return this.foundationInsets.get(`${site.x},${site.z},${site.w},${site.d}`);
   }
 
   /** Every building as plain masses with its colours, for drawing the town from afar (see TownImpostor). */
@@ -864,7 +870,13 @@ export class CityBuildings {
     // Plinths stand back behind their sidewalks, which stay at street level, as far as what stands on them allows.
     // A service model's own bounds are not known here, and it fills most of its lot: its plinth keeps to the lot.
     const standing = this.footprints.filter(o => !o.walkable);
-    for (const f of foundations) if (!f.model) f.inset = sidewalkInsets(f, roads, standing);
+    this.foundationInsets.clear();
+    for (const f of foundations) {
+      if (!f.model) {
+        f.inset = sidewalkInsets(f, roads, standing);
+        this.foundationInsets.set(`${f.x},${f.z},${f.w},${f.d}`, f.inset);
+      }
+    }
     // Plinths are decks a walker stands on (or jumps onto), not walls they sink through.
     for (const f of foundations) {
       this.footprints.push({ ...plinthRect(f), top: f.top / CELL_SIZE, walkable: true });
@@ -1136,6 +1148,7 @@ export class CityBuildings {
     this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints');
     this.zoneTints = undefined;
     this.footprints = [];
+    this.foundationInsets.clear();
     this.massing = [];
     this.known = null;
   }
@@ -1179,7 +1192,7 @@ export class CityBuildings {
   // ── Layout ────────────────────────────────────────────────
 
   /** Neighbouring dense lots of the same kind and level share one building. */
-  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment }: CityBuildingsOptions): Unit[] {
+  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront }: CityBuildingsOptions): Unit[] {
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
       if (isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
@@ -1326,8 +1339,11 @@ export class CityBuildings {
         || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || isStuntPiece(b.type)) continue;
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
-      const facing = isFleetBuilding(b.type) || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';
-      const site = buildingFootprint(b);
+      const fleet = isFleetBuilding(b.type);
+      const facing = fleet || forecourt || FLOOR_PLANS[b.type] ? findDepotDriveway(b, roads).facing : 'S';
+      const site = fleet
+        ? { ...buildingFootprint(b), ...modelFront?.(b) }
+        : buildingFootprint(b);
       for (const unit of CityBuildings.layoutServiceUnits(b.type, b.position.x, b.position.z, b.id, b.orientation, facing)) {
         units.push({ ...unit, site });
       }

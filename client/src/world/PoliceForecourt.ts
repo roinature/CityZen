@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getEffectiveSize, type PlacedBuilding } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CityStyle } from './CityStyle.js';
-import { DRIVEWAY_WIDTH, drivewayFacingToYaw, type DrivewayFacing } from './DepotDriveway.js';
+import { DRIVEWAY_WIDTH, drivewayFacingToYaw, type DrivewayFacing, type LotInsets } from './DepotDriveway.js';
 import { createPoliceCar, loadPoliceCar } from './PoliceCar.js';
 import { POLICE_STATION_PLAN, POLICE_STATION_PARKING } from './floorplans/policeStation.js';
 
@@ -104,33 +104,54 @@ class Parts {
  */
 export function addPoliceForecourt(
   group: THREE.Group, style: CityStyle, roofY: number, parkedUnit: boolean,
+  insets: LotInsets = [0, 0, 0, 0],
 ): void {
   const solid = new Parts(), glow = new Parts();
-  // The merged visual mesh covers the whole court. Keep collision to the actual fixtures.
-  const collisionBoxes: Array<{ x: number; z: number; w: number; d: number; top: number }> = [];
+  const [rightInset, leftInset, frontInset] = insets;
+  // The merged visual mesh covers the whole court. Keep collision to the actual fixtures
+  // plus walkable paving slabs so walkers stand cleanly on top of the raised court.
+  const collisionBoxes: Array<{ x: number; z: number; w: number; d: number; top: number; walkable?: boolean }> = [];
   const block = (x: number, z: number, w: number, d: number, top: number) =>
     collisionBoxes.push({ x, z, w, d, top });
+  const deck = (x0: number, z0: number, x1: number, z1: number, top: number) =>
+    collisionBoxes.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, top, walkable: true });
   const court = POLICE_STATION_PARKING;
   const door = POLICE_STATION_PLAN.streetDoor;
   const paintY = GROUND + 0.006;
 
-  // Parking court: asphalt running on from the driveway apron and out to the street, so a
-  // car pulls straight out of its bay.
+  // Parking court: asphalt running on from the driveway apron, clipped to the plinth's edges
+  // so it never overhangs a street-level sidewalk on sloped ground.
   const apronEdge = DRIVEWAY_WIDTH / 2;
   const bayX0 = BAY_X0, bayZ0 = BAY_Z0;
-  const courtX1 = court.x1 - 0.03, courtZ1 = court.z1;
-  solid.slab(court.x0 - 0.025, court.z0 + 0.015, courtX1, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
-  solid.slab(apronEdge, 0.5, court.x0 - 0.025, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
+  const minX = -1 + Math.max(0, leftInset);
+  const maxX = 1 - Math.max(0, rightInset);
+  const maxZ = 1 - Math.max(0, frontInset);
+  const courtX1 = Math.min(court.x1 - 0.03, maxX - 0.03);
+  const courtZ1 = Math.min(court.z1, maxZ);
+  if (courtX1 > court.x0 - 0.025 && courtZ1 > court.z0 + 0.015) {
+    solid.slab(court.x0 - 0.025, court.z0 + 0.015, courtX1, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
+    deck(court.x0 - 0.025, court.z0 + 0.015, courtX1, courtZ1, paintY);
+  }
+  if (courtZ1 > 0.5) {
+    solid.slab(apronEdge, 0.5, court.x0 - 0.025, courtZ1, GROUND - 0.006, 0.012, style.asphalt);
+    deck(apronEdge, 0.5, court.x0 - 0.025, courtZ1, paintY);
+  }
+  const bayDepth = Math.min(BAY_DEPTH, Math.max(0.1, courtZ1 - bayZ0 - 0.02));
+  const bayWidth = Math.min(BAY_WIDTH, (courtX1 - bayX0 - 0.01) / BAYS);
   for (let i = 0; i <= BAYS; i++) {
-    solid.box(bayX0 + i * BAY_WIDTH, bayZ0 + BAY_DEPTH / 2, 0.014, BAY_DEPTH, paintY, 0.004, style.paint);
+    solid.box(bayX0 + i * bayWidth, bayZ0 + bayDepth / 2, 0.014, bayDepth, paintY, 0.004, style.paint);
   }
   for (let i = 0; i < BAYS; i++) {
-    const x = bayX0 + (i + 0.5) * BAY_WIDTH;
-    solid.box(x, bayZ0 + 0.035, 0.17, 0.024, paintY, 0.022, style.kerb);
+    const x = bayX0 + (i + 0.5) * bayWidth;
+    solid.box(x, bayZ0 + 0.035, Math.min(0.17, bayWidth - 0.06), 0.024, paintY, 0.022, style.kerb);
   }
   // A dwarf wall on the neighbour's side, low enough to step over.
-  solid.slab(courtX1, court.z0 + 0.015, court.x1 - 0.005, court.z1 - 0.005, GROUND, 0.075, STONE);
-  solid.slab(courtX1 - 0.004, court.z0 + 0.011, court.x1 - 0.001, court.z1 - 0.001, GROUND + 0.075, 0.012, style.kerb);
+  const wallX1 = Math.min(court.x1 - 0.005, maxX - 0.005);
+  const wallZ1 = Math.min(court.z1 - 0.005, maxZ - 0.005);
+  if (wallX1 > courtX1 && wallZ1 > court.z0 + 0.015) {
+    solid.slab(courtX1, court.z0 + 0.015, wallX1, wallZ1, GROUND, 0.075, STONE);
+    solid.slab(courtX1 - 0.004, court.z0 + 0.011, wallX1 + 0.004, wallZ1 + 0.004, GROUND + 0.075, 0.012, style.kerb);
+  }
 
   // Public entrance: sign board over the canopy, lamps either side, planters and bollards.
   const signY = GROUND + 0.34, signW = 0.36, signH = 0.078;
@@ -141,20 +162,22 @@ export function addPoliceForecourt(
     solid.box(x, door.z + 0.034, 0.034, 0.034, GROUND + 0.236, 0.008, NAVY);
     glow.box(x, door.z + 0.034, 0.028, 0.028, GROUND + 0.19, 0.046, 0x3d7dff);
     solid.box(x, door.z + 0.034, 0.034, 0.034, GROUND + 0.182, 0.008, NAVY);
-    const planterX = door.x + side * (door.width / 2 + 0.16);
+    const planterX = Math.max(minX + 0.055, door.x + side * (door.width / 2 + 0.16));
     solid.box(planterX, door.z + 0.04, 0.1, 0.055, GROUND, 0.05, STONE);
     solid.box(planterX, door.z + 0.04, 0.086, 0.041, GROUND + 0.05, 0.045, HEDGE);
     block(planterX, door.z + 0.04, 0.1, 0.055, GROUND + 0.095);
   }
+  const bollardZ = Math.min(0.94, maxZ - 0.04);
   for (let i = 0; i < 5; i++) {
     const x = -0.9 + i * 0.125;
-    solid.post(x, 0.94, 0.013, GROUND, 0.075, STEEL);
-    solid.post(x, 0.94, 0.0135, GROUND + 0.05, 0.012, 0xf2c230);
-    block(x, 0.94, 0.027, 0.027, GROUND + 0.075);
+    if (x < minX + 0.03) continue;
+    solid.post(x, bollardZ, 0.013, GROUND, 0.075, STEEL);
+    solid.post(x, bollardZ, 0.0135, GROUND + 0.05, 0.012, 0xf2c230);
+    block(x, bollardZ, 0.027, 0.027, GROUND + 0.075);
   }
 
   // Flagpole at the street corner of the forecourt.
-  const poleX = -0.93, poleZ = 0.72, poleH = 0.95;
+  const poleX = Math.max(-0.93, minX + 0.05), poleZ = Math.min(0.72, maxZ - 0.05), poleH = 0.95;
   solid.box(poleX, poleZ, 0.05, 0.05, GROUND, 0.02, style.kerb);
   solid.post(poleX, poleZ, 0.008, GROUND, poleH, 0xd5dade);
   solid.post(poleX, poleZ, 0.012, GROUND + poleH, 0.012, 0xc9a33b);
