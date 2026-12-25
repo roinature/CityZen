@@ -16,6 +16,7 @@ const GAITS = [{ clip: 'walk', hurry: 1.5 }, { clip: 'jog', hurry: 1 }, { clip: 
 const IDLE = 'idle';
 const JUMP = 'jump';
 const LAND = 'land';
+const SWIM = 'swim';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
@@ -25,8 +26,14 @@ let pending: Promise<Explorer> | undefined;
 /** Loads the character once; every avatar clones it and shares its geometry and textures. */
 function loadExplorer(): Promise<Explorer> {
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const { scene, animations } = await new GLTFLoader().loadAsync(`${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? `/`}models/explorer/explorer.glb`);
-    return { scene, clips: animations, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
+    const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const loader = new GLTFLoader();
+    const [{ scene, animations }, swimGltf] = await Promise.all([
+      loader.loadAsync(`${base}models/explorer/explorer.glb`),
+      loader.loadAsync(`${base}models/explorer/swim.glb`).catch(() => ({ animations: [] as THREE.AnimationClip[] })),
+    ]);
+    const clips = [...animations, ...swimGltf.animations];
+    return { scene, clips, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
   }).catch(error => { pending = undefined; throw error; });
 }
 
@@ -55,6 +62,7 @@ export class PersonAvatar {
   private gait = 0;
   private jump?: THREE.AnimationAction;
   private land?: THREE.AnimationAction;
+  private swim?: THREE.AnimationAction;
   /** How much of the pose is the flight's, 0 to 1, and how far through it is: 0.5 at the top. */
   private flying = 0;
   private flight = 0;
@@ -101,6 +109,9 @@ export class PersonAvatar {
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
+  /** True once the retargeted swimming clip has loaded onto the mixer. */
+  get hasSwimClip(): boolean { return !!this.swim; }
+
   constructor(onReady: () => void) {
     this.group.name = 'explore-person';
     void Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]).then(([explorer, { clone }]) => {
@@ -120,6 +131,11 @@ export class PersonAvatar {
       this.idle = play(IDLE);
       this.jump = play(JUMP);
       this.land = play(LAND);
+      const swimClip = THREE.AnimationClip.findByName(explorer.clips, SWIM);
+      if (swimClip) {
+        this.swim = mixer.clipAction(swimClip).play();
+        this.swim.setEffectiveWeight(0);
+      }
 
       figure.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -890,7 +906,7 @@ export class PersonAvatar {
       for (const { action } of this.gaits) action.setEffectiveWeight(0);
       this.idle!.time = 0;
       this.idle!.setEffectiveWeight(1);
-      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0); this.swim?.setEffectiveWeight(0);
       this.mixer!.update(0);
       fig.rotation.set(0, 0, 0);
       fig.position.set(0, 0, 0);
@@ -907,13 +923,26 @@ export class PersonAvatar {
       this.figure!.position.y = 0;
       this.carRig?.reset();
       for (const { action } of this.gaits) action.setEffectiveWeight(0);
-      this.idle!.time = 0;
-      this.idle!.setEffectiveWeight(1);
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
-      this.mixer!.update(0);
-      this.carRig?.swimPose(this.swimming.stroke, this.swimming.moving);
+      if (this.swim) {
+        const m = THREE.MathUtils.clamp(this.swimming.moving, 0, 1);
+        const swimWeight = 0.35 + 0.65 * m;
+        // The retargeted clip holds two full breaststroke cycles, so 4π radians = one loop.
+        const cycle = ((this.swimming.stroke / (Math.PI * 4)) % 1 + 1) % 1;
+        this.swim.time = cycle * this.swim.getClip().duration;
+        this.swim.setEffectiveWeight(swimWeight);
+        this.idle!.time = this.idleTime % this.idle!.getClip().duration;
+        this.idle!.setEffectiveWeight(1 - swimWeight);
+        this.mixer!.update(0);
+      } else {
+        this.idle!.time = 0;
+        this.idle!.setEffectiveWeight(1);
+        this.mixer!.update(0);
+        this.carRig?.swimPose(this.swimming.stroke, this.swimming.moving);
+      }
       return;
     }
+    this.swim?.setEffectiveWeight(0);
     if (this.seated) {
       this.figure!.position.y = 0;
       this.carRig?.reset();
