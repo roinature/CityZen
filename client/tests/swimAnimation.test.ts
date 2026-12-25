@@ -129,3 +129,50 @@ test('SwimTraveller transitions cleanly from treading to swimming to climbing ou
   handed!.dispose();
   swimmer.dispose();
 });
+
+test('swim clip carries a clear breaststroke head and neck breath on every stroke', async () => {
+  const gltf = await loadSwimGlb();
+  const clip = THREE.AnimationClip.findByName(gltf.animations, 'swim')!;
+  const rangeDeg = (name: string) => {
+    const track = clip.tracks.find(t => t.name === name)!;
+    assert.ok(track, `missing ${name}`);
+    const q0 = new THREE.Quaternion().fromArray(track.values, 0);
+    let max = 0;
+    for (let i = 0; i < track.times.length; i++) {
+      const q = new THREE.Quaternion().fromArray(track.values, i * 4);
+      max = Math.max(max, THREE.MathUtils.radToDeg(q0.angleTo(q)));
+    }
+    return max;
+  };
+  const neck = rangeDeg('Bip01_Neck.quaternion');
+  const head = rangeDeg('Bip01_Head.quaternion');
+  // The Mixamo source only turns the neck ~6° and the head ~9°, which reads as a fixed head.
+  assert.ok(neck > 12, `neck should nod through the breath, range ${neck.toFixed(1)}°`);
+  assert.ok(head > 14, `head should lift and tuck through the breath, range ${head.toFixed(1)}°`);
+
+  // Both strokes in the loop: face down on the glide/reach, lifted on the pull.
+  const explorerBuf = fs.readFileSync(path.resolve(import.meta.dirname, '../public/models/explorer/explorer.glb'));
+  const explorer = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) => {
+    new GLTFLoader().parse(explorerBuf.buffer.slice(explorerBuf.byteOffset, explorerBuf.byteOffset + explorerBuf.byteLength), '', resolve, reject);
+  });
+  const scene = explorer.scene;
+  scene.updateMatrixWorld(true);
+  const headBone = scene.getObjectByName('Bip01_Head')!;
+  const nose = scene.getObjectByName('Bip01_MNose')!;
+  const faceLocal = nose.getWorldPosition(new THREE.Vector3()).sub(headBone.getWorldPosition(new THREE.Vector3()))
+    .applyQuaternion(headBone.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+  const mixer = new THREE.AnimationMixer(scene);
+  const action = mixer.clipAction(clip).play();
+  const facePitch = (fraction: number) => {
+    action.time = fraction * clip.duration;
+    mixer.update(0);
+    scene.updateMatrixWorld(true);
+    const face = faceLocal.clone().applyQuaternion(headBone.getWorldQuaternion(new THREE.Quaternion()));
+    return THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(face.y, -1, 1)));
+  };
+  for (const stroke of [0, 0.5]) {
+    const glide = facePitch(stroke + 0.125);
+    const pull = facePitch(stroke + 0.36);
+    assert.ok(pull - glide > 25, `stroke at ${stroke}: head should lift from the glide (${glide.toFixed(1)}°) to the pull (${pull.toFixed(1)}°)`);
+  }
+});
