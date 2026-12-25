@@ -35,6 +35,48 @@ interface BridgeTile {
  * - The style, paint and upgrades chosen for a road bridge (see BridgeSpans)
  * - Riveted steel Pratt truss spans, plate-girder curves, and concrete piers for railroads
  */
+const slopePoint = new THREE.Vector3();
+const slopeToCell = new THREE.Matrix4();
+const slopeFromCell = new THREE.Matrix4();
+
+/**
+ * Shear every deck-following part of one bridge/viaduct tile so it follows the
+ * continuous deck surface instead of standing as a flat horizontal step.
+ *
+ * Each tile is built around its centre height `deckY`. On a sloped viaduct or
+ * bridge ramp the deck rises or falls across the tile, so a flat box sits above
+ * the road on the downhill side and below it on the uphill side, and neighbouring
+ * tiles meet with a vertical jump. Moving every vertex up or down by how far the
+ * deck at that vertex differs from the tile centre makes slabs, fascia girders,
+ * parapets, handrails, posts and pier caps parallel to the deck. Vertices on a
+ * shared tile edge land on the same height from both tiles, so the pieces join
+ * into one continuous ramp. Parts stay vertical-sided, and pier columns keep
+ * standing straight (only their tops follow the deck).
+ */
+function slopeWithDeck(cellGroup: THREE.Object3D, cx: number, cz: number, deckY: number): void {
+  cellGroup.updateMatrixWorld(true);
+  const inverseCell = new THREE.Matrix4().copy(cellGroup.matrixWorld).invert();
+  cellGroup.traverse(child => {
+    if (!(child instanceof THREE.Mesh) || child.userData.followDeck === false) return;
+    slopeToCell.multiplyMatrices(inverseCell, child.matrixWorld);
+    slopeFromCell.copy(slopeToCell).invert();
+    const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry;
+    if (geometry !== child.geometry) {
+      child.geometry.dispose();
+      child.geometry = geometry;
+    }
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      slopePoint.fromBufferAttribute(position, i).applyMatrix4(slopeToCell);
+      slopePoint.y += groundAt(cx + slopePoint.x, cz + slopePoint.z) / CELL_SIZE - deckY;
+      slopePoint.applyMatrix4(slopeFromCell);
+      position.setXYZ(i, slopePoint.x, slopePoint.y, slopePoint.z);
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+  });
+}
+
 export class BridgeStructures {
   readonly group = new THREE.Group();
   private lights: THREE.MeshStandardMaterial[] = [];
@@ -131,11 +173,14 @@ export class BridgeStructures {
       z: number,
       rotZ = 0,
       rotX = 0,
+      /** Deck slabs, girders, parapets and rails follow the deck slope (see slopeWithDeck). */
+      followDeck = true,
     ): THREE.Mesh => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       m.position.set(x, y, z);
       if (rotZ) m.rotation.z = rotZ;
       if (rotX) m.rotation.x = rotX;
+      m.userData.followDeck = followDeck;
       m.castShadow = true;
       m.receiveShadow = true;
       parent.add(m);
@@ -151,9 +196,12 @@ export class BridgeStructures {
       x: number,
       y: number,
       z: number,
+      /** Pier columns follow the deck slope at their top (see slopeWithDeck). */
+      followDeck = true,
     ): THREE.Mesh => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 8), mat);
       m.position.set(x, y, z);
+      m.userData.followDeck = followDeck;
       m.castShadow = true;
       m.receiveShadow = true;
       parent.add(m);
@@ -341,8 +389,8 @@ export class BridgeStructures {
             const tower = new THREE.Group();
             tower.rotation.y = -d * (Math.PI / 2);
             // Sleek tall concrete pylon rising along the outer edge
-            addBox(tower, pylonMat, 0.11, 1.35, 0.14, 0.45, 0.66, 0);
-            addBox(tower, girderMat, 0.13, 0.06, 0.16, 0.45, 1.34, 0);
+            addBox(tower, pylonMat, 0.11, 1.35, 0.14, 0.45, 0.66, 0, 0, 0, false);
+            addBox(tower, girderMat, 0.13, 0.06, 0.16, 0.45, 1.34, 0, 0, 0, false);
             // Fanning diagonal steel stay cables fore and aft along the bridge deck
             for (const dir of [-1, 1]) {
               for (let c = 0; c < 2; c++) {
@@ -361,6 +409,7 @@ export class BridgeStructures {
                   deckZ * 0.5,
                   0,
                   angle,
+                  false,
                 );
               }
             }
@@ -369,6 +418,7 @@ export class BridgeStructures {
         }
       }
 
+      slopeWithDeck(cellGroup, cx, cz, deckY);
       root.add(cellGroup);
     }
 
