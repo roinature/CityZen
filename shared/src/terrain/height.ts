@@ -2,7 +2,7 @@ import { getEffectiveSize } from '../logic/placement.js';
 import type { PlacedBuilding } from '../types/building.js';
 import type { TilePosition } from '../types/world.js';
 import { HOME_TILE, isHomeTile, isTileInRegion } from './regions.js';
-import { CELL_METRES, getSite, hasSiteRegion, terrainCell, type SiteId } from './sites.js';
+import { TERRAIN_SAMPLE_METRES, getSite, hasSiteRegion, terrainCell, type SiteId } from './sites.js';
 
 /**
  * Ground heights for drawing a town on its real terrain.
@@ -17,8 +17,8 @@ const TILE_CELLS = 64;
 /** Corners per side of a tile: one more than its cells. */
 export const TILE_CORNERS = TILE_CELLS + 1;
 
-/** One world unit per 50 m cell, the same both ways: slopes look as steep as they are. */
-export const TRUE_TERRAIN_SCALE = 1 / CELL_METRES;
+/** One world unit per elevation sample spacing, the same both ways: slopes look as steep as they are. */
+export const TRUE_TERRAIN_SCALE = 1 / TERRAIN_SAMPLE_METRES;
 /**
  * World units per metre of elevation when buildHeightField is given no scale:
  * flat. The client passes the player's Terrain Height setting instead.

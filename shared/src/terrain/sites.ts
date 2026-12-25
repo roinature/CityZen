@@ -3,7 +3,13 @@ import type { Grid } from '../types/grid.js';
 import type { TilePosition } from '../types/world.js';
 import { HOME_TILE, REGION_RADIUS } from './regions.js';
 
-export const CELL_METRES = 50;
+/**
+ * Metres between elevation samples, one per cell. Temporary: the bundled grids
+ * were sampled 50 m apart, so the land is still laid out at 50 m a cell until
+ * they are resampled at CELL_METRES (step 1b of docs/realistic-scale-plan.md),
+ * when this goes away.
+ */
+export const TERRAIN_SAMPLE_METRES = 50;
 const SITE_SIZE = 64;
 
 // scripts/sample-earth-sites.py reads this list to refresh elevations.ts. Keep one site per line.
@@ -205,8 +211,8 @@ export function terrainCell(id: SiteId, x: number, z: number) {
   const raw = (x: number, z: number) => rawElevation(id, clampX(x), clampZ(z));
   const height = site?.coast ? (x: number, z: number) => Math.max(0, raw(x, z)) : raw;
   const elevation = height(x, z);
-  const east = (height(x + 1, z) - height(x - 1, z)) / (2 * CELL_METRES);
-  const south = (height(x, z + 1) - height(x, z - 1)) / (2 * CELL_METRES);
+  const east = (height(x + 1, z) - height(x - 1, z)) / (2 * TERRAIN_SAMPLE_METRES);
+  const south = (height(x, z + 1) - height(x, z - 1)) / (2 * TERRAIN_SAMPLE_METRES);
   const water = !!site?.coast && raw(x, z) <= 0;
   const steep = Math.hypot(east, south) > 0.40;
   return { elevation, east, south, water, steep };
