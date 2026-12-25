@@ -1,3 +1,4 @@
+import { alignTrailerToRoad } from '../ground.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
@@ -1133,7 +1134,7 @@ export class CarTraveller implements Traveller {
     const from = snap ? this.floor : this.footing();
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const rx = -fz, rz = fx;
-    const axle = this.halfLength * WHEEL_BASE, track = this.motorcycle ? 0 : this.halfWidth * WHEEL_TRACK;
+    const axle = this.halfLength * WHEEL_BASE, track = this.halfWidth * WHEEL_TRACK;
     const at = (a: number, b: number) => this.surfaceY(world, this.x + fx * axle * a + rx * track * b, this.z + fz * axle * a + rz * track * b, from);
     const centre = at(0, 0);
     const borne = (y: number) => Math.abs(y - centre) <= CLIMB;
@@ -1168,6 +1169,8 @@ export class CarTraveller implements Traveller {
         if (rig) {
           updateTrailerPitch(rig, this.x, this.z, this.yaw, pitch, (gx, gz) => this.surfaceY(world, gx, gz, from), 0, true);
           syncArticulatedRig(rig);
+          const tp = trailerWorldPose(this.x, this.z, this.yaw, rig);
+          alignTrailerToRoad(rig.pivot, this.yaw, rig.deltaYaw, tp.centerX, tp.centerZ, (gx, gz) => this.surfaceY(world, gx, gz, from), Math.max(0.05, this.halfLength * WHEEL_BASE));
         }
       }
       return;
@@ -1206,6 +1209,8 @@ export class CarTraveller implements Traveller {
     if (rig) {
       updateTrailerPitch(rig, this.x, this.z, this.yaw, this.surfacePitch, (gx, gz) => this.surfaceY(world, gx, gz, from), dt, false);
       syncArticulatedRig(rig);
+      const tp = trailerWorldPose(this.x, this.z, this.yaw, rig);
+      alignTrailerToRoad(rig.pivot, this.yaw, rig.deltaYaw, tp.centerX, tp.centerZ, (gx, gz) => this.surfaceY(world, gx, gz, from), Math.max(0.05, this.halfLength * WHEEL_BASE));
     }
   }
 
