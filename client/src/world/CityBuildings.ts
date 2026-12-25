@@ -791,8 +791,9 @@ export class CityBuildings {
         : BUILDING_BASE + Math.max(unit.h + roofHeight(unit, unit.w, unit.d),
           ...(unit.blocks ?? []).map(block => (block.h ?? unit.h) + roofHeight(unit, block.w, block.d, block)),
           ...(unit.works ?? []).filter(part => part.solid).map(part => part.y + part.h));
+      const roofline = top + (options.ground?.padY(rect) ?? 0) / CELL_SIZE;
       for (let x = rect.x; x < rect.x + rect.w; x++) {
-        for (let z = rect.z; z < rect.z + rect.d; z++) heights.set(z * size + x, top);
+        for (let z = rect.z; z < rect.z + rect.d; z++) heights.set(z * size + x, roofline);
       }
     }
     return heights;

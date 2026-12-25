@@ -591,17 +591,19 @@ export class BuildingCard {
     this.renderCardData(building, state, utilities);
     this.renderUpgrades(building, state);
     const onBridge = isRoad(building.type);
+    const work = isUnderConstruction(building, state.clock?.gameTimeMs ?? 0) ? building.construction : undefined;
     for (const el of [this.fleetEl, this.occupancyEl, this.usageEl]) el.parentElement!.hidden = onBridge;
     if (onBridge) {
       // Nobody lives or works on a bridge.
-    } else if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
+    } else if (work && !work.previousZone) {
       this.fleetEl.textContent = 'Opens when construction finishes.';
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
     } else {
-      this.renderFleet(building, state, utilities);
-      this.renderOccupancy(building, state, utilities);
-      this.renderUsage(building, state, utilities);
+      const operating = work?.previousZone ? { ...building, ...work.previousZone, density: work.previousZone.density } : building;
+      this.renderFleet(operating, state, utilities);
+      this.renderOccupancy(operating, state, utilities);
+      this.renderUsage(operating, state, utilities);
     }
     this.renderFooter(building);
   }
@@ -663,7 +665,8 @@ export class BuildingCard {
     let badgeTone: 'ok' | 'warn' | 'alert' | 'muted' = 'ok';
 
     if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
-      badgeText = building.construction?.crewPending ? 'Waiting for construction crew' : 'Under construction';
+      badgeText = building.construction?.crewPending ? 'Waiting for construction crew'
+        : building.construction?.previousZone ? 'Expansion underway' : 'Under construction';
       badgeTone = 'muted';
     } else if (activeEm) {
       badgeText = activeEm.respondingAtTick ? 'Responding' : 'Emergency!';

@@ -22,6 +22,7 @@ import {
   type ZoneType,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
+import { isUnderConstruction } from './construction.js';
 import type { Grid, Position } from '../types/grid.js';
 import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
 import type { WaterImport } from '../types/resources.js';
@@ -2159,7 +2160,9 @@ class Planner {
     const { draft } = this;
     const zones = draft.buildings.filter(b => isZone(b.type));
     if (!zones.length) return;
-    const ready = zones.filter(b => getNextZoneDensity(b) !== null);
+    const now = draft.city.clock.gameTimeMs;
+    const buildingSites = new Set(draft.city.buildings.filter(b => isZone(b.type) && isUnderConstruction(b, now)).map(b => b.id));
+    const ready = zones.filter(b => !buildingSites.has(b.id) && getNextZoneDensity(b) !== null);
     if (!ready.length) {
       if (!zones.some(b => (b.developmentLevel ?? 0) >= MATURE_ZONE_LEVEL)) this.note('zones', 'No lots are fully grown yet');
       return;

@@ -879,7 +879,7 @@ export class CityRenderer {
     const size = state.grid.length;
     const rooflines = sites.some(b => b.construction?.previousZone)
       ? this.buildings.getZoneRooflines((this.operating ?? state).buildings, roads ?? indexRoads(state.buildings), {
-        style: CITY_STYLES[this.look.style], skyline: this.look.skyline, featuredApartment: true, grid: state.grid,
+        style: CITY_STYLES[this.look.style], skyline: this.look.skyline, featuredApartment: true, grid: state.grid, ground: this.ground,
       }) : undefined;
     this.construction.start(sites, b => {
       const rect = this.getBuildingFootprint(b);
@@ -895,7 +895,7 @@ export class CityRenderer {
       if (model) height = Math.max(height, new THREE.Box3().setFromObject(model.group).max.y - base);
       let standing = 0;
       for (let x = rect.x; x < rect.x + rect.w; x++) {
-        for (let z = rect.z; z < rect.z + rect.d; z++) standing = Math.max(standing, rooflines?.get(z * size + x) ?? 0);
+        for (let z = rect.z; z < rect.z + rect.d; z++) standing = Math.max(standing, (rooflines?.get(z * size + x) ?? base) - base);
       }
       return { rect, height, base, standing };
     });

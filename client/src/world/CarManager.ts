@@ -1934,7 +1934,7 @@ export class CarManager {
 
   /** The road cell fronting a building closest to its middle, with the heading into the building. */
   private findAccess(net: RoadNetwork, b: PlacedBuilding): { tile: Tile; side: number } | null {
-    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     const cx = b.position.x + w / 2, cz = b.position.z + d / 2;
     let best: { tile: Tile; side: number } | null = null;
     let bestScore = Infinity;

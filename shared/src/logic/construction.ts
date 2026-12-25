@@ -97,7 +97,7 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
   for (const b of pending) {
     const previous = b.construction?.previousZone;
     if (previous) {
-      changes.set(b.id, { ...b, ...previous, density: previous.density, construction: undefined });
+      changes.set(b.id, { ...b, developmentLevel: previous.developmentLevel, density: previous.density, construction: undefined });
       continue;
     }
     changes.set(b.id, null);
@@ -112,8 +112,10 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
       }
     }
   }
-  return { ...state, grid, buildings: state.buildings.flatMap(b => {
+  const buildings: PlacedBuilding[] = [];
+  for (const b of state.buildings) {
     const change = changes.get(b.id);
-    return change === null ? [] : [change ?? b];
-  }) };
+    if (change !== null) buildings.push(change ?? b);
+  }
+  return { ...state, grid, buildings };
 }
