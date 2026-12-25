@@ -70,6 +70,10 @@ const PROTEST_WALK = 9;
 const RALLY_ALONG = 0.4;
 const RALLY_NEAR = -0.07;
 const RALLY_FAR = 0.13;
+/** Share of the people out walking by day who are children; after dark they stay in. */
+export const CHILD_SHARE = 0.14;
+/** A child's height and pace against a grown-up's. */
+export const CHILD_SCALE = 0.79;
 /** Shoulder room between protesters. */
 const RALLY_SPACING = 0.05;
 
@@ -284,6 +288,8 @@ export interface Walker {
   presence: number;
   /** Set on someone out demonstrating: which placard they carry, in [0, 1). */
   placard?: number;
+  /** A child: smaller and slower, and nothing can hurt them. */
+  child?: boolean;
 }
 
 /** A demonstration outside a government building. */
@@ -598,9 +604,9 @@ export class Crowd {
     }
   }
 
-  /** Whether a vehicle hits this person; if so they are knocked down, and their trip ends there. */
+  /** Whether a vehicle hits this person; if so they are knocked down, and their trip ends there. Never a child. */
   private struck(a: Agent, strikers: readonly CrowdStriker[]): boolean {
-    if (a.presence < 0.5) return false;
+    if (a.child || a.presence < 0.5) return false;
     for (const s of strikers) {
       if (Math.hypot(s.vx, s.vz) < MIN_STRIKE_SPEED) continue;
       const rx = a.x - s.x, rz = a.z - s.z;
@@ -621,11 +627,11 @@ export class Crowd {
   /**
    * Someone out walking is shot: they go down where they stand, falling the
    * way the bullet went (a unit vector). `power` is 0 to 1. False if they are
-   * no longer out on the street.
+   * no longer out on the street, or a child: they cannot be hurt.
    */
   shoot(walker: Walker, dx: number, dz: number, power: number): boolean {
     const i = this.agents.indexOf(walker as Agent);
-    if (i < 0 || walker.presence < 0.5) return false;
+    if (i < 0 || walker.child || walker.presence < 0.5) return false;
     // Staggered and dropped, never thrown as by a car.
     const speed = Math.min(THROW_SPEED * 0.9, MIN_STRIKE_SPEED + 0.3 * power);
     this.knockDown(this.agents[i], {
@@ -1389,14 +1395,16 @@ export class Crowd {
       if (total < MIN_TRIP) continue;
       const roll = this.random();
       const scale = 0.9 + this.random() * 0.22;
+      const child = roll < CHILD_SHARE && this.night < 0.5;
       const agent: Agent = {
         x: ox, z: oz, fx: 1, fz: 0,
         look: roll,
         stride: this.random(),
         scale,
+        ...(child && { child }),
         idle: false, onRoad: false, presence: 0,
         legs, leg: 0, t: 0,
-        speed: WALK_SPEED * scale * (0.92 + this.random() * 0.16),
+        speed: WALK_SPEED * scale * (child ? CHILD_SCALE : 1) * (0.92 + this.random() * 0.16),
         wait: 0,
         keys: nodes.map(n => graph.nodes[n].key),
         from: origin.door.building.id,

@@ -534,9 +534,10 @@ export class ExploreMode {
     this.doorFadeEl = document.createElement('div');
     this.doorFadeEl.className = 'drive-door-fade';
     this.doorFadeEl.style.cssText = 'position:fixed;inset:0;background:#0e1117;pointer-events:none;opacity:0;z-index:25;';
-    // The townspeople and the officers alike can be shot.
+    // The townspeople and the officers alike can be shot; children are never a target, so shots,
+    // blows and the aim assist all pass them by.
     this.gunfire.targets = {
-      people: () => [...this.townPeople?.people() ?? [], ...this.pursuit.officers],
+      people: () => [...(this.townPeople?.people() ?? []).filter(w => !w.child), ...this.pursuit.officers],
       shoot: (walker, dx, dz, power) => {
         if (!this.pursuit.officers.includes(walker as Officer)) return this.townPeople?.shoot(walker, dx, dz, power) ?? false;
         // An officer down is worth two stars: one here, one as for anyone shot.

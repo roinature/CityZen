@@ -1,0 +1,460 @@
+{
+  "height": 1.81,
+  "bones": 22,
+  "dressed": true,
+  "bodies": {
+    "female": {
+      "bones": 0,
+      "rows": 308,
+      "clips": [
+        {
+          "name": "walk_neutral_01",
+          "walk": true,
+          "duration": 1.2,
+          "stride": 1.4565,
+          "frames": 36,
+          "row": 0
+        },
+        {
+          "name": "walk_fast_01",
+          "walk": true,
+          "duration": 1.0333333333333334,
+          "stride": 1.5815,
+          "frames": 31,
+          "row": 36
+        },
+        {
+          "name": "idle_neutral_01",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 67
+        },
+        {
+          "name": "idle_look_around_01",
+          "walk": false,
+          "duration": 4.5,
+          "frames": 45,
+          "row": 147
+        },
+        {
+          "name": "cell_phone_textmessage",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 192
+        },
+        {
+          "name": "Death01",
+          "walk": false,
+          "duration": 2.4,
+          "oneShot": true,
+          "frames": 36,
+          "row": 272
+        }
+      ]
+    },
+    "male": {
+      "bones": 162624,
+      "rows": 311,
+      "clips": [
+        {
+          "name": "walk_neutral_01",
+          "walk": true,
+          "duration": 1.2,
+          "stride": 1.214,
+          "frames": 36,
+          "row": 0
+        },
+        {
+          "name": "walk_fast_01",
+          "walk": true,
+          "duration": 1.0666666666666667,
+          "stride": 1.5951,
+          "frames": 32,
+          "row": 36
+        },
+        {
+          "name": "idle_neutral_01",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 68
+        },
+        {
+          "name": "idle_look_around_01",
+          "walk": false,
+          "duration": 4.666666666666667,
+          "frames": 47,
+          "row": 148
+        },
+        {
+          "name": "cell_phone_textmessage",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 195
+        },
+        {
+          "name": "Death01",
+          "walk": false,
+          "duration": 2.4,
+          "oneShot": true,
+          "frames": 36,
+          "row": 275
+        }
+      ]
+    },
+    "girl": {
+      "bones": 326832,
+      "rows": 275,
+      "clips": [
+        {
+          "name": "walk_neutral_01",
+          "walk": true,
+          "duration": 1.2,
+          "stride": 1.0602,
+          "frames": 36,
+          "row": 0
+        },
+        {
+          "name": "walk_fast_01",
+          "walk": true,
+          "duration": 1.0666666666666667,
+          "stride": 1.3929,
+          "frames": 32,
+          "row": 36
+        },
+        {
+          "name": "idle_neutral_01",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 68
+        },
+        {
+          "name": "idle_look_around_01",
+          "walk": false,
+          "duration": 4.666666666666667,
+          "frames": 47,
+          "row": 148
+        },
+        {
+          "name": "cell_phone_textmessage",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 195
+        }
+      ]
+    },
+    "boy": {
+      "bones": 472032,
+      "rows": 275,
+      "clips": [
+        {
+          "name": "walk_neutral_01",
+          "walk": true,
+          "duration": 1.2,
+          "stride": 0.9591,
+          "frames": 36,
+          "row": 0
+        },
+        {
+          "name": "walk_fast_01",
+          "walk": true,
+          "duration": 1.0666666666666667,
+          "stride": 1.2601,
+          "frames": 32,
+          "row": 36
+        },
+        {
+          "name": "idle_neutral_01",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 68
+        },
+        {
+          "name": "idle_look_around_01",
+          "walk": false,
+          "duration": 4.666666666666667,
+          "frames": 47,
+          "row": 148
+        },
+        {
+          "name": "cell_phone_textmessage",
+          "walk": false,
+          "duration": 8,
+          "frames": 80,
+          "row": 195
+        }
+      ]
+    }
+  },
+  "clips": [],
+  "figures": [
+    {
+      "name": "female-adult-01",
+      "body": "female",
+      "texture": "female-adult-01",
+      "vertices": 2620,
+      "triangles": 3620,
+      "index": 617232,
+      "indexType": "u16",
+      "indexCount": 10860,
+      "position": 638952,
+      "normal": 670392,
+      "uv": 680872,
+      "joints": 701832,
+      "weights": 712312
+    },
+    {
+      "name": "female-adult-03",
+      "body": "female",
+      "texture": "female-adult-03",
+      "vertices": 2876,
+      "triangles": 3697,
+      "index": 722792,
+      "indexType": "u16",
+      "indexCount": 11091,
+      "position": 744976,
+      "normal": 779488,
+      "uv": 790992,
+      "joints": 814000,
+      "weights": 825504
+    },
+    {
+      "name": "female-adult-06",
+      "body": "female",
+      "texture": "female-adult-06",
+      "vertices": 2431,
+      "triangles": 3542,
+      "index": 837008,
+      "indexType": "u16",
+      "indexCount": 10626,
+      "position": 858260,
+      "normal": 887432,
+      "uv": 897156,
+      "joints": 916604,
+      "weights": 926328
+    },
+    {
+      "name": "female-adult-08",
+      "body": "female",
+      "texture": "female-adult-08",
+      "vertices": 2610,
+      "triangles": 3620,
+      "index": 936052,
+      "indexType": "u16",
+      "indexCount": 10860,
+      "position": 957772,
+      "normal": 989092,
+      "uv": 999532,
+      "joints": 1020412,
+      "weights": 1030852
+    },
+    {
+      "name": "female-adult-11",
+      "body": "female",
+      "texture": "female-adult-11",
+      "vertices": 3235,
+      "triangles": 3620,
+      "index": 1041292,
+      "indexType": "u16",
+      "indexCount": 10860,
+      "position": 1063012,
+      "normal": 1101832,
+      "uv": 1114772,
+      "joints": 1140652,
+      "weights": 1153592
+    },
+    {
+      "name": "female-adult-14",
+      "body": "female",
+      "texture": "female-adult-14",
+      "vertices": 2697,
+      "triangles": 3635,
+      "index": 1166532,
+      "indexType": "u16",
+      "indexCount": 10905,
+      "position": 1188344,
+      "normal": 1220708,
+      "uv": 1231496,
+      "joints": 1253072,
+      "weights": 1263860
+    },
+    {
+      "name": "male-adult-03",
+      "body": "male",
+      "texture": "male-adult-03",
+      "vertices": 2386,
+      "triangles": 3406,
+      "index": 1274648,
+      "indexType": "u16",
+      "indexCount": 10218,
+      "position": 1295084,
+      "normal": 1323716,
+      "uv": 1333260,
+      "joints": 1352348,
+      "weights": 1361892
+    },
+    {
+      "name": "male-adult-04",
+      "body": "male",
+      "texture": "male-adult-04",
+      "vertices": 2683,
+      "triangles": 3620,
+      "index": 1371436,
+      "indexType": "u16",
+      "indexCount": 10860,
+      "position": 1393156,
+      "normal": 1425352,
+      "uv": 1436084,
+      "joints": 1457548,
+      "weights": 1468280
+    },
+    {
+      "name": "male-adult-06",
+      "body": "male",
+      "texture": "male-adult-06",
+      "vertices": 2533,
+      "triangles": 3620,
+      "index": 1479012,
+      "indexType": "u16",
+      "indexCount": 10860,
+      "position": 1500732,
+      "normal": 1531128,
+      "uv": 1541260,
+      "joints": 1561524,
+      "weights": 1571656
+    },
+    {
+      "name": "male-adult-12",
+      "body": "male",
+      "texture": "male-adult-12",
+      "vertices": 2083,
+      "triangles": 3200,
+      "index": 1581788,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 1600988,
+      "normal": 1625984,
+      "uv": 1634316,
+      "joints": 1650980,
+      "weights": 1659312
+    },
+    {
+      "name": "male-adult-13",
+      "body": "male",
+      "texture": "male-adult-13",
+      "vertices": 2020,
+      "triangles": 3200,
+      "index": 1667644,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 1686844,
+      "normal": 1711084,
+      "uv": 1719164,
+      "joints": 1735324,
+      "weights": 1743404
+    },
+    {
+      "name": "male-adult-15",
+      "body": "male",
+      "texture": "male-adult-15",
+      "vertices": 2251,
+      "triangles": 3200,
+      "index": 1751484,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 1770684,
+      "normal": 1797696,
+      "uv": 1806700,
+      "joints": 1824708,
+      "weights": 1833712
+    },
+    {
+      "name": "female-child-01",
+      "body": "girl",
+      "child": true,
+      "texture": "female-child-01",
+      "vertices": 2077,
+      "triangles": 3200,
+      "index": 1842716,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 1861916,
+      "normal": 1886840,
+      "uv": 1895148,
+      "joints": 1911764,
+      "weights": 1920072
+    },
+    {
+      "name": "female-child-02",
+      "body": "girl",
+      "child": true,
+      "texture": "female-child-02",
+      "vertices": 2151,
+      "triangles": 3200,
+      "index": 1928380,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 1947580,
+      "normal": 1973392,
+      "uv": 1981996,
+      "joints": 1999204,
+      "weights": 2007808
+    },
+    {
+      "name": "male-child-01",
+      "body": "boy",
+      "child": true,
+      "texture": "male-child-01",
+      "vertices": 2040,
+      "triangles": 3200,
+      "index": 2016412,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 2035612,
+      "normal": 2060092,
+      "uv": 2068252,
+      "joints": 2084572,
+      "weights": 2092732
+    },
+    {
+      "name": "male-child-02",
+      "body": "boy",
+      "child": true,
+      "texture": "male-child-02",
+      "vertices": 2183,
+      "triangles": 3200,
+      "index": 2100892,
+      "indexType": "u16",
+      "indexCount": 9600,
+      "position": 2120092,
+      "normal": 2146288,
+      "uv": 2155020,
+      "joints": 2172484,
+      "weights": 2181216
+    }
+  ],
+  "textures": {
+    "female-adult-01": "female-adult-01.webp",
+    "female-adult-03": "female-adult-03.webp",
+    "female-adult-06": "female-adult-06.webp",
+    "female-adult-08": "female-adult-08.webp",
+    "female-adult-11": "female-adult-11.webp",
+    "female-adult-14": "female-adult-14.webp",
+    "male-adult-03": "male-adult-03.webp",
+    "male-adult-04": "male-adult-04.webp",
+    "male-adult-06": "male-adult-06.webp",
+    "male-adult-12": "male-adult-12.webp",
+    "male-adult-13": "male-adult-13.webp",
+    "male-adult-15": "male-adult-15.webp",
+    "female-child-01": "female-child-01.webp",
+    "female-child-02": "female-child-02.webp",
+    "male-child-01": "male-child-01.webp",
+    "male-child-02": "male-child-02.webp"
+  }
+}

@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const { SidewalkGraph, WALK_LINE } = await import('../src/world/people/SidewalkGraph.ts');
-const { Crowd, MAX_CROWD, makeRandom } = await import('../src/world/people/Crowd.ts');
+const { Crowd, CHILD_SHARE, MAX_CROWD, makeRandom } = await import('../src/world/people/Crowd.ts');
 const { indexRoads } = await import('../src/world/RoadSurface.ts');
 
 let ids = 0;
@@ -319,17 +319,18 @@ const carAt = (x: number, z: number, speed: number, back = 0.1) => ({
   x: x - back, z, yaw: 0, vx: speed, vz: 0, halfLength: 0.13, halfWidth: 0.05,
 });
 
-function busyStreet() {
+function busyStreet(night = 0) {
   const crowd = new Crowd(makeRandom(11));
   crowd.setGraph(graphOf(crossroads()));
   crowd.setDemand({ population: 2000, homes: new Map() });
+  crowd.setNight(night);
   crowd.update(0.1);
   return crowd;
 }
 
 test('a car that runs into someone knocks them down, and they leave the walkers', () => {
   const crowd = busyStreet();
-  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const victim = crowd.walkers.find(w => w.presence >= 1 && !w.child)!;
   const before = crowd.walkers.length;
   const { x, z } = victim;
   crowd.update(0.001, [], [carAt(x, z, 1.2)]);
@@ -344,7 +345,7 @@ test('a car that runs into someone knocks them down, and they leave the walkers'
 
 test('a hard hit throws them through the air; they come down, skid and lie still', () => {
   const crowd = busyStreet();
-  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const victim = crowd.walkers.find(w => w.presence >= 1 && !w.child)!;
   const { x, z } = victim;
   crowd.update(0.001, [], [carAt(x, z, 1.5)]);
   const body = crowd.fallen.find(f => f.look === victim.look)!;
@@ -363,7 +364,7 @@ test('a hard hit throws them through the air; they come down, skid and lie still
 
 test('a car at a crawl, or pulling away, hurts nobody', () => {
   const crowd = busyStreet();
-  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const victim = crowd.walkers.find(w => w.presence >= 1 && !w.child)!;
   const { x, z } = victim;
   crowd.update(0.001, [], [carAt(x, z, 0.05)]);
   crowd.update(0.001, [], [carAt(x, z, -1, 0.1)]);
@@ -374,7 +375,7 @@ test('a car at a crawl, or pulling away, hurts nobody', () => {
 test('traffic stops short of someone lying in the road, until they are taken away', () => {
   const crowd = busyStreet();
   crowd.setCarriageway(() => true);
-  const victim = crowd.walkers.find(w => w.presence >= 1)!;
+  const victim = crowd.walkers.find(w => w.presence >= 1 && !w.child)!;
   crowd.update(0.001, [], [carAt(victim.x, victim.z, 0.3)]);
   for (let t = 0; t < 5; t += 0.1) crowd.update(0.1);
   const body = crowd.fallen[0];
@@ -449,4 +450,48 @@ test('no demonstrations without a government building, nor at night', () => {
   for (let t = 0; t < 3600; t += 1) night.update(1);
   assert.equal(night.protest(), null);
   assert.equal(night.startProtest(), true, 'though one can still be called');
+});
+
+test('some of the people out by day are children, and cars, shots and blows never hurt them', () => {
+  const crowd = busyStreet();
+  const children = crowd.walkers.filter(w => w.child && w.presence >= 1);
+  assert.ok(children.length > 0, 'children are out');
+  assert.ok(children.length < crowd.walkers.length * CHILD_SHARE * 2.5, 'most people are grown up');
+  for (const child of children) {
+    assert.equal(crowd.shoot(child, 1, 0, 1), false);
+    crowd.update(0.001, [], [carAt(child.x, child.z, 1.5)]);
+    assert.ok(crowd.walkers.includes(child), 'still walking');
+    assert.ok(!crowd.fallen.some(f => f.look === child.look));
+  }
+});
+
+test('children stay in after dark, and do not demonstrate', () => {
+  const crowd = busyStreet(1);
+  assert.ok(crowd.walkers.length > 0);
+  assert.ok(crowd.walkers.every(w => !w.child));
+  const day = busyStreet();
+  for (let t = 0; t < 120; t += 0.25) day.update(0.25);
+  assert.ok(day.walkers.every(w => !w.child || w.placard === undefined));
+});
+
+test('the Rocketbox crowd pack holds together', async () => {
+  const { readFile, stat } = await import('node:fs/promises');
+  const folder = new URL('../public/models/rocketbox-crowd/', import.meta.url);
+  const pack = JSON.parse(await readFile(new URL('people.json', folder), 'utf8'));
+  const { size } = await stat(new URL('people.bin', folder));
+  assert.equal(pack.figures.filter((f: { child?: boolean }) => f.child).length, 4);
+  assert.equal(pack.figures.filter((f: { child?: boolean }) => !f.child).length, 12);
+  for (const [name, body] of Object.entries<{ bones: number; rows: number; clips: Array<Record<string, never>> }>(pack.bodies)) {
+    assert.ok(body.bones + body.rows * pack.bones * 24 <= size);
+    assert.equal(body.clips.reduce((n, c) => n + Number(c.frames), 0), body.rows);
+    assert.ok(body.clips.some(c => c.walk && Number(c.stride) > 0.6), `${name} walks`);
+    assert.ok(body.clips.some(c => !c.walk && !c.oneShot), `${name} stands`);
+    assert.equal(body.clips.some(c => c.oneShot), name === 'male' || name === 'female', 'only grown-ups have a fall clip');
+  }
+  for (const f of pack.figures) {
+    assert.ok(pack.bodies[f.body]);
+    assert.ok(f.triangles < 3700, `${f.name}: ${f.triangles} triangles`);
+    assert.ok(f.weights + f.vertices * 4 <= size);
+    await stat(new URL(pack.textures[f.texture], folder));
+  }
 });
