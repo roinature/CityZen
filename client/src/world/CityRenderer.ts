@@ -1034,6 +1034,7 @@ function keepsModel(type: BuildingType): boolean {
 function disposeModel(group: THREE.Group): void {
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
+    if (child instanceof THREE.InstancedMesh) child.dispose();
     child.geometry.dispose();
     for (const material of Array.isArray(child.material) ? child.material : [child.material]) material.dispose();
   });

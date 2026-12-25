@@ -199,6 +199,14 @@ license is asserted. Geometry was simplified, meshes joined, textures resized
 and embedded, materials made opaque, and orientation, scale and waterline
 normalized. Provenance is recorded in `client/public/models/cargo-ship/ATTRIBUTION.txt`.
 
+## Freight port equipment and buildings
+
+The freight port and model gallery use user-supplied control tower, gantry,
+container, and reach-stacker models. The files came with no author or license
+documentation. The assets were converted, scaled, and optimized for CityZen.
+Source filenames and conversion details are in
+`client/public/models/freight-port/ATTRIBUTION.txt`.
+
 ## Waterfront boat fleet
 
 Six user-supplied FBX and 3DS models appear in water traffic and the model

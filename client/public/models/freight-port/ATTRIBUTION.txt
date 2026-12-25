@@ -1,0 +1,14 @@
+User-supplied freight port models
+
+control-tower.glb          NA-0251_Free_Port_Office_Control_Tower_3DS.zip (NA-0240_B03_Port_Office_With_Control_Tower.3ds)
+yard-gantry.glb            Gantry+crane.fbx
+container-20.glb           Shipping_Container_20ft_ISO_Dry_glb.zip
+container-40.glb           3d-model.3ds (1).zip
+container-45.glb           3d-model.3ds (2).zip
+reach-stacker.glb          3d-model.3ds (8).zip
+reach-stacker-loaded.glb   3d-model.3ds (8).zip
+
+The remaining generic 3DS archives repeated the two container shell sizes.
+No author or license documentation accompanied the source files.
+Geometry was aligned, scaled and optimized for the port, and container textures were resized.
+The reach stackers were restored from 3DS keyframe placements and given material colors.

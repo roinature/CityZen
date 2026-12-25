@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   formatMoney, BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
+import { FREIGHT_PORT_ASSETS } from '../world/FreightPortAssets.js';
 import { isBuildingModelReady, loadBuildingModel } from '../world/ImportedBuildings.js';
 import { CityBuildings } from '../world/CityBuildings.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
@@ -117,6 +118,9 @@ export function createGalleryCatalog(): GalleryModel[] {
   const models: GalleryModel[] = imported.map(([file, name, category, description]) => ({
     id: file, name, category, description, file: `models/${file}.glb`,
   }));
+  for (const [id, name, category, description] of FREIGHT_PORT_ASSETS) {
+    models.push({ id: `freight-port/${id}`, name, category, description, file: `models/freight-port/${id}.glb` });
+  }
   const floraUse: Record<FloraRole, string> = {
     tree: 'Planted along streets and in parks', shrub: 'Planted in park corners and back gardens',
     topiary: 'Clipped into park corners and hedges', flower: 'Planted in park flower beds and garden borders',

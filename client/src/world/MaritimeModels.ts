@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDING_DEFS, BuildingType, CELL_SIZE, type Grid, type HeightField } from '@cityzen/shared';
+import { addFreightPortAsset, hasFreightPortAssets, type FreightPortAsset } from './FreightPortAssets.js';
 import { rampGeometry } from './FoundationRamps.js';
 import {
   CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
@@ -84,12 +85,69 @@ function crane(k: MaritimeKit, x: number, edgeZ: number): void {
   k.box(.13, .13, .17, GLASS, x + .2, 1.1, edgeZ + .24);
 }
 
+interface MaritimeCollisionBox {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  top: number;
+  walkable?: boolean;
+}
+
+function dressFreightApron(k: MaritimeKit, boxes: MaritimeCollisionBox[], top: number): void {
+  addFreightPortAsset(k.group, 'control-tower', [{ x: -1.02, y: top, z: .55 }]);
+  boxes.push({ x: -1.02, z: .55, w: 1.78, d: .845, top: top + 1.36 });
+
+  addFreightPortAsset(k.group, 'reach-stacker', [{ x: 1.24, y: top, z: .65, yaw: Math.PI }]);
+  boxes.push({ x: 1.24, z: .65, w: .92, d: .68, top: top + .68 });
+  addFreightPortAsset(k.group, 'reach-stacker-loaded', [{ x: 1.24, y: top, z: -.72 }]);
+  boxes.push({ x: 1.24, z: -.72, w: .92, d: .855, top: top + .91 });
+}
+
+const PORT_CONTAINERS = {
+  'container-20': { w: .505, h: .216, d: .204 },
+  'container-40': { w: 1.027, h: .242, d: .195 },
+  'container-45': { w: 1.154, h: .242, d: .195 },
+} satisfies Partial<Record<FreightPortAsset, { w: number; h: number; d: number }>>;
+
+function dressContainerYard(k: MaritimeKit, boxes: MaritimeCollisionBox[], shore: number, top: number): void {
+  type Container = keyof typeof PORT_CONTAINERS;
+  const stacks: Record<Container, Array<{ x: number; y: number; z: number; yaw?: number }>> = {
+    'container-20': [], 'container-40': [], 'container-45': [],
+  };
+  for (let row = 0; row < 7; row++) {
+    const z = shore - 1.3 - row * .53;
+    for (const side of [-1, 1]) {
+      // The short stacks beneath the yard gantry sit inside its wheel tracks.
+      const x = side * (row === 3 || row === 4 ? .57 : .67);
+      const base: Container = row === 0 || row === 5 ? 'container-40'
+        : row === 2 || row === 6 ? 'container-45' : 'container-20';
+      stacks[base].push({ x, y: top, z, yaw: x < 0 ? Math.PI : 0 });
+      const { w, h, d } = PORT_CONTAINERS[base];
+      boxes.push({ x, z, w, d, top: top + h });
+      if (row % 2 === 0) {
+        for (const offset of base === 'container-20' ? [0] : [-.2525, .2525]) {
+          stacks['container-20'].push({ x: x + offset, y: top + h, z, yaw: x < 0 ? Math.PI : 0 });
+          boxes.push({ x: x + offset, z, w: .505, d: .204, top: top + h + .216 });
+        }
+      }
+    }
+  }
+  for (const id of Object.keys(stacks) as Container[]) addFreightPortAsset(k.group, id, stacks[id]);
+
+  const z = shore - 3;
+  addFreightPortAsset(k.group, 'yard-gantry', [{ x: 0, y: top, z }]);
+  // Only the two ground rails obstruct walking underneath the gantry.
+  for (const x of [-.895, 1.003]) boxes.push({ x, z, w: .105, d: 1.124, top: top + .18 });
+}
+
 /** Record each walking surface and solid before decorative meshes are batched. */
 function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number, superyachtAccess: boolean): void {
   const cargo = type === BuildingType.WATERFRONT_PORT;
   const shore = -d / 2;
   const top = MARITIME_DECK_TOP;
-  const collisionBoxes: { x: number; z: number; w: number; d: number; top: number; walkable?: boolean }[] = [];
+  const collisionBoxes: MaritimeCollisionBox[] = [];
+  const importedYard = cargo && hasFreightPortAssets();
   k.group.userData.collisionBoxes = collisionBoxes;
 
   const deck = (width: number, depth: number, x: number, z: number, color: number, thickness: number) => {
@@ -99,11 +157,14 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
 
   // A curb-height landward apron spans the lot and meets the pier with no step or gap.
   deck(w, d, 0, 0, CONCRETE, .12);
-  const cabinWidth = cargo ? 1.5 : .92;
-  const cabinDepth = cargo ? .94 : .65;
-  const cabinX = -w / 2 + cabinWidth / 2 + .18;
-  cabin(k, cabinX, d * .24, cabinWidth, cabinDepth, cargo ? .48 : .35, 0xaeb5b0, top);
-  collisionBoxes.push({ x: cabinX, z: d * .24, w: cabinWidth + .04, d: cabinDepth + .04, top: top + .52 });
+  if (importedYard) dressFreightApron(k, collisionBoxes, top);
+  else {
+    const cabinWidth = cargo ? 1.5 : .92;
+    const cabinDepth = cargo ? .94 : .65;
+    const cabinX = -w / 2 + cabinWidth / 2 + .18;
+    cabin(k, cabinX, d * .24, cabinWidth, cabinDepth, cargo ? .48 : .35, 0xaeb5b0, top);
+    collisionBoxes.push({ x: cabinX, z: d * .24, w: cabinWidth + .04, d: cabinDepth + .04, top: top + .52 });
+  }
 
   for (const slot of maritimeSlots(type, superyachtAccess)) {
     const marker = new THREE.Object3D();
@@ -116,13 +177,16 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
     const width = CARGO_QUAY_WIDTH;
     const length = CARGO_QUAY_LENGTH;
     deck(width, length + .02, 0, shore - length / 2 + .01, CONCRETE, .28);
-    const colors = [0x84544b, 0x536975, 0x69735b, 0xa58c60, 0x527b7c];
-    for (let row = 0; row < 7; row++) {
-      const z = shore - 1.3 - row * .53;
-      for (const x of [-.64, .64]) {
-        container(k, x, z, top, colors[(row + Number(x > 0)) % colors.length]);
-        if (row % 2 === 0) container(k, x, z, top + .19, colors[(row + 2) % colors.length]);
-        collisionBoxes.push({ x, z, w: .59, d: .27, top: top + (row % 2 === 0 ? .38 : .19) });
+    if (importedYard) dressContainerYard(k, collisionBoxes, shore, top);
+    else {
+      const colors = [0x84544b, 0x536975, 0x69735b, 0xa58c60, 0x527b7c];
+      for (let row = 0; row < 7; row++) {
+        const z = shore - 1.3 - row * .53;
+        for (const x of [-.64, .64]) {
+          container(k, x, z, top, colors[(row + Number(x > 0)) % colors.length]);
+          if (row % 2 === 0) container(k, x, z, top + .19, colors[(row + 2) % colors.length]);
+          collisionBoxes.push({ x, z, w: .59, d: .27, top: top + (row % 2 === 0 ? .38 : .19) });
+        }
       }
     }
     for (const side of [-1, 1]) {

@@ -1,11 +1,13 @@
 import { BuildingType } from '@cityzen/shared';
+import { hasFreightPortAssets, loadFreightPortAssets } from './FreightPortAssets.js';
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 
-/** Service buildings whose model is a file. Their lots stay bare until it arrives. */
+/** Service buildings that replace or enhance their procedural models once their assets arrive. */
 const IMPORTED: Partial<Record<BuildingType, { ready: () => boolean; load: () => Promise<void> }>> = {
+  [BuildingType.WATERFRONT_PORT]: { ready: hasFreightPortAssets, load: loadFreightPortAssets },
   [BuildingType.TRANS_AIRPORT]: { ready: hasAirport, load: loadAirport },
   [BuildingType.ENERGY_NUCLEAR_PLANT]: { ready: hasNuclearPlant, load: loadNuclearPlant },
   [BuildingType.WATER_PUMP_STATION]: { ready: hasPumpingStation, load: loadPumpingStation },
@@ -15,10 +17,10 @@ const FIRST_RETRY_MS = 2_000;
 const LAST_RETRY_MS = 60_000;
 const requests = new Map<BuildingType, Promise<void>>();
 
-/** Whether a building can be drawn now: always, unless its model is a file that has not arrived. */
+/** Whether all imported parts of a building are ready. */
 export const isBuildingModelReady = (type: BuildingType): boolean => IMPORTED[type]?.ready() ?? true;
 
-/** Fetch a building's model, trying again until it arrives, since nothing stands in for it. */
+/** Fetch a building's imported model, retrying until it arrives. */
 export function loadBuildingModel(type: BuildingType): Promise<void> {
   const model = IMPORTED[type];
   // Node-side tests do not fetch browser assets.
