@@ -9,6 +9,8 @@ export interface CarLegPose { yaw: number; legs: number; side: number }
 export interface BikeRig {
   feet: readonly [THREE.Vector3, THREE.Vector3];
   hands: readonly [THREE.Vector3, THREE.Vector3];
+  /** A motorcycle's: the feet rest on the pegs rather than going round on pedals. */
+  pegs?: boolean;
 }
 
 /** The ankle rides this far above and behind the pedal it pushes, ball of the foot on the pedal, in the rider's frame. */
@@ -193,17 +195,22 @@ export class CharacterCarPose {
   bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig): void {
     amount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
-    if (rig) {
+    if (rig && !rig.pegs) {
       // Down to a road bike's bars from the lower back, the head lifted to see ahead. The thighs hang
       // from the lowest spine bone, but the legs are put on the pedals after, wherever the hips end up.
       this.aim('Bip01Spine', 'Bip01Spine1', 1.1, 1, 0, amount);
       this.aim('Bip01Spine1', 'Bip01Spine2', 1.4, 1, 0, amount);
       this.aim('Bip01Neck', 'Bip01Head', .3, 1, 0, amount);
+    } else if (rig?.pegs) {
+      // A sportbike's rider crouches forward over the tank to reach the low clip-on grips.
+      this.aim('Bip01Spine', 'Bip01Spine1', 1.3, 1, 0, amount);
+      this.aim('Bip01Spine1', 'Bip01Spine2', 1.6, 1, 0, amount);
+      this.aim('Bip01Neck', 'Bip01Head', .2, 1, 0, amount);
     } else this.aim('Bip01Spine1', 'Bip01Spine2', .7, 1, 0, amount);
     for (const [name, spread, i] of [['L', -1, 0], ['R', 1, 1]] as const) {
       const prefix = `Bip01${name}`;
       const lift = spread === -side ? swing : 0;
-      if (rig && !lift) {
+      if (rig && !rig.pegs && !lift) {
         // The knee bends forward and a little out, over the pedal.
         this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, 0, spread * .15, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.25, 0, amount);

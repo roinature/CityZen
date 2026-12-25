@@ -18,7 +18,8 @@ const layouts: Record<WheelModel, Layout> = {
   fiesta: { wheels: [...axle(.15443, .03802, .097, .038, .03, true), ...axle(-.17132, .0379, .097, .038, .03, false)], materials: /^fiesta-(llanta|FIESTA_rin|disk)$/ },
   kansai: { wheels: [...axle(.1265, .0483, .106, .0485, .06, true), ...axle(-.148, .0483, .106, .0485, .06, false)], materials: /^kansai-wheels_and_bottom$/, roundOnly: /./ },
   // The replacement Ninja GLB: tyre centres measured on the loaded (x0.28) geometry.
-  kawasaki: { wheels: [{ x: .0947, y: .0380, z: .0035, radius: .0415, width: .055, front: true }, { x: -.1013, y: .0372, z: .001, radius: .0408, width: .055, front: false }], materials: /^Ninja (black rubber and seat|alloy wheels and forks)$/ },
+  // Turned half a circle with the model (see KawasakiNinja.ts): the steering front wheel is now at +X.
+  kawasaki: { wheels: [{ x: .1013, y: .0372, z: -.001, radius: .0408, width: .055, front: true }, { x: -.0947, y: .0380, z: -.0035, radius: .0415, width: .055, front: false }], materials: /^Ninja (black rubber and seat|alloy wheels and forks)$/ },
   gigant: { wheels: [{ x: .0838, y: .0562, z: 0, radius: .0562, width: .03, front: true }, { x: -.0838, y: .0562, z: 0, radius: .0562, width: .03, front: false }], materials: /^(Tires|Rims|Rims2|Flat_black\.glossy|Flat_black|Material\.005|gigantDecal2|GIGANTLOGO\.001|blackdecal2|glossycolor|levers)$/ },
   daf: { wheels: [
     ...axle(.4175, .0325, .0643, .0325, .022, true),
