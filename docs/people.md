@@ -84,6 +84,18 @@ idle, in-place walk and role-specific work clips. Construction uses Rocketbox's
 `m_crouch_gestic` with a medical kit. The firefighter's planted two-hand hose
 stance and sweeping motion are authored by `build-workers.py`.
 
+The same scripts fetch and bake three drivers into `client/public/models/drivers/`
+(idle and walk only): the cab driver `Business_Male_02`, the bus driver
+`Security_Male_01` and the delivery lorry's `Delivery_Male_01`
+(`npm run models:workers -- -- taxi bus delivery`).
+
+Everyone seen inside a service vehicle or the lorry is one of these figures:
+`people/SeatedWorkers.ts` seats each model once, with the same seated pose the
+crews use when they climb aboard, and bakes it into static meshes that
+`CarOccupants.ts` shares across the fleet. Police cars carry the police,
+ambulances the medics, garbage trucks the construction crew, and cabs, buses and
+lorries their drivers. Only ordinary traffic keeps the generic seated figures.
+
 `people/WorkerAssignments.ts` assigns two construction workers to each active
 construction footprint. Emergency crews are deployed by their actual fire engine,
 police car or ambulance when it reaches its incident. `main.ts` connects
