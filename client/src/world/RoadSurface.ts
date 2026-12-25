@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
   BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
+  collectStreets, streetHash,
   type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -116,6 +117,8 @@ class RoadSurfaceBuilder {
    */
   readonly detail = new MeshBuilder();
   private roads: RoadMap;
+  /** One surface treatment per connected straight run, including both halves of a wide road. */
+  private streetTone = new Map<string, { tone: number; axis: 'x' | 'z'; phase: number; seed: number }>();
   private railCells = new Set<string>();
   private gridSize: number;
   private o: RoadSurfaceOptions;
@@ -124,6 +127,33 @@ class RoadSurfaceBuilder {
     this.roads = roads;
     this.gridSize = gridSize;
     this.o = o;
+  }
+
+  private assignStreetTones(buildings: readonly PlacedBuilding[]): void {
+    for (const street of collectStreets(buildings)) {
+      const seed = streetHash(street.id);
+      const character = { tone: 0.93 + (seed % 1000) / 1000 * 0.14, axis: street.axis, phase: (seed >>> 12) % 9, seed };
+      for (const cell of street.cells) {
+        const key = cell.slice(2);
+        // Intersections belong to both runs; the first one sets the shared surface.
+        if (!this.streetTone.has(key)) this.streetTone.set(key, character);
+      }
+    }
+  }
+
+  private roadColor(x: number, z: number): number {
+    const street = this.streetTone.get(`${x},${z}`);
+    if (!street) return this.o.style.asphalt;
+    // Repair crews resurface whole stretches, not a checkerboard of individual cells.
+    const along = street.axis === 'x' ? x : z;
+    const stretch = Math.floor((along + street.phase) / 9);
+    return shade(this.o.style.asphalt, street.tone * (0.98 + hash(stretch, street.seed, 8) * 0.04));
+  }
+
+  private walkColor(x: number, z: number): number {
+    // The paving has a quieter range than the asphalt, but keeps the same run's age.
+    const tone = this.streetTone.get(`${x},${z}`)?.tone ?? 1;
+    return shade(this.o.style.walk, 1 + (tone - 1) * 0.55);
   }
 
   private at(x: number, z: number): RoadTile | undefined {
@@ -143,6 +173,7 @@ class RoadSurfaceBuilder {
   }
 
   build(buildings: readonly PlacedBuilding[]): void {
+    this.assignStreetTones(buildings);
     this.railCells.clear();
     for (const b of buildings) {
       if (isRailTrack(b.type)) {
@@ -175,7 +206,7 @@ class RoadSurfaceBuilder {
     const { style } = this.o;
     const { x, z } = tile;
     const dirt = tile.type === BuildingType.ROAD_DIRT;
-    const surface = dirt ? style.dirt : style.asphalt;
+    const surface = dirt ? style.dirt : this.roadColor(x, z);
     const onRail = this.railCells.has(`${x},${z}`);
     const links = this.links(tile);
     const count = links.filter(Boolean).length;
@@ -208,14 +239,13 @@ class RoadSurfaceBuilder {
       return;
     }
 
-    // Resurfaced at different times: each stretch is a slightly different grey.
-    this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, dirt ? surface : shade(surface, 0.97 + hash(x, z, 1) * 0.06));
+    this.mesh.rect(x, z, x + 1, z + 1, ROAD_Y, surface);
     if (dirt || count > 2) return;
 
     // Straight: a dashed centre line, held back from junctions and rail crossings.
     const d = links[0] ? 0 : 1;
     const axis = this.axis(cx, cz, d);
-    this.wear(axis, -0.5, 0.5, [-0.25, 0.25]);
+    this.wear(axis, -0.5, 0.5, [-0.25, 0.25], this.roadColor(x, z));
     this.roadDetails(axis, x, z, 0.5);
     const starts = [-0.375, -0.125, 0.125, 0.375];
     const ahead = this.isJunction(tile, d), behind = this.isJunction(tile, d + 2);
@@ -238,7 +268,7 @@ class RoadSurfaceBuilder {
     const pz = b > 0 ? z + 1 : z;
     const mid = Math.atan2(-b, -a);
     const from = mid - Math.PI / 4, to = mid + Math.PI / 4;
-    this.mesh.sector(px, pz, 1, from, to, ROAD_Y, dirt ? style.dirt : style.asphalt);
+    this.mesh.sector(px, pz, 1, from, to, ROAD_Y, dirt ? style.dirt : this.roadColor(x, z));
     if (dirt) return;
     for (let i = 0; i < 3; i++) {
       const s = from + (Math.PI / 2) * (i / 3 + 0.06);
@@ -248,7 +278,7 @@ class RoadSurfaceBuilder {
     const outer = 1 + SIDEWALK;
     this.mesh.ring(px, pz, 1 - GUTTER, 1, from, to, GUTTER_Y, shade(style.kerb, 1.04));
     this.mesh.polygon([[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], 0.004, style.lawn);
-    this.mesh.ring(px, pz, 1, outer, from, to, WALK_Y, style.walk);
+    this.mesh.ring(px, pz, 1, outer, from, to, WALK_Y, this.walkColor(x, z));
     this.mesh.walls(arc(px, pz, 1, from, to), 0, WALK_Y, style.kerb);
     this.mesh.walls(arc(px, pz, outer, from, to), 0, WALK_Y, style.kerb);
   }
@@ -257,7 +287,7 @@ class RoadSurfaceBuilder {
   private bulb(cx: number, cz: number, mouth: number, half: number): void {
     const { style } = this.o;
     const from = mouth + half, to = mouth + Math.PI * 2 - half;
-    this.mesh.ring(cx, cz, BULB, BULB + SIDEWALK * 0.8, from, to, WALK_Y + 0.001, style.walk);
+    this.mesh.ring(cx, cz, BULB, BULB + SIDEWALK * 0.8, from, to, WALK_Y + 0.001, this.walkColor(Math.floor(cx), Math.floor(cz)));
     this.mesh.walls(arc(cx, cz, BULB, from, to), 0, WALK_Y, style.kerb);
     this.mesh.walls(arc(cx, cz, BULB + SIDEWALK * 0.8, from, to), 0, WALK_Y, style.kerb);
   }
@@ -267,7 +297,7 @@ class RoadSurfaceBuilder {
     const { x, z } = building.position;
     const { w, d } = getEffectiveSize(building.type, building.orientation);
     const highway = building.type === BuildingType.ROAD_HIGHWAY;
-    this.mesh.rect(x, z, x + w, z + d, ROAD_Y, style.asphalt);
+    this.mesh.rect(x, z, x + w, z + d, ROAD_Y, this.roadColor(x, z));
 
     let onRail = false;
     for (let dx = 0; dx < w && !onRail; dx++) {
@@ -286,7 +316,7 @@ class RoadSurfaceBuilder {
     const axis = this.axis(x + w / 2, z + d / 2, ew ? 0 : 1);
     const lanes: number[] = [];
     for (let lane = 0.25; lane < half - 0.1; lane += 0.5) lanes.push(lane, -lane);
-    this.wear(axis, -0.5, 0.5, lanes);
+    this.wear(axis, -0.5, 0.5, lanes, this.roadColor(x, z));
     if (!highway && !onRail) this.roadDetails(axis, x, z, half);
 
     const spans: readonly [number, number][] = onRail ? [[-0.5, -0.31], [0.31, 0.5]] : [[-0.5, 0.5]];
@@ -383,7 +413,7 @@ class RoadSurfaceBuilder {
       for (let i = 0; i + 1 < inner.length; i++) this.mesh.polygon([[ox, oz], inner[i], inner[i + 1]], WALK_Y, style.walk);
       this.mesh.walls(inner, 0, WALK_Y, style.kerb);
     }
-    const surface = dirt ? style.dirt : style.asphalt;
+    const surface = dirt ? style.dirt : this.roadColor(x, z);
     this.mesh.sector(cx, cz, radius, 0, Math.PI * 2, ROAD_Y, surface);
     // Carry each connected approach's full width to the circular carriageway.
     for (let offset = 0; offset < w; offset++) {
@@ -410,8 +440,8 @@ class RoadSurfaceBuilder {
   // ── Surface detail ────────────────────────────────────────
 
   /** Darker wheel paths worn into each lane by traffic. */
-  private wear(axis: Axis, a0: number, a1: number, lanes: readonly number[]): void {
-    const track = shade(this.o.style.asphalt, 0.9);
+  private wear(axis: Axis, a0: number, a1: number, lanes: readonly number[], asphalt: number): void {
+    const track = shade(asphalt, 0.92);
     for (const lane of lanes) {
       for (const wheel of [-0.075, 0.075]) {
         const c = lane + wheel;
@@ -448,7 +478,7 @@ class RoadSurfaceBuilder {
       // A patched repair: a darker rectangle of fresher asphalt.
       const a = (hash(x, z, 9) - 0.5) * 0.5, c = (hash(x, z, 10) - 0.5) * half;
       const la = 0.08 + hash(x, z, 11) * 0.12, lc = 0.06 + hash(x, z, 12) * 0.1;
-      this.detail.polygon([axis.point(a - la, c - lc), axis.point(a + la, c - lc), axis.point(a + la, c + lc), axis.point(a - la, c + lc)], PATCH_Y, shade(style.asphalt, 0.84));
+      this.detail.polygon([axis.point(a - la, c - lc), axis.point(a + la, c - lc), axis.point(a + la, c + lc), axis.point(a - la, c + lc)], PATCH_Y, shade(this.roadColor(x, z), 0.84));
     }
   }
 
@@ -583,6 +613,8 @@ class RoadSurfaceBuilder {
       for (let d = 0; d < 4; d++) {
         if (!side[d]) continue;
         const axis = this.axis(cx, cz, d);
+        const roadX = x + SIDES[d][0], roadZ = z + SIDES[d][1];
+        const paving = this.walkColor(roadX, roadZ);
         const cutInfo = cutInfos[d];
         const cut = cuts[d];
         if (cut && cutInfo) {
@@ -592,7 +624,7 @@ class RoadSurfaceBuilder {
             const a1 = Math.min(0.5, cut[1]);
             this.mesh.polygon(
               [axis.point(0.5 - W, a0), axis.point(0.5, a0), axis.point(0.5, a1), axis.point(0.5 - W, a1)],
-              ROAD_Y + 0.002, style.asphalt,
+              ROAD_Y + 0.002, this.roadColor(roadX, roadZ),
             );
           } else {
             // Tactile yellow pedestrian warning strips where sidewalks stop at railroad tracks.
@@ -614,14 +646,14 @@ class RoadSurfaceBuilder {
         }
         // Strip along this side (split around any driveway curb cut); corners are added below.
         for (const [u0, u1] of subtractCut(-0.5 + W, 0.5 - W, cut)) {
-          this.mesh.polygon([axis.point(0.5 - W, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - W, u1)], top, style.walk);
+          this.mesh.polygon([axis.point(0.5 - W, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - W, u1)], top, paving);
           this.mesh.wall(axis.point(0.5, u0), axis.point(0.5, u1), 0, top, style.kerb);
-          this.mesh.wall(axis.point(0.5 - W, u0), axis.point(0.5 - W, u1), 0, top, style.walk);
+          this.mesh.wall(axis.point(0.5 - W, u0), axis.point(0.5 - W, u1), 0, top, paving);
           // A lighter kerb stone along the edge, and the joints between paving slabs.
           this.detail.polygon([axis.point(0.5 - 0.03, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - 0.03, u1)], WALK_DETAIL_Y, shade(style.kerb, 1.12));
           for (let j = -0.5 + W + 0.12; j < 0.5 - W - 0.02; j += 0.12) {
             if (j - 0.004 < u0 || j + 0.004 > u1) continue;
-            this.detail.polygon([axis.point(0.5 - W, j - 0.004), axis.point(0.5 - 0.03, j - 0.004), axis.point(0.5 - 0.03, j + 0.004), axis.point(0.5 - W, j + 0.004)], WALK_DETAIL_Y, shade(style.walk, 0.86));
+            this.detail.polygon([axis.point(0.5 - W, j - 0.004), axis.point(0.5 - 0.03, j - 0.004), axis.point(0.5 - 0.03, j + 0.004), axis.point(0.5 - W, j + 0.004)], WALK_DETAIL_Y, shade(paving, 0.86));
           }
         }
       }
@@ -638,18 +670,18 @@ class RoadSurfaceBuilder {
           const [ix, iz] = axis.point(0.5 - W, 0.5 - W);
           const start = d * Math.PI / 2;
           const kerb = arc(ix, iz, W, start, start + Math.PI / 2);
-          this.mesh.polygon([[ix, iz], ...kerb], top, style.walk);
+          this.mesh.polygon([[ix, iz], ...kerb], top, this.walkColor(x + SIDES[d][0], z + SIDES[d][1]));
           this.mesh.walls(kerb, 0, top, style.kerb);
-          this.mesh.polygon([axis.point(0.5 - W, 0.5 - W), axis.point(0.5, 0.5 - W), axis.point(0.5, 0.5), axis.point(0.5 - W, 0.5)], ROAD_Y, style.asphalt);
+          this.mesh.polygon([axis.point(0.5 - W, 0.5 - W), axis.point(0.5, 0.5 - W), axis.point(0.5, 0.5), axis.point(0.5 - W, 0.5)], ROAD_Y, this.roadColor(x + SIDES[d][0], z + SIDES[d][1]));
         } else if (side[d] && !side[e] && cuts[d]) {
           for (const [u0, u1] of subtractCut(0.5 - W, 0.5, cuts[d])) {
-            this.mesh.polygon([axis.point(0.5 - W, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - W, u1)], top, style.walk);
+            this.mesh.polygon([axis.point(0.5 - W, u0), axis.point(0.5, u0), axis.point(0.5, u1), axis.point(0.5 - W, u1)], top, this.walkColor(x + SIDES[d][0], z + SIDES[d][1]));
             this.mesh.wall(axis.point(0.5, u0), axis.point(0.5, u1), 0, top, style.kerb);
           }
         } else if (!side[d] && side[e] && cuts[e]) {
           const eAxis = this.axis(cx, cz, e);
           for (const [u0, u1] of subtractCut(-0.5, -0.5 + W, cuts[e])) {
-            this.mesh.polygon([eAxis.point(0.5 - W, u0), eAxis.point(0.5, u0), eAxis.point(0.5, u1), eAxis.point(0.5 - W, u1)], top, style.walk);
+            this.mesh.polygon([eAxis.point(0.5 - W, u0), eAxis.point(0.5, u0), eAxis.point(0.5, u1), eAxis.point(0.5 - W, u1)], top, this.walkColor(x + SIDES[e][0], z + SIDES[e][1]));
             eAxis && this.mesh.wall(eAxis.point(0.5, u0), eAxis.point(0.5, u1), 0, top, style.kerb);
           }
         } else {
