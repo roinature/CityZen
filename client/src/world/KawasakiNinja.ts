@@ -16,6 +16,8 @@ interface BikeModel {
   seat: readonly [number, number];
   /** Cells per unit of the model as loaded. */
   scale: number;
+  /** A motorcycle's clip-on grips and footpegs, in the model as loaded (before `scale`). */
+  pegs?: { grips: readonly [number, number, number]; feet: readonly [number, number, number] };
   /** A bicycle's cranks, grips and the rider's lean, in the model as loaded; a motorcycle has pegs instead. */
   pedals?: {
     /** Bottom bracket (x, y), crank length, and how far out from the middle each pedal is. */
@@ -31,6 +33,8 @@ interface BikeModel {
 
 const NINJA: BikeModel = {
   id: 'kawasaki', name: 'kawasaki-ninja-zx10r-2007', file: 'models/kawasaki-ninja/kawasaki-ninja.glb', seat: [-.033, .096], scale: CAR_SCALE,
+  // Clip-on grips and footpegs measured on the turned model (model units, x0.28 when loaded).
+  pegs: { grips: [.222, .375, .168], feet: [-.128, .156, .118] },
 };
 /**
  * Sized to its rider rather than to the cars: at this scale an explorer seated on the saddle (whose top
@@ -75,6 +79,8 @@ function loadBike(bike: BikeModel): Promise<void> {
       if (!(child instanceof THREE.Mesh)) return;
       // Unit-length GLB, +X forward, Y-up. A 2.1m bike is about half a car's length.
       const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld).scale(0.28, 0.28, 0.28);
+      // The Ninja GLB was baked with its nose toward -X; turn it round so it faces +X like every other vehicle.
+      if (bike.id === 'kawasaki') geometry.rotateY(Math.PI);
       child.geometry.dispose();
       const material = child.material as THREE.Material;
       if (material.name.startsWith('Rider ')) { geometry.dispose(); return; }
@@ -105,7 +111,14 @@ function repaint(material: THREE.Material, paint: number): THREE.Material {
  */
 function bikeRig(bike: BikeModel, crank: number): BikeRig | null {
   const p = bike.pedals;
-  if (!p) return null;
+  if (!p) {
+    const m = bike.pegs;
+    if (!m) return null;
+    const k = bike.scale * .28;
+    const pair = (c: readonly [number, number, number]): [THREE.Vector3, THREE.Vector3] =>
+      [new THREE.Vector3(c[0] * k, c[1] * k, -c[2] * k), new THREE.Vector3(c[0] * k, c[1] * k, c[2] * k)];
+    return { feet: pair(m.feet), hands: pair(m.grips), pegs: true };
+  }
   const s = bike.scale;
   const pedal = (turn: number, side: number) => new THREE.Vector3(
     (p.bracket[0] + Math.sin(turn) * p.crank) * s,
@@ -168,13 +181,13 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
         frame.position.z += departureSide * (departure - BIKE_ENTRY_DURATION) * .09;
         frame.yaw = -departureSide * Math.PI / 2;
         rider.walk(dt, dt * .09, null);
-      } else rider.bikePose(frame.seated, frame.swing, departureSide, 0, bike.pedals ? riderRig(bikeRig(bike, crank)!, frame.position, frame.yaw) : undefined);
+      } else rider.bikePose(frame.seated, frame.swing, departureSide, 0, rigFor(bike, crank, frame.position, frame.yaw));
       rider.group.rotation.y = frame.yaw;
       rider.group.position.copy(frame.position).divideScalar(bike.scale);
       if (departure > BIKE_ENTRY_DURATION + 1.5) { rider.dispose(); released = true; }
     } else {
       rider.group.position.copy(seat).divideScalar(bike.scale);
-      rider.bikePose(1, 0, 1, steer, bike.pedals ? riderRig(bikeRig(bike, crank)!, seat) : undefined);
+      rider.bikePose(1, 0, 1, steer, rigFor(bike, crank, seat));
     }
   };
   group.userData.disposeVehicle = () => {
@@ -200,11 +213,17 @@ export function gigantRoadParts(): ReadonlyArray<{ geometry: THREE.BufferGeometr
 }
 export function createGigantRoad(createShadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null { return createBike(GIGANT, createShadow, options); }
 
+/** The rig a rider at `at` (turned `yaw`) holds on to, in the rider's own frame; undefined without one. */
+function rigFor(bike: BikeModel, crank: number, at: THREE.Vector3, yaw = 0): BikeRig | undefined {
+  const rig = bikeRig(bike, crank);
+  return rig ? riderRig(rig, at, yaw) : undefined;
+}
+
 /**
  * A bike's rig moved into the frame of a rider standing at `at` (in the bike's frame, turned `yaw` from
  * it), which is where the rider's pose wants it.
  */
 export function riderRig(rig: BikeRig, at: THREE.Vector3, yaw = 0): BikeRig {
   const into = (p: THREE.Vector3) => p.clone().sub(at).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
-  return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])] };
+  return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])], pegs: rig.pegs };
 }
