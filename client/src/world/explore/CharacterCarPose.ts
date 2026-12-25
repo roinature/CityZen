@@ -125,6 +125,7 @@ export class CharacterCarPose {
       const chest = this.bones.get('Bip01Spine2'), spine = this.bones.get('Bip01Spine1');
       const arm = upper.getWorldPosition(new THREE.Vector3()).distanceTo(elbow.getWorldPosition(new THREE.Vector3()))
         + elbow.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()));
+      const upright = spine?.quaternion.clone();
       for (let round = 0; round < 12 && chest && spine; round++) {
         const short = upper.getWorldPosition(new THREE.Vector3()).distanceTo(target) - arm * .995;
         if (short <= 0) break;
@@ -132,7 +133,12 @@ export class CharacterCarPose {
         const up = this.root.worldToLocal(chest.getWorldPosition(new THREE.Vector3())).sub(from).normalize();
         const way = localTarget.clone().sub(from).normalize();
         const bent = up.addScaledVector(way, Math.min(.5, short / arm)).normalize();
-        this.aim('Bip01Spine1', 'Bip01Spine2', bent.x, bent.y, bent.z, weight);
+        this.aim('Bip01Spine1', 'Bip01Spine2', bent.x, bent.y, bent.z, 1);
+      }
+      // Solved in full, then eased in and out once with the grip, so letting go never jerks.
+      if (spine && upright) {
+        spine.quaternion.copy(upright.slerp(spine.quaternion, THREE.MathUtils.clamp(weight, 0, 1)));
+        spine.updateWorldMatrix(false, true);
       }
     }
     const shoulder = upper.getWorldPosition(new THREE.Vector3());
