@@ -152,6 +152,7 @@ const BOAT_LABELS: Record<BoatKind, string> = {
   ferry: 'Passenger Ferry',
   sailboat: 'Sailboat',
   yacht: 'Motor Yacht',
+  superyacht: 'Superyacht',
   fishing: 'Fishing Trawler',
 };
 
@@ -160,6 +161,7 @@ const BOAT_ICONS: Record<BoatKind, string> = {
   ferry: '⛴️',
   sailboat: '⛵',
   yacht: '🛥️',
+  superyacht: '🛥️',
   fishing: '🎣',
 };
 

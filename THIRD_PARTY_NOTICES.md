@@ -199,6 +199,14 @@ license is asserted. Geometry was simplified, meshes joined, textures resized
 and embedded, materials made opaque, and orientation, scale and waterline
 normalized. Provenance is recorded in `client/public/models/cargo-ship/ATTRIBUTION.txt`.
 
+## Waterfront boat fleet
+
+Six user-supplied FBX and 3DS models appear in water traffic and the model
+gallery. The source files came with no author or license documentation.
+The GLBs have simplified geometry and normalized axes, dimensions and waterlines.
+Missing texture references were replaced with material colors. Source filenames
+are recorded in `client/public/models/boats/ATTRIBUTION.txt`.
+
 ## GRANDWHIS residential environments
 
 Canal Ward W043 and Crimson Relay W045 v0.3.0 are supplied GRANDWHIS

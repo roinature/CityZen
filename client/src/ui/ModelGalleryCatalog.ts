@@ -6,7 +6,8 @@ import { isBuildingModelReady, loadBuildingModel } from '../world/ImportedBuildi
 import { CityBuildings } from '../world/CityBuildings.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
-import { createBoatMesh, type BoatKind } from '../world/BoatManager.js';
+import { createBoatMesh } from '../world/BoatManager.js';
+import { VESSEL_MODELS } from '../world/VesselModels.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { createGurney, loadGurney } from '../world/Ambulance.js';
 import { createTrashCart, createVacuumWand, loadTrashCart, loadVacuumWand } from '../world/GarbageTruck.js';
@@ -299,10 +300,14 @@ export function createGalleryCatalog(): GalleryModel[] {
     ['fishing', 'Fishing boat', 'A working boat serving the city fishing docks.'],
   ] as const) {
     models.push({ id: kind, name, category: 'Boats', description, create: () => {
-      const { group, wake } = createBoatMesh(kind as BoatKind);
+      const { group, wake } = createBoatMesh(kind);
       group.remove(wake); wake.geometry.dispose(); (wake.material as THREE.Material).dispose();
       return { object: group };
     } });
+  }
+  for (const model of VESSEL_MODELS) {
+    models.push({ id: model.id, name: model.name, category: 'Boats', description: model.description,
+      file: `models/boats/${model.id}.glb` });
   }
   models.push({ id: 'scout', name: 'Light helicopter', category: 'Aircraft', description: 'The original CityZen scout helicopter available in Explore mode, with a compact cabin and landing skids.', create: () => {
     const traveller = new FlyTraveller('scout');

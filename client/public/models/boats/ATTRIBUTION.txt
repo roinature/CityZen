@@ -1,0 +1,12 @@
+User-supplied boat models
+
+sailing-yacht.glb         3d-model.3ds
+vedette-runabout.glb      Boat.fbx
+salpa-soleil-20.glb       salpa+soleil+20.3ds
+cabin-fishing-boat.glb    Fishing_Ship_Asset.fbx
+utility-skiff.glb         boat (1).fbx
+superyacht.glb            Superyacht.fbx
+
+No author or license documentation accompanied the source files.
+Converted to GLB, simplified for traffic, and aligned to a common bow and waterline.
+Material colors substitute for missing source textures.

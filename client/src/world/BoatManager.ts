@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
 import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import { buildYacht } from './YachtModel.js';
+import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import { BoatSpray } from './explore/BoatSpray.js';
@@ -20,7 +21,7 @@ import {
   type WaterfrontFacing,
 } from '@cityzen/shared';
 
-export type BoatKind = 'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing';
+export type BoatKind = 'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing' | 'superyacht';
 
 interface VesselSpec {
   length: number;
@@ -39,6 +40,7 @@ const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
   sailboat: { length: 0.66, beam: 0.2, speed: 0.45, bobAmp: 0.016, bobFreq: 2.3, rollAmp: 0.065 },
   yacht: { length: 0.72, beam: 0.22, speed: 0.9, bobAmp: 0.014, bobFreq: 2.2, rollAmp: 0.045 },
   fishing: { length: 0.7, beam: 0.24, speed: 0.6, bobAmp: 0.015, bobFreq: 2.1, rollAmp: 0.055 },
+  superyacht: { length: 1.85, beam: 0.41, speed: 0.66, bobAmp: 0.007, bobFreq: 1.3, rollAmp: 0.018 },
 };
 
 const WATER_Y = 0.012;
@@ -999,10 +1001,9 @@ export class BoatManager {
       const b = pick(peers);
       const pts = net.findWaterPath(a.x, a.z, b.x, b.z);
       if (!pts || pts.length < 2) continue;
-      const passingKinds: readonly BoatKind[] = ['sailboat', 'yacht', 'fishing', 'ferry', 'cargo'];
-      let kind = pick(passingKinds);
-      // A big ship keeps to open water with room either side of its hull.
-      if (kind === 'cargo' && !wideRoute(net, pts)) kind = pick(passingKinds.filter(k => k !== 'cargo'));
+      const smallVessels = ['sailboat', 'yacht', 'fishing', 'ferry'] as const;
+      let kind = pick<BoatKind>([...smallVessels, 'cargo', 'superyacht']);
+      if ((kind === 'cargo' || kind === 'superyacht') && !wideRoute(net, pts)) kind = pick(smallVessels);
       return this.instantiateBoat(kind, buildPolyPath(pts), null);
     }
     return null;
@@ -1011,7 +1012,9 @@ export class BoatManager {
   private instantiateBoat(kind: BoatKind, path: PolyPath, targetBerth: Berth | null): Boat {
     if (kind === 'cargo') this.ensureCargoShip();
     const spec = VESSEL_SPECS[kind];
-    const { group, wake } = createBoatMesh(kind, this.nightMaterial);
+    const variants = VESSEL_MODELS.filter(model => model.kind === kind);
+    const variant = kind === 'superyacht' ? variants[0] : variants.length ? pick([...variants, undefined]) : undefined;
+    const { group, wake } = createBoatMesh(kind, this.nightMaterial, variant?.id);
     this.scene.add(group);
     const yaw = Math.atan2(-(path.zs[1] - path.zs[0]), path.xs[1] - path.xs[0]);
     const boat: Boat = {
@@ -1041,7 +1044,24 @@ export class BoatManager {
       halt: 0,
     };
     this.applyTransform(boat, 0);
+    if (variant && group.name !== variant.id && typeof document !== 'undefined') {
+      void loadVesselModel(variant.id).then(() => {
+        if (!this.boats.includes(boat)) return;
+        this.replaceBoatModel(boat, variant.id);
+      }, () => { /* The procedural hull remains in service. */ });
+    }
     return boat;
+  }
+
+  private replaceBoatModel(boat: Boat, variant?: string): void {
+    const { group, wake } = createBoatMesh(boat.kind, this.nightMaterial, variant);
+    group.position.copy(boat.mesh.position);
+    group.rotation.copy(boat.mesh.rotation);
+    group.scale.copy(boat.mesh.scale);
+    this.removeBoatMesh(boat);
+    boat.mesh = group;
+    boat.wake = wake;
+    this.scene.add(group);
   }
 
   private ensureCargoShip(): void {
@@ -1052,14 +1072,7 @@ export class BoatManager {
       // Upgrade only current vessels, preserving navigation and docking state.
       for (const boat of this.boats) {
         if (boat.kind !== 'cargo') continue;
-        const { group, wake } = createBoatMesh('cargo', this.nightMaterial);
-        group.position.copy(boat.mesh.position);
-        group.rotation.copy(boat.mesh.rotation);
-        group.scale.copy(boat.mesh.scale);
-        this.removeBoatMesh(boat);
-        boat.mesh = group;
-        boat.wake = wake;
-        this.scene.add(group);
+        this.replaceBoatModel(boat);
       }
     }).catch(error => {
       this.cargoStatus = 'failed';
@@ -1447,9 +1460,11 @@ function addHull(group: THREE.Group, len: number, beam: number, height: number, 
 export function createBoatMesh(
   kind: BoatKind,
   nightMaterial?: THREE.MeshStandardMaterial,
+  variant?: string,
 ): { group: THREE.Group; wake: THREE.Mesh } {
   const spec = VESSEL_SPECS[kind];
-  const imported = kind === 'cargo' ? createCargoShip(spec.length) : null;
+  const imported = variant ? createVesselModel(variant, spec.length, spec.beam)
+    : kind === 'cargo' ? createCargoShip(spec.length) : null;
   const group = imported ?? new THREE.Group();
   const wake = createWakeMesh(spec.length, spec.beam);
   group.add(wake);
@@ -1534,7 +1549,7 @@ export function createBoatMesh(
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide }),
     );
     group.add(sails);
-  } else if (kind === 'yacht') {
+  } else if (kind === 'yacht' || kind === 'superyacht') {
     buildYacht(group, spec.length, spec.beam, winMat);
   } else {
     // Fishing trawler
