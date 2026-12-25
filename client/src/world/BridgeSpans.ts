@@ -118,7 +118,17 @@ class Parts {
   box(mat: THREE.Material, at: Point, along: number, up: number, across: number): void {
     const { x, y, z } = this.place(at);
     const geo = new THREE.BoxGeometry(this.run.alongX ? along : across, up, this.run.alongX ? across : along);
-    this.add(mat, geo.translate(x, y, z));
+    geo.translate(x, y, z);
+    // Follow the deck: laid flat at its centre height, a long parapet would float off a
+    // sloped deck and per-tile railings would step down it.
+    const position = geo.attributes.position;
+    const centre = groundAt(x, z);
+    for (let i = 0; i < position.count; i++) {
+      position.setY(i, position.getY(i) + groundAt(position.getX(i), position.getZ(i)) - centre);
+    }
+    position.needsUpdate = true;
+    geo.computeVertexNormals();
+    this.add(mat, geo);
   }
 
   /** A square bar, or a round cable, from one point to another. */

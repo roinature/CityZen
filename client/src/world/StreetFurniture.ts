@@ -20,7 +20,7 @@ import { FLORA, METRE } from './Flora.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
-import { groundAt, isTunnelAt } from './ground.js';
+import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit } from './KnockableProps.js';
 import { whenFurnitureLoaded } from './furnitureLoads.js';
@@ -869,7 +869,7 @@ export class StreetFurniture {
     const t = new THREE.Object3D();
     lamps.forEach(({ x, z, dx, dz }, i) => {
       // The whole lamp stands on the ground at its post.
-      const ground = groundAt(x, z);
+      const ground = kerbsideGroundAt(x, z);
       t.rotation.y = dx ? 0 : Math.PI / 2;
       t.position.set(x * CELL_SIZE, ground + WALK_Y + LAMP_HEIGHT / 2, z * CELL_SIZE);
       t.updateMatrix();
