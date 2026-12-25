@@ -245,9 +245,13 @@ export class ExploreMode {
   private healthEl: HTMLDivElement;
   private healthShown = -1;
   private trafficImpactSpeed = 0;
+  private trafficImpactDir: { x: number; z: number } | null = null;
   private trafficImpactCooldown = 0;
-  private readonly recordTrafficImpact = (speed: number): void => {
-    if (this.trafficImpactCooldown <= 0) this.trafficImpactSpeed = Math.max(this.trafficImpactSpeed, speed);
+  private readonly recordTrafficImpact = (speed: number, dirX = 1, dirZ = 0): void => {
+    if (this.trafficImpactCooldown <= 0 && speed >= this.trafficImpactSpeed) {
+      this.trafficImpactSpeed = speed;
+      this.trafficImpactDir = { x: dirX, z: dirZ };
+    }
   };
   private hurtEl: HTMLDivElement;
   /** Soft full-screen fade scrim played when stepping through a building door or taking a lift. */
@@ -1121,14 +1125,17 @@ export class ExploreMode {
     const stars = this.wanted.stars;
     this.tripTime += dt;
     this.trafficImpactCooldown = Math.max(0, this.trafficImpactCooldown - dt);
+    const walker = me instanceof WalkTraveller ? me : null;
     let trafficWasted = false;
     if (this.trafficImpactSpeed > 0) {
       trafficWasted = this.pursuit.damage(Math.min(45, 10 + this.trafficImpactSpeed * 18));
+      const dir = this.trafficImpactDir;
       this.trafficImpactSpeed = 0;
-      this.trafficImpactCooldown = 0.85;
+      this.trafficImpactDir = null;
+      this.trafficImpactCooldown = 2.6;
       this.flashHurt();
+      if (!trafficWasted && walker && dir) walker.hitByCar(dir.x, dir.z);
     }
-    const walker = me instanceof WalkTraveller ? me : null;
     const feet = walker ? walker.height : world.groundY(me.x, me.z);
     if (stars) {
       for (const car of world.traffic.getCars()) {
@@ -1827,7 +1834,11 @@ export class ExploreMode {
     const current = this.traveller!;
     const walker = current instanceof WalkTraveller ? current : null;
     if (walker) {
-      this.world.traffic.setPlayer(walker.trafficPose(this.world, this.wanted.stars > 2 ? this.recordTrafficImpact : undefined));
+      this.world.traffic.setPlayer(
+        this.wanted.stars > 2
+          ? walker.trafficPose(this.world, this.recordTrafficImpact)
+          : walker.trafficPose(this.world, undefined, this.recordTrafficImpact),
+      );
     }
     const armed = !!walker && walker.armed && !this.building && !this.isShopping() && !this.map.isOpen() && !wheelOpen;
     this.emptyFlash = Math.max(0, this.emptyFlash - rawDt);
