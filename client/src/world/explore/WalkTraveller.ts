@@ -216,6 +216,7 @@ export class WalkTraveller implements Traveller {
   private guardHold = 0;
   private guardWeight = 0;
   private meleeHit: { kind: 'fists' | 'bat'; timer: number; power: number } | null = null;
+  private carHit: { elapsed: number; duration: number; recovery: number; yaw: number; startX: number; startZ: number } | null = null;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
@@ -597,6 +598,10 @@ export class WalkTraveller implements Traveller {
     this.world = world;
     this.indoorDt = dt;
     if (this.bayDrive && (!this.outside || !this.interior.hasFireBay)) this.bayDrive = null;
+    if (this.carHit) {
+      this.updateCarHit(dt, world);
+      return;
+    }
     if (this.bayDrive) {
       this.updateBayDrive(dt, input);
       return;
@@ -965,14 +970,75 @@ export class WalkTraveller implements Traveller {
     this.footsteps(world, dt, this.jet ? 0 : speed, input.shift, landedFrom === null ? null : THREE.MathUtils.clamp(landedFrom, -1, 1));
   }
 
-  trafficPose(world: ExploreWorld, onImpact?: (speed: number) => void): PlayerCar | null {
-    if (this.outside || this.airborne || this.flying || this.y - world.groundY(this.x, this.z) >= EXPLORE_HUMAN_HEIGHT) return null;
+  /** True while the walker is playing the car-hit knockdown & recovery sequence. */
+  get isCarHit(): boolean { return this.carHit !== null; }
+
+  /** Knocks the walker down along the striking vehicle's travel direction. */
+  hitByCar(dirX: number, dirZ: number): void {
+    if (this.carHit || this.outside || this.flying || this.parachuteState) return;
+    if (this.boarding) this.cancelDoorInteraction();
+    const len = Math.hypot(dirX, dirZ);
+    const nx = len > 1e-6 ? dirX / len : Math.cos(this.yaw);
+    const nz = len > 1e-6 ? dirZ / len : -Math.sin(this.yaw);
+    const impactYaw = Math.atan2(-nz, nx);
+    this.carHit = { elapsed: 0, duration: 1.77, recovery: 0.65, yaw: impactYaw, startX: this.x, startZ: this.z };
+    this.yaw = impactYaw;
+    this.v = 0;
+    this.vy = 0;
+    this.airborne = false;
+    this.jet = false;
+    this.aim = this.aimHold = 0;
+    this.shotDue = false;
+    this.meleeHit = null;
+    this.character.carActionPose('car-hit', 0);
+    this.pose();
+  }
+
+  private updateCarHit(dt: number, world: ExploreWorld): void {
+    const hit = this.carHit!;
+    hit.elapsed += Math.max(0, dt);
+    const progress = THREE.MathUtils.clamp(hit.elapsed / hit.duration, 0, 1);
+    this.yaw = hit.yaw;
+    this.x = hit.startX;
+    this.z = hit.startZ;
+    this.y = this.ground = world.groundY(this.x, this.z);
+    this.character.carActionPose('car-hit', progress);
+    this.pose();
+    if (hit.elapsed >= hit.duration + hit.recovery) {
+      // Hand back walking control at the settled landing spot (clamped clear of obstacles/water).
+      const knockCells = (EXPLORE_HUMAN_HEIGHT * 0.92) / CELL_SIZE;
+      const fx = Math.cos(hit.yaw), fz = -Math.sin(hit.yaw);
+      let landX = hit.startX, landZ = hit.startZ;
+      for (let i = 1; i <= 6; i++) {
+        const tx = hit.startX + fx * knockCells * (i / 6);
+        const tz = hit.startZ + fz * knockCells * (i / 6);
+        const surf = world.surfaceAt(tx, tz);
+        if (surf === 'water' || surf === 'outside' || this.blocked(world, tx, tz, world.groundY(tx, tz))) break;
+        landX = tx;
+        landZ = tz;
+      }
+      this.x = landX;
+      this.z = landZ;
+      this.y = this.ground = world.groundY(this.x, this.z);
+      this.carHit = null;
+      this.character.carActionPose(null);
+      this.pose();
+    }
+  }
+
+  trafficPose(
+    world: ExploreWorld,
+    onImpact?: (speed: number, dirX?: number, dirZ?: number) => void,
+    passiveImpact?: (speed: number, dirX?: number, dirZ?: number) => void,
+  ): PlayerCar | null {
+    if (this.carHit || this.outside || this.airborne || this.flying || this.y - world.groundY(this.x, this.z) >= EXPLORE_HUMAN_HEIGHT) return null;
     const yieldToPlayer = !onImpact && world.surfaceAt(this.x, this.z) === 'road';
     const boarding = !onImpact ? this.boarding?.target.mesh : undefined;
-    if (!yieldToPlayer && !boarding && !onImpact) return null;
+    const impactHandler = onImpact ?? passiveImpact;
+    if (!yieldToPlayer && !boarding && !impactHandler) return null;
     return {
       x: this.x, z: this.z, yaw: this.yaw, v: 0,
-      pedestrian: { y: this.y, radius: RADIUS, yield: yieldToPlayer, boarding, onImpact },
+      pedestrian: { y: this.y, radius: RADIUS, yield: yieldToPlayer, boarding, onImpact: impactHandler },
     };
   }
 

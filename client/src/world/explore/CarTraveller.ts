@@ -609,6 +609,17 @@ export class CarTraveller implements Traveller {
     const doorModel = this.body.children[0];
     if (this.ejectedFlee) this.updateEjectedDriver(dt);
     if (this.entering) {
+      // Allow the player to cancel car entry with E so controls never feel locked out.
+      if (input.use && !this.motorcycle && this.entering.phase !== 'pullout') {
+        this.entering = null;
+        this.exiting = CAR_DOOR_WAIT;
+        const outside = this.getOut();
+        this.exitStart.set(0, (world.groundY?.(outside.x, outside.z) ?? this.rideY) - this.rideY, this.driverSide * (this.halfWidth + GET_OUT) * CELL_SIZE);
+        setVehicleDoor(doorModel, this.driverSide, true);
+        this.updateDriver(dt);
+        this.holdStill(dt);
+        return;
+      }
       this.updateDriver(dt);
       this.holdStill(dt);
       return;
@@ -1532,24 +1543,49 @@ export class CarTraveller implements Traveller {
       }
       return;
     }
-    if (entry) {
+    if (entry && this.driverSide === -1 && driver.hasCarEnterClip) {
       entry.elapsed = Math.min(CAR_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
-      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame, cabin.doorway);
-    } else if (this.exiting !== null) {
-      const t = Math.max(0, this.exiting - CAR_DOOR_WAIT) / CAR_ENTRY_DURATION;
-      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.doorway);
+      const p = THREE.MathUtils.clamp(entry.elapsed / CAR_ENTRY_DURATION, 0, 1);
+      const hBlend = THREE.MathUtils.smoothstep(p, 0.05, 0.58);
+      const vBlend = THREE.MathUtils.smoothstep(p, 0.18, 0.62);
+      driver.group.position.set(
+        THREE.MathUtils.lerp(entry.start.x, seat.x, hBlend),
+        THREE.MathUtils.lerp(entry.start.y, seat.y, vBlend),
+        THREE.MathUtils.lerp(entry.start.z, seat.z, hBlend),
+      );
+      driver.group.rotation.y = 0;
+      driver.carActionPose('car-enter', p);
+    } else if (this.exiting !== null && this.driverSide === -1 && driver.hasCarExitClip) {
+      const p = THREE.MathUtils.clamp(this.exiting / CAR_EXIT_DURATION, 0, 1);
+      const hBlend = THREE.MathUtils.smoothstep(p, 0.25, 0.85);
+      const vBlend = THREE.MathUtils.smoothstep(p, 0.35, 0.80);
+      driver.group.position.set(
+        THREE.MathUtils.lerp(seat.x, this.exitStart.x, hBlend),
+        THREE.MathUtils.lerp(seat.y, this.exitStart.y, vBlend),
+        THREE.MathUtils.lerp(seat.z, this.exitStart.z, hBlend),
+      );
+      driver.group.rotation.y = 0;
+      driver.carActionPose('car-exit', p);
     } else {
-      this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
-      this.entryFrame.seated = 1; this.entryFrame.duck = 0; this.entryFrame.legs = 1;
-    }
-    const moved = driver.group.position.distanceTo(this.entryFrame.position);
-    driver.group.position.copy(this.entryFrame.position);
-    driver.group.rotation.y = this.entryFrame.yaw;
-    if (entry && this.entryFrame.seated < .01 && this.entryFrame.duck < .01) {
-      driver.walk(dt, dt > 0 ? moved : 0, null, Math.sin(entry.elapsed * 20) * Math.min(1, moved / Math.max(dt * .12, 1e-6)) * .3);
-    } else {
-      driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline,
-        { yaw: this.entryFrame.yaw, legs: this.entryFrame.legs ?? 1, side: this.driverSide });
+      if (entry) {
+        entry.elapsed = Math.min(CAR_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
+        sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame, cabin.doorway);
+      } else if (this.exiting !== null) {
+        const t = Math.max(0, this.exiting - CAR_DOOR_WAIT) / CAR_ENTRY_DURATION;
+        sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.doorway);
+      } else {
+        this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
+        this.entryFrame.seated = 1; this.entryFrame.duck = 0; this.entryFrame.legs = 1;
+      }
+      const moved = driver.group.position.distanceTo(this.entryFrame.position);
+      driver.group.position.copy(this.entryFrame.position);
+      driver.group.rotation.y = this.entryFrame.yaw;
+      if (entry && this.entryFrame.seated < .01 && this.entryFrame.duck < .01) {
+        driver.walk(dt, dt > 0 ? moved : 0, null, Math.sin(entry.elapsed * 20) * Math.min(1, moved / Math.max(dt * .12, 1e-6)) * .3);
+      } else {
+        driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline,
+          { yaw: this.entryFrame.yaw, legs: this.entryFrame.legs ?? 1, side: this.driverSide });
+      }
     }
     if (entry && entry.elapsed >= CAR_ENTRY_DURATION) {
       const mesh = this.body.children[0];
