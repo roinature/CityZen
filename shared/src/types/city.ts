@@ -26,4 +26,6 @@ export interface CityState {
   emergencies?: CityEmergency[];
   /** Bus lines run from the city's bus depots. */
   busLines?: import('../logic/busLines.js').BusLine[];
+  /** Player-sculpted terrain deltas and editor-managed trees. */
+  terrainEdits?: import('../terrain/sculpt.js').TerrainEdits;
 }

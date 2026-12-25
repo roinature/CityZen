@@ -11,7 +11,11 @@ import {
   loadSiteRegion,
   tileKey,
   tileOf,
+  TERRAIN_WATER_LEVEL,
+  isNativeTreeCleared,
+  isTreeBlockedAt,
   type CityState,
+  type TerrainEdits,
   type Grid,
   type HeightField,
   type SiteId,
@@ -148,6 +152,8 @@ export class RegionView {
   private clearTimer = 0;
   private homeGrid: () => Grid | null = () => null;
   private homeWooded = true;
+  private homeTerrainEdits: TerrainEdits | undefined;
+  private homeTreeRevision = 0;
   /** The terrain scale the tiles were raised with, to notice the Terrain Height option changing. */
   private scale = terrainScale();
   private transportView = false;
@@ -282,7 +288,27 @@ export class RegionView {
   /** Hide the woods of the town on screen, as while looking at its pipes, wires or roads alone. */
   setHomeWooded(wooded: boolean): void {
     this.homeWooded = wooded;
-    if (this.siteId && this.home) this.woods.showPlot(tileKey(this.siteId, this.home), wooded);
+    const key = this.siteId && this.home ? tileKey(this.siteId, this.home) : 'home-editor';
+    this.woods.showPlot(key, wooded);
+  }
+
+  /** Update editor-managed trees and re-ground home-tile trees on the live sculpted terrain. */
+  setHomeTerrainEdits(edits: TerrainEdits | undefined, ground?: HeightField | null): void {
+    this.homeTerrainEdits = edits;
+    if (ground !== undefined) this.homeGround = ground;
+    this.homeTreeRevision++;
+    this.plantTrees();
+  }
+
+  /** Native procedural trees currently standing on the home tile (for spacing checks when planting). */
+  getHomeNativeTrees(): readonly { x: number; z: number }[] {
+    if (!this.siteId || !this.home) return [];
+    const grove = this.groves.get(tileKey(this.siteId, this.home));
+    if (!grove) return [];
+    const zones = this.homeTerrainEdits?.clearedTreeZones;
+    return zones?.length
+      ? grove.trees.filter(t => !isNativeTreeCleared(zones, t.x, t.z))
+      : grove.trees;
   }
 
   /** Whether one of the player's towns is drawn on the tile at this offset. */
@@ -656,9 +682,34 @@ export class RegionView {
    * screen's too, and fell those where something has been built since. The
    * road out of the town on screen runs through a gap in them.
    */
+  private buildEditorTrees(grid: Grid | null): CountryTree[] {
+    const raw = this.homeTerrainEdits?.trees;
+    if (!raw || raw.length === 0) return [];
+    const heightAt = this.homeGround ? (x: number, z: number) => this.homeGround!.heightAt(x, z) : undefined;
+    const out: CountryTree[] = [];
+    for (const t of raw) {
+      if (grid && isTreeBlockedAt(grid, t.x, t.z, heightAt)) continue;
+      const y = heightAt ? heightAt(t.x, t.z) : 0;
+      if (y < TERRAIN_WATER_LEVEL) continue;
+      out.push({
+        x: t.x * CELL_SIZE,
+        y,
+        z: t.z * CELL_SIZE,
+        pine: t.pine,
+        angle: t.angle,
+        scale: t.scale,
+        color: t.color,
+        roll: t.roll,
+        shade: t.shade,
+      });
+    }
+    return out;
+  }
+
   private plantTrees(): void {
     const wanted = new Set<string>();
-    if (this.siteId && this.home && this.scale > 0 && hasSiteRegion(this.siteId)) {
+    const hasRegionWoods = Boolean(this.siteId && this.home && this.scale > 0 && hasSiteRegion(this.siteId));
+    if (hasRegionWoods && this.siteId && this.home) {
       const siteId = this.siteId;
       this.woods.setSite(siteId);
       const plots = [
@@ -670,6 +721,7 @@ export class RegionView {
       ];
       for (const { key, dx, dz, tile, grid } of plots) {
         wanted.add(key);
+        const isHome = dx === 0 && dz === 0;
         let grove = this.groves.get(key);
         if (grove?.scale !== this.scale) {
           // In the tile's own cells, so going to another town only moves them.
@@ -678,15 +730,52 @@ export class RegionView {
           this.groves.set(key, grove);
         }
         const road = dx === 0 && dz > 0;
-        const cleared = `${road}:${grid ? builtHash(grid) : ''}`;
+        const cleared = isHome
+          ? `${road}:${grid ? builtHash(grid) : ''}:rev${this.homeTreeRevision}`
+          : `${road}:${grid ? builtHash(grid) : ''}`;
         if (cleared !== grove.cleared) {
           grove.cleared = cleared;
-          this.woods.setPlot(key, grove.trees.filter(tree =>
-            !(road && Math.abs(tree.x - ENTRANCE_X) < ROAD_GAP)
-            && (!grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE))));
+          if (isHome) {
+            const zones = this.homeTerrainEdits?.clearedTreeZones;
+            const homeField = this.homeGround;
+            const nativeTrees: CountryTree[] = [];
+            for (const tree of grove.trees) {
+              const cx = tree.x / CELL_SIZE;
+              const cz = tree.z / CELL_SIZE;
+              if (grid && !unbuilt(grid, cx, cz)) continue;
+              if (isNativeTreeCleared(zones, cx, cz)) continue;
+              const y = homeField ? homeField.heightAt(cx, cz) : tree.y;
+              if (y < TERRAIN_WATER_LEVEL) continue;
+              nativeTrees.push(homeField ? { ...tree, y } : tree);
+            }
+            const editorTrees = this.buildEditorTrees(grid);
+            this.woods.setPlot(key, editorTrees.length ? [...nativeTrees, ...editorTrees] : nativeTrees);
+          } else {
+            this.woods.setPlot(key, grove.trees.filter(tree =>
+              !(road && Math.abs(tree.x - ENTRANCE_X) < ROAD_GAP)
+              && (!grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE))));
+          }
         }
         this.woods.movePlot(key, dx * SIZE, dz * SIZE);
         this.woods.showPlot(key, !!dx || !!dz || this.homeWooded);
+      }
+    } else {
+      // Flat city or unloaded region: still render editor-planted trees via Woods!
+      const grid = this.homeGrid();
+      const editorTrees = this.buildEditorTrees(grid);
+      if (editorTrees.length > 0) {
+        const key = 'home-editor';
+        wanted.add(key);
+        this.woods.setSite(this.siteId ?? undefined);
+        const cleared = `editor:${grid ? builtHash(grid) : ''}:rev${this.homeTreeRevision}`;
+        let grove = this.groves.get(key);
+        if (!grove || grove.cleared !== cleared) {
+          grove = { trees: editorTrees, scale: this.scale, cleared };
+          this.groves.set(key, grove);
+          this.woods.setPlot(key, editorTrees);
+        }
+        this.woods.movePlot(key, 0, 0);
+        this.woods.showPlot(key, this.homeWooded);
       }
     }
     for (const key of [...this.groves.keys()]) {

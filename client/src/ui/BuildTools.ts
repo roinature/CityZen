@@ -1,10 +1,11 @@
 import { TOOL_ICONS } from './ToolbarIcons.js';
 
-export type ToolMode = 'pointer' | 'bulldoze' | 'build';
+export type ToolMode = 'pointer' | 'bulldoze' | 'build' | 'terrain';
 
 export class BuildTools {
   private pointer: HTMLButtonElement;
   private bulldoze: HTMLButtonElement;
+  private terrain: HTMLButtonElement;
   private brush: HTMLDivElement;
   private brushButtons: HTMLButtonElement[] = [];
   private brushSize = 1;
@@ -45,7 +46,15 @@ export class BuildTools {
     }
 
     bulldozeRow.append(this.bulldoze, this.brush);
-    parent.append(this.pointer, bulldozeRow);
+
+    this.terrain = this.createIconButton(
+      'Terrain',
+      'Sculpt hills, basins & trees',
+      TOOL_ICONS.terrain,
+      () => onToolChange('terrain'),
+    );
+
+    parent.append(this.pointer, bulldozeRow, this.terrain);
     this.setActiveMode('pointer');
   }
 
@@ -75,6 +84,7 @@ export class BuildTools {
   setActiveMode(mode: ToolMode, showBrush = true): void {
     this.pointer.setAttribute('aria-pressed', String(mode === 'pointer'));
     this.bulldoze.setAttribute('aria-pressed', String(mode === 'bulldoze'));
+    this.terrain.setAttribute('aria-pressed', String(mode === 'terrain'));
     this.brush.hidden = mode !== 'bulldoze' || !showBrush;
   }
 }

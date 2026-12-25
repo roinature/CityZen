@@ -4,6 +4,7 @@ import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
+import { sanitizeTerrainEdits, type TerrainEdits } from '../terrain/sculpt.js';
 import { newId } from './id.js';
 import { MAX_CITY_NAME_LENGTH, type CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
@@ -1210,6 +1211,14 @@ export class CityRoom {
     return { success: true, lineId: line.id, cost };
   }
 
+  setTerrainEdits(input: unknown): { success: boolean; terrainEdits?: TerrainEdits; error?: string } {
+    const clean = sanitizeTerrainEdits(input, this.state.grid.length);
+    this.state.terrainEdits = clean;
+    this.state.updatedAt = Date.now();
+    this.onMutated();
+    return { success: true, terrainEdits: clean };
+  }
+
   deleteBusLine(lineId: string): { success: boolean; error?: string } {
     const lines = this.state.busLines ?? [];
     if (!lines.some(l => l.id === lineId)) return { success: false, error: 'That bus line no longer exists' };
@@ -1389,6 +1398,7 @@ export class CityRoom {
       tick: 0,
       emergencies: [],
       busLines: [],
+      terrainEdits: undefined,
       updatedAt: Date.now(),
     };
 
@@ -1414,6 +1424,7 @@ export class CityRoom {
       tick: 0,
       emergencies: [],
       busLines: [],
+      terrainEdits: undefined,
       updatedAt: Date.now(),
     };
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;

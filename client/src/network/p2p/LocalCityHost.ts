@@ -991,6 +991,11 @@ export class LocalCityHost {
         if (res.success) this.markDirty();
         return res;
       }
+      case 'terrainEdits': {
+        const res = room.setTerrainEdits(args.edits);
+        if (res.success) this.markDirty();
+        return res;
+      }
       case 'tax': {
         const res = args.taxRates ? room.setTaxRates(args.taxRates) : room.setTaxRate(args.taxRate);
         if (res.success) this.markDirty();

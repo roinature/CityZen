@@ -37,8 +37,8 @@ const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
   'Israel', 'Spain', 'Greece', 'Italy', 'Turkey', 'Morocco', 'Egypt', 'United Arab Emirates',
 ]);
 
-function kindsFor(siteId: SiteId): TreeKind[] {
-  return MEDITERRANEAN_COUNTRIES.has(getSite(siteId)?.country ?? '') ? MEDITERRANEAN : LEAFY;
+function kindsFor(siteId?: SiteId): TreeKind[] {
+  return MEDITERRANEAN_COUNTRIES.has(siteId ? (getSite(siteId)?.country ?? '') : '') ? MEDITERRANEAN : LEAFY;
 }
 
 interface WoodPart {
@@ -409,7 +409,7 @@ export class Woods {
   }
 
   /** The trees to draw for a site; fetches them the first time. */
-  setSite(siteId: SiteId): void {
+  setSite(siteId?: SiteId): void {
     const kinds = kindsFor(siteId);
     if (kinds === this.kinds) return;
     this.clear();

@@ -13,6 +13,11 @@ export const TOOL_ICONS = {
     '<rect x="3" y="16" width="11" height="3" rx="1.5"/>' +
     '<path d="M8 8V6"/>',
   ),
+  terrain: svg(
+    '<path d="M2.5 18.5 8.5 9.5l4.2 5.2 2.8-3.4 6 7.2H2.5Z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M17.5 4.5 15 8.5h5l-2.5-4Z" fill="currentColor" fill-opacity="0.28"/>' +
+    '<path d="M17.5 8.5v2.2"/>',
+  ),
 } as const;
 
 /** Rolls another random town name */
