@@ -6,7 +6,7 @@ import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
 import {
-  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, isRailStation, isStarterEntranceRoad,
+  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, hasMarinaSuperyachtAccess, isRailStation, isStarterEntranceRoad,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -947,7 +947,8 @@ export class CityRenderer {
         ? findDepotDriveway(building, roads).facing
         : 'S';
       const foundationInset = civicBay ? this.buildings.getFoundationInset(buildingFootprint(building)) : undefined;
-      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}`;
+      const superyachtAccess = grid && hasMarinaSuperyachtAccess(grid, building);
+      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {

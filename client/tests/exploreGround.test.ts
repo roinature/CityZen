@@ -285,7 +285,7 @@ test('a walker runs off the bank into the water and swims, then climbs back out'
   walker.dispose(); swimmer.dispose();
 });
 
-test('walkers can cross from raised shore onto the cargo quay and marina fingers', async () => {
+test('walkers can cross from raised shore onto the cargo quay and marina berths', async () => {
   const { createServiceModel, modelObstacles } = await import('../src/world/ServiceModels.ts');
   const { connectWaterfrontToShore } = await import('../src/world/MaritimeModels.ts');
   const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
@@ -303,7 +303,7 @@ test('walkers can cross from raised shore onto the cargo quay and marina fingers
     const world = new ExploreWorld({} as never, {} as never, {} as never, () => map);
     world.sync({ grid, buildings: [building] } as never);
     const walker = Object.create(WalkTraveller.prototype);
-    const deckEnd = type === BuildingType.WATERFRONT_MARINA ? 12.55 : 14.1;
+    const deckEnd = type === BuildingType.WATERFRONT_MARINA ? 9.5 : 14.1;
     const rear = type === BuildingType.WATERFRONT_MARINA ? 22 : 23;
 
     let feet = .01;

@@ -667,7 +667,7 @@ export function getWaterfrontBasin(
   const marina = type === BuildingType.WATERFRONT_MARINA;
   if (!marina && type !== BuildingType.WATERFRONT_PORT) return undefined;
   const { w, d } = getEffectiveSize(type, orientation);
-  const length = marina ? 8 : 10;
+  const length = marina ? 14 : 10;
   const extra = marina ? 1 : 2;
   switch (facing) {
     case 'N': return { x: pos.x - extra, z: pos.z - length, w: w + extra * 2, d: length };
@@ -689,6 +689,14 @@ export function waterfrontBasinIsClear(
     }
   }
   return true;
+}
+
+/** A saved marina keeps its original slips if its offshore extension would be obstructed. */
+export function hasMarinaSuperyachtAccess(grid: Grid, building: PlacedBuilding): boolean {
+  if (building.type !== BuildingType.WATERFRONT_MARINA) return false;
+  const { position, type, orientation } = building;
+  const facing = getWaterfrontFacing(grid, position, type, orientation, true);
+  return !!facing && waterfrontBasinIsClear(grid, getWaterfrontBasin(position, type, facing, orientation), building.id);
 }
 
 /**

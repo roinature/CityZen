@@ -182,7 +182,7 @@ export type { Bridge, BridgeLook } from './logic/bridges.js';
 export {
   canPlaceBuilding, canReplace, canRezone, canUpgradeRoad, getRoadUpgradeCredit, clearGridBuilding, createEmptyGrid, findGridBuildingToDemolish, getBridgeCells, getEffectiveSize,
   getPlacementCost, getRailStationTrackRow, isRailStationFlipped, getReplacedBuildings, getReplacedRoads, getRoadGradingCells, STATION_NEEDS_TRACK,
-  getWaterfrontFacing, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
+  getWaterfrontFacing, hasMarinaSuperyachtAccess, levelRoadTerrain, normalizeGridSlots, replacesRoads, resolveWaterfrontOrientation, setGridBuilding,
 } from './logic/placement.js';
 export type { PlacementCostQuote, PlacementResult, WaterfrontFacing } from './logic/placement.js';
 export {

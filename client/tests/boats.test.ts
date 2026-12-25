@@ -46,8 +46,8 @@ test('WaterNetwork discovers berths and BoatManager navigates boats to dock at p
   assert.equal(room.placeBuilding('p1', { x: 21, z: 40 }, BuildingType.WATERFRONT_DOCK).success, true);
 
   const net = new WaterNetwork(room.state.grid, room.state.buildings);
-  // Two cargo berths, one ferry slip, twenty marina slips, and one fishing berth.
-  assert.equal(net.berths.length, 24);
+  // Two cargo berths, one ferry slip, twenty-one marina berths, and one fishing berth.
+  assert.equal(net.berths.length, 25);
   assert.ok(net.edgeGates.length >= 6);
 
   const scene = new THREE.Scene();
@@ -76,7 +76,7 @@ test('WaterNetwork discovers berths and BoatManager navigates boats to dock at p
   // Demolishing a port cleanly releases its berth and lets docked boats depart
   room.demolishBuilding({ x: 20, z: 14 });
   manager.update(0.05, room.state);
-  assert.equal(manager.getBerths().length, 22);
+  assert.equal(manager.getBerths().length, 23);
 
   manager.clear();
   assert.equal(manager.getBoats().length, 0);
@@ -231,7 +231,7 @@ test('vessels under way stir the sea while it is drawn, and the flat wake steps 
   assert.equal(scene.getObjectByName('boat-spray'), undefined);
 });
 
-test('all twenty marina slips and both freight berths can complete a vessel visit', () => {
+test('all twenty regular marina slips, the superyacht berth and both freight berths can complete a vessel visit', () => {
   const room = buildCoastalCity();
   assert.ok(room.placeBuilding('p1', { x: 21, z: 32 }, BuildingType.WATERFRONT_MARINA).success);
   assert.ok(room.placeBuilding('p1', { x: 20, z: 14 }, BuildingType.WATERFRONT_PORT).success);
@@ -240,9 +240,12 @@ test('all twenty marina slips and both freight berths can complete a vessel visi
   sim.syncNetwork(room.state);
   const marina = manager.getBerths().filter(b => b.buildingType === BuildingType.WATERFRONT_MARINA);
   const freight = manager.getBerths().filter(b => b.buildingType === BuildingType.WATERFRONT_PORT);
-  assert.equal(marina.length, 20);
+  const superyachtBerths = marina.filter(b => b.allowedKinds.includes('superyacht'));
+  assert.equal(superyachtBerths.length, 1);
+  assert.deepEqual(superyachtBerths[0].allowedKinds, ['superyacht']);
+  assert.equal(marina.filter(b => b.allowedKinds.includes('sailboat') && b.allowedKinds.includes('yacht')).length, 20);
   assert.equal(freight.length, 2);
-  assert.equal(new Set(marina.map(b => `${b.x},${b.z}`)).size, 20);
+  assert.equal(new Set(marina.map(b => `${b.x},${b.z}`)).size, 21);
   for (const berth of [...marina, ...freight]) {
     const boat = sim.spawnInbound(sim.network, berth);
     assert.ok(boat, `Vessels can reach ${berth.id}`);
@@ -266,4 +269,14 @@ test('all twenty marina slips and both freight berths can complete a vessel visi
     sim.boats.pop();
   }
   manager.clear();
+});
+
+test('a saved marina with a blocked outer approach keeps its twenty regular slips', () => {
+  const room = buildCoastalCity();
+  assert.ok(room.placeBuilding('p1', { x: 21, z: 32 }, BuildingType.WATERFRONT_MARINA).success);
+  room.state.grid[10][33].terrain = undefined;
+  const network = new WaterNetwork(room.state.grid, room.state.buildings);
+  assert.equal(network.berths.length, 20);
+  const model = createServiceModel(room.state.buildings[0], CITY_STYLES.classic, room.state.grid);
+  assert.equal(model.getObjectByName('berth-superyacht'), undefined);
 });

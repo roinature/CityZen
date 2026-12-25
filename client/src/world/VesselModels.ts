@@ -14,7 +14,7 @@ export const VESSEL_MODELS: readonly VesselModel[] = [
   { id: 'salpa-soleil-20', name: 'Salpa Soleil 20', kind: 'yacht', description: 'A rigid inflatable motorboat that uses the marina slips.' },
   { id: 'cabin-fishing-boat', name: 'Cabin fishing boat', kind: 'fishing', description: 'A working fishing boat with a forward wheelhouse.' },
   { id: 'utility-skiff', name: 'Utility skiff', kind: 'fishing', description: 'An open workboat in the fishing fleet.' },
-  { id: 'superyacht', name: 'Superyacht', kind: 'superyacht', description: 'A larger pleasure vessel that cruises in open water.' },
+  { id: 'superyacht', name: 'Superyacht', kind: 'superyacht', description: 'A larger pleasure vessel that cruises open water and visits the outer marina berth.' },
 ];
 
 interface VesselTemplate {

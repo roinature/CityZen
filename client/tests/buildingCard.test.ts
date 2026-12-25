@@ -160,7 +160,7 @@ test('BoatManager reports waterfront berth status and dispatches inbound vessels
   const boats = new BoatManager(scene);
 
   const status0 = boats.getBuildingMaritimeStatus(marina.id, room.state);
-  assert.ok(status0.totalBerths >= 1, 'marina exposes navigable berths');
+  assert.equal(status0.totalBerths, 21, 'marina exposes twenty slips and the outer berth');
   assert.equal(status0.occupiedBerths, 0);
 
   const called = boats.dispatchVesselToBuilding(marina.id, room.state);
@@ -170,6 +170,7 @@ test('BoatManager reports waterfront berth status and dispatches inbound vessels
   assert.equal(status1.occupiedBerths, 1);
   assert.equal(status1.vessels.length, 1);
   assert.equal(status1.vessels[0].phase, 'cruising');
+  assert.equal(status1.vessels[0].kind, 'superyacht');
 });
 
 test('GridRaycaster.pickBuilding selects 3D buildings and bridges, and ignores roads on land', () => {

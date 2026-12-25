@@ -4,7 +4,8 @@ import { BUILDING_DEFS, BuildingType, CELL_SIZE, type Grid, type HeightField } f
 import { rampGeometry } from './FoundationRamps.js';
 import {
   CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
-  MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH, MARITIME_DECK_TOP, maritimeDeckExtent, maritimeSlots,
+  MARINA_OUTER_PIER_END, MARINA_OUTER_PIER_WIDTH, MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH,
+  MARITIME_DECK_TOP, maritimeDeckExtent, maritimeSlots,
 } from './MaritimeLayout.js';
 
 interface MaritimeKit {
@@ -84,7 +85,7 @@ function crane(k: MaritimeKit, x: number, edgeZ: number): void {
 }
 
 /** Record each walking surface and solid before decorative meshes are batched. */
-function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
+function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number, superyachtAccess: boolean): void {
   const cargo = type === BuildingType.WATERFRONT_PORT;
   const shore = -d / 2;
   const top = MARITIME_DECK_TOP;
@@ -104,7 +105,7 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
   cabin(k, cabinX, d * .24, cabinWidth, cabinDepth, cargo ? .48 : .35, 0xaeb5b0, top);
   collisionBoxes.push({ x: cabinX, z: d * .24, w: cabinWidth + .04, d: cabinDepth + .04, top: top + .52 });
 
-  for (const slot of maritimeSlots(type)) {
+  for (const slot of maritimeSlots(type, superyachtAccess)) {
     const marker = new THREE.Object3D();
     marker.name = `berth-${slot.suffix}`;
     marker.position.set(slot.alongOffset, .012, shore - slot.outDist);
@@ -166,6 +167,20 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
       k.box(MARINA_SPINE_WIDTH, .002, .009, 0x625b4c, 0, top, shore - out);
     }
     for (const out of [.36, 2.9, 5.62, 7.26]) lamp(k, -.35, shore - out, top);
+    if (superyachtAccess) {
+      const width = MARINA_OUTER_PIER_WIDTH;
+      const length = MARINA_OUTER_PIER_END - MARINA_PIER_LENGTH;
+      const z = shore - MARINA_PIER_LENGTH - length / 2;
+      deck(width, length + .04, 0, z + .02, TIMBER, .12);
+      k.box(.05, .005, length - .1, SAFETY, width / 2 - .1, top, z);
+      for (const out of [8.06, 8.63, 9.2, 9.77, 10.34]) {
+        const berthZ = shore - out;
+        k.cylinder(.04, .05, .46, STEEL, -width / 2 + .13, top - .46, berthZ);
+        bollard(k, width / 2 - .12, berthZ, top);
+        k.box(.07, .11, .17, RUBBER, width / 2, top - .095, berthZ);
+      }
+      lamp(k, -.4, shore - 10.28, top);
+    }
   }
 }
 
@@ -215,10 +230,10 @@ export function connectWaterfrontToShore(model: THREE.Group, type: BuildingType,
 }
 
 /** Working waterfront structures: the sea is local -Z, exactly as in maritimeSlots. */
-export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
+export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number, d: number, superyachtAccess = true): void {
   k.group.name = `maritime-${type}`;
   if (type === BuildingType.WATERFRONT_PORT || type === BuildingType.WATERFRONT_MARINA) {
-    buildExpandedWaterfront(type, k, w, d);
+    buildExpandedWaterfront(type, k, w, d, superyachtAccess);
   } else {
     buildLegacyWaterfront(type, k, w, d);
   }

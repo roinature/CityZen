@@ -5,7 +5,7 @@ import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, isWaterfront,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isWaterfront,
   type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -413,7 +413,6 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   },
   [BuildingType.TRANS_HARBOR]: (kit, w, d) => buildMaritimeModel(BuildingType.TRANS_HARBOR, kit, w, d),
   [BuildingType.WATERFRONT_DOCK]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_DOCK, kit, w, d),
-  [BuildingType.WATERFRONT_MARINA]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_MARINA, kit, w, d),
   [BuildingType.WATERFRONT_FERRY]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_FERRY, kit, w, d),
   [BuildingType.WATERFRONT_PORT]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_PORT, kit, w, d),
 
@@ -585,7 +584,7 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
 };
 
 export function hasServiceModel(type: BuildingType): boolean {
-  return type in MODELS;
+  return type === BuildingType.WATERFRONT_MARINA || type in MODELS;
 }
 
 const GREEN = new Set<BuildingType>([
@@ -656,6 +655,7 @@ export function buildServiceModelMesh(
   drivewayFacing?: DrivewayFacing,
   level = 0,
   flipped = false,
+  superyachtAccess = true,
 ): THREE.Group {
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
   const resolvedFacing: WaterfrontFacing | undefined = facing
@@ -675,7 +675,8 @@ export function buildServiceModelMesh(
   } else if (!waterfront && !OWN_GROUND.has(type)) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  MODELS[type]?.(kit, w, d, level);
+  if (type === BuildingType.WATERFRONT_MARINA) buildMaritimeModel(type, kit, w, d, superyachtAccess);
+  else MODELS[type]?.(kit, w, d, level);
   if (!railStation && level > 0) TIERS[type]?.(kit, w, d, level);
   kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing, flipped);
   kit.group.scale.setScalar(CELL_SIZE);
@@ -791,6 +792,7 @@ export function createServiceModel(
     : undefined;
   const group = buildServiceModelMesh(
     building.type, style, building.orientation, facing, drivewayFacing, building.upgradeLevel ?? 0, building.flipped,
+    !grid || hasMarinaSuperyachtAccess(grid, building),
   );
   group.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
   group.userData.entrance = planEntrance(building, group.rotation.y);
