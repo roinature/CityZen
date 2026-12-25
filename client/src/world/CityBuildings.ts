@@ -680,31 +680,6 @@ export class CityBuildings {
   revision = 0;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
-  constructor() {
-    onResidentialModelsChanged(({ type, id }) => {
-      if (type === 'added') {
-        if (typeof window === 'undefined' || this.requestedModels.has(id)) return;
-        this.requestedModels.add(id);
-        this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
-      } else {
-        this.requestedModels.delete(id);
-        this.loading.delete(id);
-        const old = this.residentialModels.get(id);
-        if (old) {
-          for (const variant of old) {
-            for (const part of variant.parts) {
-              part.geometry.dispose();
-              part.material.dispose();
-            }
-          }
-          this.residentialModels.delete(id);
-        }
-        const latest = this.latestBuild;
-        if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
-      }
-    });
-  }
-
   private requestResidentialModels(featuredApartment = false): void {
     // Node-side procedural previews and tests do not fetch browser assets.
     if (typeof window === 'undefined') return;
@@ -762,6 +737,28 @@ export class CityBuildings {
     this.group.name = 'city-buildings';
     this.transportPlinths.name = 'transport-plinths';
     this.transportPlinths.visible = false;
+    onResidentialModelsChanged(({ type, id }) => {
+      if (type === 'added') {
+        if (typeof window === 'undefined' || this.requestedModels.has(id)) return;
+        this.requestedModels.add(id);
+        this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
+      } else {
+        this.requestedModels.delete(id);
+        this.loading.delete(id);
+        const old = this.residentialModels.get(id);
+        if (old) {
+          for (const variant of old) {
+            for (const part of variant.parts) {
+              part.geometry.dispose();
+              part.material.dispose();
+            }
+          }
+          this.residentialModels.delete(id);
+        }
+        const latest = this.latestBuild;
+        if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
+      }
+    });
   }
 
   setPascalDesign(lotId: string, building: PascalBuilding): void {

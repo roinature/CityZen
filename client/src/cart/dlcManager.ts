@@ -1,0 +1,261 @@
+import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
+import {
+  registerDLCResidentialModel,
+  unregisterDLCResidentialModel,
+} from '../world/ResidentialModels.js';
+
+/** Metadata exposed by pngcart for each mounted DLC cart. */
+export interface PngCartDLC {
+  id: string;
+  title: string;
+  version?: string;
+  author?: string;
+  /** Same-origin URL prefix where the DLC's files are served, e.g. "/__dlc/<id>/". */
+  base: string;
+  /** Relative paths of all files inside the DLC cart. */
+  files: string[];
+}
+
+export interface PngCartAPI {
+  readonly dlcs: PngCartDLC[];
+  getDLC(id: string): PngCartDLC | null;
+  onDLCChange(fn: (event: { type: 'added' | 'removed'; dlc: PngCartDLC; dlcs: PngCartDLC[] }) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    pngcart?: PngCartAPI;
+  }
+}
+
+export interface DLCBuildingSpec {
+  id: string;
+  name?: string;
+  description?: string;
+  /** Relative path to a .glb/.gltf inside the DLC cart. */
+  file: string;
+  /** Lot footprint in CityZen grid cells (defaults to 3x3). */
+  footprint?: { w: number; d: number };
+  /** Currently supports "residential" (default). */
+  kind?: 'residential';
+}
+
+export interface DLCGallerySpec {
+  id: string;
+  name: string;
+  category?: GalleryModel['category'];
+  description?: string;
+  /** Relative path to a .glb/.gltf inside the DLC cart. */
+  file: string;
+}
+
+/** Optional pack.json manifest placed at the root of a CityZen DLC cart. */
+export interface CityZenDLCPack {
+  buildings?: DLCBuildingSpec[];
+  gallery?: DLCGallerySpec[];
+  /** Optional ES module relative path (e.g. "plugin.js") exporting activate(ctx)/deactivate(ctx). */
+  module?: string;
+}
+
+export interface DLCPluginContext {
+  dlc: PngCartDLC;
+  pack: CityZenDLCPack;
+  base: string;
+  registerResidentialModel: typeof registerDLCResidentialModel;
+  addGalleryModels: (models: readonly GalleryModel[]) => void;
+  notify: (message: string) => void;
+}
+
+interface DLCPluginModule {
+  activate?: (ctx: DLCPluginContext) => void | Promise<void>;
+  deactivate?: (ctx: DLCPluginContext) => void | Promise<void>;
+}
+
+interface MountedRecord {
+  dlc: PngCartDLC;
+  pack: CityZenDLCPack;
+  residentialIds: string[];
+  plugin?: { mod: DLCPluginModule; ctx: DLCPluginContext };
+}
+
+export interface DLCManagerOptions {
+  addGalleryModels?: (models: readonly GalleryModel[]) => void;
+  removeGalleryModels?: (dlcId: string) => void;
+  notify?: (message: string) => void;
+  fetchFn?: typeof fetch;
+  importFn?: (url: string) => Promise<DLCPluginModule>;
+}
+
+function titleFromFile(file: string): string {
+  const base = file.split('/').pop()?.replace(/\.[^.]+$/, '') ?? file;
+  return base.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function resolveDLCUrl(base: string, rel: string): string {
+  const cleanBase = base.endsWith('/') ? base : `${base}/`;
+  return `${cleanBase}${rel.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Connects CityZen to pngcart's multi-DLC extension slot (`window.pngcart`).
+ * Loads mounted DLCs at startup and hot-loads/hot-unloads them live when the
+ * player toggles DLC carts in Cart Launcher.
+ */
+export class DLCManager {
+  private readonly mounted = new Map<string, MountedRecord>();
+  private unsubscribe?: () => void;
+  private readonly fetchFn: typeof fetch;
+  private readonly importFn: (url: string) => Promise<DLCPluginModule>;
+
+  constructor(private readonly options: DLCManagerOptions = {}) {
+    this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));
+    this.importFn = options.importFn ?? (url => import(/* @vite-ignore */ url) as Promise<DLCPluginModule>);
+  }
+
+  /** Returns currently mounted DLC records. */
+  list(): PngCartDLC[] {
+    return [...this.mounted.values()].map(r => r.dlc);
+  }
+
+  /** Start listening to `window.pngcart` and mount any already-attached DLCs. */
+  async start(api: PngCartAPI | undefined = typeof window !== 'undefined' ? window.pngcart : undefined): Promise<void> {
+    if (!api) return;
+    this.stop();
+    this.unsubscribe = api.onDLCChange(event => {
+      if (event.type === 'added') {
+        void this.mount(event.dlc, true);
+      } else if (event.type === 'removed') {
+        void this.unmount(event.dlc.id, true);
+      }
+    });
+    for (const dlc of api.dlcs) {
+      await this.mount(dlc, false);
+    }
+  }
+
+  stop(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+  }
+
+  async mount(dlc: PngCartDLC, isHot = false): Promise<void> {
+    if (this.mounted.has(dlc.id)) {
+      await this.unmount(dlc.id, false);
+    }
+    const pack = await this.readPack(dlc);
+    const residentialIds: string[] = [];
+    const galleryModels: GalleryModel[] = [];
+
+    for (const b of pack.buildings ?? []) {
+      const fullId = `${dlc.id}:${b.id}`;
+      const url = resolveDLCUrl(dlc.base, b.file);
+      const footprint = b.footprint ?? { w: 3, d: 3 };
+      if (!b.kind || b.kind === 'residential') {
+        registerDLCResidentialModel(fullId, url, footprint);
+        residentialIds.push(fullId);
+      }
+      galleryModels.push({
+        id: `dlc/${fullId}`,
+        name: b.name || titleFromFile(b.file),
+        category: 'Buildings',
+        description: b.description || `${dlc.title} DLC building.`,
+        url,
+        dlcId: dlc.id,
+      });
+    }
+
+    for (const g of pack.gallery ?? []) {
+      galleryModels.push({
+        id: `dlc/${dlc.id}:${g.id}`,
+        name: g.name,
+        category: g.category ?? 'DLC',
+        description: g.description || `${dlc.title} DLC asset.`,
+        url: resolveDLCUrl(dlc.base, g.file),
+        dlcId: dlc.id,
+      });
+    }
+
+    // Auto-discover .glb/.gltf files when a DLC has no explicit pack.json entries.
+    if (!pack.buildings?.length && !pack.gallery?.length) {
+      for (const file of dlc.files) {
+        if (!/\.(glb|gltf)$/i.test(file)) continue;
+        galleryModels.push({
+          id: `dlc/${dlc.id}:${file}`,
+          name: titleFromFile(file),
+          category: 'DLC',
+          description: `3D asset from ${dlc.title}.`,
+          url: resolveDLCUrl(dlc.base, file),
+          dlcId: dlc.id,
+        });
+      }
+    }
+
+    if (galleryModels.length) {
+      this.options.addGalleryModels?.(galleryModels);
+    }
+
+    const record: MountedRecord = { dlc, pack, residentialIds };
+    this.mounted.set(dlc.id, record);
+
+    if (pack.module) {
+      try {
+        const mod = await this.importFn(resolveDLCUrl(dlc.base, pack.module));
+        const ctx: DLCPluginContext = {
+          dlc,
+          pack,
+          base: dlc.base,
+          registerResidentialModel: (id, url, fp) => {
+            const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
+            registerDLCResidentialModel(fullId, url, fp);
+            if (!record.residentialIds.includes(fullId)) record.residentialIds.push(fullId);
+          },
+          addGalleryModels: models => this.options.addGalleryModels?.(models.map(m => ({ ...m, dlcId: dlc.id }))),
+          notify: msg => this.options.notify?.(msg),
+        };
+        record.plugin = { mod, ctx };
+        await mod.activate?.(ctx);
+      } catch (err) {
+        console.warn(`CityZen DLC "${dlc.id}" module failed to load:`, err);
+      }
+    }
+
+    if (isHot) {
+      this.options.notify?.(`DLC loaded: ${dlc.title}`);
+    }
+  }
+
+  async unmount(dlcId: string, isHot = false): Promise<void> {
+    const record = this.mounted.get(dlcId);
+    if (!record) return;
+    this.mounted.delete(dlcId);
+
+    if (record.plugin) {
+      try {
+        await record.plugin.mod.deactivate?.(record.plugin.ctx);
+      } catch (err) {
+        console.warn(`CityZen DLC "${dlcId}" deactivate error:`, err);
+      }
+    }
+    for (const id of record.residentialIds) {
+      unregisterDLCResidentialModel(id);
+    }
+    this.options.removeGalleryModels?.(dlcId);
+
+    if (isHot) {
+      this.options.notify?.(`DLC unloaded: ${record.dlc.title}`);
+    }
+  }
+
+  private async readPack(dlc: PngCartDLC): Promise<CityZenDLCPack> {
+    if (!dlc.files.includes('pack.json')) return {};
+    try {
+      const res = await this.fetchFn(resolveDLCUrl(dlc.base, 'pack.json'));
+      if (!res.ok) return {};
+      const parsed = (await res.json()) as CityZenDLCPack;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) {
+      console.warn(`CityZen DLC "${dlc.id}" pack.json unreadable:`, err);
+      return {};
+    }
+  }
+}

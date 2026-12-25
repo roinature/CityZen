@@ -81,6 +81,7 @@ import { findShops } from './agent/findShops.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
+import { DLCManager } from './cart/dlcManager.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -2624,6 +2625,13 @@ const modelGallery = new ModelGallery(uiRoot, () => gameMenu.show(), () => {
   const streets = cityState ? collectStreets(cityState.buildings, cityState.streetNaming) : [];
   return [streets.find(s => s.axis === 'x')?.name ?? 'Your street', streets.find(s => s.axis === 'z')?.name ?? 'Your avenue'];
 });
+
+const dlcManager = new DLCManager({
+  addGalleryModels: models => modelGallery.addModels(models),
+  removeGalleryModels: dlcId => modelGallery.removeModelsByDLC(dlcId),
+  notify: msg => footerIndicator.toast(msg, 3000),
+});
+void dlcManager.start();
 
 // --- ESC key handler ---
 window.addEventListener('keydown', (e) => {
