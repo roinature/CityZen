@@ -4,7 +4,7 @@ import { CAR_SCALE } from './CarScale.js';
 import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
 import { vehicleCabin } from './VehicleCabins.js';
 import { seatedWorker } from './people/SeatedWorkers.js';
-import type { WorkerRole } from './people/WorkerAssignments.js';
+import type { SeatedRole } from './people/SeatedWorkers.js';
 
 /**
  * The people inside ambient traffic: a driver in every car on the road, and
@@ -33,15 +33,15 @@ const SERVICE_SCALE = .9;
  * glass in the wrapper's units, and how many ride up front. A cab and a bus
  * carry only their driver; their passengers are real ones. The fire engine
  * has none: its windows are painted on, so no one could be seen inside.
- * A crew are the same workers who get out at the scene (see WorkerFigures); a cab
- * or bus driver, with no uniform of their own, is the gardener in plain work clothes.
+ * A crew are the same workers who get out at the scene (see WorkerFigures); a cab,
+ * bus or lorry has its own driver.
  */
-const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean; worker?: WorkerRole }> = {
+const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean; worker?: SeatedRole }> = {
   police: { seat: [-.011, .037, .04], roof: .134, crew: 2, worker: 'police' },
-  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true, worker: 'farm' },
+  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true, worker: 'taxi' },
   ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true, worker: 'medical' },
   garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true, worker: 'construction' },
-  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true, worker: 'farm' },
+  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true, worker: 'bus' },
 };
 /**
  * A solid body (one with no cab modelled inside) hides anyone seated in it, so
@@ -118,7 +118,7 @@ interface Layout {
   /** The body is solid behind its glass: the windows are cut through to show who is inside. */
   solid?: boolean;
   /** A service crew, seated as the workers they are rather than as passers-by. */
-  worker?: WorkerRole;
+  worker?: SeatedRole;
 }
 
 const layouts = new Map<string, Layout | null>();
@@ -253,7 +253,7 @@ function measureLayout(mesh: THREE.Group): Layout | null {
   if (mesh.userData.vehicleModel === 'daf') {
     // The lorry has no cabin of record: its crew sit high up behind the windscreen.
     const [x, y, z] = DAF_SEAT;
-    return { seats: [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }], recline: 0, scale, worker: 'construction' };
+    return { seats: [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }], recline: 0, scale, worker: 'delivery' };
   }
   return null;
 }

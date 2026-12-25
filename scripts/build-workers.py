@@ -1,5 +1,8 @@
 """Bake Rocketbox profession characters with idle, walk and role-specific work clips.
 
+Drivers (the cab, bus and delivery lorry) are baked the same way, to
+client/public/models/drivers, with idle and walk only: they are seen seated.
+
 Run npm run models:workers. Source FBX/TGA files live in the ignored
 client/assets-src/rocketbox directory; see docs/people.md. To bake only some
 roles, name them after `--`: npm run models:workers -- -- farm
@@ -24,7 +27,11 @@ MODELS = {
     'police': ('Police_Male_01', 'm220'),
     'medical': ('Medical_Female_01', 'f152'),
     'farm': ('Gardener_Male_01', 'm106'),
+    'taxi': ('Business_Male_02', 'm008'),
+    'bus': ('Security_Male_01', 'm171'),
+    'delivery': ('Delivery_Male_01', 'm112'),
 }
+DRIVERS = {'taxi', 'bus', 'delivery'}
 ONLY = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 assert all(role in MODELS for role in ONLY), f'Unknown role in {ONLY}'
 
@@ -105,8 +112,9 @@ for role, (character_name, textures) in MODELS.items():
     scene['source'] = character_name
     if role == 'fire':
         clips.append(('work', hose_clip(character, clips[0][1][0])))
-    scene['work_action'] = {'construction': 'tool-work', 'fire': 'hose', 'police': 'radio', 'medical': 'treatment',
-                            'farm': 'field-work'}[role]
+    if role not in DRIVERS:
+        scene['work_action'] = {'construction': 'tool-work', 'fire': 'hose', 'police': 'radio', 'medical': 'treatment',
+                                'farm': 'field-work'}[role]
     for name, frames in clips:
         if name == 'walk':
             frames, stride = base.on_the_spot(frames)
@@ -114,7 +122,7 @@ for role, (character_name, textures) in MODELS.items():
         base.animate(character, name, frames)
     for bone in character.pose.bones:
         bone.matrix_basis = Matrix()
-    out = base.ROOT / f'client/public/models/workers/{role}.glb'
+    out = base.ROOT / f"client/public/models/{'drivers' if role in DRIVERS else 'workers'}/{role}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         materials = {}

@@ -2,29 +2,33 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CharacterCarPose } from '../explore/CharacterCarPose.js';
 import type { WorkerRole } from './WorkerAssignments.js';
-import { loadWorkerModel, type WorkerModel } from './WorkerModels.js';
+import { loadDriverModel, loadWorkerModel, type DriverRole, type SeatedModel } from './WorkerModels.js';
 
 /** One piece of a seated worker: static geometry, hips at the origin, facing +X, in figure units. */
 export interface SeatedPart { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 export type SeatedWorker = Record<'driver' | 'passenger', SeatedPart[]>;
 
-const seated = new Map<WorkerRole, SeatedWorker | 'failed'>();
-const loading = new Set<WorkerRole>();
+/** Who can sit in a cab: a service crew, or a civilian driver. */
+export type SeatedRole = WorkerRole | DriverRole;
+const DRIVERS: ReadonlySet<SeatedRole> = new Set<DriverRole>(['taxi', 'bus', 'delivery']);
+
+const seated = new Map<SeatedRole, SeatedWorker | 'failed'>();
+const loading = new Set<SeatedRole>();
 
 /**
  * The crew who ride a service vehicle, seated as they are when they climb back
- * aboard: their own rigged figure, posed once and baked into static meshes so
+ * aboard (or a cab, bus or lorry driver): their own rigged figure, posed once and baked into static meshes so
  * the fleet can share and batch them like any other car part. Undefined while
  * the model loads; 'failed' if it never will.
  */
-export function seatedWorker(role: WorkerRole, height: number): SeatedWorker | 'failed' | undefined {
+export function seatedWorker(role: SeatedRole, height: number): SeatedWorker | 'failed' | undefined {
   const ready = seated.get(role);
   if (ready || loading.has(role)) return ready;
   loading.add(role);
-  loadWorkerModel(role)
+  (DRIVERS.has(role) ? loadDriverModel(role as DriverRole) : loadWorkerModel(role as WorkerRole))
     .then(model => seated.set(role, { driver: bakeSeatedWorker(model, height, 'driver'), passenger: bakeSeatedWorker(model, height, 'passenger') }))
     .catch(error => {
-      console.warn(`${role} worker model unavailable for vehicle crews`, error);
+      console.warn(`${role} model unavailable for vehicle crews`, error);
       seated.set(role, 'failed');
     })
     .finally(() => loading.delete(role));
@@ -35,7 +39,7 @@ export function seatedWorker(role: WorkerRole, height: number): SeatedWorker | '
 const ARM_BONES = ['UpperArm', 'Forearm', 'Hand'].flatMap(name => [`Bip01L${name}`, `Bip01R${name}`]);
 
 /** Pose a worker seated and bake their skinned meshes into static ones, `height` tall standing. */
-export function bakeSeatedWorker(model: WorkerModel, height: number, role: 'driver' | 'passenger'): SeatedPart[] {
+export function bakeSeatedWorker(model: SeatedModel, height: number, role: 'driver' | 'passenger'): SeatedPart[] {
   const figure = clone(model.scene);
   figure.scale.setScalar(height / model.height);
   // The worker model faces +Z; the car pose and every car face +X.

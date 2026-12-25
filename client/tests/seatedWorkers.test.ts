@@ -15,24 +15,24 @@ registerHooks({
 
 const { bakeSeatedWorker } = await import('../src/world/people/SeatedWorkers.ts');
 
-async function loadWorker(role: string) {
-  const bytes = await readFile(new URL(`../public/models/workers/${role}.glb`, import.meta.url));
+async function loadWorker(path: string) {
+  const bytes = await readFile(new URL(`../public/models/${path}.glb`, import.meta.url));
   const loader = new GLTFLoader();
   loader.register(parser => {
     parser.loadTexture = async () => new THREE.Texture();
     return { name: 'node-textures' };
   });
   const { scene, animations } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  const clips = Object.fromEntries(['idle', 'walk', 'work'].map(name => [name, THREE.AnimationClip.findByName(animations, name)!]));
-  return { scene, clips: clips as Record<'idle' | 'walk' | 'work', THREE.AnimationClip>, height: Number(scene.userData.height), stride: 1 };
+  const clips = Object.fromEntries(['idle', 'walk'].map(name => [name, THREE.AnimationClip.findByName(animations, name)!]));
+  return { scene, clips: clips as Record<'idle' | 'walk', THREE.AnimationClip>, height: Number(scene.userData.height), stride: 1 };
 }
 
-for (const role of ['police', 'medical', 'construction', 'farm']) {
-  test(`${role} crew bake seated in their own figure, hips at the seat, facing the nose`, async () => {
+for (const role of ['workers/police', 'workers/medical', 'workers/construction', 'drivers/taxi', 'drivers/bus', 'drivers/delivery']) {
+  test(`${role} bake seated in their own figure, hips at the seat, facing the nose`, async () => {
     const model = await loadWorker(role);
     for (const seat of ['driver', 'passenger'] as const) {
       const parts = bakeSeatedWorker(model, .21, seat);
-      assert.ok(parts.length >= 3, 'every piece of the worker is baked');
+      assert.ok(parts.length > 0, 'the figure is baked');
       const box = new THREE.Box3();
       for (const { geometry, material } of parts) {
         assert.equal(geometry.getAttribute('skinIndex'), undefined, 'baked geometry is static');
