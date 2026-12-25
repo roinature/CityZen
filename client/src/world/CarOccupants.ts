@@ -29,8 +29,9 @@ const HEAD_TOP = .12;
  * The DAF lorry's driving seat (hips) in tractor-local units (shifted by -DAF_TRACTOR_CENTER_X):
  * set back behind the steering wheel and down below the windshield sill so the driver's head
  * frames cleanly inside the glass and their legs/feet stay tucked inside the cab footwell.
+ * The cab is left-hand drive: the driver sits on the vehicle's left (-Z), the passenger on +Z.
  */
-const DAF_SEAT = [.416 - DAF_TRACTOR_CENTER_X, .106, .038] as const;
+const DAF_SEAT = [.416 - DAF_TRACTOR_CENTER_X, .106, -.038] as const;
 /** Scale of the wrapper every service vehicle is drawn in (see createServiceVehicleMesh). */
 const SERVICE_SCALE = .9;
 /**
@@ -42,11 +43,11 @@ const SERVICE_SCALE = .9;
  * bus or lorry has its own driver.
  */
 const SERVICE_SEATS: Record<string, { seat: readonly [number, number, number]; roof: number; crew: number; solid?: boolean; worker?: SeatedRole }> = {
-  police: { seat: [-.011, .037, .04], roof: .134, crew: 2, worker: 'police' },
-  taxi: { seat: [-.002, .037, .034], roof: .107, crew: 1, solid: true, worker: 'taxi' },
-  ambulance: { seat: [.15, .1, .06], roof: .236, crew: 2, solid: true, worker: 'medical' },
-  garbage: { seat: [.2, .118, .06], roof: .236, crew: 2, solid: true, worker: 'construction' },
-  default: { seat: [.26, .1, .07], roof: .23, crew: 1, solid: true, worker: 'bus' },
+  police: { seat: [-.011, .037, -.04], roof: .134, crew: 2, worker: 'police' },
+  taxi: { seat: [-.002, .037, -.034], roof: .107, crew: 1, solid: true, worker: 'taxi' },
+  ambulance: { seat: [.15, .1, -.06], roof: .236, crew: 2, solid: true, worker: 'medical' },
+  garbage: { seat: [.2, .118, -.06], roof: .236, crew: 2, solid: true, worker: 'construction' },
+  default: { seat: [.26, .1, -.07], roof: .23, crew: 1, solid: true, worker: 'bus' },
 };
 /**
  * A solid body (one with no cab modelled inside) hides anyone seated in it, so
@@ -233,8 +234,10 @@ function measureLayout(mesh: THREE.Group): Layout | null {
   let scale = FIGURE_SCALE / ((mesh.userData.trafficScale as number | undefined) ?? CAR_SCALE);
   const cabin = vehicleCabin(mesh);
   if (cabin) {
-    // Cabin seats are in world units at the fleet's scale; the driver sits on the side the doors call 1.
-    const [x, y, z] = cabin.seat.map(v => v / CAR_SCALE);
+    // Cabin seats are in world units at the fleet's scale. Left-hand drive: the driver sits on the
+    // vehicle's left (-Z), whichever side the cabin table's lateral offset was written with.
+    const [x, y, across] = cabin.seat.map(v => v / CAR_SCALE);
+    const z = -Math.abs(across);
     // Low roofs: shrink everyone until their heads clear the top of the glass.
     const glass = glassBounds(mesh, cabin.glass);
     const head = HEAD_TOP * Math.cos(torsoTilt(cabin.recline));
