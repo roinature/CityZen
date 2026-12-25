@@ -1,6 +1,7 @@
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Raycaster, Vector3 } from 'three';
 import {
   BuildingType,
   buildingFootprint,
@@ -28,10 +29,12 @@ const {
   analyzeRoadElevation,
   isDeckGround,
   raiseBridgeDecks,
+  tunnelFloorAt,
 } = await import('../src/world/bridgeDeck.ts');
 const { BridgeStructures } = await import('../src/world/BridgeStructures.ts');
 const { TunnelStructures } = await import('../src/world/TunnelStructures.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
+const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 const { withGround } = await import('../src/world/ground.ts');
 
 /** Builds a synthetic HeightField over a gridSize x gridSize tile from a corner function. */
@@ -233,6 +236,83 @@ test('tall hill ridge triggers a hill tunnel with low road grade, intact hillsid
   tunnels.rebuild(deck.tunnelRuns!, deck.base);
   assert.ok(tunnels.group.children.length === 1, 'TunnelStructures should build mesh group for the tunnel run');
 });
+
+for (const alongX of [true, false]) {
+  const orientation = alongX ? 'EW' : 'NS';
+  test(`a sculpted ${orientation} avenue uses one open bore with a planar floor and solid sides`, () => {
+    const n = 64;
+    const toPoint = (along: number, across: number): [number, number] => alongX ? [along, across] : [across, along];
+    const natural = makeField(n, (x, z) => {
+      const [along, across] = toPoint(x, z);
+      const ridge = Math.max(0, 1 - Math.abs(along - 26) / 5);
+      return 0.15 + along * 0.025 + (1.3 + (across - 25) * 0.12) * ridge;
+    });
+    const base: HeightField = {
+      ...natural,
+      heightAt(x, z) {
+        const [along, across] = toPoint(x, z);
+        // A half-cell dip along the carriageway edge, between terrain corners.
+        const dip = Math.max(0, 1 - 2 * Math.abs(along - 25.5))
+          * Math.max(0, 1 - 2 * Math.abs(across - 25));
+        return natural.heightAt(x, z) - 0.85 * dip;
+      },
+    };
+    const roads = Array.from({ length: 26 }, (_, i): PlacedBuilding => {
+      const [x, z] = toPoint(i + 14, 25);
+      return { id: `avenue-${i}`, type: BuildingType.ROAD_AVENUE, position: { x, z }, orientation, ownerId: 'p1' };
+    });
+    const deck = raiseBridgeDecks(base, roads, n, () => false);
+    assert.ok(isDeckGround(deck));
+    assert.equal(deck.tunnelRuns?.length, 1);
+    const run = deck.tunnelRuns![0];
+    assert.equal(run.alongX, alongX);
+    assert.equal(run.width, 2);
+    assert.ok(run.endY > run.startY);
+    assert.ok(deck.tunnelCutouts?.has(toPoint(25, 25).join(',')));
+    assert.ok(!deck.tunnelCutouts?.has(toPoint(26, 26).join(',')));
+
+    for (const along of [run.start, 25.5, 26.25, run.start + run.length]) {
+      const floor = tunnelFloorAt(run, along);
+      for (const across of [25, 25.1, 25.75, 26.4, 27]) {
+        const coords = toPoint(along, across);
+        assert.ok(Math.abs(deck.heightAt(...coords) - floor) < 1e-6);
+        if (along === run.start || along === run.start + run.length) {
+          assert.ok(Math.abs(base.heightAt(...coords) + deck.tunnelApproachLiftAt!(...coords) - floor) < 1e-6);
+        }
+      }
+    }
+
+    const structures = new TunnelStructures();
+    structures.rebuild([run], base);
+    structures.group.updateMatrixWorld(true);
+    const direction = alongX ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1);
+    const grade = (run.endY - run.startY) / run.length;
+    direction.y = grade;
+    direction.normalize();
+    for (const across of [25.25, 26, 26.75]) {
+      const [x, z] = toPoint(run.start - 0.2, across);
+      const entry = new Vector3(x, run.startY - 0.2 * grade + 0.15, z);
+      const through = new Raycaster(entry, direction, 0, run.length + 0.5);
+      assert.deepEqual(through.intersectObject(structures.group, true), [], 'both portals leave the road open');
+    }
+
+    const obstacles = new ObstacleMap(n, structures.obstacles);
+    for (const along of [run.start + 0.04, 25.5, run.start + run.length - 0.04]) {
+      const floor = tunnelFloorAt(run, along);
+      const [x, z] = toPoint(along, 26);
+      assert.equal(obstacles.hits(x, z, 0.03, floor + 0.08, floor + 0.2), false);
+      for (const side of [-1, 1]) {
+        const [dx, dz] = toPoint(0, side);
+        const across = new Raycaster(new Vector3(x, floor + 0.15, z), new Vector3(dx, 0, dz), 0, 1);
+        assert.ok(across.intersectObject(structures.group, true).length, 'visible wall runs to the portal');
+        const wall = toPoint(along, 26 + side * 0.95);
+        assert.ok(obstacles.hits(...wall, 0, floor + 0.08, floor + 0.2), 'vehicle contact hits both walls');
+        assert.ok(obstacles.hits(...wall, 0.03, floor + 0.08, floor + 0.2), 'walker contact hits both walls');
+      }
+    }
+    structures.dispose();
+  });
+}
 
 test('existing water bridges and flat cities remain unaffected', () => {
   const grid = createEmptyGrid();

@@ -859,7 +859,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     type: BuildingType.TOUR_STADIUM,
     label: 'Stadium',
     cost: BUILD_COST[BuildingType.TOUR_STADIUM],
-    size: { w: 4, d: 4 },
+    size: { w: 12, d: 10 },
     effects: {
       maintenance: UPKEEP[BuildingType.TOUR_STADIUM], happiness: 30,
       maslowContributions: [
@@ -867,7 +867,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
       ],
     },
     color: '#4DB6AC',
-    height: 4,
+    height: 16,
   },
   [BuildingType.TOUR_AMUSEMENT]: {
     type: BuildingType.TOUR_AMUSEMENT,

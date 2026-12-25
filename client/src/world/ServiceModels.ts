@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
+import { createStadium, STADIUM_FLOOR_Y, type StadiumCollisionPart } from './Stadium.js';
 import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
   type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -243,15 +244,8 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.cylinder(0.26, 0.4, 0.12, WHITE, 0, 2.43);
     kit.cylinder(0.015, 0.04, 0.65, METAL, 0, 2.55);
   },
-  [BuildingType.TOUR_STADIUM]: (kit, w, d) => {
-    const rx = w * 0.46, rz = d * 0.46;
-    const ring = kit.add(new THREE.CylinderGeometry(1, 0.9, 0.8, 40, 1, true), 0xd9dcde, 0, 0.44, 0);
-    ring.scale.set(rx, 1, rz);
-    const bowl = kit.add(new THREE.CylinderGeometry(1, 0.62, 0.74, 40, 1, true), kit.accent, 0, 0.43, 0);
-    bowl.scale.set(rx * 0.97, 1, rz * 0.97);
-    for (const mesh of [ring, bowl]) (mesh.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-    kit.box(w * 0.5, 0.02, d * 0.42, 0x6fa653, 0, 0.06, 0);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) kit.cylinder(0.025, 0.035, 1.3, METAL, x * rx * 0.72, 0.04, z * rz * 0.72);
+  [BuildingType.TOUR_STADIUM]: (kit, _w, _d, level) => {
+    kit.group.add(createStadium(kit.style, kit.accent, level ?? 0));
   },
   [BuildingType.TOUR_AMUSEMENT]: (kit, w, d) => {
     gardens(kit, w, d);
@@ -663,9 +657,9 @@ const GREEN = new Set<BuildingType>([
   BuildingType.ENERGY_WIND_TURBINE,
 ]);
 
-/** Imported models that bring their own ground. */
+/** Imported or full-lot models that bring their own ground. */
 const OWN_GROUND = new Set<BuildingType>([
-  BuildingType.WATER_PUMP_STATION, BuildingType.ENERGY_NUCLEAR_PLANT, BuildingType.TRANS_AIRPORT,
+  BuildingType.WATER_PUMP_STATION, BuildingType.ENERGY_NUCLEAR_PLANT, BuildingType.TRANS_AIRPORT, BuildingType.TOUR_STADIUM,
 ]);
 
 export function facingToYaw(facing: WaterfrontFacing): number {
@@ -685,7 +679,7 @@ function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, faci
     return (orientation === 'NS' ? Math.PI / 2 : 0) + (flipped ? Math.PI : 0);
   }
   if (resolvedFacing) return facingToYaw(resolvedFacing);
-  if (isAirport(type) && orientation === 'NS') return Math.PI / 2;
+  if ((isAirport(type) || type === BuildingType.TOUR_STADIUM) && orientation === 'NS') return Math.PI / 2;
   // Square fleet buildings rotate freely
   if (drivewayFacing && isFleetBuilding(type)) return drivewayFacingToYaw(drivewayFacing);
   return 0;
@@ -735,7 +729,7 @@ export function buildServiceModelMesh(
     || type === BuildingType.RAIL_DEPOT
     || type === BuildingType.RAIL_FREIGHT_YARD;
   const def = BUILDING_DEFS[type];
-  const { w, d } = (resolvedFacing || railStation || isAirport(type))
+  const { w, d } = (resolvedFacing || railStation || isAirport(type) || type === BuildingType.TOUR_STADIUM)
     ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
   if (railStation) {
@@ -826,6 +820,26 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
         bottom: part.walkable ? undefined : box.min.y / CELL_SIZE,
         top: box.max.y / CELL_SIZE - base, base,
         walkable: part.walkable,
+      });
+    }
+    return boxes;
+  }
+  const stadium = model.getObjectByName('stadium');
+  if (stadium) {
+    for (const part of (stadium.userData.collisionParts as StadiumCollisionPart[] | undefined) ?? []) {
+      box.min.fromArray(part.min);
+      box.max.fromArray(part.max);
+      box.applyMatrix4(stadium.matrixWorld);
+      const direction = part.slope
+        ? new THREE.Vector3(part.slope.dirX, 0, part.slope.dirZ).transformDirection(stadium.matrixWorld).round()
+        : undefined;
+      boxes.push({
+        x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+        x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        bottom: part.min[1] > STADIUM_FLOOR_Y + 0.5 ? box.min.y / CELL_SIZE : undefined,
+        top: box.max.y / CELL_SIZE - base, base,
+        walkable: part.walkable,
+        slope: direction && { low: part.slope!.low * UNITS_PER_METRE, dirX: direction.x + 0, dirZ: direction.z + 0 },
       });
     }
     return boxes;

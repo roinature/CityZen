@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
-import { TUNNEL_CLEARANCE, type TunnelRun } from './bridgeDeck.js';
+import {
+  TUNNEL_CLEARANCE,
+  TUNNEL_SHELL_THICKNESS,
+  TUNNEL_SPRING_HEIGHT as SPRING_Y,
+  TUNNEL_WALL_INSET,
+  tunnelFloorAt,
+  type TunnelRun,
+} from './bridgeDeck.js';
+import type { Obstacle } from './explore/ObstacleMap.js';
 
-/** Height of the vertical wall before the barrel vault springs into an arch. */
-const SPRING_Y = 0.24;
+const PORTAL_DEPTH = 0.22;
+const PORTAL_SHOULDER = 0.34;
 /** Number of arch segments around the semicircular vault. */
 const ARCH_SEGMENTS = 10;
 
@@ -15,6 +23,7 @@ const ARCH_SEGMENTS = 10;
  */
 export class TunnelStructures {
   readonly group = new THREE.Group();
+  readonly obstacles: Obstacle[] = [];
   private lightMats: THREE.MeshStandardMaterial[] = [];
   private night = 0;
 
@@ -48,9 +57,9 @@ export class TunnelStructures {
       const tunnelGroup = new THREE.Group();
       const halfLen = run.length * 0.5;
       const halfW = run.width * 0.5;
-      const innerW = halfW - 0.02;
+      const innerW = halfW - TUNNEL_WALL_INSET;
       const crownY = TUNNEL_CLEARANCE;
-      const archRise = Math.max(0.08, crownY - SPRING_Y);
+      const archRise = crownY - SPRING_Y;
 
       const midX = run.alongX ? run.start + halfLen : run.across + halfW;
       const midZ = run.alongX ? run.across + halfW : run.start + halfLen;
@@ -59,17 +68,16 @@ export class TunnelStructures {
       tunnelGroup.position.set(midX * CELL_SIZE, midY, midZ * CELL_SIZE);
       if (!run.alongX) tunnelGroup.rotation.y = -Math.PI / 2;
 
-      const slopeAngle = Math.atan2(run.endY - run.startY, run.length);
-      const barrelLen = Math.hypot(run.length, run.endY - run.startY);
+      const barrelLen = run.length * CELL_SIZE;
+      const slope = (run.endY - run.startY) / barrelLen;
 
-      // ── 1. Vaulted Barrel Interior + Outer Seal Shell ────────────────
+      // Shear in Y so the bore follows the floor while the portal planes stay vertical.
       const barrel = new THREE.Group();
-      barrel.rotation.z = slopeAngle;
+      barrel.matrixAutoUpdate = false;
+      barrel.matrix.set(1, 0, 0, 0, slope, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 
-      // Build cross-section shape of the concrete tunnel barrel (outer shell minus hollow arch interior).
-      const wallThick = 0.12;
-      const outerW = innerW + wallThick;
-      const outerTop = crownY + 0.12;
+      const outerW = innerW + TUNNEL_SHELL_THICKNESS;
+      const outerTop = crownY + TUNNEL_SHELL_THICKNESS;
 
       const barrelShape = new THREE.Shape();
       // Outer rectangle-plus-arch profile (in Z-Y plane; ExtrudeGeometry extrudes along +Z, then we rotate to X).
@@ -114,7 +122,7 @@ export class TunnelStructures {
       barrel.add(barrelMesh);
 
       // Dark inner liner ribbon just inside the vault so the interior looks like lined concrete.
-      const linerGeo = this.buildVaultLinerGeometry(barrelLen - 0.04, innerW - 0.004, SPRING_Y, archRise);
+      const linerGeo = this.buildVaultLinerGeometry(barrelLen, innerW - 0.002, SPRING_Y, archRise);
       const linerMesh = new THREE.Mesh(linerGeo, linerMat);
       linerMesh.receiveShadow = true;
       barrel.add(linerMesh);
@@ -139,79 +147,35 @@ export class TunnelStructures {
 
       tunnelGroup.add(barrel);
 
-      // Find where the intact hillside actually begins on each end so portals sit flush against the green slope.
-      let startInset = 0;
-      let endInset = 0;
-      const roofThreshold = crownY + 0.10;
-      while (startInset < Math.floor(run.length / 2)) {
-        const along = run.start + startInset;
-        const t = (startInset + 0.5) / run.length;
-        const fy = run.startY + (run.endY - run.startY) * t;
-        let minC = Infinity;
-        for (let w = 0; w < run.width; w++) {
-          const cx = run.alongX ? along : run.across + w;
-          const cz = run.alongX ? run.across + w : along;
-          minC = Math.min(minC, terrainAt(cx, cz), terrainAt(cx + 1, cz), terrainAt(cx, cz + 1), terrainAt(cx + 1, cz + 1));
-        }
-        if (startInset === 0 || minC < fy + roofThreshold) startInset++;
-        else break;
-      }
-      while (endInset < Math.floor(run.length / 2)) {
-        const k = run.length - 1 - endInset;
-        const along = run.start + k;
-        const t = (k + 0.5) / run.length;
-        const fy = run.startY + (run.endY - run.startY) * t;
-        let minC = Infinity;
-        for (let w = 0; w < run.width; w++) {
-          const cx = run.alongX ? along : run.across + w;
-          const cz = run.alongX ? run.across + w : along;
-          minC = Math.min(minC, terrainAt(cx, cz), terrainAt(cx + 1, cz), terrainAt(cx, cz + 1), terrainAt(cx + 1, cz + 1));
-        }
-        if (endInset === 0 || minC < fy + roofThreshold) endInset++;
-        else break;
-      }
-      const innerSpan = Math.max(1, run.length - startInset - endInset);
-      const barrelShift = (startInset - endInset) * 0.5;
-      barrel.scale.x = innerSpan / run.length;
-      barrel.position.x = barrelShift;
-
-      // ── 3. Arched Portal Headwalls & Retaining Wing Walls (Both Ends) ─
+      // Both portal openings meet the ends of the lined bore.
       for (const end of [-1, 1] as const) {
-        const inset = end === -1 ? startInset : endInset;
-        const alongEdge = end === -1 ? run.start + inset : run.start + run.length - inset;
-        const tEdge = (alongEdge - run.start) / run.length;
-        const floorY = run.startY + (run.endY - run.startY) * tEdge;
+        const alongEdge = end === -1 ? run.start : run.start + run.length;
+        const floorY = tunnelFloorAt(run, alongEdge);
         const sampleX = run.alongX ? alongEdge : run.across + halfW;
         const sampleZ = run.alongX ? run.across + halfW : alongEdge;
         const hillAbove = Math.max(0, terrainAt(sampleX, sampleZ) - floorY);
         const headwallTop = Math.max(crownY + 0.24, Math.min(crownY + 0.65, hillAbove + 0.16));
-        const headHalfW = halfW + 0.34;
-        const headDepth = 0.22;
+        const headHalfW = halfW + PORTAL_SHOULDER;
+        const headDepth = PORTAL_DEPTH;
 
         const portalGroup = new THREE.Group();
-        const localX = end === -1 ? -halfLen + inset : halfLen - inset;
-        portalGroup.position.set(localX, floorY - midY, 0);
+        portalGroup.position.x = end * halfLen * CELL_SIZE;
 
+        // The passage opens through the bottom edge of the headwall contour.
         const faceShape = new THREE.Shape();
         faceShape.moveTo(-headHalfW, -0.08);
+        faceShape.lineTo(-innerW, -0.08);
+        faceShape.lineTo(-innerW, SPRING_Y);
+        for (let i = ARCH_SEGMENTS - 1; i > 0; i--) {
+          const theta = (i / ARCH_SEGMENTS) * Math.PI;
+          faceShape.lineTo(Math.cos(theta) * innerW, SPRING_Y + Math.sin(theta) * archRise);
+        }
+        faceShape.lineTo(innerW, SPRING_Y);
+        faceShape.lineTo(innerW, -0.08);
         faceShape.lineTo(headHalfW, -0.08);
         faceShape.lineTo(headHalfW, headwallTop);
         faceShape.lineTo(-headHalfW, headwallTop);
         faceShape.closePath();
-
-        const portalHole = new THREE.Path();
-        portalHole.moveTo(-innerW, -0.08);
-        portalHole.lineTo(-innerW, SPRING_Y);
-        for (let i = ARCH_SEGMENTS; i >= 0; i--) {
-          const theta = (i / ARCH_SEGMENTS) * Math.PI;
-          portalHole.lineTo(
-            Math.cos(theta) * innerW,
-            SPRING_Y + Math.sin(theta) * archRise,
-          );
-        }
-        portalHole.lineTo(innerW, -0.08);
-        portalHole.closePath();
-        faceShape.holes.push(portalHole);
 
         const faceGeo = new THREE.ExtrudeGeometry(faceShape, {
           depth: headDepth,
@@ -243,7 +207,7 @@ export class TunnelStructures {
         }
 
         // Retaining cut walls along both sides of the portal approach, sealing the hillside cut cleanly
-        const wingLen = Math.max(0.7, inset + 0.15);
+        const wingLen = 0.7;
         const wingH0 = headwallTop * 0.96;
         const wingH1 = 0.08;
         for (const side of [-1, 1]) {
@@ -267,10 +231,32 @@ export class TunnelStructures {
           portalGroup.add(wing);
         }
 
-        tunnelGroup.add(portalGroup);
+        barrel.add(portalGroup);
+        this.addSideObstacles(run, alongEdge - headDepth / 2, alongEdge + headDepth / 2, headHalfW, headwallTop);
+      }
+
+      for (let along = run.start; along < run.start + run.length; along++) {
+        this.addSideObstacles(run, along, along + 1, outerW, crownY);
       }
 
       this.group.add(tunnelGroup);
+    }
+  }
+
+  private addSideObstacles(run: TunnelRun, start: number, end: number, outerHalfWidth: number, height: number): void {
+    const center = run.across + run.width / 2;
+    const innerHalfWidth = run.width / 2 - TUNNEL_WALL_INSET;
+    const y0 = tunnelFloorAt(run, start);
+    const y1 = tunnelFloorAt(run, end);
+    const bottom = (Math.min(y0, y1) - 0.08) / CELL_SIZE;
+    const top = (Math.max(y0, y1) + height) / CELL_SIZE;
+    for (const [lo, hi] of [
+      [center - outerHalfWidth, center - innerHalfWidth],
+      [center + innerHalfWidth, center + outerHalfWidth],
+    ]) {
+      this.obstacles.push(run.alongX
+        ? { x0: start, x1: end, z0: lo, z1: hi, bottom, base: bottom, top: top - bottom }
+        : { x0: lo, x1: hi, z0: start, z1: end, bottom, base: bottom, top: top - bottom });
     }
   }
 
@@ -316,6 +302,7 @@ export class TunnelStructures {
   }
 
   clear(): void {
+    this.obstacles.length = 0;
     this.lightMats = [];
     const materials = new Set<THREE.Material>();
     this.group.traverse(obj => {

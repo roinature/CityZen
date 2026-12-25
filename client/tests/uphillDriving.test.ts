@@ -23,8 +23,10 @@ registerHooks({
 
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
 const { gradeCityTerrain } = await import('../src/world/terrainGrading.ts');
-const { analyzeRoadElevation, raiseBridgeDecks } = await import('../src/world/bridgeDeck.ts');
-const { setGround } = await import('../src/world/ground.ts');
+const { analyzeRoadElevation, isDeckGround, raiseBridgeDecks, TUNNEL_WALL_INSET } = await import('../src/world/bridgeDeck.ts');
+const { withGround, setGround } = await import('../src/world/ground.ts');
+const { TunnelStructures } = await import('../src/world/TunnelStructures.ts');
+const { ObstacleMap } = await import('../src/world/explore/ObstacleMap.ts');
 
 const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
 const ROAD_Y = 0.02;
@@ -204,6 +206,50 @@ test('cars climb a sculpted steep hill', () => {
     assert.ok(minClear > -0.04, `sank into sculpted road by ${(-minClear).toFixed(3)}`);
     car.dispose();
   }
+});
+
+test('a motorcycle can ride through the hill tunnel and cannot ride out through its side', () => {
+  const roads = roadEW(6, 50);
+  const base = makeField(x => 0.3 + Math.max(0, 1.2 - 0.24 * Math.abs(x - 26)));
+  const deck = raiseBridgeDecks(base, roads, N, () => false);
+  assert.ok(isDeckGround(deck));
+  assert.equal(deck.tunnelRuns?.length, 1);
+  const run = deck.tunnelRuns![0];
+  const structures = new TunnelStructures();
+  structures.rebuild([run], base);
+  const world = worldFixture({
+    surfaceAt: (_x: number, z: number) => Math.floor(z) === ROAD_Z ? 'road' : 'ground',
+    groundY: (x: number, z: number) => deck.heightAt(x, z) + ROAD_Y,
+    obstacles: new ObstacleMap(N, structures.obstacles),
+  });
+  withGround(deck, () => {
+    const bike = new CarTraveller(false);
+    bike['halfLength'] = 0.14;
+    bike['halfWidth'] = 0.057;
+    bike.x = run.start - 1;
+    bike.z = ROAD_Z + 0.5;
+    bike.yaw = 0;
+    bike['settle'](world, 0, true);
+    for (let i = 0; i < 720 && bike.x <= run.start + run.length + 0.5; i++) {
+      bike.update(1 / 60, { ...idle, forward: true }, world);
+    }
+    assert.ok(bike.x > run.start + run.length + 0.5, 'the motorcycle exits at the far portal');
+    bike.dispose();
+
+    const across = new CarTraveller(false);
+    across['halfLength'] = 0.14;
+    across['halfWidth'] = 0.057;
+    across.x = run.start + run.length / 2;
+    across.z = ROAD_Z + 0.5;
+    across.yaw = -Math.PI / 2;
+    across['settle'](world, 0, true);
+    for (let i = 0; i < 120; i++) across.update(1 / 60, { ...idle, forward: true }, world);
+    assert.ok(across.z > ROAD_Z + 0.6, 'the motorcycle reaches the side wall');
+    assert.ok(across.z + across['halfLength'] <= ROAD_Z + 1 - TUNNEL_WALL_INSET + 1e-6, 'the side wall stops the motorcycle');
+    assert.ok(Math.abs(across.v) < 0.05);
+    across.dispose();
+  });
+  structures.dispose();
 });
 
 test('walls and steep ground ahead still stop a car', () => {

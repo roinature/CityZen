@@ -2,6 +2,7 @@ import {
   getEffectiveSize,
   isRailTrack,
   isRoadDrivable,
+  SCULPT_SUBDIVISIONS,
   type HeightField,
   type PlacedBuilding,
 } from '@cityzen/shared';
@@ -35,6 +36,22 @@ export const VIADUCT_DROP_THRESHOLD = 0.38;
 export const TUNNEL_RISE_THRESHOLD = 0.50;
 /** Interior tunnel vault crown clearance above the road/rail floor (~5.0 m). */
 export const TUNNEL_CLEARANCE = 0.42;
+export const TUNNEL_SPRING_HEIGHT = 0.24;
+export const TUNNEL_WALL_INSET = 0.10;
+export const TUNNEL_SHELL_THICKNESS = 0.12;
+
+export function tunnelFloorAt(run: TunnelRun, along: number): number {
+  return run.startY + (run.endY - run.startY) * (along - run.start) / run.length;
+}
+/** Height of the arch at a point in the bore. */
+export function tunnelVaultAt(run: TunnelRun, along: number, across: number): number {
+  const middle = run.across + run.width / 2;
+  const radius = run.width / 2 - TUNNEL_WALL_INSET;
+  const u = (across - middle) / radius;
+  return tunnelFloorAt(run, along) + TUNNEL_SPRING_HEIGHT
+    + (TUNNEL_CLEARANCE - TUNNEL_SPRING_HEIGHT) * Math.sqrt(Math.max(0, 1 - u * u));
+}
+
 /** Maximum longitudinal slope across an auto-detected viaduct or tunnel span. */
 const MAX_SPAN_GRADE = 0.22;
 /** Maximum length (in cells) of an auto-detected viaduct or tunnel span. */
@@ -94,12 +111,15 @@ export interface DeckGround extends HeightField {
   isViaductCell?(x: number, z: number): boolean;
   /** Whether world point (x, z) in cells lies inside a hill tunnel. */
   isTunnel?(x: number, z: number): boolean;
+  tunnelRunAt?(x: number, z: number): TunnelRun | undefined;
   /** Ceiling y of the tunnel above (x, z) in world units, or null outside tunnels. */
   tunnelCeilingAt?(x: number, z: number): number | null;
   /** Contiguous tunnel runs for rendering portals, vaulted liners, and lights. */
   readonly tunnelRuns?: readonly TunnelRun[];
   /** Terrain cells ("x,z") whose surface triangles should be cut open at tunnel portal mouths. */
   readonly tunnelCutouts?: ReadonlySet<string>;
+  /** Vertical terrain adjustment on the roads leading into tunnel mouths. */
+  tunnelApproachLiftAt?(x: number, z: number): number;
 }
 
 export function isDeckGround(field: HeightField | null | undefined): field is DeckGround {
@@ -121,7 +141,6 @@ interface ElevationAnalysis {
   railWay: Uint8Array;
   roadWay: Uint8Array;
   viaductDeck: Float32Array;
-  tunnelFloor: Float32Array;
   tunnelRuns: TunnelRun[];
   viaductCells: Set<string>;
   tunnelCells: Set<string>;
@@ -141,6 +160,8 @@ function runElevationAnalysis(
   const way = new Uint8Array(n * n);
   const railWay = new Uint8Array(n * n);
   const roadWay = new Uint8Array(n * n);
+  // A wide road has a single grade across its built cross section.
+  const wideRoads = new Map<number, PlacedBuilding>();
 
   for (const b of buildings) {
     const rail = isRailTrack(b.type);
@@ -153,19 +174,21 @@ function runElevationAnalysis(
         const i = index(x, z);
         way[i] = 1;
         if (rail) railWay[i] = 1;
-        if (road) roadWay[i] = 1;
+        if (road) {
+          roadWay[i] = 1;
+          if ((w === 1) !== (d === 1)) wideRoads.set(i, b);
+        }
       }
     }
   }
 
   const viaductDeck = new Float32Array(n * n).fill(NaN);
-  const tunnelFloor = new Float32Array(n * n).fill(NaN);
   const viaductCells = new Set<string>();
   const tunnelCells = new Set<string>();
   const tunnelRuns: TunnelRun[] = [];
 
   if (!base || base.scale === 0) {
-    return { way, railWay, roadWay, viaductDeck, tunnelFloor, tunnelRuns, viaductCells, tunnelCells };
+    return { way, railWay, roadWay, viaductDeck, tunnelRuns, viaductCells, tunnelCells };
   }
 
   const tunnelSpans: SpanCandidate[] = [];
@@ -247,13 +270,33 @@ function runElevationAnalysis(
         }
       }
 
-      // 2. Detect hill tunnels through ridges.
+      // 2. Detect hill tunnels through ridges. Give all lanes of a wide road
+      // the same longitudinal samples, and exclude scans across its lanes.
+      const transverse = new Uint8Array(len);
+      for (let k = 0; k < len; k++) {
+        const along = runStart + k;
+        const wide = wideRoads.get(index(alongX ? along : fixed, alongX ? fixed : along));
+        if (!wide) continue;
+        const { w, d } = getEffectiveSize(wide.type, wide.orientation);
+        const width = alongX ? d : w;
+        if (width === 1) {
+          transverse[k] = 1;
+          continue;
+        }
+        const across = alongX ? wide.position.z : wide.position.x;
+        let sum = 0;
+        for (let lane = across; lane < across + width; lane++) {
+          sum += alongX ? baseAt(along + 0.5, lane + 0.5) : baseAt(lane + 0.5, along + 0.5);
+        }
+        h[k] = sum / width;
+      }
       a = 0;
       while (a <= len - 3) {
         let bestB = -1;
         let bestRise = 0;
         const maxB = Math.min(len - 1, a + MAX_SPAN_LENGTH + 1);
         for (let b = a + 2; b <= maxB; b++) {
+          if (transverse[a] || transverse[b]) continue;
           const span = b - a;
           if (Math.abs(h[b] - h[a]) / span > MAX_SPAN_GRADE) continue;
           let valid = true;
@@ -262,7 +305,7 @@ function runElevationAnalysis(
           for (let k = a + 1; k < b; k++) {
             const ax = alongX ? runStart + k : fixed;
             const az = alongX ? fixed : runStart + k;
-            if (!Number.isNaN(viaductDeck[index(ax, az)])) {
+            if (transverse[k] || !Number.isNaN(viaductDeck[index(ax, az)])) {
               valid = false;
               break;
             }
@@ -310,14 +353,6 @@ function runElevationAnalysis(
             endY,
             isRail: hasRail && !hasRoad,
           });
-          for (let k = a + 1; k < bestB; k++) {
-            const ax = alongX ? runStart + k : fixed;
-            const az = alongX ? fixed : runStart + k;
-            const idx = index(ax, az);
-            const y = h[a] + ((h[bestB] - h[a]) * (k - a)) / span;
-            tunnelFloor[idx] = Number.isNaN(tunnelFloor[idx]) ? y : Math.min(tunnelFloor[idx], y);
-            tunnelCells.add(`${ax},${az}`);
-          }
           a = bestB;
         } else {
           a++;
@@ -374,7 +409,14 @@ function runElevationAnalysis(
     });
   }
 
-  return { way, railWay, roadWay, viaductDeck, tunnelFloor, tunnelRuns, viaductCells, tunnelCells };
+  for (const run of tunnelRuns) {
+    for (let along = run.start; along < run.start + run.length; along++) {
+      for (let across = run.across; across < run.across + run.width; across++) {
+        tunnelCells.add(run.alongX ? `${along},${across}` : `${across},${along}`);
+      }
+    }
+  }
+  return { way, railWay, roadWay, viaductDeck, tunnelRuns, viaductCells, tunnelCells };
 }
 
 /**
@@ -417,7 +459,6 @@ export function raiseBridgeDecks(
   const {
     way,
     viaductDeck,
-    tunnelFloor,
     tunnelRuns,
     viaductCells,
     tunnelCells,
@@ -486,43 +527,61 @@ export function raiseBridgeDecks(
     }
   }
 
-  // Compute portal cutout cells for terrain mesh (cells where hillside would clip tunnel ceiling).
   const tunnelCutouts = new Set<string>();
+  const tunnelByCell = new Map<number, TunnelRun>();
+  const corners = n + 1;
+  const subdivisions = SCULPT_SUBDIVISIONS;
+  const portalCorners = n * subdivisions + 1;
+  const portalLift = anyTunnel ? new Float32Array(portalCorners * portalCorners) : null;
+  const lift = new Float32Array(corners * corners);
+  let maxY = -Infinity;
+  let minY = Infinity;
   for (const run of tunnelRuns) {
-    for (let k = 0; k < run.length; k++) {
-      const along = run.start + k;
-      const t = (k + 0.5) / run.length;
-      const floorY = run.startY + (run.endY - run.startY) * t;
-      const neededRoof = floorY + TUNNEL_CLEARANCE + 0.10;
-      for (let w = 0; w < run.width; w++) {
-        const x = run.alongX ? along : run.across + w;
-        const z = run.alongX ? run.across + w : along;
-        const minCornerY = Math.min(
-          baseAt(x, z),
-          baseAt(x + 1, z),
-          baseAt(x, z + 1),
-          baseAt(x + 1, z + 1),
-        );
-        // Always cut out portal end cells where terrain meets the mouth, plus any shallow cover cell.
-        if (k === 0 || k === run.length - 1 || minCornerY < neededRoof) {
-          tunnelCutouts.add(`${x},${z}`);
+    const end = run.start + run.length;
+    minY = Math.min(minY, run.startY, run.endY);
+    maxY = Math.max(maxY, run.startY, run.endY);
+    for (const along of [run.start, end]) {
+      for (let across = run.across * subdivisions; across <= (run.across + run.width) * subdivisions; across++) {
+        const sx = run.alongX ? along * subdivisions : across;
+        const sz = run.alongX ? across : along * subdivisions;
+        // Fade the portal edge into the next approach cell on the sculpt lattice.
+        const delta = tunnelFloorAt(run, along) - baseAt(sx / subdivisions, sz / subdivisions);
+        const step = run.alongX ? 1 : portalCorners;
+        const outward = along === run.start ? -1 : 1;
+        for (let k = 0; k < subdivisions; k++) {
+          portalLift![sz * portalCorners + sx + outward * k * step] = delta * (1 - k / subdivisions);
         }
+      }
+    }
+    for (let along = run.start; along < end; along++) {
+      for (let across = run.across; across < run.across + run.width; across++) {
+        const x = run.alongX ? along : across;
+        const z = run.alongX ? across : along;
+        tunnelByCell.set(index(x, z), run);
+        // Check the actual rendered terrain lattice, including sub-cell sculpting.
+        let cut = along === run.start || along === end - 1;
+        for (let dz = 0; !cut && dz <= SCULPT_SUBDIVISIONS; dz++) {
+          for (let dx = 0; dx <= SCULPT_SUBDIVISIONS; dx++) {
+            const px = x + dx / SCULPT_SUBDIVISIONS;
+            const pz = z + dz / SCULPT_SUBDIVISIONS;
+            const roof = tunnelFloorAt(run, run.alongX ? px : pz) + TUNNEL_CLEARANCE + TUNNEL_SHELL_THICKNESS;
+            if (baseAt(px, pz) < roof) {
+              cut = true;
+              break;
+            }
+          }
+        }
+        if (cut) tunnelCutouts.add(`${x},${z}`);
       }
     }
   }
 
-  // Lift at each cell corner: positive for bridges/viaducts/ramps, negative for tunnels.
-  const corners = n + 1;
-  const lift = new Float32Array(corners * corners);
-  let maxY = -Infinity;
-  let minY = Infinity;
+  // Water bridge, viaduct and ramp lifts are interpolated at road corners.
   for (let cx = 0; cx <= n; cx++) {
     for (let cz = 0; cz <= n; cz++) {
       const ground = baseAt(cx, cz);
       let up = 0;
       let hasPositive = false;
-      let tunnelSum = 0;
-      let tunnelCount = 0;
       for (let x = cx - 1; x <= cx; x++) {
         for (let z = cz - 1; z <= cz; z++) {
           if (!inside(x, z)) continue;
@@ -536,13 +595,10 @@ export function raiseBridgeDecks(
           } else if (distance[i] > 0) {
             up = Math.max(up, ramp[i]);
             hasPositive = true;
-          } else if (!Number.isNaN(tunnelFloor[i])) {
-            tunnelSum += tunnelFloor[i] - ground;
-            tunnelCount++;
           }
         }
       }
-      const delta = hasPositive ? up : (tunnelCount > 0 ? Math.min(0, tunnelSum / tunnelCount) : 0);
+      const delta = hasPositive ? up : 0;
       lift[cz * corners + cx] = delta;
       maxY = Math.max(maxY, ground + delta);
       minY = Math.min(minY, ground + delta);
@@ -562,13 +618,14 @@ export function raiseBridgeDecks(
   };
 
   // The same two triangles per cell as the ground (see buildHeightField).
-  function liftAt(x: number, z: number): number {
-    if (!(x >= 0 && z >= 0 && x <= n && z <= n) || !onRoad(x, z)) return 0;
-    const x0 = Math.min(n - 1, Math.floor(x));
-    const z0 = Math.min(n - 1, Math.floor(z));
-    const fx = x - x0;
-    const fz = z - z0;
-    const at = (cx: number, cz: number) => lift[cz * corners + cx];
+  function interpolate(values: Float32Array, x: number, z: number, divisions = 1): number {
+    if (!(x >= 0 && z >= 0 && x <= n && z <= n)) return 0;
+    const edge = n * divisions;
+    const x0 = Math.min(edge - 1, Math.floor(x * divisions));
+    const z0 = Math.min(edge - 1, Math.floor(z * divisions));
+    const fx = x * divisions - x0;
+    const fz = z * divisions - z0;
+    const at = (cx: number, cz: number) => values[cz * (edge + 1) + cx];
     const nw = at(x0, z0);
     const ne = at(x0 + 1, z0);
     const sw = at(x0, z0 + 1);
@@ -577,15 +634,30 @@ export function raiseBridgeDecks(
     return se + (sw - se) * (1 - fx) + (ne - se) * (1 - fz);
   }
 
-  function isTunnel(x: number, z: number): boolean {
-    const cx = Math.floor(x);
-    const cz = Math.floor(z);
-    return inside(cx, cz) && !Number.isNaN(tunnelFloor[index(cx, cz)]);
+  function tunnelRunAt(x: number, z: number): TunnelRun | undefined {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    return inside(cx, cz) ? tunnelByCell.get(index(cx, cz)) : undefined;
+  }
+
+  function tunnelApproachLiftAt(x: number, z: number): number {
+    return portalLift ? interpolate(portalLift, x, z, subdivisions) : 0;
+  }
+
+  function liftAt(x: number, z: number): number {
+    // Road geometry also samples the far edge of a cell, so include both
+    // sides of a grid line when looking up a bore.
+    const run = tunnelRunAt(x, z)
+      ?? (x === Math.floor(x) ? tunnelRunAt(x - 0.5, z) : undefined)
+      ?? (z === Math.floor(z) ? tunnelRunAt(x, z - 0.5) : undefined)
+      ?? (x === Math.floor(x) && z === Math.floor(z) ? tunnelRunAt(x - 0.5, z - 0.5) : undefined);
+    if (run) return tunnelFloorAt(run, run.alongX ? x : z) - baseAt(x, z);
+    return (onRoad(x, z) ? interpolate(lift, x, z) : 0) + tunnelApproachLiftAt(x, z);
   }
 
   function tunnelCeilingAt(x: number, z: number): number | null {
-    if (!isTunnel(x, z)) return null;
-    return baseAt(x, z) + liftAt(x, z) + TUNNEL_CLEARANCE;
+    const run = tunnelRunAt(x, z);
+    if (!run) return null;
+    return tunnelVaultAt(run, run.alongX ? x : z, run.alongX ? z : x);
   }
 
   let range = base?.range;
@@ -606,10 +678,12 @@ export function raiseBridgeDecks(
     base,
     liftAt,
     isViaductCell: (x, z) => viaductCells.has(`${x},${z}`),
-    isTunnel,
+    isTunnel: (x, z) => !!tunnelRunAt(x, z),
+    tunnelRunAt,
     tunnelCeilingAt,
     tunnelRuns,
     tunnelCutouts,
+    tunnelApproachLiftAt: anyTunnel ? tunnelApproachLiftAt : undefined,
     heightAt: (x, z) => baseAt(x, z) + liftAt(x, z),
     footprintRange: footprint => base?.footprintRange(footprint) ?? flat,
     padY: footprint => base?.padY(footprint) ?? 0,

@@ -30,7 +30,7 @@ import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
-import { analyzeRoadElevation, isDeckGround, raiseBridgeDecks } from './bridgeDeck.js';
+import { analyzeRoadElevation, isDeckGround, type DeckGround, raiseBridgeDecks } from './bridgeDeck.js';
 import { gradeCityTerrain } from './terrainGrading.js';
 import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
@@ -72,7 +72,7 @@ export class CityRenderer {
   /** Graded city terrain (small bumps leveled under buildings & roads). */
   private ground: HeightField | null = null;
   /** Optional hook so Terrain.ts updates its mesh vertices and tunnel portal cutouts. */
-  onTerrainGraded: ((graded: HeightField | null, tunnelCutouts: ReadonlySet<string>) => void) | null = null;
+  onTerrainGraded: ((graded: HeightField | null, deck: DeckGround | undefined) => void) | null = null;
   /** The ground with the town's bridge decks and their ramps raised into it: what roads and traffic stand on. */
   private deck: HeightField | null = null;
   private serviceCoverage = new ServiceCoverageOverlay();
@@ -764,7 +764,7 @@ export class CityRenderer {
       if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
       // Imported assets can replace procedural footprints after loading, without a city edit.
       this.obstacleFootprints = footprints;
-      const boxes: Obstacle[] = [...footprints, ...this.furniture.getObstacles()];
+      const boxes: Obstacle[] = [...footprints, ...this.furniture.getObstacles(), ...this.tunnels.obstacles];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
       this.obstacles.stunts = this.buildings.getStuntTrack();
@@ -819,8 +819,7 @@ export class CityRenderer {
             })
           : this.rawGround;
         this.deck = raiseBridgeDecks(this.ground, state.buildings, state.grid.length, isWater);
-        const cutouts = isDeckGround(this.deck) && this.deck.tunnelCutouts ? this.deck.tunnelCutouts : new Set<string>();
-        this.onTerrainGraded?.(this.ground, cutouts);
+        this.onTerrainGraded?.(this.ground, isDeckGround(this.deck) ? this.deck : undefined);
       }
       withGround(this.deck, () => {
         if (surfaceChanged) {

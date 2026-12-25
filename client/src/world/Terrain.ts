@@ -1,3 +1,4 @@
+import type { DeckGround } from './bridgeDeck.js';
 import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TerrainEdits, type TilePosition } from '@cityzen/shared';
 import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { landTexture } from './LandMap.js';
@@ -252,12 +253,15 @@ export function createTerrain(scene: THREE.Scene) {
    * above the countryside.
    */
   let activeCutoutsKey = '';
-  let activeCutouts: ReadonlySet<string> | undefined;
-  function rebuildTerrainMesh(field: HeightField, tunnelCutouts?: ReadonlySet<string>) {
-    activeCutouts = tunnelCutouts;
+  let activeDeck: DeckGround | undefined;
+  function rebuildTerrainMesh(field: HeightField, deck?: DeckGround) {
+    activeDeck = deck;
+    const tunnelCutouts = deck?.tunnelCutouts;
     const position = geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
-      position.setY(i, field.heightAt(position.getX(i) + size / 2, position.getZ(i) + size / 2));
+      const x = (position.getX(i) + size / 2) / CELL_SIZE;
+      const z = (position.getZ(i) + size / 2) / CELL_SIZE;
+      position.setY(i, field.heightAt(x, z) + (deck?.tunnelApproachLiftAt?.(x, z) ?? 0));
     }
     position.needsUpdate = true;
     const cutoutsKey = tunnelCutouts && tunnelCutouts.size > 0 ? [...tunnelCutouts].sort().join(';') : '';
@@ -430,16 +434,16 @@ export function createTerrain(scene: THREE.Scene) {
     },
     /** Fast mesh-only preview during active brush sculpting. */
     previewTerrainField(field: HeightField) {
-      rebuildTerrainMesh(field, activeCutouts);
+      rebuildTerrainMesh(field, activeDeck);
       border.geometry.dispose();
       border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
     },
     /** Raise the ground again after the terrain height setting changes; a no-op when it has not. */
     refreshHeightField: () => updateHeightField(groundSite, groundTile),
     /** Apply graded city terrain heights and cut open tunnel portal mouths in the plot mesh. */
-    applyCityTerrain(graded: HeightField | null, tunnelCutouts?: ReadonlySet<string>) {
+    applyCityTerrain(graded: HeightField | null, deck?: DeckGround) {
       const target = graded ?? heightField;
-      rebuildTerrainMesh(target, tunnelCutouts);
+      rebuildTerrainMesh(target, deck);
       border.geometry.dispose();
       border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, target, 0.02));
     },

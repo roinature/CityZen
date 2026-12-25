@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE, getEffectiveSize, type BuildingType, type HeightField, type RoadOrientation } from '@cityzen/shared';
-import { isDeckGround } from './bridgeDeck.js';
+import { isDeckGround, type TunnelRun } from './bridgeDeck.js';
 
 /**
  * The ground of the town on screen, for code that places things on it outside
@@ -51,6 +51,11 @@ export function isViaductAt(x: number, z: number): boolean {
 /** Whether point (x, z) in cells lies inside a hill tunnel (see bridgeDeck.ts). */
 export function isTunnelAt(x: number, z: number): boolean {
   return isDeckGround(current) && current.isTunnel ? current.isTunnel(x, z) : false;
+}
+
+/** The bore whose footprint contains a point in cells. */
+export function tunnelRunAt(x: number, z: number): TunnelRun | undefined {
+  return isDeckGround(current) ? current.tunnelRunAt?.(x, z) : undefined;
 }
 
 /** Tunnel ceiling y in world units at (x, z), or null outside tunnels. */

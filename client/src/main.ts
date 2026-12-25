@@ -242,8 +242,8 @@ const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 utilityExportIndicator.setTownSource(id => gameClient?.getTownState?.(id) ?? null);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
-cityRenderer.onTerrainGraded = (graded, cutouts) => {
-  applyCityTerrain(graded, cutouts);
+cityRenderer.onTerrainGraded = (graded, deck) => {
+  applyCityTerrain(graded, deck);
   if (graded) drapeGridOverlay(gridHelper, graded);
 };
 // Stand buildings on the town's ground; the first call comes at once, before any town loads.
