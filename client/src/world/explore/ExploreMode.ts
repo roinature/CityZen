@@ -23,7 +23,7 @@ import { preloadExplorer } from './PersonAvatar.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
-import { groundAt } from '../ground.js';
+import { groundAt, tunnelCeilingAt } from '../ground.js';
 import { CameraOrbit, HoverLook, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
@@ -2459,6 +2459,17 @@ export class ExploreMode {
     if (!rigid && traveller.kind !== 'walk') {
       this.orbit.apply(this.shot, traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
       position.y = Math.max(position.y, groundAt(position.x / CELL_SIZE, position.z / CELL_SIZE) + 0.1);
+    }
+    // Keep street-view cameras below the vaulted ceiling when driving or walking through a hill tunnel.
+    const camCeil = tunnelCeilingAt(position.x / CELL_SIZE, position.z / CELL_SIZE);
+    const playerCeil = tunnelCeilingAt(traveller.x, traveller.z);
+    const ceil = camCeil !== null && playerCeil !== null
+      ? Math.min(camCeil, playerCeil)
+      : (camCeil ?? playerCeil);
+    if (ceil !== null) {
+      const maxCamY = ceil - 0.08;
+      if (position.y > maxCamY) position.y = maxCamY;
+      if (look.y > maxCamY) look.y = maxCamY;
     }
     const ease = this.snapCamera || rigid ? 1 : 1 - Math.exp(-dt * (this.shot.follow ?? 10));
     this.camPos.lerp(position, ease);

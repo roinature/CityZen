@@ -9,7 +9,7 @@ import type { CityStyle } from './CityStyle.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
-import { getGround } from './ground.js';
+import { getGround , isTunnelAt, isViaductAt } from './ground.js';
 import { isDeckGround } from './bridgeDeck.js';
 import { ViewScale, detailFor, type DetailLevel } from './DetailLevels.js';
 import { STREET_FINISH_GLSL, finishDeclarations, finishUniforms, streetDetail, streetFinishes } from './StreetTextures.js';
@@ -604,7 +604,10 @@ class RoadSurfaceBuilder {
       const [x, z] = key.split(',').map(Number);
       if (x < 0 || z < 0 || x >= this.gridSize || z >= this.gridSize || this.roads.has(key) || this.o.isWater?.(x, z)) continue;
       // Bends bring their own sidewalk; a lot only ever touches the outside of one.
-      const side = SIDES.map(([dx, dz]) => paved(x + dx, z + dz) && !bends.has(`${x + dx},${z + dz}`));
+      const side = SIDES.map(([dx, dz]) => {
+        const rx = x + dx, rz = z + dz;
+        return paved(rx, rz) && !bends.has(`${rx},${rz}`) && !isViaductAt(rx, rz) && !isTunnelAt(rx + 0.5, rz + 0.5);
+      });
       const cutInfos = [0, 1, 2, 3].map(d => (side[d] ? cutOnSide(x, z, d) : null));
       const cuts = cutInfos.map(info => info?.range ?? null);
       const cx = x + 0.5, cz = z + 0.5;

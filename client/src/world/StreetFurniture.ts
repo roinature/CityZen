@@ -20,7 +20,7 @@ import { FLORA, METRE } from './Flora.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
-import { groundAt } from './ground.js';
+import { groundAt, isTunnelAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit } from './KnockableProps.js';
 import { whenFurnitureLoaded } from './furnitureLoads.js';
@@ -639,6 +639,7 @@ export class StreetFurniture {
           break;
         }
       }
+      if (isTunnelAt(x + 0.5, z + 0.5)) continue;
       for (let d = 0; d < 4; d++) {
         const [dx, dz] = SIDES[d];
         const [ax, az] = SIDES[(d + 1) & 3];

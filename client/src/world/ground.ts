@@ -43,6 +43,21 @@ export function deckLiftAt(x: number, z: number): number {
   return isDeckGround(current) ? current.liftAt(x, z) : 0;
 }
 
+/** Whether cell (x, z) is a land viaduct spanning a dip (see bridgeDeck.ts). */
+export function isViaductAt(x: number, z: number): boolean {
+  return isDeckGround(current) && current.isViaductCell ? current.isViaductCell(x, z) : false;
+}
+
+/** Whether point (x, z) in cells lies inside a hill tunnel (see bridgeDeck.ts). */
+export function isTunnelAt(x: number, z: number): boolean {
+  return isDeckGround(current) && current.isTunnel ? current.isTunnel(x, z) : false;
+}
+
+/** Tunnel ceiling y in world units at (x, z), or null outside tunnels. */
+export function tunnelCeilingAt(x: number, z: number): number | null {
+  return isDeckGround(current) && current.tunnelCeilingAt ? current.tunnelCeilingAt(x, z) : null;
+}
+
 /** Ground y at a point. */
 export function groundAt(x: number, z: number): number {
   return current ? current.heightAt(x, z) : 0;
