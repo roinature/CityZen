@@ -38,7 +38,7 @@
 
 .pascal-editor h2 { font-size: 1rem; }
 .pascal-editor p { font-size: 0.85rem; color: #c6d4ca; }
-.pascal-editor header button { margin-inline-start: auto; }
+.pascal-editor-actions { margin-inline-start: auto; display: flex; align-items: center; gap: 0.5rem; }
 
 .pascal-editor iframe {
   min-height: 0;

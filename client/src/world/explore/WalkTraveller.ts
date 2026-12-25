@@ -273,7 +273,12 @@ export class WalkTraveller implements Traveller {
     let best: [number, number] | null = null;
     let bestScore = Infinity;
     // Look one ring past the first standable spot, so a sidewalk beside the road wins over the road itself.
-    const exact = resume && !this.blocked(world, tx, tz, world.groundY(tx, tz));
+    const footing = (x: number, z: number) => {
+      const ground = world.groundY(x, z);
+      const reach = world.surfaceAt(x, z) === 'water' ? Infinity : ground + STEP_UP;
+      return Math.max(ground, world.obstacles.walkableTopAt(x, z, reach));
+    };
+    const exact = resume && !this.blocked(world, tx, tz, footing(tx, tz));
     if (exact) best = [tx, tz];
     let stopAt = exact ? -1 : limit;
     for (let r = 0; r <= stopAt; r++) {
@@ -283,7 +288,7 @@ export class WalkTraveller implements Traveller {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
           for (const [ox, oz] of [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.12], [0.5, 0.88]]) {
             const x = Math.floor(tx) + dx + ox, z = Math.floor(tz) + dz + oz;
-            if (this.blocked(world, x, z, 0)) continue;
+            if (this.blocked(world, x, z, footing(x, z))) continue;
             const score = Math.hypot(x - tx, z - tz) - (world.onSidewalk(x, z) ? 0.6 : 0)
               + (world.surfaceAt(x, z) === 'road' ? 0.5 : 0);
             if (score < bestScore) {
@@ -298,7 +303,7 @@ export class WalkTraveller implements Traveller {
     this.cancelDoorInteraction();
     [this.x, this.z] = best;
     this.world = world;
-    this.y = this.ground = world.groundY(this.x, this.z);
+    this.y = this.ground = footing(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
     this.land();
@@ -401,7 +406,8 @@ export class WalkTraveller implements Traveller {
     const reach = deckLiftAt(x, z) > 0.05 ? RADIUS + parapet : RADIUS;
     for (const [ox, oz] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
       const s = world.surfaceAt(x + ox, z + oz);
-      if (s === 'water' || s === 'outside') return true;
+      if (s === 'outside') return true;
+      if (s === 'water' && world.obstacles.walkableTopAt(x + ox, z + oz, y + STEP_UP) === -Infinity) return true;
     }
     return world.obstacles.hits(x, z, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT);
   }
@@ -420,6 +426,7 @@ export class WalkTraveller implements Traveller {
     const x = this.x + fx * RADIUS * 3, z = this.z + fz * RADIUS * 3;
     if (!world.isWater(x, z) || world.surfaceAt(x, z) !== 'water' || deckLiftAt(x, z) > 0.05) return false;
     if (this.y - WATER_Y > WADE_IN) return false;
+    if (world.obstacles.walkableTopAt(x, z, this.y + STEP_UP) > -Infinity) return false;
     // Whatever stops the step must be the water, not a wall or a boat in the way.
     const y = world.groundY(this.x, this.z);
     if (world.obstacles.hits(this.x + fx * RADIUS * 2, this.z + fz * RADIUS * 2, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT)) return false;
@@ -1043,7 +1050,7 @@ export class WalkTraveller implements Traveller {
       this.character.skydivingPose?.(null);
       this.land();
       this.pose();
-      if (world.surfaceAt(this.x, this.z) === 'water' && roof <= street) {
+      if (world.surfaceAt(this.x, this.z) === 'water' && ground <= street) {
         this.handoff = { kind: 'swim', x: this.x, z: this.z, yaw: this.yaw, exact: true };
         return;
       }

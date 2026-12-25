@@ -20,6 +20,9 @@ export interface CartManifest {
   id: string;
   title: string;
   author?: string;
+  version?: string;
+  kind?: string;
+  extends?: string;
   entry: string;
   width: number;
   height: number;

@@ -1,21 +1,52 @@
 import { BuildingType } from '@cityzen/shared';
 import type { BoatKind } from './BoatManager.js';
 
+export const MARINA_PITCH = .68;
+export const MARINA_FIRST_SLIP = 1.05;
+export const MARINA_PIER_LENGTH = 7.55;
+export const MARINA_SPINE_WIDTH = .88;
+export const MARINA_FINGER_REACH = 1.38;
+export const CARGO_QUAY_LENGTH = 6;
+export const CARGO_QUAY_WIDTH = 3.8;
+export const MARITIME_DECK_TOP = .064;
+
 export interface MaritimeSlot {
   suffix: string;
   alongOffset: number;
   outDist: number;
   bowIn: boolean;
   kinds: readonly BoatKind[];
+  /** Staging point and unit bow direction in the model's along/out coordinates. */
+  approach?: { along: number; out: number };
+  bow?: { along: number; out: number };
 }
 
 /** Canonical north-facing layout, shared by visible landing structures and boat navigation. */
 export function maritimeSlots(type: BuildingType): readonly MaritimeSlot[] {
   switch (type) {
-    case BuildingType.WATERFRONT_MARINA: return [
-      { suffix: 'a', alongOffset: -.65, outDist: .72, bowIn: true, kinds: ['sailboat', 'yacht'] },
-      { suffix: 'b', alongOffset: .65, outDist: .72, bowIn: true, kinds: ['yacht', 'sailboat'] },
-    ];
+    case BuildingType.WATERFRONT_MARINA:
+      return [-1, 1].flatMap(side => Array.from({ length: 10 }, (_, i): MaritimeSlot => {
+        const outDist = MARINA_FIRST_SLIP + i * MARINA_PITCH;
+        return {
+          suffix: `${side < 0 ? 'west' : 'east'}-${i + 1}`,
+          alongOffset: side * .96,
+          outDist,
+          bowIn: true,
+          approach: { along: side * 2.05, out: outDist },
+          bow: { along: -side, out: 0 },
+          kinds: ['sailboat', 'yacht'],
+        };
+      }));
+    case BuildingType.WATERFRONT_PORT:
+      return [-1, 1].map(side => ({
+        suffix: side < 0 ? 'quay' : 'quay-2',
+        alongOffset: side * (CARGO_QUAY_WIDTH / 2 + .64),
+        outDist: CARGO_QUAY_LENGTH / 2,
+        bowIn: true,
+        approach: { along: side * (CARGO_QUAY_WIDTH / 2 + .64), out: CARGO_QUAY_LENGTH + 2.3 },
+        bow: { along: 0, out: -1 },
+        kinds: ['cargo'],
+      }));
     case BuildingType.WATERFRONT_FERRY: return [
       { suffix: 'slip', alongOffset: 0, outDist: .78, bowIn: true, kinds: ['ferry'] },
     ];
@@ -26,4 +57,10 @@ export function maritimeSlots(type: BuildingType): readonly MaritimeSlot[] {
       { suffix: 'quay', alongOffset: -.15, outDist: 1.25, bowIn: false, kinds: ['cargo', 'cargo', 'fishing'] },
     ];
   }
+}
+
+export function maritimeDeckExtent(type: BuildingType): { width: number; length: number } | undefined {
+  if (type === BuildingType.WATERFRONT_MARINA) return { width: MARINA_FINGER_REACH * 2, length: MARINA_PIER_LENGTH };
+  if (type === BuildingType.WATERFRONT_PORT) return { width: CARGO_QUAY_WIDTH, length: CARGO_QUAY_LENGTH };
+  return undefined;
 }

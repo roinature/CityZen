@@ -660,6 +660,37 @@ export function getWaterfrontFacing(
   return bestFacing;
 }
 
+/** Cells set aside for the offshore pier and both vessel approaches. */
+export function getWaterfrontBasin(
+  pos: Position, type: BuildingType, facing: WaterfrontFacing, orientation?: RoadOrientation,
+): { x: number; z: number; w: number; d: number } | undefined {
+  const marina = type === BuildingType.WATERFRONT_MARINA;
+  if (!marina && type !== BuildingType.WATERFRONT_PORT) return undefined;
+  const { w, d } = getEffectiveSize(type, orientation);
+  const length = marina ? 8 : 10;
+  const extra = marina ? 1 : 2;
+  switch (facing) {
+    case 'N': return { x: pos.x - extra, z: pos.z - length, w: w + extra * 2, d: length };
+    case 'S': return { x: pos.x - extra, z: pos.z + d, w: w + extra * 2, d: length };
+    case 'W': return { x: pos.x - length, z: pos.z - extra, w: length, d: d + extra * 2 };
+    case 'E': return { x: pos.x + w, z: pos.z - extra, w: length, d: d + extra * 2 };
+  }
+}
+
+export function waterfrontBasinIsClear(
+  grid: Grid, basin: ReturnType<typeof getWaterfrontBasin>, ignoreBuildingId?: string,
+): boolean {
+  if (!basin) return true;
+  for (let x = basin.x; x < basin.x + basin.w; x++) {
+    for (let z = basin.z; z < basin.z + basin.d; z++) {
+      const cell = grid[x]?.[z];
+      if (cell?.terrain !== 'water') return false;
+      if ((cell.buildingId && cell.buildingId !== ignoreBuildingId) || (cell.railId && cell.railId !== ignoreBuildingId)) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Picks the orientation ('EW' or 'NS') that lets a waterfront building align
  * cleanly with the shoreline at `pos`, preferring `preferred` when valid.
@@ -848,10 +879,32 @@ export function canPlaceBuilding(
     if (problem) return { valid: false, reason: problem };
   }
 
+  let basin: ReturnType<typeof getWaterfrontBasin>;
   if (waterfront || (type === BuildingType.TRANS_HARBOR && hasWaterInFootprint)) {
     const facing = getWaterfrontFacing(grid, pos, type, resolvedOrientation);
     if (!facing) {
       return { valid: false, reason: classifyWaterfrontFailure(grid, pos, w, d) };
+    }
+    basin = getWaterfrontBasin(pos, type, facing, resolvedOrientation);
+    if (!waterfrontBasinIsClear(grid, basin, ignoreBuildingId)) {
+      return { valid: false, reason: 'Needs clear water for the pier and vessel approaches' };
+    }
+  }
+
+  if (basin || hasWaterInFootprint) {
+    for (const waterfront of buildings ?? []) {
+      if (waterfront.id === ignoreBuildingId) continue;
+      if (waterfront.type !== BuildingType.WATERFRONT_MARINA && waterfront.type !== BuildingType.WATERFRONT_PORT) continue;
+      const facing = getWaterfrontFacing(grid, waterfront.position, waterfront.type, waterfront.orientation, true);
+      if (!facing) continue;
+      const reserved = getWaterfrontBasin(waterfront.position, waterfront.type, facing, waterfront.orientation);
+      if (!reserved) continue;
+      const overlaps = (rect: { x: number; z: number; w: number; d: number }) =>
+        rect.x < reserved.x + reserved.w && rect.x + rect.w > reserved.x
+        && rect.z < reserved.z + reserved.d && rect.z + rect.d > reserved.z;
+      if (overlaps({ ...pos, w, d }) || (basin && overlaps(basin))) {
+        return { valid: false, reason: 'Keep the waterfront vessel approaches clear' };
+      }
     }
   }
 

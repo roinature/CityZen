@@ -3,7 +3,7 @@ import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type RoadOrient
 import type { Grid } from '../types/grid.js';
 import type { EdgeConnection, EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { findAdjacentCity, getOppositeDirection } from './edgeConnections.js';
-import { getEffectiveSize, getWaterfrontFacing, setGridBuilding } from './placement.js';
+import { getEffectiveSize, getWaterfrontBasin, getWaterfrontFacing, setGridBuilding, waterfrontBasinIsClear } from './placement.js';
 import { getStarterEntranceX } from './starterLayout.js';
 import { hasWaterSourceInFootprint } from './utilities.js';
 
@@ -1147,7 +1147,18 @@ class TownPlanner {
               }
             }
             if (!clear) continue;
-            if (!getWaterfrontFacing(this.grid, { x, z }, wfType, orientation)) continue;
+            const facing = getWaterfrontFacing(this.grid, { x, z }, wfType, orientation);
+            if (!facing) continue;
+            const basin = getWaterfrontBasin({ x, z }, wfType, facing, orientation);
+            if (!waterfrontBasinIsClear(this.grid, basin)) continue;
+            if (basin) {
+              for (let bx = basin.x; bx < basin.x + basin.w && clear; bx++) {
+                for (let bz = basin.z; bz < basin.z + basin.d; bz++) {
+                  if (this.used[bx * this.n + bz] || this.roadAt(bx, bz)) clear = false;
+                }
+              }
+              if (!clear) continue;
+            }
             const score = (nearRoad ? 0 : 1.5) + this.reach(x, z) * 0.5 + this.noise(x, z, 77) * 0.3;
             if (!best || score < best.score) best = { x, z, orientation, score };
           }
@@ -1156,7 +1167,15 @@ class TownPlanner {
       if (!best) continue;
       const { w, d } = getEffectiveSize(wfType, best.orientation);
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) this.used[(best.x + dx) * this.n + best.z + dz] = 1;
-      this.plan.push({ type: wfType, position: { x: best.x, z: best.z }, orientation: best.orientation });
+      const position = { x: best.x, z: best.z };
+      const facing = getWaterfrontFacing(this.grid, position, wfType, best.orientation);
+      const basin = facing && getWaterfrontBasin(position, wfType, facing, best.orientation);
+      if (basin) {
+        for (let x = basin.x; x < basin.x + basin.w; x++) {
+          for (let z = basin.z; z < basin.z + basin.d; z++) this.used[x * this.n + z] = 1;
+        }
+      }
+      this.plan.push({ type: wfType, position, orientation: best.orientation });
     }
   }
 

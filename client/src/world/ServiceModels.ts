@@ -711,18 +711,22 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
   model.traverse(child => {
-    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number; walkable?: boolean }> | undefined;
+    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number; walkable?: boolean; slopeLow?: number }> | undefined;
     if (!parts) return;
     for (const part of parts) {
       box.min.set(part.x - part.w / 2, 0, part.z - part.d / 2);
       box.max.set(part.x + part.w / 2, part.top, part.z + part.d / 2);
       box.applyMatrix4(child.matrixWorld);
+      const direction = part.slopeLow === undefined ? undefined
+        : new THREE.Vector3(0, 0, -1).transformDirection(child.matrixWorld).round();
       boxes.push({ x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
         x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
         top: box.max.y / CELL_SIZE - base, base,
-        walkable: part.walkable });
+        walkable: part.walkable,
+        slope: direction && { low: part.slopeLow!, dirX: direction.x, dirZ: direction.z } });
     }
   });
+  if (model.userData.collisionBoxes && model.name.startsWith('maritime-')) return boxes;
   const pump = model.getObjectByName('forma-pumping-station');
   if (pump) {
     for (const part of pump.userData.collisionParts as PumpCollisionPart[]) {

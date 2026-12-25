@@ -10,6 +10,7 @@ import {
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
+import { connectWaterfrontToShore } from './MaritimeModels.js';
 import { CityBuildings, type GridRect } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { indexRoads, RoadSurface, type RoadMap } from './RoadSurface.js';
@@ -964,6 +965,7 @@ export class CityRenderer {
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
       }
       model.position.y = this.ground?.padY(buildingFootprint(building)) ?? 0;
+      if (this.ground) connectWaterfrontToShore(model, building.type, this.ground, grid);
       this.models.set(building.id, { group: model, variant, type: building.type });
       this.scene.add(model);
     }
