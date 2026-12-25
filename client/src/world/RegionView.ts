@@ -744,7 +744,12 @@ export class RegionView {
     const state = this.getTown(town.entry.cityId);
     if (!state) return;
     let signature = `${state.buildings.length}:`;
-    for (const b of state.buildings) signature += `${b.developmentLevel ?? 0}${b.upgradeLevel ?? 0}${b.farm?.use ?? ''};`;
+    for (const b of state.buildings) {
+      const work = b.construction;
+      signature += `${b.developmentLevel ?? 0},${b.density ?? ''},${b.upgradeLevel ?? 0},${b.farm?.use ?? ''}`;
+      if (work) signature += `:${work.start},${work.end},${work.crewPending ?? false}`;
+      signature += ';';
+    }
     if (signature === town.signature) {
       const previous = town.renderer.getOperatingCity()?.buildings;
       town.renderer.updateConstructionClock(state);

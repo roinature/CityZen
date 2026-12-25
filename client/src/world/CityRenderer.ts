@@ -51,7 +51,7 @@ export class CityRenderer {
   private construction = new ConstructionSites();
   private operating: CityState | null = null;
   private clockSample = -1;
-  private clockFraction = 0;
+  private constructionElapsed = 0;
   private nextOpening = Infinity;
   private boundBuildings?: number;
   private buildings = new CityBuildings();
@@ -436,6 +436,7 @@ export class CityRenderer {
     }
     this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete);
     this.scene.add(this.impostor.group);
+    this.construction.bind(this.impostor.group);
   }
 
   private disposeImpostor(): void {
@@ -488,7 +489,9 @@ export class CityRenderer {
     this.operating = operatingCity(state);
     this.nextOpening = Infinity;
     for (const b of state.buildings) {
-      if (isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) this.nextOpening = Math.min(this.nextOpening, b.construction!.end);
+      if (b.construction && !b.construction.crewPending && isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) {
+        this.nextOpening = Math.min(this.nextOpening, b.construction.end);
+      }
     }
   }
 
@@ -531,6 +534,7 @@ export class CityRenderer {
     this.construction.bind(this.railSurface.group, 'rail');
     this.construction.bind(this.bridges.group, 'bridge');
     this.construction.bind(this.furniture.group);
+    if (this.impostor) this.construction.bind(this.impostor.group);
     for (const model of this.models.values()) this.construction.bind(model.group);
   }
 
@@ -665,13 +669,19 @@ export class CityRenderer {
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
       const clock = this.state?.clock;
+      if (this.state && this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
+        this.syncConstruction(this.state);
+      }
       if (clock) {
         if (this.clockSample !== clock.gameTimeMs) {
           this.clockSample = clock.gameTimeMs;
-          this.clockFraction = 0;
+          this.constructionElapsed = 0;
         }
-        if (clock.speed) this.clockFraction = Math.min(1, this.clockFraction + deltaTime * 1000 / TICK_INTERVAL_MS);
-        this.construction.update(clock.gameTimeMs + this.clockFraction * clock.speed * GAME_MS_PER_TICK, clock.gameTimeMs);
+        const tickLength = clock.speed * GAME_MS_PER_TICK;
+        if (this.constructionElapsed < tickLength) {
+          this.constructionElapsed = Math.min(tickLength, this.constructionElapsed + deltaTime * 1000 * tickLength / TICK_INTERVAL_MS);
+        }
+        this.construction.update(clock.gameTimeMs + this.constructionElapsed, clock.gameTimeMs);
       }
       // Vehicle crews keep progressing while hidden so their vehicles can collect them.
       this.workers.update(deltaTime, this.state, this.transportView);
@@ -681,9 +691,6 @@ export class CityRenderer {
         if (!this.transportView) this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
         this.fadeNight(deltaTime, isNight);
         return;
-      }
-      if (this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
-        this.bindConstruction();
       }
       this.buildings.update(deltaTime);
       // The Transport layer shows only the roads and railways: the people, the emergencies, the reactions to services and the planes hold still, out of sight.
@@ -825,28 +832,16 @@ export class CityRenderer {
       population: state.resources?.population ?? 0,
       homes: new Map((state.resources?.zonePopulations ?? []).map(z => [z.buildingId, z.population])),
     });
+    const constructionCells = new Set(state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0))
+      .map(b => `${b.position.x},${b.position.z}`));
     this.buildings.rebuild(state.buildings, roads, {
       style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid, cropSeason: this.cropSeason,
+      constructionCells,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
     this.syncAirTraffic();
-    const sites = state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
-    this.construction.start(sites, b => {
-      const rect = this.getBuildingFootprint(b);
-      const base = this.ground?.padY(rect) ?? 0;
-      let height = 0.3;
-      for (const o of this.buildings.getFootprints()) {
-        const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2;
-        if (x >= rect.x && x < rect.x + rect.w && z >= rect.z && z < rect.z + rect.d) {
-          height = Math.max(height, o.top + (o.base ?? 0) - base);
-        }
-      }
-      const model = this.models.get(b.id);
-      if (model) height = Math.max(height, new THREE.Box3().setFromObject(model.group).max.y - base);
-      return { rect, height, base };
-    });
-    if (this.construction.group.children.length) this.bindConstruction();
+    this.syncConstruction(state, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
     // Models made just now follow the Transport layer too.
@@ -877,6 +872,34 @@ export class CityRenderer {
       this.buildings.whenModelsLoaded(),
       this.furniture.whenModelsReady(),
     ]);
+  }
+
+  private syncConstruction(state: CityState, roads?: RoadMap): void {
+    const sites = state.buildings.filter(b => isUnderConstruction(b, state.clock?.gameTimeMs ?? 0));
+    const size = state.grid.length;
+    const rooflines = sites.some(b => b.construction?.previousZone)
+      ? this.buildings.getZoneRooflines((this.operating ?? state).buildings, roads ?? indexRoads(state.buildings), {
+        style: CITY_STYLES[this.look.style], skyline: this.look.skyline, featuredApartment: true, grid: state.grid,
+      }) : undefined;
+    this.construction.start(sites, b => {
+      const rect = this.getBuildingFootprint(b);
+      const base = this.ground?.padY(rect) ?? 0;
+      let height = 0.3;
+      for (const o of this.buildings.getFootprints()) {
+        const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2;
+        if (x >= rect.x && x < rect.x + rect.w && z >= rect.z && z < rect.z + rect.d) {
+          height = Math.max(height, o.top + (o.base ?? 0) - base);
+        }
+      }
+      const model = this.models.get(b.id);
+      if (model) height = Math.max(height, new THREE.Box3().setFromObject(model.group).max.y - base);
+      let standing = 0;
+      for (let x = rect.x; x < rect.x + rect.w; x++) {
+        for (let z = rect.z; z < rect.z + rect.d; z++) standing = Math.max(standing, rooflines?.get(z * size + x) ?? 0);
+      }
+      return { rect, height, base, standing };
+    });
+    if (this.construction.group.children.length) this.bindConstruction();
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {

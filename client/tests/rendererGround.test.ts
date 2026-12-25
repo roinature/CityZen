@@ -189,6 +189,9 @@ test('construction opens road and rail segments on the confirmed clock and keeps
   assert.deepEqual(renderer.getOperatingCity()!.buildings.map(b => b.id), ['road']);
   state.clock = { ...state.clock, gameTimeMs: SEGMENT_LEAD_MS + 2 * GAME_MS_PER_TICK };
   renderer.updateConstructionClock(state);
+  assert.deepEqual(renderer.getOperatingCity()!.buildings.map(b => b.id), ['road', 'rail']);
+  state.clock = { ...state.clock, gameTimeMs: state.buildings[2].construction!.end };
+  renderer.updateConstructionClock(state);
   assert.equal(renderer.getOperatingCity()!.buildings.length, 3);
   renderer.clear();
 });

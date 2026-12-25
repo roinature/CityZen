@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   BUILDING_DEFS,
   BuildingType, CityRoom, GAME_MS_PER_TICK, SEGMENT_LEAD_MS, createEmptyGrid, operatingCity,
-  evaluateCityUtilities, calculateHousingCapacity, calculateMaintenance, scheduleConstruction,
+  evaluateCityUtilities, calculateHousingCapacity, calculateMaintenance, scheduleConstruction, ZoneDensity,
 } from '../dist/index.js';
+import { developZone } from '../dist/logic/construction.js';
 
 function emptyRoom() {
   const room = new CityRoom('build', 'Town', 'owner', 'Mayor');
@@ -63,6 +64,36 @@ test('housing opens after first development and legacy buildings are immediately
   assert.equal(calculateHousingCapacity(room.state), 0);
   room.state.clock.gameTimeMs = house.construction!.end;
   assert.equal(calculateHousingCapacity(room.state), capacity);
+});
+
+test('a zone expansion preserves the occupied homes through delivery, work and a reload', () => {
+  const room = emptyRoom();
+  room.placeBuilding('owner', { x: 10, z: 10 }, BuildingType.ZONE_RESIDENTIAL, ZoneDensity.LOW);
+  const house = room.state.buildings[0];
+  house.developmentLevel = 3;
+  const occupied = calculateHousingCapacity(room.state);
+
+  developZone(house, 2, ZoneDensity.MEDIUM, room.state);
+  assert.equal(room.claimConstructionCrew(house.id).success, true);
+  const saved = JSON.parse(JSON.stringify(room.state));
+  const loaded = new CityRoom('build', 'Town', 'owner', 'Mayor', saved);
+  assert.equal(calculateHousingCapacity(loaded.state), occupied);
+  assert.equal(loaded.state.grid[10][10].buildingId, house.id);
+  const [previous] = operatingCity(loaded.state).buildings;
+  assert.equal(previous.density, ZoneDensity.LOW);
+  assert.equal(previous.developmentLevel, 3);
+
+  loaded.startConstructionCrew(house.id);
+  const end = loaded.state.buildings[0].construction!.end;
+  loaded.state.clock.gameTimeMs = end - 1;
+  assert.equal(calculateHousingCapacity(loaded.state), occupied);
+  loaded.state.clock.gameTimeMs = end;
+  assert.ok(calculateHousingCapacity(loaded.state) > occupied);
+  assert.equal(operatingCity(loaded.state).buildings[0].density, ZoneDensity.MEDIUM);
+
+  const next = loaded.state.buildings[0];
+  developZone(next, 3, next.density, loaded.state);
+  assert.equal(loaded.claimConstructionCrew(next.id).success, true, 'the same address can have another delivery');
 });
 
 test('electrified track opens segment by segment across an already operational street', () => {

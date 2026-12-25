@@ -183,6 +183,13 @@ interface Part {
   facade?: readonly [kind: number, type: number];
 }
 
+function roofHeight(unit: Unit, width: number, depth: number, block?: Block): number {
+  if (block?.roof !== undefined) return block.roof;
+  if (unit.liveDesign || unit.haussmann || unit.rowhouse || unit.cottage || unit.corner || unit.chineseCorner) return 0;
+  if (unit.kind === HOUSE) return unit.residential?.family === 'flat' ? 0.09 : Math.min(width, depth) * 0.46;
+  return unit.residential ? 0.18 : 0.12;
+}
+
 /** A part before it has a place in a mesh. Without a colour it keeps its material's. */
 type Draft = Omit<Part, 'mesh' | 'index'> & { color?: number };
 
@@ -307,6 +314,7 @@ export interface CityBuildingsOptions {
   ground?: HeightField | null;
   grid?: Grid;
   cropSeason?: CropSeason;
+  constructionCells?: ReadonlySet<string>;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -772,6 +780,24 @@ export class CityBuildings {
       && z >= cells.z && z < cells.z + cells.d)?.cells;
   }
 
+  /** Rooflines of the occupied designs, also available when loading a town mid-build. */
+  getZoneRooflines(buildings: readonly PlacedBuilding[], roads: RoadMap, options: CityBuildingsOptions): Map<number, number> {
+    const heights = new Map<number, number>();
+    const size = options.grid?.length ?? 0;
+    for (const unit of this.layOut(buildings.filter(b => isZone(b.type)), roads, options)) {
+      const rect = unit.cells;
+      if (!rect) continue;
+      const top = unit.courtyard ? Math.max(...this.courtyardObstacles(unit).map(box => box.top))
+        : BUILDING_BASE + Math.max(unit.h + roofHeight(unit, unit.w, unit.d),
+          ...(unit.blocks ?? []).map(block => (block.h ?? unit.h) + roofHeight(unit, block.w, block.d, block)),
+          ...(unit.works ?? []).filter(part => part.solid).map(part => part.y + part.h));
+      for (let x = rect.x; x < rect.x + rect.w; x++) {
+        for (let z = rect.z; z < rect.z + rect.d; z++) heights.set(z * size + x, top);
+      }
+    }
+    return heights;
+  }
+
   setNight(amount: number): void {
     this.night.value = amount;
   }
@@ -807,8 +833,7 @@ export class CityBuildings {
       const { x, z, w, d } = block ?? u;
       const streetCorner = u.corner || u.chineseCorner;
       const pascalExterior = Boolean(u.liveDesign);
-      const houseRoof = u.residential?.family === 'flat' ? 0.09 : Math.min(w, d) * 0.46;
-      const roof = block?.roof ?? (pascalExterior || u.haussmann || u.rowhouse || u.cottage || streetCorner ? 0 : u.kind === HOUSE ? houseRoof : u.residential ? 0.18 : 0.12);
+      const roof = roofHeight(u, w, d, block);
       const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse && !u.cottage ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = streetCorner ? 0 : u.rowhouse ? 0.028 : u.cottage ? 0.012 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
@@ -901,7 +926,7 @@ export class CityBuildings {
       .map(b => planStuntRamp(b, stuntRampFacing(b, roads), options.ground));
     for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
     for (const piece of this.stuntTrack.pieces) this.footprints.push(...stuntTrackObstacles(piece, options.ground));
-    this.drawUnits(units, options.style);
+    this.drawUnits(units, options.style, options.constructionCells);
     this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track');
     if (stunts.length) this.group.add(stuntRampMesh(stunts));
     if (this.stuntTrack.pieces.length) this.group.add(stuntTrackMesh(this.stuntTrack.pieces, options.ground));
@@ -944,7 +969,7 @@ export class CityBuildings {
   }
 
   /** Draw these buildings in place of the last ones. Only the batches that have a part of one that changed are made again. */
-  private drawUnits(units: readonly Unit[], style: CityStyle): void {
+  private drawUnits(units: readonly Unit[], style: CityStyle, constructionCells?: ReadonlySet<string>): void {
     // Batches are copied from full-size buildings.
     for (const { unit, parts } of this.growing) if (!this.hiddenUnits.has(unit)) this.placeParts(parts, 1);
     this.growing = [];
@@ -987,9 +1012,19 @@ export class CityBuildings {
     for (const { unit, parts } of this.drawn.values()) {
       if (!parts.length) continue;
       if (unit.cells) this.zoneUnitParts.push({ cells: unit.cells, unit, parts });
-      if (this.known && !this.known.has(unit.key)) this.growing.push({ unit, parts, age: 0 });
+      if (this.known && !this.known.has(unit.key) && !this.hasConstruction(unit.cells, constructionCells)) {
+        this.growing.push({ unit, parts, age: 0 });
+      }
     }
     for (const { parts } of this.growing) this.placeParts(parts, 0.02);
+  }
+
+  private hasConstruction(rect: GridRect | undefined, cells: ReadonlySet<string> | undefined): boolean {
+    if (!rect || !cells?.size) return false;
+    for (let x = rect.x; x < rect.x + rect.w; x++) {
+      for (let z = rect.z; z < rect.z + rect.d; z++) if (cells.has(`${x},${z}`)) return true;
+    }
+    return false;
   }
 
   /** Make a batch's mesh anew from parts it has already and new ones, which are returned in their places. */
