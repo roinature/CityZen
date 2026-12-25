@@ -54,7 +54,7 @@ export const TAIL_LENSES: Record<string, LensSpec> = {
   'mini-countryman-jcw': { material: /^mini-red$/, fromX: -0.22, outlines: [box(0.07, 0.094, 0.097, 0.137)] },
   // Between the amber signal and the white reversing lamp.
   'honda-civic-dx': { material: /^civic-red$/, fromX: -0.23, outlines: [box(0.0595, 0.0875, 0.083, 0.101)] },
-  // Above and below the clear reversing lamp.
+  // Above and below the clear lamp, which signals.
   'ford-fiesta-zetec-s': { material: /^fiesta-FIESTA_luz/, fromX: -0.18, outlines: [box(0.067, 0.097, 0.1255, 0.157), box(0.067, 0.097, 0.108, 0.1155)] },
   // The lower two of three panes; the top one is the turn signal.
   'kansai-spirit-30-tdi': { material: /^kansai-glass$/, fromX: -0.23, outlines: [box(0.08, 0.097, 0.0805, 0.0955), box(0.08, 0.097, 0.0955, 0.1115)] },
@@ -64,6 +64,43 @@ export const TAIL_LENSES: Record<string, LensSpec> = {
   },
   // On the trailer, in the space of its pivot at the hitch.
   'daf-xf-2013': { material: /^daf-red$/, fromX: -0.71, outlines: [box(0.04, 0.0675, -0.029, -0.019)] },
+};
+
+/** Turn signals. Where a model has no lamp of its own for them, the outer part of its head or tail lamp flashes. */
+export const FRONT_SIGNAL_LENSES: Record<string, LensSpec> = {
+  'police-car': { material: /^police-amber$/, fromX: 0.19, outlines: [box(0.076, 0.093, 0.058, 0.07)] },
+  'yellow-cab': { material: /^taxi-lens-amber$/, fromX: 0.2, outlines: [box(0.068, 0.081, 0.053, 0.066)] },
+  'fire-truck': { fromX: 0.295, outlines: [box(0.0553, 0.0697, 0.0672, 0.0732)] },
+  'ambulance': { material: /^ambulance-amber$/, fromX: 0.28, outlines: [box(0.086, 0.106, 0.076, 0.092)] },
+  'garbage-truck': { material: /^garbage-amber-lens$/, fromX: 0.28, outlines: [box(0.117, 0.131, 0.088, 0.108)] },
+  // The lower of its two amber strips.
+  'chevrolet-pickup': { material: /^pickup-badge$/, fromX: 0.23, outlines: [box(0.058, 0.087, 0.081, 0.0885)] },
+  'generic-supercar-cheetah': { material: /^cheetah-glass$/, fromX: 0.2, outlines: [box(0.089, 0.102, 0.048, 0.072)] },
+  'mini-countryman-jcw': { material: /^mini-glass$/, fromX: 0.2, outlines: [box(0.0885, 0.1, 0.095, 0.12)] },
+  // The corner lamp, and the one in the bumper.
+  'honda-civic-dx': { material: /^civic-amber$/, fromX: 0.2, outlines: [box(0.096, 0.106, 0.069, 0.086), box(0.077, 0.089, 0.049, 0.059)] },
+  'ford-fiesta-zetec-s': { material: /^fiesta-vidrios$/, fromX: 0.155, outlines: [box(0.083, 0.099, 0.075, 0.107)] },
+  'kansai-spirit-30-tdi': { material: /^kansai-glass$/, fromX: 0.245, outlines: [box(0.091, 0.101, 0.071, 0.1)] },
+  'kawasaki-ninja-zx10r-2007': { material: /fairings/, fromX: 0.05, outlines: [[[0.0245, 0.1005], [0.0295, 0.103], [0.029, 0.1055], [0.025, 0.1045]]] },
+  // The small lamp in the bumper.
+  'daf-xf-2013': { material: /^daf-(glass|metal|light)$/, fromX: 0.15, outlines: [[[0.0437, 0.0271], [0.0593, 0.0278], [0.0618, 0.0336], [0.048, 0.031]]] },
+};
+
+export const REAR_SIGNAL_LENSES: Record<string, LensSpec> = {
+  'police-car': { material: /^police-taillight$/, fromX: -0.2, outlines: [box(0.0745, 0.09, 0.066, 0.082)] },
+  'yellow-cab': { material: /^taxi-lens-red$/, fromX: -0.2, outlines: [box(0.0605, 0.074, 0.059, 0.079)] },
+  'fire-truck': { fromX: -0.29, outlines: [box(0.0733, 0.0833, 0.0528, 0.0588)] },
+  'ambulance': { material: /^ambulance-amber$/, fromX: -0.28, outlines: [box(0.112, 0.126, 0.103, 0.119)] },
+  'garbage-truck': { material: /^garbage-taillight$/, fromX: -0.33, outlines: [box(0.108, 0.12, 0.091, 0.109)] },
+  'chevrolet-pickup': { material: /^pickup-tail-lights$/, fromX: -0.235, outlines: [box(0.071, 0.089, 0.1015, 0.115)] },
+  'generic-supercar-cheetah': { material: /^cheetah-tail-lights$/, fromX: -0.23, outlines: [box(0.089, 0.105, 0.074, 0.089)] },
+  'mini-countryman-jcw': { material: /^mini-red$/, fromX: -0.22, outlines: [box(0.07, 0.094, 0.122, 0.137)] },
+  'honda-civic-dx': { material: /^civic-amber$/, fromX: -0.22, outlines: [box(0.0865, 0.106, 0.083, 0.101)] },
+  'ford-fiesta-zetec-s': { material: /^fiesta-FIESTA_luz/, fromX: -0.18, outlines: [box(0.067, 0.0945, 0.116, 0.1255)] },
+  'kansai-spirit-30-tdi': { material: /^kansai-glass$/, fromX: -0.23, outlines: [box(0.08, 0.097, 0.1115, 0.127)] },
+  // On the ends of the bar beside its tail lamp.
+  'kawasaki-ninja-zx10r-2007': { fromX: -0.08, outlines: [box(0.012, 0.0225, 0.1125, 0.1185)] },
+  'daf-xf-2013': { material: /^daf-red$/, fromX: -0.71, outlines: [box(0.058, 0.0675, -0.029, -0.019)] },
 };
 
 /** How far a surface must face its end of the vehicle to count: the rims and backs of a lamp do not shine. */
@@ -84,14 +121,14 @@ function clipEdge(polygon: THREE.Vector3[], side: number, a: readonly [number, n
 
 /**
  * The lit surface of the lamps at a vehicle's front (`dir` 1) or rear (-1), in its own units, or null if its body has none there
- * (as before its model has loaded). `lens` runs from -1 to 1 across and up each lamp unit.
+ * (as before its model has loaded); only those on one `side` (-1 left, 1 right), if given. `lens` runs from -1 to 1 across and up each lamp unit.
  */
-export function lensGeometry(vehicle: THREE.Object3D, parts: readonly THREE.Mesh[], spec: LensSpec, dir: 1 | -1): THREE.BufferGeometry | null {
+export function lensGeometry(vehicle: THREE.Object3D, parts: readonly THREE.Mesh[], spec: LensSpec, dir: 1 | -1, only?: 1 | -1): THREE.BufferGeometry | null {
   vehicle.updateMatrixWorld(true);
   const inverse = vehicle.matrixWorld.clone().invert();
   const relative = new THREE.Matrix4();
   const normal = new THREE.Vector3(), edge = new THREE.Vector3();
-  const pieces = spec.outlines.flatMap(outline => (spec.single ? [1] : [-1, 1]).map(side => ({
+  const pieces = spec.outlines.flatMap(outline => (spec.single ? [1] : only ? [only] : [-1, 1]).map(side => ({
     outline, side, points: [] as THREE.Vector3[],
     turn: Math.sign(outline.reduce((sum, [z, y], i) => { const [nz, ny] = outline[(i + 1) % outline.length]; return sum + z * ny - nz * y; }, 0)),
   })));
@@ -165,10 +202,11 @@ export function paneGeometry(dir: 1 | -1): THREE.BufferGeometry {
  * A lit lens: a bright core fading towards the rim, where the lamp behind shows through. The
  * instance colour's strength is how far the lamp is on. A headlight's core is white and its glass
  * fades in with it; a tail lamp is always lit, so its red covers the glass and only the core is hotter.
+ * A turn signal covers whatever lamp it shares.
  */
-export function lensMaterial(end: 'head' | 'tail'): THREE.MeshBasicMaterial {
+export function lensMaterial(kind: 'head' | 'tail' | 'signal'): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false });
-  material.customProgramCacheKey = () => `cityzen-lamp-lens-${end}`;
+  material.customProgramCacheKey = () => `cityzen-lamp-lens-${kind}`;
   material.onBeforeCompile = shader => {
     shader.vertexShader = `attribute vec2 lens; varying vec2 vLens;\n` + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLens = lens;')
@@ -182,8 +220,9 @@ export function lensMaterial(end: 'head' | 'tail'): THREE.MeshBasicMaterial {
         float on = max(vColor.r, max(vColor.g, vColor.b));
         float r2 = dot(vLens, vLens);
         float core = exp(-3.2 * r2);
-        ${end === 'head' ? `diffuseColor.rgb = mix(vColor.rgb, vec3(on), 0.6 * core) * (0.62 + 0.9 * core);
-        diffuseColor.a = clamp(on * (0.6 + 0.6 * core), 0.0, 1.0);` : `diffuseColor.rgb = mix(vColor.rgb, vec3(on), 0.25 * core * on * on) * (0.7 + 0.8 * core);
+        ${kind === 'head' ? `diffuseColor.rgb = mix(vColor.rgb, vec3(on), 0.6 * core) * (0.62 + 0.9 * core);
+        diffuseColor.a = clamp(on * (0.6 + 0.6 * core), 0.0, 1.0);` : kind === 'signal' ? `diffuseColor.rgb = vColor.rgb * (0.8 + 0.7 * core);
+        diffuseColor.a = 0.92 + 0.08 * core;` : `diffuseColor.rgb = mix(vColor.rgb, vec3(on), 0.25 * core * on * on) * (0.7 + 0.8 * core);
         diffuseColor.a = 0.8 + 0.2 * core;`}`);
   };
   return material;
