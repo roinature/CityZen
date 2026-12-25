@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BuildingType } from '@cityzen/shared';
-import { maritimeSlots } from './MaritimeLayout.js';
+import {
+  CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
+  MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH, MARITIME_DECK_TOP, maritimeSlots,
+} from './MaritimeLayout.js';
 
 interface MaritimeKit {
   group: THREE.Group;
@@ -35,24 +38,24 @@ function railing(k: MaritimeKit, x: number, z: number, length: number, axis: 'x'
   }
   for (const height of [.09, .18]) k.box(axis === 'x' ? length : .014, .014, axis === 'z' ? length : .014, STEEL, x, y + height, z);
 }
-function lamp(k: MaritimeKit, x: number, z: number): void {
-  k.cylinder(.013, .025, .63, STEEL, x, .14, z);
-  k.box(.14, .025, .07, STEEL, x + .04, .77, z);
-  const light = k.box(.09, .008, .05, 0xe5d8ac, x + .04, .765, z);
+function lamp(k: MaritimeKit, x: number, z: number, y = .14): void {
+  k.cylinder(.013, .025, .63, STEEL, x, y, z);
+  k.box(.14, .025, .07, STEEL, x + .04, y + .63, z);
+  const light = k.box(.09, .008, .05, 0xe5d8ac, x + .04, y + .625, z);
   (light.material as THREE.MeshStandardMaterial).emissive.setHex(0x897549);
   (light.material as THREE.MeshStandardMaterial).emissiveIntensity = .25;
 }
-function cabin(k: MaritimeKit, x: number, z: number, w: number, d: number, h: number, siding: number): void {
-  k.box(w, h, d, siding, x, .14, z);
-  k.box(w + .1, .04, d + .12, STEEL, x, .14 + h, z);
-  k.box(w + .04, .035, d + .04, EDGE, x, .14, z);
+function cabin(k: MaritimeKit, x: number, z: number, w: number, d: number, h: number, siding: number, y = .14): void {
+  k.box(w, h, d, siding, x, y, z);
+  k.box(w + .1, .04, d + .12, STEEL, x, y + h, z);
+  k.box(w + .04, .035, d + .04, EDGE, x, y, z);
   // Recessed sea-facing glazing and closely spaced mullions.
-  k.box(w * .82, h * .43, .018, GLASS, x, .14 + h * .39, z - d / 2 - .012);
-  for (let i = -2; i <= 2; i++) k.box(.018, h * .46, .026, EDGE, x + i * w * .16, .14 + h * .37, z - d / 2 - .023);
-  k.box(.14, h * .72, .024, STEEL, x + w * .28, .14, z + d / 2);
+  k.box(w * .82, h * .43, .018, GLASS, x, y + h * .39, z - d / 2 - .012);
+  for (let i = -2; i <= 2; i++) k.box(.018, h * .46, .026, EDGE, x + i * w * .16, y + h * .37, z - d / 2 - .023);
+  k.box(.14, h * .72, .024, STEEL, x + w * .28, y, z + d / 2);
   // Rooftop HVAC, standing seams and exhaust.
-  k.box(.16, .07, .18, 0x788180, x - w * .22, .18 + h, z + d * .15);
-  for (let i = 0; i < 5; i++) k.box(.009, .008, d + .08, 0x667275, x + (i - 2) * w / 5, .18 + h, z);
+  k.box(.16, .07, .18, 0x788180, x - w * .22, y + .04 + h, z + d * .15);
+  for (let i = 0; i < 5; i++) k.box(.009, .008, d + .08, 0x667275, x + (i - 2) * w / 5, y + .04 + h, z);
 }
 function container(k: MaritimeKit, x: number, z: number, y: number, color: number): void {
   k.box(.56, .19, .24, color, x, y, z);
@@ -79,10 +82,104 @@ function crane(k: MaritimeKit, x: number, edgeZ: number): void {
   k.box(.13, .13, .17, GLASS, x + .2, 1.1, edgeZ + .24);
 }
 
+/** Record each walking surface and solid before decorative meshes are batched. */
+function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
+  const cargo = type === BuildingType.WATERFRONT_PORT;
+  const shore = -d / 2;
+  const top = MARITIME_DECK_TOP;
+  const collisionBoxes: { x: number; z: number; w: number; d: number; top: number; walkable?: boolean }[] = [];
+  k.group.userData.collisionBoxes = collisionBoxes;
+
+  const deck = (width: number, depth: number, x: number, z: number, color: number, thickness: number) => {
+    k.box(width, thickness, depth, color, x, top - thickness, z);
+    collisionBoxes.push({ x, z, w: width, d: depth, top, walkable: true });
+  };
+
+  // A curb-height landward apron spans the lot and meets the pier with no step or gap.
+  deck(w, d, 0, 0, CONCRETE, .12);
+  const cabinWidth = cargo ? 1.5 : .92;
+  const cabinDepth = cargo ? .94 : .65;
+  const cabinX = -w / 2 + cabinWidth / 2 + .18;
+  cabin(k, cabinX, d * .24, cabinWidth, cabinDepth, cargo ? .48 : .35, 0xaeb5b0, top);
+  collisionBoxes.push({ x: cabinX, z: d * .24, w: cabinWidth + .04, d: cabinDepth + .04, top: top + .52 });
+
+  for (const slot of maritimeSlots(type)) {
+    const marker = new THREE.Object3D();
+    marker.name = `berth-${slot.suffix}`;
+    marker.position.set(slot.alongOffset, .012, shore - slot.outDist);
+    k.group.add(marker);
+  }
+
+  if (cargo) {
+    const width = CARGO_QUAY_WIDTH;
+    const length = CARGO_QUAY_LENGTH;
+    deck(width, length + .02, 0, shore - length / 2 + .01, CONCRETE, .28);
+    const colors = [0x84544b, 0x536975, 0x69735b, 0xa58c60, 0x527b7c];
+    for (let row = 0; row < 7; row++) {
+      const z = shore - 1.3 - row * .53;
+      for (const x of [-.64, .64]) {
+        container(k, x, z, top, colors[(row + Number(x > 0)) % colors.length]);
+        if (row % 2 === 0) container(k, x, z, top + .19, colors[(row + 2) % colors.length]);
+        collisionBoxes.push({ x, z, w: .59, d: .27, top: top + (row % 2 === 0 ? .38 : .19) });
+      }
+    }
+    for (const side of [-1, 1]) {
+      const edge = side * width / 2;
+      k.box(.05, .006, length, SAFETY, edge - side * .12, top, shore - length / 2);
+      for (let out = .4; out < length; out += .68) {
+        const z = shore - out;
+        k.box(.065, .19, .14, RUBBER, edge, top - .19, z);
+        bollard(k, edge - side * .19, z, top);
+      }
+      for (const out of [1.8, 4.2]) {
+        // Turn the existing ship-to-shore gantry so its boom overhangs the hull.
+        const first = k.group.children.length;
+        crane(k, 0, 0);
+        for (const part of k.group.children.slice(first)) {
+          const { x, z } = part.position;
+          part.position.x = edge - side * z;
+          part.position.z = shore - out + side * x;
+          part.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), -side * Math.PI / 2);
+          // Only the legs at pedestrian height interrupt the apron.
+          if (part.position.y < .7) {
+            collisionBoxes.push({ x: part.position.x, z: part.position.z, w: .13, d: .13, top: 1.28 });
+          }
+        }
+      }
+    }
+  } else {
+    deck(MARINA_SPINE_WIDTH, MARINA_PIER_LENGTH + .02, 0, shore - MARINA_PIER_LENGTH / 2 + .01, TIMBER, .10);
+    const inner = MARINA_SPINE_WIDTH / 2;
+    const reach = MARINA_FINGER_REACH;
+    for (let i = 0; i <= 10; i++) {
+      const z = shore - MARINA_FIRST_SLIP - (i - .5) * MARINA_PITCH;
+      for (const side of [-1, 1]) {
+        deck(reach - inner + .02, .23, side * (reach + inner - .02) / 2, z, TIMBER, .085);
+        k.cylinder(.025, .034, .36, STEEL, side * (reach - .06), top - .36, z);
+        bollard(k, side * (reach - .09), z, top);
+        k.box(.05, .045, .15, RUBBER, side * reach, top - .04, z);
+      }
+    }
+    for (let out = .12; out < MARINA_PIER_LENGTH; out += .12) {
+      k.box(MARINA_SPINE_WIDTH, .002, .009, 0x625b4c, 0, top, shore - out);
+    }
+    for (const out of [.36, 2.9, 5.62, 7.26]) lamp(k, -.35, shore - out, top);
+  }
+}
+
 /** Working waterfront structures: the sea is local -Z, exactly as in maritimeSlots. */
 export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
   k.group.name = `maritime-${type}`;
-  const cargo = type === BuildingType.WATERFRONT_PORT || type === BuildingType.TRANS_HARBOR;
+  if (type === BuildingType.WATERFRONT_PORT || type === BuildingType.WATERFRONT_MARINA) {
+    buildExpandedWaterfront(type, k, w, d);
+  } else {
+    buildLegacyWaterfront(type, k, w, d);
+  }
+  batchWaterfront(k);
+}
+
+function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
+  const cargo = type === BuildingType.TRANS_HARBOR;
   const fishing = type === BuildingType.WATERFRONT_DOCK;
   const ferry = type === BuildingType.WATERFRONT_FERRY;
   const shore = -d / 2;
@@ -175,6 +272,9 @@ export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number
       for (const dx of [-.08, .08]) k.box(.018, .08, .06, STEEL, x + dx, .14, d * .4);
     }
   }
+}
+
+function batchWaterfront(k: MaritimeKit): void {
   // Batch repeated details by finish so a detailed port does not cost hundreds of draw calls.
   const finishes = new Map<string, THREE.Mesh[]>();
   for (const child of [...k.group.children]) {

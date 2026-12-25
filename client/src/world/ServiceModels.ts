@@ -723,6 +723,7 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
         walkable: part.walkable });
     }
   });
+  if (model.userData.collisionBoxes && model.name.startsWith('maritime-')) return boxes;
   const pump = model.getObjectByName('forma-pumping-station');
   if (pump) {
     for (const part of pump.userData.collisionParts as PumpCollisionPart[]) {

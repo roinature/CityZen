@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { maritimeSlots } from './MaritimeLayout.js';
+import { maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
 import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import { buildYacht } from './YachtModel.js';
 import type { Rideable } from './CarManager.js';
@@ -62,6 +62,8 @@ export interface Berth {
   /** Grid cell coordinates for A* routing to the approach point. */
   approachCellX: number;
   approachCellZ: number;
+  /** True when the docking lane is aligned with the moored hull. */
+  straightSlip?: boolean;
   /** Yaw while moored at the berth. */
   dockYaw: number;
   allowedKinds: readonly BoatKind[];
@@ -230,6 +232,28 @@ export class WaterNetwork {
       return true;
     };
 
+    // Offshore decks are outside the saved land lots. Keep cruising routes in
+    // the fairway; only the explicit docking legs enter the fingers' narrow slips.
+    const decks = new Set<number>();
+    for (const building of buildings) {
+      const deck = maritimeDeckExtent(building.type);
+      if (!deck) continue;
+      const facing = getWaterfrontFacing(grid, building.position, building.type, building.orientation, true);
+      if (!facing) continue;
+      const [nx, nz] = facingNormal(facing);
+      const { w, d } = getEffectiveSize(building.type, building.orientation);
+      const { x, z } = building.position;
+      const faceX = x + w / 2 + nx * w / 2;
+      const faceZ = z + d / 2 + nz * d / 2;
+      for (let out = .5; out < deck.length; out++) {
+        for (let along = -deck.width / 2; along < deck.width / 2; along += .5) {
+          const cx = Math.floor(faceX + nx * out - nz * along);
+          const cz = Math.floor(faceZ + nz * out + nx * along);
+          if (cx >= 0 && cx < n && cz >= 0 && cz < n) decks.add(cx * n + cz);
+        }
+      }
+    }
+
     let water = 0;
     const bfsQueue = new Int32Array(n * n);
     let head = 0, tail = 0;
@@ -238,7 +262,7 @@ export class WaterNetwork {
       for (let z = 0; z < n; z++) {
         const idx = x * n + z;
         const cell = grid[x]?.[z];
-        if (cell?.terrain === 'water' && underBridge(cell, x, z)) {
+        if (cell?.terrain === 'water' && !decks.has(idx) && underBridge(cell, x, z)) {
           this.navigable[idx] = 1;
           this.clearance[idx] = 255;
           water++;
@@ -324,7 +348,7 @@ export class WaterNetwork {
       }
     }
 
-    this.discoverBerths(grid, buildings, compSizes);
+    this.discoverBerths(grid, buildings, compSizes, underBridge);
   }
 
   isNavigable(x: number, z: number): boolean {
@@ -350,7 +374,12 @@ export class WaterNetwork {
     return best;
   }
 
-  private discoverBerths(grid: Grid, buildings: readonly PlacedBuilding[], compSizes: readonly number[]): void {
+  private discoverBerths(
+    grid: Grid,
+    buildings: readonly PlacedBuilding[],
+    compSizes: readonly number[],
+    clearWater: (cell: Grid[number][number], x: number, z: number) => boolean,
+  ): void {
     for (const b of buildings) {
       if (!canDockBoats(b.type)) continue;
       const facing = getWaterfrontFacing(grid, b.position, b.type, b.orientation, true);
@@ -369,6 +398,49 @@ export class WaterNetwork {
       for (const slot of slots) {
         const bx = centerX + nx * (halfOut + slot.outDist) + tx * slot.alongOffset;
         const bz = centerZ + nz * (halfOut + slot.outDist) + tz * slot.alongOffset;
+        if (slot.approach && slot.bow) {
+          const approachX = centerX + nx * (halfOut + slot.approach.out) + tx * slot.approach.along;
+          const approachZ = centerZ + nz * (halfOut + slot.approach.out) + tz * slot.approach.along;
+          const cellX = Math.floor(approachX), cellZ = Math.floor(approachZ);
+          if (!this.isNavigable(cellX, cellZ)) continue;
+          const comp = this.component[cellX * this.size + cellZ];
+          if (compSizes[comp] < 12) continue;
+          const fx = tx * slot.bow.along + nx * slot.bow.out;
+          const fz = tz * slot.bow.along + nz * slot.bow.out;
+          const length = Math.max(...slot.kinds.map(kind => VESSEL_SPECS[kind].length));
+          const beam = Math.max(...slot.kinds.map(kind => VESSEL_SPECS[kind].beam));
+          const gap = Math.hypot(approachX - bx, approachZ - bz);
+          const samples = Math.ceil((gap + length) * 8);
+          let clear = true;
+          for (let i = 0; i <= samples && clear; i++) {
+            const along = -length / 2 + i * (gap + length) / samples;
+            for (const side of [-beam / 2, 0, beam / 2]) {
+              const x = Math.floor(bx - fx * along - fz * side);
+              const z = Math.floor(bz - fz * along + fx * side);
+              const cell = grid[x]?.[z];
+              if (cell?.terrain !== 'water' || !clearWater(cell, x, z)) {
+                clear = false;
+                break;
+              }
+            }
+          }
+          if (!clear) continue;
+          this.berths.push({
+            id: `${b.id}:${slot.suffix}`,
+            buildingId: b.id,
+            buildingType: b.type,
+            x: bx,
+            z: bz,
+            approachX,
+            approachZ,
+            approachCellX: cellX,
+            approachCellZ: cellZ,
+            dockYaw: Math.atan2(-fz, fx),
+            straightSlip: true,
+            allowedKinds: slot.kinds,
+          });
+          continue;
+        }
         const berthCell = this.findNearestNavigable(bx - 0.5, bz - 0.5, 2);
         if (!berthCell) continue;
         const comp = this.component[berthCell[0] * this.size + berthCell[1]];
@@ -410,12 +482,13 @@ export class WaterNetwork {
   }
 
   /** A* water route between two navigable cells, favoring offshore channel clearance. */
-  findWaterPath(sx: number, sz: number, gx: number, gz: number): Array<[number, number]> | null {
+  findWaterPath(sx: number, sz: number, gx: number, gz: number, minClearance = 1): Array<[number, number]> | null {
     const n = this.size;
     if (!this.isNavigable(sx, sz) || !this.isNavigable(gx, gz)) return null;
     const startIdx = sx * n + sz;
     const goalIdx = gx * n + gz;
     if (this.component[startIdx] !== this.component[goalIdx]) return null;
+    if (this.clearance[startIdx] < minClearance || this.clearance[goalIdx] < minClearance) return null;
     if (startIdx === goalIdx) return [[sx + 0.5, sz + 0.5]];
 
     const gScore = new Float32Array(n * n).fill(Infinity);
@@ -475,7 +548,7 @@ export class WaterNetwork {
         // Prevent diagonal clipping past land corners
         if (dx !== 0 && dz !== 0 && (!this.isNavigable(cx + dx, cz) || !this.isNavigable(cx, cz + dz))) continue;
         const nIdx = nx * n + nz;
-        if (closed[nIdx]) continue;
+        if (closed[nIdx] || this.clearance[nIdx] < minClearance) continue;
 
         const nearEnd = Math.abs(nx - gx) + Math.abs(nz - gz) <= 3 || Math.abs(nx - sx) + Math.abs(nz - sz) <= 2;
         const shorePenalty = nearEnd ? 0 : 1.5 / Math.max(1, Math.min(5, this.clearance[nIdx]));
@@ -494,7 +567,18 @@ export class WaterNetwork {
       raw.push([Math.floor(at / n) + 0.5, (at % n) + 0.5]);
     }
     raw.reverse();
-    return smoothWaterPoints(raw);
+    const smoothed = smoothWaterPoints(raw);
+    // Corner cutting must not round through a quay or a shoreline.
+    for (let i = 1; i < smoothed.length; i++) {
+      const [ax, az] = smoothed[i - 1], [bx, bz] = smoothed[i];
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az) * 8);
+      for (let step = 0; step <= steps; step++) {
+        const x = Math.floor(ax + (bx - ax) * step / steps);
+        const z = Math.floor(az + (bz - az) * step / steps);
+        if (!this.isNavigable(x, z) || this.clearance[x * n + z] < minClearance) return raw;
+      }
+    }
+    return smoothed;
   }
 }
 
@@ -727,25 +811,31 @@ export class BoatManager {
     const net = this.network;
     if (!net || !this.enabled) return false;
     const freeBerths = net.berths.filter(b => b.buildingId === buildingId && !this.occupiedBerths.has(b.id));
-    if (!freeBerths.length) return false;
     for (const berth of freeBerths) {
-      const berthComp = net.component[berth.approachCellX * net.size + berth.approachCellZ];
-      const compGates = net.edgeGates.filter(g => g.comp === berthComp);
-      const compPool = compGates.length > 0 ? compGates : net.openWaypoints.filter(w => w.comp === berthComp);
-      if (!compPool.length) continue;
-      for (let attempt = 0; attempt < 6; attempt++) {
-        const gate = pick(compPool);
-        if (Math.hypot(gate.x - berth.approachCellX, gate.z - berth.approachCellZ) < 4) continue;
-        if (this.isCrowded(gate.x + 0.5, gate.z + 0.5, 1.8)) continue;
-        const pts = net.findWaterPath(gate.x, gate.z, berth.approachCellX, berth.approachCellZ);
-        if (!pts || pts.length < 2) continue;
-        const kind = pick(berth.allowedKinds);
-        this.occupiedBerths.add(berth.id);
-        this.boats.push(this.instantiateBoat(kind, buildPolyPath(pts), berth));
-        return true;
-      }
+      const boat = this.spawnInbound(net, berth);
+      if (!boat) continue;
+      this.boats.push(boat);
+      return true;
     }
     return false;
+  }
+
+  private spawnInbound(net: WaterNetwork, berth: Berth): Boat | null {
+    const comp = net.component[berth.approachCellX * net.size + berth.approachCellZ];
+    const kind = pick(berth.allowedKinds);
+    const pool = [...net.edgeGates, ...net.openWaypoints]
+      .filter(gate => gate.comp === comp && !this.isCrowded(gate.x + .5, gate.z + .5, 2.2))
+      .map(gate => ({ gate, distance: Math.hypot(gate.x + .5 - berth.approachX, gate.z + .5 - berth.approachZ) }))
+      .filter(({ distance }) => distance >= 5)
+      .sort((a, b) => a.distance - b.distance);
+    for (const { gate } of pool.slice(0, 12)) {
+      const points = net.findWaterPath(gate.x, gate.z, berth.approachCellX, berth.approachCellZ, kind === 'cargo' ? 2 : 1);
+      if (!points || points.length < 2) continue;
+      points.push([berth.approachX, berth.approachZ]);
+      this.occupiedBerths.add(berth.id);
+      return this.instantiateBoat(kind, buildPolyPath(points), berth);
+    }
+    return null;
   }
 
   clear(): void {
@@ -881,24 +971,22 @@ export class BoatManager {
     if (starts.length < 2 && net.berths.length === 0) return null;
 
     const freeBerths = net.berths.filter(b => !this.occupiedBerths.has(b.id));
-    const wantDock = freeBerths.length > 0 && (starts.length < 2 || Math.random() < 0.75);
-
-    if (wantDock) {
-      const berth = pick(freeBerths);
-      const berthComp = net.component[berth.approachCellX * net.size + berth.approachCellZ];
-      const compGates = net.edgeGates.filter(g => g.comp === berthComp);
-      const compPool = compGates.length > 0 ? compGates : net.openWaypoints.filter(w => w.comp === berthComp);
-      if (compPool.length > 0) {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const gate = pick(compPool);
-          if (Math.hypot(gate.x - berth.approachCellX, gate.z - berth.approachCellZ) < 5) continue;
-          if (this.isCrowded(gate.x + 0.5, gate.z + 0.5, 2.2)) continue;
-          const pts = net.findWaterPath(gate.x, gate.z, berth.approachCellX, berth.approachCellZ);
-          if (!pts || pts.length < 2) continue;
-          const kind = pick(berth.allowedKinds);
-          this.occupiedBerths.add(berth.id);
-          return this.instantiateBoat(kind, buildPolyPath(pts), berth);
-        }
+    if (freeBerths.length && (starts.length < 2 || Math.random() < .85)) {
+      const reservations = new Map<string, number>();
+      for (const boat of this.boats) {
+        const id = boat.targetBerth?.buildingId;
+        if (id) reservations.set(id, (reservations.get(id) ?? 0) + 1);
+      }
+      const choices = new Map<string, Berth[]>();
+      for (const berth of freeBerths) {
+        const list = choices.get(berth.buildingId) ?? [];
+        list.push(berth);
+        choices.set(berth.buildingId, list);
+      }
+      const facilities = [...choices.entries()].sort(([a], [b]) => (reservations.get(a) ?? 0) - (reservations.get(b) ?? 0));
+      for (const [, berths] of facilities) {
+        const boat = this.spawnInbound(net, pick(berths));
+        if (boat) return boat;
       }
     }
 
@@ -1050,12 +1138,12 @@ export class BoatManager {
       );
       if (otherBerths.length > 0 && Math.random() < 0.35) {
         const nextBerth = pick(otherBerths);
-        const pts = net.findWaterPath(startNav[0], startNav[1], nextBerth.approachCellX, nextBerth.approachCellZ);
+        const pts = net.findWaterPath(startNav[0], startNav[1], nextBerth.approachCellX, nextBerth.approachCellZ, boat.kind === 'cargo' ? 2 : 1);
         if (pts && pts.length >= 2) {
           this.occupiedBerths.add(nextBerth.id);
           boat.targetBerth = nextBerth;
           boat.phase = 'cruising';
-          boat.path = buildPolyPath([[boat.x, boat.z], ...pts.slice(1)]);
+          boat.path = buildPolyPath([[boat.x, boat.z], ...pts, [nextBerth.approachX, nextBerth.approachZ]]);
           boat.s = 0;
           boat.seg = 0;
           return;
@@ -1221,7 +1309,10 @@ export class BoatManager {
     boat.z = zs[k] + (zs[k + 1] - zs[k]) * t;
 
     let desiredYaw = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]);
-    if (boat.phase === 'docking' && boat.targetBerth && boat.path.length > 0) {
+    if (boat.phase === 'undocking' && boat.targetBerth?.straightSlip) {
+      // Back out along the slip centerline before turning into the fairway.
+      desiredYaw = boat.targetBerth.dockYaw;
+    } else if (boat.phase === 'docking' && boat.targetBerth && boat.path.length > 0) {
       const progress = Math.min(1, boat.s / boat.path.length);
       if (progress > 0.35) {
         const blend = (progress - 0.35) / 0.65;
