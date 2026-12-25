@@ -450,3 +450,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+## Building Surface Textures (Matsynth)
+
+The procedural building surface PBR maps (`plaster_{color,normal,rough}.jpg` and
+`stone_{color,normal,rough}.jpg`) in `client/public/textures/street/` were
+generated using [Matsynth](https://github.com/xirtus/Matsynth) (Mozilla Public
+License 2.0), using its `sandstone_blocks_04` and `worn_plaster_wall` presets.
