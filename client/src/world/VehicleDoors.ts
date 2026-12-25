@@ -154,11 +154,11 @@ export function vehicleDoorSide(car: Rideable, x: number, z: number): DoorSide {
 }
 
 /** Only a stopped car's side doors can be operated on foot, within arm's reach. */
-export function nearbyVehicleDoor(cars: readonly Rideable[], x: number, z: number): { target: Rideable; side: DoorSide; row: DoorRow } | null {
+export function nearbyVehicleDoor(cars: readonly (Rideable & { readonly leaving?: number })[], x: number, z: number): { target: Rideable; side: DoorSide; row: DoorRow } | null {
   let best: { target: Rideable; side: DoorSide; row: DoorRow } | null = null;
   let distance = .28;
   for (const target of cars) {
-    if (!hasVehicleDoors(target.mesh) || Math.abs(target.v) > .02) continue;
+    if ((target.leaving ?? -1) >= 0 || !hasVehicleDoors(target.mesh) || Math.abs(target.v) > .02) continue;
     const dx = x - target.x, dz = z - target.z;
     const along = dx * Math.cos(target.yaw) - dz * Math.sin(target.yaw);
     const across = dx * Math.sin(target.yaw) + dz * Math.cos(target.yaw);

@@ -74,11 +74,11 @@ export class RegionTraffic implements Traffic {
     return this.fleets().flatMap(fleet => fleet.traffic.getCars().map(car => this.view(car, fleet)));
   }
 
-  nearestRideable(x: number, z: number, radius: number, except?: Rideable | null): Rideable | null {
+  nearestRideable(x: number, z: number, radius: number, except?: Rideable | null, maxSpeed?: number): Rideable | null {
     let best: RegionCar | null = null;
     let bestD = radius;
     for (const fleet of this.fleets()) {
-      const car = fleet.traffic.nearestRideable(x - fleet.ox, z - fleet.oz, bestD, (except as RegionCar | null | undefined)?.car);
+      const car = fleet.traffic.nearestRideable(x - fleet.ox, z - fleet.oz, bestD, (except as RegionCar | null | undefined)?.car, maxSpeed);
       if (!car) continue;
       best = this.view(car, fleet);
       bestD = Math.hypot(best.x - x, best.z - z);

@@ -99,3 +99,16 @@ test('no more than six officers are out, and health comes back once nobody is wa
   run(pursuit, 40, quarry({ stars: 0, x: 50 }));
   assert.equal(pursuit.health, FULL_HEALTH);
 });
+
+test('vehicle damage depletes health directly and restarts the healing delay', () => {
+  const pursuit = new Pursuit();
+  pursuit.addArmor(50);
+  assert.equal(pursuit.damage(25), false);
+  assert.equal(pursuit.health, FULL_HEALTH - 25);
+  assert.equal(pursuit.armor, 50);
+  run(pursuit, 5, quarry({ stars: 0 }));
+  assert.equal(pursuit.health, FULL_HEALTH - 25);
+  assert.equal(pursuit.damage(FULL_HEALTH), true);
+  assert.equal(pursuit.health, 0);
+  assert.equal(pursuit.damage(1), false);
+});

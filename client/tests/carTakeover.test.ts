@@ -112,6 +112,44 @@ test('traffic wheels roll with path travel and freeze when a leader blocks movem
   assert.equal(wheel.spinner.rotation.z, angle, 'braking against a blocked gap must not spin tyres');
 });
 
+test('traffic yields to the player until the wanted pedestrian stops being a traffic obstacle', () => {
+  const { manager, car, state } = fixture();
+  car.v = 0;
+  const x = car.x + Math.cos(car.yaw) * .55;
+  const z = car.z - Math.sin(car.yaw) * .55;
+  const pose = { x, z, yaw: 0, v: 0 };
+  manager.setPlayer({ ...pose, pedestrian: { y: car.mesh.position.y, radius: .04, yield: true } });
+  for (let i = 0; i < 120; i++) manager.update(1 / 60, state);
+  assert.ok(Math.hypot(car.x - x, car.z - z) > .2);
+  assert.ok(car.v <= .02, 'the car stops before contact');
+
+  let impactSpeed = 0;
+  manager.setPlayer({
+    ...pose,
+    pedestrian: {
+      y: car.mesh.position.y, radius: .04, yield: false,
+      onImpact: speed => { impactSpeed = speed; },
+    },
+  });
+  for (let i = 0; i < 120 && !impactSpeed; i++) manager.update(1 / 60, state);
+  assert.ok(impactSpeed > 0, 'the moving vehicle makes contact');
+});
+
+test('a boarding hold keeps a stopped car in place until the interaction ends', () => {
+  const { manager, car, state } = fixture();
+  car.v = 0;
+  const start = car.s;
+  manager.setPlayer({
+    x: car.x, z: car.z + .4, yaw: 0, v: 0,
+    pedestrian: { y: car.mesh.position.y, radius: .04, yield: false, boarding: car.mesh },
+  });
+  for (let i = 0; i < 60; i++) manager.update(1 / 60, state);
+  assert.equal(car.s, start);
+  manager.setPlayer(null);
+  for (let i = 0; i < 15; i++) manager.update(1 / 60, state);
+  assert.ok(car.s > start);
+});
+
 test('the player spins wheels forward and backward, steers the front axle, and stops against walls', () => {
   const f = fixture(), driver = new CarTraveller(false);
   const front = createWheelPivot(f.car.mesh, .16, .04, .1, .04, true);

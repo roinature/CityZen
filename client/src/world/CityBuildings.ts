@@ -33,7 +33,16 @@ import {
 import { ownOpacity } from './Glass.js';
 import { planStuntRamp, stuntRampFacing, stuntRampHeading, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
 import { planStuntTrack, stuntTrackMesh, stuntTrackObstacles, StuntTrackMap } from './StuntTrack.js';
-import { ALL_RESIDENTIAL_MODELS, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS, loadResidentialModel, type ResidentialModel, type ResidentialModelId } from './ResidentialModels.js';
+import {
+  RESIDENTIAL_MODELS,
+  getAllResidentialModelIds,
+  getDLCResidentialModelIds,
+  getResidentialModelFootprint,
+  loadResidentialModel,
+  onResidentialModelsChanged,
+  type ResidentialModel,
+  type ResidentialModelId,
+} from './ResidentialModels.js';
 import { buildPascalExterior, disposePascalExterior } from './PascalExterior.js';
 import {
   createHaussmannMaterials, haussmannHeight, layoutHaussmann, loadHaussmannKit,
@@ -385,9 +394,14 @@ function drapedLotGeometry(lots: PlacedBuilding[], size: number, lift: number, g
  * The imported complex a medium-density lot may anchor: two lots in five, as before the brick corner block
  * joined the other two, which gives up a third of their sites to it rather than taking any from the courtyards.
  */
-function complexCandidate(x: number, z: number): typeof RESIDENTIAL_MODELS[number] | undefined {
+function complexCandidate(x: number, z: number): ResidentialModelId | undefined {
+  const dlcIds = getDLCResidentialModelIds();
   const pick = Math.floor(hash(x, z, 43) * 5);
   if (pick > 1) return undefined;
+  if (dlcIds.length > 0) {
+    const pool: ResidentialModelId[] = [...RESIDENTIAL_MODELS, ...dlcIds];
+    return pool[Math.floor(hash(x, z, 44) * pool.length)];
+  }
   return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
 }
 
@@ -666,10 +680,38 @@ export class CityBuildings {
   revision = 0;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
+  constructor() {
+    onResidentialModelsChanged(({ type, id }) => {
+      if (type === 'added') {
+        if (typeof window === 'undefined' || this.requestedModels.has(id)) return;
+        this.requestedModels.add(id);
+        this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
+      } else {
+        this.requestedModels.delete(id);
+        this.loading.delete(id);
+        const old = this.residentialModels.get(id);
+        if (old) {
+          for (const variant of old) {
+            for (const part of variant.parts) {
+              part.geometry.dispose();
+              part.material.dispose();
+            }
+          }
+          this.residentialModels.delete(id);
+        }
+        const latest = this.latestBuild;
+        if (latest) this.rebuild(latest.buildings, latest.roads, latest.options);
+      }
+    });
+  }
+
   private requestResidentialModels(featuredApartment = false): void {
     // Node-side procedural previews and tests do not fetch browser assets.
     if (typeof window === 'undefined') return;
-    const ids: readonly ResidentialModelId[] = featuredApartment ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL] : RESIDENTIAL_MODELS;
+    const dlcIds = getDLCResidentialModelIds();
+    const ids: readonly ResidentialModelId[] = featuredApartment
+      ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL, ...dlcIds]
+      : [...RESIDENTIAL_MODELS, ...dlcIds];
     for (const id of ids) {
       if (this.requestedModels.has(id)) continue;
       this.requestedModels.add(id);
@@ -1347,7 +1389,7 @@ export class CityBuildings {
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
       const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
         ? complexCandidate(x, z) : undefined;
-      const footprint = candidate && (this.residentialModels.has(candidate) || this.loading.has(candidate)) ? RESIDENTIAL_MODEL_FOOTPRINTS[candidate] : undefined;
+      const footprint = candidate && (this.residentialModels.has(candidate) || this.loading.has(candidate)) ? getResidentialModelFootprint(candidate) : undefined;
       const imported = footprint && matches(footprint.w, footprint.d) ? candidate : undefined;
       const [w, d] = imported ? [footprint!.w, footprint!.d]
         : shapes.find(([sw, sd]) => matches(sw, sd)) ?? [1, 1];
@@ -2009,10 +2051,12 @@ export class CityBuildings {
       add('garden-cottage-' + module, () => cottageGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts,
         kitLevels(drafts));
 
-    for (const id of ALL_RESIDENTIAL_MODELS) for (let facing = 0; facing < 4; facing++) {
+    for (const id of getAllResidentialModelIds()) for (let facing = 0; facing < 4; facing++) {
       const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
       if (!selected.length) continue;
-      const model = this.residentialModels.get(id)![facing];
+      const variants = this.residentialModels.get(id);
+      if (!variants) continue;
+      const model = variants[facing];
       model.parts.forEach(({ geometry, material }, i) => {
         const drafts = selected.map(unit => ({
           unit, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: 0xffffff,

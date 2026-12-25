@@ -21,9 +21,13 @@ interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
 export interface GalleryModel {
   id: string;
   name: string;
-  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Interiors' | 'Props' | 'People' | 'Flora';
+  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Interiors' | 'Props' | 'People' | 'Flora' | 'DLC';
   description: string;
   file?: string;
+  /** Direct URL for externally mounted assets (e.g. pngcart DLCs). */
+  url?: string;
+  /** DLC cart ID that owns this entry, when mounted via pngcart. */
+  dlcId?: string;
   /** The credits file, when it is not ATTRIBUTION.txt beside the model. */
   credit?: string;
   create?: () => GalleryObject | Promise<GalleryObject>;

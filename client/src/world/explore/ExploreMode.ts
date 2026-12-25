@@ -243,6 +243,11 @@ export class ExploreMode {
   private officers = new PoliceOfficers();
   private healthEl: HTMLDivElement;
   private healthShown = -1;
+  private trafficImpactSpeed = 0;
+  private trafficImpactCooldown = 0;
+  private readonly recordTrafficImpact = (speed: number): void => {
+    if (this.trafficImpactCooldown <= 0) this.trafficImpactSpeed = Math.max(this.trafficImpactSpeed, speed);
+  };
   private hurtEl: HTMLDivElement;
   /** Soft full-screen fade scrim played when stepping through a building door or taking a lift. */
   private doorFadeEl: HTMLDivElement;
@@ -527,7 +532,10 @@ export class ExploreMode {
     this.gunfire.onVictim = () => this.wanted.crime();
     this.healthEl = document.createElement('div');
     this.healthEl.className = 'drive-health';
-    this.healthEl.title = 'Your health';
+    this.healthEl.setAttribute('role', 'meter');
+    this.healthEl.setAttribute('aria-label', 'Health');
+    this.healthEl.setAttribute('aria-valuemin', '0');
+    this.healthEl.setAttribute('aria-valuemax', String(FULL_HEALTH));
     this.healthEl.hidden = true;
     this.healthEl.append(document.createElement('span'));
     this.hurtEl = document.createElement('div');
@@ -1111,6 +1119,14 @@ export class ExploreMode {
     const world = this.world;
     const stars = this.wanted.stars;
     this.tripTime += dt;
+    this.trafficImpactCooldown = Math.max(0, this.trafficImpactCooldown - dt);
+    let trafficWasted = false;
+    if (this.trafficImpactSpeed > 0) {
+      trafficWasted = this.pursuit.damage(Math.min(45, 10 + this.trafficImpactSpeed * 18));
+      this.trafficImpactSpeed = 0;
+      this.trafficImpactCooldown = 0.85;
+      this.flashHurt();
+    }
     const walker = me instanceof WalkTraveller ? me : null;
     const feet = walker ? walker.height : world.groundY(me.x, me.z);
     if (stars) {
@@ -1158,14 +1174,11 @@ export class ExploreMode {
           .add(end.clone().sub(muzzle).normalize().multiplyScalar(1.5));
       }
       this.gunfire.shotFrom(muzzle, end, shot.hit);
-      if (shot.hit) {
-        this.hurtEl.classList.remove('drive-hurt-on');
-        void this.hurtEl.offsetWidth;
-        this.hurtEl.classList.add('drive-hurt-on');
-      }
+      if (shot.hit) this.flashHurt();
     }
-    if (tick.wasted) {
+    if (trafficWasted || tick.wasted) {
       const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
+      me.handoff = null;
       this.wanted.clear();
       this.pursuit.recover();
       const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
@@ -1176,6 +1189,12 @@ export class ExploreMode {
     this.showHealth();
   }
 
+  private flashHurt(): void {
+    this.hurtEl.classList.remove('drive-hurt-on');
+    void this.hurtEl.offsetWidth;
+    this.hurtEl.classList.add('drive-hurt-on');
+  }
+
   /** Whether someone on foot cannot stand at a point of the street. */
   private footBlocked(x: number, z: number): boolean {
     const surface = this.world.surfaceAt(x, z);
@@ -1184,15 +1203,17 @@ export class ExploreMode {
     return this.world.obstacles.hits(x, z, 0.03, y + 0.06, y + EXPLORE_HUMAN_HEIGHT);
   }
 
-  /** The health bar: shown while hurt or wanted. */
+  /** Keep the life meter visible throughout exploration. */
   private showHealth(): void {
     const health = Math.round(this.pursuit.health);
-    const shown = health < FULL_HEALTH || this.wanted.stars > 0 ? health : -1;
-    if (shown === this.healthShown) return;
-    this.healthShown = shown;
-    this.healthEl.hidden = shown < 0;
-    (this.healthEl.firstElementChild as HTMLElement).style.width = `${Math.max(0, shown)}%`;
-    this.healthEl.classList.toggle('drive-health-low', shown >= 0 && shown <= 30);
+    if (health !== this.healthShown) {
+      this.healthShown = health;
+      this.healthEl.hidden = false;
+      this.healthEl.setAttribute('aria-valuenow', String(health));
+      this.healthEl.title = `Health · ${health} / ${FULL_HEALTH}`;
+      (this.healthEl.firstElementChild as HTMLElement).style.width = `${(health / FULL_HEALTH) * 100}%`;
+      this.healthEl.classList.toggle('drive-health-low', health <= 30);
+    }
     const armorPct = this.pursuit.armor > 0 ? Math.round((this.pursuit.armor / MAX_ARMOR) * 100) : -1;
     if (armorPct !== this.armorShown) {
       this.armorShown = armorPct;
@@ -1603,6 +1624,7 @@ export class ExploreMode {
     this.gunfire.clear();
     this.wanted.clear();
     this.pursuit.reset();
+    this.trafficImpactSpeed = this.trafficImpactCooldown = 0;
     this.officers.clear();
     this.wantedEl.hidden = true;
     this.wantedShown = '';
@@ -1709,6 +1731,7 @@ export class ExploreMode {
     this.doorFadeEl.style.opacity = '0';
     this.wanted.clear();
     this.pursuit.reset();
+    this.trafficImpactSpeed = this.trafficImpactCooldown = 0;
     this.officers.clear();
     this.officers.group.removeFromParent();
     this.healthEl.hidden = true;
@@ -1800,6 +1823,9 @@ export class ExploreMode {
     }
     const current = this.traveller!;
     const walker = current instanceof WalkTraveller ? current : null;
+    if (walker) {
+      this.world.traffic.setPlayer(walker.trafficPose(this.world, this.wanted.stars > 2 ? this.recordTrafficImpact : undefined));
+    }
     const armed = !!walker && walker.armed && !this.building && !this.isShopping() && !this.map.isOpen() && !wheelOpen;
     this.emptyFlash = Math.max(0, this.emptyFlash - rawDt);
     const finishedReload = this.reload.update(rawDt, walker?.gunInHand ?? null);

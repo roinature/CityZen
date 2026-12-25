@@ -112,6 +112,39 @@ export class ModelGallery {
 
   isVisible(): boolean { return this.visible; }
 
+  /** Add models dynamically (e.g. from a hot-loaded pngcart DLC). */
+  addModels(entries: readonly GalleryModel[]): void {
+    if (!entries.length) return;
+    for (const entry of entries) {
+      const idx = this.models.findIndex(m => m.id === entry.id);
+      if (idx >= 0) this.models[idx] = entry;
+      else this.models.push(entry);
+    }
+    this.refreshCategories();
+    this.filter();
+  }
+
+  /** Remove all gallery models belonging to a hot-unloaded DLC cart. */
+  removeModelsByDLC(dlcId: string): void {
+    const before = this.models.length;
+    for (let i = this.models.length - 1; i >= 0; i--) {
+      if (this.models[i].dlcId === dlcId) this.models.splice(i, 1);
+    }
+    if (this.models.length === before) return;
+    this.refreshCategories();
+    this.filter();
+  }
+
+  private refreshCategories(): void {
+    const current = this.category.value;
+    const cats = [...new Set(this.models.map(m => m.category))];
+    this.category.replaceChildren(
+      new Option('All categories', 'All'),
+      ...cats.map(c => new Option(c, c)),
+    );
+    this.category.value = cats.includes(current as GalleryModel['category']) ? current : 'All';
+  }
+
   show(): void {
     if (this.visible) return;
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -285,6 +318,10 @@ export class ModelGallery {
       const link = document.createElement('a');
       link.href = `${import.meta.env.BASE_URL}${entry.credit ?? `${entry.file.slice(0, entry.file.lastIndexOf('/'))}/ATTRIBUTION.txt`}`;
       link.textContent = 'Model credits & license'; link.target = '_blank'; link.rel = 'noopener'; credit.append(link);
+    } else if (entry.dlcId) {
+      const tag = document.createElement('span');
+      tag.textContent = `Loaded from DLC: ${entry.dlcId}`;
+      credit.append(tag);
     }
     this.status.textContent = 'Preparing the stage…';
     this.status.classList.remove('gallery-error');
@@ -297,7 +334,9 @@ export class ModelGallery {
         const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
         loader.setDRACOLoader(this.draco ??= new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
       }
-      const gltf = entry.file ? await loader.loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
+      const gltf = entry.url
+        ? await loader.loadAsync(entry.url)
+        : entry.file ? await loader.loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
       const result = gltf ? { object: gltf.scene, dispose: undefined } : await entry.create!();
       if (revision !== this.revision || !this.visible || !this.scene) {
         if (result.dispose) result.dispose(); else disposeGalleryObject(result.object);

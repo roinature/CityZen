@@ -4134,7 +4134,7 @@ body.driving .compass-indicator {
   background: #e0483a;
 }
 
-/* A bullet lands: the edges of the view flash red */
+/* Damage flashes the edges of the view red */
 .drive-hurt {
   position: fixed;
   inset: 0;

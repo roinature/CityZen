@@ -111,6 +111,14 @@ export class Pursuit {
     return this.health - before;
   }
 
+  /** Apply damage directly to health. Returns true on the hit that empties the meter. */
+  damage(amount: number): boolean {
+    if (!(amount > 0) || this.health <= 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.sinceHit = 0;
+    return this.health === 0;
+  }
+
   /** Adds ballistic armor from a Kevlar vest. Returns actual armor added. */
   addArmor(amount: number): number {
     if (!(amount > 0)) return 0;
@@ -197,9 +205,7 @@ export class Pursuit {
             this.armor = Math.max(0, this.armor - absorbed);
             dmg -= absorbed;
           }
-          this.health = Math.max(0, this.health - dmg);
-          this.sinceHit = 0;
-          if (this.health <= 0) tick.wasted = true;
+          if (this.damage(dmg)) tick.wasted = true;
         }
       }
       if (quarry.reachable && distance <= ARREST_REACH && Math.abs(quarry.speed) <= ARREST_SPEED) grabbing = true;

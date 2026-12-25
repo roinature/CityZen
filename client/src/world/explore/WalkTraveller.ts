@@ -7,7 +7,7 @@ import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
-import type { Rideable } from '../CarManager.js';
+import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
 import { loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
@@ -112,6 +112,7 @@ const JET_CEILING = 25;
 /** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
 const WADE_IN = 0.2;
 const BOARD_CAR = 0.7;
+const STOPPED_CAR_SPEED = 0.02;
 /** How near a bike standing in the street must be to get on it, in cells: right beside it. */
 const BOARD_BIKE = 0.12;
 /** Height of the water's surface, as the boats float at it. */
@@ -122,6 +123,10 @@ const AIM_HOLD = 1.6;
 /** How fast it comes up and goes down again (1/s), and how fast the body turns to the sights (rad/s). */
 const AIM_RATE = 9;
 const AIM_TURN = 14;
+
+function movementKeys(input: ExploreInput): number {
+  return Number(input.forward) | Number(input.back) << 1 | Number(input.left) << 2 | Number(input.right) << 3;
+}
 
 /** A pedestrian on foot: sidewalks, parks, plazas and crossings. Traffic stops for you. */
 export class WalkTraveller implements Traveller {
@@ -210,7 +215,7 @@ export class WalkTraveller implements Traveller {
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
-    route: THREE.Vector3[]; from: number; hand?: 'L' | 'R';
+    route: THREE.Vector3[]; from: number; heldMovement: number; hand?: 'L' | 'R';
   } | null = null;
 
   constructor() {
@@ -290,6 +295,7 @@ export class WalkTraveller implements Traveller {
       }
     }
     if (!best) return false;
+    this.cancelDoorInteraction();
     [this.x, this.z] = best;
     this.world = world;
     this.y = this.ground = world.groundY(this.x, this.z);
@@ -423,7 +429,8 @@ export class WalkTraveller implements Traveller {
 
   /** A traffic car or boat close enough to climb into. */
   private inReach(world: ExploreWorld): { target: Rideable; vessel: boolean } | null {
-    const car = world.traffic.nearestRideable(this.x, this.z, BOARD_CAR);
+    const car = world.traffic.nearestRideable(this.x, this.z, BOARD_CAR, null, STOPPED_CAR_SPEED)
+      ?? world.traffic.nearestRideable(this.x, this.z, BOARD_CAR);
     if (car) return { target: car, vessel: false };
     const boat = world.boats.nearestRideable(this.x, this.z, BOARD_BOAT);
     return boat ? { target: boat, vessel: true } : null;
@@ -604,9 +611,12 @@ export class WalkTraveller implements Traveller {
     if (this.bike) void loadGigantRoad().catch(() => {});
     if (this.boarding) {
       const boarding = this.boarding;
-      const moving = input.forward || input.back || input.left || input.right || input.action;
-      if (moving || Math.abs(boarding.target.v) > .02 || !world.traffic.getCars().some(car => car.mesh === boarding.target.mesh)
-        || Math.hypot(this.x - boarding.target.x, this.z - boarding.target.z) > BOARD_CAR) {
+      const movement = movementKeys(input);
+      // The key used to reach the car may still be held when E is pressed.
+      const interrupts = input.action || (movement & ~boarding.heldMovement) !== 0;
+      boarding.heldMovement &= movement;
+      if (interrupts || Math.abs(boarding.target.v) > STOPPED_CAR_SPEED
+        || !world.traffic.getCars().some(car => car.mesh === boarding.target.mesh && car.leaving < 0)) {
         this.cancelDoorInteraction();
       } else {
         this.updateDoorInteraction(dt, world);
@@ -615,7 +625,7 @@ export class WalkTraveller implements Traveller {
     }
     if (input.door && this.carDoor && !this.airborne) {
       const { target, side, row } = this.carDoor;
-      this.beginDoorInteraction(target, side, row, false);
+      this.beginDoorInteraction(target, side, row, false, movementKeys(input));
       return;
     }
     if (input.use && this.outside) {
@@ -693,7 +703,6 @@ export class WalkTraveller implements Traveller {
       this.bike = null;
       this.cameraCut = true;
       this.transitions = (this.transitions ?? 0) + 1;
-      world.traffic.setPlayer(null);
       this.pose();
       return;
     }
@@ -706,9 +715,9 @@ export class WalkTraveller implements Traveller {
       return;
     }
     if (input.use && this.reach && !this.airborne) {
-      if (!this.reach.vessel && hasVehicleDoors(this.reach.target.mesh) && Math.abs(this.reach.target.v) <= .02) {
+      if (!this.reach.vessel && hasVehicleDoors(this.reach.target.mesh) && Math.abs(this.reach.target.v) <= STOPPED_CAR_SPEED) {
         const target = this.reach.target;
-        this.beginDoorInteraction(target, vehicleDoorSide(target, this.x, this.z), 'front', true);
+        this.beginDoorInteraction(target, vehicleDoorSide(target, this.x, this.z), 'front', true, movementKeys(input));
         return;
       }
       this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
@@ -930,10 +939,17 @@ export class WalkTraveller implements Traveller {
     this.pose();
     this.shoot(world);
     this.footsteps(world, dt, this.jet ? 0 : speed, input.shift, landedFrom === null ? null : THREE.MathUtils.clamp(landedFrom, -1, 1));
+  }
 
-    // Cars stop for a pedestrian in the road (not for one flying over it).
-    const onRoad = !this.outside && this.y - street < EXPLORE_HUMAN_HEIGHT && world.surfaceAt(this.x, this.z) === 'road';
-    world.traffic.setPlayer(onRoad ? { x: this.x, z: this.z, yaw: this.yaw, v: 0 } : null);
+  trafficPose(world: ExploreWorld, onImpact?: (speed: number) => void): PlayerCar | null {
+    if (this.outside || this.airborne || this.flying || this.y - world.groundY(this.x, this.z) >= EXPLORE_HUMAN_HEIGHT) return null;
+    const yieldToPlayer = !onImpact && world.surfaceAt(this.x, this.z) === 'road';
+    const boarding = !onImpact ? this.boarding?.target.mesh : undefined;
+    if (!yieldToPlayer && !boarding && !onImpact) return null;
+    return {
+      x: this.x, z: this.z, yaw: this.yaw, v: 0,
+      pedestrian: { y: this.y, radius: RADIUS, yield: yieldToPlayer, boarding, onImpact },
+    };
   }
 
   private updateParachute(dt: number, input: ExploreInput, world: ExploreWorld): void {
@@ -1167,7 +1183,7 @@ export class WalkTraveller implements Traveller {
     return this.jet || this.parachuteState !== null;
   }
 
-  private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean): void {
+  private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean, heldMovement = 0): void {
     const handle = vehicleDoorHandle(target.mesh, side, row);
     const lift = !!vehicleCabin(target.mesh)?.lift;
     const from = vehicleDoorOpenness(target.mesh, side, row);
@@ -1186,7 +1202,7 @@ export class WalkTraveller implements Traveller {
     if (side * start.z < Math.abs(standLocal.z)) route.push(point(start.x, side * outer));
     route.push(point(standLocal.x, side * outer), point(standLocal.x, standLocal.z));
     this.boarding = { target, side, row, drive, open: drive || !vehicleDoorIsOpen(target.mesh, side, row),
-      phase: 'approach', elapsed: 0, route, from };
+      phase: 'approach', elapsed: 0, route, from, heldMovement };
     this.v = 0;
   }
 
@@ -1262,7 +1278,6 @@ export class WalkTraveller implements Traveller {
     this.pose();
     if (grip > 0) action.hand = this.character.reachForDoor(vehicleDoorHandle(target.mesh, side, row), grip, action.hand);
     this.footsteps(world, dt, dt > 0 ? moved / (dt * CELL_SIZE) : 0, false, null);
-    world.traffic.setPlayer({ x: this.x, z: this.z, yaw: this.yaw, v: 0 });
   }
 
   private leaveHome(world: ExploreWorld): void {

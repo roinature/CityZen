@@ -11,7 +11,7 @@ function fixture(side: -1 | 1, yaw: number) {
   const mesh = new THREE.Group(); mesh.scale.setScalar(.65); mesh.position.set(30, .03, 20); mesh.rotation.y = yaw;
   mesh.userData.vehicleModel = 'pickup';
   createVehicleDoorPivots(mesh, 'pickup'); createVehicleDoorPivots(mesh, 'pickup', 'rear');
-  const car = { id: 1, mesh, x: 30, z: 20, yaw, v: 0 };
+  const car = { id: 1, mesh, x: 30, z: 20, yaw, v: 0, leaving: -1 };
   const t = Object.create(WalkTraveller.prototype) as any;
   const start = new THREE.Vector3(.047, 0, side * .19).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
   let held = 0;
@@ -20,7 +20,7 @@ function fixture(side: -1 | 1, yaw: number) {
     zoom: 1, lift: 0, aim: 0, aimHold: 0, cooldown: 0,
     view: 0, v: 0, y: .02, vy: 0, ground: .02, airborne: false, pitch: -.08, stride: 0, distance: 0, footPhase: 0,
     x: car.x + start.x, z: car.z + start.z, yaw, heading: yaw, way: null, wayKeys: 0, course: yaw,
-    outside: null, boarding: null, handoff: null, pose() {}, interior: {}, avoidTraffic() {},
+    outside: null, boarding: null, handoff: null, parachuteState: null, pose() {}, interior: {}, avoidTraffic() {},
     held: 0, jet: false, thrust: 0, jetpack: { update() {} },
     character: { walk() {}, group: new THREE.Group(), reachForDoor(_point: THREE.Vector3, weight: number) { held = weight; return 'L'; } },
   });
@@ -109,6 +109,22 @@ test('a blocked approach stops on foot with the door still shut', () => {
   assert.equal(t.handoff, null);
   assert.equal(vehicleDoorIsOpen(mesh, 1), false);
   disposeVehicleDoors(mesh);
+});
+
+test('E at a stopped car’s front corner holds it while the walker approaches the side door', () => {
+  for (const side of [-1, 1] as const) {
+    const { t, car, mesh, step, world } = fixture(side, 1.2);
+    const corner = new THREE.Vector3(.42, 0, side * .10).applyAxisAngle(THREE.Object3D.DEFAULT_UP, car.yaw);
+    t.x = car.x + corner.x;
+    t.z = car.z + corner.z;
+    step({ use: true, forward: true });
+    assert.equal(t.trafficPose(world)?.pedestrian.boarding, mesh);
+    assert.equal(t.trafficPose(world, () => {})?.pedestrian.boarding, undefined);
+    for (let i = 0; i < 300 && !t.handoff; i++) step({ forward: i < 10 });
+    assert.equal(t.handoff?.target, car);
+    assert.equal(vehicleDoorIsOpen(mesh, side), true);
+    disposeVehicleDoors(mesh);
+  }
 });
 
 test('a camera zoom that is not a number gives no lift instead of freezing the walk', () => {

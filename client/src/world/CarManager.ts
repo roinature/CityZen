@@ -422,7 +422,7 @@ function appendPoints(path: Path, pts: [number, number][], speed: number): void 
   }
 }
 
-/** The car the player drives, as other traffic sees it. */
+/** The player, as traffic sees them. */
 export interface PlayerCar {
   x: number;
   z: number;
@@ -431,6 +431,13 @@ export interface PlayerCar {
   /** Half the body's length and width, in cells, when known. */
   halfLength?: number;
   halfWidth?: number;
+  pedestrian?: {
+    y: number;
+    radius: number;
+    yield: boolean;
+    boarding?: THREE.Group;
+    onImpact?: (speed: number) => void;
+  };
 }
 
 /** A traffic vehicle the player can ride along in. */
@@ -532,6 +539,7 @@ export class CarManager {
   private nearby: Car[] = [];
   /** Stand-in for the player's car: an obstacle that is always "waiting legitimately". */
   private player: Car | null = null;
+  private pedestrian: PlayerCar['pedestrian'];
   private playerExtents: Extents = { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH };
   /** The car the player is riding in: kept on the road with a new trip whenever it arrives. */
   private riding: Car | null = null;
@@ -623,6 +631,7 @@ export class CarManager {
 
   /** Make traffic queue behind (and not spawn on top of) the player's car. Null removes it. */
   setPlayer(p: PlayerCar | null): void {
+    this.pedestrian = p?.pedestrian;
     if (!p) {
       this.player = null;
       return;
@@ -638,11 +647,12 @@ export class CarManager {
   }
 
   /** The nearest car (service vehicles included) within `radius` cells, or null. */
-  nearestRideable(x: number, z: number, radius: number, except?: Rideable | null): Rideable | null {
+  nearestRideable(x: number, z: number, radius: number, except?: Rideable | null, maxSpeed = Infinity): Rideable | null {
     let best: Car | null = null;
     let bestD = radius * radius;
     for (const car of this.cars) {
       if (car === except || car.leaving >= 0 || car.manual === 'driving' || car.age < BOARDING_AGE) continue;
+      if (Math.abs(car.v) > maxSpeed) continue;
       const d = (car.x - x) ** 2 + (car.z - z) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -1136,9 +1146,13 @@ export class CarManager {
     }
 
     for (let i = this.cars.length - 1; i >= 0; i--) {
-      if (!this.move(this.cars[i], dt)) {
-        if (this.cars[i] === this.riding) this.riding = null;
-        this.removeMesh(this.cars[i]);
+      const car = this.cars[i];
+      const x = car.x, z = car.z;
+      const keep = this.move(car, dt);
+      if (this.pedestrian?.onImpact && car.leaving < 0) this.checkPedestrianImpact(car, x, z, dt);
+      if (!keep) {
+        if (car === this.riding) this.riding = null;
+        this.removeMesh(car);
         this.cars.splice(i, 1);
       }
     }
@@ -2908,8 +2922,29 @@ export class CarManager {
 
   /** Keep the usual car buffer, but let full-size freight vehicles occupy their trailer's length. */
   private trafficHalfLength(car: Car): number {
-    if (car === this.player) return Math.max(HALF, this.playerExtents.halfLength);
+    if (car === this.player) return this.pedestrian?.radius ?? Math.max(HALF, this.playerExtents.halfLength);
     return car.mesh?.userData.trafficScale ? Math.max(HALF, bodyExtents(car.mesh).halfLength) : HALF;
+  }
+
+  /** Test the moving body along this frame's travel, including the space between poses. */
+  private checkPedestrianImpact(car: Car, x: number, z: number, dt: number): void {
+    const p = this.player;
+    const foot = this.pedestrian;
+    if (!p || !foot?.onImpact || dt <= 0 || Math.abs(car.mesh.position.y - foot.y) > 0.16) return;
+    const dx = car.x - x, dz = car.z - z;
+    const travel = Math.hypot(dx, dz);
+    if (travel < 1e-6 || (p.x - x) * dx + (p.z - z) * dz <= 0) return;
+    const { halfLength, halfWidth } = bodyExtents(car.mesh);
+    const length = halfLength + foot.radius, width = halfWidth + foot.radius;
+    if (Math.hypot(p.x - x, p.z - z) > Math.hypot(length, width) + travel) return;
+    const c = Math.cos(car.yaw), s = Math.sin(car.yaw);
+    const steps = Math.ceil(travel / foot.radius);
+    for (let i = 1; i <= steps; i++) {
+      const rx = p.x - (x + dx * i / steps), rz = p.z - (z + dz * i / steps);
+      if (Math.abs(rx * c - rz * s) > length || Math.abs(rx * s + rz * c) > width) continue;
+      foot.onImpact(travel / dt);
+      return;
+    }
   }
 
   private query(x: number, z: number, r: number): Car[] {
@@ -2934,7 +2969,8 @@ export class CarManager {
     const reach = (sTo - sFrom) / 2 + 0.8;
     const candidates = this.query(mx, mz, reach);
     const p = this.player;
-    if (p && Math.abs(p.x - mx) <= reach + 1 && Math.abs(p.z - mz) <= reach + 1) candidates.push(p);
+    if (p && (!this.pedestrian || this.pedestrian.yield)
+      && Math.abs(p.x - mx) <= reach + 1 && Math.abs(p.z - mz) <= reach + 1) candidates.push(p);
     let best: { other: Car; gap: number } | null = null;
     let k0 = car.seg;
     while (k0 > 0 && ss[k0] > sFrom) k0--;
@@ -2957,7 +2993,9 @@ export class CarManager {
         const dz = other.z - (az + bz * t);
         // A car crossing at an angle blocks more of the lane than its centre suggests.
         const len = Math.sqrt(len2);
-        const tol = LANE_TOL + CROSS_TOL * Math.abs(ohx * bz - ohz * bx) / len;
+        const tol = other === p && this.pedestrian
+          ? bodyExtents(car.mesh).halfWidth + this.pedestrian.radius
+          : LANE_TOL + CROSS_TOL * Math.abs(ohx * bz - ohz * bx) / len;
         if (dx * dx + dz * dz > tol * tol) continue;
         const along = ss[k] + len * t;
         if (along <= car.s + 0.02 || along < sFrom || along > sTo) continue;
@@ -3197,7 +3235,10 @@ export class CarManager {
     if (!car.manual && this.moveConstructionCrew(car)) return true;
     if (!car.manual && this.moveEmergencyCrew(car, dt)) return true;
     // A pedestrian may be standing in the doorway. Keep traffic stopped until it shuts.
-    if (!car.manual && vehicleDoorsInUse(car.mesh)) { car.v = 0; return true; }
+    if (!car.manual && (this.pedestrian?.boarding === car.mesh || vehicleDoorsInUse(car.mesh))) {
+      car.v = 0;
+      return true;
+    }
     if (car.manual) {
       car.age += dt;
       if (car.manual === 'parked' && car.knock) this.slide(car, car.knock, dt);

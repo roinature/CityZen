@@ -6,7 +6,8 @@ import { METRES_PER_CELL } from './explore/PascalInterior.js';
 export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay', 'brick-block'] as const;
 export const PASCAL_COTTAGE_MODEL = 'pascal-cottage';
 export const ALL_RESIDENTIAL_MODELS = [...RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, JUNIPER_COURT_MODEL] as const;
-export type ResidentialModelId = typeof ALL_RESIDENTIAL_MODELS[number];
+export type BuiltinResidentialModelId = typeof ALL_RESIDENTIAL_MODELS[number];
+export type ResidentialModelId = BuiltinResidentialModelId | (string & {});
 type ResidentialComplexId = typeof RESIDENTIAL_MODELS[number];
 /** Whole complexes need several zoning tiles, rather than a miniature 1×1 lot. */
 export const RESIDENTIAL_MODEL_FOOTPRINTS: Record<ResidentialComplexId, { w: number; d: number }> = {
@@ -14,6 +15,47 @@ export const RESIDENTIAL_MODEL_FOOTPRINTS: Record<ResidentialComplexId, { w: num
   'crimson-relay': { w: 4, d: 4 },
   'brick-block': { w: 3, d: 3 }, // 24 m square, at the buildings' eight metres to a cell
 };
+
+interface DLCResidentialSpec {
+  id: string;
+  url: string;
+  footprint: { w: number; d: number };
+}
+
+const dlcResidentialModels = new Map<string, DLCResidentialSpec>();
+const residentialChangeListeners = new Set<(event: { type: 'added' | 'removed'; id: string }) => void>();
+
+export function registerDLCResidentialModel(id: string, url: string, footprint = { w: 3, d: 3 }): void {
+  pending.delete(id);
+  dlcResidentialModels.set(id, { id, url, footprint });
+  for (const fn of residentialChangeListeners) fn({ type: 'added', id });
+}
+
+export function unregisterDLCResidentialModel(id: string): void {
+  if (!dlcResidentialModels.delete(id)) return;
+  pending.delete(id);
+  for (const fn of residentialChangeListeners) fn({ type: 'removed', id });
+}
+
+export function getDLCResidentialModelIds(): string[] {
+  return [...dlcResidentialModels.keys()];
+}
+
+export function getAllResidentialModelIds(): ResidentialModelId[] {
+  return [...ALL_RESIDENTIAL_MODELS, ...dlcResidentialModels.keys()];
+}
+
+export function getResidentialModelFootprint(id: ResidentialModelId): { w: number; d: number } | undefined {
+  if (id in RESIDENTIAL_MODEL_FOOTPRINTS) {
+    return RESIDENTIAL_MODEL_FOOTPRINTS[id as ResidentialComplexId];
+  }
+  return dlcResidentialModels.get(id)?.footprint;
+}
+
+export function onResidentialModelsChanged(fn: (event: { type: 'added' | 'removed'; id: string }) => void): () => void {
+  residentialChangeListeners.add(fn);
+  return () => residentialChangeListeners.delete(fn);
+}
 export interface ResidentialModel {
   size: THREE.Vector3;
   entry?: { x: number; z: number };
@@ -59,7 +101,9 @@ export function loadResidentialModel(id: ResidentialModelId): Promise<Residentia
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
     ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
-      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${id}/${id}.glb`);
+      const dlcSpec = dlcResidentialModels.get(id);
+      const url = dlcSpec ? dlcSpec.url : `${import.meta.env.BASE_URL}models/${id}/${id}.glb`;
+      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       let entry: THREE.Vector3 | undefined;
       if (id === JUNIPER_COURT_MODEL) {
         // Native Pascal exports use metres. The live building renderer uses CityZen cells.
