@@ -264,7 +264,8 @@ export class CarTraveller implements Traveller {
   private exiting: number | null = null;
   private driver: PlayerFigure | null = null;
   private driverRoot = new THREE.Group();
-  private driverSide: DoorSide = 1;
+  /** Left-hand drive: the driver's seat and door are on the vehicle's left (-Z, door side -1). */
+  private driverSide: DoorSide = -1;
   private boardedOccupied = false;
   private entering: { phase: 'pullout' | 'board' | 'closeDoor'; elapsed: number; start: THREE.Vector3; yaw: number; pullStart?: THREE.Vector3; pullYaw?: number } | null = null;
   private ejectedDriver: PlayerFigure | null = null;
@@ -366,7 +367,7 @@ export class CarTraveller implements Traveller {
       }
       this.body.add(model);
       this.createDriver();
-      setVehicleDoor(model, 1, true, .45);
+      setVehicleDoor(model, -1, true, .45);
     }).catch(error => {
       if (!this.disposed) console.warn(`Driving ${own.model} unavailable.`, error);
     });
@@ -449,7 +450,7 @@ export class CarTraveller implements Traveller {
     }
     // A walker opened the approached side before handing over control. Direct
     // map selection opens the driver's side as well, then closes it behind them.
-    const side: DoorSide = vehicleDoorIsOpen(mesh, -1) ? -1 : 1;
+    const side: DoorSide = vehicleDoorIsOpen(mesh, 1) && !vehicleDoorIsOpen(mesh, -1) ? 1 : -1;
     if (!this.motorcycle) this.driverSide = side;
     setVehicleDoor(mesh, side, true, .45);
     autoCloseVehicleDoors(mesh, .45);
