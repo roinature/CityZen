@@ -150,27 +150,28 @@ export class PascalDesignAssistant {
 
         let currentTurn = pushTurn(1, briefing, answer, parsed, modelMs);
 
-        if (!parsed.plan) {
-          lines.push(...parsed.problems.map(text => ({ text, bad: true })));
-          return;
-        }
-
         const normSummary = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-        const firstSummary = normSummary(parsed.plan.summary || 'Plan');
-        lines.push({ text: parsed.plan.summary || 'Plan' });
+        const firstSummary = parsed.plan ? normSummary(parsed.plan.summary || 'Plan') : '';
+        if (parsed.plan) lines.push({ text: parsed.plan.summary || 'Plan' });
         let run: DesignRun | null = null;
-        // One more turn when steps were refused: the model sees why, and the building as it now is.
+        // One more turn when steps were refused or failed to parse: the model sees why, and the building as it now is.
         for (let turn = 0; turn < 2; turn++) {
           if (turn > 0 && parsed.plan?.summary && normSummary(parsed.plan.summary) !== firstSummary) {
             lines.push({ text: parsed.plan.summary });
           }
-          if (!parsed.plan) {
-            lines.push(...parsed.problems.map(text => ({ text, bad: true })));
-            break;
-          }
-          if (!parsed.plan.steps.length) {
+          if (!parsed.plan || !parsed.plan.steps.length) {
             if (parsed.problems.length) lines.push(...parsed.problems.map(text => ({ text, bad: true })));
-            break;
+            this.show(lines);
+            if (turn || !parsed.problems.length) break;
+            lines.push({ text: 'Trying the refused steps again…' });
+            this.show(lines);
+            briefing = await this.request<DesignBriefing>({ kind: 'describe' }, signal);
+            modelStart = performance.now();
+            answer = await complete(designFollowUp(messages, answer, [], briefing, parsed.problems));
+            modelMs = Math.round(performance.now() - modelStart);
+            parsed = parseDesignPlan(answer);
+            currentTurn = pushTurn(turn + 2, briefing, answer, parsed, modelMs);
+            continue;
           }
           signal.throwIfAborted();
           const runStart = performance.now();
@@ -185,19 +186,19 @@ export class PascalDesignAssistant {
           );
           this.show(lines);
           this.undo.hidden = !run.undoable;
-          if (turn || run.results.every(result => result.ok)) break;
+          if (turn || (run.results.every(result => result.ok) && !parsed.problems.length)) break;
 
           lines.push({ text: 'Trying the refused steps again…' });
           this.show(lines);
           briefing = await this.request<DesignBriefing>({ kind: 'describe' }, signal);
           modelStart = performance.now();
-          answer = await complete(designFollowUp(messages, answer, run.results, briefing));
+          answer = await complete(designFollowUp(messages, answer, run.results, briefing, parsed.problems));
           modelMs = Math.round(performance.now() - modelStart);
           parsed = parseDesignPlan(answer);
           currentTurn = pushTurn(turn + 2, briefing, answer, parsed, modelMs);
         }
-        if (!run) lines.push({ text: 'Nothing to change.' });
-        else if (run.undoable) lines.push(...playable(run));
+        if (!run && !lines.some(line => line.bad)) lines.push({ text: 'Nothing to change.' });
+        else if (run?.undoable) lines.push(...playable(run));
       });
       if (this.trace) {
         this.trace.status = 'done';

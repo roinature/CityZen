@@ -198,7 +198,10 @@ test('parseDesignPlan supports allowDuplicate, place_items, and move_node', () =
       { tool: 'place_in_room', zoneId: 'zone_loft', assetId: 'cactus', allowDuplicate: true },
       { tool: 'place_items', items: [{ assetId: 'cactus', targetNodeId: 'item_table' }] },
       { tool: 'place_items', assetId: 'lamp', on: 'item_table' },
+      { tool: 'place_items', items: { name: 'cactus', target: 'item_table' } },
       { tool: 'move_node', id: 'item_table', to: [4, -4], rotation: 90 },
+      { tool: 'duplicate_level', levelId: 'level_ground', count: 15 },
+      { tool: 'add_level', position: 'above', times: 25 },
     ],
   }));
   assert.deepEqual(problems, []);
@@ -206,7 +209,10 @@ test('parseDesignPlan supports allowDuplicate, place_items, and move_node', () =
     { tool: 'place_in_room', input: { zoneId: 'zone_loft', assetId: 'cactus', allowDuplicate: true } },
     { tool: 'place_items', input: { items: [{ assetId: 'cactus', targetNodeId: 'item_table' }] } },
     { tool: 'place_items', input: { items: [{ assetId: 'lamp', targetNodeId: 'item_table' }] } },
+    { tool: 'place_items', input: { items: [{ assetId: 'cactus', targetNodeId: 'item_table' }] } },
     { tool: 'move_node', input: { id: 'item_table', to: [4, -4], rotation: 90 } },
+    { tool: 'duplicate_level', input: { levelId: 'level_ground', count: 15 } },
+    { tool: 'add_level', input: { position: 'above', count: 20 } },
   ]);
 });
 

@@ -221,24 +221,39 @@ async function runStep(step: DesignStep): Promise<DesignStepResult> {
     raw.items = resolvedItems;
   }
 
+  // Repeat count for add_level / duplicate_level (handled here so Pascal's Zod schema doesn't reject `count`).
+  let repeat = 1;
+  if ((tool === 'add_level' || tool === 'duplicate_level') && typeof raw.count === 'number' && Number.isFinite(raw.count)) {
+    repeat = Math.max(1, Math.min(20, Math.round(raw.count)));
+    delete raw.count;
+  }
+
   const input = readInput(tool, raw);
   if (typeof input === 'string') return fail(input);
-  if (notes.length) resolved = input;
+  if (notes.length) resolved = repeat > 1 ? { ...input, count: repeat } : input;
 
   try {
-    const library = await readCatalog(host.getNodes(), tool, input, CATALOG_ITEMS);
-    const context = { activeLevelId, ...library };
-    const result = runAsSettledSceneStep(useScene, () =>
-      applyAgentOutcome(operation(host.getNodes(), input as never, context), host));
-    if (result.ok === false) {
-      const reasons = Array.isArray(result.items)
-        ? (result.items as Array<{ ok?: boolean; message?: string }>)
-          .filter(entry => entry && entry.ok === false && typeof entry.message === 'string')
-          .map(entry => sanitizePascalMessage(entry.message!))
-        : [];
-      return fail(reasons.length ? reasons.join(' ') : summarize(result));
+    let lastResult: Record<string, unknown> = {};
+    for (let i = 0; i < repeat; i++) {
+      const library = await readCatalog(host.getNodes(), tool, input, CATALOG_ITEMS);
+      const context = { activeLevelId, ...library };
+      lastResult = runAsSettledSceneStep(useScene, () =>
+        applyAgentOutcome(operation(host.getNodes(), input as never, context), host));
+      if (lastResult.ok === false) {
+        const reasons = Array.isArray(lastResult.items)
+          ? (lastResult.items as Array<{ ok?: boolean; message?: string }>)
+            .filter(entry => entry && entry.ok === false && typeof entry.message === 'string')
+            .map(entry => sanitizePascalMessage(entry.message!))
+          : [];
+        return fail(reasons.length ? reasons.join(' ') : summarize(lastResult));
+      }
     }
-    return finish(true, summarize(result));
+    if (repeat > 1) {
+      return finish(true, tool === 'duplicate_level'
+        ? `Duplicated level ${repeat} times.`
+        : `Added ${repeat} storeys.`);
+    }
+    return finish(true, summarize(lastResult));
   } catch (error) {
     const message = error instanceof Error ? sanitizePascalMessage(error.message) : 'The editor refused this step';
     return fail(message);

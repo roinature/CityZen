@@ -26,8 +26,8 @@ const FIELDS: Record<DesignTool, readonly string[]> = {
   paint: ['targets', 'color'],
   delete_node: ['id'],
   delete_zone: ['zoneId', 'contents'],
-  add_level: ['position', 'name'],
-  duplicate_level: ['levelId', 'position', 'name'],
+  add_level: ['position', 'name', 'count'],
+  duplicate_level: ['levelId', 'position', 'name', 'count'],
   create_roof: ['roofType', 'level'],
 };
 
@@ -60,6 +60,9 @@ export const DESIGN_PLAN_SCHEMA = {
           zoneId: { type: 'string' },
           roomType: { type: 'string', enum: ROOM_TYPES },
           assetId: { type: 'string' },
+          targetNodeId: { type: 'string' },
+          x: { type: 'number' },
+          z: { type: 'number' },
           allowDuplicate: { type: 'boolean' },
           items: {
             type: 'array',
@@ -85,6 +88,7 @@ export const DESIGN_PLAN_SCHEMA = {
           id: { type: 'string' },
           contents: { type: 'string', enum: ['delete', 'keep'] },
           position: { type: 'string', enum: ['above', 'below'] },
+          count: { type: 'integer', minimum: 1, maximum: 20 },
           roofType: { type: 'string', enum: ROOF_TYPES },
         },
         required: ['tool'],
@@ -105,13 +109,13 @@ TOOLS
 - add_wall: start, end, level? (exact level id from LEVELS; omit for the viewed floor). One straight wall.
 - furnish_room: zoneId (existing room id, or the name of a room created earlier in this plan), roomType (${ROOM_TYPES.join(', ')}). Places that room's usual furniture.
 - place_in_room: zoneId (existing room id, or the name of a room created earlier in this plan), assetId (a plain word: sofa, bed, desk, plant, table, wardrobe, barbell, stool...), allowDuplicate? (true to add another when the room already has one). Places one floor-standing piece where it fits.
-- place_items: items ([{"assetId": "cactus", "targetNodeId": "<table_id>", "x"?: 0, "z"?: 0, "y"?: 1.5, "rotation"?: 0}]), level?. Places items at exact [x, z] or ON TOP OF an existing item (set targetNodeId to the host item id; x and z default to the host's center). To move an existing floor item onto a table/surface, delete_node the floor item and place_items it with targetNodeId set to the table's id.
+- place_items: assetId (plain word like "cactus"), targetNodeId? (host item id to place ON TOP OF, e.g. a table id; x and z default to the host's center), x?, z?, y?, rotation?, level?. Or pass items: [{assetId, targetNodeId?, x?, z?}]. To put an existing floor item on top of a table, delete_node the floor item and place_items with assetId and targetNodeId set to the table's id.
 - move_node: id (item, door, window, or wall id), to? ([x, z] absolute), by? ([dx, dz] delta), rotation? (degrees), y? (wall item/window height). Moves or rotates an existing node.
 - paint: targets (ids of walls or roofs), color ("#rrggbb").
 - delete_node: id. Deletes a wall (with its doors and windows) or an item.
 - delete_zone: zoneId, contents ("delete" or "keep" its furniture). Deletes a room with the walls only it uses.
-- add_level: position? ("above" or "below"), name?. Adds an empty storey.
-- duplicate_level: levelId (exact level id from LEVELS), position?. Copies a storey with everything on it.
+- add_level: position? ("above" or "below"), name?, count? (integer 1..20, default 1). Adds one or more empty storeys (up to 24 above-ground storeys total).
+- duplicate_level: levelId (exact level id from LEVELS), position?, count? (integer 1..20, default 1). Copies a storey with everything on it, count times.
 - create_roof: roofType (${ROOF_TYPES.join(', ')}).
 
 RULES
@@ -188,14 +192,19 @@ export function designMessages(briefing: DesignBriefing, request: string): ChatM
 /** A second turn after some steps were refused: what happened, and the building as it now stands. */
 export function designFollowUp(
   first: ChatMessage[], answer: string, results: readonly DesignStepResult[], briefing: DesignBriefing,
+  parseProblems: readonly string[] = [],
 ): ChatMessage[] {
-  const outcome = results.map((result, i) => {
-    const head = `${i + 1}. ${result.tool}: ${result.ok ? 'done' : 'REFUSED'}. ${result.detail}`;
-    if (!result.ok && result.input && Object.keys(result.input).length) {
-      return `${head}\n   sent: ${JSON.stringify(result.input)}`;
-    }
-    return head;
-  }).join('\n');
+  const outcomeLines = [
+    ...parseProblems.map(problem => `INVALID: ${problem}`),
+    ...results.map((result, i) => {
+      const head = `${i + 1}. ${result.tool}: ${result.ok ? 'done' : 'REFUSED'}. ${result.detail}`;
+      if (!result.ok && result.input && Object.keys(result.input).length) {
+        return `${head}\n   sent: ${JSON.stringify(result.input)}`;
+      }
+      return head;
+    }),
+  ];
+  const outcome = outcomeLines.join('\n');
   return [
     ...first,
     { role: 'assistant', content: answer },
@@ -244,29 +253,42 @@ function readStep(value: unknown): DesignStep | string {
   raw.levelId ??= raw.level;
   raw.assetId ??= raw.item ?? raw.asset;
   if (tool === 'delete_zone') raw.contents ??= 'delete';
+  if (tool === 'add_level' || tool === 'duplicate_level') {
+    const rawCount = raw.count ?? raw.times ?? raw.copies ?? raw.repeat;
+    if (typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount > 1) {
+      raw.count = Math.min(20, Math.round(rawCount));
+    } else {
+      delete raw.count;
+    }
+  }
   if (tool === 'create_room') {
     raw.doors = readOpenings(raw.doors);
     raw.windows = readOpenings(raw.windows);
   }
   if (tool === 'place_items') {
-    // Allow a single flattened item on the step if the model omitted the `items` array wrapper.
-    if (!Array.isArray(raw.items) && (typeof raw.assetId === 'string' || typeof raw.item === 'string' || typeof raw.asset === 'string')) {
-      raw.items = [{
-        assetId: raw.assetId ?? raw.item ?? raw.asset,
-        x: raw.x,
-        z: raw.z,
-        y: raw.y,
-        targetNodeId: raw.targetNodeId ?? raw.hostId ?? raw.on,
-        rotation: raw.rotation,
-      }];
+    // Accept items as an array, a single object, or flat fields directly on the step.
+    if (raw.items && !Array.isArray(raw.items) && typeof raw.items === 'object') {
+      raw.items = [raw.items];
+    } else if (!Array.isArray(raw.items)) {
+      const flatAsset = raw.assetId ?? raw.item ?? raw.asset ?? raw.name;
+      if (typeof flatAsset === 'string' && flatAsset) {
+        raw.items = [{
+          assetId: flatAsset,
+          x: raw.x,
+          z: raw.z,
+          y: raw.y,
+          targetNodeId: raw.targetNodeId ?? raw.hostId ?? raw.target ?? raw.on,
+          rotation: raw.rotation,
+        }];
+      }
     }
     if (Array.isArray(raw.items)) {
       raw.items = raw.items
         .filter(entry => entry && typeof entry === 'object')
         .map(entry => {
           const e = entry as Record<string, unknown>;
-          const assetId = e.assetId ?? e.item ?? e.asset;
-          const targetNodeId = e.targetNodeId ?? e.hostId ?? e.on;
+          const assetId = e.assetId ?? e.item ?? e.asset ?? e.name;
+          const targetNodeId = e.targetNodeId ?? e.hostId ?? e.target ?? e.on;
           const out: Record<string, unknown> = {};
           if (typeof assetId === 'string' && assetId) out.assetId = assetId;
           if (typeof e.x === 'number' && Number.isFinite(e.x)) out.x = e.x;
