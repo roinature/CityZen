@@ -288,7 +288,7 @@ test('going to the town next door keeps the rest of the region as drawn, around 
     go(fresh, 'north');
 
     assert.equal(tilesOf(view).length, 24);
-    assert.equal(tilesOf(view).filter(t => before.get(`${t.tile.tx},${t.tile.tz}`) === t).length, 23, 'only the town left is new');
+    assert.equal(tilesOf(view).filter(t => before.get(`${t.tile.tx},${t.tile.tz}`) === t).length, 18, 'overlapping window tiles are reused in place');
     assert.equal(view.townAt(0.5 * 64, 1.5 * 64)?.cityId, 'home');
     assert.equal(view.townAt(1.5 * 64, 1.5 * 64)?.cityId, 'east');
     assert.equal(tilesOf(view).find(t => t.dx === 1 && t.dz === 1)!.town!.renderer, eastRenderer, 'the other town is not built again');
