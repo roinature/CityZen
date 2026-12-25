@@ -286,24 +286,24 @@ test('a docked superyacht keeps its gangway out until the walker returns to the 
   assert.ok(room.placeBuilding('p1', { x: 21, z: 32 }, BuildingType.WATERFRONT_MARINA).success);
   const manager = new BoatManager(new THREE.Scene());
   manager.setMaxBoats(1);
-  manager.setMarinaDeckHeight(() => .064);
+  manager.setPierDeckHeight(() => .064);
   assert.ok(manager.dispatchVesselToBuilding(room.state.buildings[0].id, room.state));
   const boat = (manager as any).boats[0];
   assert.equal(boat.kind, 'superyacht');
   boat.mesh.name = 'superyacht'; // The layout uses the imported model; Node tests use its procedural stand-in.
   for (let i = 0; i < 1800 && boat.phase !== 'docked'; i++) manager.update(.05, room.state);
   assert.equal(boat.phase, 'docked');
-  assert.ok(manager.dockedYachtObstacles());
+  assert.ok(manager.dockedVesselObstacles());
 
-  manager.setYachtWalker({ x: boat.x - .55, z: boat.z + .12, y: .099 });
+  manager.setDeckWalker({ x: boat.x - .55, z: boat.z + .12, y: .099 });
   for (let i = 0; i < 1400; i++) manager.update(.05, room.state);
   assert.equal(boat.phase, 'docked');
-  assert.ok(manager.dockedYachtObstacles());
+  assert.ok(manager.dockedVesselObstacles());
 
-  manager.setYachtWalker(null);
+  manager.setDeckWalker(null);
   for (let i = 0; i < 200 && boat.phase === 'docked'; i++) manager.update(.05, room.state);
   assert.equal(boat.phase, 'undocking');
-  assert.equal(manager.dockedYachtObstacles(), null);
+  assert.equal(manager.dockedVesselObstacles(), null);
   manager.clear();
 });
 

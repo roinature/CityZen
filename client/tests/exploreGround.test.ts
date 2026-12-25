@@ -335,7 +335,7 @@ test('walking across a yacht gangway reaches the aft and sun decks and returns t
       }]);
       const access = createDockedYachtAccess(x, z, yaw, .012, pierY);
       const yacht = new ObstacleMap(64, access.boxes);
-      const boats = { dockedYachtObstacles: () => yacht };
+      const boats = { dockedVesselObstacles: () => yacht };
       const world = new ExploreWorld({} as never, boats as never, {} as never, () => pier);
       const grid = createEmptyGrid(64);
       for (const column of grid) for (const cell of column) cell.terrain = 'water';
@@ -363,6 +363,51 @@ test('walking across a yacht gangway reaches the aft and sun decks and returns t
       assert.equal(feet, pierY);
       follow([ ...path.slice(0, 4), [-.536, -.138], [.61, -.138], [.61, 0] ]);
       assert.ok(Math.abs(feet - .144) < .001);
+      access.dispose();
+    }
+  }
+});
+
+test('cargo gangways connect both quays to the ship viewing deck and back', async () => {
+  const { CARGO_DECK_HEIGHT, createDockedCargoAccess } = await import('../src/world/CargoShipDecks.ts');
+  const { FREIGHT_BERTH_GAP } = await import('../src/world/MaritimeLayout.ts');
+  const { vesselPoint } = await import('../src/world/VesselDecks.ts');
+  const grid = createEmptyGrid(32);
+  for (const column of grid) for (const cell of column) cell.terrain = 'water';
+
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const side of [-1, 1]) for (const pierY of [.064, .384]) {
+      const point = (along: number, across: number) => vesselPoint(15.5, 15.5, yaw, along, side * across);
+      const [x0, z0] = point(-3, FREIGHT_BERTH_GAP), [x1, z1] = point(3, 2);
+      const pier = new ObstacleMap(32, [{
+        x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top: pierY, walkable: true,
+      }]);
+      const access = createDockedCargoAccess(15.5, 15.5, yaw, .012, pierY, side);
+      const decks = new ObstacleMap(32, access.boxes);
+      const boats = { dockedVesselObstacles: () => decks };
+      const world = new ExploreWorld({} as never, boats as never, {} as never, () => pier);
+      world.sync({ grid, buildings: [] } as never);
+      const walker = Object.create(WalkTraveller.prototype);
+      let feet = pierY;
+      const route = [[1.415, 1.04], [1.415, .376], [1.415, -.376], [-1.26, -.376]];
+      const follow = (path: number[][]) => {
+        for (let i = 1; i < path.length; i++) {
+          const [a, b] = path[i - 1], [c, d] = path[i];
+          const steps = Math.ceil(Math.hypot(c - a, d - b) / .003);
+          for (let step = 1; step <= steps; step++) {
+            const [x, z] = point(a + (c - a) * step / steps, b + (d - b) * step / steps);
+            assert.equal(walker.blocked(world, x, z, feet), false, `gangway or viewing deck blocked at ${x}, ${z} from height ${feet}`);
+            feet = world.obstacles.walkableTopAt(x, z, feet + .06);
+            assert.ok(Number.isFinite(feet));
+          }
+        }
+      };
+      follow(route);
+      assert.ok(Math.abs(feet - (.012 + CARGO_DECK_HEIGHT)) < .001);
+      const [cx, cz] = point(-.5, 0);
+      assert.equal(walker.blocked(world, cx, cz, feet), true, 'cargo working area is closed to pedestrians');
+      follow([...route].reverse());
+      assert.equal(feet, pierY);
       access.dispose();
     }
   }

@@ -18,7 +18,7 @@ import {
   canDockBoats,
   getEffectiveSize,
   getWaterfrontFacing,
-  hasMarinaSupervesselAccess,
+  hasMarinaSuperyachtAccess,
   isRailTrack,
   isRoad,
   type CityState,
@@ -253,7 +253,7 @@ export class WaterNetwork {
     // the fairway; only the explicit docking legs enter the fingers' narrow slips.
     const decks = new Set<number>();
     for (const building of buildings) {
-      const deck = maritimeDeckExtent(building.type, hasMarinaSupervesselAccess(grid, building));
+      const deck = maritimeDeckExtent(building.type, hasMarinaSuperyachtAccess(grid, building));
       if (!deck) continue;
       const facing = getWaterfrontFacing(grid, building.position, building.type, building.orientation, true);
       if (!facing) continue;
@@ -410,7 +410,7 @@ export class WaterNetwork {
       const centerZ = b.position.z + d / 2;
       const halfOut = (facing === 'N' || facing === 'S' ? d : w) / 2;
 
-      const slots = maritimeSlots(b.type, hasMarinaSupervesselAccess(grid, b));
+      const slots = maritimeSlots(b.type, hasMarinaSuperyachtAccess(grid, b));
 
       for (const slot of slots) {
         const bx = centerX + nx * (halfOut + slot.outDist) + tx * slot.alongOffset;
@@ -1250,6 +1250,7 @@ export class BoatManager {
       const otherBerths = net.berths.filter(
         b => !this.occupiedBerths.has(b.id)
           && b.allowedKinds.includes(boat.kind)
+          && (boat.kind !== 'cargo' || (b.buildingType === BuildingType.TRANS_HARBOR) === (boat.spec === HARBOR_CARGO_SPEC))
           && net.component[b.approachCellX * net.size + b.approachCellZ] === comp
           && Math.hypot(b.approachCellX - startNav[0], b.approachCellZ - startNav[1]) >= 5,
       );

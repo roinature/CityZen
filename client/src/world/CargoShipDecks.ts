@@ -13,6 +13,7 @@ const LOOKOUT = 1.285;
 const GATE_X = 1.415;
 const GATE_HALF_WIDTH = .092;
 const GANGWAY_IN = .404;
+const GANGWAY_HINGE = EDGE + .046;
 const GANGWAY_OUT = FREIGHT_BERTH_GAP + .034;
 const GANGWAY_END = FREIGHT_BERTH_GAP + .205;
 const RAIL_HEIGHT = .094;
@@ -76,7 +77,8 @@ export function createDockedCargoAccess(
   barrier(AFT, x0, ...across(EDGE - .009, EDGE));
   barrier(x1, FORE, ...across(EDGE - .009, EDGE));
 
-  add(x0, x1, ...across(GANGWAY_IN, GANGWAY_OUT), Math.max(pier, CARGO_DECK_HEIGHT), true,
+  add(x0, x1, ...across(GANGWAY_IN, GANGWAY_HINGE + .005), CARGO_DECK_HEIGHT, true, CARGO_DECK_HEIGHT - .014);
+  add(x0, x1, ...across(GANGWAY_HINGE, GANGWAY_OUT), Math.max(pier, CARGO_DECK_HEIGHT), true,
     Math.min(pier, CARGO_DECK_HEIGHT) - .014,
     { low: Math.min(pier, CARGO_DECK_HEIGHT), dirX: 0, dirZ: pier >= CARGO_DECK_HEIGHT ? side : -side });
   add(x0, x1, ...across(GANGWAY_OUT - .005, GANGWAY_END), pier, true, pier - .014);
@@ -89,16 +91,19 @@ export function createDockedCargoAccess(
   const steel = new THREE.MeshStandardMaterial({ color: 0x889ca5, roughness: .58, metalness: .28 });
   const safety = new THREE.MeshStandardMaterial({ color: 0xe3b947, roughness: .57, metalness: .15 });
   const ramp = new THREE.Mesh(rampGeometry([{
-    startX: side > 0 ? x1 : x0, startZ: side * GANGWAY_IN, dirX: 0, dirZ: side, outX: -side, outZ: 0,
-    length: GANGWAY_OUT - GANGWAY_IN, landing: GANGWAY_END - GANGWAY_OUT, width: x1 - x0,
+    startX: side > 0 ? x1 : x0, startZ: side * GANGWAY_HINGE, dirX: 0, dirZ: side, outX: -side, outZ: 0,
+    length: GANGWAY_OUT - GANGWAY_HINGE, landing: GANGWAY_END - GANGWAY_OUT, width: x1 - x0,
     low: CARGO_DECK_HEIGHT, top: pier, bottom: Math.min(pier, CARGO_DECK_HEIGHT) - .012,
   }]).scale(1 / CELL_SIZE, 1, 1 / CELL_SIZE), steel);
   ramp.receiveShadow = true;
-  group.add(ramp);
+  const threshold = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, .013, GANGWAY_HINGE - GANGWAY_IN), steel);
+  threshold.position.set(GATE_X, CARGO_DECK_HEIGHT - .0065, side * (GANGWAY_HINGE + GANGWAY_IN) / 2);
+  threshold.receiveShadow = true;
+  group.add(ramp, threshold);
 
   for (const edge of [x0, x1]) {
-    const start = GANGWAY_IN + .055, end = GANGWAY_OUT - .012;
-    const yAt = (z: number) => THREE.MathUtils.lerp(CARGO_DECK_HEIGHT, pier, (z - GANGWAY_IN) / (GANGWAY_OUT - GANGWAY_IN));
+    const start = GANGWAY_HINGE, end = GANGWAY_OUT - .012;
+    const yAt = (z: number) => THREE.MathUtils.lerp(CARGO_DECK_HEIGHT, pier, (z - GANGWAY_HINGE) / (GANGWAY_OUT - GANGWAY_HINGE));
     for (const z of [start, (start + end) / 2, end]) {
       rail(group, safety, [edge, yAt(z), side * z], [edge, yAt(z) + RAIL_HEIGHT, side * z]);
     }
