@@ -157,14 +157,14 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     frontX: 0.14, rearX: -0.14, width: 0.114, length: 0.28,
     single: true,
   }),
-  // DAF XF with its trailer: headlights low in the cab's bumper; the trailer's own red lenses at the back.
+  // Articulated DAF XF: headlights on the tractor cab; tail & rear signals in trailerPivot space so they bend with the trailer.
   'daf-xf-2013': mirrored({
-    head: { x: 0.4995, y: 0.05, z: -0.06, w: 0.03, h: 0.012 },
-    tail: { x: -0.4966, y: 0.047, z: -0.054, w: 0.025, h: 0.009 },
-    frontSignal: { x: 0.4995, y: 0.05, z: -0.08, w: 0.012, h: 0.012 },
-    rearSignal: { x: -0.4966, y: 0.047, z: -0.076, w: 0.012, h: 0.009 },
+    head: { x: 0.1765, y: 0.05, z: -0.06, w: 0.03, h: 0.012 },
+    tail: { x: -0.7229, y: -0.024, z: -0.054, w: 0.025, h: 0.009 },
+    frontSignal: { x: 0.1765, y: 0.05, z: -0.08, w: 0.012, h: 0.012 },
+    rearSignal: { x: -0.7229, y: -0.024, z: -0.076, w: 0.012, h: 0.009 },
     lampW: 0.03, lampH: 0.012, lampD: 0.005, signalW: 0.012,
-    frontX: 0.5, rearX: -0.5, width: 0.182, length: 1,
+    frontX: 0.177, rearX: -0.726, width: 0.182, length: 1,
   }),
 };
 
@@ -276,6 +276,24 @@ export class CarLights {
     if (night > 0.01) {
       this.beam(layout.frontX, layout.length * 1.8, layout.width * 1.5, this.color.copy(BEAM).multiplyScalar(0.32 * night));
     }
+    // Front turn signals stay on the tractor cab.
+    if (signalOn) {
+      const w = layout.signalW;
+      if (state.left) this.lamp(layout.frontLeft, w, lampH, lampD, AMBER);
+      if (state.right) this.lamp(layout.frontRight, w, lampH, lampD, AMBER);
+    }
+    // Articulated trailer: rear lamps, brake glow, and rear signals follow trailerPivot.
+    const trailerPivot = mesh.userData.trailerPivot as THREE.Object3D | undefined;
+    if (trailerPivot) {
+      trailerPivot.updateWorldMatrix(true, false);
+      if (mesh.parent) {
+        this.carMatrix.multiplyMatrices(this.sceneInverse, trailerPivot.matrixWorld);
+      } else {
+        trailerPivot.updateMatrix();
+        this.carMatrix.multiply(trailerPivot.matrix);
+      }
+      this.groundY = -trailerPivot.position.y + layout.groundY;
+    }
     // Tail lamps day and night; brighter and a little larger on the brake.
     const grow = state.brake ? BRAKE_GROW : 1;
     this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
@@ -285,14 +303,8 @@ export class CarLights {
     }
     if (signalOn) {
       const w = layout.signalW;
-      if (state.left) {
-        this.lamp(layout.frontLeft, w, lampH, lampD, AMBER);
-        this.lamp(layout.rearLeft, w, lampH, lampD, AMBER);
-      }
-      if (state.right) {
-        this.lamp(layout.frontRight, w, lampH, lampD, AMBER);
-        this.lamp(layout.rearRight, w, lampH, lampD, AMBER);
-      }
+      if (state.left) this.lamp(layout.rearLeft, w, lampH, lampD, AMBER);
+      if (state.right) this.lamp(layout.rearRight, w, lampH, lampD, AMBER);
     }
   }
 

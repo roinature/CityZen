@@ -25,6 +25,7 @@ import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type 
 import { deckLiftAt, groundAt } from '../ground.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from '../VehicleExtents.js';
+import { articulatedRigOf, stepArticulatedTrailer, syncArticulatedRig, trailerWorldPose, updateTrailerPitch, type ArticulatedRig } from '../ArticulatedTrailer.js';
 import { CAR_DOOR_CLOSE_DURATION, CAR_DOOR_WAIT, CAR_DRIVER_FLEE_DURATION, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, CAR_PULLOUT_DURATION, sampleCarEntry, sampleDoorClose, sampleDriverPullOut, type CarEntryFrame, type DoorCloseFrame, type DriverPullOutFrame } from './CarEntryMotion.js';
 
 import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
@@ -52,6 +53,8 @@ const scratchC = new THREE.Vector3();
 const scratchM = new THREE.Matrix4();
 /** Points checked for collisions, as shares of half length and half width: corners, edges, centre. */
 const FOOTPRINT = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]] as const;
+/** Sample points on an articulated semi-trailer's oriented footprint (inset slightly so corners clear cleanly). */
+const TRAILER_FOOTPRINT = [[0.85, 0.82], [0.85, -0.82], [-0.9, 0.82], [-0.9, -0.82], [-0.9, 0], [0, 0]] as const;
 const CENTRE = 1 << (FOOTPRINT.length - 1);
 /** Most the surface under the wheels may tilt the car, in radians. */
 const MAX_SURFACE_PITCH = 0.45;
@@ -426,7 +429,11 @@ export class CarTraveller implements Traveller {
     this.halfLength = Math.max(.04, size.x / (2 * CELL_SIZE));
     this.halfWidth = Math.max(.025, size.z / (2 * CELL_SIZE));
     this.top = Math.max(.08, size.y);
-    if (this.motorcycle) {
+    const rig = articulatedRigOf(mesh);
+    if (rig) {
+      this.halfLength = rig.tractorExtents.halfLength;
+      this.halfWidth = rig.tractorExtents.halfWidth;
+    } else if (this.motorcycle) {
       this.halfLength = .14 * mesh.scale.x / CELL_SIZE;
       this.halfWidth = .057 * mesh.scale.z / CELL_SIZE;
     }
@@ -549,7 +556,11 @@ export class CarTraveller implements Traveller {
     return (this.contacts(world, x, z, yaw) & ~this.stuck) !== 0;
   }
 
-  /** Which points round the car's footprint touch something solid, one bit each. */
+  private articulated(): ArticulatedRig | undefined {
+    return articulatedRigOf(this.body.children[0]);
+  }
+
+  /** Which points round the car's footprint (and articulated trailer, if any) touch something solid, one bit each. */
   private contacts(world: ExploreWorld, x: number, z: number, yaw: number): number {
     const fx = Math.cos(yaw), fz = -Math.sin(yaw);
     const rx = -fz, rz = fx;
@@ -557,6 +568,17 @@ export class CarTraveller implements Traveller {
     FOOTPRINT.forEach(([a, b], i) => {
       if (this.solid(world, x + fx * this.halfLength * a + rx * this.halfWidth * b, z + fz * this.halfLength * a + rz * this.halfWidth * b)) mask |= 1 << i;
     });
+    const rig = this.articulated();
+    if (rig) {
+      const tp = trailerWorldPose(x, z, yaw, rig);
+      const tfx = Math.cos(tp.yaw), tfz = -Math.sin(tp.yaw);
+      const trx = -tfz, trz = tfx;
+      const baseBit = FOOTPRINT.length;
+      TRAILER_FOOTPRINT.forEach(([a, b], i) => {
+        if (this.solid(world, tp.centerX + tfx * rig.trailerExtents.halfLength * a + trx * rig.trailerExtents.halfWidth * b,
+          tp.centerZ + tfz * rig.trailerExtents.halfLength * a + trz * rig.trailerExtents.halfWidth * b)) mask |= 1 << (baseBit + i);
+      });
+    }
     return mask;
   }
 
@@ -641,9 +663,15 @@ export class CarTraveller implements Traveller {
         const depth = this.depth(world);
         if (depth > 0) this.v *= Math.exp(-h * (WADE_DRAG + WADE_DEEP_DRAG * Math.min(1, depth / WADE_DEPTH)));
       }
-      const x = this.x, z = this.z, sign = Math.sign(this.v);
+      const x = this.x, z = this.z, prevYaw = this.yaw, sign = Math.sign(this.v);
       this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate);
-      wheelTravel += Math.hypot(this.x - x, this.z - z) * sign;
+      const moved = Math.hypot(this.x - x, this.z - z) * sign;
+      wheelTravel += moved;
+      const rig = this.articulated();
+      if (rig) {
+        stepArticulatedTrailer(rig, moved, angleDelta(prevYaw, this.yaw));
+        syncArticulatedRig(rig);
+      }
     }
     advanceVehicleWheels(this.body, wheelTravel * CELL_SIZE, this.dynamics.steer, dt);
     burnFuel(model, Math.abs(wheelTravel), this.dynamics.fuelled && (input.forward || input.back));
@@ -843,7 +871,8 @@ export class CarTraveller implements Traveller {
    */
   private bumpTraffic(world: ExploreWorld): void {
     const model = this.body.children[0];
-    const own = model ? bodyExtents(model) : { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH };
+    const rig = articulatedRigOf(model);
+    const own = rig ? rig.tractorExtents : (model ? bodyExtents(model) : { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH });
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     for (const car of world.traffic.getCars()) {
       if (car === this.target || car.leaving >= 0) continue;
@@ -1127,6 +1156,7 @@ export class CarTraveller implements Traveller {
     const slip = this.dynamics.slip;
     const slope = Math.atan(Math.tan(pitch) * Math.cos(slip) + Math.tan(roll) * Math.sin(slip));
 
+    const rig = this.articulated();
     if (snap || dt <= 0) {
       if (snap) {
         this.rideY = target;
@@ -1135,6 +1165,10 @@ export class CarTraveller implements Traveller {
         this.climb = slope;
         this.vy = this.kerb = this.squat = this.squatVel = 0;
         this.airborne = false;
+        if (rig) {
+          updateTrailerPitch(rig, this.x, this.z, this.yaw, pitch, (gx, gz) => this.surfaceY(world, gx, gz, from), 0, true);
+          syncArticulatedRig(rig);
+        }
       }
       return;
     }
@@ -1168,6 +1202,10 @@ export class CarTraveller implements Traveller {
       const ease = 1 - Math.exp(-dt * 10);
       this.surfacePitch += (pitch - this.surfacePitch) * ease;
       this.surfaceRoll += (roll - this.surfaceRoll) * ease;
+    }
+    if (rig) {
+      updateTrailerPitch(rig, this.x, this.z, this.yaw, this.surfacePitch, (gx, gz) => this.surfaceY(world, gx, gz, from), dt, false);
+      syncArticulatedRig(rig);
     }
   }
 
@@ -1539,12 +1577,14 @@ export class CarTraveller implements Traveller {
   }
 
   private chaseBack(): number {
-    // Pull back a touch at speed.
-    return 0.95 + this.halfLength + Math.abs(this.v) * 0.16;
+    // Pull back a touch at speed; give articulated rigs room to frame the bending trailer behind the cab.
+    const rig = this.articulated();
+    const extra = rig ? rig.trailerWheelbase * 1.15 : 0;
+    return 0.95 + this.halfLength + extra + Math.abs(this.v) * 0.16;
   }
 
   private chaseHeight(): number {
-    return Math.max(.4, this.top * 1.5);
+    return Math.max(.4, this.top * (this.articulated() ? 1.7 : 1.5));
   }
 
   /** Lowest the chase camera may sit at (x, z): clear of the terrain under it. */

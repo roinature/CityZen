@@ -6,7 +6,7 @@ export const DRIVING_METRES_PER_CELL = 10;
 export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
@@ -22,6 +22,8 @@ const HANDLING: Record<DriveModel, Handling> = {
   fire:     { topSpeed: 135, acceleration: 0.42, brake: 0.95, handbrake: 0.75, grip: 0.78, steering: 0.82 },
   // Geared for the field: slow, but its tall tyres hold on grass.
   tractor:  { topSpeed: 62, acceleration: 0.34, brake: 1.0, handbrake: 0.9, grip: 1.15, steering: 0.92 },
+  // Articulated DAF XF tractor-trailer: strong diesel pull, nimble short-wheelbase cab steering lock.
+  daf:      { topSpeed: 120, acceleration: 0.38, brake: 0.95, handbrake: 0.85, grip: 0.92, steering: 1.05 },
   default:  { topSpeed: 175, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 1.0, steering: 1.0 },
 };
 const GEAR_SPEED = [0.17, 0.3, 0.44, 0.61, 0.8, 1];
