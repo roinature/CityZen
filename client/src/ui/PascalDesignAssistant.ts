@@ -154,12 +154,31 @@ export class PascalDesignAssistant {
         const firstSummary = parsed.plan ? normSummary(parsed.plan.summary || 'Plan') : '';
         if (parsed.plan) lines.push({ text: parsed.plan.summary || 'Plan' });
         let run: DesignRun | null = null;
+        const completedKeys = new Set<string>();
+        const stepKey = (step: DesignStep) => JSON.stringify({ tool: step.tool, input: step.input });
         // One more turn when steps were refused or failed to parse: the model sees why, and the building as it now is.
         for (let turn = 0; turn < 2; turn++) {
           if (turn > 0 && parsed.plan?.summary && normSummary(parsed.plan.summary) !== firstSummary) {
             lines.push({ text: parsed.plan.summary });
           }
-          if (!parsed.plan || !parsed.plan.steps.length) {
+          let stepsToRun = parsed.plan?.steps ?? [];
+          if (turn > 0 && stepsToRun.length && completedKeys.size) {
+            const skipped = stepsToRun.filter(step => completedKeys.has(stepKey(step)));
+            if (skipped.length) {
+              stepsToRun = stepsToRun.filter(step => !completedKeys.has(stepKey(step)));
+              currentTurn.parseProblems.push(
+                `Skipped ${skipped.length} repeated step${skipped.length === 1 ? '' : 's'} that already succeeded on turn 1`,
+              );
+              currentTurn.steps = stepsToRun;
+              this.renderDebug();
+              if (!stepsToRun.length) {
+                lines.push({ text: 'The model repeated steps that were already done; stopped.', note: true });
+                this.show(lines);
+                break;
+              }
+            }
+          }
+          if (!parsed.plan || !stepsToRun.length) {
             if (parsed.problems.length) lines.push(...parsed.problems.map(text => ({ text, bad: true })));
             this.show(lines);
             if (turn || !parsed.problems.length) break;
@@ -175,9 +194,12 @@ export class PascalDesignAssistant {
           }
           signal.throwIfAborted();
           const runStart = performance.now();
-          run = await this.request<DesignRun>({ kind: 'run', steps: parsed.plan.steps }, signal);
+          run = await this.request<DesignRun>({ kind: 'run', steps: stepsToRun }, signal);
           currentTurn.runMs = Math.round(performance.now() - runStart);
           currentTurn.results = run.results;
+          run.results.forEach((result, i) => {
+            if (result.ok && stepsToRun[i]) completedKeys.add(stepKey(stepsToRun[i]!));
+          });
           this.renderDebug();
 
           lines.push(

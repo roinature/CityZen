@@ -31,6 +31,7 @@ import {
   type DrivewayFacing,
 } from './DepotDriveway.js';
 import { ownOpacity } from './Glass.js';
+import { STREET_FINISH_GLSL, finishDeclarations, finishUniforms, streetDetail, streetFinishes } from './StreetTextures.js';
 import { planStuntRamp, stuntRampFacing, stuntRampHeading, stuntRampMesh, stuntRampObstacle } from './StuntRamps.js';
 import { planStuntTrack, stuntTrackMesh, stuntTrackObstacles, StuntTrackMap } from './StuntTrack.js';
 import {
@@ -433,14 +434,22 @@ function easeOutBack(t: number): number {
  */
 export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
-  material.customProgramCacheKey = () => 'cityzen-facade-v5';
+  const finishes = streetFinishes();
+  material.customProgramCacheKey = () => 'cityzen-facade-v6';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
     varying vec3 vFacadeSize;
     varying vec3 vFacadeInfo;`;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uNight = night;
+    Object.assign(
+      shader.uniforms,
+      { uNight: night, streetDetail },
+      finishUniforms('bldgPlaster', finishes?.plaster),
+      finishUniforms('bldgStone', finishes?.stone),
+      finishUniforms('bldgBrick', finishes?.brick),
+      finishUniforms('bldgConcrete', finishes?.concrete),
+    );
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `${varyings}\nattribute vec3 facade;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -451,6 +460,14 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `${varyings}
         uniform float uNight;
+        ${finishDeclarations('bldgPlaster')}
+        ${finishDeclarations('bldgStone')}
+        ${finishDeclarations('bldgBrick')}
+        ${finishDeclarations('bldgConcrete')}
+        ${STREET_FINISH_GLSL}
+        Finish bldgFinish;
+        FinishPlace bldgPlace;
+        float bldgFinishShare;
         float facadeLit;
         float facadeGlass;
         vec2 facadePane;
@@ -489,7 +506,40 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         facadeGlass = 0.0;
         facadePane = vec2(0.0);
         facadeBillboard = vec3(0.0);
-        if (abs(vFacadeNormal.y) < 0.5) {
+        bldgFinish = NO_FINISH;
+        bldgFinishShare = 0.0;
+        {
+          bool bldgRoof = abs(vFacadeNormal.y) >= 0.5;
+          float bKind = vFacadeInfo.x;
+          float bSeed = vFacadeInfo.y;
+          // 0=plaster, 1=stone, 2=brick, 3=concrete
+          int bMat = 3;
+          if (!bldgRoof) {
+            if (bKind < 0.5) bMat = bSeed < 0.45 ? 0 : (bSeed < 0.80 ? 2 : 1);
+            else if (bKind < 1.5) bMat = bSeed < 0.45 ? 1 : (bSeed < 0.75 ? 0 : 2);
+            else if (bKind < 2.5) bMat = bSeed < 0.55 ? 3 : 1;
+            else bMat = bSeed < 0.55 ? 3 : 2;
+          }
+          vec2 bCoord = bldgRoof
+            ? vFacade.xz
+            : vec2(abs(vFacadeNormal.x) > 0.5 ? vFacade.z : vFacade.x, vFacade.y);
+          float bScale = bMat == 2 ? 7.0 : (bMat == 1 ? 5.0 : 5.5);
+          if (streetDetail > 0.5) {
+            bldgPlace = finishPlace(bCoord * bScale);
+            bldgFinishShare = finishNear(bldgPlace);
+            if (bldgFinishShare > 0.0) {
+              if (bMat == 0) bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
+              else if (bMat == 1) bldgFinish = finishAt(bldgStoneColor, bldgStoneNormal, bldgStoneRough, bldgPlace, false);
+              else if (bMat == 2) bldgFinish = finishAt(bldgBrickColor, bldgBrickNormal, bldgBrickRough, bldgPlace, false);
+              else bldgFinish = finishAt(bldgConcreteColor, bldgConcreteNormal, bldgConcreteRough, bldgPlace, true);
+            }
+          }
+        }
+        if (abs(vFacadeNormal.y) >= 0.5) {
+          if (bldgFinishShare > 0.0) {
+            diffuseColor.rgb *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.75);
+          }
+        } else {
           bool side = abs(vFacadeNormal.x) > 0.5;
           float span = side ? vFacadeSize.z : vFacadeSize.x;
           float along = (side ? vFacade.z : vFacade.x) + span * 0.5;
@@ -513,6 +563,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
             && along > 0.04 && along < span - 0.04;
 
           if (hasBillboard) {
+            bldgFinishShare = 0.0;
             // Split billboard zone into 1..3 bold adjacent LED screen panels
             float panelCols = span > 1.1 ? 3.0 : (span > 0.7 ? 2.0 : 1.0);
             float pu = (along - 0.04) / max(span - 0.08, 0.01) * panelCols;
@@ -571,6 +622,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
             }
             vec3 wall = diffuseColor.rgb;
             if (glass) {
+              bldgFinishShare = 0.0;
               facadeGlass = curtain ? 1.0 : 0.78;
               facadePane = vec2(floor(u), floor(v)) + (side ? vec2(0.5, 0.0) : vec2(0.0));
               float paneVar = facadeHash(facadePane + seed * 19.0);
@@ -587,15 +639,21 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
               if (curtain && frame) {
                 // Dark metallic curtain-wall mullions & spandrel bands
                 wall = wall * 0.42 + vec3(0.05, 0.07, 0.10);
+                bldgFinishShare = 0.0;
               } else if (frame && kind < 2.5) {
                 // Recessed window frame + lighter stone sill
                 wall *= fv < 0.28 ? 1.12 : 0.66;
+                bldgFinishShare *= 0.4;
               } else if (vFacadeInfo.z < 0.5 && kind > 0.5 && kind < 2.5 && ground && fv > 0.72) {
                 // Dark storefront canopy / cornice separating ground retail from upper floors
                 wall = wall * vec3(0.32, 0.33, 0.38);
+                bldgFinishShare = 0.0;
               } else if (fv < 0.06 && kind > 0.5) {
                 // Horizontal architectural belt course / cornice shadow
                 wall *= 0.80;
+              }
+              if (bldgFinishShare > 0.0) {
+                wall *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.85);
               }
               diffuseColor.rgb = wall;
             }
@@ -607,7 +665,8 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         totalEmissiveRadiance += facadeBillboard;
         totalEmissiveRadiance += facadeLit * uNight * mix(vec3(1.0, 0.65, 0.28), vec3(0.62, 0.82, 1.0), step(0.85, vFacadeInfo.y)) * 0.9;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        if (facadeGlass > 0.0) roughnessFactor = mix(0.22, 0.05, facadeGlass);`)
+        if (facadeGlass > 0.0) roughnessFactor = mix(0.22, 0.05, facadeGlass);
+        else if (bldgFinishShare > 0.0) roughnessFactor = mix(roughnessFactor, mix(0.62, 0.98, bldgFinish.rough), bldgFinishShare);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (facadeGlass > 0.5) {
           // each pane tilted a hair, sideways and up or down
@@ -617,6 +676,8 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
           float b = facadeHash(facadePane.yx + vFacadeInfo.y * 17.0 + 5.0) - 0.5;
           vec3 tilted = normalize(worldNormal + along * a * 0.08 + vec3(0.0, b * 0.06, 0.0));
           normal = normalize((viewMatrix * vec4(tilted, 0.0)).xyz);
+        } else if (bldgFinishShare > 0.0) {
+          normal = normalize(mix(normal, finishNormal(normal, bldgPlace, bldgFinish.normal), bldgFinishShare * 0.85));
         }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         if (facadeGlass > 0.0) {

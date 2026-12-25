@@ -114,8 +114,8 @@ TOOLS
 - paint: targets (ids of walls or roofs), color ("#rrggbb").
 - delete_node: id. Deletes a wall (with its doors and windows) or an item.
 - delete_zone: zoneId, contents ("delete" or "keep" its furniture). Deletes a room with the walls only it uses.
-- add_level: position? ("above" or "below"), name?, count? (integer 1..20, default 1). Adds one or more empty storeys (up to 24 above-ground storeys total).
-- duplicate_level: levelId (exact level id from LEVELS), position?, count? (integer 1..20, default 1). Copies a storey with everything on it, count times.
+- duplicate_level: levelId (exact level id from LEVELS), position? ("above" or "below"), count? (integer 1..20, default 1). Copies a storey with all its walls and rooms, count times. PREFERRED when adding floors/storeys to an existing building — use ONE duplicate_level step and nothing else.
+- add_level: position? ("above" or "below"), name?, count? (integer 1..20, default 1). Adds empty storeys with NO walls (only use if explicitly asked for an empty floor).
 - create_roof: roofType (${ROOF_TYPES.join(', ')}).
 
 RULES
@@ -123,6 +123,7 @@ RULES
 - Keep every room inside the outline, with corners on whole or half metres and walls parallel to the x or z axis.
 - Never delete or change the outer walls, and keep a door in the street wall of the ground floor: the game needs a closed outline and a way in.
 - Put paint steps before create_room and add_wall: building can replace wall ids.
+- To add N floors/storeys on top of an existing building, return ONLY ONE duplicate_level step copying the top floor with "position": "above" and "count": N (up to 24 above-ground storeys total). Do NOT follow it with create_room steps.
 - Use at most ${MAX_DESIGN_STEPS} steps. If the request is already met or cannot be done with these tools, return "steps": [] and say why in the summary.`;
 }
 

@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 
 /**
- * Photographed surfaces for the street-level view: asphalt, paving concrete and
- * brick, each a colour, a normal (bump) and a roughness map (ambientCG, CC0; see
- * client/public/textures/street/ATTRIBUTION.txt).
+ * Surface PBR maps for the street-level view: asphalt, paving concrete and
+ * brick (ambientCG, CC0; see client/public/textures/street/ATTRIBUTION.txt),
+ * plus plaster and dressed stone grown procedurally with Matsynth (MPL-2.0).
  *
- * The city keeps its own colours. A photo is used only for its detail: its
- * colour divided by its own average (its smallest mipmap), so a red brick photo
+ * The city keeps its own colours. A map is used only for its detail: its
+ * colour divided by its own average (its smallest mipmap), so a red brick map
  * on a yellow-brick house gives yellow bricks, and a surface seen from far off
- * (where the mipmaps average the photo out) looks exactly as it did before.
+ * (where the mipmaps average the map out) looks exactly as it did before.
  *
  * Off (streetDetail 0) the shaders skip all of it: the overview stays as it was.
  */
 
-export type StreetFinish = 'asphalt' | 'concrete' | 'brick';
+export type StreetFinish = 'asphalt' | 'concrete' | 'brick' | 'plaster' | 'stone';
 
 export interface FinishMaps {
   color: THREE.Texture;
@@ -41,7 +41,13 @@ export function streetFinishes(): Record<StreetFinish, FinishMaps> | null {
   const set = (name: StreetFinish): FinishMaps => ({
     color: load(`${name}_color`, true), normal: load(`${name}_normal`, false), rough: load(`${name}_rough`, false),
   });
-  finishes = { asphalt: set('asphalt'), concrete: set('concrete'), brick: set('brick') };
+  finishes = {
+    asphalt: set('asphalt'),
+    concrete: set('concrete'),
+    brick: set('brick'),
+    plaster: set('plaster'),
+    stone: set('stone'),
+  };
   return finishes;
 }
 
