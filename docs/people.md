@@ -94,7 +94,15 @@ Everyone seen inside a service vehicle or the lorry is one of these figures:
 crews use when they climb aboard, and bakes it into static meshes that
 `CarOccupants.ts` shares across the fleet. Police cars carry the police,
 ambulances the medics, garbage trucks the construction crew, and cabs, buses and
-lorries their drivers. Only ordinary traffic keeps the generic seated figures.
+lorries their drivers.
+
+Ordinary traffic carries the sidewalk crowd's Rocketbox adults, and now and then a
+child in the back. `build-crowd-rocketbox.py` bakes each body two still seated
+frames after its clips (a driver with hands on the wheel, a passenger with hands
+in the lap, hips at the origin), listed as `seated` in `people.json` and never
+played by the crowd. `people/SeatedCrowd.ts` skins every figure by those frames
+once into static meshes. If the pack fails to load, cars fall back to the
+generic seated figures.
 
 `people/WorkerAssignments.ts` assigns two construction workers to each active
 construction footprint. Emergency crews are deployed by their actual fire engine,

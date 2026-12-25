@@ -5,6 +5,7 @@ import { DAF_TRACTOR_CENTER_X } from './DafTruck.js';
 import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
 import { vehicleCabin } from './VehicleCabins.js';
 import { seatedWorker } from './people/SeatedWorkers.js';
+import { seatedCrowd } from './people/SeatedCrowd.js';
 import type { SeatedRole } from './people/SeatedWorkers.js';
 
 /**
@@ -168,9 +169,11 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     mesh.add(mesh.userData.occupants);
     return false;
   }
-  // A crew's own figures load on first use; until then the cab waits empty, and if they never come, anyone will do.
+  // A crew's own figures, or the sidewalk crowd's people for everyone else, load on first use:
+  // until then the car waits empty, and if they never come, the stand-in figures take the seats.
   const crew = layout.worker ? seatedWorker(layout.worker, FIGURE_HEIGHT) : undefined;
-  if (layout.worker && !crew) return false;
+  const crowd = layout.worker ? undefined : seatedCrowd(FIGURE_HEIGHT);
+  if (layout.worker ? !crew : !crowd) return false;
   const group = new THREE.Group();
   group.name = 'car-occupants';
   group.userData.sharedOccupants = true;
@@ -179,6 +182,14 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     const seat = layout.seats[i];
     if (crew && crew !== 'failed') {
       for (const { geometry, material } of crew[seat.role]) addPart(group, layout, seat, geometry, material);
+      continue;
+    }
+    if (crowd && crowd !== 'failed' && crowd.adults.length) {
+      // Adults up front; now and then a child in the back. No one sits beside their double.
+      const child = i >= 2 && crowd.children.length > 0 && hash(id * 19 + i * 7) % 100 < 40;
+      const pool = child ? crowd.children : crowd.adults;
+      const { geometry, material } = pool[(hash(id * 23 + 1) + i * 5) % pool.length][seat.role];
+      addPart(group, layout, seat, geometry, material);
       continue;
     }
     const look = hash(id * 7 + i * 13) % LOOKS;
@@ -240,7 +251,8 @@ function measureLayout(mesh: THREE.Group): Layout | null {
     const z = -Math.abs(across);
     // Low roofs: shrink everyone until their heads clear the top of the glass.
     const glass = glassBounds(mesh, cabin.glass);
-    const head = HEAD_TOP * Math.cos(torsoTilt(cabin.recline));
+    // The crowd's people sit upright, however far the seat reclines.
+    const head = HEAD_TOP;
     if (!glass.isEmpty()) scale = Math.min(scale, (glass.max.y - y) * .9 / head);
     const seats: Seat[] = [{ x, y, z, role: 'driver' }, { x, y, z: -z, role: 'passenger' }];
     // The supercar is a two-seater.

@@ -13,6 +13,10 @@ bones are folded into the head and hands, the fingers first curled as they hang 
 Rocketbox has no motions for children, so they borrow the men's plain ones, bone turn for
 bone turn, with the hips' travel and the stride cut to the length of their legs. Children
 have no fall clip: nothing in the game can knock them down.
+
+Each body also gets two still frames for riding in a car, a driver with hands on the
+wheel and a passenger with hands in the lap, hips at the origin: the same seated pose the
+explorer and the workers take in CharacterCarPose.ts (see CarOccupants.ts).
 """
 import importlib.util
 import json
@@ -21,7 +25,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('explorer', pathlib.Path(__file__).with_name('build-explorer.py'))
@@ -56,6 +60,16 @@ REGIONS = {'body': (0, 0, 512), 'head': (512, 256, 256), 'opacity': (512, 0, 256
 
 # Blender's axes (z up, facing -y) to the game's (y up, facing z).
 TO_GAME = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]], float)
+
+# Seated, as CharacterCarPose.apply(1, 0) poses it: each bone aimed so its child lies along a
+# direction in the body's frame (ahead, up, right), in order, parents first. `s` is -1 left, 1 right.
+SEAT_SPINE = [('Bip01 Spine1', 'Bip01 Spine2', lambda s: (.18, 1, 0))]
+SEAT_LEGS = [(f'Bip01 {{}} {bone}', f'Bip01 {{}} {child}', aim) for bone, child, aim in [
+    ('Thigh', 'Calf', lambda s: (1, .28, s * .05)), ('Calf', 'Foot', lambda s: (1, -.6, 0)), ('Foot', 'Toe0', lambda s: (1, -.08, 0))]]
+SEAT_ARMS = {
+    'driver': [('UpperArm', 'Forearm', lambda s: (.48, -.85, s * .08)), ('Forearm', 'Hand', lambda s: (1, .35, -s * .18))],
+    'passenger': [('UpperArm', 'Forearm', lambda s: (.22, -1, s * .1)), ('Forearm', 'Hand', lambda s: (1, -.2, -s * .14))],
+}
 
 chunks, size = [], 0
 
@@ -192,6 +206,25 @@ def lowest(vertices, matrices):
     return float((np.einsum('vik,vk->vi', rows, points) * weights).sum(1).min())
 
 
+def seated(poser, seat):
+    """A still seated frame, hips where they stand: the bake moves them to the origin."""
+    hips = poser.still[base.PELVIS].translation.copy()
+    # Facing -y with z up, the body's right is -x.
+    assert poser.still['Bip01 L Thigh'].translation.x > poser.still['Bip01 R Thigh'].translation.x, 'left is +x'
+    aims = [(b, c, aim(0)) for b, c, aim in SEAT_SPINE]
+    for side, s in (('L', -1), ('R', 1)):
+        aims += [(b.format(side), c.format(side), aim(s)) for b, c, aim in SEAT_LEGS]
+        aims += [(f'Bip01 {side} {b}', f'Bip01 {side} {c}', aim(s)) for b, c, aim in SEAT_ARMS[seat]]
+    # Bones not aimed keep their standing turn against their parent, so they follow it.
+    turns = {b.name: poser.still[b.name].to_quaternion() for b in poser.bones if not b.parent}
+    pose = poser.pose(turns, hips)
+    for bone, child, (ahead, up, right) in aims:
+        now = (pose[child].translation - pose[bone].translation).normalized()
+        turns[bone] = now.rotation_difference(Vector((-right, -ahead, up)).normalized()) @ pose[bone].to_quaternion()
+        pose = poser.pose(turns, hips)
+    return pose
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     RAW.mkdir(parents=True, exist_ok=True)
@@ -267,7 +300,14 @@ def main():
                         rows.append(m[:, :3, :])
                     made.append({**clip, 'frames': len(frames), 'row': len(rows) - len(frames)})
                     print(body, made[-1], f'lifted {-lift:.3f}', flush=True)
-                manifest['bodies'][body] = {'rows': len(rows), 'data': put(np.array(rows, np.float32)), 'clips': made}
+                seats = {}
+                for seat in SEAT_ARMS:
+                    frame = seated(poser, seat)
+                    m = np.array([TO_GAME @ np.array(frame[b]) @ np.linalg.inv(rest[b]) @ TO_GAME.T for b in KEPT])
+                    m[:, :3, 3] -= TO_GAME[:3, :3] @ np.array(frame[base.PELVIS].translation)
+                    rows.append(m[:, :3, :])
+                    seats[seat] = len(rows) - 1
+                manifest['bodies'][body] = {'rows': len(rows), 'data': put(np.array(rows, np.float32)), 'clips': made, 'seated': seats}
             for o in list(bpy.data.objects):
                 bpy.data.objects.remove(o)
             bpy.ops.outliner.orphans_purge(do_recursive=True)
