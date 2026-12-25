@@ -35,6 +35,15 @@ const BACKWARD = 0.12;
 const ACCEL = 1.5;
 /** How fast the body turns to face the direction it is moving, in radians per second. */
 const TURN_RATE = 12;
+/** Distance walked off-axis (cells, ~2–3 steps) before the camera begins gently realigning behind the walker. */
+const AUTO_ALIGN_DIST = 0.16;
+/** Seconds after manual look input before gentle camera auto-alignment resumes. */
+const AUTO_ALIGN_LOOK_DELAY = 1.0;
+/** Seconds to ramp gentle auto-alignment from 0 to full rate so it never jerks. */
+const AUTO_ALIGN_RAMP = 0.8;
+/** Gentle camera realignment rate (1/s) and top angular speed (rad/s). */
+const AUTO_ALIGN_RATE = 1.35;
+const AUTO_ALIGN_MAX = 1.5;
 /** Radians turned per pixel dragged. */
 const LOOK_RATE = 0.005;
 const BODY_SCALE = EXPLORE_HUMAN_HEIGHT / 0.21;
@@ -141,6 +150,10 @@ export class WalkTraveller implements Traveller {
   /** Encoded held WASD state and the camera heading captured when it last changed. */
   private moveKey = 0;
   private moveHeading = 0;
+  /** Seconds since manual camera look input, distance walked off-axis, and auto-align ramp (0..1). */
+  private sinceLook = Infinity;
+  private offAxisDist = 0;
+  private alignRamp = 0;
   /** The way the last step went. */
   private course = 0;
   private world: ExploreWorld | null = null;
@@ -336,6 +349,9 @@ export class WalkTraveller implements Traveller {
   face(yaw: number): void {
     this.yaw = this.heading = this.course = this.moveHeading = yaw;
     this.moveKey = 0;
+    this.sinceLook = Infinity;
+    this.offAxisDist = 0;
+    this.alignRamp = 0;
   }
 
   /**
@@ -583,6 +599,13 @@ export class WalkTraveller implements Traveller {
     }
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    if (Math.abs(input.lookX) > 1e-4 || Math.abs(input.lookY) > 1e-4) {
+      this.sinceLook = 0;
+      this.offAxisDist = 0;
+      this.alignRamp = 0;
+    } else {
+      this.sinceLook = (this.sinceLook ?? Infinity) + dt;
+    }
     // With the gun up the camera stays on the sights: it comes in closer rather than tipping down.
     const lift = this.aimHold > 0 ? 0 : this.sightLift();
     this.lift += (lift - this.lift) * (1 - Math.exp(-dt * (lift > this.lift ? LIFT_IN : LIFT_OUT)));
@@ -712,6 +735,25 @@ export class WalkTraveller implements Traveller {
       }
     }
     const moved = Math.hypot(this.x - x0, this.z - z0);
+    // After walking a few steps in a direction different from the camera view (and not actively looking),
+    // slowly and smoothly drift the camera behind the character without bending their walking path.
+    const off = angleDelta(this.heading, this.yaw);
+    const offAxis = !eyes && moved > 1e-5 && Math.abs(off) > 0.04 && Math.abs(off) < Math.PI * 0.9;
+    if (offAxis) {
+      this.offAxisDist = (this.offAxisDist ?? 0) + moved;
+      if (this.offAxisDist >= AUTO_ALIGN_DIST && (this.sinceLook ?? Infinity) >= AUTO_ALIGN_LOOK_DELAY) {
+        this.alignRamp = Math.min(1, (this.alignRamp ?? 0) + dt / AUTO_ALIGN_RAMP);
+        const smooth = this.alignRamp * this.alignRamp * (3 - 2 * this.alignRamp);
+        const step = off * (1 - Math.exp(-dt * AUTO_ALIGN_RATE * smooth));
+        const maxStep = AUTO_ALIGN_MAX * smooth * dt;
+        this.heading += THREE.MathUtils.clamp(step, -maxStep, maxStep);
+      } else {
+        this.alignRamp = 0;
+      }
+    } else {
+      this.offAxisDist = 0;
+      this.alignRamp = 0;
+    }
     if (!this.outside && !this.airborne) this.avoidTraffic(world);
     // Clothes pick up the street's dirt on foot, not in the air or indoors.
     if (!this.outside && !this.jet) world.wallet?.wear(moved);
@@ -784,6 +826,13 @@ export class WalkTraveller implements Traveller {
 
     this.heading -= input.lookX * LOOK_RATE;
     this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    if (Math.abs(input.lookX) > 1e-4 || Math.abs(input.lookY) > 1e-4) {
+      this.sinceLook = 0;
+      this.offAxisDist = 0;
+      this.alignRamp = 0;
+    } else {
+      this.sinceLook = (this.sinceLook ?? Infinity) + dt;
+    }
 
     // Player manually pulls the ripcord with Space while in freefall!
     if (p.phase === 'freefall' && input.action) {

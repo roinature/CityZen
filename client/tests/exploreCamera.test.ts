@@ -30,46 +30,61 @@ function walker() {
   return { t, run };
 }
 
-test('WASD moves relative to the camera without rotating the camera view (GTA-style)', () => {
+test('WASD moves relative to the camera without immediate camera turn, then gently aligns after a few steps', () => {
   const cases = [
-    [{ forward: true }, 0.4, 'W walks away from camera'],
-    [{ back: true }, 0.4 + Math.PI, 'S turns and walks toward camera'],
-    [{ left: true }, 0.4 + Math.PI / 2, 'A turns and walks left of camera'],
-    [{ right: true }, 0.4 - Math.PI / 2, 'D turns and walks right of camera'],
-    [{ forward: true, left: true }, 0.4 + Math.PI / 4, 'W+A walks diagonally left-forward'],
+    [{ forward: true }, 0.4, false, 'W walks away from camera'],
+    [{ back: true }, 0.4 + Math.PI, false, 'S walks toward camera without flipping'],
+    [{ left: true }, 0.4 + Math.PI / 2, true, 'A walks left then camera gently aligns'],
+    [{ right: true }, 0.4 - Math.PI / 2, true, 'D walks right then camera gently aligns'],
+    [{ forward: true, left: true }, 0.4 + Math.PI / 4, true, 'W+A walks diagonally then camera gently aligns'],
   ] as const;
-  for (const [input, expectedDir, label] of cases) {
+  for (const [input, expectedDir, shouldAlign, label] of cases) {
     const { t, run } = walker();
-    run(input, 1.5);
-    assert.ok(Math.abs(turned(0.4, t.heading)) < 1e-9, `${label}: camera heading stays fixed`);
-    assert.ok(Math.abs(turned(expectedDir, t.yaw)) < 0.02, `${label}: body turns to travel direction`);
-    const moved = Math.atan2(-(t.z - 50), t.x - 50);
-    assert.ok(Math.abs(turned(expectedDir, moved)) < 0.02, `${label}: moves straight along travel direction`);
-    assert.ok(t.v > 0.1, `${label}: actually walks`);
+    // First ~2 steps: camera stays completely fixed (zero immediate yank).
+    run(input, 0.5);
+    assert.ok(Math.abs(turned(0.4, t.heading)) < 1e-6, `${label}: camera stays fixed during initial steps`);
+    assert.ok(Math.abs(turned(expectedDir, t.yaw)) < 0.05, `${label}: body turns to travel direction`);
+    // Continue walking straight for a few seconds without touching look:
+    // off-axis side/diagonal walks gently realign the camera while the path stays straight.
+    const x0 = t.x, z0 = t.z;
+    run(input, 3.0);
+    const moved = Math.atan2(-(t.z - z0), t.x - x0);
+    assert.ok(Math.abs(turned(expectedDir, moved)) < 0.02, `${label}: keeps walking straight while camera aligns`);
+    if (shouldAlign) {
+      assert.ok(Math.abs(turned(t.heading, expectedDir)) < 0.35, `${label}: camera slowly aligns behind walker`);
+    } else {
+      assert.ok(Math.abs(turned(0.4, t.heading)) < 1e-6, `${label}: camera stays steady`);
+    }
   }
 });
 
-test('looking around orbits freely without changing the active walking direction', () => {
+test('looking around orbits freely without changing the active walking direction, then gently realigns after a pause', () => {
   const { t, run } = walker();
   t.update(1 / 60, { ...idle, lookX: 200 }, world);
   run({}, 3);
   assert.equal(t.yaw, 0.4, 'standing body stays put when looking around');
-  assert.ok(Math.abs(t.heading - (0.4 - 1)) < 1e-9, 'the camera stays where it was moved');
+  assert.ok(Math.abs(t.heading - (0.4 - 1)) < 1e-9, 'standing camera stays where it was moved');
   // Pressing W starts walking in the current camera direction.
   run({ forward: true }, 1);
   assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'pressing W walks along the camera view');
-  // Looking sideways while still holding W does NOT bend the walking path.
+  // Looking sideways while still holding W does NOT bend the walking path, and holds for the grace delay.
   const x0 = t.x, z0 = t.z;
   t.update(1 / 60, { ...idle, forward: true, lookX: 200 }, world);
-  run({ forward: true }, 1);
-  assert.ok(Math.abs(turned(0.4 - 2, t.heading)) < 1e-6, 'camera turned freely to the new look direction');
+  run({ forward: true }, 0.8);
+  assert.ok(Math.abs(turned(0.4 - 2, t.heading)) < 1e-6, 'camera holds look during grace delay');
   assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'character keeps facing the original walking direction');
   const moved = Math.atan2(-(t.z - z0), t.x - x0);
   assert.ok(Math.abs(turned(0.4 - 1, moved)) < 1e-4, 'character keeps walking straight despite camera look');
-  // Releasing and pressing W again adopts the new camera direction.
+  // Continuing to walk without further look input gently drifts the camera back behind the walker.
+  run({ forward: true }, 3.0);
+  assert.ok(Math.abs(turned(t.heading, 0.4 - 1)) < 0.3, 'camera gently realigns behind walking direction');
+  assert.ok(Math.abs(turned(0.4 - 1, t.yaw)) < 1e-6, 'walking direction stayed straight');
+  // Releasing and pressing W after looking elsewhere adopts the new camera direction.
   run({}, 0.1);
-  run({ forward: true }, 1);
-  assert.ok(Math.abs(turned(0.4 - 2, t.yaw)) < 1e-6, 'fresh press of W walks toward the new camera view');
+  t.update(1 / 60, { ...idle, lookX: 200 }, world);
+  const looked = t.heading;
+  run({ forward: true }, 0.6);
+  assert.ok(Math.abs(turned(looked, t.yaw)) < 1e-6, 'fresh press of W walks toward the new camera view');
 });
 
 test('zooming out moves the walker\'s camera back', () => {
