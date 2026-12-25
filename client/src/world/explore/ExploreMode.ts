@@ -190,6 +190,7 @@ export class ExploreMode {
   /** E was pressed (or the touch button tapped) since the last frame. */
   private usePending = false;
   private doorPending = false;
+  private garagePending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
   /** Touchpad-friendly hover-to-look without holding a mouse button down. */
@@ -1402,7 +1403,9 @@ export class ExploreMode {
     for (const kind of [handoff.kind, handoff.fallback]) {
       if (!kind) continue;
       const candidate = this.create(kind, handoff.target, !!handoff.bike, handoff.plane);
-      const ok = candidate instanceof CarTraveller && handoff.bike
+      const ok = candidate instanceof CarTraveller && handoff.fireTruck
+        ? candidate.board(this.world, this.world.traffic.spawnDrivenFireTruck(handoff.x, handoff.z, handoff.yaw))
+        : candidate instanceof CarTraveller && handoff.bike
         ? candidate.rideStreetBike(this.world, handoff.bike)
         : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
@@ -1768,6 +1771,7 @@ export class ExploreMode {
       throttleDown: k.throttleDown || t.throttleDown,
       use: this.usePending,
       door: this.doorPending,
+      garage: this.garagePending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim,
       lookX: this.look.x,
@@ -1787,6 +1791,7 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
+    this.garagePending = false;
     if (traveller.handoff) {
       this.switchTo(traveller.handoff);
       // A failed handoff stays put; the traveller cleared nothing, so drop the request.
@@ -1933,6 +1938,9 @@ export class ExploreMode {
         break;
       case 'KeyL':
         if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleLaser();
+        break;
+      case 'KeyO':
+        if (down && !e.repeat) this.garagePending = true;
         break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();

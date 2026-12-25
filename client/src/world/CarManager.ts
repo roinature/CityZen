@@ -793,6 +793,50 @@ export class CarManager {
     if (this.isControlled(target)) Object.assign(target, pose);
   }
 
+  /**
+  * Puts a fire engine under the player's control at (x, z, yaw), as when one drives out of a
+  * fire station's apparatus bay. It stays parked there, ready to board again, when they get out.
+  */
+  spawnDrivenFireTruck(x: number, z: number, yaw: number): Rideable {
+    const { group, flashers } = createServiceVehicleMesh('fire');
+    this.scene.add(group);
+    const path: Path = { xs: [x, x], zs: [z, z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
+    const car: Car = {
+      id: this.nextId++,
+      mesh: group,
+      tiles: [],
+      dirs: [],
+      finalDir: 0,
+      exiting: false,
+      entering: false,
+      path,
+      s: 0,
+      v: 0,
+      seg: 0,
+      x,
+      z,
+      yaw,
+      ev: 0,
+      permitted: false,
+      movement: null,
+      leader: null,
+      leaderGap: Infinity,
+      controlGap: Infinity,
+      ignoreLeader: false,
+      waitMemo: 0,
+      stuck: 0,
+      stuckTotal: 0,
+      ghost: 0,
+      age: BOARDING_AGE,
+      leaving: -1,
+      manual: 'parked',
+      service: { kind: 'fire', home: '', stopsLeft: 0, returning: false, dwell: 0, flashers },
+    };
+    this.cars.push(car);
+    this.place(car);
+    return car;
+  }
+
   /** Leave the same vehicle parked at the player's final pose, available to re-enter. */
   parkControlled(target: Rideable, pose: PlayerCar): void {
     if (!this.isControlled(target)) return;

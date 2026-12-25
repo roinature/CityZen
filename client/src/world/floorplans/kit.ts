@@ -26,8 +26,14 @@ export const STONE = 0xf1ede3, SLATE = 0x56616b, COPPER = 0x6fa393;
 export const CHROME = 0xc9d2d6, WOOD = 0x7b6049, STEEL = 0x77828a;
 
 /** Fleet vehicles at their road size, nose (+X in the model) turned to the +z doors. */
+/**
+ * Indoor fire engines are shown larger than the stylised street model (2.2 m tall): 1.28x puts the
+ * roof at about 2.84 m, so the cab towers over a 1.87 m explorer the way a real engine does.
+ */
+export const INDOOR_FIRE_ENGINE_SCALE = 1.28;
 export const fireEngine = (x: number, z: number): PlanProp =>
-  ({ ...item('fire-truck', x, z, 0.22, 0.66, 0.185, -Math.PI / 2), color: 0xb7322c });
+  ({ ...item('fire-truck', x, z, 0.22 * INDOOR_FIRE_ENGINE_SCALE, 0.66 * INDOOR_FIRE_ENGINE_SCALE,
+    0.185 * INDOOR_FIRE_ENGINE_SCALE, -Math.PI / 2), color: 0xb7322c });
 export const policeCar = (x: number, z: number): PlanProp =>
   ({ ...item('police-car', x, z, 0.2, 0.54, 0.14, -Math.PI / 2), color: 0x2f4a6d });
 
