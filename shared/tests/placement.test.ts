@@ -203,6 +203,24 @@ test('waterfront buildings require shoreline, auto-orient to face open water, an
   assert.ok(validSpots > 5, `Expected multiple valid port spots on San Gregorio coast, found ${validSpots}`);
 });
 
+test('expanded waterfront placement keeps the pier and approaches clear', () => {
+  const room = new CityRoom('basin', 'Harbor Bay', 'p1', 'Mayor');
+  room.state.grid = createEmptyGrid();
+  room.state.buildings = [];
+  room.state.resources.money = 10e9;
+  for (let x = 0; x < 20; x++) {
+    for (let z = 0; z < 64; z++) room.state.grid[x][z].terrain = 'water';
+  }
+  const pos = { x: 19, z: 20 };
+  room.state.grid[15][20].terrain = undefined;
+  assert.equal(room.placeBuilding('p1', pos, BuildingType.WATERFRONT_MARINA).success, false);
+  room.state.grid[15][20].terrain = 'water';
+  assert.equal(room.placeBuilding('p1', pos, BuildingType.WATERFRONT_MARINA).success, true);
+  const bridge = room.placeBuilding('p1', { x: 15, z: 20 }, BuildingType.ROAD_STREET);
+  assert.equal(bridge.success, false);
+  if (!bridge.success) assert.match(bridge.error ?? '', /vessel approaches/);
+});
+
 test('CityRoom.moveBuilding relocates buildings cleanly, supports self-overlap & rotation, and preserves upgrades, fleet, zones & emergencies', () => {
   const room = new CityRoom('c-move', 'Move City', 'p1', 'Mayor');
   room.state.grid = createEmptyGrid();

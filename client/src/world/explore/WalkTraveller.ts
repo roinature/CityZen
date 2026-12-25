@@ -273,7 +273,12 @@ export class WalkTraveller implements Traveller {
     let best: [number, number] | null = null;
     let bestScore = Infinity;
     // Look one ring past the first standable spot, so a sidewalk beside the road wins over the road itself.
-    const exact = resume && !this.blocked(world, tx, tz, world.groundY(tx, tz));
+    const footing = (x: number, z: number) => {
+      const ground = world.groundY(x, z);
+      const reach = world.surfaceAt(x, z) === 'water' ? Infinity : ground + STEP_UP;
+      return Math.max(ground, world.obstacles.walkableTopAt(x, z, reach));
+    };
+    const exact = resume && !this.blocked(world, tx, tz, footing(tx, tz));
     if (exact) best = [tx, tz];
     let stopAt = exact ? -1 : limit;
     for (let r = 0; r <= stopAt; r++) {
@@ -283,7 +288,7 @@ export class WalkTraveller implements Traveller {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
           for (const [ox, oz] of [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.12], [0.5, 0.88]]) {
             const x = Math.floor(tx) + dx + ox, z = Math.floor(tz) + dz + oz;
-            if (this.blocked(world, x, z, 0)) continue;
+            if (this.blocked(world, x, z, footing(x, z))) continue;
             const score = Math.hypot(x - tx, z - tz) - (world.onSidewalk(x, z) ? 0.6 : 0)
               + (world.surfaceAt(x, z) === 'road' ? 0.5 : 0);
             if (score < bestScore) {
@@ -298,7 +303,7 @@ export class WalkTraveller implements Traveller {
     this.cancelDoorInteraction();
     [this.x, this.z] = best;
     this.world = world;
-    this.y = this.ground = world.groundY(this.x, this.z);
+    this.y = this.ground = footing(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
     this.land();

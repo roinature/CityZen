@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BuildingType } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, CELL_SIZE, type Grid, type HeightField } from '@cityzen/shared';
+import { rampGeometry } from './FoundationRamps.js';
 import {
   CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
-  MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH, MARITIME_DECK_TOP, maritimeSlots,
+  MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH, MARITIME_DECK_TOP, maritimeDeckExtent, maritimeSlots,
 } from './MaritimeLayout.js';
 
 interface MaritimeKit {
@@ -139,6 +140,7 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
           const { x, z } = part.position;
           part.position.x = edge - side * z;
           part.position.z = shore - out + side * x;
+          part.position.y += top - .14;
           part.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), -side * Math.PI / 2);
           // Only the legs at pedestrian height interrupt the apron.
           if (part.position.y < .7) {
@@ -165,6 +167,51 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
     }
     for (const out of [.36, 2.9, 5.62, 7.26]) lamp(k, -.35, shore - out, top);
   }
+}
+
+/** Meet raised shoreline lots at their landward edge with a continuous ramp. */
+export function connectWaterfrontToShore(model: THREE.Group, type: BuildingType, ground: HeightField, grid?: Grid): void {
+  if (!maritimeDeckExtent(type)) return;
+  const { d } = BUILDING_DEFS[type].size;
+  const shoreEdge = d / 2;
+  const yaw = model.rotation.y;
+  const outX = Math.round(Math.sin(yaw)), outZ = Math.round(Math.cos(yaw));
+  const x = model.position.x / CELL_SIZE, z = model.position.z / CELL_SIZE;
+  const at = (distance: number) => ({
+    x: x + outX * (shoreEdge + distance),
+    z: z + outZ * (shoreEdge + distance),
+  });
+  let length = 1;
+  const end = at(length - .02);
+  const adjacent = at(.05);
+  const endCell = grid?.[Math.floor(end.x)]?.[Math.floor(end.z)];
+  if (endCell?.buildingId || endCell?.terrain === 'water') length = .65;
+  const entry = at(length);
+  const low = (ground.heightAt(entry.x, entry.z) - model.position.y) / CELL_SIZE + .015;
+  const nearGround = (ground.heightAt(adjacent.x, adjacent.z) - model.position.y) / CELL_SIZE + .01;
+  if (MARITIME_DECK_TOP - nearGround <= .055) return;
+  const width = .76;
+  const geometry = rampGeometry([{
+    startX: -width / 2,
+    startZ: shoreEdge + length,
+    dirX: 0,
+    dirZ: -1,
+    outX: 1,
+    outZ: 0,
+    length,
+    landing: 0,
+    width,
+    low,
+    top: MARITIME_DECK_TOP,
+    bottom: Math.min(low, MARITIME_DECK_TOP) - .055,
+  }]).scale(1 / CELL_SIZE, 1, 1 / CELL_SIZE);
+  const ramp = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: CONCRETE, roughness: .92 }));
+  ramp.receiveShadow = true;
+  model.add(ramp);
+  model.userData.collisionBoxes.push({
+    x: 0, z: shoreEdge + length / 2, w: width, d: length,
+    top: MARITIME_DECK_TOP, walkable: true, slopeLow: low,
+  });
 }
 
 /** Working waterfront structures: the sea is local -Z, exactly as in maritimeSlots. */

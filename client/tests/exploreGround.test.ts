@@ -284,3 +284,40 @@ test('a walker runs off the bank into the water and swims, then climbs back out'
   assert.ok(swimmer.handoff!.x < 10, 'back out on the bank');
   walker.dispose(); swimmer.dispose();
 });
+
+test('walkers can cross from raised shore onto the cargo quay and marina fingers', async () => {
+  const { createServiceModel, modelObstacles } = await import('../src/world/ServiceModels.ts');
+  const { connectWaterfrontToShore } = await import('../src/world/MaritimeModels.ts');
+  const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
+  for (const type of [BuildingType.WATERFRONT_MARINA, BuildingType.WATERFRONT_PORT]) {
+    const grid = createEmptyGrid(64);
+    for (let x = 0; x < 64; x++) {
+      for (let z = 0; z < 20; z++) grid[x][z].terrain = 'water';
+    }
+    const building = { id: type, type, position: { x: 20, z: 20 }, placedBy: 'p', placedAt: 0, orientation: 'EW' as const };
+    setGridBuilding(grid, building);
+    const model = createServiceModel(building, CITY_STYLES.classic, grid);
+    model.position.y = .32;
+    connectWaterfrontToShore(model, type, { heightAt: () => 0 } as never, grid);
+    const map = new ObstacleMap(64, modelObstacles(model));
+    const world = new ExploreWorld({} as never, {} as never, {} as never, () => map);
+    world.sync({ grid, buildings: [building] } as never);
+    const walker = Object.create(WalkTraveller.prototype);
+    const deckEnd = type === BuildingType.WATERFRONT_MARINA ? 12.55 : 14.1;
+    const rear = type === BuildingType.WATERFRONT_MARINA ? 22 : 23;
+
+    let feet = .01;
+    for (let z = rear + 1.1; z >= deckEnd; z -= .01) {
+      const x = model.position.x;
+      assert.equal(walker.blocked(world, x, z, feet), false, `${type}: shore-to-pier path at ${z}`);
+      feet = Math.max(world.groundY(x, z), map.walkableTopAt(x, z, feet + .06));
+    }
+    assert.ok(feet > .38);
+
+    if (type === BuildingType.WATERFRONT_MARINA) {
+      const fingerZ = 20 - 1.05 - 2.5 * .68;
+      assert.equal(walker.blocked(world, model.position.x + 1.2, fingerZ, feet), false);
+      assert.equal(walker.blocked(world, model.position.x + 1.2, fingerZ + .34, feet), true);
+    }
+  }
+});

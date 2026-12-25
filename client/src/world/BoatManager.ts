@@ -520,14 +520,13 @@ export class WaterNetwork {
         let i = 0;
         const len = heapKeys.length;
         for (;;) {
-          let s = i;
-          const l = i * 2 + 1, r = l + 1;
-          if (l < len && heapKeys[l] < heapKeys[s]) s = l;
-          if (r < len && heapKeys[r] < heapKeys[s]) s = r;
-          if (s === i) break;
-          heapKeys[i] = heapKeys[s];
-          heapVals[i] = heapVals[s];
-          i = s;
+          const left = i * 2 + 1, right = left + 1;
+          if (left >= len) break;
+          const child = right < len && heapKeys[right] < heapKeys[left] ? right : left;
+          if (heapKeys[child] >= lk) break;
+          heapKeys[i] = heapKeys[child];
+          heapVals[i] = heapVals[child];
+          i = child;
         }
         heapKeys[i] = lk;
         heapVals[i] = lv;
@@ -1114,6 +1113,7 @@ export class BoatManager {
   }
 
   private beginDeparture(boat: Boat, net: WaterNetwork): void {
+    const minClearance = boat.kind === 'cargo' && boat.targetBerth?.straightSlip ? 2 : 1;
     const startCellX = Math.max(0, Math.min(net.size - 1, Math.floor(boat.x)));
     const startCellZ = Math.max(0, Math.min(net.size - 1, Math.floor(boat.z)));
     const startNav = net.isNavigable(startCellX, startCellZ)
@@ -1152,16 +1152,15 @@ export class BoatManager {
 
       const exits = net.edgeGates.filter(g => g.comp === comp && Math.hypot(g.x - startNav[0], g.z - startNav[1]) >= 4);
       const fallback = exits.length > 0 ? exits : net.openWaypoints.filter(w => w.comp === comp);
-      if (fallback.length > 0) {
-        const goal = pick(fallback);
-        const pts = net.findWaterPath(startNav[0], startNav[1], goal.x, goal.z);
-        if (pts && pts.length >= 2) {
-          boat.phase = 'departing';
-          boat.path = buildPolyPath([[boat.x, boat.z], ...pts.slice(1)]);
-          boat.s = 0;
-          boat.seg = 0;
-          return;
-        }
+      for (let attempt = 0; attempt < 5 && fallback.length; attempt++) {
+        const [goal] = fallback.splice(Math.floor(Math.random() * fallback.length), 1);
+        const pts = net.findWaterPath(startNav[0], startNav[1], goal.x, goal.z, minClearance);
+        if (!pts || pts.length < 2) continue;
+        boat.phase = 'departing';
+        boat.path = buildPolyPath([[boat.x, boat.z], ...pts]);
+        boat.s = 0;
+        boat.seg = 0;
+        return;
       }
     }
 
@@ -1223,6 +1222,16 @@ export class BoatManager {
       if (!this.cruiseOn(boat, net)) this.cruiseRetry = this.time + 2;
     }
 
+    if (boat.phase === 'docking' && boat.targetBerth?.straightSlip && boat.s === 0) {
+      const turn = angleDelta(boat.yaw, boat.targetBerth.dockYaw);
+      if (Math.abs(turn) > .06) {
+        boat.v = 0;
+        boat.yaw += Math.sign(turn) * Math.min(Math.abs(turn), dt * (boat.kind === 'cargo' ? .8 : 2.4));
+        this.applyTransform(boat, dt);
+        return true;
+      }
+    }
+
     const path = boat.path;
     const rem = Math.max(0, path.length - boat.s);
 
@@ -1251,6 +1260,7 @@ export class BoatManager {
         const b = boat.targetBerth;
         boat.phase = 'docking';
         boat.path = buildPolyPath([[boat.x, boat.z], [b.x, b.z]]);
+        if (b.straightSlip) boat.v = 0;
         boat.s = 0;
         boat.seg = 0;
       } else if (boat.phase === 'docking' && boat.targetBerth) {
