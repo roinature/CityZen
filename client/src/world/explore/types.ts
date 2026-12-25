@@ -57,6 +57,8 @@ export interface ExploreInput {
   use: boolean;
   /** F pressed this frame: open or close a nearby vehicle door. */
   door?: boolean;
+  /** O pressed this frame: open or close a fire station's apparatus bay door. */
+  garage?: boolean;
   /** The trigger is held (or was tapped): fires the gun in hand. */
   fire?: boolean;
   /** Aim down sights (right mouse button): raises the gun onto its sights without firing. */
@@ -85,6 +87,8 @@ export interface Handoff {
   vessel?: boolean;
   /** Tried when `kind` finds nowhere to start. */
   fallback?: ExploreKind;
+  /** Drive out of a fire station in one of its fire engines, placed exactly at (x, z, yaw). */
+  fireTruck?: boolean;
 }
 
 export interface CameraShot {
