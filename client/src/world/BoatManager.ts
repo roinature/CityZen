@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
+import type { CargoVisit, FreightPortOperations } from './FreightPortOperations.js';
 import { createCargoShip, loadCargoShip } from './CargoShip.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
@@ -115,6 +116,7 @@ interface Boat {
   yaw: number;
   targetBerth: Berth | null;
   dockTimer: number;
+  cargoVisit?: CargoVisit;
   bobSeed: number;
   age: number;
   leaving: number;
@@ -671,6 +673,7 @@ export class BoatManager {
   /** Spray off the bows of every vessel near the camera; made when the sea is first shown. */
   private spray: BoatSpray | null = null;
   private spawnCooldown = 0;
+  private freightPort?: (id: string) => FreightPortOperations | undefined;
   private cargoStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private nightMaterial = new THREE.MeshStandardMaterial({
     color: 0x263238,
@@ -705,6 +708,10 @@ export class BoatManager {
 
   setNight(isNight: boolean): void {
     this.nightMaterial.emissiveIntensity = isNight ? 0.9 : 0.05;
+  }
+
+  setFreightPortLookup(lookup: (id: string) => FreightPortOperations | undefined): void {
+    this.freightPort = lookup;
   }
 
   setMarinaDeckHeight(lookup: (x: number, z: number) => number): void {
@@ -993,8 +1000,10 @@ export class BoatManager {
     for (const boat of this.boats) {
       if (boat.targetBerth) {
         const updated = validBerths.get(boat.targetBerth.id);
-        if (!updated) {
-          // Port was demolished: depart immediately
+        if (!updated || updated.x !== boat.targetBerth.x || updated.z !== boat.targetBerth.z) {
+          // A missing or moved quay can no longer serve this visit.
+          boat.cargoVisit?.cancel();
+          boat.cargoVisit = undefined;
           boat.targetBerth = null;
           if (boat.phase === 'docked' || boat.phase === 'docking' || boat.phase === 'cruising') {
             this.beginDeparture(boat, net);
@@ -1283,6 +1292,8 @@ export class BoatManager {
     boat.shock *= Math.exp(-dt * 0.7);
 
     if (boat.leaving >= 0) {
+      boat.cargoVisit?.cancel();
+      boat.cargoVisit = undefined;
       boat.leaving += dt;
       if (boat.leaving >= FADE_SECONDS) return false;
       this.applyTransform(boat, dt);
@@ -1291,6 +1302,13 @@ export class BoatManager {
 
     if (boat.phase === 'docked') {
       boat.v = 0;
+      if (boat.kind === 'cargo' && boat.targetBerth?.buildingType === BuildingType.WATERFRONT_PORT) {
+        boat.cargoVisit ??= this.freightPort?.(boat.targetBerth.buildingId)?.startVisit(boat.mesh);
+      }
+      if (boat.cargoVisit && !boat.cargoVisit.step(dt)) {
+        this.applyTransform(boat, dt);
+        return true;
+      }
       if (this.hasYachtWalker(boat)) boat.dockTimer = Math.max(boat.dockTimer - dt, 8);
       else boat.dockTimer -= dt;
       if (boat.dockTimer <= 0) {
@@ -1360,6 +1378,7 @@ export class BoatManager {
         boat.z = boat.targetBerth.z;
         boat.yaw = boat.targetBerth.dockYaw;
         boat.v = 0;
+        boat.cargoVisit = undefined;
         boat.dockTimer = boat.kind === 'superyacht' ? 40 + Math.random() * 12 : 7 + Math.random() * 7;
       } else if (boat.phase === 'undocking' || boat === this.riding) {
         // A ridden boat sets off again rather than sailing off the map.
@@ -1440,12 +1459,12 @@ export class BoatManager {
     const pitch = (bow !== undefined && stern !== undefined ? Math.atan2(bow - stern, 2 * halfLen) : Math.cos(phase * 0.92) * spec.bobAmp * 0.8) + (boat.v / spec.speed) * 0.018;
 
     // Mooring lines keep the boarding surfaces level and aligned with the gangway.
-    const mooredYacht = boat.kind === 'superyacht' && boat.phase === 'docked';
-    boat.mesh.position.set(cx, mooredYacht ? WATER_Y : ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
+    const levelAtBerth = (boat.kind === 'superyacht' || boat.kind === 'cargo') && boat.phase === 'docked';
+    boat.mesh.position.set(cx, levelAtBerth ? WATER_Y : ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
     boat.mesh.rotation.order = 'YXZ';
     boat.mesh.rotation.y = boat.yaw;
-    boat.mesh.rotation.x = mooredYacht ? 0 : roll;
-    boat.mesh.rotation.z = mooredYacht ? 0 : pitch;
+    boat.mesh.rotation.x = levelAtBerth ? 0 : roll;
+    boat.mesh.rotation.z = levelAtBerth ? 0 : pitch;
 
     let scale = 1;
     if (boat.leaving >= 0) {
@@ -1471,9 +1490,12 @@ export class BoatManager {
   }
 
   private removeBoatMesh(boat: Boat): void {
+    boat.cargoVisit?.cancel();
+    boat.cargoVisit = undefined;
     this.scene.remove(boat.mesh);
     boat.mesh.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
+      if (child instanceof THREE.InstancedMesh) child.dispose();
       child.geometry.dispose();
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {

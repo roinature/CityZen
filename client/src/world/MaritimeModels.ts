@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDING_DEFS, BuildingType, CELL_SIZE, type Grid, type HeightField } from '@cityzen/shared';
 import { addFreightPortAsset, hasFreightPortAssets, type FreightPortAsset } from './FreightPortAssets.js';
+import { FREIGHT_HANDOFF_X, FreightPortOperations, type FreightCrane } from './FreightPortOperations.js';
 import { rampGeometry } from './FoundationRamps.js';
 import {
   CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
@@ -66,7 +67,7 @@ function container(k: MaritimeKit, x: number, z: number, y: number, color: numbe
   k.box(.012, .17, .245, STEEL, x + .282, y + .01, z);
   k.box(.016, .15, .008, EDGE, x + .23, y + .02, z - .13);
 }
-function crane(k: MaritimeKit, x: number, edgeZ: number): void {
+function crane(k: MaritimeKit, x: number, edgeZ: number, working = false): void {
   const color = 0x9d8050;
   const backZ = edgeZ + .78;
   for (const dx of [-.19, .19]) for (const z of [edgeZ + .16, backZ]) {
@@ -74,14 +75,16 @@ function crane(k: MaritimeKit, x: number, edgeZ: number): void {
     beam(k, [x + dx, .2, z], [x + dx * .7, 1.28, z], .045, color);
   }
   for (const dx of [-.14, .14]) {
-    k.box(.045, .05, 1.58, color, x + dx, 1.28, edgeZ + .15);
-    beam(k, [x + dx, 1.32, edgeZ - .6], [x + dx, 1.62, edgeZ + .4], .018, STEEL);
+    k.box(.045, .05, working ? 1.78 : 1.58, color, x + dx, 1.28, edgeZ + (working ? .05 : .15));
+    beam(k, [x + dx, 1.32, edgeZ - (working ? .8 : .6)], [x + dx, 1.62, edgeZ + .4], .018, STEEL);
     beam(k, [x + dx, 1.62, edgeZ + .4], [x + dx, 1.32, backZ], .018, STEEL);
   }
   beam(k, [x - .19, .24, backZ], [x + .14, 1.28, backZ], .023, color);
-  k.box(.36, .05, .15, STEEL, x, 1.3, edgeZ - .14);
-  for (const dx of [-.1, .1]) k.cylinder(.006, .006, .57, STEEL, x + dx, .73, edgeZ - .14);
-  k.box(.31, .025, .13, SAFETY, x, .71, edgeZ - .14);
+  if (!working) {
+    k.box(.36, .05, .15, STEEL, x, 1.3, edgeZ - .14);
+    for (const dx of [-.1, .1]) k.cylinder(.006, .006, .57, STEEL, x + dx, .73, edgeZ - .14);
+    k.box(.31, .025, .13, SAFETY, x, .71, edgeZ - .14);
+  }
   k.box(.13, .13, .17, GLASS, x + .2, 1.1, edgeZ + .24);
 }
 
@@ -97,11 +100,6 @@ interface MaritimeCollisionBox {
 function dressFreightApron(k: MaritimeKit, boxes: MaritimeCollisionBox[], top: number): void {
   addFreightPortAsset(k.group, 'control-tower', [{ x: -1.02, y: top, z: .55 }]);
   boxes.push({ x: -1.02, z: .55, w: 1.78, d: .845, top: top + 1.36 });
-
-  addFreightPortAsset(k.group, 'reach-stacker', [{ x: 1.24, y: top, z: .65, yaw: Math.PI }]);
-  boxes.push({ x: 1.24, z: .65, w: .92, d: .68, top: top + .68 });
-  addFreightPortAsset(k.group, 'reach-stacker-loaded', [{ x: 1.24, y: top, z: -.72 }]);
-  boxes.push({ x: 1.24, z: -.72, w: .92, d: .855, top: top + .91 });
 }
 
 const PORT_CONTAINERS = {
@@ -139,6 +137,30 @@ function dressContainerYard(k: MaritimeKit, boxes: MaritimeCollisionBox[], shore
   addFreightPortAsset(k.group, 'yard-gantry', [{ x: 0, y: top, z }]);
   // Only the two ground rails obstruct walking underneath the gantry.
   for (const x of [-.895, 1.003]) boxes.push({ x, z, w: .105, d: 1.124, top: top + .18 });
+}
+
+function workingHoist(k: MaritimeKit, frame: THREE.Group, side: number, homeZ: number, top: number): FreightCrane {
+  const rig = new THREE.Group();
+  rig.name = 'working-quay-hoist';
+  const trolley = k.box(.13, .05, .35, STEEL);
+  const spreader = k.box(.44, .022, .092, SAFETY);
+  const cables = [-.152, .152].map(() => k.cylinder(.004, .004, 1, STEEL));
+  rig.add(trolley, spreader, ...cables);
+  k.group.add(rig);
+  const trolleyY = top + 1.145;
+  const positionHook = (x: number, z: number, height: number) => {
+    frame.position.z = z;
+    rig.position.set(x, 0, z);
+    trolley.position.set(0, trolleyY, 0);
+    spreader.position.set(0, height + .011, 0);
+    for (const [i, cable] of cables.entries()) {
+      cable.position.set(i === 0 ? -.152 : .152, (trolleyY + height) / 2, 0);
+      cable.scale.y = Math.max(.01, trolleyY - height);
+    }
+  };
+  positionHook(side * FREIGHT_HANDOFF_X, homeZ, top + .92);
+  for (const offset of [-.087, .087]) k.box(.55, .003, .013, SAFETY, side * FREIGHT_HANDOFF_X, top + .004, homeZ + offset);
+  return { side, homeZ, positionHook };
 }
 
 /** Record each walking surface and solid before decorative meshes are batched. */
@@ -189,6 +211,7 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
         }
       }
     }
+    const cranes: FreightCrane[] = [];
     for (const side of [-1, 1]) {
       const edge = side * width / 2;
       k.box(.05, .006, length, SAFETY, edge - side * .12, top, shore - length / 2);
@@ -197,11 +220,15 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
         k.box(.065, .19, .14, RUBBER, edge, top - .19, z);
         bollard(k, edge - side * .19, z, top);
       }
-      for (const out of [1.8, 4.2]) {
+      for (const out of importedYard ? [2.2, 3.635] : [1.8, 4.2]) {
         // Turn the existing ship-to-shore gantry so its boom overhangs the hull.
         const first = k.group.children.length;
-        crane(k, 0, 0);
-        for (const part of k.group.children.slice(first)) {
+        crane(k, 0, 0, importedYard);
+        const parts = k.group.children.slice(first);
+        const homeZ = shore - out;
+        const frame = new THREE.Group();
+        frame.position.z = homeZ;
+        for (const part of parts) {
           const { x, z } = part.position;
           part.position.x = edge - side * z;
           part.position.z = shore - out + side * x;
@@ -211,9 +238,19 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
           if (part.position.y < .7) {
             collisionBoxes.push({ x: part.position.x, z: part.position.z, w: .13, d: .13, top: 1.28 });
           }
+          if (importedYard) {
+            part.position.z -= homeZ;
+            frame.add(part);
+          }
+        }
+        if (importedYard) {
+          batchWaterfront(frame);
+          k.group.add(frame);
+          cranes.push(workingHoist(k, frame, side, homeZ, top));
         }
       }
     }
+    if (importedYard) new FreightPortOperations(k.group, cranes, top);
   } else {
     deck(MARINA_SPINE_WIDTH, MARINA_PIER_LENGTH + .02, 0, shore - MARINA_PIER_LENGTH / 2 + .01, TIMBER, .10);
     const inner = MARINA_SPINE_WIDTH / 2;
@@ -301,7 +338,7 @@ export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number
   } else {
     buildLegacyWaterfront(type, k, w, d);
   }
-  batchWaterfront(k);
+  batchWaterfront(k.group);
 }
 
 function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
@@ -400,10 +437,10 @@ function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d:
   }
 }
 
-function batchWaterfront(k: MaritimeKit): void {
+function batchWaterfront(group: THREE.Group): void {
   // Batch repeated details by finish so a detailed port does not cost hundreds of draw calls.
   const finishes = new Map<string, THREE.Mesh[]>();
-  for (const child of [...k.group.children]) {
+  for (const child of [...group.children]) {
     if (!(child instanceof THREE.Mesh)) continue;
     const material = child.material as THREE.MeshStandardMaterial;
     const key = `${material.color.getHex()}:${material.emissive.getHex()}:${material.emissiveIntensity}`;
@@ -421,9 +458,9 @@ function batchWaterfront(k: MaritimeKit): void {
     const mesh = new THREE.Mesh(geometry, batch[0].material);
     mesh.castShadow = true; mesh.receiveShadow = true;
     for (const [index, old] of batch.entries()) {
-      k.group.remove(old); old.geometry.dispose();
+      group.remove(old); old.geometry.dispose();
       if (index > 0) (old.material as THREE.Material).dispose();
     }
-    k.group.add(mesh);
+    group.add(mesh);
   }
 }

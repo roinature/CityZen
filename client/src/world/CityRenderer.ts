@@ -16,6 +16,7 @@ import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { indexRoads, RoadSurface, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
+import { freightPortOperations } from './FreightPortOperations.js';
 import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
@@ -927,6 +928,11 @@ export class CityRenderer {
     if (this.construction.group.children.length) this.bindConstruction();
   }
 
+  getFreightPort(id: string) {
+    const model = this.models.get(id);
+    return model && freightPortOperations(model.group);
+  }
+
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
     for (const type of new Set(buildings.map(b => b.type))) {
       if (isBuildingModelReady(type) || this.modelsLoading.has(type)) continue;
@@ -1032,6 +1038,7 @@ function keepsModel(type: BuildingType): boolean {
 }
 
 function disposeModel(group: THREE.Group): void {
+  freightPortOperations(group)?.dispose();
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     if (child instanceof THREE.InstancedMesh) child.dispose();

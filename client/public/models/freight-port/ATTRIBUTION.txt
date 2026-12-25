@@ -7,6 +7,7 @@ container-40.glb           3d-model.3ds (1).zip
 container-45.glb           3d-model.3ds (2).zip
 reach-stacker.glb          3d-model.3ds (8).zip
 reach-stacker-loaded.glb   3d-model.3ds (8).zip
+reach-stacker-chassis-{1,2}.glb  Chassis and wheels from the same 3DS archive for articulated yard traffic
 
 The remaining generic 3DS archives repeated the two container shell sizes.
 No author or license documentation accompanied the source files.

@@ -10,7 +10,8 @@ export const FREIGHT_PORT_ASSETS = [
   ['reach-stacker-loaded', 'Reach stacker with container', 'Vehicles', 'A freight yard handler carrying a shipping container.'],
 ] as const;
 
-export type FreightPortAsset = typeof FREIGHT_PORT_ASSETS[number][0];
+const ASSET_IDS = [...FREIGHT_PORT_ASSETS.map(([id]) => id), 'reach-stacker-chassis-1', 'reach-stacker-chassis-2'] as const;
+export type FreightPortAsset = typeof ASSET_IDS[number];
 
 interface AssetPart {
   geometry: THREE.BufferGeometry;
@@ -26,13 +27,13 @@ interface PortPlacement {
 
 const templates = new Map<FreightPortAsset, AssetPart[]>();
 
-export const hasFreightPortAssets = () => templates.size === FREIGHT_PORT_ASSETS.length;
+export const hasFreightPortAssets = () => templates.size === ASSET_IDS.length;
 
 export async function loadFreightPortAssets(): Promise<void> {
   if (hasFreightPortAssets()) return;
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const loader = new GLTFLoader();
-  await Promise.all(FREIGHT_PORT_ASSETS.map(async ([id]) => {
+  await Promise.all(ASSET_IDS.map(async id => {
     if (templates.has(id)) return;
     const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/freight-port/${id}.glb`);
     scene.updateMatrixWorld(true);

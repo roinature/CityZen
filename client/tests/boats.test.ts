@@ -306,3 +306,41 @@ test('a docked superyacht keeps its gangway out until the walker returns to the 
   assert.equal(manager.dockedYachtObstacles(), null);
   manager.clear();
 });
+
+test('freight visits exchange the actual containers and restore interrupted cargo moves', async () => {
+  const { FreightPortOperations } = await import('../src/world/FreightPortOperations.ts');
+  const { CARGO_BAY_NAMES } = await import('../src/world/CargoShip.ts');
+  const port = new THREE.Group();
+  const moves: Array<[number, number]> = [];
+  const yard = new FreightPortOperations(port, [-1, 1].flatMap(side => [-3.7, -5.1].map(homeZ => ({
+    side, homeZ,
+    positionHook: (x: number, _z: number, height: number) => moves.push([x, height]),
+  }))), .064);
+  const ship = new THREE.Group();
+  ship.position.set(-2.54, .012, -4.5);
+  const bays = CARGO_BAY_NAMES.map((name, i) => {
+    const bay = new THREE.Group();
+    bay.name = name;
+    bay.position.set(0, .34, i === 0 ? .8 : -.6);
+    bay.add(new THREE.Group());
+    ship.add(bay);
+    return bay;
+  });
+  const inbound = bays[0].children[0];
+  const visit = yard.startVisit(ship)!;
+  assert.ok(visit);
+  for (let i = 0; i < 1200 && !visit.step(.05); i++) {}
+  assert.equal(inbound.parent, port, 'the unloaded box stays in the yard');
+  assert.ok(bays[0].children[0] && bays[0].children[0] !== inbound, 'a yard container leaves on the ship');
+  assert.ok(moves.some(([x]) => x < -2.5), 'the hoist travels over the hull');
+  assert.ok(moves.some(([x]) => x > -1.6), 'the hoist comes back to the quay');
+
+  const next = bays[1].children[0];
+  const second = yard.startVisit(ship)!;
+  for (let i = 0; i < 400 && next.parent !== port; i++) second.step(.05);
+  assert.equal(next.parent, port, 'the next visit uses the other crane');
+  yard.dispose();
+  assert.equal(next.parent, bays[1], 'cancelling puts loose cargo back on board');
+  assert.equal(bays[1].children.length, 1);
+  assert.equal(yard.startVisit(ship), undefined);
+});
