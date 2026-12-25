@@ -9,10 +9,11 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
-import { loadGigantRoad } from '../KawasakiNinja.js';
+import { isMotorcycleModel, loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import { sampleDoorSwingStand } from './CarEntryMotion.js';
+import { VEHICLE_CLEARANCE, attention, overlap, pickVehicle, planApproach, pushOut, vehicleBoxes, vehicleBoxesNear } from './VehicleApproach.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
 import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
@@ -111,7 +112,10 @@ const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 /** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
 const WADE_IN = 0.2;
-const BOARD_CAR = 0.7;
+/** Cars this far above or below (world units), as on a bridge overhead, are out of reach and out of the way. */
+const CAR_LEVEL = 0.16;
+/** Distance from a car's door, in cells, at which the walker turns from where they are going to face it. */
+const TURN_TO_DOOR = 0.03;
 const STOPPED_CAR_SPEED = 0.02;
 /** How near a bike standing in the street must be to get on it, in cells: right beside it. */
 const BOARD_BIKE = 0.12;
@@ -215,7 +219,7 @@ export class WalkTraveller implements Traveller {
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
-    route: THREE.Vector3[]; from: number; heldMovement: number; hand?: 'L' | 'R';
+    route: Array<{ x: number; z: number }>; from: number; heldMovement: number; hand?: 'L' | 'R';
   } | null = null;
 
   constructor() {
@@ -434,13 +438,28 @@ export class WalkTraveller implements Traveller {
     return true;
   }
 
-  /** A traffic car or boat close enough to climb into. */
-  private inReach(world: ExploreWorld): { target: Rideable; vessel: boolean } | null {
-    const car = world.traffic.nearestRideable(this.x, this.z, BOARD_CAR, null, STOPPED_CAR_SPEED)
-      ?? world.traffic.nearestRideable(this.x, this.z, BOARD_CAR);
-    if (car) return { target: car, vessel: false };
+  /** A boat close enough to climb into, with no car nearer to hand. */
+  private boatInReach(world: ExploreWorld): { target: Rideable; vessel: boolean } | null {
     const boat = world.boats.nearestRideable(this.x, this.z, BOARD_BOAT);
     return boat ? { target: boat, vessel: true } : null;
+  }
+
+  /** Works out what E and F act on from here: the car being faced, its door, or a boat. */
+  private findVehicle(world: ExploreWorld): void {
+    this.reach = this.carDoor = null;
+    if (this.outside) return;
+    const pick = pickVehicle(world.traffic.getCars(), this.x, this.z, this.yaw,
+      car => Math.abs(car.mesh.position.y - this.y) < CAR_LEVEL && (world.traffic.canBoard?.(car) ?? true));
+    if (!pick) {
+      this.reach = this.boatInReach(world);
+      return;
+    }
+    this.reach = { target: pick.target, vessel: false };
+    // Only that car's own doors: in a row of parked cars the neighbour's may be nearer.
+    this.carDoor = nearbyVehicleDoor([pick.target], this.x, this.z);
+    // Beside a building's entrance, E goes to whichever of the two the walker is at.
+    const door = this.door;
+    if (door && attention(door, Math.hypot(door.x - this.x, door.z - this.z), this.x, this.z, this.yaw) > pick.score) this.door = null;
   }
 
   // ── Fire station apparatus bay: climb into the engine, open the bay door, drive out ──
@@ -605,9 +624,7 @@ export class WalkTraveller implements Traveller {
       this.shotDue = false;
     }
     this.door = this.outside ? null : world.obstacles.entranceNear(this.x, this.z);
-    this.reach = this.outside ? null : this.inReach(world);
-    this.carDoor = this.outside ? null : nearbyVehicleDoor(world.traffic.getCars(), this.x, this.z);
-    if (this.carDoor) this.reach = { target: this.carDoor.target, vessel: false };
+    this.findVehicle(world);
     if (this.parachuteState) {
       this.updateParachute(dt, input, world);
       return;
@@ -722,7 +739,7 @@ export class WalkTraveller implements Traveller {
       return;
     }
     if (input.use && this.reach && !this.airborne) {
-      if (!this.reach.vessel && hasVehicleDoors(this.reach.target.mesh) && Math.abs(this.reach.target.v) <= STOPPED_CAR_SPEED) {
+      if (!this.reach.vessel && Math.abs(this.reach.target.v) <= STOPPED_CAR_SPEED) {
         const target = this.reach.target;
         this.beginDoorInteraction(target, vehicleDoorSide(target, this.x, this.z), 'front', true, movementKeys(input));
         return;
@@ -867,6 +884,7 @@ export class WalkTraveller implements Traveller {
         this.v = 0;
       }
     }
+    if (!this.outside && !this.airborne) this.avoidTraffic(world, x0, z0, dt);
     const moved = Math.hypot(this.x - x0, this.z - z0);
     // After walking a few steps in a direction different from the camera view (and not actively looking),
     // slowly and smoothly drift the camera behind the character without bending their walking path.
@@ -887,7 +905,6 @@ export class WalkTraveller implements Traveller {
       this.offAxisDist = 0;
       this.alignRamp = 0;
     }
-    if (!this.outside && !this.airborne) this.avoidTraffic(world);
     // Clothes pick up the street's dirt on foot, not in the air or indoors.
     if (!this.outside && !this.jet) world.wallet?.wear(moved);
     this.distance += Math.hypot(this.x - x0, this.z - z0);
@@ -1190,27 +1207,42 @@ export class WalkTraveller implements Traveller {
     return this.jet || this.parachuteState !== null;
   }
 
+  /** Where to stand to open this door; for a vehicle without working doors, beside its cab. */
+  private boardingStand(target: Rideable, side: DoorSide, row: DoorRow): { x: number; z: number } {
+    if (hasVehicleDoors(target.mesh)) {
+      const stand = { position: new THREE.Vector3(), yaw: 0 };
+      sampleDoorSwingStand(vehicleDoorHandle(target.mesh, side, row), target.yaw, side,
+        vehicleDoorOpenness(target.mesh, side, row), !!vehicleCabin(target.mesh)?.lift, stand);
+      return { x: stand.position.x / CELL_SIZE, z: stand.position.z / CELL_SIZE };
+    }
+    const [{ halfLength, halfWidth }] = vehicleBoxes(target);
+    const along = isMotorcycleModel(target.mesh.userData.vehicleModel) ? 0 : halfLength * .35;
+    const across = side * (halfWidth + VEHICLE_CLEARANCE + .004);
+    const c = Math.cos(target.yaw), s = Math.sin(target.yaw);
+    return { x: target.x + along * c + across * s, z: target.z - along * s + across * c };
+  }
+
   private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean, heldMovement = 0): void {
-    const handle = vehicleDoorHandle(target.mesh, side, row);
-    const lift = !!vehicleCabin(target.mesh)?.lift;
-    const from = vehicleDoorOpenness(target.mesh, side, row);
-    const stand = { position: new THREE.Vector3(), yaw: 0 };
-    sampleDoorSwingStand(handle, target.yaw, side, from, lift, stand);
-    const inverse = new THREE.Matrix4().makeRotationY(-target.yaw);
-    const local = (x: number, z: number) => new THREE.Vector3(x - target.x * CELL_SIZE, 0, z - target.z * CELL_SIZE).applyMatrix4(inverse);
-    const start = local(this.x * CELL_SIZE, this.z * CELL_SIZE);
-    const standLocal = local(stand.position.x, stand.position.z);
-    const outer = Math.max(Math.abs(start.z), Math.abs(standLocal.z));
-    const point = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, target.yaw)
-      .add(new THREE.Vector3(target.x * CELL_SIZE, 0, target.z * CELL_SIZE));
-    const route: THREE.Vector3[] = [];
-    // Get outside the body before walking along it, then close the last gap to
-    // the door stand-off point. Works even when E was pressed in front of the bonnet.
-    if (side * start.z < Math.abs(standLocal.z)) route.push(point(start.x, side * outer));
-    route.push(point(standLocal.x, side * outer), point(standLocal.x, standLocal.z));
+    const world = this.world;
+    const start = { x: this.x, z: this.z };
+    let stand = this.boardingStand(target, side, row);
+    let route: Array<{ x: number; z: number }> | null = null;
+    if (world) {
+      const clear = (x: number, z: number) => !this.blocked(world, x, z, this.footing(world, x, z));
+      const near = vehicleBoxesNear(world.traffic.getCars(), target.x, target.z);
+      route = planApproach(start, stand, near, clear);
+      // Its near side is hemmed in: get in from the other one.
+      if (!route && drive) {
+        const other = -side as DoorSide, there = this.boardingStand(target, other, row);
+        route = planApproach(start, there, near, clear);
+        if (route) { side = other; stand = there; }
+      }
+      // Squeezed in on both sides: brush past the neighbours rather than refuse.
+      route ??= planApproach(start, stand, vehicleBoxes(target), () => true);
+    }
     this.boarding = { target, side, row, drive, open: drive || !vehicleDoorIsOpen(target.mesh, side, row),
-      phase: 'approach', elapsed: 0, route, from, heldMovement };
-    this.v = 0;
+      phase: 'approach', elapsed: 0, route: route ?? [stand], from: vehicleDoorOpenness(target.mesh, side, row), heldMovement };
+    this.v = Math.min(this.v, WALK);
   }
 
   private cancelDoorInteraction(): void {
@@ -1233,15 +1265,33 @@ export class WalkTraveller implements Traveller {
     let desiredYaw = target.yaw + side * Math.PI / 2;
     action.elapsed += dt;
     if (action.phase === 'approach') {
-      const next = action.route[0];
-      const delta = next.clone().setY(position.y).sub(position);
-      const step = Math.min(delta.length(), WALK * CELL_SIZE * dt);
-      if (delta.length() > 1e-6) {
-        desiredYaw = Math.atan2(-delta.z, delta.x);
-        position.addScaledVector(delta.normalize(), step);
+      // Keep the walker's own pace, and ease off to arrive at the handle at rest.
+      const legs = [{ x: this.x, z: this.z }, ...action.route];
+      let left = 0;
+      for (let i = 1; i < legs.length; i++) left += Math.hypot(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z);
+      this.v = approach(this.v, Math.min(WALK, Math.max(.05, Math.sqrt(ACCEL * left))), ACCEL * dt);
+      let step = this.v * dt;
+      while (action.route.length) {
+        const next = action.route[0];
+        const dx = next.x - position.x / CELL_SIZE, dz = next.z - position.z / CELL_SIZE, d = Math.hypot(dx, dz);
+        // Walk facing the way; turn to the door over the last pace.
+        if (d > 1e-4 && left > TURN_TO_DOOR) desiredYaw = Math.atan2(-dz, dx);
+        const part = d > step ? step / d : 1;
+        position.x += dx * part * CELL_SIZE;
+        position.z += dz * part * CELL_SIZE;
+        if (part < 1) break;
+        step -= d;
+        action.route.shift();
       }
-      if (position.distanceTo(next.clone().setY(position.y)) < .001) action.route.shift();
-      if (!action.route.length) { action.phase = 'reach'; action.elapsed = 0; }
+      if (!action.route.length) {
+        this.v = 0;
+        action.phase = 'reach'; action.elapsed = 0;
+        // Nothing to pull open: no working doors, or this one already stands wide.
+        if (action.drive && (!hasVehicleDoors(target.mesh) || vehicleDoorOpenness(target.mesh, side, row) > .98)) {
+          this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, target };
+          this.boarding = null;
+        }
+      }
     } else if (action.phase === 'reach') {
       grip = THREE.MathUtils.smoothstep(action.elapsed, 0, .28);
       sampleDoorSwingStand(vehicleDoorHandle(target.mesh, side, row), target.yaw, side, vehicleDoorOpenness(target.mesh, side, row), lift, stand);
@@ -1274,10 +1324,17 @@ export class WalkTraveller implements Traveller {
       }
     }
     const x = position.x / CELL_SIZE, z = position.z / CELL_SIZE;
-    const y = world.groundY(x, z);
-    if (this.blocked(world, x, z, y)) { this.cancelDoorInteraction(); return; }
-    this.x = x; this.z = z; this.y = this.ground = y;
-    this.yaw += angleDelta(this.yaw, desiredYaw) * (1 - Math.exp(-dt * 16));
+    const ground = this.footing(world, x, z);
+    if (this.blocked(world, x, z, ground)) {
+      if (this.boarding?.phase === 'approach') { this.cancelDoorInteraction(); return; }
+      // Hemmed in while the door swings: hold still and let it open.
+      position.copy(previous);
+    } else {
+      this.x = x; this.z = z; this.ground = ground;
+      this.y += (ground - this.y) * (1 - Math.exp(-dt * 25));
+    }
+    this.yaw += angleDelta(this.yaw, desiredYaw) * (1 - Math.exp(-dt * TURN_RATE));
+    if (this.handoff) Object.assign(this.handoff, { x: this.x, z: this.z, yaw: this.yaw });
     const moved = Math.hypot(position.x - previous.x, position.z - previous.z);
     this.distance += moved / CELL_SIZE;
     this.stride += moved * 45 / CELL_SIZE;
@@ -1321,19 +1378,27 @@ export class WalkTraveller implements Traveller {
     this.pose();
   }
 
-  /** Step out of the way of a car rather than walking through it. */
-  private avoidTraffic(world: ExploreWorld): void {
-    for (const car of world.traffic.getCars()) {
-      const nx = this.x - car.x, nz = this.z - car.z;
-      const d = Math.hypot(nx, nz);
-      if (d >= 0.26 || d < 1e-6) continue;
-      const push = 0.26 - d;
-      const px = this.x + (nx / d) * push, pz = this.z + (nz / d) * push;
-      if (!this.blocked(world, px, pz, this.y)) {
-        this.x = px;
-        this.z = pz;
-      }
+  /** Walk right up to a car's bodywork and along it, never through it; one that drives into the walker shoves them aside. */
+  private avoidTraffic(world: ExploreWorld, x0: number, z0: number, dt: number): void {
+    const cars = world.traffic.getCars().filter(car => Math.abs(car.mesh.position.y - this.y) < CAR_LEVEL);
+    const boxes = vehicleBoxesNear(cars, this.x, this.z);
+    const inside = overlap(boxes, this.x, this.z);
+    if (!inside) return;
+    const out = pushOut(boxes, this.x, this.z);
+    if (overlap(boxes, out.x, out.z) < 1e-6 && !this.blocked(world, out.x, out.z, this.y)) {
+      this.x = out.x;
+      this.z = out.z;
+    } else if (overlap(boxes, x0, z0) < inside) {
+      // No room between two cars: stop at the gap.
+      this.x = x0;
+      this.z = z0;
     }
+    if (dt > 0) this.v = Math.min(this.v, Math.hypot(this.x - x0, this.z - z0) / dt);
+  }
+
+  /** Height a walker standing at (x, z) has underfoot: the street, or a step or deck within reach of it. */
+  private footing(world: ExploreWorld, x: number, z: number): number {
+    return Math.max(world.groundY(x, z), world.obstacles.walkableTopAt(x, z, this.y + STEP_UP));
   }
 
   private pose(): void {

@@ -19,6 +19,7 @@ import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
+import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
 import { stuntPiecePreview } from './StuntTrack.js';
 
@@ -87,12 +88,12 @@ function buildParkingPreview(style: CityStyle): THREE.Group {
     group.add(mesh);
   };
   add(new THREE.BoxGeometry(1, 0.03, 1), style.asphalt, 0, 0.015, 0);
-  for (const row of [-0.21, 0.21]) {
+  for (const row of PARKING_ROWS.map(r => r - 0.5)) {
     for (let i = 0; i <= 3; i++) {
-      add(new THREE.BoxGeometry(0.018, 0.008, 0.26), style.paint, -0.22 + i * 0.147, 0.034, row);
+      add(new THREE.BoxGeometry(0.018, 0.008, PARKING_STALL_HALF_DEPTH * 2), style.paint, PARKING_STALL_XS[0] - 0.5 + (i * 2 - 1) * PARKING_STALL_HALF_WIDTH, 0.034, row);
     }
   }
-  const cars = [[-0.147, -0.21, 0x2f5f9e], [0.147, -0.21, 0xb8352f], [0, 0.21, 0xd8d8d4]] as const;
+  const cars = [[-0.3, -0.25, 0x2f5f9e], [0.3, -0.25, 0xb8352f], [0, 0.25, 0xd8d8d4]] as const;
   for (const [cx, cz, carColor] of cars) {
     add(new THREE.BoxGeometry(0.1, 0.05, 0.22), carColor, cx, 0.065, cz);
     add(new THREE.BoxGeometry(0.085, 0.045, 0.11), 0x20262c, cx, 0.11, cz);

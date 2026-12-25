@@ -99,6 +99,8 @@ export function preloadPlayerCar(model: CarModelId): Promise<void> {
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;
+/** How far from the car's side the driver ends up on getting out, in cells: past the door, short of a car in the next bay. */
+const GET_OUT = .1;
 /** Sample points, in half extents, on a car's outline for overlap tests. */
 const OUTLINE = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 1], [0.5, -1], [-0.5, 1], [-0.5, -1], [0, 0]] as const;
 
@@ -336,7 +338,7 @@ export class CarTraveller implements Traveller {
   }
 
   getOut(): Handoff {
-    const side = this.halfWidth + .16;
+    const side = this.halfWidth + GET_OUT;
     return { kind: 'walk', x: this.x + Math.sin(this.yaw) * side * this.driverSide, z: this.z + Math.cos(this.yaw) * side * this.driverSide,
       yaw: this.yaw, exact: !!this.driver };
   }
@@ -617,7 +619,7 @@ export class CarTraveller implements Traveller {
         this.throttle = false;
         setVehicleDoor(doorModel, this.driverSide, true);
         const outside = this.getOut();
-        this.exitStart.set(0, (world.groundY?.(outside.x, outside.z) ?? this.rideY) - this.rideY, this.driverSide * (this.halfWidth + .16) * CELL_SIZE);
+        this.exitStart.set(0, (world.groundY?.(outside.x, outside.z) ?? this.rideY) - this.rideY, this.driverSide * (this.halfWidth + GET_OUT) * CELL_SIZE);
       } else {
         this.handoff = this.getOut();
         return;

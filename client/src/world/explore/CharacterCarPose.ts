@@ -121,6 +121,19 @@ export class CharacterCarPose {
       if (localTarget.y < this.hipHeight + .018) {
         this.aim('Bip01Spine1', 'Bip01Spine2', .26, 1, 0, weight * .75);
       }
+      // A low handle is still out of reach: bend towards it by as much as the arm falls short.
+      const chest = this.bones.get('Bip01Spine2'), spine = this.bones.get('Bip01Spine1');
+      const arm = upper.getWorldPosition(new THREE.Vector3()).distanceTo(elbow.getWorldPosition(new THREE.Vector3()))
+        + elbow.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()));
+      for (let round = 0; round < 12 && chest && spine; round++) {
+        const short = upper.getWorldPosition(new THREE.Vector3()).distanceTo(target) - arm * .995;
+        if (short <= 0) break;
+        const from = this.root.worldToLocal(spine.getWorldPosition(new THREE.Vector3()));
+        const up = this.root.worldToLocal(chest.getWorldPosition(new THREE.Vector3())).sub(from).normalize();
+        const way = localTarget.clone().sub(from).normalize();
+        const bent = up.addScaledVector(way, Math.min(.5, short / arm)).normalize();
+        this.aim('Bip01Spine1', 'Bip01Spine2', bent.x, bent.y, bent.z, weight);
+      }
     }
     const shoulder = upper.getWorldPosition(new THREE.Vector3());
     const joint = elbow.getWorldPosition(new THREE.Vector3()), end = palm.getWorldPosition(new THREE.Vector3());

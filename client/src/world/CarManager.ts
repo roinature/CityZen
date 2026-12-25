@@ -662,6 +662,12 @@ export class CarManager {
     return best;
   }
 
+  /** Whether a walker could get into this vehicle now. */
+  canBoard(target: Rideable): boolean {
+    const car = target as Car;
+    return car.leaving < 0 && car.manual !== 'driving' && car.age >= BOARDING_AGE;
+  }
+
   /** Whether this vehicle currently has a traffic driver inside (not parked or empty). */
   hasDriver(target: Rideable): boolean {
     const car = target as Car;
