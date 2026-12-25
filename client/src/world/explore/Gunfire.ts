@@ -14,6 +14,8 @@ export interface GunWalker {
   readonly scale: number;
   /** 0 inside a door, 1 out on the street. */
   readonly presence: number;
+  /** Children are left out of every target list. */
+  readonly child?: boolean;
 }
 
 /** The people a bullet can find, and what becomes of one it does. */

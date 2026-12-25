@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 
 /**
- * The CC0 Quaternius people, as scripts/build-crowd-people.mjs bakes them:
- * figures (a body with its hair) skinned on the GPU from per-frame bone
- * matrices, and dressed per person by the shader. Drawn by CrowdRenderer.
+ * The crowd's people, skinned on the GPU from per-frame bone matrices. Two packs:
+ * the CC0 Quaternius bodies (scripts/build-crowd-people.mjs), dressed per person
+ * by the shader, and Microsoft Rocketbox adults and children
+ * (scripts/build-crowd-rocketbox.*), who come in their own clothes.
+ * Drawn by CrowdRenderer.
  */
 
 /** Read when a file is loaded, not with the module: tests run this without Vite. */
-const url = (file: string): string => `${import.meta.env.BASE_URL}models/people/${file}`;
+const url = (pack: Pack, file: string): string => `${import.meta.env.BASE_URL}models/${pack}/${file}`;
+
+/** Folders under models/ that hold people. */
+export type Pack = 'people' | 'rocketbox-crowd';
 
 /** What people wear and look like; each person draws from these by their `look`. */
 const SKIN = [0xf6d3b8, 0xeac2a0, 0xd9a47c, 0xc68a5e, 0xa66c44, 0x8a5434, 0x6b3e26, 0x4c2a1a];
@@ -22,6 +27,9 @@ const SHOES = [0.004, 0.01, 0.025, 0.1, 0.7];
 
 interface FigureData {
   name: string; body: string; vertices: number;
+  /** Its own texture, in packs that come dressed. */
+  texture?: string;
+  child?: boolean;
   index: number; indexType: 'u16' | 'u32'; indexCount: number;
   position: number; normal: number; uv: number; joints: number; weights: number;
 }
@@ -34,10 +42,15 @@ export interface ClipData {
 }
 interface PeopleData {
   height: number; bones: number;
+  /** The figures wear what their textures show, and are not coloured per person. */
+  dressed?: boolean;
   bodies: Record<string, {
-    bones: number; rows: number; texture: string; height: number;
-    landmarks: { shoulder: number; wrist: number; neck: number; waist: number; hip: number; ankle: number };
+    bones: number; rows: number;
+    /** This body's own clips, where the pack's are not shared. */
+    clips?: ClipData[];
+    landmarks?: { shoulder: number; wrist: number; neck: number; waist: number; hip: number; ankle: number };
   }>;
+  /** Clips every body has, unless it brings its own. */
   clips: ClipData[];
   figures: FigureData[];
   textures: Record<string, string>;
@@ -57,7 +70,16 @@ type LookSlot = 'skin' | 'top' | 'bottom' | 'hair';
 export interface Figure {
   mesh: THREE.InstancedMesh;
   /** Per instance: the pose and the look. */
-  attributes: Record<'frame' | LookSlot, THREE.InstancedBufferAttribute>;
+  attributes: { frame: THREE.InstancedBufferAttribute } & Partial<Record<LookSlot, THREE.InstancedBufferAttribute>>;
+  child: boolean;
+  /** World units per metre of its clips' strides. */
+  scale: number;
+  walks: ClipData[];
+  idles: ClipData[];
+  /** Idles that go with a placard: no phone. */
+  protestIdles: ClipData[];
+  /** Knocked down; children have none. */
+  fall?: ClipData;
 }
 
 /** How one person is dressed: colours as hex, lengths along the arm and leg (0 to 1). */
@@ -68,19 +90,21 @@ export interface Outfit {
   sleeve: number; legs: number;
 }
 
-let pending: Promise<People> | undefined;
+const pending = new Map<Pack, Promise<People>>();
 
-/** Loads the baked people once; every caller shares the result. */
-export function loadPeople(height: number): Promise<People> {
-  return pending ??= (async () => {
+/** Loads a pack of baked people once; every caller shares the result. */
+export function loadPeople(height: number, pack: Pack = 'people'): Promise<People> {
+  const loading = pending.get(pack);
+  if (loading) return loading;
+  const people = (async () => {
     const [data, bin] = await Promise.all([
-      fetch(url('people.json')).then(r => { if (!r.ok) throw new Error(`people.json: ${r.status}`); return r.json() as Promise<PeopleData>; }),
-      fetch(url('people.bin')).then(r => { if (!r.ok) throw new Error(`people.bin: ${r.status}`); return r.arrayBuffer(); }),
+      fetch(url(pack, 'people.json')).then(r => { if (!r.ok) throw new Error(`people.json: ${r.status}`); return r.json() as Promise<PeopleData>; }),
+      fetch(url(pack, 'people.bin')).then(r => { if (!r.ok) throw new Error(`people.bin: ${r.status}`); return r.arrayBuffer(); }),
     ]);
     const loader = new THREE.TextureLoader();
     const textures: Record<string, THREE.Texture> = {};
     await Promise.all(Object.entries(data.textures).map(async ([key, file]) => {
-      const texture = await loader.loadAsync(url(file));
+      const texture = await loader.loadAsync(url(pack, file));
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.flipY = false;
       textures[key] = texture;
@@ -95,7 +119,9 @@ export function loadPeople(height: number): Promise<People> {
       bones[name] = texture;
     }
     return { data, bin, textures, bones, scale: height / data.height };
-  })().catch(error => { pending = undefined; throw error; });
+  })().catch(error => { pending.delete(pack); throw error; });
+  pending.set(pack, people);
+  return people;
 }
 
 /** A few independent numbers in [0, 1) from one person's look. */
@@ -245,7 +271,7 @@ function skinOnGpu(material: THREE.Material, bones: THREE.Texture, scale: number
  * An instanced mesh of figure `index` for up to `capacity` people.
  * Geometry and materials are the caller's to dispose; textures stay with the shared People.
  */
-export function createFigure(people: People, index: number, capacity: number): Figure {
+export function createFigure(people: People, index: number, capacity: number, fallClip?: string): Figure {
   const { data, bin, textures } = people;
   const figure = data.figures[index];
   const n = figure.vertices;
@@ -267,7 +293,8 @@ export function createFigure(people: People, index: number, capacity: number): F
     return attribute;
   };
   const attributes: Figure['attributes'] = {
-    frame: instanced(3), skin: instanced(4), top: instanced(4), bottom: instanced(4), hair: instanced(4),
+    frame: instanced(3),
+    ...(!data.dressed && { skin: instanced(4), top: instanced(4), bottom: instanced(4), hair: instanced(4) }),
   };
   const names: Record<string, string> = {
     frame: 'crowdFrame', skin: 'crowdSkin', top: 'crowdTop', bottom: 'crowdBottom', hair: 'crowdHair',
@@ -278,8 +305,12 @@ export function createFigure(people: People, index: number, capacity: number): F
 
   const bones = people.bones[figure.body];
   const l = data.bodies[figure.body].landmarks;
-  const material = new THREE.MeshStandardMaterial({ map: textures[figure.body], roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
-  skinOnGpu(material, bones, people.scale, true, {
+  const material = new THREE.MeshStandardMaterial({
+    map: textures[figure.texture ?? figure.body], roughness: 0.82, metalness: 0, side: THREE.DoubleSide,
+    // Dressed figures' hair is cut out of cards.
+    alphaTest: data.dressed ? 0.4 : 0,
+  });
+  skinOnGpu(material, bones, people.scale, !data.dressed, l && {
     crowdHair1: { value: textures.hair1 },
     crowdHair2: { value: textures.hair2 },
     crowdLandmarks: { value: new THREE.Vector4(l.shoulder, l.wrist, l.neck, l.ankle) },
@@ -296,7 +327,14 @@ export function createFigure(people: People, index: number, capacity: number): F
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.name = `person-${figure.name}`;
   mesh.frustumCulled = false;
-  return { mesh, attributes };
+  const clips = data.bodies[figure.body].clips ?? data.clips;
+  const idles = clips.filter(c => !c.walk && !c.oneShot);
+  const protestIdles = idles.filter(c => !/phone/i.test(c.name));
+  return {
+    mesh, attributes, child: Boolean(figure.child), scale: people.scale,
+    walks: clips.filter(c => c.walk), idles, protestIdles: protestIdles.length ? protestIdles : idles,
+    fall: clips.find(c => c.name === fallClip),
+  };
 }
 
 /** Releases what createFigure made (not the shared textures). */
@@ -311,11 +349,12 @@ export function disposeFigure({ mesh }: Figure): void {
 
 const color = new THREE.Color();
 
-/** Dresses instance `n` of a figure. */
+/** Dresses instance `n` of a figure; one that comes in its own clothes keeps them. */
 export function dress(figure: Figure, n: number, outfit: Outfit): void {
   const put = (slot: LookSlot, hex: number, w: number) => {
+    const array = figure.attributes[slot]?.array as Float32Array | undefined;
+    if (!array) return;
     color.setHex(hex);
-    const array = figure.attributes[slot].array as Float32Array;
     array[n * 4] = color.r;
     array[n * 4 + 1] = color.g;
     array[n * 4 + 2] = color.b;

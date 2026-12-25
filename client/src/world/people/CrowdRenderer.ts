@@ -4,11 +4,11 @@ import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { WALK_Y } from '../RoadSurface.js';
 import { groundAt } from '../ground.js';
 import type { Obstacle } from '../explore/ObstacleMap.js';
-import { FALL_CLIP, MAX_CROWD, type CrowdHit, type Fallen, type Walker } from './Crowd.js';
+import { CHILD_SCALE, FALL_CLIP, MAX_CROWD, type CrowdHit, type Fallen, type Walker } from './Crowd.js';
 import { Blood } from './Blood.js';
 import {
   createFigure, disposeFigure, dress, loadPeople, outfitOf, pick, setFrame, traits, upload,
-  type ClipData, type Figure, type People,
+  type Figure, type People,
 } from './PeopleFigures.js';
 
 export { traits } from './PeopleFigures.js';
@@ -116,23 +116,22 @@ function createFootShadows(): THREE.InstancedMesh {
 }
 
 /**
- * Draws the crowd: Quaternius' CC0 people, skinned on the GPU. Every walk and
- * idle frame's bone matrices sit in one texture per body; each person picks a
- * figure, a walk, an idle and their clothes from their `look`, walks in step
- * with the ground they cover, and costs no CPU skinning however many are out.
+ * Draws the crowd: Quaternius' CC0 people and Microsoft Rocketbox's adults and
+ * children, skinned on the GPU. Every walk and idle frame's bone matrices sit in
+ * one texture per body; each person picks a figure, a walk, an idle and their
+ * clothes from their `look`, walks in step with the ground they cover, and costs
+ * no CPU skinning however many are out.
  * Simple blocky figures stand in until the people load, or if they cannot.
  */
 export class CrowdRenderer {
   readonly group = new THREE.Group();
-  private people?: People;
+  private packs?: People[];
   private loading = false;
   private failed = false;
   private figures: Figure[] = [];
-  private walks: ClipData[] = [];
-  private idles: ClipData[] = [];
-  /** Idles that go with a placard: no phone call. */
-  private protestIdles: ClipData[] = [];
-  private fall?: ClipData;
+  /** Indices into `figures` of the grown-ups and of the children. */
+  private adults: number[] = [];
+  private children: number[] = [];
   private clock = 0;
   private fallback: THREE.InstancedMesh[] = [];
   private transform = new THREE.Object3D();
@@ -176,8 +175,8 @@ export class CrowdRenderer {
     this.clock += dt;
     this.dt = dt;
     this.indexDecks();
-    if (!this.people && !this.loading && !this.failed && walkers.length) this.load();
-    if (this.people) {
+    if (!this.packs && !this.loading && !this.failed && walkers.length) this.load();
+    if (this.packs) {
       if (!this.figures.length) this.build();
       this.place(walkers, fallen);
     } else {
@@ -189,8 +188,13 @@ export class CrowdRenderer {
 
   private load(): void {
     this.loading = true;
-    void loadPeople(HUMAN_HEIGHT).then(people => {
-      this.people = people;
+    // Together, so nobody changes into someone else when the second pack arrives.
+    const more = loadPeople(HUMAN_HEIGHT, 'rocketbox-crowd').catch(error => {
+      console.warn('Rocketbox crowd figures unavailable; the crowd goes without them.', error);
+      return null;
+    });
+    void Promise.all([loadPeople(HUMAN_HEIGHT), more]).then(([people, rocketbox]) => {
+      this.packs = rocketbox ? [people, rocketbox] : [people];
       this.disposeFallback();
     }).catch(error => {
       this.failed = true;
@@ -199,20 +203,19 @@ export class CrowdRenderer {
   }
 
   private build(): void {
-    const people = this.people!;
-    this.walks = people.data.clips.filter(c => c.walk);
-    this.idles = people.data.clips.filter(c => !c.walk && !c.oneShot);
-    this.protestIdles = this.idles.filter(c => !/phone/i.test(c.name));
-    if (!this.protestIdles.length) this.protestIdles = this.idles;
-    this.fall = people.data.clips.find(c => c.name === FALL_CLIP);
-    people.data.figures.forEach((_, i) => {
-      const figure = createFigure(people, i, MAX_CROWD);
-      figure.mesh.name = figure.mesh.name.replace('person-', 'crowd-');
-      figure.mesh.receiveShadow = true;
-      figure.mesh.count = 0;
-      this.group.add(figure.mesh);
-      this.figures.push(figure);
-    });
+    this.adults = [];
+    this.children = [];
+    for (const people of this.packs!) {
+      people.data.figures.forEach((_, i) => {
+        const figure = createFigure(people, i, MAX_CROWD, FALL_CLIP);
+        figure.mesh.name = figure.mesh.name.replace('person-', 'crowd-');
+        figure.mesh.receiveShadow = true;
+        figure.mesh.count = 0;
+        this.group.add(figure.mesh);
+        (figure.child ? this.children : this.adults).push(this.figures.length);
+        this.figures.push(figure);
+      });
+    }
   }
 
   private indexDecks(): void {
@@ -292,7 +295,8 @@ export class CrowdRenderer {
     if (ease) this.heights.set(w, y);
     t.position.set(w.x * CELL_SIZE, y + 0.002, w.z * CELL_SIZE);
     t.rotation.set(0, Math.atan2(w.fx, w.fz), 0);
-    t.scale.setScalar(w.scale);
+    // The children's figures are child-sized already; a stand-in for one is shrunk.
+    t.scale.setScalar(w.child && !this.children.length ? w.scale * CHILD_SCALE : w.scale);
     t.updateMatrix();
     return t.matrix;
   }
@@ -304,7 +308,7 @@ export class CrowdRenderer {
       // Inside the doorway: hidden behind the building anyway.
       if (w.presence < 0.15) continue;
       const [rFigure, rWalk, rIdle, rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs, rTime] = traits(w.look, this.rolls);
-      const f = Math.min(this.figures.length - 1, Math.floor(rFigure * this.figures.length));
+      const f = pick(w.child && this.children.length ? this.children : this.adults, rFigure);
       const figure = this.figures[f];
       const n = counts[f];
       if (n >= MAX_CROWD) continue;
@@ -313,27 +317,28 @@ export class CrowdRenderer {
       if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, matrix);
 
       if (w.idle) {
-        const clip = pick(w.placard === undefined ? this.idles : this.protestIdles, rIdle);
+        const clip = pick(w.placard === undefined ? figure.idles : figure.protestIdles, rIdle);
         setFrame(figure.attributes.frame, n, clip, this.clock / clip.duration + rTime);
       } else {
         // Mostly the everyday walk; a few walk tall.
-        const clip = rWalk < 0.7 ? this.walks[0] : pick(this.walks, rWalk);
-        setFrame(figure.attributes.frame, n, clip, w.stride / ((clip.stride ?? 1.3) * this.people!.scale));
+        const clip = rWalk < 0.7 ? figure.walks[0] : pick(figure.walks, rWalk);
+        setFrame(figure.attributes.frame, n, clip, w.stride / ((clip.stride ?? 1.3) * figure.scale));
       }
       dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
       counts[f]++;
     }
-    const clip = this.fall;
-    for (const p of clip ? fallen : []) {
+    for (const p of fallen) {
       const [rFigure, , , rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs] = traits(p.look, this.rolls);
-      const f = Math.min(this.figures.length - 1, Math.floor(rFigure * this.figures.length));
+      // Only ever a grown-up: children cannot be knocked down.
+      const f = pick(this.adults, rFigure);
       const figure = this.figures[f];
+      const clip = figure.fall;
       const n = counts[f];
-      if (n >= MAX_CROWD) continue;
+      if (!clip || n >= MAX_CROWD) continue;
       figure.mesh.setMatrixAt(n, this.fallenMatrix(p));
       if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, this.fallenShadow(p));
       // Played once, held on its last frame: never wrapped back to standing.
-      setFrame(figure.attributes.frame, n, clip!, Math.min(p.fall / clip!.duration, (clip!.frames - 1) / clip!.frames));
+      setFrame(figure.attributes.frame, n, clip, Math.min(p.fall / clip.duration, (clip.frames - 1) / clip.frames));
       dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
       counts[f]++;
     }

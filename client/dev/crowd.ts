@@ -23,13 +23,13 @@ const seed = Number(params0.get('seed') ?? 0);
 for (let i = 0; i < 16; i++) {
   const back = i >= 8;
   const k = i % 8;
-  walkers.push({ x: (k - 3.5) * 0.06, z: back ? -0.09 : 0, fx: back ? 0 : 1, fz: back ? 1 : 0.35, look: ((i + 1) * 0.6180339887 + seed) % 1, stride: i * 0.037, scale: 1, idle: back, onRoad: false, presence: 1 });
+  walkers.push({ x: (k - 3.5) * 0.06, z: back ? -0.09 : 0, fx: back ? 0 : 1, fz: back ? 1 : 0.35, look: ((i + 1) * 0.6180339887 + seed) % 1, stride: i * 0.037, scale: 1, idle: back, onRoad: false, presence: 1, child: i % 5 === 2 });
 }
 if (params0.has('figure')) {
-  // One figure of each kind, by index: looks that land on figure f of 7.
+  // One figure of each kind, by index: looks that land on adult f of 19, or with &child on child f of 4.
   walkers.length = 0;
   const f = Number(params0.get('figure'));
-  walkers.push({ x: 0, z: 0, fx: 0.5, fz: 1, look: Array.from({ length: 1000 }, (_, k) => k / 1000).find(l => Math.floor(traits(l, [0])[0] * 7) === f && traits(l, new Array(11).fill(0))[10] >= 0)!, stride: 0, scale: 1, idle: true, onRoad: false, presence: 1 });
+  walkers.push({ x: 0, z: 0, fx: 0.5, fz: 1, look: Array.from({ length: 1000 }, (_, k) => k / 1000).find(l => Math.floor(traits(l, [0])[0] * (params0.has('child') ? 4 : 19)) === f)!, stride: 0, scale: 1, idle: !params0.has('walk'), onRoad: false, presence: 1, child: params0.has('child') });
 }
 const camera = new THREE.PerspectiveCamera(30, 900 / 500, 0.01, 100);
 const zoom = Number(params0.get('zoom') ?? 1);

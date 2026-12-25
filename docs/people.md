@@ -1,9 +1,10 @@
 # People: sidewalk crowd and Explore character
 
 Sidewalk walkers are Quaternius' CC0 Universal Base Characters, animated with the
-Universal Animation Library 1 and 2. The Explore → Walk character, seen close up,
-is an adult from Microsoft's MIT-licensed Rocketbox library with its own motion
-clips. Provenance is in the `ATTRIBUTION.txt` of `client/public/models/people/`
+Universal Animation Library 1 and 2, together with twelve adults and four children
+from Microsoft's MIT-licensed Rocketbox library. The Explore → Walk character, seen close up,
+is a Rocketbox adult too, with its own motion clips. Provenance is in the
+`ATTRIBUTION.txt` of `client/public/models/people/`, `client/public/models/rocketbox-crowd/`
 and `client/public/models/explorer/`.
 
 ## Crowd assets
@@ -21,6 +22,31 @@ versions from quaternius.com) into `client/public/models/people/`, about 1.3 MB:
 
 The script checks that each body's rest pose is its bind pose, and lifts each
 clip so its lowest point stands on the ground.
+
+### Rocketbox adults and children
+
+`npm run models:crowd-rocketbox:sources` downloads the sources, and
+`npm run models:crowd-rocketbox` (Blender, then Node) bakes them into
+`client/public/models/rocketbox-crowd/`, about 3 MB: the same `people.json` /
+`people.bin` layout, 3,200–3,700 triangles a figure, and one 768×512 WebP atlas each
+(body, head, and hair cut out by alpha). Heads have their own triangle budget; cut
+harder, mouths smear. `BODIES` in `scripts/build-crowd-rocketbox.py` lists who is in
+(and `CROWD` in `scripts/fetch-worker-sources.py` who is downloaded).
+
+They wear their own clothes, so the pack is marked `dressed` and the shader does not
+colour them. The women share one skeleton, and so do the men, the girls and the boys:
+each of those bodies has its own clips. Face and finger bones are folded into the head
+and hands. Rocketbox has no motions for children, so they use the men's plain walks and
+idles with the hips and stride fitted to their legs. The adults' fall is retargeted
+from Quaternius' `Death01`. If this pack fails to load, the crowd goes without it.
+
+**Children** are about one in seven of the people out walking (`CHILD_SHARE`), by day
+only. They do not demonstrate, wait for buses or hail cabs. Nothing can hurt them: cars
+pass them by (`Crowd.struck`), `Crowd.shoot` refuses them, and `ExploreMode` leaves them
+out of the targets for bullets, blows and aim assist. They have no fall clip.
+
+`client/dev/lineup.html` shows every Rocketbox figure side by side (`?clip=`, `phase`,
+`turn`, `from`, `count`, `faces`).
 
 ## Explore asset
 
@@ -166,7 +192,7 @@ texture's luminance for skin and hair. Vertex attributes are tight (WebGL
 guarantees 16): the garment region rides in the normal's fourth byte.
 
 **Crowd** (`CrowdRenderer`): one instanced draw per figure. Each walker's
-`look` hashes into figure, gait (70% everyday walk), idle, colours and garment
+`look` hashes into figure (of the adults, or of the children), gait (70% everyday walk), idle, colours and garment
 lengths. Walking phase follows `Walker.stride`, the distance covered, so feet
 stay planted at any pace; idles loop on a clock with a per-person offset.
 
