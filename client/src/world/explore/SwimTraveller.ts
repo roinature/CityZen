@@ -29,6 +29,8 @@ const CHEST = 0.72 * H;
 /** How far the chest sits under the surface treading and swimming. */
 const TREAD_DEPTH = 0.12 * H;
 const SWIM_DEPTH = 0.04 * H;
+/** Depth offset when the prone Mixamo swim clip drives the pose (negative lifts the pelvis up to the waterline). */
+const CLIP_SWIM_DEPTH = -0.18 * H;
 /** How far to look for water to start in, in cells. */
 const MAX_PICK_DISTANCE = 4;
 /** Our body's id in the wake field: the player's hull, as a boat's would be. */
@@ -221,12 +223,20 @@ export class SwimTraveller implements Traveller {
     const surface = ocean ? ocean.heightAt(cx, cz) : WATER_Y + Math.sin(this.time * 1.9) * 0.003;
     // Each stroke lifts the head and shoulders a touch; treading bobs gently.
     const heave = Math.sin(this.stroke * 2) * 0.012 * H * this.moving + Math.sin(this.stroke) * 0.015 * H * (1 - this.moving);
-    const depth = TREAD_DEPTH + (SWIM_DEPTH - TREAD_DEPTH) * this.moving;
+    const hasClip = this.character.hasSwimClip;
+    const swimDepth = hasClip ? CLIP_SWIM_DEPTH : SWIM_DEPTH;
+    const depth = TREAD_DEPTH + (swimDepth - TREAD_DEPTH) * this.moving;
     this.object.position.set(cx, surface - depth + heave, cz);
     this.object.rotation.y = this.yaw;
-    this.tilt.rotation.z = -(TREAD_TILT + (SWIM_TILT - TREAD_TILT) * this.moving);
-    // Swimming rolls the body from side to side with the stroke.
-    this.tilt.rotation.x = Math.sin(this.stroke) * 0.35 * this.moving;
+    if (hasClip) {
+      // The retargeted swim clip is already prone with natural body motion; avoid double-pitching or double-rolling.
+      this.tilt.rotation.z = 0;
+      this.tilt.rotation.x = 0;
+    } else {
+      this.tilt.rotation.z = -(TREAD_TILT + (SWIM_TILT - TREAD_TILT) * this.moving);
+      // Swimming rolls the body from side to side with the stroke.
+      this.tilt.rotation.x = Math.sin(this.stroke) * 0.35 * this.moving;
+    }
     this.character.swim(this.stroke, this.moving);
     if (dt) ocean?.stir({ id: PLAYER_HULL, x: cx, z: cz, yaw: this.yaw, halfLength: 0.06, halfBeam: 0.025, v: this.v });
   }

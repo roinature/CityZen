@@ -193,7 +193,10 @@ export class PlayerFigure {
     this.avatar.bikePose(amount, swing, side, steer, rig);
   }
 
-  /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 front crawl. */
+  /** True once the retargeted swimming animation clip is ready on the avatar. */
+  get hasSwimClip(): boolean { return this.avatar.hasSwimClip; }
+
+  /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 swimming. */
   swim(stroke: number, moving: number): void {
     this.resetFallback();
     const arm = (t: number) => Math.PI * moving * (t / (Math.PI * 2) % 1) * 2 + (1 - moving) * (.6 + .3 * Math.sin(stroke));
