@@ -57,9 +57,13 @@ const FOOTPRINT = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], 
 /** Sample points on an articulated semi-trailer's oriented footprint (inset slightly so corners clear cleanly). */
 const TRAILER_FOOTPRINT = [[0.85, 0.82], [0.85, -0.82], [-0.9, 0.82], [-0.9, -0.82], [-0.9, 0], [0, 0]] as const;
 const CENTRE = 1 << (FOOTPRINT.length - 1);
-/** Most the surface under the wheels may tilt the car, in radians. */
-const MAX_SURFACE_PITCH = 0.45;
-const MAX_SURFACE_ROLL = 0.25;
+/**
+ * Most the surface under the wheels may tilt the car, in radians.
+ * Driveable roads can climb well past 25°, so this only stops a near-vertical
+ * face from standing the car on its nose.
+ */
+const MAX_SURFACE_PITCH = 1.2;
+const MAX_SURFACE_ROLL = 0.9;
 /** Gravity, in cells/s². */
 const GRAVITY = 9.81 / DRIVING_METRES_PER_CELL;
 /**
@@ -1138,14 +1142,24 @@ export class CarTraveller implements Traveller {
     const axle = this.halfLength * WHEEL_BASE, track = this.halfWidth * WHEEL_TRACK;
     const at = (a: number, b: number) => this.surfaceY(world, this.x + fx * axle * a + rx * track * b, this.z + fz * axle * a + rz * track * b, from);
     const centre = at(0, 0);
-    const borne = (y: number) => Math.abs(y - centre) <= CLIMB;
+    // A wheel within a kerb's step of the centre is on the same surface.
+    // A continuous slope can differ by more than that over the wheelbase, so
+    // also accept a wheel whose midpoint rises (or falls) steadily with it.
+    // A ledge or a drop jumps: the midpoint stays on one level, not halfway.
+    const borne = (a: number, b: number, y: number) => {
+      if (Math.abs(y - centre) <= CLIMB) return true;
+      const mid = at(a * 0.5, b * 0.5);
+      const expected = (centre + y) / 2;
+      const slack = Math.max(CLIMB * 0.5, Math.abs(y - centre) * 0.35);
+      return Math.abs(mid - expected) <= slack;
+    };
     // A wheel over a ledge, up or down, bears nothing: it follows the line
     // from the opposite wheel through the centre, if that one is on the ground.
     const wheel = (a: number, b: number) => {
       const y = at(a, b);
-      if (borne(y)) return y;
+      if (borne(a, b, y)) return y;
       const opposite = at(-a, -b);
-      return borne(opposite) ? 2 * centre - opposite : centre;
+      return borne(-a, -b, opposite) ? 2 * centre - opposite : centre;
     };
     const fl = wheel(1, -1), fr = wheel(1, 1), rl = wheel(-1, -1), rr = wheel(-1, 1);
     const front = Math.max(fl, fr), rear = Math.max(rl, rr);
@@ -1187,7 +1201,15 @@ export class CarTraveller implements Traveller {
       if (this.airborne) this.land(world, slope);
       const vy = this.v * Math.sin(slope);
       // A kerb or tread lifts the wheels at once; the body follows smoothly.
-      if (!this.airborne) this.kerb = Math.max(-CLIMB, this.kerb - Math.max(0, target - (y + vy * dt)));
+      // Climbing a continuous slope raises the target by about v·sin(slope)·dt,
+      // which is not a kerb: only a rise beyond that predicted climb (and beyond
+      // a small share of a step) drops the body behind the wheels.
+      if (!this.airborne) {
+        const rose = target - y;
+        const climbed = Math.max(0, vy * dt);
+        const kerbRise = rose - climbed;
+        if (kerbRise > CLIMB * 0.35) this.kerb = Math.max(-CLIMB, this.kerb - kerbRise);
+      }
       this.rideY = target;
       this.vy = vy;
       this.climb = slope;
