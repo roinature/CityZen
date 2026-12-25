@@ -227,6 +227,31 @@ test('brick addresses recombine bay layouts, entries and crowns independently', 
   }
 });
 
+test('rowhouse windows and doors are openings in the wall, with the glass and leaf set back in them', async () => {
+  const { rowhouseModuleGeometry } = await import('../src/world/BrickRowhouse.ts');
+  const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  for (const level of [0, 1, 2] as const) {
+    // Modules are placed with the wall leaf's outer face at the windows' z = 0, as in layoutRowhouse.
+    const hits = (module: Parameters<typeof rowhouseModuleGeometry>[0], x: number, y: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1)).intersectObject(new THREE.Mesh(rowhouseModuleGeometry(module, level), solid));
+    // Through the middle of a lower pane, and high in the arch between its bars.
+    for (const [window, wall, x, y] of [['sash', 'window-wall', 0.03, 0.12], ['shutters', 'window-wall', 0.03, 0.12],
+      ['paired', 'window-wall', 0.03, 0.12], ['arch', 'arch-wall', 0.03, 0.12], ['arch', 'arch-wall', 0.025, 0.275]] as const) {
+      assert.equal(hits(wall, x, y).length, 0, `${wall} is solid at level ${level}`);
+      const [glass] = hits(window, x, y);
+      assert.ok(glass && glass.point.z < -0.03 && glass.point.z > -0.055, `${window} glass is not in the wall at level ${level}`);
+    }
+    assert.ok(hits('arch-wall', 0.14, 0.33).length > 0);
+    // Doors too: the leaf beside its panels, and the fanlight between its bars.
+    for (const [entry, wall, x, y] of [['transom', 'entry-wall', 0.003, 0.135], ['portico', 'entry-wall', 0.003, 0.135],
+      ['fanlight', 'fanlight-wall', 0.003, 0.135], ['fanlight', 'fanlight-wall', 0.025, 0.295]] as const) {
+      assert.equal(hits(wall, x, y).length, 0, `${wall} is solid at level ${level}`);
+      const [back] = hits(entry, x, y);
+      assert.ok(back && back.point.z < -0.025 && back.point.z > -0.055, `${entry} is not in the wall at level ${level}`);
+    }
+  }
+});
+
 test('garden cottage stages preserve the entire original home and its entrance', async () => {
   const { layoutCottage, cottageGeometry } = await import('../src/world/GardenCottage.ts');
   const porches = new Set(), gables = new Set(), wings = new Set(), dormers = new Set();

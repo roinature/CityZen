@@ -5,12 +5,19 @@ import { STREET_FINISH_GLSL, finishDeclarations, finishUniforms, streetDetail, s
 
 // Front is local +Z. Facade modules are drawn in a .30-wide bay and fitted to the address.
 const BAY = 0.30, FLOOR = 0.35;
+// Window openings, in a facade module's own space, where z = 0 is the face of the brick. The glass
+// sits near the back of the wall leaf, and the stone surround lines the reveal in front of it.
+const GLASS_Z = -0.044, REVEAL_BACK = -0.030, SURROUND_FACE = 0.008;
+/** The arched window: where the arch springs from, and its clear radius inside the stone. */
+const ARCH_SPRING = 0.216, ARCH_RADIUS = 0.100, ARCH_STONE = 0.014;
+/** The same for the fanlight over a door, and the middle of every door leaf's thickness. */
+const FANLIGHT_SPRING = 0.238, FANLIGHT_RADIUS = 0.0935, DOOR_Z = -0.038;
 const brickColors = [0x924a37, 0xa85c46, 0xb48256, 0x733d37, 0x93694e, 0xc19672];
 const trimColors = [0xd2bc99, 0xceaa92, 0xe2d5bc, 0xb6aba0];
 const doorColors = [0x294736, 0x304452, 0x793d36, 0x443a3b, 0x76654d];
 type Window = 'sash' | 'arch' | 'oriel' | 'shutters' | 'paired';
 type Entry = 'fanlight' | 'portico' | 'transom';
-type Module = Window | Entry | 'window-wall' | 'entry-wall' | 'brick' | 'stone' | 'metal' | 'belt' | 'balcony' | 'cornice' | 'brackets'
+type Module = Window | Entry | 'window-wall' | 'arch-wall' | 'entry-wall' | 'fanlight-wall' | 'attic-sash' | 'brick' | 'stone' | 'metal' | 'belt' | 'balcony' | 'cornice' | 'brackets'
   | 'gable' | 'pediment' | 'parapet' | 'quoin' | 'flowers' | 'chimney' | 'mansard' | 'dormer' | 'attic' | 'rail';
 
 function choice(seed: number, channel: number, count: number) {
@@ -72,7 +79,7 @@ export function layoutRowhouse(plan: RowhousePlan, stage: number) {
       for (const side of [1, -1]) {
         const front = side === 1;
         const z = side * 0.476;
-        place(entry && front ? 'entry-wall' : 'window-wall', x, y, z, width / BAY, 1, 1, plan.brick);
+        place(!front ? 'window-wall' : entry ? (plan.entry === 'fanlight' ? 'fanlight-wall' : 'entry-wall') : bay.window === 'arch' ? 'arch-wall' : 'window-wall', x, y, z, width / BAY, 1, 1, plan.brick);
         const module = front ? entry ? plan.entry : bay.window : 'sash';
         place(module, x, y, side * 0.50, width / BAY, 1, 1, front && entry ? plan.door : plan.trim, front ? 0 : Math.PI);
       }
@@ -94,7 +101,7 @@ export function layoutRowhouse(plan: RowhousePlan, stage: number) {
     place(plan.mansard ? 'mansard' : 'attic', 0, roofBase, -0.12, 1);
     for (const bay of plan.bays) {
       if (plan.mansard) place('dormer', bay.x * 0.90, roofBase + 0.012, 0.173, bay.width / BAY, 1, 1, plan.trim);
-      else place('sash', bay.x * 0.89, roofBase + 0.004, 0.247, bay.width / BAY * 0.88, 0.88, 0.7, plan.trim);
+      else place('attic-sash', bay.x * 0.89, roofBase + 0.004, 0.247, bay.width / BAY * 0.88, 0.88, 0.7, plan.trim);
       place('rail', bay.x, roofBase, 0.414, bay.width / BAY);
     }
   }
@@ -172,17 +179,30 @@ function buildModule(module: Module, level: DetailLevel) {
     }
     piece(g, tint, paint, surface);
   }
-  function arch(x: number, y: number, radius: number, z: number, frame: number) {
-    const arc = (r: number, angle: number) => [x + r * Math.cos(angle), y + r * Math.sin(angle)];
+  /** A stone sill from the glass out past the wall, its top falling towards the street to shed rain. */
+  function sill(y: number, width: number) {
+    const back = -0.036, front = 0.022, height = 0.017;
+    const g = new THREE.BoxGeometry(width, height, front - back), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && p.getZ(i) > 0) p.setY(i, p.getY(i) - 0.005);
+    g.computeVertexNormals();
+    piece(g.translate(0, y + height / 2, (front + back) / 2), white, 1, 0);
+  }
+  /** A stone lining the reveal, from behind the face of the brick to just proud of it. */
+  function reveal(x: number, y: number, w: number, h: number, front = SURROUND_FACE) {
+    box(x, y, (front + REVEAL_BACK) / 2, w, h, front - REVEAL_BACK, white, 1);
+  }
+  /** The head of an arched window or door, set in its opening: glass and bars at the back, voussoirs lining the reveal. */
+  function archedHead(y: number, radius: number, stone: number, paint: number) {
     const segments = [11, 5, 3][level];
-    profile(Array.from({ length: segments + 1 }, (_, i) => arc(radius, Math.PI * i / segments)), z, 0.009, 0x68808a, 0, 2);
+    const arc = (r: number, i: number) => [r * Math.cos(Math.PI * i / segments), y + r * Math.sin(Math.PI * i / segments)];
+    const steps = Array.from({ length: segments + 1 }, (_, i) => i);
+    profile(steps.map(i => arc(radius, i)), GLASS_Z - 0.004, 0.008, level ? 0x5d717b : 0x607b88, 0, 2);
+    if (level === 0) profile([...steps.map(i => arc(radius, i)), ...steps.reverse().map(i => arc(radius - 0.008, i))], GLASS_Z, 0.022, sash);
     for (const a of [-Math.PI / 4, 0, Math.PI / 4])
-      box(x - Math.sin(a) * radius / 2, y + (Math.cos(a) - 1) * radius / 2, z + 0.014,
-        0.004, radius, 0.008, sash, 0, 0, a);
+      box(-Math.sin(a) * radius / 2, y + (Math.cos(a) - 1) * radius / 2, GLASS_Z + 0.009, 0.005, radius, 0.012, sash, 0, 0, a);
     for (let i = 0; i < segments; i++) {
-      const a = Math.PI * (i + 0.035) / segments, b = Math.PI * (i + 0.965) / segments;
-      const outer = radius + (i === (segments - 1) / 2 ? 0.024 : 0.017);
-      profile([arc(radius, a), arc(outer, a), arc(outer, b), arc(radius, b)], z, 0.031, frame, frame === white ? 1 : 0);
+      const key = i === (segments - 1) / 2, a = i + 0.02, b = i + 0.98, outer = radius + ARCH_STONE + (key ? 0.007 : 0);
+      profile([arc(radius, a), arc(outer, a), arc(outer, b), arc(radius, b)], REVEAL_BACK, SURROUND_FACE - REVEAL_BACK + (key ? 0.005 : 0), stone, paint);
     }
   }
   function glazing(x: number, y: number, z: number, width: number, height: number) {
@@ -211,20 +231,48 @@ function buildModule(module: Module, level: DetailLevel) {
       if (module === 'window-wall') box(0, 0, 0, opening, 0.066, 0.048, white, 1, 1);
       break;
     }
+    case 'arch-wall': case 'fanlight-wall': {
+      // A true arched opening. Its edge runs under the middle of the stones that line it.
+      const door = module === 'fanlight-wall', segments = [11, 5, 3][level];
+      const edge = (door ? FANLIGHT_RADIUS : ARCH_RADIUS) + ARCH_STONE / 2, spring = door ? FANLIGHT_SPRING : ARCH_SPRING;
+      const points = (list: number[][]) => list.map(([x, y]) => new THREE.Vector2(x, y));
+      const head = Array.from({ length: segments + 1 }, (_, i) => [edge * Math.cos(Math.PI * i / segments), spring + edge * Math.sin(Math.PI * i / segments)]);
+      const outline = [[BAY / 2, 0], [BAY / 2, FLOOR], [-BAY / 2, FLOOR], [-BAY / 2, 0]];
+      // A doorway is open at the foot of the wall; a window is a hole within it.
+      const wall = new THREE.Shape(points(door ? [...outline, [-edge, 0], ...head.reverse(), [edge, 0]] : outline));
+      if (!door) wall.holes.push(new THREE.Path(points([[-edge, 0.066], [edge, 0.066], ...head])));
+      piece(new THREE.ExtrudeGeometry(wall, { depth: 0.048, bevelEnabled: false }).translate(0, 0, -0.024), white, 1, 1);
+      break;
+    }
     case 'brick': case 'metal': case 'stone':
       box(0, 0, 0, 1, 1, 1, module === 'metal' ? slate : white, 1, module === 'brick' ? 1 : 0);
       break;
     case 'paired':
-      for (const edge of [-1, 1]) glazing(edge * 0.054, 0.069, -0.016, 0.090, 0.207);
-      for (const x of [-0.108, 0, 0.108]) box(x, 0.067, -0.002, 0.015, 0.213, 0.052, white, 1);
-      box(0, 0.054, 0.005, 0.244, 0.015, 0.064, white, 1);
-      box(0, 0.279, 0, 0.243, 0.021, 0.055, white, 1);
+      for (const edge of [-1, 1]) glazing(edge * 0.054, 0.069, GLASS_Z, 0.090, 0.207);
+      for (const x of [-0.108, 0.108]) reveal(x, 0.067, 0.015, 0.213);
+      reveal(0, 0.067, 0.015, 0.213, -0.008);
+      sill(0.054, 0.244);
+      reveal(0, 0.279, 0.243, 0.021, SURROUND_FACE + 0.004);
       break;
-    case 'sash': case 'arch': case 'shutters': case 'oriel': case 'dormer': {
+    case 'sash': case 'arch': case 'shutters': {
+      const w = 0.192, y = 0.067, h = module === 'arch' ? ARCH_SPRING - y : 0.213;
+      glazing(0, y, GLASS_Z, w, h);
+      sill(y - 0.012, w + 0.047);
+      for (const edge of [-1, 1]) reveal(edge * (w / 2 + 0.011), y, 0.014, module === 'arch' ? h : h + 0.004);
+      if (module === 'arch') archedHead(ARCH_SPRING, ARCH_RADIUS, white, 1);
+      else reveal(0, y + h + 0.004, w + 0.045, 0.017, SURROUND_FACE + 0.004);
+      if (module === 'shutters') for (const edge of [-1, 1]) {
+        box(edge * 0.122, y + 0.013, 0.004, 0.035, h - 0.02, 0.018, 0x536456);
+        for (let i = 0; i < 10; i++) box(edge * 0.122, y + 0.023 + i * 0.017, 0.015, 0.032, 0.005, 0.008, 0x737f6b);
+      }
+      break;
+    }
+    // These stand out from a wall or roof with no opening behind them.
+    case 'attic-sash': case 'oriel': case 'dormer': {
       const bay = module === 'oriel', dormer = module === 'dormer';
       const z = bay || dormer ? 0.072 : -0.020;
       const w = bay || dormer ? 0.139 : 0.192;
-      const y = dormer ? 0.032 : 0.067, h = module === 'arch' ? 0.149 : dormer ? 0.139 : 0.213;
+      const y = dormer ? 0.032 : 0.067, h = dormer ? 0.139 : 0.213;
       if (bay || dormer) {
         // Side lights in the cheeks of the projecting bay.
         for (const edge of [-1, 1]) {
@@ -238,41 +286,40 @@ function buildModule(module: Module, level: DetailLevel) {
       glazing(0, y, z, w, h);
       box(0, y - 0.012, z + 0.008, w + 0.047, 0.017, 0.065, white, 1);
       for (const edge of [-1, 1]) box(edge * (w / 2 + 0.011), y, z + 0.008, 0.014, h, 0.05, white, 1);
-      if (module === 'arch') arch(0, y + h, 0.095, 0.004, white);
-      else box(0, y + h + 0.004, z + 0.009, w + 0.045, 0.017, 0.054, white, 1);
-      if (module === 'shutters') for (const edge of [-1, 1]) {
-        box(edge * 0.122, y + 0.013, 0.004, 0.035, h - 0.02, 0.018, 0x536456);
-        for (let i = 0; i < 10; i++) box(edge * 0.122, y + 0.023 + i * 0.017, 0.015, 0.032, 0.005, 0.008, 0x737f6b);
-      }
+      box(0, y + h + 0.004, z + 0.009, w + 0.045, 0.017, 0.054, white, 1);
       if (dormer) profile([[-0.128, 0.186], [0, 0.26], [0.128, 0.186]], -0.10, 0.20, slate);
       break;
     }
     case 'fanlight': case 'portico': case 'transom': {
       const arched = module === 'fanlight';
-      box(0, 0.037, -0.009, 0.192, 0.247, 0.032, white, 1);
+      // The leaf hangs at the back of the opening, with a stone threshold in front of it.
+      box(0, 0.037, DOOR_Z, 0.192, 0.199, 0.016, white, 1);
+      box(0, 0.026, -0.030, 0.192, 0.014, 0.032, cream);
+      box(0, 0.232, DOOR_Z + 0.006, 0.192, 0.011, 0.020, cream);
       for (const x of [-0.042, 0.042]) for (const y of [0.058, 0.145]) {
-        box(x, y, 0.013, 0.064, 0.067, 0.013, 0xc9c4b7, 1);
-        box(x, y + 0.006, 0.022, 0.054, 0.055, 0.006, white, 1);
+        box(x, y, DOOR_Z + 0.009, 0.064, 0.067, 0.006, 0xc9c4b7, 1);
+        box(x, y + 0.006, DOOR_Z + 0.014, 0.054, 0.055, 0.006, white, 1);
       }
-      box(0.053, 0.139, 0.031, 0.014, 0.014, 0.014, 0xcda35c);
+      box(0.053, 0.129, DOOR_Z + 0.019, 0.014, 0.014, 0.022, 0xcda35c);
       for (const edge of [-1, 1]) {
         const x = edge * 0.106;
-        box(x, 0.036, 0.003, 0.025, 0.231, 0.044, cream);
+        box(x, 0.036, -0.0025, 0.025, arched ? FANLIGHT_SPRING - 0.036 : 0.251, 0.055, cream);
         if (module === 'portico') {
           piece(new THREE.CylinderGeometry(0.015, 0.020, 0.223, round).translate(x, 0.155, 0.07), cream, 0, 0);
           box(x, 0.256, 0.07, 0.052, 0.017, 0.052, cream);
         }
       }
-      if (arched) arch(0, 0.238, 0.089, 0.009, cream);
+      if (arched) archedHead(FANLIGHT_SPRING, FANLIGHT_RADIUS, cream, 0);
       else {
-        glazing(0, 0.241, 0.006, 0.18, 0.043);
+        glazing(0, 0.241, GLASS_Z, 0.18, 0.043);
+        box(0, 0.284, -0.011, 0.211, 0.010, 0.038, cream);
         box(0, 0.292, 0.019, 0.25, 0.017, module === 'portico' ? 0.17 : 0.057, cream);
         if (module === 'portico') profile([[-0.137, 0.308], [0, 0.346], [0.137, 0.308]], -0.02, 0.125, cream);
       }
       for (let i = 0; i < 3; i++) box(0, i * 0.013, 0.049 - i * 0.014, 0.249, 0.014, 0.123 - i * 0.025, cream);
       // Door furniture and a bracketed porch lantern belong to the entry bay.
-      box(0, 0.043, 0.014, 0.169, 0.015, 0.008, 0x9b845e);
-      box(0, 0.211, 0.020, 0.052, 0.008, 0.012, 0xa89570);
+      box(0, 0.043, DOOR_Z + 0.010, 0.169, 0.013, 0.006, 0x9b845e);
+      box(0, 0.217, DOOR_Z + 0.011, 0.052, 0.008, 0.008, 0xa89570);
       box(-0.124, 0.215, 0.021, 0.013, 0.046, 0.058, iron);
       box(-0.124, 0.215, 0.058, 0.027, 0.035, 0.024, 0xf2ce8d);
       box(-0.124, 0.251, 0.058, 0.035, 0.008, 0.033, iron);
