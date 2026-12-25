@@ -92,7 +92,7 @@ export interface EarthSite {
 export const EARTH_SITES: readonly EarthSite[] = SITE_LIST.map((site, index) => ({
   ...site,
   coast: 'coast' in site && site.coast,
-  position: { wx: 100 * (index + 1), wz: 100 },
+  position: { wx: 100_000 * (index + 1), wz: 100 },
 }));
 
 export function getSite(id?: string | null) {
@@ -182,18 +182,26 @@ export function loadSiteRegion(id: SiteId): Promise<void> {
 
 const tileAxis = (v: number) => Math.floor(v / SITE_SIZE);
 
+/** Mirror-reflect an out-of-bounds index into [0, size - 1] so terrain continues seamlessly. */
+function mirrorIndex(v: number, size: number): number {
+  const period = 2 * (size - 1);
+  let m = ((v % period) + period) % period;
+  if (m >= size) m = period - m;
+  return m;
+}
+
 /**
  * Raw elevation in metres. x and z are region cells: the home tile covers
  * 0..63, and the tile east of it 64..127. The home tile always reads the
  * bundled grid, so it is the same whether or not the region has loaded.
+ * Cells beyond the 5×5 sampled region mirror smoothly across its edges.
  */
 function rawElevation(id: SiteId, x: number, z: number): number {
   if (tileAxis(x) === 0 && tileAxis(z) === 0) return siteElevations(id)[z * SITE_SIZE + x];
   const region = regions.get(id);
   if (!region) throw new Error(`Terrain around ${id} is not loaded; await loadSiteRegion first`);
-  const rx = x - REGION_ORIGIN;
-  const rz = z - REGION_ORIGIN;
-  if (rx < 0 || rz < 0 || rx >= REGION_SIZE || rz >= REGION_SIZE) throw new Error(`Cell ${x},${z} is outside the region of ${id}`);
+  const rx = mirrorIndex(x - REGION_ORIGIN, REGION_SIZE);
+  const rz = mirrorIndex(z - REGION_ORIGIN, REGION_SIZE);
   return region[rz * REGION_SIZE + rx];
 }
 

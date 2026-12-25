@@ -55,7 +55,7 @@ import { getOppositeDirection } from '../logic/edgeConnections.js';
 import { applySiteTerrain } from '../terrain/sites.js';
 import { isHomeTile } from '../terrain/regions.js';
 import type { EdgeConnection, TilePosition, WorldCityEntry } from '../types/world.js';
-import type { StarterEntrance } from '../logic/starterLayout.js';
+import type { RemoteStarterHub, StarterEntrance } from '../logic/starterLayout.js';
 import { simulateCityTick } from '../logic/simulation.js';
 import { toRealUnits, validateUtilityContract, type CityTickContext } from '../logic/utilityExports.js';
 import { validateLoanRequest, createLoan } from '../logic/loans.js';
@@ -139,7 +139,7 @@ export class CityRoom {
 
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
-    tile?: TilePosition, entrance?: StarterEntrance, tracks?: readonly StarterEntrance[],
+    tile?: TilePosition, entrance?: StarterEntrance, tracks?: readonly StarterEntrance[], remoteHub?: RemoteStarterHub,
   ) {
     this.id = id;
     this.ownerName = ownerName;
@@ -149,7 +149,7 @@ export class CityRoom {
       ownerId,
       siteId,
       ...(tile && !isHomeTile(tile) ? { tile } : {}),
-      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks),
+      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks, remoteHub),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,

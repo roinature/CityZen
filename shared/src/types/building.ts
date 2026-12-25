@@ -100,6 +100,7 @@ export enum BuildingType {
   /** Cab rank and dispatch office: its taxis are the only yellow cabs in traffic. */
   TRANS_TAXI_STATION = 'trans_taxi_station',
   TRANS_TRAIN_STATION = 'trans_train_station',
+  TRANS_SMALL_AIRPORT = 'trans_small_airport',
   TRANS_AIRPORT = 'trans_airport',
   TRANS_HARBOR = 'trans_harbor',
 
@@ -215,7 +216,7 @@ export const INFRA_TOUR_TYPES = [
 
 export const INFRA_TRANS_TYPES = [
   BuildingType.TRANS_BUS_DEPOT, BuildingType.TRANS_TAXI_STATION, BuildingType.TRANS_TRAIN_STATION,
-  BuildingType.TRANS_AIRPORT, BuildingType.TRANS_HARBOR,
+  BuildingType.TRANS_SMALL_AIRPORT, BuildingType.TRANS_AIRPORT, BuildingType.TRANS_HARBOR,
 ] as const;
 
 export const INFRA_ART_TYPES = [
@@ -353,6 +354,10 @@ export function getBuildingUtilityLayer(type: BuildingType): UtilityLayer {
 
 export function isWaterfront(type: BuildingType): type is WaterfrontType {
   return (INFRA_WATERFRONT_TYPES as readonly BuildingType[]).includes(type);
+}
+
+export function isAirport(type: BuildingType): boolean {
+  return type === BuildingType.TRANS_AIRPORT || type === BuildingType.TRANS_SMALL_AIRPORT;
 }
 
 export function canDockBoats(type: BuildingType): boolean {

@@ -165,7 +165,7 @@ test('with road and track at the border, the new town starts with both', async (
   }
 });
 
-test('expansion stops at taken tiles and at the edge of the region', async () => {
+test('expansion stops at taken tiles but continues beyond the old 5x5 region edge', async () => {
   const host = hostWithHomeTown();
   try {
     const first = await host.expandTerritory('home', 'east', 'East 1', 'Mayor');
@@ -179,11 +179,50 @@ test('expansion stops at taken tiles and at the edge of the region', async () =>
     const second = await host.expandTerritory(first.cityId as string, 'east', 'East 2', 'Mayor');
     assert.ok(second.success, second.error);
     assert.deepEqual(cityOf(host, second.cityId as string).tile, { tx: 2, tz: 0 });
+
+    // East 2 can keep expanding to tx = 3 once a road reaches its east edge.
+    roadAcross(roomOf(host, second.cityId as string));
     const beyond = await host.expandTerritory(second.cityId as string, 'east', 'East 3', 'Mayor');
-    assert.equal(beyond.success, false);
-    assert.match(beyond.error!, /ends here/);
+    assert.ok(beyond.success, beyond.error);
+    assert.deepEqual(cityOf(host, beyond.cityId as string).tile, { tx: 3, tz: 0 });
 
     assert.equal((await host.expandTerritory('nowhere', 'east', 'X', 'Mayor')).success, false);
+  } finally {
+    host.stop();
+  }
+});
+
+test('with an airport, unconnected edges and remote tiles can be founded with a small airport or ferry terminal', async () => {
+  const host = hostWithHomeTown();
+  try {
+    // Blocked without an airport.
+    const blocked = await host.expandToTile('home', { tx: 3, tz: -2 }, 'Too Soon', 'Mayor');
+    assert.equal(blocked.success, false);
+    assert.match(blocked.error!, /airport/i);
+
+    // Place an operational airport in home.
+    const home = roomOf(host, 'home');
+    home.state.buildings.push({
+      id: 'home-airport',
+      type: BuildingType.TRANS_AIRPORT,
+      position: { x: 10, z: 10 },
+      placedBy: 'owner',
+      placedAt: 0,
+    });
+
+    // Expanding across an unconnected edge now succeeds and starts with a small airport inland.
+    const north = await host.expandTerritory('home', 'north', 'Air North', 'Mayor');
+    assert.ok(north.success, north.error);
+    const northTown = cityOf(host, north.cityId as string);
+    assert.deepEqual(northTown.tile, { tx: 0, tz: -1 });
+    assert.ok(northTown.buildings.some(b => b.type === BuildingType.TRANS_SMALL_AIRPORT));
+
+    // Expanding to a distant non-adjacent tile also succeeds.
+    const remote = await host.expandToTile('home', { tx: 4, tz: -3 }, 'Far Outpost', 'Mayor');
+    assert.ok(remote.success, remote.error);
+    const remoteTown = cityOf(host, remote.cityId as string);
+    assert.deepEqual(remoteTown.tile, { tx: 4, tz: -3 });
+    assert.ok(remoteTown.buildings.some(b => b.type === BuildingType.TRANS_SMALL_AIRPORT));
   } finally {
     host.stop();
   }

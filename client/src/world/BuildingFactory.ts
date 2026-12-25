@@ -402,6 +402,7 @@ export class BuildingFactory {
     [BuildingType.TOUR_AMUSEMENT]: 'amusement_park_facade.webp',
     [BuildingType.TRANS_BUS_DEPOT]: 'bus_depot_facade.webp',
     [BuildingType.TRANS_TRAIN_STATION]: 'train_station_facade.webp',
+    [BuildingType.TRANS_SMALL_AIRPORT]: 'airport_facade.webp',
     [BuildingType.TRANS_AIRPORT]: 'airport_facade.webp',
     [BuildingType.TRANS_HARBOR]: 'harbor_facade.webp',
     [BuildingType.HEALTH_CEMETERY]: 'cemetery_facade.webp',

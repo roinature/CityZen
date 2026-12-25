@@ -5,6 +5,8 @@ import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
+import { createDockedYachtAccess, yachtGangwayLanding, type DockedYachtAccess } from './SuperyachtDecks.js';
+import { ObstacleMap } from './explore/ObstacleMap.js';
 import { BoatSpray } from './explore/BoatSpray.js';
 import { hasBridgePier } from './bridgeDeck.js';
 import {
@@ -652,6 +654,10 @@ export class BoatManager {
   private readonly layer = new THREE.Group();
   private boats: Boat[] = [];
   private riding: Boat | null = null;
+  private yachtWalker: { x: number; z: number; y: number } | null = null;
+  private marinaDeckHeight?: (x: number, z: number) => number;
+  private readonly yachtAccess = new Map<Boat, DockedYachtAccess>();
+  private yachtObstacles: ObstacleMap | null = null;
   /** Earliest time to try again after failing to find the ridden boat somewhere to cruise to. */
   private cruiseRetry = 0;
   private network: WaterNetwork | null = null;
@@ -701,12 +707,63 @@ export class BoatManager {
     this.nightMaterial.emissiveIntensity = isNight ? 0.9 : 0.05;
   }
 
+  setMarinaDeckHeight(lookup: (x: number, z: number) => number): void {
+    this.marinaDeckHeight = lookup;
+  }
+
+  setYachtWalker(walker: { x: number; z: number; y: number } | null): void {
+    this.yachtWalker = walker;
+  }
+
+  dockedYachtObstacles(): ObstacleMap | null {
+    return this.yachtObstacles;
+  }
+
+  /** A walker on a deck or gangway keeps that vessel at the berth. */
+  private hasYachtWalker(boat: Boat): boolean {
+    const walker = this.yachtWalker;
+    const access = this.yachtAccess.get(boat);
+    if (!walker || !access) return false;
+    return access.boxes.some(box => box.walkable && walker.x >= box.x0 && walker.x <= box.x1
+      && walker.z >= box.z0 && walker.z <= box.z1 && walker.y >= (box.bottom ?? 0) - .04
+      && walker.y <= (box.base ?? 0) + box.top + .45);
+  }
+
+  private syncYachtAccess(boats: readonly Boat[], size: number): void {
+    let changed = false;
+    for (const [boat, access] of this.yachtAccess) {
+      if (boats.includes(boat) && boat.phase === 'docked' && boat.leaving < 0) continue;
+      access.dispose();
+      this.yachtAccess.delete(boat);
+      changed = true;
+    }
+    for (const boat of boats) {
+      if (boat.kind !== 'superyacht' || boat.phase !== 'docked' || boat.leaving >= 0 || boat.mesh.name !== 'superyacht') continue;
+      const [x, z] = yachtGangwayLanding(boat.x, boat.z, boat.yaw);
+      const pierY = this.marinaDeckHeight?.(x, z);
+      const existing = this.yachtAccess.get(boat);
+      if (existing && existing.pierY === pierY) continue;
+      existing?.dispose();
+      this.yachtAccess.delete(boat);
+      changed ||= existing !== undefined;
+      if (pierY === undefined || !Number.isFinite(pierY)) continue;
+      const access = createDockedYachtAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY);
+      this.yachtAccess.set(boat, access);
+      this.scene.add(access.group);
+      changed = true;
+    }
+    if (changed) {
+      this.yachtObstacles = this.yachtAccess.size
+        ? new ObstacleMap(size, [...this.yachtAccess.values()].flatMap(access => access.boxes)) : null;
+    }
+  }
+
   /** The nearest moving boat within `radius` cells, for the player to ride along. */
   nearestRideable(x: number, z: number, radius: number, except?: Rideable | null): Rideable | null {
     let best: Boat | null = null;
     let bestD = radius * radius;
     for (const boat of this.boats) {
-      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS) continue;
+      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS || this.yachtAccess.has(boat)) continue;
       const d = (boat.x - x) ** 2 + (boat.z - z) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -851,6 +908,8 @@ export class BoatManager {
   clear(): void {
     for (const boat of this.boats) this.removeBoatMesh(boat);
     this.boats = [];
+    this.syncYachtAccess([], 0);
+    this.yachtWalker = null;
     this.spray?.dispose();
     this.spray = null;
     this.riding = null;
@@ -879,6 +938,7 @@ export class BoatManager {
         this.boats.splice(i, 1);
       }
     }
+    this.syncYachtAccess(this.boats, net.size);
     this.throwSpray(dt);
   }
 
@@ -1231,7 +1291,8 @@ export class BoatManager {
 
     if (boat.phase === 'docked') {
       boat.v = 0;
-      boat.dockTimer -= dt;
+      if (this.hasYachtWalker(boat)) boat.dockTimer = Math.max(boat.dockTimer - dt, 8);
+      else boat.dockTimer -= dt;
       if (boat.dockTimer <= 0) {
         const berth = boat.targetBerth;
         if (berth) {
@@ -1299,7 +1360,7 @@ export class BoatManager {
         boat.z = boat.targetBerth.z;
         boat.yaw = boat.targetBerth.dockYaw;
         boat.v = 0;
-        boat.dockTimer = 7 + Math.random() * 7;
+        boat.dockTimer = boat.kind === 'superyacht' ? 40 + Math.random() * 12 : 7 + Math.random() * 7;
       } else if (boat.phase === 'undocking' || boat === this.riding) {
         // A ridden boat sets off again rather than sailing off the map.
         this.beginDeparture(boat, net);
@@ -1378,11 +1439,13 @@ export class BoatManager {
     const stern = ocean?.heightAt(cx - fx * halfLen, cz - fz * halfLen);
     const pitch = (bow !== undefined && stern !== undefined ? Math.atan2(bow - stern, 2 * halfLen) : Math.cos(phase * 0.92) * spec.bobAmp * 0.8) + (boat.v / spec.speed) * 0.018;
 
-    boat.mesh.position.set(cx, ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
+    // Mooring lines keep the boarding surfaces level and aligned with the gangway.
+    const mooredYacht = boat.kind === 'superyacht' && boat.phase === 'docked';
+    boat.mesh.position.set(cx, mooredYacht ? WATER_Y : ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
     boat.mesh.rotation.order = 'YXZ';
     boat.mesh.rotation.y = boat.yaw;
-    boat.mesh.rotation.x = roll;
-    boat.mesh.rotation.z = pitch;
+    boat.mesh.rotation.x = mooredYacht ? 0 : roll;
+    boat.mesh.rotation.z = mooredYacht ? 0 : pitch;
 
     let scale = 1;
     if (boat.leaving >= 0) {

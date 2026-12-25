@@ -180,6 +180,7 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.TRANS_BUS_DEPOT]: floorCost(T.TRANS_BUS_DEPOT, B.garage.value),
   [T.TRANS_TAXI_STATION]: floorCost(T.TRANS_TAXI_STATION, B.garage.value),
   [T.TRANS_TRAIN_STATION]: floorCost(T.TRANS_TRAIN_STATION, B.transitHall.value),
+  [T.TRANS_SMALL_AIRPORT]: (dollars2025(transport.airportTerminalBuild) + B.runway.value) * 0.25,
   [T.TRANS_AIRPORT]: dollars2025(transport.airportTerminalBuild) + B.runway.value,
   [T.TRANS_HARBOR]: floorCost(T.TRANS_HARBOR, B.shed.value) + B.harborBerths.value,
 

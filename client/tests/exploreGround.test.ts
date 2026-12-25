@@ -321,3 +321,49 @@ test('walkers can cross from raised shore onto the cargo quay and marina berths'
     }
   }
 });
+
+test('walking across a yacht gangway reaches the aft and sun decks and returns to the pier', async () => {
+  const { createDockedYachtAccess } = await import('../src/world/SuperyachtDecks.ts');
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const pierY of [.064, .19]) {
+      const x = 20.5, z = 20.5;
+      const fx = Math.round(Math.cos(yaw)), fz = Math.round(-Math.sin(yaw));
+      const point = (along: number, side: number) => [x + fx * along - fz * side, z + fz * along + fx * side] as const;
+      const [x0, z0] = point(-1.4, .335), [x1, z1] = point(.4, .9);
+      const pier = new ObstacleMap(64, [{
+        x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top: pierY, walkable: true,
+      }]);
+      const access = createDockedYachtAccess(x, z, yaw, .012, pierY);
+      const yacht = new ObstacleMap(64, access.boxes);
+      const boats = { dockedYachtObstacles: () => yacht };
+      const world = new ExploreWorld({} as never, boats as never, {} as never, () => pier);
+      const grid = createEmptyGrid(64);
+      for (const column of grid) for (const cell of column) cell.terrain = 'water';
+      world.sync({ grid, buildings: [] } as never);
+      const walker = Object.create(WalkTraveller.prototype);
+      let feet = pierY;
+      const path = [[-.855, .55], [-.855, .118], [-.738, .118], [-.56, .128], [-.30, .128], [-.29, 0], [-.1, 0]];
+      const follow = (route: number[][]) => {
+        for (let i = 1; i < route.length; i++) {
+          const [a, b] = route[i - 1], [c, d] = route[i];
+          const steps = Math.ceil(Math.hypot(c - a, d - b) / .002);
+          for (let step = 1; step <= steps; step++) {
+            const along = a + (c - a) * step / steps, side = b + (d - b) * step / steps;
+            const [px, pz] = point(along, side);
+            assert.equal(walker.blocked(world, px, pz, feet), false,
+              `Clear deck route at ${along.toFixed(3)}, ${side.toFixed(3)}, feet ${feet.toFixed(3)}, pier ${pierY}`);
+            feet = world.obstacles.walkableTopAt(px, pz, feet + .06);
+            assert.ok(Number.isFinite(feet));
+          }
+        }
+      };
+      follow(path);
+      assert.ok(Math.abs(feet - .235) < .001);
+      follow(path.slice().reverse());
+      assert.equal(feet, pierY);
+      follow([ ...path.slice(0, 4), [-.536, -.138], [.61, -.138], [.61, 0] ]);
+      assert.ok(Math.abs(feet - .144) < .001);
+      access.dispose();
+    }
+  }
+});

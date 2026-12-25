@@ -1,13 +1,16 @@
 import type { EdgeDirection, TilePosition, WorldPosition } from '../types/world.js';
 
 /**
- * A region is the square of 64×64 tiles around an Earth site that one player
- * can grow into. The site itself is the home tile (0, 0); tx grows east and
- * tz grows south, like grid x and z.
+ * A region is the grid of 64×64 tiles around an Earth site that one player
+ * can grow into without limit. The site itself is the home tile (0, 0); tx
+ * grows east and tz grows south, like grid x and z.
  */
 export const HOME_TILE: Readonly<TilePosition> = Object.freeze({ tx: 0, tz: 0 });
 
-/** Tiles from the home tile to the edge of a region: 2 gives 5×5 tiles. */
+/**
+ * Radius of the sampled terrain file and the live 5×5 tile window drawn around
+ * the active town: 2 gives 5×5 tiles. Expansion itself is not bounded by this.
+ */
 export const REGION_RADIUS = 2;
 
 export function tileOf(entry: { tile?: TilePosition | null }): TilePosition {
@@ -18,9 +21,9 @@ export function isHomeTile(tile?: TilePosition | null): boolean {
   return !tile || (tile.tx === 0 && tile.tz === 0);
 }
 
+/** Whether `tile` is a valid region tile coordinate (unbounded integer offsets). */
 export function isTileInRegion(tile: TilePosition): boolean {
-  return Number.isSafeInteger(tile.tx) && Number.isSafeInteger(tile.tz)
-    && Math.abs(tile.tx) <= REGION_RADIUS && Math.abs(tile.tz) <= REGION_RADIUS;
+  return Number.isSafeInteger(tile.tx) && Number.isSafeInteger(tile.tz);
 }
 
 /** Identifies one tile of Earth: a town site and its offset. Two towns never share one. */

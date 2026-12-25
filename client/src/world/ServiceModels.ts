@@ -5,7 +5,7 @@ import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isWaterfront,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
   type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
@@ -408,6 +408,52 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.box(w * 0.3, 0.46, d * 0.42, kit.style.industry[0], w * 0.32, 0.03, d * 0.22);
     kit.box(w * 0.32, 0.05, d * 0.44, kit.accent, w * 0.32, 0.49, d * 0.22);
   },
+  [BuildingType.TRANS_SMALL_AIRPORT]: (kit, w, d) => {
+    // Grass airfield base
+    kit.box(w, 0.03, d, kit.style.lawn, 0, 0.005, 0);
+    // Asphalt runway along the +z half
+    const runwayZ = d * 0.25;
+    const runwayD = d * 0.34;
+    kit.box(w * 0.94, 0.035, runwayD, 0x37474f, 0, 0.02, runwayZ);
+    // White centerline dashes
+    for (let i = -3; i <= 3; i++) {
+      kit.box(w * 0.075, 0.01, 0.045, 0xf5f5f5, i * w * 0.11, 0.042, runwayZ);
+    }
+    // Runway threshold stripes at both ends
+    for (const side of [-1, 1]) {
+      for (const dz of [-0.09, -0.03, 0.03, 0.09]) {
+        kit.box(w * 0.055, 0.01, 0.035, 0xf5f5f5, side * w * 0.42, 0.042, runwayZ + dz * d);
+      }
+    }
+    // Concrete apron & taxiway connectors
+    kit.box(w * 0.68, 0.03, d * 0.32, kit.style.concrete, 0, 0.018, -d * 0.14);
+    for (const tx of [-0.26, 0.26]) {
+      kit.box(w * 0.08, 0.03, d * 0.18, 0x546e7a, tx * w, 0.019, d * 0.04);
+    }
+    // Compact regional terminal / FBO building
+    kit.box(w * 0.24, 0.34, d * 0.22, 0xeceff1, -w * 0.12, 0.03, -d * 0.34);
+    kit.box(w * 0.26, 0.05, d * 0.25, kit.accent, -w * 0.12, 0.37, -d * 0.34);
+    kit.box(w * 0.20, 0.12, 0.03, 0x81d4fa, -w * 0.12, 0.18, -d * 0.23);
+    // Aviation hangar on east side
+    kit.box(w * 0.22, 0.36, d * 0.24, 0xdce4ea, w * 0.24, 0.03, -d * 0.32);
+    kit.box(w * 0.23, 0.06, d * 0.26, 0x3b6ea5, w * 0.24, 0.39, -d * 0.32);
+    kit.box(w * 0.16, 0.24, 0.03, 0x263238, w * 0.24, 0.03, -d * 0.20);
+    // Small control tower on west side
+    kit.box(0.24, 0.68, 0.24, 0xcfd8dc, -w * 0.36, 0.03, -d * 0.33);
+    kit.box(0.32, 0.18, 0.32, 0x4fc3f7, -w * 0.36, 0.71, -d * 0.33);
+    kit.box(0.36, 0.04, 0.36, DARK_METAL, -w * 0.36, 0.89, -d * 0.33);
+    kit.cylinder(0.015, 0.015, 0.16, 0xef5350, -w * 0.36, 0.93, -d * 0.33);
+    // Windsock mast
+    kit.cylinder(0.015, 0.015, 0.38, 0xb0bec5, w * 0.43, 0.03, -d * 0.06);
+    kit.box(0.14, 0.05, 0.05, 0xff7043, w * 0.43 + 0.07, 0.35, -d * 0.06);
+    // Parked regional twin-prop aircraft on the apron
+    const px = 0.04 * w;
+    const pz = -0.10 * d;
+    kit.box(0.12, 0.10, 0.42, 0xfafafa, px, 0.08, pz);
+    kit.box(0.56, 0.03, 0.11, 0xeceff1, px, 0.12, pz - 0.02);
+    kit.box(0.03, 0.12, 0.10, 0x1e88e5, px, 0.16, pz - 0.17);
+    kit.box(0.20, 0.025, 0.06, 0x1e88e5, px, 0.14, pz - 0.18);
+  },
   [BuildingType.TRANS_AIRPORT]: (kit, _w, _d, level) => {
     if (hasAirport()) kit.group.add(createAirport(level));
   },
@@ -427,6 +473,28 @@ const SLUDGE = 0x6b6a45;
  * Tiers are cumulative: a level-3 building shows the tier 1, 2 and 3 details.
  */
 const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level: number) => void>> = {
+  [BuildingType.TRANS_SMALL_AIRPORT]: (kit, w, d, level) => {
+    if (level >= 1) {
+      // Second parked regional plane on west apron
+      const px = -0.22 * w;
+      const pz = -0.08 * d;
+      kit.box(0.12, 0.10, 0.40, 0xfafafa, px, 0.08, pz);
+      kit.box(0.52, 0.03, 0.10, 0xeceff1, px, 0.12, pz - 0.02);
+      kit.box(0.03, 0.12, 0.10, 0xc62828, px, 0.16, pz - 0.16);
+    }
+    if (level >= 2) {
+      // Radar dome & approach lights
+      kit.cylinder(0.09, 0.09, 0.12, 0xffffff, -w * 0.36, 0.93, -d * 0.33);
+      for (const side of [-1, 1]) {
+        kit.box(0.05, 0.06, 0.05, 0x66bb6a, side * w * 0.46, 0.04, d * 0.25);
+      }
+    }
+    if (level >= 3) {
+      // Modernized boarding lounge wing
+      kit.box(w * 0.16, 0.28, d * 0.18, 0x81d4fa, 0.04 * w, 0.03, -d * 0.35);
+      kit.box(w * 0.18, 0.04, d * 0.20, kit.accent, 0.04 * w, 0.31, -d * 0.35);
+    }
+  },
   [BuildingType.ENERGY_SUBSTATION]: (kit, w, d, level) => {
     if (level >= 1) {
       // High-voltage step-down bus: second crossbar with hanging insulator strings
@@ -615,7 +683,7 @@ function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, faci
     return (orientation === 'NS' ? Math.PI / 2 : 0) + (flipped ? Math.PI : 0);
   }
   if (resolvedFacing) return facingToYaw(resolvedFacing);
-  if (type === BuildingType.TRANS_AIRPORT && orientation === 'NS') return Math.PI / 2;
+  if (isAirport(type) && orientation === 'NS') return Math.PI / 2;
   // Square fleet buildings rotate freely
   if (drivewayFacing && isFleetBuilding(type)) return drivewayFacingToYaw(drivewayFacing);
   return 0;
@@ -665,7 +733,7 @@ export function buildServiceModelMesh(
     || type === BuildingType.RAIL_DEPOT
     || type === BuildingType.RAIL_FREIGHT_YARD;
   const def = BUILDING_DEFS[type];
-  const { w, d } = (resolvedFacing || railStation || type === BuildingType.TRANS_AIRPORT)
+  const { w, d } = (resolvedFacing || railStation || isAirport(type))
     ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
   if (railStation) {

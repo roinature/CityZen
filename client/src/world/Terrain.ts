@@ -326,11 +326,9 @@ export function createTerrain(scene: THREE.Scene) {
     if (!siteId || scale === 0 || !hasSiteRegion(siteId)) return undefined;
     const home = tile ?? HOME_TILE;
     const tiles: GroundTile[] = [];
-    for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
-      for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
-        const dx = tx - home.tx;
-        const dz = tz - home.tz;
-        if (dx || dz) tiles.push({ dx, dz, field: tileField(siteId, { tx, tz }, scale), lift: REGION_GROUND_LIFT });
+    for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
+        if (dx || dz) tiles.push({ dx, dz, field: tileField(siteId, { tx: home.tx + dx, tz: home.tz + dz }, scale), lift: REGION_GROUND_LIFT });
       }
     }
     return { siteId, home, tiles };

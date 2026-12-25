@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  BuildingType,
   CityRoom,
   EARTH_SITES,
   REGION_RADIUS,
   applySiteTerrain,
+  chooseRemoteStarterHub,
   createEmptyGrid,
   getSite,
   hasSiteRegion,
@@ -36,7 +38,8 @@ test('tile keys and positions keep every town of a region on its own neighbour c
   assert.deepEqual(tileOf({}), { tx: 0, tz: 0 });
   assert.deepEqual(tileWorldPosition(site, { tx: -1, tz: 2 }), { wx: site.position.wx - 1, wz: site.position.wz + 2 });
   assert.ok(isTileInRegion({ tx: REGION_RADIUS, tz: -REGION_RADIUS }));
-  assert.ok(!isTileInRegion({ tx: REGION_RADIUS + 1, tz: 0 }));
+  assert.ok(isTileInRegion({ tx: REGION_RADIUS + 1, tz: 0 }));
+  assert.ok(isTileInRegion({ tx: -25, tz: 40 }));
   assert.ok(!isTileInRegion({ tx: 0.5, tz: 0 }));
 
   // The widest region never reaches the next site's cells.
@@ -86,11 +89,39 @@ test('elevation runs on across tile borders', async () => {
   }
   assert.ok(border <= inside * 2 + 64, `border step ${border} m vs inside ${inside} m`);
 
-  // The far corners of the region are readable; one cell further is not.
+  // Terrain beyond the 5×5 sampled DEM continues seamlessly without cliffs.
   const edge = 64 * REGION_RADIUS;
   assert.doesNotThrow(() => terrainCell(INLAND, -edge, -edge));
   assert.doesNotThrow(() => terrainCell(INLAND, edge + 63, edge + 63));
-  assert.throws(() => terrainCell(INLAND, edge + 64, 0), /outside the region/);
+  assert.doesNotThrow(() => terrainCell(INLAND, edge + 64, 0));
+  const atEdge = terrainCell(INLAND, edge + 63, 0).elevation;
+  const pastEdge = terrainCell(INLAND, edge + 64, 0).elevation;
+  assert.ok(Math.abs(pastEdge - atEdge) <= 30, `expected smooth continuation across DEM edge, got ${atEdge} vs ${pastEdge}`);
+});
+
+test('remote starter hubs place a ferry terminal on coastline and a small airport inland', async () => {
+  await loadSiteRegion(COAST);
+  await loadSiteRegion(INLAND);
+
+  const coastalGrid = createEmptyGrid();
+  applySiteTerrain(coastalGrid, COAST, { tx: 0, tz: 0 });
+  const coastalHub = chooseRemoteStarterHub(coastalGrid);
+  assert.ok(coastalHub, 'expected a remote hub on coastal tile');
+  assert.equal(coastalHub.kind, 'ferry');
+  assert.equal(coastalHub.type, BuildingType.WATERFRONT_FERRY);
+  assert.ok(coastalHub.street.length >= 2);
+  const coastalRoom = new CityRoom('coast-remote', 'Coast', 'owner', 'Owner', undefined, COAST, { tx: 0, tz: 1 }, undefined, undefined, coastalHub);
+  assert.ok(coastalRoom.state.buildings.some(b => b.type === BuildingType.WATERFRONT_FERRY));
+
+  const inlandGrid = createEmptyGrid();
+  applySiteTerrain(inlandGrid, INLAND, { tx: 3, tz: 0 });
+  const inlandHub = chooseRemoteStarterHub(inlandGrid);
+  assert.ok(inlandHub, 'expected a remote hub on inland tile beyond REGION_RADIUS');
+  assert.equal(inlandHub.kind, 'small_airport');
+  assert.equal(inlandHub.type, BuildingType.TRANS_SMALL_AIRPORT);
+  assert.ok(inlandHub.street.length >= 2);
+  const inlandRoom = new CityRoom('inland-remote', 'Inland', 'owner', 'Owner', undefined, INLAND, { tx: 3, tz: 0 }, undefined, undefined, inlandHub);
+  assert.ok(inlandRoom.state.buildings.some(b => b.type === BuildingType.TRANS_SMALL_AIRPORT));
 });
 
 test('a town on a neighbouring tile gets that tile\'s terrain', async () => {

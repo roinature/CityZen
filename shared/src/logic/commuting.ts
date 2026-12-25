@@ -1,4 +1,4 @@
-import { AIR_TRAVELLERS_PER_DAY } from '../constants/capacity.js';
+import { AIR_TRAVELLERS_PER_DAY, SMALL_AIRPORT_TRAVELLERS_PER_DAY } from '../constants/capacity.js';
 import { getUpgradeOutputMultiplier } from '../constants/upgrades.js';
 import {
   AIR_COMMUTE_SHARE, AIR_EXCHANGE_SHARE, AIR_WORKER_SHARE, MAX_TOURIST_APPEAL, TOURIST_SHARE,
@@ -90,6 +90,7 @@ export function calculateCommuting(
     let seats = 0, appeal = 1;
     for (const b of operatingCity(state).buildings) {
       if (b.type === BuildingType.TRANS_AIRPORT) seats += AIR_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b);
+      else if (b.type === BuildingType.TRANS_SMALL_AIRPORT) seats += SMALL_AIRPORT_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b);
       else if (SIGHTS.has(b.type)) appeal += getUpgradeOutputMultiplier(b);
     }
     towns.set(state.id, {

@@ -334,6 +334,11 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Automated Classification Sidings', description: 'Dedicated sorting tracks expand regional cargo volume.' },
     { name: 'Continental Logistics Rail Hub', description: 'Full-scale intermodal freight terminal maximizes industrial reach.' },
   ]),
+  [BuildingType.TRANS_SMALL_AIRPORT]: makeTiers([
+    { name: 'Paved Apron & Hangar', description: 'Additional commuter stands expand daily regional flights.' },
+    { name: 'Instrument Approach Beacon', description: 'All-weather navigation increases flight frequency.' },
+    { name: 'Regional Terminal Wing', description: 'Modernized boarding lounge maximizes small-airfield reach.' },
+  ]),
   [BuildingType.TRANS_AIRPORT]: makeTiers([
     { name: 'International Concourse B', description: 'Additional jet bridges expand daily passenger volume.' },
     { name: 'Parallel Heavy Runway', description: 'Dual runways boost flight frequency and capacity.' },

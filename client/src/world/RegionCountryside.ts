@@ -52,11 +52,11 @@ export class RegionCountryside {
 
   /** The colour of the land at a point on the region's edge, as its tile's map shows it. */
   private landColour(siteId: SiteId, home: TilePosition, x: number, z: number): THREE.Color {
-    // The region cell at or just inside the point.
+    // The region cell at or just inside the drawn window around `home`.
     const cell = (tile: number, at: number) => THREE.MathUtils.clamp(
       tile * DEFAULT_GRID_SIZE + Math.floor(at / CELL_SIZE),
-      -REGION_RADIUS * DEFAULT_GRID_SIZE,
-      (REGION_RADIUS + 1) * DEFAULT_GRID_SIZE - 1,
+      (tile - REGION_RADIUS) * DEFAULT_GRID_SIZE,
+      (tile + REGION_RADIUS + 1) * DEFAULT_GRID_SIZE - 1,
     );
     const cx = cell(home.tx, x);
     const cz = cell(home.tz, z);

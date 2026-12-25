@@ -3,8 +3,10 @@ import {
   formatMoney, formatYearly, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
+  SMALL_AIRPORT_TRAVELLERS_PER_DAY,
   BUILDING_DEFS,
   BuildingType,
+  isAirport,
   EMERGENCY_LABELS,
   INFRA_CATEGORIES,
   MAX_BUILDING_UPGRADE_LEVEL,
@@ -1619,13 +1621,16 @@ export class BuildingCard {
       addOccupancyMeter('Citizens Served', primary.served, primary.effectiveCapacity, noun, '#a7dfb8', detail);
       renderedAny = true;
     }
-    if (building.type === BuildingType.TRANS_AIRPORT) {
+    if (isAirport(building.type)) {
       const links = (state.resources.commuting ?? []).filter(l => l.incomingByAir !== undefined);
       const total = (count: (link: CommuteLink) => number | undefined) => links.reduce((sum, l) => sum + (count(l) ?? 0), 0);
       const workers = total(l => l.incomingByAir) + total(l => l.outgoingByAir);
       const tourists = total(l => l.touristsIn) + total(l => l.touristsOut);
-      const seats = state.buildings.reduce((sum, b) => b.type === BuildingType.TRANS_AIRPORT
-        ? sum + AIR_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b) : sum, 0);
+      const seats = state.buildings.reduce((sum, b) => {
+        if (b.type === BuildingType.TRANS_AIRPORT) return sum + AIR_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b);
+        if (b.type === BuildingType.TRANS_SMALL_AIRPORT) return sum + SMALL_AIRPORT_TRAVELLERS_PER_DAY * getUpgradeOutputMultiplier(b);
+        return sum;
+      }, 0);
       addOccupancyMeter('Air Travellers', workers + tourists, Math.round(seats), 'a day', '#b0bec5', links.length
         ? `${workers.toLocaleString()} flying to work and ${tourists.toLocaleString()} tourists, to and from ${links.map(l => l.cityName).join(', ')}`
         : 'Build an airport in another of your towns, and workers and tourists will fly between them');

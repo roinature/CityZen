@@ -224,11 +224,11 @@ export class RegionView {
     const drawn = new Map(this.tiles.map(tile => [tile.key, tile]));
     this.tiles = [];
     this.byOffset.clear();
-    for (let tz = -REGION_RADIUS; tz <= REGION_RADIUS; tz++) {
-      for (let tx = -REGION_RADIUS; tx <= REGION_RADIUS; tx++) {
-        const dx = tx - home.tx;
-        const dz = tz - home.tz;
+    for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
+      for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
         if (!dx && !dz) continue;
+        const tx = home.tx + dx;
+        const tz = home.tz + dz;
         const key = tileKey(siteId, { tx, tz });
         let tile = drawn.get(key);
         if (tile) {
@@ -327,6 +327,14 @@ export class RegionView {
     const dx = Math.floor(x / SIZE);
     const dz = Math.floor(z / SIZE);
     return this.tiles.find(tile => tile.dx === dx && tile.dz === dz)?.town?.entry ?? null;
+  }
+
+  /** The drawn region tile (and any town on it) at a world point outside the active plot, if any. */
+  tileAt(x: number, z: number): { tile: TilePosition; town: WorldCityEntry | null } | null {
+    const dx = Math.floor(x / SIZE);
+    const dz = Math.floor(z / SIZE);
+    const found = this.tiles.find(tile => tile.dx === dx && tile.dz === dz);
+    return found ? { tile: found.tile, town: found.town?.entry ?? null } : null;
   }
 
   /**

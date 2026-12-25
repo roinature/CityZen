@@ -842,6 +842,13 @@ export class P2PGameClient implements CityConnection {
     await this.joinCity(result.cityId, playerName, playerId);
   }
 
+  async expandToTile(fromCityId: string, tile: import('@cityzen/shared').TilePosition, cityName: string, playerName: string, playerId = this.playerId): Promise<void> {
+    const result = await this.host.expandToTile(fromCityId, tile, cityName, playerName);
+    if (!result.success || typeof result.cityId !== 'string') throw new Error(result.error || 'Could not found a town there');
+    this.announceOwned(true);
+    await this.joinCity(result.cityId, playerName, playerId);
+  }
+
   async joinCity(cityId: string, playerName: string, playerId = this.playerId): Promise<void> {
     // 1. Owned locally → zero-latency local session
     if (this.host.ownsCity(cityId)) {

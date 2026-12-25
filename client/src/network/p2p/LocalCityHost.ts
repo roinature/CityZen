@@ -9,6 +9,7 @@ import {
   type PackedPopulation,
   type EdgeDirection,
   type GameClock,
+  type RemoteStarterHub,
   type StarterEntrance,
   type TilePosition,
   type PlaceBuildingsPayload,
@@ -20,6 +21,7 @@ import {
   DEFAULT_GRID_SIZE,
   EARTH_SITES,
   applySiteTerrain,
+  chooseRemoteStarterHub,
   chooseStarterEntrance,
   starterEntrancesFor,
   starterTracksFor,
@@ -42,6 +44,7 @@ import {
   findGridBuildingToDemolish,
   findWaterSuppliers,
   getSite,
+  isAirport,
   isPackedPopulation,
   isRailTrack,
   isRoad,
@@ -98,6 +101,7 @@ interface NewTownStart {
   tile?: TilePosition;
   entrance?: StarterEntrance;
   tracks?: StarterEntrance[];
+  remoteHub?: RemoteStarterHub;
 }
 
 /** One owned city whose broadcasts route through LocalCityHost. */
@@ -113,7 +117,7 @@ class OwnedPeerCityRoom extends CityRoom {
     private readonly onDirty: () => void,
     start: NewTownStart = {},
   ) {
-    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks);
+    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks, start.remoteHub);
   }
 
   protected override broadcast(event: string, data: unknown): void {
@@ -651,10 +655,20 @@ export class LocalCityHost {
     return { success: true, cityId };
   }
 
+  /** Whether any of the player's own towns in `siteId` has an operational airport. */
+  hasRegionAirport(siteId: string): boolean {
+    for (const room of this.rooms.values()) {
+      if (room.state.siteId !== siteId) continue;
+      if (operatingCity(room.state).buildings.some(b => isAirport(b.type))) return true;
+    }
+    return false;
+  }
+
   /**
-   * Found a town on the tile across one edge of a town we own. That edge needs a
-   * road or track reaching it: the new town's starter road carries one of the roads
-   * on, the same road, and starter track each track, so the towns are joined from the start.
+   * Found a town on the tile across one edge of a town we own. If a road or track
+   * reaches that edge, the new town's starter road/track carries it on. Otherwise,
+   * once any owned town in the region has an operational airport, the town can still
+   * be founded and starts with a Ferry Terminal (on coastline) or a Small Airport.
    */
   async expandTerritory(fromCityId: string, direction: EdgeDirection, cityName: string, playerName: string): Promise<CommandResult> {
     const from = this.rooms.get(fromCityId);
@@ -668,6 +682,9 @@ export class LocalCityHost {
     if (existing) return { success: false, error: `${existing.name} is already to the ${direction}` };
     const border = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction);
     if (!border?.positions.length && !border?.rails?.length) {
+      if (this.hasRegionAirport(site.id)) {
+        return this.expandToTile(fromCityId, tile, cityName, playerName);
+      }
       return { success: false, error: `Build a road or rail to the ${direction} edge of ${from.state.name} first` };
     }
 
@@ -698,6 +715,57 @@ export class LocalCityHost {
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
     const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks });
+    this.rooms.set(cityId, room);
+    this.createdAtByCity.set(cityId, Date.now());
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
+
+    this.rebuildWorldCities();
+    this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
+    void this.flushSave();
+    return { success: true, cityId };
+  }
+
+  /**
+   * Found a town on any unoccupied tile in the region without a connecting road or rail,
+   * unlocked once any owned town in the region has an operational airport. The new town
+   * starts with a Ferry Terminal when the tile has a coastline, or a Small Airport otherwise.
+   */
+  async expandToTile(fromCityId: string, tile: TilePosition, cityName: string, playerName: string): Promise<CommandResult> {
+    const from = this.rooms.get(fromCityId);
+    if (!from) return { success: false, error: 'You can only expand from your own towns' };
+    const site = getSite(from.state.siteId);
+    if (!site) return { success: false, error: 'This town is not on an Earth site' };
+    if (!isTileInRegion(tile)) return { success: false, error: 'Invalid tile coordinates' };
+    if (!this.hasRegionAirport(site.id)) {
+      return { success: false, error: 'Build an airport in one of your towns to found unconnected towns' };
+    }
+    const key = tileKey(site.id, tile);
+    const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    if (existing) return { success: false, error: `${existing.name} is already on that tile` };
+
+    try {
+      await loadSiteRegion(site.id);
+    } catch {
+      return { success: false, error: 'Could not load the terrain there. Check your connection and try again.' };
+    }
+    if ([...this.rooms.values()].some(room => room.state.siteId === site.id && tileKey(site.id, room.state.tile) === key)) {
+      return { success: false, error: 'There is already a town on that tile' };
+    }
+
+    const terrain = createEmptyGrid();
+    applySiteTerrain(terrain, site.id, tile);
+    if (terrain.every(column => column.every(cell => cell.terrain === 'water'))) {
+      return { success: false, error: 'There is only open sea there' };
+    }
+    const remoteHub = chooseRemoteStarterHub(terrain);
+    if (!remoteHub) {
+      return { success: false, error: 'No suitable dry land for a ferry terminal or small airport there' };
+    }
+
+    const name = String(cityName || 'New Town').slice(0, 40);
+    const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
+    const cityId = newId();
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, remoteHub });
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);

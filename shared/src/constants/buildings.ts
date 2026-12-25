@@ -927,6 +927,20 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#78909C',
     height: 4,
   },
+  [BuildingType.TRANS_SMALL_AIRPORT]: {
+    type: BuildingType.TRANS_SMALL_AIRPORT,
+    label: 'Small Airport',
+    cost: BUILD_COST[BuildingType.TRANS_SMALL_AIRPORT],
+    size: { w: 5, d: 3 },
+    effects: {
+      maintenance: UPKEEP[BuildingType.TRANS_SMALL_AIRPORT], happiness: 10,
+      maslowContributions: [
+        { need: MaslowNeed.LOVE_BELONGING, value: 14, capacityServed: RESIDENTS_SERVED[BuildingType.TRANS_SMALL_AIRPORT] },
+      ],
+    },
+    color: '#90A4AE',
+    height: 2,
+  },
   [BuildingType.TRANS_AIRPORT]: {
     type: BuildingType.TRANS_AIRPORT,
     label: 'Airport',

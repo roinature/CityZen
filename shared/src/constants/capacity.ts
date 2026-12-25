@@ -70,6 +70,7 @@ export const CAPACITY_ESTIMATES = {
   bus: est(2_500, 'residents per bus', 'A bus on a small-city line.'),
   taxiStation: est(5_000, 'residents', 'A couple of cars on call.'),
   trainStation: est(50_000, 'residents', 'A commuter station.'),
+  smallAirport: est(40_000, 'residents', 'A compact regional airstrip serving a small town.'),
   airport: est(200_000, 'residents', 'One trip a year each, at the passenger count of a 4-gate terminal.'),
   harbor: est(50_000, 'residents', 'One per coastal town.'),
   trainDepot: est(25_000, 'residents', 'Half a commuter station.'),
@@ -95,6 +96,8 @@ function tidy(value: number, digits = 2): number {
 
 /** People an airport can fly out and back again each day, before upgrades. */
 export const AIR_TRAVELLERS_PER_DAY = tidy(REAL_WORLD.transport.airportTerminalPassengers.value / 365 / 2);
+/** People a small regional airport can fly out and back each day, before upgrades. */
+export const SMALL_AIRPORT_TRAVELLERS_PER_DAY = tidy(AIR_TRAVELLERS_PER_DAY * 0.25);
 
 // ── Homes and jobs ───────────────────────────────────────────
 
@@ -227,6 +230,7 @@ export const RESIDENTS_SERVED = {
   [BuildingType.TRANS_BUS_DEPOT]: E.busDepot.value,
   [BuildingType.TRANS_TAXI_STATION]: E.taxiStation.value,
   [BuildingType.TRANS_TRAIN_STATION]: E.trainStation.value,
+  [BuildingType.TRANS_SMALL_AIRPORT]: E.smallAirport.value,
   [BuildingType.TRANS_AIRPORT]: E.airport.value,
   [BuildingType.TRANS_HARBOR]: E.harbor.value,
   [BuildingType.RAIL_DEPOT]: E.trainDepot.value,
@@ -294,6 +298,7 @@ export const PUBLIC_FLOOR_SPACE = {
   [BuildingType.TRANS_BUS_DEPOT]: floor(50_000, 'estimate', power.vehicleIntensity),
   [BuildingType.TRANS_TAXI_STATION]: floor(7_500, 'sourced', power.vehicleIntensity),
   [BuildingType.TRANS_TRAIN_STATION]: floor(30_000, 'estimate', power.recreationIntensity),
+  [BuildingType.TRANS_SMALL_AIRPORT]: floor(12_000, 'estimate', power.otherIntensity),
   [BuildingType.TRANS_AIRPORT]: floor(46_000, 'sourced', power.otherIntensity), // McKinney, see airportTerminalBuild
   [BuildingType.TRANS_HARBOR]: floor(50_000, 'estimate', power.warehouseIntensity, warehouseUse),
   [BuildingType.RAIL_DEPOT]: floor(50_000, 'estimate', power.vehicleIntensity),

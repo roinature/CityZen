@@ -6,7 +6,7 @@ export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
   BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
   isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
-  getBuildingUtilityLayer, isWaterfront, canDockBoats,
+  getBuildingUtilityLayer, isWaterfront, isAirport, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
   ZONE_TYPES, ROAD_TYPES, RAIL_TRACK_TYPES, RAIL_STATION_TYPES, RAIL_CATALOG_TYPES, UTILITY_CONDUIT_TYPES,
@@ -132,7 +132,7 @@ export {
   UTILITY_CONTRACT_MAX_AMOUNT, UTILITY_CONTRACT_MAX_COUNT, WASTE_PER_RESIDENT, WASTE_PER_TRUCK,
 } from './constants/economy.js';
 export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
-export { AIR_TRAVELLERS_PER_DAY } from './constants/capacity.js';
+export { AIR_TRAVELLERS_PER_DAY, SMALL_AIRPORT_TRAVELLERS_PER_DAY } from './constants/capacity.js';
 export { calculateLaborStats, countTourists } from './logic/labor.js';
 export type { LaborStats } from './logic/labor.js';
 export { calculateCommuting } from './logic/commuting.js';
@@ -219,8 +219,8 @@ export {
 export { findUnconnectedRoadCells, roadCellKey } from './logic/unconnectedRoads.js';
 export { planZoneStreets } from './logic/zoneStreets.js';
 export type { ZoneStreet } from './logic/zoneStreets.js';
-export { createStarterLayout, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad, starterEntrancesFor, starterTracksFor } from './logic/starterLayout.js';
-export type { StarterEntrance } from './logic/starterLayout.js';
+export { createStarterLayout, chooseRemoteStarterHub, chooseStarterEntrance, getStarterEntranceX, isStarterEntranceRoad, starterEntrancesFor, starterTracksFor } from './logic/starterLayout.js';
+export type { RemoteStarterHub, StarterEntrance } from './logic/starterLayout.js';
 export {
   MAX_ACTIVE_EMERGENCIES,
   EMERGENCY_SPAWN_COOLDOWN_TICKS,

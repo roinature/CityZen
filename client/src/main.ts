@@ -9,6 +9,7 @@ import {
   type ZoneDensity,
   type WorldState,
   type EdgeDirection,
+  type TilePosition,
   type PlacedBuilding,
   BUILDING_DEFS,
   CELL_SIZE,
@@ -27,6 +28,9 @@ import {
   isZone,
   isRoad,
   isRailTrack,
+  isAirport,
+  operatingCity,
+  tileOf,
   calculateNetIncome,
   calculateLaborStats,
   calculateDemandTargets,
@@ -119,6 +123,7 @@ import { MaintenancePanel } from './ui/MaintenancePanel.js';
 import { AgentPanel } from './ui/AgentPanel.js';
 import { TownLabels } from './ui/TownLabels.js';
 import { TerritoryControls } from './ui/TerritoryControls.js';
+import { suggestTownName } from './ui/townNames.js';
 import { RegionView } from './world/RegionView.js';
 import { getGround, groundAt } from './world/ground.js';
 import { CityLoading } from './ui/CityLoading.js';
@@ -255,6 +260,7 @@ carManager.emergencyCrews = cityRenderer.emergencyCrewControl();
 carManager.claimConstructionCrew = id => !isReadOnlyCity && gameClient ? gameClient.claimConstructionCrew(id, playerId) : Promise.resolve(false);
 carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) void gameClient.startConstructionCrew(id, playerId); };
 const boatManager = new BoatManager(sceneManager.scene);
+boatManager.setMarinaDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopAt(x, z, Infinity));
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
@@ -2121,6 +2127,34 @@ function travelToCity(cityId: string, name: string): void {
   })().catch(() => abortCityLoad('Could not reach the server'));
 }
 
+/** Found a town on any unoccupied region tile (unlocked by an airport) and go there; come back if that fails. */
+function expandToTile(tile: TilePosition, name: string): void {
+  const from = cityState;
+  if (!from || !gameClient.expandToTile) return;
+  beginCityLoad(`Founding ${name}…`, true);
+  (async () => {
+    await gameClient.leave(playerId);
+    await gameClient.expandToTile!(from.id, tile, name, currentPlayerName, playerId);
+  })().catch((err: unknown) => {
+    console.error('Expansion failed:', err);
+    footerIndicator.toast(err instanceof Error ? err.message : 'Could not found the town', 5000);
+    gameClient.joinCity(from.id, currentPlayerName, playerId).catch(() => abortCityLoad('Could not reopen the town'));
+  });
+}
+
+/** Whether the active city or any owned town in the same region has an operational airport. */
+function hasRegionAirport(): boolean {
+  if (!cityState?.siteId) return false;
+  if (operatingCity(cityState).buildings.some(b => isAirport(b.type))) return true;
+  if (!worldState || !gameClient?.getTownState) return false;
+  for (const c of worldState.cities) {
+    if (c.ownerId !== playerId || c.siteId !== cityState.siteId || c.cityId === cityState.id) continue;
+    const state = gameClient.getTownState(c.cityId);
+    if (state && operatingCity(state).buildings.some(b => isAirport(b.type))) return true;
+  }
+  return false;
+}
+
 /** Found a town across one edge of the town on screen and go there; come back if that fails. */
 function expandTerritory(direction: EdgeDirection, name: string): void {
   const from = cityState;
@@ -2153,13 +2187,14 @@ function syncTerritoryControls(): void {
   }
   // On the way from one town to another there is no town on screen, but the region stays up.
   const travelling = !cityState && keepViewOnArrival;
-  const key = [cityState?.id, cityState?.buildings.length, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring, travelling].join('|');
-  if (key === territoryKey) return;
-  territoryKey = key;
   const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
   const owned = !!entry && entry.ownerId === playerId;
+  const airExpansion = owned && hasRegionAirport();
+  const key = [cityState?.id, cityState?.buildings.length, worldState?.updatedAt, worldState?.cities.length, isReadOnlyCity, exploring, travelling, airExpansion].join('|');
+  if (key === territoryKey) return;
+  territoryKey = key;
   resourceBar.setRenamable(owned && !isReadOnlyCity);
-  territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory);
+  territoryControls.setCity(cityState, worldState, owned && !isReadOnlyCity && !exploring && !!gameClient?.expandTerritory, airExpansion);
   townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintained);
   if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
@@ -2167,10 +2202,30 @@ function syncTerritoryControls(): void {
   cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1) || regionView.hasTown(0, 2));
 }
 
-/** Tapping one of the player's towns drawn beside this one goes there. */
+/** Tapping a town beside this one goes there; with an airport, tapping an empty tile founds a new town there. */
 buildMode.onOutsideTap = (x, z) => {
-  const town = regionView.townAt(x, z);
-  if (town) travelToCity(town.cityId, town.name);
+  const hit = regionView.tileAt(x, z);
+  if (!hit) return;
+  if (hit.town) {
+    travelToCity(hit.town.cityId, hit.town.name);
+    return;
+  }
+  const entry = cityState && worldState?.cities.find(c => c.cityId === cityState!.id);
+  const owned = !!entry && entry.ownerId === playerId;
+  const exploring = exploreMode.isActive() || explorePicking !== null;
+  if (!cityState || !owned || isReadOnlyCity || exploring || !gameClient?.expandToTile || !hasRegionAirport()) return;
+  const taken = (worldState?.cities ?? []).map(t => t.name);
+  const home = tileOf(cityState);
+  const dx = hit.tile.tx - home.tx;
+  const dz = hit.tile.tz - home.tz;
+  const dir: EdgeDirection = Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? 'east' : 'west') : (dz >= 0 ? 'south' : 'north');
+  townNameDialog.open({
+    title: 'New town (by air)',
+    value: suggestTownName(cityState.name, dir, taken),
+    submitLabel: 'Found town',
+    taken,
+    onSubmit: name => expandToTile(hit.tile, name),
+  });
 };
 
 // --- Earth lobby ---

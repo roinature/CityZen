@@ -115,3 +115,15 @@ test('sights draw tourists, whose spending brings in tax and opens shops', () =>
   assert.ok(resort.after.tax > 0 && resort.after.shops > resort.before.shops);
   assert.ok(calculateDemandTargets(resort.states[1]).commercial > 0);
 });
+
+test('a small airport links air commuters and tourists with a main airport', () => {
+  const states = [
+    town('Hub', 2000, 0, airport()),
+    town('Outpost', 200, 40, put(BuildingType.TRANS_SMALL_AIRPORT, 0)),
+  ];
+  const [hub, outpost] = travel(states);
+  assert.ok(hub.commutersOut > 20, `expected commuters from Hub to Outpost, got ${hub.commutersOut}`);
+  assert.equal(outpost.commutersIn, hub.commutersOut);
+  const [link] = states[0].resources.commuting!;
+  assert.equal(link.outgoingByAir, link.outgoing);
+});

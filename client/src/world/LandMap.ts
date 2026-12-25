@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DEFAULT_GRID_SIZE, REGION_RADIUS, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
+  DEFAULT_GRID_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
 } from '@cityzen/shared';
 import { landNoise, siteSeed, woodCover } from './countryTrees.js';
 
@@ -38,7 +38,6 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Ui
   const z0 = (tile?.tz ?? 0) * N;
   const region = hasSiteRegion(siteId);
   const known = isHomeTile(tile) || region;
-  const [least, most] = region ? [-REGION_RADIUS * N, (REGION_RADIUS + 1) * N - 1] : [0, N - 1];
   const water = new Float32Array(WIDE * WIDE);
   const steep = new Float32Array(WIDE * WIDE);
   const light = new Float32Array(WIDE * WIDE);
@@ -48,7 +47,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Ui
       const x = region ? i - PAD : Math.min(N - 1, Math.max(0, i - PAD));
       const z = region ? j - PAD : Math.min(N - 1, Math.max(0, j - PAD));
       const cell = known
-        ? terrainCell(siteId, Math.min(most, Math.max(least, x0 + x)), Math.min(most, Math.max(least, z0 + z)))
+        ? terrainCell(siteId, x0 + x, z0 + z)
         : { east: 0, south: 0, water: false, steep: false };
       const own = grid?.[x]?.[z];
       water[at] = (own ? own.terrain === 'water' : cell.water) ? 1 : 0;
