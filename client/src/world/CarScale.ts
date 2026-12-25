@@ -1,4 +1,4 @@
-import { HUMAN_HEIGHT } from './HumanScale.js';
+import { UNITS_PER_METRE } from '@cityzen/shared';
 
 /** Passenger cars leave room in a half-cell lane, making streets feel full-sized.
  * Shared by traffic, imported models, and the player. A model's own scale (see
@@ -6,8 +6,8 @@ import { HUMAN_HEIGHT } from './HumanScale.js';
  * cabin tables are written against. */
 export const CAR_SCALE = 0.65;
 
-/** Street world units per metre: HUMAN_HEIGHT is a 1.70 m adult, so one unit is ~12 m. */
-export const UNITS_PER_METRE = HUMAN_HEIGHT / 1.70;
+/** Street world units per metre: one cell is CELL_METRES (12 m). */
+export { UNITS_PER_METRE };
 
 /**
  * Real bumper-to-bumper lengths, in metres, of the vehicles the street models depict.

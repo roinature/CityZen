@@ -1,6 +1,6 @@
 import { strFromU8, strToU8 } from 'fflate';
 import {
-  BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, CELL_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
+  BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, TERRAIN_SAMPLE_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
   createEmptyGrid, getSite, isFarmUse, isHeading, isTileInRegion,
   type CityState, type PlacedBuilding, type ResourceState, type SerializedPerson,
 } from '@cityzen/shared';
@@ -47,7 +47,7 @@ export interface TownCartLabel { id: string; title: string; map: MapFile }
 export async function labelTownCart(towns: readonly TownRecord[], exportedAt = Date.now()): Promise<TownCartLabel> {
   if (!towns.length) throw new CartError('There is no town to export');
   const map: MapFile = {
-    format: 'cityzen-map', version: 1, exportedAt, cellMetres: CELL_METRES, legend: MAP_LEGEND,
+    format: 'cityzen-map', version: 1, exportedAt, cellMetres: TERRAIN_SAMPLE_METRES, legend: MAP_LEGEND,
     towns: await Promise.all(towns.map(town => describeTown(town.city, town.residents.length))),
   };
   const title = towns.length === 1 ? towns[0].city.name : `CityZen map: ${towns.length} towns`;

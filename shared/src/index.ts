@@ -91,7 +91,7 @@ export {
 export { resolveRoundaboutType, resolveRoundaboutPlacement, getRoundaboutGeometry } from './logic/roundabouts.js';
 
 // Constants
-export { DEFAULT_GRID_SIZE, CELL_SIZE } from './constants/grid.js';
+export { DEFAULT_GRID_SIZE, CELL_SIZE, CELL_METRES, UNITS_PER_METRE } from './constants/grid.js';
 export {
   TICK_INTERVAL_MS, INITIAL_RESOURCES, AUTO_SAVE_INTERVAL_MS,
   MIN_TAX_RATE, MAX_TAX_RATE, TAX_RATE_STEP,

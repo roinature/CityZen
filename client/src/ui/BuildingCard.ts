@@ -1,5 +1,5 @@
 import {
-  CELL_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
+  TERRAIN_SAMPLE_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
   formatMoney, formatYearly, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
@@ -628,7 +628,7 @@ export class BuildingCard {
 
     const subParts = [bridge ? `${bridge.cells}-tile span` : cat.label];
     if (building.farm) {
-      const acres = w * d * CELL_METRES ** 2 / 4046.8564224;
+      const acres = w * d * TERRAIN_SAMPLE_METRES ** 2 / 4046.8564224;
       subParts.push(`${w}×${d} tiles`, `${acres.toFixed(1)} acres`);
     } else if (isZone(building.type)) {
       const densityLabel = (building.density ?? ZoneDensity.MEDIUM);
