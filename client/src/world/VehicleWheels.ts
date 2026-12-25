@@ -3,7 +3,7 @@ import { POLICE_CAR_SCALE, TAXI_SCALE } from './CarScale.js';
 
 interface WheelSpec { x: number; y: number; z: number; radius: number; width: number; front: boolean }
 interface Wheel { steering: THREE.Group; spinner: THREE.Group; radius: number; front: boolean }
-export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'daf' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
+export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'daf' | 'daf-trailer' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
 interface Layout { wheels: WheelSpec[]; materials: RegExp; roundOnly?: RegExp }
 const axle = (x: number, y: number, z: number, radius: number, width: number, front: boolean): WheelSpec[] =>
   [-1, 1].map(side => ({ x, y, z: z * side, radius, width, front }));
@@ -20,13 +20,17 @@ const layouts: Record<WheelModel, Layout> = {
   // The replacement Ninja GLB: tyre centres measured on the loaded (x0.28) geometry.
   kawasaki: { wheels: [{ x: .0947, y: .0380, z: .0035, radius: .0415, width: .055, front: true }, { x: -.1013, y: .0372, z: .001, radius: .0408, width: .055, front: false }], materials: /^Ninja (black rubber and seat|alloy wheels and forks)$/ },
   gigant: { wheels: [{ x: .0838, y: .0562, z: 0, radius: .0562, width: .03, front: true }, { x: -.0838, y: .0562, z: 0, radius: .0562, width: .03, front: false }], materials: /^(Tires|Rims|Rims2|Flat_black\.glossy|Flat_black|Material\.005|gigantDecal2|GIGANTLOGO\.001|blackdecal2|glossycolor|levers)$/ },
+  // DAF XF tractor (centred at x = 0 after shifting by -0.323): front steer axle + rear drive dualies.
   daf: { wheels: [
-    ...axle(.4175, .0325, .0643, .0325, .022, true),
-    { x: .2043, y: .0325, z: -.0643, radius: .0325, width: .022, front: false },
-    { x: .2043, y: .0325, z: -.0424, radius: .0325, width: .022, front: false },
-    { x: .2043, y: .0325, z: .0643, radius: .0325, width: .022, front: false },
-    { x: .2043, y: .0325, z: .0424, radius: .0325, width: .022, front: false },
-    ...[-.1595, -.2375, -.3155].flatMap(x => axle(x, .0341, .0614, .0341, .022, false)),
+    ...axle(.0945, .0325, .0643, .0325, .022, true),
+    { x: -.1187, y: .0325, z: -.0643, radius: .0325, width: .022, front: false },
+    { x: -.1187, y: .0325, z: -.0424, radius: .0325, width: .022, front: false },
+    { x: -.1187, y: .0325, z: .0643, radius: .0325, width: .022, front: false },
+    { x: -.1187, y: .0325, z: .0424, radius: .0325, width: .022, front: false },
+  ], materials: /^daf-rubber$/, roundOnly: /./ },
+  // DAF XF semi-trailer tri-axle in trailerPivot coordinates (origin at fifth-wheel kingpin).
+  'daf-trailer': { wheels: [
+    ...[-.3858, -.4638, -.5418].flatMap(x => axle(x, -.0369, .0614, .0341, .022, false)),
   ], materials: /^daf-rubber$/, roundOnly: /./ },
   // police-car.glb measurements, scaled as PoliceCar bakes it.
   police: { wheels: scaled(POLICE_CAR_SCALE, [...axle(.168, .038, .104, .038, .032, true), ...axle(-.164, .038, .104, .038, .032, false)]), materials: /^police-(tyre|rim|hub|brake)$/ },

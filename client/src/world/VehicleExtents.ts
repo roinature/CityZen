@@ -13,6 +13,17 @@ const extentsCache = new WeakMap<THREE.Object3D, Extents>();
 export function bodyExtents(mesh: THREE.Object3D): Extents {
   const cached = extentsCache.get(mesh);
   if (cached) return cached;
+  const rig = mesh.userData.articulated as { tractorExtents: Extents; trailerExtents: Extents } | undefined;
+  if (rig) {
+    // Overall combination half-length for traffic spacing (tractor + semi-trailer),
+    // independent of tractor-centred local origin or current articulation bend.
+    const extents: Extents = {
+      halfLength: rig.tractorExtents.halfLength + rig.trailerExtents.halfLength * 0.8,
+      halfWidth: Math.max(rig.tractorExtents.halfWidth, rig.trailerExtents.halfWidth),
+    };
+    extentsCache.set(mesh, extents);
+    return extents;
+  }
   mesh.updateMatrixWorld(true);
   const inverse = mesh.matrixWorld.clone().invert();
   const box = new THREE.Box3();

@@ -8,6 +8,7 @@ import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
+import { articulatedRigOf, resetArticulatedRig, stepArticulatedTrailer, syncArticulatedRig, updateTrailerPitch } from './ArticulatedTrailer.js';
 import { createTractor, loadTractor } from './Tractor.js';
 import { farmTractorSpot } from './FarmYard.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
@@ -64,7 +65,7 @@ import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
 import type { CrowdStriker } from './people/Crowd.js';
-import { placeOnGround } from './ground.js';
+import { groundAt, placeOnGround } from './ground.js';
 import { CarLights, LAMPS_OFF, type LampState } from './CarLights.js';
 
 const CAR_COLORS = [
@@ -746,8 +747,15 @@ export class CarManager {
     k.vz = along * fz + side * fx;
     car.x += k.vx * dt;
     car.z += k.vz * dt;
-    car.yaw += k.spin * dt;
+    const dYaw = k.spin * dt;
+    car.yaw += dYaw;
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
+    const rig = articulatedRigOf(car.mesh);
+    if (rig) {
+      stepArticulatedTrailer(rig, along * dt, dYaw);
+      updateTrailerPitch(rig, car.x, car.z, car.yaw, car.mesh.rotation.z, groundAt, dt, false);
+      syncArticulatedRig(rig);
+    }
     advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0, dt);
     if (!along && !side && !k.spin) car.knock = undefined;
   }
@@ -3290,6 +3298,7 @@ export class CarManager {
 
   private place(car: Car, dt = 0): void {
     const { xs, zs, ss } = car.path;
+    const prevX = car.x, prevZ = car.z, prevYaw = car.yaw;
     while (car.seg < ss.length - 2 && ss[car.seg + 1] <= car.s) car.seg++;
     const k = car.seg;
     const len = ss[k + 1] - ss[k];
@@ -3299,6 +3308,17 @@ export class CarManager {
     const heading = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]);
     car.yaw = dt > 0 ? car.yaw + angleDelta(car.yaw, heading) * (1 - Math.exp(-dt * 14)) : heading;
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
+    const rig = articulatedRigOf(car.mesh);
+    if (rig) {
+      if (dt <= 0) {
+        resetArticulatedRig(rig);
+      } else {
+        const ds = Math.hypot(car.x - prevX, car.z - prevZ);
+        stepArticulatedTrailer(rig, ds, angleDelta(prevYaw, car.yaw));
+        updateTrailerPitch(rig, car.x, car.z, car.yaw, car.mesh.rotation.z, groundAt, dt, false);
+        syncArticulatedRig(rig);
+      }
+    }
   }
 
   /**

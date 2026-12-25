@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_SCALE } from './CarScale.js';
+import { DAF_TRACTOR_CENTER_X } from './DafTruck.js';
 import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
 import { vehicleCabin } from './VehicleCabins.js';
 import { seatedWorker } from './people/SeatedWorkers.js';
@@ -24,8 +25,12 @@ const FIGURE_SCALE = EXPLORE_HUMAN_HEIGHT / FIGURE_HEIGHT;
 const REAR_ROW = .1;
 /** Top of a seated figure's head above its hips, in figure units. */
 const HEAD_TOP = .12;
-/** The DAF lorry's driving seat (hips), in its own units: the cab is the front tenth of the rig. */
-const DAF_SEAT = [.452, .13, .04] as const;
+/**
+ * The DAF lorry's driving seat (hips) in tractor-local units (shifted by -DAF_TRACTOR_CENTER_X):
+ * set back behind the steering wheel and down below the windshield sill so the driver's head
+ * frames cleanly inside the glass and their legs/feet stay tucked inside the cab footwell.
+ */
+const DAF_SEAT = [.416 - DAF_TRACTOR_CENTER_X, .106, .038] as const;
 /** Scale of the wrapper every service vehicle is drawn in (see createServiceVehicleMesh). */
 const SERVICE_SCALE = .9;
 /**
