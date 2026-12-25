@@ -8,7 +8,7 @@ import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
-import { articulatedRigOf, resetArticulatedRig, stepArticulatedTrailer, syncArticulatedRig, updateTrailerPitch } from './ArticulatedTrailer.js';
+import { articulatedRigOf, resetArticulatedRig, stepArticulatedTrailer, syncArticulatedRig, trailerWorldPose, updateTrailerPitch } from './ArticulatedTrailer.js';
 import { createTractor, loadTractor } from './Tractor.js';
 import { farmTractorSpot } from './FarmYard.js';
 import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
@@ -65,7 +65,7 @@ import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
 import type { CrowdStriker } from './people/Crowd.js';
-import { groundAt, placeOnGround } from './ground.js';
+import { alignTrailerToRoad, groundAt, pitchOf, placeOnGround } from './ground.js';
 import { CarLights, LAMPS_OFF, type LampState } from './CarLights.js';
 
 const CAR_COLORS = [
@@ -753,8 +753,10 @@ export class CarManager {
     const rig = articulatedRigOf(car.mesh);
     if (rig) {
       stepArticulatedTrailer(rig, along * dt, dYaw);
-      updateTrailerPitch(rig, car.x, car.z, car.yaw, car.mesh.rotation.z, groundAt, dt, false);
+      updateTrailerPitch(rig, car.x, car.z, car.yaw, pitchOf(car.mesh), groundAt, dt, false);
       syncArticulatedRig(rig);
+      const tp = trailerWorldPose(car.x, car.z, car.yaw, rig);
+      alignTrailerToRoad(rig.pivot, car.yaw, rig.deltaYaw, tp.centerX, tp.centerZ, groundAt, CAR_REACH);
     }
     advanceVehicleWheels(car.mesh, along * dt * CELL_SIZE, 0, dt);
     if (!along && !side && !k.spin) car.knock = undefined;
@@ -3315,8 +3317,10 @@ export class CarManager {
       } else {
         const ds = Math.hypot(car.x - prevX, car.z - prevZ);
         stepArticulatedTrailer(rig, ds, angleDelta(prevYaw, car.yaw));
-        updateTrailerPitch(rig, car.x, car.z, car.yaw, car.mesh.rotation.z, groundAt, dt, false);
+        updateTrailerPitch(rig, car.x, car.z, car.yaw, pitchOf(car.mesh), groundAt, dt, false);
         syncArticulatedRig(rig);
+        const tp = trailerWorldPose(car.x, car.z, car.yaw, rig);
+        alignTrailerToRoad(rig.pivot, car.yaw, rig.deltaYaw, tp.centerX, tp.centerZ, groundAt, CAR_REACH);
       }
     }
   }
