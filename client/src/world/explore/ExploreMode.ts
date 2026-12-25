@@ -750,6 +750,7 @@ export class ExploreMode {
   setWallet(wallet: PlayerWallet, parent: HTMLElement): void {
     this.wallet = wallet;
     this.world.wallet = wallet;
+    this.gunfire.onCashPrize = amount => wallet.earn(amount);
     setActiveWallet(wallet);
     this.shopPanel = new ShopPanel(parent, wallet);
     this.shopPanel.onClose = () => this.releaseControls();

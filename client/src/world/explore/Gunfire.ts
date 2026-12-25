@@ -5,7 +5,7 @@ import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { bodyExtents } from '../VehicleExtents.js';
 import { GUN_SPECS, scatter, traceShot, type ShotCar, type ShotPerson, type ShotScene, type Vec3 } from './Ballistics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import type { GunShape } from './PlayerWallet.js';
+import { formatCash, type GunShape } from './PlayerWallet.js';
 
 /** Someone out walking, as the crowd keeps them. */
 export interface GunWalker {
@@ -32,11 +32,16 @@ const CAR_DENT = 0.14;
 const TRACER_SECONDS = 0.07;
 const FLASH_SECONDS = 0.05;
 const PUFF_SECONDS = 0.4;
+const CASH_PRIZE_CHANCE = 0.25;
+const CASH_PRIZE_AMOUNTS = [25, 50, 75, 100];
+const CASH_PRIZE_SECONDS = 1.25;
+const CASH_PRIZE_RISE = 0.12;
 const TRACERS = 24;
 const PUFFS = 32;
 
 interface Tracer { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }
 interface Puff { sprite: THREE.Sprite; material: THREE.SpriteMaterial; age: number; size: number; rise: number }
+interface CashPrize { sprite: THREE.Sprite; age: number; startY: number }
 
 /** A soft round dot, for flashes, sparks and dust. */
 function dotTexture(): THREE.Texture {
@@ -63,10 +68,13 @@ export class Gunfire {
   onShot: ((weight: number) => void) | null = null;
   /** Told each time a bullet brings someone down. */
   onVictim: (() => void) | null = null;
+  /** Credits a cash prize for a successful player shot. */
+  onCashPrize: ((amount: number) => void) | null = null;
   private dot = dotTexture();
   private streak = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
   private tracers: Tracer[] = [];
   private puffs: Puff[] = [];
+  private cashPrizes: CashPrize[] = [];
   private nextTracer = 0;
   private nextPuff = 0;
   private flash: Puff;
@@ -150,7 +158,10 @@ export class Gunfire {
       this.streakTo(muzzle, end);
       const flat = Math.hypot(way.x, way.z) || 1;
       if (hit.kind === 'person') {
-        if (this.targets?.shoot(walkers[hit.index], way.x / flat, way.z / flat, spec.power)) this.onVictim?.();
+        if (this.targets?.shoot(walkers[hit.index], way.x / flat, way.z / flat, spec.power)) {
+          this.onVictim?.();
+          this.tryCashPrize(people[hit.index]);
+        }
         // Down already: the rest of a shotgun's pellets fly on past.
         people[hit.index].x = Infinity;
       } else if (hit.kind === 'car') {
@@ -254,7 +265,58 @@ export class Gunfire {
     p.material.needsUpdate = true;
   }
 
+  private tryCashPrize(person: ShotPerson): void {
+    if (!this.onCashPrize || Math.random() >= CASH_PRIZE_CHANCE) return;
+    const amount = CASH_PRIZE_AMOUNTS[Math.floor(Math.random() * CASH_PRIZE_AMOUNTS.length)];
+    this.onCashPrize(amount);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.font = 'bold 58px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#123321';
+    ctx.fillStyle = '#afff9e';
+    const label = `+${formatCash(amount)}`;
+    ctx.strokeText(label, 128, 42);
+    ctx.fillText(label, 128, 42);
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+    const sprite = new THREE.Sprite(material);
+    const startY = person.base + person.height + 0.015;
+    sprite.position.set(person.x * CELL_SIZE, startY, person.z * CELL_SIZE);
+    sprite.scale.set(0.16, 0.05, 1);
+    this.group.add(sprite);
+    this.cashPrizes.push({ sprite, age: 0, startY });
+  }
+
+  private removeCashPrize(index: number): void {
+    const { sprite } = this.cashPrizes[index];
+    sprite.removeFromParent();
+    sprite.material.map?.dispose();
+    sprite.material.dispose();
+    this.cashPrizes.splice(index, 1);
+  }
+
   update(dt: number): void {
+    for (let i = this.cashPrizes.length - 1; i >= 0; i--) {
+      const prize = this.cashPrizes[i];
+      prize.age += dt;
+      const progress = prize.age / CASH_PRIZE_SECONDS;
+      if (progress >= 1) {
+        this.removeCashPrize(i);
+        continue;
+      }
+      prize.sprite.position.y = prize.startY + CASH_PRIZE_RISE * (1 - (1 - progress) ** 2);
+      prize.sprite.material.opacity = Math.min(1, (1 - progress) / 0.4);
+    }
     for (const t of this.tracers) {
       if (t.age === Infinity) continue;
       t.age += dt;
@@ -287,6 +349,7 @@ export class Gunfire {
 
   /** Puts out whatever is still in the air, as when the trip ends. */
   clear(): void {
+    for (let i = this.cashPrizes.length - 1; i >= 0; i--) this.removeCashPrize(i);
     for (const t of this.tracers) { t.age = Infinity; t.mesh.visible = false; }
     for (const p of [...this.puffs, this.flash]) { p.age = Infinity; p.sprite.visible = false; }
   }
