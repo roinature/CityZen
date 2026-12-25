@@ -23,7 +23,7 @@ import { preloadExplorer } from './PersonAvatar.js';
 import { BoatTraveller } from './BoatTraveller.js';
 import { RideTraveller } from './RideTraveller.js';
 import { TrainTraveller } from './TrainTraveller.js';
-import { groundAt } from '../ground.js';
+import { groundAt, tunnelCeilingAt } from '../ground.js';
 import { CameraOrbit, HoverLook, clampZoom } from './CameraOrbit.js';
 import type { CameraShot, EngineState, ExploreInput, ExploreKind, Handoff, Traveller } from './types.js';
 import type { ExploreSession } from './ExploreSession.js';
@@ -190,6 +190,7 @@ export class ExploreMode {
   /** E was pressed (or the touch button tapped) since the last frame. */
   private usePending = false;
   private doorPending = false;
+  private garagePending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
   /** Touchpad-friendly hover-to-look without holding a mouse button down. */
@@ -1403,7 +1404,9 @@ export class ExploreMode {
     for (const kind of [handoff.kind, handoff.fallback]) {
       if (!kind) continue;
       const candidate = this.create(kind, handoff.target, !!handoff.bike, handoff.plane);
-      const ok = candidate instanceof CarTraveller && handoff.bike
+      const ok = candidate instanceof CarTraveller && handoff.fireTruck
+        ? candidate.board(this.world, this.world.traffic.spawnDrivenFireTruck(handoff.x, handoff.z, handoff.yaw))
+        : candidate instanceof CarTraveller && handoff.bike
         ? candidate.rideStreetBike(this.world, handoff.bike)
         : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
@@ -1769,6 +1772,7 @@ export class ExploreMode {
       throttleDown: k.throttleDown || t.throttleDown,
       use: this.usePending,
       door: this.doorPending,
+      garage: this.garagePending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim,
       lookX: this.look.x,
@@ -1788,6 +1792,7 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
+    this.garagePending = false;
     if (traveller.handoff) {
       this.switchTo(traveller.handoff);
       // A failed handoff stays put; the traveller cleared nothing, so drop the request.
@@ -1934,6 +1939,9 @@ export class ExploreMode {
         break;
       case 'KeyL':
         if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleLaser();
+        break;
+      case 'KeyO':
+        if (down && !e.repeat) this.garagePending = true;
         break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();
@@ -2452,6 +2460,17 @@ export class ExploreMode {
     if (!rigid && traveller.kind !== 'walk') {
       this.orbit.apply(this.shot, traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
       position.y = Math.max(position.y, groundAt(position.x / CELL_SIZE, position.z / CELL_SIZE) + 0.1);
+    }
+    // Keep street-view cameras below the vaulted ceiling when driving or walking through a hill tunnel.
+    const camCeil = tunnelCeilingAt(position.x / CELL_SIZE, position.z / CELL_SIZE);
+    const playerCeil = tunnelCeilingAt(traveller.x, traveller.z);
+    const ceil = camCeil !== null && playerCeil !== null
+      ? Math.min(camCeil, playerCeil)
+      : (camCeil ?? playerCeil);
+    if (ceil !== null) {
+      const maxCamY = ceil - 0.08;
+      if (position.y > maxCamY) position.y = maxCamY;
+      if (look.y > maxCamY) look.y = maxCamY;
     }
     const ease = this.snapCamera || rigid ? 1 : 1 - Math.exp(-dt * (this.shot.follow ?? 10));
     this.camPos.lerp(position, ease);

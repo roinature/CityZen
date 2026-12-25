@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { BuildingInterior } from './BuildingInterior.js';
+import { BuildingInterior, type BayTruck } from './BuildingInterior.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { BuildingType, CELL_SIZE } from '@cityzen/shared';
@@ -429,7 +429,92 @@ export class WalkTraveller implements Traveller {
     return boat ? { target: boat, vessel: true } : null;
   }
 
+  // ── Fire station apparatus bay: climb into the engine, open the bay door, drive out ──
+
+  /** Seated in a fire engine inside the apparatus bay. */
+  private bayDrive: { truck: BayTruck; v: number; blocked: 'door' | null } | null = null;
+
+  /** Whether the player is driving the fire engine inside the station. */
+  get drivingBayTruck(): boolean {
+    return !!this.bayDrive;
+  }
+
+  private updateBayDrive(dt: number, input: ExploreInput): void {
+    const drive = this.bayDrive!;
+    const interior = this.interior;
+    interior.updateBayDoor(dt);
+    if (input.garage) interior.toggleBayDoor();
+    const truck = drive.truck;
+    if (input.use && Math.abs(drive.v) < 0.05) {
+      // Climb back out beside the driver's door.
+      const spot = interior.driverDoorSpot(truck);
+      this.bayDrive = null;
+      this.x = spot.x;
+      this.z = spot.z;
+      this.v = 0;
+      this.character.reset();
+      this.figure.visible = this.view !== 1;
+      this.cameraCut = true;
+      this.pose();
+      return;
+    }
+    const top = 0.22, accel = 0.25;
+    const throttle = Number(input.forward) - Number(input.back);
+    if (input.action) drive.v = approach(drive.v, 0, 0.8 * dt);
+    else if (throttle > 0) drive.v = Math.min(top, drive.v + accel * dt);
+    else if (throttle < 0) drive.v = Math.max(-top * 0.45, drive.v - accel * dt);
+    else drive.v = approach(drive.v, 0, 0.3 * dt);
+    let yaw = truck.yaw;
+    const steer = Number(input.left) - Number(input.right);
+    if (steer && Math.abs(drive.v) > 0.005) yaw += steer * 1.1 * dt * Math.sign(drive.v);
+    const pose = interior.truckPose(truck);
+    const nx = pose.x + Math.cos(yaw) * drive.v * dt;
+    const nz = pose.z - Math.sin(yaw) * drive.v * dt;
+    const result = drive.v !== 0 || yaw !== truck.yaw ? interior.moveBayTruck(truck, nx, nz, yaw) : null;
+    drive.blocked = result === 'door' ? 'door' : null;
+    if (result === 'door' || result === 'blocked') drive.v = 0;
+    if (result === 'out') {
+      const exit = interior.bayExitPose();
+      if (exit) {
+        this.bayDrive = null;
+        this.outside = null;
+        this.exitFace = null;
+        interior.leave();
+        this.character.reset();
+        this.handoff = { kind: 'drive', x: exit.x, z: exit.z, yaw: exit.yaw, exact: true, fireTruck: true };
+        return;
+      }
+    }
+    const seat = interior.driverSeat(truck);
+    this.x = seat.x;
+    this.z = seat.z;
+    this.face(seat.yaw);
+    this.v = drive.v;
+    this.character.carPose(1, 0);
+    this.pose();
+  }
+
+  private bayPrompt(): string | null {
+    const interior = this.interior;
+    if (!this.outside || !interior.hasFireBay) return null;
+    if (this.bayDrive) {
+      const door = interior.bayDoorOpening ? 'O: close bay door' : 'O: open bay door';
+      const blocked = this.bayDrive.blocked ? 'Bay door closed · ' : '';
+      return blocked + 'Fire engine · W/S drive · A/D steer · ' + door + ' · E: climb out · V camera';
+    }
+    if (interior.storeyId !== 'ground' && interior.storeyId !== undefined) return null;
+    const truck = interior.fireTruckNear(this.x, this.z);
+    if (truck) return 'E: climb into fire truck';
+    if (interior.atBayDoorSwitch(this.x, this.z)) return interior.bayDoorOpening ? 'E: close bay door' : 'E: open bay door';
+    if (interior.inFireBay(this.x, this.z)) {
+      return 'Apparatus bay · E at the fire truck to climb in · ' + (interior.bayDoorOpening ? 'O: close' : 'O: open') + ' bay door · E at ground door to exit';
+    }
+    return null;
+  }
+
   prompt(): string | null {
+    const bay = this.bayPrompt();
+    if (bay) return bay;
     if (this.boarding) return this.boarding.phase === 'approach' ? 'Walking to the door…'
       : this.boarding.open ? 'Opening door…' : 'Closing door…';
     if (this.outside) {
@@ -478,6 +563,11 @@ export class WalkTraveller implements Traveller {
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
     this.world = world;
     this.indoorDt = dt;
+    if (this.bayDrive && (!this.outside || !this.interior.hasFireBay)) this.bayDrive = null;
+    if (this.bayDrive) {
+      this.updateBayDrive(dt, input);
+      return;
+    }
     if (this.outside && this.interior.entrance) {
       const previous = this.interior.entrance;
       const current = world.obstacles.entrance(previous.key);
@@ -552,7 +642,34 @@ export class WalkTraveller implements Traveller {
         return;
       }
     }
-    if (this.outside) this.interior.update(dt, this.x, this.z);
+    if (this.outside) {
+      this.interior.update(dt, this.x, this.z);
+      this.interior.updateBayDoor(dt);
+    }
+    if (this.outside && this.interior.hasFireBay && this.interior.storeyId === "ground") {
+      if (input.garage && this.interior.inFireBay(this.x, this.z)) {
+        this.interior.toggleBayDoor();
+        return;
+      }
+      if (input.use) {
+        const truck = this.interior.fireTruckNear(this.x, this.z);
+        if (truck && !this.interior.atExit(this.x, this.z)) {
+          this.bayDrive = { truck, v: 0, blocked: null };
+          const seat = this.interior.driverSeat(truck);
+          this.x = seat.x;
+          this.z = seat.z;
+          this.face(seat.yaw);
+          this.v = 0;
+          this.cameraCut = true;
+          this.pose();
+          return;
+        }
+        if (this.interior.atBayDoorSwitch(this.x, this.z) && !this.interior.atExit(this.x, this.z)) {
+          this.interior.toggleBayDoor();
+          return;
+        }
+      }
+    }
     // A closed shop's door stays shut.
     if (input.use && this.door?.shop && !world.shopOpen(this.door.shop)) {
       this.v = 0;
@@ -1226,6 +1343,31 @@ export class WalkTraveller implements Traveller {
   }
 
   shot(view: number, out: CameraShot): void {
+    if (this.bayDrive && this.outside) {
+      const truck = this.bayDrive.truck;
+      const pose = this.interior.truckPose(truck);
+      const cx = pose.x * CELL_SIZE, cz = pose.z * CELL_SIZE;
+      const fx = Math.cos(pose.yaw), fz = -Math.sin(pose.yaw);
+      const floor = this.interior.floor;
+      this.figure.visible = false;
+      if (view === 1) {
+        // From the driver's seat, looking out through the windscreen.
+        out.position.set(cx + fx * truck.halfLength * 0.55 * CELL_SIZE, floor + 0.17, cz + fz * truck.halfLength * 0.55 * CELL_SIZE);
+        out.look.set(cx + fx * 3, floor + 0.14, cz + fz * 3);
+        out.rigid = true;
+      } else {
+        const back = (truck.halfLength + (view === 2 ? 0.25 : 0.55)) * CELL_SIZE;
+        const high = floor + (view === 2 ? 0.75 : 0.36);
+        out.position.set(cx - fx * back, high, cz - fz * back);
+        out.look.set(cx + fx * 0.25 * CELL_SIZE, floor + 0.14, cz + fz * 0.25 * CELL_SIZE);
+        out.rigid = false;
+        out.follow = 8;
+      }
+      const playerPos = new THREE.Vector3(cx, floor + 0.1, cz);
+      this.interior.updateCutaway?.(out.position, playerPos, view === 1 ? 'eyes' : view === 2 ? "overhead" : "follow", this.cameraCut ? 1 : 0);
+      this.cameraCut = false;
+      return;
+    }
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
     this.zoom = out.zoom ?? 1;

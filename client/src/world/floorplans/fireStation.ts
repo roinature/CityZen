@@ -54,7 +54,7 @@ export const FIRE_STATION_PLAN: FloorPlan = {
         item('kitchenStove', -0.6, -0.84, 0.1, 0.075, 0.13),
         ...lockers(-0.84, [-0.15, 0.15, 0.245, 0.34]),
         block(-0.3, -0.84, 0.13, 0.07, 0.07, HOSE),
-        fireEngine(0.13, -0.04),
+        fireEngine(0.13, -0.03),
         block(0.8, -0.78, 0.08, 0.14, 0.2, HOSE),
         block(0.79, 0.25, 0.11, 0.32, 0.12, WOOD),
         block(0.79, -0.15, 0.1, 0.16, 0.2, CHROME),

@@ -13,6 +13,51 @@ import { SHOP_KEEPER, SHOP_SERVE, shopFloorPlan } from '../floorplans/shops.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import type { PlayerLook, ShopKind } from './PlayerWallet.js';
 
+/** Height of the apparatus bay door opening, in cells (3.7 m: clears the 2.84 m indoor engine). */
+export const BAY_DOOR_HEIGHT = 0.31;
+/** Seconds for the bay door to roll fully up or down. */
+const BAY_DOOR_SECONDS = 2.2;
+/** How far open the door must be for the engine to drive out. */
+export const BAY_DOOR_PASSABLE = 0.85;
+
+export interface BayTruck {
+  prop: InteriorProp;
+  model: THREE.Group | null;
+  solid: InteriorBox;
+  x: number;
+  z: number;
+  yaw: number;
+  home: { x: number; z: number };
+  halfLength: number;
+  halfWidth: number;
+  height: number;
+}
+
+interface FireBay {
+  doorX: number;
+  doorZ: number;
+  doorWidth: number;
+  room: PlanRect;
+  open: number;
+  target: number;
+  panels: Array<{ mesh: THREE.Mesh; baseY: number }>;
+  door: THREE.Group | null;
+  doorSolid: InteriorBox;
+  switchX: number;
+  trucks: BayTruck[];
+  planDoor: { x: number; z: number };
+}
+
+/**
+ * The truck's left-hand side, in interior coordinates. The model faces +X and its left is -Z.
+ * The mesh is turned by rotation.y = yaw (the plan's -PI/2 plus any steering), and a rotation
+ * by r carries model -Z to (-sin? ) ...: x' = x cos r + z sin r, z' = -x sin r + z cos r, so
+ * (0, -1) -> (-sin r, -cos r).
+ */
+function leftOf(yaw: number): [number, number] {
+  return [-Math.sin(yaw), -Math.cos(yaw)];
+}
+
 /** What each kind of shopkeeper wears behind the counter. */
 const KEEPER_LOOKS: Record<ShopKind, PlayerLook> = {
   clothes: { outfit: { jacket: 0x2e3136, shirt: 0xeeeae0, trousers: 0x2e3136 }, hair: { shade: 0x3a2a1f }, tattoos: [], clean: 1, gun: null },
@@ -249,6 +294,8 @@ export class BuildingInterior {
   /** Resolves after this visit's furniture has loaded (fallbacks remain on failure). */
   ready: Promise<void> = Promise.resolve();
   entrance: BuildingEntrance | null = null;
+  /** The apparatus bay's fire engines and roll-up door, on a fire station's ground floor. */
+  private bay: FireBay | null = null;
 
   constructor() {
     this.group.name = 'building-interior';
@@ -288,6 +335,7 @@ export class BuildingInterior {
     this.rooms = [];
     this.ceilingMeshes = [];
     this.wallMeshes = [];
+    this.bay = null;
     this.lights = [];
     this.cutawayMode = 'eyes';
     this.plan = null;
@@ -311,6 +359,8 @@ export class BuildingInterior {
       model.position.set(prop.x * CELL_SIZE - center.x * scale, (prop.y ?? 0) * CELL_SIZE - bounds.min.y * scale,
         prop.z * CELL_SIZE - center.z * scale);
       model.name = VEHICLES.has(prop.model) ? `interior-${prop.model}` : `kenney-${prop.model}`;
+      const bayTruck = this.bay?.trucks.find(t => t.prop === prop);
+      if (bayTruck) bayTruck.model = model;
       // Each visit owns its geometry/material copies; the shared source survives disposal.
       model.traverse(child => {
         if (child instanceof THREE.Mesh) {
@@ -600,6 +650,13 @@ export class BuildingInterior {
       const x = (along ? middle : wall.at) + dx, z = (along ? wall.at : middle) + dz;
       // Exact lengths keep each doorway as wide as the plan says.
       const w = along ? length : WALL, d = along ? WALL : length;
+      const bayDoor = along && wall.inward < 0 && floor.rooms.some(r => r.kind === 'vehicle-bay'
+        && Math.abs(r.z1 - wall.at) < 1e-6 && middle > r.x0 && middle < r.x1);
+      const fireBay = bayDoor && this.storey === 0 && floor.props.some(p => p.model === 'fire-truck');
+      if (fireBay) {
+        this.fireBayOpening(floor, wall, x, z, length, dx, dz, height);
+        continue;
+      }
       this.solids.push({ x, z, w, d });
       this.walls.push({ x, z, w, d });
       if (isBarred(floor.rooms, wall.axis, wall.at, middle)) {
@@ -607,8 +664,6 @@ export class BuildingInterior {
         continue;
       }
       this.box('partition', x, 0, z, w, height, d, wallShade(along));
-      const bayDoor = along && wall.inward < 0 && floor.rooms.some(r => r.kind === 'vehicle-bay'
-        && Math.abs(r.z1 - wall.at) < 1e-6 && middle > r.x0 && middle < r.x1);
       if (wall.exterior && length > 0.3 && !bayDoor) {
         const inset = wall.inward * (WALL / 2 + 0.003);
         const wx = x + (along ? 0 : inset), wz = z + (along ? inset : 0);
@@ -696,18 +751,113 @@ export class BuildingInterior {
   private engineDoor(room: PlanRoom, x: number, z: number, length: number, frame: number): void {
     const width = Math.min(length, room.x1 - room.x0) - 0.14;
     if (width <= 0) return;
-    this.box('engine-door-frame', x, 0, z, width + 0.04, 0.3, 0.004, frame);
-    for (let i = 0; i < 6; i++) {
-      const glazed = i === 4;
-      this.box(glazed ? 'engine-door-glazing' : 'engine-door-panel', x, 0.004 + i * 0.047, z - 0.004,
-        width, 0.043, 0.004, glazed ? 0xadd9e5 : 0xbfc7cb);
+    const bay = this.bay;
+    if (!bay || Math.abs(bay.doorX - x) > 1e-6) {
+      this.box('engine-door-frame', x, 0, z, width + 0.04, 0.3, 0.004, frame);
+      for (let i = 0; i < 6; i++) {
+        const glazed = i === 4;
+        this.box(glazed ? 'engine-door-glazing' : 'engine-door-panel', x, 0.004 + i * 0.047, z - 0.004,
+          width, 0.043, 0.004, glazed ? 0xadd9e5 : 0xbfc7cb);
+      }
+      return;
     }
+    // Fire bays: the sectional door lifts panel by panel into the header when opened.
+    const door = new THREE.Group();
+    door.name = 'engine-door';
+    this.group.add(door);
+    const panel = (name: string, px: number, y: number, pz: number, w: number, h: number, d: number, color: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * CELL_SIZE, h * CELL_SIZE, d * CELL_SIZE),
+        new THREE.MeshBasicMaterial({ color }));
+      mesh.name = name;
+      mesh.position.set(px * CELL_SIZE, (y + h / 2) * CELL_SIZE, pz * CELL_SIZE);
+      door.add(mesh);
+      return mesh;
+    };
+    for (const side of [-1, 1]) {
+      panel('engine-door-frame', x + side * (width / 2 + 0.01), 0, z, 0.02, BAY_DOOR_HEIGHT + 0.012, 0.006, frame);
+    }
+    panel('engine-door-frame', x, BAY_DOOR_HEIGHT, z, width + 0.04, 0.012, 0.006, frame);
+    const sections = 6, gap = 0.003;
+    const sectionH = (BAY_DOOR_HEIGHT - 0.004) / sections - gap;
+    for (let i = 0; i < sections; i++) {
+      const glazed = i === 4;
+      const mesh = panel(glazed ? 'engine-door-glazing' : 'engine-door-panel', x, 0.002 + i * (sectionH + gap), z - 0.004,
+        width, sectionH, 0.004, glazed ? 0xadd9e5 : 0xbfc7cb);
+      bay.panels.push({ mesh, baseY: mesh.position.y });
+    }
+    bay.door = door;
+    // A wall switch beside the door, on the bay side.
+    const sx = x + width / 2 + 0.06;
+    panel('bay-door-switch', sx, 0.1, z - 0.012, 0.018, 0.03, 0.008, 0x3b4248);
+    panel('bay-door-switch-button', sx, 0.112, z - 0.017, 0.008, 0.008, 0.004, 0xd32f2f);
+    bay.switchX = sx;
+  }
+
+  /**
+   * The street wall of a fire station's apparatus bay, with the bay door opening cut out of it:
+   * piers either side, a header above, and daylight and the driveway apron beyond the threshold.
+   */
+  private fireBayOpening(floor: PlanFloor, wall: { from: number; to: number }, x: number, z: number, length: number,
+    dx: number, dz: number, height: number): void {
+    const room = floor.rooms.find(r => r.kind === 'vehicle-bay' && Math.abs(r.z1 + dz - z) < 1e-6)!;
+    const cx = (room.x0 + room.x1) / 2 + dx;
+    const width = Math.min(length, room.x1 - room.x0) - 0.14;
+    const x0 = x - length / 2, x1 = x + length / 2;
+    const left = cx - width / 2, right = cx + width / 2;
+    const piece = (px: number, y: number, w: number, h: number, solid: boolean) => {
+      if (w <= 1e-6 || h <= 1e-6) return;
+      this.box('partition', px, y, z, w, h, WALL, wallShade(true));
+      this.walls.push({ x: px, z, w, d: WALL });
+      if (solid) this.solids.push({ x: px, z, w, d: WALL });
+    };
+    piece((x0 + left) / 2, 0, left - x0, height, true);
+    piece((right + x1) / 2, 0, x1 - right, height, true);
+    piece(cx, BAY_DOOR_HEIGHT, width, height - BAY_DOOR_HEIGHT, false);
+    // The closed door is solid; it stops blocking once it has lifted clear.
+    const doorSolid = { x: cx, z, w: width, d: WALL };
+    this.solids.push(doorSolid);
+    // Beyond the threshold: the apron, the street and a bright sky.
+    const out = z + WALL / 2;
+    const slab = (name: string, y: number, h: number, color: number, depth: number, dzOut: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry((width + 1.6) * CELL_SIZE, h * CELL_SIZE, depth * CELL_SIZE),
+        new THREE.MeshBasicMaterial({ color }));
+      mesh.name = name;
+      mesh.position.set(cx * CELL_SIZE, (y + h / 2) * CELL_SIZE, (out + dzOut) * CELL_SIZE);
+      this.group.add(mesh);
+    };
+    slab('bay-outside-apron', -0.03, 0.03, 0x9a9ea2, 0.9, 0.45);
+    slab('bay-outside-street', -0.03, 0.03, 0x6a6e72, 0.5, 1.15);
+    const backdrop = (name: string, y: number, h: number, color: number) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((width + 1.6) * CELL_SIZE, h * CELL_SIZE),
+        new THREE.MeshBasicMaterial({ color }));
+      mesh.name = name;
+      mesh.position.set(cx * CELL_SIZE, y * CELL_SIZE, (out + 1.38) * CELL_SIZE);
+      mesh.rotation.y = Math.PI;
+      this.group.add(mesh);
+    };
+    backdrop('bay-outside-sky', 0.57, 1.2, 0xbfe0ee);
+    backdrop('bay-outside-buildings', 0.08, 0.16, 0xd9cfc0);
+    this.bay = {
+      doorX: cx, doorZ: z, doorWidth: width,
+      room: { x0: room.x0 + dx, x1: room.x1 + dx, z0: room.z0 + dz, z1: room.z1 + dz },
+      open: 0, target: 0, panels: [], door: null, doorSolid, switchX: cx + width / 2 + 0.06, trucks: [],
+      planDoor: { x: (room.x0 + room.x1) / 2, z: room.z1 },
+    };
+  }
+
+  private bayTruck(prop: InteriorProp): void {
+    if (!this.bay) return;
+    this.bay.trucks.push({
+      prop, model: null, solid: prop, x: prop.x, z: prop.z, yaw: -Math.PI / 2,
+      home: { x: prop.x, z: prop.z }, halfLength: prop.d / 2, halfWidth: prop.w / 2, height: prop.h,
+    });
   }
 
   /** Solid props block the walker; those naming a model swap their box for it once loaded. */
   private addProps(props: Array<InteriorProp & { color?: number }>, generation: number, accent: number): void {
     const furniture = props.flatMap(prop => {
       if (prop.solid !== false) this.solids.push(prop);
+      if (prop.model === 'fire-truck' && this.storey === 0) this.bayTruck(prop);
       const fallback = this.box(prop.model ? `fallback-${prop.model}` : 'fixture',
         prop.x, prop.y ?? 0, prop.z, prop.w, prop.h, prop.d, prop.color ?? accent);
       return prop.model ? [this.furnish(prop, generation, fallback)] : [];
@@ -954,6 +1104,180 @@ export class BuildingInterior {
       }
     }
     return null;
+  }
+
+  /** Advances the bay door animation. */
+  updateBayDoor(dt: number): void {
+    const bay = this.bay;
+    if (!bay) return;
+    const before = bay.open;
+    const step = dt / BAY_DOOR_SECONDS;
+    bay.open = bay.target > bay.open ? Math.min(bay.target, bay.open + step) : Math.max(bay.target, bay.open - step);
+    if (bay.open === before) return;
+    const lift = bay.open * (BAY_DOOR_HEIGHT - 0.012) * CELL_SIZE;
+    for (const { mesh, baseY } of bay.panels) {
+      mesh.position.y = baseY + lift;
+      // Panels that have risen into the header roll out of sight above the opening.
+      const h = (mesh.geometry as THREE.BoxGeometry).parameters.height;
+      mesh.visible = mesh.position.y - h / 2 < BAY_DOOR_HEIGHT * CELL_SIZE - 0.002;
+    }
+    const index = this.solids.indexOf(bay.doorSolid);
+    if (bay.open >= BAY_DOOR_PASSABLE && index >= 0) this.solids.splice(index, 1);
+    if (bay.open < BAY_DOOR_PASSABLE && index < 0) this.solids.push(bay.doorSolid);
+  }
+
+  get hasFireBay(): boolean {
+    return !!this.bay && !!this.entrance;
+  }
+
+  /** 0 closed .. 1 fully open. */
+  get bayDoorOpen(): number {
+    return this.bay?.open ?? 0;
+  }
+
+  get bayDoorOpening(): boolean {
+    return !!this.bay && this.bay.target > 0.5;
+  }
+
+  toggleBayDoor(): boolean {
+    const bay = this.bay;
+    if (!bay) return false;
+    bay.target = bay.target > 0.5 ? 0 : 1;
+    return bay.target > 0.5;
+  }
+
+  private local(x: number, z: number): [number, number] {
+    return [x - this.entrance!.x, z - this.entrance!.z];
+  }
+
+  /** Whether (x, z) is inside the apparatus bay. */
+  inFireBay(x: number, z: number): boolean {
+    if (!this.bay || !this.entrance) return false;
+    const [lx, lz] = this.local(x, z);
+    const r = this.bay.room;
+    return lx >= r.x0 && lx <= r.x1 && lz >= r.z0 && lz <= r.z1;
+  }
+
+  /** The fire engine whose side (x, z) stands beside, close enough to climb in. */
+  fireTruckNear(x: number, z: number): BayTruck | null {
+    if (!this.bay || !this.entrance) return null;
+    const [lx, lz] = this.local(x, z);
+    let best: BayTruck | null = null, bestD = Infinity;
+    for (const t of this.bay.trucks) {
+      const ddx = lx - t.x, ddz = lz - t.z;
+      // Model +X (the nose) turned by rotation.y = yaw lands on (cos yaw, -sin yaw).
+      const along = ddx * Math.cos(t.yaw) - ddz * Math.sin(t.yaw);
+      const across = -(ddx * Math.sin(t.yaw) + ddz * Math.cos(t.yaw));
+      const ox = Math.max(Math.abs(along) - t.halfLength, 0), oz = Math.max(Math.abs(across) - t.halfWidth, 0);
+      const d = Math.hypot(ox, oz);
+      if (d < 0.16 && d < bestD) { best = t; bestD = d; }
+    }
+    return best;
+  }
+
+  /** Near the bay door or its wall switch, on foot. */
+  atBayDoorSwitch(x: number, z: number): boolean {
+    if (!this.bay || !this.entrance) return false;
+    const [lx, lz] = this.local(x, z);
+    const bay = this.bay;
+    if (Math.hypot(lx - bay.switchX, lz - bay.doorZ) < 0.16) return true;
+    return Math.abs(lz - bay.doorZ) < 0.2 && Math.abs(lx - bay.doorX) < bay.doorWidth / 2 + 0.05;
+  }
+
+  /** Where the driver climbs in and out: beside the cab door on the truck's left. */
+  driverDoorSpot(t: BayTruck): { x: number; z: number } {
+    const e = this.entrance!;
+    const [lx, lz] = leftOf(t.yaw);
+    const cab = t.halfLength * 0.55;
+    const fx = Math.cos(t.yaw), fz = -Math.sin(t.yaw);
+    const off = t.halfWidth + 0.07;
+    const spot = { x: e.x + t.x + lx * off + fx * cab, z: e.z + t.z + lz * off + fz * cab };
+    if (!this.blocked(spot.x, spot.z, 0.04)) return spot;
+    return { x: e.x + t.x - lx * off + fx * cab, z: e.z + t.z - lz * off + fz * cab };
+  }
+
+  /** The left-hand driver's seat in the cab. */
+  driverSeat(t: BayTruck): { x: number; z: number; yaw: number } {
+    const e = this.entrance!;
+    const [lx, lz] = leftOf(t.yaw);
+    const fx = Math.cos(t.yaw), fz = -Math.sin(t.yaw);
+    const cab = t.halfLength * 0.62;
+    return {
+      x: e.x + t.x + lx * t.halfWidth * 0.45 + fx * cab,
+      z: e.z + t.z + lz * t.halfWidth * 0.45 + fz * cab,
+      yaw: t.yaw,
+    };
+  }
+
+  truckPose(t: BayTruck): { x: number; z: number; yaw: number } {
+    const e = this.entrance!;
+    return { x: e.x + t.x, z: e.z + t.z, yaw: t.yaw };
+  }
+
+  truckHalfLength(t: BayTruck): number {
+    return t.halfLength;
+  }
+
+  /**
+   * Moves a bay engine to (nx, nz, yaw) in walker coordinates. Returns 'door' if something
+   * (the closed bay door, a wall or a prop) stopped it, 'out' once its nose reaches the open
+   * doorway, else null.
+   */
+  moveBayTruck(t: BayTruck, nx: number, nz: number, yaw: number): 'door' | 'out' | 'blocked' | null {
+    const bay = this.bay!, e = this.entrance!;
+    const lx = nx - e.x, lz = nz - e.z;
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    const rx = -fz, rz = fx;
+    const corners: Array<[number, number]> = [];
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      corners.push([lx + fx * t.halfLength * a + rx * t.halfWidth * b, lz + fz * t.halfLength * a + rz * t.halfWidth * b]);
+    }
+    const nose = Math.max(...corners.map(c => c[1]));
+    const doorPlane = bay.doorZ - WALL / 2;
+    const open = bay.open >= BAY_DOOR_PASSABLE;
+    const r = bay.room;
+    const inside = corners.every(([cx, cz]) => cx > r.x0 + 0.01 && cx < r.x1 - 0.01 && cz > r.z0 + 0.01);
+    const hits = this.solids.some(o => o !== t.solid && o !== bay.doorSolid && corners.some(([cx, cz]) =>
+      Math.abs(cx - o.x) < o.w / 2 && Math.abs(cz - o.z) < o.d / 2));
+    if (!inside || hits) return 'blocked';
+    if (nose > doorPlane - 0.002) {
+      if (!open) return 'door';
+      if (fz > 0.5) return 'out';
+      return 'blocked';
+    }
+    t.x = lx; t.z = lz; t.yaw = yaw;
+    this.placeBayTruck(t);
+    return null;
+  }
+
+  private placeBayTruck(t: BayTruck): void {
+    const c = Math.abs(Math.cos(t.yaw)), s = Math.abs(Math.sin(t.yaw));
+    t.solid.w = 2 * (t.halfLength * c + t.halfWidth * s);
+    t.solid.d = 2 * (t.halfLength * s + t.halfWidth * c);
+    t.solid.x = t.x; t.solid.z = t.z;
+    if (t.model) {
+      t.model.rotation.y = t.yaw;
+      t.model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(t.model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      t.model.position.x += t.x * CELL_SIZE - center.x;
+      t.model.position.z += t.z * CELL_SIZE - center.z;
+    }
+  }
+
+  /** Where the driven engine appears outside: on the apron in front of the bay, facing the street. */
+  bayExitPose(): { x: number; z: number; yaw: number } | null {
+    const entrance = this.entrance;
+    const plan = entrance?.floorPlan;
+    if (!entrance || !plan || !this.bay) return null;
+    const fx = entrance.fx, fz = entrance.fz;
+    const turn = (px: number, pz: number): [number, number] => [px * fz + pz * fx, -px * fx + pz * fz];
+    const [sx, sz] = turn(plan.streetDoor.x, plan.streetDoor.z);
+    const cx = entrance.x - fx * 0.028 - sx, cz = entrance.z - fz * 0.028 - sz;
+    const [bx, bz] = turn(this.bay.planDoor.x, this.bay.planDoor.z);
+    // Just outside the portal, nose toward the street.
+    const ahead = 0.36;
+    return { x: cx + bx + fx * ahead, z: cz + bz + fz * ahead, yaw: Math.atan2(-fz, fx) };
   }
 
   dispose(): void {

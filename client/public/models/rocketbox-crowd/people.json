@@ -5,7 +5,7 @@
   "bodies": {
     "female": {
       "bones": 0,
-      "rows": 308,
+      "rows": 310,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -52,11 +52,15 @@
           "frames": 36,
           "row": 272
         }
-      ]
+      ],
+      "seated": {
+        "driver": 308,
+        "passenger": 309
+      }
     },
     "male": {
-      "bones": 162624,
-      "rows": 311,
+      "bones": 163680,
+      "rows": 313,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -103,11 +107,15 @@
           "frames": 36,
           "row": 275
         }
-      ]
+      ],
+      "seated": {
+        "driver": 311,
+        "passenger": 312
+      }
     },
     "girl": {
-      "bones": 326832,
-      "rows": 275,
+      "bones": 328944,
+      "rows": 277,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -146,11 +154,15 @@
           "frames": 80,
           "row": 195
         }
-      ]
+      ],
+      "seated": {
+        "driver": 275,
+        "passenger": 276
+      }
     },
     "boy": {
-      "bones": 472032,
-      "rows": 275,
+      "bones": 475200,
+      "rows": 277,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -189,7 +201,11 @@
           "frames": 80,
           "row": 195
         }
-      ]
+      ],
+      "seated": {
+        "driver": 275,
+        "passenger": 276
+      }
     }
   },
   "clips": [],
@@ -200,14 +216,14 @@
       "texture": "female-adult-01",
       "vertices": 2620,
       "triangles": 3620,
-      "index": 617232,
+      "index": 621456,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 638952,
-      "normal": 670392,
-      "uv": 680872,
-      "joints": 701832,
-      "weights": 712312
+      "position": 643176,
+      "normal": 674616,
+      "uv": 685096,
+      "joints": 706056,
+      "weights": 716536
     },
     {
       "name": "female-adult-03",
@@ -215,14 +231,14 @@
       "texture": "female-adult-03",
       "vertices": 2876,
       "triangles": 3697,
-      "index": 722792,
+      "index": 727016,
       "indexType": "u16",
       "indexCount": 11091,
-      "position": 744976,
-      "normal": 779488,
-      "uv": 790992,
-      "joints": 814000,
-      "weights": 825504
+      "position": 749200,
+      "normal": 783712,
+      "uv": 795216,
+      "joints": 818224,
+      "weights": 829728
     },
     {
       "name": "female-adult-06",
@@ -230,14 +246,14 @@
       "texture": "female-adult-06",
       "vertices": 2431,
       "triangles": 3542,
-      "index": 837008,
+      "index": 841232,
       "indexType": "u16",
       "indexCount": 10626,
-      "position": 858260,
-      "normal": 887432,
-      "uv": 897156,
-      "joints": 916604,
-      "weights": 926328
+      "position": 862484,
+      "normal": 891656,
+      "uv": 901380,
+      "joints": 920828,
+      "weights": 930552
     },
     {
       "name": "female-adult-08",
@@ -245,14 +261,14 @@
       "texture": "female-adult-08",
       "vertices": 2610,
       "triangles": 3620,
-      "index": 936052,
+      "index": 940276,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 957772,
-      "normal": 989092,
-      "uv": 999532,
-      "joints": 1020412,
-      "weights": 1030852
+      "position": 961996,
+      "normal": 993316,
+      "uv": 1003756,
+      "joints": 1024636,
+      "weights": 1035076
     },
     {
       "name": "female-adult-11",
@@ -260,14 +276,14 @@
       "texture": "female-adult-11",
       "vertices": 3235,
       "triangles": 3620,
-      "index": 1041292,
+      "index": 1045516,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1063012,
-      "normal": 1101832,
-      "uv": 1114772,
-      "joints": 1140652,
-      "weights": 1153592
+      "position": 1067236,
+      "normal": 1106056,
+      "uv": 1118996,
+      "joints": 1144876,
+      "weights": 1157816
     },
     {
       "name": "female-adult-14",
@@ -275,14 +291,14 @@
       "texture": "female-adult-14",
       "vertices": 2697,
       "triangles": 3635,
-      "index": 1166532,
+      "index": 1170756,
       "indexType": "u16",
       "indexCount": 10905,
-      "position": 1188344,
-      "normal": 1220708,
-      "uv": 1231496,
-      "joints": 1253072,
-      "weights": 1263860
+      "position": 1192568,
+      "normal": 1224932,
+      "uv": 1235720,
+      "joints": 1257296,
+      "weights": 1268084
     },
     {
       "name": "male-adult-03",
@@ -290,14 +306,14 @@
       "texture": "male-adult-03",
       "vertices": 2386,
       "triangles": 3406,
-      "index": 1274648,
+      "index": 1278872,
       "indexType": "u16",
       "indexCount": 10218,
-      "position": 1295084,
-      "normal": 1323716,
-      "uv": 1333260,
-      "joints": 1352348,
-      "weights": 1361892
+      "position": 1299308,
+      "normal": 1327940,
+      "uv": 1337484,
+      "joints": 1356572,
+      "weights": 1366116
     },
     {
       "name": "male-adult-04",
@@ -305,14 +321,14 @@
       "texture": "male-adult-04",
       "vertices": 2683,
       "triangles": 3620,
-      "index": 1371436,
+      "index": 1375660,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1393156,
-      "normal": 1425352,
-      "uv": 1436084,
-      "joints": 1457548,
-      "weights": 1468280
+      "position": 1397380,
+      "normal": 1429576,
+      "uv": 1440308,
+      "joints": 1461772,
+      "weights": 1472504
     },
     {
       "name": "male-adult-06",
@@ -320,14 +336,14 @@
       "texture": "male-adult-06",
       "vertices": 2533,
       "triangles": 3620,
-      "index": 1479012,
+      "index": 1483236,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1500732,
-      "normal": 1531128,
-      "uv": 1541260,
-      "joints": 1561524,
-      "weights": 1571656
+      "position": 1504956,
+      "normal": 1535352,
+      "uv": 1545484,
+      "joints": 1565748,
+      "weights": 1575880
     },
     {
       "name": "male-adult-12",
@@ -335,14 +351,14 @@
       "texture": "male-adult-12",
       "vertices": 2083,
       "triangles": 3200,
-      "index": 1581788,
+      "index": 1586012,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1600988,
-      "normal": 1625984,
-      "uv": 1634316,
-      "joints": 1650980,
-      "weights": 1659312
+      "position": 1605212,
+      "normal": 1630208,
+      "uv": 1638540,
+      "joints": 1655204,
+      "weights": 1663536
     },
     {
       "name": "male-adult-13",
@@ -350,14 +366,14 @@
       "texture": "male-adult-13",
       "vertices": 2020,
       "triangles": 3200,
-      "index": 1667644,
+      "index": 1671868,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1686844,
-      "normal": 1711084,
-      "uv": 1719164,
-      "joints": 1735324,
-      "weights": 1743404
+      "position": 1691068,
+      "normal": 1715308,
+      "uv": 1723388,
+      "joints": 1739548,
+      "weights": 1747628
     },
     {
       "name": "male-adult-15",
@@ -365,14 +381,14 @@
       "texture": "male-adult-15",
       "vertices": 2251,
       "triangles": 3200,
-      "index": 1751484,
+      "index": 1755708,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1770684,
-      "normal": 1797696,
-      "uv": 1806700,
-      "joints": 1824708,
-      "weights": 1833712
+      "position": 1774908,
+      "normal": 1801920,
+      "uv": 1810924,
+      "joints": 1828932,
+      "weights": 1837936
     },
     {
       "name": "female-child-01",
@@ -381,14 +397,14 @@
       "texture": "female-child-01",
       "vertices": 2077,
       "triangles": 3200,
-      "index": 1842716,
+      "index": 1846940,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1861916,
-      "normal": 1886840,
-      "uv": 1895148,
-      "joints": 1911764,
-      "weights": 1920072
+      "position": 1866140,
+      "normal": 1891064,
+      "uv": 1899372,
+      "joints": 1915988,
+      "weights": 1924296
     },
     {
       "name": "female-child-02",
@@ -397,14 +413,14 @@
       "texture": "female-child-02",
       "vertices": 2151,
       "triangles": 3200,
-      "index": 1928380,
+      "index": 1932604,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1947580,
-      "normal": 1973392,
-      "uv": 1981996,
-      "joints": 1999204,
-      "weights": 2007808
+      "position": 1951804,
+      "normal": 1977616,
+      "uv": 1986220,
+      "joints": 2003428,
+      "weights": 2012032
     },
     {
       "name": "male-child-01",
@@ -413,14 +429,14 @@
       "texture": "male-child-01",
       "vertices": 2040,
       "triangles": 3200,
-      "index": 2016412,
+      "index": 2020636,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 2035612,
-      "normal": 2060092,
-      "uv": 2068252,
-      "joints": 2084572,
-      "weights": 2092732
+      "position": 2039836,
+      "normal": 2064316,
+      "uv": 2072476,
+      "joints": 2088796,
+      "weights": 2096956
     },
     {
       "name": "male-child-02",
@@ -429,14 +445,14 @@
       "texture": "male-child-02",
       "vertices": 2183,
       "triangles": 3200,
-      "index": 2100892,
+      "index": 2105116,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 2120092,
-      "normal": 2146288,
-      "uv": 2155020,
-      "joints": 2172484,
-      "weights": 2181216
+      "position": 2124316,
+      "normal": 2150512,
+      "uv": 2159244,
+      "joints": 2176708,
+      "weights": 2185440
     }
   ],
   "textures": {

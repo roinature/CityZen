@@ -49,6 +49,8 @@ interface PeopleData {
     /** This body's own clips, where the pack's are not shared. */
     clips?: ClipData[];
     landmarks?: { shoulder: number; wrist: number; neck: number; waist: number; hip: number; ankle: number };
+    /** Still rows for riding in a car, hips at the origin (see SeatedCrowd). */
+    seated?: Record<'driver' | 'passenger', number>;
   }>;
   /** Clips every body has, unless it brings its own. */
   clips: ClipData[];

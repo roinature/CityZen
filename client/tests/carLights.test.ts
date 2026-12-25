@@ -12,7 +12,8 @@ registerHooks({
   },
 });
 
-const { CarLights, layoutOf, LAMPS_OFF, MODEL_LAMPS } = await import('../src/world/CarLights.ts');
+const { CarLights, layoutOf, lensOf, LAMPS_OFF, MODEL_LAMPS } = await import('../src/world/CarLights.ts');
+const { FRONT_SIGNAL_LENSES, HEADLIGHT_LENSES, REAR_SIGNAL_LENSES, TAIL_LENSES, paneGeometry } = await import('../src/world/LampLenses.ts');
 
 /** A box car 4 long, 1 high and 2 wide, nose towards +x, wheels on y = 0. */
 function boxCar(): THREE.Group {
@@ -44,20 +45,21 @@ test('by day tail lamps are lit (brake lamps brighter and larger) and headlights
   const car = boxCar();
   scene.add(car);
 
-  const lamps = scene.getObjectByName('car-lamps') as THREE.InstancedMesh;
-  const red = (i: number) => new THREE.Color().fromArray(lamps.instanceColor!.array, i * 3).r;
-  const size = (i: number) => new THREE.Vector3().setFromMatrixScale(new THREE.Matrix4().fromArray(lamps.instanceMatrix.array, i * 16)).y;
+  const lamps = () => scene.getObjectByName('car-taillights') as THREE.InstancedMesh;
+  const red = (i: number) => new THREE.Color().fromArray(lamps().instanceColor!.array, i * 3).r;
+  const size = (i: number) => new THREE.Vector3().setFromMatrixScale(new THREE.Matrix4().fromArray(lamps().instanceMatrix.array, i * 16)).y;
 
   lights.begin();
   lights.add(car, LAMPS_OFF);
   lights.end();
-  assert.equal(drawn(scene, 'car-lamps'), 2, 'two tail lamps, no headlights');
+  assert.equal(drawn(scene, 'car-taillights'), 2, 'two tail lamps');
+  assert.equal(scene.getObjectByName('car-headlights'), undefined, 'no headlights');
   const tail = { red: red(0), size: size(0) };
 
   lights.begin();
   lights.add(car, { brake: true, left: false, right: false });
   lights.end();
-  assert.equal(drawn(scene, 'car-lamps'), 2);
+  assert.equal(drawn(scene, 'car-taillights'), 2);
   assert.ok(red(0) > tail.red && size(0) > tail.size, 'brake lamps brighter and larger');
   assert.equal(drawn(scene, 'car-beams'), 0, 'no pools of light by day');
 
@@ -66,7 +68,8 @@ test('by day tail lamps are lit (brake lamps brighter and larger) and headlights
     lights.begin();
     lights.add(car, LAMPS_OFF);
     lights.end();
-    assert.equal(drawn(scene, 'car-lamps'), 4, 'headlights too');
+    assert.equal(drawn(scene, 'car-taillights'), 2);
+    assert.equal(drawn(scene, 'car-headlights'), 2, 'headlights too');
     assert.equal(drawn(scene, 'car-beams'), 0);
   } finally {
     CarLights.dayHeadlights = false;
@@ -99,4 +102,132 @@ test('every hand-placed layout keeps its lamps on the body: front lamps ahead, r
     assert.ok(l.frontLeft.z < 0 && l.frontRight.z > 0 && l.rearLeft.z < 0 && l.rearRight.z > 0, `${name} sides`);
   }
   assert.equal(Object.keys(MODEL_LAMPS).length, 11);
+});
+
+test('a model with headlight glass lights that glass: in its shape, on its surface, and nothing around it', () => {
+  // A taxi's nose: body with a clear lens on each side, sloping back towards the outside.
+  const taxi = new THREE.Group();
+  taxi.name = 'yellow-cab';
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.18), new THREE.MeshBasicMaterial({ name: 'taxi-paint' }));
+  body.position.y = 0.05;
+  taxi.add(body);
+  assert.equal(lensOf(taxi, 'head'), null, 'no lens before the model has one');
+
+  const slope = (z: number) => 0.24 - Math.abs(z) * 0.1;
+  for (const side of [-1, 1]) {
+    const glass = new THREE.PlaneGeometry(0.03, 0.01, 4, 1).rotateY(Math.PI / 2);
+    const p = glass.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i) + side * 0.0535;
+      p.setXYZ(i, slope(z), p.getY(i) + 0.0595, z);
+    }
+    taxi.add(new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ name: 'taxi-lens-clear' })));
+  }
+  const lens = lensOf(taxi, 'head')!, p = lens.getAttribute('position');
+  for (let i = 0; i < p.count; i++) assert.ok(Math.abs(p.getX(i) - slope(p.getZ(i))) < 1e-6, 'lies on the glass');
+  lens.computeBoundingBox();
+  assert.ok(Math.abs(lens.boundingBox!.max.z - 0.0685) < 1e-6 && Math.abs(lens.boundingBox!.min.z + 0.0685) < 1e-6);
+
+  const scene = new THREE.Scene(), lights = new CarLights(scene);
+  scene.add(taxi);
+  CarLights.dayHeadlights = true;
+  try {
+    lights.begin();
+    lights.add(taxi, LAMPS_OFF);
+    lights.end();
+  } finally {
+    CarLights.dayHeadlights = false;
+  }
+  assert.equal(drawn(scene, 'car-headlights'), 1, 'both lamps of a car are one instance');
+});
+
+test('an articulated truck lights the lenses of its trailer, which turn with it', () => {
+  const truck = new THREE.Group(), pivot = new THREE.Group();
+  truck.name = 'daf-xf-2013';
+  pivot.position.set(-0.116, 0.071, 0);
+  truck.userData.trailerPivot = pivot;
+  truck.add(pivot);
+  truck.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.18), new THREE.MeshBasicMaterial({ name: 'daf-cab' })));
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.008, 0.024), new THREE.MeshBasicMaterial({ name: 'daf-red' }));
+    lamp.position.set(-0.7229, -0.024, side * 0.054);
+    pivot.add(lamp);
+  }
+  pivot.rotation.y = 0.5;
+  const scene = new THREE.Scene(), lights = new CarLights(scene);
+  scene.add(truck);
+  lights.begin();
+  lights.add(truck, LAMPS_OFF);
+  lights.end();
+  const lit = scene.getObjectByName('car-taillights') as THREE.InstancedMesh;
+  assert.equal(lit.count, 1);
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3();
+  lit.getMatrixAt(0, matrix);
+  // Its middle, on the back of the lamps, is where the trailer's own is.
+  lit.geometry.computeBoundingBox();
+  lit.geometry.boundingBox!.getCenter(at).applyMatrix4(matrix);
+  assert.ok(at.distanceTo(pivot.localToWorld(new THREE.Vector3(-0.7249, -0.024, 0))) < 1e-5);
+});
+
+test('lens outlines agree with the lamp layouts, so beams, signals and lenses belong to the same model', () => {
+  for (const [end, specs] of [['head', HEADLIGHT_LENSES], ['tail', TAIL_LENSES], ['frontLeft', FRONT_SIGNAL_LENSES], ['rearLeft', REAR_SIGNAL_LENSES]] as const) for (const [name, spec] of Object.entries(specs)) {
+    const layout = MODEL_LAMPS[name];
+    if (!layout) continue;
+    assert.ok(end === 'head' || end === 'frontLeft' ? spec.fromX > 0 && spec.fromX < layout.frontX : spec.fromX < 0 && spec.fromX > layout.rearX, `${name} ${end}`);
+    const points = spec.outlines.flat(), ys = points.map(([, y]) => y);
+    for (const [z] of points) assert.ok((spec.single || z > 0) && Math.abs(z) <= layout.width / 2, `${name} ${end} outline on the body`);
+    if (end === 'frontLeft' || end === 'rearLeft') continue;
+    const lamp = layout[end][0];
+    assert.ok(lamp.y > Math.min(...ys) - 0.01 && lamp.y < Math.max(...ys) + 0.01, `${name} ${end} height`);
+  }
+});
+
+test('the plain lamp for other vehicles faces outward all over, one unit across and high', () => {
+  for (const dir of [1, -1] as const) {
+    const pane = paneGeometry(dir), p = pane.getAttribute('position');
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i < p.count; i += 3) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a);
+      assert.ok(b.cross(c).x * dir > 0);
+  }
+  pane.computeBoundingBox();
+  const size = pane.boundingBox!.getSize(a);
+  assert.ok(Math.abs(size.y - 1) < 1e-6 && Math.abs(size.z - 1) < 1e-6);
+  }
+});
+
+test('a turn signal flashes on its own side only, and hazards on both', () => {
+  const scene = new THREE.Scene(), lights = new CarLights(scene), car = boxCar();
+  scene.add(car);
+  const sides = (left: boolean, right: boolean) => {
+    lights.begin();
+    lights['blinkOn'] = true;
+    lights.add(car, { brake: false, left, right });
+    lights.end();
+    const matrix = new THREE.Matrix4(), out: number[] = [];
+    scene.traverse(o => {
+      if (o.name !== 'car-signals') return;
+      const pool = o as THREE.InstancedMesh;
+      for (let i = 0; i < pool.count; i++) { pool.getMatrixAt(i, matrix); out.push(Math.sign(matrix.elements[14])); }
+    });
+    return out.sort();
+  };
+  assert.deepEqual(sides(true, false), [-1, -1]);
+  assert.deepEqual(sides(false, true), [1, 1]);
+  assert.equal(sides(true, true).length, 4);
+  assert.equal(sides(false, false).length, 0);
+});
+
+test('the light on the road has no hard edge', () => {
+  const scene = new THREE.Scene();
+  new CarLights(scene);
+  const { image } = ((scene.getObjectByName('car-beams') as THREE.InstancedMesh).material as THREE.MeshBasicMaterial).map as THREE.DataTexture;
+  const { width: w, height: h } = image, a = (i: number, j: number) => (image.data as Uint8Array)[(j * w + i) * 4 + 3];
+  let most = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (i === 0 || j === 0 || i === w - 1 || j === h - 1) assert.equal(a(i, j), 0);
+    if (i) assert.ok(Math.abs(a(i, j) - a(i - 1, j)) < 30, 'no step along');
+    most = Math.max(most, a(i, j));
+  }
+  assert.ok(most > 200);
 });
