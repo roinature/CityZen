@@ -58,6 +58,29 @@ export function tunnelCeilingAt(x: number, z: number): number | null {
   return isDeckGround(current) && current.tunnelCeilingAt ? current.tunnelCeilingAt(x, z) : null;
 }
 
+/** How far past the road edge a kerbside lamp may stand and still belong to a bridge deck. */
+const DECK_EDGE_REACH = 0.12;
+
+/**
+ * Ground y for a street lamp or kerbside prop at (x, z).
+ *
+ * Lamps stand just outside the road edge (on the sidewalk strip). Beside a
+ * raised bridge or land viaduct that strip is not part of the deck, so the
+ * ground there is the valley or water far below and the lamp would stand under
+ * the deck with its head poking up past the parapet. When the point itself is
+ * not raised but a raised deck lies within a short reach, stand it on that deck.
+ */
+export function kerbsideGroundAt(x: number, z: number): number {
+  const here = groundAt(x, z);
+  if (!isDeckGround(current) || current.liftAt(x, z) > 0.02) return here;
+  let best = here;
+  const r = DECK_EDGE_REACH;
+  for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [r, -r], [-r, r], [-r, -r]] as const) {
+    if (current.liftAt(x + dx, z + dz) > 0.02) best = Math.max(best, current.heightAt(x + dx, z + dz));
+  }
+  return best;
+}
+
 /** Ground y at a point. */
 export function groundAt(x: number, z: number): number {
   return current ? current.heightAt(x, z) : 0;

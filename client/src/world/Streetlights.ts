@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CELL_SIZE, type HeightField } from '@cityzen/shared';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
-import { getGround, groundAt, withGround } from './ground.js';
+import { getGround, kerbsideGroundAt, withGround } from './ground.js';
 import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
 import { trackFurnitureLoad } from './furnitureLoads.js';
 
@@ -100,7 +100,7 @@ export class Streetlights implements KnockableSet {
       mesh.name = `streetlight-${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
       this.placements.forEach((p, i) => {
-        transform.position.set(p.x * CELL_SIZE, WALK_Y + groundAt(p.x, p.z), p.z * CELL_SIZE);
+        transform.position.set(p.x * CELL_SIZE, WALK_Y + kerbsideGroundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.dx, p.dz), 0);
         transform.scale.setScalar(STREETLIGHT_SCALE * CELL_SIZE);
         transform.updateMatrix();
