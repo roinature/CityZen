@@ -459,7 +459,7 @@ export interface PlayerCar {
     radius: number;
     yield: boolean;
     boarding?: THREE.Group;
-    onImpact?: (speed: number) => void;
+    onImpact?: (speed: number, dirX?: number, dirZ?: number) => void;
   };
 }
 
@@ -3118,7 +3118,7 @@ export class CarManager {
     for (let i = 1; i <= steps; i++) {
       const rx = p.x - (x + dx * i / steps), rz = p.z - (z + dz * i / steps);
       if (Math.abs(rx * c - rz * s) > length || Math.abs(rx * s + rz * c) > width) continue;
-      foot.onImpact(travel / dt);
+      foot.onImpact(travel / dt, dx / travel, dz / travel);
       return;
     }
   }

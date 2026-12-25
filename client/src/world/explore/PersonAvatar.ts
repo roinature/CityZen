@@ -17,6 +17,11 @@ const IDLE = 'idle';
 const JUMP = 'jump';
 const LAND = 'land';
 const SWIM = 'swim';
+const CAR_ENTER = 'car-enter';
+const CAR_EXIT = 'car-exit';
+const CAR_HIT = 'car-hit';
+
+export type CarActionClip = 'car-enter' | 'car-exit' | 'car-hit';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
@@ -28,11 +33,22 @@ function loadExplorer(): Promise<Explorer> {
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
     const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
     const loader = new GLTFLoader();
-    const [{ scene, animations }, swimGltf] = await Promise.all([
+    const optionalClip = (file: string) =>
+      loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
+    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
-      loader.loadAsync(`${base}models/explorer/swim.glb`).catch(() => ({ animations: [] as THREE.AnimationClip[] })),
+      optionalClip('swim.glb'),
+      optionalClip('car-enter.glb'),
+      optionalClip('car-exit.glb'),
+      optionalClip('car-hit.glb'),
     ]);
-    const clips = [...animations, ...swimGltf.animations];
+    const clips = [
+      ...animations,
+      ...swimGltf.animations,
+      ...carEnterGltf.animations,
+      ...carExitGltf.animations,
+      ...carHitGltf.animations,
+    ];
     return { scene, clips, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
   }).catch(error => { pending = undefined; throw error; });
 }
@@ -63,6 +79,9 @@ export class PersonAvatar {
   private jump?: THREE.AnimationAction;
   private land?: THREE.AnimationAction;
   private swim?: THREE.AnimationAction;
+  private carEnter?: THREE.AnimationAction;
+  private carExit?: THREE.AnimationAction;
+  private carHit?: THREE.AnimationAction;
   /** How much of the pose is the flight's, 0 to 1, and how far through it is: 0.5 at the top. */
   private flying = 0;
   private flight = 0;
@@ -106,11 +125,15 @@ export class PersonAvatar {
   private swimming: { stroke: number; moving: number } | null = null;
   private skydiving: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number } | null = null;
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig } | null = null;
+  private actionClip: { kind: CarActionClip; progress: number } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
   /** True once the retargeted swimming clip has loaded onto the mixer. */
   get hasSwimClip(): boolean { return !!this.swim; }
+  get hasCarEnterClip(): boolean { return !!this.carEnter; }
+  get hasCarExitClip(): boolean { return !!this.carExit; }
+  get hasCarHitClip(): boolean { return !!this.carHit; }
 
   constructor(onReady: () => void) {
     this.group.name = 'explore-person';
@@ -131,11 +154,21 @@ export class PersonAvatar {
       this.idle = play(IDLE);
       this.jump = play(JUMP);
       this.land = play(LAND);
-      const swimClip = THREE.AnimationClip.findByName(explorer.clips, SWIM);
-      if (swimClip) {
-        this.swim = mixer.clipAction(swimClip).play();
-        this.swim.setEffectiveWeight(0);
-      }
+      const optionalAction = (name: string, clamp = false) => {
+        const clip = THREE.AnimationClip.findByName(explorer.clips, name);
+        if (!clip) return undefined;
+        const action = mixer.clipAction(clip).play();
+        if (clamp) {
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+        }
+        action.setEffectiveWeight(0);
+        return action;
+      };
+      this.swim = optionalAction(SWIM);
+      this.carEnter = optionalAction(CAR_ENTER, true);
+      this.carExit = optionalAction(CAR_EXIT, true);
+      this.carHit = optionalAction(CAR_HIT, true);
 
       figure.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -188,7 +221,7 @@ export class PersonAvatar {
       this.figure.rotation.set(0, 0, 0);
       this.figure.position.set(0, 0, 0);
     }
-    this.seated = this.swimming = this.skydiving = null;
+    this.seated = this.swimming = this.skydiving = this.actionClip = null;
     if (!this.figure || dt <= 0) return;
     const { damp, clamp } = THREE.MathUtils;
     this.idleTime += dt;
@@ -832,9 +865,30 @@ export class PersonAvatar {
 
   /** Swimming or treading water; call each frame it lasts, in place of `update`. */
   swimPose(stroke: number, moving: number): void {
-    this.seated = null;
+    this.seated = this.actionClip = null;
     this.swimming = { stroke, moving };
     if (this.figure) this.pose();
+  }
+
+  /**
+   * Plays a retargeted car interaction clip (`car-enter`, `car-exit`, or `car-hit`)
+   * at normalized progress `0..1`. Returns `true` when the clip is loaded and active,
+   * or `false` so callers can fall back to procedural posing.
+   */
+  carActionPose(kind: CarActionClip | null, progress = 0): boolean {
+    if (!kind) {
+      this.actionClip = null;
+      return false;
+    }
+    const action = kind === 'car-enter' ? this.carEnter : kind === 'car-exit' ? this.carExit : this.carHit;
+    if (!action) {
+      this.actionClip = null;
+      return false;
+    }
+    this.seated = this.swimming = this.skydiving = null;
+    this.actionClip = { kind, progress: THREE.MathUtils.clamp(progress, 0, 1) };
+    if (this.figure) this.pose();
+    return true;
   }
 
   /** Horizontal spread-eagle belly-to-earth freefall arch, or upright harness hang gripping canopy toggles. */
@@ -857,6 +911,7 @@ export class PersonAvatar {
 
   /** Blend the same skinned character into the seat without swapping models or clips. */
   carPose(amount: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
+    this.actionClip = null;
     this.seated = { amount, duck, steer, recline, entry };
     if (this.figure) this.pose();
   }
@@ -874,6 +929,7 @@ export class PersonAvatar {
   }
 
   bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig): void {
+    this.actionClip = null;
     this.seated = { amount, duck: 0, steer, bike: true, swing, side, rig };
     if (this.figure) this.pose();
   }
@@ -895,9 +951,30 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    this.carEnter?.setEffectiveWeight(0);
+    this.carExit?.setEffectiveWeight(0);
+    this.carHit?.setEffectiveWeight(0);
     if (this.gun) {
-      this.gun.visible = !this.seated;
+      this.gun.visible = !this.seated && !this.actionClip;
       this.gun.quaternion.copy(this.gunRest);
+    }
+    if (this.actionClip) {
+      const action = this.actionClip.kind === 'car-enter' ? this.carEnter
+        : this.actionClip.kind === 'car-exit' ? this.carExit : this.carHit;
+      if (action) {
+        this.figure!.position.set(0, 0, 0);
+        this.figure!.rotation.set(0, Math.PI / 2, 0);
+        this.carRig?.reset();
+        for (const { action: g } of this.gaits) g.setEffectiveWeight(0);
+        this.idle!.setEffectiveWeight(0);
+        this.jump!.setEffectiveWeight(0);
+        this.land!.setEffectiveWeight(0);
+        this.swim?.setEffectiveWeight(0);
+        action.time = this.actionClip.progress * action.getClip().duration;
+        action.setEffectiveWeight(1);
+        this.mixer!.update(0);
+        return;
+      }
     }
     if (this.skydiving) {
       if (this.gun) this.gun.visible = false;

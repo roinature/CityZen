@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BikeRig } from './CharacterCarPose.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { PersonAvatar } from './PersonAvatar.js';
+import { PersonAvatar, type CarActionClip } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
 import { activeWallet } from './PlayerWallet.js';
 
@@ -62,6 +62,9 @@ export class PlayerFigure {
   }
 
   get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
+  get hasCarEnterClip(): boolean { return this.avatar.hasCarEnterClip; }
+  get hasCarExitClip(): boolean { return this.avatar.hasCarExitClip; }
+  get hasCarHitClip(): boolean { return this.avatar.hasCarHitClip; }
 
   walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1): void {
     this.resetFallback();
@@ -96,6 +99,22 @@ export class PlayerFigure {
       this.knees[0].rotation.z = -0.35; this.knees[1].rotation.z = -0.28;
     }
     this.avatar.skydivingPose(mode, bank, track, time);
+  }
+
+  carActionPose(kind: CarActionClip | null, progress = 0): boolean {
+    this.resetFallback();
+    if (!kind) {
+      this.fallback.rotation.set(0, 0, 0);
+      this.fallback.position.set(0, 0, 0);
+      return this.avatar.carActionPose(null);
+    }
+    if (kind === 'car-hit') {
+      const p = THREE.MathUtils.clamp(progress, 0, 1);
+      const fall = THREE.MathUtils.smoothstep(p, 0, 0.42);
+      this.fallback.rotation.set(0, 0, -fall * (Math.PI / 2));
+      this.fallback.position.set(fall * EXPLORE_HUMAN_HEIGHT * 0.9, 0, 0);
+    }
+    return this.avatar.carActionPose(kind, progress);
   }
 
   carPose(seated: number, duck: number, steer = 0, recline = 0, entry?: CarLegPose): void {
