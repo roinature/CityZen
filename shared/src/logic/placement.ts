@@ -667,7 +667,7 @@ export function getWaterfrontBasin(
   const marina = type === BuildingType.WATERFRONT_MARINA;
   if (!marina && type !== BuildingType.WATERFRONT_PORT) return undefined;
   const { w, d } = getEffectiveSize(type, orientation);
-  const length = marina ? 14 : 10;
+  const length = marina ? 14 : 13;
   const extra = marina ? 1 : 2;
   switch (facing) {
     case 'N': return { x: pos.x - extra, z: pos.z - length, w: w + extra * 2, d: length };

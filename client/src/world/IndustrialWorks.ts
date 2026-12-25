@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 
 /**
  * Kinds of industrial building. Each lot takes one from its position and keeps
@@ -359,8 +360,13 @@ export function layoutWorks(
       box(oa, oo, high - 0.05, office + 0.012, 0.05, od + 0.012, accent);
       const yard = span - office - 0.06, ya = -side * (span - yard) / 2;
       box(ya, 0, 0, yard, 0.012, depth, 0x77797a);
-      const long = 0.36, cols = Math.max(1, Math.floor(yard / (long + 0.03))), rows = Math.max(1, Math.floor((depth - 0.06) / 0.2));
-      const length = Math.min(long, yard / cols - 0.03), tiers = Math.min(4, level + (h > 1 ? 1 : 0));
+      const container = FREIGHT_CONTAINER_20;
+      const across = yard >= container.w + .03;
+      const boxWidth = across ? container.w : container.d;
+      const boxDepth = across ? container.d : container.w;
+      const cols = Math.floor(yard / (boxWidth + .03));
+      const rows = Math.floor((depth - .06) / (boxDepth + .025));
+      const tiers = Math.min(4, level + (h > 1 ? 1 : 0));
       for (let col = 0; col < cols; col++) for (let row = 0; row < rows; row++) {
         const i = col * rows + row;
         // Some bays stand empty, but never the first.
@@ -368,11 +374,16 @@ export function layoutWorks(
         const a = ya + ((col + 0.5) / cols - 0.5) * yard, o = ((row + 0.5) / rows - 0.5) * (depth - 0.06);
         for (let tier = 0; tier < tall; tier++) {
           const color = choose(100 + i * 5 + tier, CRATES);
-          put('box', a, o, 0.012 + tier * 0.15, length, 0.144, 0.145, color, true);
-          for (const end of [-1, 1]) box(a + end * (length / 2 - 0.01), o, 0.012 + tier * 0.15, 0.014, 0.147, 0.151, new THREE.Color(color).multiplyScalar(0.7).getHex());
+          const y = .012 + tier * container.h;
+          put('box', a, o, y, boxWidth, container.h, boxDepth, color, true);
+          const fittings = new THREE.Color(color).multiplyScalar(.7).getHex();
+          for (const end of [-1, 1]) {
+            box(a + (across ? end * (boxWidth / 2 - .008) : 0), o + (across ? 0 : end * (boxDepth / 2 - .008)),
+              y + .008, across ? .014 : boxWidth * .96, container.h - .016, across ? boxDepth * .96 : .014, fittings);
+          }
         }
       }
-      const clear = 0.17 + tiers * 0.15, ca = ya + (draw(6) - 0.5) * yard * 0.5;
+      const clear = 0.17 + tiers * container.h, ca = ya + (draw(6) - 0.5) * yard * 0.5;
       for (const o of [-1, 1]) {
         for (const a of [-1, 1]) box(ca + a * 0.07, o * (depth / 2 - 0.012), 0, 0.024, clear, 0.024, accent);
         box(ca, o * (depth / 2 - 0.012), 0.03, 0.2, 0.03, 0.03, DARK);

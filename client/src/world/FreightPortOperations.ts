@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { CARGO_BAY_NAMES, FREIGHT_LOAD_HEIGHT } from './CargoShip.js';
+import { CELL_SIZE } from '@cityzen/shared';
+import { CARGO_BAY_NAMES } from './CargoShip.js';
+import { FREIGHT_CONTAINER_20, yardContainer } from './FreightContainers.js';
 import { addFreightPortAsset } from './FreightPortAssets.js';
+import { FREIGHT_CRANE_LIFT } from './MaritimeLayout.js';
 
 export interface FreightCrane {
   side: number;
@@ -14,16 +17,32 @@ export interface CargoVisit {
   cancel(): void;
 }
 
+export interface FreightTruckJob {
+  readonly active: boolean;
+  pickup(bed: THREE.Group, dt: number): boolean;
+  acceptDelivery(bed: THREE.Group): THREE.Object3D | undefined;
+  finishDelivery(): void;
+  dropoff(bed: THREE.Group, dt: number): boolean;
+  cancel(): void;
+}
+
+export interface PortTruckBay {
+  x: number;
+  z: number;
+  /** Along the port's shore-facing apron, in either direction. */
+  dx: number;
+  dz: number;
+}
+
 interface Move {
   seconds: number;
   apply(progress: number): void;
 }
 
-const WIDTH = .101;
-const LENGTH = .505;
 export const FREIGHT_HANDOFF_X = 1.51;
 const STASH_X = .96;
 const STACKER_REACH = .46;
+const STACKER_HOME_Z = -.68;
 const up = new THREE.Vector3(0, 1, 0);
 const eased = (t: number) => t * t * (3 - 2 * t);
 const operations = new WeakMap<THREE.Group, FreightPortOperations>();
@@ -32,23 +51,6 @@ export function freightPortOperations(model: THREE.Group): FreightPortOperations
   return operations.get(model);
 }
 
-function yardContainer(color: number): THREE.Group {
-  const crate = new THREE.Group();
-  crate.name = 'freight-container';
-  const paint = new THREE.MeshStandardMaterial({ color, roughness: .74 });
-  const trim = new THREE.MeshStandardMaterial({ color: 0x465058, roughness: .62 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(LENGTH, FREIGHT_LOAD_HEIGHT, WIDTH), paint);
-  body.position.y = FREIGHT_LOAD_HEIGHT / 2;
-  body.castShadow = true;
-  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(.006, .083, WIDTH + .003), paint, 22);
-  for (let i = 0; i < ribs.count; i++) {
-    ribs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-.23 + i * .022, .049, 0));
-  }
-  const door = new THREE.Mesh(new THREE.BoxGeometry(.004, .081, .094), trim);
-  door.position.set(LENGTH / 2, .049, 0);
-  crate.add(body, ribs, door);
-  return crate;
-}
 
 class ReachStacker {
   readonly chassis = new THREE.Group();
@@ -66,16 +68,17 @@ class ReachStacker {
     const steel = new THREE.MeshStandardMaterial({ color: 0x4a5154, roughness: .64 });
     this.boom = new THREE.Mesh(new THREE.BoxGeometry(.065, 1, .058), steel);
     this.boom.name = 'reach-stacker-boom';
-    this.spreader = new THREE.Mesh(new THREE.BoxGeometry(.46, .022, .095), steel);
+    this.spreader = new THREE.Mesh(new THREE.BoxGeometry(.46, .022, FREIGHT_CONTAINER_20.d * .91), steel);
     this.spreader.name = 'reach-stacker-spreader';
     port.add(this.boom, this.spreader);
   }
 
-  position(z: number, grip: THREE.Vector3): void {
+  position(z: number, grip: THREE.Vector3, x = this.chassis.position.x, yaw = Math.PI / 2): void {
     const base = this.chassis.position;
-    base.z = z;
+    base.set(x, base.y, z);
+    this.chassis.rotation.y = yaw;
     this.spreader.position.copy(grip);
-    const pivot = new THREE.Vector3(base.x, base.y + .245, z + .12);
+    const pivot = new THREE.Vector3(base.x - Math.cos(yaw) * .12, base.y + .245, z + Math.sin(yaw) * .12);
     const beam = grip.clone().sub(pivot);
     this.boom.position.copy(pivot).addScaledVector(beam, .5);
     this.boom.scale.y = beam.length();
@@ -93,6 +96,8 @@ interface YardLane {
   storageIndex: 0 | 1;
   nextBay: number;
   visit?: CargoVisit;
+  pendingImport?: boolean;
+  truck?: FreightTruckJob;
 }
 
 export class FreightPortOperations {
@@ -109,7 +114,7 @@ export class FreightPortOperations {
       outbound.position.copy(storage[0]);
       port.add(outbound);
       const stacker = new ReachStacker(port, side, top);
-      stacker.position(.62, new THREE.Vector3(side * FREIGHT_HANDOFF_X, top + .26, .62 - STACKER_REACH));
+      stacker.position(STACKER_HOME_Z + STACKER_REACH, new THREE.Vector3(side * FREIGHT_HANDOFF_X, top + .26, STACKER_HOME_Z));
       return { cranes: cranes.filter(crane => crane.side === side), stacker, side, outbound, storage, storageIndex: 0, nextBay: 0 };
     });
     operations.set(port, this);
@@ -119,7 +124,7 @@ export class FreightPortOperations {
     if (this.disposed) return undefined;
     const side = Math.sign(this.port.worldToLocal(ship.getWorldPosition(new THREE.Vector3())).x);
     const lane = this.lanes.find(candidate => candidate.side === side);
-    if (!lane || lane.visit) return undefined;
+    if (!lane || lane.visit || lane.truck) return undefined;
     const bay = ship.getObjectByName(CARGO_BAY_NAMES[lane.nextBay]);
     const incoming = bay?.children[0];
     if (!bay || !incoming) return undefined;
@@ -151,6 +156,7 @@ export class FreightPortOperations {
         }
         lane.storageIndex = storageIndex;
         lane.outbound = incoming;
+        lane.pendingImport = true;
         lane.nextBay = (lane.nextBay + 1) % CARGO_BAY_NAMES.length;
         this.release(lane, crane);
         finished = true;
@@ -169,9 +175,145 @@ export class FreightPortOperations {
     return visit;
   }
 
+  truckBay(): PortTruckBay {
+    const stop = this.port.localToWorld(new THREE.Vector3(.66, this.top, 1.24));
+    const heading = this.port.localToWorld(new THREE.Vector3(1.66, this.top, 1.24)).sub(stop);
+    return { x: stop.x / CELL_SIZE, z: stop.z / CELL_SIZE, dx: Math.round(heading.x / CELL_SIZE), dz: Math.round(heading.z / CELL_SIZE) };
+  }
+
+  waitingForRoadCargo(ship: THREE.Group): boolean {
+    const side = Math.sign(this.port.worldToLocal(ship.getWorldPosition(new THREE.Vector3())).x);
+    return !!this.lanes.find(lane => lane.side === side)?.truck;
+  }
+
+  hasTruckLoad(): boolean {
+    return !this.disposed && !this.lanes.some(lane => lane.truck)
+      && this.lanes.some(lane => lane.pendingImport && !lane.visit);
+  }
+
+  reserveTruck(): FreightTruckJob | undefined {
+    if (!this.hasTruckLoad()) return undefined;
+    const lane = this.lanes.find(candidate => candidate.pendingImport && !candidate.visit)!;
+    const cargo = lane.outbound;
+    const storage = lane.storage[lane.storageIndex];
+    let stage: 'pickup' | 'road' | 'return' | 'done' = 'pickup';
+    let animate: ((dt: number) => boolean) | undefined;
+    let returning: THREE.Object3D | undefined;
+    let truckBed: THREE.Group | undefined;
+    const finish = () => {
+      lane.truck = undefined;
+      stage = 'done';
+    };
+    const job: FreightTruckJob = {
+      get active() { return stage !== 'done'; },
+      pickup: (bed, dt) => {
+        if (stage !== 'pickup') return stage === 'road';
+        const target = this.port.worldToLocal(bed.getWorldPosition(new THREE.Vector3()));
+        animate ??= this.truckTransfer(lane, cargo, storage, target, true);
+        if (!animate(dt)) return false;
+        stage = 'road';
+        truckBed = bed;
+        animate = undefined;
+        this.storeOnShip(bed, cargo);
+        return true;
+      },
+      acceptDelivery: bed => {
+        if (stage !== 'road' || cargo.parent !== bed) return undefined;
+        return cargo;
+      },
+      finishDelivery: () => { if (stage === 'road') stage = 'return'; },
+      dropoff: (bed, dt) => {
+        if (stage !== 'return') return false;
+        if (!returning) {
+          returning = bed.children[0];
+          if (!returning) return false;
+          const from = this.port.worldToLocal(bed.getWorldPosition(new THREE.Vector3()));
+          this.port.attach(returning);
+          animate = this.truckTransfer(lane, returning, from, storage, false);
+        }
+        if (!animate!(dt)) return false;
+        lane.outbound = returning;
+        lane.pendingImport = false;
+        finish();
+        return true;
+      },
+      cancel: () => {
+        if (stage === 'done') return;
+        if (stage === 'return') {
+          const replacement = returning ?? truckBed?.children[0];
+          if (replacement) {
+            lane.outbound = replacement;
+            this.port.add(replacement);
+            lane.outbound.position.copy(storage);
+            lane.outbound.rotation.set(0, 0, 0);
+          } else {
+            lane.outbound = yardContainer(0x596674);
+            lane.outbound.position.copy(storage);
+            this.port.add(lane.outbound);
+          }
+          lane.pendingImport = false;
+        } else {
+          this.port.attach(cargo);
+          cargo.position.copy(storage);
+        }
+        finish();
+      },
+    };
+    lane.truck = job;
+    return job;
+  }
+
+  /** The stacker crosses the apron clear of the control tower and services the rear of the flatbed. */
+  private truckTransfer(lane: YardLane, cargo: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, outbound: boolean) {
+    const laneX = lane.side * FREIGHT_HANDOFF_X;
+    const high = this.top + .21;
+    const store = outbound ? from : to;
+    const truck = outbound ? to : from;
+    const sea = Math.PI / 2, shore = -sea;
+    const lanePoint = (z: number) => new THREE.Vector3(laneX, high, z);
+    const staging = new THREE.Vector3(truck.x, high, STACKER_HOME_Z);
+    const approach = new THREE.Vector3(truck.x, high, truck.z - .29);
+    const points = [
+      { grip: lanePoint(STACKER_HOME_Z), x: laneX, z: STACKER_HOME_Z + STACKER_REACH, yaw: sea },
+      { grip: lanePoint(store.z), x: laneX, z: store.z + STACKER_REACH, yaw: sea },
+      { grip: store, x: laneX, z: store.z + STACKER_REACH, yaw: sea },
+      { grip: lanePoint(store.z), x: laneX, z: store.z + STACKER_REACH, yaw: sea },
+      { grip: lanePoint(STACKER_HOME_Z), x: laneX, z: STACKER_HOME_Z + STACKER_REACH, yaw: sea },
+      { grip: staging, x: truck.x, z: STACKER_HOME_Z + STACKER_REACH, yaw: sea },
+      { grip: approach, x: truck.x, z: approach.z - STACKER_REACH, yaw: shore },
+      { grip: truck, x: truck.x, z: truck.z - STACKER_REACH, yaw: shore },
+    ];
+    if (!outbound) points.reverse();
+    let leg = 1, elapsed = 0;
+    const at = new THREE.Vector3(), hook = new THREE.Vector3();
+    return (dt: number) => {
+      while (leg < points.length) {
+        const a = points[leg - 1], b = points[leg];
+        const duration = Math.max(a.grip.distanceTo(b.grip), Math.hypot(b.x - a.x, b.z - a.z)) / .92;
+        const spend = Math.min(dt, duration - elapsed);
+        elapsed += spend;
+        dt -= spend;
+        const t = duration ? eased(elapsed / duration) : 1;
+        at.lerpVectors(a.grip, b.grip, t);
+        hook.copy(at);
+        hook.y += FREIGHT_CONTAINER_20.h;
+        lane.stacker.position(THREE.MathUtils.lerp(a.z, b.z, t), hook,
+          THREE.MathUtils.lerp(a.x, b.x, t), THREE.MathUtils.lerp(a.yaw, b.yaw, t));
+        if (outbound ? leg >= 3 : leg <= 5) cargo.position.copy(at);
+        if (elapsed < duration) return false;
+        leg++;
+        elapsed = 0;
+      }
+      return true;
+    };
+  }
+
   dispose(): void {
     this.disposed = true;
-    for (const lane of this.lanes) lane.visit?.cancel();
+    for (const lane of this.lanes) {
+      lane.visit?.cancel();
+      lane.truck?.cancel();
+    }
     operations.delete(this.port);
   }
 
@@ -183,25 +325,29 @@ export class FreightPortOperations {
   }
 
   private release(lane: YardLane, crane: FreightCrane): void {
-    crane.positionHook(lane.side * FREIGHT_HANDOFF_X, crane.homeZ, this.top + .92);
+    crane.positionHook(lane.side * FREIGHT_HANDOFF_X, crane.homeZ, this.top + FREIGHT_CRANE_LIFT - .18);
     lane.visit = undefined;
   }
 
   private craneTransfer(queue: Move[], crane: FreightCrane, cargo: THREE.Object3D, from: THREE.Vector3,
     to: THREE.Vector3, pickup?: () => void, drop?: () => void): void {
-    const safe = this.top + .88;
+    const safe = this.top + FREIGHT_CRANE_LIFT;
     const highFrom = new THREE.Vector3(from.x, safe, from.z);
     const highTo = new THREE.Vector3(to.x, safe, to.z);
-    const hook = (point: THREE.Vector3) => crane.positionHook(point.x, point.z, point.y + FREIGHT_LOAD_HEIGHT);
+    const hook = (point: THREE.Vector3) => crane.positionHook(point.x, point.z, point.y + FREIGHT_CONTAINER_20.h);
     const carry = (point: THREE.Vector3) => { hook(point); cargo.position.copy(point); };
+    let fromYaw = 0;
     const move = (a: THREE.Vector3, b: THREE.Vector3, apply: (point: THREE.Vector3) => void) =>
       queue.push(this.move(a, b, apply, .67));
 
     move(new THREE.Vector3(crane.side * FREIGHT_HANDOFF_X, safe, crane.homeZ), highFrom, hook);
     move(highFrom, from, hook);
-    if (pickup) queue.push({ seconds: 0, apply: pickup });
+    queue.push({ seconds: 0, apply: () => { pickup?.(); fromYaw = cargo.rotation.y; } });
     move(from, highFrom, carry);
-    move(highFrom, highTo, carry);
+    queue.push(this.move(highFrom, highTo, (point, progress) => {
+      carry(point);
+      cargo.rotation.y = THREE.MathUtils.lerp(fromYaw, drop ? -Math.PI / 2 : 0, progress);
+    }, .67));
     move(highTo, to, carry);
     if (drop) queue.push({ seconds: 0, apply: drop });
     move(to, highTo, hook);
@@ -210,10 +356,10 @@ export class FreightPortOperations {
   private yardTransfer(queue: Move[], lane: YardLane, cargo: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
     const x = lane.side * FREIGHT_HANDOFF_X;
     const high = this.top + .21;
-    const home = new THREE.Vector3(x, high, .12);
+    const home = new THREE.Vector3(x, high, STACKER_HOME_Z);
     const raise = (p: THREE.Vector3) => new THREE.Vector3(x, high, p.z);
     const grip = (point: THREE.Vector3) => lane.stacker.position(point.z + STACKER_REACH,
-      new THREE.Vector3(point.x, point.y + FREIGHT_LOAD_HEIGHT, point.z));
+      new THREE.Vector3(point.x, point.y + FREIGHT_CONTAINER_20.h, point.z), x);
     const carry = (point: THREE.Vector3) => { grip(point); cargo.position.copy(point); };
     const move = (a: THREE.Vector3, b: THREE.Vector3, apply: (point: THREE.Vector3) => void) =>
       queue.push(this.move(a, b, apply, 1.12));
@@ -227,8 +373,8 @@ export class FreightPortOperations {
     move(raise(to), home, grip);
   }
 
-  private move(from: THREE.Vector3, to: THREE.Vector3, apply: (point: THREE.Vector3) => void, speed: number): Move {
+  private move(from: THREE.Vector3, to: THREE.Vector3, apply: (point: THREE.Vector3, progress: number) => void, speed: number): Move {
     const point = new THREE.Vector3();
-    return { seconds: from.distanceTo(to) / speed, apply: t => apply(point.lerpVectors(from, to, t)) };
+    return { seconds: from.distanceTo(to) / speed, apply: t => apply(point.lerpVectors(from, to, t), t) };
   }
 }

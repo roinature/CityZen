@@ -7,6 +7,10 @@ import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js'
 import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
+import { createContainerTruck, warehouseExchange } from './ContainerTruck.js';
+import { disposeFreightLoad } from './FreightContainers.js';
+import type { FreightPortOperations, FreightTruckJob } from './FreightPortOperations.js';
+import { freightWarehouse, portTruckStop, warehouseTruckStops, type FreightStop } from './FreightRoadStops.js';
 import { createDafTruck, loadDafTruck } from './DafTruck.js';
 import { articulatedRigOf, resetArticulatedRig, stepArticulatedTrailer, syncArticulatedRig, trailerWorldPose, updateTrailerPitch } from './ArticulatedTrailer.js';
 import { createTractor, loadTractor } from './Tractor.js';
@@ -264,6 +268,7 @@ interface Car extends AmbientModel {
   knock?: { vx: number; vz: number; spin: number };
   /** Time a traffic car was knocked out of its route; it is towed away later. */
   wreckedAt?: number;
+  freight?: RoadFreightTrip;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
   constructionTrip?: { siteId: string; jobId: string; developedAt?: number; phase: 'claiming' | 'driving' | 'unloading' | 'working' | 'boarding' | 'returning'; notified: boolean };
@@ -275,6 +280,24 @@ interface Car extends AmbientModel {
   lampV?: number;
   /** Seconds the brake lamps stay lit. */
   brakeHold?: number;
+}
+
+interface FreightPath {
+  steps: { tile: Tile; dir: number }[];
+  path: Path;
+}
+
+interface RoadFreightTrip {
+  portId: string;
+  warehouseId: string;
+  port: FreightPortOperations;
+  bed: THREE.Group;
+  job: FreightTruckJob;
+  origin: FreightStop;
+  destination: FreightStop;
+  topology: RoadNetwork;
+  stage: 'pickup' | 'delivery' | 'warehouse' | 'return' | 'unloading' | 'parked';
+  exchange?: ReturnType<typeof warehouseExchange>;
 }
 
 interface ServiceTrip {
@@ -576,6 +599,10 @@ export class CarManager {
   /** Sites a contractor truck could reach when last tried. */
   private constructionReachable = new Set<string>();
   private constructionScanAt = 0;
+  private freightPort?: (id: string) => FreightPortOperations | undefined;
+  private freightDispatchAt = 0;
+  private lastWarehouseDelivery = new Map<string, number>();
+  private freightBuildings: readonly PlacedBuilding[] = [];
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
   private takenStalls = new Map<string, string>();
@@ -607,6 +634,10 @@ export class CarManager {
   }
 
   /** Headlights and tail lights come on (fading in) at night. */
+  setFreightPortLookup(lookup: (id: string) => FreightPortOperations | undefined): void {
+    this.freightPort = lookup;
+  }
+
   setNight(night: boolean): void {
     this.lamps.setNight(night);
   }
@@ -665,7 +696,7 @@ export class CarManager {
   /** Whether a walker could get into this vehicle now. */
   canBoard(target: Rideable): boolean {
     const car = target as Car;
-    return car.leaving < 0 && car.manual !== 'driving' && car.age >= BOARDING_AGE;
+    return !car.freight && car.leaving < 0 && car.manual !== 'driving' && car.age >= BOARDING_AGE;
   }
 
   /** Whether this vehicle currently has a traffic driver inside (not parked or empty). */
@@ -677,7 +708,7 @@ export class CarManager {
   /** Transfer the actual vehicle to the driving controller, retaining its identity. */
   takeControl(target: Rideable): boolean {
     const car = target as Car;
-    if (!this.cars.includes(car) || car.leaving >= 0 || car.manual === 'driving') return false;
+    if (!this.cars.includes(car) || car.freight || car.leaving >= 0 || car.manual === 'driving') return false;
     this.release(car);
     // Someone else's car comes with whatever is left in its tank.
     car.mesh.userData.fuel ??= 0.3 + Math.random() * 0.7;
@@ -1067,6 +1098,9 @@ export class CarManager {
     this.fleetSig = '';
     this.lastBuildings = null;
     this.lastBuildingCount = -1;
+    this.freightDispatchAt = 0;
+    this.lastWarehouseDelivery.clear();
+    this.freightBuildings = [];
     this.lights.clear();
   }
 
@@ -1099,6 +1133,10 @@ export class CarManager {
     if (this.enabled) this.adjustCarCount(net, dt);
     this.dispatchEmergencies(net, state);
     this.dispatchConstruction(net, constructionState);
+    if (this.freightPort) {
+      this.freightBuildings = state.buildings;
+      if (this.enabled) this.dispatchFreightTrucks(net);
+    }
     if (this.enabled) this.dispatchServices(net);
     if (this.enabled) this.dispatchLineBuses(net);
     this.buildHash();
@@ -1317,13 +1355,13 @@ export class CarManager {
       + Math.ceil((this.commuters?.total ?? 0) / COMMUTERS_PER_CAR));
     let active = 0, present = 0;
     for (const car of this.cars) {
-      if (car.service || car.constructionTrip || car.leaving >= 0 || car.lotSlot) continue;
+      if (car.service || car.constructionTrip || car.freight || car.leaving >= 0 || car.lotSlot) continue;
       present++;
       if (!car.retiring) active++;
     }
 
     for (let i = this.cars.length - 1; i >= 0 && active > desired; i--) {
-      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && !this.cars[i].constructionTrip && this.cars[i] !== this.riding) {
+      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && !this.cars[i].constructionTrip && !this.cars[i].freight && this.cars[i] !== this.riding) {
         this.requestRetirement(this.cars[i]);
         active--;
       }
@@ -2770,6 +2808,138 @@ export class CarManager {
     return { steps, path };
   }
 
+  private freightPath(net: RoadNetwork, origin: FreightStop, destination: FreightStop): FreightPath | null {
+    const steps = net.findRoute(origin.departure, [origin.dir], {
+      tile: destination.arrival, exitDir: -1, arriveDir: destination.dir,
+    });
+    if (!steps || steps.length < 2 || steps[0].dir !== origin.dir
+      || steps[steps.length - 1].dir !== destination.dir) return null;
+    const path = net.buildPath({ steps, entering: false, exitDir: -1 }, 0);
+    if (path.length < .1) return null;
+    const curve = (ax: number, az: number, bx: number, bz: number, dir: number): [number, number][] => {
+      const forward = (bx - ax) * DX[dir] + (bz - az) * DZ[dir];
+      if (forward < .24) return [];
+      return Array.from({ length: 9 }, (_, i) => {
+        const t = i / 8;
+        const blend = t * t * (3 - 2 * t);
+        return [
+          ax + DX[dir] * forward * t + (bx - ax - DX[dir] * forward) * blend,
+          az + DZ[dir] * forward * t + (bz - az - DZ[dir] * forward) * blend,
+        ];
+      });
+    };
+    const tail = path.xs.length - 1;
+    const out = curve(origin.x, origin.z, path.xs[0], path.zs[0], origin.dir);
+    const into = curve(path.xs[tail], path.zs[tail], destination.x, destination.z, destination.dir);
+    if (!out.length || !into.length) return null;
+    prependPoints(path, out.slice(0, -1), .62);
+    appendPoints(path, into.slice(1), .57);
+    return { steps, path };
+  }
+
+  private dispatchFreightTrucks(net: RoadNetwork): void {
+    if (this.time < this.freightDispatchAt) return;
+    this.freightDispatchAt = this.time + 1;
+    const booked = new Set(this.cars.flatMap(car =>
+      car.freight && car.freight.stage !== 'parked' ? [car.freight.warehouseId] : []));
+    const warehouses = this.freightBuildings.filter(building => freightWarehouse(building) && !booked.has(building.id));
+    if (!warehouses.length) return;
+    for (const building of this.freightBuildings) {
+      if (building.type !== BuildingType.WATERFRONT_PORT) continue;
+      const port = this.freightPort?.(building.id);
+      if (!port?.hasTruckLoad()) continue;
+      const existing = this.cars.find(car => car.freight?.portId === building.id);
+      if (existing && existing.freight?.stage !== 'parked') continue;
+      const origin = portTruckStop(net, building, port.truckBay());
+      if (!origin || (!existing && this.isOccupied(origin.x, origin.z, .66))) continue;
+      const ordered = [...warehouses].sort((a, b) =>
+        (this.lastWarehouseDelivery.get(a.id) ?? 0) - (this.lastWarehouseDelivery.get(b.id) ?? 0)
+        || Math.hypot(a.position.x - origin.x, a.position.z - origin.z)
+        - Math.hypot(b.position.x - origin.x, b.position.z - origin.z));
+      for (const warehouse of ordered) {
+        for (const destination of warehouseTruckStops(net, warehouse)) {
+          const out = this.freightPath(net, origin, destination);
+          if (!out || !this.freightPath(net, destination, origin)) continue;
+          const job = port.reserveTruck();
+          if (!job) break;
+          let truck = existing;
+          let bed = truck?.freight?.bed;
+          if (!truck || !bed) {
+            const model = createContainerTruck(typeof document === 'undefined' ? undefined : createContactShadow());
+            bed = model.bed;
+            truck = this.addAmbientCar(model.mesh, {}, out.steps, out.path, -1, false, 0, 0);
+            this.cars.push(truck);
+          } else {
+            this.continueFromHere(truck, out.path, out.steps.map(step => step.tile), out.steps.map(step => step.dir));
+          }
+          truck.freight = { portId: building.id, warehouseId: warehouse.id, port, bed, job, origin,
+            destination, topology: net, stage: 'pickup' };
+          return;
+        }
+      }
+    }
+  }
+
+  private cancelFreight(car: Car): void {
+    const freight = car.freight;
+    if (!freight) return;
+    freight.job.cancel();
+    freight.exchange?.cancel();
+    for (const crate of [...freight.bed.children]) disposeFreightLoad(crate);
+    car.freight = undefined;
+  }
+
+  /** Handle cargo only at the three designated stops. Road legs use normal traffic movement. */
+  private freightStop(car: Car, dt: number): boolean {
+    const trip = car.freight;
+    if (!trip) return false;
+    const warehouse = this.freightBuildings.find(building => building.id === trip.warehouseId);
+    if (!this.enabled || car.retiring || car.routeInvalid || trip.topology !== this.network
+      || this.freightPort?.(trip.portId) !== trip.port
+      || (trip.stage !== 'parked' && (!warehouse || !freightWarehouse(warehouse) || !trip.job.active))) {
+      this.cancelFreight(car);
+      this.requestRetirement(car);
+      return false;
+    }
+    if (trip.stage === 'delivery' || trip.stage === 'return') return false;
+    car.v = 0;
+    car.age += dt;
+    if (trip.stage === 'pickup') {
+      if (trip.job.pickup(trip.bed, dt)) trip.stage = 'delivery';
+    } else if (trip.stage === 'warehouse' && trip.exchange?.step(dt)) {
+      trip.exchange = undefined;
+      const back = this.freightPath(trip.topology, trip.destination, trip.origin);
+      if (!back) { this.cancelFreight(car); this.requestRetirement(car); return false; }
+      this.continueFromHere(car, back.path, back.steps.map(step => step.tile), back.steps.map(step => step.dir));
+      trip.stage = 'return';
+    } else if (trip.stage === 'unloading' && trip.job.dropoff(trip.bed, dt)) {
+      trip.stage = 'parked';
+    }
+    return true;
+  }
+
+  private arriveFreight(car: Car): boolean {
+    const trip = car.freight;
+    if (!trip) return false;
+    car.v = 0;
+    if (trip.stage === 'return') {
+      trip.stage = 'unloading';
+      return true;
+    }
+    if (trip.stage !== 'delivery') return false;
+    const inbound = trip.job.acceptDelivery(trip.bed);
+    if (!inbound) { this.cancelFreight(car); this.requestRetirement(car); return false; }
+    trip.stage = 'warehouse';
+    const { dir, x, z } = trip.destination;
+    const doorX = x - DZ[dir] * .36, doorZ = z + DX[dir] * .36;
+    const door = this.scene.localToWorld(new THREE.Vector3(doorX * CELL_SIZE, groundAt(doorX, doorZ) + .04, doorZ * CELL_SIZE));
+    trip.exchange = warehouseExchange(this.scene, trip.bed, inbound, door, () => {
+      trip.job.finishDelivery();
+      this.lastWarehouseDelivery.set(trip.warehouseId, this.time);
+    });
+    return true;
+  }
+
   private spawnService(net: RoadNetwork, depot: Depot, toward?: Tile, arriveDir?: number): Car | null {
     const profile = SERVICE_PROFILES[depot.kind];
     const goal = toward ?? this.pickStop(net, depot.tile);
@@ -3238,6 +3408,7 @@ export class CarManager {
 
   /** Advances one car; only removes it beyond the map, fully inside a garage, or on an unconnected road. */
   private move(car: Car, dt: number): boolean {
+    if (!car.manual && this.freightStop(car, dt)) return true;
     if (!car.manual && this.moveConstructionCrew(car)) return true;
     if (!car.manual && this.moveEmergencyCrew(car, dt)) return true;
     // A pedestrian may be standing in the doorway. Keep traffic stopped until it shuts.
@@ -3329,6 +3500,7 @@ export class CarManager {
     const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
     advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer, dt);
     if (car.s >= path.length - 1e-3) {
+      if (this.arriveFreight(car)) return true;
       if (car.constructionTrip?.phase === 'driving') { this.arriveConstruction(car); return true; }
       if (car === this.riding && !sv && this.extendRide(car)) return true;
       if (car.exiting) {
@@ -3459,6 +3631,7 @@ export class CarManager {
   }
 
   private removeMesh(car: Car): void {
+    this.cancelFreight(car);
     if (car.constructionTrip) {
       this.emergencyCrews?.release(car.constructionTrip.jobId);
       if (car.constructionTrip.phase !== 'returning') this.onConstructionCrewReady?.(car.constructionTrip.siteId);

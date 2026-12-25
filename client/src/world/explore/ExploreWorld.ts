@@ -99,7 +99,7 @@ export class ExploreWorld {
     this.home.town = { cityId: state.id, name: state.name };
     this.home.obstacles = obstacles;
     if (changed) this.obstacles = new RegionObstacles(obstacles, state.grid.length,
-      (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null, () => this.boats.dockedYachtObstacles?.() ?? null);
+      (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null, () => this.boats.dockedVesselObstacles?.() ?? null);
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;

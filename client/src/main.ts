@@ -256,12 +256,13 @@ onHeightFieldChange(field => {
 // The player's other towns and open land on the tiles around the town on screen.
 const regionView = new RegionView(sceneManager.scene);
 const carManager = new CarManager(sceneManager.scene);
+carManager.setFreightPortLookup(id => cityRenderer.getFreightPort(id));
 carManager.emergencyCrews = cityRenderer.emergencyCrewControl();
 carManager.claimConstructionCrew = id => !isReadOnlyCity && gameClient ? gameClient.claimConstructionCrew(id, playerId) : Promise.resolve(false);
 carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) void gameClient.startConstructionCrew(id, playerId); };
 const boatManager = new BoatManager(sceneManager.scene);
 boatManager.setFreightPortLookup(id => cityRenderer.getFreightPort(id));
-boatManager.setMarinaDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopAt(x, z, Infinity));
+boatManager.setPierDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopAt(x, z, Infinity));
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));

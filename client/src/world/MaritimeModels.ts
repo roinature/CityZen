@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDING_DEFS, BuildingType, CELL_SIZE, type Grid, type HeightField } from '@cityzen/shared';
 import { addFreightPortAsset, hasFreightPortAssets, type FreightPortAsset } from './FreightPortAssets.js';
+import { FREIGHT_CONTAINER_20, FREIGHT_CONTAINER_40, FREIGHT_CONTAINER_45 } from './FreightContainers.js';
 import { FREIGHT_HANDOFF_X, FreightPortOperations, type FreightCrane } from './FreightPortOperations.js';
 import { rampGeometry } from './FoundationRamps.js';
 import {
-  CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
+  CARGO_QUAY_LENGTH, CARGO_QUAY_WIDTH, FREIGHT_BAY_OFFSETS, FREIGHT_CRANE_LIFT, FREIGHT_SHIP_LENGTH, MARINA_FINGER_REACH, MARINA_FIRST_SLIP,
   MARINA_OUTER_PIER_END, MARINA_OUTER_PIER_WIDTH, MARINA_PIER_LENGTH, MARINA_PITCH, MARINA_SPINE_WIDTH,
   MARITIME_DECK_TOP, maritimeDeckExtent, maritimeSlots,
 } from './MaritimeLayout.js';
@@ -62,30 +63,34 @@ function cabin(k: MaritimeKit, x: number, z: number, w: number, d: number, h: nu
   for (let i = 0; i < 5; i++) k.box(.009, .008, d + .08, 0x667275, x + (i - 2) * w / 5, y + .04 + h, z);
 }
 function container(k: MaritimeKit, x: number, z: number, y: number, color: number): void {
-  k.box(.56, .19, .24, color, x, y, z);
-  for (let i = -4; i <= 4; i++) k.box(.009, .165, .009, color, x + i * .057, y + .012, z - .124);
-  k.box(.012, .17, .245, STEEL, x + .282, y + .01, z);
-  k.box(.016, .15, .008, EDGE, x + .23, y + .02, z - .13);
+  const { w, h, d } = FREIGHT_CONTAINER_20;
+  k.box(w, h, d, color, x, y, z);
+  for (let i = -4; i <= 4; i++) {
+    k.box(.007, h * .87, .006, color, x + i * w * .102, y + h * .06, z - d / 2 + .003);
+  }
+  k.box(.009, h * .86, d * .96, STEEL, x + w / 2 - .005, y + h * .08, z);
+  k.box(.014, h * .83, .005, EDGE, x + w * .38, y + h * .09, z - d / 2 + .003);
 }
 function crane(k: MaritimeKit, x: number, edgeZ: number, working = false): void {
   const color = 0x9d8050;
   const backZ = edgeZ + .78;
+  const rise = working ? .22 : 0;
   for (const dx of [-.19, .19]) for (const z of [edgeZ + .16, backZ]) {
     k.box(.11, .06, .15, RUBBER, x + dx, .14, z);
-    beam(k, [x + dx, .2, z], [x + dx * .7, 1.28, z], .045, color);
+    beam(k, [x + dx, .2, z], [x + dx * .7, 1.28 + rise, z], .045, color);
   }
   for (const dx of [-.14, .14]) {
-    k.box(.045, .05, working ? 1.78 : 1.58, color, x + dx, 1.28, edgeZ + (working ? .05 : .15));
-    beam(k, [x + dx, 1.32, edgeZ - (working ? .8 : .6)], [x + dx, 1.62, edgeZ + .4], .018, STEEL);
-    beam(k, [x + dx, 1.62, edgeZ + .4], [x + dx, 1.32, backZ], .018, STEEL);
+    k.box(.045, .05, working ? 1.78 : 1.58, color, x + dx, 1.28 + rise, edgeZ + (working ? .05 : .15));
+    beam(k, [x + dx, 1.32 + rise, edgeZ - (working ? .8 : .6)], [x + dx, 1.62 + rise, edgeZ + .4], .018, STEEL);
+    beam(k, [x + dx, 1.62 + rise, edgeZ + .4], [x + dx, 1.32 + rise, backZ], .018, STEEL);
   }
-  beam(k, [x - .19, .24, backZ], [x + .14, 1.28, backZ], .023, color);
+  beam(k, [x - .19, .24, backZ], [x + .14, 1.28 + rise, backZ], .023, color);
   if (!working) {
     k.box(.36, .05, .15, STEEL, x, 1.3, edgeZ - .14);
     for (const dx of [-.1, .1]) k.cylinder(.006, .006, .57, STEEL, x + dx, .73, edgeZ - .14);
     k.box(.31, .025, .13, SAFETY, x, .71, edgeZ - .14);
   }
-  k.box(.13, .13, .17, GLASS, x + .2, 1.1, edgeZ + .24);
+  k.box(.13, .13, .17, GLASS, x + .2, 1.1 + rise, edgeZ + .24);
 }
 
 interface MaritimeCollisionBox {
@@ -103,10 +108,17 @@ function dressFreightApron(k: MaritimeKit, boxes: MaritimeCollisionBox[], top: n
 }
 
 const PORT_CONTAINERS = {
-  'container-20': { w: .505, h: .216, d: .204 },
-  'container-40': { w: 1.027, h: .242, d: .195 },
-  'container-45': { w: 1.154, h: .242, d: .195 },
+  'container-20': FREIGHT_CONTAINER_20,
+  'container-40': FREIGHT_CONTAINER_40,
+  'container-45': FREIGHT_CONTAINER_45,
 } satisfies Partial<Record<FreightPortAsset, { w: number; h: number; d: number }>>;
+
+// Baked exterior bounds include the 3DS door hardware.
+const BAKED_CONTAINER_BOUNDS = {
+  'container-20': [.5055, .2164, .2058],
+  'container-40': [1.0267, .2414, .1948],
+  'container-45': [1.1527, .2417, .1950],
+} as const;
 
 function dressContainerYard(k: MaritimeKit, boxes: MaritimeCollisionBox[], shore: number, top: number): void {
   type Container = keyof typeof PORT_CONTAINERS;
@@ -124,14 +136,19 @@ function dressContainerYard(k: MaritimeKit, boxes: MaritimeCollisionBox[], shore
       const { w, h, d } = PORT_CONTAINERS[base];
       boxes.push({ x, z, w, d, top: top + h });
       if (row % 2 === 0) {
-        for (const offset of base === 'container-20' ? [0] : [-.2525, .2525]) {
+        const half = FREIGHT_CONTAINER_20.w / 2;
+        for (const offset of base === 'container-20' ? [0] : [-half, half]) {
           stacks['container-20'].push({ x: x + offset, y: top + h, z, yaw: x < 0 ? Math.PI : 0 });
-          boxes.push({ x: x + offset, z, w: .505, d: .204, top: top + h + .216 });
+          boxes.push({ x: x + offset, z, w: FREIGHT_CONTAINER_20.w, d: FREIGHT_CONTAINER_20.d, top: top + h + FREIGHT_CONTAINER_20.h });
         }
       }
     }
   }
-  for (const id of Object.keys(stacks) as Container[]) addFreightPortAsset(k.group, id, stacks[id]);
+  for (const id of Object.keys(stacks) as Container[]) {
+    const { w, h, d } = PORT_CONTAINERS[id];
+    const [sourceW, sourceH, sourceD] = BAKED_CONTAINER_BOUNDS[id];
+    addFreightPortAsset(k.group, id, stacks[id].map(stack => ({ ...stack, scale: [w / sourceW, h / sourceH, d / sourceD] })));
+  }
 
   const z = shore - 3;
   addFreightPortAsset(k.group, 'yard-gantry', [{ x: 0, y: top, z }]);
@@ -143,11 +160,11 @@ function workingHoist(k: MaritimeKit, frame: THREE.Group, side: number, homeZ: n
   const rig = new THREE.Group();
   rig.name = 'working-quay-hoist';
   const trolley = k.box(.13, .05, .35, STEEL);
-  const spreader = k.box(.44, .022, .092, SAFETY);
+  const spreader = k.box(.44, .022, FREIGHT_CONTAINER_20.d * .9, SAFETY);
   const cables = [-.152, .152].map(() => k.cylinder(.004, .004, 1, STEEL));
   rig.add(trolley, spreader, ...cables);
   k.group.add(rig);
-  const trolleyY = top + 1.145;
+  const trolleyY = top + FREIGHT_CRANE_LIFT + .265;
   const positionHook = (x: number, z: number, height: number) => {
     frame.position.z = z;
     rig.position.set(x, 0, z);
@@ -158,7 +175,7 @@ function workingHoist(k: MaritimeKit, frame: THREE.Group, side: number, homeZ: n
       cable.scale.y = Math.max(.01, trolleyY - height);
     }
   };
-  positionHook(side * FREIGHT_HANDOFF_X, homeZ, top + .92);
+  positionHook(side * FREIGHT_HANDOFF_X, homeZ, top + FREIGHT_CRANE_LIFT - .18);
   for (const offset of [-.087, .087]) k.box(.55, .003, .013, SAFETY, side * FREIGHT_HANDOFF_X, top + .004, homeZ + offset);
   return { side, homeZ, positionHook };
 }
@@ -206,8 +223,8 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
         const z = shore - 1.3 - row * .53;
         for (const x of [-.64, .64]) {
           container(k, x, z, top, colors[(row + Number(x > 0)) % colors.length]);
-          if (row % 2 === 0) container(k, x, z, top + .19, colors[(row + 2) % colors.length]);
-          collisionBoxes.push({ x, z, w: .59, d: .27, top: top + (row % 2 === 0 ? .38 : .19) });
+          if (row % 2 === 0) container(k, x, z, top + FREIGHT_CONTAINER_20.h, colors[(row + 2) % colors.length]);
+          collisionBoxes.push({ x, z, w: FREIGHT_CONTAINER_20.w, d: FREIGHT_CONTAINER_20.d, top: top + FREIGHT_CONTAINER_20.h * (row % 2 === 0 ? 2 : 1) });
         }
       }
     }
@@ -220,7 +237,7 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
         k.box(.065, .19, .14, RUBBER, edge, top - .19, z);
         bollard(k, edge - side * .19, z, top);
       }
-      for (const out of importedYard ? [2.2, 3.635] : [1.8, 4.2]) {
+      for (const out of FREIGHT_BAY_OFFSETS.map(offset => length / 2 - offset * FREIGHT_SHIP_LENGTH)) {
         // Turn the existing ship-to-shore gantry so its boom overhangs the hull.
         const first = k.group.children.length;
         crane(k, 0, 0, importedYard);
@@ -410,7 +427,7 @@ function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d:
     for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) {
       const x = -w * .39 + col * .62, z = d * .08 + row * .32;
       container(k, x, z, .14, colors[(col + row) % colors.length]);
-      if ((col + row) % 3 !== 1) container(k, x, z, .33, colors[(col + row + 2) % colors.length]);
+      if ((col + row) % 3 !== 1) container(k, x, z, .14 + FREIGHT_CONTAINER_20.h, colors[(col + row + 2) % colors.length]);
     }
     cabin(k, w * .32, d * .21, w * .27, d * .42, .48, 0xa5a59a);
     // Warehouse roller doors, loading apron and roof vents.

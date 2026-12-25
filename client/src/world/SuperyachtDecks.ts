@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { rampGeometry } from './FoundationRamps.js';
-import type { Obstacle } from './explore/ObstacleMap.js';
+import { vesselCollision, vesselPoint, type DockedVesselAccess } from './VesselDecks.js';
 
 const STERN_PLATFORM = .035;
 const AFT_DECK = .087;
@@ -13,42 +13,17 @@ const GANGWAY_OUT = .36;
 const GANGWAY_END = .45;
 const GANGWAY_HALF_WIDTH = .075;
 
-export interface DockedYachtAccess {
-  group: THREE.Group;
-  boxes: readonly Obstacle[];
-  pierY: number;
-  dispose(): void;
-}
-
 /** The supplied superyacht faces +X. The marina is on its local +Z side. */
 export function yachtGangwayLanding(x: number, z: number, yaw: number): [number, number] {
-  const fx = Math.round(Math.cos(yaw)), fz = Math.round(-Math.sin(yaw));
-  return [x + fx * GANGWAY_X - fz * GANGWAY_END, z + fz * GANGWAY_X + fx * GANGWAY_END];
+  return vesselPoint(x, z, yaw, GANGWAY_X, GANGWAY_END);
 }
 
 /** Walkable exterior decks measured against the traffic model at its in-game scale. */
 export function createDockedYachtAccess(
   x: number, z: number, yaw: number, waterY: number, pierY: number,
-): DockedYachtAccess {
-  const base = waterY / CELL_SIZE;
+): DockedVesselAccess {
+  const { base, boxes, add } = vesselCollision(x, z, yaw, waterY);
   const pier = pierY - base;
-  const fx = Math.round(Math.cos(yaw)), fz = Math.round(-Math.sin(yaw));
-  const boxes: Obstacle[] = [];
-  const add = (x0: number, x1: number, z0: number, z1: number, top: number, walkable: boolean,
-    bottom?: number, slope?: Obstacle['slope']) => {
-    const a = [x + fx * x0 - fz * z0, z + fz * x0 + fx * z0];
-    const b = [x + fx * x1 - fz * z1, z + fz * x1 + fx * z1];
-    boxes.push({
-      x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]),
-      z0: Math.min(a[1], b[1]), z1: Math.max(a[1], b[1]),
-      base, top, walkable, bottom: bottom === undefined ? undefined : base + bottom,
-      slope: slope && {
-        low: slope.low,
-        dirX: fx * slope.dirX - fz * slope.dirZ,
-        dirZ: fz * slope.dirX + fx * slope.dirZ,
-      },
-    });
-  };
   const deck = (x0: number, x1: number, z0: number, z1: number, y: number) =>
     add(x0, x1, z0, z1, y, true, y - .012);
   const wall = (x0: number, x1: number, z0: number, z1: number, bottom: number, top: number) =>

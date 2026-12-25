@@ -8,6 +8,7 @@ import { CityBuildings } from '../world/CityBuildings.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh } from '../world/BoatManager.js';
+import { loadCargoShip } from '../world/CargoShip.js';
 import { VESSEL_MODELS } from '../world/VesselModels.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { createGurney, loadGurney } from '../world/Ambulance.js';
@@ -48,7 +49,6 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
   ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
   ['brick-block/brick-block', 'Brick corner block', 'Buildings', 'Four storeys of red brick over a row of shop windows with green awnings, meeting the street corner at a chamfered door. Stacked from the PolyPixel street kit and used as a medium-density residential variant.'],
-  ['cargo-ship/cargo-ship', 'Cargo Ship 09 · Variant B', 'Boats', 'A detailed container ship used on shipping routes and at city cargo ports.'],
   ['chevrolet-pickup/pickup', 'Chevrolet pickup', 'Vehicles', 'A classic pickup truck from the city traffic fleet, with an open cargo bed and vintage bodywork.'],
   ['tractor/tractor', 'Farm tractor', 'Vehicles', 'Parked in the yard of every working crop farm: walk up to it in Explore and drive it away.'],
   ['daf-xf/daf-xf-2013', 'DAF XF 2013', 'Vehicles', 'A full-size tractor-trailer from the everyday city traffic fleet, with an orange DAF XF cab and matching box trailer.'],
@@ -297,17 +297,21 @@ export function createGalleryCatalog(): GalleryModel[] {
     return { object: group, dispose };
   } });
   for (const [kind, name, description] of [
-    ['cargo', 'Cargo ship', 'A container vessel that brings trade to the city port.'],
+    ['cargo', 'Cargo ship', 'A container vessel with full-size ISO cargo that brings trade to the city port.'],
     ['ferry', 'Passenger ferry', 'A passenger vessel that calls at waterfront ferry terminals.'],
     ['sailboat', 'Sailboat', 'A sailing vessel that visits the marina and cruises local waters.'],
     ['yacht', 'Yacht', 'A leisure vessel that cruises the waterfront and visits the marina.'],
     ['fishing', 'Fishing boat', 'A working boat serving the city fishing docks.'],
   ] as const) {
-    models.push({ id: kind, name, category: 'Boats', description, create: () => {
+    const create = async () => {
+      if (kind === 'cargo') await loadCargoShip().catch(() => {});
       const { group, wake } = createBoatMesh(kind);
       group.remove(wake); wake.geometry.dispose(); (wake.material as THREE.Material).dispose();
       return { object: group };
-    } });
+    };
+    models.push({ id: kind, name, category: 'Boats', description, create });
+    if (kind === 'cargo') models.push({ id: 'cargo-ship/cargo-ship', name: 'Cargo Ship 09 · Variant B',
+      category: 'Boats', description, credit: 'models/cargo-ship/ATTRIBUTION.txt', create });
   }
   for (const model of VESSEL_MODELS) {
     models.push({ id: model.id, name: model.name, category: 'Boats', description: model.description,

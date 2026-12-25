@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
+import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
@@ -399,9 +400,10 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     for (let i = 0; i < 6; i++) {
       const cx = (-0.34 + (i % 3) * 0.2) * w;
       const cz = (0.14 + Math.floor(i / 3) * 0.2) * d;
-      kit.box(0.46, 0.14, 0.2, palette[i % palette.length], cx, 0.03, cz);
+      const { w: length, h: height, d: width } = FREIGHT_CONTAINER_20;
+      kit.box(length, height, width, palette[i % palette.length], cx, 0.03, cz);
       if (i % 2 === 0) {
-        kit.box(0.46, 0.14, 0.2, palette[(i + 2) % palette.length], cx, 0.17, cz);
+        kit.box(length, height, width, palette[(i + 2) % palette.length], cx, 0.03 + height, cz);
       }
     }
     // Freight logistics warehouse on east end (+x, +z)

@@ -23,6 +23,7 @@ interface PortPlacement {
   y: number;
   z: number;
   yaw?: number;
+  scale?: readonly [number, number, number];
 }
 
 const templates = new Map<FreightPortAsset, AssetPart[]>();
@@ -55,8 +56,11 @@ export function addFreightPortAsset(port: THREE.Group, id: FreightPortAsset, pla
   if (!parts || placements.length === 0) return;
   const batch = new THREE.Group();
   batch.name = `freight-port-${id}`;
-  const matrices = placements.map(({ x, y, z, yaw = 0 }) =>
-    new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z));
+  const matrices = placements.map(({ x, y, z, yaw = 0, scale }) => {
+    const matrix = new THREE.Matrix4().makeRotationY(yaw);
+    if (scale) matrix.scale(new THREE.Vector3(...scale));
+    return matrix.setPosition(x, y, z);
+  });
   for (const { geometry, material } of parts) {
     const copies = Array.isArray(material) ? material.map(item => item.clone()) : material.clone();
     const mesh = new THREE.InstancedMesh(geometry.clone(), copies, matrices.length);

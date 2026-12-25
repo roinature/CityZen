@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
+import { FREIGHT_SHIP_BEAM, FREIGHT_SHIP_LENGTH, maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
 import type { CargoVisit, FreightPortOperations } from './FreightPortOperations.js';
-import { createCargoShip, loadCargoShip } from './CargoShip.js';
+import { addShipContainers, CARGO_SHIP_MODEL, createCargoShip, loadCargoShip } from './CargoShip.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
-import { createDockedYachtAccess, yachtGangwayLanding, type DockedYachtAccess } from './SuperyachtDecks.js';
+import { createDockedYachtAccess, yachtGangwayLanding } from './SuperyachtDecks.js';
+import { cargoGangwayLanding, createDockedCargoAccess } from './CargoShipDecks.js';
+import type { DockedVesselAccess } from './VesselDecks.js';
 import { ObstacleMap } from './explore/ObstacleMap.js';
 import { BoatSpray } from './explore/BoatSpray.js';
 import { hasBridgePier } from './bridgeDeck.js';
@@ -16,7 +18,7 @@ import {
   canDockBoats,
   getEffectiveSize,
   getWaterfrontFacing,
-  hasMarinaSuperyachtAccess,
+  hasMarinaSupervesselAccess,
   isRailTrack,
   isRoad,
   type CityState,
@@ -38,14 +40,16 @@ interface VesselSpec {
 
 // Water traffic moves at a measured pace relative to road vehicles.
 const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
-  // A container ship dwarfs the pleasure craft: over four yachts long. The beam follows the model's 0.34 ratio.
-  cargo: { length: 3.2, beam: 1.09, speed: 0.55, bobAmp: 0.004, bobFreq: 0.9, rollAmp: 0.006 },
+  cargo: { length: FREIGHT_SHIP_LENGTH, beam: FREIGHT_SHIP_BEAM, speed: 0.55, bobAmp: 0.004, bobFreq: 0.9, rollAmp: 0.006 },
   ferry: { length: 0.96, beam: 0.28, speed: 0.8, bobAmp: 0.011, bobFreq: 1.8, rollAmp: 0.03 },
   sailboat: { length: 0.66, beam: 0.2, speed: 0.45, bobAmp: 0.016, bobFreq: 2.3, rollAmp: 0.065 },
   yacht: { length: 0.72, beam: 0.22, speed: 0.9, bobAmp: 0.014, bobFreq: 2.2, rollAmp: 0.045 },
   fishing: { length: 0.7, beam: 0.24, speed: 0.6, bobAmp: 0.015, bobFreq: 2.1, rollAmp: 0.055 },
   superyacht: { length: 1.85, beam: 0.41, speed: 0.66, bobAmp: 0.007, bobFreq: 1.3, rollAmp: 0.018 },
 };
+
+// The conventional harbor retains its smaller vessel and original berth.
+const HARBOR_CARGO_SPEC = { ...VESSEL_SPECS.cargo, length: 3.2, beam: 1.09 };
 
 const WATER_Y = 0.012;
 const FADE_SECONDS = 0.6;
@@ -70,6 +74,7 @@ export interface Berth {
   approachCellZ: number;
   /** True when the docking lane is aligned with the moored hull. */
   straightSlip?: boolean;
+  boardSide?: number;
   /** Yaw while moored at the berth. */
   dockYaw: number;
   allowedKinds: readonly BoatKind[];
@@ -145,8 +150,9 @@ export interface VesselHull {
   mass: number;
 }
 
-function cruiseClearance(kind: BoatKind): number {
-  return kind === 'cargo' || kind === 'superyacht' ? 2 : 1;
+function cruiseClearance(kind: BoatKind, berth?: Berth | null): number {
+  if (kind === 'cargo') return berth?.buildingType === BuildingType.TRANS_HARBOR ? 2 : 3;
+  return kind === 'superyacht' ? 2 : 1;
 }
 
 const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -247,7 +253,7 @@ export class WaterNetwork {
     // the fairway; only the explicit docking legs enter the fingers' narrow slips.
     const decks = new Set<number>();
     for (const building of buildings) {
-      const deck = maritimeDeckExtent(building.type, hasMarinaSuperyachtAccess(grid, building));
+      const deck = maritimeDeckExtent(building.type, hasMarinaSupervesselAccess(grid, building));
       if (!deck) continue;
       const facing = getWaterfrontFacing(grid, building.position, building.type, building.orientation, true);
       if (!facing) continue;
@@ -404,7 +410,7 @@ export class WaterNetwork {
       const centerZ = b.position.z + d / 2;
       const halfOut = (facing === 'N' || facing === 'S' ? d : w) / 2;
 
-      const slots = maritimeSlots(b.type, hasMarinaSuperyachtAccess(grid, b));
+      const slots = maritimeSlots(b.type, hasMarinaSupervesselAccess(grid, b));
 
       for (const slot of slots) {
         const bx = centerX + nx * (halfOut + slot.outDist) + tx * slot.alongOffset;
@@ -448,6 +454,7 @@ export class WaterNetwork {
             approachCellZ: cellZ,
             dockYaw: Math.atan2(-fz, fx),
             straightSlip: true,
+            boardSide: slot.boardSide,
             allowedKinds: slot.kinds,
           });
           continue;
@@ -656,10 +663,10 @@ export class BoatManager {
   private readonly layer = new THREE.Group();
   private boats: Boat[] = [];
   private riding: Boat | null = null;
-  private yachtWalker: { x: number; z: number; y: number } | null = null;
-  private marinaDeckHeight?: (x: number, z: number) => number;
-  private readonly yachtAccess = new Map<Boat, DockedYachtAccess>();
-  private yachtObstacles: ObstacleMap | null = null;
+  private deckWalker: { x: number; z: number; y: number } | null = null;
+  private pierDeckHeight?: (x: number, z: number) => number;
+  private readonly vesselAccess = new Map<Boat, DockedVesselAccess>();
+  private vesselObstacles: ObstacleMap | null = null;
   /** Earliest time to try again after failing to find the ridden boat somewhere to cruise to. */
   private cruiseRetry = 0;
   private network: WaterNetwork | null = null;
@@ -714,54 +721,59 @@ export class BoatManager {
     this.freightPort = lookup;
   }
 
-  setMarinaDeckHeight(lookup: (x: number, z: number) => number): void {
-    this.marinaDeckHeight = lookup;
+  setPierDeckHeight(lookup: (x: number, z: number) => number): void {
+    this.pierDeckHeight = lookup;
   }
 
-  setYachtWalker(walker: { x: number; z: number; y: number } | null): void {
-    this.yachtWalker = walker;
+  setDeckWalker(walker: { x: number; z: number; y: number } | null): void {
+    this.deckWalker = walker;
   }
 
-  dockedYachtObstacles(): ObstacleMap | null {
-    return this.yachtObstacles;
+  dockedVesselObstacles(): ObstacleMap | null {
+    return this.vesselObstacles;
   }
 
   /** A walker on a deck or gangway keeps that vessel at the berth. */
-  private hasYachtWalker(boat: Boat): boolean {
-    const walker = this.yachtWalker;
-    const access = this.yachtAccess.get(boat);
+  private hasDeckWalker(boat: Boat): boolean {
+    const walker = this.deckWalker;
+    const access = this.vesselAccess.get(boat);
     if (!walker || !access) return false;
     return access.boxes.some(box => box.walkable && walker.x >= box.x0 && walker.x <= box.x1
       && walker.z >= box.z0 && walker.z <= box.z1 && walker.y >= (box.bottom ?? 0) - .04
       && walker.y <= (box.base ?? 0) + box.top + .45);
   }
 
-  private syncYachtAccess(boats: readonly Boat[], size: number): void {
+  private syncVesselAccess(boats: readonly Boat[], size: number): void {
     let changed = false;
-    for (const [boat, access] of this.yachtAccess) {
+    for (const [boat, access] of this.vesselAccess) {
       if (boats.includes(boat) && boat.phase === 'docked' && boat.leaving < 0) continue;
       access.dispose();
-      this.yachtAccess.delete(boat);
+      this.vesselAccess.delete(boat);
       changed = true;
     }
     for (const boat of boats) {
-      if (boat.kind !== 'superyacht' || boat.phase !== 'docked' || boat.leaving >= 0 || boat.mesh.name !== 'superyacht') continue;
-      const [x, z] = yachtGangwayLanding(boat.x, boat.z, boat.yaw);
-      const pierY = this.marinaDeckHeight?.(x, z);
-      const existing = this.yachtAccess.get(boat);
+      if (boat.phase !== 'docked' || boat.leaving >= 0) continue;
+      const yacht = boat.kind === 'superyacht' && boat.mesh.name === 'superyacht';
+      const cargoSide = boat.kind === 'cargo' && boat.mesh.name === CARGO_SHIP_MODEL ? boat.targetBerth?.boardSide : undefined;
+      if (!yacht && !cargoSide) continue;
+      const [x, z] = cargoSide ? cargoGangwayLanding(boat.x, boat.z, boat.yaw, cargoSide)
+        : yachtGangwayLanding(boat.x, boat.z, boat.yaw);
+      const pierY = this.pierDeckHeight?.(x, z);
+      const existing = this.vesselAccess.get(boat);
       if (existing && existing.pierY === pierY) continue;
       existing?.dispose();
-      this.yachtAccess.delete(boat);
+      this.vesselAccess.delete(boat);
       changed ||= existing !== undefined;
       if (pierY === undefined || !Number.isFinite(pierY)) continue;
-      const access = createDockedYachtAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY);
-      this.yachtAccess.set(boat, access);
+      const access = cargoSide ? createDockedCargoAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY, cargoSide)
+        : createDockedYachtAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY);
+      this.vesselAccess.set(boat, access);
       this.scene.add(access.group);
       changed = true;
     }
     if (changed) {
-      this.yachtObstacles = this.yachtAccess.size
-        ? new ObstacleMap(size, [...this.yachtAccess.values()].flatMap(access => access.boxes)) : null;
+      this.vesselObstacles = this.vesselAccess.size
+        ? new ObstacleMap(size, [...this.vesselAccess.values()].flatMap(access => access.boxes)) : null;
     }
   }
 
@@ -770,7 +782,7 @@ export class BoatManager {
     let best: Boat | null = null;
     let bestD = radius * radius;
     for (const boat of this.boats) {
-      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS || this.yachtAccess.has(boat)) continue;
+      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS || this.vesselAccess.has(boat)) continue;
       const d = (boat.x - x) ** 2 + (boat.z - z) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -901,7 +913,7 @@ export class BoatManager {
     let shortest: PolyPath | undefined;
     for (const { gate, distance } of pool.slice(0, 12)) {
       if (shortest && distance >= shortest.length) break;
-      const points = net.findWaterPath(gate.x, gate.z, berth.approachCellX, berth.approachCellZ, cruiseClearance(kind));
+      const points = net.findWaterPath(gate.x, gate.z, berth.approachCellX, berth.approachCellZ, cruiseClearance(kind, berth));
       if (!points || points.length < 2) continue;
       points.push([berth.approachX, berth.approachZ]);
       const route = buildPolyPath(points);
@@ -915,8 +927,8 @@ export class BoatManager {
   clear(): void {
     for (const boat of this.boats) this.removeBoatMesh(boat);
     this.boats = [];
-    this.syncYachtAccess([], 0);
-    this.yachtWalker = null;
+    this.syncVesselAccess([], 0);
+    this.deckWalker = null;
     this.spray?.dispose();
     this.spray = null;
     this.riding = null;
@@ -945,7 +957,7 @@ export class BoatManager {
         this.boats.splice(i, 1);
       }
     }
-    this.syncYachtAccess(this.boats, net.size);
+    this.syncVesselAccess(this.boats, net.size);
     this.throwSpray(dt);
   }
 
@@ -1089,7 +1101,12 @@ export class BoatManager {
       if (!pts || pts.length < 2) continue;
       const smallVessels = ['sailboat', 'yacht', 'fishing', 'ferry'] as const;
       let kind = pick<BoatKind>([...smallVessels, 'cargo', 'superyacht']);
-      if ((kind === 'cargo' || kind === 'superyacht') && !wideRoute(net, pts)) kind = pick(smallVessels);
+      if (kind === 'cargo') {
+        const offshore = net.findWaterPath(a.x, a.z, b.x, b.z, cruiseClearance(kind));
+        if (offshore && offshore.length >= 2) return this.instantiateBoat(kind, buildPolyPath(offshore), null);
+        kind = pick(smallVessels);
+      }
+      if (kind === 'superyacht' && !wideRoute(net, pts)) kind = pick(smallVessels);
       return this.instantiateBoat(kind, buildPolyPath(pts), null);
     }
     return null;
@@ -1097,10 +1114,11 @@ export class BoatManager {
 
   private instantiateBoat(kind: BoatKind, path: PolyPath, targetBerth: Berth | null): Boat {
     if (kind === 'cargo') this.ensureCargoShip();
-    const spec = VESSEL_SPECS[kind];
+    const spec = kind === 'cargo' && targetBerth?.buildingType === BuildingType.TRANS_HARBOR
+      ? HARBOR_CARGO_SPEC : VESSEL_SPECS[kind];
     const variants = VESSEL_MODELS.filter(model => model.kind === kind);
     const variant = kind === 'superyacht' ? variants[0] : variants.length ? pick([...variants, undefined]) : undefined;
-    const { group, wake } = createBoatMesh(kind, this.nightMaterial, variant?.id);
+    const { group, wake } = createBoatMesh(kind, this.nightMaterial, variant?.id, spec);
     this.scene.add(group);
     const yaw = Math.atan2(-(path.zs[1] - path.zs[0]), path.xs[1] - path.xs[0]);
     const boat: Boat = {
@@ -1140,7 +1158,7 @@ export class BoatManager {
   }
 
   private replaceBoatModel(boat: Boat, variant?: string): void {
-    const { group, wake } = createBoatMesh(boat.kind, this.nightMaterial, variant);
+    const { group, wake } = createBoatMesh(boat.kind, this.nightMaterial, variant, boat.spec);
     group.position.copy(boat.mesh.position);
     group.rotation.copy(boat.mesh.rotation);
     group.scale.copy(boat.mesh.scale);
@@ -1212,7 +1230,7 @@ export class BoatManager {
   }
 
   private beginDeparture(boat: Boat, net: WaterNetwork): void {
-    const minClearance = boat.targetBerth?.straightSlip ? cruiseClearance(boat.kind) : 1;
+    const minClearance = boat.targetBerth?.straightSlip ? cruiseClearance(boat.kind, boat.targetBerth) : 1;
     const startCellX = Math.max(0, Math.min(net.size - 1, Math.floor(boat.x)));
     const startCellZ = Math.max(0, Math.min(net.size - 1, Math.floor(boat.z)));
     const startNav = net.isNavigable(startCellX, startCellZ)
@@ -1237,7 +1255,7 @@ export class BoatManager {
       );
       if (otherBerths.length > 0 && Math.random() < 0.35) {
         const nextBerth = pick(otherBerths);
-        const pts = net.findWaterPath(startNav[0], startNav[1], nextBerth.approachCellX, nextBerth.approachCellZ, cruiseClearance(boat.kind));
+        const pts = net.findWaterPath(startNav[0], startNav[1], nextBerth.approachCellX, nextBerth.approachCellZ, cruiseClearance(boat.kind, nextBerth));
         if (pts && pts.length >= 2) {
           this.occupiedBerths.add(nextBerth.id);
           boat.targetBerth = nextBerth;
@@ -1303,13 +1321,18 @@ export class BoatManager {
     if (boat.phase === 'docked') {
       boat.v = 0;
       if (boat.kind === 'cargo' && boat.targetBerth?.buildingType === BuildingType.WATERFRONT_PORT) {
-        boat.cargoVisit ??= this.freightPort?.(boat.targetBerth.buildingId)?.startVisit(boat.mesh);
+        const freight = this.freightPort?.(boat.targetBerth.buildingId);
+        boat.cargoVisit ??= freight?.startVisit(boat.mesh);
+        if (!boat.cargoVisit && freight?.waitingForRoadCargo(boat.mesh)) {
+          this.applyTransform(boat, dt);
+          return true;
+        }
       }
       if (boat.cargoVisit && !boat.cargoVisit.step(dt)) {
         this.applyTransform(boat, dt);
         return true;
       }
-      if (this.hasYachtWalker(boat)) boat.dockTimer = Math.max(boat.dockTimer - dt, 8);
+      if (this.hasDeckWalker(boat)) boat.dockTimer = Math.max(boat.dockTimer - dt, 8);
       else boat.dockTimer -= dt;
       if (boat.dockTimer <= 0) {
         const berth = boat.targetBerth;
@@ -1379,7 +1402,8 @@ export class BoatManager {
         boat.yaw = boat.targetBerth.dockYaw;
         boat.v = 0;
         boat.cargoVisit = undefined;
-        boat.dockTimer = boat.kind === 'superyacht' ? 40 + Math.random() * 12 : 7 + Math.random() * 7;
+        boat.dockTimer = boat.kind === 'superyacht' || boat.targetBerth.boardSide
+          ? 40 + Math.random() * 12 : 7 + Math.random() * 7;
       } else if (boat.phase === 'undocking' || boat === this.riding) {
         // A ridden boat sets off again rather than sailing off the map.
         this.beginDeparture(boat, net);
@@ -1472,7 +1496,7 @@ export class BoatManager {
     } else if (boat.age < FADE_SECONDS) {
       scale = 0.2 + 0.8 * (boat.age / FADE_SECONDS);
     }
-    boat.mesh.scale.setScalar(scale * CELL_SIZE);
+    boat.mesh.scale.setScalar((boat.kind === 'cargo' ? 1 : scale) * CELL_SIZE);
 
     const speedRatio = Math.min(1, boat.v / spec.speed);
     const wakeMat = boat.wake.material as THREE.MeshBasicMaterial;
@@ -1563,8 +1587,8 @@ export function createBoatMesh(
   kind: BoatKind,
   nightMaterial?: THREE.MeshStandardMaterial,
   variant?: string,
+  spec = VESSEL_SPECS[kind],
 ): { group: THREE.Group; wake: THREE.Mesh } {
-  const spec = VESSEL_SPECS[kind];
   const imported = variant ? createVesselModel(variant, spec.length, spec.beam)
     : kind === 'cargo' ? createCargoShip(spec.length) : null;
   const group = imported ?? new THREE.Group();
@@ -1580,7 +1604,7 @@ export function createBoatMesh(
     const ship = new THREE.Group();
     ship.scale.setScalar(spec.length / 1.32);
     group.add(ship);
-    const cargoBeam = 0.34;
+    const cargoBeam = spec.beam / ship.scale.x;
     addHull(ship, 1.32, cargoBeam, 0.13, 0x2f3e46, 0x9b2226);
     // Aft bridge superstructure + funnel
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, cargoBeam * 0.82), whiteMat());
@@ -1595,18 +1619,7 @@ export function createBoatMesh(
     );
     funnel.position.set(-0.47, 0.36, 0);
     ship.add(funnel);
-    // Colorful container stacks on cargo deck
-    const colors = [0xc62828, 0x1565c0, 0x2e7d32, 0xef6c00, 0x00838f];
-    for (let i = 0; i < 3; i++) {
-      for (let tier = 0; tier < 2; tier++) {
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, 0.075, cargoBeam * 0.78),
-          new THREE.MeshStandardMaterial({ color: colors[(i * 2 + tier) % colors.length], roughness: 0.75 }),
-        );
-        box.position.set(-0.18 + i * 0.24, 0.165 + tier * 0.076, 0);
-        ship.add(box);
-      }
-    }
+    addShipContainers(group, .132 * ship.scale.x, spec.length);
   } else if (kind === 'ferry') {
     addHull(group, spec.length, spec.beam, 0.1, 0x1d3557, 0x00897b);
     const lowerCabin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, spec.beam * 0.88), whiteMat());

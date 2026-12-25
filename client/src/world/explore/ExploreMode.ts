@@ -1704,7 +1704,7 @@ export class ExploreMode {
     const traveller = this.traveller;
     if (!traveller) return;
     this.rememberStreet(traveller);
-    this.world.boats.setYachtWalker(null);
+    this.world.boats.setDeckWalker(null);
     const camera = this.sceneManager.camera;
     const from = glide ? { position: camera.position.clone(), quaternion: camera.quaternion.clone() } : undefined;
     this.traveller = null;
@@ -1804,7 +1804,7 @@ export class ExploreMode {
     }, this.world);
     this.tapFire = false;
     const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
-    this.world.boats.setYachtWalker(onFoot ? { x: onFoot.x, z: onFoot.z, y: onFoot.object.position.y / CELL_SIZE } : null);
+    this.world.boats.setDeckWalker(onFoot ? { x: onFoot.x, z: onFoot.z, y: onFoot.object.position.y / CELL_SIZE } : null);
     this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot, this.traveller);
     this.signs.update(this.traveller);
     this.gunfire.update(dt);

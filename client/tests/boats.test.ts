@@ -344,3 +344,61 @@ test('freight visits exchange the actual containers and restore interrupted carg
   assert.equal(bays[1].children.length, 1);
   assert.equal(yard.startVisit(ship), undefined);
 });
+
+test('warehouse freight trucks carry full-size imports and return a different container to the yard', async () => {
+  const { CarManager } = await import('../src/world/CarManager.ts');
+  const { FreightPortOperations } = await import('../src/world/FreightPortOperations.ts');
+  const { FREIGHT_CONTAINER_20 } = await import('../src/world/FreightContainers.ts');
+  const { setGridBuilding, CELL_METRES } = await import('@cityzen/shared');
+  const room = buildCoastalCity();
+  room.state.grid = createEmptyGrid();
+  for (const column of room.state.grid) for (let z = 0; z < 26; z++) column[z].terrain = 'water';
+  const add = (type: BuildingType, x: number, z: number, level = 0) => {
+    const building = { id: `${type}:${x},${z}`, type, position: { x, z }, placedBy: 'p1', placedAt: 0, developmentLevel: level };
+    room.state.buildings.push(building);
+    setGridBuilding(room.state.grid, building);
+  };
+  for (let x = 14; x <= 46; x++) for (const z of [29, 36]) add(BuildingType.ROAD_STREET, x, z);
+  for (let z = 30; z < 36; z++) for (const x of [14, 46]) add(BuildingType.ROAD_STREET, x, z);
+  add(BuildingType.ZONE_INDUSTRIAL, 32, 30, 1);
+  assert.ok(room.placeBuilding('p1', { x: 20, z: 26 }, BuildingType.WATERFRONT_PORT, undefined, 'EW').success);
+  const portBuilding = room.state.buildings.find(building => building.type === BuildingType.WATERFRONT_PORT)!;
+  portBuilding.construction = undefined;
+  const port = createServiceModel(portBuilding, CITY_STYLES.classic, room.state.grid);
+  const scene = new THREE.Scene();
+  scene.add(port);
+  const yard = new FreightPortOperations(port, [-1, 1].flatMap(side => [-3.7, -5.1].map(homeZ => ({
+    side, homeZ, positionHook() {},
+  }))), .064);
+  const roads = new CarManager(scene);
+  roads.setMaxCars(0);
+  roads.setFreightPortLookup(id => id === portBuilding.id ? yard : undefined);
+  const fleet = new BoatManager(scene);
+  fleet.setMaxBoats(1);
+  fleet.setFreightPortLookup(id => id === portBuilding.id ? yard : undefined);
+  assert.ok(fleet.dispatchVesselToBuilding(portBuilding.id, room.state));
+  const ship = (fleet as any).boats[0];
+  const original = ship.mesh.getObjectByName('freight-bay-forward').children[0];
+  let truck: any, exportLoad: THREE.Object3D | undefined;
+  const stages = new Set<string>();
+  for (let i = 0; i < 5000; i++) {
+    fleet.update(.05, room.state);
+    roads.update(.05, room.state);
+    truck ??= (roads.getCars() as any[]).find(car => car.freight);
+    if (!truck?.freight) continue;
+    const trip = truck.freight;
+    stages.add(trip.stage);
+    if (trip.stage === 'delivery') assert.equal(trip.bed.children[0], original);
+    if (trip.stage === 'return') exportLoad = trip.bed.children[0];
+    if (trip.stage === 'parked') break;
+  }
+  assert.deepEqual([...stages], ['pickup', 'delivery', 'warehouse', 'return', 'unloading', 'parked']);
+  assert.ok(exportLoad && exportLoad !== original);
+  assert.equal(exportLoad.parent, port, 'the reach stacker removes the export from the returned truck');
+  const dimensions = new THREE.Box3().setFromObject(exportLoad, true).getSize(new THREE.Vector3());
+  assert.ok(Math.abs(dimensions.y - FREIGHT_CONTAINER_20.h) < .001);
+  assert.deepEqual([FREIGHT_CONTAINER_20.w, FREIGHT_CONTAINER_20.d, FREIGHT_CONTAINER_20.h].map(n => +(n * CELL_METRES).toFixed(3)), [6.058, 2.438, 2.591]);
+  yard.dispose();
+  roads.clear();
+  fleet.clear();
+});

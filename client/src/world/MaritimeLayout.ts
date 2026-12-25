@@ -10,6 +10,11 @@ export const MARINA_SPINE_WIDTH = .88;
 export const MARINA_FINGER_REACH = 1.38;
 export const CARGO_QUAY_LENGTH = 6;
 export const CARGO_QUAY_WIDTH = 3.8;
+export const FREIGHT_SHIP_LENGTH = 5.6;
+export const FREIGHT_SHIP_BEAM = FREIGHT_SHIP_LENGTH * .204;
+export const FREIGHT_BERTH_GAP = .74;
+export const FREIGHT_BAY_OFFSETS = [.18, -.175] as const;
+export const FREIGHT_CRANE_LIFT = 1.1;
 export const MARITIME_DECK_TOP = .064;
 
 export interface MaritimeSlot {
@@ -17,6 +22,7 @@ export interface MaritimeSlot {
   alongOffset: number;
   outDist: number;
   bowIn: boolean;
+  boardSide?: number;
   kinds: readonly BoatKind[];
   /** Staging point and unit bow direction in the model's along/out coordinates. */
   approach?: { along: number; out: number };
@@ -54,10 +60,11 @@ export function maritimeSlots(type: BuildingType, superyachtAccess = true): read
     case BuildingType.WATERFRONT_PORT:
       return [-1, 1].map(side => ({
         suffix: side < 0 ? 'quay' : 'quay-2',
-        alongOffset: side * (CARGO_QUAY_WIDTH / 2 + .64),
+        alongOffset: side * (CARGO_QUAY_WIDTH / 2 + FREIGHT_BERTH_GAP),
         outDist: CARGO_QUAY_LENGTH / 2,
         bowIn: true,
-        approach: { along: side * (CARGO_QUAY_WIDTH / 2 + .64), out: CARGO_QUAY_LENGTH + 2.3 },
+        boardSide: side,
+        approach: { along: side * (CARGO_QUAY_WIDTH / 2 + FREIGHT_BERTH_GAP), out: CARGO_QUAY_LENGTH + 3.35 },
         bow: { along: 0, out: -1 },
         kinds: ['cargo'],
       }));
