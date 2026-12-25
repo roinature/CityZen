@@ -81,6 +81,100 @@
 
 .pascal-editor-ai-log p + p { margin-top: 0.15rem; }
 .pascal-editor-ai-log p.bad { color: #ffb4a8; }
+.pascal-editor-ai-log p.note { color: #95b5a4; font-size: 0.78rem; }
+
+.pascal-editor-ai-debug-btn.has-errors {
+  border-color: #d47a6a;
+  color: #ffb4a8;
+}
+
+.pascal-editor-ai-debug {
+  flex-basis: 100%;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #3c4f46;
+  border-radius: 6px;
+  background: #131b18;
+  font-size: 0.78rem;
+  color: #cddad1;
+}
+
+.pascal-editor-ai-debug-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  margin-bottom: 0.4rem;
+  border-bottom: 1px solid #2b3a33;
+  color: #9cb3a6;
+}
+
+.pascal-editor-ai-copy {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.pascal-editor-ai-debug-turn + .pascal-editor-ai-debug-turn {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #26342e;
+}
+
+.pascal-editor-ai-debug summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #dbe7df;
+}
+
+.pascal-editor-ai-debug-section {
+  margin: 0.35rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pascal-editor-ai-debug-step {
+  padding: 0.3rem 0.45rem;
+  border-left: 2px solid #537a65;
+  background: #1a2420;
+  border-radius: 0 4px 4px 0;
+}
+
+.pascal-editor-ai-debug-step.bad {
+  border-left-color: #d47a6a;
+  color: #ffb4a8;
+}
+
+.pascal-editor-ai-debug-step .note {
+  margin-top: 0.15rem;
+  color: #95b5a4;
+}
+
+.pascal-editor-ai-debug pre {
+  margin: 0.25rem 0 0;
+  padding: 0.35rem 0.45rem;
+  border-radius: 4px;
+  background: #0e1412;
+  color: #b7c9be;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.pascal-editor-ai-debug-raw {
+  margin-top: 0.3rem;
+}
+
+.pascal-editor-ai-debug-raw summary {
+  font-weight: 500;
+  color: #9cb3a6;
+}
 
 @media (max-width: 950px) {
   .pascal-editor { width: 100vw; }

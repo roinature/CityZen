@@ -27,6 +27,14 @@ export interface DesignStepResult {
   tool: string;
   ok: boolean;
   detail: string;
+  /** The fields the plan passed for this step, for debugging and follow-up turns. */
+  input?: Record<string, unknown>;
+  /** The fields actually executed after auto-resolving level/zone/asset names, when changed. */
+  resolvedInput?: Record<string, unknown>;
+  /** Human-readable notes for any automatic resolutions applied before running the tool. */
+  notes?: string[];
+  /** How long the editor took to run this step. */
+  durationMs?: number;
 }
 
 export type DesignPoint = [x: number, z: number];

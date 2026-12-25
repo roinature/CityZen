@@ -11,6 +11,7 @@ import {
   type DesignBriefing, type DesignLevel, type DesignPoint, type DesignRun, type DesignStep, type DesignStepResult,
   type PascalAgentReplyMessage, type PascalAgentRequest, type PascalAgentRequestMessage,
 } from '../../client/src/desktop/pascalAgentProtocol';
+import { resolveLevelId, resolveZoneId, sanitizePascalMessage } from '../../client/src/desktop/pascalAgentHelpers';
 
 /** A scene node, as far as the briefing reads it. */
 interface Node {
@@ -69,10 +70,8 @@ function readInput(tool: string, raw: Record<string, unknown>): Record<string, u
 
 /** What a step did, in a line the model and the player can both read. */
 function summarize(result: Record<string, unknown>): string {
-  // Pascal's messages point at tools the assistant is not given; those sentences are left out.
-  const text = [result.message, result.note].filter(value => typeof value === 'string').join(' ')
-    .split(/(?<=\.)\s+/).filter(sentence => !/\b(view_scene|verify_scene|place_items|(get|search|list|set)_[a-z_]+)\b/.test(sentence))
-    .join(' ') || 'Done';
+  const joined = [result.message, result.note].filter(value => typeof value === 'string').join(' ');
+  const text = (joined ? sanitizePascalMessage(joined) : '') || 'Done';
   const ids = ['zoneId', 'levelId', 'roofId', 'id'].flatMap(key => typeof result[key] === 'string' ? [`${key} ${result[key]}`] : []);
   return ids.length && !ids.some(id => text.includes(id.split(' ')[1]!)) ? `${text} (${ids.join(', ')})` : text;
 }
@@ -80,27 +79,74 @@ function summarize(result: Record<string, unknown>): string {
 const host = createAgentHost(liveSceneRuntime);
 
 async function runStep(step: DesignStep): Promise<DesignStepResult> {
+  const started = performance.now();
   const tool = String(step?.tool);
-  const fail = (detail: string): DesignStepResult => ({ tool, ok: false, detail });
+  const rawInput = step?.input && typeof step.input === 'object' ? { ...step.input } : {};
+  const notes: string[] = [];
+  let resolved: Record<string, unknown> | undefined;
+  const finish = (ok: boolean, detail: string): DesignStepResult => ({
+    tool,
+    ok,
+    detail,
+    input: rawInput,
+    ...(resolved ? { resolvedInput: resolved } : {}),
+    ...(notes.length ? { notes } : {}),
+    durationMs: Math.round(performance.now() - started),
+  });
+  const fail = (detail: string): DesignStepResult => finish(false, detail);
+
   const operation = operations[tool];
-  if (!(DESIGN_TOOLS as readonly string[]).includes(tool) || !operation || !contracts.has(tool)) return fail('Not a tool the assistant may use');
-  const raw = { ...step.input };
+  if (!(DESIGN_TOOLS as readonly string[]).includes(tool) || !operation || !contracts.has(tool)) {
+    return fail('Not a tool the assistant may use');
+  }
+
+  const raw = { ...rawInput };
+  const nodes = sceneNodes();
+  const activeLevelId = useViewer.getState().selection.levelId;
+
+  // Resolve level names/aliases (e.g. "ground_floor", "Floor 1") to actual level node ids.
+  const levelKey = typeof raw.level === 'string' ? 'level' : typeof raw.levelId === 'string' ? 'levelId' : null;
+  if (levelKey) {
+    const res = resolveLevelId(nodes, raw[levelKey] as string);
+    if ('error' in res) return fail(res.error);
+    if (res.note) {
+      raw[levelKey] = res.id;
+      notes.push(res.note);
+    }
+  }
+
+  // Resolve room names (including rooms created earlier in the same plan) to actual zone ids.
+  if (typeof raw.zoneId === 'string') {
+    const res = resolveZoneId(nodes, raw.zoneId, activeLevelId);
+    if ('error' in res) return fail(res.error);
+    if (res.note) {
+      raw.zoneId = res.id;
+      notes.push(res.note);
+    }
+  }
+
   // Models name furniture in plain words; the library's best match stands in for an id it does not hold.
   if (tool === 'place_in_room' && typeof raw.assetId === 'string' && !catalogIds.has(raw.assetId)) {
-    const match = searchAssetList(CATALOG_ITEMS, { text: raw.assetId.replace(/[-_]/g, ' '), limit: 1 }).items[0];
-    if (!match) return fail(`The furniture library has nothing called "${raw.assetId}"`);
+    const original = raw.assetId;
+    const match = searchAssetList(CATALOG_ITEMS, { text: original.replace(/[-_]/g, ' '), limit: 1 }).items[0];
+    if (!match) return fail(`The furniture library has nothing called "${original}"`);
     raw.assetId = match.id;
+    notes.push(`asset "${original}" → ${match.id}`);
   }
+
   const input = readInput(tool, raw);
   if (typeof input === 'string') return fail(input);
+  if (notes.length) resolved = input;
+
   try {
     const library = await readCatalog(host.getNodes(), tool, input, CATALOG_ITEMS);
-    const context = { activeLevelId: useViewer.getState().selection.levelId, ...library };
+    const context = { activeLevelId, ...library };
     const result = runAsSettledSceneStep(useScene, () =>
       applyAgentOutcome(operation(host.getNodes(), input as never, context), host));
-    return { tool, ok: true, detail: summarize(result) };
+    return finish(true, summarize(result));
   } catch (error) {
-    return fail(error instanceof Error ? error.message : 'The editor refused this step');
+    const message = error instanceof Error ? sanitizePascalMessage(error.message) : 'The editor refused this step';
+    return fail(message);
   }
 }
 

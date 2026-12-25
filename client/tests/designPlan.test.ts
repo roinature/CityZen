@@ -11,6 +11,7 @@ registerHooks({
   },
 });
 const { MAX_DESIGN_STEPS, designBriefing, designFollowUp, designMessages, parseDesignPlan } = await import('../src/agent/designPlan.ts');
+const { resolveLevelId, resolveZoneId, sanitizePascalMessage } = await import('../src/desktop/pascalAgentHelpers.ts');
 
 const briefing: DesignBriefing = {
   viewingLevelId: 'level_up',
@@ -107,4 +108,65 @@ test('the follow-up carries the refusals and the building as it now is', () => {
   assert.equal(next[2].role, 'assistant');
   assert.match(next[3].content, /1\. paint: done\. Painted\.\n2\. delete_node: REFUSED\. Node not found: wall_x\./);
   assert.match(next[3].content, /LEVELS \(bottom to top\)/);
+
+  const withInput = designFollowUp(first, '{"steps":[]}', [
+    { tool: 'create_room', ok: false, detail: 'Overlap', input: { name: 'Gym', level: 'level_ground' } },
+  ], briefing);
+  assert.match(withInput[3].content, /sent: \{"name":"Gym","level":"level_ground"\}/);
+});
+
+test('resolveLevelId resolves aliases like ground_floor and floor numbers', () => {
+  const nodes = {
+    level_abc: { id: 'level_abc', type: 'level', name: 'Ground floor', level: 0 },
+    level_def: { id: 'level_def', type: 'level', name: 'Floor 1', level: 1 },
+    level_ghi: { id: 'level_ghi', type: 'level', name: 'Floor 4', level: 4 },
+    level_roof: { id: 'level_roof', type: 'level', name: 'Roof', level: 5 },
+    roof_1: { id: 'roof_1', type: 'roof', parentId: 'level_roof' },
+  };
+  assert.deepEqual(resolveLevelId(nodes, 'level_abc'), { id: 'level_abc' });
+  const gf = resolveLevelId(nodes, 'ground_floor');
+  assert.equal('id' in gf && gf.id, 'level_abc');
+  assert.match('note' in gf ? gf.note ?? '' : '', /ground_floor.*level_abc/);
+
+  const f1 = resolveLevelId(nodes, 'floor_1');
+  assert.equal('id' in f1 && f1.id, 'level_def');
+
+  const f4 = resolveLevelId(nodes, '4th floor');
+  assert.equal('id' in f4 && f4.id, 'level_ghi');
+
+  const top = resolveLevelId(nodes, 'top');
+  assert.equal('id' in top && top.id, 'level_ghi');
+
+  const missing = resolveLevelId(nodes, 'basement_9');
+  assert.ok('error' in missing);
+  assert.match(missing.error, /level_abc \("Ground floor"\)/);
+  assert.doesNotMatch(missing.error, /list_levels/);
+});
+
+test('resolveZoneId resolves room names preferring the active level', () => {
+  const nodes = {
+    zone_1: { id: 'zone_1', type: 'zone', name: 'Gym', parentId: 'level_0' },
+    zone_2: { id: 'zone_2', type: 'zone', name: 'Gym', parentId: 'level_1' },
+    zone_3: { id: 'zone_3', type: 'zone', name: 'Kitchen', parentId: 'level_0' },
+  };
+  assert.deepEqual(resolveZoneId(nodes, 'zone_1', 'level_1'), { id: 'zone_1' });
+  const onActive = resolveZoneId(nodes, 'gym', 'level_1');
+  assert.equal('id' in onActive && onActive.id, 'zone_2');
+  const onOther = resolveZoneId(nodes, 'Kitchen', 'level_1');
+  assert.equal('id' in onOther && onOther.id, 'zone_3');
+  const missing = resolveZoneId(nodes, 'Sauna', 'level_0');
+  assert.ok('error' in missing);
+  assert.match(missing.error, /zone_1 \("Gym"\)/);
+  assert.doesNotMatch(missing.error, /get_zones/);
+});
+
+test('sanitizePascalMessage removes references to unavailable tools', () => {
+  assert.equal(
+    sanitizePascalMessage('Level not found: ground_floor. Use an id list_levels returned.'),
+    'Level not found: ground_floor.',
+  );
+  assert.equal(
+    sanitizePascalMessage('Created room. Call view_scene to check it.'),
+    'Created room.',
+  );
 });

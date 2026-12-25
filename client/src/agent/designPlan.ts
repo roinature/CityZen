@@ -79,19 +79,19 @@ export function designSystemPrompt(): string {
 Positions are [x, z] in metres on the floor plan. The street side is the wall with the largest z.
 
 TOOLS
-- create_room: name, polygon (the corners in order, [[x,z],...]), doors? and windows? ([{"wallIndex": 0, "t": 0.5}]: wallIndex 0 is the edge from corner 0 to corner 1, t from 0 to 1 is the place along it), level? (a level id; default the floor being viewed). Builds a wall on each edge; an edge along an existing wall reuses it.
-- add_wall: start, end, level?. One straight wall.
-- furnish_room: zoneId, roomType (${ROOM_TYPES.join(', ')}). Places that room's usual furniture.
-- place_in_room: zoneId, assetId (a plain word: sofa, bed, desk, plant, table, wardrobe...). Places one piece where it fits.
+- create_room: name, polygon (the corners in order, [[x,z],...]), doors? and windows? ([{"wallIndex": 0, "t": 0.5}]: wallIndex 0 is the edge from corner 0 to corner 1, t from 0 to 1 is the place along it), level? (exact level id from LEVELS; omit to use the floor being viewed). Builds a wall on each edge; an edge along an existing wall reuses it.
+- add_wall: start, end, level? (exact level id from LEVELS; omit for the viewed floor). One straight wall.
+- furnish_room: zoneId (existing room id, or the name of a room created earlier in this plan), roomType (${ROOM_TYPES.join(', ')}). Places that room's usual furniture.
+- place_in_room: zoneId (existing room id, or the name of a room created earlier in this plan), assetId (a plain word: sofa, bed, desk, plant, table, wardrobe, barbell, stool...). Places one piece where it fits.
 - paint: targets (ids of walls or roofs), color ("#rrggbb").
 - delete_node: id. Deletes a wall (with its doors and windows) or an item.
 - delete_zone: zoneId, contents ("delete" or "keep" its furniture). Deletes a room with the walls only it uses.
 - add_level: position? ("above" or "below"), name?. Adds an empty storey.
-- duplicate_level: levelId, position?. Copies a storey with everything on it.
+- duplicate_level: levelId (exact level id from LEVELS), position?. Copies a storey with everything on it.
 - create_roof: roofType (${ROOF_TYPES.join(', ')}).
 
 RULES
-- Use only ids that appear in the report. Never make one up.
+- Copy exact ids verbatim from the report (e.g. the exact id before the quoted name in LEVELS). Never invent ids like "ground_floor".
 - Keep every room inside the outline, with corners on whole or half metres and walls parallel to the x or z axis.
 - Never delete or change the outer walls, and keep a door in the street wall of the ground floor: the game needs a closed outline and a way in.
 - Put paint steps before create_room and add_wall: building can replace wall ids.
@@ -159,7 +159,13 @@ export function designMessages(briefing: DesignBriefing, request: string): ChatM
 export function designFollowUp(
   first: ChatMessage[], answer: string, results: readonly DesignStepResult[], briefing: DesignBriefing,
 ): ChatMessage[] {
-  const outcome = results.map((result, i) => `${i + 1}. ${result.tool}: ${result.ok ? 'done' : 'REFUSED'}. ${result.detail}`).join('\n');
+  const outcome = results.map((result, i) => {
+    const head = `${i + 1}. ${result.tool}: ${result.ok ? 'done' : 'REFUSED'}. ${result.detail}`;
+    if (!result.ok && result.input && Object.keys(result.input).length) {
+      return `${head}\n   sent: ${JSON.stringify(result.input)}`;
+    }
+    return head;
+  }).join('\n');
   return [
     ...first,
     { role: 'assistant', content: answer },
