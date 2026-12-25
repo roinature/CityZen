@@ -155,11 +155,13 @@ export class PascalDesignAssistant {
           return;
         }
 
+        const normSummary = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+        const firstSummary = normSummary(parsed.plan.summary || 'Plan');
         lines.push({ text: parsed.plan.summary || 'Plan' });
         let run: DesignRun | null = null;
         // One more turn when steps were refused: the model sees why, and the building as it now is.
         for (let turn = 0; turn < 2; turn++) {
-          if (turn > 0 && parsed.plan?.summary && parsed.plan.summary !== lines[0]?.text) {
+          if (turn > 0 && parsed.plan?.summary && normSummary(parsed.plan.summary) !== firstSummary) {
             lines.push({ text: parsed.plan.summary });
           }
           if (!parsed.plan) {

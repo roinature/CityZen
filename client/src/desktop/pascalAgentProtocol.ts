@@ -11,7 +11,7 @@ export const PASCAL_AGENT_REPLY = 'cityzen-pascal-agent:reply';
 
 /** The Pascal agent tools the assistant may call. The editor refuses any other. */
 export const DESIGN_TOOLS = [
-  'create_room', 'add_wall', 'furnish_room', 'place_in_room', 'paint',
+  'create_room', 'add_wall', 'furnish_room', 'place_in_room', 'place_items', 'move_node', 'paint',
   'delete_node', 'delete_zone', 'add_level', 'duplicate_level', 'create_roof',
 ] as const;
 
@@ -39,6 +39,14 @@ export interface DesignStepResult {
 
 export type DesignPoint = [x: number, z: number];
 
+export interface DesignItem {
+  id: string;
+  name: string;
+  position: DesignPoint;
+  /** Name of the host item when resting on another item (e.g. a table). */
+  on?: string;
+}
+
 export interface DesignLevel {
   id: string;
   name: string;
@@ -48,6 +56,7 @@ export interface DesignLevel {
   rooms: Array<{ id: string; name: string; polygon: DesignPoint[] }>;
   walls: Array<{ id: string; start: DesignPoint; end: DesignPoint; doors: number; windows: number }>;
   items: number;
+  itemList?: DesignItem[];
 }
 
 export interface DesignBriefing {

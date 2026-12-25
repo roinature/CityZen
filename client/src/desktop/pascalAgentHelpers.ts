@@ -12,7 +12,7 @@ export interface BridgeNode {
   children?: string[];
 }
 
-const UNAVAILABLE_TOOL = /\b(view_scene|verify_scene|place_items|(get|search|list|set)_[a-z_]+)\b/;
+const UNAVAILABLE_TOOL = /\b(view_scene|verify_scene|add_object|(get|search|list|set)_[a-z_]+)\b/;
 
 /** Strips sentences that point at Pascal tools this assistant is not given. */
 export function sanitizePascalMessage(text: string): string {
@@ -126,4 +126,42 @@ export function resolveZoneId(
       ? `Room not found: "${requested}". Available rooms: ${list}.`
       : `Room not found: "${requested}". There are no rooms on this floor yet.`,
   };
+}
+
+/**
+ * Resolves an item id or item name (e.g. "Dining table", "Cactus") to an actual item node id,
+ * preferring items on the active level.
+ */
+export function resolveItemId(
+  nodes: Record<string, BridgeNode>,
+  requested: string,
+  activeLevelId: string | null,
+): { id: string; note?: string } | null {
+  const direct = nodes[requested];
+  if (direct) return { id: direct.id };
+
+  const items = Object.values(nodes).filter(n => n.type === 'item');
+  const key = normalize(requested);
+  if (!key) return null;
+
+  const isOnActive = (item: BridgeNode): boolean => {
+    if (!activeLevelId) return false;
+    let parentId = item.parentId;
+    const seen = new Set<string>();
+    while (parentId && !seen.has(parentId)) {
+      if (parentId === activeLevelId) return true;
+      seen.add(parentId);
+      parentId = nodes[parentId]?.parentId;
+    }
+    return false;
+  };
+
+  const onActive = items.filter(isOnActive);
+  const findIn = (list: BridgeNode[]) =>
+    list.find(i => normalize(i.name ?? '') === key)
+    ?? list.find(i => normalize(i.name ?? '').includes(key) || key.includes(normalize(i.name ?? '')));
+
+  const match = findIn(onActive) ?? findIn(items);
+  if (!match) return null;
+  return { id: match.id, note: `item "${requested}" → ${match.id} ("${match.name ?? 'Item'}")` };
 }

@@ -20,7 +20,9 @@ const FIELDS: Record<DesignTool, readonly string[]> = {
   create_room: ['name', 'polygon', 'level', 'doors', 'windows'],
   add_wall: ['start', 'end', 'level'],
   furnish_room: ['zoneId', 'roomType'],
-  place_in_room: ['zoneId', 'assetId'],
+  place_in_room: ['zoneId', 'assetId', 'allowDuplicate'],
+  place_items: ['items', 'level'],
+  move_node: ['id', 'to', 'by', 'y', 'rotation'],
   paint: ['targets', 'color'],
   delete_node: ['id'],
   delete_zone: ['zoneId', 'contents'],
@@ -58,6 +60,26 @@ export const DESIGN_PLAN_SCHEMA = {
           zoneId: { type: 'string' },
           roomType: { type: 'string', enum: ROOM_TYPES },
           assetId: { type: 'string' },
+          allowDuplicate: { type: 'boolean' },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                assetId: { type: 'string' },
+                x: { type: 'number' },
+                z: { type: 'number' },
+                y: { type: 'number' },
+                targetNodeId: { type: 'string' },
+                rotation: { type: 'number' },
+              },
+              required: ['assetId'],
+            },
+          },
+          to: point,
+          by: point,
+          y: { type: 'number' },
+          rotation: { type: 'number' },
           targets: { type: 'array', items: { type: 'string' } },
           color: { type: 'string' },
           id: { type: 'string' },
@@ -82,7 +104,9 @@ TOOLS
 - create_room: name, polygon (the corners in order, [[x,z],...]), doors? and windows? ([{"wallIndex": 0, "t": 0.5}]: wallIndex 0 is the edge from corner 0 to corner 1, t from 0 to 1 is the place along it), level? (exact level id from LEVELS; omit to use the floor being viewed). Builds a wall on each edge; an edge along an existing wall reuses it.
 - add_wall: start, end, level? (exact level id from LEVELS; omit for the viewed floor). One straight wall.
 - furnish_room: zoneId (existing room id, or the name of a room created earlier in this plan), roomType (${ROOM_TYPES.join(', ')}). Places that room's usual furniture.
-- place_in_room: zoneId (existing room id, or the name of a room created earlier in this plan), assetId (a plain word: sofa, bed, desk, plant, table, wardrobe, barbell, stool...). Places one piece where it fits.
+- place_in_room: zoneId (existing room id, or the name of a room created earlier in this plan), assetId (a plain word: sofa, bed, desk, plant, table, wardrobe, barbell, stool...), allowDuplicate? (true to add another when the room already has one). Places one floor-standing piece where it fits.
+- place_items: items ([{"assetId": "cactus", "targetNodeId": "<table_id>", "x"?: 0, "z"?: 0, "y"?: 1.5, "rotation"?: 0}]), level?. Places items at exact [x, z] or ON TOP OF an existing item (set targetNodeId to the host item id; x and z default to the host's center). To move an existing floor item onto a table/surface, delete_node the floor item and place_items it with targetNodeId set to the table's id.
+- move_node: id (item, door, window, or wall id), to? ([x, z] absolute), by? ([dx, dz] delta), rotation? (degrees), y? (wall item/window height). Moves or rotates an existing node.
 - paint: targets (ids of walls or roofs), color ("#rrggbb").
 - delete_node: id. Deletes a wall (with its doors and windows) or an item.
 - delete_zone: zoneId, contents ("delete" or "keep" its furniture). Deletes a room with the walls only it uses.
@@ -140,6 +164,12 @@ export function designBriefing(briefing: DesignBriefing): string {
     lines.push(`- ${wall.id} ${show(wall.start)} to ${show(wall.end)}${openings.length ? `, ${openings.join(', ')}` : ''}`);
   }
   if (!focus.walls.length) lines.push('- none');
+  if (focus.itemList?.length) {
+    lines.push('', `ITEMS on "${focus.name}"`);
+    for (const item of focus.itemList) {
+      lines.push(`- ${item.id} "${item.name}" at ${show(item.position)}${item.on ? ` (on "${item.on}")` : ''}`);
+    }
+  }
   const others = briefing.levels.filter(level => level !== focus && level.rooms.length);
   if (others.length) {
     lines.push('', 'ROOMS on other floors');
@@ -218,6 +248,36 @@ function readStep(value: unknown): DesignStep | string {
     raw.doors = readOpenings(raw.doors);
     raw.windows = readOpenings(raw.windows);
   }
+  if (tool === 'place_items') {
+    // Allow a single flattened item on the step if the model omitted the `items` array wrapper.
+    if (!Array.isArray(raw.items) && (typeof raw.assetId === 'string' || typeof raw.item === 'string' || typeof raw.asset === 'string')) {
+      raw.items = [{
+        assetId: raw.assetId ?? raw.item ?? raw.asset,
+        x: raw.x,
+        z: raw.z,
+        y: raw.y,
+        targetNodeId: raw.targetNodeId ?? raw.hostId ?? raw.on,
+        rotation: raw.rotation,
+      }];
+    }
+    if (Array.isArray(raw.items)) {
+      raw.items = raw.items
+        .filter(entry => entry && typeof entry === 'object')
+        .map(entry => {
+          const e = entry as Record<string, unknown>;
+          const assetId = e.assetId ?? e.item ?? e.asset;
+          const targetNodeId = e.targetNodeId ?? e.hostId ?? e.on;
+          const out: Record<string, unknown> = {};
+          if (typeof assetId === 'string' && assetId) out.assetId = assetId;
+          if (typeof e.x === 'number' && Number.isFinite(e.x)) out.x = e.x;
+          if (typeof e.z === 'number' && Number.isFinite(e.z)) out.z = e.z;
+          if (typeof e.y === 'number' && Number.isFinite(e.y)) out.y = e.y;
+          if (typeof targetNodeId === 'string' && targetNodeId) out.targetNodeId = targetNodeId;
+          if (typeof e.rotation === 'number' && Number.isFinite(e.rotation)) out.rotation = e.rotation;
+          return out;
+        });
+    }
+  }
   const input: Record<string, unknown> = {};
   for (const field of FIELDS[tool]) {
     if (raw[field] !== undefined && raw[field] !== null && raw[field] !== '') input[field] = raw[field];
@@ -237,6 +297,26 @@ function readStep(value: unknown): DesignStep | string {
       break;
     case 'place_in_room':
       if (!text('zoneId') || !text('assetId')) return 'place_in_room needs a zoneId and an assetId';
+      if (input.allowDuplicate !== undefined && typeof input.allowDuplicate !== 'boolean') delete input.allowDuplicate;
+      break;
+    case 'place_items': {
+      const list = input.items as Array<Record<string, unknown>> | undefined;
+      if (!Array.isArray(list) || !list.length) return 'place_items needs a non-empty items array';
+      for (const entry of list) {
+        if (typeof entry.assetId !== 'string') return 'place_items: each item needs an assetId';
+        const hasCoords = typeof entry.x === 'number' && typeof entry.z === 'number';
+        const hasTarget = typeof entry.targetNodeId === 'string';
+        if (!hasCoords && !hasTarget) return 'place_items: each item needs x and z, or a targetNodeId';
+      }
+      break;
+    }
+    case 'move_node':
+      if (!text('id')) return 'move_node needs an id';
+      if (input.to !== undefined && !isPoint(input.to)) return 'move_node: to must be [x, z]';
+      if (input.by !== undefined && !isPoint(input.by)) return 'move_node: by must be [dx, dz]';
+      if (input.to === undefined && input.by === undefined && typeof input.rotation !== 'number' && typeof input.y !== 'number') {
+        return 'move_node needs to, by, rotation, or y';
+      }
       break;
     case 'paint':
       if (!Array.isArray(input.targets) || !input.targets.length || !input.targets.every(id => typeof id === 'string')) return 'paint needs a list of target ids';

@@ -11,7 +11,7 @@ registerHooks({
   },
 });
 const { MAX_DESIGN_STEPS, designBriefing, designFollowUp, designMessages, parseDesignPlan } = await import('../src/agent/designPlan.ts');
-const { resolveLevelId, resolveZoneId, sanitizePascalMessage } = await import('../src/desktop/pascalAgentHelpers.ts');
+const { resolveItemId, resolveLevelId, resolveZoneId, sanitizePascalMessage } = await import('../src/desktop/pascalAgentHelpers.ts');
 
 const briefing: DesignBriefing = {
   viewingLevelId: 'level_up',
@@ -169,4 +169,56 @@ test('sanitizePascalMessage removes references to unavailable tools', () => {
     sanitizePascalMessage('Created room. Call view_scene to check it.'),
     'Created room.',
   );
+});
+
+test('designBriefing lists items on the viewed floor when present', () => {
+  const withItems: DesignBriefing = {
+    ...briefing,
+    levels: briefing.levels.map(level => level.id === 'level_up'
+      ? {
+        ...level,
+        items: 2,
+        itemList: [
+          { id: 'item_table', name: 'Dining table', position: [3, -4] },
+          { id: 'item_cactus', name: 'Cactus', position: [3, -4], on: 'Dining table' },
+        ],
+      }
+      : level),
+  };
+  const text = designBriefing(withItems);
+  assert.match(text, /ITEMS on "Floor 1"/);
+  assert.match(text, /item_table "Dining table" at \[3,-4\]/);
+  assert.match(text, /item_cactus "Cactus" at \[3,-4\] \(on "Dining table"\)/);
+});
+
+test('parseDesignPlan supports allowDuplicate, place_items, and move_node', () => {
+  const { plan, problems } = parseDesignPlan(JSON.stringify({
+    summary: 'Places cactus on the table and moves a chair',
+    steps: [
+      { tool: 'place_in_room', zoneId: 'zone_loft', assetId: 'cactus', allowDuplicate: true },
+      { tool: 'place_items', items: [{ assetId: 'cactus', targetNodeId: 'item_table' }] },
+      { tool: 'place_items', assetId: 'lamp', on: 'item_table' },
+      { tool: 'move_node', id: 'item_table', to: [4, -4], rotation: 90 },
+    ],
+  }));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(plan?.steps, [
+    { tool: 'place_in_room', input: { zoneId: 'zone_loft', assetId: 'cactus', allowDuplicate: true } },
+    { tool: 'place_items', input: { items: [{ assetId: 'cactus', targetNodeId: 'item_table' }] } },
+    { tool: 'place_items', input: { items: [{ assetId: 'lamp', targetNodeId: 'item_table' }] } },
+    { tool: 'move_node', input: { id: 'item_table', to: [4, -4], rotation: 90 } },
+  ]);
+});
+
+test('resolveItemId matches item names preferring the active level', () => {
+  const nodes = {
+    item_1: { id: 'item_1', type: 'item', name: 'Dining table', parentId: 'level_0' },
+    item_2: { id: 'item_2', type: 'item', name: 'Dining table', parentId: 'level_1' },
+    item_3: { id: 'item_3', type: 'item', name: 'Cactus', parentId: 'item_2' },
+  };
+  assert.deepEqual(resolveItemId(nodes, 'item_1', 'level_1'), { id: 'item_1' });
+  const active = resolveItemId(nodes, 'table', 'level_1');
+  assert.equal(active?.id, 'item_2');
+  const nested = resolveItemId(nodes, 'cactus', 'level_1');
+  assert.equal(nested?.id, 'item_3');
 });

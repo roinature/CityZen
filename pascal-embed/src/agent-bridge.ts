@@ -8,10 +8,10 @@ import { CATALOG_ITEMS } from '@pascal-app/editor/catalog';
 import { useViewer } from '@pascal-app/viewer';
 import {
   DESIGN_TOOLS, PASCAL_AGENT_REPLY, PASCAL_AGENT_REQUEST,
-  type DesignBriefing, type DesignLevel, type DesignPoint, type DesignRun, type DesignStep, type DesignStepResult,
+  type DesignBriefing, type DesignItem, type DesignLevel, type DesignPoint, type DesignRun, type DesignStep, type DesignStepResult,
   type PascalAgentReplyMessage, type PascalAgentRequest, type PascalAgentRequestMessage,
 } from '../../client/src/desktop/pascalAgentProtocol';
-import { resolveLevelId, resolveZoneId, sanitizePascalMessage } from '../../client/src/desktop/pascalAgentHelpers';
+import { resolveItemId, resolveLevelId, resolveZoneId, sanitizePascalMessage } from '../../client/src/desktop/pascalAgentHelpers';
 
 /** A scene node, as far as the briefing reads it. */
 interface Node {
@@ -24,6 +24,7 @@ interface Node {
   polygon?: DesignPoint[];
   start?: DesignPoint;
   end?: DesignPoint;
+  position?: [number, number, number];
 }
 
 const operations: AgentOperations = AGENT_OPERATIONS;
@@ -33,13 +34,52 @@ const round = (point: DesignPoint): DesignPoint => [Math.round(point[0] * 100) /
 
 const sceneNodes = () => useScene.getState().nodes as unknown as Record<string, Node>;
 
+function itemPosition(node: Node, nodes: Record<string, Node>): DesignPoint {
+  let x = node.position?.[0] ?? 0;
+  let z = node.position?.[2] ?? 0;
+  let parent = node.parentId ? nodes[node.parentId] : undefined;
+  const seen = new Set<string>([node.id]);
+  while (parent && parent.type === 'item' && !seen.has(parent.id)) {
+    seen.add(parent.id);
+    x += parent.position?.[0] ?? 0;
+    z += parent.position?.[2] ?? 0;
+    parent = parent.parentId ? nodes[parent.parentId] : undefined;
+  }
+  return round([x, z]);
+}
+
+function itemLevelId(node: Node, nodes: Record<string, Node>): string | null {
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = nodes[parentId];
+    if (!parent) return null;
+    if (parent.type === 'level') return parent.id;
+    parentId = parent.parentId;
+  }
+  return null;
+}
+
 function describe(): DesignBriefing {
   const nodes = sceneNodes();
   const all = Object.values(nodes);
+  const allItems = all.filter(node => node.type === 'item');
   const levels: DesignLevel[] = all.filter(node => node.type === 'level').map(level => {
     const children = all.filter(node => node.parentId === level.id);
     const walls = children.filter(node => node.type === 'wall' && node.start && node.end);
     const count = (wall: Node, type: string) => (wall.children ?? []).filter(id => nodes[id]?.type === type).length;
+    const levelItems: DesignItem[] = allItems
+      .filter(item => itemLevelId(item, nodes) === level.id)
+      .map(item => {
+        const host = item.parentId ? nodes[item.parentId] : undefined;
+        return {
+          id: item.id,
+          name: item.name ?? 'Item',
+          position: itemPosition(item, nodes),
+          ...(host?.type === 'item' ? { on: host.name ?? host.id } : {}),
+        };
+      });
     return {
       id: level.id,
       name: level.name ?? (level.level ? `Floor ${level.level}` : 'Ground floor'),
@@ -51,7 +91,8 @@ function describe(): DesignBriefing {
         id: wall.id, start: round(wall.start!), end: round(wall.end!),
         doors: count(wall, 'door'), windows: count(wall, 'window'),
       })),
-      items: children.filter(node => node.type === 'item').length,
+      items: levelItems.length,
+      itemList: levelItems,
     };
   }).sort((a, b) => a.floor - b.floor);
   return { viewingLevelId: useViewer.getState().selection.levelId, levels };
@@ -125,6 +166,15 @@ async function runStep(step: DesignStep): Promise<DesignStepResult> {
     }
   }
 
+  // Resolve item names for move_node / delete_node when the model names an item instead of its id.
+  if ((tool === 'move_node' || tool === 'delete_node') && typeof raw.id === 'string' && !nodes[raw.id]) {
+    const res = resolveItemId(nodes, raw.id, activeLevelId);
+    if (res?.note) {
+      raw.id = res.id;
+      notes.push(res.note);
+    }
+  }
+
   // Models name furniture in plain words; the library's best match stands in for an id it does not hold.
   if (tool === 'place_in_room' && typeof raw.assetId === 'string' && !catalogIds.has(raw.assetId)) {
     const original = raw.assetId;
@@ -132,6 +182,43 @@ async function runStep(step: DesignStep): Promise<DesignStepResult> {
     if (!match) return fail(`The furniture library has nothing called "${original}"`);
     raw.assetId = match.id;
     notes.push(`asset "${original}" → ${match.id}`);
+  }
+
+  // Resolve asset names, host item names, and default [x, z] for place_items.
+  if (tool === 'place_items' && Array.isArray(raw.items)) {
+    const resolvedItems: Record<string, unknown>[] = [];
+    for (const entry of raw.items) {
+      if (!entry || typeof entry !== 'object') {
+        resolvedItems.push(entry as Record<string, unknown>);
+        continue;
+      }
+      const item = { ...(entry as Record<string, unknown>) };
+      if (typeof item.assetId === 'string' && !catalogIds.has(item.assetId)) {
+        const original = item.assetId;
+        const match = searchAssetList(CATALOG_ITEMS, { text: original.replace(/[-_]/g, ' '), limit: 1 }).items[0];
+        if (!match) return fail(`The furniture library has nothing called "${original}"`);
+        item.assetId = match.id;
+        notes.push(`asset "${original}" → ${match.id}`);
+      }
+      if (typeof item.targetNodeId === 'string' && !nodes[item.targetNodeId]) {
+        const hostMatch = resolveItemId(nodes, item.targetNodeId, activeLevelId);
+        if (hostMatch?.note) {
+          item.targetNodeId = hostMatch.id;
+          notes.push(`host ${hostMatch.note}`);
+        }
+      }
+      if (typeof item.targetNodeId === 'string') {
+        const host = nodes[item.targetNodeId];
+        if (host?.type === 'item' && (typeof item.x !== 'number' || typeof item.z !== 'number')) {
+          const [hx, hz] = itemPosition(host, nodes);
+          if (typeof item.x !== 'number') item.x = hx;
+          if (typeof item.z !== 'number') item.z = hz;
+          notes.push(`position defaulted to host [${hx}, ${hz}]`);
+        }
+      }
+      resolvedItems.push(item);
+    }
+    raw.items = resolvedItems;
   }
 
   const input = readInput(tool, raw);
@@ -143,6 +230,14 @@ async function runStep(step: DesignStep): Promise<DesignStepResult> {
     const context = { activeLevelId, ...library };
     const result = runAsSettledSceneStep(useScene, () =>
       applyAgentOutcome(operation(host.getNodes(), input as never, context), host));
+    if (result.ok === false) {
+      const reasons = Array.isArray(result.items)
+        ? (result.items as Array<{ ok?: boolean; message?: string }>)
+          .filter(entry => entry && entry.ok === false && typeof entry.message === 'string')
+          .map(entry => sanitizePascalMessage(entry.message!))
+        : [];
+      return fail(reasons.length ? reasons.join(' ') : summarize(result));
+    }
     return finish(true, summarize(result));
   } catch (error) {
     const message = error instanceof Error ? sanitizePascalMessage(error.message) : 'The editor refused this step';
