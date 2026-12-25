@@ -247,16 +247,39 @@ export function createTerrain(scene: THREE.Scene) {
    * countryside; without, the town and its raised neighbours stand walled,
    * above the countryside.
    */
-  function applyHeightField(field: HeightField, region?: RaisedRegion) {
-    heightField = field;
+  let activeCutoutsKey = '';
+  function rebuildTerrainMesh(field: HeightField, tunnelCutouts?: ReadonlySet<string>) {
     const position = geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       position.setY(i, field.heightAt(position.getX(i) + size / 2, position.getZ(i) + size / 2));
     }
     position.needsUpdate = true;
+    const cutoutsKey = tunnelCutouts && tunnelCutouts.size > 0 ? [...tunnelCutouts].sort().join(';') : '';
+    if (cutoutsKey !== activeCutoutsKey) {
+      activeCutoutsKey = cutoutsKey;
+      const n = DEFAULT_GRID_SIZE;
+      const cols = n + 1;
+      const indices: number[] = [];
+      for (let cz = 0; cz < n; cz++) {
+        for (let cx = 0; cx < n; cx++) {
+          if (tunnelCutouts?.has(`${cx},${cz}`)) continue;
+          const a = cz * cols + cx;
+          const b = a + 1;
+          const c = (cz + 1) * cols + cx;
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+      geometry.setIndex(indices);
+    }
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+  }
+
+  function applyHeightField(field: HeightField, region?: RaisedRegion) {
+    heightField = field;
+    rebuildTerrainMesh(field);
 
     border.geometry.dispose();
     border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
@@ -392,6 +415,13 @@ export function createTerrain(scene: THREE.Scene) {
     getHeightField: () => heightField,
     /** Raise the ground again after the terrain height setting changes; a no-op when it has not. */
     refreshHeightField: () => updateHeightField(groundSite, groundTile),
+    /** Apply graded city terrain heights and cut open tunnel portal mouths in the plot mesh. */
+    applyCityTerrain(graded: HeightField | null, tunnelCutouts?: ReadonlySet<string>) {
+      const target = graded ?? heightField;
+      rebuildTerrainMesh(target, tunnelCutouts);
+      border.geometry.dispose();
+      border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, target, 0.02));
+    },
     /** Called with the new ground whenever the town on screen changes. */
     onHeightFieldChange(listener: (field: HeightField) => void) {
       heightListeners.push(listener);

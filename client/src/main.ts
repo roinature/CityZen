@@ -221,7 +221,7 @@ const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.re
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -233,6 +233,10 @@ const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 utilityExportIndicator.setTownSource(id => gameClient?.getTownState?.(id) ?? null);
 
 const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
+cityRenderer.onTerrainGraded = (graded, cutouts) => {
+  applyCityTerrain(graded, cutouts);
+  if (graded) drapeGridOverlay(gridHelper, graded);
+};
 // Stand buildings on the town's ground; the first call comes at once, before any town loads.
 onHeightFieldChange(field => {
   cityRenderer.setGround(field);

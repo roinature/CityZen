@@ -10,7 +10,7 @@ import {
   type Bridge,
   type PlacedBuilding,
 } from '@cityzen/shared';
-import { deckLiftAt, groundAt } from './ground.js';
+import { deckLiftAt, groundAt, isViaductAt } from './ground.js';
 import { PIER_SPACING } from './bridgeDeck.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addDeckRun, bridgePaintColor, findDeckRuns } from './BridgeSpans.js';
@@ -52,6 +52,7 @@ export class BridgeStructures {
   ): void {
     this.clear();
 
+    const isSpan = (x: number, z: number) => isWater(x, z) || isViaductAt(x, z);
     const bridgeTiles = new Map<string, BridgeTile>();
     const allRoadCells = new Set<string>();
     const allRailCells = new Set<string>();
@@ -70,7 +71,7 @@ export class BridgeStructures {
           const key = `${x},${z}`;
           if (isRoadDrivable(b.type)) allRoadCells.add(key);
           if (rail) allRailCells.add(key);
-          if (!isWater(x, z)) continue;
+          if (!isSpan(x, z)) continue;
 
           const prev = bridgeTiles.get(key);
           const nextKind: BridgeTile['kind'] =
@@ -172,8 +173,12 @@ export class BridgeStructures {
       const cellGroup = new THREE.Group();
       const deckY = groundAt(cx, cz) / CELL_SIZE;
       cellGroup.position.set(cx, deckY, cz);
-      // Down from the deck to the water, or to the bed where it is above the water.
-      const drop = Math.max(0.1, deckY - Math.min(0, deckY - deckLiftAt(cx, cz) / CELL_SIZE));
+      // Down from the deck to the water, or down to the valley floor under a land viaduct.
+      const lift = deckLiftAt(cx, cz) / CELL_SIZE;
+      const onWater = isWater(x, z);
+      const drop = onWater
+        ? Math.max(0.1, deckY - Math.min(0, deckY - lift))
+        : Math.max(0.12, lift);
 
       // ── 1. Bridge Deck Fascia / Underside Support ────────────────────
       if (kind === 'rail') {
@@ -228,7 +233,7 @@ export class BridgeStructures {
             }
           }
           cellGroup.add(edgeGroup);
-        } else if (nx >= 0 && nz >= 0 && nx < gridSize && nz < gridSize && !isWater(nx, nz)) {
+        } else if (nx >= 0 && nz >= 0 && nx < gridSize && nz < gridSize && !isSpan(nx, nz)) {
           // Connects to dry land -> add concrete/stone shoreline abutment wing walls!
           const abutGroup = new THREE.Group();
           abutGroup.rotation.y = -d * (Math.PI / 2);
@@ -247,7 +252,7 @@ export class BridgeStructures {
 
       // ── 3. Bridge Piers / Pilings Seated Into Water ──────────────────
       // Bridges leave room between their piers for ships to pass (see BoatManager).
-      const showPier = (runsEW ? x : z) % PIER_SPACING === 0;
+      const showPier = onWater ? (runsEW ? x : z) % PIER_SPACING === 0 : (runsEW ? x : z) % 3 === 0;
       if (showPier) {
         const tall = drop + 0.1;
         if (isDirt) {
@@ -371,7 +376,7 @@ export class BridgeStructures {
     const banks: THREE.BufferGeometry[] = [];
     for (const key of new Set([...allRoadCells, ...allRailCells])) {
       const [x, z] = key.split(',').map(Number);
-      if (isWater(x, z)) continue;
+      if (isSpan(x, z)) continue;
       const lifts = [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]].map(([px, pz]) => deckLiftAt(px, pz) / CELL_SIZE);
       if (Math.max(...lifts) < 0.02) continue;
       // Only the sides: the road is the top. A box's top would fold along the other

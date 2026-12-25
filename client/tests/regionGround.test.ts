@@ -38,7 +38,7 @@ await loadSiteRegion(SITE);
 interface Tile {
   dx: number; dz: number; tile: TilePosition; group: THREE.Group;
   ground: THREE.Mesh<THREE.PlaneGeometry>; field: HeightField | null;
-  town?: { renderer: { getGround(): HeightField | null } };
+  town?: { renderer: { getGround(): HeightField | null; getDeckGround(): HeightField | null } };
 }
 
 function town(id: string, tile: TilePosition): CityState {
@@ -113,7 +113,7 @@ test('a neighbouring town stands on its own tile\'s ground', () => {
       if (!(o instanceof THREE.Mesh) || !/road/i.test(o.name)) return;
       const p = o.geometry.attributes.position;
       for (let i = 0; i < p.count; i += 7) {
-        const ground = north.field!.heightAt(p.getX(i), p.getZ(i));
+        const ground = (north.town!.renderer.getDeckGround() ?? north.field)!.heightAt(p.getX(i), p.getZ(i));
         assert.ok(Math.abs(p.getY(i) - ground) < 0.12, `road vertex ${p.getY(i)} near ground ${ground}`);
         checked++;
       }

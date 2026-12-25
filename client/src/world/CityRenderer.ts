@@ -28,7 +28,9 @@ import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { withGround } from './ground.js';
-import { raiseBridgeDecks } from './bridgeDeck.js';
+import { analyzeRoadElevation, isDeckGround, raiseBridgeDecks } from './bridgeDeck.js';
+import { gradeCityTerrain } from './terrainGrading.js';
+import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
@@ -58,12 +60,17 @@ export class CityRenderer {
   private cropSeason: CropSeason = 'spring';
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
+  private tunnels = new TunnelStructures();
   private furniture = new StreetFurniture();
   private wildGrass = new WildGrass();
   private utilities = new UtilityOverlay();
   private waterImports = '[]';
-  /** See setGround. */
+  /** Raw ungraded site terrain passed from Terrain.ts / RegionView.ts. */
+  private rawGround: HeightField | null = null;
+  /** Graded city terrain (small bumps leveled under buildings & roads). */
   private ground: HeightField | null = null;
+  /** Optional hook so Terrain.ts updates its mesh vertices and tunnel portal cutouts. */
+  onTerrainGraded: ((graded: HeightField | null, tunnelCutouts: ReadonlySet<string>) => void) | null = null;
   /** The ground with the town's bridge decks and their ramps raised into it: what roads and traffic stand on. */
   private deck: HeightField | null = null;
   private serviceCoverage = new ServiceCoverageOverlay();
@@ -113,6 +120,7 @@ export class CityRenderer {
       this.buildings.transportPlinths,
       this.railSurface.group,
       this.bridges.group,
+      this.tunnels.group,
       this.furniture.group,
       this.wildGrass.group,
       this.utilities.powerLinesGroup,
@@ -252,7 +260,8 @@ export class CityRenderer {
    */
   setGround(field: HeightField | null): void {
     const ground = field && field.scale > 0 ? field : null;
-    if (ground === this.ground) return;
+    if (ground === this.rawGround) return;
+    this.rawGround = ground;
     this.ground = ground;
     this.deck = ground;
     this.onGround(() => this.refreshGround());
@@ -266,6 +275,11 @@ export class CityRenderer {
   }
 
   getGround(): HeightField | null {
+    return this.rawGround;
+  }
+
+  /** The tile's terrain after auto-leveling small bumps under buildings and roads. */
+  getGradedGround(): HeightField | null {
     return this.ground;
   }
 
@@ -716,6 +730,7 @@ export class CityRenderer {
     this.buildings.setNight(this.night);
     this.furniture.setNight(this.night);
     this.bridges.setNight(this.night);
+    this.tunnels.setNight(this.night);
     this.airTraffic.setNight(this.night);
   }
 
@@ -788,7 +803,15 @@ export class CityRenderer {
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
       if (layoutChanged) {
         this.layoutKey = layoutKey;
+        const elevationPlan = analyzeRoadElevation(this.rawGround, state.buildings, state.grid.length, isWater);
+        this.ground = this.onTerrainGraded
+          ? gradeCityTerrain(this.rawGround, state.buildings, state.grid.length, isWater, {
+              preserveTerrain: elevationPlan.preserveTerrain,
+            })
+          : this.rawGround;
         this.deck = raiseBridgeDecks(this.ground, state.buildings, state.grid.length, isWater);
+        const cutouts = isDeckGround(this.deck) && this.deck.tunnelCutouts ? this.deck.tunnelCutouts : new Set<string>();
+        this.onTerrainGraded?.(this.ground, cutouts);
       }
       withGround(this.deck, () => {
         if (surfaceChanged) {
@@ -800,6 +823,7 @@ export class CityRenderer {
         if (layoutChanged) {
           this.railSurface.rebuild(state.buildings, state.grid.length, style);
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
+          this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
           this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
         }
         if (furnitureChanged) {
@@ -959,6 +983,7 @@ export class CityRenderer {
     this.roadSurface.clear();
     this.railSurface.clear();
     this.bridges.clear();
+    this.tunnels.clear();
     this.buildings.clear();
     this.impostorMassing = null;
     this.disposeImpostor();
