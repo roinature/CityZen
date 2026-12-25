@@ -95,6 +95,9 @@ import { ExploreSessionStore } from './world/explore/ExploreSession.js';
 import { PlayerWallet } from './world/explore/PlayerWallet.js';
 import { GridRaycaster } from './input/Raycaster.js';
 import { BuildTools, type ToolMode } from './ui/BuildTools.js';
+import { TerrainBrushMarker } from './world/TerrainBrushMarker.js';
+import { TerrainEditorController } from './input/TerrainEditorController.js';
+import { TerrainEditorBar } from './ui/TerrainEditorBar.js';
 import { FinancePanel } from './ui/FinancePanel.js';
 import { MaslowPanel } from './ui/MaslowPanel.js';
 import { ShareModal } from './ui/ShareModal.js';
@@ -221,7 +224,7 @@ const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.re
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
+const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -534,6 +537,33 @@ const toolbar = new Toolbar(
 );
 const buildTools = new BuildTools(toolbar.controls, setToolMode, (size) => buildMode.setBrushSize(size));
 const mapInput = new MapInput(canvas, cameraController, buildMode, () => toolbar.dismissPicker());
+const terrainRaycaster = new GridRaycaster(canvas);
+const terrainBrushMarker = new TerrainBrushMarker(sceneManager.scene);
+const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrushMarker, {
+  getCityState: () => cityState,
+  getCamera: () => sceneManager.camera,
+  getNaturalHeightField: () => getNaturalHeightField(),
+  getNativeTrees: () => regionView.getHomeNativeTrees(),
+  onPreviewField: (field, edits) => {
+    previewTerrainField(field);
+    GridRaycaster.setGround(field);
+    drapeGridOverlay(gridHelper, field);
+    regionView.setHomeTerrainEdits(edits, field);
+  },
+  onCommitEdits: (edits) => {
+    if (!cityState) return;
+    cityState = { ...cityState, terrainEdits: edits };
+    setTerrainEdits(edits);
+    const live = cityRenderer.getGradedGround() ?? getGround();
+    regionView.setHomeTerrainEdits(edits, live);
+    if (!isReadOnlyCity && gameClient) {
+      void gameClient.setTerrainEdits(edits, playerId);
+    }
+  },
+  onStateChange: () => terrainEditorBar.sync(),
+});
+const terrainEditorBar = new TerrainEditorBar(uiRoot, terrainEditor, () => setToolMode('pointer'));
+mapInput.terrainEditor = terrainEditor;
 const touchConfirmBar = new TouchConfirmBar(uiRoot, {
   onConfirm: () => buildMode.confirmTouch(),
   onCancel: () => buildMode.cancelTouch(),
@@ -674,6 +704,10 @@ function beginMoveBuilding(building: PlacedBuilding): void {
 }
 
 function setToolMode(mode: ToolMode): void {
+  if (mode === 'terrain' && isReadOnlyCity) {
+    footerIndicator.toast('Read-only view — owner is offline', 2500);
+    return;
+  }
   if (buildMode.isMoving()) {
     finishMoveMode(null);
   }
@@ -682,14 +716,18 @@ function setToolMode(mode: ToolMode): void {
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
   }
-  // Never bulldoze buildings that are hidden.
-  if (mode === 'bulldoze' && utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
+  // Never bulldoze buildings that are hidden, and edit terrain on the surface layer.
+  if ((mode === 'bulldoze' || mode === 'terrain') && utilityLayerEditor.getLayer() !== 'surface') {
+    if (mode === 'terrain' || utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
+  }
   mapInput.cancel();
-  buildMode.setToolMode(mode);
+  terrainEditor.setActive(mode === 'terrain');
+  buildMode.setToolMode(mode === 'terrain' ? 'pointer' : mode);
   // Zone colours show only with the zone tool, which turns them on once it is picked.
   cityRenderer.highlightZones(false);
   buildTools.setActiveMode(mode, cityRenderer.getActiveLayer() === 'surface');
-  setGridEditing(gridHelper, mode !== 'pointer' || cityRenderer.getActiveLayer() !== 'surface');
+  // Keep tile grid overlay off in terrain mode so continuous sub-tile sculpting feels unrestricted.
+  setGridEditing(gridHelper, (mode !== 'pointer' && mode !== 'terrain') || cityRenderer.getActiveLayer() !== 'surface');
   if (mode !== 'build') {
     toolbar.setActive(null);
     toolbar.close();
@@ -1508,6 +1546,7 @@ connect({
       else frame();
     }
     normalizeGridSlots(city.grid, city.buildings);
+    setTerrainEdits(city.terrainEdits);
     setSite(city.siteId, city.grid, city.tile);
     const arrived = cityState?.id !== city.id;
     // Back to street: keep the spot only within this city, moved into a neighbouring town the trip ended in.
@@ -1528,6 +1567,8 @@ connect({
     pascalEditor.setCity(city.id);
     buildMode.setCityState(city);
     cityRenderer.syncState(city);
+    regionView.setHomeTerrainEdits(city.terrainEdits, cityRenderer.getGradedGround() ?? getGround());
+    if (!sameCity) terrainEditor.resetForCity();
     utilityLayerEditor.update(city);
     refreshConnectionPoints(city);
     if (!sameCity) {
@@ -2674,12 +2715,33 @@ window.addEventListener('keydown', (e) => {
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
   } else if (cityState) {
-    if (buildMode.getSelectedType() || buildMode.getToolMode() === 'bulldoze') {
+    if (terrainEditor.isActive() || buildMode.getSelectedType() || buildMode.getToolMode() === 'bulldoze') {
       setToolMode('pointer');
     } else if (utilityLayerEditor.getLayer() !== 'surface') {
       setActiveLayer('surface');
     } else if (!toolbar.close()) {
       gameMenu.show();
+    }
+  }
+});
+
+// --- Terrain Editor shortcuts: [ / ] brush size, Ctrl+Z / Cmd+Z undo ---
+window.addEventListener('keydown', (e) => {
+  if (!terrainEditor.isActive()) return;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
+    e.preventDefault();
+    terrainEditor.undo();
+    return;
+  }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === 'BracketLeft') {
+      e.preventDefault();
+      terrainEditor.stepRadius(-1);
+    } else if (e.code === 'BracketRight') {
+      e.preventDefault();
+      terrainEditor.stepRadius(1);
     }
   }
 });
@@ -2817,8 +2879,9 @@ function gameLoop(now = performance.now()): void {
   cityRenderer.update(deltaTime, isNight);
   // Traffic, people and clicks stand on the roads as drawn: up on the bridge decks too.
   // Set here, outside the renderer: it builds the decks with its own ground swapped in.
+  terrainEditor.tick(deltaTime);
   const deck = cityRenderer.getDeckGround();
-  if (getGround() !== deck) GridRaycaster.setGround(deck);
+  if (!terrainEditor.isActive() && getGround() !== deck) GridRaycaster.setGround(deck);
   // Paused (speed 0) freezes all simulated movement; camera/UI stay live
   const paused = cityState?.clock?.speed === 0;
   const focus = exploreMode.getPosition() ?? pendingExploreSession ?? (() => {

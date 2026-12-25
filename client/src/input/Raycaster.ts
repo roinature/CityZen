@@ -58,7 +58,7 @@ const flatGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
  * the field reaches over it (see extendField).
  */
 export function intersectGround(ray: THREE.Ray, field: HeightField | null, target: THREE.Vector3): THREE.Vector3 | null {
-  if (!field || field.scale === 0) return ray.intersectPlane(flatGround, target);
+  if (!field || (field.scale === 0 && !field.range)) return ray.intersectPlane(flatGround, target);
 
   let minY = field.range?.min ?? Infinity;
   let maxY = field.range?.max ?? -Infinity;

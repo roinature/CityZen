@@ -1,5 +1,6 @@
 import type { CameraController } from '../scene/CameraController.js';
 import type { BuildMode } from './BuildMode.js';
+import type { TerrainEditorController } from './TerrainEditorController.js';
 
 const TAP_SLOP = 8;
 /** How long to wait for the release after a move reports that no button is held. */
@@ -21,6 +22,9 @@ export class MapInput {
   private moved = false;
   private cameraOnly = false;
   private drawing = false;
+  private sculpting = false;
+  /** Optional continuous terrain & tree editor controller. */
+  terrainEditor: TerrainEditorController | null = null;
   private orbiting = false;
   /** A one-finger touch drag is sliding a pending placement instead of panning. */
   private adjusting = false;
@@ -48,7 +52,10 @@ export class MapInput {
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('pointerleave', () => {
-      if (!this.start) this.build.clearHover();  // keeps a pending touch placement
+      if (!this.start) {
+        this.build.clearHover();  // keeps a pending touch placement
+        this.terrainEditor?.clearHover();
+      }
     });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('wheel', (event) => {
@@ -72,6 +79,7 @@ export class MapInput {
   /** Ends a gesture whose pointerup never came: a stroke is built up to where it was last held. */
   private finishMissedRelease(): void {
     const last = this.start && this.pointers.get(this.start.pointerId);
+    if (this.sculpting) this.terrainEditor?.finishStroke();
     if (this.drawing && last) this.build.finishDraw(last.clientX, last.clientY);
     this.cancel();
   }
@@ -86,6 +94,8 @@ export class MapInput {
     this.start = null;
     this.orbiting = false;
     this.drawing = false;
+    if (this.sculpting) this.terrainEditor?.finishStroke();
+    this.sculpting = false;
     if (this.adjusting) this.build.touchDragEnd();
     this.adjusting = false;
     this.canvas.classList.remove('panning');
@@ -107,6 +117,8 @@ export class MapInput {
       // A second finger: pan/zoom/twist only. A pending touch placement stays put.
       this.cameraOnly = true;
       this.drawing = false;
+      if (this.sculpting) this.terrainEditor?.finishStroke();
+      this.sculpting = false;
       if (this.adjusting) this.build.touchDragEnd();
       this.adjusting = false;
       this.build.cancelInteraction();
@@ -128,6 +140,12 @@ export class MapInput {
     // Right or middle drag orbits; so does a left drag with a modifier, for trackpads.
     this.orbiting = event.pointerType !== 'touch'
       && (event.button !== 0 || event.shiftKey || event.altKey || event.ctrlKey);
+    if (this.terrainEditor?.isActive()) {
+      if (!this.orbiting && event.button === 0) {
+        this.sculpting = this.terrainEditor.startStroke(event.clientX, event.clientY);
+      }
+      return;
+    }
     // Touch draws in two steps (tap, then drag and confirm), driven from onUp/onMove.
     this.drawing = !this.orbiting && event.button === 0 && event.pointerType !== 'touch' && this.build.canDraw();
     if (this.drawing) {
@@ -150,6 +168,10 @@ export class MapInput {
       this.clearReleaseTimer();
     }
     if (!this.start) {
+      if (this.terrainEditor?.isActive()) {
+        if (event.pointerType !== 'touch') this.terrainEditor.hover(event.clientX, event.clientY);
+        return;
+      }
       if (event.pointerType !== 'touch') this.build.hover(event.clientX, event.clientY);
       return;
     }
@@ -176,6 +198,10 @@ export class MapInput {
       return;
     }
 
+    if (this.sculpting && this.terrainEditor?.isActive()) {
+      this.terrainEditor.hover(event.clientX, event.clientY);
+      return;
+    }
     if (this.drawing) {
       // Keep tracking even over UI/off-canvas (grid position is clamped while dragging).
       this.build.hover(event.clientX, event.clientY);
@@ -216,9 +242,14 @@ export class MapInput {
     if (!this.pointers.delete(event.pointerId)) return;
     if (this.pointers.size > 0) return;
     const onMap = this.isOnMap(event);
-    if (this.drawing) {
+    if (this.sculpting) {
+      this.terrainEditor?.finishStroke();
+      this.sculpting = false;
+    } else if (this.drawing) {
       // Commit even if released over a panel or past the map edge.
       this.build.finishDraw(event.clientX, event.clientY);
+    } else if (this.terrainEditor?.isActive()) {
+      // No-op on right-click release in terrain editor (avoid accidental demolish).
     } else if (onMap && !this.cameraOnly && !this.moved && !this.exceedsTapSlop(event)) {
       if (event.button === 0 && this.onTap) this.onTap(event.clientX, event.clientY);
       else if (event.button === 0 && event.pointerType === 'touch' && this.build.touchTap(event.clientX, event.clientY)) {
@@ -230,7 +261,10 @@ export class MapInput {
       }
     }
     this.reset();
-    if (onMap && event.pointerType !== 'touch') this.build.hover(event.clientX, event.clientY);
+    if (onMap && event.pointerType !== 'touch') {
+      if (this.terrainEditor?.isActive()) this.terrainEditor.hover(event.clientX, event.clientY);
+      else this.build.hover(event.clientX, event.clientY);
+    }
   };
 
   private onCancel = (event: PointerEvent): void => {

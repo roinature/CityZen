@@ -681,6 +681,9 @@ export class CityBuildings {
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   constructor() {
+    this.group.name = 'city-buildings';
+    this.transportPlinths.name = 'transport-plinths';
+    this.transportPlinths.visible = false;
     onResidentialModelsChanged(({ type, id }) => {
       if (type === 'added') {
         if (typeof window === 'undefined' || this.requestedModels.has(id)) return;
@@ -758,11 +761,6 @@ export class CityBuildings {
     while (this.awaitingModels && this.loading.size) await Promise.race(this.loading.values());
   }
 
-  constructor() {
-    this.group.name = 'city-buildings';
-    this.transportPlinths.name = 'transport-plinths';
-    this.transportPlinths.visible = false;
-  }
 
   setPascalDesign(lotId: string, building: PascalBuilding): void {
     const models = buildPascalExterior(building);

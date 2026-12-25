@@ -71,6 +71,7 @@ export interface CityConnection {
   /** Gives the city on screen a new name; only its owner can. */
   renameCity(name: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setStreetNames(naming: import('@cityzen/shared').StreetNaming, playerId?: string): Promise<{ success: boolean; error?: string }>;
+  setTerrainEdits(edits: import('@cityzen/shared').TerrainEdits | undefined, playerId?: string): Promise<{ success: boolean; error?: string }>;
   save(playerId?: string): Promise<void>;
   restart(playerId?: string): Promise<void>;
   generateTown(settings: TownSettings, playerId: string): Promise<boolean>;

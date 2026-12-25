@@ -1,4 +1,4 @@
-import { HOME_TILE, REGION_RADIUS, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TilePosition } from '@cityzen/shared';
+import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TerrainEdits, type TilePosition } from '@cityzen/shared';
 import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { landTexture } from './LandMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
@@ -183,8 +183,9 @@ export function createTerrain(scene: THREE.Scene) {
   // Playable plot
   let grass: THREE.Texture = createGrassTexture('#93a873', ['#8ca26b', '#9aae7a', '#8fa46e', '#9db180']);
   grass.repeat.set(size / 8, size / 8);
-  // One quad per cell, so the ground can follow the corner heights.
-  const geometry = new THREE.PlaneGeometry(size, size, DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE);
+  // Subdivided quads per cell so continuous terrain sculpting forms smooth sub-tile hills and basins.
+  const plotSegs = DEFAULT_GRID_SIZE * SCULPT_SUBDIVISIONS;
+  const geometry = new THREE.PlaneGeometry(size, size, plotSegs, plotSegs);
   geometry.rotateX(-Math.PI / 2);
   const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
   applyGroundShader(groundMaterial);
@@ -237,7 +238,10 @@ export function createTerrain(scene: THREE.Scene) {
 
   const realCountryside = new RegionCountryside(scene);
 
-  let heightField = buildHeightField(undefined, undefined, { scale: terrainScale() });
+  let naturalField = buildHeightField(undefined, undefined, { scale: terrainScale() });
+  let currentRegion: RaisedRegion | undefined;
+  let activeEdits: TerrainEdits | undefined;
+  let heightField = naturalField;
   let heightKey = '';
   const heightListeners: ((field: HeightField) => void)[] = [];
 
@@ -248,7 +252,9 @@ export function createTerrain(scene: THREE.Scene) {
    * above the countryside.
    */
   let activeCutoutsKey = '';
+  let activeCutouts: ReadonlySet<string> | undefined;
   function rebuildTerrainMesh(field: HeightField, tunnelCutouts?: ReadonlySet<string>) {
+    activeCutouts = tunnelCutouts;
     const position = geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       position.setY(i, field.heightAt(position.getX(i) + size / 2, position.getZ(i) + size / 2));
@@ -257,15 +263,16 @@ export function createTerrain(scene: THREE.Scene) {
     const cutoutsKey = tunnelCutouts && tunnelCutouts.size > 0 ? [...tunnelCutouts].sort().join(';') : '';
     if (cutoutsKey !== activeCutoutsKey) {
       activeCutoutsKey = cutoutsKey;
-      const n = DEFAULT_GRID_SIZE;
-      const cols = n + 1;
+      const cols = plotSegs + 1;
       const indices: number[] = [];
-      for (let cz = 0; cz < n; cz++) {
-        for (let cx = 0; cx < n; cx++) {
+      for (let sz = 0; sz < plotSegs; sz++) {
+        const cz = Math.floor(sz / SCULPT_SUBDIVISIONS);
+        for (let sx = 0; sx < plotSegs; sx++) {
+          const cx = Math.floor(sx / SCULPT_SUBDIVISIONS);
           if (tunnelCutouts?.has(`${cx},${cz}`)) continue;
-          const a = cz * cols + cx;
+          const a = sz * cols + sx;
           const b = a + 1;
-          const c = (cz + 1) * cols + cx;
+          const c = (sz + 1) * cols + sx;
           const d = c + 1;
           indices.push(a, c, b, b, c, d);
         }
@@ -277,7 +284,10 @@ export function createTerrain(scene: THREE.Scene) {
     geometry.computeBoundingSphere();
   }
 
-  function applyHeightField(field: HeightField, region?: RaisedRegion) {
+  function applyHeightField(baseField: HeightField, region?: RaisedRegion) {
+    naturalField = baseField;
+    currentRegion = region;
+    const field = applyTerrainSculpt(baseField, activeEdits) ?? baseField;
     heightField = field;
     rebuildTerrainMesh(field);
 
@@ -411,8 +421,21 @@ export function createTerrain(scene: THREE.Scene) {
     /** Show or hide the plot's outline (hidden in street view, as the grid is). */
     setBorderVisible(visible: boolean) { border.visible = visible; },
     countrysideReady,
-    /** The ground of the town on screen. */
+    /** The ground of the town on screen (including any player terrain sculpts). */
     getHeightField: () => heightField,
+    /** The underlying natural site ground before player sculpting. */
+    getNaturalHeightField: () => naturalField,
+    /** Apply persisted player terrain sculpting edits onto the town's ground. */
+    setTerrainEdits(edits: TerrainEdits | undefined) {
+      activeEdits = edits;
+      applyHeightField(naturalField, currentRegion);
+    },
+    /** Fast mesh-only preview during active brush sculpting. */
+    previewTerrainField(field: HeightField) {
+      rebuildTerrainMesh(field, activeCutouts);
+      border.geometry.dispose();
+      border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
+    },
     /** Raise the ground again after the terrain height setting changes; a no-op when it has not. */
     refreshHeightField: () => updateHeightField(groundSite, groundTile),
     /** Apply graded city terrain heights and cut open tunnel portal mouths in the plot mesh. */

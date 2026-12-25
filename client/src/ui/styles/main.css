@@ -8239,3 +8239,198 @@ body:not(.in-city) .back-to-street {
     display: none;
   }
 }
+
+
+/* ============================================================================
+   Terrain & Tree Editor Bar
+   ============================================================================ */
+.terrain-editor-bar {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100vw - 148px);
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: rgba(15, 23, 34, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #e8eef5;
+  font-family: inherit;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.terrain-editor-bar[hidden] {
+  display: none;
+}
+
+.terrain-editor-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.terrain-editor-sep {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 2px;
+}
+
+.terrain-editor-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(226, 236, 248, 0.68);
+  margin-right: 3px;
+}
+
+.terrain-editor-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(226, 236, 248, 0.88);
+  min-width: 26px;
+  text-align: right;
+}
+
+.terrain-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d7e2ee;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+}
+
+.terrain-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.terrain-mode-raise[aria-pressed='true'] {
+  background: rgba(52, 211, 153, 0.24);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #a7f3d0;
+}
+
+.terrain-mode-lower[aria-pressed='true'] {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #bae6fd;
+}
+
+.terrain-mode-smooth[aria-pressed='true'] {
+  background: rgba(203, 213, 225, 0.24);
+  border-color: rgba(203, 213, 225, 0.72);
+  color: #f8fafc;
+}
+
+.terrain-mode-plant[aria-pressed='true'] {
+  background: rgba(34, 197, 94, 0.26);
+  border-color: rgba(34, 197, 94, 0.74);
+  color: #bbf7d0;
+}
+
+.terrain-mode-clear[aria-pressed='true'] {
+  background: rgba(249, 115, 22, 0.26);
+  border-color: rgba(249, 115, 22, 0.74);
+  color: #fed7aa;
+}
+
+.terrain-size-btn {
+  height: 26px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.terrain-size-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.terrain-size-btn[aria-pressed='true'] {
+  background: rgba(96, 165, 250, 0.28);
+  border-color: rgba(147, 197, 253, 0.75);
+  color: #ffffff;
+}
+
+.terrain-slider {
+  width: 78px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.terrain-slider-sm {
+  width: 62px;
+}
+
+.terrain-action-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.terrain-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.terrain-action-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.terrain-done-btn {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #d1fae5;
+}
+
+.terrain-done-btn:hover {
+  background: rgba(52, 211, 153, 0.34) !important;
+}
+
+@media (max-width: 900px) {
+  .terrain-editor-bar {
+    max-width: calc(100vw - 24px);
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .terrain-editor-sep {
+    display: none;
+  }
+  .terrain-slider {
+    width: 64px;
+  }
+}

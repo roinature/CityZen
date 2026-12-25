@@ -310,6 +310,9 @@ export function gradeCityTerrain(
     : { min: minY, max: maxY };
 
   const corner = (x: number, z: number) => cornerY[z * corners + x];
+  const deltaCorner = new Float32Array(corners * corners);
+  for (let i = 0; i < deltaCorner.length; i++) deltaCorner[i] = cornerY[i] - baseCorner[i];
+  const deltaAt = (x: number, z: number) => deltaCorner[z * corners + x];
 
   function heightAt(x: number, z: number): number {
     if (x < 0 || z < 0 || x > n || z > n) return base!.heightAt(x, z);
@@ -317,12 +320,16 @@ export function gradeCityTerrain(
     const z0 = Math.min(n - 1, Math.floor(z));
     const fx = x - x0;
     const fz = z - z0;
-    const nw = corner(x0, z0);
-    const ne = corner(x0 + 1, z0);
-    const sw = corner(x0, z0 + 1);
-    if (fx + fz <= 1) return nw + (ne - nw) * fx + (sw - nw) * fz;
-    const se = corner(x0 + 1, z0 + 1);
-    return se + (sw - se) * (1 - fx) + (ne - se) * (1 - fz);
+    const nw = deltaAt(x0, z0);
+    const ne = deltaAt(x0 + 1, z0);
+    const sw = deltaAt(x0, z0 + 1);
+    const d = fx + fz <= 1
+      ? nw + (ne - nw) * fx + (sw - nw) * fz
+      : (() => {
+          const se = deltaAt(x0 + 1, z0 + 1);
+          return se + (sw - se) * (1 - fx) + (ne - se) * (1 - fz);
+        })();
+    return base!.heightAt(x, z) + d;
   }
 
   function footprintRange({ x, z, w, d }: Footprint): { min: number; max: number } {
