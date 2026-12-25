@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TAXI_SCALE } from './CarScale.js';
+import { HEADLIGHT_LENSES, TAIL_LENSES, lensGeometry, lensMaterial, paneGeometry } from './LampLenses.js';
 
 /** What a vehicle's lamps are doing this frame. */
 export interface LampState {
@@ -48,6 +50,10 @@ export interface Layout {
 const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
 /** By vehicle, with what its body was made of then: a stand-in body is swapped for the loaded model later. */
 const meshLayouts = new WeakMap<THREE.Object3D, { layout: Layout; body: string }>();
+/** Lamp lenses by end and vehicle name, once its model has loaded; shared by every town's traffic. */
+const lenses = new Map<string, THREE.BufferGeometry>();
+/** What a vehicle's body was made of when no lens was found on it, so it is not searched again each frame. */
+const lensless = { head: new WeakMap<THREE.Object3D, string>(), tail: new WeakMap<THREE.Object3D, string>() };
 
 /** Mirrors a lamp across the car's middle, for the right-hand one of a pair. */
 const right = (s: Spot): Spot => ({ ...s, z: -s.z });
@@ -58,17 +64,16 @@ const right = (s: Spot): Spot => ({ ...s, z: -s.z });
  * nose at +x, the left side at -z and the wheels on y = 0.
  */
 export const MODEL_LAMPS: Record<string, Layout> = {
-  // Police car (Crown Victoria, see PoliceCar.ts): 0.54 long, 0.20 wide, 0.14 high to the roof.
-  // Headlights sit in the grille below the hood edge (y 0.077); the tail lamps run under the trunk lip.
+  // Police car (see PoliceCar.ts): 0.47 long, 0.23 wide. Taken from its own lens meshes.
   'police-car': mirrored({
-    head: { x: 0.235, y: 0.056, z: -0.061 },
-    tail: { x: -0.252, y: 0.066, z: -0.066 },
-    frontSignal: { x: 0.226, y: 0.05, z: -0.089 },
-    rearSignal: { x: -0.249, y: 0.066, z: -0.09 },
-    lampW: 0.03, lampH: 0.011, lampD: 0.006, signalW: 0.013,
-    frontX: 0.262, rearX: -0.27, width: 0.2, length: 0.54,
+    head: { x: 0.227, y: 0.063, z: -0.0625, w: 0.033, h: 0.012 },
+    tail: { x: -0.2325, y: 0.0735, z: -0.056, w: 0.034, h: 0.011 },
+    frontSignal: { x: 0.21, y: 0.064, z: -0.0845, w: 0.014, h: 0.009 },
+    rearSignal: { x: -0.2165, y: 0.0755, z: -0.082, w: 0.013, h: 0.01 },
+    lampW: 0.034, lampH: 0.011, lampD: 0.005, signalW: 0.013,
+    frontX: 0.236, rearX: -0.236, width: 0.2, length: 0.472,
   }),
-  // Yellow cab (see Taxi.ts): 0.55 long, 0.21 wide. Taken from its own lens meshes:
+  // Yellow cab (see Taxi.ts), measured when it was 0.55 long. Taken from its own lens meshes:
   // clear headlights, amber corner lamps in front, and red tail lamps that also signal.
   'yellow-cab': mirrored({
     head: { x: 0.2712, y: 0.0693, z: -0.0622 },
@@ -77,6 +82,7 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     rearSignal: { x: -0.2712, y: 0.0773, z: -0.0878 },
     lampW: 0.038, lampH: 0.015, lampD: 0.004, signalW: 0.012,
     frontX: 0.275, rearX: -0.275, width: 0.213, length: 0.55,
+    scale: TAXI_SCALE / 0.55,
   }),
   // Fire truck (see FireTruck.ts): 0.66 long, 0.22 wide. The cab's flat face is at x 0.301 behind
   // a bumper reaching 0.33 low down; the headlights sit on the painted lamps beside the grille. The
@@ -175,7 +181,18 @@ function mirrored(o: {
   frontX: number; rearX: number; width: number; length: number;
   /** One head and tail lamp on the middle, as on a motorbike. */
   single?: boolean;
+  /** The model's size now over its size when these were measured. */
+  scale?: number;
 }): Layout {
+  if (o.scale !== undefined) {
+    const { scale: k, ...rest } = o;
+    const spot = (s: Spot): Spot => ({ x: s.x * k, y: s.y * k, z: s.z * k, w: s.w && s.w * k, h: s.h && s.h * k });
+    return mirrored({
+      ...rest, head: spot(o.head), tail: spot(o.tail), frontSignal: spot(o.frontSignal), rearSignal: spot(o.rearSignal),
+      lampW: o.lampW * k, lampH: o.lampH * k, lampD: o.lampD * k, signalW: o.signalW * k,
+      frontX: o.frontX * k, rearX: o.rearX * k, width: o.width * k, length: o.length * k,
+    });
+  }
   return {
     head: o.single ? [o.head] : [o.head, right(o.head)],
     tail: o.single ? [o.tail] : [o.tail, right(o.tail)],
@@ -197,8 +214,8 @@ function bodyOf(mesh: THREE.Object3D): string {
  * Head, tail, brake and turn-signal lamps for road vehicles. Tail, brake and
  * turn-signal lamps work day and night; headlights come on at night (and by
  * day if `dayHeadlights` is set). They are drawn for all of
- * them at once: small glowing lamps on the body, plus pools of light on the
- * road ahead at night. Ordinary cars are drawn in shared batches, so lamps
+ * them at once: the glass of the model's own head and tail
+ * lamps (see LampLenses.ts), small glowing turn signals, plus pools of light on the road ahead at night. Ordinary cars are drawn in shared batches, so lamps
  * cannot live on the models themselves.
  */
 export class CarLights {
@@ -206,6 +223,10 @@ export class CarLights {
   static dayHeadlights = false;
 
   private lamps: Pool;
+  /** Lit head and tail lamps: one pool for each model's lens, by its geometry. */
+  private lit = new Map<THREE.BufferGeometry, Pool>();
+  private panes = { head: paneGeometry(1), tail: paneGeometry(-1) };
+  private glass = { head: lensMaterial('head'), tail: lensMaterial('tail') };
   private beams: Pool;
   private night = 0;
   private nightTarget = 0;
@@ -246,6 +267,7 @@ export class CarLights {
     this.scene.updateWorldMatrix(true, false);
     this.sceneInverse.copy(this.scene.matrixWorld).invert();
     this.lamps.begin();
+    for (const pool of this.lit.values()) pool.begin();
     this.beams.begin();
   }
 
@@ -266,12 +288,13 @@ export class CarLights {
       this.carMatrix.copy(mesh.matrix);
     }
 
-    const { lampW, lampH, lampD } = layout;
+    const { lampH, lampD } = layout;
     this.groundY = layout.groundY;
     // Headlights: on at night, and by day only when chosen; the pool on the road only shows in the dark.
     const head = Math.max(night, CarLights.dayHeadlights ? DAY_HEADLIGHTS : 0);
     if (head > 0.01) {
-      for (const s of layout.head) this.lamp(s, lampW, lampH, lampD, this.color.copy(HEAD).multiplyScalar(0.4 + 0.6 * head));
+      this.color.copy(HEAD).multiplyScalar(head);
+      this.pair('head', mesh, layout, this.color);
     }
     if (night > 0.01) {
       this.beam(layout.frontX, layout.length * 1.8, layout.width * 1.5, this.color.copy(BEAM).multiplyScalar(0.32 * night));
@@ -297,7 +320,7 @@ export class CarLights {
     // Tail lamps day and night; brighter and a little larger on the brake.
     const grow = state.brake ? BRAKE_GROW : 1;
     this.color.copy(state.brake ? BRAKE : TAIL_RUNNING);
-    for (const s of layout.tail) this.lamp(s, lampW, lampH, lampD, this.color, grow);
+    this.pair('tail', mesh, layout, this.color, grow);
     if (state.brake && night > 0.01) {
       this.beam(layout.rearX, -layout.length * 0.6, layout.width * 1.1, this.color.copy(BRAKE_GLOW).multiplyScalar(0.3 * night));
     }
@@ -310,18 +333,39 @@ export class CarLights {
 
   end(): void {
     this.lamps.end();
+    for (const pool of this.lit.values()) pool.end();
     this.beams.end();
   }
 
   clear(): void {
     this.lamps.dispose();
+    for (const pool of this.lit.values()) pool.dispose();
     this.beams.dispose();
   }
 
   private groundY = 0;
 
-  private lamp(s: Spot, w: number, h: number, d: number, color: THREE.Color, grow = 1): void {
-    this.local.makeScale(d, (s.h ?? h) * grow, (s.w ?? w) * grow).setPosition(s.x, s.y, s.z);
+  /** The lamps at one end: the model's own glass, or plain panes (which `grow` enlarges) where it has none. */
+  private pair(end: 'head' | 'tail', mesh: THREE.Object3D, layout: Layout, color: THREE.Color, grow = 1): void {
+    const lens = lensOf(mesh, end);
+    if (lens) {
+      this.litPool(lens, end).push(this.carMatrix, color);
+      return;
+    }
+    for (const s of layout[end]) {
+      this.local.makeScale(layout.lampD, (s.h ?? layout.lampH) * grow, (s.w ?? layout.lampW) * grow).setPosition(s.x, s.y, s.z);
+      this.litPool(this.panes[end], end).push(this.out.multiplyMatrices(this.carMatrix, this.local), color);
+    }
+  }
+
+  private litPool(geometry: THREE.BufferGeometry, end: 'head' | 'tail'): Pool {
+    let pool = this.lit.get(geometry);
+    if (!pool) this.lit.set(geometry, pool = new Pool(this.scene, geometry, this.glass[end], `car-${end}lights`));
+    return pool;
+  }
+
+  private lamp(s: Spot, w: number, h: number, d: number, color: THREE.Color): void {
+    this.local.makeScale(d, s.h ?? h, s.w ?? w).setPosition(s.x, s.y, s.z);
     this.lamps.push(this.out.multiplyMatrices(this.carMatrix, this.local), color);
   }
 
@@ -393,6 +437,36 @@ class Pool {
   }
 }
 
+/** A vehicle's own meshes, without its shadow or whoever is riding on it. */
+function bodyParts(mesh: THREE.Object3D): THREE.Mesh[] {
+  const parts: THREE.Mesh[] = [];
+  mesh.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow' || !o.visible) return;
+    for (let p = o.parent; p && p !== mesh; p = p.parent) if (p.name === 'player-figure') return;
+    parts.push(o);
+  });
+  return parts;
+}
+
+/**
+ * The head or tail lamp glass of this vehicle's model, if it is known where that is and the model
+ * has loaded. An articulated truck's tail lamps are in the space of its trailer's pivot.
+ */
+export function lensOf(mesh: THREE.Object3D, end: 'head' | 'tail'): THREE.BufferGeometry | null {
+  const spec = (end === 'head' ? HEADLIGHT_LENSES : TAIL_LENSES)[mesh.name];
+  if (!spec) return null;
+  const key = `${end}:${mesh.name}`;
+  const known = lenses.get(key);
+  if (known) return known;
+  const body = bodyOf(mesh);
+  if (lensless[end].get(mesh) === body) return null;
+  const root = (end === 'tail' && mesh.userData.trailerPivot as THREE.Object3D | undefined) || mesh;
+  const lens = lensGeometry(root, bodyParts(root), spec, end === 'head' ? 1 : -1);
+  if (lens) lenses.set(key, lens);
+  else lensless[end].set(mesh, body);
+  return lens;
+}
+
 /** Where the lamps go on this vehicle, shared by every vehicle of its model. */
 export function layoutOf(mesh: THREE.Object3D, single: boolean): Layout | null {
   const body = bodyOf(mesh);
@@ -403,12 +477,7 @@ export function layoutOf(mesh: THREE.Object3D, single: boolean): Layout | null {
     meshLayouts.set(mesh, { layout: placed, body });
     return placed;
   }
-  const parts: THREE.Mesh[] = [];
-  mesh.traverse(o => {
-    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow' || !o.visible) return;
-    for (let p = o.parent; p && p !== mesh; p = p.parent) if (p.name === 'player-figure') return;
-    parts.push(o);
-  });
+  const parts = bodyParts(mesh);
   if (!parts.length) return null;
   let key = parts[0].geometry;
   for (const part of parts) if (part.geometry.attributes.position.count > key.attributes.position.count) key = part.geometry;
