@@ -8,6 +8,9 @@ import type { CityState } from '../types/city.js';
  * a contractor's crew can take it on from the start rather than stop it once it is under way.
  */
 export const SEGMENT_LEAD_MS = GAME_MS_PER_TICK;
+const BUILDING_SETUP_MS = 3 * GAME_MS_PER_TICK;
+const BUILDING_WORK_MS = 15 * GAME_MS_PER_TICK;
+const EXPANSION_WORK_MS = 21 * GAME_MS_PER_TICK;
 
 const isSegment = (b: PlacedBuilding) => isRoad(b.type) || isRailTrack(b.type);
 
@@ -27,9 +30,23 @@ export function scheduleConstruction(buildings: PlacedBuilding[], now: number): 
       b.construction = { start: nextSegment, end: nextSegment + duration, ...direction };
       nextSegment += duration;
     } else if (isUpgradableBuilding(b.type) || (isZone(b.type) && b.developmentLevel)) {
-      b.construction = { start: now, end: now + 3 * GAME_MS_PER_TICK };
+      b.construction = { start: now, end: now + BUILDING_WORK_MS };
     }
   }
+}
+
+/** Record the new design immediately, with its previous capacity available during construction. */
+export function developZone(b: PlacedBuilding, developmentLevel: number, density: PlacedBuilding['density'], state: CityState): void {
+  const previousLevel = b.developmentLevel ?? 0;
+  const start = state.clock.gameTimeMs;
+  b.construction = {
+    start,
+    end: start + (previousLevel ? EXPANSION_WORK_MS : BUILDING_WORK_MS),
+    ...(previousLevel ? { previousZone: { developmentLevel: previousLevel, density: b.density } } : {}),
+  };
+  b.developmentLevel = developmentLevel;
+  b.density = density;
+  b.developedAt = state.tick;
 }
 
 /**
@@ -61,7 +78,7 @@ export function crewClaimCheck(buildings: readonly PlacedBuilding[]): (b: Placed
     const c = b.construction;
     if (!c || c.crewStarted) return false;
     if (c.crewPending) return true;
-    if (!isSegment(b)) return now < c.end;
+    if (!isSegment(b)) return now < Math.min(c.start + BUILDING_SETUP_MS, c.end);
     return now < c.start && !continues(b);
   };
 }
@@ -75,9 +92,16 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
   if (state.clock && state.clock.gameTimeMs !== now) state = { ...state, clock: { ...state.clock, gameTimeMs: now } };
   const pending = state.buildings.filter(b => isUnderConstruction(b, now));
   if (!pending.length) return state;
-  const ids = new Set(pending.map(b => b.id));
-  const grid = state.grid.slice();
+  const changes = new Map<string, PlacedBuilding | null>();
+  let grid = state.grid;
   for (const b of pending) {
+    const previous = b.construction?.previousZone;
+    if (previous) {
+      changes.set(b.id, { ...b, developmentLevel: previous.developmentLevel, density: previous.density, construction: undefined });
+      continue;
+    }
+    changes.set(b.id, null);
+    if (grid === state.grid) grid = state.grid.slice();
     const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     for (let x = b.position.x; x < b.position.x + w; x++) {
       for (let z = b.position.z; z < b.position.z + d; z++) {
@@ -88,5 +112,10 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
       }
     }
   }
-  return { ...state, grid, buildings: state.buildings.filter(b => !ids.has(b.id)) };
+  const buildings: PlacedBuilding[] = [];
+  for (const b of state.buildings) {
+    const change = changes.get(b.id);
+    if (change !== null) buildings.push(change ?? b);
+  }
+  return { ...state, grid, buildings };
 }

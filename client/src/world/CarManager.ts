@@ -266,7 +266,7 @@ interface Car extends AmbientModel {
   wreckedAt?: number;
   /** Set on vehicles sent out by a service building. */
   service?: ServiceTrip;
-  constructionTrip?: { siteId: string; jobId: string; phase: 'claiming' | 'driving' | 'unloading' | 'working' | 'boarding' | 'returning'; notified: boolean };
+  constructionTrip?: { siteId: string; jobId: string; developedAt?: number; phase: 'claiming' | 'driving' | 'unloading' | 'working' | 'boarding' | 'returning'; notified: boolean };
   /** Driven across a border into the next town's traffic, which now owns its mesh. */
   handedOff?: boolean;
   /** Brake and turn-signal lamps, worked out each update. */
@@ -563,7 +563,7 @@ export class CarManager {
   claimConstructionCrew?: (buildingId: string) => Promise<boolean>;
   onConstructionCrewReady?: (buildingId: string) => void;
   private constructionState: CityState | null = null;
-  private constructionDone = new Set<string>();
+  private constructionDone = new Map<string, number>();
   private constructionRetry = new Map<string, number>();
   /** Sites a contractor truck could reach when last tried. */
   private constructionReachable = new Set<string>();
@@ -1934,7 +1934,7 @@ export class CarManager {
 
   /** The road cell fronting a building closest to its middle, with the heading into the building. */
   private findAccess(net: RoadNetwork, b: PlacedBuilding): { tile: Tile; side: number } | null {
-    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     const cx = b.position.x + w / 2, cz = b.position.z + d / 2;
     let best: { tile: Tile; side: number } | null = null;
     let bestScore = Infinity;
@@ -2367,8 +2367,14 @@ export class CarManager {
     const claimable = crewClaimCheck(state.buildings);
     const waiting = state.buildings.filter(b => b.construction && !b.construction.crewStarted
       && !(b.construction.crewPending && isConstructionSegment(b))
-      && !this.constructionDone.has(b.id) && isUnderConstruction(b, now) && claimable(b, now));
-    for (const id of this.constructionReachable) if (!byId.has(id) || this.constructionDone.has(id)) this.constructionReachable.delete(id);
+      && this.constructionDone.get(b.id) !== b.construction.start && isUnderConstruction(b, now) && claimable(b, now));
+    for (const id of this.constructionRetry.keys()) {
+      const site = byId.get(id);
+      if (site && isUnderConstruction(site, now)) continue;
+      this.constructionRetry.delete(id);
+      this.constructionReachable.delete(id);
+      this.constructionDone.delete(id);
+    }
     let roadsWaiting = false;
     if (segmentTrips < CONSTRUCTION_TRUCKS) {
       for (const b of waiting) {
@@ -2407,13 +2413,22 @@ export class CarManager {
       const path = net.buildPath({ steps, entering: source.entering, exitDir: -1 }, 0);
       if (path.xs.length < 2) continue;
       if (source.depot) this.prependDriveway(path, source.depot, steps[0].dir, DRIVEWAY_SPEED);
+      if (!isConstructionSegment(b)) {
+        const dir = steps[steps.length - 1].dir;
+        const x = access.tile.x + 0.5 + DX[access.side] * 0.54;
+        const z = access.tile.z + 0.5 + DZ[access.side] * 0.54;
+        // Pull through the frontage opening and leave the traffic lane clear for the crew's shift.
+        appendPoints(path, [[x, z], [x + DX[dir] * 0.13, z + DZ[dir] * 0.13]], DRIVEWAY_SPEED * 0.65);
+      }
       this.constructionReachable.add(b.id);
       if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
       if (typeof window !== 'undefined') this.ensurePickupModel();
       const mesh = createConstructionTruck(createContactShadow);
       const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
-      car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}`, phase: 'claiming', notified: false };
-      this.cars.push(car); this.constructionDone.add(b.id);
+      const start = b.construction!.start;
+      car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}:${start}`,
+        developedAt: b.developedAt, phase: 'claiming', notified: false };
+      this.cars.push(car); this.constructionDone.set(b.id, start);
       const trip = car.constructionTrip;
       void this.claimConstructionCrew!(b.id).then(accepted => {
         if (!this.cars.includes(car) || car.constructionTrip !== trip) return;
@@ -2433,7 +2448,7 @@ export class CarManager {
     }
     const building = this.constructionState?.buildings.find(b => b.id === trip.siteId);
     const now = this.constructionState?.clock?.gameTimeMs ?? 0;
-    if (trip.phase !== 'claiming' && (!building || !isUnderConstruction(building, now))) {
+    if (trip.phase !== 'claiming' && (!building || building.developedAt !== trip.developedAt || !isUnderConstruction(building, now))) {
       if (trip.phase === 'driving') { trip.phase = 'returning'; this.requestRetirement(car); return false; }
       trip.phase = 'boarding'; control?.recall(trip.jobId);
     }
@@ -3090,7 +3105,9 @@ export class CarManager {
   /** A departure is valid only at an actual map boundary or enclosed garage. */
   private planDeparture(car: Car): boolean {
     const net = this.network;
-    const from = net?.tileAt(Math.floor(car.x), Math.floor(car.z));
+    const approach = car.constructionTrip?.phase === 'returning' ? car.tiles[this.currentStep(car)] : undefined;
+    const from = net?.tileAt(Math.floor(car.x), Math.floor(car.z))
+      ?? (approach && net?.tileAt(approach.x, approach.z));
     if (!net || !from) return false;
     const dir = car.dirs[this.currentStep(car)] ?? car.finalDir;
     // Service vehicles prefer their home bay. Ambient cars use a nearby garage

@@ -15,9 +15,18 @@ interface Site {
   dx: number;
   dz: number;
   height: number;
+  standing: number;
   base: number;
   prop: THREE.Group;
+  frame: THREE.Group;
   floors: THREE.Mesh[];
+}
+
+interface SiteBounds {
+  rect: Footprint;
+  height: number;
+  base: number;
+  standing?: number;
 }
 
 const cube = new THREE.BoxGeometry();
@@ -27,6 +36,7 @@ const timber = new THREE.MeshStandardMaterial({ color: 0xb0885f });
 const yellow = new THREE.MeshStandardMaterial({ color: 0xe4a824 });
 const glass = new THREE.MeshStandardMaterial({ color: 0x335364 });
 const concrete = new THREE.MeshStandardMaterial({ color: 0xb8b6ac });
+const barrier = new THREE.MeshStandardMaterial({ color: 0xd8792e });
 // Compact, single-operator machines, fitted to the pickup and pedestrian scale.
 const WORK_VEHICLE_SCALE = CAR_SCALE * .8;
 
@@ -69,17 +79,30 @@ function trackLayer(): THREE.Group {
 }
 
 function scaffold(site: Site): void {
-  const { prop, rect, height, floors } = site;
+  const { prop, frame, rect, height, standing, floors } = site;
   const w = rect.w * 0.92, d = rect.d * 0.92;
-  const levels = Math.max(1, Math.min(12, Math.ceil(height / 0.38)));
+  const rise = Math.max(0.18, height - standing);
+  frame.position.y = standing;
+  prop.add(frame);
+  const levels = Math.max(1, Math.min(12, Math.ceil(rise / 0.38)));
   for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) {
-    part(prop, steel, x, height / 2, z, 0.032, height, 0.032);
+    part(frame, steel, x, rise / 2, z, 0.025, rise, 0.025);
+    if (standing) part(prop, steel, x, standing / 2, z, 0.025, standing, 0.025);
+    part(prop, barrier, x, 0.075, z, 0.045, 0.15, 0.045);
+  }
+  for (const z of [-d / 2, d / 2]) {
+    for (const x of [-w * 0.34, w * 0.34]) part(prop, barrier, x, 0.09, z, w * 0.32, 0.075, 0.022);
   }
   for (let n = 1; n <= levels; n++) {
-    const y = height * n / levels;
-    for (const z of [-d / 2, d / 2]) part(prop, timber, 0, y, z, w, 0.032, 0.076);
-    for (const x of [-w / 2, w / 2]) part(prop, steel, x, y, 0, 0.028, 0.028, d);
-    floors.push(part(prop, concrete, 0, y - 0.04, 0, w * 0.84, 0.034, d * 0.84));
+    const y = rise * n / levels;
+    for (const z of [-d / 2, d / 2]) {
+      part(frame, timber, 0, y, z, w, 0.027, 0.076);
+      const step = rise / levels;
+      const brace = part(frame, steel, 0, y - step / 2, z, Math.hypot(w, step), 0.018, 0.018);
+      brace.rotation.z = Math.atan2(step, w) * (n % 2 ? 1 : -1);
+    }
+    for (const x of [-w / 2, w / 2]) part(frame, steel, x, y, 0, 0.025, 0.025, d);
+    floors.push(part(frame, concrete, 0, y - 0.035, 0, w * 0.84, 0.034, d * 0.84));
   }
 }
 
@@ -176,24 +199,44 @@ export class ConstructionSites {
   };
   private casters = new Set<THREE.Mesh>();
 
+  /** Synchronize the active sites and pick one scaffold per rendered footprint. */
   start(buildings: readonly PlacedBuilding[],
-    bounds: (b: PlacedBuilding) => { rect: Footprint; height: number; base: number }): void {
-    const lotKey = (rect: Footprint) => [rect.x, rect.z, rect.w, rect.d].join(',');
-    const lots = new Set([...this.sites.values()].map(site => lotKey(site.rect)));
+    bounds: (b: PlacedBuilding) => SiteBounds): void {
+    const lots = new Map<string, { building: PlacedBuilding; bounds: SiteBounds }>();
     for (const building of buildings) {
+      if (!building.construction) continue;
+      const segment = isRailTrack(building.type) || isRoad(building.type);
+      const size = segment ? { rect: buildingFootprint(building), height: 0, base: 0 } : bounds(building);
+      const { x, z, w, d } = size.rect;
+      const key = segment ? building.id : `${x},${z},${w},${d}`;
+      const current = lots.get(key)?.building.construction;
+      // Multi-tile complexes share a scaffold until the last part of the job is done.
+      const end = building.construction.crewDeadline ?? building.construction.end;
+      if (current && (current.crewDeadline ?? current.end) >= end) continue;
+      lots.set(key, { building, bounds: size });
+    }
+    for (const [key, site] of this.sites) {
+      if (lots.has(key)) continue;
+      this.group.remove(site.prop);
+      this.sites.delete(key);
+    }
+    for (const [key, lot] of lots) {
+      const { building, bounds: { rect, height, base } } = lot;
+      const standing = Math.min(height, lot.bounds.standing ?? 0);
+      const { start, end, dx = 0, dz = 0 } = building.construction!;
+      const old = this.sites.get(key);
+      if (old && old.height === height && old.base === base && old.standing === standing) {
+        Object.assign(old, { building, start, end, dx, dz });
+        continue;
+      }
+      if (old) this.group.remove(old.prop);
       const rail = isRailTrack(building.type);
       const segment = rail || isRoad(building.type);
-      if (!building.construction || this.sites.has(building.id)) continue;
-      const { rect, height, base } = segment ? { rect: buildingFootprint(building), height: 0, base: 0 } : bounds(building);
-      const key = lotKey(rect);
-      if (!segment && lots.has(key)) continue;
-      lots.add(key);
-      const { start, end, dx = 0, dz = 0 } = building.construction;
-      const site: Site = { building, rect, height, base, dx, dz, start, end,
-        prop: rail ? trackLayer() : segment ? roller() : new THREE.Group(), floors: [] };
+      const site: Site = { building, rect, height, base, standing, dx, dz, start, end,
+        prop: rail ? trackLayer() : segment ? roller() : new THREE.Group(), frame: new THREE.Group(), floors: [] };
       if (!segment) scaffold(site);
       this.group.add(site.prop);
-      this.sites.set(building.id, site);
+      this.sites.set(key, site);
     }
     if (this.sites.size) this.pixels ??= new Float32Array(LAYER_VALUES);
     this.place();
@@ -243,11 +286,11 @@ export class ConstructionSites {
   reconcile(buildings: readonly PlacedBuilding[]): void {
     if (!this.sites.size) return;
     const live = new Map(buildings.map(b => [b.id, b]));
-    for (const [id, site] of this.sites) {
-      const b = live.get(id), old = site.building;
+    for (const [key, site] of this.sites) {
+      const old = site.building, b = live.get(old.id);
       if (!b || b.position.x !== old.position.x || b.position.z !== old.position.z || b.orientation !== old.orientation) {
         this.group.remove(site.prop);
-        this.sites.delete(id);
+        this.sites.delete(key);
       } else if (b.construction) {
         site.building = b;
         site.start = b.construction.start;
@@ -261,7 +304,7 @@ export class ConstructionSites {
     if (!pixels) return;
     pixels.fill(0);
     for (const [id, site] of this.sites) {
-      const { dx, dz, rect, prop, height, base } = site;
+      const { dx, dz, rect, prop, frame, height, standing, base } = site;
       const pending = !!site.building.construction?.crewPending;
       const p = pending ? 0 : THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
       if (!pending && confirmed >= site.end) {
@@ -272,26 +315,25 @@ export class ConstructionSites {
       const segment = dx !== 0 || dz !== 0;
       const x = rect.x + rect.w * (0.5 + dx * (p - 0.5));
       const z = rect.z + rect.d * (0.5 + dz * (p - 0.5));
-      const facade = THREE.MathUtils.clamp((p - 0.28) / 0.65, 0, 1);
-      const cutoff = segment ? x * dx + z * dz : base - 0.02 + (height + 0.05) * facade;
+      const facade = THREE.MathUtils.smoothstep(p, 0.26, 0.93);
+      const cutoff = segment ? x * dx + z * dz
+        : THREE.MathUtils.lerp(base + (standing || -0.02), base + height + 0.05, facade);
       // Rollers and track layers come with the crew: none waits on a segment the crew has not reached.
-      prop.visible = confirmed >= site.start && !(pending && segment)
+      prop.visible = (!segment || confirmed >= site.start && !pending)
         && (!this.transportOnly || isTransportType(site.building.type));
       prop.position.set(x, segment ? groundAt(x, z) + 0.04 : base, z);
       if (segment) {
         const yaw = Math.atan2(-dz, dx);
         prop.rotation.set(0, yaw, groundPitch(x, z, yaw, 0.15));
       } else {
+        frame.scale.y = THREE.MathUtils.lerp(0.18, 1, THREE.MathUtils.smoothstep(p, 0.02, 0.55))
+          * (1 - THREE.MathUtils.smoothstep(p, 0.9, 1));
         site.floors.forEach((floor, i) => {
           const start = 0.08 + 0.60 * (i + 1) / site.floors.length;
-          floor.visible = p >= start && facade * height < floor.position.y;
+          floor.visible = p >= start && cutoff - base - standing < floor.position.y * frame.scale.y;
           floor.scale.x = rect.w * 0.92 * 0.84 * THREE.MathUtils.clamp((p - start) * 14, 0, 1);
         });
-        // A stationary work machine keeps its calibrated scale too. Only the
-        // scaffolding of a building sinks away as construction finishes.
-        if (!isRoad(site.building.type) && !isRailTrack(site.building.type)) {
-          prop.scale.y = Math.min(1, (1 - p) / 0.075);
-        }
+        prop.scale.y = 1 - THREE.MathUtils.smoothstep(p, 0.96, 1);
       }
       // The upper half holds track progress independently of the street at a level crossing.
       const rowOffset = isRailTrack(site.building.type) ? SIZE : 0;

@@ -13,6 +13,7 @@ import {
   isRoadDrivable,
   isUtilityConduit,
   isZone,
+  ZoneDensity,
   type PlacedBuilding,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
@@ -302,6 +303,7 @@ export function failEmergency(
   populationManager?: PopulationManager,
 ): CityEmergencyOutcome {
   const target = state.buildings.find(b => b.id === emergency.buildingId);
+  const previous = target && isUnderConstruction(target, state.clock.gameTimeMs) ? target.construction?.previousZone : undefined;
   let deaths = 0;
   let moneyLost = 0;
   let destroyedBuildingId: string | undefined;
@@ -323,6 +325,7 @@ export function failEmergency(
       if (target) {
         if (isZone(target.type)) {
           target.developmentLevel = 0;
+          delete target.construction;
           target.developedAt = state.tick;
           razedZoneId = target.id;
         } else {
@@ -352,7 +355,9 @@ export function failEmergency(
       }
 
       if (target && isZone(target.type) && (target.developmentLevel ?? 0) > 0) {
-        target.developmentLevel = Math.max(0, (target.developmentLevel ?? 1) - 1);
+        target.developmentLevel = Math.max(0, (previous?.developmentLevel ?? target.developmentLevel ?? 0) - 1);
+        if (previous) target.density = previous.density ?? ZoneDensity.MEDIUM;
+        delete target.construction;
         target.developedAt = state.tick;
         if (target.developmentLevel === 0) razedZoneId = target.id;
         else damagedZoneId = target.id;
@@ -394,7 +399,9 @@ export function failEmergency(
       }
 
       if (target && isZone(target.type) && (target.developmentLevel ?? 0) > 0) {
-        target.developmentLevel = Math.max(0, (target.developmentLevel ?? 1) - 1);
+        target.developmentLevel = Math.max(0, (previous?.developmentLevel ?? target.developmentLevel ?? 0) - 1);
+        if (previous) target.density = previous.density ?? ZoneDensity.MEDIUM;
+        delete target.construction;
         target.developedAt = state.tick;
         if (target.developmentLevel === 0) razedZoneId = target.id;
         else damagedZoneId = target.id;

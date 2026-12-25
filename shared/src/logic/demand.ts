@@ -1,5 +1,5 @@
 import { getOperatingFarmEntrance } from './agriculture.js';
-import { isUnderConstruction, scheduleConstruction } from './construction.js';
+import { developZone, isUnderConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { DemandState } from '../types/resources.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
@@ -169,9 +169,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
     if (building.type === BuildingType.ZONE_AGRICULTURE) {
       if (!building.farm || level || !farmAccess || currentTick - building.placedAt < 2
         || !getOperatingFarmEntrance(state, building, farmAccess)) continue;
-      building.developmentLevel = 1;
-      building.developedAt = currentTick;
-      scheduleConstruction([building], state.clock.gameTimeMs);
+      developZone(building, 1, building.density, state);
       result.upgradedBuildings.push(building.id);
       continue;
     }
@@ -214,9 +212,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
 
     // Random chance scaled monotonically by demand and utility readiness
     if (Math.random() < getZoneGrowthChance(zoneDemand) * utilityChanceFactor) {
-      building.developmentLevel = level + 1;
-      building.developedAt = currentTick;
-      if (!level) scheduleConstruction([building], state.clock.gameTimeMs);
+      developZone(building, level + 1, building.density, state);
       result.upgradedBuildings.push(building.id);
 
       // The upgrade that crosses the line still happens; the next one waits.

@@ -1705,6 +1705,7 @@ connect({
 
     // Collect zone type breakdown while updating state
     const typeCounts = new Map<string, number>();
+    let started = 0;
     for (const update of payload.buildings) {
       const building = cityState.buildings.find((b: PlacedBuilding) => b.id === update.id);
       if (building) {
@@ -1712,13 +1713,15 @@ connect({
         building.developmentLevel = update.developmentLevel;
         building.developedAt = update.developedAt;
         if (update.density) building.density = update.density;
+        if (!update.construction) continue;
         const label = building.type.replace(/_/g, ' ').replace(/^zone /i, '');
         typeCounts.set(label, (typeCounts.get(label) || 0) + 1);
+        started++;
       }
     }
 
     // Throttled aggregated notification (at most once per 30 s)
-    if (payload.buildings.length > 0 && canNotify('zone_development', 30_000)) {
+    if (started && canNotify('zone_development', 30_000)) {
       const parts = Array.from(typeCounts.entries()).map(
         ([type, n]) => `${n} ${type.charAt(0).toUpperCase() + type.slice(1)}`
       );
@@ -1727,8 +1730,8 @@ connect({
         type: MessageType.ZONE_DEVELOPED,
         category: MessageCategory.DEVELOPMENT,
         priority: MessagePriority.LOW,
-        title: 'Zone Development',
-        content: `${parts.join(', ')} zone${payload.buildings.length === 1 ? '' : 's'} developed!`,
+        title: 'Construction started',
+        content: `Work is starting on ${parts.join(', ')} zoned ${started === 1 ? 'lot' : 'lots'}.`,
         cityId: cityState.id,
         playerId,
         createdAt: Date.now(),
@@ -1743,7 +1746,7 @@ connect({
     if (buildingCard.isVisible()) {
       buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
     }
-    soundManager.triggerConstruction();
+    if (started) soundManager.triggerConstruction();
   },
 
   onPlayerJoined: (player) => {

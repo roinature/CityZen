@@ -320,7 +320,9 @@ test('modern plants take over from sprawling old ones, which run until the new o
   assert.deepEqual(planMaintenance(room.state, { categories: ['power', 'water'], budget: 5e9 }).actions, [], 'nothing is ordered twice');
 
   const money = room.state.resources.money;
-  for (let tick = 0; tick < 5; tick++) {
+  const readyAt = Math.max(...room.state.buildings.map(b => b.retireAt ?? 0));
+  assert.ok(readyAt > room.state.clock.gameTimeMs);
+  for (let tick = 0; room.state.clock.gameTimeMs < readyAt; tick++) {
     assert.equal(shortages(room.state), 0, `short of something at tick ${tick}`);
     room.worldTick({ ...room.state.clock, gameTimeMs: room.state.clock.gameTimeMs + GAME_MS_PER_TICK });
   }
@@ -369,7 +371,9 @@ test('a large city run on small plants moves to nuclear, unless replacing is tur
   room.state.resources.money = 5e9;
   assert.deepEqual(planMaintenance(room.state, { categories: ['power'], budget: 5e9, modernize: false }).actions, []);
   assert.equal(room.autoMaintain('p1', ['power'], 5e9).success, true);
-  for (let tick = 0; tick < 5; tick++) {
+  const readyAt = Math.max(...room.state.buildings.map(b => b.retireAt ?? 0));
+  assert.ok(readyAt > room.state.clock.gameTimeMs);
+  for (let tick = 0; room.state.clock.gameTimeMs < readyAt; tick++) {
     room.worldTick({ ...room.state.clock, gameTimeMs: room.state.clock.gameTimeMs + GAME_MS_PER_TICK });
     const { summary } = evaluateCityUtilities(room.state);
     assert.equal(summary.unpoweredBuildings + summary.brownoutBuildings, 0, `short of power at tick ${tick}`);

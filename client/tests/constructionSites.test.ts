@@ -76,6 +76,31 @@ function compile(material: THREE.Material) {
   return shader;
 }
 
+test('an expansion keeps its old roofline and reveals the new height before opening', () => {
+  const sites = new ConstructionSites();
+  const b: PlacedBuilding = {
+    id: 'building', type: BuildingType.ZONE_RESIDENTIAL, position: { x: 2, z: 2 },
+    placedBy: 'p', placedAt: 0, developmentLevel: 3, construction: { start: 0, end: 100 },
+  };
+  sites.start([b], () => ({ rect: { x: 2, z: 2, w: 1, d: 1 }, base: 0.4, standing: 1, height: 2 }));
+  const material = new THREE.MeshStandardMaterial();
+  sites.bind(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const mask = compile(material).uniforms.workMask.value as THREE.DataArrayTexture;
+  const pixels = mask.image.data as Float32Array;
+  const cutoff = () => pixels[(2 * SIZE + 2) * 4 + 2];
+
+  sites.update(0, 0);
+  assert.ok(Math.abs(cutoff() - 1.4) < 1e-6);
+  sites.update(55, 55);
+  assert.ok(cutoff() > 1.4 && cutoff() < 2.4);
+  sites.update(95, 95);
+  assert.ok(cutoff() > 2.4);
+  assert.equal(sites.group.children.length, 1);
+  sites.update(100, 100);
+  assert.equal(sites.group.children.length, 0);
+  sites.clear();
+});
+
 /** What kind of work the shared mask holds at a cell of the tile at `tx`: 0 for none. */
 function workAt(mask: THREE.DataArrayTexture, tx: number, cell: number): number {
   const layer = THREE.MathUtils.euclideanModulo(tx, 5);

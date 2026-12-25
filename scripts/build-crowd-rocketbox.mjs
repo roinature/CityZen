@@ -34,7 +34,7 @@ const manifest = { height: REFERENCE_HEIGHT, bones: raw.bones, dressed: true, bo
 
 for (const [name, body] of Object.entries(raw.bodies)) {
   const matrices = new Float32Array(data, body.data, body.rows * raw.bones * 12);
-  manifest.bodies[name] = { bones: put(Uint16Array.from(matrices, v => THREE.DataUtils.toHalfFloat(v))), rows: body.rows, clips: body.clips };
+  manifest.bodies[name] = { bones: put(Uint16Array.from(matrices, v => THREE.DataUtils.toHalfFloat(v))), rows: body.rows, clips: body.clips, seated: body.seated };
 }
 
 for (const figure of raw.figures) {

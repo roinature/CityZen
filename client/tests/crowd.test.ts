@@ -481,9 +481,10 @@ test('the Rocketbox crowd pack holds together', async () => {
   const { size } = await stat(new URL('people.bin', folder));
   assert.equal(pack.figures.filter((f: { child?: boolean }) => f.child).length, 4);
   assert.equal(pack.figures.filter((f: { child?: boolean }) => !f.child).length, 12);
-  for (const [name, body] of Object.entries<{ bones: number; rows: number; clips: Array<Record<string, never>> }>(pack.bodies)) {
+  for (const [name, body] of Object.entries<{ bones: number; rows: number; clips: Array<Record<string, never>>; seated?: Record<string, number> }>(pack.bodies)) {
     assert.ok(body.bones + body.rows * pack.bones * 24 <= size);
-    assert.equal(body.clips.reduce((n, c) => n + Number(c.frames), 0), body.rows);
+    // Every row is a clip frame, but for the two still seated frames at the end (see SeatedCrowd).
+    assert.equal(body.clips.reduce((n, c) => n + Number(c.frames), 0) + Object.keys(body.seated ?? {}).length, body.rows);
     assert.ok(body.clips.some(c => c.walk && Number(c.stride) > 0.6), `${name} walks`);
     assert.ok(body.clips.some(c => !c.walk && !c.oneShot), `${name} stands`);
     assert.equal(body.clips.some(c => c.oneShot), name === 'male' || name === 'female', 'only grown-ups have a fall clip');

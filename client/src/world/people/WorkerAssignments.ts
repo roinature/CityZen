@@ -104,8 +104,8 @@ export function workerAssignments(state: CityState, transportOnly = false, inclu
   const lots = new Set<string>();
   for (const b of includeConstruction ? state.buildings : []) {
     if (!b.construction || now < b.construction.start || (!b.construction.crewPending && now >= b.construction.end)) continue;
-    if (b.construction.crewPending || b.construction.crewStarted) continue;
     const segment = isRoad(b.type) || isRailTrack(b.type);
+    if (b.construction.crewPending || segment && b.construction.crewStarted) continue;
     if (transportOnly && !isTransportType(b.type)) continue;
     const rect = buildingFootprint(b);
     const key = `${rect.x},${rect.z},${rect.w},${rect.d}`;

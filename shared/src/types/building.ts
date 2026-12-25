@@ -541,6 +541,8 @@ export function getPumpPowerMultiplier(building: Pick<PlacedBuilding, 'type' | '
 export interface PlacedBuilding {
   /** Host game-time window. Older saves and starter layouts are already complete. */
   construction?: { start: number; end: number; dx?: number; dz?: number;
+    /** The occupied part of a zone that stays open while it expands. */
+    previousZone?: { developmentLevel: number; density?: ZoneDensity };
     /** A visual construction truck has claimed delivery; work begins when its crew arrives. */
     crewPending?: boolean; crewDeadline?: number; crewStarted?: boolean };
   id: string;

@@ -1,5 +1,5 @@
 import { isStuntPiece } from '../logic/stuntTrack.js';
-import { crewClaimCheck, operatingCity, scheduleConstruction } from '../logic/construction.js';
+import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
@@ -274,13 +274,7 @@ export class CityRoom {
     for (const b of this.state.buildings) if (worldClock.speed > 0 && b.construction?.crewPending
       && (this.players.size === 0 || worldClock.gameTimeMs >= (b.construction.crewDeadline ?? Infinity))) this.startConstructionCrew(b.id);
 
-    // Snapshot development levels before tick
-    const prevLevels = new Map<string, number>();
-    for (const b of this.state.buildings) {
-      if (isZone(b.type)) {
-        prevLevels.set(b.id, b.developmentLevel ?? 0);
-      }
-    }
+    const previousZones = new Map(this.state.buildings.filter(b => isZone(b.type)).map(b => [b.id, b]));
 
     // Sync population from PopulationManager before simulating so demand,
     // growth budgets, taxes and happiness use the current tick's demographics.
@@ -345,12 +339,15 @@ export class CityRoom {
     const changedZones: import('../types/events.js').ZoneGrowthPayload['buildings'] = [];
     for (const b of this.state.buildings) {
       if (isZone(b.type)) {
-        const prevLevel = prevLevels.get(b.id) ?? 0;
+        const previous = previousZones.get(b.id);
+        const prevLevel = previous?.developmentLevel ?? 0;
         const currLevel = b.developmentLevel ?? 0;
-        if (currLevel !== prevLevel) {
+        if (currLevel !== prevLevel || b.density !== previous?.density
+          || (previous?.construction && !b.construction && worldClock.gameTimeMs < previous.construction.end)) {
           changedZones.push({
             id: b.id,
             developmentLevel: currLevel,
+            density: b.density !== previous?.density ? b.density : undefined,
             developedAt: b.developedAt ?? this.state.tick,
             construction: b.construction,
           });
@@ -1551,17 +1548,15 @@ export class CityRoom {
     const wanted = new Set(ids);
     const changed: import('../types/events.js').ZoneGrowthPayload['buildings'] = [];
     for (const b of this.state.buildings) {
-      const density = wanted.has(b.id) ? getNextZoneDensity(b) : null;
+      const density = wanted.has(b.id) && !isUnderConstruction(b, this.state.clock.gameTimeMs) ? getNextZoneDensity(b) : null;
       if (!density) continue;
       const cost = getDensifyCost(b, density);
       if (!this.unlimitedMoney) {
         if (this.state.resources.money < cost) break;
         this.state.resources.money -= cost;
       }
-      b.density = density;
-      b.developmentLevel = DENSIFIED_ZONE_LEVEL;
-      b.developedAt = this.state.tick;
-      changed.push({ id: b.id, density, developmentLevel: b.developmentLevel, developedAt: b.developedAt, construction: b.construction });
+      developZone(b, DENSIFIED_ZONE_LEVEL, density, this.state);
+      changed.push({ id: b.id, density, developmentLevel: DENSIFIED_ZONE_LEVEL, developedAt: this.state.tick, construction: b.construction });
     }
     if (!changed.length) return;
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
