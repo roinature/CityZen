@@ -373,6 +373,26 @@ const FRAGMENT = /* glsl */ `
                * 0.5 * smoothstep(0.02, 0.5, wake.z + wake.y * 0.5);
     N = normalize(vec3(N.x + dsum.x + churn.x - wakeSlope.x, N.y, N.z + dsum.y + churn.y - wakeSlope.y));
     vec3 Ns = N.y >= 0.0 ? N : -N;      // geometric up (points to the air)
+    if (!gl_FrontFacing) {
+      // Viewed from underwater looking up at the surface: Snell's window lets refracted
+      // sky and sunlight filter through overhead while grazing angles reflect the deep teal.
+      vec3 Ndown = -Ns;
+      float cosTheta = clamp(dot(Ndown, V), 0.0, 1.0);
+      // Water-to-air critical angle is ~48.6 deg (cos ~0.66); waves ripple the window rim.
+      float windowMask = smoothstep(0.54, 0.80, cosTheta);
+      vec3 refr = refract(-V, Ndown, 1.333);
+      vec3 skyDir = length(refr) > 0.001 ? normalize(vec3(refr.x, max(abs(refr.y), 0.08), refr.z)) : vec3(0.0, 1.0, 0.0);
+      vec3 skyThrough = skyRadiance(skyDir, sunDir, uNight, uTime) * vec3(0.68, 0.96, 1.0);
+      float sunSpot = pow(max(dot(skyDir, sunDir), 0.0), 48.0) * sunLight * 1.4;
+      float rippleSheen = pow(1.0 - cosTheta, 2.0) * (0.25 + 0.75 * abs(dsum.x + dsum.y) * 6.0);
+      vec3 lightMul = vec3((0.45 + 0.55 * sunElev) * mix(1.0, 0.22, uNight));
+      vec3 tirColor = mix(uDeepColor * 2.2, uShallowColor * 0.78, 0.45 + 0.35 * cosTheta) * lightMul
+                    + uSSSColor * rippleSheen * sunLight * 0.45;
+      vec3 underside = mix(tirColor, skyThrough + vec3(0.75, 0.97, 1.0) * sunSpot, windowMask);
+      gl_FragColor = vec4(underside, 1.0);
+      #include <fog_fragment>
+      return;
+    }
     if (dot(N, V) < 0.0) N = -N;         // shading normal faces the viewer
 
     // Sky reflection, with the reflected sun shattered into glitter.

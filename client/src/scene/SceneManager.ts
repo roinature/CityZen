@@ -3,6 +3,7 @@ import { AdaptiveResolution } from './AdaptiveResolution.js';
 import { PostProcessing } from './PostProcessing.js';
 import { ShadowCache } from './ShadowCache.js';
 import { streetDetail } from '../world/StreetTextures.js';
+import { computeUnderwaterFogParams } from '../world/explore/UnderwaterEnvironment.js';
 
 /** Vertical field of view of the perspective camera. */
 const FOV = 40;
@@ -25,6 +26,7 @@ export class SceneManager {
   private perspectiveCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 3000);
   private perspective = true;
   private fog = new THREE.Fog(0xcfdbe6, 100, 400);
+  private underwaterFog = new THREE.Fog(0x0b526c, 0.12, 3.8);
   renderer: THREE.WebGLRenderer;
   /** Glow, grading and antialiasing between the scene and the screen. */
   readonly post: PostProcessing;
@@ -44,6 +46,9 @@ export class SceneManager {
   /** Weather fog density (0 clear .. 1 dense fog) and indoor fog softening flag. */
   private weatherFogDensity = 0;
   private weatherIndoors = false;
+  private underwaterActive = false;
+  private underwaterDepth = 0;
+  private underwaterNight = 0;
   /**
    * A camera move under way between the overview and the street: each frame the view is
    * drawn part way from `from` to wherever the controllers put the camera, so it follows them.
@@ -162,7 +167,25 @@ export class SceneManager {
     this.fog.near = THREE.MathUtils.lerp(baseNear, denseNear, fogD);
     this.fog.far = THREE.MathUtils.lerp(baseFar, denseFar, fogD);
     if (this.scene.background instanceof THREE.Color) this.fog.color = this.scene.background;
-    this.scene.fog = this.isPerspective() ? this.fog : null;
+    if (this.underwaterActive && this.isPerspective()) {
+      const uw = computeUnderwaterFogParams(this.underwaterDepth, this.underwaterNight, this.underwaterFog.color);
+      this.underwaterFog.near = uw.near;
+      this.underwaterFog.far = uw.far;
+      this.scene.fog = this.underwaterFog;
+    } else {
+      this.scene.fog = this.isPerspective() ? this.fog : null;
+    }
+  }
+
+  /** Switches scene fog to dense blue-teal underwater fog while the camera is submerged. */
+  setUnderwater(active: boolean, depth = 0, night = 0): void {
+    const d = active ? Math.max(0, depth) : 0;
+    const n = THREE.MathUtils.clamp(night, 0, 1);
+    if (active === this.underwaterActive && Math.abs(d - this.underwaterDepth) < 0.004 && Math.abs(n - this.underwaterNight) < 0.004) return;
+    this.underwaterActive = active;
+    this.underwaterDepth = d;
+    this.underwaterNight = n;
+    this.updateProjection();
   }
 
   /** How far the camera has transitioned from overview (0) to street level (1). */
