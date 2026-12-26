@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { COTTAGE_MODULES, PACKED_UNIT } from './GardenCottageModules.js';
 
 const sidingColors = [0x8d9f83, 0xc49a65, 0x8299a6, 0xc0b39c, 0x995b4b, 0x789b98];
 const roofColors = [0x454f54, 0x63544b, 0x515c69, 0x71524c];
@@ -23,8 +23,7 @@ export function planCottage(draw: (channel: number) => number) {
 }
 export type CottagePlan = ReturnType<typeof planCottage>;
 
-type Module = 'siding' | 'block' | 'roof' | 'gable' | 'lean-to' | 'shed-fill' | 'vent' | 'window' | 'shutters' | 'door'
-  | 'steps' | 'posts' | 'rail' | 'pergola' | 'chimney' | 'flowers';
+type Module = keyof typeof COTTAGE_MODULES;
 
 export function layoutCottage(plan: CottagePlan, stage: number) {
   const parts: { module: Module; x: number; y: number; z: number; sx: number; sy: number; sz: number; color: number; yaw: number }[] = [];
@@ -110,119 +109,20 @@ export function cottageGeometry(module: Module) {
   return geometry.clone();
 }
 
+/** Unpacks a module modelled in garden-cottages.pipe: flat-shaded, coloured by vertex. */
 function buildModule(module: Module) {
-  const parts: THREE.BufferGeometry[] = [];
-  const white = 0xffffff;
-  function add(g: THREE.BufferGeometry, color: number) {
-    const geo = g.index ? g.toNonIndexed() : g;
-    if (geo !== g) g.dispose();
-    const c = new THREE.Color(color);
-    const colors = new Float32Array(geo.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    parts.push(geo);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  for (const [color, packed] of COTTAGE_MODULES[module]) {
+    const bytes = Uint8Array.from(atob(packed as string), c => c.charCodeAt(0));
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < bytes.length; i += 2) positions.push(view.getInt16(i, true) / PACKED_UNIT);
+    for (let i = 0; i < bytes.length; i += 6) colors.push(...color as number[]);
   }
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, color = white, angle = 0) {
-    add(new THREE.BoxGeometry(w, h, d).rotateZ(angle).translate(x, y + h / 2, z), color);
-  }
-  function profile(points: [number, number][], depth: number, color = white) {
-    const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-    add(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2), color);
-  }
-  switch (module) {
-    case 'block':
-      box(0, 0, 0, 1, 1, 1);
-      break;
-    case 'siding':
-      box(0, 0, 0, 0.984, 1, 0.984);
-      for (let i = 0; i < 13; i++) box(0, i / 13, 0, 1, 0.071, 1, i % 3 === 0 ? 0xe6e0d9 : white);
-      break;
-    case 'gable':
-      profile([[-0.5, 0], [0, 1], [0.5, 0]], 1);
-      break;
-    case 'roof':
-      profile([[-0.5, 0], [0, 1], [0.5, 0], [0.45, 0], [0, 0.88], [-0.45, 0]], 1);
-      for (const side of [-1, 1]) {
-        // Layer the roof in shingle courses, with alternating seams and a raised ridge.
-        for (let row = 0; row < 11; row++) {
-          const t = (row + 0.5) / 11;
-          for (let tile = 0; tile < 3; tile++) {
-            const z = (tile - 1) / 3 + (row % 2 ? 0.008 : -0.008);
-            box(side * (0.5 - t * 0.5), t - 0.016, z, 0.101, 0.017, 0.314,
-              (tile * 3 + row) % 5 < 2 ? 0xcccdd0 : 0xe1e0db, -side * Math.atan(2));
-          }
-        }
-      }
-      box(0, 0.985, 0, 0.04, 0.045, 1, 0xccc8c0);
-      break;
-    case 'vent':
-      box(0, 0, 0.009, 1, 1, 0.025, trim);
-      box(0, 0.08, 0.024, 0.79, 0.84, 0.008, 0x535d4f);
-      for (let i = 0; i < 5; i++) box(0, 0.15 + i * 0.15, 0.031, 0.75, 0.046, 0.008, 0x9c9a80);
-      break;
-    case 'shed-fill':
-      profile([[-0.5, 0], [-0.5, 0.88], [0.5, 0]], 1);
-      parts[0].rotateY(-Math.PI / 2);
-      break;
-    case 'lean-to':
-      profile([[-0.5, 0.84], [0.5, 0], [0.5, 0.20], [-0.5, 1]], 1);
-      // The profile slopes along X. Turn it to fall toward the porch front.
-      parts[0].rotateY(-Math.PI / 2);
-      for (let i = -4; i <= 4; i++)
-        add(new THREE.BoxGeometry(0.012, 0.025, 1.27).rotateX(Math.atan(0.8)).translate(i * 0.11, 0.61, 0), 0xc8c5bc);
-      break;
-    case 'window': case 'shutters':
-      box(0, 0, 0.015, 1, 1, 0.022, trim);
-      box(0, 0.068, 0.028, 0.78, 0.84, 0.009, 0x456679);
-      box(0, 0.5, 0.035, 0.81, 0.06, 0.006, trim);
-      box(0, 0.065, 0.035, 0.057, 0.86, 0.006, trim);
-      box(0, -0.025, 0.022, 1.18, 0.091, 0.047, trim);
-      box(0, 0.96, 0.017, 1.1, 0.065, 0.038, trim);
-      if (module === 'shutters') for (const side of [-1, 1]) {
-        box(side * 0.66, 0.09, 0.012, 0.30, 0.83, 0.022, 0x516755);
-        for (let i = 0; i < 8; i++) box(side * 0.66, 0.15 + i * 0.088, 0.025, 0.27, 0.034, 0.01, 0x6c7c64);
-      }
-      break;
-    case 'door':
-      box(0, 0, 0.019, 1.17, 1.03, 0.028, trim);
-      box(0, 0.015, 0.035, 0.87, 0.96, 0.014);
-      box(0, 0.55, 0.045, 0.65, 0.36, 0.008, 0x70858b);
-      box(0, 0.55, 0.05, 0.055, 0.36, 0.008, trim);
-      for (const x of [-0.21, 0.21]) box(x, 0.10, 0.045, 0.32, 0.30, 0.008, 0xbcb3a8);
-      box(0.30, 0.43, 0.056, 0.09, 0.060, 0.014, 0xe3bd6b);
-      break;
-    case 'steps':
-      for (let i = 0; i < 3; i++) box(0, i * 0.013, -i * 0.02, 1, 0.014, 0.095 - i * 0.016, 0xb5a28c);
-      break;
-    case 'posts':
-      box(0, 0, 0, 0.034, 0.039, 0.033, 0x9c9281);
-      box(0, 0.039, 0, 0.021, 0.202, 0.023, trim);
-      box(0, 0.215, 0, 0.037, 0.027, 0.036, trim);
-      break;
-    case 'rail':
-      for (let i = -4; i <= 4; i++) box(i / 9, 0.003, 0, 0.037, 0.074, 0.01, trim);
-      box(0, 0.074, 0, 1, 0.013, 0.017, trim);
-      break;
-    case 'pergola':
-      for (const z of [-0.058, 0.050]) box(0, 0, z, 1.04, 0.024, 0.026, 0xab8b62);
-      for (let i = -4; i <= 4; i++) box(i / 9, 0.020, 0, 0.037, 0.016, 0.168, trim);
-      break;
-    case 'chimney':
-      for (let i = 0; i < 8; i++) box(0, i * 0.11, 0, i % 2 ? 0.94 : 1, 0.107, 0.94, i % 2 ? 0x835447 : 0x986455);
-      box(0, 0.88, 0, 1.11, 0.051, 1.10, trim);
-      box(0, 0.931, 0, 0.60, 0.069, 0.63, 0x62433b);
-      break;
-    case 'flowers':
-      box(0, 0, 0, 1, 0.033, 0.032, 0x8c6348);
-      for (let i = 0; i < 7; i++) {
-        const x = (i - 3) / 7, y = 0.033 + (i % 3) * 0.007;
-        add(new THREE.IcosahedronGeometry(1).scale(0.10, 0.022, 0.017).translate(x, y, 0), 0x668345);
-        add(new THREE.IcosahedronGeometry(1).scale(0.048, 0.011, 0.011).translate(x, y + 0.018, 0.008),
-          i % 2 ? 0xe0b05f : 0xbe6159);
-      }
-      break;
-  }
-  const geometry = mergeGeometries(parts)!;
-  parts.forEach(part => part.dispose());
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  // Unshared corners, so every face gets its own normal.
+  geometry.computeVertexNormals();
   return geometry;
 }

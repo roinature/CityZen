@@ -1,0 +1,153 @@
+# CityZen garden cottages: the sixteen modules that GardenCottage.ts places, tints and instances.
+# Each module is modelled in its own unit frame, because the layout scales it per lot.
+# Coordinates below are the game's (x across, y up, z toward the street); the helpers turn them Z up.
+# A part is named <module>__<n> ('-' written '_'); build-garden-cottages.mjs merges the parts of a
+# module and keeps each part's colour as vertex colour, which the lot's instance colour multiplies.
+
+def B(x, y, z, w, h, d) = box(w, d, h, at=(x, -z, y + h/2))       # centred in x and z, y is the bottom
+def P(x, y, z) = (x, -z, y)
+def XY(pts, z0, z1) = extrude2d(pts, z0=z0, z1=z1) | rot(90, 0, 0)          # profile (x, y), through z
+def ZY(pts, x0, x1) = extrude2d([(-p[0], p[1]) for p in pts], z0=x0, z1=x1) | rot(90, 0, 90)  # profile (z, y), through x
+# a square-plan stack: profile of (half width, y)
+def sq(prof) = revolve([(0, prof[0][1])] + [(p[0]*sqrt(2), p[1]) for p in prof] + [(0, prof[-1][1])], segs=4) | rot(0, 0, 45)
+
+TRIM = "#e4d9be"
+
+# ---- block: foundation, corner boards, porch deck ----
+block__a = B(0, 0, 0, 1, 1, 1) | mat(color="#ffffff")
+
+# ---- siding: twelve lapped clapboards, each with a shadow line under the next one's lip ----
+N = 12
+def board(i) = sq([(0.5, i/N), (0.488, (i + 0.82)/N)])
+def shade(i) = sq([(0.488, (i + 0.82)/N), (0.488, (i + 1)/N)])
+siding__a = [board(i) for i in range(N)] | mat(color="#ffffff")
+siding__b = [shade(i) for i in range(N)] | mat(color="#b4b4b4")
+
+# ---- gable: the triangle, with lapped boards on both faces and a bargeboard shadow ----
+def hw(y) = 0.5*(1 - y)
+gable__a = XY([(-0.497, 0), (0.497, 0), (0, 0.995)], -0.485, 0.485) | mat(color="#c9c8c4")
+def lap(i, z) = XY([(-hw(i/7), i/7), (hw(i/7), i/7), (hw((i+0.82)/7), (i+0.82)/7), (-hw((i+0.82)/7), (i+0.82)/7)], z - 0.0075, z + 0.0075)
+gable__b = [lap(i, z) for i in range(6) for z in (-0.4925, 0.4925)] | mat(color="#ffffff")
+
+# ---- roof: staggered shingles in three shades, bargeboards, ridge cap, rafter tails ----
+ROWS = 8
+def rx(t) = 0.5*(1 - t)     # slope from the eave (t=0) to the ridge (t=1)
+# a shingle course lifts its butt edge off the slope; the top edge lies flat on it
+def tile(s, r, w) = XY([(s*rx(r/ROWS), r/ROWS), (s*(rx(r/ROWS) + 0.006), r/ROWS + 0.02), (s*rx(min(1, (r+1.15)/ROWS)), min(1, (r+1.15)/ROWS))], -w/2, w/2)
+TW = 0.235
+def zs(r) = [-0.36 + 0.24*k for k in range(4)] if r % 2 == 0 else [-0.34 + 0.232*k for k in range(4)]
+def tiles(shade) = [tile(s, r, TW) | move(0, -zs(r)[k], 0) for s in (-1, 1) for r in range(ROWS) for k in range(4) if (k*2 + r*2 + r//3 + (s+1)//2) % 3 == shade]
+_core = XY([(-0.5, 0), (0, 1), (0.5, 0), (0.45, 0), (0, 0.9), (-0.45, 0)], -0.485, 0.485)
+roof__a = _core | mat(color="#a9abb0")
+roof__b = tiles(0) | mat(color="#cfd0d3")
+roof__c = tiles(1) | mat(color="#e6e4de")
+roof__d = tiles(2) | mat(color="#bbbdc2")
+# bargeboards at both gable ends, proud of the shingles
+def barge(z) = XY([(-0.507, -0.01), (0, 1.008), (0.507, -0.01), (0.462, -0.01), (0, 0.918), (-0.462, -0.01)], z - 0.011, z + 0.011)
+roof__e = barge(0.489) | add(barge(-0.489)) | mat(color="#f2efe8")
+roof__f = XY([(-0.033, 0.958), (0, 0.984), (0.033, 0.958), (0.012, 1.03), (-0.012, 1.03)], -0.477, 0.477) | mat(color="#8f9096")
+
+# ---- vent: louvred attic vent with a little pediment ----
+vent__a = B(0, 0.04, 0.009, 0.9, 0.78, 0.026) | mat(color=TRIM)
+vent__b = B(0, 0.11, 0.024, 0.68, 0.64, 0.008) | mat(color="#3c443a")
+vent__c = ZY([(0.026, 0.14), (0.034, 0.14), (0.028, 0.235)], -0.33, 0.33) | add([ZY([(0.026, 0.14 + i*0.12), (0.034, 0.14 + i*0.12), (0.028, 0.235 + i*0.12)], -0.33, 0.33) for i in range(1, 5)]) | mat(color="#9c9a80")
+vent__d = XY([(-0.5, 0.82), (0.5, 0.82), (0, 1.0)], -0.004, 0.035) | add(B(0, 0, 0.016, 1.0, 0.07, 0.038)) | mat(color=TRIM)
+
+# ---- shed-fill: the sloped wall under a shed roof, boarded; high at the back, falling toward +z ----
+def sx(y) = 0.5 - y/0.88    # right-hand edge of the triangle, running from x = -0.5
+shed_fill__a = XY([(-0.5, 0), (0.5, 0), (-0.5, 0.88)], -0.485, 0.485) | rot(0, 0, -90) | mat(color="#c9c8c4")
+def slap(i, z) = XY([(-0.5, i*0.14), (sx(i*0.14), i*0.14), (sx(i*0.14 + 0.115), i*0.14 + 0.115), (-0.5, i*0.14 + 0.115)], z - 0.0075, z + 0.0075)
+shed_fill__b = [slap(i, z) for i in range(5) for z in (-0.4925, 0.4925)] | rot(0, 0, -90) | mat(color="#ffffff")
+
+# ---- lean-to: standing-seam porch roof, falling toward +z ----
+def top(z) = 0.6 - 0.8*z
+lean_to__a = ZY([(-0.5, 0.84), (0.5, 0.0), (0.5, 0.2), (-0.5, 1.0)], -0.5, 0.5) | mat(color="#e4e2dc")
+def seam(x) = ZY([(-0.5, top(-0.5) - 0.01), (0.496, top(0.496) - 0.01), (0.496, top(0.496) + 0.016), (-0.5, top(-0.5) + 0.016)], x - 0.0075, x + 0.0075)
+lean_to__b = seam(-0.48) | add([seam(-0.48 + 0.12*i) for i in range(1, 9)]) | mat(color="#c6c3ba")
+lean_to__c = B(0, 0.0, 0.487, 1.0, 0.11, 0.026) | add(B(0, 0.92, -0.485, 1.0, 0.096, 0.03)) | mat(color="#b4b2ab")
+
+# ---- window: cased six-pane sash with a sill, apron and drip cap ----
+# (the muntins stand proud of the glass; the upper panes catch more sky)
+def casing() = B(-0.445, 0.04, 0.018, 0.11, 0.91, 0.032) | add(B(0.445, 0.04, 0.018, 0.11, 0.91, 0.032)) | add(B(0, 0.90, 0.018, 0.78, 0.07, 0.032))
+def cap() = ZY([(0.0, 0.962), (0.045, 0.962), (0.045, 0.985), (0.012, 1.025), (0.0, 1.025)], -0.585, 0.585)
+def sill() = ZY([(0.0, 0.035), (0.045, 0.035), (0.045, 0.072), (0.0, 0.095)], -0.59, 0.59) | add(B(0, -0.025, 0.010, 0.86, 0.064, 0.016))
+def glassLow() = B(0, 0.08, 0.006, 0.79, 0.38, 0.012)
+def glassHigh() = B(0, 0.46, 0.006, 0.79, 0.45, 0.012)
+def bars() = B(0, 0.455, 0.019, 0.79, 0.055, 0.014) | add(B(-0.133, 0.08, 0.016, 0.028, 0.82, 0.008)) | add(B(0.133, 0.08, 0.016, 0.028, 0.82, 0.008)) | add(B(0, 0.69, 0.016, 0.79, 0.028, 0.008))
+window__a = casing() | add(cap()) | add(sill()) | mat(color=TRIM)
+window__b = glassLow() | mat(color="#35505f")
+window__c = glassHigh() | mat(color="#5d8296")
+window__d = bars() | mat(color=TRIM)
+
+# ---- shutters: the same window with louvred shutters ----
+shutters__a = casing() | add(cap()) | add(sill()) | mat(color=TRIM)
+shutters__b = glassLow() | mat(color="#35505f")
+shutters__c = glassHigh() | mat(color="#5d8296")
+shutters__d = bars() | mat(color=TRIM)
+def frame(c) = B(c - 0.12, 0.09, 0.016, 0.06, 0.83, 0.03) | add(B(c + 0.12, 0.09, 0.016, 0.06, 0.83, 0.03)) | add(B(c, 0.09, 0.016, 0.18, 0.07, 0.03)) | add(B(c, 0.47, 0.016, 0.18, 0.06, 0.03)) | add(B(c, 0.85, 0.016, 0.18, 0.07, 0.03))
+def slat(c, y) = ZY([(0.008, y), (0.028, y), (0.008, y + 0.07)], c - 0.09, c + 0.09)
+_ys = [0.19, 0.28, 0.37, 0.56, 0.655, 0.75]
+shutters__e = frame(-0.66) | add(frame(0.66)) | mat(color="#516755")
+shutters__f = [slat(c, y) for c in (-0.66, 0.66) for y in _ys] | mat(color="#71826a")
+shutters__g = B(-0.66, 0.09, 0.004, 0.19, 0.82, 0.008) | add(B(0.66, 0.09, 0.004, 0.19, 0.82, 0.008)) | mat(color="#2f3d31")
+
+# ---- door: cased, with a hood, fanlight, raised panels, knob and kick plate ----
+door__a = B(-0.51, 0, 0.024, 0.15, 0.95, 0.038) | add(B(0.51, 0, 0.024, 0.15, 0.95, 0.038)) | add(B(0, 0.94, 0.024, 0.90, 0.055, 0.038)) | mat(color=TRIM)
+door__b = ZY([(0.005, 0.975), (0.063, 0.975), (0.063, 0.99), (0.02, 1.03), (0.005, 1.03)], -0.585, 0.585) | mat(color=TRIM)
+door__c = B(0, 0.008, 0.020, 0.87, 0.94, 0.016) | mat(color="#e8e8e8")
+# fanlight: a half-round light with three glazing bars
+def arc(r, n) = [(r*cos(radians(180*i/n)), 0.70 + 0.62*r*sin(radians(180*i/n))) for i in range(n + 1)]
+door__d = XY(arc(0.34, 6), 0.028, 0.034) | mat(color="#8aa6ae")
+door__e = XY([(-0.012, 0.70), (0.012, 0.70), (0.012, 0.91), (-0.012, 0.91)], 0.030, 0.038) | add(B(-0.17, 0.70, 0.034, 0.022, 0.17, 0.008)) | add(B(0.17, 0.70, 0.034, 0.022, 0.17, 0.008)) | add(B(0, 0.675, 0.034, 0.74, 0.028, 0.012)) | mat(color=TRIM)
+def panel(x, y, h) = sq([(0.5, 0), (0.36, 1)]) | scale(0.30, 0.016, h) | move(x, -0.029 - 0.0, y)
+def panelrot(x, y, h) = XY([(x - 0.15, y), (x + 0.15, y), (x + 0.15, y + h), (x - 0.15, y + h)], 0.028, 0.036)
+def inner(x, y, h) = XY([(x - 0.10, y + 0.03), (x + 0.10, y + 0.03), (x + 0.10, y + h - 0.03), (x - 0.10, y + h - 0.03)], 0.036, 0.044)
+door__f = panelrot(-0.2, 0.37, 0.27) | add(panelrot(0.2, 0.37, 0.27)) | add(panelrot(-0.2, 0.12, 0.20)) | add(panelrot(0.2, 0.12, 0.20)) | mat(color="#c4bcb2")
+door__g = inner(-0.2, 0.37, 0.27) | add(inner(0.2, 0.37, 0.27)) | add(inner(-0.2, 0.12, 0.20)) | add(inner(0.2, 0.12, 0.20)) | mat(color="#ffffff")
+door__h = B(0, 0.02, 0.032, 0.80, 0.075, 0.010) | add(icosphere(0.042, 0) | scale(1, 0.45, 0.75) | move(0.31, -0.044, 0.345)) | mat(color="#e3bd6b")
+
+# ---- steps: three nosed treads between cheek walls ----
+def tread(i) = B(0, i*0.013 + 0.009, -i*0.022 + 0.0, 0.87, 0.005, 0.094 - i*0.022)
+def riser(i) = B(0, i*0.013, -i*0.022 - 0.003, 0.84, 0.010, 0.085 - i*0.022)
+steps__a = riser(0) | add(riser(1)) | add(riser(2)) | mat(color="#9d8c78")
+steps__b = tread(0) | add(tread(1)) | add(tread(2)) | mat(color="#c8b8a0")
+def cheek(x) = ZY([(-0.070, 0), (0.046, 0), (0.046, 0.016), (-0.040, 0.040), (-0.070, 0.040)], x - 0.033, x + 0.033)
+steps__c = cheek(-0.466) | add(cheek(0.466)) | mat(color="#a89682")
+
+# ---- posts: stone footing, chamfered shaft, capital and knee braces ----
+posts__a = sq([(0.0175, 0), (0.0175, 0.031), (0.0135, 0.040)]) | mat(color="#9c9281")
+posts__b = cyl(0.0125, 0.182, segs=8, at=(0, 0, 0.128)) | rot(0, 0, 22.5) | mat(color=TRIM)
+posts__c = sq([(0.0145, 0.037), (0.0145, 0.052)]) | add(sq([(0.0125, 0.212), (0.0185, 0.226), (0.0185, 0.242)])) | mat(color=TRIM)
+posts__d = XY([(-0.027, 0.215), (0.027, 0.215), (0.011, 0.196), (-0.011, 0.196)], -0.007, 0.007) | mat(color=TRIM)
+
+# ---- rail: turned-look balusters between a shaped hand rail and a foot rail ----
+def bal(x) = cyl(0.017, 0.056, segs=4, at=(x, 0, 0.044)) | scale(1, 0.45, 1)
+rail__a = [bal(-0.40 + 0.1*i) for i in range(9)] | mat(color=TRIM)
+rail__b = B(0, 0.012, 0, 0.98, 0.008, 0.012) | add(ZY([(-0.009, 0.072), (0.009, 0.072), (0.009, 0.080), (0.003, 0.087), (-0.003, 0.087), (-0.009, 0.080)], -0.5, 0.5)) | mat(color=TRIM)
+rail__c = B(-0.485, 0.003, 0, 0.03, 0.084, 0.018) | add(B(0.485, 0.003, 0, 0.03, 0.084, 0.018)) | mat(color=TRIM)
+
+# ---- pergola: two beams with cut ends and nine tailed rafters ----
+def beam(z) = XY([(-0.505, 0), (0.505, 0), (0.52, 0.022), (-0.52, 0.022)], z - 0.012, z + 0.012)
+pergola__a = beam(-0.056) | add(beam(0.050)) | mat(color="#ab8b62")
+def rafter(x) = ZY([(-0.072, 0.019), (0.072, 0.019), (0.084, 0.028), (0.084, 0.036), (-0.084, 0.036), (-0.084, 0.028)], x - 0.017, x + 0.017)
+pergola__b = [rafter(i/9) for i in range(-4, 5)] | mat(color=TRIM)
+
+# ---- chimney: brick courses, corbelled cap, stone crown and two clay pots ----
+def course(i) = sq([(0.47 if i % 2 else 0.49, i*0.1), (0.47 if i % 2 else 0.49, i*0.1 + 0.088)])
+chimney__a = course(0) | add([course(i) for i in (2, 4, 6)]) | mat(color="#98604f")
+chimney__b = course(1) | add([course(i) for i in (3, 5, 7)]) | mat(color="#84503f")
+chimney__c = sq([(0.44, 0.01), (0.44, 0.80)]) | mat(color="#b9a894")
+chimney__d = sq([(0.48, 0.795), (0.555, 0.845), (0.555, 0.88), (0.45, 0.905)]) | mat(color=TRIM)
+def pot(x) = revolve([(0, 0.90), (0.20, 0.90), (0.15, 0.975), (0.19, 0.98), (0.19, 1.0), (0, 1.0)], segs=8) | move(x, 0, 0)
+chimney__e = pot(-0.22) | add(pot(0.22)) | mat(color="#a85f43")
+
+# ---- flowers: a planter with a lip, mounded leaves and blooms in two colours ----
+flowers__a = XY([(-0.47, 0), (0.47, 0), (0.50, 0.028), (-0.50, 0.028)], -0.014, 0.015) | mat(color="#8c6348")
+flowers__b = B(0, 0.027, 0.0005, 1.028, 0.008, 0.033) | mat(color="#a87c5a")
+def leaf(i) = icosphere(1, 0) | scale(0.085, 0.015, 0.017) | move((i - 3)/7.2, 0, 0.038 + (i % 3)*0.004)
+flowers__c = leaf(0) | add([leaf(i) for i in (2, 4, 6)]) | mat(color="#668345")
+flowers__d = leaf(1) | add([leaf(i) for i in (3, 5)]) | mat(color="#557438")
+def bloom(x, y, z) = cone(0.4, 1, 1, segs=5) | scale(0.034, 0.011, 0.011) | move(x, -z, y)
+flowers__e = [bloom((i - 3)/7.0, 0.056 + (i % 3)*0.006, 0.006) for i in (0, 2, 4, 6)] | mat(color="#be6159")
+flowers__f = [bloom((i - 3)/7.0, 0.052 + (i % 3)*0.007, 0.007) for i in (1, 3, 5)] | mat(color="#e0b05f")
+flowers__g = [bloom((i - 2.5)/7.0, 0.043 + (i % 2)*0.008, 0.012) for i in range(6)] | mat(color="#d9b7c4")

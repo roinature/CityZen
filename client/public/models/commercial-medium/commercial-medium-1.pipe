@@ -1,0 +1,98 @@
+# CityZen · Commercial · medium · level 1. Game units (one cell = 1), ground z=0, front -Y.
+# "walls" is the only part the city style tints.
+WALL = (0.84,0.59,0.45)
+def sides(s) = s | add(s | rot(0,0,90)) | add(s | rot(0,0,180)) | add(s | rot(0,0,270))
+def slab(w, z0, h) = box(w, w, h, z0=z0)
+def on(x, w, z0, h, y0, y1) = box(w, y1-y0, h, at=(x,(y0+y1)/2,0), z0=z0)
+
+BAYS = [-0.33,-0.11,0.11,0.33]
+PIERS = [-0.22,0.0,0.22]
+FLOORS = [0.325, 0.610]
+OW = 0.116
+S = 0.072
+H = 0.168
+
+# ── masonry: one plate per side with real openings, over a core ──
+def rect(x0, x1, z0, z1) = [(x0,z0),(x1,z0),(x1,z1),(x0,z1)]
+_outline = [(-0.44,0.03),(0.44,0.03),(0.44,0.98),(0.15,0.98),(0.15,1.005),(-0.15,1.005),(-0.15,0.98),(-0.44,0.98)]
+_holes = [rect(x-OW/2, x+OW/2, f+S, f+S+H) for f in FLOORS for x in BAYS] + [rect(-0.391,-0.020,0.038,0.258), rect(0.020,0.391,0.038,0.258)]
+_plate = extrude2d(_outline, z0=0.418, z1=0.44, holes=_holes) | rot(90,0,0)
+walls = slab(0.846, 0.03, 0.875) | add(sides(_plate)) | flat() | mat(color=WALL, roughness=0.9)
+def ring(w, z0, h) = extrude2d(rect(-w/2,w/2,-w/2,w/2), z0=z0, z1=z0+h, holes=[rect(-0.425,0.425,-0.425,0.425)])
+
+# ── stone trim ──
+_sill = on(BAYS[0], OW+0.022, FLOORS[0]+S-0.011, 0.013, -0.451, -0.425)
+_lint = on(BAYS[0], OW+0.018, FLOORS[0]+S+H-0.002, 0.020, -0.447, -0.425)
+_one = _sill | add(_lint)
+WIN = [(x-BAYS[0], 0, f-FLOORS[0]) for f in FLOORS for x in BAYS]
+_stone = _one | add(_one, at=WIN[1:])
+_stone = _stone | add(on(-0.385, 0.026, 0.873, 0.016, -0.456, -0.444), at=[(i*0.154,0,0) for i in range(6)])
+_stone = _stone | add(on(-0.303, 0.306, 0.976, 0.015, -0.452, -0.408))
+_stone = _stone | add(on(0.303, 0.306, 0.976, 0.015, -0.452, -0.408)) | add(on(0, 0.324, 1.003, 0.015, -0.452, -0.408))
+_stone = _stone | add(on(0, 0.058, 0.03, 0.030, -0.450, -0.425), at=[(-0.415,0,0),(0.415,0,0)])
+_stone = _stone | add(on(0, 0.058, 0.246, 0.014, -0.450, -0.425), at=[(-0.415,0,0),(0.415,0,0)])
+trim = sides(_stone) | add(ring(0.898, 0.598, 0.014)) | add(ring(0.902, 0.874, 0.014)) | add(ring(0.920, 0.888, 0.022)) | flat() | mat(color=(0.83,0.80,0.74), roughness=0.85)
+
+# ── upper windows ──
+_fr = on(BAYS[0], OW+0.004, FLOORS[0]+S-0.002, H+0.004, -0.427, -0.420)
+_gl = on(BAYS[0], OW-0.016, FLOORS[0]+S+0.009, H/2-0.012, -0.4295, -0.425)
+_gl = _gl | add(on(BAYS[0], OW-0.016, FLOORS[0]+S+H/2+0.004, H/2-0.012, -0.4295, -0.425))
+_frames = _fr | add(_fr, at=WIN[1:])
+_glass = _gl | add(_gl, at=WIN[1:])
+
+# ── shopfronts: two per side ──
+_shopfr = on(-0.205, 0.372, 0.03, 0.225, -0.430, -0.420) | add(on(0.205, 0.372, 0.03, 0.225, -0.430, -0.420))
+_shopgl = on(-0.295, 0.170, 0.080, 0.122, -0.433, -0.428) | add(on(-0.115, 0.170, 0.080, 0.122, -0.433, -0.428))
+_shopgl = _shopgl | add(on(-0.205, 0.350, 0.212, 0.034, -0.433, -0.428))
+_shopgl = _shopgl | mirror(x)
+_riser = on(-0.205, 0.352, 0.038, 0.032, -0.436, -0.427) | add(on(0.205, 0.352, 0.038, 0.032, -0.436, -0.427))
+_fascia = on(0, 0.892, 0.258, 0.068, -0.449, -0.420)
+
+frames = sides(_frames) | mat(color=(0.93,0.91,0.86), roughness=0.6)
+shop_frames = sides(_shopfr) | add(sides(_riser)) | mat(color=(0.19,0.29,0.29), roughness=0.55)
+glass = sides(_glass) | add(sides(_shopgl)) | mat(color=(0.25,0.36,0.46), roughness=0.12, metallic=0.3)
+fascia = sides(_fascia) | mat(color=(0.56,0.33,0.25), roughness=0.7)
+
+# lettering blocks, one plaque over each shopfront
+_sign = on(-0.205, 0.210, 0.273, 0.038, -0.453, -0.447) | add(on(0.205, 0.210, 0.273, 0.038, -0.453, -0.447))
+signs = sides(_sign) | mat(color=(0.92,0.84,0.62), roughness=0.5)
+
+# ── front entrance, in place of the middle of the right shopfront ──
+_recess = on(0.205, 0.112, 0.03, 0.222, -0.438, -0.428)
+entrance = _recess | mat(color=(0.93,0.91,0.86), roughness=0.6)
+door = on(0.205-0.024, 0.042, 0.033, 0.195, -0.4405, -0.437) | add(on(0.205+0.024, 0.042, 0.033, 0.195, -0.4405, -0.437)) | mat(color=(0.10,0.17,0.19), roughness=0.2, metallic=0.2)
+handles = on(0.205-0.008, 0.006, 0.105, 0.040, -0.445, -0.440) | add(on(0.205+0.008, 0.006, 0.105, 0.040, -0.445, -0.440)) | mat("brass")
+step = on(0.205, 0.140, 0.026, 0.012, -0.470, -0.425) | mat(color=(0.64,0.65,0.67), roughness=0.95)
+
+# ── striped awnings on the front ──
+def stripe(x, w) = extrude2d([(-0.440,0.262),(-0.486,0.222),(-0.486,0.208),(-0.480,0.208),(-0.480,0.218),(-0.440,0.253)], w) | rot(90,0,90) | move(x-w/2,0,0)
+_a = stripe(-0.365, 0.040) | add(stripe(-0.365, 0.040), at=[(i*0.080,0,0) for i in range(1,5)])
+_b = stripe(-0.325, 0.040) | add(stripe(-0.325, 0.040), at=[(i*0.080,0,0) for i in range(1,4)])
+awning = _a | add(_a | move(0.410,0,0)) | mat(color=(0.20,0.45,0.42), roughness=0.85)
+awning_stripes = _b | add(_b | move(0.410,0,0)) | mat(color=(0.93,0.90,0.82), roughness=0.85)
+
+# ── roof ──
+roofs = slab(0.840, 0.903, 0.014) | mat(color=(0.31,0.33,0.36), roughness=0.97)
+
+# plant room, back right (game -Z is Bob +Y)
+PX = 0.135
+PY = 0.135
+plant_room = box(0.26, 0.245, 0.158, at=(PX,PY,0), z0=0.915) | mat(color=(0.62,0.64,0.66), roughness=0.9)
+plant_cap = box(0.282, 0.267, 0.016, at=(PX,PY,0), z0=1.071) | add(box(0.10,0.09,0.053, at=(PX+0.04,PY+0.03,0), z0=1.085)) | mat(color=(0.78,0.79,0.80), roughness=0.8)
+plant_door = box(0.062,0.008,0.110, at=(PX-0.055,PY-0.124,0), z0=0.915) | add(box(0.008,0.090,0.048, at=(PX-0.132,PY+0.02,0), z0=0.975)) | mat(color=(0.25,0.28,0.31), roughness=0.6, metallic=0.3)
+
+_kit = box(0.07,0.09,0.06, at=(-0.175,-0.235,0), z0=0.928)
+_drum = cyl(0.026,0.010, at=(-0.175,-0.235,0), z0=0.987, segs=10)
+_hub = cyl(0.009,0.008, at=(-0.175,-0.235,0), z0=0.996, segs=6)
+_feet = box(0.084,0.012,0.014, at=(-0.175,-0.265,0), z0=0.915) | add(box(0.084,0.012,0.014, at=(-0.175,-0.205,0), z0=0.915))
+_kit = _kit | add(box(0.07,0.09,0.06, z0=0.928), at=[(-0.176,-0.02,0)]) | add(box(0.09,0.07,0.06, z0=0.928), at=[(-0.102,0.274,0)])
+_AC = [(-0.176,-0.02,0), (-0.102,0.274,0)]
+_drum = _drum | add(cyl(0.026,0.010, z0=0.987, segs=10), at=_AC)
+_hub = _hub | add(cyl(0.009,0.008, z0=0.996, segs=6), at=_AC)
+_feet = _feet | add(box(0.084,0.012,0.014, z0=0.915), at=[(-0.176,-0.05,0),(-0.176,0.01,0)]) | add(box(0.104,0.012,0.014, z0=0.915), at=[(-0.102,0.251,0),(-0.102,0.297,0)])
+roof_kit = _kit | mat(color=(0.83,0.84,0.83), roughness=0.55, metallic=0.25)
+roof_drums = _drum | mat(color=(0.17,0.19,0.20), roughness=0.6)
+roof_metal = _hub | add(_feet) | add(cyl(0.014,0.085, at=(0.30,-0.10,0), z0=0.915, segs=8)) | add(cyl(0.022,0.010, at=(0.30,-0.10,0), z0=0.998, segs=8)) | mat(color=(0.47,0.49,0.51), roughness=0.5, metallic=0.6)
+# skylight
+skylight_curb = box(0.21,0.17,0.024, at=(0.19,-0.23,0), z0=0.915) | mat(color=(0.78,0.79,0.80), roughness=0.8)
+skylight = box(0.085,0.14,0.008, at=(0.1425,-0.23,0), z0=0.938) | add(box(0.085,0.14,0.008, at=(0.2375,-0.23,0), z0=0.938)) | mat(color=(0.36,0.52,0.62), roughness=0.1, metallic=0.3)

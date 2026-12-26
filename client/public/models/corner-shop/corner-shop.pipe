@@ -1,0 +1,84 @@
+# CityZen commercial, low density, level 1. Game units; front is -Y (+Z in game). Base on z=0.
+# Core walls at +-0.42, pilasters and joinery out to the old +-0.44 wall line.
+def b(x0,x1,y0,y1,z0,z1) = box(x1-x0, y1-y0, z1-z0, at=((x0+x1)/2, (y0+y1)/2, (z0+z1)/2))
+def many(L) = L[0] | add(L[1:])
+
+# Side k: 0 front, 1 right, 2 back, 3 left. u runs along the face, o is the distance out from centre.
+def f(k,u0,u1,o0,o1,z0,z1) = (b(u0,u1,-o1,-o0,z0,z1) if k==0 else (b(o0,o1,u0,u1,z0,z1) if k==1 else (b(-u1,-u0,o0,o1,z0,z1) if k==2 else b(-o1,-o0,-u1,-u0,z0,z1))))
+
+_walls = [b(-0.42,0.42,-0.42,0.42,0,0.48)]
+# corner piers, full height, and the two door piers
+_walls2 = [b(sx*0.41-0.03, sx*0.41+0.03, sy*0.41-0.03, sy*0.41+0.03, 0, 0.555) for sx in [-1,1] for sy in [-1,1]]
+_walls3 = [f(0, s*0.11-0.015, s*0.11+0.015, 0.41,0.44, 0, 0.33) for s in [-1,1]]
+_walls4 = [f(k, -0.015, 0.015, 0.41, 0.432, 0, 0.43) for k in [1,3]]
+# parapet, with a stepped gable over the door
+_par = [f(k,-0.38,0.38,0.395,0.425,0.48,0.545) for k in [0,1,2,3]]
+_gab = [f(0,-0.19,0.19,0.395,0.428,0.48,0.585), f(0,-0.10,0.10,0.395,0.428,0.585,0.615)]
+walls = many(_walls + _walls2 + _walls3 + _walls4 + _par + _gab) | mat(color="#c97b5a", roughness=0.9)
+
+_cop = [f(k,-0.38,0.38,0.385,0.44,0.545,0.562) for k in [1,2,3]]
+_cop2 = [f(0,s*0.285-0.095,s*0.285+0.095,0.385,0.445,0.545,0.562) for s in [-1,1]]
+_cop3 = [f(0,s*0.145-0.055,s*0.145+0.055,0.385,0.447,0.585,0.602) for s in [-1,1]]
+_cop4 = [f(0,-0.115,0.115,0.385,0.447,0.615,0.632)]
+_caps = [b(sx*0.41-0.04, sx*0.41+0.04, sy*0.41-0.04, sy*0.41+0.04, 0.555, 0.578) for sx in [-1,1] for sy in [-1,1]]
+_cornice = [f(k,-0.38,0.38,0.41,0.45,0.43,0.465) for k in [0,1,2,3]]
+_dentil = [f(k,-0.38,0.38,0.41,0.436,0.415,0.43) for k in [0,1,2,3]]
+_sills = [f(k,u-0.115,u+0.115,0.42,0.443,0.082,0.097) for k in [1,3] for u in [-0.195,0.195]]
+_lint = [f(k,u-0.115,u+0.115,0.42,0.438,0.3,0.325) for k in [1,3] for u in [-0.195,0.195]]
+_back = [f(2,u-0.085,u+0.085,0.42,0.44,0.17,0.185) for u in [-0.22,0.22]]
+_plaque = [f(0,-0.045,0.045,0.425,0.436,0.505,0.56)]
+trim = many(_cop + _cop2 + _cop3 + _cop4 + _caps + _cornice + _dentil + _sills + _lint + _back + _plaque) | mat(color="#eee6d4", roughness=0.8)
+
+# stallrisers and plinth
+_st = [f(0,s*0.2525-0.1275,s*0.2525+0.1275,0.41,0.436,0,0.07) for s in [-1,1]]
+_pl = [f(k,-0.38,0.38,0.41,0.428,0,0.04) for k in [1,2,3]]
+plinth = many(_st + _pl) | mat(color="#5d6268", roughness=0.85)
+
+_glass = [f(0,s*0.2525-0.118,s*0.2525+0.118,0.418,0.424,0.08,0.30) for s in [-1,1]]
+_gl2 = [f(k,u-0.092,u+0.092,0.418,0.424,0.108,0.29) for k in [1,3] for u in [-0.195,0.195]]
+_gl3 = [f(2,u-0.062,u+0.062,0.418,0.424,0.197,0.29) for u in [-0.22,0.22]]
+_gl4 = [f(0,-0.07,0.07,0.424,0.43,0.04,0.215), f(0,-0.082,0.082,0.424,0.43,0.245,0.30)]
+glass = many(_glass + _gl2 + _gl3 + _gl4) | mat(color="#5d7d92", roughness=0.08, metallic=0.4)
+
+def rim(k,u,hw,z0,z1,o,t=0.012) = many([f(k,u-hw,u+hw,0.42,o,z0,z0+t), f(k,u-hw,u+hw,0.42,o,z1-t,z1), f(k,u-hw,u-hw+t,0.42,o,z0+t,z1-t), f(k,u+hw-t,u+hw,0.42,o,z0+t,z1-t)])
+_fr = [rim(0,s*0.2525,0.1275,0.07,0.31,0.436) for s in [-1,1]]
+_mul = [f(0,s*0.2525-0.005,s*0.2525+0.005,0.42,0.433,0.082,0.298) for s in [-1,1]]
+_tr = [f(0,s*0.2525-0.116,s*0.2525+0.116,0.42,0.433,0.25,0.259) for s in [-1,1]]
+_door = [rim(0,0,0.085,0.0,0.225,0.44,0.014), rim(0,0,0.095,0.235,0.31,0.436), f(0,-0.071,0.071,0.425,0.434,0.014,0.048)]
+_side = [rim(k,u,0.103,0.097,0.3,0.434) for k in [1,3] for u in [-0.195,0.195]]
+_smul = [f(k,u-0.004,u+0.004,0.42,0.431,0.109,0.288) for k in [1,3] for u in [-0.195,0.195]]
+_bwin = [rim(2,u,0.072,0.185,0.302,0.434) for u in [-0.22,0.22]]
+_bdoor = [rim(2,0,0.075,0.0,0.24,0.434), f(2,-0.063,0.063,0.42,0.428,0,0.228)]
+joinery = many(_fr + _mul + _tr + _door + _side + _smul + _bwin + _bdoor) | mat(color="#2f4f55", roughness=0.5)
+
+# signboard above the awning, and a blank hanging sign
+fascia = many([f(0,-0.36,0.36,0.42,0.446,0.338,0.405)]) | mat(color="#2f4f55", roughness=0.6)
+_let = [f(0,u-0.017,u+0.017,0.446,0.451,0.357,0.386) for u in [-0.15,-0.10,-0.05,0,0.05,0.10,0.15]]
+lettering = many(_let + [f(0,-0.028,0.028,0.436,0.441,0.517,0.548)]) | mat(color="#e0b552", roughness=0.4, metallic=0.5)
+
+# striped awning: nine sloped slats with a short valance
+def slat(i) = extrude2d([(0.42,0.338),(0.49,0.292),(0.49,0.268),(0.481,0.268),(0.481,0.284),(0.42,0.324)], 0, 0.08) | rot(90,0,-90) | move((i-4)*0.08+0.04, 0, 0)
+awning = many([slat(i) for i in [0,2,4,6,8]]) | mat(color="#b8463a", roughness=0.85)
+stripes = many([slat(i) for i in [1,3,5,7]]) | mat(color="#f2e8d5", roughness=0.85)
+
+deck = b(-0.395,0.395,-0.395,0.395,0.47,0.492) | mat(color="#6f7682", roughness=0.95)
+
+# plant room, to the old overall height
+_house = [b(-0.01,0.27,0.06,0.28,0.492,0.652)]
+plant_room = many(_house) | mat(color="#b9b2a4", roughness=0.9)
+roofmetal = many([b(-0.028,0.288,0.042,0.298,0.652,0.671), b(0.03,0.11,0.048,0.062,0.492,0.625), b(-0.31,-0.09,0.02,0.25,0.492,0.51)]) | mat(color="#565d66", roughness=0.6, metallic=0.3)
+skylight = many([b(-0.298,-0.205,0.032,0.238,0.51,0.522), b(-0.195,-0.102,0.032,0.238,0.51,0.522)]) | mat(color="#86aabd", roughness=0.1, metallic=0.4)
+
+_ac = [(-0.25,-0.19), (-0.07,-0.22), (0.2,-0.14)]
+ac = many([b(x-0.055,x+0.055,y-0.045,y+0.045,0.504,0.566) for x,y in _ac]) | mat(color="#d5d8d8", roughness=0.55, metallic=0.2)
+_feet = [b(x+s*0.035-0.008,x+s*0.035+0.008,y-0.045,y+0.045,0.492,0.505) for x,y in _ac for s in [-1,1]]
+_fans = [cyl(0.032,0.009, segs=8, at=(x,y,0.5695)) for x,y in _ac]
+_vents = [cyl(0.013,0.07, segs=6, at=(x,0.33,0.525)) for x in [-0.29,-0.21]]
+dark = many(_feet + _fans + _vents) | mat(color="#343a40", roughness=0.7)
+
+pipes = many([b(0.34,0.356,0.42,0.436,0.0,0.43), f(2,0.13,0.19,0.42,0.442,0.1,0.18)]) | mat(color="#8b9196", roughness=0.5, metallic=0.4)
+
+world(color="#c3cfdd")
+light("sun", dir=(-0.4,-0.7,0.75), power=4)
+camera((1.25,-1.75,1.3), (0,0,0.25), fov=33)
+render(size=(1000,800), spp=48)
