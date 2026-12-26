@@ -1,104 +1,157 @@
 # CityZen passenger ferry: harbour commuter vessel, two passenger decks, wheelhouse forward.
 # Game units, Z up here; the GLB is Y up. Bow +X, waterline and base at Z=0, same origin as the old code-built ferry.
+# The aft deck, stair and sun deck are walked on: their sizes are mirrored in client/src/world/FerryDecks.ts.
 XS = -0.445     # transom
 B = 0.139       # half beam at the deck
 ZD = 0.074      # main deck
 Z1 = 0.142      # lower cabin top
 Z2 = 0.204      # upper cabin top
+XA = -0.262     # lower cabin's aft bulkhead: aft deck behind it
+XU = -0.085     # upper cabin's aft bulkhead: sun deck behind it
+GX = -0.372     # boarding gate, starboard side (the stair is to port)
+GW = 0.054      # half width of the gate
+SY = (0.022, 0.116) # stair to the sun deck, port side
+SX = (-0.366, -0.258)
+ZB = 0.112      # bulwark top at the stem
 
-# ---- hull surface: u runs 0 (transom) to 1 (stem), z up the side
-def bowx(z) = 0.462 + 0.054*clamp(z/0.106, 0, 1)
-def taper(u) = clamp((u-0.52)/0.48, 0, 1)
-def half(u, z) = max(0.002, B * (1 - taper(u)**2.3) * (1 - 0.05*clamp(1-u/0.12, 0, 1)) * (1 - (0.05 + 0.4*taper(u))*(1 - clamp(z/ZD, 0, 1.4))**1.5 if z < ZD else 1))
-def px(u, z) = XS + 0.018*(1 - clamp(z/ZD, 0, 1)) + u*(bowx(z) - XS - 0.018*(1 - clamp(z/ZD, 0, 1)))
-US = [0, 0.12, 0.52, 0.6, 0.68, 0.76, 0.83, 0.89, 0.94, 0.975, 1]
+# ---- hull surface: u runs 0 (transom) to 1 (stem), z up the side; flared bow, tucked and rounded stern
+def bowx(z) = 0.455 + 0.062*clamp(z/ZB, 0, 1)**0.8
+def taper(u) = clamp((u-0.5)/0.5, 0, 1)
+def plan0(u) = B * (1 - taper(u)**2.35) * (1 - 0.13*clamp(1-u/0.1, 0, 1)**2.2)
+def tuck(u, z) = 1 - (0.05 + 0.5*taper(u)**1.2)*(1 - clamp(z/ZD, 0, 1))**1.6
+def half(u, z) = max(0.0022, plan0(u) * (tuck(u, z) if z < ZD else 1 + 0.32*taper(u)**2*(z-ZD)/ZD))
+def aft(z) = XS + 0.022*(1 - clamp(z/ZD, 0, 1))
+def px(u, z) = aft(z) + u*(bowx(z) - aft(z))
+US = [0, 0.02, 0.05, 0.1, 0.3, 0.5, 0.58, 0.66, 0.73, 0.8, 0.86, 0.91, 0.95, 0.98, 1]
 def ring(u, zs, o) = [(px(u,z), -half(u,z)-o, z) for z in zs] + [(px(u,zs[len(zs)-1-i]), half(u,zs[len(zs)-1-i])+o, zs[len(zs)-1-i]) for i in range(len(zs))]
 def band(zs, o=0) = loft([ring(u, zs, o) for u in US])
-def sheer(u) = ZD + 0.004 + 0.028*clamp((u-0.55)/0.45, 0, 1)**1.4
-UB = [0.6, 0.68, 0.76, 0.83, 0.89, 0.94, 0.975, 1]
-def bul(s) = sheet(rows=[[(px(u,z), s*(half(u,z)-0.0015), z) for z in (ZD-0.004, sheer(u))] for u in UB], t=0.003)
+def sheer(u) = ZD + 0.003 + (ZB-ZD-0.003)*clamp((u-0.5)/0.5, 0, 1)**1.25
+UB = US[5:]
+def bul(s) = sheet(rows=[[(px(u,z), s*(half(u,z)-0.0015), z) for z in (ZD-0.004, (ZD+sheer(u))/2, sheer(u))] for u in UB], t=0.003)
 
-hull = join(band([0.017, 0.04, ZD]), bul(1), bul(-1)) | smooth(35) | mat("hull_paint", color="#1d3557", roughness=0.42, metallic=0)
+hull = join(band([0.018, 0.034, 0.054, ZD]), bul(1), bul(-1)) | smooth(38) | mat("hull_paint", color="#18365c", roughness=0.3, metallic=0)
 
-# ---- cabins: rounded-front plan, front face raked back by r over its height
-def plan(xa, xf, w, c) = [(xa,-w), (xf-c,-w), (xf-c*0.3,-w+c*0.42), (xf,-w+c), (xf,w-c), (xf-c*0.3,w-c*0.42), (xf-c,w), (xa,w)]
+# ---- cabins: rounded corners and a gently bowed front, raked back by k over the height
+BOW = 0.009
+ANG = [0, 30, 60, 90]
+def corner(w, c) = [(BOW + c*(1-sin(radians(a))), w - c + c*cos(radians(a))) for a in ANG]
+def front(w, c) = [(d, -y) for (d, y) in corner(w, c)] + [(BOW*0.25, -(w-c)/2), (0, 0), (BOW*0.25, (w-c)/2)] + [corner(w, c)[3-i] for i in range(4)]
+def plan(xa, xf, w, c) = [(xa, -w)] + [(xf-d, y) for (d, y) in front(w, c)] + [(xa, w)]
 def house(z0, z1, xa, xf, w, c, k) = loft([(z0, plan(xa, xf-k*z0, w, c)), (z1, plan(xa, xf-k*z1, w, c))])
-def lower(z0, z1, i=0) = house(z0, z1, -0.345+i, 0.262-i, 0.119-i, 0.055, 0.25)
-def upper(z0, z1, i=0) = house(z0, z1, -0.165+i, 0.247-i, 0.101-i, 0.05, 0.35)
-def wheel(z0, z1, i=0) = house(z0, z1, 0.05+i, 0.245-i, 0.064-i, 0.026, 0.42)
-# window frames up the raked front, at the plan's corners and centre
-def frames(z0, z1, xf, w, c, k, r) = [tube([(xf-k*z0-d, y, z0), (xf-k*z1-d, y, z1)], r=r, segs=4) for (d, y) in ((c, w), (c*0.3, w-c*0.42), (0, w-c), (0, 0), (0, c-w), (c*0.3, c*0.42-w), (c, -w))]
-def posts(xs, y, z0, z1, w) = [box(w, 0.006, z1-z0, at=(x, s*y, 0), z0=z0) for x in xs for s in (-1, 1)]
+def lower(z0, z1, i=0) = house(z0, z1, XA+i, 0.27-i, 0.119-i, 0.05, 0.28)
+def upper(z0, z1, i=0) = house(z0, z1, XU+i, 0.262-i, 0.101-i, 0.044, 0.42)
+def wheel(z0, z1, i=0) = house(z0, z1, 0.055+i, 0.262-i, 0.066-i, 0.026, 0.5)
+# mullions up the raked front
+def frames(z0, z1, xf, w, c, k, r, pick) = [tube([(xf-k*z0-front(w,c)[i][0], front(w,c)[i][1], z0), (xf-k*z1-front(w,c)[i][0], front(w,c)[i][1], z1)], r=r, segs=4) for i in pick]
+def posts(xs, y, z0, z1, w) = [box(w, 0.005, z1-z0, at=(x, s*y, 0), z0=z0) for x in xs for s in (-1, 1)]
+DOORS = (-0.212, 0.112)
+PORTS = [-0.3+0.062*i for i in range(9)]
 
-glazing = join(lower(0.098, 0.128, 0.0035), upper(0.164, 0.193, 0.0035), wheel(0.218, 0.241, 0.003),
-  # aft-facing panes
-  [box(0.003, 0.036, 0.026, at=(-0.3455, s*y, 0.113)) for s in (-1, 1) for y in (0.046, 0.09)],
-  [box(0.003, 0.03, 0.025, at=(-0.1655, s*y, 0.1785)) for s in (-1, 1) for y in (0.038, 0.074)],
-  [box(0.003, 0.034, 0.02, at=(0.0495, y, 0.229)) for y in (-0.03, 0.03)]
-) | mat("dark_panes", color="#263238", roughness=0.22, metallic=0)
+glazing = join(lower(0.1, 0.129, 0.0035), upper(0.166, 0.194, 0.0035), wheel(0.2185, 0.2425, 0.003),
+  # aft-facing panes, and lights in the doors
+  box(0.003, 0.05, 0.027, at=(XA-0.0005, -0.082, 0.1145)),
+  [box(0.003, 0.032, 0.025, at=(XU-0.0005, s*0.068, 0.18)) for s in (-1, 1)],
+  [box(0.003, 0.034, 0.02, at=(0.0545, y, 0.23)) for y in (-0.03, 0.03)],
+  [box(0.017, 0.002, 0.02, at=(x, s*0.1222, 0.1135)) for x in DOORS for s in (-1, 1)],
+  box(0.002, 0.016, 0.02, at=(XA-0.0042, -0.022, 0.1135)), box(0.002, 0.016, 0.018, at=(XU-0.0042, 0, 0.184)),
+  # hull portholes
+  [cyl(0.0052, 0.004, axis="y", segs=8, at=(x, s*(half((x-aft(0.052))/(bowx(0.052)-aft(0.052)), 0.052)+0.0004), 0.052)) for x in PORTS for s in (-1, 1)]
+) | mat("dark_panes", color="#1e2c33", roughness=0.12, metallic=0)
 
-_slab1 = extrude2d(plan(-0.405, 0.236, 0.127, 0.058), Z1, Z1+0.006)
-_slab2 = extrude2d(plan(-0.185, 0.186, 0.108, 0.052), Z2, Z2+0.006)
-_slab3 = extrude2d(plan(0.042, 0.152, 0.07, 0.028), 0.247, 0.252)
+# roofs: a slab with a chamfered lip
+def slab(z, xa, xf, w, c) = loft([(z, plan(xa+0.002, xf-0.003, w-0.003, c)), (z+0.0025, plan(xa, xf, w, c)), (z+0.006, plan(xa, xf, w, c))])
 superstructure = join(
-  lower(ZD-0.002, 0.1), lower(0.126, Z1+0.001), upper(Z1+0.004, 0.166), upper(0.191, Z2+0.001), wheel(Z2+0.004, 0.22), wheel(0.239, 0.248),
-  _slab1, _slab2, _slab3,
-  posts([-0.342+i*0.0445 for i in range(12)], 0.1172, 0.098, 0.128, 0.006),
-  posts([-0.162+i*0.0415 for i in range(8)], 0.0992, 0.164, 0.193, 0.006),
-  posts([0.053, 0.094], 0.0622, 0.218, 0.241, 0.004),
-  frames(0.098, 0.128, 0.26, 0.117, 0.055, 0.25, 0.003), frames(0.164, 0.193, 0.245, 0.099, 0.05, 0.35, 0.003), frames(0.218, 0.241, 0.2435, 0.0625, 0.026, 0.42, 0.0022),
+  lower(ZD-0.002, 0.1015), lower(0.1275, Z1+0.001), upper(Z1+0.004, 0.1675), upper(0.1925, Z2+0.001), wheel(Z2+0.004, 0.22), wheel(0.241, 0.249),
+  slab(Z1, XA-0.004, 0.243, 0.127, 0.054), slab(Z2, XU-0.016, 0.189, 0.109, 0.048),
+  slab(0.248, 0.043, 0.156, 0.073, 0.03),
+  # bridge wings and their fronts
+  [box(0.05, 0.034, 0.004, at=(0.118, s*0.081, 0), z0=Z2+0.017) for s in (-1, 1)],
+  [box(0.004, 0.034, 0.017, at=(0.143, s*0.081, 0), z0=Z2+0.004) for s in (-1, 1)],
+  posts([-0.255, -0.17, -0.125, -0.08, -0.035, 0.01, 0.055, 0.168], 0.1172, 0.0995, 0.1295, 0.0055),
+  posts([-0.082+i*0.0425 for i in range(6)], 0.0992, 0.1655, 0.1945, 0.005),
+  posts([0.058, 0.091], 0.0642, 0.218, 0.2425, 0.004),
+  frames(0.1, 0.129, 0.2685, 0.1175, 0.05, 0.28, 0.0028, (0, 1, 2, 3, 5, 7, 8, 9, 10)),
+  frames(0.166, 0.194, 0.2605, 0.0995, 0.044, 0.42, 0.0026, (0, 1, 2, 3, 5, 7, 8, 9, 10)),
+  frames(0.2185, 0.2425, 0.2605, 0.0645, 0.026, 0.5, 0.002, (0, 2, 3, 5, 7, 8, 10)),
   # aft bulkheads close the glass bands
-  box(0.006, 0.232, 0.032, at=(-0.342, 0, 0.113)), box(0.006, 0.196, 0.031, at=(-0.162, 0, 0.1785)), box(0.005, 0.122, 0.025, at=(0.0525, 0, 0.2295)),
-  # aft deck supports
-  [box(0.006, 0.006, 0.07, at=(-0.396, s*0.115, 0), z0=ZD-0.001) for s in (-1, 1)],
-  # inflatable raft canisters
-  [cyl(0.0085, 0.03, axis="x", segs=8, at=(x, s*0.088, Z2+0.0135)) for x in (-0.15, -0.11) for s in (-1, 1)],
-  sphere(0.009, segs=8, rings=5, at=(0.075, 0.035, 0.257))
-) | smooth(30) | mat("white_paint", color="#f4f6f8", roughness=0.5, metallic=0)
+  box(0.006, 0.234, 0.032, at=(XA+0.0035, 0, 0.1145)), box(0.006, 0.198, 0.031, at=(XU+0.0035, 0, 0.18)), box(0.005, 0.126, 0.026, at=(0.0578, 0, 0.2305)),
+  # door frames
+  [box(0.034, 0.003, 0.058, at=(x, s*0.1192, 0), z0=ZD) for x in DOORS for s in (-1, 1)],
+  # life-raft canisters on the upper roof
+  [cyl(0.0085, 0.032, axis="x", segs=10, at=(x, s*0.085, Z2+0.0155)) for x in (-0.062, -0.02) for s in (-1, 1)],
+  # white coaming round the aft deck and satellite dome
+  box(0.006, 0.226, 0.006, at=(XS+0.008, 0, 0), z0=ZD), sphere(0.0095, segs=10, rings=6, at=(0.068, 0.036, 0.2605))
+) | smooth(32) | mat("white_paint", color="#f1f4f5", roughness=0.38, metallic=0)
 
-# ---- teal livery
-trim = join(band([0, 0.018], 0.0008),
-  lower(0.083, 0.0895, -0.0012), upper(0.1535, 0.158, -0.0012),
-  loft([(Z2+0.004, [(-0.135,-0.024),(-0.07,-0.024),(-0.055,-0.012),(-0.055,0.012),(-0.07,0.024),(-0.135,0.024)]), (0.243, [(-0.142,-0.02),(-0.092,-0.02),(-0.08,-0.01),(-0.08,0.01),(-0.092,0.02),(-0.142,0.02)])]),
-  # sun-deck benches
-  [box(0.014, 0.075, 0.005, at=(x, s*0.05, Z1+0.018)) for x in (-0.35, -0.3, -0.25) for s in (-1, 1)],
-  [box(0.003, 0.075, 0.014, at=(x-0.007, s*0.05, Z1+0.026)) for x in (-0.35, -0.3, -0.25) for s in (-1, 1)]
-) | smooth(30) | mat("teal_paint", color="#00897b", roughness=0.5, metallic=0)
+# ---- teal livery: boot top, waist stripes, funnel, benches
+def fun(o, x0, x1, w) = [(x0-o,-w*0.75), (x0+0.012,-w-o), (x1-0.022,-w-o), (x1-0.006,-w*0.72), (x1+o,0), (x1-0.006,w*0.72), (x1-0.022,w+o), (x0+0.012,w+o), (x0-o,w*0.75)]
+def bench(x0, x1, s) = [box(x1-x0, 0.026, 0.004, at=((x0+x1)/2, s*0.101, Z1+0.0275)), box(x1-x0, 0.003, 0.02, at=((x0+x1)/2, s*0.1145, Z1+0.039))]
+BENCH = ((-0.238, -0.172), (-0.164, -0.098))
+trim = join(band([0, 0.019], 0.0008),
+  lower(0.0845, 0.0915, -0.0011), upper(0.155, 0.16, -0.0011),
+  loft([(Z2+0.004, fun(0, -0.04, 0.042, 0.025)), (0.232, fun(0, -0.046, 0.026, 0.0225)), (0.246, fun(0, -0.05, 0.017, 0.021))]),
+  [bench(x0, x1, -1) for (x0, x1) in BENCH], bench(BENCH[1][0], BENCH[1][1], 1)
+) | smooth(32) | mat("teal_paint", color="#078a7c", roughness=0.42, metallic=0)
 
 # ---- walking surfaces
+def treads(n) = [box((SX[1]-SX[0])/n+0.004, SY[1]-SY[0]-0.004, 0.004, at=(SX[0]+(SX[1]-SX[0])*(i+0.5)/n, (SY[0]+SY[1])/2, ZD+(Z1+0.0072-ZD)*(i+1)/(n+0.0)-0.002)) for i in range(n)]
 decking = join(
-  loft([ring(u, [ZD-0.003, ZD+0.0012], -0.004) for u in US[0:10]]),
-  extrude2d(plan(-0.4, -0.166, 0.122, 0.001), Z1+0.004, Z1+0.0072),
-  extrude2d(plan(-0.18, 0.18, 0.103, 0.05), Z2+0.004, Z2+0.0068)
-) | mat("deck_coating", color="#8c9a94", roughness=0.85, metallic=0)
+  loft([ring(u, [ZD-0.003, ZD+0.0012], -0.004) for u in US[0:14]]),
+  extrude2d([(XA-0.001,-0.123), (XU+0.004,-0.123), (XU+0.004,0.123), (XA-0.001,0.123)], Z1+0.004, Z1+0.0072),
+  extrude2d(plan(XU-0.011, 0.183, 0.104, 0.046), Z2+0.004, Z2+0.0068),
+  treads(7)
+) | mat("deck_coating", color="#7f918c", roughness=0.9, metallic=0, vary=0)
 
-# ---- dark fittings: rub rail, doors, funnel cap, bollards, bench legs
-def rub(s) = sheet(rows=[[(px(u,z), s*(half(u,z)+0.0008), z) for z in (0.067, 0.0768)] for u in US], t=0.004)
-fittings = join(rub(1), rub(-1), box(0.004, 0.262, 0.008, at=(XS+0.0015, 0, 0.0728)),
-  [box(0.03, 0.003, 0.05, at=(x, s*0.1195, 0), z0=ZD+0.002) for x in (-0.275, 0.1) for s in (-1, 1)],
-  box(0.003, 0.04, 0.05, at=(-0.3455, 0, 0), z0=ZD+0.002), box(0.003, 0.03, 0.045, at=(-0.1655, 0, 0), z0=Z1+0.006),
-  loft([(0.242, [(-0.144,-0.0215),(-0.092,-0.0215),(-0.0785,-0.011),(-0.0785,0.011),(-0.092,0.0215),(-0.144,0.0215)]), (0.249, [(-0.145,-0.021),(-0.094,-0.021),(-0.081,-0.011),(-0.081,0.011),(-0.094,0.021),(-0.145,0.021)])]),
-  [cyl(0.0045, 0.012, segs=6, at=(x, s*y, 0), z0=ZD) for (x, y) in ((-0.425, 0.105), (0.33, 0.06)) for s in (-1, 1)],
-  [box(0.01, 0.004, 0.012, at=(x, s*y, 0), z0=Z1+0.005) for x in (-0.35, -0.3, -0.25) for s in (-1, 1) for y in (0.025, 0.075)],
-  box(0.026, 0.02, 0.012, at=(0.37, 0, 0), z0=ZD)
-) | smooth(30) | mat("dark_fittings", color="#2b3338", roughness=0.7, metallic=0)
+# ---- dark fittings
+def rub(s) = sheet(rows=[[(px(u,z), s*(half(u,z)+0.0008), z) for z in (0.0665, 0.0765)] for u in US], t=0.005)
+def bollard(x, y) = [cyl(0.0032, 0.011, segs=6, at=(x+d, y, 0), z0=ZD) for d in (-0.006, 0.006)] + [box(0.02, 0.0045, 0.002, at=(x, y, ZD+0.009))]
+def anchor(s) = [box(0.003, 0.0035, 0.017, at=(0.437, s*0.0265, 0.077), rot=(s*14, 0, -s*24)), box(0.015, 0.0035, 0.004, at=(0.437, s*0.0245, 0.069), rot=(s*14, 0, -s*24))]
+fittings = join(rub(1), rub(-1), box(0.005, 0.24, 0.0095, at=(XS+0.0005, 0, 0.0715)),
+  # doors
+  [box(0.025, 0.003, 0.05, at=(x, s*0.1203, 0), z0=ZD+0.002) for x in DOORS for s in (-1, 1)],
+  box(0.003, 0.03, 0.053, at=(XA-0.002, -0.022, 0), z0=ZD+0.002), box(0.003, 0.028, 0.047, at=(XU-0.002, 0, 0), z0=Z1+0.007),
+  # stair stringers
+  [tube([(SX[0], y, ZD), (SX[1], y, Z1+0.002)], r=0.0035, segs=4) for y in SY],
+  # funnel cap, exhausts and side louvres
+  loft([(0.245, fun(0.0015, -0.05, 0.0175, 0.022)), (0.252, fun(0.0015, -0.053, 0.0145, 0.0215))]),
+  [cyl(0.0045, 0.012, segs=8, at=(-0.018+d, 0, 0), z0=0.251) for d in (-0.012, 0.006)],
+  [box(0.026, 0.002, 0.0022, at=(-0.012, s*0.0246, z)) for s in (-1, 1) for z in (0.217, 0.222, 0.227)],
+  # mooring gear, windlass, anchors
+  bollard(-0.424, 0.098), bollard(-0.424, -0.098), bollard(0.315, 0.072), bollard(0.315, -0.072),
+  box(0.022, 0.026, 0.009, at=(0.36, 0, 0), z0=ZD), cyl(0.0075, 0.034, axis="y", segs=8, at=(0.36, 0, ZD+0.012)), box(0.05, 0.005, 0.003, at=(0.394, 0, ZD+0.002)),
+  anchor(1), anchor(-1),
+  # bench legs, raft cradles
+  [box(0.004, 0.022, 0.021, at=(x, -0.101, 0), z0=Z1+0.005) for x in (-0.23, -0.18, -0.156, -0.106)], [box(0.004, 0.022, 0.021, at=(x, 0.101, 0), z0=Z1+0.005) for x in (-0.156, -0.106)],
+  [box(0.004, 0.018, 0.006, at=(x+d, s*0.085, 0), z0=Z2+0.004) for x in (-0.062, -0.02) for d in (-0.009, 0.009) for s in (-1, 1)],
+  # wheelhouse visor and wipers
+  loft([(0.2425, plan(0.13, 0.1445, 0.0675, 0.027)), (0.2455, plan(0.13, 0.1465, 0.0685, 0.027))])
+) | smooth(32) | mat("dark_fittings", color="#262d31", roughness=0.62, metallic=0)
 
-# ---- rails, mast and radar
-T = 0.0022
-def bar(a, b) = tube([a, b], r=T*0.6, segs=4)
-def post(x, y, z, h) = box(T, T, h, at=(x, y, 0), z0=z)
-def rail(x0, x1, y, z, h, n) = [bar((x0, y, z+h*k), (x1, y, z+h*k)) for k in (0.55, 1)] + [post(x0+(x1-x0)*i/(n-1), y, z, h) for i in range(n)]
-def railx(x, w, z, h, n) = [bar((x, -w, z+h*k), (x, w, z+h*k)) for k in (0.55, 1)] + [post(x, -w+2*w*i/(n-1), z, h) for i in range(1, n-1)]
-rails = join(
-  rail(-0.398, -0.17, 0.12, Z1+0.005, 0.028, 7), rail(-0.398, -0.17, -0.12, Z1+0.005, 0.028, 7), railx(-0.398, 0.12, Z1+0.005, 0.028, 7),
-  rail(-0.438, -0.35, 0.125, ZD, 0.027, 4), rail(-0.438, -0.35, -0.125, ZD, 0.027, 4), railx(-0.438, 0.125, ZD, 0.027, 7),
-  # mast, yard, radar scanner
-  tube([(0.1, 0, 0.25), (0.092, 0, 0.279)], [0.0035, 0.002], segs=6), box(0.003, 0.05, 0.0025, at=(0.095, 0, 0.268)), box(0.006, 0.034, 0.004, at=(0.112, 0, 0.261)), cyl(0.0025, 0.01, segs=6, at=(0.112, 0, 0), z0=0.251)
-) | mat("rail_metal", color="#d5dbdd", roughness=0.4, metallic=0.25)
+# ---- rails follow a line of points; posts at the points and evenly between
+RH = 0.05
+def bar(a, b, r=0.0013) = tube([a, b], r=r, segs=4)
+def lerp(a, b, t) = (a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t)
+def run(a, b, z, h, n, i0=0, i1=0) = [bar((a[0], a[1], z+h*k), (b[0], b[1], z+h*k), 0.0013 if k < 1 else 0.0018) for k in (0.36, 0.68, 1)] + [box(0.0024, 0.0024, h, at=(lerp(a,b,i/n)[0], lerp(a,b,i/n)[1], 0), z0=z) for i in range(i0, n+1-i1)]
+ZS = Z1+0.006
+rails = join(run((-0.433, -0.113), (-0.433, 0.113), ZD, RH, 4),
+  run((-0.433, -0.113), (GX-GW, -0.129), ZD, RH, 1, 1), run((GX+GW, -0.129), (XA-0.004, -0.129), ZD, RH, 1), run((-0.433, 0.113), (-0.35, 0.129), ZD, RH, 2, 1), run((-0.35, 0.129), (XA-0.004, 0.129), ZD, RH, 2, 1),
+  # sun deck, open at the head of the stair
+  [run((XA, s*0.1215), (XU-0.004, s*0.1215), ZS, RH, 3) for s in (-1, 1)], run((XA, -0.1215), (XA, SY[0]-0.004), ZS, RH, 3, 1),
+  # stair handrails
+  [[bar((SX[0], y, ZD+RH), (SX[1], y, ZS+RH), 0.0018), box(0.0024, 0.0024, RH, at=(SX[0], y, 0), z0=ZD)] for y in SY],
+  # foredeck pulpit, wing rails, flagstaffs
+  [bar((px(u0, ZB), s*half(u0, ZB)*0.96, sheer(u0)+0.012), (px(u1, ZB), s*half(u1, ZB)*0.96, sheer(u1)+0.012), 0.0014) for (u0, u1) in ((0.73, 0.8), (0.8, 0.86), (0.86, 0.91), (0.91, 0.95), (0.95, 0.985)) for s in (-1, 1)],
+  [box(0.002, 0.002, 0.014, at=(px(u, ZB), s*half(u, ZB)*0.96, 0), z0=sheer(u)-0.002) for u in (0.73, 0.8, 0.86, 0.91, 0.95) for s in (-1, 1)],
+  tube([(-0.436, 0, ZD), (-0.442, 0, 0.158)], r=0.0016, segs=5), tube([(0.498, 0, 0.1), (0.503, 0, 0.142)], [0.0016, 0.0012], segs=5),
+  # mast, yard, radar scanner, whip aerials
+  tube([(0.098, 0, 0.252), (0.09, 0, 0.279)], [0.0036, 0.002], segs=6), box(0.003, 0.052, 0.0024, at=(0.0925, 0, 0.27)),
+  box(0.006, 0.036, 0.004, at=(0.113, 0, 0.2632)), cyl(0.003, 0.01, segs=6, at=(0.113, 0, 0), z0=0.253),
+  [tube([(0.06, s*0.06, 0.253), (0.056, s*0.061, 0.278)], r=0.0008, segs=3) for s in (-1, 1)]
+) | mat("rail_metal", color="#cfd7da", roughness=0.32, metallic=0.35)
 
-# ---- lifebuoys
-def buoy(x, y, z) = torus(0.0085, 0.0026, segs=8, rings=4) | rot(90, 0, 0) | move(x, y, z)
-lifebuoys = join([buoy(x, s*0.1215, 0.158) for x in (-0.36, -0.2) for s in (-1, 1)]) | mat("safety_orange", color="#e8602c", roughness=0.6, metallic=0)
+# ---- lifebuoys on the sun-deck rails
+def buoy(x, y, z) = torus(0.0095, 0.0029, segs=10, rings=5) | rot(90, 0, 0) | move(x, y, z)
+lifebuoys = join([buoy(x, s*0.1245, ZS+0.028) for x in (-0.232, -0.116) for s in (-1, 1)]) | mat("safety_orange", color="#e5571f", roughness=0.55, metallic=0)
 
 camera((1.05, -1.15, 0.62), (0.03, 0, 0.1), fov=30)
 render(size=(1400, 900), spp=48)

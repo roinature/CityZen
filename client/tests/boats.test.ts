@@ -402,3 +402,81 @@ test('warehouse freight trucks carry full-size imports and return a different co
   roads.clear();
   fleet.clear();
 });
+
+test('a ferry waits for whoever is on its deck, and takes its passenger on a trip back to a terminal', () => {
+  for (const terminals of [1, 2]) {
+    const room = buildCoastalCity();
+    assert.ok(room.placeBuilding('p1', { x: 21, z: 24 }, BuildingType.WATERFRONT_FERRY).success);
+    if (terminals === 2) assert.ok(room.placeBuilding('p1', { x: 21, z: 44 }, BuildingType.WATERFRONT_FERRY).success);
+    const manager = new BoatManager(new THREE.Scene());
+    // Other ferries may claim a lone terminal's berth; keep the second terminal free to call at.
+    manager.setMaxBoats(terminals === 1 ? 4 : 1);
+    manager.setPierDeckHeight(() => .064);
+    const home = room.state.buildings[0].id;
+    assert.ok(manager.dispatchVesselToBuilding(home, room.state));
+    const ferry = (manager as any).boats[0];
+    ferry.mesh.name = 'passenger-ferry';
+    const sail = (seconds: number, until: () => boolean) => {
+      for (let i = 0; i < seconds * 20 && !until(); i++) manager.update(.05, room.state);
+      return until();
+    };
+    assert.ok(sail(120, () => ferry.phase === 'docked'));
+    assert.equal(ferry.mesh.rotation.x, 0, 'mooring lines hold the deck level');
+    assert.equal(manager.nearestRideable(ferry.x, ferry.z, 1), ferry, 'a moored ferry takes passengers');
+
+    // Standing on the sun deck holds it at the berth.
+    manager.setDeckWalker({ x: ferry.x - .2, z: ferry.z, y: .1612 });
+    sail(60, () => false);
+    assert.equal(ferry.phase, 'docked');
+
+    manager.setDeckWalker(null);
+    manager.setRiding(ferry);
+    assert.ok(sail(5, () => ferry.phase === 'undocking'), 'casts off once the passenger is aboard');
+    assert.equal(manager.canStepAshore(ferry), false);
+    assert.equal(manager.dockedVesselObstacles(), null);
+    assert.ok(sail(20, () => ferry.phase === 'cruising'));
+    assert.equal(ferry.targetBerth.buildingId === home, terminals === 1, 'calls at the other terminal if there is one');
+    assert.ok(sail(200, () => ferry.phase === 'docked'), 'reaches a terminal');
+    assert.equal(manager.getRiding(), ferry);
+    assert.ok(sail(1, () => manager.canStepAshore(ferry)));
+    manager.clear();
+  }
+});
+
+test('a passenger keeps their place on the ferry deck and steps off at the terminal', async () => {
+  const { RideTraveller } = await import('../src/world/explore/RideTraveller.ts');
+  const mesh = new THREE.Group();
+  mesh.name = 'passenger-ferry';
+  mesh.position.set(20, .012, 20);
+  mesh.rotation.y = Math.PI / 2;
+  const ferry = { mesh, x: 20, z: 20, yaw: Math.PI / 2, v: 0 };
+  let riding: unknown = null, moored = false;
+  const boats = {
+    setRiding: (boat: unknown) => { riding = boat; }, getRiding: () => riding,
+    canStepAshore: () => moored, nearestRideable: () => null,
+  };
+  const world = { boats, traffic: { nearestRideable: () => null }, surfaceAt: () => 'water' } as never;
+  const ride = new RideTraveller();
+  // On the sun deck, 0.18 abaft amidships: the ferry points along -Z.
+  ride.board(world, ferry as never, true, { x: 20, z: 20.18 });
+  assert.equal(ride.onDeck, true);
+  let walked = 0;
+  ride.acceptCharacter({ group: new THREE.Group(), reset() {}, walk() { walked++; }, dispose() {} } as never);
+  const input = { lookX: 0, lookY: 0, use: false, action: false } as never;
+  ride.update(.05, input, world);
+  assert.equal(walked, 1);
+  assert.match(ride.prompt()!, /Aboard the ferry/);
+  mesh.position.x = 21; // The boat moves on after the traveller's update.
+  ride.object.updateMatrixWorld();
+  const feet = ride.object.children[0].getWorldPosition(new THREE.Vector3());
+  assert.ok(feet.distanceTo(new THREE.Vector3(21, .012 + .1492, 20.18)) < 1e-6);
+
+  moored = true;
+  assert.match(ride.prompt()!, /step off/);
+  ride.update(.05, { lookX: 0, lookY: 0, use: true, action: false } as never, world);
+  assert.equal(ride.handoff?.kind, 'walk');
+  assert.equal(ride.handoff?.exact, true);
+  assert.ok(Math.abs(ride.handoff!.x - 20) < 1e-6 && Math.abs(ride.handoff!.z - 20.18) < 1e-6);
+  ride.dispose();
+  assert.equal(riding, null);
+});

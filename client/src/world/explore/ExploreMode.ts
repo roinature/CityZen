@@ -1491,7 +1491,7 @@ export class ExploreMode {
         : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
         : candidate instanceof RideTraveller && handoff.target
-        ? (candidate.board(this.world, handoff.target, !!handoff.vessel), true)
+        ? (candidate.board(this.world, handoff.target, !!handoff.vessel, handoff), true)
         : candidate instanceof PlaneTraveller && handoff.plane
         ? candidate.board(this.world, handoff.plane)
         : candidate instanceof WalkTraveller && handoff.parachute
@@ -1512,7 +1512,9 @@ export class ExploreMode {
     } else if (old instanceof WalkTraveller && next instanceof SwimTraveller) {
       next.acceptCharacter(old.takeCharacter().character);
       next.splashIn();
-    } else if ((old instanceof CarTraveller || old instanceof SwimTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
+    } else if (old instanceof WalkTraveller && next instanceof RideTraveller && next.onDeck) {
+      next.acceptCharacter(old.takeCharacter().character);
+    } else if ((old instanceof CarTraveller || old instanceof SwimTraveller || old instanceof RideTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
       const character = old.takeCharacter();
       if (character) next.acceptCharacter(character);
     }

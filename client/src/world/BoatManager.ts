@@ -10,6 +10,7 @@ import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import { createDockedYachtAccess, yachtGangwayLanding } from './SuperyachtDecks.js';
 import { cargoGangwayLanding, createDockedCargoAccess } from './CargoShipDecks.js';
+import { createDockedFerryAccess, ferryGangwayLanding } from './FerryDecks.js';
 import type { DockedVesselAccess } from './VesselDecks.js';
 import { ObstacleMap } from './explore/ObstacleMap.js';
 import { BoatSpray } from './explore/BoatSpray.js';
@@ -60,6 +61,9 @@ const HALT_BASE = 2.5;
 const HALT_PER_STRENGTH = 4;
 const ACCEL = 0.9;
 const BRAKE = 1.4;
+/** Seconds a ferry waits at its terminal for people to come and go, and casts off in once its passenger is aboard. */
+const FERRY_CALL = 18;
+const FERRY_CAST_OFF = 3;
 
 export interface Berth {
   id: string;
@@ -155,6 +159,11 @@ export interface VesselHull {
 function cruiseClearance(kind: BoatKind, berth?: Berth | null): number {
   if (kind === 'cargo') return berth?.buildingType === BuildingType.TRANS_HARBOR ? 2 : 3;
   return kind === 'superyacht' ? 2 : 1;
+}
+
+/** The modelled ferry has decks to walk; the code-built stand-in has none. */
+function isBoardableFerry(boat: Pick<Boat, 'kind' | 'mesh'>): boolean {
+  return boat.kind === 'ferry' && boat.mesh.name === PASSENGER_FERRY_MODEL;
 }
 
 const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -757,8 +766,10 @@ export class BoatManager {
       if (boat.phase !== 'docked' || boat.leaving >= 0) continue;
       const yacht = boat.kind === 'superyacht' && boat.mesh.name === 'superyacht';
       const cargoSide = boat.kind === 'cargo' && boat.mesh.name === CARGO_SHIP_MODEL ? boat.targetBerth?.boardSide : undefined;
-      if (!yacht && !cargoSide) continue;
+      const ferry = isBoardableFerry(boat);
+      if (!yacht && !cargoSide && !ferry) continue;
       const [x, z] = cargoSide ? cargoGangwayLanding(boat.x, boat.z, boat.yaw, cargoSide)
+        : ferry ? ferryGangwayLanding(boat.x, boat.z, boat.yaw)
         : yachtGangwayLanding(boat.x, boat.z, boat.yaw);
       const pierY = this.pierDeckHeight?.(x, z);
       const existing = this.vesselAccess.get(boat);
@@ -768,6 +779,7 @@ export class BoatManager {
       changed ||= existing !== undefined;
       if (pierY === undefined || !Number.isFinite(pierY)) continue;
       const access = cargoSide ? createDockedCargoAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY, cargoSide)
+        : ferry ? createDockedFerryAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY)
         : createDockedYachtAccess(boat.x, boat.z, boat.yaw, boat.mesh.position.y, pierY);
       this.vesselAccess.set(boat, access);
       this.scene.add(access.group);
@@ -784,7 +796,9 @@ export class BoatManager {
     let best: Boat | null = null;
     let bestD = radius * radius;
     for (const boat of this.boats) {
-      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS || this.vesselAccess.has(boat)) continue;
+      if (boat === except || boat.leaving >= 0 || boat.age < FADE_SECONDS) continue;
+      // Moored yachts and cargo ships are only visited; a ferry takes passengers from its deck or the pier.
+      if (this.vesselAccess.has(boat) && boat.kind !== 'ferry') continue;
       const d = (boat.x - x) ** 2 + (boat.z - z) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -797,6 +811,13 @@ export class BoatManager {
   /** Marks the boat the player rides on: it keeps cruising instead of leaving the map. */
   setRiding(boat: Rideable | null): void {
     this.riding = boat && this.boats.includes(boat as Boat) ? boat as Boat : null;
+    const ferry = this.riding;
+    if (ferry?.kind === 'ferry' && ferry.phase === 'docked') ferry.dockTimer = Math.min(ferry.dockTimer, FERRY_CAST_OFF);
+  }
+
+  /** Whether this ferry is moored with its gangway out, so a passenger can walk off. */
+  canStepAshore(boat: Rideable): boolean {
+    return isBoardableFerry(boat as Boat) && this.vesselAccess.has(boat as Boat);
   }
 
   /** The boat being ridden, or null once it has gone. */
@@ -1266,7 +1287,9 @@ export class BoatManager {
           && net.component[b.approachCellX * net.size + b.approachCellZ] === comp
           && Math.hypot(b.approachCellX - startNav[0], b.approachCellZ - startNav[1]) >= 5,
       );
-      if (otherBerths.length > 0 && Math.random() < 0.35) {
+      // A ferry with the player aboard always makes for the next terminal.
+      const calls = boat === this.riding && boat.kind === 'ferry' ? 1 : 0.35;
+      if (otherBerths.length > 0 && Math.random() < calls) {
         const nextBerth = pick(otherBerths);
         const pts = net.findWaterPath(startNav[0], startNav[1], nextBerth.approachCellX, nextBerth.approachCellZ, cruiseClearance(boat.kind, nextBerth));
         if (pts && pts.length >= 2) {
@@ -1279,6 +1302,8 @@ export class BoatManager {
           return;
         }
       }
+
+      if (boat === this.riding && this.returnToTerminal(boat, net, startNav)) return;
 
       const exits = net.edgeGates.filter(g => g.comp === comp && Math.hypot(g.x - startNav[0], g.z - startNav[1]) >= 4);
       const fallback = exits.length > 0 ? exits : net.openWaypoints.filter(w => w.comp === comp);
@@ -1295,6 +1320,30 @@ export class BoatManager {
     }
 
     boat.leaving = 0;
+  }
+
+  /** With no other terminal to call at, a ridden ferry makes a round trip, holding its berth for the way back. */
+  private returnToTerminal(boat: Boat, net: WaterNetwork, from: readonly [number, number]): boolean {
+    if (boat.kind !== 'ferry') return false;
+    const comp = net.component[from[0] * net.size + from[1]];
+    const berth = net.berths.find(b => b.allowedKinds.includes('ferry') && !this.occupiedBerths.has(b.id)
+      && net.component[b.approachCellX * net.size + b.approachCellZ] === comp);
+    if (!berth) return false;
+    const spots = net.openWaypoints.filter(w => w.comp === comp && Math.hypot(w.x - from[0], w.z - from[1]) >= 6);
+    for (let attempt = 0; attempt < 4 && spots.length; attempt++) {
+      const [turn] = spots.splice(Math.floor(Math.random() * spots.length), 1);
+      const out = net.findWaterPath(from[0], from[1], turn.x, turn.z);
+      const back = net.findWaterPath(turn.x, turn.z, berth.approachCellX, berth.approachCellZ);
+      if (!out || !back || out.length < 2 || back.length < 2) continue;
+      this.occupiedBerths.add(berth.id);
+      boat.targetBerth = berth;
+      boat.phase = 'cruising';
+      boat.path = buildPolyPath([[boat.x, boat.z], ...out, ...back.slice(1), [berth.approachX, berth.approachZ]]);
+      boat.s = 0;
+      boat.seg = 0;
+      return true;
+    }
+    return false;
   }
 
   /** Sends a boat to open water elsewhere inside the map; false if there is nowhere to go. */
@@ -1364,7 +1413,9 @@ export class BoatManager {
 
     // A ridden boat never heads off the map: it wanders the water (and calls at ports) instead.
     if (boat === this.riding && boat.phase === 'departing' && this.time >= this.cruiseRetry) {
-      if (!this.cruiseOn(boat, net)) this.cruiseRetry = this.time + 2;
+      // A ferry boarded on its way out to sea turns back to call at a terminal.
+      if (boat.kind === 'ferry') this.beginDeparture(boat, net);
+      if (boat.phase === 'departing' && !this.cruiseOn(boat, net)) this.cruiseRetry = this.time + 2;
     }
 
     if (boat.phase === 'docking' && boat.targetBerth?.straightSlip && boat.s === 0) {
@@ -1416,7 +1467,7 @@ export class BoatManager {
         boat.v = 0;
         boat.cargoVisit = undefined;
         boat.dockTimer = boat.kind === 'superyacht' || boat.targetBerth.boardSide
-          ? 40 + Math.random() * 12 : 7 + Math.random() * 7;
+          ? 40 + Math.random() * 12 : isBoardableFerry(boat) ? FERRY_CALL + Math.random() * 6 : 7 + Math.random() * 7;
       } else if (boat.phase === 'undocking' || boat === this.riding) {
         // A ridden boat sets off again rather than sailing off the map.
         this.beginDeparture(boat, net);
@@ -1496,7 +1547,7 @@ export class BoatManager {
     const pitch = (bow !== undefined && stern !== undefined ? Math.atan2(bow - stern, 2 * halfLen) : Math.cos(phase * 0.92) * spec.bobAmp * 0.8) + (boat.v / spec.speed) * 0.018;
 
     // Mooring lines keep the boarding surfaces level and aligned with the gangway.
-    const levelAtBerth = (boat.kind === 'superyacht' || boat.kind === 'cargo') && boat.phase === 'docked';
+    const levelAtBerth = (boat.kind === 'superyacht' || boat.kind === 'cargo' || isBoardableFerry(boat)) && boat.phase === 'docked';
     boat.mesh.position.set(cx, levelAtBerth ? WATER_Y : ocean ? ocean.heightAt(cx, cz) : WATER_Y + heave, cz);
     boat.mesh.rotation.order = 'YXZ';
     boat.mesh.rotation.y = boat.yaw;

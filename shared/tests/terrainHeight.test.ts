@@ -127,8 +127,11 @@ test('once the region has loaded, neighbouring tiles agree along the edges they 
   // An edge corner is the mean of the cells on both sides of it.
   const cell = (x: number, z: number) => terrainCell(INLAND, x, z).elevation;
   assert.ok(Math.abs(at(home, 64, 10) - (cell(63, 9) + cell(64, 9) + cell(63, 10) + cell(64, 10)) / 4) < 1e-3);
-  // The region's outer edge has nothing beyond it, so only the tile's own cells count there.
-  assert.ok(Math.abs(at(corners(2, 0), 64, 10) - (cell(191, 9) + cell(191, 10)) / 2) < 1e-3);
+  // Towns can grow past the sampled region, where its terrain is mirrored: that edge has cells on both sides too.
+  const outermost = corners(2, 0), beyond = corners(3, 0);
+  assert.equal(cell(192, 10), cell(190, 10));
+  assert.ok(Math.abs(at(outermost, 64, 10) - (cell(191, 9) + cell(192, 9) + cell(191, 10) + cell(192, 10)) / 4) < 1e-3);
+  for (let i = 0; i < TILE_CORNERS; i++) assert.equal(at(outermost, 64, i), at(beyond, 0, i));
 
   // Raised, the ground meets without a step anywhere along the seam.
   const a = buildHeightField(INLAND, undefined, { scale: TRUE_TERRAIN_SCALE });

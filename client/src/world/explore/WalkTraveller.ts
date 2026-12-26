@@ -9,6 +9,7 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
+import { PASSENGER_FERRY_MODEL } from '../PassengerFerry.js';
 import { isMotorcycleModel, loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { vehicleCabin } from '../VehicleCabins.js';
@@ -595,6 +596,7 @@ export class WalkTraveller implements Traveller {
     if (this.bike) return 'E: ride this bike';
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
+    if (this.reach.target.mesh.name === PASSENGER_FERRY_MODEL) return 'E: ride this ferry';
     return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
   }
 

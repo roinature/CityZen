@@ -304,7 +304,7 @@ function buildExpandedWaterfront(type: BuildingType, k: MaritimeKit, w: number, 
 
 /** Meet raised shoreline lots at their landward edge with a continuous ramp. */
 export function connectWaterfrontToShore(model: THREE.Group, type: BuildingType, ground: HeightField, grid?: Grid): void {
-  if (!maritimeDeckExtent(type)) return;
+  if (!maritimeDeckExtent(type) && type !== BuildingType.WATERFRONT_FERRY) return;
   const { d } = BUILDING_DEFS[type].size;
   const shoreEdge = d / 2;
   const yaw = model.rotation.y;
@@ -352,16 +352,85 @@ export function buildMaritimeModel(type: BuildingType, k: MaritimeKit, w: number
   k.group.name = `maritime-${type}`;
   if (type === BuildingType.WATERFRONT_PORT || type === BuildingType.WATERFRONT_MARINA) {
     buildExpandedWaterfront(type, k, w, d, superyachtAccess);
+  } else if (type === BuildingType.WATERFRONT_FERRY) {
+    buildFerryTerminal(k, w, d);
   } else {
     buildLegacyWaterfront(type, k, w, d);
   }
   batchWaterfront(k.group);
 }
 
+/** Recorded walking surfaces, like the port and marina, so passengers can reach the boat on foot. */
+function buildFerryTerminal(k: MaritimeKit, w: number, d: number): void {
+  const shore = -d / 2;
+  const top = MARITIME_DECK_TOP;
+  const boxes: MaritimeCollisionBox[] = [];
+  k.group.userData.collisionBoxes = boxes;
+  const deck = (width: number, depth: number, x: number, z: number, color: number, thickness: number) => {
+    k.box(width, thickness, depth, color, x, top - thickness, z);
+    boxes.push({ x, z, w: width, d: depth, top, walkable: true });
+  };
+  const solid = (width: number, depth: number, x: number, z: number, height: number) =>
+    boxes.push({ x, z, w: width, d: depth, top: top + height });
+
+  deck(w * .98, d, 0, 0, CONCRETE, .18);
+  for (let x = -w / 2 + .35; x < w / 2; x += .55) k.box(.008, .002, d * .98, 0x747b77, x, top, 0);
+
+  for (const slot of maritimeSlots(BuildingType.WATERFRONT_FERRY)) {
+    const bx = slot.alongOffset, bz = shore - slot.outDist;
+    const marker = new THREE.Object3D();
+    marker.name = `berth-${slot.suffix}`; marker.position.set(bx, .012, bz); k.group.add(marker);
+    // A finger pier either side of the boat: rail and bollards outboard, a clear lane beside the hull.
+    const tipZ = bz - .57;
+    const length = shore - tipZ;
+    for (const side of [-1, 1]) {
+      const at = (across: number) => bx + side * across;
+      deck(.22, length + .02, at(.38), (shore + tipZ) / 2 + .01, EDGE, .075);
+      for (const z of [tipZ + .06, bz + .26]) {
+        k.cylinder(.025, .03, .3, STEEL, at(.38), top - .33, z);
+        bollard(k, at(.415), z, top);
+        solid(.105, .09, at(.415), z, .09);
+        k.box(.025, .09, .12, RUBBER, at(.265), top - .095, z);
+      }
+      railing(k, at(.475), (shore + tipZ) / 2, length, 'z', top);
+      solid(.014, length, at(.475), (shore + tipZ) / 2, .18);
+      // The quay edge beyond the fingers is railed too.
+      const edge = w * .49 - .49;
+      railing(k, at(.49 + edge / 2), shore + .03, edge, 'x', top);
+      solid(edge, .014, at(.49 + edge / 2), shore + .03, .18);
+    }
+    // The apron stops just short of the bow.
+    deck(.54, shore - bz - .53 + .01, bx, (bz + .53 + shore + .01) / 2, TIMBER, .06);
+    k.box(.43, .035, .64, STEEL, bx, top + .4, shore + .04);
+    for (const dx of [-.2, .2]) {
+      k.box(.018, .4, .018, STEEL, bx + dx, top, shore - .2);
+      solid(.018, .018, bx + dx, shore - .2, .4);
+    }
+  }
+
+  const cabinZ = d * .125;
+  cabin(k, 0, cabinZ, w * .73, d * .48, .48, 0xb1b6af, top);
+  solid(w * .73 + .04, d * .48 + .05, 0, cabinZ, .52);
+  // A slim projecting canopy on columns shelters the queue for the boat.
+  k.box(w * .82, .025, .4, STEEL, 0, top + .51, -d * .195);
+  for (const x of [-w * .36, w * .36]) {
+    k.box(.024, .51, .024, EDGE, x, top, -d * .295);
+    solid(.024, .024, x, -d * .295, .5);
+  }
+  for (const x of [-w * .47, w * .47]) {
+    lamp(k, x, d * .12, top);
+    solid(.05, .05, x, d * .12, .63);
+  }
+  for (const x of [-w * .34, w * .34]) {
+    k.box(.25, .02, .08, TIMBER, x, top + .045, d * .4);
+    for (const dx of [-.08, .08]) k.box(.018, .045, .06, STEEL, x + dx, top, d * .4);
+    solid(.25, .08, x, d * .4, .065);
+  }
+}
+
 function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d: number): void {
   const cargo = type === BuildingType.TRANS_HARBOR;
   const fishing = type === BuildingType.WATERFRONT_DOCK;
-  const ferry = type === BuildingType.WATERFRONT_FERRY;
   const shore = -d / 2;
   k.box(w * .98, .18, d * .96, CONCRETE, 0, -.06, .02);
   // Expansion joints break up large uninterrupted slabs.
@@ -398,28 +467,22 @@ function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d:
       }
     } else {
       // Open water in the centre; walkable fingers either side of the real boat.
-      const side = ferry ? .33 : .25;
-      const tipZ = bz - (ferry ? .57 : .45);
+      const side = .25;
+      const tipZ = bz - .45;
       for (const dx of [-side, side]) {
         const x = bx + dx;
-        k.box(.12, .075, shore - tipZ + .08, ferry ? EDGE : TIMBER, x, .025, (shore + tipZ) / 2);
+        k.box(.12, .075, shore - tipZ + .08, TIMBER, x, .025, (shore + tipZ) / 2);
         for (const z of [tipZ + .06, bz + .26]) {
           k.cylinder(.025, .03, .32, STEEL, x, -.14, z);
           bollard(k, x, z, .1);
           k.box(.025, .09, .12, RUBBER, x - Math.sign(dx) * .065, .005, z);
         }
-        if (ferry) railing(k, x + Math.sign(dx) * .05, (shore + tipZ) / 2, shore - tipZ, 'z', .1);
       }
       // Gangway meets the bow, leaving the entire arrival channel open.
-      const landingZ = bz + (ferry ? .53 : .38);
+      const landingZ = bz + .38;
       k.box(side * 2 + .12, .06, .16, TIMBER, bx, .04, landingZ);
-      if (ferry) {
-        k.box(.43, .035, .64, STEEL, bx, .52, shore + .04);
-        for (const dx of [-.2, .2]) k.box(.018, .39, .018, STEEL, bx + dx, .13, shore - .2);
-      } else {
-        k.box(.065, .17, .065, EDGE, bx + side, .1, bz + .05);
-        k.box(.04, .025, .04, 0x6f9eaa, bx + side, .27, bz + .05);
-      }
+      k.box(.065, .17, .065, EDGE, bx + side, .1, bz + .05);
+      k.box(.04, .025, .04, 0x6f9eaa, bx + side, .27, bz + .05);
     }
   }
   if (cargo) {
@@ -441,10 +504,10 @@ function buildLegacyWaterfront(type: BuildingType, k: MaritimeKit, w: number, d:
     }
     railing(k, w * .47, .2, d * .7, 'z');
   } else {
-    cabin(k, 0, d * .2, w * .73, d * .48, ferry ? .48 : .36, ferry ? 0xb1b6af : 0xb9b4a4);
+    cabin(k, 0, d * .2, w * .73, d * .48, .36, 0xb9b4a4);
     // A slim projecting canopy, columns and paving replace the chunky toy roof.
-    k.box(w * .82, .025, .4, STEEL, 0, ferry ? .65 : .53, -d * .12);
-    for (const x of [-w * .36, w * .36]) k.box(.024, ferry ? .5 : .38, .024, EDGE, x, .14, -d * .22);
+    k.box(w * .82, .025, .4, STEEL, 0, .53, -d * .12);
+    for (const x of [-w * .36, w * .36]) k.box(.024, .38, .024, EDGE, x, .14, -d * .22);
     for (const x of [-w * .44, w * .44]) lamp(k, x, d * .12);
     railing(k, 0, d * .46, w * .92, 'x');
     for (const x of [-w * .34, w * .34]) {

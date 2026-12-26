@@ -412,3 +412,64 @@ test('cargo gangways connect both quays to the ship viewing deck and back', asyn
     }
   }
 });
+
+test('the ferry terminal can be walked from the shore, and its ferry boarded up to the sun deck and back', async () => {
+  const { BoatManager } = await import('../src/world/BoatManager.ts');
+  const { createServiceModel, modelObstacles } = await import('../src/world/ServiceModels.ts');
+  const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
+  const { connectWaterfrontToShore } = await import('../src/world/MaritimeModels.ts');
+  const { vesselPoint } = await import('../src/world/VesselDecks.ts');
+  for (const facing of ['N', 'S', 'W', 'E'] as const) for (const padY of [0, .1]) {
+    const grid = createEmptyGrid(64);
+    for (let x = 0; x < 64; x++) for (let z = 0; z < 64; z++) {
+      const out = { N: 21 - z, S: z - 40, W: 21 - x, E: x - 40 }[facing];
+      if (out > 0) grid[x][z].terrain = 'water';
+    }
+    const across = facing === 'N' || facing === 'S';
+    const position = { N: { x: 30, z: 20 }, S: { x: 30, z: 40 }, W: { x: 20, z: 30 }, E: { x: 40, z: 30 } }[facing];
+    const building = { id: 'terminal', type: BuildingType.WATERFRONT_FERRY, position, placedBy: 'p', placedAt: 0, orientation: across ? 'EW' as const : 'NS' as const };
+    setGridBuilding(grid, building);
+    const state = { id: 'c', grid, buildings: [building] } as never;
+    const model = createServiceModel(building, CITY_STYLES.classic, grid);
+    model.position.y = padY;
+    connectWaterfrontToShore(model, building.type, { heightAt: () => 0 } as never, grid);
+    const pier = new ObstacleMap(64, modelObstacles(model));
+
+    const boats = new BoatManager(new THREE.Scene());
+    boats.setMaxBoats(1);
+    boats.setPierDeckHeight((x, z) => pier.walkableTopAt(x, z, Infinity));
+    assert.ok(boats.dispatchVesselToBuilding(building.id, state));
+    const ferry = (boats as any).boats[0];
+    ferry.mesh.name = 'passenger-ferry'; // Node has no model loader; the decks are the model's.
+    for (let i = 0; i < 2400 && ferry.phase !== 'docked'; i++) boats.update(.05, state);
+    assert.equal(ferry.phase, 'docked');
+    assert.ok(boats.canStepAshore(ferry));
+
+    const world = new ExploreWorld({} as never, boats, {} as never, () => pier);
+    world.sync(state);
+    const walker = Object.create(WalkTraveller.prototype);
+    // From the street behind the terminal, past the cabin, out along the finger, over the gangway and up the stair.
+    const route = [[3.9, 0], [2.7, 0], [2.7, 1.25], [1.3, 1.25], [1.3, .316], [-.372, .316], [-.372, .06], [-.38, -.069], [-.24, -.069], [-.2, 0], [-.135, 0]];
+    let feet = .01;
+    const follow = (path: number[][]) => {
+      for (let i = 1; i < path.length; i++) {
+        const [a, b] = path[i - 1], [c, d] = path[i];
+        const steps = Math.ceil(Math.hypot(c - a, d - b) / .003);
+        for (let step = 1; step <= steps; step++) {
+          const along = a + (c - a) * step / steps, side = b + (d - b) * step / steps;
+          const [x, z] = vesselPoint(ferry.x, ferry.z, ferry.yaw, along, side);
+          assert.equal(walker.blocked(world, x, z, feet), false, `${facing}, pad ${padY}: blocked at ${along.toFixed(3)}, ${side.toFixed(3)}, feet ${feet.toFixed(3)}`);
+          feet = Math.max(world.groundY(x, z), world.obstacles.walkableTopAt(x, z, feet + .06));
+        }
+      }
+    };
+    follow(route);
+    assert.ok(Math.abs(feet - (.012 + .1492)) < 1e-6, 'stands on the sun deck');
+    for (const [along, side] of [[-.43, 0], [-.39, -.12], [-.29, .12], [-.2, .11], [-.09, 0]]) {
+      const [x, z] = vesselPoint(ferry.x, ferry.z, ferry.yaw, along, side);
+      assert.equal(walker.blocked(world, x, z, along > -.27 ? .1612 : .0872), true, `rail or wall at ${along}, ${side}`);
+    }
+    follow(route.slice().reverse());
+    boats.clear();
+  }
+});
