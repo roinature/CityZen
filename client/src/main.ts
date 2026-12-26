@@ -3050,7 +3050,7 @@ window.addEventListener('keydown', (e) => {
   // In a shop or on the map, the keys are the gallery's or the map's.
   if (exploreMode.isShopping() || exploreMode.isMapOpen() || exploreMode.isWheelOpen()) return;
   const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
-  if (exploreKey) {
+  if (exploreKey && !(e.code === 'KeyC' && exploreMode.isActive() && exploreMode.getKind() === 'swim')) {
     toggleExplore(exploreKey);
     return;
   }
@@ -3151,6 +3151,7 @@ function gameLoop(now = performance.now()): void {
   ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
   // Paused, the sky's own clock stands still with everything else.
   dayCycle.update(deltaTime, cityState?.clock ?? null);
+  const underwater = exploreMode.isActive() ? exploreMode.underwaterState() : { active: false, depth: 0 };
   const weatherIndoors = exploreMode.isActive() && exploreMode.indoorsKey() !== null;
   weatherCtx.camera = sceneManager.camera;
   weatherCtx.focusTarget = cameraController.getTarget();
@@ -3158,11 +3159,13 @@ function gameLoop(now = performance.now()): void {
   weatherCtx.night = dayCycle.night;
   weatherCtx.golden = dayCycle.golden;
   weatherCtx.season = cityState ? getCropSeason(cityState.clock.gameDay) : 'spring';
-  weatherCtx.indoors = weatherIndoors;
+  weatherCtx.indoors = weatherIndoors || underwater.active;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
   lighting.setWeather(weatherSystem.getLightingSnapshot());
+  lighting.setUnderwater(underwater.active, underwater.depth);
   sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors);
   lighting.setSky(dayCycle.sunDir, dayCycle.night, dayCycle.golden);
+  sceneManager.setUnderwater(underwater.active, underwater.depth, dayCycle.night);
   if (dayCycle.isNight !== isNight) setNightScenery(dayCycle.isNight);
   const time = formatHour(dayCycle.hour);
   if (time !== shownTime) secondaryToolbar.setTimeOfDay(shownTime = time);

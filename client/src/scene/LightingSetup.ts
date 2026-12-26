@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DEFAULT_GRID_SIZE, CELL_SIZE } from '@cityzen/shared';
 import { SKY_GLSL } from './skyShader.js';
 import type { WeatherLightingSnapshot } from './WeatherSystem.js';
+import { computeUnderwaterFogParams } from '../world/explore/UnderwaterEnvironment.js';
 
 export interface LightingControls {
   /** Switches lamps and lit windows baked into materials on or off. */
@@ -13,6 +14,8 @@ export interface LightingControls {
   setSky(sunDir: THREE.Vector3, night: number, golden: number): void;
   /** Applies weather atmosphere modulation (cloud cover, sun dimming, tint, lightning). */
   setWeather(weather: Readonly<WeatherLightingSnapshot>): void;
+  /** Modulates sky visibility, background, and lighting tint while the camera is underwater. */
+  setUnderwater(active: boolean, depth?: number): void;
   /** Drifts the clouds. Call once per frame. */
   update(deltaTime: number): void;
   /** 0 day .. 1 night. */
@@ -192,6 +195,12 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
 
   let night = 0;
   let elapsed = 0;
+  let underwaterActive = false;
+  let underwaterDepth = 0;
+  const uwSunTint = new THREE.Color(0x6bd8ee);
+  const uwHemiSky = new THREE.Color(0x3ba8c8);
+  const uwHemiGround = new THREE.Color(0x0a3448);
+  const uwFogColor = new THREE.Color();
   const lightDir = new THREE.Vector3();
   const placed = new THREE.Vector3(0, -1, 0);
   const weatherBgScratch = new THREE.Color();
@@ -269,6 +278,23 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
       scene.environment = t > 0.5 ? nightEnv : dayEnv;
       scene.environmentIntensity = lerp(0.9, 0.35, t) * lerp(1.0, 0.62, weatherState.cloudDarkness);
     }
+
+    // Underwater view: hide the above-water sky dome, match background to underwater fog,
+    // and bathe the scene in filtered turquoise-blue light that deepens smoothly with depth.
+    sky.mesh.visible = !underwaterActive;
+    if (underwaterActive) {
+      const depthT = THREE.MathUtils.clamp(underwaterDepth / 1.8, 0, 1);
+      computeUnderwaterFogParams(underwaterDepth, t, uwFogColor);
+      background.copy(uwFogColor);
+      sun.intensity *= lerp(0.76, 0.44, depthT);
+      sun.color.lerp(uwSunTint, lerp(0.55, 0.78, depthT));
+      ambient.intensity = Math.max(ambient.intensity, lerp(0.28, 0.14, t));
+      ambient.color.lerp(uwHemiSky, 0.72);
+      hemi.intensity *= lerp(0.92, 0.68, depthT);
+      hemi.color.lerp(uwHemiSky, 0.75);
+      hemi.groundColor.lerp(uwHemiGround, 0.85);
+      if (dayEnv && nightEnv) scene.environmentIntensity *= lerp(0.45, 0.25, depthT);
+    }
   }
 
   apply(START_SUN, 0, 0);
@@ -299,7 +325,12 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
       apply(sunDirection, t, golden);
     },
 
-    setWeather(weather: Readonly<WeatherLightingSnapshot>): void {
+    setUnderwater(active: boolean, depth = 0): void {
+      underwaterActive = active;
+      underwaterDepth = active ? Math.max(0, depth) : 0;
+    },
+
+        setWeather(weather: Readonly<WeatherLightingSnapshot>): void {
       weatherState.cloudCover = weather.cloudCover;
       weatherState.cloudDarkness = weather.cloudDarkness;
       weatherState.sunMultiplier = weather.sunMultiplier;
