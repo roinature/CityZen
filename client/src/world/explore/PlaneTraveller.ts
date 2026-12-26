@@ -332,6 +332,23 @@ export class LandedPlaneStore {
     }
   }
 
+  shift(dx: number, dz: number): void {
+    const wx = dx * CELL_SIZE;
+    const wz = dz * CELL_SIZE;
+    for (const p of this.parked.values()) {
+      p.x -= dx;
+      p.z -= dz;
+      p.group.position.x -= wx;
+      p.group.position.z -= wz;
+    }
+    for (const g of this.gliding) {
+      g.x -= dx;
+      g.z -= dz;
+      g.group.position.x -= wx;
+      g.group.position.z -= wz;
+    }
+  }
+
   clear(): void {
     for (const p of this.parked.values()) p.dispose();
     this.parked.clear();
@@ -674,12 +691,13 @@ export class PlaneTraveller implements Traveller {
   private pose(): void {
     const wx = this.x * CELL_SIZE;
     const wz = this.z * CELL_SIZE;
-    this.craft.position.set(wx, this.y, wz);
+    this.object.position.set(wx, this.y, wz);
+    this.craft.position.set(0, 0, 0);
     this.craft.rotation.y = this.yaw;
     this.pitchGroup.rotation.z = this.pitch;
     this.rollGroup.rotation.x = this.roll;
 
-    this.shadow.position.set(wx, this.floor + 0.015, wz);
+    this.shadow.position.set(0, this.floor + 0.015 - this.y, 0);
     this.shadow.rotation.y = this.yaw;
     const fade = Math.max(0, 1 - this.altitude / 4.5);
     this.shadow.visible = fade > 0.02;

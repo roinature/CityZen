@@ -32,7 +32,9 @@ export class FlyTraveller implements Traveller {
   private tilt = new THREE.Group();
   private rotor: THREE.Object3D = new THREE.Group();
   private tailRotor: THREE.Object3D = new THREE.Group();
-  private shadow = createContactShadow();
+  private shadow = typeof document !== 'undefined'
+    ? createContactShadow()
+    : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
   x = 0;
   z = 0;
   y = 0;
@@ -224,13 +226,14 @@ export class FlyTraveller implements Traveller {
 
   private pose(pitch: number, roll: number): void {
     const ease = 0.12;
-    this.craft.position.set(this.x * CELL_SIZE, this.y, this.z * CELL_SIZE);
+    this.object.position.set(this.x * CELL_SIZE, this.y, this.z * CELL_SIZE);
+    this.craft.position.set(0, 0, 0);
     this.craft.rotation.y = this.yaw;
     this.tilt.rotation.z += (pitch - this.tilt.rotation.z) * ease;
     this.tilt.rotation.x += (roll - this.tilt.rotation.x) * ease;
     // The shadow lies on whatever is below, fading with height.
     const height = this.y - this.floor;
-    this.shadow.position.set(this.x * CELL_SIZE, this.floor - SKIDS + 0.008, this.z * CELL_SIZE);
+    this.shadow.position.set(0, this.floor - SKIDS + 0.008 - this.y, 0);
     this.shadow.rotation.y = this.yaw;
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 / (1 + height * 0.6);
   }

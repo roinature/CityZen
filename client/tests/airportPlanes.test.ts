@@ -266,3 +266,51 @@ test('skydiving starts in true horizontal freefall and only opens the parafoil w
   plane.dispose();
   walker.parachuteCanopy.dispose();
 });
+
+test('PlaneTraveller and FlyTraveller keep their world position aligned after crossing a city border (rebase)', async () => {
+  const { FlyTraveller } = await import('../src/world/explore/FlyTraveller.ts');
+  const world = makeWorld();
+  const dx = 100;
+  const dz = 0;
+  const shift = new THREE.Vector3(dx * CELL_SIZE, 0, dz * CELL_SIZE);
+
+  // PlaneTraveller: cross border at x = 102, rebase by dx = 100, then update.
+  const plane = new PlaneTraveller({ kind: 'airliner', livery: 0x0f7a5c });
+  plane.place(world, 102, 40, false, { yaw: 0, y: 10 });
+  plane.x -= dx;
+  plane.z -= dz;
+  plane.object.position.sub(shift);
+  plane.object.updateMatrixWorld(true);
+  const craftBefore = new THREE.Vector3();
+  plane.object.children[0].getWorldPosition(craftBefore);
+  assert.ok(Math.abs(craftBefore.x - plane.x * CELL_SIZE) < 1e-4, 'plane stays at rebased X immediately on rebase');
+
+  plane.update(1 / 30, idle, world);
+  plane.object.updateMatrixWorld(true);
+  const craftAfter = new THREE.Vector3();
+  plane.object.children[0].getWorldPosition(craftAfter);
+  assert.ok(Math.abs(craftAfter.x - plane.x * CELL_SIZE) < 1e-4, 'plane does not double-shift after update');
+  assert.ok(Math.abs(craftAfter.y - plane.y) < 1e-4, 'plane stays at its altitude after update');
+  plane.dispose();
+
+  // FlyTraveller: same border rebase check.
+  const heli = new FlyTraveller('scout');
+  heli.place(world, 102, 40, false, { yaw: 0, y: 8 });
+  heli.x -= dx;
+  heli.z -= dz;
+  heli.object.position.sub(shift);
+  heli.update(1 / 30, idle, world);
+  heli.object.updateMatrixWorld(true);
+  const heliAfter = new THREE.Vector3();
+  heli.object.children[0].getWorldPosition(heliAfter);
+  assert.ok(Math.abs(heliAfter.x - heli.x * CELL_SIZE) < 1e-4, 'helicopter does not double-shift after rebase');
+  heli.dispose();
+
+  // LandedPlaneStore: parked and gliding planes shift with the rebase.
+  const store = new LandedPlaneStore();
+  store.park({ kind: 'airliner', livery: 0x0f7a5c, x: 105, z: 40, y: 0.02, yaw: 0 });
+  store.shift(dx, dz);
+  assert.ok(store.nearest(5, 40, 0.5), 'parked plane is found at rebased coordinates');
+  assert.equal(store.nearest(105, 40, 0.5), null, 'parked plane is no longer at old coordinates');
+  store.clear();
+});

@@ -1678,6 +1678,7 @@ export class ExploreMode {
     this.camLook.sub(shift);
     // Moved now, not next frame: the new town may be drawn before the trip moves again.
     traveller.object.position.sub(shift);
+    this.landedPlanes.shift(dx, dz);
     this.sceneManager.camera.position.sub(shift);
     this.sceneManager.camera.updateMatrixWorld();
     this.gunfire.clear();
