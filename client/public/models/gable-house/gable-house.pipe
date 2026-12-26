@@ -1,5 +1,6 @@
 # CityZen low-density gable house: modules that are placed, stretched, tinted and instanced per lot.
-# Each is modelled in its own unit frame (x across, y up, z out toward the front). A part is <module>__<n>.
+# Each is modelled in its own unit frame (x across, y up, z out toward the front). A part is <module>__<n>
+# ('-' written '_'); scripts/build-gable-house.mjs packs them into GableHouseModules.ts for GableHouse.ts.
 def B(x, y, z, w, h, d) = box(w, d, h, at=(x, -z, y + h/2))
 def XY(pts, z0, z1) = extrude2d(pts, z0=z0, z1=z1) | rot(90, 0, 0)
 W = "#ffffff"

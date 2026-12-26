@@ -84,9 +84,11 @@ test('entrances and balconies face the only street in all four directions and cl
     const unit = city['layOut'](placed, roads, options)[0];
     assert.equal(unit.residential!.facing, facing);
     city.rebuild(placed, roads, options);
-    const entries = city.group.getObjectByName('residential-entries') as THREE.InstancedMesh;
+    // A gable house has a modelled door; the others draw theirs as the box after its frame.
+    const modelled = city.group.getObjectByName('gable-house-door') as THREE.InstancedMesh | undefined;
+    const entries = modelled ?? city.group.getObjectByName('residential-entries') as THREE.InstancedMesh;
     const matrix = new THREE.Matrix4();
-    entries.getMatrixAt(1, matrix); // Door, after its frame.
+    entries.getMatrixAt(modelled ? 0 : 1, matrix);
     const door = new THREE.Vector3().setFromMatrixPosition(matrix).divideScalar(CELL_SIZE);
     const entrance = city.getFootprints()[0].entrance!;
     assert.ok(entrance, 'Generated homes expose an enterable door');

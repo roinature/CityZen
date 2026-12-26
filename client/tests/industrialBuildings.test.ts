@@ -77,7 +77,7 @@ test('silos block the way, and stand in the town seen from afar', () => {
     }
   }
   assert.ok(silos > 0);
-  for (const name of ['sawtooth-roofs', 'vault-roofs', 'gable-roofs-z', 'conveyors', 'round-tanks']) assert.ok(city.group.getObjectByName(name), name);
+  for (const name of ['sawtooth-roofs', 'vault-roofs', 'works-gables', 'conveyors', 'round-tanks']) assert.ok(city.group.getObjectByName(name), name);
   city.clear();
   assert.equal(city.group.children.length, 0);
 });

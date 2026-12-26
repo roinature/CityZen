@@ -10,6 +10,7 @@ import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseC
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, COURTYARD_LAWN_DROP as GARDEN_LAWN_DROP, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
+import { GABLE_CREST, gableHouseBounds, gableHouseGeometry, layoutGableHouse, type GableHouseBlock, type GableHouseModule } from './GableHouse.js';
 import { CORNER_SHOP_HEIGHT, cornerShopGeometry, cornerShopMaterial, layoutCornerShop } from './CornerShop.js';
 import {
   COMMERCIAL_BLOCK_HEIGHT, commercialBlockDoor, commercialBlockGeometry, commercialBlockMaterial, layoutCommercialBlock,
@@ -204,7 +205,8 @@ interface Part {
 function roofHeight(unit: Unit, width: number, depth: number, block?: Block): number {
   if (block?.roof !== undefined) return block.roof;
   if (unit.liveDesign || unit.haussmann || unit.rowhouse || unit.cottage || unit.corner || unit.chineseCorner) return 0;
-  if (unit.kind === HOUSE) return unit.residential?.family === 'flat' ? 0.09 : Math.min(width, depth) * 0.46;
+  if (unit.kind === HOUSE) return unit.residential?.family === 'flat' ? 0.09
+    : Math.min(width, depth) * 0.46 + (unit.residential?.family === 'gable' ? GABLE_CREST : 0);
   return unit.residential ? 0.18 : 0.12;
 }
 
@@ -1855,8 +1857,7 @@ export class CityBuildings {
     const walls: RoofDraft[] = [];
     const slabs: RoofDraft[] = [];
     const hips: RoofDraft[] = [];
-    const gablesX: RoofDraft[] = [];
-    const gablesZ: RoofDraft[] = [];
+    const worksGables: RoofDraft[] = [];
     const entries: RoofDraft[] = [];
     const complexEntries: RoofDraft[] = [];
     const serviceEntries: RoofDraft[] = [];
@@ -1911,7 +1912,7 @@ export class CityBuildings {
       const part = (list: RoofDraft[], y: number, w: number, h: number, d: number, color: number, x = u.x, z = u.z) =>
         list.push({ unit: u, x, y, z, w, h, d, color });
       if (u.residential) {
-        const lists = { walls, slabs, hips, gablesX, gablesZ, entries, balconies, stacks };
+        const lists = { walls, slabs, hips, entries, balconies, stacks };
         for (const block of u.blocks ?? [undefined]) this.addResidential(u, style, lists, block);
         continue;
       }
@@ -1922,7 +1923,7 @@ export class CityBuildings {
             draft.matrix = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(w, h, d)).setPosition(x, foot + y, z);
           }
           if (shape === 'office') draft.facade = [SHOP, CIVIC_FACADE];
-          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: gablesZ, saw: saws, vault: vaults, belt: belts, sphere: spheres })[shape].push(draft);
+          ({ wall: walls, office: walls, box: slabs, drum: drums, cone: caps, gable: worksGables, saw: saws, vault: vaults, belt: belts, sphere: spheres })[shape].push(draft);
         }
         continue;
       }
@@ -2009,6 +2010,40 @@ export class CityBuildings {
         batch.push({ unit, matrix, x: unit.x, y: foot, z: unit.z, w: unit.w, h: unit.h, d: unit.d, color: part.color });
       }
     }
+    // Gable houses keep their shader-drawn walls; everything on them is modelled.
+    const gableHouses = new Map<string, { module: GableHouseModule; drafts: RoofDraft[] }>();
+    for (const unit of units) {
+      if (unit.residential?.family !== 'gable' || unit.liveDesign) continue;
+      const { facing } = unit.residential;
+      const [fx, fz] = SIDES[facing];
+      // The layout has its street toward +z.
+      const blocks = (unit.blocks ?? [undefined]).map((block): GableHouseBlock => {
+        const b = block ?? unit;
+        const dx = b.x - unit.x, dz = b.z - unit.z;
+        const w = fx ? b.d : b.w, d = fx ? b.w : b.d;
+        const door = block ? block.door : 0;
+        return {
+          x: dx * fz - dz * fx, z: dx * fx + dz * fz, w, d, h: unit.h,
+          // The wings of a shaped house have their ridges along their longer sides.
+          alongX: block ? w >= d : false,
+          door: door === undefined ? undefined : -door,
+        };
+      });
+      const home = new THREE.Matrix4().makeRotationY((1 - facing) * Math.PI / 2).setPosition(unit.x, 0, unit.z);
+      for (const part of layoutGableHouse(blocks, foot, unit.wall, pick(style.houseRoofs, unit.seed), unit.seed)) {
+        const matrix = new THREE.Matrix4().makeRotationY(part.yaw)
+          .scale(new THREE.Vector3(part.sx, part.sy, part.sz)).setPosition(part.x, part.y, part.z).premultiply(home);
+        // Roofs are named by the way their ridges run in the world.
+        const ridgeX = Math.abs(matrix.elements[8]) > Math.abs(matrix.elements[10]);
+        const name = part.module === 'roof' ? `gable-roofs-${ridgeX ? 'x' : 'z'}`
+          : part.module === 'chimney' ? 'chimneys' : `gable-house-${part.module}`;
+        let batch = gableHouses.get(name);
+        if (!batch) gableHouses.set(name, batch = { module: part.module, drafts: [] });
+        const bounds = gableHouseBounds(part.module).applyMatrix4(matrix);
+        const size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
+        batch.drafts.push({ unit, matrix, x: centre.x, y: bounds.min.y, z: centre.z, w: size.x, h: size.y, d: size.z, color: part.color });
+      }
+    }
     for (const unit of units) {
       if (unit.rowhouse) batchModules(unit, layoutRowhouse(unit.rowhouse.design, unit.rowhouse.stage), rows);
       if (unit.chineseCorner) batchModules(unit, layoutChineseCorner(unit.chineseCorner.design, unit.chineseCorner.stage), chineseCorners);
@@ -2021,6 +2056,9 @@ export class CityBuildings {
         batchModules(unit, layoutCommercialBlock(sideways ? unit.d : unit.w, sideways ? unit.w : unit.d, foot, unit.wall), commercialBlocks);
       }
     }
+    for (const [name, { module, drafts }] of gableHouses)
+      add(name, () => gableHouseGeometry(module), () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), drafts,
+        kitLevels(drafts));
     for (const [module, drafts] of rows)
       add('brick-rowhouse-' + module, () => rowhouseModuleGeometry(module), () => rowhouseMaterial(this.night), drafts,
         { simpler: () => [rowhouseModuleGeometry(module, 1), rowhouseModuleGeometry(module, 2)] });
@@ -2182,8 +2220,7 @@ export class CityBuildings {
       shape.moveTo(-0.5, 0); shape.lineTo(0.5, 0); shape.lineTo(0, 1); shape.closePath();
       return new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, steps: 1 }).translate(0, 0, -0.5);
     };
-    add('gable-roofs-z', gable, plain, gablesZ);
-    add('gable-roofs-x', () => gable().rotateY(Math.PI / 2), plain, gablesX);
+    add('works-gables', gable, plain, worksGables);
     add('sawtooth-roofs', () => worksRoofGeometry('saw'), plain, saws);
     add('vault-roofs', () => worksRoofGeometry('vault'), plain, vaults);
     add('conveyors', () => worksRoofGeometry('belt'), plain, belts);
@@ -2192,7 +2229,7 @@ export class CityBuildings {
     add('complex-entries', box, plain, complexEntries);
     add('service-entries', box, plain, serviceEntries);
     add('residential-balconies', box, plain, balconies);
-    add('chimneys', box, plain, stacks);
+    add('roof-stacks', box, plain, stacks);
     add('roof-kit', box, plain, kit);
     add('roof-drums', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 12).translate(0, 0.5, 0), plain, drums);
     add('roof-caps', () => new THREE.ConeGeometry(0.5, 1, 12).translate(0, 0.5, 0), plain, caps);
@@ -2201,7 +2238,7 @@ export class CityBuildings {
 
   /** Residential parts share their unit's growth, preview clearance and disposal lifecycle. */
   private addResidential(u: Unit, style: CityStyle, lists: Record<
-    'walls' | 'slabs' | 'hips' | 'gablesX' | 'gablesZ' | 'entries' | 'balconies' | 'stacks', RoofDraft[]
+    'walls' | 'slabs' | 'hips' | 'entries' | 'balconies' | 'stacks', RoofDraft[]
   >, block?: Block): void {
     const { family, facing } = u.residential!;
     const [fx, fz] = SIDES[facing];
@@ -2236,13 +2273,13 @@ export class CityBuildings {
         foot + mainHeight + 0.025, 0.018, 0.08, setback, trim);
     }
 
-    if (family === 'cottage' || family === 'gable') {
-      // Each block of a shaped house has its ridge along its longer side.
-      const roof = family === 'cottage' ? lists.hips : (block ? b.w >= b.d : fx) ? lists.gablesX : lists.gablesZ;
-      part(roof, b.x, foot + u.h, b.z, b.w * 1.14, Math.min(b.w, b.d) * 0.46, b.d * 1.14, roofColor);
+    // A gable house's roof, chimney and entrance are modelled (see GableHouse).
+    const modelled = family === 'gable';
+    if (family === 'cottage') {
+      part(lists.hips, b.x, foot + u.h, b.z, b.w * 1.14, Math.min(b.w, b.d) * 0.46, b.d * 1.14, roofColor);
       if (doorAt !== undefined) part(lists.stacks, b.x + b.w * 0.24, foot + u.h, b.z + b.d * 0.16,
         0.06, Math.min(b.w, b.d) * 0.42, 0.06, 0x8a6a58);
-    } else {
+    } else if (!modelled) {
       const top = foot + u.h;
       const rd = depth - setback;
       front(lists.slabs, 0, -setback / 2, top, span + 0.035, 0.025, rd + 0.035, trim);
@@ -2262,15 +2299,10 @@ export class CityBuildings {
     if (doorAt !== undefined) {
       const doorW = Math.min(house ? 0.105 : 0.14, span * 0.32);
       const doorH = Math.min(house ? 0.23 : 0.26, mainHeight * 0.72);
-      front(lists.entries, doorAt, depth / 2 + 0.007, foot, doorW + 0.03, doorH + 0.02, 0.025, trim);
-      front(lists.entries, doorAt, depth / 2 + 0.022, foot + 0.004, doorW, doorH, 0.008, 0x29383f);
-      front(lists.entries, doorAt + doorW * 0.32, depth / 2 + 0.028, foot + doorH * 0.42, 0.008, 0.025, 0.008, 0xc5b48b);
-      if (family === 'gable') {
-        front(fx ? lists.gablesX : lists.gablesZ, doorAt, depth / 2 + 0.04,
-          foot + doorH + 0.025, doorW + 0.1, 0.06, 0.15, roofColor);
-        for (const side of [-1, 1]) front(lists.entries, doorAt + side * (doorW / 2 + 0.025), depth / 2 + 0.085,
-          foot, 0.014, doorH + 0.025, 0.014, trim);
-      } else {
+      if (!modelled) {
+        front(lists.entries, doorAt, depth / 2 + 0.007, foot, doorW + 0.03, doorH + 0.02, 0.025, trim);
+        front(lists.entries, doorAt, depth / 2 + 0.022, foot + 0.004, doorW, doorH, 0.008, 0x29383f);
+        front(lists.entries, doorAt + doorW * 0.32, depth / 2 + 0.028, foot + doorH * 0.42, 0.008, 0.025, 0.008, 0xc5b48b);
         front(lists.entries, doorAt, depth / 2 + 0.04, foot + doorH + 0.025, doorW + 0.075, 0.025, 0.1, trim);
       }
       if (u.cells) {
