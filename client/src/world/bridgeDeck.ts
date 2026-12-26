@@ -1,4 +1,5 @@
 import {
+  canDockBoats,
   getEffectiveSize,
   isRailTrack,
   isRoadDrivable,
@@ -17,8 +18,16 @@ import {
 
 /** Height of a water bridge deck over the water, in world units: clear of the tallest ship. */
 export const DECK_HEIGHT = 1.1;
+/** Height of a deck over a pond or creek no vessel sails on (~2.4 m). */
+export const LOW_DECK_HEIGHT = 0.2;
 /** Cells of road on land that climb up to a water bridge deck. */
 const RAMP_CELLS = 4;
+/** The same for a low deck, which needs a much shorter climb. */
+const LOW_RAMP_CELLS = 2;
+/** Shortest trip a passing boat makes, in cells (see BoatManager.spawnBoat). */
+export const MIN_BOAT_TRIP = 12;
+/** How far from a dock's footprint its boats may moor, in cells. */
+const DOCK_REACH = 3;
 /** Cells along a bridge from one pier to the next. Ships sail between them. */
 export const PIER_SPACING = 4;
 /** Where the water is. */
@@ -73,6 +82,58 @@ export function hasBridgePier(
   const ns = same(x, z - 1) || same(x, z + 1);
   const alongX = ew !== ns ? ew : (building.orientation ?? 'EW') === 'EW';
   return (alongX ? x : z) % PIER_SPACING === 0;
+}
+
+/**
+ * Finds which water vessels can sail on, so that only its bridges stand ship-high.
+ * Boats either cross between open cells (water on all four sides) at least
+ * MIN_BOAT_TRIP apart, or call at a dock. Bridges are ignored here, which can only
+ * make a stretch of water look more navigable than it is, never less.
+ */
+function findSailableWater(
+  buildings: readonly PlacedBuilding[],
+  n: number,
+  isWater: (x: number, z: number) => boolean,
+): (x: number, z: number) => boolean {
+  const nearDock = new Set<number>();
+  for (const b of buildings) {
+    if (!canDockBoats(b.type)) continue;
+    const { w, d } = getEffectiveSize(b.type, b.orientation);
+    for (let x = Math.max(0, b.position.x - DOCK_REACH); x < Math.min(n, b.position.x + w + DOCK_REACH); x++) {
+      for (let z = Math.max(0, b.position.z - DOCK_REACH); z < Math.min(n, b.position.z + d + DOCK_REACH); z++) {
+        nearDock.add(x * n + z);
+      }
+    }
+  }
+  const inside = (x: number, z: number) => x >= 0 && z >= 0 && x < n && z < n;
+  // Past the map's edge is open water.
+  const open = (x: number, z: number) => !inside(x, z) || isWater(x, z);
+  /** 0 = not visited, 1 = too small to sail, 2 = sailable. */
+  const known = new Uint8Array(n * n);
+  return (sx, sz) => {
+    const start = sx * n + sz;
+    if (known[start]) return known[start] === 2;
+    const body = [start];
+    known[start] = 1;
+    let docked = false;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < body.length; i++) {
+      const x = Math.floor(body[i] / n), z = body[i] % n;
+      docked ||= nearDock.has(body[i]);
+      if (open(x - 1, z) && open(x + 1, z) && open(x, z - 1) && open(x, z + 1)) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+      }
+      for (const [nx, nz] of [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]]) {
+        if (!inside(nx, nz) || known[nx * n + nz] || !isWater(nx, nz)) continue;
+        known[nx * n + nz] = 1;
+        body.push(nx * n + nz);
+      }
+    }
+    const sailable = docked || (maxX >= minX && Math.hypot(maxX - minX, maxZ - minZ) >= MIN_BOAT_TRIP);
+    if (sailable) for (const i of body) known[i] = 2;
+    return sailable;
+  };
 }
 
 /** A straight contiguous tunnel bore through a hillside. */
@@ -468,6 +529,9 @@ export function raiseBridgeDecks(
   const waterDeck = new Float32Array(n * n).fill(NaN);
   const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
   let anyWaterBridge = false;
+  const isSailable = findSailableWater(buildings, n, isWater);
+  /** Cells the ramps to each deck cell are given to climb. */
+  const rampCells = new Uint8Array(n * n);
   for (let sx = 0; sx < n; sx++) {
     for (let sz = 0; sz < n; sz++) {
       const start = index(sx, sz);
@@ -475,8 +539,9 @@ export function raiseBridgeDecks(
       anyWaterBridge = true;
       const cells = [[sx, sz]];
       waterDeck[start] = 0;
-      // As high as the banks it leaves from, and never lower than ships need.
-      let top = WATER_Y + DECK_HEIGHT;
+      // As high as the banks it leaves from, and never lower than any ships there need.
+      const sailable = isSailable(sx, sz);
+      let top = WATER_Y + (sailable ? DECK_HEIGHT : LOW_DECK_HEIGHT);
       for (let i = 0; i < cells.length; i++) {
         const [x, z] = cells[i];
         for (const [dx, dz] of sides) {
@@ -491,7 +556,10 @@ export function raiseBridgeDecks(
           cells.push([nx, nz]);
         }
       }
-      for (const [x, z] of cells) waterDeck[index(x, z)] = top;
+      for (const [x, z] of cells) {
+        waterDeck[index(x, z)] = top;
+        rampCells[index(x, z)] = sailable ? RAMP_CELLS : LOW_RAMP_CELLS;
+      }
     }
   }
 
@@ -500,30 +568,35 @@ export function raiseBridgeDecks(
   if (!anyWaterBridge && !anyViaduct && !anyTunnel) return base;
 
   // Ramps: the roads and track on land nearest a water bridge deck climb to it.
+  // High and low decks are walked separately, so where their ramps meet the higher one wins.
   const ramp = new Float32Array(n * n);
-  const reach = new Float32Array(n * n).fill(NaN);
-  const queue: number[] = [];
-  for (let i = 0; i < n * n; i++) {
-    if (!Number.isNaN(waterDeck[i])) {
+  const onRamp = new Uint8Array(n * n);
+  for (const cellsUp of [RAMP_CELLS, LOW_RAMP_CELLS]) {
+    const reach = new Float32Array(n * n);
+    const distance = new Int16Array(n * n).fill(-1);
+    const queue: number[] = [];
+    for (let i = 0; i < n * n; i++) {
+      if (Number.isNaN(waterDeck[i])) continue;
+      distance[i] = 0;
       reach[i] = waterDeck[i];
-      queue.push(i);
+      if (rampCells[i] === cellsUp) queue.push(i);
     }
-  }
-  const distance = new Int16Array(n * n).fill(-1);
-  for (const i of queue) distance[i] = 0;
-  for (let q = 0; q < queue.length; q++) {
-    const i = queue[q];
-    const x = Math.floor(i / n), z = i % n;
-    if (distance[i] >= RAMP_CELLS) continue;
-    for (const [dx, dz] of sides) {
-      const nx = x + dx, nz = z + dz;
-      if (!inside(nx, nz)) continue;
-      const j = index(nx, nz);
-      if (!way[j] || distance[j] >= 0) continue;
-      distance[j] = distance[i] + 1;
-      reach[j] = reach[i];
-      ramp[j] = Math.max(0, reach[j] - baseAt(nx + 0.5, nz + 0.5)) * (1 - distance[j] / (RAMP_CELLS + 1));
-      queue.push(j);
+    for (let q = 0; q < queue.length; q++) {
+      const i = queue[q];
+      const x = Math.floor(i / n), z = i % n;
+      if (distance[i] >= cellsUp) continue;
+      for (const [dx, dz] of sides) {
+        const nx = x + dx, nz = z + dz;
+        if (!inside(nx, nz)) continue;
+        const j = index(nx, nz);
+        if (!way[j] || distance[j] >= 0) continue;
+        distance[j] = distance[i] + 1;
+        reach[j] = reach[i];
+        const up = Math.max(0, reach[j] - baseAt(nx + 0.5, nz + 0.5)) * (1 - distance[j] / (cellsUp + 1));
+        ramp[j] = Math.max(ramp[j], up);
+        onRamp[j] = 1;
+        queue.push(j);
+      }
     }
   }
 
@@ -592,7 +665,7 @@ export function raiseBridgeDecks(
           } else if (!Number.isNaN(viaductDeck[i])) {
             up = Math.max(up, viaductDeck[i] - ground);
             hasPositive = true;
-          } else if (distance[i] > 0) {
+          } else if (onRamp[i]) {
             up = Math.max(up, ramp[i]);
             hasPositive = true;
           }

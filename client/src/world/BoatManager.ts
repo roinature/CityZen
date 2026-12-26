@@ -11,7 +11,7 @@ import { cargoGangwayLanding, createDockedCargoAccess } from './CargoShipDecks.j
 import type { DockedVesselAccess } from './VesselDecks.js';
 import { ObstacleMap } from './explore/ObstacleMap.js';
 import { BoatSpray } from './explore/BoatSpray.js';
-import { hasBridgePier } from './bridgeDeck.js';
+import { hasBridgePier, MIN_BOAT_TRIP } from './bridgeDeck.js';
 import {
   BuildingType,
   CELL_SIZE,
@@ -233,7 +233,7 @@ export class WaterNetwork {
     this.clearance = new Uint8Array(n * n);
     this.component = new Int32Array(n * n).fill(-1);
 
-    // Road and railway bridges stand high enough for ships to pass under, between their piers.
+    // Bridges over sailable water stand high enough for ships to pass under, between their piers.
     const byId = new Map(buildings.map(b => [b.id, b] as const));
     const roadAt = (x: number, z: number) => {
       const id = grid[x]?.[z]?.buildingId;
@@ -1093,7 +1093,7 @@ export class BoatManager {
     if (starts.length < 2) return null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const a = pick(starts);
-      const peers = starts.filter(s => s.comp === a.comp && Math.hypot(s.x - a.x, s.z - a.z) >= 12);
+      const peers = starts.filter(s => s.comp === a.comp && Math.hypot(s.x - a.x, s.z - a.z) >= MIN_BOAT_TRIP);
       if (!peers.length) continue;
       if (this.isCrowded(a.x + 0.5, a.z + 0.5, 2.2)) continue;
       const b = pick(peers);

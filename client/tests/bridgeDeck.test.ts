@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-const { DECK_HEIGHT, hasBridgePier, isDeckGround, raiseBridgeDecks } = await import('../src/world/bridgeDeck.ts');
+const { DECK_HEIGHT, LOW_DECK_HEIGHT, hasBridgePier, isDeckGround, raiseBridgeDecks } = await import('../src/world/bridgeDeck.ts');
 const { WaterNetwork } = await import('../src/world/BoatManager.ts');
 
 /** A river along z, x = 20..29, crossed by a street along x at z = 30. */
@@ -42,6 +42,31 @@ test('a road bridge stands high over the water and its approaches ramp down to t
   // The lots beside the ramp keep to the ground, and so do buildings.
   assert.equal(field.heightAt(31.5, 31.5), 0);
   assert.equal(field.padY({ x: 31, z: 31, w: 1, d: 1 }), 0);
+});
+
+/** A street along x at z = 30 over water of the given size, whose corner is (20, 30 - north). */
+function crossing(width: number, north: number, length: number, extra: PlacedBuilding[] = []) {
+  const { grid, buildings, isWater } = river();
+  for (const column of grid) for (const cell of column) cell.terrain = 'grass';
+  for (let x = 20; x < 20 + width; x++) for (let z = 30 - north; z < 30 - north + length; z++) grid[x][z].terrain = 'water';
+  return raiseBridgeDecks(null, [...buildings, ...extra], grid.length, isWater)!;
+}
+
+test('a bridge over a pond or creek with no boats stays low, with a short gentle ramp', () => {
+  for (const [name, field] of [
+    ['puddle', crossing(1, 0, 1)], ['pond', crossing(6, 3, 6)], ['creek', crossing(2, 25, 50)],
+  ] as const) {
+    assert.ok(Math.abs(field.heightAt(20.5, 30.5) - LOW_DECK_HEIGHT) < 1e-6, name);
+    assert.equal(field.heightAt(16.5, 30.5), 0, `${name} ramp is short`);
+    for (let x = 12; x < 38; x++) {
+      assert.ok(Math.abs(field.heightAt(x + 1, 30.5) - field.heightAt(x, 30.5)) < 0.1, `${name} is steep at ${x}`);
+    }
+  }
+});
+
+test('a pond with a marina keeps its bridge clear of masts', () => {
+  const marina = { id: 'm', type: BuildingType.TRANS_MARINA, position: { x: 21, z: 34 }, orientation: 'EW', ownerId: 'p1' } as PlacedBuilding;
+  assert.ok(Math.abs(crossing(6, 3, 6, [marina]).heightAt(22.5, 30.5) - DECK_HEIGHT) < 1e-6);
 });
 
 test('a town without bridges keeps its ground', () => {

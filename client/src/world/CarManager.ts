@@ -884,6 +884,48 @@ export class CarManager {
     return car;
   }
 
+  /**
+   * Places a ready-to-drive parked vehicle mesh at (x, z, yaw) — e.g. a newly bought
+   * dealership car waiting outside for the player to walk up and board.
+   */
+  spawnParkedVehicle(mesh: THREE.Group, x: number, z: number, yaw: number): Rideable {
+    this.scene.add(mesh);
+    const path: Path = { xs: [x, x], zs: [z, z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
+    const car: Car = {
+      id: this.nextId++,
+      mesh,
+      tiles: [],
+      dirs: [],
+      finalDir: 0,
+      exiting: false,
+      entering: false,
+      path,
+      s: 0,
+      v: 0,
+      seg: 0,
+      x,
+      z,
+      yaw,
+      ev: 0,
+      permitted: false,
+      movement: null,
+      leader: null,
+      leaderGap: Infinity,
+      controlGap: Infinity,
+      ignoreLeader: false,
+      waitMemo: 0,
+      stuck: 0,
+      stuckTotal: 0,
+      ghost: 0,
+      age: BOARDING_AGE,
+      leaving: -1,
+      manual: 'parked',
+    };
+    this.cars.push(car);
+    placeOnGround(car.mesh, x, z, yaw, CAR_Y, CAR_REACH);
+    return car;
+  }
+
   /** Leave the same vehicle parked at the player's final pose, available to re-enter. */
   parkControlled(target: Rideable, pose: PlayerCar): void {
     if (!this.isControlled(target)) return;

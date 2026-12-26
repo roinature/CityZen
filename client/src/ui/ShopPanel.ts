@@ -1,5 +1,5 @@
 import {
-  SHOPS, formatCash, type PlayerWallet, type ShopKind,
+  SHOPS, formatCash, type CarModelId, type PlayerWallet, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
 import { ShopPreviewModel } from './ShopPreviewModel.js';
 import { ShopPreview } from './ShopPreview.js';
@@ -26,6 +26,8 @@ export class ShopPanel {
   private preview: ShopPreview;
   /** Called when the player leaves the shop. */
   onClose: (() => void) | null = null;
+  /** Called when the player buys or selects a vehicle at the dealership to pick it up outside. */
+  onBuyCar: ((car: { id: string; model: CarModelId; paint: number; name: string }) => void) | null = null;
 
   constructor(parent: HTMLElement, private wallet: PlayerWallet) {
     this.overlay = document.createElement('div');
@@ -137,9 +139,14 @@ export class ShopPanel {
     this.detailAction.type = 'button';
     this.detailAction.className = 'hud-button shop-item-buy clothes-details-action';
     this.detailAction.addEventListener('click', () => {
+      const item = this.model.selected;
       const result = this.model.confirm();
       this.statusEl.textContent = result.ok ? result.message : result.error;
       this.statusEl.classList.toggle('shop-status-error', !result.ok);
+      if (result.ok && item.shop === 'cars' && this.onBuyCar) {
+        this.close();
+        this.onBuyCar({ id: item.id, model: item.car, paint: item.paint, name: item.name });
+      }
     });
     details.append(text, this.detailStatus, this.detailAction);
     fitting.append(this.preview.element, details);

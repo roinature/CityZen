@@ -6,7 +6,7 @@ import { withGround } from '../ground.js';
 
 /** What travellers ask of the cars around them: one town's (CarManager) or the region's (RegionTraffic). */
 export type Traffic = Pick<CarManager, 'getCars' | 'nearestRideable' | 'canBoard' | 'hasDriver' | 'takeControl' | 'isControlled' | 'syncControlled'
-  | 'parkControlled' | 'spawnDrivenFireTruck' | 'setPlayer' | 'motionOf' | 'knock' | 'setRiding' | 'getRiding'>;
+  | 'parkControlled' | 'spawnDrivenFireTruck' | 'spawnParkedVehicle' | 'setPlayer' | 'motionOf' | 'knock' | 'setRiding' | 'getRiding'>;
 
 /** What travellers ask of the railway: one town's (TrainManager) or the region's (RegionTrains). */
 export type Trains = Pick<TrainManager, 'nearestTrain' | 'setRiding' | 'getRide' | 'carPose' | 'getTrainMarkers' | 'hasNetwork'> & {
@@ -113,6 +113,10 @@ export class RegionTraffic implements Traffic {
 
   spawnDrivenFireTruck(x: number, z: number, yaw: number): Rideable {
     return this.view(this.home.traffic.spawnDrivenFireTruck(x, z, yaw), this.home);
+  }
+
+  spawnParkedVehicle(mesh: THREE.Group, x: number, z: number, yaw: number): Rideable {
+    return this.view(this.home.traffic.spawnParkedVehicle(mesh, x, z, yaw), this.home);
   }
 
   isControlled(target: Rideable): boolean {

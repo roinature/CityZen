@@ -100,6 +100,46 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
 export function preloadPlayerCar(model: CarModelId): Promise<void> {
   return PLAYER_CARS[model].load();
 }
+/** Builds a ready-to-park player vehicle mesh once its model has loaded (null if not yet loaded). */
+export function createPlayerCarMesh(model: CarModelId, paint: number): THREE.Group | null {
+  const mesh = PLAYER_CARS[model].create(paint);
+  if (!mesh) return null;
+  if (!mesh.userData.vehicleModel) mesh.userData.vehicleModel = model;
+  if (isMotorcycleModel(mesh.userData.vehicleModel)) {
+    mesh.userData.playerControlled = true;
+    mesh.userData.dismountRider?.();
+    mesh.userData.updateVehicleMotion?.(0, 0, 60);
+  }
+  return mesh;
+}
+/**
+ * Computes a curbside parking spot right outside a dealership entrance so the newly bought
+ * vehicle waits parallel to the road with its driver's side (-1) facing the shop door.
+ */
+export function dealershipDeliverySpot(
+  door: { x: number; z: number; fx: number; fz: number },
+  world?: Pick<ExploreWorld, 'obstacles' | 'traffic'>,
+): { x: number; z: number; yaw: number } {
+  const len = Math.hypot(door.fx, door.fz) || 1;
+  const fx = door.fx / len, fz = door.fz / len;
+  // Parallel to the street: forward = (fz, -fx), so left/driver side (-1) = (-fx, -fz) faces the shop.
+  const yaw = Math.atan2(fx, fz);
+  const alongX = fz, alongZ = -fx;
+  const cars = world?.traffic.getCars() ?? [];
+  const clear = (x: number, z: number): boolean => {
+    if (world?.obstacles.hits(x, z, 0.14)) return false;
+    return !cars.some(car => Math.hypot(car.x - x, car.z - z) < 0.36);
+  };
+  const candidates: Array<[number, number]> = [
+    [0.46, 0], [0.54, 0], [0.46, 0.42], [0.46, -0.42], [0.38, 0], [0.62, 0], [0.46, 0.8], [0.46, -0.8],
+  ];
+  for (const [out, shift] of candidates) {
+    const x = door.x + fx * out + alongX * shift;
+    const z = door.z + fz * out + alongZ * shift;
+    if (clear(x, z)) return { x, z, yaw };
+  }
+  return { x: door.x + fx * 0.46, z: door.z + fz * 0.46, yaw };
+}
 // Keep the collision envelope around the imported Civic and its mirrors.
 const HALF_LEN = 0.315 * CAR_SCALE;
 const HALF_WIDTH = 0.162 * CAR_SCALE;

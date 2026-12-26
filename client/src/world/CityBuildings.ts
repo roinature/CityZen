@@ -107,6 +107,65 @@ interface Block {
   roofColor?: number;
 }
 
+/**
+ * Picks which side (index into SIDES: E=0, S=1, W=2, N=3) a shop lot at (x, z, w, d)
+ * should face so that shops always face a road:
+ * 1. Directly adjacent paved roads (preferring the side with the widest road frontage).
+ * 2. Directly adjacent unpaved/highway roads (preferring the widest road frontage).
+ * 3. Nearest road tile anywhere in `roads` (preferring paved on a tie), facing toward it.
+ */
+export function shopRoadFacing(
+  x: number, z: number, w: number, d: number, roads: RoadMap, roll: number,
+): number {
+  const countAdjacent = (match: (type: BuildingType | undefined) => boolean): number[] =>
+    SIDES.map(([dx, dz]) => {
+      let count = 0;
+      if (dx !== 0) {
+        const rx = dx > 0 ? x + w : x - 1;
+        for (let k = 0; k < d; k++) if (match(roads.get(`${rx},${z + k}`)?.type)) count++;
+      } else {
+        const rz = dz > 0 ? z + d : z - 1;
+        for (let i = 0; i < w; i++) if (match(roads.get(`${x + i},${rz}`)?.type)) count++;
+      }
+      return count;
+    });
+
+  const pickBest = (counts: number[]): number | null => {
+    const best = Math.max(...counts);
+    if (best <= 0) return null;
+    const tied = counts.flatMap((c, side) => c === best ? [side] : []);
+    return tied[Math.floor(roll * tied.length) % tied.length];
+  };
+
+  const pavedSide = pickBest(countAdjacent(isPaved));
+  if (pavedSide !== null) return pavedSide;
+
+  const anyRoadSide = pickBest(countAdjacent(type => type !== undefined));
+  if (anyRoadSide !== null) return anyRoadSide;
+
+  const cx = x + w / 2, cz = z + d / 2;
+  let bestDist = Infinity;
+  let bestPaved = false;
+  let bestDx = 0, bestDz = 1;
+  for (const tile of roads.values()) {
+    const dx = tile.x + 0.5 - cx;
+    const dz = tile.z + 0.5 - cz;
+    const dist = dx * dx + dz * dz;
+    const paved = isPaved(tile.type);
+    if (dist < bestDist - 1e-6 || (Math.abs(dist - bestDist) <= 1e-6 && paved && !bestPaved)) {
+      bestDist = dist;
+      bestPaved = paved;
+      bestDx = dx;
+      bestDz = dz;
+    }
+  }
+  if (bestDist < Infinity) {
+    if (Math.abs(bestDx) >= Math.abs(bestDz)) return bestDx >= 0 ? 0 : 2;
+    return bestDz >= 0 ? 1 : 3;
+  }
+  return 1;
+}
+
 /** Shaped lots as a share of those that could take a shape. */
 const L_SHARE = 0.22, U_SHARE = 0.12;
 
@@ -1848,11 +1907,10 @@ export class CityBuildings {
     }
 
     const key = `${lot.id}:${level}`;
-    // A shop keeps its trade as it grows, and opens onto a street where it has one.
-    const shopStreets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+    // A shop keeps its trade as it grows, and always faces the road.
     const shop = kind === SHOP ? {
       kind: shopKindFor(hash(x, z, 301)),
-      facing: shopStreets.length ? shopStreets[Math.floor(hash(x, z, 32) * shopStreets.length)] : 1,
+      facing: shopRoadFacing(x, z, w, d, roads, hash(x, z, 32)),
     } : undefined;
     if (commercialBlock) doorOffset = commercialBlockDoor(SIDES[shop!.facing][0] ? bd : bw);
     const pascalTarget = isResidential || office ? {

@@ -165,6 +165,14 @@ export class ShopDoors {
     }
   }
 
+  /** Immediately parts a shop's sliding doors (e.g. as the player walks out during a cutscene). */
+  openDoor(entrance: BuildingEntrance): void {
+    const door = this.doors.find(d => d.entrance.key === entrance.key);
+    if (!door) return;
+    door.open = 1;
+    this.pose(door);
+  }
+
   private pose(door: Door): void {
     // Each leaf slides out past its post, easing at both ends.
     const t = door.open * door.open * (3 - 2 * door.open);

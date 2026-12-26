@@ -255,7 +255,7 @@ export class ShopPreviewModel {
     let message: string;
     switch (item.shop) {
       case 'clothes': message = `Wearing ${item.name}${paid}`; break;
-      case 'cars': message = `${item.name} is your car now: start Drive to take it out${paid}`; break;
+      case 'cars': message = `${item.name} is waiting outside${paid}`; break;
       case 'guns':
         if ('ammoPack' in item) message = `Ammo restocked for all owned guns${paid}`;
         else if ('laserUpgrade' in item) message = `Green tactical laser fitted · press L to toggle${paid}`;

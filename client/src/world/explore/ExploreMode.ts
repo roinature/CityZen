@@ -10,7 +10,7 @@ import type { Ocean } from '../Ocean.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
-import { CarTraveller, preloadPlayerCar } from './CarTraveller.js';
+import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { SwimTraveller } from './SwimTraveller.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
@@ -50,7 +50,7 @@ import type { WheelSlot } from './WeaponWheelModel.js';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { activeWallet, formatCash, setActiveWallet, type GunShape, type PlayerWallet, type ShopKind } from './PlayerWallet.js';
+import { activeWallet, formatCash, setActiveWallet, type CarModelId, type GunShape, type PlayerWallet } from './PlayerWallet.js';
 import { MAP_COLORS, ROUTE_COLOR, drawPin, drawPlaces, drawPlayerArrow, paintTileImage, type PlaceMark } from './MapPaint.js';
 import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, type RoadNetwork } from './Gps.js';
 import { ExploreMap } from './ExploreMap.js';
@@ -311,6 +311,7 @@ export class ExploreMode {
   /** The explorer's own money, the shops' gallery and the signs over their doors; absent until setWallet. */
   private wallet: PlayerWallet | null = null;
   private shopPanel: ShopPanel | null = null;
+  private activeShopDoor: BuildingEntrance | null = null;
   private signs = new ShopSigns();
   private shopDoors = new ShopDoors();
   private walletEl: HTMLDivElement;
@@ -769,7 +770,8 @@ export class ExploreMode {
     setActiveWallet(wallet);
     this.shopPanel = new ShopPanel(parent, wallet);
     this.shopPanel.onClose = () => this.releaseControls();
-    this.world.openShop = door => this.openShop(door.shop!);
+    this.shopPanel.onBuyCar = car => void this.deliverPurchasedCar(car);
+    this.world.openShop = door => this.openShop(door);
     this.walletEl.hidden = false;
     const show = () => { this.walletEl.textContent = formatCash(wallet.cash); };
     wallet.subscribe(show);
@@ -1016,11 +1018,34 @@ export class ExploreMode {
     return [...all.filter(p => p.category !== 'shop'), ...all.filter(p => p.category === 'shop')];
   }
 
-  private openShop(kind: ShopKind): void {
-    if (!this.shopPanel || this.building) return;
+  private openShop(door: BuildingEntrance): void {
+    if (!this.shopPanel || this.building || !door.shop) return;
+    this.activeShopDoor = door;
     this.closeMap();
     this.releaseControls();
-    this.shopPanel.open(kind);
+    this.shopPanel.open(door.shop);
+  }
+
+  /** Spawns a purchased dealership vehicle outside and plays the walk-out-and-board cutscene. */
+  private async deliverPurchasedCar(car: { id: string; model: CarModelId; paint: number; name: string }): Promise<void> {
+    const door = (this.traveller instanceof WalkTraveller ? this.traveller.currentEntrance : null) ?? this.activeShopDoor;
+    this.activeShopDoor = null;
+    if (!door || !(this.traveller instanceof WalkTraveller)) return;
+    let mesh = createPlayerCarMesh(car.model, car.paint);
+    if (!mesh) {
+      try {
+        await preloadPlayerCar(car.model);
+      } catch {
+        return;
+      }
+      mesh = createPlayerCarMesh(car.model, car.paint);
+    }
+    if (!mesh || !(this.traveller instanceof WalkTraveller)) return;
+    const spot = dealershipDeliverySpot(door, this.world);
+    const target = this.world.traffic.spawnParkedVehicle(mesh, spot.x, spot.z, spot.yaw);
+    this.shopDoors.openDoor(door);
+    this.traveller.exitAndBoardCar(this.world, target, door, car.name);
+    this.releaseControls();
   }
 
   /** Whether the trip is parked for building. */

@@ -228,6 +228,7 @@ export class WalkTraveller implements Traveller {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
     route: Array<{ x: number; z: number }>; from: number; heldMovement: number; hand?: 'L' | 'R';
+    cutscene?: { doorX: number; doorZ: number; fx: number; fz: number; carName: string };
   } | null = null;
 
   constructor() {
@@ -556,6 +557,7 @@ export class WalkTraveller implements Traveller {
   prompt(): string | null {
     const bay = this.bayPrompt();
     if (bay) return bay;
+    if (this.boarding?.cutscene) return `Picking up your ${this.boarding.cutscene.carName}…`;
     if (this.boarding) return this.boarding.phase === 'approach' ? 'Walking to the door…'
       : this.boarding.open ? 'Opening door…' : 'Closing door…';
     if (this.outside) {
@@ -649,7 +651,7 @@ export class WalkTraveller implements Traveller {
       const boarding = this.boarding;
       const movement = movementKeys(input);
       // The key used to reach the car may still be held when E is pressed.
-      const interrupts = input.action || (movement & ~boarding.heldMovement) !== 0;
+      const interrupts = !boarding.cutscene && (input.action || (movement & ~boarding.heldMovement) !== 0);
       boarding.heldMovement &= movement;
       if (interrupts || Math.abs(boarding.target.v) > STOPPED_CAR_SPEED
         || !world.traffic.getCars().some(car => car.mesh === boarding.target.mesh && car.leaving < 0)) {
@@ -1297,6 +1299,57 @@ export class WalkTraveller implements Traveller {
     return this.jet || this.parachuteState !== null;
   }
 
+  /** The entrance of the building currently occupied, or null when outdoors. */
+  get currentEntrance(): BuildingEntrance | null {
+    return this.outside ? this.interior.entrance : null;
+  }
+
+  /** Whether the dealership walk-out-and-board cutscene is currently playing. */
+  get isCutscene(): boolean {
+    return !!this.boarding?.cutscene;
+  }
+
+  /**
+   * Plays the dealership purchase cutscene: steps out of the shop doorway onto the sidewalk
+   * and walks straight to the waiting car, opens the driver's door, and gets in.
+   */
+  exitAndBoardCar(world: ExploreWorld, target: Rideable, door: BuildingEntrance, carName: string): void {
+    this.world = world;
+    if (this.outside) {
+      this.outside = null;
+      this.exitFace = null;
+      this.interior.leave();
+    }
+    const len = Math.hypot(door.fx, door.fz) || 1;
+    const fx = door.fx / len, fz = door.fz / len;
+    const exitYaw = Math.atan2(-fz, fx);
+    let startX = door.x + fx * 0.03, startZ = door.z + fz * 0.03;
+    let startY = this.footing(world, startX, startZ);
+    if (this.blocked(world, startX, startZ, startY)) {
+      startX = door.x + fx * 0.08;
+      startZ = door.z + fz * 0.08;
+      startY = this.footing(world, startX, startZ);
+    }
+    this.x = startX;
+    this.z = startZ;
+    this.y = this.ground = startY;
+    this.v = this.vy = 0;
+    this.airborne = false;
+    this.crouching = false;
+    this.jet = false;
+    this.land();
+    this.face(exitYaw);
+    this.pitch = 0;
+    this.cameraCut = true;
+    this.transitions = (this.transitions ?? 0) + 1;
+    this.pose();
+    const side = vehicleDoorSide(target, this.x, this.z);
+    this.beginDoorInteraction(target, side, 'front', true, 0);
+    if (this.boarding) {
+      this.boarding.cutscene = { doorX: door.x, doorZ: door.z, fx, fz, carName };
+    }
+  }
+
   /** Where to stand to open this door; for a vehicle without working doors, beside its cab. */
   private boardingStand(target: Rideable, side: DoorSide, row: DoorRow): { x: number; z: number } {
     if (hasVehicleDoors(target.mesh)) {
@@ -1520,6 +1573,31 @@ export class WalkTraveller implements Traveller {
   }
 
   shot(view: number, out: CameraShot): void {
+    if (this.boarding?.cutscene) {
+      const { doorX, doorZ, fx, fz } = this.boarding.cutscene;
+      const target = this.boarding.target;
+      this.figure.visible = true;
+      const midX = (doorX + target.x) * 0.5;
+      const midZ = (doorZ + target.z) * 0.5;
+      const sideX = fz, sideZ = -fx;
+      const camCellX = midX + fx * 0.62 + sideX * 0.52;
+      const camCellZ = midZ + fz * 0.62 + sideZ * 0.52;
+      const ground = this.world ? this.world.groundY(camCellX, camCellZ) : this.y;
+      out.position.set(
+        camCellX * CELL_SIZE,
+        Math.max(ground, this.y) + PIVOT * 1.45,
+        camCellZ * CELL_SIZE,
+      );
+      out.look.set(
+        (this.x * 0.65 + target.x * 0.35) * CELL_SIZE,
+        this.y + PIVOT * 0.72,
+        (this.z * 0.65 + target.z * 0.35) * CELL_SIZE,
+      );
+      out.rigid = this.cameraCut;
+      out.follow = 6;
+      this.cameraCut = false;
+      return;
+    }
     if (this.bayDrive && this.outside) {
       const truck = this.bayDrive.truck;
       const pose = this.interior.truckPose(truck);
