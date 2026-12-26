@@ -181,7 +181,7 @@ export class ShopPreviewModel {
     const item = this.selected;
     const base: PlayerLook = { ...look, gun: null };
     switch (item.shop) {
-      case 'clothes': return { ...base, outfit: item.outfit };
+      case 'clothes': return { ...base, outfit: item.outfit, scuba: Boolean(item.scuba) };
       case 'barber': return { ...base, hair: item.hair };
       case 'tattoo': return { ...base, tattoos: look.tattoos.includes(item.tattoo) ? look.tattoos : [...look.tattoos, item.tattoo] };
       // The wash, as it will leave you.

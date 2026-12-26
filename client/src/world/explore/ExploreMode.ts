@@ -12,7 +12,7 @@ import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js'
 import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
-import { SwimTraveller } from './SwimTraveller.js';
+import { BREATH_LOW_THRESHOLD, SwimTraveller } from './SwimTraveller.js';
 import { CAMERA_SEABED_CLEARANCE, seabedAt } from './UnderwaterEnvironment.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
@@ -256,6 +256,10 @@ export class ExploreMode {
   private laserBtn: HTMLButtonElement;
   private armorEl: HTMLDivElement;
   private armorShown = -1;
+  private breathEl: HTMLDivElement;
+  private breathLabelEl: HTMLSpanElement;
+  private breathFillEl: HTMLSpanElement;
+  private breathShown = '';
   /** How far the scope sight is in, 0..1, eased with the rifle coming up. */
   private scopeAmount = 0;
   /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
@@ -599,6 +603,23 @@ export class ExploreMode {
     this.armorEl.hidden = true;
     this.armorEl.append(document.createElement('span'));
 
+    this.breathEl = document.createElement('div');
+    this.breathEl.className = 'drive-breath';
+    this.breathEl.setAttribute('role', 'meter');
+    this.breathEl.setAttribute('aria-label', 'Breath');
+    this.breathEl.setAttribute('aria-valuemin', '0');
+    this.breathEl.setAttribute('aria-valuemax', '100');
+    this.breathEl.hidden = true;
+    this.breathLabelEl = document.createElement('span');
+    this.breathLabelEl.className = 'drive-breath-label';
+    this.breathLabelEl.textContent = 'Breath';
+    const breathTrack = document.createElement('div');
+    breathTrack.className = 'drive-breath-track';
+    this.breathFillEl = document.createElement('span');
+    this.breathFillEl.className = 'drive-breath-fill';
+    breathTrack.append(this.breathFillEl);
+    this.breathEl.append(this.breathLabelEl, breathTrack);
+
     this.scope = document.createElement('div');
     this.scope.className = 'sniper-scope';
     this.scope.hidden = true;
@@ -701,7 +722,7 @@ export class ExploreMode {
 
     this.hud.append(
       this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
-      this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.combatHud,
+      this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.breathEl, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
     );
@@ -1287,6 +1308,24 @@ export class ExploreMode {
     }
   }
 
+  /** Shows the underwater breathing meter while submerged or refilling at the surface. */
+  private showBreath(oxygen: number, visible: boolean, scuba: boolean): void {
+    const pct = Math.round(THREE.MathUtils.clamp(oxygen, 0, 1) * 100);
+    const low = oxygen <= BREATH_LOW_THRESHOLD;
+    const key = visible ? `${pct}:${scuba ? 1 : 0}:${low ? 1 : 0}` : 'hidden';
+    if (key === this.breathShown) return;
+    this.breathShown = key;
+    this.breathEl.hidden = !visible;
+    if (!visible) return;
+    const label = scuba ? 'O₂ Tank' : 'Breath';
+    this.breathLabelEl.textContent = label;
+    this.breathEl.setAttribute('aria-label', label);
+    this.breathEl.setAttribute('aria-valuenow', String(pct));
+    this.breathEl.title = `${label} · ${pct}%`;
+    this.breathFillEl.style.width = `${pct}%`;
+    this.breathEl.classList.toggle('drive-breath-low', low);
+  }
+
   /** Counts the wanted level on: sends the police, lets it fade out of their sight, and makes the arrest. */
   private updateWanted(dt: number): void {
     const me = this.traveller!;
@@ -1822,6 +1861,7 @@ export class ExploreMode {
     this.officers.group.removeFromParent();
     this.healthEl.hidden = true;
     this.healthShown = -1;
+    this.showBreath(1, false, false);
     this.wantedEl.hidden = true;
     this.wantedShown = '';
     this.setUnderwaterState(false, 0);
@@ -1868,6 +1908,9 @@ export class ExploreMode {
     }
     // Parked to build, in a shop, reading the map or choosing from the wheel: freeze movement controls.
     const isBicycle = traveller instanceof CarTraveller && traveller.isBicycle;
+    if (traveller instanceof SwimTraveller) {
+      traveller.setScubaEquipped(Boolean(this.wallet?.hasScubaSuit()));
+    }
     if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen) traveller.update(dt, {
       ...idle(), action: (traveller.kind === 'drive' && !isBicycle) || traveller.kind === 'boat',
       use: false, door: false, lookX: wheelOpen ? 0 : this.look.x, lookY: wheelOpen ? 0 : this.look.y,
@@ -1894,6 +1937,26 @@ export class ExploreMode {
       lookY: this.look.y,
     }, this.world);
     this.tapFire = false;
+    if (traveller instanceof SwimTraveller) {
+      this.showBreath(traveller.breath, traveller.isSubmerged || traveller.breath < 0.999, traveller.hasScuba);
+      const drownDamage = traveller.consumeDrownDamage();
+      if (drownDamage > 0) {
+        const drowned = this.pursuit.damage(drownDamage);
+        this.flashHurt();
+        this.showHealth();
+        if (drowned) {
+          const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
+          traveller.handoff = null;
+          this.wanted.clear();
+          this.pursuit.recover();
+          this.showBreath(1, false, false);
+          const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
+          this.onNotice?.(`Drowned · ${formatCash(paid)} hospital bill${taken ? ' · discharged from the hospital' : ''}`);
+        }
+      }
+    } else {
+      this.showBreath(1, false, false);
+    }
     const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
     const ashore = onFoot ?? (this.traveller instanceof CarTraveller ? this.traveller : null);
     this.world.boats.setDeckWalker(ashore ? { x: ashore.x, z: ashore.z, y: ashore.object.position.y / CELL_SIZE, driving: !onFoot } : null);
