@@ -519,7 +519,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         }
         if (abs(vFacadeNormal.y) >= 0.5) {
           if (bldgFinishShare > 0.0) {
-            bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
+            bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, false);
             diffuseColor.rgb *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.75);
           }
         } else {
@@ -637,7 +637,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
               }
               if (bldgFinishShare > 0.0) {
                 if (bldgUseStone) bldgFinish = finishAt(bldgStoneColor, bldgStoneNormal, bldgStoneRough, bldgPlace, false);
-                else bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
+                else bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, false);
                 wall *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.85);
               }
               diffuseColor.rgb = wall;
