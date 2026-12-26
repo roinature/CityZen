@@ -122,24 +122,33 @@ export class MotorcycleHandling {
     accel: number,
     gear: number,
     airborne: boolean,
+    dynLean?: number,
+    engineBraking = 0,
+    shiftPulse = 0,
   ): MotorcycleHandlingStep {
     const safeDt = Math.max(0, Math.min(dt, 0.25));
     this.time += safeDt;
 
-    // 1. Lean-driven cornering angle coupled to lateral acceleration.
-    // Turning left gives yawRate > 0 -> negative X-rotation tilts top of bike to -Z (left/inside).
-    const latAccel = airborne ? 0 : yawRate * speed * DRIVING_METRES_PER_CELL;
-    const targetLean = -THREE.MathUtils.clamp(
-      Math.atan(latAccel * 0.52 / 9.81),
-      -MOTORCYCLE_MAX_LEAN,
-      MOTORCYCLE_MAX_LEAN,
-    );
-    // Snappy flick across center when switching sides, calmly damped at highway speed (250-300 km/h).
-    const speedCalm = 1 / (1 + Math.abs(speed) * 0.12);
-    const flipping = targetLean * this.lean < -0.02;
-    const leanRate = (flipping ? 12.5 : 8.5) * (0.65 + 0.35 * speedCalm);
-    this.lean = THREE.MathUtils.damp(this.lean, targetLean, leanRate, safeDt);
-    if (Math.abs(this.lean) < 1e-4 && targetLean === 0) this.lean = 0;
+    // 1. Lean-driven cornering angle: use CarDynamics' physical lean directly when provided
+    // so bike visuals and cornering curvature stay in 1:1 lockstep; fall back to lateral G
+    // estimate for standalone pose previews.
+    if (dynLean !== undefined) {
+      const targetLean = airborne ? 0 : THREE.MathUtils.clamp(dynLean, -MOTORCYCLE_MAX_LEAN, MOTORCYCLE_MAX_LEAN);
+      this.lean = THREE.MathUtils.damp(this.lean, targetLean, airborne ? 8 : 28, safeDt);
+      if (Math.abs(this.lean) < 1e-4 && targetLean === 0) this.lean = 0;
+    } else {
+      const latAccel = airborne ? 0 : yawRate * speed * DRIVING_METRES_PER_CELL;
+      const targetLean = -THREE.MathUtils.clamp(
+        Math.atan(latAccel * 0.52 / 9.81),
+        -MOTORCYCLE_MAX_LEAN,
+        MOTORCYCLE_MAX_LEAN,
+      );
+      const speedCalm = 1 / (1 + Math.abs(speed) * 0.12);
+      const flipping = targetLean * this.lean < -0.02;
+      const leanRate = (flipping ? 12.5 : 8.5) * (0.65 + 0.35 * speedCalm);
+      this.lean = THREE.MathUtils.damp(this.lean, targetLean, leanRate, safeDt);
+      if (Math.abs(this.lean) < 1e-4 && targetLean === 0) this.lean = 0;
+    }
 
     // Lean suppression factor: you can't hold a full wheelie or stoppie while leaned hard into a turn.
     const leanFrac = Math.min(1, Math.abs(this.lean) / TRICK_LEAN_CUTOFF);
@@ -178,13 +187,18 @@ export class MotorcycleHandling {
       const speedShare = THREE.MathUtils.clamp((speed - 0.16) / 0.85, 0, 1);
       targetPitch = MOTORCYCLE_STOPPIE_MAX_PITCH * speedShare * leanCap;
     } else if (this.launchLift > 0.01) {
-      targetPitch = 0.14 * this.launchLift;
+      targetPitch = 0.14 * this.launchLift - shiftPulse * 0.03;
     } else {
-      // Subtle natural suspension squat under throttle / fork dive under braking.
-      targetPitch = THREE.MathUtils.clamp(accel * 0.045, -0.055, 0.045);
+      // Crisp front-fork dive under hard braking, rear squat under power,
+      // subtle nose-down settle on engine braking, and brief quickshifter nod on upshifts.
+      const forkDive = accel < 0
+        ? THREE.MathUtils.clamp(accel * 0.048, -0.115, 0)
+        : THREE.MathUtils.clamp(accel * 0.042, 0, 0.055);
+      targetPitch = forkDive - engineBraking * 0.024 - shiftPulse * 0.022;
     }
 
-    const pitchRate = wantsWheelie ? 7.5 : wantsStoppie ? 9.5 : 10.5;
+    const brakingDive = !wantsWheelie && !wantsStoppie && accel < -0.3;
+    const pitchRate = wantsWheelie ? 7.5 : wantsStoppie ? 9.5 : brakingDive ? 13 : 9.5;
     this.pitch = THREE.MathUtils.damp(this.pitch, targetPitch, pitchRate, safeDt);
     if (Math.abs(this.pitch) < 1e-4 && targetPitch === 0) this.pitch = 0;
 
