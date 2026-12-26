@@ -30,13 +30,17 @@ export function cornerShopMaterial(module: CornerShopModule, night: { value: num
     vertexColors: true, roughness: glass ? 0.12 : 0.85, metalness: glass ? 0.35 : 0,
   });
   if (glass) {
-    material.customProgramCacheKey = () => 'cityzen-shop-glass-v1';
+    material.customProgramCacheKey = () => 'cityzen-shop-glass-v2';
     material.onBeforeCompile = shader => {
       shader.uniforms.uNight = night;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vShopY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShopY = clamp(position.y / 0.34, 0.0, 1.0);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vShopY;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uNight * vec3(1.0, 0.65, 0.28) * 0.8;`);
+          float interiorFalloff = mix(0.48, 1.0, smoothstep(0.10, 0.72, vShopY)) * mix(0.62, 1.0, smoothstep(1.0, 0.80, vShopY));
+          totalEmissiveRadiance += uNight * interiorFalloff * vec3(1.0, 0.70, 0.36) * 0.42;`);
     };
   }
   return material;

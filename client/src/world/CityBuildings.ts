@@ -542,7 +542,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         Finish bldgFinish;
         FinishPlace bldgPlace;
         float bldgFinishShare;
-        float facadeLit;
+        vec3 facadeLit;
         float facadeGlass;
         vec2 facadePane;
         vec3 facadeBillboard;
@@ -576,7 +576,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
           return mix(lower, sky, smoothstep(-0.04, 0.14, elev));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        facadeLit = 0.0;
+        facadeLit = vec3(0.0);
         facadeGlass = 0.0;
         facadePane = vec2(0.0);
         facadeBillboard = vec3(0.0);
@@ -639,7 +639,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
               float style = facadeHash(panelId);
               vec3 c1 = billboardPalette(style * 6.0);
               vec3 c2 = billboardPalette(style * 6.0 + 2.0 + floor(facadeHash(panelId + 4.1) * 3.0));
-              vec3 c3 = vec3(0.98, 0.99, 1.0);
+              vec3 c3 = vec3(0.86, 0.89, 0.94);
               vec3 graphic = c1;
               if (style < 0.33) {
                 // Bold horizontal neon stripes + bright headline band
@@ -661,7 +661,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
               // Subtle LED pixel matrix scanlines
               float led = 0.90 + 0.10 * step(0.18, fract(pfu * 24.0)) * step(0.18, fract(pfv * 18.0));
               diffuseColor.rgb = graphic * 0.22;
-              facadeBillboard = graphic * led * mix(1.05, 1.55, uNight);
+              facadeBillboard = graphic * led * mix(0.36, 0.52, uNight);
               facadeGlass = 0.25;
             }
           } else {
@@ -684,6 +684,16 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
             vec3 wall = diffuseColor.rgb;
             if (glass) {
               bldgFinishShare = 0.0;
+              bool isShop = vFacadeInfo.z < 0.5 && kind > 0.5 && kind < 2.5 && ground;
+              // Local [0..1] pane coordinates for recessed interior lighting and curtains/displays
+              vec2 paneUv = isShop
+                ? vec2((fu - 0.07) / 0.86, (fv - 0.06) / 0.64)
+                : curtain
+                  ? vec2((fu - 0.07) / 0.86, (fv - 0.14) / 0.80)
+                  : kind > 2.5
+                    ? vec2((fu - 0.06) / 0.88, (fv - 0.48) / 0.28)
+                    : vec2((fu - 0.22) / 0.56, (fv - 0.28) / 0.52);
+              paneUv = clamp(paneUv, 0.0, 1.0);
               facadeGlass = curtain ? 1.0 : 0.78;
               facadePane = vec2(floor(u), floor(v)) + (side ? vec2(0.5, 0.0) : vec2(0.0));
               float paneVar = facadeHash(facadePane + seed * 19.0);
@@ -692,7 +702,53 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
               float recess = mix(0.68, 1.0, smoothstep(0.80, 0.55, fv));
               diffuseColor.rgb = mix(wall, pane * recess, curtain ? 0.92 : 0.88);
               float roll = fract(sin(dot(vec2(floor(u), floor(v)) + seed * 71.0 + (side ? 13.0 : 0.0), vec2(12.9898, 78.233))) * 43758.5453);
-              facadeLit = roll < (ground && kind > 0.5 ? 0.84 : 0.45) ? 0.6 + roll : 0.0;
+              float litChance = isShop ? 0.78 : (curtain ? 0.38 : 0.42);
+              if (roll < litChance) {
+                float roomVar = facadeHash(facadePane + seed * 43.0 + 3.7);
+                float tempRoll = facadeHash(facadePane + seed * 89.0 + 11.3);
+                // Recessed edge vignette so glow clearly emanates from inside behind the frame
+                float edgeX = smoothstep(0.0, 0.16, paneUv.x) * smoothstep(1.0, 0.84, paneUv.x);
+                float edgeY = smoothstep(0.0, 0.14, paneUv.y) * smoothstep(1.0, 0.88, paneUv.y);
+                float inside = mix(0.45, 1.0, edgeX * edgeY);
+                if (isShop) {
+                  // Shop interior: warm overhead lights under a darkened awning/transom, with display silhouettes below
+                  float topLintel = smoothstep(1.0, 0.76, paneUv.y);
+                  float ceilingGlow = mix(0.48, 1.0, smoothstep(0.08, 0.74, paneUv.y)) * mix(0.58, 1.0, topLintel);
+                  // Subtle vertical window divider and transom mullion
+                  float mullion = smoothstep(0.012, 0.026, abs(paneUv.x - 0.5)) * smoothstep(0.015, 0.032, abs(paneUv.y - 0.80));
+                  // Interior display / counter silhouettes along the lower back of the shop
+                  float colId = floor(paneUv.x * 5.0);
+                  float dispH = 0.16 + 0.24 * facadeHash(facadePane * 3.1 + vec2(colId, seed * 29.0));
+                  float displaySil = mix(0.50, 1.0, smoothstep(dispH - 0.05, dispH + 0.05, paneUv.y));
+                  // Soft interior depth pools from ceiling pendants
+                  float pool = 0.82 + 0.18 * sin(paneUv.x * 6.28318 * 1.5 - 0.8);
+                  vec3 shopColor = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.84, 0.62), tempRoll);
+                  float shopBright = mix(0.24, 0.44, roomVar) * inside * ceilingGlow * displaySil * pool * mix(0.35, 1.0, mullion);
+                  facadeLit = shopColor * shopBright;
+                } else if (curtain) {
+                  // Office interior: recessed ceiling-band lighting with dark floor/desk zone below
+                  float floorBand = smoothstep(0.10, 0.36, paneUv.y);
+                  float ceilingStrip = mix(0.62, 1.0, smoothstep(0.45, 0.84, paneUv.y)) * smoothstep(1.0, 0.86, paneUv.y);
+                  vec3 officeColor = mix(vec3(1.0, 0.78, 0.50), vec3(0.76, 0.86, 1.0), smoothstep(0.35, 0.85, tempRoll));
+                  float officeBright = mix(0.18, 0.38, roomVar) * inside * mix(0.42, 1.0, floorBand) * ceilingStrip;
+                  facadeLit = officeColor * officeBright;
+                } else {
+                  // Apartment interior: warm room glow from ceiling/lamp, with optional curtains or pulled blind
+                  float ceilingFalloff = mix(0.50, 1.0, smoothstep(0.05, 0.68, paneUv.y)) * mix(0.68, 1.0, smoothstep(1.0, 0.80, paneUv.y));
+                  // Half of lit apartments have side curtains; some have a top roller blind pulled partway down
+                  float hasCurtain = step(0.45, roomVar);
+                  float curtainW = 0.12 + 0.16 * fract(roomVar * 5.3);
+                  float curtainMask = 1.0 - hasCurtain * (1.0 - smoothstep(curtainW - 0.04, curtainW + 0.04, min(paneUv.x, 1.0 - paneUv.x))) * 0.58;
+                  float blindH = 0.52 + 0.38 * fract(roomVar * 9.7);
+                  float blindMask = mix(1.0, 0.34, step(0.62, tempRoll) * smoothstep(blindH - 0.04, blindH + 0.04, paneUv.y));
+                  // Subtle dark furniture/sill silhouette near the bottom
+                  float lowerShadow = mix(0.62, 1.0, smoothstep(0.06, 0.28, paneUv.y));
+                  vec3 aptColor = mix(vec3(1.0, 0.64, 0.28), vec3(1.0, 0.78, 0.46), fract(tempRoll * 3.1));
+                  if (tempRoll > 0.88) aptColor = vec3(0.66, 0.80, 1.0); // occasional cool TV / desk lamp
+                  float aptBright = mix(0.16, 0.38, roomVar) * inside * ceilingFalloff * curtainMask * blindMask * lowerShadow;
+                  facadeLit = aptColor * aptBright;
+                }
+              }
             } else {
               // Subtle masonry / architectural paneling grain
               float brick = facadeHash(floor(vec2(along * 18.0, vFacade.y * 28.0)));
@@ -726,7 +782,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += facadeBillboard;
-        totalEmissiveRadiance += facadeLit * uNight * mix(vec3(1.0, 0.65, 0.28), vec3(0.62, 0.82, 1.0), step(0.85, vFacadeInfo.y)) * 0.9;`)
+        totalEmissiveRadiance += facadeLit * uNight;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (facadeGlass > 0.0) roughnessFactor = mix(0.22, 0.05, facadeGlass);
         else if (bldgFinishShare > 0.0) roughnessFactor = mix(roughnessFactor, mix(0.62, 0.98, bldgFinish.rough), bldgFinishShare);`)

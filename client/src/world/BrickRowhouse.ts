@@ -480,7 +480,11 @@ export function rowhouseMaterial(night: { value: number }) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (streetDetail > 0.5) normal = normalize(mix(normal, finishNormal(normal, rowBrickPlace, rowBrickFinish.normal), rowBrickShare));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (vSurface > 1.5 && vSurface < 2.5) totalEmissiveRadiance += rowNight * smoothstep(.24,.66,vRoom) * vec3(.8,.43,.17);`);
+        if (vSurface > 1.5 && vSurface < 2.5) {
+          float rowCurtain = 1.-smoothstep(.01,.035,min(vPane.x,1.-vPane.x) - (.04 + .22*vRoom) * (.52 + .48*vPane.y));
+          float rowInterior = mix(0.55, 1.0, smoothstep(0.05, 0.65, vPane.y)) * mix(1.0, 0.32, rowCurtain);
+          totalEmissiveRadiance += rowNight * smoothstep(.24,.66,vRoom) * rowInterior * vec3(.58,.32,.13);
+        }`);
   };
   return mat;
 }

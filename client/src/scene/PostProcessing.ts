@@ -301,7 +301,7 @@ export class PostProcessing {
       u.tAo.value = this.aoTargets[0].texture;
       u.tScene.value = sceneTarget.texture;
       u.tGlow.value = this.levels[0].texture;
-      u.uStrength.value = glow ? 0.19 + 0.36 * this.night : 0;
+      u.uStrength.value = glow ? 0.16 + 0.18 * this.night : 0;
       u.uGrade.value = glow ? 1 : 0;
       u.uNight.value = this.night;
       u.uTime.value = (performance.now() / 1000) % 1000;
@@ -350,9 +350,9 @@ export class PostProcessing {
     const b = this.bright.uniforms;
     b.tMap.value = scene;
     b.uTexel.value.set(1 / this.size.x, 1 / this.size.y);
-    // By day only sun on pale roofs and glass; at night windows, lamps and headlights.
-    b.uThreshold.value = 0.95 - 0.6 * this.night;
-    b.uKnee.value = 0.25 - 0.1 * this.night;
+    // By day only sun on pale roofs and glass; at night lamps, headlights and bright highlights.
+    b.uThreshold.value = 0.95 - 0.28 * this.night;
+    b.uKnee.value = 0.25 - 0.05 * this.night;
     this.pass(this.bright, levels[0]);
 
     for (let i = 1; i < LEVELS; i++) {

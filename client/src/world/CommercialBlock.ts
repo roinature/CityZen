@@ -47,20 +47,26 @@ export function commercialBlockMaterial(module: CommercialBlockModule, night: { 
     vertexColors: true, roughness: glass ? 0.12 : 0.85, metalness: glass ? 0.35 : 0,
   });
   if (!glass) return material;
-  material.customProgramCacheKey = () => `cityzen-block-${module}-v1`;
+  material.customProgramCacheKey = () => `cityzen-block-${module}-v2`;
   material.onBeforeCompile = shader => {
     shader.uniforms.uNight = night;
     // One roll per window: its side, column and storey, and where the block stands.
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vLit;')
+      .replace('#include <common>', '#include <common>\nvarying float vLit;\nvarying vec2 vPaneLocal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec2 pane = floor(vec2((abs(normal.x) > 0.5 ? position.z : position.x) / 0.22, position.y / 0.285));
+        float acrossPos = abs(normal.x) > 0.5 ? position.z : position.x;
+        vec2 pane = floor(vec2(acrossPos / 0.22, position.y / 0.285));
         float roll = fract(sin(dot(pane + normal.xz * 7.0 + instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
-        vLit = ${module === 'shopfronts' ? '1.0' : 'step(roll, 0.45) * (0.6 + roll)'};`);
+        vPaneLocal = vec2(acrossPos / 0.22, position.y / 0.285);
+        vLit = ${module === 'shopfronts' ? '0.68 + 0.32 * roll' : 'step(roll, 0.45) * (0.45 + 0.55 * roll)'};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;')
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;\nvarying vec2 vPaneLocal;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uNight * vLit * vec3(1.0, 0.65, 0.28) * 0.8;`);
+        // Interior depth gradient: recessed edge vignette + ceiling-to-floor falloff
+        vec2 paneUv = fract(vPaneLocal);
+        float innerV = mix(0.48, 1.0, smoothstep(0.06, 0.68, paneUv.y)) * mix(0.66, 1.0, smoothstep(1.0, 0.80, paneUv.y));
+        float innerH = mix(0.62, 1.0, smoothstep(0.0, 0.18, paneUv.x) * smoothstep(1.0, 0.82, paneUv.x));
+        totalEmissiveRadiance += uNight * vLit * innerV * innerH * vec3(1.0, 0.68, 0.32) * 0.42;`);
   };
   return material;
 }

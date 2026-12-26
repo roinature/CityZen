@@ -343,13 +343,15 @@ function surfaceMaterial(name: string, spec: SurfaceSpec, maps: { color: THREE.T
 /** Opaque, reflective panes; at night about a third of the windows are lit. */
 function glassMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ name: 'FR_Glass', color: 0x6d7880, metalness: 0.85, roughness: 0.08 });
-  material.customProgramCacheKey = () => 'haussmann-glass';
+  material.customProgramCacheKey = () => 'haussmann-glass-v2';
   material.onBeforeCompile = shader => {
     shader.uniforms.uNight = night;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        varying float vHmLit;`)
+        varying float vHmLit;
+        varying float vHmY;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vHmY = clamp(position.z / 3.2, 0.0, 1.0);
         #ifdef USE_INSTANCING
           vec3 hmAt = floor(instanceMatrix[3].xyz * 40.0);
           vHmLit = fract(sin(dot(hmAt, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -359,9 +361,11 @@ function glassMaterial(night: { value: number }): THREE.MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight;
-        varying float vHmLit;`)
+        varying float vHmLit;
+        varying float vHmY;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(1.0, 0.74, 0.45) * 1.4 * uNight * step(vHmLit, 0.36) * (0.7 + 0.3 * fract(vHmLit * 7.0));`);
+        float hmInterior = mix(0.52, 1.0, smoothstep(0.15, 0.75, vHmY)) * mix(0.68, 1.0, smoothstep(0.95, 0.78, vHmY));
+        totalEmissiveRadiance += vec3(1.0, 0.70, 0.36) * 0.48 * hmInterior * uNight * step(vHmLit, 0.36) * (0.65 + 0.35 * fract(vHmLit * 7.0));`);
   };
   return material;
 }
