@@ -110,6 +110,8 @@ export interface CameraShot {
   follow?: number;
   /** Set by the caller: how far off the player wants the camera, 1 the view's own distance. */
   zoom?: number;
+  /** Optional subtle horizon roll in radians (e.g. motorcycle cornering tilt); 0/undefined is level. */
+  roll?: number;
 }
 
 /** Something the player can take through the city: a car, a person, a helicopter, a boat. */

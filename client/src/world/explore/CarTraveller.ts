@@ -13,6 +13,7 @@ import { createCheetah, loadCheetah } from '../Cheetah.js';
 import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, riderRig } from '../KawasakiNinja.js';
 import type { BikeRig } from './CharacterCarPose.js';
 import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
+import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
 import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { CarModelId } from './PlayerWallet.js';
 import { CAR_SCALE } from '../CarScale.js';
@@ -224,6 +225,23 @@ const MAX_PICK_DISTANCE = 6;
 /** Body lean: radians of pitch per cell/s² and of roll per cell/s² of cornering. */
 const PITCH_PER_ACCEL = 0.09;
 const ROLL_PER_LATERAL = 0.1;
+/** Per-model suspension weight transfer: agile hatchbacks, taut sports cars, balanced sedans, heavy trucks. */
+const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: number }> = {
+  mini:     { pitch: 0.92, roll: 0.85, rate: 10 },
+  fiesta:   { pitch: 0.92, roll: 0.85, rate: 10 },
+  cheetah:  { pitch: 0.82, roll: 0.72, rate: 11.5 },
+  kansai:   { pitch: 0.86, roll: 0.78, rate: 10.5 },
+  civic:    { pitch: 1.00, roll: 1.00, rate: 8.5 },
+  police:   { pitch: 0.96, roll: 0.95, rate: 9 },
+  taxi:     { pitch: 1.05, roll: 1.08, rate: 7.5 },
+  pickup:   { pitch: 1.28, roll: 1.32, rate: 6.2 },
+  fire:     { pitch: 1.35, roll: 1.40, rate: 5.8 },
+  daf:      { pitch: 1.32, roll: 1.35, rate: 6.0 },
+  tractor:  { pitch: 1.25, roll: 1.30, rate: 6.0 },
+  kawasaki: { pitch: 1.00, roll: 1.00, rate: 10 },
+  gigant:   { pitch: 1.00, roll: 1.00, rate: 8 },
+  default:  { pitch: 1.00, roll: 1.00, rate: 8 },
+};
 /**
  * Chase camera springs, in rad/s of natural frequency. Critically damped, so
  * the view eases into a turn and settles without swinging past the car. It
@@ -345,12 +363,19 @@ export class CarTraveller implements Traveller {
 
   private bikeTricks = new BicycleTricks();
   private lastBikeTrick: BicycleTrickStep | null = null;
+  private motoHandling = new MotorcycleHandling();
+  private lastMotoStep: MotorcycleHandlingStep | null = null;
+  private lastAccel = 0;
 
   private get motorcycle(): boolean { return isMotorcycleModel(this.body.children[0]?.userData.vehicleModel); }
   /** True when the current vehicle is a pedal-powered bicycle. */
   get isBicycle(): boolean { return isPedalled(this.body.children[0]); }
+  /** True when riding a motorized two-wheeler (e.g. Kawasaki Ninja), excluding the pedal bicycle. */
+  get isSportbike(): boolean { return this.motorcycle && !this.isBicycle; }
   /** Bicycle trick & boost state machine (only active when `isBicycle`). */
   get bicycleTricks(): BicycleTricks { return this.bikeTricks; }
+  /** Motorcycle lean, aero tuck, wheelie & stoppie state machine (only active when `isSportbike`). */
+  get motorcycleHandling(): MotorcycleHandling { return this.motoHandling; }
   get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
 
   /** The walker keeps its exact skinned mesh as it bends into the seat. */
@@ -458,6 +483,9 @@ export class CarTraveller implements Traveller {
     this.v = this.pitch = this.roll = 0;
     this.bikeTricks.reset();
     this.lastBikeTrick = null;
+    this.motoHandling.reset();
+    this.lastMotoStep = null;
+    this.lastAccel = 0;
     this.dynamics.reset();
     this.settle(world, 0, true);
     this.resetChaseCamera();
@@ -571,6 +599,9 @@ export class CarTraveller implements Traveller {
     this.v = this.pitch = this.roll = 0;
     this.bikeTricks.reset();
     this.lastBikeTrick = null;
+    this.motoHandling.reset();
+    this.lastMotoStep = null;
+    this.lastAccel = 0;
     this.dynamics.reset();
     this.settle(world, 0, true);
     this.resetChaseCamera();
@@ -718,11 +749,19 @@ export class CarTraveller implements Traveller {
     const model = this.body.children[0];
     // An empty tank cuts the engine: the car only coasts and brakes.
     const bicycle = this.isBicycle;
+    const sportbike = this.isSportbike;
     const crank = bicycle ? ((model?.userData.bikeCrank as (() => number) | undefined)?.() ?? 0) : 0;
     const trick = bicycle
       ? this.bikeTricks.update(dt, input, this.v, this.airborne, this.vy, crank, !this.ride)
       : null;
+    const motoStep = sportbike
+      ? this.motoHandling.update(
+        dt, input, this.v, this.dynamics.yawRate, this.lastAccel, this.dynamics.gear, this.airborne,
+        this.dynamics.lean, this.dynamics.engineBraking, this.dynamics.shiftPulse,
+      )
+      : null;
     this.lastBikeTrick = trick;
+    this.lastMotoStep = motoStep;
     if (trick && trick.jumpVy > 0) {
       this.vy = trick.jumpVy;
       this.rideY += 0.002;
@@ -734,7 +773,12 @@ export class CarTraveller implements Traveller {
     this.trackBlend = Math.max(0, this.trackBlend - dt / TRACK_BLEND);
     // On a bicycle, Space is bunny-hop rather than handbrake.
     const stepInput = bicycle ? { ...input, action: false } : input;
-    const boost = trick ? { topSpeed: trick.topSpeedMult, accel: trick.accelMult } : undefined;
+    const boost = trick
+      ? { topSpeed: trick.topSpeedMult, accel: trick.accelMult }
+      : motoStep
+        ? { topSpeed: motoStep.topSpeedMult, accel: motoStep.accelMult }
+        : undefined;
+    const stoppieBrake = trick?.stoppieBrake || motoStep?.stoppieBrake || 0;
     for (let i = 0; i < steps; i++) {
       if (this.ride) {
         wheelTravel += this.rideTrack(world, h, stepInput);
@@ -744,8 +788,8 @@ export class CarTraveller implements Traveller {
       if (!this.airborne) {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
         this.v = this.dynamics.step(h, this.v, stepInput, onRoad, world.roadSpeedAt(this.x, this.z), boost);
-        if (trick && trick.stoppieBrake > 0 && this.v > 0) {
-          this.v = Math.max(0, this.v - trick.stoppieBrake * h);
+        if (stoppieBrake > 0 && this.v > 0) {
+          this.v = Math.max(0, this.v - stoppieBrake * h);
           this.dynamics.synchronize(this.v);
         }
         // Wading: the water holds the car back, the more the deeper it is.
@@ -769,6 +813,7 @@ export class CarTraveller implements Traveller {
     // A boarded car's smoke is animated by traffic, which still owns it.
     if (model && !this.target) updateVehicleDamage(model, dt);
     const accel = (this.v - oldSpeed) / Math.max(dt, 1e-4);
+    this.lastAccel = accel;
     const yawRate = this.dynamics.yawRate;
     if (model) {
       // Brake lamps on the brake, or on the pedal that works against the way it rolls; signals follow the steering.
@@ -784,18 +829,28 @@ export class CarTraveller implements Traveller {
     if (!this.ride) this.bumpTraffic(world);
 
     // The body squats under power, dives under braking and leans out of turns.
-    const ease = 1 - Math.exp(-dt * 8);
+    const susp = SUSPENSION_FEEL[this.dynamics.model] ?? SUSPENSION_FEEL.default;
+    const ease = 1 - Math.exp(-dt * susp.rate);
     if (trick) {
       this.pitch = trick.pitch;
       const bikeShadow = model?.userData.bikeShadow as THREE.Mesh | undefined;
       if (bikeShadow) bikeShadow.visible = !this.airborne && Math.abs(this.pitch) < 0.12;
+    } else if (motoStep) {
+      this.pitch = motoStep.pitch;
+      const bikeShadow = model?.userData.bikeShadow as THREE.Mesh | undefined;
+      if (bikeShadow) bikeShadow.visible = !this.airborne && Math.abs(this.pitch) < 0.12;
     } else {
-      this.pitch += (THREE.MathUtils.clamp(accel * PITCH_PER_ACCEL, -0.06, 0.04) - this.pitch) * ease;
+      const targetPitch = THREE.MathUtils.clamp(accel * PITCH_PER_ACCEL * susp.pitch, -0.075, 0.05);
+      this.pitch += (targetPitch - this.pitch) * ease;
     }
-    const bank = this.motorcycle
-      ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
-      : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
-    this.roll += (bank + (trick?.roll ?? 0) - this.roll) * ease;
+    if (motoStep) {
+      this.roll = motoStep.roll;
+    } else {
+      const bank = this.motorcycle
+        ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
+        : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL * susp.roll, -.095, .095);
+      this.roll += (bank + (trick?.roll ?? 0) - this.roll) * ease;
+    }
     this.updateChaseCamera(dt);
     if (!this.ride) {
       const was = this.footing();
@@ -1480,8 +1535,9 @@ export class CarTraveller implements Traveller {
       if (this.trackBlend > 0) this.object.quaternion.slerpQuaternions(this.object.quaternion.clone(), this.trackPose, this.trackBlend * this.trackBlend);
     }
     this.driverRoot.rotation.copy(this.body.rotation);
-    const px = !ride && this.lastBikeTrick ? this.lastBikeTrick.pivotOffsetX : 0;
-    const py = !ride && this.lastBikeTrick ? this.lastBikeTrick.pivotOffsetY : 0;
+    const activePivot = this.lastBikeTrick ?? this.lastMotoStep;
+    const px = !ride && activePivot ? activePivot.pivotOffsetX : 0;
+    const py = !ride && activePivot ? activePivot.pivotOffsetY : 0;
     this.body.position.set(px, this.squat + py, 0);
     this.driverRoot.position.copy(this.body.position);
   }
@@ -1533,17 +1589,22 @@ export class CarTraveller implements Traveller {
         if (this.lastBikeTrick) {
           this.entryFrame.position.x += this.lastBikeTrick.hipOffsetX;
           this.entryFrame.position.y += this.lastBikeTrick.hipOffsetY;
+        } else if (this.lastMotoStep) {
+          this.entryFrame.position.x += this.lastMotoStep.hipOffsetX;
+          this.entryFrame.position.y += this.lastMotoStep.hipOffsetY;
+          this.entryFrame.position.z += this.lastMotoStep.hipOffsetZ;
         }
         this.entryFrame.yaw = 0;
         this.entryFrame.seated = 1; this.entryFrame.swing = 0;
       }
       driver.group.position.copy(this.entryFrame.position);
       driver.group.rotation.y = this.entryFrame.yaw;
-      // A bicycle's pedals and bars, where the rider stands now.
+      // A bicycle's pedals and bars, or motorcycle's pegs and clip-ons, in the rider's frame.
       const rig = (mesh.userData.bikeRig as (() => BikeRig | null) | undefined)?.();
+      const activePose = this.lastBikeTrick?.pose ?? this.lastMotoStep?.pose;
       driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer,
         rig ? riderRig(rig, this.entryFrame.position, this.entryFrame.yaw) : undefined,
-        !entry && this.exiting === null ? this.lastBikeTrick?.pose : undefined);
+        !entry && this.exiting === null ? activePose : undefined);
       if (entry && entry.elapsed >= BIKE_ENTRY_DURATION) this.entering = null;
       return;
     }
@@ -1732,13 +1793,23 @@ export class CarTraveller implements Traveller {
       return `gear ${this.dynamics.gear}`;
     }
     const gear = this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
-    return `${gear} · fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
+    const fuel = `fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
+    if (this.isSportbike) {
+      const status = this.motoHandling.label();
+      if (status) return `${status} · ${gear} · ${fuel}`;
+    }
+    return `${gear} · ${fuel}`;
   }
 
   private chaseBack(): number {
     // Pull back a touch at speed; give articulated rigs room to frame the bending trailer behind the cab.
     const rig = this.articulated();
     const extra = rig ? rig.trailerWheelbase * 1.15 : 0;
+    if (this.isSportbike) {
+      const tuckPull = (this.lastMotoStep?.pose.tuck ?? 0) * 0.14;
+      const accelShift = THREE.MathUtils.clamp(this.lastAccel * 0.045, -0.07, 0.09);
+      return 0.88 + this.halfLength + Math.abs(this.v) * 0.17 + tuckPull + accelShift;
+    }
     return 0.95 + this.halfLength + extra + Math.abs(this.v) * 0.16;
   }
 
@@ -1808,6 +1879,8 @@ export class CarTraveller implements Traveller {
     out.look.set(cx + Math.cos(lookYaw) * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz - Math.sin(lookYaw) * ahead * CELL_SIZE);
     out.rigid = false;
     out.follow = CAM_FOLLOW;
+    // Subtle horizon tilt (~20% of lean angle) into corners on the motorcycle chase camera.
+    out.roll = this.isSportbike && view === 0 ? -this.roll * 0.20 : 0;
   }
 
   dispose(): void {

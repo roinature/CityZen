@@ -13,7 +13,7 @@ export interface BikeRig {
   pegs?: boolean;
 }
 
-/** Trick posture weights for a bicycle rider (each 0..1). */
+/** Trick & handling posture weights for a bicycle or motorcycle rider. */
 export interface BikeTrickPose {
   /** Standing up on the pedals (sprint boost / pumping). */
   stand: number;
@@ -25,6 +25,10 @@ export interface BikeTrickPose {
   airborne: number;
   /** Brief knee/torso compression on landing. */
   compress: number;
+  /** Aero tuck behind a motorcycle windscreen (0..1). */
+  tuck?: number;
+  /** Cornering body lean into the turn (-1 left .. +1 right). */
+  lean?: number;
 }
 
 /** The ankle rides this far above and behind the pedal it pushes, ball of the foot on the pedal, in the rider's frame. */
@@ -248,10 +252,23 @@ export class CharacterCarPose {
       this.aim('Bip01Spine1', 'Bip01Spine2', upperLean, 1, 0, amount);
       this.aim('Bip01Neck', 'Bip01Head', headPitch, 1, 0, amount);
     } else if (rig?.pegs) {
-      // A sportbike's rider crouches forward over the tank to reach the low clip-on grips.
-      this.aim('Bip01Spine', 'Bip01Spine1', 1.3, 1, 0, amount);
-      this.aim('Bip01Spine1', 'Bip01Spine2', 1.6, 1, 0, amount);
-      this.aim('Bip01Neck', 'Bip01Head', .2, 1, 0, amount);
+      // A sportbike's rider crouches forward over the tank to reach the low clip-on grips,
+      // modulating cleanly for aero tuck, corner hang-off lean, power wheelies, and stoppies.
+      const tuck = tricks?.tuck ?? 0;
+      const lean = THREE.MathUtils.clamp(tricks?.lean ?? 0, -1, 1);
+      const wheelie = tricks?.wheelie ?? 0;
+      const stoppie = tricks?.stoppie ?? 0;
+      const spineLean = THREE.MathUtils.clamp(1.25 + tuck * 0.95 - wheelie * 0.58 + stoppie * 0.14, 0.42, 2.4);
+      const upperLean = THREE.MathUtils.clamp(1.55 + tuck * 1.15 - wheelie * 0.68 + stoppie * 0.10, 0.55, 2.8);
+      const spineUp = THREE.MathUtils.clamp(1 - tuck * 0.52, 0.35, 1);
+      const upperUp = THREE.MathUtils.clamp(1 - tuck * 0.68, 0.25, 1);
+      const headPitch = THREE.MathUtils.clamp(0.22 + tuck * 0.38 + wheelie * 0.18 + stoppie * 0.14, 0.08, 0.85);
+      // Shift torso laterally into the inside of the turn (-Z for left lean < 0, +Z for right lean > 0).
+      const torsoSide = lean * 0.55;
+      const headSide = lean * 0.22;
+      this.aim('Bip01Spine', 'Bip01Spine1', spineLean, spineUp, torsoSide * 0.65, amount);
+      this.aim('Bip01Spine1', 'Bip01Spine2', upperLean, upperUp, torsoSide, amount);
+      this.aim('Bip01Neck', 'Bip01Head', headPitch, 1 - tuck * 0.18, headSide, amount);
     } else this.aim('Bip01Spine1', 'Bip01Spine2', .7, 1, 0, amount);
     for (const [name, spread, i] of [['L', -1, 0], ['R', 1, 1]] as const) {
       const prefix = `Bip01${name}`;
@@ -260,14 +277,24 @@ export class CharacterCarPose {
         // The knee bends forward and a little out, over the pedal.
         this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, 0, spread * .15, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.25, 0, amount);
+      } else if (rig?.pegs && !lift) {
+        // Sportbike rearsets: boots fold back onto the pegs behind the hips, opening the inside knee into corners.
+        const lean = THREE.MathUtils.clamp(tricks?.lean ?? 0, -1, 1);
+        const insideKnee = Math.max(0, spread * lean);
+        const tuck = tricks?.tuck ?? 0;
+        this.aim(prefix + 'Thigh', prefix + 'Calf', .72 + tuck * .12, -.65 + tuck * .08, spread * (.45 + insideKnee * .45 - tuck * .08), amount);
+        this.aim(prefix + 'Calf', prefix + 'Foot', -.55 - tuck * .1, -1, spread * (.08 + insideKnee * .12), amount);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.12, 0, amount);
       } else {
         this.aim(prefix + 'Thigh', prefix + 'Calf', .7, -.65 + lift * 1.5, spread * (.45 + lift), amount);
         this.aim(prefix + 'Calf', prefix + 'Foot', -.55, -1, spread * .08, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
       }
       if (rig) {
-        // Elbows bend down and out; flare wider in stoppie/stand/air, relax straighter in wheelie.
-        const flare = .6 + (tricks?.stoppie ?? 0) * .35 + (tricks?.stand ?? 0) * .2 + (tricks?.airborne ?? 0) * .2 - (tricks?.wheelie ?? 0) * .25;
+        // Elbows bend down and out; flare wider in stoppie/stand/air, tuck tight in aero tuck, relax in wheelie.
+        const flare = Math.max(0.22,
+          .6 + (tricks?.stoppie ?? 0) * .35 + (tricks?.stand ?? 0) * .2 + (tricks?.airborne ?? 0) * .2
+          - (tricks?.wheelie ?? 0) * .25 - (tricks?.tuck ?? 0) * .28);
         this.reach(prefix + 'UpperArm', prefix + 'Forearm', prefix + 'Hand', this.point.copy(rig.hands[i]), -.3, -1, spread * flare, amount);
       } else {
         this.aim(prefix + 'UpperArm', prefix + 'Forearm', .7, -1.1, spread * .2, amount);
