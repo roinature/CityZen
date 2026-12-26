@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
+import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
 import type { PlayerLook } from './PlayerWallet.js';
 import {
   gunHold, gunOrientation, GunRecoilSpring, isTwoHandedGun,
@@ -137,6 +138,12 @@ export class PersonAvatar {
   private gun?: THREE.Group;
   /** Where a gun sits in the right hand, worked out once in the standing pose. */
   private gunMount?: THREE.Matrix4;
+  /** Mounted 3D scuba kit when wearing the scuba suit or swimming while owning it. */
+  private scubaKit?: ScubaKit;
+  /** Bone-local matrices for each scuba piece, captured once in the standing pose. */
+  private scubaMounts?: Partial<Record<ScubaMountSlot, { bone: THREE.Object3D; matrix: THREE.Matrix4 }>>;
+  /** Forced scuba visibility while swimming when the player owns the scuba dive suit. */
+  private swimScuba = false;
   /** How the gun sits in the hand while it hangs at the side. */
   private gunRest = new THREE.Quaternion();
   /** Where the middle of the shoulders is as the figure stands, in the avatar's frame (metres). */
@@ -241,6 +248,7 @@ export class PersonAvatar {
         if (['body', 'head', 'opacity'].includes(child.material.name)) this.skins.push({ mesh: child, original: child.material });
       });
       this.gunMount = this.mountGun(figure);
+      this.scubaMounts = this.mountScuba(figure);
       this.measureShoulders(figure);
       for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
       this.applyLook();
@@ -365,6 +373,13 @@ export class PersonAvatar {
     if (this.figure) this.applyLook();
   }
 
+  /** Shows or hides the 3D scuba kit while swimming (in addition to wearing the scuba outfit). */
+  setSwimScuba(active: boolean): void {
+    if (this.swimScuba === active) return;
+    this.swimScuba = active;
+    if (this.figure) this.syncScubaKit();
+  }
+
   private applyLook(): void {
     const look = this.look;
     const key = look ? JSON.stringify(look) : '';
@@ -402,6 +417,43 @@ export class PersonAvatar {
       this.reloadProgress = 0;
       this.equipBlend = 1;
     }
+    this.syncScubaKit();
+  }
+
+  private syncScubaKit(): void {
+    const want = Boolean(this.look?.scuba || this.swimScuba);
+    if (!want) {
+      if (this.scubaKit) {
+        disposeScubaKit(this.scubaKit);
+        this.scubaKit = undefined;
+      }
+      return;
+    }
+    if (this.scubaKit || !this.scubaMounts) return;
+    const kit = createScubaKit();
+    for (const spec of SCUBA_MOUNT_SPECS) {
+      const mount = this.scubaMounts[spec.slot];
+      if (!mount) continue;
+      const part = kit[spec.slot];
+      mount.matrix.decompose(part.position, part.quaternion, part.scale);
+      mount.bone.add(part);
+    }
+    this.scubaKit = kit;
+  }
+
+  private mountScuba(figure: THREE.Object3D): Partial<Record<ScubaMountSlot, { bone: THREE.Object3D; matrix: THREE.Matrix4 }>> {
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    const mounts: Partial<Record<ScubaMountSlot, { bone: THREE.Object3D; matrix: THREE.Matrix4 }>> = {};
+    for (const spec of SCUBA_MOUNT_SPECS) {
+      const bone = figure.getObjectByName(spec.bone);
+      if (!bone) continue;
+      const pos = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup).add(spec.offset);
+      const worn = new THREE.Matrix4().compose(pos, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+      const matrix = toGroup.clone().multiply(bone.matrixWorld).invert().multiply(worn);
+      mounts[spec.slot] = { bone, matrix };
+    }
+    return mounts;
   }
 
   private clearLook(): void {
@@ -415,6 +467,10 @@ export class PersonAvatar {
     }
     if (this.gun) disposeGun(this.gun);
     this.gun = undefined;
+    if (this.scubaKit && !this.swimScuba) {
+      disposeScubaKit(this.scubaKit);
+      this.scubaKit = undefined;
+    }
   }
 
   /**
@@ -1536,6 +1592,11 @@ export class PersonAvatar {
 
   dispose(): void {
     this.disposed = true;
+    this.swimScuba = false;
+    if (this.scubaKit) {
+      disposeScubaKit(this.scubaKit);
+      this.scubaKit = undefined;
+    }
     this.clearLook();
     if (this.figure) {
       this.mixer!.stopAllAction();

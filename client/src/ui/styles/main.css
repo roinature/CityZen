@@ -4276,6 +4276,64 @@ body.driving .compass-indicator {
   transition: width 0.15s;
 }
 
+/* Underwater breathing / O₂ tank meter, visible only while submerged or refilling */
+.drive-breath {
+  position: fixed;
+  left: 50%;
+  top: 138px;
+  width: 150px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.drive-breath[hidden] {
+  display: none;
+}
+
+.drive-breath-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #bae6fd;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  line-height: 1;
+}
+
+.drive-breath-track {
+  width: 100%;
+  height: 7px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
+  overflow: hidden;
+}
+
+.drive-breath-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #06b6d4, #22d3ee);
+  transition: width 0.15s;
+}
+
+.drive-breath-low .drive-breath-label {
+  color: #fca5a5;
+}
+
+.drive-breath-low .drive-breath-fill {
+  background: linear-gradient(90deg, #dc2626, #f59e0b);
+  animation: drive-breath-pulse 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes drive-breath-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.42; }
+}
+
 /* Tactical rifle sight (AK-74 PSO / HK416 Holo-ACOG): illuminated reticle + soft housing vignette */
 .rifle-sight {
   position: fixed;

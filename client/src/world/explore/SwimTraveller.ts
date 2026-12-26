@@ -41,6 +41,22 @@ const SWIM_DEPTH = 0.04 * H;
 const CLIP_SWIM_DEPTH = -0.18 * H;
 /** How far to look for water to start in, in cells. */
 const MAX_PICK_DISTANCE = 4;
+/** Underwater breath duration in seconds without a scuba dive suit. */
+export const BREATH_DURATION_BASE = 38;
+/** Underwater oxygen duration in seconds with the Scuba dive suit equipped. */
+export const BREATH_DURATION_SCUBA = 240;
+/** Extra oxygen drain multiplier while sprint-swimming underwater. */
+export const BREATH_SPRINT_DRAIN_MULT = 1.25;
+/** Seconds to refill oxygen from 0 to full once back at the surface. */
+export const BREATH_REFILL_SECONDS = 3.5;
+/** Normalized oxygen threshold at or below which low-oxygen warnings appear. */
+export const BREATH_LOW_THRESHOLD = 0.25;
+/** Seconds between drowning damage ticks once oxygen reaches 0. */
+export const DROWN_DAMAGE_INTERVAL = 1.0;
+/** Health lost per drowning damage tick at 0 oxygen. */
+export const DROWN_DAMAGE_AMOUNT = 12;
+/** Underwater swim speed multiplier when wearing the scuba suit & flippers. */
+export const SCUBA_UNDERWATER_SPEED_MULT = 1.2;
 /** Our body's id in the wake field: the player's hull, as a boat's would be. */
 const PLAYER_HULL = 0;
 
@@ -87,6 +103,14 @@ export class SwimTraveller implements Traveller {
   private vy = 0;
   /** Smoothed body pitch in radians (negative = nose down while diving, positive = nose up ascending). */
   private divePitch = 0;
+  /** Normalized oxygen supply (1 = full, 0 = out of air). */
+  private oxygen = 1;
+  /** Accumulated seconds at 0 oxygen waiting for the next drowning damage tick. */
+  private drownTimer = 0;
+  /** Accumulated drowning health damage waiting to be applied by ExploreMode. */
+  private pendingDrownDamage = 0;
+  /** True when the explorer owns/equips the Scuba dive suit. */
+  private scubaEquipped = false;
 
   constructor(ocean: Ocean | null = null) {
     this.ocean = ocean;
@@ -112,6 +136,35 @@ export class SwimTraveller implements Traveller {
     return this.divePitch;
   }
 
+  /** Normalized oxygen level (0..1). */
+  get breath(): number {
+    return this.oxygen;
+  }
+
+  /** True when oxygen is at or below the low-oxygen warning threshold. */
+  get isBreathLow(): boolean {
+    return this.oxygen <= BREATH_LOW_THRESHOLD;
+  }
+
+  /** True when the Scuba dive suit is equipped for this swim. */
+  get hasScuba(): boolean {
+    return this.scubaEquipped;
+  }
+
+  /** Enables or disables the Scuba dive suit (extended O₂ tank, flippers speed boost & 3D gear). */
+  setScubaEquipped(equipped: boolean): void {
+    if (this.scubaEquipped === equipped) return;
+    this.scubaEquipped = equipped;
+    this.character.setSwimScuba(equipped);
+  }
+
+  /** Returns and clears any drowning health damage accumulated since the last check. */
+  consumeDrownDamage(): number {
+    const dmg = this.pendingDrownDamage;
+    this.pendingDrownDamage = 0;
+    return dmg;
+  }
+
   /** Water surface elevation in world units at world coordinates (wx, wz). */
   waterSurfaceAt(wx: number, wz: number): number {
     return this.waterAt(wx, wz);
@@ -123,6 +176,7 @@ export class SwimTraveller implements Traveller {
     this.character = character;
     this.ownsCharacter = true;
     character.reset();
+    character.setSwimScuba(this.scubaEquipped);
     character.group.position.y = -CHEST;
     this.tilt.add(character.group);
   }
@@ -165,6 +219,9 @@ export class SwimTraveller implements Traveller {
     this.depth = 0;
     this.vy = 0;
     this.divePitch = 0;
+    this.oxygen = 1;
+    this.drownTimer = 0;
+    this.pendingDrownDamage = 0;
     this.pose(0);
     return true;
   }
@@ -206,18 +263,19 @@ export class SwimTraveller implements Traveller {
     }
     const steer = Number(input.left) - Number(input.right);
     this.yaw += steer * TURN * (1 - 0.3 * this.moving) * dt;
-    const top = input.forward ? (input.shift ? SPRINT : SWIM) : input.back ? -BACK : 0;
-    this.v = approach(this.v, top, ACCEL * dt);
+    const speedMult = this.scubaEquipped && this.isSubmerged ? SCUBA_UNDERWATER_SPEED_MULT : 1;
+    const top = (input.forward ? (input.shift ? SPRINT : SWIM) : input.back ? -BACK : 0) * speedMult;
+    this.v = approach(this.v, top, ACCEL * speedMult * dt);
 
     // Vertical dive (C) and surface/ascend (Space) control with neutral buoyancy underwater.
     const wantDive = !!input.dive && !input.action;
     const wantSurface = !!input.action && !input.dive;
-    const targetVy = wantDive
+    const targetVy = (wantDive
       ? -(input.shift ? DIVE_SPRINT : DIVE_SPEED)
       : wantSurface
         ? (input.shift ? ASCEND_SPRINT : ASCEND_SPEED)
-        : 0;
-    this.vy = approach(this.vy, targetVy, VERTICAL_ACCEL * dt);
+        : 0) * speedMult;
+    this.vy = approach(this.vy, targetVy, VERTICAL_ACCEL * speedMult * dt);
 
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const dx = fx * this.v * dt, dz = fz * this.v * dt;
@@ -248,6 +306,24 @@ export class SwimTraveller implements Traveller {
       // Smoothly lift the swimmer as the seabed rises in shallow water near shore.
       this.depth = maxDepth;
       if (this.vy < 0) this.vy = 0;
+    }
+
+    // Update underwater breathing meter and drowning damage ticks.
+    if (this.isSubmerged) {
+      const duration = this.scubaEquipped ? BREATH_DURATION_SCUBA : BREATH_DURATION_BASE;
+      const sprinting = Boolean(input.shift && (input.forward || input.dive || input.action));
+      const drainMult = sprinting ? BREATH_SPRINT_DRAIN_MULT : 1;
+      this.oxygen = Math.max(0, this.oxygen - (dt * drainMult) / duration);
+      if (this.oxygen <= 0) {
+        this.drownTimer += dt;
+        while (this.drownTimer >= DROWN_DAMAGE_INTERVAL) {
+          this.drownTimer -= DROWN_DAMAGE_INTERVAL;
+          this.pendingDrownDamage += DROWN_DAMAGE_AMOUNT;
+        }
+      }
+    } else {
+      this.oxygen = Math.min(1, this.oxygen + dt / BREATH_REFILL_SECONDS);
+      this.drownTimer = 0;
     }
 
     // Reaching a bank near the surface: climb out onto it and go on foot.

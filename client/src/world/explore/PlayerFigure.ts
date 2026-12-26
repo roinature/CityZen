@@ -218,6 +218,11 @@ export class PlayerFigure {
   /** True once the retargeted swimming animation clip is ready on the avatar. */
   get hasSwimClip(): boolean { return this.avatar.hasSwimClip; }
 
+  /** Equips or stows the 3D scuba kit while swimming when owned by the player. */
+  setSwimScuba(active: boolean): void {
+    this.avatar.setSwimScuba(active);
+  }
+
   /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 swimming. */
   swim(stroke: number, moving: number): void {
     this.resetFallback();
@@ -232,6 +237,7 @@ export class PlayerFigure {
 
   reset(): void {
     this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.visible = true;
+    this.avatar.setSwimScuba(false);
     this.walk(1 / 60, 0, null);
   }
 

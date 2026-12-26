@@ -188,7 +188,7 @@ interface ItemBase {
   note: string;
 }
 export type ShopItem = ItemBase & (
-  | { shop: 'clothes'; outfit: Outfit | null }
+  | { shop: 'clothes'; outfit: Outfit | null; scuba?: true }
   | { shop: 'barber'; hair: Hair }
   | { shop: 'laundry'; wash: true }
   | { shop: 'tattoo'; tattoo: string }
@@ -212,6 +212,7 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'outfit-leather', shop: 'clothes', name: 'Black leather', price: 420, note: 'Red shirt, black jeans', outfit: { jacket: 0x1c1b1d, shirt: 0xb3312c, trousers: 0x202226 } },
   { id: 'outfit-summer', shop: 'clothes', name: 'Summer linen', price: 220, note: 'Sand jacket, sky shirt, cream trousers', outfit: { jacket: 0xc9b48d, shirt: 0x8fc0e0, trousers: 0xd9cfb8 } },
   { id: 'outfit-track', shop: 'clothes', name: 'Tracksuit', price: 95, note: 'Red on red, yellow tee', outfit: { jacket: 0xc22f2f, shirt: 0xf0c63c, trousers: 0xb02a2a } },
+  { id: 'outfit-scuba', shop: 'clothes', name: 'Scuba dive suit', price: 650, note: '4-min O₂ tank, mask & flippers · +20% underwater swim speed', outfit: { jacket: 0x161c24, shirt: 0x0e7490, trousers: 0x141920 }, scuba: true },
   { id: 'outfit-suit', shop: 'clothes', name: 'Charcoal suit', price: 950, note: 'Tailored, with a pale blue shirt', outfit: { jacket: 0x2e3136, shirt: 0xbcd3ea, trousers: 0x2e3136 } },
   { id: 'outfit-white', shop: 'clothes', name: 'White suit', price: 1600, note: 'Shows every speck of dirt', outfit: { jacket: 0xeeeae0, shirt: 0x1f2630, trousers: 0xeeeae0 } },
 
@@ -285,6 +286,8 @@ export interface PlayerLook {
   /** 1 clean, 0 filthy; in steps, so the look changes only now and then. */
   clean: number;
   gun: GunShape | null;
+  /** True when the 3D scuba dive kit (tank, mask, flippers) is worn. */
+  scuba?: boolean;
 }
 
 export type Purchase = { ok: true; item: ShopItem } | { ok: false; error: string };
@@ -498,6 +501,11 @@ export class PlayerWallet {
     return this.owns('gear-laser');
   }
 
+  /** Whether the explorer owns the Scuba dive suit (extended underwater O₂ tank & flippers). */
+  hasScubaSuit(): boolean {
+    return this.owns('outfit-scuba');
+  }
+
   /** Current magazine and reserve counts for `gun`. */
   getAmmo(gun: GunShape): AmmoCount {
     const entry = this.data.ammo[gun];
@@ -651,6 +659,7 @@ export class PlayerWallet {
       tattoos: SHOP_ITEMS.flatMap(item => item.shop === 'tattoo' && this.owns(item.id) ? [item.tattoo] : []),
       clean: Math.ceil(d.clean / CLEAN_STEP) * CLEAN_STEP,
       gun: isGunWeaponItem(gun) ? gun.gun : null,
+      scuba: Boolean(outfit?.shop === 'clothes' && outfit.scuba),
     };
   }
 }
