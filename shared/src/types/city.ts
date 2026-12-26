@@ -28,4 +28,8 @@ export interface CityState {
   busLines?: import('../logic/busLines.js').BusLine[];
   /** Player-sculpted terrain deltas and editor-managed trees. */
   terrainEdits?: import('../terrain/sculpt.js').TerrainEdits;
+  /** Active culture/era preset id (e.g. "modern", "cityzen-rome:ancient-rome"). */
+  cultureId?: string;
+  /** Optional historical start year override (negative = BC). */
+  startYear?: number;
 }

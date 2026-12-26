@@ -223,6 +223,8 @@ function checkTown(raw: unknown): TownRecord {
   }
   // The town itself checks these when it is set up; see LocalCityHost.importTowns.
   if (isObject(city.streetNaming)) checked.streetNaming = city.streetNaming as unknown as CityState['streetNaming'];
+  if (isId(city.cultureId)) checked.cultureId = city.cultureId;
+  if (isNumber(city.startYear) && Math.abs(city.startYear) <= 100_000) checked.startYear = Math.trunc(city.startYear);
 
   const residents = (Array.isArray(raw.residents) ? raw.residents : []).filter((person): person is SerializedPerson =>
     Array.isArray(person) && isNumber(person[1]) && person[1] >= 0 && person[1] <= 150

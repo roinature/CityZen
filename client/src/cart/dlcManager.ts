@@ -1,8 +1,15 @@
+import type { CultureConfig } from '@cityzen/shared';
 import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
+import {
+  buildCityStyleFromPalette,
+  registerCityStyle,
+  unregisterCityStyle,
+} from '../world/CityStyle.js';
 import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
+import { registerCulture, unregisterCulture } from './cultureRegistry.js';
 
 /** Metadata exposed by pngcart for each mounted DLC cart. */
 export interface PngCartDLC {
@@ -38,6 +45,8 @@ export interface DLCBuildingSpec {
   footprint?: { w: number; d: number };
   /** Currently supports "residential" (default). */
   kind?: 'residential';
+  /** Optional culture id this building belongs to (defaults to global). */
+  cultureId?: string;
 }
 
 export interface DLCGallerySpec {
@@ -53,6 +62,8 @@ export interface DLCGallerySpec {
 export interface CityZenDLCPack {
   buildings?: DLCBuildingSpec[];
   gallery?: DLCGallerySpec[];
+  /** Year & Culture scenario presets bundled with their own models, palette, and era rules. */
+  cultures?: CultureConfig[];
   /** Optional ES module relative path (e.g. "plugin.js") exporting activate(ctx)/deactivate(ctx). */
   module?: string;
 }
@@ -62,6 +73,8 @@ export interface DLCPluginContext {
   pack: CityZenDLCPack;
   base: string;
   registerResidentialModel: typeof registerDLCResidentialModel;
+  registerCulture: (culture: CultureConfig) => void;
+  registerCityStyle: typeof registerCityStyle;
   addGalleryModels: (models: readonly GalleryModel[]) => void;
   notify: (message: string) => void;
 }
@@ -75,6 +88,8 @@ interface MountedRecord {
   dlc: PngCartDLC;
   pack: CityZenDLCPack;
   residentialIds: string[];
+  cultureIds: string[];
+  styleIds: string[];
   plugin?: { mod: DLCPluginModule; ctx: DLCPluginContext };
 }
 
@@ -144,14 +159,19 @@ export class DLCManager {
     }
     const pack = await this.readPack(dlc);
     const residentialIds: string[] = [];
+    const cultureIds: string[] = [];
+    const styleIds: string[] = [];
     const galleryModels: GalleryModel[] = [];
 
     for (const b of pack.buildings ?? []) {
       const fullId = `${dlc.id}:${b.id}`;
       const url = resolveDLCUrl(dlc.base, b.file);
       const footprint = b.footprint ?? { w: 3, d: 3 };
+      const scopedCulture = b.cultureId
+        ? (b.cultureId.includes(':') ? b.cultureId : `${dlc.id}:${b.cultureId}`)
+        : undefined;
       if (!b.kind || b.kind === 'residential') {
-        registerDLCResidentialModel(fullId, url, footprint);
+        registerDLCResidentialModel(fullId, url, footprint, scopedCulture);
         residentialIds.push(fullId);
       }
       galleryModels.push({
@@ -162,6 +182,45 @@ export class DLCManager {
         url,
         dlcId: dlc.id,
       });
+    }
+
+    for (const rawCulture of pack.cultures ?? []) {
+      if (!rawCulture?.id || !rawCulture?.name) continue;
+      const fullCultureId = rawCulture.id.includes(':') ? rawCulture.id : `${dlc.id}:${rawCulture.id}`;
+      let styleId: string = rawCulture.baseStyle ?? 'classic';
+      if (rawCulture.palette) {
+        styleId = `culture:${fullCultureId}`;
+        const style = buildCityStyleFromPalette(rawCulture.name, rawCulture.baseStyle ?? 'classic', rawCulture.palette);
+        registerCityStyle(styleId, style);
+        styleIds.push(styleId);
+      }
+
+      for (const b of rawCulture.buildings ?? []) {
+        const fullModelId = `${fullCultureId}:${b.id}`;
+        const url = resolveDLCUrl(dlc.base, b.file);
+        const footprint = b.footprint ?? { w: 3, d: 3 };
+        if (!b.kind || b.kind === 'residential') {
+          registerDLCResidentialModel(fullModelId, url, footprint, fullCultureId);
+          residentialIds.push(fullModelId);
+        }
+        galleryModels.push({
+          id: `dlc/${fullModelId}`,
+          name: b.name || titleFromFile(b.file),
+          category: 'Buildings',
+          description: b.description || `${rawCulture.name} (${dlc.title}) building.`,
+          url,
+          dlcId: dlc.id,
+        });
+      }
+
+      const resolvedCulture: CultureConfig = {
+        ...rawCulture,
+        id: fullCultureId,
+        dlcId: dlc.id,
+        styleId,
+      };
+      registerCulture(resolvedCulture);
+      cultureIds.push(fullCultureId);
     }
 
     for (const g of pack.gallery ?? []) {
@@ -176,7 +235,7 @@ export class DLCManager {
     }
 
     // Auto-discover .glb/.gltf files when a DLC has no explicit pack.json entries.
-    if (!pack.buildings?.length && !pack.gallery?.length) {
+    if (!pack.buildings?.length && !pack.gallery?.length && !pack.cultures?.length) {
       for (const file of dlc.files) {
         if (!/\.(glb|gltf)$/i.test(file)) continue;
         galleryModels.push({
@@ -194,7 +253,7 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds };
+    const record: MountedRecord = { dlc, pack, residentialIds, cultureIds, styleIds };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
@@ -204,10 +263,19 @@ export class DLCManager {
           dlc,
           pack,
           base: dlc.base,
-          registerResidentialModel: (id, url, fp) => {
+          registerResidentialModel: (id, url, fp, cultureId) => {
             const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
-            registerDLCResidentialModel(fullId, url, fp);
+            registerDLCResidentialModel(fullId, url, fp, cultureId);
             if (!record.residentialIds.includes(fullId)) record.residentialIds.push(fullId);
+          },
+          registerCulture: culture => {
+            const fullId = culture.id.includes(':') ? culture.id : `${dlc.id}:${culture.id}`;
+            registerCulture({ ...culture, id: fullId, dlcId: dlc.id });
+            if (!record.cultureIds.includes(fullId)) record.cultureIds.push(fullId);
+          },
+          registerCityStyle: (id, style) => {
+            registerCityStyle(id, style);
+            if (!record.styleIds.includes(id)) record.styleIds.push(id);
           },
           addGalleryModels: models => this.options.addGalleryModels?.(models.map(m => ({ ...m, dlcId: dlc.id }))),
           notify: msg => this.options.notify?.(msg),
@@ -235,6 +303,12 @@ export class DLCManager {
       } catch (err) {
         console.warn(`CityZen DLC "${dlcId}" deactivate error:`, err);
       }
+    }
+    for (const id of record.cultureIds) {
+      unregisterCulture(id);
+    }
+    for (const id of record.styleIds) {
+      unregisterCityStyle(id);
     }
     for (const id of record.residentialIds) {
       unregisterDLCResidentialModel(id);

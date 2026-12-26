@@ -1,7 +1,12 @@
-export type CityStyleId = 'classic' | 'mediterranean' | 'nordic' | 'autumn';
+import type { BuiltinStyleBase, CultureColorValue, CulturePalette } from '@cityzen/shared';
+
+export type BuiltinCityStyleId = BuiltinStyleBase;
+export type CityStyleId = BuiltinCityStyleId | (string & {});
 
 export interface CityStyle {
   label: string;
+  /** Built-in flora style this palette inherits when choosing trees & shrubs. */
+  floraBase?: BuiltinCityStyleId;
   asphalt: number;
   dirt: number;
   walk: number;
@@ -24,6 +29,7 @@ export interface CityStyle {
 /** Default colours follow citygen's palette (MIT, see THIRD_PARTY_NOTICES.md). */
 const CLASSIC: CityStyle = {
   label: 'Classic',
+  floraBase: 'classic',
   asphalt: 0x383d46,
   dirt: 0x8a7052,
   walk: 0xb6bec8,
@@ -43,11 +49,12 @@ const CLASSIC: CityStyle = {
   pines: [0x2c5e38, 0x245030],
 };
 
-export const CITY_STYLES: Record<CityStyleId, CityStyle> = {
+export const BUILTIN_CITY_STYLES: Readonly<Record<BuiltinCityStyleId, CityStyle>> = {
   classic: CLASSIC,
   mediterranean: {
     ...CLASSIC,
     label: 'Mediterranean',
+    floraBase: 'mediterranean',
     asphalt: 0x55514d,
     walk: 0xd6c9b0,
     kerb: 0xb5a78c,
@@ -64,6 +71,7 @@ export const CITY_STYLES: Record<CityStyleId, CityStyle> = {
   nordic: {
     ...CLASSIC,
     label: 'Nordic',
+    floraBase: 'nordic',
     walk: 0xc3c6c8,
     kerb: 0xa2a7aa,
     concrete: 0xb0b5b8,
@@ -79,8 +87,92 @@ export const CITY_STYLES: Record<CityStyleId, CityStyle> = {
   autumn: {
     ...CLASSIC,
     label: 'Autumn',
+    floraBase: 'autumn',
     lawn: 0x9aa05a,
     leaves: [0xd58a35, 0xc9603a, 0xe0b24a, 0xa9752f],
     pines: [0x55724a, 0x4b6845],
   },
 };
+
+export const CITY_STYLES: Record<CityStyleId, CityStyle> = {
+  ...BUILTIN_CITY_STYLES,
+};
+
+const styleChangeListeners = new Set<() => void>();
+
+export function isBuiltinCityStyleId(id: string): id is BuiltinCityStyleId {
+  return id in BUILTIN_CITY_STYLES;
+}
+
+export function getCityStyle(id: CityStyleId): CityStyle {
+  return CITY_STYLES[id] ?? BUILTIN_CITY_STYLES.classic;
+}
+
+export function parseCultureColor(value: CultureColorValue | undefined, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(0xffffff, Math.trunc(value)));
+  }
+  if (typeof value === 'string') {
+    const cleaned = value.trim().replace(/^#|^0x/i, '');
+    if (/^[0-9a-f]{6}$/i.test(cleaned)) {
+      return Number.parseInt(cleaned, 16);
+    }
+  }
+  return fallback;
+}
+
+function parseColorList(values: CultureColorValue[] | undefined, fallback: number[]): number[] {
+  if (!Array.isArray(values) || values.length === 0) return [...fallback];
+  const parsed = values
+    .map((v, i) => parseCultureColor(v, fallback[i % fallback.length]))
+    .filter(n => Number.isFinite(n));
+  return parsed.length > 0 ? parsed : [...fallback];
+}
+
+/** Builds a full CityStyle by merging a DLC CulturePalette onto a built-in base style. */
+export function buildCityStyleFromPalette(
+  label: string,
+  baseId: BuiltinCityStyleId = 'classic',
+  palette?: CulturePalette,
+): CityStyle {
+  const base = BUILTIN_CITY_STYLES[baseId] ?? BUILTIN_CITY_STYLES.classic;
+  if (!palette) return { ...base, label, floraBase: baseId };
+  return {
+    label,
+    floraBase: baseId,
+    asphalt: parseCultureColor(palette.asphalt, base.asphalt),
+    dirt: parseCultureColor(palette.dirt, base.dirt),
+    walk: parseCultureColor(palette.walk, base.walk),
+    kerb: parseCultureColor(palette.kerb, base.kerb),
+    concrete: parseCultureColor(palette.concrete, base.concrete),
+    lawn: parseCultureColor(palette.lawn, base.lawn),
+    paint: parseCultureColor(palette.paint, base.paint),
+    centreLine: parseCultureColor(palette.centreLine, base.centreLine),
+    downtown: parseColorList(palette.downtown, base.downtown),
+    apartments: parseColorList(palette.apartments, base.apartments),
+    shops: parseColorList(palette.shops, base.shops),
+    houses: parseColorList(palette.houses, base.houses),
+    industry: parseColorList(palette.industry, base.industry),
+    flatRoof: parseCultureColor(palette.flatRoof, base.flatRoof),
+    houseRoofs: parseColorList(palette.houseRoofs, base.houseRoofs),
+    leaves: parseColorList(palette.leaves, base.leaves),
+    pines: parseColorList(palette.pines, base.pines),
+  };
+}
+
+export function registerCityStyle(id: string, style: CityStyle): void {
+  if (!id || isBuiltinCityStyleId(id)) return;
+  CITY_STYLES[id] = style;
+  for (const fn of styleChangeListeners) fn();
+}
+
+export function unregisterCityStyle(id: string): void {
+  if (!id || isBuiltinCityStyleId(id) || !(id in CITY_STYLES)) return;
+  delete CITY_STYLES[id];
+  for (const fn of styleChangeListeners) fn();
+}
+
+export function onCityStylesChanged(fn: () => void): () => void {
+  styleChangeListeners.add(fn);
+  return () => styleChangeListeners.delete(fn);
+}

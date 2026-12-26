@@ -1,8 +1,10 @@
 import {
   calculateLaborStats,
+  formatCalendarYear,
   formatMoney,
   MAX_GAME_SPEED,
   type CityState,
+  type CultureConfig,
   type GameClock,
   type ResourceState,
   type WorldState,
@@ -45,6 +47,8 @@ export class ResourceBar {
   onFundsChange: ((funds: number) => void) | null = null;
   private unlimited = false;
   private treasury: number | null = null;
+  private activeCulture: CultureConfig | null = null;
+  private lastClock: GameClock | null = null;
 
   constructor(parent: HTMLElement) {
     this.container = document.createElement('div');
@@ -166,8 +170,22 @@ export class ResourceBar {
     this.worldPopEl.title = `Residents of all ${world.cities.length} towns in this world`;
   }
 
+  setCulture(culture: CultureConfig | null): void {
+    this.activeCulture = culture;
+    if (this.lastClock) this.renderClockText(this.lastClock);
+  }
+
+  private renderClockText(clock: GameClock): void {
+    const yearText = formatCalendarYear(clock.gameYear, this.activeCulture?.startYear);
+    this.clockEl.textContent = `Day ${clock.gameDay + 1}, ${yearText}`;
+    this.clockEl.title = this.activeCulture?.eraLabel
+      ? `${this.activeCulture.name} · ${this.activeCulture.eraLabel}`
+      : (this.activeCulture?.name ?? '');
+  }
+
   updateClock(clock: GameClock): void {
-    this.clockEl.textContent = `Day ${clock.gameDay + 1}, Year ${clock.gameYear}`;
+    this.lastClock = clock;
+    this.renderClockText(clock);
     if (this.requestedSpeed && (this.requestedSpeed.speed === clock.speed || Date.now() >= this.requestedSpeed.expiresAt)) {
       this.requestedSpeed = null;
     }

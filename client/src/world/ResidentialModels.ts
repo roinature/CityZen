@@ -20,14 +20,23 @@ interface DLCResidentialSpec {
   id: string;
   url: string;
   footprint: { w: number; d: number };
+  /** When set, this model only spawns when the matching culture is active. */
+  cultureId?: string;
 }
 
 const dlcResidentialModels = new Map<string, DLCResidentialSpec>();
 const residentialChangeListeners = new Set<(event: { type: 'added' | 'removed'; id: string }) => void>();
+let activeCultureFilter: string | undefined;
+let exclusiveCultureMode = false;
 
-export function registerDLCResidentialModel(id: string, url: string, footprint = { w: 3, d: 3 }): void {
+export function registerDLCResidentialModel(
+  id: string,
+  url: string,
+  footprint = { w: 3, d: 3 },
+  cultureId?: string,
+): void {
   pending.delete(id);
-  dlcResidentialModels.set(id, { id, url, footprint });
+  dlcResidentialModels.set(id, { id, url, footprint, cultureId });
   for (const fn of residentialChangeListeners) fn({ type: 'added', id });
 }
 
@@ -37,8 +46,32 @@ export function unregisterDLCResidentialModel(id: string): void {
   for (const fn of residentialChangeListeners) fn({ type: 'removed', id });
 }
 
-export function getDLCResidentialModelIds(): string[] {
-  return [...dlcResidentialModels.keys()];
+export function setActiveCultureResidentialFilter(cultureId: string | undefined, exclusive = false): void {
+  activeCultureFilter = cultureId;
+  exclusiveCultureMode = Boolean(cultureId && exclusive);
+}
+
+export function isExclusiveCultureResidentialMode(): boolean {
+  return exclusiveCultureMode;
+}
+
+/**
+ * Returns DLC residential model IDs eligible for the active culture.
+ * Culture-scoped models only appear when their culture is active, so historical DLCs
+ * do not leak into modern cities (and vice versa).
+ */
+export function getDLCResidentialModelIds(cultureId: string | undefined = activeCultureFilter): string[] {
+  const ids: string[] = [];
+  for (const spec of dlcResidentialModels.values()) {
+    if (cultureId) {
+      if (spec.cultureId === cultureId || (!exclusiveCultureMode && !spec.cultureId)) {
+        ids.push(spec.id);
+      }
+    } else if (!spec.cultureId) {
+      ids.push(spec.id);
+    }
+  }
+  return ids;
 }
 
 export function getAllResidentialModelIds(): ResidentialModelId[] {

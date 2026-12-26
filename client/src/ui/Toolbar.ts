@@ -2,7 +2,8 @@ import {
   formatMoney, FARM_USES, type FarmUse,
   BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
   ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
-  type InfraCategory, type ZoneType,
+  getCultureBuildingLabel, isBuildingAllowedInCulture,
+  type CultureConfig, type InfraCategory, type ZoneType,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import {
@@ -90,6 +91,7 @@ export class Toolbar {
   private openCategory: string | null = null;
   private openServiceId: string | null = null;
   private openZoneType: BuildingType | null = null;
+  private culture: CultureConfig | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -417,18 +419,33 @@ export class Toolbar {
     this.syncZoneExpanded();
   }
 
+  setCulture(culture: CultureConfig | null): void {
+    this.culture = culture;
+    if (this.openCategory) {
+      const cat = CATEGORIES.find(c => c.label === this.openCategory);
+      if (cat && cat.types.length > 0) {
+        this.renderBuildings(this.level2Rail, cat.types);
+      } else if (this.openServiceId) {
+        const svc = SERVICE_CATEGORIES.find(s => s.id === this.openServiceId);
+        if (svc) this.renderBuildings(this.level3Rail, svc.types);
+      }
+    }
+  }
+
   private renderBuildings(container: HTMLDivElement, types: readonly BuildingType[]): void {
     container.replaceChildren();
     this.itemButtons.clear();
 
     for (const type of types) {
+      if (!isBuildingAllowedInCulture(type, this.culture)) continue;
       const def = BUILDING_DEFS[type];
+      const label = getCultureBuildingLabel(type, def.label, this.culture);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.setAttribute('aria-label', def.label);
+      btn.setAttribute('aria-label', label);
       btn.setAttribute('aria-pressed', String(this.activeType === type));
-      btn.dataset.tooltipTitle = def.label;
+      btn.dataset.tooltipTitle = label;
       btn.dataset.tooltipSub = formatBuildingTooltipSub(type);
 
       const customSvg = getBuildingSvgIcon(type);

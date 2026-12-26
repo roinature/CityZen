@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import manifest from './floraManifest.json' with { type: 'json' };
-import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
+import { CITY_STYLES, isBuiltinCityStyleId, type BuiltinCityStyleId, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { HUMAN_HEIGHT } from './HumanScale.js';
 
 /**
@@ -39,7 +39,9 @@ export function styleIdOf(style: CityStyle): CityStyleId {
 
 /** The plants of one role that suit a city style, in manifest order. */
 export function floraFor(role: FloraRole, style: CityStyleId): FloraPlant[] {
-  return FLORA.filter(plant => plant.role === role && (!plant.styles.length || plant.styles.includes(style)));
+  const resolved: BuiltinCityStyleId = CITY_STYLES[style]?.floraBase
+    ?? (isBuiltinCityStyleId(style) ? style : 'classic');
+  return FLORA.filter(plant => plant.role === role && (!plant.styles.length || plant.styles.includes(resolved)));
 }
 
 export interface FloraPart {

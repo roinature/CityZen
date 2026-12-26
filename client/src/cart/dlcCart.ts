@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { strToU8 } from 'fflate';
+import type { CultureConfig } from '@cityzen/shared';
 import { buildPascalExterior, disposePascalExterior } from '../world/PascalExterior.js';
 import type { PascalBuilding } from '../world/explore/PascalInterior.js';
 import { CART_LAUNCHER_URL, encodeCart, type CartManifest } from './cartFile.js';
@@ -214,6 +215,59 @@ export async function exportBuildingAsDLCCart(
   } finally {
     dispose();
   }
+}
+
+export interface ExportCultureDLCOptions {
+  /** Cart title shown in Cart Launcher (defaults to culture.name). */
+  title?: string;
+  /** Cart id (defaults to "cityzen-culture-<slug>"). */
+  id?: string;
+  author?: string;
+  version?: string;
+  /** Culture & Era configuration (startYear, palette, eraRules, buildingOverrides, etc.). */
+  culture: CultureConfig;
+  /** Scenario-only asset files keyed by relative path (e.g. "models/insula.glb"). */
+  assets?: Record<string, Uint8Array>;
+  /** Cover PNG bytes for the cartridge. */
+  coverPng: Uint8Array;
+}
+
+/**
+ * Packs a Year & Culture scenario configuration together with only the 3D models and
+ * assets relevant to that scenario into a standalone pngcart DLC cart (.cart.png).
+ */
+export async function exportCultureAsDLCCart(
+  opts: ExportCultureDLCOptions,
+): Promise<ExportedDLCCart> {
+  const title = (opts.title ?? opts.culture.name).trim() || 'Custom Culture';
+  const slug = slugOf(opts.culture.id || title);
+  const id = opts.id?.trim() || (slug.startsWith('cityzen-') ? slug : `cityzen-culture-${slug}`);
+
+  const pack = {
+    cultures: [opts.culture],
+  };
+
+  const manifest: CartManifest = {
+    id,
+    title,
+    author: opts.author,
+    version: opts.version ?? '1.0.0',
+    kind: 'dlc',
+    extends: 'cityzen',
+    entry: '__dlc_info.html',
+    width: 640,
+    height: 420,
+  };
+
+  const files: Record<string, Uint8Array> = {
+    ...(opts.assets ?? {}),
+    'pack.json': strToU8(JSON.stringify(pack, null, 2)),
+    '__dlc_info.html': strToU8(dlcInfoPage(title)),
+  };
+
+  const note = `This picture is a cart: it carries the "${title}" culture & era expansion for cityzen. To open it, go to ${CART_LAUNCHER_URL} and add this file there.`;
+  const bytes = await encodeCart(opts.coverPng, manifest, files, note);
+  return { id, filename: `${id}.cart.png`, bytes };
 }
 
 export function downloadDLCCart(cart: ExportedDLCCart): void {

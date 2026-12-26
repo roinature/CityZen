@@ -90,6 +90,7 @@ import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
 import { DLCManager } from './cart/dlcManager.js';
+import { onActiveCultureChanged, setActiveCulture } from './cart/cultureRegistry.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -2592,13 +2593,22 @@ function applyOptions(options: GameOptions): void {
   messageManager.setToastsEnabled(options.showToasts);
   sceneManager.streetLook = options.streetLook;
 
+  // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
+  const activeCulture = setActiveCulture(options.cultureId);
+  const eraRules = activeCulture.rules;
+  resourceBar.setCulture(activeCulture);
+  toolbar.setCulture(activeCulture);
+
   // Cars & boats
-  carManager.setEnabled(options.showCars);
+  const allowRoadVehicles = options.showCars && (eraRules?.roadVehicles ?? true);
+  const allowBoats = options.showCars && (eraRules?.boats ?? true);
+  const allowRail = options.showCars && (eraRules?.railTraffic ?? true);
+  carManager.setEnabled(allowRoadVehicles);
   carManager.setMaxCars(options.maxCars);
-  regionView.setTraffic(options.showCars, options.maxCars);
-  boatManager.setEnabled(options.showCars);
+  regionView.setTraffic(allowRoadVehicles, options.maxCars);
+  boatManager.setEnabled(allowBoats);
   boatManager.setMaxBoats(Math.max(0, Math.round(options.maxCars * 0.7)));
-  trainManager.setEnabled(options.showCars);
+  trainManager.setEnabled(allowRail);
 
   // Looks
   const look = {
@@ -2945,6 +2955,9 @@ const dlcManager = new DLCManager({
   notify: msg => footerIndicator.toast(msg, 3000),
 });
 void dlcManager.start();
+onActiveCultureChanged(() => {
+  if (cityState) cityRenderer.syncState(cityState);
+});
 
 // --- ESC key handler ---
 window.addEventListener('keydown', (e) => {

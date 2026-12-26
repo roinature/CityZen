@@ -48,6 +48,7 @@ import {
   getAllResidentialModelIds,
   getDLCResidentialModelIds,
   getResidentialModelFootprint,
+  isExclusiveCultureResidentialMode,
   loadResidentialModel,
   onResidentialModelsChanged,
   type ResidentialModel,
@@ -478,7 +479,9 @@ function complexCandidate(x: number, z: number): ResidentialModelId | undefined 
   const pick = Math.floor(hash(x, z, 43) * 5);
   if (pick > 1) return undefined;
   if (dlcIds.length > 0) {
-    const pool: ResidentialModelId[] = [...RESIDENTIAL_MODELS, ...dlcIds];
+    const pool: ResidentialModelId[] = isExclusiveCultureResidentialMode()
+      ? dlcIds
+      : [...RESIDENTIAL_MODELS, ...dlcIds];
     return pool[Math.floor(hash(x, z, 44) * pool.length)];
   }
   return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];

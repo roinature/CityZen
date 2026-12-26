@@ -1,5 +1,7 @@
+import { DEFAULT_CULTURE_ID } from '@cityzen/shared';
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
-import { CITY_STYLES, type CityStyleId } from '../world/CityStyle.js';
+import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/CityStyle.js';
+import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
 
@@ -16,6 +18,8 @@ export interface GameOptions {
   /** Draw the scene at a lower resolution while the game runs slowly. */
   adaptiveResolution: boolean;
   cityStyle: CityStyleId;
+  /** Active Year & Culture scenario preset (from built-in Modern or mounted DLC carts). */
+  cultureId: string;
   cameraView: CameraView;
   /** The clock the sun follows. */
   dayCycle: DayCycleSource;
@@ -56,6 +60,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   streetLook: true,
   adaptiveResolution: true,
   cityStyle: 'classic',
+  cultureId: DEFAULT_CULTURE_ID,
   cameraView: 'hero',
   dayCycle: 'relaxed',
   dayHeadlights: false,
@@ -100,6 +105,10 @@ export class OptionsPanel {
           <button type="button" class="hud-button menu-close-btn" id="opt-close" aria-label="Close Options">×</button>
         </div>
         <div class="options-list">
+          <div class="option-row">
+            <label for="opt-culture">Era &amp; Culture</label>
+            <select id="opt-culture"></select>
+          </div>
           <div class="option-row">
             <label for="opt-style">City Style</label>
             <select id="opt-style">${selectOptions(CITY_STYLES)}</select>
@@ -204,6 +213,40 @@ export class OptionsPanel {
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
     this.bindSelect('opt-day-cycle', 'dayCycle');
+
+    const cultureSelect = this.overlay.querySelector('#opt-culture') as HTMLSelectElement;
+    cultureSelect.addEventListener('change', () => {
+      const nextId = cultureSelect.value;
+      const nextCulture = getCulture(nextId);
+      this.options.cultureId = nextCulture ? nextCulture.id : DEFAULT_CULTURE_ID;
+      const targetStyle = nextCulture?.styleId ?? nextCulture?.baseStyle;
+      if (targetStyle && targetStyle in CITY_STYLES) {
+        this.options.cityStyle = targetStyle;
+      } else if (!(this.options.cityStyle in CITY_STYLES)) {
+        this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
+      }
+      this.syncUI();
+      this.saveAndNotify();
+    });
+
+    onCulturesChanged(() => {
+      if (!getCulture(this.options.cultureId)) {
+        this.options.cultureId = DEFAULT_CULTURE_ID;
+        if (!(this.options.cityStyle in CITY_STYLES)) this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
+        this.saveAndNotify();
+      }
+      this.refreshCultureAndStyleSelects();
+      this.syncUI();
+    });
+    onCityStylesChanged(() => {
+      if (!(this.options.cityStyle in CITY_STYLES)) {
+        this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
+        this.saveAndNotify();
+      }
+      this.refreshCultureAndStyleSelects();
+      this.syncUI();
+    });
+    this.refreshCultureAndStyleSelects();
     this.bindRange('opt-skyline', 'skyline', 'opt-skyline-val');
     this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
     this.bindCheckbox('opt-shadows', 'shadowsEnabled');
@@ -276,6 +319,9 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-day-headlights') as HTMLInputElement).checked = this.options.dayHeadlights;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
     (this.overlay.querySelector('#opt-toasts') as HTMLInputElement).checked = this.options.showToasts;
+    (this.overlay.querySelector('#opt-culture') as HTMLSelectElement).value = getCulture(this.options.cultureId)
+      ? this.options.cultureId
+      : DEFAULT_CULTURE_ID;
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
     (this.overlay.querySelector('#opt-day-cycle') as HTMLSelectElement).value = this.options.dayCycle;
@@ -341,6 +387,23 @@ export class OptionsPanel {
       this.overlay.querySelector(`#${valueId}`)!.textContent = el.value;
       this.saveAndNotify();
     });
+  }
+
+  private refreshCultureAndStyleSelects(): void {
+    const cultureEl = this.overlay.querySelector('#opt-culture') as HTMLSelectElement | null;
+    if (cultureEl) {
+      cultureEl.replaceChildren();
+      for (const c of listCultures()) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.eraLabel ? `${c.name} (${c.eraLabel})` : c.name;
+        cultureEl.appendChild(opt);
+      }
+    }
+    const styleEl = this.overlay.querySelector('#opt-style') as HTMLSelectElement | null;
+    if (styleEl) {
+      styleEl.innerHTML = selectOptions(CITY_STYLES);
+    }
   }
 
   private saveAndNotify(): void {
