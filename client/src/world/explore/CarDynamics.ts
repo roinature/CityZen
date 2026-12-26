@@ -4,6 +4,8 @@ import { approach, type ExploreInput } from './types.js';
 /** A passenger car is about 4 m long; a two-lane street spans about 10 m. */
 export const DRIVING_METRES_PER_CELL = 10;
 export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
+/** Sportbike wheelbase (~0.62x sedan) for agile low-speed city turns and lane-splitting. */
+export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
@@ -109,9 +111,11 @@ export class CarDynamics {
   /** False once the tank is empty. */
   fuelled = true;
 
+  readonly model: DriveModel;
   private readonly handling: Handling;
 
   constructor(model: DriveModel = 'civic') {
+    this.model = model;
     this.handling = HANDLING[model] ?? HANDLING.default;
   }
 
@@ -191,12 +195,20 @@ export class CarDynamics {
     const cornering = key !== 0 && input.forward && !pressing && ramp > CORNER_HOLD && speed > CORNER_SPEED;
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / BRAKE_TIME);
     this.throttle = approach(this.throttle, input.forward && !pressing && !cornering ? 1 : 0, dt / THROTTLE_TIME);
+    const isMotorcycle = this.model === 'kawasaki';
+    const isSportRwd = this.model === 'cheetah' || this.model === 'kansai';
+    const isFourWheel = !isMotorcycle && this.model !== 'gigant';
+    const activeSlide = onRoad && input.action && speed > 0.7 && (key !== 0 || Math.abs(this.slip) > 0.08);
     // The foot brake acts on all wheels. Space locks the rear wheels and keeps
-    // enough momentum for a controlled slide.
+    // enough momentum for a controlled slide; while actively drifting around a
+    // corner, reduce speed scrubbing so power slides carry smoothly.
     if (pressing) {
       const settle = 0.8 + 0.2 * Math.min(1, Math.abs(speed) / BRAKE_SETTLE_SPEED);
       const before = speed;
-      speed = approach(speed, 0, (input.action ? this.handling.handbrake : this.handling.brake * BRAKE_BITE) * this.brake * settle * dt);
+      const handbrakeRate = input.action
+        ? this.handling.handbrake * (activeSlide ? (isMotorcycle ? 0.62 : 0.55) : 1)
+        : this.handling.brake * BRAKE_BITE;
+      speed = approach(speed, 0, handbrakeRate * this.brake * settle * dt);
       if (footBraking && Math.abs(speed) < BRAKE_STOP_SPEED) speed = 0;
       if (footBraking && speed === 0 && before !== 0) {
         this.brakeHold = BRAKE_HOLD;
@@ -225,31 +237,69 @@ export class CarDynamics {
     // A bent track rod pulls a damaged car to the left.
     const steerInput = key * wind + WRECKED_PULL * this.damage;
     const sliding = onRoad && input.action && speed > 0.7;
+    const wheelbase = isMotorcycle ? MOTORCYCLE_WHEELBASE : CAR_WHEELBASE;
     const grip = (onRoad ? (sliding ? SLIDING_GRIP : footBraking ? BRAKING_GRIP : ROAD_GRIP) : GRASS_GRIP) * this.handling.grip;
     // Full parking lock at low speed; at road speed a held key asks for just
     // under the tyres' grip, so steering stays progressive instead of snapping
     // to the grip limit, and corrections are proportional to how long a key is held.
     const v = Math.abs(speed);
-    const gripLock = Math.atan(STEER_GRIP_SHARE * (sliding ? ROAD_GRIP * this.handling.grip : grip) * CAR_WHEELBASE / Math.max(v * v, 1e-4));
+    const gripLock = Math.atan(STEER_GRIP_SHARE * (sliding ? ROAD_GRIP * this.handling.grip : grip) * wheelbase / Math.max(v * v, 1e-4));
     const lock = Math.min(0.58 * this.handling.steering, gripLock);
     const target = steerInput * lock;
     // The rack moves in a fixed time across its useful range: snappy when
     // parking, calmer at speed, and always quicker to unwind or counter-steer.
     const unwinding = Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
-    const time = unwinding ? STEER_OUT_TIME + STEER_OUT_PER_SPEED * v : STEER_IN_TIME + STEER_IN_PER_SPEED * v;
+    const motoFlick = isMotorcycle && unwinding ? 0.85 : 1;
+    const time = (unwinding ? STEER_OUT_TIME + STEER_OUT_PER_SPEED * v : STEER_IN_TIME + STEER_IN_PER_SPEED * v) * motoFlick;
     this.steer = approach(this.steer, target, Math.max(lock, Math.abs(this.steer)) / (time / this.handling.steering) * dt);
     const beta = Math.atan(0.5 * Math.tan(this.steer));
     const yawLimit = grip / Math.max(Math.abs(speed), 0.12);
-    const roadYaw = clamp(speed * Math.cos(beta) * Math.tan(this.steer) / CAR_WHEELBASE, -yawLimit, yawLimit);
-    const driftYaw = sliding ? steerInput * Math.min(0.42, speed * 0.14) : 0;
+    const roadYaw = clamp(speed * Math.cos(beta) * Math.tan(this.steer) / wheelbase, -yawLimit, yawLimit);
+
+    // Counter-steer detection: turning left gives yawRate > 0 and slip < 0, so steering
+    // opposite the slip (steerInput * slip > 0) catches and stabilizes a slide.
+    const counterSteering = steerInput * this.slip > 0 && Math.abs(this.slip) > 0.04;
+    let driftYaw = 0;
+    if (sliding) {
+      if (counterSteering) {
+        // Holding opposite lock stabilizes the drift angle smoothly instead of spinning out.
+        driftYaw = -Math.sign(this.slip) * Math.min(0.18, Math.abs(this.slip) * 0.45);
+      } else if (isMotorcycle) {
+        // Subtle, always-recoverable rear-wheel step-out under rear brake at lean.
+        driftYaw = steerInput * Math.min(0.28, speed * 0.10);
+      } else {
+        const cap = isSportRwd ? 0.56 : 0.46;
+        const gain = isSportRwd ? 0.19 : 0.155;
+        driftYaw = steerInput * Math.min(cap, speed * gain);
+      }
+    } else if (isSportRwd && onRoad && input.forward && !pressing && key !== 0 && speed > 1.1 && !counterSteering) {
+      // Subtle throttle-on oversteer for high-power RWD sports cars (cheetah, kansai) mid-corner.
+      driftYaw = steerInput * Math.min(0.16, (speed - 1.1) * 0.075);
+    }
+
     const targetYaw = roadYaw + driftYaw;
-    this.yawRate += (targetYaw - this.yawRate) * (1 - Math.exp(-dt * 9 * this.handling.steering));
+    const yawResponsiveness = (isFourWheel && counterSteering) ? 12 * this.handling.steering : 9 * this.handling.steering;
+    this.yawRate += (targetYaw - this.yawRate) * (1 - Math.exp(-dt * yawResponsiveness));
     this.yawRate = clamp(this.yawRate, -yawLimit - Math.abs(driftYaw), yawLimit + Math.abs(driftYaw));
     // Travel direction keeps its momentum as the body rotates. With the rear
-    // wheels locked it aligns slowly; releasing Space restores grip promptly.
-    const alignRate = sliding ? 1.1 : onRoad ? 8 : 2.5;
-    this.slip = clamp(this.slip - this.yawRate * dt * (sliding ? 0.9 : 0.3)
-      + (beta - this.slip) * (1 - Math.exp(-dt * alignRate)), -0.55, 0.55);
+    // wheels locked it aligns slowly; counter-steering holds a clean drift arc,
+    // and releasing Space restores grip promptly.
+    const alignRate = sliding
+      ? (counterSteering ? 1.85 : 1.05)
+      : counterSteering ? 11 : (onRoad ? 8 : 2.5);
+    const yawSlipFactor = sliding ? (counterSteering ? 0.45 : (isMotorcycle ? 0.65 : 0.9)) : 0.3;
+    // Subtle rear tire step-out under hard throttle mid-corner:
+    // - High-power RWD sports cars (cheetah, kansai) kick the tail out progressively
+    // - Kawasaki motorcycle steps out slightly at deep cornering load
+    let powerSlip = 0;
+    if (isSportRwd && onRoad && input.forward && !pressing && key !== 0 && speed > 1.1 && !counterSteering) {
+      powerSlip = -Math.sign(this.yawRate || steerInput) * Math.min(0.55, 0.24 + (speed - 1.1) * 0.22) * dt;
+    } else if (isMotorcycle && onRoad && input.forward && !pressing && key !== 0 && speed > 1.8 && Math.abs(this.yawRate * speed) > 1.35) {
+      powerSlip = -Math.sign(this.yawRate) * 0.055 * dt;
+    }
+    const maxSlip = isMotorcycle ? 0.38 : 0.58;
+    this.slip = clamp(this.slip - this.yawRate * dt * yawSlipFactor + powerSlip
+      + (beta - this.slip) * (1 - Math.exp(-dt * alignRate)), -maxSlip, maxSlip);
     if (Math.abs(speed) < 0.002 && (braking || (!input.forward && !input.back))) speed = 0;
     if (speed === 0) this.yawRate = this.slip = 0;
     this.updateRpm(Math.abs(speed) * 36);
