@@ -11,6 +11,9 @@ import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial,
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, COURTYARD_LAWN_DROP as GARDEN_LAWN_DROP, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { CORNER_SHOP_HEIGHT, cornerShopGeometry, cornerShopMaterial, layoutCornerShop } from './CornerShop.js';
+import {
+  COMMERCIAL_BLOCK_HEIGHT, commercialBlockDoor, commercialBlockGeometry, commercialBlockMaterial, layoutCommercialBlock,
+} from './CommercialBlock.js';
 import { FAR_CHANGE_AT, InstanceDetail, plantGeometry } from './DetailLevels.js';
 import { floraFor, loadFlora, METRE, styleIdOf, type FloraModel } from './Flora.js';
 import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial, type TreeTemplate } from './TreeModels.js';
@@ -174,6 +177,8 @@ interface Unit {
   shop?: { kind: ShopKind; facing: number };
   /** A first-level low-density shop, drawn as its own model (see CornerShop). */
   cornerShop?: boolean;
+  /** A first-level medium-density shop block, drawn as its own model (see CommercialBlock). */
+  commercialBlock?: boolean;
   /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
   site?: GridRect & Pick<Foundation, 'front' | 'driveway'>;
   /** World y of the building's pad: every part of the unit stands on it. */
@@ -957,7 +962,7 @@ export class CityBuildings {
           liveBuilding: u.liveDesign?.building,
         } : u.shop ? {
           key: u.key,
-          x: u.x + fx * entranceDepth, z: u.z + fz * entranceDepth, fx, fz,
+          x: u.x + fx * entranceDepth + fz * (u.doorOffset ?? 0), z: u.z + fz * entranceDepth - fx * (u.doorOffset ?? 0), fx, fz,
           label: SHOPS[u.shop.kind].name.toLowerCase(), name: SHOPS[u.shop.kind].name, shop: u.shop.kind,
         } : undefined,
       };
@@ -1712,6 +1717,9 @@ export class CityBuildings {
     // Low-density shops start out as one modelled shop, the same height in every city.
     const cornerShop = kind === SHOP && density === ZoneDensity.LOW && level === 1;
     if (cornerShop) h = CORNER_SHOP_HEIGHT;
+    // Likewise the three-storey block that medium-density commerce starts out as.
+    const commercialBlock = lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.MEDIUM && level === 1;
+    if (commercialBlock) h = COMMERCIAL_BLOCK_HEIGHT;
 
     let residential: ResidentialDesign | undefined;
     if (suburban || (isResidential && density === ZoneDensity.MEDIUM) || liveDesign) {
@@ -1825,6 +1833,7 @@ export class CityBuildings {
       kind: shopKindFor(hash(x, z, 301)),
       facing: shopStreets.length ? shopStreets[Math.floor(hash(x, z, 32) * shopStreets.length)] : 1,
     } : undefined;
+    if (commercialBlock) doorOffset = commercialBlockDoor(SIDES[shop!.facing][0] ? bd : bw);
     const pascalTarget = isResidential || office ? {
       id: lot.id, key, cottage: residential?.family === 'cottage', office,
       initialFloors: suburban ? 1 : density === ZoneDensity.HIGH ? 6 : 3,
@@ -1833,7 +1842,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, ...shaped,
     };
   }
 
@@ -1866,7 +1875,7 @@ export class CityBuildings {
     const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
 
     for (const u of units) {
-      if (u.rowhouse || u.cottage || u.courtyard || u.corner || u.chineseCorner || u.liveDesign || u.cornerShop) continue;
+      if (u.rowhouse || u.cottage || u.courtyard || u.corner || u.chineseCorner || u.liveDesign || u.cornerShop || u.commercialBlock) continue;
       if (u.haussmann) {
         const { design, facing, streets } = u.haussmann;
         const instances = layoutHaussmann({
@@ -1983,6 +1992,7 @@ export class CityBuildings {
     const cottages = new Map<Parameters<typeof cottageGeometry>[0], RoofDraft[]>();
     const rows = new Map<Parameters<typeof rowhouseModuleGeometry>[0], RoofDraft[]>();
     const shops = new Map<Parameters<typeof cornerShopGeometry>[0], RoofDraft[]>();
+    const commercialBlocks = new Map<Parameters<typeof commercialBlockGeometry>[0], RoofDraft[]>();
     function batchModules<Module>(unit: Unit, parts: Array<{
       module: Module; x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: number;
     }>, batches: Map<Module, RoofDraft[]>) {
@@ -2006,6 +2016,10 @@ export class CityBuildings {
       if (unit.courtyard) batchModules(unit, layoutCourtyard(unit.courtyard.design, unit.courtyard.stage), courts);
       if (unit.cottage) batchModules(unit, layoutCottage(unit.cottage.design, unit.cottage.stage), cottages);
       if (unit.cornerShop) batchModules(unit, layoutCornerShop(foot, unit.wall), shops);
+      if (unit.commercialBlock) {
+        const sideways = SIDES[unit.shop!.facing][0] !== 0;
+        batchModules(unit, layoutCommercialBlock(sideways ? unit.d : unit.w, sideways ? unit.w : unit.d, foot, unit.wall), commercialBlocks);
+      }
     }
     for (const [module, drafts] of rows)
       add('brick-rowhouse-' + module, () => rowhouseModuleGeometry(module), () => rowhouseMaterial(this.night), drafts,
@@ -2104,6 +2118,10 @@ export class CityBuildings {
 
     for (const [module, drafts] of shops)
       add('corner-shop-' + module, () => cornerShopGeometry(module), () => cornerShopMaterial(module, this.night), drafts,
+        kitLevels(drafts));
+
+    for (const [module, drafts] of commercialBlocks)
+      add('commercial-medium-' + module, () => commercialBlockGeometry(module), () => commercialBlockMaterial(module, this.night), drafts,
         kitLevels(drafts));
 
     for (const id of getAllResidentialModelIds()) for (let facing = 0; facing < 4; facing++) {

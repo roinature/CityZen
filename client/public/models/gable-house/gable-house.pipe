@@ -1,0 +1,62 @@
+# CityZen low-density gable house: modules that are placed, stretched, tinted and instanced per lot.
+# Each is modelled in its own unit frame (x across, y up, z out toward the front). A part is <module>__<n>.
+def B(x, y, z, w, h, d) = box(w, d, h, at=(x, -z, y + h/2))
+def XY(pts, z0, z1) = extrude2d(pts, z0=z0, z1=z1) | rot(90, 0, 0)
+W = "#ffffff"
+
+# ---- roof: ridge along z, eaves at x=+-0.5 y=0, ridge at y=1; five lapped courses a side ----
+N = 5
+def course(s, k) = XY([(s*0.5*(1-k/N), k/N + 0.09), (s*0.5*(1-(k+1)/N), (k+1)/N), (s*0.5*(1-(k+1)/N), (k+1)/N - 0.15), (s*0.5*(1-k/N), k/N - 0.15)], -0.48, 0.48)
+roof__a = [course(s, k) for s in (-1, 1) for k in range(N) if k % 2 == 0] | mat(color="#ffffff")
+roof__b = [course(s, k) for s in (-1, 1) for k in range(N) if k % 2 == 1] | mat(color="#dcdde0")
+roof__c = XY([(-0.055, 0.93), (0, 0.97), (0.055, 0.93), (0.022, 1.075), (-0.022, 1.075)], -0.492, 0.492) | mat(color="#b9bac0")
+
+# ---- verge: one bargeboard, centred on z=0, placed on each open gable end (roof frame) ----
+verge__a = XY([(-0.515, -0.17), (0, 0.885), (0.515, -0.17), (0.515, 0.075), (0, 1.11), (-0.515, 0.075)], -0.02, 0.02) | mat(color=W)
+# ---- fascia: the two eave boards of one roof (roof frame) ----
+fascia__a = B(-0.505, -0.19, 0, 0.022, 0.13, 0.96) | mat(color=W)
+fascia__b = B(0.505, -0.19, 0, 0.022, 0.13, 0.96) | mat(color=W)
+
+# ---- gable end: the wall under the roof (tinted as the wall), one thin slab ----
+gable_end__a = XY([(-0.5, 0), (0.5, 0), (0.5, 0.06), (0, 0.93), (-0.5, 0.06)], -0.5, 0.5) | mat(color=W)
+
+# ---- attic vent: round-headed louvred opening (unit square, base at y=0, depth in cells) ----
+vent__a = XY([(-0.5, 0), (0.5, 0), (0.5, 0.65), (0.25, 0.92), (0, 1), (-0.25, 0.92), (-0.5, 0.65)], 0, 0.006) | mat(color=W)
+vent__b = [B(0, 0.17 + 0.25*i, 0.0065, 0.66, 0.13, 0.002) for i in range(3)] | mat(color="#59636a")
+
+# ---- window: frame, sill, drip cap and glazing bars; the unit square is the shader's lit pane ----
+window__a = B(-0.56, -0.01, 0.005, 0.12, 1.05, 0.01) | add(B(0.56, -0.01, 0.005, 0.12, 1.05, 0.01)) | add(B(0, 1.0, 0.005, 1.0, 0.09, 0.01)) | mat(color=W)
+window__b = B(0, -0.11, 0.009, 1.34, 0.10, 0.018) | add(B(0, 1.09, 0.008, 1.34, 0.065, 0.016)) | mat(color=W)
+window__c = B(0, 0.0, 0.0025, 0.055, 1.0, 0.004) | add(B(0, 0.60, 0.0025, 1.0, 0.04, 0.004)) | mat(color=W)
+
+# ---- shutter: one board-and-batten leaf (x +-0.5, y 0..1) ----
+shutter__a = B(-0.26, 0, 0.004, 0.46, 1, 0.007) | add(B(0.26, 0, 0.004, 0.46, 1, 0.007)) | mat(color=W)
+shutter__b = B(0, 0.13, 0.0085, 1.04, 0.08, 0.003) | add(B(0, 0.79, 0.0085, 1.04, 0.08, 0.003)) | mat(color="#c4c4c4")
+
+# ---- planter: window box with foliage and blooms ----
+planter__a = B(0, 0, 0.017, 1.0, 0.45, 0.022) | mat(color="#8c6348")
+planter__b = [icosphere(1, 0) | scale(0.15, 0.016, 0.3) | move(-0.34 + 0.23*i, -0.018, 0.52 + 0.08*(i % 2)) for i in range(4)] | mat(color="#5f7f3e")
+planter__c = [icosphere(1, 0) | scale(0.07, 0.008, 0.16) | move(-0.3 + 0.2*i, -0.029, 0.68 + 0.13*(i % 2)) for i in range(4)] | mat(color="#d96c5c")
+
+# ---- door leaf (tinted): x +-0.5, y 0..1; two raised panels and a light ----
+door__a = B(0, 0, 0.004, 1.0, 1.0, 0.008) | mat(color=W)
+door__b = B(-0.21, 0.09, 0.0095, 0.3, 0.36, 0.003) | add(B(0.21, 0.09, 0.0095, 0.3, 0.36, 0.003)) | add(B(0, 0.57, 0.0095, 0.72, 0.34, 0.003)) | mat(color="#c8c8c8")
+# fittings keep their colours: the light over the door's upper panel and the brass knob
+fitting__a = B(0, 0.61, 0.0115, 0.58, 0.26, 0.002) | mat(color="#5d8296")
+fitting__b = B(0.3, 0.43, 0.014, 0.11, 0.055, 0.008) | mat(color="#e3bd6b")
+
+# ---- panel: plain flat trim, used for the entrance surround, posts and rails (unit box, base at y=0) ----
+panel__a = B(0, 0, 0, 1, 1, 1) | mat(color=W)
+# ---- glass: fixed pane beside the door ----
+glass__a = B(0, 0, 0, 1, 1, 1) | mat(color="#4a6a7c")
+
+# ---- stone: plinth course, step and path slabs ----
+stone__a = B(0, 0, 0, 1, 1, 1) | mat(color="#a39c92")
+
+# ---- chimney: brick stack with courses, stone cap and two pots ----
+chimney__a = [B(0, i*0.145, 0, 1.0 if i % 2 == 0 else 0.93, 0.145, 1.0 if i % 2 == 0 else 0.93) for i in range(5)] | mat(color=W)
+chimney__b = B(0, 0.725, 0, 1.24, 0.095, 1.24) | mat(color="#e8dccb")
+chimney__c = cyl(0.17, 0.18, segs=7, z0=0.82, at=[(-0.22, 0, 0), (0.22, 0, 0)]) | mat(color="#f2cbab")
+
+# ---- downpipe: unit height, width in cells ----
+downpipe__a = B(0, 0, 0.006, 0.01, 1, 0.01) | mat(color="#8b9296")
