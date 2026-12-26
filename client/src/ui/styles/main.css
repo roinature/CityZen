@@ -1823,6 +1823,15 @@ body.in-city {
   transform: none;
 }
 
+.tool-round-btn[aria-busy="true"] {
+  animation: auto-stunt-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes auto-stunt-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--btn-accent, #f2c230) 28%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--btn-accent, #f2c230) 55%, transparent); }
+}
+
 .tool-btn-swatch {
   width: 24px;
   height: 24px;

@@ -29,6 +29,14 @@ export const DICE_ICON = svg(
 /** Marks a name that can be changed */
 export const PENCIL_ICON = svg('<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19 4 20Z"/>');
 
+/** AI-designed Auto Stunt course button at the top of the Stunts toolbar */
+export const AUTO_STUNT_ICON = svg(
+  '<path d="M3 19c4.5 0 6-7 11-7h4" stroke-width="2"/>' +
+  '<path d="M15.5 9.5 18 12l-2.5 2.5"/>' +
+  '<path d="M8 4l1.1 2.7L12 7.8l-2.9 1.1L8 11.6 6.9 8.9 4 7.8l2.9-1.1L8 4Z" fill="currentColor" fill-opacity="0.28"/>' +
+  '<path d="M18.5 3.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5Z" fill="currentColor"/>',
+);
+
 /** Secondary right-side toolbar icons */
 export const SECONDARY_ICONS = {
   planTown: svg('<path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 3v8M13 7h8"/>'),

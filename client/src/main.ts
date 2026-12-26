@@ -82,6 +82,10 @@ import { WorldMap } from './ui/WorldMap.js';
 import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
 import { CityChatPanel } from './ui/CityChatPanel.js';
 import { findShops } from './agent/findShops.js';
+import {
+  MAX_STUNT_PIECES, MIN_STUNT_PIECES, STUNT_PLAN_SCHEMA, compileStuntPlan, extendStuntTrackOnEmptyLots,
+  parseStuntPlan, stuntFollowUp, stuntMessages, surveyStuntSites, type StuntArea,
+} from './agent/stuntPlan.js';
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
@@ -543,6 +547,7 @@ const toolbar = new Toolbar(
     }
   },
   () => setToolMode('pointer'),
+  () => toggleAutoStuntMode(),
 );
 const buildTools = new BuildTools(toolbar.controls, setToolMode, (size) => buildMode.setBrushSize(size));
 const mapInput = new MapInput(canvas, cameraController, buildMode, () => toolbar.dismissPicker());
@@ -739,6 +744,7 @@ function setToolMode(mode: ToolMode): void {
   setGridEditing(gridHelper, (mode !== 'pointer' && mode !== 'terrain') || cityRenderer.getActiveLayer() !== 'surface');
   if (mode !== 'build') {
     toolbar.setActive(null);
+    toolbar.setAutoStuntSelecting(false);
     toolbar.close();
   }
   utilityLayerEditor.setActiveTool(mode, buildMode.getSelectedType());
@@ -2080,6 +2086,28 @@ buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidR
   }
 };
 
+buildMode.onStuntAreaStatus = (info) => {
+  if (!info) {
+    footerIndicator.hide();
+  } else if (info.w === 0) {
+    footerIndicator.show('Drag an area on empty lots for the AI stunt course', 'info');
+  } else if (!info.valid) {
+    footerIndicator.show(
+      `Stunt area: ${info.w}×${info.d} (${info.emptyCount} empty lots) — need at least ${MIN_STUNT_PIECES} empty lots`,
+      'warn',
+    );
+  } else {
+    footerIndicator.show(
+      `Stunt area: ${info.w}×${info.d} (${info.emptyCount} empty lots) — release to let AI design`,
+      'info',
+    );
+  }
+};
+
+buildMode.onAreaSelected = (rect) => {
+  void runAutoStunt(rect);
+};
+
 // --- Building selection & Edge road click ---
 buildMode.onSelectBuilding = (building) => {
   contractPanel.hide();
@@ -2683,6 +2711,192 @@ const agentPanel = new AgentPanel(uiRoot, {
   toast: text => footerIndicator.toast(text, 3500),
   onThinking: what => cityChat.setThinking(what),
 }, townHalls);
+
+let autoStuntAbort: AbortController | null = null;
+
+function toggleAutoStuntMode(): void {
+  if (autoStuntAbort) {
+    autoStuntAbort.abort();
+    return;
+  }
+  if (buildMode.isStuntAreaSelected()) {
+    setToolMode('pointer');
+    return;
+  }
+  if (isReadOnlyCity || !cityState || !gameClient) {
+    footerIndicator.toast('Read-only view — owner is offline', 2500);
+    return;
+  }
+  if (!agentPanel.hasModel()) {
+    footerIndicator.toast('Load a local AI model in AI mayor first', 3500);
+    agentPanel.show();
+    return;
+  }
+  if (utilityLayerEditor.getLayer() !== 'surface') {
+    setActiveLayer('surface');
+  }
+  setToolMode('build');
+  toolbar.setActive(null);
+  buildMode.selectStuntArea();
+  toolbar.setAutoStuntSelecting(true);
+  utilityLayerEditor.setActiveTool('build', null);
+  cityRenderer.highlightZones(false);
+  footerIndicator.toast('Drag an area on empty lots for the AI stunt course', 3500);
+}
+
+async function runAutoStunt(area: StuntArea): Promise<void> {
+  if (autoStuntAbort) {
+    autoStuntAbort.abort();
+    return;
+  }
+  if (isReadOnlyCity || !cityState || !gameClient) {
+    setToolMode('pointer');
+    footerIndicator.toast('Read-only view — owner is offline', 2500);
+    return;
+  }
+  if (!agentPanel.hasModel()) {
+    setToolMode('pointer');
+    footerIndicator.toast('Load a local AI model in AI mayor first', 3500);
+    agentPanel.show();
+    return;
+  }
+
+  const targetCityId = cityState.id;
+  const unlimitedMoney = optionsPanel.getOptions().unlimitedMoney;
+  const survey = surveyStuntSites(cityState, unlimitedMoney, area);
+  if (survey.sites.length === 0) {
+    // Keep area-selection active so the player can immediately drag a larger or clearer zone.
+    footerIndicator.toast(`Draw a larger area with at least ${MIN_STUNT_PIECES} connected empty lots`, 3500);
+    return;
+  }
+  if (!unlimitedMoney && survey.maxAffordablePieces < MIN_STUNT_PIECES) {
+    setToolMode('pointer');
+    footerIndicator.toast('Not enough funds to build a stunt course', 3000);
+    return;
+  }
+
+  setToolMode('pointer');
+  const own = autoStuntAbort = new AbortController();
+  toolbar.setAutoStuntBusy(true);
+  footerIndicator.toast(`AI is designing a stunt course for your ${area.w}×${area.d} area…`, 4000);
+
+  const areaTargetPieces = Math.min(
+    MAX_STUNT_PIECES,
+    survey.maxAffordablePieces,
+    Math.max(8, Math.round(survey.totalEmptyLots * 0.6)),
+  );
+
+  try {
+    const compiled = await agentPanel.useModel('Designing a stunt course…', async (engine, lent) => {
+      const signal = AbortSignal.any([own.signal, lent]);
+      const firstMessages = stuntMessages(survey);
+      let raw = await engine.complete(firstMessages, { schema: STUNT_PLAN_SCHEMA, maxTokens: 900, signal });
+      let parsed = parseStuntPlan(raw);
+
+      const snapshot = cityState && cityState.id === targetCityId ? cityState : null;
+      if (!snapshot) throw new Error('City changed while designing the stunt course');
+
+      let track = parsed.plan
+        ? compileStuntPlan(parsed.plan, survey, snapshot, unlimitedMoney)
+        : null;
+
+      // Give the local model one follow-up turn if its first plan hit obstacles or was invalid.
+      if (!track || (track.problems.length > 0 && track.pieces.length < Math.min(10, areaTargetPieces))) {
+        const fallbackTrack = track ?? {
+          name: 'AI Stunt Course',
+          summary: '',
+          site: survey.sites[0],
+          pieces: [],
+          totalCost: 0,
+          problems: parsed.problems,
+        };
+        const followUp = stuntFollowUp(firstMessages, raw, fallbackTrack, parsed.problems);
+        raw = await engine.complete(followUp, { schema: STUNT_PLAN_SCHEMA, maxTokens: 900, signal });
+        const retryParsed = parseStuntPlan(raw);
+        if (retryParsed.plan) {
+          const retryTrack = compileStuntPlan(retryParsed.plan, survey, snapshot, unlimitedMoney);
+          if (!track || retryTrack.pieces.length >= track.pieces.length) {
+            parsed = retryParsed;
+            track = retryTrack;
+          }
+        }
+      }
+
+      if (!track || track.pieces.length === 0) {
+        const seedPlan = {
+          name: parsed.plan?.name ?? 'AI Stunt Course',
+          summary: parsed.plan?.summary ?? 'A stunt track woven through empty lots.',
+          siteId: survey.sites[0].id,
+          segments: ['straight', 'straight', 'climb'] as const,
+        };
+        track = compileStuntPlan({ ...seedPlan, segments: [...seedPlan.segments] }, survey, snapshot, unlimitedMoney);
+      }
+
+      if (track.pieces.length < Math.min(12, areaTargetPieces)) {
+        track = extendStuntTrackOnEmptyLots(
+          track,
+          parsed.plan?.segments ?? [],
+          survey,
+          snapshot,
+          unlimitedMoney,
+          areaTargetPieces,
+        );
+      }
+
+      return track;
+    });
+
+    if (own.signal.aborted) return;
+    if (isReadOnlyCity || !cityState || !gameClient || cityState.id !== targetCityId) {
+      footerIndicator.toast('City changed before the stunt course could be built', 3000);
+      return;
+    }
+    if (compiled.pieces.length === 0) {
+      footerIndicator.toast('Could not fit a stunt course on the available empty lots', 3500);
+      return;
+    }
+
+    let placed = 0;
+    let spent = 0;
+    for (const piece of compiled.pieces) {
+      if (own.signal.aborted || !cityState || cityState.id !== targetCityId) break;
+      const liveCheck = canPlaceBuilding(
+        cityState.grid,
+        piece.position,
+        piece.type,
+        cityState.resources,
+        unlimitedMoney,
+        cityState.buildings,
+      );
+      if (!liveCheck.valid) break;
+      await gameClient.placeBuilding(piece.position, piece.type, playerId, undefined, undefined, piece.heading);
+      placed++;
+      spent += piece.cost;
+    }
+
+    if (placed === 0) {
+      footerIndicator.toast('Could not place stunt pieces on the empty lots', 3500);
+      return;
+    }
+
+    const start = compiled.pieces[0].position;
+    if (!exploreMode.isActive()) {
+      cameraController.lookAt((start.x + 0.5) * CELL_SIZE, (start.z + 0.5) * CELL_SIZE);
+    }
+    const costNote = unlimitedMoney ? '' : ` · ${formatMoney(spent)}`;
+    footerIndicator.toast(`Built "${compiled.name}" (${placed} pieces${costNote})`, 4500);
+  } catch (err) {
+    if (own.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      footerIndicator.toast('Auto stunt cancelled', 2000);
+    } else {
+      const msg = err instanceof Error ? err.message : String(err);
+      footerIndicator.toast(`Auto stunt failed: ${msg}`, 4000);
+    }
+  } finally {
+    if (autoStuntAbort === own) autoStuntAbort = null;
+    toolbar.setAutoStuntBusy(false);
+  }
+}
 /** The town hall's group chat, at the side of the game: its members think out loud there, and the player joins in. */
 const cityChat = new CityChatPanel(uiRoot, townHalls, {
   currentTown: () => cityState && !isReadOnlyCity && gameClient?.getTownState?.(cityState.id) ? { id: cityState.id, name: cityState.name } : null,

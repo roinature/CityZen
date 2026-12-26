@@ -6,6 +6,7 @@ import {
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import {
+  AUTO_STUNT_ICON,
   CATEGORY_ICONS,
   SERVICE_CATEGORY_ICONS,
   getBuildingSvgIcon,
@@ -78,6 +79,9 @@ export class Toolbar {
   private farmButtons = new Map<FarmUse, HTMLButtonElement>();
   private activeFarmUse: FarmUse | null = null;
   private densityButtons = new Map<ZoneDensity, HTMLButtonElement>();
+  private autoStuntBtn: HTMLButtonElement | null = null;
+  private autoStuntBusy = false;
+  private autoStuntSelecting = false;
 
   /** What the city can spend; Infinity with unlimited money. */
   private funds = Infinity;
@@ -94,6 +98,8 @@ export class Toolbar {
     private onOpen?: () => void,
     /** Puts down the zone tool when its menu closes, so zone colours never outlast it. */
     private onZonesClosed?: () => void,
+    /** Asks the local AI model to design and build a stunt course on empty lots. */
+    private onAutoStunt?: () => void,
   ) {
     this.dock = document.createElement('div');
     this.dock.className = 'build-dock';
@@ -236,6 +242,7 @@ export class Toolbar {
     this.level3Rail.replaceChildren();
     this.densityButtons.clear();
     this.farmButtons.clear();
+    this.autoStuntBtn = null;
     this.updateCategories();
 
     if (category.label === 'Services') {
@@ -248,9 +255,58 @@ export class Toolbar {
     }
 
     this.renderBuildings(this.level2Rail, category.types);
+    if (category.label === 'Stunts' && this.onAutoStunt) {
+      this.prependAutoStuntAction(this.level2Rail);
+    }
     if (category.label === 'Zones' && this.activeType && isZone(this.activeType)) {
       this.showZoneDensities(this.activeType);
     }
+  }
+
+  private prependAutoStuntAction(container: HTMLDivElement): void {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tool-round-btn tool-round-btn-tinted';
+    btn.style.setProperty('--btn-accent', '#f2c230');
+    btn.innerHTML = AUTO_STUNT_ICON;
+    btn.addEventListener('click', () => this.onAutoStunt?.());
+    this.autoStuntBtn = btn;
+    this.syncAutoStuntButton();
+
+    const sep = document.createElement('div');
+    sep.className = 'build-rail-sep';
+    container.prepend(btn, sep);
+  }
+
+  private syncAutoStuntButton(): void {
+    if (!this.autoStuntBtn) return;
+    this.autoStuntBtn.setAttribute('aria-busy', String(this.autoStuntBusy));
+    this.autoStuntBtn.setAttribute('aria-pressed', String(this.autoStuntBusy || this.autoStuntSelecting));
+    this.autoStuntBtn.setAttribute(
+      'aria-label',
+      this.autoStuntBusy ? 'Cancel Auto stunt' : this.autoStuntSelecting ? 'Cancel stunt area selection' : 'Auto stunt',
+    );
+    this.autoStuntBtn.dataset.tooltipTitle = this.autoStuntBusy
+      ? 'Designing stunt course…'
+      : this.autoStuntSelecting
+        ? 'Draw stunt area'
+        : 'Auto stunt';
+    this.autoStuntBtn.dataset.tooltipSub = this.autoStuntBusy
+      ? 'Click to cancel'
+      : this.autoStuntSelecting
+        ? 'Drag an area on empty lots · click again to cancel'
+        : 'Drag an area on empty lots for AI to build a stunt road';
+  }
+
+  setAutoStuntBusy(busy: boolean): void {
+    this.autoStuntBusy = busy;
+    if (busy) this.autoStuntSelecting = false;
+    this.syncAutoStuntButton();
+  }
+
+  setAutoStuntSelecting(selecting: boolean): void {
+    this.autoStuntSelecting = selecting;
+    this.syncAutoStuntButton();
   }
 
   private renderServiceCategories(): void {
@@ -524,6 +580,7 @@ export class Toolbar {
     this.itemButtons.clear();
     this.densityButtons.clear();
     this.farmButtons.clear();
+    this.autoStuntBtn = null;
     this.updateCategories();
     this.dropZoneTool();
     return true;
@@ -532,9 +589,11 @@ export class Toolbar {
   setActive(type: BuildingType | null, farmUse?: FarmUse): void {
     this.activeFarmUse = farmUse ?? null;
     this.activeType = type;
+    if (type !== null) this.autoStuntSelecting = false;
     if (type === null || !isZone(type)) {
       this.activeDensity = null;
     }
     this.syncActiveStates();
+    this.syncAutoStuntButton();
   }
 }

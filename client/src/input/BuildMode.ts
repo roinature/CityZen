@@ -395,9 +395,10 @@ export class BuildMode {
   private lineDragStart: Position | null = null;
   private lineDragPreviewGroup: THREE.Group | null = null;
 
-  // Rectangle drag state (for zones)
+  // Rectangle drag state (for zones and Auto Stunt area selection)
   private rectDragStart: Position | null = null;
   private rectPreviewGroup: THREE.Group | null = null;
+  private areaSelectActive = false;
 
   // Bulldoze preview
   private bulldozePreviewGroup: THREE.Group | null = null;
@@ -413,6 +414,10 @@ export class BuildMode {
 
   onPaint: ((stroke: PlaceBuildingsPayload) => void) | null = null;
   onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
+  /** Fired when the player finishes dragging a rectangle in Auto Stunt area-select mode. */
+  onAreaSelected: ((rect: GridRect) => void) | null = null;
+  /** Live status while hovering or dragging an Auto Stunt area (`w === 0` while hovering before drag). */
+  onStuntAreaStatus: ((info: { w: number; d: number; emptyCount: number; valid: boolean } | null) => void) | null = null;
   onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
   onCancelMove: ((building: PlacedBuilding) => void) | null = null;
   onMoveStatusUpdate: ((building: PlacedBuilding | null, valid?: boolean, invalidReason?: string, rotatable?: boolean) => void) | null = null;
@@ -446,6 +451,10 @@ export class BuildMode {
 
   select(type: BuildingType, farmUse: FarmUse = 'crops'): void {
     this.farmUse = farmUse;
+    if (this.areaSelectActive) {
+      this.areaSelectActive = false;
+      this.onStuntAreaStatus?.(null);
+    }
     this.endTouch();
     if (this.movingBuilding) {
       this.movingBuilding = null;
@@ -459,9 +468,35 @@ export class BuildMode {
     this.clearRectPreview();
   }
 
+  /** Enters drag-a-rectangle mode to pick the zone where Auto Stunt will build. */
+  selectStuntArea(): void {
+    this.endTouch();
+    if (this.movingBuilding) {
+      this.movingBuilding = null;
+      this.onMoveStatusUpdate?.(null);
+    }
+    this.selectedType = null;
+    this.selectedDensity = null;
+    this.areaSelectActive = true;
+    this.manualOrientationOverride = null;
+    this.heading = null;
+    this.lastPreviewKey = null;
+    this.clearPreview();
+    this.clearLineDragPreview();
+    this.clearRectPreview();
+  }
+
+  isStuntAreaSelected(): boolean {
+    return this.areaSelectActive;
+  }
+
   startMove(building: PlacedBuilding): void {
     this.selectedType = null;
     this.selectedDensity = null;
+    if (this.areaSelectActive) {
+      this.areaSelectActive = false;
+      this.onStuntAreaStatus?.(null);
+    }
     this.endTouch();
     this.movingBuilding = building;
     this.preferredOrientation = building.orientation ?? 'EW';
@@ -527,6 +562,10 @@ export class BuildMode {
     this.endTouch();
     this.selectedType = null;
     this.selectedDensity = null;
+    if (this.areaSelectActive) {
+      this.areaSelectActive = false;
+      this.onStuntAreaStatus?.(null);
+    }
     if (this.movingBuilding) {
       this.movingBuilding = null;
       this.onMoveStatusUpdate?.(null);
@@ -594,7 +633,7 @@ export class BuildMode {
       ? this.computeActiveDragFlowDir()
       : '';
     return [
-      this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse,
+      this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse, this.areaSelectActive,
       previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
@@ -1010,6 +1049,23 @@ export class BuildMode {
     }
     this.clearBulldozePreview();
 
+    if (!this.movingBuilding && this.toolMode === 'build' && this.areaSelectActive) {
+      this.clearPreview();
+      this.clearLineDragPreview();
+      if (!state || !this.currentHoverPos) {
+        this.clearRectPreview();
+        this.onStuntAreaStatus?.(null);
+        return;
+      }
+      if (this.isDragging && this.rectDragStart) {
+        this.updateStuntAreaPreview(state);
+      } else {
+        this.drawRectPreview([[[this.currentHoverPos], 0xf2c230, 0.45, 0]]);
+        this.onStuntAreaStatus?.({ w: 0, d: 0, emptyCount: 0, valid: true });
+      }
+      return;
+    }
+
     let activeType = this.movingBuilding?.type ?? this.selectedType;
     const roundaboutPlacement = !this.movingBuilding && activeType === BuildingType.ROAD_ROUNDABOUT && state && this.currentHoverPos
       ? resolveRoundaboutPlacement(this.currentHoverPos, state.buildings) : null;
@@ -1231,6 +1287,28 @@ export class BuildMode {
     return positions;
   }
 
+  private updateStuntAreaPreview(state: CityState): void {
+    this.clearRectPreview();
+    if (!this.rectDragStart || !this.currentHoverPos) return;
+    const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
+    const empty: Position[] = [];
+    const blocked: Position[] = [];
+    for (const p of positions) {
+      const cell = state.grid[p.x]?.[p.z];
+      const ok = !!cell && cell.buildingId === null && !cell.railId
+        && cell.terrain !== 'water' && cell.terrain !== 'steep'
+        && canPlaceBuilding(state.grid, p, BuildingType.STUNT_STRAIGHT, state.resources, true, state.buildings).valid;
+      (ok ? empty : blocked).push(p);
+    }
+    const groups: Array<[Position[], number, number, number]> = [];
+    if (empty.length) groups.push([empty, 0xf2c230, 0.55, 0]);
+    if (blocked.length) groups.push([blocked, 0xd8362b, 0.3, 0]);
+    this.drawRectPreview(groups);
+    const w = Math.abs(this.currentHoverPos.x - this.rectDragStart.x) + 1;
+    const d = Math.abs(this.currentHoverPos.z - this.rectDragStart.z) + 1;
+    this.onStuntAreaStatus?.({ w, d, emptyCount: empty.length, valid: empty.length >= 6 });
+  }
+
   private updateRectPreview(state: CityState): void {
     this.clearRectPreview();
     if (!this.rectDragStart || !this.currentHoverPos || !this.selectedType) return;
@@ -1339,6 +1417,7 @@ export class BuildMode {
   }
 
   canDraw(): boolean {
+    if (!this.movingBuilding && this.toolMode === 'build' && this.areaSelectActive) return true;
     return !this.movingBuilding && this.toolMode === 'build' && this.selectedType !== null &&
       (isLineDragType(this.selectedType) || isRectDragType(this.selectedType));
   }
@@ -1402,7 +1481,14 @@ export class BuildMode {
   /** Returns false when no stroke could start (no cell under the pointer). */
   startDraw(x: number, y: number): boolean {
     this.hover(x, y);
-    if (!this.currentHoverPos || !this.selectedType) return false;
+    if (!this.currentHoverPos) return false;
+    if (this.areaSelectActive) {
+      this.isDragging = true;
+      this.dragStartWorld = this.currentHoverWorld ? { ...this.currentHoverWorld } : null;
+      this.rectDragStart = this.currentHoverPos;
+      return true;
+    }
+    if (!this.selectedType) return false;
     this.isDragging = true;
     this.dragStartWorld = this.currentHoverWorld ? { ...this.currentHoverWorld } : null;
     if (isRectDragType(this.selectedType)) {
@@ -1421,6 +1507,14 @@ export class BuildMode {
 
   /** Paints the stroke from the drag start to the current end cell. */
   private commitStroke(): void {
+    if (this.isDragging && this.areaSelectActive && this.rectDragStart && this.currentHoverPos) {
+      const x = Math.min(this.rectDragStart.x, this.currentHoverPos.x);
+      const z = Math.min(this.rectDragStart.z, this.currentHoverPos.z);
+      const w = Math.abs(this.currentHoverPos.x - this.rectDragStart.x) + 1;
+      const d = Math.abs(this.currentHoverPos.z - this.rectDragStart.z) + 1;
+      this.onAreaSelected?.({ x, z, w, d });
+      return;
+    }
     if (this.isDragging && this.selectedType && this.currentHoverPos) {
       const type = this.selectedType;
       if (this.lineDragStart && isLineDragType(type)) {
@@ -1560,15 +1654,15 @@ export class BuildMode {
    * ghost there. Returns false when the tap is not a placement (pointer and bulldoze tools).
    */
   touchTap(x: number, y: number): boolean {
-    if (!this.movingBuilding && (this.toolMode !== 'build' || !this.selectedType)) return false;
+    if (!this.movingBuilding && (this.toolMode !== 'build' || (!this.selectedType && !this.areaSelectActive))) return false;
     const world = this.raycaster.getWorldPosition(x, y, this.getCamera());
     const pos = world ? this.worldToCell(world) : null;
     if (!world || !pos) return true;
     if (!this.touchPending) {
-      if (this.canDraw() && this.selectedType) {
+      if (this.canDraw() && (this.selectedType || this.areaSelectActive)) {
         this.isDragging = true;
         this.dragStartWorld = { ...world };
-        if (isRectDragType(this.selectedType)) this.rectDragStart = pos;
+        if (this.areaSelectActive || (this.selectedType && isRectDragType(this.selectedType))) this.rectDragStart = pos;
         else this.lineDragStart = pos;
       }
       this.touchPending = true;
