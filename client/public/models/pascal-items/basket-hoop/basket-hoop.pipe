@@ -1,0 +1,47 @@
+# CityZen basket hoop, reworked from the Pascal Editor's piece (MIT, see ../ATTRIBUTION.txt).
+# Metres, Z up here; the GLB is Y up. Front is -Y here (+Z in the GLB).
+# Four parts, one per material slot; scripts/build-basket-hoop.py turns them into model.glb.
+RY = -0.10      # rim centre
+RZ = 1.28       # rim height
+R = 0.132       # rim tube centre
+PY = 0.131      # pole
+
+# a ring point for the net
+def p(i, r, z) = (r*cos(radians(i*30)), RY + r*sin(radians(i*30)), z)
+
+# ---- hoop (orange): rim, mounting plate, braces and the target square
+hoop = torus(R, 0.01, segs=24, rings=6, at=(0, RY, RZ))
+  | add(box(0.11, 0.012, 0.075), at=(0, 0.032, 1.265))
+  | add(box(0.05, 0.02, 0.016), at=(0, 0.028, RZ))
+  | add(tube([(0.03, 0.033, 1.235), (0.093, -0.01, 1.275)], 0.006, segs=6), at=(0,0,0))
+  | add(tube([(-0.03, 0.033, 1.235), (-0.093, -0.01, 1.275)], 0.006, segs=6))
+  # target square, raised from the board face
+  | add(box(0.382, 0.008, 0.025), at=[(0, 0.034, 1.5695), (0, 0.034, 1.3035)])
+  | add(box(0.027, 0.008, 0.291), at=[(-0.1775, 0.034, 1.4365), (0.1775, 0.034, 1.4365)])
+
+# ---- backboard (white): the original outline with softer edges, and the net
+_outline = [(-0.263,1.208), (0.263,1.208), (0.336,1.280), (0.336,1.564), (0.275,1.712),
+  (0.205,1.750), (0.127,1.773), (-0.127,1.773), (-0.205,1.750), (-0.275,1.712), (-0.336,1.564), (-0.336,1.280)]
+_board = extrude2d(_outline, 0.036) | rot(90, 0, 0) | move(0, 0.073, 0) | bevel(all, 0.004)
+_left = [tube([p(i, R, 1.272), p(i+0.5, 0.104, 1.195), p(i+1, 0.086, 1.115)], 0.0035, segs=3) for i in range(12)]
+_right = [tube([p(i, R, 1.272), p(i-0.5, 0.104, 1.195), p(i-1, 0.086, 1.115)], 0.0035, segs=3) for i in range(12)]
+_foot = torus(0.086, 0.0035, segs=24, rings=3, at=(0, RY, 1.115))
+backboard = join(_board, _foot, _left, _right)
+
+# ---- pole (blue): round post, board brackets, the board's edge trim and a height collar
+_inner = [(x*0.945, 1.49 + (z-1.49)*0.93) for (x,z) in _outline]
+_trim = extrude2d(_outline, 0.01, holes=[_inner]) | rot(90, 0, 0) | move(0, 0.04, 0)
+pole = cyl(0.036, 1.567, segs=12, z0=0.164) | move(0, PY, 0)
+  | add(sphere(0.037, segs=12, rings=6, at=(0, PY, 1.731)))
+  | add(cyl(0.044, 0.07, segs=12), at=[(0, PY, 0.82), (0, PY, 0.235)])
+  | add(box(0.03, 0.02, 0.024), at=(0.05, PY, 0.82))
+  | add(box(0.05, 0.07, 0.035), at=[(0, 0.092, 1.32), (0, 0.092, 1.63)])
+  | add(box(0.14, 0.012, 0.07), at=[(0, 0.077, 1.32), (0, 0.077, 1.63)])
+  | add(_trim)
+
+# ---- base (grey): weighted tank with a socket, filler cap and two wheels
+base = box(0.56, 0.56, 0.11, z0=0.0) | bevel(vertical, 0.07, segs=4) | bevel(top_rim, 0.022, segs=2)
+  | add(cone(0.11, 0.055, 0.11, segs=16, z0=0.105), at=(0, PY, 0))
+  | add(box(0.36, 0.2, 0.014), at=(0, -0.09, 0.114))
+  | add(cyl(0.035, 0.022, segs=12), at=(0.16, -0.17, 0.126))
+  | add(cyl(0.055, 0.05, axis=x, segs=14), at=[(-0.2, 0.224, 0.058), (0.2, 0.224, 0.058)])

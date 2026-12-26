@@ -1,10 +1,16 @@
 Pascal Editor item models
 
 Each folder holds one model.glb from the Pascal Editor's item catalogue
-(apps/editor/public/items in https://github.com/pascalorg/editor, version 1.1.6), copied unchanged.
+(apps/editor/public/items in https://github.com/pascalorg/editor, version 1.1.6), copied unchanged
+except for those listed under Modified below.
 Most are Draco-compressed; CityZen decodes them with the three.js Draco decoder in /draco.
 
 CityZen shows them in building interiors, where Edit Design places them, and in the model gallery.
+
+Modified for CityZen:
+- basket-hoop: remodelled with Bob (https://github.com/bndrwe/bob), following the Pascal piece's outline,
+  size, colours and material names, with a net, target square, edge trim, brackets and wheels added.
+  Not Draco-compressed. Source: basket-hoop/basket-hoop.pipe; build: scripts/build-basket-hoop.py.
 
 License: MIT
 Copyright (c) 2026 Pascal Group Inc.
