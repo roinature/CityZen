@@ -1471,7 +1471,7 @@ async function joinWorld({ worldId, cityId }: Invite): Promise<void> {
 }
 
 function shareWorldInvite(): void {
-  const base = inviteBaseUrl(window.location, __DESKTOP_BUILD__, import.meta.env.VITE_PUBLIC_WEB_URL);
+  const base = inviteBaseUrl(window.location, __DESKTOP_BUILD__ || !!window.pngcart, import.meta.env.VITE_PUBLIC_WEB_URL);
   shareModal.show(buildInviteLink(base, { worldId: P2P_WORLD, cityId: cityState?.id }));
 }
 
@@ -2288,7 +2288,8 @@ function closeCity(): void {
 }
 
 // --- New versions ---
-if (!__DESKTOP_BUILD__ && 'serviceWorker' in navigator) {
+// In a cart, any service worker belongs to the launcher.
+if (!__DESKTOP_BUILD__ && !window.pngcart && 'serviceWorker' in navigator) {
   const updateNotice = new UpdateNotice(uiRoot, async () => {
     try {
       await gameClient?.flush?.();

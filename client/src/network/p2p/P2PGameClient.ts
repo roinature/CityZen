@@ -239,8 +239,8 @@ export class P2PGameClient implements CityConnection {
         password: this.worldId,
         // On macOS, saving trystero's signing key makes WebKit ask for the keychain
         // password after every app update. Players are identified by playerId, so
-        // the desktop app keeps that key in memory only.
-        ...(__DESKTOP_BUILD__ ? { identity: 'none' as const } : {}),
+        // the desktop app and Cart Launcher keep that key in memory only.
+        ...(__DESKTOP_BUILD__ || (typeof window !== 'undefined' && window.pngcart) ? { identity: 'none' as const } : {}),
         rtcConfig: ice.rtcConfig,
         ...(ice.hasTurn ? { turnConfig: ice.turnConfig } : {}),
       },

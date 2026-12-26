@@ -17,9 +17,11 @@ function getCommitId(): string {
 const commitId = getCommitId();
 /** Set for the Wails desktop app: peer-to-peer only, and no service worker. */
 const isDesktop = process.env.VITE_DESKTOP === '1' || process.env.VITE_DESKTOP === 'true';
+/** Set for the pngcart build (`npm run cart:build`): relative paths, and no service worker. */
+const isCart = process.env.VITE_CART === '1';
 
 export default defineConfig(({ mode }) => {
-  const rawBase = process.env.VITE_BASE || '/';
+  const rawBase = process.env.VITE_BASE || (isCart ? './' : '/');
   const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
   return {
@@ -48,7 +50,7 @@ export default defineConfig(({ mode }) => {
       conditions: ['source', 'import'],
     },
     plugins: [
-      !isDesktop && VitePWA({
+      !isDesktop && !isCart && VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg'],
         manifest: {

@@ -7,6 +7,8 @@
   "width": 1280,
   "height": 800,
   "cover": "cover.png",
+  "input": ["keyboard", "mouse"],
+  "orientation": "landscape",
   "allowHosts": ["*"],
   "frame": { "style": "pocket", "version": true }
 }
