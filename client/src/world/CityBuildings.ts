@@ -435,7 +435,7 @@ function easeOutBack(t: number): number {
 export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
   const finishes = streetFinishes();
-  material.customProgramCacheKey = () => 'cityzen-facade-v6';
+  material.customProgramCacheKey = () => 'cityzen-facade-v7';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
@@ -447,8 +447,6 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
       { uNight: night, streetDetail },
       finishUniforms('bldgPlaster', finishes?.plaster),
       finishUniforms('bldgStone', finishes?.stone),
-      finishUniforms('bldgBrick', finishes?.brick),
-      finishUniforms('bldgConcrete', finishes?.concrete),
     );
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `${varyings}\nattribute vec3 facade;`)
@@ -462,8 +460,6 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         uniform float uNight;
         ${finishDeclarations('bldgPlaster')}
         ${finishDeclarations('bldgStone')}
-        ${finishDeclarations('bldgBrick')}
-        ${finishDeclarations('bldgConcrete')}
         ${STREET_FINISH_GLSL}
         Finish bldgFinish;
         FinishPlace bldgPlace;
@@ -508,35 +504,22 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
         facadeBillboard = vec3(0.0);
         bldgFinish = NO_FINISH;
         bldgFinishShare = 0.0;
-        {
+        bool bldgUseStone = false;
+        if (streetDetail > 0.5) {
           bool bldgRoof = abs(vFacadeNormal.y) >= 0.5;
           float bKind = vFacadeInfo.x;
           float bSeed = vFacadeInfo.y;
-          // 0=plaster, 1=stone, 2=brick, 3=concrete
-          int bMat = 3;
-          if (!bldgRoof) {
-            if (bKind < 0.5) bMat = bSeed < 0.45 ? 0 : (bSeed < 0.80 ? 2 : 1);
-            else if (bKind < 1.5) bMat = bSeed < 0.45 ? 1 : (bSeed < 0.75 ? 0 : 2);
-            else if (bKind < 2.5) bMat = bSeed < 0.55 ? 3 : 1;
-            else bMat = bSeed < 0.55 ? 3 : 2;
-          }
+          // Stone/cladding panels on commercial, downtown, industrial and select residential; plaster on the rest and roofs.
+          bldgUseStone = !bldgRoof && (bKind > 1.5 || (bKind > 0.5 && bSeed < 0.6) || (bKind < 0.5 && bSeed >= 0.65));
           vec2 bCoord = bldgRoof
             ? vFacade.xz
             : vec2(abs(vFacadeNormal.x) > 0.5 ? vFacade.z : vFacade.x, vFacade.y);
-          float bScale = bMat == 2 ? 7.0 : (bMat == 1 ? 5.0 : 5.5);
-          if (streetDetail > 0.5) {
-            bldgPlace = finishPlace(bCoord * bScale);
-            bldgFinishShare = finishNear(bldgPlace);
-            if (bldgFinishShare > 0.0) {
-              if (bMat == 0) bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
-              else if (bMat == 1) bldgFinish = finishAt(bldgStoneColor, bldgStoneNormal, bldgStoneRough, bldgPlace, false);
-              else if (bMat == 2) bldgFinish = finishAt(bldgBrickColor, bldgBrickNormal, bldgBrickRough, bldgPlace, false);
-              else bldgFinish = finishAt(bldgConcreteColor, bldgConcreteNormal, bldgConcreteRough, bldgPlace, true);
-            }
-          }
+          bldgPlace = finishPlace(bCoord * (bldgUseStone ? 5.0 : 5.5));
+          bldgFinishShare = finishNear(bldgPlace);
         }
         if (abs(vFacadeNormal.y) >= 0.5) {
           if (bldgFinishShare > 0.0) {
+            bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
             diffuseColor.rgb *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.75);
           }
         } else {
@@ -653,6 +636,8 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
                 wall *= 0.80;
               }
               if (bldgFinishShare > 0.0) {
+                if (bldgUseStone) bldgFinish = finishAt(bldgStoneColor, bldgStoneNormal, bldgStoneRough, bldgPlace, false);
+                else bldgFinish = finishAt(bldgPlasterColor, bldgPlasterNormal, bldgPlasterRough, bldgPlace, true);
                 wall *= mix(vec3(1.0), bldgFinish.detail, bldgFinishShare * 0.85);
               }
               diffuseColor.rgb = wall;
