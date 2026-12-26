@@ -14,7 +14,7 @@ await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/
   window.qa = { StreetFurniture, ParkBenches, CITY_STYLES, ...roads, ModelGallery };
 ` }));
 try {
-  await page.route('**/models/park-bench/park-bench.glb', route => route.abort());
+  await page.route('**/models/street-bench/street-bench.glb', route => route.abort());
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:5173');
   await page.waitForFunction(() => window.qa);
   const initial = await page.evaluate(() => {
@@ -32,11 +32,11 @@ try {
   await page.waitForFunction(() => !window.qa.furniture.benches.loading);
   assert.equal(await page.evaluate(() => window.qa.furniture.benches.group.children.length), 0, 'Failed load keeps fallback');
   assert.ok(await page.evaluate(() => window.qa.furniture.group.children.filter(c => c.name === 'procedural-park-bench').every(c => c.visible)));
-  await page.unroute('**/models/park-bench/park-bench.glb');
+  await page.unroute('**/models/street-bench/street-bench.glb');
   // Hold the retry so a city rebuild occurs while loading.
   let release;
   const held = new Promise(resolve => { release = resolve; });
-  await page.route('**/models/park-bench/park-bench.glb', async route => { await held; await route.continue(); });
+  await page.route('**/models/street-bench/street-bench.glb', async route => { await held; await route.continue(); });
   await page.evaluate(() => {
     const q = window.qa;
     q.rebuild();
@@ -51,7 +51,7 @@ try {
     const meshes = q.furniture.benches.group.children;
     return { batches: meshes.length, counts: meshes.map(m => m.count), fallbackHidden: q.furniture.group.children.filter(c => c.name === 'procedural-park-bench').every(c => !c.visible), matricesFinite: meshes.every(m => Array.from(m.instanceMatrix.array).every(Number.isFinite)) };
   });
-  assert.equal(loaded.batches, 3, 'One instanced draw per material');
+  assert.equal(loaded.batches, 2, 'One instanced draw per material');
   assert.ok(loaded.counts.every(n => n === initial[0].count), 'All benches placed');
   assert.ok(loaded.fallbackHidden && loaded.matricesFinite);
   const placements = await page.evaluate(async () => {
@@ -62,13 +62,13 @@ try {
     while (q.benches.loading) await new Promise(resolve => setTimeout(resolve, 10));
     return q.benches.group.children.map(m => ({ count: m.count, matrix: Array.from(m.instanceMatrix.array).slice(0, 16) }));
   });
-  assert.ok(placements.every(p => p.count === 2 && p.matrix[12] === 4 && p.matrix[14] === 5 && Math.abs(p.matrix[13] - 0.06) < 1e-6), 'Latest placements, sidewalk grounding and orientation survive async load');
+  assert.ok(placements.every(p => p.count === 2 && p.matrix[12] === 4 && p.matrix[14] === 5 && Math.abs(p.matrix[13] - 0.035) < 1e-6), 'Latest placements, sidewalk grounding and orientation survive async load');
   assert.ok(placements.every(p => Math.abs(p.matrix[8] - 0.12 / 1.8) < 1e-6), 'Forward axis rotates toward the road');
   await page.evaluate(() => {
     const q = window.qa;
     q.furniture.clear(); q.benches.clear();
     q.gallery = new q.ModelGallery(document.body, () => {});
-    q.gallery.selected = q.gallery.models.find(m => m.id === 'park-bench/park-bench');
+    q.gallery.selected = q.gallery.models.find(m => m.id === 'street-bench/street-bench');
     q.gallery.show();
   });
   await page.waitForFunction(() => window.qa.gallery.model || document.querySelector('.gallery-error'));
@@ -80,7 +80,7 @@ try {
     q.gallery.update(0);
     return { triangles, cleared: q.furniture.benches.group.children.length === 0 && q.benches.group.children.length === 0 };
   });
-  assert.equal(gallery.triangles, 836, 'Gallery loads the complete bench GLB');
+  assert.equal(gallery.triangles, 692, 'Gallery loads the complete bench GLB');
   assert.ok(gallery.cleared, 'Clearing releases instance batches');
   const credits = await page.locator('.gallery-credit a').getAttribute('href');
   const creditsResponse = await page.request.get(new URL(credits, page.url()).href);

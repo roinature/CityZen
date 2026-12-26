@@ -85,7 +85,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['nvidia/litter-bin', 'Litter bin (legacy)', 'Props', 'The previous street bin, retained in the collection. City streets now use the matching wood-and-charcoal trash bin.'],
   ['nvidia/storage-crate', 'Storage crate', 'Props', 'An industrial storage prop used around logistics and service areas.'],
   ['nvidia/wood-pallet', 'Wood pallet', 'Props', 'A wooden cargo pallet used to dress industrial and logistics areas.'],
-  ['park-bench/park-bench', 'Park bench', 'Props', 'A stylized 1.8-metre park bench with warm wooden slats and a dark metal frame, used beside parks and shops.'],
+  ['street-bench/street-bench', 'Street bench', 'Props', 'A 1.8-metre street bench with hardwood slats on two black cast-iron side frames, used beside parks and shops.'],
   ['streetlight/streetlight', 'Streetlight', 'Props', 'A stylized charcoal streetlight with a honey-wood collar and warm lamp panel, matching the city park benches. Lights the streets after dark.'],
   ['trash-bin/trash-bin', 'Trash bin', 'Props', 'A stylized open-top street bin with honey-wood slats, a charcoal metal frame and a recessed liner, matching the city benches and streetlights.'],
   ['bus-stop/bus-stop', 'Bus stop', 'Props', 'A single-bay street shelter with a teal roof, frosted frit-pattern glass, an aluminium slat bench, a stop pole and a litter bin, reconstructed from a reference photo with img2threejs. Appears beside shop fronts.'],

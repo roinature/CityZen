@@ -1,0 +1,31 @@
+# CityZen street bench: hardwood slats on two cast-iron side frames.
+# Metres, Z up here; the GLB is Y up. Front is -Y here (+Z in the GLB).
+W = 1.8
+XF = 0.79   # side frame centre
+T = 0.05    # frame thickness
+
+# side profiles are drawn as (y, z) and stood up in the YZ plane
+def plate(pts) = extrude2d(pts, T) | rot(90, 0, 90) | move(-T/2, 0, 0)
+
+_frame = plate([(0.19,0),(0.25,0),(0.235,0.43),(0.34,0.88),(0.29,0.89),(0.18,0.43)])
+  | add(plate([(-0.25,0),(-0.19,0),(-0.195,0.645),(-0.245,0.645)]))
+  | add(plate([(-0.23,0.365),(0.21,0.365),(0.21,0.417),(-0.23,0.417)]))
+  | add(plate([(-0.265,0.63),(0.27,0.63),(0.27,0.665),(-0.265,0.665)]))
+  | add(box(0.08, 0.10, 0.012, z0=0), at=(0,-0.22,0))
+  | add(box(0.08, 0.10, 0.012, z0=0), at=(0,0.22,0))
+
+frame = _frame | move(-XF, 0, 0)
+  | add(_frame | move(XF, 0, 0))
+  | add(box(2*XF, 0.04, 0.04), at=(0, 0.02, 0.39))
+  | mat("cast_iron_steel", color="#2b2e30", metallic=0.8, roughness=0.55)
+
+_seat = box(W, 0.076, 0.035) | bevel(all, 0.006)
+_back = box(W, 0.03, 0.085) | bevel(all, 0.006) | rot(-13.4, 0, 0)
+_cap = box(0.075, 0.505, 0.03) | bevel(all, 0.006)
+
+slats = _seat | move(0, -0.225, 0.4325)
+  | add(_seat, at=[(0, -0.225 + i*0.093, 0.4325) for i in range(1,5)])
+  | add(_back, at=[(0, 0.18 + (z-0.43)*0.239 - 0.013, z) for z in (0.57, 0.69, 0.81)])
+  | add(_cap, at=[(x, -0.0175, 0.678) for x in (-XF, XF)])
+  | mat("wood", color="#9a6438", roughness=0.6)
+

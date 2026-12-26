@@ -12,7 +12,7 @@ let pending: Promise<Part[]> | undefined;
 
 function loadParts(): Promise<Part[]> {
   return pending ??= trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/park-bench/park-bench.glb`);
+    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/street-bench/street-bench.glb`);
     const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
     scene.updateMatrixWorld(true);
     scene.traverse(child => {
