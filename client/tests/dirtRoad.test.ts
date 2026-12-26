@@ -1,8 +1,17 @@
+import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { BuildingType } from '@cityzen/shared';
-import { BuildingFactory } from '../src/world/BuildingFactory.js';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+const { BuildingFactory } = await import('../src/world/BuildingFactory.ts');
 
 test('the gallery dirt road keeps the box of the slab it replaced', () => {
   const model = new BuildingFactory().createGalleryModel(BuildingType.ROAD_DIRT);
