@@ -41,6 +41,10 @@
 .gallery-description { font-size: 13px; color: #c1cfd9; line-height: 1.7; max-width: 780px; margin-top: 12px; }
 .gallery-credit { margin-top: 9px; font-size: 11px; }
 .gallery-credit a { color: #86dfd0; }
+.gallery-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.gallery-prompt span { color: #86dfd0; font-size: 12px; }
+.gallery-prompt textarea { flex-basis: 100%; resize: vertical; background: #172636; border: 1px solid #ffffff22; border-radius: 8px; color: #eaf0f5; font: 11px/1.5 monospace; padding: 10px; }
+.gallery-prompt textarea[hidden] { display: none; }
 .gallery-hint { color: #8da2b3; font-size: 11px; margin-top: 18px; line-height: 1.5; }
 @media (max-width: 700px) {
   .gallery-header { padding: 14px 16px; }

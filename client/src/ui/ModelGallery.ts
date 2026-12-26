@@ -2,6 +2,7 @@ import { StreetSigns } from '../world/StreetSigns.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGalleryCatalog, disposeGalleryObject, type GalleryModel } from './ModelGalleryCatalog.js';
+import { bobPrompt, type ModelStats } from './bobPrompt.js';
 import './styles/model-gallery.css';
 
 /** One lazy WebGL stage for the whole collection. No city templates are mutated. */
@@ -16,6 +17,8 @@ export class ModelGallery {
   private controls?: OrbitControls;
   private observer?: ResizeObserver;
   private model?: THREE.Object3D;
+  private stats?: ModelStats;
+  private copyReset?: ReturnType<typeof setTimeout>;
   private mixer?: THREE.AnimationMixer;
   private releaseModel?: () => void;
   private revision = 0;
@@ -63,6 +66,7 @@ export class ModelGallery {
             <div class="gallery-detail-heading"><h3 id="gallery-model-name"></h3><div class="gallery-navigation"><button type="button" class="gallery-button" data-action="previous" aria-label="Previous model">←</button><button type="button" class="gallery-button" data-action="next" aria-label="Next model">→</button></div></div>
             <p class="gallery-description"></p>
             <div class="gallery-credit"></div>
+            <div class="gallery-prompt"><button type="button" class="gallery-button" data-action="copy-bob">Copy Bob improve prompt</button><span role="status" aria-live="polite"></span><textarea readonly hidden rows="6" aria-label="Bob improve prompt"></textarea></div>
             <p class="gallery-hint">Drag to orbit · Scroll or pinch to zoom · Arrow keys to browse · Esc to close</p>
           </section>
         </main>
@@ -84,6 +88,7 @@ export class ModelGallery {
       if (action === 'zoom-out') this.zoom(1.25);
       if (action === 'next') this.browse(1);
       if (action === 'previous') this.browse(-1);
+      if (action === 'copy-bob') void this.copyBobPrompt();
       if (action === 'rotate') {
         this.autoRotate = !this.autoRotate;
         this.overlay.querySelector('[data-action="rotate"]')!.setAttribute('aria-pressed', String(this.autoRotate));
@@ -95,13 +100,13 @@ export class ModelGallery {
       event.stopImmediatePropagation();
       if (event.code === 'Escape') { event.preventDefault(); this.hide(); return; }
       if (event.key === 'Tab') {
-        const focusable = [...this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], canvas')];
+        const focusable = [...this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, textarea:not([hidden]), a[href], canvas')];
         const index = focusable.indexOf(document.activeElement as HTMLElement);
         if (event.shiftKey && index <= 0) { event.preventDefault(); focusable.at(-1)?.focus(); }
         else if (!event.shiftKey && (index < 0 || index === focusable.length - 1)) { event.preventDefault(); focusable[0]?.focus(); }
         return;
       }
-      if ((event.target as Element).closest('input, select')) return;
+      if ((event.target as Element).closest('input, select, textarea')) return;
       if (event.code === 'ArrowRight') { event.preventDefault(); this.browse(1); }
       if (event.code === 'ArrowLeft') { event.preventDefault(); this.browse(-1); }
       if (event.key === '+' || event.key === '=') { event.preventDefault(); this.zoom(0.8); }
@@ -293,6 +298,36 @@ export class ModelGallery {
     this.list.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
+  private async copyBobPrompt(): Promise<void> {
+    const entry = this.selected;
+    const text = bobPrompt(entry, this.stats);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (error) {
+      console.warn('Clipboard unavailable', error);
+    }
+    if (entry !== this.selected) return; // Browsed on while the clipboard was busy.
+    this.resetCopyPrompt();
+    const note = this.overlay.querySelector('.gallery-prompt span')!;
+    if (copied) {
+      note.textContent = 'Copied';
+      this.copyReset = setTimeout(() => { note.textContent = ''; }, 2500);
+    } else {
+      // No clipboard access: leave the text selected, to copy by hand.
+      note.textContent = 'Copy the selected text';
+      const box = this.overlay.querySelector<HTMLTextAreaElement>('.gallery-prompt textarea')!;
+      box.value = text; box.hidden = false; box.focus(); box.select();
+    }
+  }
+
+  private resetCopyPrompt(): void {
+    clearTimeout(this.copyReset);
+    this.overlay.querySelector('.gallery-prompt span')!.textContent = '';
+    this.overlay.querySelector<HTMLTextAreaElement>('.gallery-prompt textarea')!.hidden = true;
+  }
+
   private clearModel(): void {
     this.mixer?.stopAllAction();
     this.mixer = undefined;
@@ -301,13 +336,14 @@ export class ModelGallery {
       if (this.releaseModel) this.releaseModel();
       else disposeGalleryObject(this.model);
     }
-    this.model = undefined; this.releaseModel = undefined;
+    this.model = undefined; this.releaseModel = undefined; this.stats = undefined;
   }
 
   private async select(entry: GalleryModel): Promise<void> {
     this.selected = entry;
     const revision = ++this.revision;
     this.clearModel();
+    this.resetCopyPrompt();
     for (const button of this.list.querySelectorAll<HTMLButtonElement>('[data-model-id]')) button.setAttribute('aria-pressed', String(button.dataset.modelId === entry.id));
     this.overlay.querySelector('#gallery-model-name')!.textContent = entry.name;
     this.overlay.querySelector('.gallery-description')!.textContent = entry.description;
@@ -348,6 +384,8 @@ export class ModelGallery {
         this.mixer.clipAction(gltf.animations[0]).play();
         this.mixer.update(0);
       }
+      // Measured before the gallery adds its own labels and display scale.
+      const stats = measure(object, gltf?.animations ?? []);
       if (entry.id === 'street-sign/street-sign') {
         const [upper, lower] = this.streetNames?.() ?? ['Your street', 'Your avenue'];
         const labels = StreetSigns.previewLabels(upper, lower); object.add(labels.group);
@@ -364,6 +402,7 @@ export class ModelGallery {
       wrapper.position.set(-center.x * scale, -bounds.min.y * scale + 0.012, -center.z * scale);
       this.model = wrapper; this.releaseModel = result.dispose;
       this.scene.add(wrapper);
+      this.stats = stats;
       this.status.textContent = '';
       this.resetView();
     } catch (error) {
@@ -375,4 +414,23 @@ export class ModelGallery {
       retry.addEventListener('click', () => void this.select(entry)); this.status.append(retry);
     }
   }
+}
+
+function measure(object: THREE.Object3D, clips: THREE.AnimationClip[]): ModelStats {
+  object.updateMatrixWorld(true);
+  const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+  const materials = new Set<string>();
+  const nodes = new Set<string>();
+  let triangles = 0;
+  let skinned = false;
+  object.traverse(child => {
+    if (child.name) nodes.add(child.name);
+    if (!(child instanceof THREE.Mesh)) return;
+    const { index, attributes } = child.geometry as THREE.BufferGeometry;
+    const copies = child instanceof THREE.InstancedMesh ? child.count : 1;
+    triangles += ((index ?? attributes.position)?.count ?? 0) / 3 * copies;
+    skinned ||= child instanceof THREE.SkinnedMesh;
+    for (const material of [child.material].flat()) if (material.name) materials.add(material.name);
+  });
+  return { size: size.toArray(), triangles: Math.round(triangles), materials: [...materials], nodes: [...nodes], animations: clips.map(clip => clip.name), skinned };
 }
