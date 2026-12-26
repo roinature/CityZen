@@ -14,10 +14,51 @@ const KEY_ORBIT_SPEED = 1.6;
 const GROUND_FOLLOW_SPEED = 6;
 /** Tallest view, in world units: as wide as the whole region, so every town fits on screen. */
 const MAX_VIEW_HEIGHT = (2 * REGION_RADIUS + 1) * DEFAULT_GRID_SIZE * CELL_SIZE;
+/** How far past the town, or past the outermost town of the world, the view can pan, in towns. */
+const PAN_MARGIN = 0.75;
+/** Room around the whole world when zoomed all the way out, so its edge towns and labels fit. */
+const WORLD_FIT_MARGIN = 1.25;
 /** The camera never comes closer than this above the ground beneath it. */
 const CAMERA_CLEARANCE = 0.4 * CELL_SIZE;
 
 export type CameraView = 'hero' | 'isometric' | 'top' | 'street';
+
+/** Where the view may pan, in world units of the town on screen. */
+export interface PanBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** A town of the world, as tiles away from the town on screen (+dx east, +dz south). */
+export interface TownOffset {
+  dx: number;
+  dz: number;
+}
+
+/**
+ * How far the view can pan: around the town on screen, and out to every other
+ * town of the world, with a margin past the outermost ones so each can be
+ * centred on screen.
+ */
+export function mapPanBounds(plotSize: number, towns: readonly TownOffset[]): PanBounds {
+  let minDx = 0, maxDx = 0, minDz = 0, maxDz = 0;
+  for (const { dx, dz } of towns) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dz)) continue;
+    minDx = Math.min(minDx, dx);
+    maxDx = Math.max(maxDx, dx);
+    minDz = Math.min(minDz, dz);
+    maxDz = Math.max(maxDz, dz);
+  }
+  const margin = plotSize * PAN_MARGIN;
+  return {
+    minX: minDx * plotSize - margin,
+    maxX: (maxDx + 1) * plotSize + margin,
+    minZ: minDz * plotSize - margin,
+    maxZ: (maxDz + 1) * plotSize + margin,
+  };
+}
 
 /** Elevation above the horizon, in degrees, and projection of each view. */
 export const CAMERA_VIEWS: Record<CameraView, { label: string; pitch: number; perspective: boolean; maxZoom?: number }> = {
@@ -40,6 +81,8 @@ export class CameraController {
   // Camera target (the point the camera looks at)
   private target = new THREE.Vector3(DEFAULT_GRID_SIZE * CELL_SIZE / 2, 0, DEFAULT_GRID_SIZE * CELL_SIZE / 2);
   private plotSize = DEFAULT_GRID_SIZE * CELL_SIZE;
+  /** The world's towns, as tiles away from the town on screen. */
+  private worldTowns: TownOffset[] = [];
   // Camera offset from target (computed from rotation)
   private offset = new THREE.Vector3(50, 50, 50);
 
@@ -173,10 +216,10 @@ export class CameraController {
       this.target.addScaledVector(right, speed);
     }
 
-    // Keep the view on the town or the neighbouring tiles drawn around it.
-    const reach = this.plotSize * 0.75;
-    this.target.x = clamp(this.target.x, -reach, this.plotSize + reach);
-    this.target.z = clamp(this.target.z, -reach, this.plotSize + reach);
+    // Keep the view on the town, or anywhere across the world's other towns.
+    const bounds = mapPanBounds(this.plotSize, this.worldTowns);
+    this.target.x = clamp(this.target.x, bounds.minX, bounds.maxX);
+    this.target.z = clamp(this.target.z, bounds.minZ, bounds.maxZ);
 
     // Look at the ground, not at sea level: ease up and down with it, so
     // panning across a ridge glides rather than jolts.
@@ -191,6 +234,20 @@ export class CameraController {
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
+  }
+
+  /**
+   * The towns of the world, as tiles away from the town on screen, so the view
+   * can pan to all of them. Call again when the world loads, towns are founded,
+   * or the town on screen changes.
+   */
+  setWorldTowns(towns: readonly TownOffset[]): void {
+    this.worldTowns = towns.map(({ dx, dz }) => ({ dx, dz }));
+  }
+
+  /** Where the view can pan right now. */
+  getPanBounds(): PanBounds {
+    return mapPanBounds(this.plotSize, this.worldTowns);
   }
 
   setPanSpeed(speed: number): void {
@@ -267,7 +324,27 @@ export class CameraController {
   }
 
   private getZoomOutLimit(): number {
-    return Math.max(this.maxZoom, this.openingZoom);
+    return Math.max(this.maxZoom, this.openingZoom, this.worldZoomOut());
+  }
+
+  /**
+   * Zoomed out far enough to frame every town of the world, whichever way the
+   * view is turned; the usual limit for a world of one town or a small one.
+   */
+  private worldZoomOut(): number {
+    if (this.worldTowns.length < 2) return 0;
+    let minDx = 0, maxDx = 0, minDz = 0, maxDz = 0;
+    for (const { dx, dz } of this.worldTowns) {
+      if (!Number.isFinite(dx) || !Number.isFinite(dz)) continue;
+      minDx = Math.min(minDx, dx);
+      maxDx = Math.max(maxDx, dx);
+      minDz = Math.min(minDz, dz);
+      maxDz = Math.max(maxDz, dz);
+    }
+    // Turned any way, the world's diagonal is the most it can span across the screen.
+    const diagonal = Math.hypot(maxDx - minDx + 1, maxDz - minDz + 1) * this.plotSize;
+    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    return Math.max(diagonal, diagonal / aspect) * WORLD_FIT_MARGIN;
   }
 
   zoomByWheel(pixels: number): void {
