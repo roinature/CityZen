@@ -52,6 +52,10 @@ const RADIUS = 0.05 * BODY_SCALE;
 /** How far in from the edge of a bridge deck its parapets and railings reach, in cells. */
 const PARAPET = 0.12;
 const EYE = 0.18 * BODY_SCALE;
+/** Crouch blend speed (1/s, ~0.2 s), walk speed multiplier, and camera/eye drop. */
+const CROUCH_RATE = 5;
+const CROUCH_WALK_SCALE = 0.55;
+const CROUCH_EYE_DROP = 0.042 * BODY_SCALE;
 /** A jump of about two thirds of a metre at the figure's size, half a second long. */
 const JUMP_SPEED = 0.46;
 const GRAVITY = 1.85;
@@ -202,6 +206,9 @@ export class WalkTraveller implements Traveller {
   /** How far it is raised, 0 at the side to 1 on aim, and the seconds it stays up. */
   private aim = 0;
   private aimHold = 0;
+  /** Procedural crouch toggle (K) and smoothed crouch blend (0 standing → 1 crouched). */
+  private crouching = false;
+  private crouch = 0;
   /** Seconds of energy-drink sprint boost remaining. */
   private sprintBoost = 0;
   /** A shot is owed for the trigger's last pull, and the seconds until the gun can fire again. */
@@ -744,6 +751,7 @@ export class WalkTraveller implements Traveller {
       return;
     }
     if (input.use && this.reach && !this.airborne) {
+      this.crouching = false;
       if (!this.reach.vessel && Math.abs(this.reach.target.v) <= STOPPED_CAR_SPEED) {
         const target = this.reach.target;
         this.beginDoorInteraction(target, vehicleDoorSide(target, this.x, this.z), 'front', true, movementKeys(input));
@@ -768,6 +776,13 @@ export class WalkTraveller implements Traveller {
     // Camera-relative movement (GTA-style): look (`heading`) and movement direction are independent.
     // Dragging rotates the camera; WASD moves relative to where the camera looks without turning it.
     const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
+    if (input.crouch && !this.airborne && !this.jet && !this.boarding && !this.parachuteState) {
+      this.crouching = !this.crouching;
+    }
+    if (this.airborne || this.jet || (input.shift && (ahead !== 0 || aside !== 0)) || input.action) {
+      this.crouching = false;
+    }
+    this.crouch = approach(this.crouch ?? 0, this.crouching ? 1 : 0, CROUCH_RATE * dt);
     this.sprintBoost = Math.max(0, this.sprintBoost - dt);
     const hasFirearm = !!this.gun && !isMeleeWeapon(this.gun);
     const meleeMode = !this.outside && !this.boarding && !this.jet && (!this.gun || isMeleeWeapon(this.gun));
@@ -827,9 +842,10 @@ export class WalkTraveller implements Traveller {
     let target = 0;
     if (ahead || aside) {
       const boost = this.sprintBoost > 0 ? 1.35 : 1;
-      const walkSpeed = this.outside ? WALK * INDOOR_WALK_SCALE : WALK;
-      const runSpeed = this.outside ? RUN * INDOOR_RUN_SCALE : RUN;
-      const backSpeed = this.outside ? BACKWARD * INDOOR_WALK_SCALE : BACKWARD;
+      const crouchScale = 1 - (1 - CROUCH_WALK_SCALE) * (this.crouch ?? 0);
+      const walkSpeed = (this.outside ? WALK * INDOOR_WALK_SCALE : WALK) * crouchScale;
+      const runSpeed = (this.outside ? RUN * INDOOR_RUN_SCALE : RUN) * crouchScale;
+      const backSpeed = (this.outside ? BACKWARD * INDOOR_WALK_SCALE : BACKWARD) * crouchScale;
       const turnRate = this.outside ? TURN_RATE * INDOOR_TURN_SCALE : TURN_RATE;
       const steep = (!this.outside && world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
       if (eyes) {
@@ -962,14 +978,20 @@ export class WalkTraveller implements Traveller {
     const speed = this.v;
     this.stride += speed * dt * (input.shift ? 21 : 45);
     const swing = Math.sin(this.stride) * Math.min(1, speed / WALK) * (input.shift && speed > WALK ? 0.75 : 0.5);
-    const moveDot = moved > 1e-6 ? Math.cos(angleDelta(this.yaw, this.course)) : 1;
-    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing, moveDot);
+    const moveAngle = angleDelta(this.yaw, this.course);
+    const moveDot = moved > 1e-6 ? Math.cos(moveAngle) : 1;
+    const moveRight = moved > 1e-6 ? -Math.sin(moveAngle) : 0;
+    this.character.walk(dt, moved * CELL_SIZE, this.airborne ? THREE.MathUtils.clamp(this.vy / JUMP_SPEED, -1, 1) : null, this.jet ? 0 : swing, moveDot, moveRight, this.crouch ?? 0, this.aim ?? 0);
     this.jetpack.update(dt, this.jet, this.thrust);
     this.pose();
     this.shoot(world);
     this.footsteps(world, dt, this.jet ? 0 : speed, input.shift, landedFrom === null ? null : THREE.MathUtils.clamp(landedFrom, -1, 1));
   }
 
+  /** True while the walker is crouched on foot. */
+  get isCrouching(): boolean { return !!this.crouching; }
+  /** Smoothed crouch posture weight (0 standing → 1 crouched). */
+  get crouchAmount(): number { return this.crouch ?? 0; }
   /** True while the walker is playing the car-hit knockdown & recovery sequence. */
   get isCarHit(): boolean { return this.carHit !== null; }
 
@@ -987,6 +1009,8 @@ export class WalkTraveller implements Traveller {
     this.vy = 0;
     this.airborne = false;
     this.jet = false;
+    this.crouching = false;
+    this.crouch = 0;
     this.aim = this.aimHold = 0;
     this.shotDue = false;
     this.meleeHit = null;
@@ -1216,7 +1240,7 @@ export class WalkTraveller implements Traveller {
     if (!this.gun) return false;
     if (this.character.muzzle(out)) return true;
     const sight = this.aimDirection();
-    out.set(this.x * CELL_SIZE, this.y + EYE * 0.86, this.z * CELL_SIZE)
+    out.set(this.x * CELL_SIZE, this.y + EYE * 0.86 - (this.crouch ?? 0) * CROUCH_EYE_DROP, this.z * CELL_SIZE)
       .addScaledVector(sight, 0.05 * BODY_SCALE)
       .add(new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(0.02 * BODY_SCALE));
     return true;
@@ -1529,12 +1553,13 @@ export class WalkTraveller implements Traveller {
 
     // Indoors: rock-steady, cutaway-aware camera with zero wall-clamp oscillation or third/first-person strobing.
     if (this.outside) {
-      const playerPos = new THREE.Vector3(cx, this.y + INDOOR_PIVOT, cz);
+      const crouchDrop = (this.crouch ?? 0) * CROUCH_EYE_DROP;
+      const playerPos = new THREE.Vector3(cx, this.y + INDOOR_PIVOT - crouchDrop, cz);
       const snap = !!this.cameraCut;
       if (view === 1) {
         const pitch = THREE.MathUtils.clamp(this.pitch, PITCH_DOWN, PITCH_UP[1]);
         const cp = Math.cos(pitch), sp = Math.sin(pitch);
-        const eye = this.y + EYE + bob * 0.4;
+        const eye = this.y + EYE - crouchDrop + bob * 0.4;
         this.figure.visible = false;
         out.position.set(cx + fx * 0.02 * BODY_SCALE, eye, cz + fz * 0.02 * BODY_SCALE);
         out.look.set(cx + fx * cp * 2, eye + sp * 2, cz + fz * cp * 2);
@@ -1553,11 +1578,11 @@ export class WalkTraveller implements Traveller {
       const boom = (overhead ? OVERHEAD_BOOM : INDOOR_BOOM) * zoomClamped;
       const wanted = boom * cp;
       const reach = this.dampIndoorReach(wanted, dt, snap);
-      const pivot = this.y + INDOOR_PIVOT;
+      const pivot = this.y + INDOOR_PIVOT - crouchDrop;
       const y = Math.max(this.y + CAMERA_FLOOR, pivot - sp * boom * (reach / Math.max(wanted, 1e-4)));
       out.position.set(cx - fx * reach, y, cz - fz * reach);
       const lead = overhead ? 0.05 * BODY_SCALE : 0.14 * BODY_SCALE;
-      const lookY = overhead ? this.y + INDOOR_PIVOT * 0.7 : this.y + INDOOR_PIVOT * 0.9;
+      const lookY = overhead ? this.y + INDOOR_PIVOT * 0.7 - crouchDrop : this.y + INDOOR_PIVOT * 0.9 - crouchDrop;
       out.look.set(cx + fx * lead, lookY, cz + fz * lead);
       out.rigid = snap;
       out.follow = overhead ? 12 : 14;
@@ -1589,7 +1614,8 @@ export class WalkTraveller implements Traveller {
     // Circle a point over the head, so that level the view runs down the street
     // with the horizon and sky in it and the whole figure below. Looking up,
     // the camera comes in along the ground instead of sinking into it.
-    const pivot = this.y + (this.parachuteState ? PIVOT * 1.9 : PIVOT);
+    const crouchDrop = (this.crouch ?? 0) * CROUCH_EYE_DROP;
+    const pivot = this.y + (this.parachuteState ? PIVOT * 1.9 : PIVOT - crouchDrop);
     const boom = this.boom(sp) * (this.parachuteState ? 1.85 : 1);
     const wanted = boom * cp;
     let reach = wanted;
@@ -1602,7 +1628,7 @@ export class WalkTraveller implements Traveller {
     const eyes = view === 1 || reach < MIN_REACH * CELL_SIZE;
     this.figure.visible = !eyes;
     if (eyes) {
-      const eye = this.y + EYE + bob;
+      const eye = this.y + EYE - crouchDrop + bob;
       out.position.set(cx + fx * 0.02 * BODY_SCALE, eye, cz + fz * 0.02 * BODY_SCALE);
       out.look.set(cx + fx * cp * 2, eye + sp * 2, cz + fz * cp * 2);
       out.rigid = true;

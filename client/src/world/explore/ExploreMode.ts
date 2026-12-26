@@ -107,7 +107,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['E', 'Enter / drive'], ['F', 'Car door']],
+    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['E', 'Enter / drive'], ['F', 'Car door']],
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire']],
   },
   fly: {
@@ -192,6 +192,7 @@ export class ExploreMode {
   private usePending = false;
   private doorPending = false;
   private garagePending = false;
+  private crouchPending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
   /** Touchpad-friendly hover-to-look without holding a mouse button down. */
@@ -1805,6 +1806,7 @@ export class ExploreMode {
       use: this.usePending,
       door: this.doorPending,
       garage: this.garagePending,
+      crouch: this.crouchPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim,
       lookX: this.look.x,
@@ -1826,6 +1828,7 @@ export class ExploreMode {
     this.usePending = false;
     this.doorPending = false;
     this.garagePending = false;
+    this.crouchPending = false;
     if (traveller.handoff) {
       this.switchTo(traveller.handoff);
       // A failed handoff stays put; the traveller cleared nothing, so drop the request.
@@ -1982,6 +1985,9 @@ export class ExploreMode {
         break;
       case 'KeyO':
         if (down && !e.repeat) this.garagePending = true;
+        break;
+      case 'KeyK':
+        if (down && !e.repeat) this.crouchPending = true;
         break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();

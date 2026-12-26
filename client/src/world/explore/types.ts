@@ -63,6 +63,8 @@ export interface ExploreInput {
   fire?: boolean;
   /** Aim down sights (right mouse button): raises the gun onto its sights without firing. */
   aim?: boolean;
+  /** K pressed this frame: toggle procedural crouch while on foot. */
+  crouch?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
   lookY: number;
