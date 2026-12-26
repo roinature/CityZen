@@ -3,6 +3,7 @@ import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
 import { createStadium, STADIUM_FLOOR_Y, type StadiumCollisionPart } from './Stadium.js';
+import { createSculpturePark } from './SculpturePark.js';
 import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
@@ -271,11 +272,8 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
       if (Math.abs(x) > w * 0.06 && Math.abs(z) > d * 0.06) kit.box(0.06, 0.1, 0.025, 0xb9bab6, x, 0.03, z);
     }
   },
-  [BuildingType.ART_SCULPTURE_PARK]: (kit, w, d) => {
-    gardens(kit, w, d);
-    kit.add(new THREE.TorusKnotGeometry(0.18, 0.05, 40, 6), kit.accent, 0, 0.42, 0);
-    kit.box(0.14, 0.3, 0.14, 0xd9a43a, -w * 0.2, 0.04, d * 0.2).rotation.y = 0.6;
-    kit.add(new THREE.SphereGeometry(0.12, 12, 8), 0xc6cdd2, w * 0.2, 0.16, d * 0.2);
+  [BuildingType.ART_SCULPTURE_PARK]: kit => {
+    kit.group.add(createSculpturePark(kit.style, kit.accent));
   },
   [BuildingType.TRANS_BUS_DEPOT]: (kit, w, d) => {
     kit.box(w * 0.92, 0.016, d * 0.92, kit.style.asphalt, 0, 0.024, 0);

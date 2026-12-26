@@ -1,0 +1,66 @@
+# CityZen Sculpture Park: 2 x 2 city cells, 1 unit = 1 cell. Exported Y-up; the front (+z in the game) is -y here.
+# lawn, paths, paving, leaves_a and leaves_b take the city style's colours; the hex values are the classic style's.
+def B(x, y, z, w, h, d) = box(w, d, h, at=(x, -z, y + h/2))
+def turn4(p) = p | radial(4, r=0, axis=z)
+
+# ---- ground: lawn slab, cross paths meeting the sidewalks, a round plaza and four pads ----
+lawn = B(0, 0, 0, 2, 0.03, 2) | mat("lawn", color="#769a50", roughness=0.95)
+_arm = box(0.2, 0.64, 0.016, at=(0, -0.68, 0.033))
+_spur = box(0.09, 0.16, 0.014, at=(0, -0.45, 0.033)) | rot(0, 0, 45)
+_pad = cyl(0.125, 0.018, segs=16, z0=0.024, at=[(x, y, 0) for x in (-0.4, 0.4) for y in (-0.4, 0.4)])
+paths = join(revolve([(0.325, 0.036), (0.35, 0.036), (0.35, 0.0465), (0.325, 0.0465), (0.325, 0.036)], segs=32), turn4(_arm), turn4(_spur), _pad) | mat("paths", color="#b6bec8", roughness=0.9)
+# darker setts: the plaza, and an edging down both sides of each path
+_edge = join(box(0.014, 0.6, 0.018, at=(-0.1, -0.7, 0.035)), box(0.014, 0.6, 0.018, at=(0.1, -0.7, 0.035)))
+paving = join(cyl(0.4, 0.021, segs=32, z0=0.024), turn4(_edge)) | mat("paving", color="#868e98", roughness=0.9)
+
+# ---- centre: the violet knot, standing on two of its loops ----
+K = 1.07
+# a (2,3) torus knot: each section is framed by the torus's own normal, so the loop closes without a seam
+def section(h, c, s, L) = [(K*(0.09*(2 + c)*cos(h) + 0.05*(cos(a)*c*cos(h) + sin(a)*bx)), K*(-0.09*s + 0.05*(-cos(a)*s + sin(a)*by)), 0.386 + K*(0.09*(2 + c)*sin(h) + 0.05*(cos(a)*c*sin(h) + sin(a)*bz)))
+  for (tx, ty, tz) in [((-1.5*s*cos(h) - (2 + c)*sin(h))/L, -1.5*c/L, (-1.5*s*sin(h) + (2 + c)*cos(h))/L)]
+  for (bx, by, bz) in [(ty*c*sin(h) + tz*s, tz*c*cos(h) - tx*c*sin(h), -tx*s - ty*c*cos(h))]
+  for a in [2*pi*k/10 for k in range(10)]]
+violet = loft([section(u + pi/2, cos(1.5*u), sin(1.5*u), sqrt(2.25 + (2 + cos(1.5*u))**2)) for u in [4*pi*i/78 for i in range(78)]], closed=true) | smooth(60) | mat("violet", color="#ba68c8", roughness=0.35, metallic=0.1)
+plinths = join(revolve([(0, 0.04), (0.265, 0.04), (0.265, 0.075), (0.235, 0.075), (0.235, 0.15), (0.222, 0.163), (0, 0.163)], segs=28),
+  B(-0.4, 0.04, 0.4, 0.17, 0.05, 0.17) | rot(0, 0, 34, origin=(-0.4, -0.4, 0)),
+  revolve([(0, 0.04), (0.085, 0.04), (0.075, 0.075), (0, 0.075)], segs=20) | move(0.4, -0.4, 0),
+  B(0.4, 0.03, -0.4, 0.15, 0.055, 0.1), B(-0.4, 0.03, -0.4, 0.2, 0.045, 0.13)) | mat("plinths", color="#d5d0c4", roughness=0.85)
+
+# ---- front left: the gold block, now a quarter-twisted column ----
+gold = box(0.13, 0.13, 0.27, z0=0.09) | bevel(vertical, 0.008) | deform(twist, axis=z, angle=80, subdivs=3) | rot(0, 0, 34) | move(-0.4, -0.4, 0) | mat("gold", color="#d9a43a", roughness=0.3, metallic=0.25)
+
+# ---- front right: the silver sphere, split to show a bronze core ----
+_wedge = box(0.4, 0.2, 0.045, at=(0, -0.115, 0)) | rot(0, 28, 0)
+sphere_shell = sphere(0.12, segs=24, rings=14) | cut(_wedge) | move(0.4, -0.4, 0.187) | smooth(30) | mat("sphere_shell", color="#c6cdd2", roughness=0.2, metallic=0.25)
+
+# ---- back: two smaller works in the quarters that stood empty ----
+pierced = sphere(1, segs=16, rings=11) | scale(0.075, 0.04, 0.125) | cut(cyl(0.032, 0.3, axis=y, segs=16, at=(0.008, 0, 0.03))) | rot(0, 10, 0) | move(0.4, 0.4, 0.203) | smooth(40) | mat("pierced", color="#efece4", roughness=0.45)
+core = sphere(0.075, segs=12, rings=8, at=(0.4, -0.4, 0.187)) | smooth(60) | mat("core", color="#a8672f", roughness=0.4, metallic=0.2)
+# a coral steel ribbon: a leaning open loop, thick at the foot and thin at the tip
+coral = tube([(-0.4 + 0.085*sin(a) + 0.012*t, 0.4 + 0.05*(t - 0.5), 0.147 - 0.105*cos(a)) for t in linspace(0, 1, 23) for a in [t*radians(318)]], [0.024 - 0.015*i/22 for i in range(23)], segs=7) | smooth(60) | mat("coral", color="#d2503c", roughness=0.4)
+plaques = join(B(-0.4, 0.044, 0.505, 0.05, 0.022, 0.008), B(0.4, 0.044, 0.505, 0.05, 0.022, 0.008), B(0.12, 0.044, 0.31, 0.06, 0.03, 0.01), B(-0.4, 0.044, -0.32, 0.05, 0.022, 0.008), B(0.4, 0.044, -0.32, 0.05, 0.022, 0.008)) | mat("plaques", color="#4b4640", roughness=0.6)
+
+# ---- planting: a clipped hedge and a flower bed along each path, a bench between them ----
+hedges = turn4(box(0.045, 0.34, 0.06, at=(0.205, -0.74, 0.055)) | bevel(top_rim, 0.01)) | mat("hedges", color="#41702f", roughness=0.95)
+soil = turn4(box(0.055, 0.34, 0.012, at=(-0.145, -0.74, 0.034))) | mat("soil", color="#5d4634", roughness=1)
+def bloom(i, k) = icosphere(1, 0) | scale(0.017, 0.02, 0.017 + 0.004*rand(i, k)) | rot(0, 0, 70*i) | move(-0.145 + 0.012*(-1)**i, -0.605 - 0.0675*i, 0.05)
+flowers_a = turn4(join([bloom(i, 1) for i in (0, 2, 4)])) | flat() | mat("flowers_a", color="#e8c14f", roughness=0.9)
+flowers_b = turn4(join([bloom(i, 2) for i in (1, 3)])) | flat() | mat("flowers_b", color="#cf6f92", roughness=0.9)
+bench_wood = turn4(join(box(0.034, 0.15, 0.006, at=(0.146, -0.74, 0.07)), box(0.006, 0.15, 0.026, at=(0.166, -0.74, 0.092)))) | mat("bench_wood", color="#9a6a42", roughness=0.8)
+bench_legs = turn4(box(0.03, 0.01, 0.045, at=[(0.148, -0.685, 0.0455), (0.148, -0.795, 0.0455)])) | mat("bench_legs", color="#3a4046", roughness=0.6)
+
+# ---- trees: flared trunk with a fork, crown of lobes in the style's leaf colours ----
+T = [(-0.72, -0.72, 0, 1.0), (0.72, -0.72, 130, 0.92), (0.72, 0.72, 220, 1.03), (-0.72, 0.72, 310, 0.95)]
+_trunk = join(tube([(0, 0, 0.02), (0, 0, 0.06), (0.006, 0, 0.15), (0, 0.004, 0.3)], [0.042, 0.026, 0.022, 0.014], segs=7),
+  tube([(0.004, 0, 0.13), (0.05, 0.02, 0.2), (0.08, 0.03, 0.27)], [0.014, 0.012, 0.008], segs=5))
+def lobe(x, y, z, r, s) = icosphere(r, 1) | deform(noise, amount=r*0.28, scale=9, seed=s) | scale(1, 1, 0.86) | move(x, y, z)
+_low = join(lobe(0.085, 0.03, 0.31, 0.115, 1), lobe(-0.07, 0.07, 0.33, 0.11, 2), lobe(-0.03, -0.085, 0.3, 0.115, 3))
+_top = lobe(0.0, 0.0, 0.43, 0.135, 4)
+def place(p) = join([p | scale(s) | rot(0, 0, a) | move(x, y, 0.02*(1 - s)) for (x, y, a, s) in T])
+trunks = place(_trunk) | flat() | mat("trunks", color="#6b4f35", roughness=0.95)
+leaves_a = place(_low) | flat() | mat("leaves_a", color="#3d7a3a", roughness=0.95)
+leaves_b = place(_top) | flat() | mat("leaves_b", color="#4c8c42", roughness=0.95)
+
+world(physical=2, sun=(-0.45, -0.7, 0.8))
+camera((2.0, -2.7, 1.75), (0, -0.02, 0.18), fov=36)
+render(size=(1200, 900), spp=48)

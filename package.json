@@ -30,6 +30,7 @@
     "models:explorer": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-explorer.py",
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-station": "node scripts/build-fire-station.mjs",
+    "models:sculpture-park": "node scripts/build-sculpture-park.mjs",
     "models:fire-hydrant": "node scripts/build-fire-hydrant.mjs",
     "models:nuclear-plant": "node scripts/build-nuclear-plant.mjs",
     "models:pumping-station": "node scripts/build-pumping-station.mjs",

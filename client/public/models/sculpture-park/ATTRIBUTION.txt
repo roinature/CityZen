@@ -1,0 +1,5 @@
+CityZen Sculpture Park
+
+Original procedural model authored for CityZen with Bob (https://github.com/bndrwe/bob).
+No downloaded geometry or textures were used. Editable source: sculpture-park.pipe in this directory.
+Rebuild with: npm run models:sculpture-park
