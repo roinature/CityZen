@@ -211,4 +211,53 @@ describe('WeatherSystem', () => {
     const streetBoxX = ((rain.material as THREE.ShaderMaterial).uniforms.uBoxSize.value as THREE.Vector3).x;
     assert.ok(overviewBoxX > streetBoxX * 2, `expected overview box (${overviewBoxX}) >> street box (${streetBoxX})`);
   });
+
+  it('scales clouds with camera altitude and keeps orthographic slab behind near plane', () => {
+    const weather = new WeatherSystem(undefined, 'partly-cloudy');
+    weather.setWeather('partly-cloudy', true);
+    const { clouds } = weather.getMeshes();
+    const mat = clouds.material as THREE.ShaderMaterial;
+
+    // Street-level perspective view: base scale = 1
+    const streetCam = new THREE.PerspectiveCamera(40, 1.6, 0.1, 1000);
+    streetCam.position.set(32, 2, 32);
+    streetCam.lookAt(32, 2, 0);
+    weather.update(0.016, makeContext({ camera: streetCam, closeness: 1 }));
+    const streetScale = mat.uniforms.uCloudScale.value as number;
+    assert.ok(Math.abs(streetScale - 1) < 0.01, `expected street uCloudScale ~1, got ${streetScale}`);
+    assert.equal(mat.side, THREE.BackSide);
+
+    // High regional perspective view: clouds scale up and density normalizes with slab thickness
+    const highCam = new THREE.PerspectiveCamera(40, 1.6, 1, 3000);
+    highCam.position.set(300, 260, 300);
+    highCam.lookAt(32, 0, 32);
+    weather.update(0.016, makeContext({ camera: highCam, closeness: 0 }));
+    const highScale = mat.uniforms.uCloudScale.value as number;
+    const highDensity = mat.uniforms.uDensity.value as number;
+    const highThick = (mat.uniforms.uTop.value as number) - (mat.uniforms.uBase.value as number);
+    assert.ok(highScale > 4, `expected high-altitude uCloudScale > 4, got ${highScale}`);
+    assert.ok(highDensity * highThick < 35, `expected normalized optical depth, got ${highDensity * highThick}`);
+
+    // High orthographic (isometric) view: bottom of cloud slab stays below ortho near plane bottom
+    const frustum = 448;
+    const aspect = 1.6;
+    const orthoCam = new THREE.OrthographicCamera(
+      (-frustum * aspect) / 2, (frustum * aspect) / 2, frustum / 2, -frustum / 2, 0.1, 1000,
+    );
+    const dist = 433;
+    const pitch = THREE.MathUtils.degToRad(35.26);
+    const flat = dist * Math.cos(pitch);
+    orthoCam.position.set(32 + flat * Math.SQRT1_2, dist * Math.sin(pitch), 32 + flat * Math.SQRT1_2);
+    orthoCam.lookAt(32, 0, 32);
+    orthoCam.updateMatrixWorld();
+    weather.update(0.016, makeContext({ camera: orthoCam, closeness: 0 }));
+
+    const camDir = new THREE.Vector3();
+    orthoCam.getWorldDirection(camDir);
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(orthoCam.quaternion);
+    const nearBottomY = orthoCam.position.y + orthoCam.near * camDir.y + orthoCam.bottom * camUp.y;
+    const cloudBase = mat.uniforms.uBase.value as number;
+    assert.equal(mat.side, THREE.BackSide);
+    assert.ok(cloudBase < nearBottomY, `expected cloud base (${cloudBase}) < ortho near bottom (${nearBottomY})`);
+  });
 });

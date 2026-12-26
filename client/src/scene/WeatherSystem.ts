@@ -52,7 +52,7 @@ export interface WeatherParams {
 
 export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
   'clear': {
-    cloudCover: 0.14,
+    cloudCover: 0.10,
     cloudDarkness: 0.04,
     rainIntensity: 0,
     snowIntensity: 0,
@@ -64,7 +64,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     windSpeed: 0.65,
   },
   'partly-cloudy': {
-    cloudCover: 0.50,
+    cloudCover: 0.40,
     cloudDarkness: 0.14,
     rainIntensity: 0,
     snowIntensity: 0,

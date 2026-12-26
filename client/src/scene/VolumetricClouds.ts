@@ -39,7 +39,9 @@ const FRAGMENT = /* glsl */ `
   uniform float uDensity;
   uniform float uCenterClear;
   uniform vec3 uWindOffset;
+  uniform vec3 uWeatherOffset;
   uniform vec3 uDetailOffset;
+  uniform float uCloudScale;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uAmbientTop;
@@ -53,25 +55,28 @@ const FRAGMENT = /* glsl */ `
   #define LIGHT_STEPS 4
   #define PI 3.14159265
 
-  const float SHAPE_SCALE = 1.0 / 48.0;
-  const float WEATHER_SCALE = 1.0 / 240.0;
-  const float DETAIL_SCALE = 1.0 / 12.0;
+  const float BASE_SHAPE_PERIOD = 56.0;
+  const float BASE_WEATHER_PERIOD = 280.0;
+  const float BASE_DETAIL_PERIOD = 14.0;
 
   float hg(float c, float g) {
     float g2 = g * g;
     return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * c, 1.5));
   }
 
-  // Coverage varies across the sky so clouds bunch into fields with clear gaps between them
-  float localCoverage(vec3 q) {
-    float wm = texture(uShape, vec3(q.x * WEATHER_SCALE, 0.31, q.z * WEATHER_SCALE)).r;
-    return clamp(uCoverage + (wm - 0.5) * 0.75 * (1.0 - uCoverage * 0.55), 0.0, 1.0);
+  // Coverage varies across the sky so clouds bunch into fields with clear gaps between them.
+  // Modulation scales down with uCoverage so clear skies stay clear instead of spawning clouds.
+  float localCoverage(vec3 p) {
+    float ws = BASE_WEATHER_PERIOD * uCloudScale;
+    float wm = texture(uShape, vec3(p.x / ws + uWeatherOffset.x, 0.31, p.z / ws + uWeatherOffset.z)).r;
+    float variation = (wm - 0.52) * 0.85 * smoothstep(0.0, 0.35, uCoverage) * (1.0 - uCoverage * 0.5);
+    return clamp(uCoverage + variation, 0.0, 1.0);
   }
 
   // Flat base, rounded tops; heavy cover flattens into a fuller stratus-like deck
   float heightProfile(float h, float cov) {
-    float bottom = smoothstep(0.0, mix(0.14, 0.05, cov), h);
-    float top = 1.0 - smoothstep(mix(0.35, 0.7, cov), 1.0, h);
+    float bottom = smoothstep(0.0, mix(0.16, 0.06, cov), h);
+    float top = 1.0 - smoothstep(mix(0.38, 0.72, cov), 1.0, h);
     return bottom * top;
   }
 
@@ -84,9 +89,9 @@ const FRAGMENT = /* glsl */ `
 
   float shapeDensity(vec3 p, float cov) {
     float h = clamp((p.y - uBase) / (uTop - uBase), 0.0, 1.0);
-    float s = texture(uShape, (p + uWindOffset) * SHAPE_SCALE).r;
-    float thr = mix(0.74, 0.3, cov);
-    float d = (s * heightProfile(h, cov) - thr) / (1.0 - thr) * 3.0;
+    float s = texture(uShape, p / (BASE_SHAPE_PERIOD * uCloudScale) + uWindOffset).r;
+    float thr = mix(0.95, 0.34, cov);
+    float d = (s * heightProfile(h, cov) - thr) / max(1.0 - thr, 0.05) * 1.9;
     return clamp(d, 0.0, 1.0) * horizFade(p);
   }
 
@@ -142,14 +147,14 @@ const FRAGMENT = /* glsl */ `
     for (int i = 0; i < STEPS; i++) {
       vec3 p = ro + rd * t;
       t += stepSize;
-      float cov = localCoverage(p + uWindOffset);
+      float cov = localCoverage(p);
       float d = shapeDensity(p, cov);
       if (d <= 0.0) continue;
 
       float h = clamp((p.y - uBase) / (uTop - uBase), 0.0, 1.0);
-      // Detail erosion: wispy bottoms, billowy tops
-      float det = texture(uDetail, (p + uDetailOffset) * DETAIL_SCALE).r;
-      d = clamp((d - det * mix(0.85, 0.55, h)) * 1.25, 0.0, 1.0);
+      // Detail erosion: wispy bottoms, billowy tops (scales with uCloudScale)
+      float det = texture(uDetail, p / (BASE_DETAIL_PERIOD * uCloudScale) + uDetailOffset).r;
+      d = clamp((d - det * mix(0.65, 0.4, h)) * 1.25, 0.0, 1.0);
       if (uOrtho < 0.5) d *= smoothstep(6.0, 18.0, length(p - ro));
       if (d < 0.003) continue;
 
@@ -161,12 +166,12 @@ const FRAGMENT = /* glsl */ `
       ld *= lightStep * uDensity;
       float beer = exp(-ld);
       float multi = exp(-ld * 0.25) * 0.6;
-      float powder = 1.0 - exp(-d * uDensity * 6.0);
-      float light = max(beer, multi) * mix(1.0, powder, 0.5);
+      float powder = 1.0 - exp(-d * uDensity * (uTop - uBase) * 0.35);
+      float light = max(beer, multi) * mix(1.0, powder, 0.45);
 
       vec3 col = uSunColor * light * phase + mix(uAmbientBottom, uAmbientTop, h * h * (3.0 - 2.0 * h));
       // Self-shadow toward the base: grey bellies, bright crowns
-      col *= mix(0.5, 1.0, smoothstep(0.0, 0.75, h));
+      col *= mix(0.55, 1.0, smoothstep(0.0, 0.75, h));
       col += vec3(0.75, 0.84, 1.0) * uLightning * (1.0 - h * 0.6) * (0.4 + 0.6 * beer) * 2.5;
 
       float tr = exp(-d * uDensity * stepSize);
@@ -195,13 +200,15 @@ export interface CloudFrame {
   sunDir?: THREE.Vector3;
 }
 
-const SHAPE_WRAP = 240;
-const DETAIL_WRAP = 12;
+const BASE_SHAPE_PERIOD = 56;
+const BASE_WEATHER_PERIOD = 280;
+const BASE_DETAIL_PERIOD = 14;
 
 export class VolumetricClouds {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
   private readonly drift = new THREE.Vector3();
+  private readonly weatherDrift = new THREE.Vector3();
   private readonly detailDrift = new THREE.Vector3();
 
   private readonly daySun = new THREE.Color(1.0, 0.96, 0.9).multiplyScalar(1.9);
@@ -216,6 +223,7 @@ export class VolumetricClouds {
   private readonly nightAmbTop = new THREE.Color(0.05, 0.065, 0.11);
   private readonly nightAmbBottom = new THREE.Color(0.02, 0.025, 0.045);
   private readonly camDir = new THREE.Vector3();
+  private readonly camUp = new THREE.Vector3();
 
   constructor() {
     const noise = getCloudNoise();
@@ -236,7 +244,9 @@ export class VolumetricClouds {
         uDensity: { value: 0.6 },
         uCenterClear: { value: 0 },
         uWindOffset: { value: new THREE.Vector3() },
+        uWeatherOffset: { value: new THREE.Vector3() },
         uDetailOffset: { value: new THREE.Vector3() },
+        uCloudScale: { value: 1 },
         uSunDir: { value: new THREE.Vector3(-0.6, 0.7, 0.35).normalize() },
         uSunColor: { value: new THREE.Color() },
         uAmbientTop: { value: new THREE.Color() },
@@ -244,6 +254,10 @@ export class VolumetricClouds {
         uLightning: { value: 0 },
         uOpacity: { value: 1 },
       },
+      // Always render back faces of the slab bounding box so the camera near plane
+      // (especially orthographic near planes at high zoom) never clips the top face
+      // and creates a horizontal cutoff across the bottom of the viewport.
+      side: THREE.BackSide,
       transparent: true,
       premultipliedAlpha: true,
       depthWrite: false,
@@ -264,51 +278,74 @@ export class VolumetricClouds {
     const k = THREE.MathUtils.clamp(f.closeness, 0, 1);
     const lerp = THREE.MathUtils.lerp;
 
+    const cam = f.camera;
+    const camPos = cam.position;
+    const isOrtho = (cam as THREE.OrthographicCamera).isOrthographicCamera === true;
+    cam.getWorldDirection(this.camDir);
+
     // Slab: seen from a raised camera it floats between the camera and the city, drifting over
     // the skyline; from a low camera (street view, explore mode) it sits high and deep overhead.
     // Zooming between the two carries the camera up through the layer.
-    const camY = f.camera.position.y;
+    const camY = camPos.y;
     const o = Math.max(k, 1 - THREE.MathUtils.smoothstep(camY, 13, 19));
-    const belowTop = Math.max(12, camY * 0.6);
-    const belowBase = Math.max(7, belowTop * 0.45 - f.cover * 1.5);
+
+    // Scale cloud formations smoothly with altitude in overview so high regional views show
+    // broad, natural weather systems instead of tiny repeating noise tiles.
+    const viewScale = lerp(Math.max(1, camY / 42), 1, o);
+
+    let belowBase = Math.max(9, Math.min(camY * 0.16, 10 + 4.5 * viewScale));
+    if (isOrtho) {
+      // Keep the bottom face strictly behind the orthographic near plane at every zoom/pitch.
+      const orthoCam = cam as THREE.OrthographicCamera;
+      this.camUp.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      const nearBottomY = camPos.y + orthoCam.near * this.camDir.y + orthoCam.bottom * this.camUp.y;
+      belowBase = Math.min(belowBase, Math.max(4, nearBottomY - 1.5));
+    }
+    const belowThick = Math.max(8, Math.min(camY * 0.24, 10 * viewScale));
+    const belowTop = belowBase + belowThick;
     const aboveBase = Math.max(20, camY + 14);
     const base = lerp(belowBase, aboveBase, o);
     const top = lerp(belowTop, aboveBase + 18 + f.cover * 6, o);
-    const radius = lerp(Math.max(95, camY * 4), 240, o);
+    const radius = lerp(Math.max(110, camY * 4.5), 240, o);
 
     this.mesh.position.set(f.anchor.x, (base + top) / 2, f.anchor.z);
     this.mesh.scale.set(radius * 2, top - base, radius * 2);
     this.mesh.updateMatrixWorld();
 
-    const cam = f.camera;
-    const camPos = cam.position;
-    const inside = camPos.y > base && camPos.y < top
-      && Math.hypot(camPos.x - f.anchor.x, camPos.z - f.anchor.z) < radius;
-    this.material.side = inside ? THREE.BackSide : THREE.FrontSide;
-
     (u.uCamPos.value as THREE.Vector3).copy(camPos);
-    cam.getWorldDirection(this.camDir);
     (u.uCamDir.value as THREE.Vector3).copy(this.camDir);
-    u.uOrtho.value = (cam as THREE.OrthographicCamera).isOrthographicCamera ? 1 : 0;
+    u.uOrtho.value = isOrtho ? 1 : 0;
     u.uBase.value = base;
     u.uTop.value = top;
     (u.uAnchor.value as THREE.Vector3).copy(f.anchor);
     u.uRadius.value = radius;
+    u.uCloudScale.value = viewScale;
+
     // From above, cap coverage so even a storm leaves the city readable through gaps
-    u.uCoverage.value = lerp(Math.min(f.cover * 0.82, 0.6), f.cover, o);
-    u.uDensity.value = lerp(1.6, 3.2, f.darkness) * lerp(1.4, 0.9, o);
-    u.uCenterClear.value = 0.6 * (1 - o);
-    u.uOpacity.value = lerp(0.92, 1, o);
+    u.uCoverage.value = lerp(Math.min(f.cover * 0.78, 0.58), f.cover, o);
+    // Normalize optical density against slab thickness so scaled-up high-altitude clouds
+    // stay soft and volumetric instead of collapsing into solid opaque blobs.
+    const thickness = Math.max(8, top - base);
+    const densityScale = 16 / thickness;
+    u.uDensity.value = lerp(1.5, 3.0, f.darkness) * lerp(0.85, 0.95, o) * densityScale;
+    u.uCenterClear.value = 0.55 * (1 - o);
+    u.uOpacity.value = lerp(0.82, 1, o);
     u.uLightning.value = f.lightning;
 
-    // Wind drift (wrapped on the noise periods so precision never degrades)
+    // Wind drift accumulated in UV space (0..1) so wrapping is exact at any uCloudScale
     const vx = 1.3 * f.windSpeed, vz = 0.52 * f.windSpeed;
-    this.drift.x = (this.drift.x - vx * dt) % SHAPE_WRAP;
-    this.drift.z = (this.drift.z - vz * dt) % SHAPE_WRAP;
-    this.detailDrift.x = (this.detailDrift.x - vx * 1.35 * dt) % DETAIL_WRAP;
-    this.detailDrift.y = (this.detailDrift.y - 0.18 * dt) % DETAIL_WRAP;
-    this.detailDrift.z = (this.detailDrift.z - vz * 1.35 * dt) % DETAIL_WRAP;
+    const shapeStep = BASE_SHAPE_PERIOD * viewScale;
+    const weatherStep = BASE_WEATHER_PERIOD * viewScale;
+    const detailStep = BASE_DETAIL_PERIOD * viewScale;
+    this.drift.x = (this.drift.x - (vx * dt) / shapeStep) % 1;
+    this.drift.z = (this.drift.z - (vz * dt) / shapeStep) % 1;
+    this.weatherDrift.x = (this.weatherDrift.x - (vx * dt) / weatherStep) % 1;
+    this.weatherDrift.z = (this.weatherDrift.z - (vz * dt) / weatherStep) % 1;
+    this.detailDrift.x = (this.detailDrift.x - (vx * 1.35 * dt) / detailStep) % 1;
+    this.detailDrift.y = (this.detailDrift.y - (0.18 * dt) / detailStep) % 1;
+    this.detailDrift.z = (this.detailDrift.z - (vz * 1.35 * dt) / detailStep) % 1;
     (u.uWindOffset.value as THREE.Vector3).copy(this.drift);
+    (u.uWeatherOffset.value as THREE.Vector3).copy(this.weatherDrift);
     (u.uDetailOffset.value as THREE.Vector3).copy(this.detailDrift);
 
     const sunDir = u.uSunDir.value as THREE.Vector3;
