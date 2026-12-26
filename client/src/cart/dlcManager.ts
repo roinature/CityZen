@@ -1,5 +1,9 @@
-import type { CultureConfig } from '@cityzen/shared';
+import type { BillboardAdEntry, CultureConfig } from '@cityzen/shared';
 import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
+import {
+  registerDLCBillboardAd,
+  unregisterDLCBillboardAd,
+} from '../world/BillboardAds.js';
 import {
   buildCityStyleFromPalette,
   registerCityStyle,
@@ -64,6 +68,10 @@ export interface CityZenDLCPack {
   gallery?: DLCGallerySpec[];
   /** Year & Culture scenario presets bundled with their own models, palette, and era rules. */
   cultures?: CultureConfig[];
+  /** Global billboard ad images (PNG/JPG/WebP) bundled in the DLC cart. */
+  billboardAds?: BillboardAdEntry[];
+  /** When true, this DLC's billboardAds replace the built-in default ads. */
+  exclusiveBillboardAds?: boolean;
   /** Optional ES module relative path (e.g. "plugin.js") exporting activate(ctx)/deactivate(ctx). */
   module?: string;
 }
@@ -73,6 +81,7 @@ export interface DLCPluginContext {
   pack: CityZenDLCPack;
   base: string;
   registerResidentialModel: typeof registerDLCResidentialModel;
+  registerBillboardAd: (id: string, url: string, options?: { cultureId?: string; exclusive?: boolean }) => void;
   registerCulture: (culture: CultureConfig) => void;
   registerCityStyle: typeof registerCityStyle;
   addGalleryModels: (models: readonly GalleryModel[]) => void;
@@ -88,6 +97,7 @@ interface MountedRecord {
   dlc: PngCartDLC;
   pack: CityZenDLCPack;
   residentialIds: string[];
+  billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
   plugin?: { mod: DLCPluginModule; ctx: DLCPluginContext };
@@ -159,9 +169,30 @@ export class DLCManager {
     }
     const pack = await this.readPack(dlc);
     const residentialIds: string[] = [];
+    const billboardAdIds: string[] = [];
     const cultureIds: string[] = [];
     const styleIds: string[] = [];
     const galleryModels: GalleryModel[] = [];
+
+    const registerAdEntry = (
+      entry: BillboardAdEntry,
+      index: number,
+      scopePrefix: string,
+      options: { cultureId?: string; exclusive?: boolean },
+    ) => {
+      const file = typeof entry === 'string' ? entry : entry.file;
+      if (!file) return;
+      const rawId = typeof entry === 'string' ? `ad-${index}` : (entry.id || `ad-${index}`);
+      const fullId = `${scopePrefix}:${rawId}`;
+      registerDLCBillboardAd(fullId, resolveDLCUrl(dlc.base, file), options);
+      billboardAdIds.push(fullId);
+    };
+
+    for (let i = 0; i < (pack.billboardAds?.length ?? 0); i++) {
+      registerAdEntry(pack.billboardAds![i], i, dlc.id, {
+        exclusive: Boolean(pack.exclusiveBillboardAds),
+      });
+    }
 
     for (const b of pack.buildings ?? []) {
       const fullId = `${dlc.id}:${b.id}`;
@@ -213,6 +244,12 @@ export class DLCManager {
         });
       }
 
+      for (let i = 0; i < (rawCulture.billboardAds?.length ?? 0); i++) {
+        registerAdEntry(rawCulture.billboardAds![i], i, fullCultureId, {
+          cultureId: fullCultureId,
+        });
+      }
+
       const resolvedCulture: CultureConfig = {
         ...rawCulture,
         id: fullCultureId,
@@ -235,7 +272,7 @@ export class DLCManager {
     }
 
     // Auto-discover .glb/.gltf files when a DLC has no explicit pack.json entries.
-    if (!pack.buildings?.length && !pack.gallery?.length && !pack.cultures?.length) {
+    if (!pack.buildings?.length && !pack.gallery?.length && !pack.cultures?.length && !pack.billboardAds?.length) {
       for (const file of dlc.files) {
         if (!/\.(glb|gltf)$/i.test(file)) continue;
         galleryModels.push({
@@ -253,7 +290,7 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds, cultureIds, styleIds };
+    const record: MountedRecord = { dlc, pack, residentialIds, billboardAdIds, cultureIds, styleIds };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
@@ -267,6 +304,11 @@ export class DLCManager {
             const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
             registerDLCResidentialModel(fullId, url, fp, cultureId);
             if (!record.residentialIds.includes(fullId)) record.residentialIds.push(fullId);
+          },
+          registerBillboardAd: (id, url, opts) => {
+            const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
+            registerDLCBillboardAd(fullId, url, opts);
+            if (!record.billboardAdIds.includes(fullId)) record.billboardAdIds.push(fullId);
           },
           registerCulture: culture => {
             const fullId = culture.id.includes(':') ? culture.id : `${dlc.id}:${culture.id}`;
@@ -312,6 +354,9 @@ export class DLCManager {
     }
     for (const id of record.residentialIds) {
       unregisterDLCResidentialModel(id);
+    }
+    for (const id of record.billboardAdIds) {
+      unregisterDLCBillboardAd(id);
     }
     this.options.removeGalleryModels?.(dlcId);
 

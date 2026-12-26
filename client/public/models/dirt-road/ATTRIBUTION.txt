@@ -1,0 +1,4 @@
+CityZen dirt road
+
+Original procedural model authored for CityZen with Bob (https://github.com/bndrwe/bob).
+No downloaded geometry or textures were used. Editable source: dirt-road.pipe in this directory.

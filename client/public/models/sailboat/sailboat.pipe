@@ -1,0 +1,77 @@
+# CityZen sailboat: an 8 m cruising sloop under sail. Bow +X, waterline z = 0.
+# Drawn in metres, at 12 m to a city cell. For the game: --set UNIT=1/12
+UNIT = 1
+
+def mix(a, b, t) = a + (b - a)*t
+# Hull surface: u runs stern to bow, t waterline to sheer.
+def sheer(u) = 0.93 - 0.32*u + 0.56*u**2
+def deckhalf(u) = 0.03 + 1.194*(1 - (abs(u - 0.42)/0.58)**2.3 if u > 0.42 else 1 - 0.24*((0.42 - u)/0.42)**2)
+def waterhalf(u) = 0.015 + 0.95*(1 - (abs(u - 0.38)/0.62)**1.7 if u > 0.38 else 1 - 0.3*((0.38 - u)/0.38)**2)
+def hx(u, t) = mix(mix(-3.67, -3.42, t), mix(3.72, 4.293, t), u)
+def hy(u, t) = mix(waterhalf(u), deckhalf(u), sin(radians(90*t))**0.9)
+def hp(u, t, s) = (hx(u, t), s*hy(u, t), sheer(u)*t)
+def band(ts) = loft([[hp(u, t, 1) for t in ts] + [hp(u, t, -1) for t in [ts[len(ts) - 1 - i] for i in range(len(ts))]] for u in us])
+us = [0, 0.14, 0.28, 0.42, 0.55, 0.67, 0.78, 0.88, 0.95, 1]
+
+_well = box(1.95, 1.0, 1.2, at=(-2.0, 0, 1.1))
+_hole = box(2.03, 1.08, 1.2, at=(-2.0, 0, 1.06))
+
+# Mast position
+_mx = 0.36
+
+# Sails: v foot to head, w luff to leech, bellied to leeward (-y)
+def mainp(v, w) = (mix(_mx - 0.09, mix(-2.42, 0.12, v) - 0.3*sin(radians(180*v)), w), -w*mix(0.5, 0.1, v) - 0.34*sin(radians(180*w**0.8))*(1 - 0.8*v)*(0.35 + 0.65*min(1, v*4)) - 0.16*w*sin(radians(180*v)), mix(1.93, 7.75, v))
+def jibp(v, w) = (mix(mix(3.95, 0.55, v), mix(0.1, 0.5, v), w), -w*0.62*(1 - v) - 0.4*sin(radians(180*w**0.8))*(1 - v)**0.7 - 0.02, mix(mix(1.45, 7.0, v), mix(1.62, 6.94, v), w))
+_vs = [0, 0.16, 0.34, 0.52, 0.7, 0.86, 1]
+_main = sheet([[mainp(v, w) for w in (0, 0.2, 0.42, 0.68, 1)] for v in _vs], t=0.02)
+_jib = sheet([[jibp(v*0.985, w) for w in (0, 0.2, 0.42, 0.66, 0.92)] for v in _vs], t=0.02)
+sails = join(_main, _jib) | smooth(60) | mat("sails", color="#fbfaf5", roughness=0.8)
+_leech = sheet([[jibp(v*0.985, w) for w in (0.92, 1)] for v in _vs], t=0.02)
+_battens = [sheet([[mainp(v + d, w) for w in (0.62, 0.8, 1)] for d in (-0.005, 0.005)], t=0.045) for v in (0.2, 0.4, 0.6, 0.8)]
+
+# Topsides (the game tints this one), boot top and sheer stripe
+hull = band([0.17, 0.4, 0.65, 0.84]) | cut(_hole) | smooth(40) | mat("hull", color="#f8f9fa", roughness=0.32)
+_boot = band([0, 0.17])
+_stripe = band([0.84, 0.92]) | cut(_hole)
+trim = join(_boot, _stripe, _leech) | smooth(40) | mat("trim", color="#0288d1", roughness=0.45)
+
+# Deck moulding: gunwale, cockpit tub and cabin trunk
+_gunwale = band([0.92, 1.0])
+_tub = box(2.09, 1.14, 0.5, at=(-2.0, 0, 0.7))
+def cab(x, w, h) = [(x, w, 0.75), (x, w*0.86, h - 0.05), (x, w*0.72, h), (x, -w*0.72, h), (x, -w*0.86, h - 0.05), (x, -w, 0.75)]
+_cabin = loft([cab(-0.93, 0.80, 1.38), cab(0.3, 0.80, 1.38), cab(1.35, 0.66, 1.31), cab(2.2, 0.42, 1.08)])
+_coam = box(1.98, 0.1, 0.3, at=[(-1.98, 0.62, 0.98), (-1.98, -0.62, 0.98)])
+deck = _gunwale + _tub + _cabin + _coam - _well | smooth(35) | mat("deck", color="#eef0ec", roughness=0.55)
+
+# Portlights, fore hatch and companionway
+def port(x0, x1, w0, w1, s) = loft([[(x, s*(w*0.925 + o), 1.09), (x, s*(w*0.88 + o), 1.24), (x, s*(w*0.88 - 0.05), 1.24), (x, s*(w*0.925 - 0.05), 1.09)] for (x, w) in [(x0, w0), (x1, w1)] for o in [0.012]])
+glass = join(port(-0.65, 0.2, 0.80, 0.80, 1), port(-0.65, 0.2, 0.80, 0.80, -1), port(0.45, 1.25, 0.78, 0.673, 1), port(0.45, 1.25, 0.78, 0.673, -1), box(0.03, 0.46, 0.5, at=(-0.935, 0, 1.06)), box(0.42, 0.42, 0.05, at=(1.72, 0, 1.215), rot=(0, 15, 0))) | mat("portlight", color="#263238", roughness=0.2, transmission=0)
+
+# Teak: toe rail, cockpit sole and seats, sliding hatch, tiller
+_rail = [sweep([(-0.03, -0.02), (0.03, -0.02), (0.03, 0.05), (-0.03, 0.05)], [(hx(u, 1) - 0.03*u, s*(hy(u, 1) - 0.03), sheer(u)) for u in us], up=(0, 0, 1)) for s in (1, -1)]
+_rudder = extrude2d([(-3.66, 0.02), (-3.6, 0.02), (-3.36, 0.96), (-3.36, 1.1), (-3.62, 1.1)], z0=-0.035, z1=0.035) | rot(90, 0, 0)
+teak = join(_rail[0], _rail[1], box(1.9, 0.95, 0.03, at=(-2.0, 0, 0.515)), box(1.7, 0.27, 0.05, at=[(-1.9, 0.36, 0.78), (-1.9, -0.36, 0.78)]), box(0.75, 0.52, 0.05, at=(-0.55, 0, 1.395)), _rudder, tube([(-3.5, 0, 1.06), (-2.8, 0, 1.12), (-2.1, 0, 1.18)], [0.045, 0.035, 0.025], segs=5)) | mat("teak", color="#a9713f", roughness=0.7)
+
+# Spars, standing rigging, guard rails and winches
+_mast = cone(0.085, 0.055, 6.75, segs=8, at=(_mx, 0, 4.665))
+_boom = tube([(_mx, 0, 1.78), (-2.55, -0.5, 1.84)], 0.055, segs=6)
+_spread = tube([(_mx - 0.1, 0.72, 4.72), (_mx, 0, 4.65), (_mx - 0.1, -0.72, 4.72)], 0.028, segs=4)
+def wire(p) = tube(p, 0.014, segs=3)
+_shroud = [wire([(_mx - 0.12, s*1.12, 0.9), (_mx - 0.1, s*0.72, 4.72), (_mx, s*0.03, 7.5)]) for s in (1, -1)]
+_stays = [wire([(4.12, 0, 1.15), (_mx, 0, 7.35)]), wire([(-3.36, 0, 0.93), (_mx, 0, 7.98)])]
+def rod(p) = tube(p, 0.02, segs=4)
+def edge(u, z, s) = (hx(u, 1), s*(hy(u, 1) - 0.04), sheer(u) + z)
+_pulpit = rod([edge(0.86, 0, 1), edge(0.87, 0.5, 1), edge(0.95, 0.52, 1), (4.2, 0, 1.7), edge(0.95, 0.52, -1), edge(0.87, 0.5, -1), edge(0.86, 0, -1)])
+_pushpit = rod([edge(0.12, 0, 1), edge(0.12, 0.5, 1), edge(0.012, 0.5, 1), edge(0.012, 0.5, -1), edge(0.12, 0.5, -1), edge(0.12, 0, -1)])
+_posts = [rod([edge(u, 0, s), edge(u, 0.5, s)]) for u in (0.36, 0.61) for s in (1, -1)]
+_lines = [wire([edge(u, 0.49, s) for u in (0.12, 0.36, 0.61, 0.87)]) for s in (1, -1)]
+_sheets = [wire([(-2.0, -0.38, 1.8), (-2.0, -0.05, 0.53)]), wire([(0.35, -0.64, 1.62), (-0.3, -0.98, 1.0), (-1.5, -0.7, 1.2)])]
+_winch = cyl(0.07, 0.16, segs=8, at=[(-1.5, 0.62, 1.2), (-1.5, -0.62, 1.2)])
+metal = join([_mast, _boom, _spread, _pulpit, _pushpit, _winch] + _shroud + _stays + _sheets + _battens + _posts + _lines) | smooth(40) | mat("metal", color="#cfd8dc", metallic=0.55, roughness=0.38)
+hull = hull | scale(UNIT)
+trim = trim | scale(UNIT)
+deck = deck | scale(UNIT)
+glass = glass | scale(UNIT)
+teak = teak | scale(UNIT)
+metal = metal | scale(UNIT)
+sails = sails | scale(UNIT)

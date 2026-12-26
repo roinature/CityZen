@@ -9,6 +9,8 @@ import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh } from '../world/BoatManager.js';
 import { loadCargoShip } from '../world/CargoShip.js';
+import { loadPassengerFerry, PASSENGER_FERRY_FILE } from '../world/PassengerFerry.js';
+import { SAILBOAT_FILE } from '../world/Sailboat.js';
 import { VESSEL_MODELS } from '../world/VesselModels.js';
 import { createServiceVehicleMesh, type ServiceKind } from '../world/ServiceVehicles.js';
 import { createGurney, loadGurney } from '../world/Ambulance.js';
@@ -305,11 +307,14 @@ export function createGalleryCatalog(): GalleryModel[] {
   ] as const) {
     const create = async () => {
       if (kind === 'cargo') await loadCargoShip().catch(() => {});
+      if (kind === 'ferry') await loadPassengerFerry().catch(() => {});
       const { group, wake } = createBoatMesh(kind);
       group.remove(wake); wake.geometry.dispose(); (wake.material as THREE.Material).dispose();
       return { object: group };
     };
-    models.push({ id: kind, name, category: 'Boats', description, create });
+    models.push({ id: kind, name, category: 'Boats', description, create,
+      ...(kind === 'ferry' && { file: PASSENGER_FERRY_FILE }),
+      ...(kind === 'sailboat' && { file: SAILBOAT_FILE }) });
     if (kind === 'cargo') models.push({ id: 'cargo-ship/cargo-ship', name: 'Cargo Ship 09 · Variant B',
       category: 'Boats', description, credit: 'models/cargo-ship/ATTRIBUTION.txt', create });
   }

@@ -43,6 +43,7 @@ export type {
   CultureEraRules,
   CultureBuildingOverride,
   CultureModelSpec,
+  BillboardAdEntry,
   CultureConfig,
 } from './types/culture.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';

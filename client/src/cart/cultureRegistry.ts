@@ -1,5 +1,6 @@
 import { DEFAULT_CULTURE_ID, type CultureConfig } from '@cityzen/shared';
 import { setActiveCultureResidentialFilter } from '../world/ResidentialModels.js';
+import { setActiveCultureBillboardFilter } from '../world/BillboardAds.js';
 
 export const MODERN_CULTURE: CultureConfig = {
   id: DEFAULT_CULTURE_ID,
@@ -42,6 +43,11 @@ export function setActiveCulture(id: string): CultureConfig {
   activeCultureId = next.id;
   const scopedId = next.id === DEFAULT_CULTURE_ID ? undefined : next.id;
   setActiveCultureResidentialFilter(scopedId, Boolean(next.exclusiveResidentialModels));
+  setActiveCultureBillboardFilter(
+    scopedId,
+    Boolean(next.exclusiveBillboardAds),
+    next.rules?.billboards ?? true,
+  );
   if (changed) notifyActive();
   return next;
 }
@@ -52,6 +58,11 @@ export function registerCulture(culture: CultureConfig): void {
   notifyList();
   if (activeCultureId === culture.id) {
     setActiveCultureResidentialFilter(culture.id, Boolean(culture.exclusiveResidentialModels));
+    setActiveCultureBillboardFilter(
+      culture.id,
+      Boolean(culture.exclusiveBillboardAds),
+      culture.rules?.billboards ?? true,
+    );
     notifyActive();
   }
 }
@@ -62,6 +73,7 @@ export function unregisterCulture(id: string): void {
   if (activeCultureId === id) {
     activeCultureId = DEFAULT_CULTURE_ID;
     setActiveCultureResidentialFilter(undefined, false);
+    setActiveCultureBillboardFilter(undefined, false, true);
     notifyActive();
   }
 }

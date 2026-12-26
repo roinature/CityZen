@@ -17,6 +17,7 @@ import {
 } from '@cityzen/shared';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
+import { createDirtRoadModel } from './DirtRoad.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
@@ -442,6 +443,7 @@ export class BuildingFactory {
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
     if (isRailTrack(type)) return buildRailTrackPreview(type);
     if (isUtilityConduit(type)) return buildConduitPreview(type);
+    if (type === BuildingType.ROAD_DIRT) return createDirtRoadModel();
     if (isRoad(type)) {
       const preview = this.createPreview(type, true, style);
       // The final five children are the placement pad and its four borders.

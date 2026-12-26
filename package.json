@@ -32,6 +32,7 @@
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-station": "node scripts/build-fire-station.mjs",
     "models:sculpture-park": "node scripts/build-sculpture-park.mjs",
+    "models:dirt-road": "node scripts/build-dirt-road.mjs",
     "models:fire-hydrant": "node scripts/build-fire-hydrant.mjs",
     "models:nuclear-plant": "node scripts/build-nuclear-plant.mjs",
     "models:pumping-station": "node scripts/build-pumping-station.mjs",

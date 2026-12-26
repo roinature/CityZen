@@ -1,0 +1,4 @@
+CityZen passenger ferry
+
+Original procedural model authored for CityZen with Bob (https://github.com/bndrwe/bob).
+No downloaded geometry or textures were used. Editable source: passenger-ferry.pipe in this directory.

@@ -25,6 +25,7 @@ import { simplifyBlocks, simplifySolid } from './SimpleMesh.js';
 import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
+import { getBillboardUniforms, MAX_BILLBOARD_SLOTS } from './BillboardAds.js';
 import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, indexRoads, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
@@ -516,7 +517,8 @@ function easeOutBack(t: number): number {
 export function createFacadeMaterial(night: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 });
   const finishes = streetFinishes();
-  material.customProgramCacheKey = () => 'cityzen-facade-v7';
+  const billboardUniforms = getBillboardUniforms();
+  material.customProgramCacheKey = () => 'cityzen-facade-v8';
   const varyings = `#include <common>
     varying vec3 vFacade;
     varying vec3 vFacadeNormal;
@@ -526,6 +528,7 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
     Object.assign(
       shader.uniforms,
       { uNight: night, streetDetail },
+      billboardUniforms,
       finishUniforms('bldgPlaster', finishes?.plaster),
       finishUniforms('bldgStone', finishes?.stone),
     );
@@ -539,6 +542,11 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `${varyings}
         uniform float uNight;
+        uniform sampler2D uBillboardAtlas;
+        uniform vec2 uBillboardGrid;
+        uniform float uBillboardCount;
+        uniform float uBillboardsEnabled;
+        uniform float uBillboardAspects[${MAX_BILLBOARD_SLOTS}];
         ${finishDeclarations('bldgPlaster')}
         ${finishDeclarations('bldgStone')}
         ${STREET_FINISH_GLSL}
@@ -622,22 +630,63 @@ export function createFacadeMaterial(night: { value: number }): THREE.MeshStanda
 
           // Times Square-style glowing LED billboards on select commercial / downtown facades
           float faceSignSeed = facadeHash(vec2(floor(seed * 97.0), side ? 3.0 : 7.0));
-          bool hasBillboard = vFacadeInfo.z < 0.1 && (kind > 0.5 && kind < 2.5) && floors >= 2.5 && span >= 0.48
-            && faceSignSeed > 0.62 && v >= 1.05 && v < min(floors - 0.35, kind > 1.5 ? 6.5 : 3.6)
+          float billboardTop = min(floors - 0.35, kind > 1.5 ? 6.5 : 3.6);
+          bool hasBillboard = uBillboardsEnabled > 0.5 && vFacadeInfo.z < 0.1 && (kind > 0.5 && kind < 2.5) && floors >= 2.5 && span >= 0.48
+            && faceSignSeed > 0.62 && v >= 1.05 && v < billboardTop
             && along > 0.04 && along < span - 0.04;
 
           if (hasBillboard) {
             bldgFinishShare = 0.0;
             // Split billboard zone into 1..3 bold adjacent LED screen panels
             float panelCols = span > 1.1 ? 3.0 : (span > 0.7 ? 2.0 : 1.0);
-            float pu = (along - 0.04) / max(span - 0.08, 0.01) * panelCols;
-            float pv = (v - 1.05) / max(min(floors - 0.35, kind > 1.5 ? 6.5 : 3.6) - 1.05, 0.5);
+            float panelRows = kind > 1.5 ? 2.0 : 1.0;
+            float billboardSpan = max(span - 0.08, 0.01);
+            float billboardVRange = max(billboardTop - 1.05, 0.5);
+            float pu = (along - 0.04) / billboardSpan * panelCols;
+            float pv = (v - 1.05) / billboardVRange;
             float pfu = fract(pu);
-            float pfv = fract(pv * (kind > 1.5 ? 2.0 : 1.0));
-            vec2 panelId = vec2(floor(pu) + floor(seed * 53.0), floor(pv * (kind > 1.5 ? 2.0 : 1.0)) + (side ? 11.0 : 0.0));
+            float pfv = fract(pv * panelRows);
+            vec2 panelId = vec2(floor(pu) + floor(seed * 53.0), floor(pv * panelRows) + (side ? 11.0 : 0.0));
             bool bezel = pfu < 0.045 || pfu > 0.955 || pfv < 0.055 || pfv > 0.945;
             if (bezel) {
               diffuseColor.rgb = vec3(0.05, 0.06, 0.08);
+            } else if (uBillboardCount > 0.5) {
+              float adSlot = floor(facadeHash(panelId + vec2(3.7, 9.1)) * uBillboardCount);
+              int slotIdx = int(clamp(adSlot, 0.0, float(${MAX_BILLBOARD_SLOTS - 1})));
+              float imgAspect = max(uBillboardAspects[slotIdx], 0.1);
+              float panelWorldW = (billboardSpan / panelCols) * 0.91;
+              float panelWorldH = (billboardVRange / panelRows) * (vFacadeSize.y / max(floors, 1.0)) * 0.89;
+              float panelAspect = panelWorldW / max(panelWorldH, 0.001);
+
+              float nu = (pfu - 0.045) / 0.91;
+              float nv = (pfv - 0.055) / 0.89;
+              bool flipU = side ? (vFacadeNormal.x > 0.0) : (vFacadeNormal.z < 0.0);
+              if (flipU) nu = 1.0 - nu;
+
+              // Cover-crop (object-fit: cover) so ads never stretch on portrait or landscape panels
+              vec2 cropUv = vec2(nu, nv);
+              if (panelAspect > imgAspect) {
+                float scaleY = imgAspect / max(panelAspect, 0.001);
+                cropUv.y = (cropUv.y - 0.5) * scaleY + 0.5;
+              } else {
+                float scaleX = panelAspect / max(imgAspect, 0.001);
+                cropUv.x = (cropUv.x - 0.5) * scaleX + 0.5;
+              }
+              cropUv = clamp(cropUv, vec2(0.004), vec2(0.996));
+
+              float aCols = max(uBillboardGrid.x, 1.0);
+              float aRows = max(uBillboardGrid.y, 1.0);
+              float aCol = mod(adSlot, aCols);
+              float aRow = floor(adSlot / aCols);
+              vec2 atlasUv = vec2(
+                (aCol + cropUv.x) / aCols,
+                1.0 - (aRow + 1.0 - cropUv.y) / aRows
+              );
+              vec3 graphic = texture2D(uBillboardAtlas, atlasUv).rgb;
+              float led = 0.94 + 0.06 * step(0.16, fract(pfu * 48.0)) * step(0.16, fract(pfv * 36.0));
+              diffuseColor.rgb = graphic * 0.35;
+              facadeBillboard = graphic * led * mix(0.68, 0.92, uNight);
+              facadeGlass = 0.22;
             } else {
               float style = facadeHash(panelId);
               vec3 c1 = billboardPalette(style * 6.0);

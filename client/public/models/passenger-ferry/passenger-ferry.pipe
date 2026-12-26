@@ -1,0 +1,104 @@
+# CityZen passenger ferry: harbour commuter vessel, two passenger decks, wheelhouse forward.
+# Game units, Z up here; the GLB is Y up. Bow +X, waterline and base at Z=0, same origin as the old code-built ferry.
+XS = -0.445     # transom
+B = 0.139       # half beam at the deck
+ZD = 0.074      # main deck
+Z1 = 0.142      # lower cabin top
+Z2 = 0.204      # upper cabin top
+
+# ---- hull surface: u runs 0 (transom) to 1 (stem), z up the side
+def bowx(z) = 0.462 + 0.054*clamp(z/0.106, 0, 1)
+def taper(u) = clamp((u-0.52)/0.48, 0, 1)
+def half(u, z) = max(0.002, B * (1 - taper(u)**2.3) * (1 - 0.05*clamp(1-u/0.12, 0, 1)) * (1 - (0.05 + 0.4*taper(u))*(1 - clamp(z/ZD, 0, 1.4))**1.5 if z < ZD else 1))
+def px(u, z) = XS + 0.018*(1 - clamp(z/ZD, 0, 1)) + u*(bowx(z) - XS - 0.018*(1 - clamp(z/ZD, 0, 1)))
+US = [0, 0.12, 0.52, 0.6, 0.68, 0.76, 0.83, 0.89, 0.94, 0.975, 1]
+def ring(u, zs, o) = [(px(u,z), -half(u,z)-o, z) for z in zs] + [(px(u,zs[len(zs)-1-i]), half(u,zs[len(zs)-1-i])+o, zs[len(zs)-1-i]) for i in range(len(zs))]
+def band(zs, o=0) = loft([ring(u, zs, o) for u in US])
+def sheer(u) = ZD + 0.004 + 0.028*clamp((u-0.55)/0.45, 0, 1)**1.4
+UB = [0.6, 0.68, 0.76, 0.83, 0.89, 0.94, 0.975, 1]
+def bul(s) = sheet(rows=[[(px(u,z), s*(half(u,z)-0.0015), z) for z in (ZD-0.004, sheer(u))] for u in UB], t=0.003)
+
+hull = join(band([0.017, 0.04, ZD]), bul(1), bul(-1)) | smooth(35) | mat("hull_paint", color="#1d3557", roughness=0.42, metallic=0)
+
+# ---- cabins: rounded-front plan, front face raked back by r over its height
+def plan(xa, xf, w, c) = [(xa,-w), (xf-c,-w), (xf-c*0.3,-w+c*0.42), (xf,-w+c), (xf,w-c), (xf-c*0.3,w-c*0.42), (xf-c,w), (xa,w)]
+def house(z0, z1, xa, xf, w, c, k) = loft([(z0, plan(xa, xf-k*z0, w, c)), (z1, plan(xa, xf-k*z1, w, c))])
+def lower(z0, z1, i=0) = house(z0, z1, -0.345+i, 0.262-i, 0.119-i, 0.055, 0.25)
+def upper(z0, z1, i=0) = house(z0, z1, -0.165+i, 0.247-i, 0.101-i, 0.05, 0.35)
+def wheel(z0, z1, i=0) = house(z0, z1, 0.05+i, 0.245-i, 0.064-i, 0.026, 0.42)
+# window frames up the raked front, at the plan's corners and centre
+def frames(z0, z1, xf, w, c, k, r) = [tube([(xf-k*z0-d, y, z0), (xf-k*z1-d, y, z1)], r=r, segs=4) for (d, y) in ((c, w), (c*0.3, w-c*0.42), (0, w-c), (0, 0), (0, c-w), (c*0.3, c*0.42-w), (c, -w))]
+def posts(xs, y, z0, z1, w) = [box(w, 0.006, z1-z0, at=(x, s*y, 0), z0=z0) for x in xs for s in (-1, 1)]
+
+glazing = join(lower(0.098, 0.128, 0.0035), upper(0.164, 0.193, 0.0035), wheel(0.218, 0.241, 0.003),
+  # aft-facing panes
+  [box(0.003, 0.036, 0.026, at=(-0.3455, s*y, 0.113)) for s in (-1, 1) for y in (0.046, 0.09)],
+  [box(0.003, 0.03, 0.025, at=(-0.1655, s*y, 0.1785)) for s in (-1, 1) for y in (0.038, 0.074)],
+  [box(0.003, 0.034, 0.02, at=(0.0495, y, 0.229)) for y in (-0.03, 0.03)]
+) | mat("dark_panes", color="#263238", roughness=0.22, metallic=0)
+
+_slab1 = extrude2d(plan(-0.405, 0.236, 0.127, 0.058), Z1, Z1+0.006)
+_slab2 = extrude2d(plan(-0.185, 0.186, 0.108, 0.052), Z2, Z2+0.006)
+_slab3 = extrude2d(plan(0.042, 0.152, 0.07, 0.028), 0.247, 0.252)
+superstructure = join(
+  lower(ZD-0.002, 0.1), lower(0.126, Z1+0.001), upper(Z1+0.004, 0.166), upper(0.191, Z2+0.001), wheel(Z2+0.004, 0.22), wheel(0.239, 0.248),
+  _slab1, _slab2, _slab3,
+  posts([-0.342+i*0.0445 for i in range(12)], 0.1172, 0.098, 0.128, 0.006),
+  posts([-0.162+i*0.0415 for i in range(8)], 0.0992, 0.164, 0.193, 0.006),
+  posts([0.053, 0.094], 0.0622, 0.218, 0.241, 0.004),
+  frames(0.098, 0.128, 0.26, 0.117, 0.055, 0.25, 0.003), frames(0.164, 0.193, 0.245, 0.099, 0.05, 0.35, 0.003), frames(0.218, 0.241, 0.2435, 0.0625, 0.026, 0.42, 0.0022),
+  # aft bulkheads close the glass bands
+  box(0.006, 0.232, 0.032, at=(-0.342, 0, 0.113)), box(0.006, 0.196, 0.031, at=(-0.162, 0, 0.1785)), box(0.005, 0.122, 0.025, at=(0.0525, 0, 0.2295)),
+  # aft deck supports
+  [box(0.006, 0.006, 0.07, at=(-0.396, s*0.115, 0), z0=ZD-0.001) for s in (-1, 1)],
+  # inflatable raft canisters
+  [cyl(0.0085, 0.03, axis="x", segs=8, at=(x, s*0.088, Z2+0.0135)) for x in (-0.15, -0.11) for s in (-1, 1)],
+  sphere(0.009, segs=8, rings=5, at=(0.075, 0.035, 0.257))
+) | smooth(30) | mat("white_paint", color="#f4f6f8", roughness=0.5, metallic=0)
+
+# ---- teal livery
+trim = join(band([0, 0.018], 0.0008),
+  lower(0.083, 0.0895, -0.0012), upper(0.1535, 0.158, -0.0012),
+  loft([(Z2+0.004, [(-0.135,-0.024),(-0.07,-0.024),(-0.055,-0.012),(-0.055,0.012),(-0.07,0.024),(-0.135,0.024)]), (0.243, [(-0.142,-0.02),(-0.092,-0.02),(-0.08,-0.01),(-0.08,0.01),(-0.092,0.02),(-0.142,0.02)])]),
+  # sun-deck benches
+  [box(0.014, 0.075, 0.005, at=(x, s*0.05, Z1+0.018)) for x in (-0.35, -0.3, -0.25) for s in (-1, 1)],
+  [box(0.003, 0.075, 0.014, at=(x-0.007, s*0.05, Z1+0.026)) for x in (-0.35, -0.3, -0.25) for s in (-1, 1)]
+) | smooth(30) | mat("teal_paint", color="#00897b", roughness=0.5, metallic=0)
+
+# ---- walking surfaces
+decking = join(
+  loft([ring(u, [ZD-0.003, ZD+0.0012], -0.004) for u in US[0:10]]),
+  extrude2d(plan(-0.4, -0.166, 0.122, 0.001), Z1+0.004, Z1+0.0072),
+  extrude2d(plan(-0.18, 0.18, 0.103, 0.05), Z2+0.004, Z2+0.0068)
+) | mat("deck_coating", color="#8c9a94", roughness=0.85, metallic=0)
+
+# ---- dark fittings: rub rail, doors, funnel cap, bollards, bench legs
+def rub(s) = sheet(rows=[[(px(u,z), s*(half(u,z)+0.0008), z) for z in (0.067, 0.0768)] for u in US], t=0.004)
+fittings = join(rub(1), rub(-1), box(0.004, 0.262, 0.008, at=(XS+0.0015, 0, 0.0728)),
+  [box(0.03, 0.003, 0.05, at=(x, s*0.1195, 0), z0=ZD+0.002) for x in (-0.275, 0.1) for s in (-1, 1)],
+  box(0.003, 0.04, 0.05, at=(-0.3455, 0, 0), z0=ZD+0.002), box(0.003, 0.03, 0.045, at=(-0.1655, 0, 0), z0=Z1+0.006),
+  loft([(0.242, [(-0.144,-0.0215),(-0.092,-0.0215),(-0.0785,-0.011),(-0.0785,0.011),(-0.092,0.0215),(-0.144,0.0215)]), (0.249, [(-0.145,-0.021),(-0.094,-0.021),(-0.081,-0.011),(-0.081,0.011),(-0.094,0.021),(-0.145,0.021)])]),
+  [cyl(0.0045, 0.012, segs=6, at=(x, s*y, 0), z0=ZD) for (x, y) in ((-0.425, 0.105), (0.33, 0.06)) for s in (-1, 1)],
+  [box(0.01, 0.004, 0.012, at=(x, s*y, 0), z0=Z1+0.005) for x in (-0.35, -0.3, -0.25) for s in (-1, 1) for y in (0.025, 0.075)],
+  box(0.026, 0.02, 0.012, at=(0.37, 0, 0), z0=ZD)
+) | smooth(30) | mat("dark_fittings", color="#2b3338", roughness=0.7, metallic=0)
+
+# ---- rails, mast and radar
+T = 0.0022
+def bar(a, b) = tube([a, b], r=T*0.6, segs=4)
+def post(x, y, z, h) = box(T, T, h, at=(x, y, 0), z0=z)
+def rail(x0, x1, y, z, h, n) = [bar((x0, y, z+h*k), (x1, y, z+h*k)) for k in (0.55, 1)] + [post(x0+(x1-x0)*i/(n-1), y, z, h) for i in range(n)]
+def railx(x, w, z, h, n) = [bar((x, -w, z+h*k), (x, w, z+h*k)) for k in (0.55, 1)] + [post(x, -w+2*w*i/(n-1), z, h) for i in range(1, n-1)]
+rails = join(
+  rail(-0.398, -0.17, 0.12, Z1+0.005, 0.028, 7), rail(-0.398, -0.17, -0.12, Z1+0.005, 0.028, 7), railx(-0.398, 0.12, Z1+0.005, 0.028, 7),
+  rail(-0.438, -0.35, 0.125, ZD, 0.027, 4), rail(-0.438, -0.35, -0.125, ZD, 0.027, 4), railx(-0.438, 0.125, ZD, 0.027, 7),
+  # mast, yard, radar scanner
+  tube([(0.1, 0, 0.25), (0.092, 0, 0.279)], [0.0035, 0.002], segs=6), box(0.003, 0.05, 0.0025, at=(0.095, 0, 0.268)), box(0.006, 0.034, 0.004, at=(0.112, 0, 0.261)), cyl(0.0025, 0.01, segs=6, at=(0.112, 0, 0), z0=0.251)
+) | mat("rail_metal", color="#d5dbdd", roughness=0.4, metallic=0.25)
+
+# ---- lifebuoys
+def buoy(x, y, z) = torus(0.0085, 0.0026, segs=8, rings=4) | rot(90, 0, 0) | move(x, y, z)
+lifebuoys = join([buoy(x, s*0.1215, 0.158) for x in (-0.36, -0.2) for s in (-1, 1)]) | mat("safety_orange", color="#e8602c", roughness=0.6, metallic=0)
+
+camera((1.05, -1.15, 0.62), (0.03, 0, 0.1), fov=30)
+render(size=(1400, 900), spp=48)

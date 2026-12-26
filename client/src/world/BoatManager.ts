@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { FREIGHT_SHIP_BEAM, FREIGHT_SHIP_LENGTH, maritimeDeckExtent, maritimeSlots } from './MaritimeLayout.js';
 import type { CargoVisit, FreightPortOperations } from './FreightPortOperations.js';
 import { addShipContainers, CARGO_SHIP_MODEL, createCargoShip, loadCargoShip } from './CargoShip.js';
+import { createPassengerFerry, loadPassengerFerry, PASSENGER_FERRY_MODEL } from './PassengerFerry.js';
+import { createSailboat, loadSailboat, SAILBOAT_MODEL } from './Sailboat.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
 import type { Rideable } from './CarManager.js';
@@ -1154,11 +1156,21 @@ export class BoatManager {
         this.replaceBoatModel(boat, variant.id);
       }, () => { /* The procedural hull remains in service. */ });
     }
+    if (kind === 'sailboat' && !variant && group.name !== SAILBOAT_MODEL && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
+      void loadSailboat().then(() => {
+        if (this.boats.includes(boat)) this.replaceBoatModel(boat);
+      }, () => { /* The procedural hull remains in service. */ });
+    }
+    if (kind === 'ferry' && group.name !== PASSENGER_FERRY_MODEL && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
+      void loadPassengerFerry().then(() => {
+        if (this.boats.includes(boat)) this.replaceBoatModel(boat);
+      }, () => { /* The procedural ferry remains in service. */ });
+    }
     return boat;
   }
 
   private replaceBoatModel(boat: Boat, variant?: string): void {
-    const { group, wake } = createBoatMesh(boat.kind, this.nightMaterial, variant, boat.spec);
+    const { group, wake } = createBoatMesh(boat.kind, this.nightMaterial, variant, boat.spec, boat.mesh.userData.hullColor);
     group.position.copy(boat.mesh.position);
     group.rotation.copy(boat.mesh.rotation);
     group.scale.copy(boat.mesh.scale);
@@ -1584,17 +1596,24 @@ function addHull(group: THREE.Group, len: number, beam: number, height: number, 
   group.add(stripe);
 }
 
+const SAILBOAT_HULLS = [0xf8f9fa, 0x1e3a5f, 0x8d2b2b];
+
 export function createBoatMesh(
   kind: BoatKind,
   nightMaterial?: THREE.MeshStandardMaterial,
   variant?: string,
   spec = VESSEL_SPECS[kind],
+  sailboatHull = pick(SAILBOAT_HULLS),
 ): { group: THREE.Group; wake: THREE.Mesh } {
   const imported = variant ? createVesselModel(variant, spec.length, spec.beam)
-    : kind === 'cargo' ? createCargoShip(spec.length) : null;
+    : kind === 'cargo' ? createCargoShip(spec.length)
+    : kind === 'ferry' ? createPassengerFerry(nightMaterial)
+    : kind === 'sailboat' ? createSailboat(sailboatHull, nightMaterial) : null;
   const group = imported ?? new THREE.Group();
   const wake = createWakeMesh(spec.length, spec.beam);
   group.add(wake);
+  // The stand-in's colour carries over when the model replaces it.
+  if (kind === 'sailboat') group.userData.hullColor = sailboatHull;
   if (imported) return { group, wake };
 
   const winMat = nightMaterial ?? new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.3 });
@@ -1639,8 +1658,7 @@ export function createBoatMesh(
     stripe.position.set(-0.06, 0.115, 0);
     group.add(stripe);
   } else if (kind === 'sailboat') {
-    const hullColors = [0xf8f9fa, 0x1e3a5f, 0x8d2b2b];
-    addHull(group, spec.length, spec.beam, 0.075, pick(hullColors), 0x0288d1);
+    addHull(group, spec.length, spec.beam, 0.075, sailboatHull, 0x0288d1);
     const mast = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008, 0.011, 0.62, 6),
       new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.5 }),

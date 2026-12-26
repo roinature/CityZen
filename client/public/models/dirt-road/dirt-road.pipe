@@ -1,0 +1,70 @@
+# CityZen dirt road: one cell of graded two-lane track, running along X.
+# City cells, Z up here (the game is Y up). Same box as the slab it stands in for:
+# 0.96 x 0.96, from 0.025 to 0.065. A cell is about 12 m, so 0.01 is 12 cm.
+# Every wave along X repeats once per tile, so the ends of two tiles meet.
+L = 0.96
+Z0 = 0.025
+N = 8       # steps along the road
+
+def w(x, k, p) = sin(2*pi*(k*x/L + p))
+xs = [-L/2 + L*i/N for i in range(N+1)]
+
+# Across the road: distance from the middle, height over the base, sideways wander, height wander.
+# Ruts are where the traffic's wheels run: 0.25 +- 0.075 from the middle.
+crown  = [(0, 0.0290, 0.020, 0.0016), (0.070, 0.0275, 0.018, 0.0018), (0.132, 0.0240, 0.013, 0.0010)]
+rut_in = [(0.132, 0.0240, 0.013, 0.0010), (0.157, 0.0155, 0.009, 0.0014), (0.193, 0.0160, 0.009, 0.0014), (0.218, 0.0235, 0.012, 0.0010)]
+ridge  = [(0.218, 0.0235, 0.012, 0.0010), (0.250, 0.0262, 0.013, 0.0016), (0.284, 0.0230, 0.012, 0.0010)]
+rut_out= [(0.284, 0.0230, 0.012, 0.0010), (0.307, 0.0140, 0.009, 0.0014), (0.343, 0.0145, 0.009, 0.0014), (0.366, 0.0225, 0.012, 0.0010)]
+berm   = [(0.366, 0.0225, 0.012, 0.0010), (0.390, 0.0285, 0.012, 0.0030), (0.418, 0.0200, 0.018, 0.0014)]
+verge  = [(0.418, 0.0200, 0.018, 0.0014), (0.446, 0.0185, 0.012, 0.0026), (0.464, 0.0070, 0.016, 0.0020)]
+
+# One phase per line and side, so neighbouring lines do not wander in step.
+def py(p, x, s) = s*(p[0] + p[2]*(0.6*w(x, 1, p[0]*2.3 + s*0.21) + 0.4*w(x, 3, p[0]*2.1 + s*0.37)))
+def pz(p, x, s) = Z0 + p[1] + p[3]*(0.5*w(x, 2, p[0]*4.7 + s*0.13) + 0.5*w(x, 3, p[0]*9.1 + s*0.29))
+def ring(b, x, s) = [(x, py(p,x,s), pz(p,x,s)) for p in b] + [(x, py(b[-1],x,s), Z0), (x, py(b[0],x,s), Z0)]
+def band(b, s) = loft([ring(b, x, s) for x in xs])
+def both(b) = join(band(b, 1), band(b, -1))
+
+
+# The crown spans the middle, so its left half is the right one's lines in reverse.
+def cy(k, x) = py(crown[abs(k)], x, 1 if k >= 0 else -1)
+def cz(k, x) = pz(crown[abs(k)], x, 1 if k > 0 else -1) if k != 0 else pz(crown[0], x, 1)
+
+crown_gravel = loft([[(x, cy(k,x), cz(k,x)) for k in range(-2, 3)] + [(x, cy(2,x), Z0), (x, cy(-2,x), Z0)] for x in xs])
+  | mat("crown_dirt", color="#8f7453", roughness=0.95)
+ridges = both(ridge) | mat("ridge_dirt", color="#8a7052", roughness=0.95)
+ruts = join(both(rut_in), both(rut_out)) | mat("packed_dirt", color="#604831", roughness=0.9)
+berms = both(berm) | mat("loose_gravel", color="#968060", roughness=0.95)
+verges = both(verge) | mat("verge_grass", color="#52632c", roughness=0.95)
+
+# Where a ground line really is at any x: straight between the steps, as the mesh is.
+def step(x) = min(N-1, max(0, floor((x + L/2)/L*N)))
+def frac(x) = (x + L/2)/L*N - step(x)
+def ly(p, x, s) = py(p, xs[step(x)], s)*(1-frac(x)) + py(p, xs[step(x)+1], s)*frac(x)
+def lz(p, x, s) = pz(p, xs[step(x)], s)*(1-frac(x)) + pz(p, xs[step(x)+1], s)*frac(x)
+
+# Damp patches lying on a rut's floor, pointed at both ends. a, b: the floor's two lines; from step i for n steps.
+def dpt(a, b, x, s, t, up) = (x, ly(a,x,s)*(1-t) + ly(b,x,s)*t, lz(a,x,s)*(1-t) + lz(b,x,s)*t + up)
+def dring(a, b, x, s, h) = [dpt(a,b,x,s,0.5-h,0.0006), dpt(a,b,x,s,0.5,0.0008), dpt(a,b,x,s,0.5+h,0.0006), dpt(a,b,x,s,0.5+h,-0.002), dpt(a,b,x,s,0.5-h,-0.002)]
+def damp(a, b, s, i, n) = loft([dring(a, b, xs[i] + n*L/N*u, s, h) for (u, h) in [(0, 0.05), (0.25, 0.42), (0.5, 0.62), (0.75, 0.40), (1, 0.05)]])
+puddles = join(damp(rut_in[1], rut_in[2], 1, 1, 2), damp(rut_out[1], rut_out[2], -1, 4, 2), damp(rut_out[1], rut_out[2], 1, 6, 1))
+  | mat("damp_mud", color="#3a2d21", roughness=0.8)
+
+# Stones thrown clear of the wheels, along the berms, and one on the crown. (x, side, size, turn)
+_at = [(-0.41,1,0.014,10), (-0.06,1,0.016,80), (0.13,1,0.010,25), (0.36,1,0.013,65),
+  (-0.35,-1,0.011,33), (-0.13,-1,0.015,71), (0.07,-1,0.009,12), (0.25,-1,0.0163,48), (0.42,-1,0.010,90)]
+_stone = cone(1, 0.55, 1, segs=5)
+def stone(x, y, z, r, a) = _stone | scale(r, r*0.75, r*0.85) | rot(8, -6, a) | move(x, y, z + r*0.12)
+stones = join([stone(p[0], ly(berm[1],p[0],p[1]), lz(berm[1],p[0],p[1]), p[2], p[3]) for p in _at] + [stone(0.09, ly(crown[1],0.09,-1), lz(crown[1],0.09,-1), 0.011, 55)])
+  | mat("field_stone", color="#79746a", roughness=0.9)
+
+# Tufts of three blades rooted along both verges. (x, side, height, turn)
+def blade(h, lean, turn) = cone(0.0085, 0, h, segs=3) | align_z0(-0.003) | rot(0, lean, turn)
+def tuft(h, a) = join(blade(h, 8, a), blade(h*0.95, 34, a+130), blade(h*0.85, 42, a+250))
+_g = [(-0.44,1,0.021,0), (-0.33,1,0.025,40), (-0.19,1,0.018,95), (-0.12,1,0.023,10), (0.03,1,0.025,70), (0.20,1,0.019,30), (0.29,1,0.024,115), (0.43,1,0.021,60),
+  (-0.40,-1,0.024,20), (-0.25,-1,0.019,75), (-0.17,-1,0.025,130), (-0.02,-1,0.022,45), (0.12,-1,0.025,5), (0.18,-1,0.018,85), (0.33,-1,0.023,55), (0.44,-1,0.020,100)]
+tufts = join([tuft(p[2]*0.86, p[3]) | move(p[0], ly(verge[1],p[0],p[1]) - p[1]*0.006, lz(verge[1],p[0],p[1])) for p in _g])
+  | mat("tuft_grass", color="#66772f", roughness=0.9)
+
+world(physical=2, sun=(-0.6,-0.7,0.55))
+camera((0.95,-1.05,0.75), (0,0,0.03), fov=36)

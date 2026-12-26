@@ -42,6 +42,8 @@ export interface CultureEraRules {
   railTraffic?: boolean;
   /** Whether air traffic spawns (default true). */
   airTraffic?: boolean;
+  /** Whether commercial/downtown building billboards are shown (default true). */
+  billboards?: boolean;
 }
 
 export interface CultureBuildingOverride {
@@ -61,6 +63,15 @@ export interface CultureModelSpec {
   /** Currently supports "residential" (default). */
   kind?: 'residential';
 }
+
+/** A billboard ad image entry in a DLC cart: either a relative image path or an explicit spec. */
+export type BillboardAdEntry =
+  | string
+  | {
+      id?: string;
+      /** Relative path to a PNG/JPG/WebP image inside the DLC cart. */
+      file: string;
+    };
 
 /**
  * A Year & Culture scenario configuration, typically delivered by a CityZen DLC cart
@@ -97,6 +108,13 @@ export interface CultureConfig {
   exclusiveResidentialModels?: boolean;
   /** Culture-scoped 3D building models bundled in the DLC cart. */
   buildings?: CultureModelSpec[];
+  /**
+   * When true, building billboards draw exclusively from this culture's ads
+   * rather than mixing in the built-in modern ads.
+   */
+  exclusiveBillboardAds?: boolean;
+  /** Culture-scoped billboard ad images (PNG/JPG/WebP) bundled in the DLC cart. */
+  billboardAds?: BillboardAdEntry[];
   /** Runtime metadata: the DLC cart id that provided this culture, if any. */
   dlcId?: string;
   /** Runtime metadata: registered CityStyle id for this culture. */
