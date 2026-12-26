@@ -13,6 +13,20 @@ export interface BikeRig {
   pegs?: boolean;
 }
 
+/** Trick posture weights for a bicycle rider (each 0..1). */
+export interface BikeTrickPose {
+  /** Standing up on the pedals (sprint boost / pumping). */
+  stand: number;
+  /** Leaning back in a wheelie with arms extended to the bars. */
+  wheelie: number;
+  /** Weight shifted forward over the bars in a stoppie. */
+  stoppie: number;
+  /** Tucked athletic stance while airborne in a bunny hop. */
+  airborne: number;
+  /** Brief knee/torso compression on landing. */
+  compress: number;
+}
+
 /** The ankle rides this far above and behind the pedal it pushes, ball of the foot on the pedal, in the rider's frame. */
 const ANKLE_OVER_PEDAL = new THREE.Vector3(-.004, .006, 0);
 
@@ -211,15 +225,28 @@ export class CharacterCarPose {
    * as they go round and the hands on the grips; without one (a motorcycle) the feet fold back onto the
    * pegs. `swing` lifts the leg on the far side from `side` over the frame while getting on or off.
    */
-  bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig): void {
+  bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
     amount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
     if (rig && !rig.pegs) {
       // Down to a road bike's bars from the lower back, the head lifted to see ahead. The thighs hang
       // from the lowest spine bone, but the legs are put on the pedals after, wherever the hips end up.
-      this.aim('Bip01Spine', 'Bip01Spine1', 1.1, 1, 0, amount);
-      this.aim('Bip01Spine1', 'Bip01Spine2', 1.4, 1, 0, amount);
-      this.aim('Bip01Neck', 'Bip01Head', .3, 1, 0, amount);
+      // Tricks modulate spine lean & head pitch cleanly:
+      // - Wheelie: rider leans back (more upright relative to world) with arms extended to the bars.
+      // - Stoppie: rider braces forward over the stem/bars, looking ahead.
+      // - Stand/boost: athletic forward sprint crouch over the bottom bracket.
+      // - Airborne/compress: compact tucked crouch absorbing takeoff and landing.
+      const stand = tricks?.stand ?? 0;
+      const wheelie = tricks?.wheelie ?? 0;
+      const stoppie = tricks?.stoppie ?? 0;
+      const air = tricks?.airborne ?? 0;
+      const compress = tricks?.compress ?? 0;
+      const spineLean = THREE.MathUtils.clamp(1.1 - wheelie * 0.52 + stand * 0.15 + stoppie * 0.08 + air * 0.15 + compress * 0.25, 0.35, 1.65);
+      const upperLean = THREE.MathUtils.clamp(1.4 - wheelie * 0.62 + stand * 0.1 + stoppie * 0.05 + air * 0.1 + compress * 0.2, 0.55, 1.85);
+      const headPitch = THREE.MathUtils.clamp(0.3 + wheelie * 0.2 + stoppie * 0.15 + stand * 0.05, 0.1, 0.75);
+      this.aim('Bip01Spine', 'Bip01Spine1', spineLean, 1, 0, amount);
+      this.aim('Bip01Spine1', 'Bip01Spine2', upperLean, 1, 0, amount);
+      this.aim('Bip01Neck', 'Bip01Head', headPitch, 1, 0, amount);
     } else if (rig?.pegs) {
       // A sportbike's rider crouches forward over the tank to reach the low clip-on grips.
       this.aim('Bip01Spine', 'Bip01Spine1', 1.3, 1, 0, amount);
@@ -239,8 +266,9 @@ export class CharacterCarPose {
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
       }
       if (rig) {
-        // Elbows bend down and out.
-        this.reach(prefix + 'UpperArm', prefix + 'Forearm', prefix + 'Hand', this.point.copy(rig.hands[i]), -.3, -1, spread * .6, amount);
+        // Elbows bend down and out; flare wider in stoppie/stand/air, relax straighter in wheelie.
+        const flare = .6 + (tricks?.stoppie ?? 0) * .35 + (tricks?.stand ?? 0) * .2 + (tricks?.airborne ?? 0) * .2 - (tricks?.wheelie ?? 0) * .25;
+        this.reach(prefix + 'UpperArm', prefix + 'Forearm', prefix + 'Hand', this.point.copy(rig.hands[i]), -.3, -1, spread * flare, amount);
       } else {
         this.aim(prefix + 'UpperArm', prefix + 'Forearm', .7, -1.1, spread * .2, amount);
         this.aim(prefix + 'Forearm', prefix + 'Hand', 1, -.65 + spread * steer * .3, 0, amount);

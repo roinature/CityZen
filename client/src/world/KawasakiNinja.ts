@@ -155,6 +155,8 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
   // The cranks turn with the back wheel, and say where the rider's feet go.
   let crank = 0;
   group.userData.bikeRig = () => bikeRig(bike, crank);
+  group.userData.bikeCrank = () => crank;
+  group.userData.bikeShadow = shadow;
   const rider = new PlayerFigure();
   rider.group.scale.setScalar(1 / bike.scale);
   if (options.riderless) rider.dispose();

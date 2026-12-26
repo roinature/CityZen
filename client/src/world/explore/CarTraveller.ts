@@ -12,6 +12,7 @@ import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
 import { createCheetah, loadCheetah } from '../Cheetah.js';
 import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, riderRig } from '../KawasakiNinja.js';
 import type { BikeRig } from './CharacterCarPose.js';
+import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { CarModelId } from './PlayerWallet.js';
 import { CAR_SCALE } from '../CarScale.js';
@@ -342,7 +343,14 @@ export class CarTraveller implements Traveller {
   /** How far the body has gone down into the water. */
   private sunk = 0;
 
+  private bikeTricks = new BicycleTricks();
+  private lastBikeTrick: BicycleTrickStep | null = null;
+
   private get motorcycle(): boolean { return isMotorcycleModel(this.body.children[0]?.userData.vehicleModel); }
+  /** True when the current vehicle is a pedal-powered bicycle. */
+  get isBicycle(): boolean { return isPedalled(this.body.children[0]); }
+  /** Bicycle trick & boost state machine (only active when `isBicycle`). */
+  get bicycleTricks(): BicycleTricks { return this.bikeTricks; }
   get supportsDriver(): boolean { return this.motorcycle || hasVehicleDoors(this.body.children[0]); }
 
   /** The walker keeps its exact skinned mesh as it bends into the seat. */
@@ -448,6 +456,8 @@ export class CarTraveller implements Traveller {
     this.body.add(model);
     ({ x: this.x, z: this.z, yaw: this.yaw } = bike);
     this.v = this.pitch = this.roll = 0;
+    this.bikeTricks.reset();
+    this.lastBikeTrick = null;
     this.dynamics.reset();
     this.settle(world, 0, true);
     this.resetChaseCamera();
@@ -559,6 +569,8 @@ export class CarTraveller implements Traveller {
     if (!best) return false;
     ({ x: this.x, z: this.z, yaw: this.yaw } = best);
     this.v = this.pitch = this.roll = 0;
+    this.bikeTricks.reset();
+    this.lastBikeTrick = null;
     this.dynamics.reset();
     this.settle(world, 0, true);
     this.resetChaseCamera();
@@ -705,19 +717,37 @@ export class CarTraveller implements Traveller {
     let wheelTravel = 0;
     const model = this.body.children[0];
     // An empty tank cuts the engine: the car only coasts and brakes.
+    const bicycle = this.isBicycle;
+    const crank = bicycle ? ((model?.userData.bikeCrank as (() => number) | undefined)?.() ?? 0) : 0;
+    const trick = bicycle
+      ? this.bikeTricks.update(dt, input, this.v, this.airborne, this.vy, crank, !this.ride)
+      : null;
+    this.lastBikeTrick = trick;
+    if (trick && trick.jumpVy > 0) {
+      this.vy = trick.jumpVy;
+      this.rideY += 0.002;
+      this.airborne = true;
+    }
     this.dynamics.fuelled = vehicleFuel(model) > 0;
     this.throttle = input.forward || input.back;
     this.leftFor = Math.max(0, this.leftFor - dt);
     this.trackBlend = Math.max(0, this.trackBlend - dt / TRACK_BLEND);
+    // On a bicycle, Space is bunny-hop rather than handbrake.
+    const stepInput = bicycle ? { ...input, action: false } : input;
+    const boost = trick ? { topSpeed: trick.topSpeedMult, accel: trick.accelMult } : undefined;
     for (let i = 0; i < steps; i++) {
       if (this.ride) {
-        wheelTravel += this.rideTrack(world, h, input);
+        wheelTravel += this.rideTrack(world, h, stepInput);
         continue;
       }
       // In the air the wheels have no grip: the car keeps its speed and heading.
       if (!this.airborne) {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
-        this.v = this.dynamics.step(h, this.v, input, onRoad, world.roadSpeedAt(this.x, this.z));
+        this.v = this.dynamics.step(h, this.v, stepInput, onRoad, world.roadSpeedAt(this.x, this.z), boost);
+        if (trick && trick.stoppieBrake > 0 && this.v > 0) {
+          this.v = Math.max(0, this.v - trick.stoppieBrake * h);
+          this.dynamics.synchronize(this.v);
+        }
         // Wading: the water holds the car back, the more the deeper it is.
         const depth = this.depth(world);
         if (depth > 0) this.v *= Math.exp(-h * (WADE_DRAG + WADE_DEEP_DRAG * Math.min(1, depth / WADE_DEPTH)));
@@ -755,11 +785,17 @@ export class CarTraveller implements Traveller {
 
     // The body squats under power, dives under braking and leans out of turns.
     const ease = 1 - Math.exp(-dt * 8);
-    this.pitch += (THREE.MathUtils.clamp(accel * PITCH_PER_ACCEL, -0.06, 0.04) - this.pitch) * ease;
+    if (trick) {
+      this.pitch = trick.pitch;
+      const bikeShadow = model?.userData.bikeShadow as THREE.Mesh | undefined;
+      if (bikeShadow) bikeShadow.visible = !this.airborne && Math.abs(this.pitch) < 0.12;
+    } else {
+      this.pitch += (THREE.MathUtils.clamp(accel * PITCH_PER_ACCEL, -0.06, 0.04) - this.pitch) * ease;
+    }
     const bank = this.motorcycle
       ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
       : THREE.MathUtils.clamp(yawRate * this.v * ROLL_PER_LATERAL, -.07, .07);
-    this.roll += (bank - this.roll) * ease;
+    this.roll += (bank + (trick?.roll ?? 0) - this.roll) * ease;
     this.updateChaseCamera(dt);
     if (!this.ride) {
       const was = this.footing();
@@ -1302,7 +1338,7 @@ export class CarTraveller implements Traveller {
     this.v = over * Math.cos(slope) + this.vy * Math.sin(slope);
     this.dynamics.synchronize(this.v);
     this.squatVel -= impact * LANDING_SQUAT;
-    if (impact < HARD_LANDING) return;
+    if (impact < (this.isBicycle ? 0.85 : HARD_LANDING)) return;
     world.onCrash?.(Math.min(1, impact / CRASH_FULL_SPEED));
     const model = this.body.children[0];
     const dent = model ? absorbBump(model, impact) : 0;
@@ -1444,7 +1480,10 @@ export class CarTraveller implements Traveller {
       if (this.trackBlend > 0) this.object.quaternion.slerpQuaternions(this.object.quaternion.clone(), this.trackPose, this.trackBlend * this.trackBlend);
     }
     this.driverRoot.rotation.copy(this.body.rotation);
-    this.body.position.y = this.driverRoot.position.y = this.squat;
+    const px = !ride && this.lastBikeTrick ? this.lastBikeTrick.pivotOffsetX : 0;
+    const py = !ride && this.lastBikeTrick ? this.lastBikeTrick.pivotOffsetY : 0;
+    this.body.position.set(px, this.squat + py, 0);
+    this.driverRoot.position.copy(this.body.position);
   }
 
   private holdStill(dt: number): void {
@@ -1490,7 +1529,12 @@ export class CarTraveller implements Traveller {
       } else if (this.exiting !== null) {
         sampleBikeEntry(1 - this.exiting / BIKE_ENTRY_DURATION, this.exitStart, seat, this.driverSide, 0, this.entryFrame);
       } else {
-        this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
+        this.entryFrame.position.copy(seat);
+        if (this.lastBikeTrick) {
+          this.entryFrame.position.x += this.lastBikeTrick.hipOffsetX;
+          this.entryFrame.position.y += this.lastBikeTrick.hipOffsetY;
+        }
+        this.entryFrame.yaw = 0;
         this.entryFrame.seated = 1; this.entryFrame.swing = 0;
       }
       driver.group.position.copy(this.entryFrame.position);
@@ -1498,7 +1542,8 @@ export class CarTraveller implements Traveller {
       // A bicycle's pedals and bars, where the rider stands now.
       const rig = (mesh.userData.bikeRig as (() => BikeRig | null) | undefined)?.();
       driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer,
-        rig ? riderRig(rig, this.entryFrame.position, this.entryFrame.yaw) : undefined);
+        rig ? riderRig(rig, this.entryFrame.position, this.entryFrame.yaw) : undefined,
+        !entry && this.exiting === null ? this.lastBikeTrick?.pose : undefined);
       if (entry && entry.elapsed >= BIKE_ENTRY_DURATION) this.entering = null;
       return;
     }
@@ -1677,7 +1722,15 @@ export class CarTraveller implements Traveller {
   }
 
   gearLabel(): string {
-    if (isPedalled(this.body.children[0])) return this.v < -0.01 ? 'R' : `gear ${this.dynamics.gear}`;
+    if (isPedalled(this.body.children[0])) {
+      if (this.v < -0.01) return 'R';
+      const pct = Math.round(this.bikeTricks.boostEnergy * 100);
+      const trick = this.bikeTricks.label();
+      if (trick === 'BOOST') return `BOOST ${pct}%`;
+      if (trick) return trick;
+      if (pct < 99) return `gear ${this.dynamics.gear} · boost ${pct}%`;
+      return `gear ${this.dynamics.gear}`;
+    }
     const gear = this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
     return `${gear} · fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
   }

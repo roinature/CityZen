@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { CharacterCarPose, type BikeRig, type CarLegPose } from './CharacterCarPose.js';
+import { CharacterCarPose, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import type { PlayerLook } from './PlayerWallet.js';
 import {
@@ -158,7 +158,7 @@ export class PersonAvatar {
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
   private swimming: { stroke: number; moving: number } | null = null;
   private skydiving: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number } | null = null;
-  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig } | null = null;
+  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose } | null = null;
   private actionClip: { kind: CarActionClip; progress: number } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -984,9 +984,9 @@ export class PersonAvatar {
     this.carRig?.driverReactPose(react, stumble, side);
   }
 
-  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig): void {
+  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
     this.actionClip = null;
-    this.seated = { amount, duck: 0, steer, bike: true, swing, side, rig };
+    this.seated = { amount, duck: 0, steer, bike: true, swing, side, rig, tricks };
     if (this.figure) this.pose();
   }
 
@@ -1120,7 +1120,7 @@ export class PersonAvatar {
       this.idle!.setEffectiveWeight(1);
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
       this.mixer!.update(0);
-      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer, this.seated.rig);
+      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer, this.seated.rig, this.seated.tricks);
       else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline, this.seated.entry);
       return;
     }
