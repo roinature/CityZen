@@ -63,6 +63,10 @@ export interface ExploreInput {
   fire?: boolean;
   /** Aim down sights (right mouse button): raises the gun onto its sights without firing. */
   aim?: boolean;
+  /** Q held on a bicycle: pull back into a wheelie. */
+  wheelie?: boolean;
+  /** F held on a bicycle: front-brake endo / stoppie. */
+  stoppie?: boolean;
   /** K pressed this frame: toggle procedural crouch while on foot. */
   crouch?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */

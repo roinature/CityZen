@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BikeRig } from './CharacterCarPose.js';
+import type { BikeRig, BikeTrickPose } from './CharacterCarPose.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar, type CarActionClip } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
@@ -202,17 +202,17 @@ export class PlayerFigure {
     return this.group.visible && this.avatar.muzzle(out);
   }
 
-  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig): void {
+  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
     this.resetFallback();
     this.hips.forEach((hip, i) => {
       hip.rotation.z = amount * .8;
       hip.rotation.x = (i ? 1 : -1) * amount * (.35 + swing);
     });
     for (const knee of this.knees) knee.rotation.z = -amount * 1.5;
-    this.torso.rotation.z = -amount * .55;
+    this.torso.rotation.z = -amount * (.55 - (tricks?.wheelie ?? 0) * .35 + (tricks?.stoppie ?? 0) * .15);
     for (const arm of this.arms) arm.rotation.z = amount * .75;
     for (const elbow of this.elbows) elbow.rotation.z = amount * .5;
-    this.avatar.bikePose(amount, swing, side, steer, rig);
+    this.avatar.bikePose(amount, swing, side, steer, rig, tricks);
   }
 
   /** True once the retargeted swimming animation clip is ready on the avatar. */

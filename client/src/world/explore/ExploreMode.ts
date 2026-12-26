@@ -78,6 +78,18 @@ export const FREEFALL_CONTROLS: Control[] = [
   ['Drag', 'Look around'],
   ['Scroll', 'Zoom'],
 ];
+export const BICYCLE_CONTROLS: Control[] = [
+  ['W / ↑', 'Pedal forward'],
+  ['S / ↓', 'Brake / reverse'],
+  ['A D', 'Steer'],
+  ['Shift', 'Stand & sprint boost'],
+  ['Space', 'Bunny hop'],
+  ['Q', 'Wheelie'],
+  ['F', 'Stoppie'],
+  ['E', 'Get off'],
+  ['Drag', 'Look around'],
+  ['Scroll', 'Zoom'],
+];
 export const PARACHUTE_CONTROLS: Control[] = [
   ['W / ↑', 'Glide faster'],
   ['S / ↓', 'Flare / slow'],
@@ -155,7 +167,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, select, textarea, [contenteditable="true"]');
 
 type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
-const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false });
+const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false, wheelie: false, stoppie: false });
 /** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
 const TAP_MS = 250;
 const TAP_PX = 5;
@@ -1790,8 +1802,9 @@ export class ExploreMode {
       traveller.setReloadProgress(this.reload.reloading ? this.reload.progress : 0);
     }
     // Parked to build, in a shop, reading the map or choosing from the wheel: freeze movement controls.
+    const isBicycle = traveller instanceof CarTraveller && traveller.isBicycle;
     if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen) traveller.update(dt, {
-      ...idle(), action: traveller.kind === 'drive' || traveller.kind === 'boat',
+      ...idle(), action: (traveller.kind === 'drive' && !isBicycle) || traveller.kind === 'boat',
       use: false, door: false, lookX: wheelOpen ? 0 : this.look.x, lookY: wheelOpen ? 0 : this.look.y,
     }, this.world);
     else traveller.update(dt, {
@@ -1809,6 +1822,8 @@ export class ExploreMode {
       crouch: this.crouchPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim,
+      wheelie: k.wheelie,
+      stoppie: k.stoppie,
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
@@ -1968,9 +1983,10 @@ export class ExploreMode {
         break;
       case 'KeyF':
         k.throttleDown = down;
+        k.stoppie = down;
         if (down && !e.repeat) this.doorPending = true;
         break;
-      case 'KeyQ': k.fire = down; break;
+      case 'KeyQ': k.fire = down; k.wheelie = down; break;
       case 'KeyR':
         k.throttleUp = down;
         if (down && !e.repeat && this.traveller instanceof WalkTraveller && this.traveller.gunInHand) {
@@ -2014,9 +2030,13 @@ export class ExploreMode {
     const info = EXPLORE_MODES[this.traveller.kind];
     const skydiving = this.traveller instanceof WalkTraveller && this.traveller.parachuting;
     const deployed = skydiving && (this.traveller as WalkTraveller).parachuteDeployed;
-    const modeControls = skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS) : info.controls;
+    const bicycle = this.traveller instanceof CarTraveller && this.traveller.isBicycle;
+    const modeControls = skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS)
+      : bicycle ? BICYCLE_CONTROLS
+      : info.controls;
     const title = this.building ? 'Build controls'
       : skydiving ? (deployed ? 'Parachute controls' : 'Skydiving controls')
+      : bicycle ? 'Bicycle controls'
       : `${info.label} controls`;
     const rows = this.building ? BUILD_CONTROLS : [...modeControls, ...TRIP_CONTROLS];
     const head = document.createElement('div');

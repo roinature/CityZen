@@ -146,14 +146,23 @@ export class CarDynamics {
     this.rpm = Math.round(clamp(IDLE_RPM + kmh / gearMax * (REDLINE_RPM - IDLE_RPM), IDLE_RPM, REDLINE_RPM));
   }
 
-  step(dt: number, speed: number, input: ExploreInput, onRoad: boolean, roadMultiplier: number): number {
+  step(
+    dt: number,
+    speed: number,
+    input: ExploreInput,
+    onRoad: boolean,
+    roadMultiplier: number,
+    boost?: { topSpeed?: number; accel?: number },
+  ): number {
     // Out of fuel the engine is dead: the pedals can still brake, but not drive.
     if (!this.fuelled) input = { ...input, forward: input.forward && speed < 0, back: input.back && speed > 0 };
     // Streets let each vehicle reach a useful cruising speed; avenues and highways
     // progressively unlock its full top speed. Open ground counts as a street.
+    const topMult = boost?.topSpeed ?? 1;
+    const accelMult = boost?.accel ?? 1;
     const health = 1 - (1 - WRECKED_POWER) * this.damage;
     const roadLimit = (0.48 + 0.26 * Math.max(0, roadMultiplier)) * this.handling.topSpeed;
-    const top = Math.min(this.handling.topSpeed, roadLimit) / 36 * health;
+    const top = Math.min(this.handling.topSpeed, roadLimit) * topMult / 36 * health;
     // Braked to a stop: stay stopped while the key is held a moment longer, rather than rolling straight back.
     if (this.brakeHold > 0) {
       const holding = speed === 0 && (this.holdingBack ? input.back : input.forward) && !(input.forward && input.back);
@@ -199,7 +208,7 @@ export class CarDynamics {
       const revs = clamp((this.rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0, 1);
       const torque = 0.68 + 0.32 * Math.sin(Math.PI * revs);
       const power = this.shiftTime > 0 ? SHIFT_POWER : 1;
-      speed += health * this.handling.acceleration * GEAR_FORCE[this.gear - 1] * torque * power * this.throttle
+      speed += health * this.handling.acceleration * accelMult * GEAR_FORCE[this.gear - 1] * torque * power * this.throttle
         * Math.max(0, 1 - (speed / top) ** 2) * dt;
       speed = Math.max(0, speed - (0.012 + 0.004 * speed * speed) * dt);
     }
