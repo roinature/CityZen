@@ -11,6 +11,9 @@ import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial,
 import { COURTYARD_FLOOR_HEIGHT, COURTYARD_FRONT, COURTYARD_LAWN_DROP as GARDEN_LAWN_DROP, courtyardDoor, courtyardGeometry, courtyardWings, layoutCourtyard, planCourtyard, type CourtyardPlan } from './CourtyardApartments.js';
 import { COTTAGE_HEIGHT, cottageGeometry, layoutCottage, planCottage, type CottagePlan } from './GardenCottage.js';
 import { GABLE_CREST, gableHouseBounds, gableHouseGeometry, layoutGableHouse, type GableHouseBlock, type GableHouseModule } from './GableHouse.js';
+import {
+  BUILDING_MODULES, FIRE_STATION_ROOF, FIRE_STATION_WALL, fireStationBounds, fireStationGeometry, fireStationMaterial,
+} from './FireStation.js';
 import { CORNER_SHOP_HEIGHT, cornerShopGeometry, cornerShopMaterial, layoutCornerShop } from './CornerShop.js';
 import {
   COMMERCIAL_BLOCK_HEIGHT, commercialBlockDoor, commercialBlockGeometry, commercialBlockMaterial, layoutCommercialBlock,
@@ -31,6 +34,7 @@ import type { FloorPlan, PlanDetail } from './floorplans/FloorPlan.js';
 import { ZONE_PLANS, type ZonePlan, type ZoneUse } from './floorplans/zoneShapes.js';
 import {
   buildCivicGarageBayMesh,
+  drivewayFacingToYaw,
   findDepotDriveway,
   isFleetBuilding,
   type DrivewayFacing,
@@ -178,6 +182,11 @@ interface Unit {
   shop?: { kind: ShopKind; facing: number };
   /** A first-level low-density shop, drawn as its own model (see CornerShop). */
   cornerShop?: boolean;
+  /**
+   * Drawn from the fire station's model in place of this block; the block still gives collision, the
+   * door and the view from afar. The first block of a lot says where the whole model stands.
+   */
+  fireStation?: { at?: { x: number; z: number; yaw: number } };
   /** A first-level medium-density shop block, drawn as its own model (see CommercialBlock). */
   commercialBlock?: boolean;
   /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
@@ -921,7 +930,8 @@ export class CityBuildings {
       massing.push({
         x0: box.x0, x1: box.x1, z0: box.z0, z1: box.z1, base: box.base ?? 0,
         wall: Math.max(0.05, box.top - roof), roof, hip: house,
-        color: block?.color ?? u.wall, roofColor: block?.roofColor ?? (house ? pick(options.style.houseRoofs, u.seed) : u.accent ?? options.style.flatRoof),
+        color: block?.color ?? u.wall, roofColor: block?.roofColor ?? (house ? pick(options.style.houseRoofs, u.seed)
+          : u.fireStation ? FIRE_STATION_ROOF : u.accent ?? options.style.flatRoof),
         kind: u.kind, seed: u.seed, facade: u.residential ? 1 : u.civic ? CIVIC_FACADE : 0,
       });
     };
@@ -1308,6 +1318,8 @@ export class CityBuildings {
     group.add(plaza);
     builder.drawUnits(units, style);
     group.add(...builder.group.children);
+    // A preview holds the one building, so its parts need no prefix to tell them from another's.
+    for (const child of group.children) child.name = child.name.replace('fire-station-', '');
     if (isFleetBuilding(type)) {
       group.add(buildCivicGarageBayMesh(type, style, drivewayFacing, orientation, parkedUnits));
     }
@@ -1590,7 +1602,14 @@ export class CityBuildings {
       case BuildingType.POLICE_JAIL:
         return planned(0xb5bcc2);
 
-      case BuildingType.FIRE_STATION:
+      case BuildingType.FIRE_STATION: {
+        const units = planned(FIRE_STATION_WALL);
+        units.forEach((unit, i) => {
+          unit.fireStation = i ? {} : { at: { x: cx, z: cz, yaw: drivewayFacingToYaw(drivewayFacing) } };
+        });
+        return units;
+      }
+
       case BuildingType.FIRE_HQ:
         return planned(color.clone().lerp(new THREE.Color(0xf0dfd8), 0.56).getHex());
 
@@ -1927,6 +1946,7 @@ export class CityBuildings {
         }
         continue;
       }
+      if (u.fireStation) continue;
       if (u.planDoor) {
         const { x, z, fx, fz, width } = u.planDoor;
         const door = (outward: number, y: number, w: number, h: number, d: number, color: number) =>
@@ -2157,6 +2177,19 @@ export class CityBuildings {
     for (const [module, drafts] of shops)
       add('corner-shop-' + module, () => cornerShopGeometry(module), () => cornerShopMaterial(module, this.night), drafts,
         kitLevels(drafts));
+
+    const stations = units.filter(u => u.fireStation?.at);
+    for (const module of BUILDING_MODULES) {
+      const drafts = stations.map((unit): RoofDraft => {
+        const { x, z, yaw } = unit.fireStation!.at!;
+        const matrix = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+        const bounds = fireStationBounds(module).applyMatrix4(matrix);
+        const size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
+        return { unit, matrix, x: centre.x, y: bounds.min.y, z: centre.z, w: size.x, h: size.y, d: size.z, color: 0xffffff };
+      });
+      add('fire-station-' + module, () => fireStationGeometry(module), () => fireStationMaterial(module, this.night), drafts,
+        kitLevels(drafts));
+    }
 
     for (const [module, drafts] of commercialBlocks)
       add('commercial-medium-' + module, () => commercialBlockGeometry(module), () => commercialBlockMaterial(module, this.night), drafts,

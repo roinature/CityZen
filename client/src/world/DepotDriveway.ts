@@ -9,6 +9,7 @@ import {
   type PlacedBuilding,
   type RoadOrientation,
 } from '@cityzen/shared';
+import { BAY_MODULES, fireStationGeometry, fireStationMaterial, type FireStationModule } from './FireStation.js';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
 import { addPoliceForecourt } from './PoliceForecourt.js';
@@ -352,6 +353,26 @@ export function addGarageBayToGroup(group: THREE.Group, opts: GarageBayOptions):
   addBox(bayWidth + 0.06, 0.035, 0.14, accentColor, 0, 0.03 + openH + 0.01, portalZ + 0.07);
 }
 
+/** The fire station's modelled engine bay and yard; its drive stops short of the sidewalk. */
+function addFireStationBay(group: THREE.Group, style: CityStyle, axisDepth: number, frontInset: number): void {
+  const { apronDepth } = drivewayDepths(axisDepth);
+  const apronEndZ = axisDepth / 2 - Math.min(Math.max(0, frontInset), Math.max(0, apronDepth - 0.04));
+  const colours: Partial<Record<FireStationModule, number>> = { asphalt: style.asphalt, kerb: style.kerb, paint: style.paint };
+  for (const module of BAY_MODULES) {
+    const geometry = fireStationGeometry(module);
+    const position = geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i++) position.setZ(i, Math.min(position.getZ(i), apronEndZ));
+    geometry.computeBoundingBox();
+    const material = fireStationMaterial(module, { value: 0 });
+    material.color.setHex(colours[module] ?? 0xffffff);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = `fire-station-${module}`;
+    mesh.castShadow = !colours[module];
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+}
+
 /**
  * Builds a standalone garage bay + driveway group for a civic fleet building
  * (those whose main walls are instanced in CityBuildings), centered at (0, 0, 0) in world units.
@@ -390,6 +411,12 @@ export function buildCivicGarageBayMesh(
   const localInsets: LotInsets = worldInsets ? worldToLocalInsets(worldInsets, facing) : [0, 0, 0, 0];
   const group = new THREE.Group();
   group.name = 'depot-driveway-bay';
+  if (type === BuildingType.FIRE_STATION) {
+    addFireStationBay(group, style, axisDepth, localInsets[2]);
+    group.rotation.y = drivewayFacingToYaw(facing);
+    group.scale.setScalar(CELL_SIZE);
+    return group;
+  }
   addGarageBayToGroup(group, {
     axisDepth,
     wallColor,

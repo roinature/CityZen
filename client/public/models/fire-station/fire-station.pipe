@@ -1,0 +1,160 @@
+# CityZen Fire Station, 2x2 cells. Game units. The street is -Y (+Z in game). Ground on z=0.
+# Wing footprints follow client/src/world/floorplans/fireStation.ts, so the walk-in rooms still line up.
+# Built into the game by scripts/build-fire-station.mjs.
+# Helpers take game coordinates: x across, z towards the street, y up.
+def g(x0,x1,z0,z1,y0,y1) = box(x1-x0, z1-z0, y1-y0, at=((x0+x1)/2, -(z0+z1)/2, (y0+y1)/2))
+def many(L) = L[0] | add(L[1:])
+def post(x,z,r,y0,y1,n=8) = cyl(r, y1-y0, segs=n, at=(x,-z,(y0+y1)/2))
+# On a face looking S (street), N, E or W at plane p: u along the face, o outwards from it.
+def f(s,p,u0,u1,o0,o1,y0,y1) = g(u0,u1,p+o0,p+o1,y0,y1) if s=="S" else (g(u0,u1,p-o1,p-o0,y0,y1) if s=="N" else (g(p+o0,p+o1,u0,u1,y0,y1) if s=="E" else g(p-o1,p-o0,u0,u1,y0,y1)))
+
+FOOT = 0.028
+HOUSE = 1.108
+TOWER = 1.702
+BAY = 0.734
+# faces: (side, plane)
+HS = ("S",-0.5472)
+HN = ("N",-0.8816)
+HW = ("W",-0.8512)
+TN = ("N",-0.8816)
+TE = ("E",0.8512)
+TS = ("S",-0.3648)
+TW = ("W",0.395)
+WW = ("W",-0.8512)
+WS = ("S",0.4864)
+ES = ("S",0.4864)
+EE = ("E",0.8512)
+
+# windows: (face, centre along it, sill height, width, height)
+W = [(HS,u,0.82,0.1,0.17) for u in [-0.70,-0.46,-0.23,0.0,0.23]]
+W = W + [(HN,u,y,0.1,0.17) for u in [-0.70,-0.46,-0.23,0.0,0.23] for y in [0.15,0.47,0.82]]
+W = W + [(HW,-0.715,y,0.12,0.17) for y in [0.15,0.47,0.82]]
+W = W + [(TN,0.623,y,0.13,0.18) for y in [0.15,0.47,0.82,1.15]]
+W = W + [(TE,-0.75,y,0.09,0.18) for y in [0.15,0.47,0.82,1.15]]
+W = W + [(TS,0.623,y,0.13,0.18) for y in [0.82,1.15]]
+W = W + [(TW,-0.623,1.19,0.13,0.14)]
+W = W + [(WW,u,y,0.12,0.19) for u in [-0.36,-0.12,0.12,0.34] for y in [0.14,0.47]]
+W = W + [(WS,u,0.47,0.1,0.19) for u in [-0.73,-0.515]]
+W = W + [(WS,-0.775,0.13,0.07,0.19)]
+W = W + [(ES,u,0.47,0.1,0.19) for u in [0.515,0.73]]
+W = W + [(ES,0.623,0.12,0.30,0.22)]
+W = W + [(EE,u,y,0.12,0.19) for u in [-0.22,0.04,0.30] for y in [0.14,0.47]]
+
+# ── walls ─────────────────────────────────────────────
+_core = [g(-0.8512,0.395,-0.8816,-0.5472,FOOT,HOUSE), g(0.395,0.8512,-0.8816,-0.3648,FOOT,TOWER),
+  g(-0.8512,-0.395,-0.5472,0.4864,FOOT,BAY), g(0.395,0.8512,-0.3648,0.4864,FOOT,BAY)]
+def parapet(x0,x1,z0,z1,y,t=0.022,h=0.042) = [g(x0,x1,z1-t,z1,y,y+h), g(x0,x1,z0,z0+t,y,y+h), g(x0,x0+t,z0+t,z1-t,y,y+h), g(x1-t,x1,z0+t,z1-t,y,y+h)]
+_par = parapet(-0.8512,0.395,-0.8816,-0.5472,HOUSE) + parapet(0.395,0.8512,-0.8816,-0.3648,TOWER) + parapet(-0.8512,-0.395,-0.5472,0.4864,BAY) + parapet(0.395,0.8512,-0.3648,0.4864,BAY)
+# brick piers at the outer corners
+_piers = [g(x-0.028,x+0.028,z-0.028,z+0.028,FOOT,y) for x,z,y in [(-0.84,0.475,BAY+0.06),(-0.406,0.475,BAY+0.06),(0.406,0.475,BAY+0.06),(0.84,0.475,BAY+0.06),
+  (-0.84,-0.87,HOUSE+0.06),(0.406,-0.376,TOWER+0.06),(0.84,-0.376,TOWER+0.06),(0.406,-0.87,TOWER+0.06),(0.84,-0.87,TOWER+0.06)]]
+# engine bay: two piers and a header around the 0.56 x 0.44 opening, with a stepped gable
+_bay = [g(s*0.3375-0.0575,s*0.3375+0.0575,-0.52,0.48,FOOT,0.66) for s in [-1,1]]
+_bay = _bay + [g(-0.28,0.28,-0.52,0.48,0.47,0.66), g(-0.28,0.28,-0.548,-0.50,FOOT,0.47)]
+_gable = [g(-0.25,0.25,0.43,0.48,0.66,0.745), g(-0.13,0.13,0.43,0.48,0.745,0.80)]
+walls = many(_core + _par + _piers) | mat(color="#b8503f", roughness=0.9)
+bay_walls = many(_bay + _gable) | mat(color="#b8503f", roughness=0.9)
+
+# stone base course, floor bands, coping and lintels
+def band(x0,x1,z0,z1,y0,y1,o=0.008) = [f("S",z1,x0-o,x1+o,-0.01,o,y0,y1), f("N",z0,x0-o,x1+o,-0.01,o,y0,y1), f("W",x0,z0,z1,-0.01,o,y0,y1), f("E",x1,z0,z1,-0.01,o,y0,y1)]
+_base = [f(s,p,a,b,-0.01,0.01,FOOT,0.10) for s,p,a,b in [("W",-0.8512,-0.882,0.486),("E",0.8512,-0.882,0.486),("N",-0.8816,-0.861,0.861),
+  ("S",0.4864,-0.861,-0.723),("S",0.4864,-0.523,-0.385),("S",0.4864,0.385,0.861)]]
+plinth = many(_base) | mat(color="#77726c", roughness=0.9)
+
+def ledge(x0,x1,z0,z1,y) = [g(x0-0.01,x1+0.01,z1-0.028,z1+0.01,y,y+0.018), g(x0-0.01,x1+0.01,z0-0.01,z0+0.028,y,y+0.018),
+  g(x0-0.01,x0+0.028,z0+0.028,z1-0.028,y,y+0.018), g(x1-0.028,x1+0.01,z0+0.028,z1-0.028,y,y+0.018)]
+_cop = ledge(-0.8512,0.385,-0.8816,-0.5472,HOUSE+0.042) + ledge(0.395,0.8512,-0.8816,-0.3648,TOWER+0.042) + ledge(-0.8512,-0.395,-0.5472,0.4864,BAY+0.042) + ledge(0.395,0.8512,-0.3648,0.4864,BAY+0.042)
+_bands = band(0.395,0.8512,-0.8816,-0.3648,1.405,1.43,0.012) + [f(s,p,a,b,-0.01,0.007,0.40,0.422) for s,p,a,b in [("W",-0.8512,-0.882,0.486),("E",0.8512,-0.882,0.486),("N",-0.8816,-0.858,0.858),("S",0.4864,-0.812,-0.434),("S",0.4864,0.434,0.812)]]
+_lint = [f(F[0],F[1],u-w/2-0.012,u+w/2+0.012,-0.006,0.014,y+h,y+h+0.022) for F,u,y,w,h in W]
+_sill = [f(F[0],F[1],u-w/2-0.012,u+w/2+0.012,-0.006,0.022,y-0.016,y) for F,u,y,w,h in W]
+_gcop = [g(-0.265,-0.13,0.42,0.492,0.745,0.762), g(0.13,0.265,0.42,0.492,0.745,0.762), g(-0.145,0.145,0.42,0.492,0.80,0.818), g(-0.40,0.40,0.45,0.494,0.66,0.678)]
+_arch = [g(-0.30,0.30,0.47,0.494,0.47,0.492), g(-0.035,0.035,0.47,0.50,0.465,0.515)]
+trim = many(_cop + _bands + _lint + _sill) | mat(color="#ece2cd", roughness=0.8)
+bay_trim = many(_gcop + _arch) | mat(color="#ece2cd", roughness=0.8)
+
+# ── windows ───────────────────────────────────────────
+windows = many([f(F[0],F[1],u-w/2,u+w/2,-0.006,0.005,y,y+h) for F,u,y,w,h in W]) | mat(color="#557890", roughness=0.1, metallic=0.4)
+def bars(F,u,y,w,h) = [f(F[0],F[1],u-0.005,u+0.005,0,0.009,y,y+h), f(F[0],F[1],u-w/2,u+w/2,0,0.009,y+h*0.62,y+h*0.62+0.009),
+  f(F[0],F[1],u-w/2,u-w/2+0.009,0,0.01,y,y+h), f(F[0],F[1],u+w/2-0.009,u+w/2,0,0.01,y,y+h)]
+joinery = many([p for F,u,y,w,h in W for p in bars(F,u,y,w,h)]) | mat(color="#f4efe4", roughness=0.6)
+
+# ── public door (floor plan: x=-0.623, width 0.17) ────
+service_entries = many([g(-0.708,-0.538,0.48,0.492,FOOT,0.29)]) | mat(color="#29383f", roughness=0.5)
+_dfr = [g(-0.73,-0.708,0.48,0.50,FOOT,0.30), g(-0.538,-0.516,0.48,0.50,FOOT,0.30), g(-0.73,-0.516,0.48,0.50,0.29,0.315), g(-0.627,-0.619,0.49,0.497,FOOT,0.29)]
+service_entries_frame = many(_dfr) | mat(color="#ece2cd", roughness=0.8)
+_canopy = extrude2d([(0,0.375),(0.085,0.335),(0.085,0.318),(0,0.355)], -0.11, 0.11) | rot(90,0,-90) | move(-0.623,-0.4864,0)
+canopy = _canopy | mat(color="#8f2a22", roughness=0.7)
+
+# ── engine bay inside, door and sign ──────────────────
+_inside = [g(-0.28,0.28,-0.50,0.47,0.028,0.036), g(-0.28,0.28,-0.50,-0.492,0.036,0.47), g(-0.28,-0.268,-0.492,0.47,0.036,0.47), g(0.268,0.28,-0.492,0.47,0.036,0.47), g(-0.268,0.268,-0.492,0.46,0.455,0.47)]
+bay_inside = many(_inside) | mat(color="#1b2127", roughness=0.98)
+# the roller door, raised clear of the engines
+_slats = [g(-0.28,0.28,0.452,0.466+(i%2)*0.005,0.385+i*0.0217,0.385+i*0.0217+0.02) for i in range(4)]
+bay_door = many(_slats) | mat(color="#aeb8bd", roughness=0.5, metallic=0.3)
+_jambs = [g(s*0.30-0.02,s*0.30+0.02,0.47,0.502,FOOT,0.47) for s in [-1,1]]
+_beam = [g(-0.385,0.385,0.46,0.492,0.615,0.66)]
+bay_red = many(_jambs + _beam) | mat(color="#d8342a", roughness=0.6)
+sign = g(-0.29,0.29,0.475,0.49,0.522,0.612) | mat(color="#26323a", roughness=0.6)
+lettering = text3d("FIRE STATION", size=0.052, depth=0.008) | rot(90,0,0) | move(0,-0.493,0.567) | mat(color="#f2c94c", roughness=0.4, metallic=0.4)
+_badge = cyl(0.036, 0.012, axis=y, segs=16, at=(0,-0.486,0.722)) | add(cyl(0.017, 0.02, axis=y, segs=6, at=(0,-0.488,0.722)))
+badge = _badge | mat(color="#e0b552", roughness=0.35, metallic=0.6)
+_lamp = [g(s*0.345-0.014,s*0.345+0.014,0.48,0.51,0.37,0.41) for s in [-1,1]]
+lamps = many(_lamp) | mat(color="#ffdf8a", roughness=0.3, emissive=(1.0,0.75,0.35), emission=0.6)
+_beac = [post(s*0.345,0.455,0.018,0.678,0.71) for s in [-1,1]]
+beacons = many(_beac) | mat(color="#ff3b30", roughness=0.25)
+
+# ── drill tower: balconies and ladder, watch room, lantern ──
+_deck = [g(0.8512,0.925,-0.71,-0.43,y,y+0.012) for y in [0.45,0.80,1.15]]
+_rail = [p for y in [0.45,0.80,1.15] for p in [g(0.915,0.925,-0.71,-0.43,y+0.075,y+0.085), g(0.85,0.925,-0.71,-0.70,y+0.075,y+0.085), g(0.85,0.925,-0.44,-0.43,y+0.075,y+0.085)]]
+_stan = [g(0.916,0.924,z,z+0.008,y+0.012,y+0.076) for y in [0.45,0.80,1.15] for z in [-0.71,-0.574,-0.438]]
+_ladder = [g(0.872,0.882,z,z+0.01,0.06,1.23) for z in [-0.535,-0.485]] + [g(0.873,0.881,-0.525,-0.485,y,y+0.007) for y in [0.1+i*0.062 for i in range(18)]]
+ironwork = many(_deck + _rail + _stan + _ladder) | mat(color="#3a4046", roughness=0.6, metallic=0.5)
+_watch = [(s,p,u) for s,p,us in [("S",-0.3648,[0.54,0.71]),("N",-0.8816,[0.54,0.71]),("E",0.8512,[-0.71,-0.53]),("W",0.395,[-0.71,-0.53])] for u in us]
+watch_glass = many([f(s,p,u-0.055,u+0.055,-0.006,0.006,1.47,1.63) for s,p,u in _watch]) | mat(color="#3e5c73", roughness=0.08, metallic=0.5)
+_wfr = [q for s,p,u in _watch for q in [f(s,p,u-0.067,u+0.067,-0.006,0.016,1.63,1.655), f(s,p,u-0.067,u+0.067,-0.006,0.018,1.452,1.47), f(s,p,u-0.005,u+0.005,0,0.01,1.47,1.63)]]
+watch_frame = many(_wfr) | mat(color="#f4efe4", roughness=0.7)
+# hose-hanging doors on the tower, above the roof of the house
+_hose = [f("S",-0.3648,0.55,0.70,-0.006,0.008,0.50,0.70)]
+tower_hatch = many(_hose) | mat(color="#8f2a22", roughness=0.7)
+_lan = [g(0.55,0.70,-0.70,-0.55,TOWER+0.012,TOWER+0.085)]
+lantern = many(_lan) | mat(color="#ece2cd", roughness=0.8)
+_cap = cone(0.135, 0.012, 0.065, segs=4) | rot(0,0,45) | move(0.625, 0.625, TOWER+0.1175)
+lantern_roof = _cap | mat(color="#8f2a22", roughness=0.6)
+_mast = [post(0.625,-0.625,0.005,TOWER+0.14,1.91,6), g(0.625,0.66,-0.628,-0.622,1.885,1.892)]
+mast = many(_mast + [post(0.79,-0.82,0.022,TOWER+0.012,TOWER+0.075), post(0.79,-0.82,0.034,TOWER+0.075,TOWER+0.095)]) | mat(color="#c7ccd0", roughness=0.4, metallic=0.6)
+
+# ── roofs ─────────────────────────────────────────────
+def deck(x0,x1,z0,z1,y) = g(x0+0.018,x1-0.018,z0+0.018,z1-0.018,y,y+0.012)
+_roofs = [deck(-0.8512,0.395,-0.8816,-0.5472,HOUSE), deck(0.395,0.8512,-0.8816,-0.3648,TOWER), deck(-0.8512,-0.395,-0.5472,0.4864,BAY), deck(0.395,0.8512,-0.3648,0.4864,BAY), g(-0.395,0.395,-0.548,0.43,0.66,0.675)]
+roofs = many(_roofs) | mat(color="#737b84", roughness=0.95)
+
+_ac = [(-0.70,0.20,BAY+0.012), (-0.54,0.20,BAY+0.012), (0.56,-0.20,BAY+0.012), (-0.45,-0.72,HOUSE+0.012)]
+_kit = [g(x-0.055,x+0.055,z-0.045,z+0.045,y+0.01,y+0.07) for x,z,y in _ac]
+_kit = _kit + [g(-0.12,0.16,-0.80,-0.64,HOUSE+0.012,HOUSE+0.09), g(0.55,0.72,0.14,0.34,BAY+0.012,BAY+0.085), g(-0.11,0.11,-0.36,-0.22,0.675,0.73)]
+roof_kit = many(_kit) | mat(color="#c9ced1", roughness=0.55, metallic=0.2)
+_sky = [g(x-0.06,x+0.06,z-0.11,z+0.11,y,y+0.024) for x,z,y in [(-0.70,-0.18,BAY+0.012),(-0.54,-0.18,BAY+0.012),(-0.09,0.08,0.675),(0.09,0.08,0.675)]]
+skylights = many(_sky) | mat(color="#86aabd", roughness=0.1, metallic=0.4)
+_fans = [post(x,z,0.03,y+0.07,y+0.079) for x,z,y in _ac]
+_vents = [post(x,z,0.015,y,y+0.075,6) for x,z,y in [(-0.77,-0.72,HOUSE+0.012),(0.26,-0.66,HOUSE+0.012),(0.74,0.02,BAY+0.012),(0.66,0.02,BAY+0.012),(0.24,-0.42,0.675)]]
+roof_drums = many(_fans + _vents) | mat(color="#343a40", roughness=0.7)
+
+# ── ground, driveway and yard (depot-driveway-bay) ────
+# the pavement stops at the bay so the drive shows through
+ground = many([g(-1,1,-1,1,0,0.02), g(-1,-0.315,-1,1,0.02,0.028), g(0.315,1,-1,1,0.02,0.028), g(-0.315,0.315,-1,-0.548,0.02,0.028)]) | mat(color="#cfd4d9", roughness=0.95)
+drive = g(-0.28,0.28,-0.52,1.0,0.02,0.034) | mat(color="#565f70", roughness=0.94)
+kerbs = many([g(s*0.2975-0.0175,s*0.2975+0.0175,0.49,1.0,0.02,0.046) for s in [-1,1]]) | mat(color="#aab0b7", roughness=0.9)
+_marks = [g(s*0.245-0.009,s*0.245+0.009,0.56,0.98,0.033,0.037) for s in [-1,1]]
+paint = many(_marks) | mat(color="#eef0ee", roughness=0.85)
+_haz = [g(-0.26,0.26,0.49,0.535,0.033,0.038), g(-0.009,0.009,0.66,0.84,0.033,0.037)]
+paint_yellow = many(_haz) | mat(color="#fbc02d", roughness=0.8)
+# clear of the sidewalk, which takes the outer 0.26 of a raised lot
+_boll = [post(s*0.355,z,0.016,0.028,0.13) for s in [-1,1] for z in [0.57,0.71]]
+bollards = many(_boll) | mat(color="#fbc02d", roughness=0.6)
+_pole = [post(0.66,0.66,0.008,0.028,0.82,6), post(0.66,0.66,0.028,0.028,0.055)]
+flagpole = many(_pole) | mat(color="#c7ccd0", roughness=0.35, metallic=0.7)
+flag = g(0.668,0.83,0.657,0.663,0.70,0.80) | mat(color="#d8342a", roughness=0.8)
+
+world(color="#c3cfdd")
+light("sun", dir=(-0.4,-0.7,0.75), power=4)
+camera((2.9,-4.0,3.0), (0,0,0.6), fov=34)
+render(size=(1200,900), spp=48)

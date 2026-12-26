@@ -91,6 +91,15 @@ test('public doors face the street, stay in the lot and are reachable from outsi
         assert.equal(map.entranceNear(outside.x, outside.z)?.key, door.key, where);
         assert.ok(!map.hits(outside.x, outside.z, RADIUS, 0.095), where);
         assert.equal(door.floorPlan, plan);
+        // The fire station is modelled: its parts go by their own names, and have their own windows.
+        if (type === BuildingType.FIRE_STATION) {
+          assert.ok(city.group.getObjectByName('fire-station-service-entries'));
+          assert.ok(city.group.getObjectByName('fire-station-walls'));
+          assert.equal(city.group.getObjectByName('walls'), undefined, 'no code-built massing is left');
+          assert.equal(city.group.getObjectByName('service-entries'), undefined, 'no second door');
+          city.clear();
+          continue;
+        }
         assert.ok(city.group.getObjectByName('service-entries'));
         // Public buildings opt out of advertising screens and curtain glazing.
         const walls = city.group.getObjectByName('walls') as import('three').InstancedMesh;
