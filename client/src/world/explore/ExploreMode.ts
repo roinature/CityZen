@@ -13,6 +13,7 @@ import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } f
 import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { SwimTraveller } from './SwimTraveller.js';
+import { CAMERA_SEABED_CLEARANCE, seabedAt } from './UnderwaterEnvironment.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
 import { LandedPlaneStore, PlaneTraveller } from './PlaneTraveller.js';
@@ -117,7 +118,7 @@ interface ModeInfo {
   controls: Control[];
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire']>;
+  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string;
@@ -170,8 +171,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   swim: {
     label: 'Swim', key: '', pick: '', none: 'No water there', internal: true,
-    controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Back'], ['A D', 'Turn'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Stop swimming', touch: [['Sprint', 'shift']],
+    controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Back'], ['A D', 'Turn'], ['C', 'Dive'], ['Space', 'Surface / swim up'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
+    exit: 'Stop swimming', touch: [['Dive', 'dive'], ['Surface', 'action'], ['Sprint', 'shift']],
   },
 };
 
@@ -179,7 +180,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, select, textarea, [contenteditable="true"]');
 
 type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
-const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false, wheelie: false, stoppie: false });
+const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false, wheelie: false, stoppie: false, dive: false });
 /** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
 const TAP_MS = 250;
 const TAP_PX = 5;
@@ -281,6 +282,9 @@ export class ExploreMode {
   private hurtEl: HTMLDivElement;
   /** Soft full-screen fade scrim played when stepping through a building door or taking a lift. */
   private doorFadeEl: HTMLDivElement;
+  /** Subtle blue-teal vignette/tint overlay while the camera is submerged underwater. */
+  private underwaterEl: HTMLDivElement;
+  private underwater = { active: false, depth: 0 };
   private doorFade = 0;
   private lastIndoorTransition = -1;
   /** Smooth 0..1 blend toward wider indoor FOV so rooms feel open and readable. */
@@ -575,6 +579,8 @@ export class ExploreMode {
     this.doorFadeEl = document.createElement('div');
     this.doorFadeEl.className = 'drive-door-fade';
     this.doorFadeEl.style.cssText = 'position:fixed;inset:0;background:#0e1117;pointer-events:none;opacity:0;z-index:25;';
+    this.underwaterEl = document.createElement('div');
+    this.underwaterEl.className = 'drive-underwater';
     // The townspeople and the officers alike can be shot; children are never a target, so shots,
     // blows and the aim assist all pass them by.
     this.gunfire.targets = {
@@ -694,7 +700,7 @@ export class ExploreMode {
     this.wheel.onClose = () => this.releaseControls();
 
     this.hud.append(
-      this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
+      this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
       this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
@@ -1373,6 +1379,21 @@ export class ExploreMode {
     return this.traveller?.kind ?? null;
   }
 
+  /** Whether the explore camera is currently below the water surface, and how deep (world units). */
+  underwaterState(): Readonly<{ active: boolean; depth: number }> {
+    return this.underwater;
+  }
+
+  private setUnderwaterState(active: boolean, depth = 0): void {
+    const d = active ? Math.max(0, depth) : 0;
+    this.underwater.active = active;
+    this.underwater.depth = d;
+    this.underwaterEl.classList.toggle('drive-underwater-on', active);
+    const depthT = active ? Math.min(1, d / 1.8) : 0;
+    this.underwaterEl.style.setProperty('--uw-depth', depthT.toFixed(3));
+    this.sceneManager.setUnderwater(active, d);
+  }
+
   getSession(cityId: string): ExploreSession | null {
     const t = this.traveller;
     if (!t) return null;
@@ -1474,6 +1495,7 @@ export class ExploreMode {
       this.touchButton(label, key, `drive-touch-extra-${i}`)));
     this.setView(0);
     this.hud.dataset.mode = traveller.kind;
+    if (traveller.kind !== 'swim') this.setUnderwaterState(false, 0);
   }
 
   /** Swaps traveller mid-trip, keeping the camera where it is so the cut eases over. */
@@ -1799,6 +1821,7 @@ export class ExploreMode {
     this.healthShown = -1;
     this.wantedEl.hidden = true;
     this.wantedShown = '';
+    this.setUnderwaterState(false, 0);
     this.setBuilding(false);
     this.releaseControls();
     this.scene.remove(traveller.object);
@@ -1863,6 +1886,7 @@ export class ExploreMode {
       aim: this.mouseAim,
       wheelie: k.wheelie,
       stoppie: k.stoppie,
+      dive: k.dive || t.dive,
       lookX: this.look.x,
       lookY: this.look.y,
     }, this.world);
@@ -2040,6 +2064,10 @@ export class ExploreMode {
         break;
       case 'KeyO':
         if (down && !e.repeat) this.garagePending = true;
+        break;
+      case 'KeyC':
+        if (this.traveller.kind === 'swim') k.dive = down;
+        else return;
         break;
       case 'KeyK':
         if (down && !e.repeat) this.crouchPending = true;
@@ -2568,7 +2596,11 @@ export class ExploreMode {
     // The walker places its own camera, clear of walls.
     if (!rigid && traveller.kind !== 'walk') {
       this.orbit.apply(this.shot, traveller.x * CELL_SIZE, traveller.z * CELL_SIZE);
-      position.y = Math.max(position.y, groundAt(position.x / CELL_SIZE, position.z / CELL_SIZE) + 0.1);
+      const camCellX = position.x / CELL_SIZE, camCellZ = position.z / CELL_SIZE;
+      const floorY = traveller instanceof SwimTraveller && this.world.isWater(camCellX, camCellZ)
+        ? seabedAt(this.world, camCellX, camCellZ) + CAMERA_SEABED_CLEARANCE
+        : groundAt(camCellX, camCellZ) + 0.1;
+      position.y = Math.max(position.y, floorY);
     }
     const bore = tunnelRunAt(traveller.x, traveller.z);
     const inBore = bore && traveller.object.position.y < tunnelVaultAt(bore,
@@ -2588,6 +2620,14 @@ export class ExploreMode {
     camera.lookAt(this.camLook);
     if (this.camRoll !== 0) camera.rotateZ(this.camRoll);
     camera.updateMatrixWorld();
+    if (traveller instanceof SwimTraveller) {
+      const cx = camera.position.x / CELL_SIZE, cz = camera.position.z / CELL_SIZE;
+      const waterY = traveller.waterSurfaceAt(camera.position.x, camera.position.z);
+      const submersion = this.world.isWater(cx, cz) ? Math.max(0, waterY - camera.position.y) : 0;
+      this.setUnderwaterState(submersion > 0.002, submersion);
+    } else if (this.underwater.active) {
+      this.setUnderwaterState(false, 0);
+    }
   }
 
   private keepInTunnel(point: THREE.Vector3, bore: TunnelRun): void {

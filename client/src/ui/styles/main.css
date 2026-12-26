@@ -4143,6 +4143,22 @@ body.driving .compass-indicator {
   background: #e0483a;
 }
 
+/* Underwater screen tint, cool blue-teal vignette, and subtle top-down light sheen */
+.drive-underwater {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(110, 224, 240, 0.16) 0%, transparent 52%),
+    radial-gradient(ellipse at center, rgba(10, 96, 128, calc(0.10 + var(--uw-depth, 0) * 0.10)) 36%, rgba(3, 38, 60, calc(0.42 + var(--uw-depth, 0) * 0.22)) 100%);
+}
+
+.drive-underwater-on {
+  opacity: 1;
+}
+
 /* Damage flashes the edges of the view red */
 .drive-hurt {
   position: fixed;

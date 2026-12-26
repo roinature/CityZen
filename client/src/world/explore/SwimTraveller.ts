@@ -6,14 +6,22 @@ import { BoatSpray } from './BoatSpray.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
+import { SEABED_CLEARANCE, UnderwaterBubbles, UnderwaterSeabed, WATER_Y, seabedAt } from './UnderwaterEnvironment.js';
 
-const WATER_Y = 0.012;
 const H = EXPLORE_HUMAN_HEIGHT;
 /** Swimming, sprinting and backing speeds (cells/s), and how quickly they are reached. */
 const SWIM = 0.08;
 const SPRINT = 0.14;
 const BACK = 0.035;
 const ACCEL = 0.25;
+/** Vertical diving and surfacing speeds (world units/s), boosted slightly when sprinting. */
+const DIVE_SPEED = 0.24;
+const DIVE_SPRINT = 0.36;
+const ASCEND_SPEED = 0.28;
+const ASCEND_SPRINT = 0.40;
+const VERTICAL_ACCEL = 1.4;
+/** Peak body pitch while diving nose-down or ascending nose-up (radians). */
+const MAX_DIVE_PITCH = 0.62;
 /** Turning rate (rad/s), a little quicker treading water than swimming. */
 const TURN = 1.8;
 /** Keeps this far from anything solid, in cells: the walker's own radius. */
@@ -44,7 +52,7 @@ export interface Wreck {
   dispose(): void;
 }
 
-/** In the water: swim to a bank and climb out onto it. */
+/** In the water: swim at the surface, dive underwater with C, or climb out onto a bank. */
 export class SwimTraveller implements Traveller {
   readonly kind = 'swim';
   readonly views = ['Chase', 'High'] as const;
@@ -60,7 +68,10 @@ export class SwimTraveller implements Traveller {
   private ownsCharacter = true;
   private ocean: Ocean | null;
   private spray = new BoatSpray();
+  private bubbles = new UnderwaterBubbles();
+  private seabed = new UnderwaterSeabed();
   private splashDebt = 0;
+  private bubbleDebt = 0;
   /** Arm cycle in radians, and how much of the pose is the crawl's. */
   private stroke = 0;
   private moving = 0;
@@ -70,6 +81,12 @@ export class SwimTraveller implements Traveller {
   private wreck: Wreck | null = null;
   /** A splash owed to the sound from jumping in, heard on the next update. */
   private plunge = 0;
+  /** Current depth below the water surface in world units (0 = surface). */
+  private depth = 0;
+  /** Vertical velocity in world units/s (negative = diving down, positive = ascending). */
+  private vy = 0;
+  /** Smoothed body pitch in radians (negative = nose down while diving, positive = nose up ascending). */
+  private divePitch = 0;
 
   constructor(ocean: Ocean | null = null) {
     this.ocean = ocean;
@@ -77,7 +94,27 @@ export class SwimTraveller implements Traveller {
     this.object.add(this.tilt);
     this.tilt.add(this.character.group);
     this.character.group.position.y = -CHEST;
-    this.environment.add(this.spray.points);
+    this.environment.add(this.spray.points, this.bubbles.points, this.seabed.mesh);
+  }
+
+  /** Current depth below the water surface in world units (0 at the surface). */
+  get diveDepth(): number {
+    return this.depth;
+  }
+
+  /** True when the swimmer is submerged beneath the surface. */
+  get isSubmerged(): boolean {
+    return this.depth > 0.04;
+  }
+
+  /** Current body pitch in radians (negative = nose down, positive = nose up). */
+  get pitch(): number {
+    return this.divePitch;
+  }
+
+  /** Water surface elevation in world units at world coordinates (wx, wz). */
+  waterSurfaceAt(wx: number, wz: number): number {
+    return this.waterAt(wx, wz);
   }
 
   /** Takes over the character that climbed out of a car, so it is the same person. */
@@ -125,6 +162,9 @@ export class SwimTraveller implements Traveller {
     [this.x, this.z] = best;
     this.yaw = this.camYaw = resume?.yaw ?? this.yaw;
     this.v = 0;
+    this.depth = 0;
+    this.vy = 0;
+    this.divePitch = 0;
     this.pose(0);
     return true;
   }
@@ -145,7 +185,7 @@ export class SwimTraveller implements Traveller {
     for (const [ox, oz] of [[0, 0], [RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
       if (!world.isWater(x + ox, z + oz)) return false;
     }
-    const y = this.waterAt(x * CELL_SIZE, z * CELL_SIZE);
+    const y = this.waterAt(x * CELL_SIZE, z * CELL_SIZE) - this.depth;
     return !world.obstacles?.hits(x, z, RADIUS, y - 0.05 * H, y + 0.3 * H);
   }
 
@@ -169,16 +209,19 @@ export class SwimTraveller implements Traveller {
     const top = input.forward ? (input.shift ? SPRINT : SWIM) : input.back ? -BACK : 0;
     this.v = approach(this.v, top, ACCEL * dt);
 
+    // Vertical dive (C) and surface/ascend (Space) control with neutral buoyancy underwater.
+    const wantDive = !!input.dive && !input.action;
+    const wantSurface = !!input.action && !input.dive;
+    const targetVy = wantDive
+      ? -(input.shift ? DIVE_SPRINT : DIVE_SPEED)
+      : wantSurface
+        ? (input.shift ? ASCEND_SPRINT : ASCEND_SPEED)
+        : 0;
+    this.vy = approach(this.vy, targetVy, VERTICAL_ACCEL * dt);
+
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const dx = fx * this.v * dt, dz = fz * this.v * dt;
-    // Reaching a bank: climb out onto it and go on foot.
-    if (this.v > 0) {
-      const reach = RADIUS * 2;
-      const bx = this.x + fx * (this.v * dt + reach), bz = this.z + fz * (this.v * dt + reach);
-      if (!world.isWater(bx, bz) && this.standable(world, bx + fx * RADIUS, bz + fz * RADIUS)) {
-        this.handoff = { kind: 'walk', x: bx + fx * RADIUS, z: bz + fz * RADIUS, yaw: this.yaw, exact: true };
-      }
-    }
+
     const before = [this.x, this.z];
     if (this.swimmable(world, this.x + dx, this.z + dz)) {
       this.x += dx;
@@ -192,22 +235,58 @@ export class SwimTraveller implements Traveller {
     }
     this.distance += Math.hypot(this.x - before[0], this.z - before[1]);
 
-    // The arms keep going while treading; they speed up into a crawl on the move.
-    const pace = Math.min(1, Math.abs(this.v) / SWIM);
-    this.moving = THREE.MathUtils.damp(this.moving, Math.abs(top) > 0 || Math.abs(this.v) > 0.01 ? 1 : 0, 3, dt);
+    // Integrate depth and clamp cleanly between the water surface (0) and seabed clearance.
+    const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
+    const surface = this.waterAt(cx, cz);
+    const seabedY = seabedAt(world, this.x, this.z);
+    const maxDepth = Math.max(0, surface - (seabedY + SEABED_CLEARANCE));
+    this.depth -= this.vy * dt;
+    if (this.depth <= 0) {
+      this.depth = 0;
+      if (this.vy > 0) this.vy = 0;
+    } else if (this.depth >= maxDepth) {
+      // Smoothly lift the swimmer as the seabed rises in shallow water near shore.
+      this.depth = maxDepth;
+      if (this.vy < 0) this.vy = 0;
+    }
+
+    // Reaching a bank near the surface: climb out onto it and go on foot.
+    if (this.v > 0 && this.depth <= 0.14) {
+      const reach = RADIUS * 2;
+      const bx = this.x + fx * (this.v * dt + reach), bz = this.z + fz * (this.v * dt + reach);
+      if (!world.isWater(bx, bz) && this.standable(world, bx + fx * RADIUS, bz + fz * RADIUS)) {
+        this.handoff = { kind: 'walk', x: bx + fx * RADIUS, z: bz + fz * RADIUS, yaw: this.yaw, exact: true };
+      }
+    }
+
+    // Smoothly pitch the body nose-down while diving and nose-up while ascending.
+    const pitchTarget = (this.depth > 0.005 || this.vy < -0.01)
+      ? THREE.MathUtils.clamp(this.vy / DIVE_SPEED, -1, 1) * MAX_DIVE_PITCH
+      : 0;
+    this.divePitch = THREE.MathUtils.damp(this.divePitch, pitchTarget, 6, dt);
+    if (Math.abs(this.divePitch) < 1e-4 && pitchTarget === 0) this.divePitch = 0;
+
+    // The arms keep going while treading; they speed up into a stroke when swimming or diving.
+    const verticalEffort = Math.min(1, Math.abs(this.vy) / DIVE_SPEED);
+    const pace = Math.min(1, Math.max(Math.abs(this.v) / SWIM, verticalEffort * 0.85));
+    const active = Math.abs(top) > 0 || Math.abs(this.v) > 0.01 || Math.abs(this.vy) > 0.02 || this.depth > 0.05;
+    this.moving = THREE.MathUtils.damp(this.moving, active ? 1 : 0, 3, dt);
     const sprint = Math.max(0, (Math.abs(this.v) - SWIM) / (SPRINT - SWIM));
     const was = this.stroke;
     this.stroke += Math.PI * 2 * dt * (TREAD_RATE + (STROKE_RATE * (1 + 0.5 * sprint) - TREAD_RATE) * pace) * Math.sign(this.v || 1);
-    // A hand goes in every half cycle: a slap when swimming, a soft slosh treading.
-    if (Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {
-      world.onSplash?.(0.06 + this.moving * (0.12 + 0.12 * pace + 0.15 * sprint) * (0.85 + Math.random() * 0.3));
+    // Surface splashes sound only when near the surface.
+    const surfaceFactor = Math.max(0, 1 - this.depth / 0.14);
+    if (surfaceFactor > 0.05 && Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {
+      world.onSplash?.(surfaceFactor * (0.06 + this.moving * (0.12 + 0.12 * pace + 0.15 * sprint) * (0.85 + Math.random() * 0.3)));
     }
     if (this.plunge) {
       world.onSplash?.(this.plunge);
       this.plunge = 0;
     }
     this.camYaw += angleDelta(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 3));
-    this.splash(dt);
+    this.splash(dt, surfaceFactor);
+    this.emitBubbles(dt, pace);
+    this.seabed.update(dt, this.depth > 0.015, world, this.x, this.z, surface);
     this.pose(dt);
     world.traffic.setPlayer(null);
   }
@@ -221,64 +300,114 @@ export class SwimTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const ocean = this.ocean?.isVisible() ? this.ocean : null;
     const surface = ocean ? ocean.heightAt(cx, cz) : WATER_Y + Math.sin(this.time * 1.9) * 0.003;
-    // Each stroke lifts the head and shoulders a touch; treading bobs gently.
-    const heave = Math.sin(this.stroke * 2) * 0.012 * H * this.moving + Math.sin(this.stroke) * 0.015 * H * (1 - this.moving);
+    const submergeBlend = THREE.MathUtils.clamp(this.depth / 0.14, 0, 1);
+    // Each stroke lifts the head and shoulders a touch at the surface; underwater glides smoothly.
+    const heave = (Math.sin(this.stroke * 2) * 0.012 * H * this.moving + Math.sin(this.stroke) * 0.015 * H * (1 - this.moving)) * (1 - 0.65 * submergeBlend);
     const hasClip = this.character.hasSwimClip;
     const swimDepth = hasClip ? CLIP_SWIM_DEPTH : SWIM_DEPTH;
-    const depth = TREAD_DEPTH + (swimDepth - TREAD_DEPTH) * this.moving;
-    this.object.position.set(cx, surface - depth + heave, cz);
+    const baseDepth = TREAD_DEPTH + (swimDepth - TREAD_DEPTH) * this.moving;
+    this.object.position.set(cx, surface - baseDepth - this.depth + heave, cz);
     this.object.rotation.y = this.yaw;
     if (hasClip) {
-      // The retargeted swim clip is already prone with natural body motion; avoid double-pitching or double-rolling.
-      this.tilt.rotation.z = 0;
+      // The retargeted swim clip is already prone; apply dive/ascend pitch cleanly on top.
+      this.tilt.rotation.z = this.divePitch;
       this.tilt.rotation.x = 0;
     } else {
-      this.tilt.rotation.z = -(TREAD_TILT + (SWIM_TILT - TREAD_TILT) * this.moving);
+      this.tilt.rotation.z = -(TREAD_TILT + (SWIM_TILT - TREAD_TILT) * this.moving) + this.divePitch;
       // Swimming rolls the body from side to side with the stroke.
       this.tilt.rotation.x = Math.sin(this.stroke) * 0.35 * this.moving;
     }
     this.character.swim(this.stroke, this.moving);
-    if (dt) ocean?.stir({ id: PLAYER_HULL, x: cx, z: cz, yaw: this.yaw, halfLength: 0.06, halfBeam: 0.025, v: this.v });
+    if (dt && this.depth < 0.12) {
+      ocean?.stir({ id: PLAYER_HULL, x: cx, z: cz, yaw: this.yaw, halfLength: 0.06, halfBeam: 0.025, v: this.v });
+    }
   }
 
   /** White water: a splash where each hand goes in, a kick behind, rings when treading. */
-  private splash(dt: number): void {
+  private splash(dt: number, surfaceFactor: number): void {
     const pace = Math.min(1.5, Math.abs(this.v) / SWIM);
-    this.splashDebt += (4 + 60 * pace * this.moving) * dt;
-    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
-    const rx = -fz, rz = fx;
-    while (this.splashDebt >= 1) {
-      this.splashDebt -= 1;
-      const front = Math.random() < 0.6;
-      // Hands go in ahead of the head, on the side whose arm is coming over; the feet churn behind.
-      const side = Math.sin(this.stroke) > 0 ? 1 : -1;
-      const along = front ? 0.45 * H : -0.75 * H * this.moving;
-      const across = front ? side * 0.12 * H : (Math.random() - 0.5) * 0.1 * H;
-      const x = (this.x * CELL_SIZE) + fx * along + rx * across, z = (this.z * CELL_SIZE) + fz * along + rz * across;
-      const up = 0.08 + Math.random() * 0.12 * (0.5 + pace);
-      this.spray.emit(x, this.waterAt(x, z), z,
-        (Math.random() - 0.5) * 0.08 + fx * this.v * 0.3, up, (Math.random() - 0.5) * 0.08 + fz * this.v * 0.3,
-        0.005 + Math.random() * 0.006, 0.25 + Math.random() * 0.25);
+    if (surfaceFactor > 0.05) {
+      this.splashDebt += (4 + 60 * pace * this.moving) * surfaceFactor * dt;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      const rx = -fz, rz = fx;
+      while (this.splashDebt >= 1) {
+        this.splashDebt -= 1;
+        const front = Math.random() < 0.6;
+        // Hands go in ahead of the head, on the side whose arm is coming over; the feet churn behind.
+        const side = Math.sin(this.stroke) > 0 ? 1 : -1;
+        const along = front ? 0.45 * H : -0.75 * H * this.moving;
+        const across = front ? side * 0.12 * H : (Math.random() - 0.5) * 0.1 * H;
+        const x = (this.x * CELL_SIZE) + fx * along + rx * across, z = (this.z * CELL_SIZE) + fz * along + rz * across;
+        const up = 0.08 + Math.random() * 0.12 * (0.5 + pace);
+        this.spray.emit(x, this.waterAt(x, z), z,
+          (Math.random() - 0.5) * 0.08 + fx * this.v * 0.3, up, (Math.random() - 0.5) * 0.08 + fz * this.v * 0.3,
+          0.005 + Math.random() * 0.006, 0.25 + Math.random() * 0.25);
+      }
     }
     this.spray.update(dt, (x, z) => this.waterAt(x, z));
   }
 
+  /** Rising streams of tiny air bubbles around the swimmer when submerged. */
+  private emitBubbles(dt: number, pace: number): void {
+    if (this.depth > 0.04) {
+      this.bubbleDebt += (6 + 24 * pace + (Math.abs(this.vy) > 0.04 ? 10 : 0)) * dt;
+      const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
+      const cy = this.waterAt(cx, cz) - this.depth;
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      const rx = -fz, rz = fx;
+      while (this.bubbleDebt >= 1) {
+        this.bubbleDebt -= 1;
+        const fromHead = Math.random() < 0.55;
+        const along = fromHead ? 0.26 * H : -0.45 * H * Math.random();
+        const across = (Math.random() - 0.5) * 0.18 * H;
+        const x = cx + fx * along + rx * across;
+        const z = cz + fz * along + rz * across;
+        const y = cy + (Math.random() - 0.5) * 0.04;
+        this.bubbles.emit(
+          x, y, z,
+          (Math.random() - 0.5) * 0.04 - fx * this.v * 0.15,
+          0.06 + Math.random() * 0.08,
+          (Math.random() - 0.5) * 0.04 - fz * this.v * 0.15,
+          0.006 + Math.random() * 0.012,
+          1.2 + Math.random() * 1.4,
+        );
+      }
+    }
+    this.bubbles.update(dt, (x, z) => this.waterAt(x, z));
+  }
+
   prompt(): string | null {
-    return 'Swimming · reach a bank to climb out';
+    return this.isSubmerged
+      ? 'Underwater · C dive · Space surface'
+      : 'Swimming · C dive · reach a bank to climb out';
   }
 
   gauge(): [string, string] {
-    return [(Math.abs(this.v) * METRES_PER_CELL * 3.6).toFixed(1), 'km/h'];
+    const speed = (Math.abs(this.v) * METRES_PER_CELL * 3.6).toFixed(1);
+    if (this.depth > 0.05) {
+      const depthM = (this.depth * METRES_PER_CELL).toFixed(1);
+      return [speed, `km/h · ${depthM}m deep`];
+    }
+    return [speed, 'km/h'];
   }
 
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     const fx = Math.cos(this.camYaw), fz = -Math.sin(this.camYaw);
-    // The explore camera's orbit turns and zooms this round the swimmer.
-    const [back, up, ahead] = view === 0 ? [0.55, 0.22, 0.5] : [2.2, 2.2, 0.3];
     const surface = this.waterAt(cx, cz);
-    out.position.set(cx - fx * back, surface + up, cz - fz * back);
-    out.look.set(cx + fx * ahead, surface + 0.03, cz + fz * ahead);
+    const submergeT = THREE.MathUtils.clamp(this.depth / 0.22, 0, 1);
+    const targetY = surface - this.depth;
+    // The explore camera's orbit turns and zooms this round the swimmer.
+    const back = view === 0 ? 0.55 : 2.2;
+    const ahead = view === 0 ? 0.5 : 0.3;
+    const up = view === 0
+      ? THREE.MathUtils.lerp(0.22, 0.09, submergeT)
+      : THREE.MathUtils.lerp(2.2, 0.65, submergeT);
+    const lookOffset = view === 0
+      ? THREE.MathUtils.lerp(0.03, 0.01, submergeT) + this.divePitch * 0.14
+      : 0.02;
+    out.position.set(cx - fx * back, targetY + up, cz - fz * back);
+    out.look.set(cx + fx * ahead, targetY + lookOffset, cz + fz * ahead);
     out.rigid = false;
   }
 
@@ -286,6 +415,8 @@ export class SwimTraveller implements Traveller {
     this.wreck?.dispose();
     this.wreck = null;
     this.spray.dispose();
+    this.bubbles.dispose();
+    this.seabed.dispose();
     this.environment.removeFromParent();
     if (this.ownsCharacter) this.character.dispose();
   }
