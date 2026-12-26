@@ -90,6 +90,18 @@ export const BICYCLE_CONTROLS: Control[] = [
   ['Drag', 'Look around'],
   ['Scroll', 'Zoom'],
 ];
+export const MOTORCYCLE_CONTROLS: Control[] = [
+  ['W / ↑', 'Throttle'],
+  ['S / ↓', 'Brake / reverse'],
+  ['A D', 'Steer / lean'],
+  ['Shift', 'Aero tuck'],
+  ['Q', 'Wheelie'],
+  ['F', 'Stoppie'],
+  ['Space', 'Rear brake / slide'],
+  ['E', 'Get off'],
+  ['Drag', 'Look around'],
+  ['Scroll', 'Zoom'],
+];
 export const PARACHUTE_CONTROLS: Control[] = [
   ['W / ↑', 'Glide faster'],
   ['S / ↓', 'Flare / slow'],
@@ -2056,12 +2068,15 @@ export class ExploreMode {
     const skydiving = this.traveller instanceof WalkTraveller && this.traveller.parachuting;
     const deployed = skydiving && (this.traveller as WalkTraveller).parachuteDeployed;
     const bicycle = this.traveller instanceof CarTraveller && this.traveller.isBicycle;
+    const sportbike = this.traveller instanceof CarTraveller && this.traveller.isSportbike;
     const modeControls = skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS)
       : bicycle ? BICYCLE_CONTROLS
+      : sportbike ? MOTORCYCLE_CONTROLS
       : info.controls;
     const title = this.building ? 'Build controls'
       : skydiving ? (deployed ? 'Parachute controls' : 'Skydiving controls')
       : bicycle ? 'Bicycle controls'
+      : sportbike ? 'Motorcycle controls'
       : `${info.label} controls`;
     const rows = this.building ? BUILD_CONTROLS : [...modeControls, ...TRIP_CONTROLS];
     const head = document.createElement('div');
