@@ -1,0 +1,97 @@
+# CityZen AK-74, an original Bob model. Metres, Z up here; the GLB is Y up.
+# Barrel along +X, grip at the origin, bore at z = 0.04. The rifle's right side is -Y here.
+# Five parts, one per finish; scripts/build-ak74.mjs textures and compresses them into ak-74.glb.
+BZ = 0.04
+
+# a side outline (x, z), w thick across
+def side(pts, w) = extrude2d(pts, w) | rot(90, 0, 0) | move(0, w/2, 0)
+# a round bar along x from x0 to x1
+def bar(x0, x1, r, z, y=0, n=16) = cyl(r, x1-x0, axis=x, segs=n, at=((x0+x1)/2, y, z))
+# rivet or pin heads, on both sides
+def pins(pts, half, r=0.0036) = [cyl(r, 0.0024, axis=y, segs=10, at=(x, s*half, z)) for (x,z) in pts for s in (-1,1)]
+
+# ---------------- steel ----------------
+_receiver = side([(-0.095,0.000), (0.085,0.000), (0.095,0.004), (0.262,0.006), (0.262,0.052), (-0.095,0.052)], 0.036)
+  | bevel(all, 0.0015)
+  | cut(box(0.052, 0.006, 0.016, at=(0.122, 0.018, 0.022)))
+  | cut(box(0.052, 0.006, 0.016, at=(0.122, -0.018, 0.022)))
+  | cut(box(0.262, 0.006, 0.0032, at=(0.050, -0.018, 0.0478)))
+  | cut(box(0.262, 0.006, 0.0032, at=(0.050, 0.018, 0.0478)))
+  | cut(box(0.072, 0.010, 0.014, at=(0.140, -0.019, 0.0405)))
+  | cut(box(0.0022, 0.006, 0.048, at=(0.196, -0.018, 0.026)))
+  | cut(box(0.0022, 0.006, 0.048, at=(0.196, 0.018, 0.026)))
+# dust cover: rounded top with pressed ribs
+_cover = side([(-0.088,0.050), (0.185,0.050), (0.185,0.068), (-0.050,0.069), (-0.072,0.065)], 0.033) | bevel(all, 0.006, segs=3)
+_ribs = [box(0.006, 0.034, 0.005, at=(x, 0, 0.0675)) | bevel(all, 0.0015) for x in (-0.030, 0.035, 0.100, 0.145)]
+_button = box(0.010, 0.012, 0.011, at=(-0.091, 0, 0.056)) | bevel(all, 0.002)
+# rear sight block, leaf and notch
+_rsb = side([(0.185,0.048), (0.262,0.048), (0.262,0.070), (0.245,0.078), (0.190,0.076), (0.185,0.070)], 0.030) | bevel(all, 0.002)
+_leaf = side([(0.160,0.080), (0.250,0.078), (0.250,0.083), (0.160,0.086)], 0.012)
+_notch = box(0.007, 0.020, 0.012, at=(0.163, 0, 0.088)) | cut(box(0.02, 0.0045, 0.008, at=(0.163, 0, 0.094)))
+_slider = box(0.012, 0.022, 0.008, at=(0.214, 0, 0.082)) | bevel(all, 0.0015)
+# barrel, gas system and cleaning rod
+_barrel = bar(0.255, 0.700, 0.0095, BZ)
+_trunnion = bar(0.255, 0.272, 0.019, 0.034, n=20)
+_gastube = bar(0.255, 0.500, 0.011, 0.066)
+_gasblock = side([(0.478,0.028), (0.516,0.028), (0.516,0.050), (0.500,0.078), (0.478,0.078)], 0.028) | bevel(all, 0.004)
+_port = bar(0.505, 0.532, 0.007, 0.067, n=12)
+_rod = bar(0.262, 0.690, 0.0033, 0.022, n=8)
+_band = box(0.016, 0.050, 0.046, at=(0.441, 0, 0.033)) | bevel(all, 0.007, segs=2)
+# front sight: block, post and hooded ears
+_fsb = side([(0.622,0.019), (0.664,0.019), (0.664,0.050), (0.652,0.050), (0.650,0.076), (0.634,0.076), (0.630,0.052), (0.622,0.050)], 0.022) | bevel(all, 0.002)
+_ears = pipe(0.0125, 0.0092, 0.013, axis=x, segs=18, at=(0.642, 0, 0.0884)) | cut(box(0.03, 0.010, 0.02, at=(0.642, 0, 0.105)))
+_post = cyl(0.0022, 0.022, segs=8, at=(0.642, 0, 0.087))
+# the two-chamber muzzle brake
+_brake = bar(0.690, 0.770, 0.0145, BZ, n=20)
+  | cut(box(0.016, 0.040, 0.012, at=(0.718, 0, BZ)))
+  | cut(box(0.013, 0.012, 0.030, at=(0.744, 0, BZ+0.010)))
+  | cut(bar(0.740, 0.790, 0.0055, BZ, n=12))
+_collar = bar(0.682, 0.694, 0.0125, BZ)
+# trigger guard, trigger, magazine catch
+_guard = tube([(0.022,0,0.002), (0.024,0,-0.028), (0.034,0,-0.036), (0.074,0,-0.036), (0.083,0,-0.028), (0.086,0,0.002)], 0.0032, segs=8)
+_trigger = tube([(0.050,0,0.004), (0.047,0,-0.012), (0.051,0,-0.022), (0.059,0,-0.028)], 0.0034, segs=8)
+_catch = side([(0.080,0.004), (0.090,0.004), (0.094,-0.034), (0.086,-0.036)], 0.016) | bevel(all, 0.002)
+# right side: charging handle, selector lever. left side: optics rail
+_carrier = box(0.070, 0.008, 0.0095, at=(0.140, -0.014, 0.0405)) | bevel(all, 0.002)
+_handle = cyl(0.0048, 0.024, axis=y, segs=12, at=(0.168, -0.027, 0.0425)) | add(sphere(0.0058, segs=12, rings=6, at=(0.168, -0.0337, 0.0425)))
+_selector = side([(-0.062,0.026), (-0.040,0.036), (0.070,0.024), (0.074,0.014), (0.062,0.012), (-0.040,0.022), (-0.056,0.012)], 0.0055) | move(0, -0.0205, 0) | bevel(all, 0.0012)
+_rail = side([(-0.020,0.020), (0.150,0.020), (0.150,0.040), (-0.020,0.040)], 0.008) | move(0, 0.021, 0) | bevel(all, 0.002)
+_pins = pins([(-0.075,0.012), (-0.040,0.008), (0.020,0.012), (0.066,0.012), (0.232,0.014), (0.232,0.038), (0.252,0.026)], 0.0182)
+# buttplate and sling loops (rear one on the left, front one on the gas block's left)
+_plate = side([(-0.3234,-0.071), (-0.313,-0.072), (-0.313,0.040), (-0.3234,0.038)], 0.040) | bevel(all, 0.003)
+_loop_r = torus(0.0095, 0.0022, segs=16, rings=6) | rot(90,0,0) | move(-0.262, 0, -0.070)
+_loop_f = torus(0.0095, 0.0022, segs=16, rings=6) | move(0.497, 0.0278, 0.038)
+_boss = box(0.016, 0.016, 0.008, at=(0.497, 0.016, 0.038))
+
+worn = join(_carrier, _handle, _selector, _pins, _trigger, _slider, _button)
+steel = join(_receiver, _cover, _ribs, _rsb, _leaf, _notch, _barrel, _trunnion, _gastube, _gasblock, _port,
+  _rod, _band, _fsb, _ears, _post, _brake, _collar, _guard, _catch, _rail,
+  _plate, _loop_r, _loop_f, _boss)
+
+# ---------------- wood ----------------
+_stock = side([(-0.314,-0.072), (-0.250,-0.062), (-0.180,-0.040), (-0.125,-0.018), (-0.094,-0.001), (-0.094,0.047),
+   (-0.140,0.040), (-0.170,0.033), (-0.190,0.036), (-0.250,0.040), (-0.314,0.040)], 0.040) | bevel(all, 0.011, segs=3)
+  | cut(side([(-0.272,-0.012), (-0.262,-0.020), (-0.190,-0.009), (-0.184,-0.001), (-0.194,0.005), (-0.262,-0.002)], 0.014) | move(0, 0.020, 0))
+  | cut(side([(-0.272,-0.012), (-0.262,-0.020), (-0.190,-0.009), (-0.184,-0.001), (-0.194,0.005), (-0.262,-0.002)], 0.014) | move(0, -0.020, 0))
+stock = _stock
+
+grip = side([(-0.026,0.006), (0.022,0.006), (0.020,-0.012), (0.004,-0.030), (-0.022,-0.092), (-0.026,-0.101),
+   (-0.036,-0.103), (-0.064,-0.090), (-0.064,-0.082), (-0.036,-0.020), (-0.036,-0.006)], 0.029) | bevel(all, 0.008, segs=3)
+
+_lower = side([(0.262,0.006), (0.286,0.002), (0.440,0.004), (0.440,0.048), (0.262,0.048)], 0.046) | bevel(all, 0.009, segs=3)
+_swell = [side([(0.300,0.012), (0.420,0.010), (0.428,0.024), (0.305,0.027)], 0.010) | bevel(all, 0.0045, segs=2) | move(0, s*0.022, 0) for s in (-1,1)]
+_upper = side([(0.280,0.056), (0.428,0.056), (0.428,0.076), (0.410,0.082), (0.290,0.083), (0.280,0.078)], 0.036) | bevel(all, 0.008, segs=3)
+  | cut(box(0.024, 0.060, 0.007, at=(0.320, 0, 0.0565)))
+  | cut(box(0.024, 0.060, 0.007, at=(0.388, 0, 0.0565)))
+handguard = join(_lower, _swell, _upper)
+
+# ---------------- bakelite magazine ----------------
+R = 0.42
+def c(a) = (0.119 + R*(1-cos(radians(a))), 0.012 - R*sin(radians(a)))
+def m(a, d) = (c(a)[0] + d*cos(radians(a)), c(a)[1] + d*sin(radians(a)))
+def arc(d, a0, a1) = [m(a0 + (a1-a0)*i/12, d) for i in range(13)]
+_body = side(arc(-0.034, 0, 26.5) + arc(0.034, 26.5, 0), 0.027) | bevel(all, 0.0035, segs=2)
+_rib = [side(arc(d-0.0042, 3, 25) + arc(d+0.0042, 25, 3), 0.036) | bevel(all, 0.0022) for d in (-0.018, 0.000, 0.018)]
+_spine = side(arc(0.031, 2, 26) + arc(0.038, 26, 2), 0.012) | bevel(all, 0.0018)
+_floor = box(0.080, 0.031, 0.009) | bevel(all, 0.002) | rot(0, -26.5, 0) | move(c(27.2)[0], 0, c(27.2)[1])
+magazine = join(_body, _rib, _spine, _floor)

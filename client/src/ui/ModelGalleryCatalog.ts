@@ -24,7 +24,7 @@ interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
 export interface GalleryModel {
   id: string;
   name: string;
-  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Interiors' | 'Props' | 'People' | 'Flora' | 'DLC';
+  category: 'Vehicles' | 'Rail' | 'Aircraft' | 'Boats' | 'Buildings' | 'Infrastructure' | 'Interiors' | 'Props' | 'Weapons' | 'People' | 'Flora' | 'DLC';
   description: string;
   file?: string;
   /** Direct URL for externally mounted assets (e.g. pngcart DLCs). */
@@ -54,13 +54,13 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['daf-xf/daf-xf-2013', 'DAF XF 2013', 'Vehicles', 'A full-size tractor-trailer from the everyday city traffic fleet, with an orange DAF XF cab and matching box trailer.'],
   ['kansai-spirit/kansai-spirit', 'Kansai Spirit 3.0 TDI', 'Vehicles', 'A tall passenger van from the everyday city traffic fleet, with two-tone bodywork and a sliding side door.'],
 
-  ['glock-17/glock-17', 'Glock 17', 'Props', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
-  ['korth-revolver/korth-revolver', 'Korth revolver', 'Props', 'The revolver sold in the gun shop and carried by the player: a Korth Super Sport with a polished stainless steel frame, long compensated barrel, adjustable sights and a dark walnut grip.'],
-  ['uzi/uzi', 'Uzi', 'Props', 'The submachine gun sold in the gun shop and carried by the player: a compact Uzi with its folding stock extended, a suppressor, a vertical foregrip and dark parkerized steel.'],
-  ['ak-74/ak-74', 'AK-74', 'Props', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
-  ['shotgun/shotgun', 'Pump shotgun', 'Props', 'The pump shotgun sold in the gun shop and carried by the player: an Ithaca Model 37 with a blued steel barrel and receiver, a walnut stock and a ribbed walnut pump forend.'],
-  ['awm-sniper/awm-sniper', 'Accuracy International AWM', 'Props', 'The sniper rifle sold in the gun shop and carried by the player: an olive-drab polymer thumbhole chassis and stock, parkerized steel barrel, receiver and muzzle brake, and a matte black sniper scope with blue-green coated lenses mounted on the top rail.'],
-  ['hk-416/hk-416', 'HK416', 'Props', 'The HK416 sold in the gun shop and carried by the player: a tactical 5.56 carbine with a railed handguard, flash hider, telescoping stock and 30-round magazine.'],
+  ['glock-17/glock-17', 'Glock 17', 'Weapons', 'The 9 mm pistol sold in the gun shop and carried by the player: matte black polymer frame, satin gunmetal slide and white-dot iron sights.'],
+  ['korth-revolver/korth-revolver', 'Korth revolver', 'Weapons', 'The revolver sold in the gun shop and carried by the player: a Korth Super Sport with a polished stainless steel frame, long compensated barrel, adjustable sights and a dark walnut grip.'],
+  ['uzi/uzi', 'Uzi', 'Weapons', 'The submachine gun sold in the gun shop and carried by the player: a compact Uzi with its folding stock extended, a suppressor, a vertical foregrip and dark parkerized steel.'],
+  ['ak-74/ak-74', 'AK-74', 'Weapons', 'The rifle sold in the gun shop and carried by the player: a classic AK-74 with laminated wood furniture, parkerized steel receiver and an orange bakelite magazine.'],
+  ['shotgun/shotgun', 'Pump shotgun', 'Weapons', 'The pump shotgun sold in the gun shop and carried by the player: an Ithaca Model 37 with a blued steel barrel and receiver, a walnut stock and a ribbed walnut pump forend.'],
+  ['awm-sniper/awm-sniper', 'Accuracy International AWM', 'Weapons', 'The sniper rifle sold in the gun shop and carried by the player: an olive-drab polymer thumbhole chassis and stock, parkerized steel barrel, receiver and muzzle brake, and a matte black sniper scope with blue-green coated lenses mounted on the top rail.'],
+  ['hk-416/hk-416', 'HK416', 'Weapons', 'The HK416 sold in the gun shop and carried by the player: a tactical 5.56 carbine with a railed handguard, flash hider, telescoping stock and 30-round magazine.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],

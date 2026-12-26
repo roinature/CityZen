@@ -365,11 +365,9 @@ export class ModelGallery {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      // The Pascal Editor's pieces are Draco-compressed.
-      if (entry.file?.startsWith('models/pascal-items/')) {
-        const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
-        loader.setDRACOLoader(this.draco ??= new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
-      }
+      // The guns, the Pascal Editor's pieces and DLC models may be Draco-compressed. The decoder is only fetched for a file that is.
+      const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+      loader.setDRACOLoader(this.draco ??= new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
       const gltf = entry.url
         ? await loader.loadAsync(entry.url)
         : entry.file ? await loader.loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;

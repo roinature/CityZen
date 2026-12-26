@@ -1,42 +1,40 @@
 {
-  "source": "AK-74_pack.fbx",
-  "sourceBytes": 8258556,
-  "packTriangles": 267710,
+  "source": "ak-74.pipe",
   "parts": [
-    "ak74-body",
-    "ak74-grip",
-    "ak74-handguard",
-    "ak74-magazine",
-    "ak74-stock"
+    "steel",
+    "stock",
+    "grip",
+    "handguard",
+    "magazine",
+    "worn"
   ],
-  "sourceTriangles": 18576,
-  "triangles": 18576,
-  "bytes": 63644,
+  "triangles": 6150,
+  "bytes": 56836,
   "compression": "KHR_draco_mesh_compression",
   "compressedWith": "KHR_draco_mesh_compression (glTF-Transform)",
   "boundsMin": [
     -0.3234,
-    -0.2024,
-    -0.0396
+    -0.201,
+    -0.0395
   ],
   "boundsMax": [
     0.77,
-    0.1009,
-    0.0396
+    0.0997,
+    0.0395
   ],
   "muzzle": [
     0.77,
     0.04
   ],
   "axis": "Y-up, barrel along +X, grip origin at (0, 0, 0) (matches createGun('rifle'))",
-  "scale": 1.1614,
   "materials": [
     "AK-74 parkerized steel receiver and barrel",
     "AK-74 laminated wood stock",
     "AK-74 laminated wood pistol grip",
     "AK-74 laminated wood handguard",
-    "AK-74 bakelite magazine"
+    "AK-74 bakelite magazine",
+    "AK-74 worn steel"
   ],
-  "notes": "Classic wooden AK-74 from the pack: parkerized steel receiver and barrel, laminated wood stock, handguard and pistol grip, orange bakelite 30-round magazine, iron sights and muzzle brake.",
-  "license": "No author or license supplied with the source file; redistribution terms unverified."
+  "notes": "Classic wooden AK-74 modelled for CityZen with Bob: parkerized steel receiver and barrel, laminated wood stock, handguard and pistol grip, bakelite 30-round magazine, iron sights and muzzle brake.",
+  "license": "Original CityZen work; no third-party mesh or texture."
 }

@@ -1,4 +1,6 @@
-"""Blender -b --python scripts/convert-ak74.py -- AK-74_pack.fbx [OUTPUT_DIR]
+"""SUPERSEDED: models/ak-74 is now built by scripts/build-ak74.mjs. Running this would overwrite it.
+
+Blender -b --python scripts/convert-ak74.py -- AK-74_pack.fbx [OUTPUT_DIR]
 
 Picks the classic wooden AK-74 out of the supplied pack (receiver/barrel body, wooden
 stock, wooden handguard, wooden pistol grip and bakelite 30-round magazine), gives it
