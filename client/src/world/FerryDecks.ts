@@ -1,28 +1,29 @@
 import * as THREE from 'three';
-import { CELL_SIZE } from '@cityzen/shared';
-import { rampGeometry } from './FoundationRamps.js';
 import { vesselCollision, vesselPoint, type DockedVesselAccess } from './VesselDecks.js';
 
-// Measured from passenger-ferry.pipe, whose constants these mirror. The ferry faces +X;
-// its boarding gate is on the +Z side, and the stair to the sun deck on the -Z side.
-const MAIN_DECK = .0752;
-const SUN_DECK = .1492;
-const STERN = -.437;
-const CABIN_AFT = -.262;
-const SUN_AFT = -.266;
-const UPPER_AFT = -.085;
-const RAIL = .125;
-const SUN_RAIL = .1175;
+// Measured from passenger-ferry.pipe, whose constants these mirror. The ferry is double-ended:
+// turned half round it is the same ship, so everything here holds from either end.
+/** Car deck: open from end to end, three lanes wide. */
+export const FERRY_CAR_DECK = .1014;
+export const FERRY_LANES = [-.25, 0, .25] as const;
+/** Where cars stand in each lane, along the ship. */
+export const FERRY_ROWS = [-1.25, -.75, -.25, .25, .75, 1.25] as const;
+/** The ramps: hinged at the ends of the car deck and stowed nearly upright. */
+export const FERRY_RAMP_HINGE = 1.84;
+export const FERRY_RAMP_LENGTH = .34;
+export const FERRY_RAMP_STOWED = 72 * Math.PI / 180;
+const RAMP_HALF_WIDTH = .39;
+const PASSENGER_DECK = .42;
+const DECK_BEAMS = .396;
+const DECK_END = 1.47;
+const RAIL = .53;
 const RAIL_THICKNESS = .008;
-/** Solid height of the rails: enough to keep a walker in, whatever their drawn height. */
-const GUARD = .09;
-const GATE_X = -.372;
-const GATE_HALF_WIDTH = .054;
-const STAIR = { x0: -.366, x1: -.258, z0: -.116, z1: -.022 };
-const GANGWAY_IN = .124;
-const GANGWAY_OUT = .285;
-const GANGWAY_END = .335;
-const HANDRAIL = .085;
+/** Solid height of rails and side plating: more than a car can climb, whatever their drawn height. */
+const GUARD = .11;
+const HOUSE_LENGTH = 1;
+const HOUSE_WIDTH = .27;
+/** The stair by the bow, on the +Z side; the other is the same turned half round. */
+const STAIR = { x0: .4, x1: .9, z0: .4, z1: .535 };
 
 /** Where a passenger stands, in the ferry's own frame: along, across, and the deck's height. */
 export interface FerryDeckSpot {
@@ -31,97 +32,100 @@ export interface FerryDeckSpot {
   y: number;
 }
 
-/** Amidships on the sun deck, between the benches. */
-export const FERRY_SUN_DECK_SPOT: FerryDeckSpot = { along: -.18, across: 0, y: SUN_DECK };
+/** At the rail of the open deck over the bow, to one side of its flagstaff. */
+export const FERRY_VIEW_SPOT: FerryDeckSpot = { along: 1.34, across: .22, y: PASSENGER_DECK };
 
-/** Where someone at (x, z) stands once the ferry sails: by them on the same deck, or the sun deck from anywhere else. */
-export function ferryDeckSpot(x: number, z: number, ferry: { x: number; z: number; yaw: number }): FerryDeckSpot {
+/** A point in the ferry's own frame: along it and across it. */
+export function ferryLocal(x: number, z: number, ferry: { x: number; z: number; yaw: number }): [number, number] {
   const fx = Math.cos(ferry.yaw), fz = -Math.sin(ferry.yaw);
   const dx = x - ferry.x, dz = z - ferry.z;
-  const along = dx * fx + dz * fz, across = -dx * fz + dz * fx;
-  if (along > STERN && along < CABIN_AFT && across > STAIR.z1 && across < RAIL) {
-    return { along: THREE.MathUtils.clamp(along, -.39, -.305), across: THREE.MathUtils.clamp(across, .025, .08), y: MAIN_DECK };
-  }
-  if (along > STAIR.x1 && along < UPPER_AFT && Math.abs(across) < SUN_RAIL) {
-    return { along: THREE.MathUtils.clamp(along, -.215, -.13), across: THREE.MathUtils.clamp(across, -.045, .045), y: SUN_DECK };
-  }
-  return { ...FERRY_SUN_DECK_SPOT };
+  return [dx * fx + dz * fz, -dx * fz + dz * fx];
 }
 
-export function ferryGangwayLanding(x: number, z: number, yaw: number): [number, number] {
-  return vesselPoint(x, z, yaw, GATE_X, GANGWAY_END - .015);
+/** How far a point is from the ferry's side; 0 aboard. */
+export function ferryDistance(x: number, z: number, ferry: { x: number; z: number; yaw: number }): number {
+  const [along, across] = ferryLocal(x, z, ferry);
+  return Math.hypot(Math.max(0, Math.abs(along) - FERRY_RAMP_HINGE), Math.max(0, Math.abs(across) - RAIL));
 }
 
-/** The aft deck, the stair and the sun deck of a moored ferry, and a gangway from the terminal's finger pier. */
+/** Where on the passenger deck someone at (x, z) stands once the ferry sails; null for someone not aboard. */
+export function ferryDeckSpot(x: number, z: number, ferry: { x: number; z: number; yaw: number }): FerryDeckSpot | null {
+  const [along, across] = ferryLocal(x, z, ferry);
+  if (Math.abs(along) > DECK_END || Math.abs(across) > RAIL) return null;
+  const end = Math.sign(along) || 1, side = Math.sign(across) || 1;
+  if (Math.abs(along) > HOUSE_LENGTH + .05) {
+    return { along: end * THREE.MathUtils.clamp(Math.abs(along), 1.16, 1.4), across: THREE.MathUtils.clamp(across, -.46, .46), y: PASSENGER_DECK };
+  }
+  // Beside the house, clear of it and of the rail round the stair.
+  return { along, across: side * .335, y: PASSENGER_DECK };
+}
+
+/** A spot on the quay the ramp comes down on. */
+export function ferryRampLanding(x: number, z: number, yaw: number): [number, number] {
+  return vesselPoint(x, z, yaw, FERRY_RAMP_HINGE + FERRY_RAMP_LENGTH + .06, 0);
+}
+
+/** Angle of the lowered bow ramp above the horizontal, for its tip to rest on a quay at `quay` above the ferry's base. */
+export function ferryRampAngle(quay: number): number {
+  return Math.asin(THREE.MathUtils.clamp((quay + .004 - FERRY_CAR_DECK) / FERRY_RAMP_LENGTH, -.6, .6));
+}
+
+/** Height of what a car or walker is on, above the ferry's base: car deck, lowered bow ramp, then the quay. */
+export function ferryRoadHeight(along: number, quay: number): number {
+  const tip = FERRY_RAMP_HINGE + FERRY_RAMP_LENGTH;
+  if (along <= FERRY_RAMP_HINGE) return FERRY_CAR_DECK;
+  if (along >= tip) return quay;
+  return THREE.MathUtils.lerp(FERRY_CAR_DECK, quay, (along - FERRY_RAMP_HINGE) / FERRY_RAMP_LENGTH);
+}
+
+/** The decks and stairs of a moored ferry, with its bow ramp down on the quay. */
 export function createDockedFerryAccess(
   x: number, z: number, yaw: number, waterY: number, pierY: number,
 ): DockedVesselAccess {
   const { base, boxes, add } = vesselCollision(x, z, yaw, waterY);
-  const pier = pierY - base;
-  const deck = (x0: number, x1: number, z0: number, z1: number, y: number) =>
-    add(x0, x1, z0, z1, y, true, y - .008);
-  const wall = (x0: number, x1: number, z0: number, z1: number, bottom: number, top: number) =>
-    add(x0, x1, z0, z1, top, false, bottom);
-  const guard = (x0: number, x1: number, z0: number, z1: number, y: number) => wall(x0, x1, z0, z1, y, y + GUARD);
-  const gate0 = GATE_X - GATE_HALF_WIDTH, gate1 = GATE_X + GATE_HALF_WIDTH;
-
-  deck(STERN, CABIN_AFT, -RAIL - .004, RAIL + .004, MAIN_DECK);
-  guard(STERN, STERN + RAIL_THICKNESS, -RAIL, RAIL, MAIN_DECK);
-  guard(STERN, CABIN_AFT, -RAIL - RAIL_THICKNESS, -RAIL, MAIN_DECK);
-  guard(STERN, gate0, RAIL, RAIL + RAIL_THICKNESS, MAIN_DECK);
-  guard(gate1, CABIN_AFT, RAIL, RAIL + RAIL_THICKNESS, MAIN_DECK);
-  wall(CABIN_AFT, .25, -.12, .12, MAIN_DECK - .01, .142);
-
-  add(STAIR.x0, STAIR.x1, STAIR.z0, STAIR.z1, SUN_DECK, true, MAIN_DECK - .01, { low: MAIN_DECK, dirX: 1, dirZ: 0 });
-  deck(SUN_AFT, UPPER_AFT, -.123, .123, SUN_DECK);
-  for (const side of [-1, 1]) {
-    const inner = side * SUN_RAIL, outer = side * (SUN_RAIL + RAIL_THICKNESS);
-    guard(SUN_AFT, UPPER_AFT, Math.min(inner, outer), Math.max(inner, outer), SUN_DECK);
-  }
-  guard(SUN_AFT, SUN_AFT + RAIL_THICKNESS, STAIR.z1 + .004, SUN_RAIL, SUN_DECK);
-  wall(UPPER_AFT, .24, -.101, .101, SUN_DECK - .01, .21);
-  // Benches face each other from along the rails.
-  wall(-.238, -.098, .088, SUN_RAIL, SUN_DECK, SUN_DECK + .07);
-  wall(-.164, -.098, -SUN_RAIL, -.088, SUN_DECK, SUN_DECK + .07);
-
-  const low = Math.min(MAIN_DECK, pier);
-  add(gate0, gate1, GANGWAY_IN, GANGWAY_OUT, Math.max(MAIN_DECK, pier), true, low - .012,
-    { low, dirX: 0, dirZ: pier >= MAIN_DECK ? 1 : -1 });
-  deck(gate0, gate1, GANGWAY_OUT - .005, GANGWAY_END, pier);
-
-  const group = new THREE.Group();
-  group.name = 'ferry-gangway';
-  group.position.set(x * CELL_SIZE, waterY, z * CELL_SIZE);
-  group.rotation.y = yaw;
-  group.scale.setScalar(CELL_SIZE);
-  const aluminum = new THREE.MeshStandardMaterial({ color: 0x9aabb0, roughness: .56, metalness: .3 });
-  const ramp = new THREE.Mesh(rampGeometry([{
-    startX: gate1, startZ: GANGWAY_IN, dirX: 0, dirZ: 1, outX: -1, outZ: 0,
-    length: GANGWAY_OUT - GANGWAY_IN, landing: GANGWAY_END - GANGWAY_OUT, width: GATE_HALF_WIDTH * 2,
-    low: MAIN_DECK + .002, top: pier + .002, bottom: low - .006,
-  }]).scale(1 / CELL_SIZE, 1, 1 / CELL_SIZE), aluminum);
-  ramp.receiveShadow = true;
-  group.add(ramp);
-  const beam = (a: THREE.Vector3, b: THREE.Vector3) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .0025, a.distanceTo(b), 6), aluminum);
-    mesh.position.copy(a).add(b).multiplyScalar(.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    group.add(mesh);
+  const quay = pierY - base;
+  /** Everything but the ramp is there twice, the second turned half round. */
+  const twice = (x0: number, x1: number, z0: number, z1: number, place: (x0: number, x1: number, z0: number, z1: number, turned: number) => void) => {
+    place(x0, x1, z0, z1, 1);
+    place(-x1, -x0, -z1, -z0, -1);
   };
-  const start = GANGWAY_IN + .012, end = GANGWAY_OUT - .01;
-  const yAt = (across: number) => THREE.MathUtils.mapLinear(across, GANGWAY_IN, GANGWAY_OUT, MAIN_DECK, pier);
-  for (const edge of [gate0, gate1]) {
-    for (const across of [start, end]) {
-      beam(new THREE.Vector3(edge, yAt(across), across), new THREE.Vector3(edge, yAt(across) + HANDRAIL, across));
-    }
-    for (const height of [HANDRAIL / 2, HANDRAIL]) {
-      beam(new THREE.Vector3(edge, yAt(start) + height, start), new THREE.Vector3(edge, yAt(end) + height, end));
-    }
+  const walls = (x0: number, x1: number, z0: number, z1: number, bottom: number, top: number) =>
+    twice(x0, x1, z0, z1, (a, b, c, d) => add(a, b, c, d, top, false, bottom));
+
+  // Car deck. It has no underside, so that cars count it as ground.
+  add(-FERRY_RAMP_HINGE, FERRY_RAMP_HINGE, -.55, .55, FERRY_CAR_DECK, true);
+  // Side plating, stepping in towards the ends.
+  const plating = FERRY_CAR_DECK + GUARD;
+  for (const [x0, x1, inner] of [[-1.2, 1.2, .55], [1.2, 1.5, .515], [1.5, 1.7, .465], [1.7, FERRY_RAMP_HINGE, .41]]) {
+    walls(x0, x1, inner, inner + .03, FERRY_CAR_DECK - .01, plating);
+    if (x0 > 0) walls(-x1, -x0, inner, inner + .03, FERRY_CAR_DECK - .01, plating);
+  }
+  // The stern ramp stands raised.
+  add(-FERRY_RAMP_HINGE - .03, -FERRY_RAMP_HINGE, -.44, .44, .42, false, FERRY_CAR_DECK - .01);
+
+  // Stairs, walled off from the cars on one side and the sea on the other.
+  twice(STAIR.x0, STAIR.x1, STAIR.z0, STAIR.z1, (a, b, c, d, turned) =>
+    add(a, b, c, d, PASSENGER_DECK, true, FERRY_CAR_DECK - .01, { low: FERRY_CAR_DECK, dirX: -turned, dirZ: 0 }));
+  walls(STAIR.x0, STAIR.x1, STAIR.z0 - RAIL_THICKNESS, STAIR.z0, FERRY_CAR_DECK, PASSENGER_DECK + GUARD);
+  walls(STAIR.x0, STAIR.x1, STAIR.z1, STAIR.z1 + .015, FERRY_CAR_DECK, PASSENGER_DECK + GUARD);
+  walls(STAIR.x1, STAIR.x1 + RAIL_THICKNESS, STAIR.z0 - RAIL_THICKNESS, RAIL, DECK_BEAMS, PASSENGER_DECK + GUARD);
+
+  // Passenger deck, open over the stairs.
+  add(-DECK_END, DECK_END, -STAIR.z0, STAIR.z0, PASSENGER_DECK, true, DECK_BEAMS);
+  twice(-DECK_END, STAIR.x0, STAIR.z0, .54, (a, b, c, d) => add(a, b, c, d, PASSENGER_DECK, true, DECK_BEAMS));
+  twice(STAIR.x1, DECK_END, STAIR.z0, .54, (a, b, c, d) => add(a, b, c, d, PASSENGER_DECK, true, DECK_BEAMS));
+  walls(-DECK_END, DECK_END, RAIL, RAIL + RAIL_THICKNESS, DECK_BEAMS, PASSENGER_DECK + GUARD);
+  walls(DECK_END, DECK_END + RAIL_THICKNESS, -RAIL, RAIL, DECK_BEAMS, PASSENGER_DECK + GUARD);
+  add(-HOUSE_LENGTH, HOUSE_LENGTH, -HOUSE_WIDTH, HOUSE_WIDTH, .62, false, DECK_BEAMS);
+  for (const side of [-1, 1]) {
+    walls(HOUSE_LENGTH, HOUSE_LENGTH + .085, side * .16 - .085, side * .16 + .085, PASSENGER_DECK, PASSENGER_DECK + .08);
   }
 
-  return { group, boxes, pierY, dispose() {
-    group.removeFromParent();
-    for (const child of group.children) if (child instanceof THREE.Mesh) child.geometry.dispose();
-    aluminum.dispose();
-  } };
+  add(FERRY_RAMP_HINGE, FERRY_RAMP_HINGE + FERRY_RAMP_LENGTH, -RAMP_HALF_WIDTH, RAMP_HALF_WIDTH, Math.max(FERRY_CAR_DECK, quay), true, undefined,
+    { low: Math.min(FERRY_CAR_DECK, quay), dirX: quay >= FERRY_CAR_DECK ? 1 : -1, dirZ: 0 });
+
+  // The ramp is the ship's own, so there is nothing more to draw.
+  const group = new THREE.Group();
+  group.name = 'ferry-access';
+  return { group, boxes, pierY, dispose() { group.removeFromParent(); } };
 }

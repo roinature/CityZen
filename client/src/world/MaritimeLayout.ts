@@ -16,6 +16,20 @@ export const FREIGHT_BERTH_GAP = .74;
 export const FREIGHT_BAY_OFFSETS = [.18, -.175] as const;
 export const FREIGHT_CRANE_LIFT = 1.1;
 export const MARITIME_DECK_TOP = .064;
+/** From the quay out to the middle of a moored ferry: its bow ramp spans the gap. */
+export const FERRY_BERTH_OUT = 2.14;
+/** Lot of the ferry terminal, in the moored ferry's frame (along it, and across to starboard): where cars wait and go. */
+export const FERRY_YARD = {
+  /** Middle of each lane cars wait in, and of the first and second car in it. */
+  lanes: [-.42, -.63, -.84],
+  waits: [3, 3.43],
+  /** Way ashore from the ramp. */
+  exitLane: .14,
+  /** Vehicle hall, with a way in for cars off the ferry and one out for cars to it. */
+  hall: { along0: 2.74, along1: 4.1, across0: .52, across1: 1.44 },
+  portalIn: 3.08,
+  portalOut: 3.9,
+} as const;
 
 export interface MaritimeSlot {
   suffix: string;
@@ -26,6 +40,8 @@ export interface MaritimeSlot {
   kinds: readonly BoatKind[];
   /** Staging point and unit bow direction in the model's along/out coordinates. */
   approach?: { along: number; out: number };
+  /** Staging distances to fall back on where the water is narrower. */
+  nearer?: readonly number[];
   bow?: { along: number; out: number };
 }
 
@@ -69,7 +85,10 @@ export function maritimeSlots(type: BuildingType, superyachtAccess = true): read
         kinds: ['cargo'],
       }));
     case BuildingType.WATERFRONT_FERRY: return [
-      { suffix: 'slip', alongOffset: 0, outDist: .78, bowIn: true, kinds: ['ferry'] },
+      {
+        suffix: 'slip', alongOffset: 0, outDist: FERRY_BERTH_OUT, bowIn: true,
+        approach: { along: 0, out: 7 }, nearer: [6, 5], bow: { along: 0, out: -1 }, kinds: ['ferry'],
+      },
     ];
     case BuildingType.WATERFRONT_DOCK: return [
       { suffix: 'pier', alongOffset: .05, outDist: .68, bowIn: false, kinds: ['fishing', 'yacht', 'sailboat'] },
@@ -85,5 +104,7 @@ export function maritimeDeckExtent(type: BuildingType, superyachtAccess = true):
     return { width: MARINA_FINGER_REACH * 2, length: superyachtAccess ? MARINA_OUTER_PIER_END : MARINA_PIER_LENGTH };
   }
   if (type === BuildingType.WATERFRONT_PORT) return { width: CARGO_QUAY_WIDTH, length: CARGO_QUAY_LENGTH };
+  // The slip itself: other boats keep out of it.
+  if (type === BuildingType.WATERFRONT_FERRY) return { width: 3, length: 4 };
   return undefined;
 }

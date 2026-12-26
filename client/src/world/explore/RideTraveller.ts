@@ -5,7 +5,7 @@ import type { ExploreWorld } from './ExploreWorld.js';
 import { METRES_PER_CELL, angleDelta, type CameraShot, type ExploreInput, type Handoff, type Traveller } from './types.js';
 import { groundAt } from '../ground.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { ferryDeckSpot, FERRY_SUN_DECK_SPOT, type FerryDeckSpot } from '../FerryDecks.js';
+import { ferryDeckSpot, FERRY_VIEW_SPOT, type FerryDeckSpot } from '../FerryDecks.js';
 import { PASSENGER_FERRY_MODEL } from '../PassengerFerry.js';
 import { PlayerFigure } from './PlayerFigure.js';
 
@@ -81,10 +81,20 @@ export class RideTraveller implements Traveller {
     this.owner = vessel ? world.boats : world.traffic;
     this.owner.setRiding(target);
     this.world = world;
-    this.deck = from && target.mesh.name === PASSENGER_FERRY_MODEL ? ferryDeckSpot(from.x, from.z, target) : null;
+    this.deck = null;
+    if (from && target.mesh.name === PASSENGER_FERRY_MODEL) {
+      this.deck = ferryDeckSpot(from.x, from.z, target) ?? this.viewSpot(world);
+    }
     this.measure(target.mesh);
+    this.yaw = target.yaw;
     this.follow();
     this.camYaw = this.yaw;
+  }
+
+  /** The best place on deck: over the bow, which on a moored ferry is the end away from the quay. */
+  private viewSpot(world: ExploreWorld | null): FerryDeckSpot {
+    const moored = !!this.target && !!world?.boats.canStepAshore(this.target);
+    return { ...FERRY_VIEW_SPOT, along: FERRY_VIEW_SPOT.along * (moored ? -1 : 1) };
   }
 
   /** Whether the player stands on an open deck, in view, rather than sitting inside. */
@@ -113,7 +123,7 @@ export class RideTraveller implements Traveller {
   private standOnDeck(dt: number): void {
     const mesh = this.target!.mesh;
     // The model may only finish loading once under way.
-    if (this.vessel && mesh.name === PASSENGER_FERRY_MODEL) this.deck ??= { ...FERRY_SUN_DECK_SPOT };
+    if (this.vessel && mesh.name === PASSENGER_FERRY_MODEL) this.deck ??= this.viewSpot(this.world);
     else this.deck = null;
     if (!this.deck) {
       this.passenger?.dispose();
@@ -143,6 +153,12 @@ export class RideTraveller implements Traveller {
 
   private follow(): void {
     const t = this.target!;
+    if (this.deck && Math.abs(angleDelta(this.yaw, t.yaw)) > 2) {
+      // The ferry has changed ends to sail off: the player stays where they stand, looking the same way.
+      this.deck.along *= -1;
+      this.deck.across *= -1;
+      if (this.view === 1) this.lookYaw += angleDelta(t.yaw, this.yaw);
+    }
     this.x = t.x;
     this.z = t.z;
     this.yaw = t.yaw;
@@ -182,11 +198,11 @@ export class RideTraveller implements Traveller {
   /** On foot beside the car, or at the helm of your own boat out on the water. */
   private getOut(world: ExploreWorld): void {
     if (this.deck && this.target && world.boats.canStepAshore(this.target)) {
-      // The gangway is out: carry on on foot from the same spot on deck.
+      // The ramp is down: carry on on foot from the same spot on deck.
       const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
       const { along, across } = this.deck;
       this.handoff = {
-        kind: 'walk', x: this.x + fx * along - fz * across, z: this.z + fz * along + fx * across, yaw: this.yaw, exact: true,
+        kind: 'walk', x: this.x + fx * along - fz * across, z: this.z + fz * along + fx * across, y: this.deck.y, yaw: this.yaw, exact: true,
       };
       return;
     }
@@ -197,7 +213,7 @@ export class RideTraveller implements Traveller {
   prompt(): string | null {
     if (!this.deck || !this.target) return null;
     return this.world?.boats.canStepAshore(this.target)
-      ? 'At the ferry terminal · E: step off'
+      ? this.world.boats.isLoadingCars?.(this.target) ? 'Cars are driving on and off · E: step off' : 'At the ferry terminal · E: step off'
       : 'Aboard the ferry · it calls at a terminal next';
   }
 

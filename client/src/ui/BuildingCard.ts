@@ -151,7 +151,7 @@ const VEHICLE_ICONS: Record<string, string> = {
 
 const BOAT_LABELS: Record<BoatKind, string> = {
   cargo: 'Cargo Ship',
-  ferry: 'Passenger Ferry',
+  ferry: 'Car Ferry',
   sailboat: 'Sailboat',
   yacht: 'Motor Yacht',
   superyacht: 'Superyacht',

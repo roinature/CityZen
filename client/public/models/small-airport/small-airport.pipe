@@ -1,0 +1,219 @@
+# CityZen Small Airport, 5x3 cells. Game units (1 = 12 m). Runway on the +Z side in game (-Y here). Ground on z=0.
+# Glazing is opaque on purpose: a Bob material named "glass" would export transmission, a second scene pass in three.js.
+# tier1_/tier2_/tier3_ parts belong to upgrade levels 1-3; the rest is the base airport.
+# Helpers take game coordinates: x across, z towards the runway, y up.
+def g(x0,x1,z0,z1,y0,y1) = box(x1-x0, z1-z0, y1-y0, at=((x0+x1)/2, -(z0+z1)/2, (y0+y1)/2))
+def rev(L) = [L[len(L)-1-i] for i in range(len(L))]
+def many(L) = L[0] | add(L[1:])
+def post(x,z,r,y0,y1,n=6) = cyl(r, y1-y0, segs=n, at=(x,-z,(y0+y1)/2))
+def oct(x,z,r0,r1,y0,y1,n=8) = cone(r0, r1, y1-y0, segs=n) | rot(0,0,180/n) | move(x,-z,(y0+y1)/2)
+# profile (x,y) run from z0 to z1; profile (z,y) run from x0 to x1; plan (x,z) from y0 to y1
+def alongz(p,z0,z1) = extrude2d(p, z0, z1) | rot(90,0,0)
+def alongx(p,x0,x1) = extrude2d(p, -x1, -x0) | rot(90,0,-90)
+def plan(p,y0,y1) = extrude2d([(q[0],-q[1]) for q in p], y0, y1)
+
+# lettering: polylines on a 0..1 by 0..1.6 grid, drawn as mitred strokes w wide and d deep, k units per grid step
+def dirn(a,b) = ((b[0]-a[0])/sqrt((b[0]-a[0])**2+(b[1]-a[1])**2), (b[1]-a[1])/sqrt((b[0]-a[0])**2+(b[1]-a[1])**2))
+def stroke(a,b,w,d) = extrude2d([(a[0]-dirn(a,b)[0]*w*0.4+dirn(a,b)[1]*w, a[1]-dirn(a,b)[1]*w*0.4-dirn(a,b)[0]*w), (b[0]+dirn(a,b)[0]*w*0.4+dirn(a,b)[1]*w, b[1]+dirn(a,b)[1]*w*0.4-dirn(a,b)[0]*w), (b[0]+dirn(a,b)[0]*w*0.4-dirn(a,b)[1]*w, b[1]+dirn(a,b)[1]*w*0.4+dirn(a,b)[0]*w), (a[0]-dirn(a,b)[0]*w*0.4-dirn(a,b)[1]*w, a[1]-dirn(a,b)[1]*w*0.4+dirn(a,b)[0]*w)], 0, d)
+def glyph(p,x,k,w,d) = [stroke((x+p[i][0]*k,p[i][1]*k),(x+p[i+1][0]*k,p[i+1][1]*k),w,d) for i in range(len(p)-1)]
+OO = [(0.3,0),(0.7,0),(1,0.35),(1,1.25),(0.7,1.6),(0.3,1.6),(0,1.25),(0,0.35),(0.3,0)]
+NINE = [(0.1,0),(0.65,0),(1,0.4),(1,1.25),(0.7,1.6),(0.3,1.6),(0,1.3),(0,1.0),(0.3,0.7),(1,0.7)]
+TWO = [(1,0),(0,0),(1,1.0),(1,1.3),(0.7,1.6),(0.3,1.6),(0,1.3)]
+SEVEN = [(0,1.6),(1,1.6),(0.35,0)]
+AA = [(0,0),(0.5,1.6),(1,0)]
+PP = [(0,0),(0,1.6),(0.75,1.6),(1,1.35),(1,0.95),(0.75,0.7),(0,0.7)]
+
+LAWN = 0.035
+APRON = 0.046
+TAXI = 0.050
+RUNWAY = 0.055
+PAINT = 0.0605
+
+# ── ground ────────────────────────────────────────────
+lawn = g(-2.5,2.5,-1.5,1.5,0,LAWN) | mat("lawn", color="#769a50", roughness=0.95)
+_pads = [g(-1.7,1.7,-0.9,0.06,0.01,APRON), g(-1.3,0.62,-1.48,-0.88,0.01,APRON-0.003), g(-2.02,-1.6,-1.2,-0.76,0.01,APRON-0.002), g(1.68,2.12,-1.32,-0.72,0.01,APRON-0.002)]
+concrete = many(_pads) | mat("concrete", color="#a4acb6", roughness=0.9)
+_joints = [g(x-0.004,x+0.004,-0.68,0.055,0.03,APRON+0.002) for x in [-1.36,-1.02,-0.68,-0.34,0,0.34,0.68,1.02,1.36]] + [g(-1.695,1.695,z-0.004,z+0.004,0.03,APRON+0.002) for z in [-0.44,-0.19]]
+joints = many(_joints) | mat("concrete_joints", color="#8b939c", roughness=0.95)
+
+runway = g(-2.35,2.35,0.24,1.26,0.01,RUNWAY) | mat("runway", color="#37444c", roughness=0.92)
+_flare = [(0.2+0.14*(1-cos(radians(a))), 0.10+0.15*sin(radians(a))) for a in [0,22,45,67,90]]
+def taxi(cx) = plan([(cx-0.2,-0.06)] + [(cx-p[0],p[1]) for p in _flare] + [(cx+p[0],p[1]) for p in rev(_flare)] + [(cx+0.2,-0.06)], 0.01, TAXI)
+taxiways = many([taxi(-1.3), taxi(1.3)]) | mat("taxiway", color="#4d5a62", roughness=0.92)
+# tyre rubber where the wheels come down
+_rub = [g(s*1.38+a,s*1.38+b,0.75+t,0.75+t+w,0.03,RUNWAY+0.0025) for s in [-1,1] for a,b,t,w in [(-0.34,0.30,-0.115,0.035),(-0.26,0.38,-0.07,0.022),(-0.36,0.24,0.075,0.035),(-0.22,0.34,0.05,0.02)]]
+rubber_marks = many(_rub) | mat("rubber_marks", color="#2c363c", roughness=0.95)
+
+# ── markings ──────────────────────────────────────────
+def pw(x0,x1,z0,z1) = g(x0,x1,z0,z1,0.04,PAINT)
+_white = [pw(x-0.12,x+0.12,0.74,0.76) for x in [-1.14,-0.76,-0.38,0,0.38,0.76,1.14]]
+_white = _white + [pw(-2.31,2.31,z-0.009,z+0.009) for z in [0.285,1.215]]
+_white = _white + [pw(s*2.16-0.11,s*2.16+0.11,0.75+k*0.052-0.014,0.75+k*0.052+0.014) for s in [-1,1] for k in [-7,-6,-5,-4,-3,-2,2,3,4,5,6,7]]
+_white = _white + [pw(s*1.36-0.13,s*1.36+0.13,0.75+t*0.23-0.035,0.75+t*0.23+0.035) for s in [-1,1] for t in [-1,1]]
+_n09 = many(glyph(OO,-0.155,0.125,0.014,0.02) + glyph(NINE,0.03,0.125,0.014,0.02)) | move(0,-0.1,0) | rot(0,0,-90) | move(-1.79,-0.75,PAINT-0.02)
+_n27 = many(glyph(TWO,-0.155,0.125,0.014,0.02) + glyph(SEVEN,0.03,0.125,0.014,0.02)) | move(0,-0.1,0) | rot(0,0,90) | move(1.79,-0.75,PAINT-0.02)
+paint_white = many(_white + [_n09,_n27]) | mat("paint_white", color="#eceee9", roughness=0.8)
+def arc(cx,cz,r,a0,a1,y,w=0.007,n=6) = plan([(cx+(r+w)*cos(radians(a0+(a1-a0)*i/n)), cz+(r+w)*sin(radians(a0+(a1-a0)*i/n))) for i in range(n+1)] + [(cx+(r-w)*cos(radians(a1+(a0-a1)*i/n)), cz+(r-w)*sin(radians(a1+(a0-a1)*i/n))) for i in range(n+1)], 0.04, y)
+YA = 0.0515
+YT = 0.055
+_yel = [g(-1.14,1.14,-0.007,0.007,0.04,YA)]
+_yel = _yel + [arc(-1.14,0.16,0.16,180,270,YT), arc(1.14,0.16,0.16,270,360,YT)]
+_yel = _yel + [g(s*1.3-0.007,s*1.3+0.007,0.16,0.30,0.04,PAINT) for s in [-1,1]]
+_yel = _yel + [g(s*1.3-0.19,s*1.3+0.19,z,z+0.009,0.04,YT) for s in [-1,1] for z in [0.115,0.135]]
+_yel = _yel + [g(x-0.006,x+0.006,-0.36,0,0.04,YA) for x in [0.2,-1.1]] + [g(x-0.06,x+0.06,-0.372,-0.36,0.04,YA) for x in [0.2,-1.1]]
+paint_yellow = many(_yel) | mat("paint_yellow", color="#e8b320", roughness=0.8)
+
+# ── terminal: glazed hall under a rising roof between two low wings ──
+T0 = -1.2
+T1 = 0
+H0 = -0.88
+H1 = -0.32
+def hy(z) = 0.405 + 0.115*((z+1.40)/0.80) + 0.022*sin(pi*(z+1.40)/0.80)
+_zs = [-1.40+0.80*i/8 for i in range(9)]
+_hzs = [-1.33+0.60*i/6 for i in range(7)]
+_hall = alongx([(-0.73,0.03)] + [(z,hy(z)+0.004) for z in rev(_hzs)] + [(-1.33,0.03)], H0, H1)
+_hall = _hall - g(H0+0.03,H1-0.03,-0.75,-0.65,0.06,hy(-0.73)-0.012)
+_wings = [g(T0,H0+0.01,-1.33,-0.72,0.03,0.30), g(H1-0.01,T1,-1.33,-0.72,0.03,0.30)]
+_par = [g(a,b,-0.74,-0.70,0.30,0.325) for a,b in [(T0-0.02,H0),(H1,T1+0.02)]] + [g(a,b,-1.35,-1.31,0.30,0.325) for a,b in [(T0-0.02,H0),(H1,T1+0.02)]] + [g(T0-0.02,T0+0.02,-1.31,-0.74,0.30,0.325), g(T1-0.02,T1+0.02,-1.31,-0.74,0.30,0.325)]
+walls = many([_hall] + _wings) | mat("walls", color="#eceff1", roughness=0.8)
+
+_roof = alongx([(z,hy(z)) for z in _zs] + [(z,hy(z)+0.024) for z in rev(_zs)], H0-0.045, H1+0.045)
+_can = [g(H0-0.05,H1+0.05,-0.72,-0.615,0.232,0.248), g(H0+0.08,H1-0.08,-1.445,-1.32,0.215,0.23)]
+roof_accent = many([_roof] + _par + _can) | mat("roof_accent", color="#90a4ae", roughness=0.55, metallic=0.25)
+_deck = [g(T0+0.02,H0,-1.31,-0.74,0.29,0.306), g(H1,T1-0.02,-1.31,-0.74,0.29,0.306)]
+roof_deck = many(_deck) | mat("roof_deck", color="#69737b", roughness=0.95)
+
+# glass: (x0,x1,sill,head) on the runway side (z=-0.72), and on the street side (z=-1.33)
+_wf = [(-1.15,-0.93),(-0.27,-0.05)]
+_glass = [g(H0+0.02,H1-0.02,-0.752,-0.742,0.05,hy(-0.73)-0.008)]
+_glass = _glass + [g(a,b,-0.73,-0.714,0.12,0.24) for a,b in _wf] + [g(a,b,-1.336,-1.32,0.14,0.24) for a,b in _wf]
+_glass = _glass + [g(-0.72,-0.48,-1.336,-1.32,APRON,0.205), g(-0.80,-0.40,-1.336,-1.32,0.26,0.36)]
+_glass = _glass + [g(T0-0.006,T0+0.01,z-0.07,z+0.07,0.14,0.24) for z in [-1.18,-0.88]] + [g(T1-0.01,T1+0.006,z-0.07,z+0.07,0.14,0.24) for z in [-1.18,-0.88]]
+
+_mull = [g(x-0.005,x+0.005,-0.746,-0.728,0.05,hy(-0.73)-0.004) for x in [H0+0.03+0.0833*i for i in range(1,6)]]
+_mull = _mull + [g(H0+0.02,H1-0.02,-0.746,-0.730,y-0.005,y+0.005) for y in [0.215,0.36]]
+_mull = _mull + [g(x-0.004,x+0.004,-0.72,-0.709,0.12,0.24) for a,b in _wf for x in [a+0.073,a+0.147]]
+_mull = _mull + [g(a-0.008,b+0.008,-0.72,-0.703,0.108,0.12) for a,b in _wf]
+_mull = _mull + [g(-0.604,-0.596,-1.341,-1.33,APRON,0.205), g(-0.604,-0.596,-1.341,-1.33,0.26,0.36)]
+frames = many(_mull) | mat("frames", color="#f7f9fa", roughness=0.6)
+_col = [post(x,-0.63,0.009,0.04,0.235) for x in [H0-0.03,-0.71,-0.49,H1+0.03]] + [post(x,-1.43,0.008,0.04,0.217) for x in [H0+0.10,H1-0.10]]
+_hvac = [g(-1.12,-0.98,-1.15,-1.02,0.30,0.36), g(-0.22,-0.10,-1.18,-1.07,0.30,0.355), g(-0.20,-0.12,-0.94,-0.88,0.30,0.335)] + [post(-1.05,-1.085,0.045,0.355,0.368,8), post(-1.08,-0.88,0.014,0.30,0.35)]
+_K = 0.034
+_ltr = [(AA,0),([(0.22,0.6),(0.78,0.6)],0),([(0.5,0),(0.5,1.6)],1),(PP,2),([(0.5,0.7),(1,0)],2),(PP,3),(OO,4),(PP,5),([(0.5,0.7),(1,0)],5),([(0,1.6),(1,1.6)],6),([(0.5,1.6),(0.5,0)],6)]
+_sign = many([p for q in _ltr for p in glyph(q[0],-0.156+[0,0.035,0.070,0.122,0.174,0.226,0.278][q[1]],_K,0.0042,0.010)]) | rot(90,0,0) | move(-0.60,0.622,0.252)
+
+# ── hangar: arched steel shell, sliding doors part open ─────────────
+AR = 1.0833
+AY = -0.6333
+def bow(r,n=10,a=30.5) = [(1.2+r*sin(radians(-a+2*a*i/n)), AY+r*cos(radians(-a+2*a*i/n))) for i in range(n+1)]
+_body = alongz([(0.655,0.03)] + bow(AR) + [(1.745,0.03)], -1.32, -0.60) - g(0.79,1.61,-1.27,-0.5,0.035,0.285)
+_annex = g(1.73,1.93,-1.24,-0.86,0.03,0.215)
+hangar_walls = many([_body,_annex]) | mat("hangar_walls", color="#d5dde3", roughness=0.75, metallic=0.1)
+_vault = alongz(bow(AR-0.004) + rev(bow(AR+0.016)), -1.345, -0.575)
+_ribs = [alongz(bow(AR+0.010) + rev(bow(AR+0.024)), z-0.007, z+0.007) for z in [-1.338,-1.15,-0.96,-0.77,-0.582]]
+hangar_roof = many([_vault, g(1.72,1.95,-1.26,-0.84,0.215,0.232)] + _ribs) | mat("hangar_roof", color="#3b6ea5", roughness=0.5, metallic=0.35)
+hangar_dark = (g(0.792,1.608,-1.268,-0.612,0.036,0.283) - g(0.802,1.598,-1.258,-0.5,0.050,0.273)) | mat("hangar_dark", color="#263238", roughness=0.95)
+_door = [(0.78,0.975,-0.602),(0.845,1.04,-0.588),(1.425,1.62,-0.602),(1.36,1.555,-0.588)]
+_doors = [g(a,b,z,z+0.011,APRON-0.004,0.292) for a,b,z in _door]
+_drib = [g(a+0.01,b-0.01,z+0.009,z+0.015,y,y+0.008) for a,b,z in _door for y in [0.10,0.155]]
+_rails = [g(0.76,1.64,-0.606,-0.574,0.288,0.302)]
+_glass = _glass + [g(a+0.02,b-0.02,z+0.006,z+0.0135,0.205,0.25) for a,b,z in _door]
+_glass = _glass + [g(1.76,1.84,-0.866,-0.853,0.12,0.18), g(1.924,1.936,-1.17,-0.93,0.12,0.18)]
+hangar_doors = many(_doors + _drib) | mat("hangar_doors", color="#8fa3b1", roughness=0.6, metallic=0.3)
+
+# ── control tower ─────────────────────────────────────
+TX = -1.8
+TZ = -0.99
+_shaft = [oct(TX,TZ,0.128,0.10,0.03,0.63), oct(TX,TZ,0.10,0.172,0.625,0.70), g(TX-0.17,TX+0.17,TZ-0.16,TZ+0.16,0.03,0.17)]
+_cabsill = oct(TX,TZ,0.146,0.152,0.71,0.745)
+tower_concrete = many(_shaft + [_cabsill]) | mat("tower_concrete", color="#cfd8dc", roughness=0.85)
+_cab = oct(TX,TZ,0.148,0.178,0.74,0.872)
+_glass = _glass + [g(TX-0.018,TX+0.018,TZ+0.07,TZ+0.123,0.21,0.58), g(TX+0.15,TX+0.176,TZ-0.09,TZ+0.03,0.09,0.14), g(TX-0.10,TX-0.01,TZ+0.15,TZ+0.166,0.09,0.14)]
+glass = many(_glass) | mat("glazing", color="#39718c", roughness=0.12, metallic=0.35)
+cab_glass = _cab | mat("cab_glazing", color="#4fb3d9", roughness=0.1, metallic=0.3)
+_ang = [22.5+45*i for i in range(8)]
+def cabpt(a,r,y) = (TX+r*cos(radians(a)), -TZ+r*sin(radians(a)), y)
+_cm = [tube([cabpt(a,0.149,0.738), cabpt(a,0.180,0.876)], r=0.006, segs=4) for a in _ang]
+_cap = [oct(TX,TZ,0.21,0.215,0.868,0.888), oct(TX,TZ,0.20,0.12,0.887,0.918), oct(TX,TZ,0.205,0.205,0.698,0.712), g(TX-0.18,TX+0.18,TZ-0.17,TZ+0.17,0.17,0.182)]
+_rail = [tube([cabpt(_ang[i],0.198,y), cabpt(_ang[(i+1)%8],0.198,y)], r=0.0035, segs=4) for i in range(8) for y in [0.742,0.77]]
+_rp = [post(TX+0.198*cos(radians(a)),TZ-0.198*sin(radians(a)),0.0035,0.71,0.772,4) for a in _ang]
+_tdoor = [g(TX+0.03,TX+0.09,TZ+0.15,TZ+0.168,APRON,0.145)]
+_shaftband = [g(TX-0.021,TX+0.021,TZ+0.06,TZ+0.126,y,y+0.012) for y in [0.30,0.40,0.49]]
+dark_metal = many(_cm + _cap + _tdoor + _rails + [_sign] + [g(1.86,1.91,-0.866,-0.852,APRON,0.165)] + _shaftband) | mat("dark_metal", color="#455a64", roughness=0.5, metallic=0.4)
+_ant = [post(TX+0.13,TZ+0.02,0.004,0.90,1.03,4), post(TX-0.12,TZ-0.06,0.004,0.90,1.05,4)]
+
+# ── windsock, fuel tank, small steelwork ──────────────
+WX = 2.15
+WZ = -0.18
+_sock = [(0.012,0.035),(0.044,0.032),(0.076,0.028),(0.108,0.024),(0.140,0.020)]
+def sk(i) = cone(_sock[i][1], _sock[i][1]-0.004, 0.032, segs=8) | rot(0,90+7,0) | move(WX+_sock[i][0]+0.016, -WZ, 0.392-0.12*(_sock[i][0]))
+_circle = pipe(0.13,0.112,0.02,segs=16,at=(WX,-WZ,0.032))
+white_gear = many([sk(1), sk(3), _circle]) | mat("white_gear", color="#f3f4f2", roughness=0.7)
+_tank = [cyl(0.062,0.30,axis=y,segs=12,at=(2.03,1.06,0.135))]
+_wedge = [post(WX,WZ,0.006,0.03,0.425), post(WX,WZ,0.012,0.03,0.05)]
+_saddle = [g(1.985,2.075,z-0.014,z+0.014,0.04,0.09) for z in [-1.16,-0.96]] + [g(1.995,2.065,-0.83,-0.78,0.04,0.15)]
+metal = many(_rail + _rp + _col + _hvac + _ant + _wedge + _saddle) | mat("metal", color="#aab4ba", roughness=0.45, metallic=0.45)
+_cart = [g(-0.56,-0.47,-0.575,-0.515,0.062,0.072), g(-0.44,-0.35,-0.575,-0.515,0.062,0.072)]
+_bags = [g(-0.55,-0.52,-0.568,-0.53,0.072,0.105), g(-0.515,-0.48,-0.56,-0.522,0.072,0.095), g(-0.43,-0.395,-0.567,-0.525,0.072,0.10)]
+_cone = [cone(0.012,0.002,0.032,segs=6,at=(x,-z,APRON+0.016)) for x,z in [(-0.2,-0.36),(0.6,-0.36),(0.2,-0.66)]]
+orange = many([sk(0), sk(2), sk(4)] + _cone + _bags) | mat("orange", color="#f26a35", roughness=0.75)
+_tug = [g(-0.32,-0.225,-0.575,-0.515,0.062,0.095), g(-0.32,-0.29,-0.57,-0.52,0.095,0.125)]
+yellow_gear = many(_tug + _cart) | mat("yellow_gear", color="#e9b52c", roughness=0.6)
+
+# ── aircraft: light twin with a T-tail, nose towards the runway ─────
+def ring(r,off,n=10) = [(r*cos(2*pi*i/n), off+r*1.08*sin(2*pi*i/n)) for i in range(n)]
+_sec = [(-0.29,0.010,0.030),(-0.20,0.026,0.016),(-0.09,0.043,0.004),(0.04,0.046,0.002),(0.13,0.043,0.0),(0.19,0.034,-0.006),(0.24,0.022,-0.012),(0.27,0.008,-0.015)]
+def hull(k) = loft([(s[0],ring(s[1]+k,s[2])) for s in _sec], segs=10) | rot(90,0,0) | move(0,0,0.142)
+_wing = extrude2d([(0,-0.045),(0.36,0.0),(0.365,0.035),(0.352,0.05),(0,0.065)], -0.006, 0.006) | rot(0,-4,0) | move(0,0,0.112)
+def both(p) = p | mirror(x)
+_nac = cyl(0.021,0.15,axis=y,segs=8,at=(0.135,-0.03,0.124)) | add(cone(0.021,0.006,0.03,segs=8) | rot(90,0,0) | move(0.135,-0.12,0.124))
+_stab = extrude2d([(-0.115,0.0),(-0.11,-0.02),(0,-0.045),(0.11,-0.02),(0.115,0.0),(0,0.022)], -0.004, 0.004) | move(0,0.285,0.262)
+_body_p = many([hull(0), both(_wing), both(_nac)])
+_glz = intersect(hull(0.0018), many([g(-0.1,0.1,0.135,0.185,0.158,0.25), g(-0.1,0.1,0.085,0.122,0.150,0.176), g(-0.1,0.1,0.030,0.062,0.150,0.176), g(-0.1,0.1,-0.025,0.007,0.150,0.176)]))
+_stripe = intersect(hull(0.0015), g(-0.1,0.1,-0.235,0.235,0.128,0.139))
+_fin = alongx([(-0.195,0.165),(-0.255,0.262),(-0.312,0.262),(-0.288,0.165)], -0.006, 0.006)
+_tips = both(g(0.354,0.364,-0.052,-0.004,0.130,0.156))
+_liv = many([_stripe, _fin, _stab, _tips])
+_wheels = many([both(cyl(0.018,0.014,axis=x,segs=8,at=(0.135,-0.0,APRON+0.018))), cyl(0.015,0.012,axis=x,segs=8,at=(0,-0.19,APRON+0.015))])
+_legs = many([both(cyl(0.005,0.05,segs=4,at=(0.135,-0.0,0.09))), cyl(0.005,0.06,segs=4,at=(0,-0.19,0.09))])
+def blade(a) = box(0.006,0.004,0.062) | move(0,0,0.034) | rot(0,a,0) | move(0.135,-0.137,0.124)
+_props = both(many([blade(20),blade(140),blade(260)]))
+_drk = many([_wheels,_props])
+def at1(p) = p | move(0.2,0.32,0)
+def at2(p) = p | move(-1.1,0.27,0)
+plane_white = many([at1(_body_p)] + _tank) | mat("plane_white", color="#f7f8f8", roughness=0.4) | smooth(40)
+plane_blue = at1(_liv) | mat("plane_blue", color="#1e88e5", roughness=0.45)
+plane_glass = at1(_glz) | mat("plane_glazing", color="#1d3340", roughness=0.15, metallic=0.3)
+_tugw = [cyl(0.012,0.066,axis=y,segs=6,at=(x,0.545,0.058)) for x in [-0.54,-0.49,-0.42,-0.37,-0.30,-0.245]]
+black = many([at1(_drk), at1(_legs)] + _tugw) | mat("black", color="#20262a", roughness=0.8)
+
+# ── airfield lights ───────────────────────────────────
+def lamp(x,z,y=LAWN) = cone(0.011,0.006,0.03,segs=6,at=(x,-z,y+0.013))
+lamp_white = many([lamp(-2.1+0.525*i,z) for i in range(9) for z in [0.205,1.295] if not (z<0.5 and abs(abs(-2.1+0.525*i)-1.3)<0.36)]) | mat("lamp_white", color="#fff3d2", roughness=0.4, emissive="#fff3d2", emission=0.4)
+lamp_blue = many([lamp(s*1.3+t,0.075) for s in [-1,1] for t in [-0.225,0.225]] + [lamp(s*1.725,z) for s in [-1,1] for z in [-0.55,-0.25,0.04]]) | mat("lamp_blue", color="#3f7dff", roughness=0.4, emissive="#3f7dff", emission=0.4)
+red = many([post(TX,TZ,0.007,0.91,1.09), post(TX-0.12,TZ-0.06,0.009,1.045,1.06), cyl(0.0635,0.03,axis=y,segs=12,at=(2.03,1.06,0.135))] + [post(2.03,-0.805,0.015,0.15,0.165)]) | mat("red", color="#e0483f", roughness=0.5)
+
+# ── level 1: second aircraft ──────────────────────────
+tier1_plane_white = at2(_body_p) | mat("plane_white", color="#f7f8f8", roughness=0.4) | smooth(40)
+tier1_plane_red = at2(_liv) | mat("plane_red", color="#c62828", roughness=0.45)
+tier1_plane_glass = at2(_glz) | mat("plane_glazing", color="#1d3340", roughness=0.15, metallic=0.3)
+tier1_black = at2(many([_drk,_legs])) | mat("black", color="#20262a", roughness=0.8)
+
+# ── level 2: radome, approach lights, localizer ───────
+tier2_radome = revolve([(0,0.905),(0.05,0.905),(0.082,0.945),(0.09,0.985),(0.078,1.025),(0.045,1.055),(0,1.066)], segs=12) | move(TX,-TZ,0) | mat("white_gear", color="#f3f4f2", roughness=0.7) | smooth(50)
+tier2_lamp_green = many([g(s*2.39-0.012,s*2.39+0.012,0.75+k*0.09-0.014,0.75+k*0.09+0.014,0.03,0.068) for s in [-1,1] for k in [-5,-4,-3,-2,-1,0,1,2,3,4,5]]) | mat("lamp_green", color="#5fd06a", roughness=0.4, emissive="#5fd06a", emission=0.4)
+tier2_localizer = many([g(s*2.455-0.006,s*2.455+0.006,0.45,1.05,0.105,0.117) for s in [-1,1]] + [g(s*2.455-0.005,s*2.455+0.005,z-0.005,z+0.005,0.03,0.15) for s in [-1,1] for z in [0.46,0.61,0.75,0.89,1.04]]) | mat("orange", color="#f26a35", roughness=0.75)
+
+# ── level 3: boarding lounge between terminal and hangar ────
+L0 = 0.0
+L1 = 0.60
+tier3_glass = g(L0+0.01,L1-0.012,-1.308,-0.792,0.075,0.29) | mat("lounge_glazing", color="#6fbcdc", roughness=0.12, metallic=0.3)
+_lf = [g(L0,L1,-1.32,-0.78,0.03,0.08)] + [g(x-0.006,x+0.006,z-0.006,z+0.006,0.07,0.292) for x in [0.03,0.144,0.258,0.372,0.486,0.592] for z in [-0.788,-1.312]] + [g(0.586,0.598,z-0.006,z+0.006,0.07,0.292) for z in [-1.14,-0.96]] + [g(L0,L1,z-0.005,z+0.005,0.205,0.215) for z in [-0.788,-1.312]]
+tier3_frames = many(_lf) | mat("frames", color="#f7f9fa", roughness=0.6)
+tier3_roof = many([g(L0,L1+0.025,-1.345,-0.735,0.288,0.306), g(L0+0.08,L1-0.08,-1.24,-0.88,0.300,0.325)]) | mat("roof_accent", color="#90a4ae", roughness=0.55, metallic=0.25)
+tier3_door = g(0.26,0.37,-0.796,-0.777,APRON,0.205) | mat("dark_metal", color="#455a64", roughness=0.5, metallic=0.4)
+
+world(top="#a9c8e8", horizon="#dfe8ee", strength=0.7)
+light("sun", dir=(0.45,0.75,-0.95), power=3)
+camera((3.3,-4.6,3.1), (0,-0.02,0.05), fov=38)
+render(size=(1400,900), spp=48, ground=false)

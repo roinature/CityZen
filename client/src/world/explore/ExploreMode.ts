@@ -1521,7 +1521,7 @@ export class ExploreMode {
             this.world, handoff.x, handoff.z, handoff.parachute.y,
             handoff.parachute.vx, handoff.parachute.vz, handoff.parachute.yaw,
           ), true)
-        : candidate.place(this.world, handoff.x, handoff.z, true, handoff.exact ? { yaw: handoff.yaw } : undefined);
+        : candidate.place(this.world, handoff.x, handoff.z, true, handoff.exact ? { yaw: handoff.yaw, y: handoff.y } : undefined);
       if (ok) {
         next = candidate;
         break;
@@ -1533,7 +1533,8 @@ export class ExploreMode {
       next.enterCharacter(old.takeCharacter());
     } else if (old instanceof WalkTraveller && next instanceof SwimTraveller) {
       next.acceptCharacter(old.takeCharacter().character);
-      next.splashIn();
+      if (handoff.plunge) next.plungeIn(handoff.plunge);
+      else next.splashIn();
     } else if (old instanceof WalkTraveller && next instanceof RideTraveller && next.onDeck) {
       next.acceptCharacter(old.takeCharacter().character);
     } else if ((old instanceof CarTraveller || old instanceof SwimTraveller || old instanceof RideTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
@@ -1894,7 +1895,8 @@ export class ExploreMode {
     }, this.world);
     this.tapFire = false;
     const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
-    this.world.boats.setDeckWalker(onFoot ? { x: onFoot.x, z: onFoot.z, y: onFoot.object.position.y / CELL_SIZE } : null);
+    const ashore = onFoot ?? (this.traveller instanceof CarTraveller ? this.traveller : null);
+    this.world.boats.setDeckWalker(ashore ? { x: ashore.x, z: ashore.z, y: ashore.object.position.y / CELL_SIZE, driving: !onFoot } : null);
     this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot, this.traveller);
     this.signs.update(this.traveller);
     this.gunfire.update(dt);

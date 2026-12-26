@@ -413,7 +413,7 @@ test('cargo gangways connect both quays to the ship viewing deck and back', asyn
   }
 });
 
-test('the ferry terminal can be walked from the shore, and its ferry boarded up to the sun deck and back', async () => {
+test('the ferry terminal can be walked from the shore, and its ferry boarded up to the passenger deck and back', async () => {
   const { BoatManager } = await import('../src/world/BoatManager.ts');
   const { createServiceModel, modelObstacles } = await import('../src/world/ServiceModels.ts');
   const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
@@ -443,13 +443,13 @@ test('the ferry terminal can be walked from the shore, and its ferry boarded up 
     ferry.mesh.name = 'passenger-ferry'; // Node has no model loader; the decks are the model's.
     for (let i = 0; i < 2400 && ferry.phase !== 'docked'; i++) boats.update(.05, state);
     assert.equal(ferry.phase, 'docked');
-    assert.ok(boats.canStepAshore(ferry));
-
     const world = new ExploreWorld({} as never, boats, {} as never, () => pier);
     world.sync(state);
     const walker = Object.create(WalkTraveller.prototype);
-    // From the street behind the terminal, past the cabin, out along the finger, over the gangway and up the stair.
-    const route = [[3.9, 0], [2.7, 0], [2.7, 1.25], [1.3, 1.25], [1.3, .316], [-.372, .316], [-.372, .06], [-.38, -.069], [-.24, -.069], [-.2, 0], [-.135, 0]];
+    for (let i = 0; i < 40; i++) boats.update(.05, state); // The ramp comes down.
+    // From the street behind the terminal, down the road, over the ramp and up the stair by the bow, then right round the deck.
+    const route = [[5.3, 0], [2.3, 0], [1.6, .3], [1.1, .462], [.95, .466], [.35, .466], [.3, .335], [-1.2, .335], [-1.3, -.4], [-1, -.335], [.3, -.335], [1.25, -.3], [1.3, 0]];
+    assert.ok(boats.canStepAshore(ferry));
     let feet = .01;
     const follow = (path: number[][]) => {
       for (let i = 1; i < path.length; i++) {
@@ -464,12 +464,33 @@ test('the ferry terminal can be walked from the shore, and its ferry boarded up 
       }
     };
     follow(route);
-    assert.ok(Math.abs(feet - (.012 + .1492)) < 1e-6, 'stands on the sun deck');
-    for (const [along, side] of [[-.43, 0], [-.39, -.12], [-.29, .12], [-.2, .11], [-.09, 0]]) {
+    assert.ok(Math.abs(feet - (.012 + .42)) < 1e-6, 'stands on the passenger deck');
+    for (const [along, side, deck] of [
+      [1.46, 0, .42], [0, .52, .42], [0, -.52, .42], [.9, 0, .42], [.65, .4, .42], // rails, house and the stair's guard
+      [0, .56, .1014], [-1.84, 0, .1014], [1.6, .48, .1014], // plating and the raised stern ramp
+    ]) {
       const [x, z] = vesselPoint(ferry.x, ferry.z, ferry.yaw, along, side);
-      assert.equal(walker.blocked(world, x, z, along > -.27 ? .1612 : .0872), true, `rail or wall at ${along}, ${side}`);
+      assert.equal(walker.blocked(world, x, z, .012 + deck), true, `rail or wall at ${along}, ${side}`);
     }
     follow(route.slice().reverse());
+
+    // By car: from the street onto the car deck, right through to its far end, without going through the water.
+    const driver = new CarTraveller(false);
+    Object.assign(driver, { halfLength: .17, halfWidth: .075, top: .13 });
+    const put = (along: number, snap: boolean) => {
+      [driver.x, driver.z] = vesselPoint(ferry.x, ferry.z, ferry.yaw, along, 0);
+      driver.yaw = ferry.yaw + Math.PI;
+      (driver as any).settle(world, snap ? 0 : .02, snap);
+    };
+    put(4.5, true);
+    for (let along = 4.5; along >= -1.5; along -= .01) {
+      put(along, false);
+      assert.equal((driver as any).contacts(world, driver.x, driver.z, driver.yaw), 0, `${facing}, pad ${padY}: car blocked at ${along.toFixed(2)}`);
+      assert.equal((driver as any).depth(world), 0, `${facing}, pad ${padY}: car in the water at ${along.toFixed(2)}`);
+    }
+    assert.ok(Math.abs((driver as any).floor - (.012 + .1014)) < 1e-6, 'on the car deck');
+    assert.ok(Math.abs(driver.getOut().y! - (.012 + .1014)) < 1e-6, 'and its driver gets out there, not on the deck above');
+    driver.dispose();
     boats.clear();
   }
 });

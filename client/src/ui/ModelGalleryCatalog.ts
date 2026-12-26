@@ -300,7 +300,7 @@ export function createGalleryCatalog(): GalleryModel[] {
   } });
   for (const [kind, name, description] of [
     ['cargo', 'Cargo ship', 'A container vessel with full-size ISO cargo that brings trade to the city port.'],
-    ['ferry', 'Passenger ferry', 'A passenger vessel that calls at waterfront ferry terminals.'],
+    ['ferry', 'Car ferry', 'A double-ended ferry for cars and foot passengers that calls at waterfront ferry terminals.'],
     ['sailboat', 'Sailboat', 'A sailing vessel that visits the marina and cruises local waters.'],
     ['yacht', 'Yacht', 'A leisure vessel that cruises the waterfront and visits the marina.'],
     ['fishing', 'Fishing boat', 'A working boat serving the city fishing docks.'],

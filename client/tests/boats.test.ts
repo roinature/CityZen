@@ -422,23 +422,30 @@ test('a ferry waits for whoever is on its deck, and takes its passenger on a tri
     };
     assert.ok(sail(120, () => ferry.phase === 'docked'));
     assert.equal(ferry.mesh.rotation.x, 0, 'mooring lines hold the deck level');
-    assert.equal(manager.nearestRideable(ferry.x, ferry.z, 1), ferry, 'a moored ferry takes passengers');
+    const beside = (out: number) => manager.nearestRideable(ferry.x + Math.sin(ferry.yaw) * out, ferry.z + Math.cos(ferry.yaw) * out, 1.6) === ferry;
+    assert.ok(beside(0) && beside(1), 'a moored ferry takes passengers from its decks and the pier');
+    assert.ok(!beside(1.3), 'but not from further off');
 
-    // Standing on the sun deck holds it at the berth.
-    manager.setDeckWalker({ x: ferry.x - .2, z: ferry.z, y: .1612 });
+    assert.ok(sail(4, () => manager.canStepAshore(ferry)), 'the ramp comes down');
+
+    // Standing on the passenger deck holds it at the berth.
+    manager.setDeckWalker({ x: ferry.x + 1.2, z: ferry.z, y: .432 });
     sail(60, () => false);
     assert.equal(ferry.phase, 'docked');
 
     manager.setDeckWalker(null);
     manager.setRiding(ferry);
-    assert.ok(sail(5, () => ferry.phase === 'undocking'), 'casts off once the passenger is aboard');
+    const moored = ferry.yaw;
+    assert.ok(sail(7, () => ferry.phase === 'undocking'), 'casts off once the passenger is aboard');
+    assert.ok(Math.cos(ferry.yaw - moored) < -.99, 'sails away the other end first, without turning');
+    assert.equal(ferry.ramp, 0, 'with its ramp up');
     assert.equal(manager.canStepAshore(ferry), false);
     assert.equal(manager.dockedVesselObstacles(), null);
     assert.ok(sail(20, () => ferry.phase === 'cruising'));
     assert.equal(ferry.targetBerth.buildingId === home, terminals === 1, 'calls at the other terminal if there is one');
     assert.ok(sail(200, () => ferry.phase === 'docked'), 'reaches a terminal');
-    assert.equal(manager.getRiding(), ferry);
-    assert.ok(sail(1, () => manager.canStepAshore(ferry)));
+    assert.ok(manager.getRiding() === ferry);
+    assert.ok(sail(4, () => manager.canStepAshore(ferry)));
     manager.clear();
   }
 });
@@ -457,8 +464,8 @@ test('a passenger keeps their place on the ferry deck and steps off at the termi
   };
   const world = { boats, traffic: { nearestRideable: () => null }, surfaceAt: () => 'water' } as never;
   const ride = new RideTraveller();
-  // On the sun deck, 0.18 abaft amidships: the ferry points along -Z.
-  ride.board(world, ferry as never, true, { x: 20, z: 20.18 });
+  // On the open deck, 1.3 abaft amidships: the ferry points along -Z.
+  ride.board(world, ferry as never, true, { x: 20.1, z: 21.3 });
   assert.equal(ride.onDeck, true);
   let walked = 0;
   ride.acceptCharacter({ group: new THREE.Group(), reset() {}, walk() { walked++; }, dispose() {} } as never);
@@ -469,14 +476,120 @@ test('a passenger keeps their place on the ferry deck and steps off at the termi
   mesh.position.x = 21; // The boat moves on after the traveller's update.
   ride.object.updateMatrixWorld();
   const feet = ride.object.children[0].getWorldPosition(new THREE.Vector3());
-  assert.ok(feet.distanceTo(new THREE.Vector3(21, .012 + .1492, 20.18)) < 1e-6);
+  assert.ok(feet.distanceTo(new THREE.Vector3(21.1, .012 + .42, 21.3)) < 1e-6);
+
+  // The ferry changes ends to sail off; its passenger stays put.
+  mesh.position.x = 20;
+  ferry.yaw -= Math.PI;
+  mesh.rotation.y -= Math.PI;
+  ride.update(.05, input, world);
+  ride.object.updateMatrixWorld();
+  assert.ok(ride.object.children[0].getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(20.1, .012 + .42, 21.3)) < 1e-6);
 
   moored = true;
   assert.match(ride.prompt()!, /step off/);
   ride.update(.05, { lookX: 0, lookY: 0, use: true, action: false } as never, world);
   assert.equal(ride.handoff?.kind, 'walk');
   assert.equal(ride.handoff?.exact, true);
-  assert.ok(Math.abs(ride.handoff!.x - 20) < 1e-6 && Math.abs(ride.handoff!.z - 20.18) < 1e-6);
+  assert.ok(Math.abs(ride.handoff!.x - 20.1) < 1e-6 && Math.abs(ride.handoff!.z - 21.3) < 1e-6);
+  assert.equal(ride.handoff!.y, .42, 'on the passenger deck, not the car deck below');
   ride.dispose();
   assert.equal(riding, null);
+});
+
+/** Stands in for CarManager, whose car models need a browser. */
+function fakeTraffic() {
+  let id = 1;
+  const cars: any[] = [];
+  const add = (ferry?: string) => {
+    const car = { id: id++, x: 0, z: 0, yaw: 0, v: 0, mesh: new THREE.Group(), ferry };
+    cars.push(car);
+    return car;
+  };
+  return {
+    cars, add,
+    spawnFerryCar: () => add('parked'),
+    isFerryCar: (car: any) => !!car.ferry && cars.includes(car),
+    setFerryDriving: (car: any, driving: boolean) => { car.ferry = driving ? 'driving' : 'parked'; },
+    removeFerryCar: (car: any) => { cars.splice(cars.indexOf(car), 1); },
+    looseCars: () => cars.filter(car => !car.ferry),
+    poseStanding: (car: any, x: number, z: number, yaw: number, position: THREE.Vector3, quaternion: THREE.Quaternion) => {
+      Object.assign(car, { x, z, yaw });
+      car.mesh.position.copy(position);
+      car.mesh.quaternion.copy(quaternion);
+    },
+  };
+}
+
+test('cars drive off and on at each ferry call, and one left aboard by the player crosses with it', async () => {
+  const { ferryLocal } = await import('../src/world/FerryDecks.ts');
+  const room = buildCoastalCity();
+  assert.ok(room.placeBuilding('p1', { x: 21, z: 24 }, BuildingType.WATERFRONT_FERRY).success);
+  assert.ok(room.placeBuilding('p1', { x: 21, z: 44 }, BuildingType.WATERFRONT_FERRY).success);
+  const manager = new BoatManager(new THREE.Scene());
+  const traffic = fakeTraffic();
+  manager.setFerryTraffic(traffic as never);
+  manager.setMaxBoats(1);
+  manager.setPierDeckHeight(() => .064);
+  assert.ok(manager.dispatchVesselToBuilding(room.state.buildings[0].id, room.state));
+  const ferry = (manager as any).boats[0];
+  ferry.mesh.name = 'passenger-ferry';
+  const step = (seconds: number, until: () => boolean, each = () => {}) => {
+    for (let i = 0; i < seconds * 20 && !until(); i++) { manager.update(.05, room.state); each(); }
+    return until();
+  };
+  const aboard = () => traffic.cars.filter(car => {
+    const [along, across] = ferryLocal(car.x, car.z, ferry);
+    return Math.abs(along) < 1.84 && Math.abs(across) < .55;
+  });
+  assert.ok(step(120, () => ferry.phase === 'docked'));
+  const arriving = aboard();
+  assert.ok(arriving.length >= 6, 'it comes in with cars');
+  assert.ok(arriving.every(car => Math.cos(car.yaw - ferry.yaw) > .99), 'facing the way they will drive off');
+
+  let closest = Infinity, offRoad = 0;
+  assert.ok(step(4, () => manager.isLoadingCars(ferry)));
+  assert.ok(step(150, () => !manager.isLoadingCars(ferry), () => {
+    const placed = traffic.cars.map(car => [...ferryLocal(car.x, car.z, ferry), car] as const);
+    for (const [i, [a, c, car]] of placed.entries()) {
+      if (car.ferry === 'driving' && a > 1.84 && a < 2.14 && Math.abs(c) > .18) offRoad++;
+      for (const [b, d] of placed.slice(i + 1)) closest = Math.min(closest, Math.hypot(a - b, c - d));
+    }
+  }), 'everyone is loaded in good time');
+  assert.equal(offRoad, 0, 'cars keep to the ramp');
+  assert.ok(closest > .15, `cars keep apart: ${closest}`);
+  const boarded = aboard();
+  assert.ok(boarded.length >= 6);
+  assert.ok(boarded.every(car => !arriving.includes(car)), 'a fresh load');
+
+  // The player parks in the free row by the ramp, and rides.
+  const own = traffic.add();
+  [own.x, own.z, own.yaw] = [ferry.x + Math.cos(ferry.yaw) * 1.5, ferry.z - Math.sin(ferry.yaw) * 1.5, ferry.yaw + Math.PI];
+  manager.setRiding(ferry);
+  const from = ferry.targetBerth.buildingId;
+  assert.ok(step(20, () => ferry.phase === 'cruising'));
+  assert.ok(aboard().includes(own));
+  assert.ok(Math.cos(own.yaw - ferry.yaw) > .99, 'now facing the bow');
+  assert.ok(Math.abs(own.mesh.position.y - .11) < .06, 'on the car deck');
+  manager.setRiding(null);
+  assert.ok(step(200, () => ferry.phase === 'docked'));
+  assert.notEqual(ferry.targetBerth.buildingId, from, 'a ferry with the player’s car aboard goes on to a terminal');
+  assert.ok(aboard().includes(own));
+  assert.ok(step(4, () => manager.isLoadingCars(ferry)));
+  assert.ok(step(150, () => !manager.isLoadingCars(ferry)));
+  assert.ok(aboard().length > 3, 'others drive on');
+  const ownLane = aboard().filter(car => car !== own && Math.abs(ferryLocal(car.x, car.z, ferry)[1]) < .2);
+  assert.equal(ownLane.length, 0, 'but nobody parks in front of the player’s car');
+
+  manager.clear();
+  assert.deepEqual(traffic.cars, [own], 'only the player’s car is left');
+});
+
+test('a ferry terminal on narrower water still gets its ferry, and one without room for it does not', () => {
+  for (const [width, berths] of [[22, 1], [8, 1], [6, 0]]) {
+    const room = buildCoastalCity();
+    for (let x = 0; x < 22 - width; x++) for (let z = 0; z < 64; z++) room.state.grid[x][z].terrain = 'grass';
+    assert.ok(room.placeBuilding('p1', { x: 21, z: 24 }, BuildingType.WATERFRONT_FERRY).success);
+    assert.equal(new WaterNetwork(room.state.grid, room.state.buildings).berths.length, berths, `${width} cells of water`);
+  }
 });

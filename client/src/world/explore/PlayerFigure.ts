@@ -104,6 +104,15 @@ export class PlayerFigure {
     this.avatar.skydivingPose(mode, bank, track, time);
   }
 
+  /** Head-first dive: `reach` 0 upright → 1 stretched out with the arms past the head. The caller tips the body. */
+  divePose(reach: number): void {
+    this.resetFallback();
+    this.fallback.rotation.set(0, 0, 0);
+    this.fallback.position.set(0, 0, 0);
+    for (const arm of this.arms) arm.rotation.z = Math.PI * 0.96 * reach;
+    this.avatar.skydivingPose('dive', 0, reach);
+  }
+
   carActionPose(kind: CarActionClip | null, progress = 0): boolean {
     this.resetFallback();
     if (!kind) {

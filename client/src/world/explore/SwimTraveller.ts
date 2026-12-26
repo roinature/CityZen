@@ -22,6 +22,13 @@ const ASCEND_SPRINT = 0.40;
 const VERTICAL_ACCEL = 1.4;
 /** Peak body pitch while diving nose-down or ascending nose-up (radians). */
 const MAX_DIVE_PITCH = 0.62;
+/** Carrying on down after a head-first dive: how quickly the water stops it, sinking (units/s²) and gliding (cells/s²). */
+const PLUNGE_DRAG = 0.9;
+const PLUNGE_GLIDE_DRAG = 0.6;
+/** Where in the arm cycle the body is stretched out longest, nearly held while gliding down. */
+const STREAMLINED = Math.PI * 2 / 3;
+/** Share of the stroke rate kept up in that glide; never 0, as the animation mixer does not rewrite a frozen pose. */
+const PLUNGE_STROKE = 0.1;
 /** Turning rate (rad/s), a little quicker treading water than swimming. */
 const TURN = 1.8;
 /** Keeps this far from anything solid, in cells: the walker's own radius. */
@@ -87,6 +94,8 @@ export class SwimTraveller implements Traveller {
   private vy = 0;
   /** Smoothed body pitch in radians (negative = nose down while diving, positive = nose up ascending). */
   private divePitch = 0;
+  /** After a dive off a ledge: gliding down on its speed, then floating back up; null once at the surface or steered. */
+  private diving: 'down' | 'up' | null = null;
 
   constructor(ocean: Ocean | null = null) {
     this.ocean = ocean;
@@ -165,6 +174,7 @@ export class SwimTraveller implements Traveller {
     this.depth = 0;
     this.vy = 0;
     this.divePitch = 0;
+    this.diving = null;
     this.pose(0);
     return true;
   }
@@ -174,6 +184,18 @@ export class SwimTraveller implements Traveller {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     this.spray.burst(cx, this.waterAt(cx, cz), cz, Math.cos(this.yaw), -Math.sin(this.yaw), 0.35);
     this.plunge = 0.6;
+  }
+
+  /** Dived in head first: a splash, and the speed of the dive carries the body on under water. */
+  plungeIn(entry: { v: number; vy: number; pitch: number }): void {
+    this.splashIn();
+    this.v = entry.v;
+    this.vy = Math.min(0, entry.vy);
+    this.divePitch = entry.pitch;
+    this.moving = 1;
+    this.stroke = STREAMLINED;
+    this.diving = 'down';
+    this.pose(0);
   }
 
   face(yaw: number): void {
@@ -207,7 +229,7 @@ export class SwimTraveller implements Traveller {
     const steer = Number(input.left) - Number(input.right);
     this.yaw += steer * TURN * (1 - 0.3 * this.moving) * dt;
     const top = input.forward ? (input.shift ? SPRINT : SWIM) : input.back ? -BACK : 0;
-    this.v = approach(this.v, top, ACCEL * dt);
+    this.v = approach(this.v, top, (this.diving === 'down' ? PLUNGE_GLIDE_DRAG : ACCEL) * dt);
 
     // Vertical dive (C) and surface/ascend (Space) control with neutral buoyancy underwater.
     const wantDive = !!input.dive && !input.action;
@@ -217,7 +239,13 @@ export class SwimTraveller implements Traveller {
       : wantSurface
         ? (input.shift ? ASCEND_SPRINT : ASCEND_SPEED)
         : 0;
-    this.vy = approach(this.vy, targetVy, VERTICAL_ACCEL * dt);
+    if (wantDive || wantSurface) this.diving = null;
+    if (this.diving === 'down') {
+      this.vy = approach(this.vy, 0, PLUNGE_DRAG * dt);
+      if (this.vy === 0) this.diving = 'up';
+    } else {
+      this.vy = approach(this.vy, this.diving ? ASCEND_SPEED : targetVy, VERTICAL_ACCEL * dt);
+    }
 
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const dx = fx * this.v * dt, dz = fz * this.v * dt;
@@ -244,6 +272,7 @@ export class SwimTraveller implements Traveller {
     if (this.depth <= 0) {
       this.depth = 0;
       if (this.vy > 0) this.vy = 0;
+      if (this.diving === 'up') this.diving = null;
     } else if (this.depth >= maxDepth) {
       // Smoothly lift the swimmer as the seabed rises in shallow water near shore.
       this.depth = maxDepth;
@@ -273,7 +302,7 @@ export class SwimTraveller implements Traveller {
     this.moving = THREE.MathUtils.damp(this.moving, active ? 1 : 0, 3, dt);
     const sprint = Math.max(0, (Math.abs(this.v) - SWIM) / (SPRINT - SWIM));
     const was = this.stroke;
-    this.stroke += Math.PI * 2 * dt * (TREAD_RATE + (STROKE_RATE * (1 + 0.5 * sprint) - TREAD_RATE) * pace) * Math.sign(this.v || 1);
+    this.stroke += (this.diving === 'down' ? PLUNGE_STROKE : 1) * Math.PI * 2 * dt * (TREAD_RATE + (STROKE_RATE * (1 + 0.5 * sprint) - TREAD_RATE) * pace) * Math.sign(this.v || 1);
     // Surface splashes sound only when near the surface.
     const surfaceFactor = Math.max(0, 1 - this.depth / 0.14);
     if (surfaceFactor > 0.05 && Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {
