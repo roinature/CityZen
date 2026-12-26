@@ -2211,8 +2211,22 @@ function autoMaintained(town: { cityId: string; ownerId: string }): boolean {
   return town.ownerId === playerId && (agentPanel.isAutopilot() || !!autoMaintenanceFor(appliedAutoMaintenance, town.cityId));
 }
 
+/** Let the map camera pan (and zoom out) across every town of the world, from the town on screen. */
+function syncCameraWorldBounds(): void {
+  if (!cityState) return;
+  const home = tileOf(cityState);
+  const towns = (worldState?.cities ?? [])
+    .filter(town => cityState!.siteId ? town.siteId === cityState!.siteId : town.cityId === cityState!.id)
+    .map(town => {
+      const tile = tileOf(town);
+      return { dx: tile.tx - home.tx, dz: tile.tz - home.tz };
+    });
+  cameraController.setWorldTowns(towns);
+}
+
 function syncTerritoryControls(): void {
   const exploring = exploreMode.isActive() || explorePicking !== null;
+  syncCameraWorldBounds();
   if (worldState !== labelledWorld) {
     labelledWorld = worldState;
     townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintained);

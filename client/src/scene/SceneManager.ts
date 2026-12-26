@@ -149,6 +149,9 @@ export class SceneManager {
     orthographic.right = (this.frustumSize * aspect) / 2;
     orthographic.top = this.frustumSize / 2;
     orthographic.bottom = -this.frustumSize / 2;
+    // Zoomed out over a wide world, the ground far behind the view must stay in front of the far plane.
+    const orthoDistance = 87 * Math.max(1, this.frustumSize / 90);
+    orthographic.far = Math.max(1000, orthoDistance + this.frustumSize * 2);
     orthographic.updateProjectionMatrix();
 
     const distance = this.getViewDistance();
@@ -158,6 +161,7 @@ export class SceneManager {
     const between = (street: number, overview: number) => Math.exp(THREE.MathUtils.lerp(Math.log(overview), Math.log(street), k));
     perspectiveCamera.aspect = aspect;
     perspectiveCamera.near = between(0.03, Math.max(0.2, distance * 0.04));
+    perspectiveCamera.far = Math.max(3000, distance + this.frustumSize * 3 + 500);
     perspectiveCamera.updateProjectionMatrix();
     const baseNear = between(24, distance + 60);
     const baseFar = between(165, distance * 2 + 420);
