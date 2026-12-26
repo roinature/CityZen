@@ -9,6 +9,7 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
+import { PASSENGER_FERRY_MODEL } from '../PassengerFerry.js';
 import { isMotorcycleModel, loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
 import { vehicleCabin } from '../VehicleCabins.js';
@@ -116,6 +117,14 @@ const JET_CEILING = 25;
 /** How close a car (or a boat, from the quay) must be to climb in. */
 /** Highest above the water (world units) a walker can step or jump into it from: a bank, a jetty, a low quay. */
 const WADE_IN = 0.2;
+/** Running off a ledge this far above the water (world units), a pier up to a high quay, is a head-first dive. */
+const DIVE_LEDGE_MIN = 0.035;
+const DIVE_LEDGE_MAX = 0.45;
+/** Upward spring of the dive (world units/s), and the body's chest, about which it tips over. */
+const DIVE_SPRING = 0.36;
+const CHEST = 0.72 * EXPLORE_HUMAN_HEIGHT;
+/** Chest height over the water at which the arms and head are in and swimming takes over. */
+const DIVE_ENTRY = 0.18 * EXPLORE_HUMAN_HEIGHT;
 /** Cars this far above or below (world units), as on a bridge overhead, are out of reach and out of the way. */
 const CAR_LEVEL = 0.16;
 /** Distance from a car's door, in cells, at which the walker turns from where they are going to face it. */
@@ -185,6 +194,8 @@ export class WalkTraveller implements Traveller {
   private parachuteCanopy = new ParachuteCanopy();
   private plane: BoardablePlane | null = null;
   private parachuteState: { phase: 'freefall' | 'canopy'; age: number; deployAge: number; vx: number; vz: number; sway: number; roll: number; pitch: number } | null = null;
+  /** Mid-air in a head-first dive: seconds so far, and how long it lasts. */
+  private ledgeDive: { age: number; duration: number } | null = null;
   private pitch = -0.08;
   /** Radians the camera behind is tipped down past `pitch`, to see the walker over what stands between. */
   private lift = 0;
@@ -288,7 +299,7 @@ export class WalkTraveller implements Traveller {
     // Look one ring past the first standable spot, so a sidewalk beside the road wins over the road itself.
     const footing = (x: number, z: number) => {
       const ground = world.groundY(x, z);
-      const reach = world.surfaceAt(x, z) === 'water' ? Infinity : ground + STEP_UP;
+      const reach = resume?.y !== undefined ? resume.y + STEP_UP : world.surfaceAt(x, z) === 'water' ? Infinity : ground + STEP_UP;
       return Math.max(ground, world.obstacles.walkableTopAt(x, z, reach));
     };
     const exact = resume && !this.blocked(world, tx, tz, footing(tx, tz));
@@ -319,6 +330,7 @@ export class WalkTraveller implements Traveller {
     this.y = this.ground = footing(this.x, this.z);
     this.v = this.vy = 0;
     this.airborne = false;
+    this.ledgeDive = null;
     this.land();
     this.face(resume ? resume.yaw : this.arrivalYaw(world, facing));
     // Arrive with the camera already over whatever stands behind, not easing up out of the ground.
@@ -445,6 +457,88 @@ export class WalkTraveller implements Traveller {
     if (world.obstacles.hits(this.x + fx * RADIUS * 2, this.z + fz * RADIUS * 2, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT)) return false;
     this.handoff = { kind: 'swim', x, z, yaw: Math.atan2(-fz, fx), exact: true };
     return true;
+  }
+
+  /**
+   * Running over the ledge of a pier, dock or quay: dive in head first, as long
+   * as the whole way down is over open water with nothing moored in it.
+   */
+  private diveOff(world: ExploreWorld, dx: number, dz: number, running: boolean): boolean {
+    if (!running || this.v < WALK || this.outside || this.jet || this.handoff) return false;
+    const ledge = this.y - WATER_Y;
+    if (ledge < DIVE_LEDGE_MIN || ledge > DIVE_LEDGE_MAX) return false;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-9) return false;
+    const fx = dx / length, fz = dz / length;
+    const vy = Math.max(this.vy, DIVE_SPRING);
+    // Falls until the chest is down at the water, from its height standing.
+    const fall = Math.max(0, ledge + CHEST - DIVE_ENTRY);
+    const duration = (vy + Math.sqrt(vy * vy + 2 * GRAVITY * fall)) / GRAVITY;
+    const reach = Math.max(this.v * duration, RADIUS * 4);
+    const overWater = (x: number, z: number) => world.isWater(x, z) && world.surfaceAt(x, z) === 'water'
+      && deckLiftAt(x, z) <= 0.05 && world.obstacles.walkableTopAt(x, z, this.y + STEP_UP) === -Infinity;
+    // Starting two radii out leaves someone running along the edge on the pier.
+    for (let d = RADIUS * 2; ; d = Math.min(reach, d + RADIUS)) {
+      const x = this.x + fx * d, z = this.z + fz * d;
+      if (!overWater(x, z) || world.obstacles.hits(x, z, RADIUS, this.y + STEP_UP, this.y + EXPLORE_HUMAN_HEIGHT)) return false;
+      if (d >= reach) break;
+    }
+    const x = this.x + fx * reach, z = this.z + fz * reach;
+    for (const [ox, oz] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
+      if (!overWater(x + ox, z + oz)) return false;
+    }
+    if (world.obstacles.hits(x, z, RADIUS, WATER_Y, WATER_Y + EXPLORE_HUMAN_HEIGHT)) return false;
+    this.ledgeDive = { age: 0, duration };
+    this.yaw = this.course = Math.atan2(-fz, fx);
+    this.v = reach / duration;
+    this.vy = vy;
+    this.airborne = true;
+    this.crouching = false;
+    this.crouch = this.aim = this.aimHold = 0;
+    this.shotDue = false;
+    this.meleeHit = null;
+    return true;
+  }
+
+  /** Through the air head first: up off the ledge, over, and down along the arc into the water. */
+  private updateLedgeDive(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    const dive = this.ledgeDive!;
+    const step = Math.min(Math.max(0, dt), 0.08, dive.duration - dive.age);
+    dive.age += step;
+    this.heading -= input.lookX * LOOK_RATE;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    const nx = this.x + Math.cos(this.yaw) * this.v * step, nz = this.z - Math.sin(this.yaw) * this.v * step;
+    // A boat may have come by since the jump: drop in short of it.
+    if (!world.obstacles.hits(nx, nz, RADIUS, this.y + STEP_UP, this.y + EXPLORE_HUMAN_HEIGHT)) {
+      this.distance += Math.hypot(nx - this.x, nz - this.z);
+      this.x = nx;
+      this.z = nz;
+    }
+    this.y += this.vy * step - GRAVITY * step * step / 2;
+    this.vy -= GRAVITY * step;
+    this.ground = world.groundY(this.x, this.z);
+
+    // Tips from upright until the body lies along the way it is falling, hands first.
+    const progress = Math.min(1, dive.age / dive.duration);
+    const entry = Math.atan2(this.vy, this.v);
+    const tip = (Math.PI / 2 - entry) * THREE.MathUtils.smoothstep(progress, 0, 0.9);
+    this.character.divePose?.(THREE.MathUtils.smoothstep(progress, 0, 0.5));
+    // Turned about the chest, which keeps to the arc.
+    this.figure.rotation.set(0, 0, -tip);
+    this.figure.position.set(-CHEST * Math.sin(tip), CHEST * (1 - Math.cos(tip)), 0);
+    this.pose();
+    if (dive.duration - dive.age > 1e-6) return;
+    this.endLedgeDive();
+    this.handoff = {
+      kind: 'swim', x: this.x, z: this.z, yaw: this.yaw, exact: true,
+      plunge: { v: this.v, vy: this.vy, pitch: entry },
+    };
+  }
+
+  private endLedgeDive(): void {
+    this.ledgeDive = null;
+    this.figure.position.set(0, 0, 0);
+    this.figure.rotation.set(0, 0, 0);
   }
 
   /** A boat close enough to climb into, with no car nearer to hand. */
@@ -595,6 +689,7 @@ export class WalkTraveller implements Traveller {
     if (this.bike) return 'E: ride this bike';
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
+    if (this.reach.target.mesh.name === PASSENGER_FERRY_MODEL) return 'E: ride this car ferry';
     return this.reach.vessel ? 'E: ride this boat' : 'E: drive this car';
   }
 
@@ -641,6 +736,10 @@ export class WalkTraveller implements Traveller {
     this.findVehicle(world);
     if (this.parachuteState) {
       this.updateParachute(dt, input, world);
+      return;
+    }
+    if (this.ledgeDive) {
+      this.updateLedgeDive(dt, input, world);
       return;
     }
     this.plane = this.outside ? null : world.nearestPlane?.(this.x, this.z, PLANE_BOARD_DISTANCE) ?? null;
@@ -883,6 +982,9 @@ export class WalkTraveller implements Traveller {
       if (!this.blocked(world, this.x + dx, this.z + dz, this.y, parapet)) {
         this.x += dx;
         this.z += dz;
+      } else if (this.diveOff(world, dx, dz, input.shift)) {
+        this.updateLedgeDive(dt, input, world);
+        return;
       } else if (this.intoWater(world, dx, dz)) {
         break;
       } else if (!this.blocked(world, this.x + dx, this.z, this.y, parapet)) {

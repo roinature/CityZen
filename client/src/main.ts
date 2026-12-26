@@ -267,6 +267,7 @@ carManager.claimConstructionCrew = id => !isReadOnlyCity && gameClient ? gameCli
 carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) void gameClient.startConstructionCrew(id, playerId); };
 const boatManager = new BoatManager(sceneManager.scene);
 boatManager.setFreightPortLookup(id => cityRenderer.getFreightPort(id));
+boatManager.setFerryTraffic(carManager);
 boatManager.setPierDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopAt(x, z, Infinity));
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.

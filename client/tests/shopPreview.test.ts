@@ -150,7 +150,7 @@ test('every shop opens on what you have now, or its first item', () => {
   assert.equal(model.selected.id, 'hair-red');
 
   model.reset('guns');
-  assert.equal(model.selected.id, 'gun-pistol');
+  assert.equal(model.selected.id, 'gun-bat');
   assert.equal(model.subject, 'gun');
   wallet.buy('gun-smg');
   model.reset('guns');

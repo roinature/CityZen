@@ -264,6 +264,8 @@ interface Car extends AmbientModel {
   lotSlot?: string;
   /** Building id of that stall's lot. */
   lotId?: string;
+  /** On a ferry crossing, moved by FerryCars: waiting or stowed, or being driven on or off. */
+  ferry?: 'parked' | 'driving';
   /** Velocity (cells/s) and spin (rad/s) after being hit, until the tyres scrub it off. */
   knock?: { vx: number; vz: number; spin: number };
   /** Time a traffic car was knocked out of its route; it is towed away later. */
@@ -696,7 +698,7 @@ export class CarManager {
   /** Whether a walker could get into this vehicle now. */
   canBoard(target: Rideable): boolean {
     const car = target as Car;
-    return !car.freight && car.leaving < 0 && car.manual !== 'driving' && car.age >= BOARDING_AGE;
+    return !car.freight && car.leaving < 0 && car.manual !== 'driving' && car.ferry !== 'driving' && car.age >= BOARDING_AGE;
   }
 
   /** Whether this vehicle currently has a traffic driver inside (not parked or empty). */
@@ -709,6 +711,7 @@ export class CarManager {
   takeControl(target: Rideable): boolean {
     const car = target as Car;
     if (!this.cars.includes(car) || car.freight || car.leaving >= 0 || car.manual === 'driving') return false;
+    car.ferry = undefined;
     this.release(car);
     // Someone else's car comes with whatever is left in its tank.
     car.mesh.userData.fuel ??= 0.3 + Math.random() * 0.7;
@@ -774,6 +777,7 @@ export class CarManager {
       car.v = 0;
     }
     if (car.lotSlot) this.release(car);
+    car.ferry = undefined;
     car.knock ??= { vx: 0, vz: 0, spin: 0 };
     car.knock.vx += dvx;
     car.knock.vz += dvz;
@@ -924,6 +928,52 @@ export class CarManager {
     this.cars.push(car);
     placeOnGround(car.mesh, x, z, yaw, CAR_Y, CAR_REACH);
     return car;
+  }
+
+  /** A passenger car on a ferry crossing, for FerryCars to place; null while traffic is off or the models are loading. */
+  spawnFerryCar(roll: number): Rideable | null {
+    if (!this.enabled || this.maxCarLimit <= 0) return null;
+    const color = CAR_COLORS[Math.floor(roll * CAR_COLORS.length)];
+    const first = Math.floor(roll * 997) % 6;
+    for (let i = 0; i < 6; i++) {
+      const mesh = this.createAmbientMesh((first + i) % 6, color);
+      if (!mesh) continue;
+      mesh.scale.setScalar(mesh.userData.trafficScale ?? CAR_SCALE);
+      const car = this.spawnParkedVehicle(mesh, 0, 0, 0) as Car;
+      car.ferry = 'parked';
+      return car;
+    }
+    return null;
+  }
+
+  /** Whether this car is still the ferry's: not taken by the player, hit, or cleared away. */
+  isFerryCar(target: Rideable): boolean {
+    return !!(target as Car).ferry && this.cars.includes(target as Car);
+  }
+
+  setFerryDriving(target: Rideable, driving: boolean): void {
+    (target as Car).ferry = driving ? 'driving' : 'parked';
+  }
+
+  removeFerryCar(target: Rideable): void {
+    const index = this.cars.indexOf(target as Car);
+    if (index < 0) return;
+    this.cars.splice(index, 1);
+    this.batches.release(target.mesh);
+    if (this.riding === target) this.riding = null;
+    this.removeMesh(target as Car);
+  }
+
+  /** Cars standing where someone left them, which a ferry may carry; not those in a parking lot. */
+  looseCars(): readonly Rideable[] {
+    return this.cars.filter(car => car.manual === 'parked' && !car.ferry && !car.lotSlot && car.leaving < 0);
+  }
+
+  /** Puts a standing or ferry car somewhere the ground does not decide, such as a deck. */
+  poseStanding(target: Rideable, x: number, z: number, yaw: number, position: THREE.Vector3, quaternion: THREE.Quaternion): void {
+    Object.assign(target as Car, { x, z, yaw });
+    target.mesh.position.copy(position);
+    target.mesh.quaternion.copy(quaternion);
   }
 
   /** Leave the same vehicle parked at the player's final pose, available to re-enter. */
@@ -1271,8 +1321,8 @@ export class CarManager {
       // Everyone on the road has a driver; parked and player-driven cars stand empty, and so does
       // a service vehicle or a building crew's pickup while its crew are out at work.
       const onSite = car.constructionTrip && !['claiming', 'driving', 'returning'].includes(car.constructionTrip.phase);
-      const occupied = car.leaving < 0 && !car.manual && !car.lotSlot && !onSite
-        && !car.service?.parkedInBay && !car.service?.crew;
+      const occupied = car.leaving < 0 && (car.ferry === 'driving' || !car.manual && !car.lotSlot && !onSite
+        && !car.service?.parkedInBay && !car.service?.crew);
       if (!car.handedOff && syncCarOccupants(car.mesh, car.id, occupied)) this.batches.release(car.mesh);
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
@@ -1397,7 +1447,7 @@ export class CarManager {
       + Math.ceil((this.commuters?.total ?? 0) / COMMUTERS_PER_CAR));
     let active = 0, present = 0;
     for (const car of this.cars) {
-      if (car.service || car.constructionTrip || car.freight || car.leaving >= 0 || car.lotSlot) continue;
+      if (car.service || car.constructionTrip || car.freight || car.leaving >= 0 || car.lotSlot || car.ferry) continue;
       present++;
       if (!car.retiring) active++;
     }

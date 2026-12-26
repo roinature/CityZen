@@ -164,7 +164,7 @@ export class PersonAvatar {
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
   private swimming: { stroke: number; moving: number } | null = null;
-  private skydiving: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number } | null = null;
+  private skydiving: { mode: 'freefall' | 'canopy' | 'dive'; bank: number; track: number; time: number } | null = null;
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose } | null = null;
   private actionClip: { kind: CarActionClip; progress: number } | null = null;
 
@@ -1004,7 +1004,7 @@ export class PersonAvatar {
   }
 
   /** Horizontal spread-eagle belly-to-earth freefall arch, or upright harness hang gripping canopy toggles. */
-  skydivingPose(mode: 'freefall' | 'canopy' | null, bank = 0, track = 0, time = 0): void {
+  skydivingPose(mode: 'freefall' | 'canopy' | 'dive' | null, bank = 0, track = 0, time = 0): void {
     if (!mode) {
       if (this.skydiving && this.figure) {
         this.figure.rotation.set(0, 0, 0);
@@ -1235,7 +1235,7 @@ export class PersonAvatar {
    * Bare-hands fighting: boxer's guard (both fists up protecting chin/cheek) and
    * a 3-hit combo (0: left jab, 1: right cross, 2: left power hook).
    */
-  private applySkydivingPose(figure: THREE.Object3D, state: { mode: 'freefall' | 'canopy'; bank: number; track: number; time: number }): void {
+  private applySkydivingPose(figure: THREE.Object3D, state: { mode: 'freefall' | 'canopy' | 'dive'; bank: number; track: number; time: number }): void {
     const axisX = new THREE.Vector3(1, 0, 0);
     const axisY = new THREE.Vector3(0, 1, 0);
     const axisZ = new THREE.Vector3(0, 0, 1);
@@ -1272,6 +1272,18 @@ export class PersonAvatar {
 
       figure.rotation.set(state.bank * 0.35, 0, -Math.PI * 0.47 - state.track * 0.14);
       figure.position.set(EXPLORE_HUMAN_HEIGHT * 0.42, EXPLORE_HUMAN_HEIGHT * 0.50, 0);
+      return;
+    }
+
+    if (state.mode === 'dive') {
+      // `track` carries the reach: arms swing forward and up past the ears, head tucked between them.
+      const reach = state.track;
+      for (const side of ['L', 'R']) {
+        this.rotateBoneInGroup(figure.getObjectByName(`Bip01_${side}_UpperArm`), axisZ, Math.PI * 0.94 * reach);
+      }
+      this.rotateBoneInGroup(figure.getObjectByName('Bip01_Neck'), axisZ, -0.2 * reach);
+      figure.rotation.set(0, 0, 0);
+      figure.position.set(0, 0, 0);
       return;
     }
 

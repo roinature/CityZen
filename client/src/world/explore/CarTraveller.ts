@@ -417,7 +417,7 @@ export class CarTraveller implements Traveller {
   getOut(): Handoff {
     const side = this.halfWidth + GET_OUT;
     return { kind: 'walk', x: this.x + Math.sin(this.yaw) * side * this.driverSide, z: this.z + Math.cos(this.yaw) * side * this.driverSide,
-      yaw: this.yaw, exact: !!this.driver };
+      yaw: this.yaw, exact: !!this.driver, ...(this.overWater !== null && { y: this.overWater }) };
   }
 
   /** `own`: the player's car to set off in; without one (`loadDefault` false) a traffic car is boarded. */
@@ -1114,8 +1114,12 @@ export class CarTraveller implements Traveller {
     }
   }
 
-  /** How far out into water the car's centre is, in cells; 0 on land and on a bridge. */
+  /** Height of the pier or ship's deck the car is on, out over water; null anywhere else. */
+  private overWater: number | null = null;
+
+  /** How far out into water the car's centre is, in cells; 0 on land, on a bridge and on a deck. */
   private depth(world: ExploreWorld): number {
+    if (this.overWater !== null) return 0;
     if (world.surfaceAt(this.x, this.z) !== 'water') return 0;
     return world.shoreDistance?.(this.x, this.z, 1) ?? 1;
   }
@@ -1280,6 +1284,7 @@ export class CarTraveller implements Traveller {
     // centre is one it stands on (or flies over): boarded, restored or rolled up there.
     const under = world.groundY?.(this.x, this.z) ?? groundAt(this.x, this.z) + ROAD_Y;
     this.floor = Math.max(under, world.obstacles?.walkableTopAt(this.x, this.z, snap ? Infinity : this.footing() + CLIMB, true) ?? -Infinity);
+    this.overWater = this.floor > under + 0.02 && world.surfaceAt?.(this.x, this.z) === 'water' ? this.floor : null;
     const from = snap ? this.floor : this.footing();
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     const rx = -fz, rz = fx;

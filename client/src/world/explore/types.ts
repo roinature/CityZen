@@ -84,6 +84,8 @@ export interface Handoff {
   yaw: number;
   /** Keep the landing position of a completed character animation. */
   exact?: boolean;
+  /** Height to stand at, in cells, where one deck lies over another. */
+  y?: number;
   /** The existing vehicle to drive or ride. */
   target?: Rideable;
   /** A bike standing in the street, to ride away on. */
@@ -93,6 +95,8 @@ export interface Handoff {
   /** Bail out of a flying plane into a parachute descent. */
   parachute?: { y: number; vx: number; vz: number; yaw: number };
   vessel?: boolean;
+  /** Going into the water head first: forward speed (cells/s), sink rate (world units/s, negative) and body pitch on entry. */
+  plunge?: { v: number; vy: number; pitch: number };
   /** Tried when `kind` finds nowhere to start. */
   fallback?: ExploreKind;
   /** Drive out of a fire station in one of its fire engines, placed exactly at (x, z, yaw). */
