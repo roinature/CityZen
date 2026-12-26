@@ -755,7 +755,10 @@ export class CarTraveller implements Traveller {
       ? this.bikeTricks.update(dt, input, this.v, this.airborne, this.vy, crank, !this.ride)
       : null;
     const motoStep = sportbike
-      ? this.motoHandling.update(dt, input, this.v, this.dynamics.yawRate, this.lastAccel, this.dynamics.gear, this.airborne)
+      ? this.motoHandling.update(
+        dt, input, this.v, this.dynamics.yawRate, this.lastAccel, this.dynamics.gear, this.airborne,
+        this.dynamics.lean, this.dynamics.engineBraking, this.dynamics.shiftPulse,
+      )
       : null;
     this.lastBikeTrick = trick;
     this.lastMotoStep = motoStep;
@@ -1802,6 +1805,11 @@ export class CarTraveller implements Traveller {
     // Pull back a touch at speed; give articulated rigs room to frame the bending trailer behind the cab.
     const rig = this.articulated();
     const extra = rig ? rig.trailerWheelbase * 1.15 : 0;
+    if (this.isSportbike) {
+      const tuckPull = (this.lastMotoStep?.pose.tuck ?? 0) * 0.14;
+      const accelShift = THREE.MathUtils.clamp(this.lastAccel * 0.045, -0.07, 0.09);
+      return 0.88 + this.halfLength + Math.abs(this.v) * 0.17 + tuckPull + accelShift;
+    }
     return 0.95 + this.halfLength + extra + Math.abs(this.v) * 0.16;
   }
 
@@ -1871,6 +1879,8 @@ export class CarTraveller implements Traveller {
     out.look.set(cx + Math.cos(lookYaw) * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz - Math.sin(lookYaw) * ahead * CELL_SIZE);
     out.rigid = false;
     out.follow = CAM_FOLLOW;
+    // Subtle horizon tilt (~20% of lean angle) into corners on the motorcycle chase camera.
+    out.roll = this.isSportbike && view === 0 ? -this.roll * 0.20 : 0;
   }
 
   dispose(): void {

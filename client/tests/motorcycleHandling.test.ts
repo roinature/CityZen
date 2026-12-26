@@ -48,7 +48,7 @@ test('Kawasaki lean scales smoothly with cornering load up to ~48 deg and drives
   for (let i = 0; i < 240; i++) {
     const prev = speed;
     speed = dyn.step(1 / 120, speed, { ...idle, forward: true, left: true }, true, 2);
-    lastStep = moto.update(1 / 120, { ...idle, forward: true, left: true }, speed, dyn.yawRate, (speed - prev) * 120, dyn.gear, false);
+    lastStep = moto.update(1 / 120, { ...idle, forward: true, left: true }, speed, dyn.yawRate, (speed - prev) * 120, dyn.gear, false, dyn.lean, dyn.engineBraking, dyn.shiftPulse);
   }
   assert.ok(moto.lean < -0.60 && moto.lean >= -MOTORCYCLE_MAX_LEAN - 1e-6,
     `left corner lean ${(moto.lean * 180 / Math.PI).toFixed(1)} deg`);
@@ -60,7 +60,7 @@ test('Kawasaki lean scales smoothly with cornering load up to ~48 deg and drives
   for (let i = 0; i < 180; i++) {
     const prev = speed;
     speed = dyn.step(1 / 120, speed, { ...idle, forward: true, right: true }, true, 2);
-    lastStep = moto.update(1 / 120, { ...idle, forward: true, right: true }, speed, dyn.yawRate, (speed - prev) * 120, dyn.gear, false);
+    lastStep = moto.update(1 / 120, { ...idle, forward: true, right: true }, speed, dyn.yawRate, (speed - prev) * 120, dyn.gear, false, dyn.lean, dyn.engineBraking, dyn.shiftPulse);
   }
   assert.ok(moto.lean > 0.55 && moto.lean <= MOTORCYCLE_MAX_LEAN + 1e-6,
     `right corner lean ${(moto.lean * 180 / Math.PI).toFixed(1)} deg`);
@@ -200,4 +200,110 @@ test('Bicycle tricks (gigant) remain completely unaffected', () => {
   }
   assert.ok(step.pitch > 0.5);
   assert.equal(tricks.label(), 'WHEELIE');
+});
+
+test('Lean-driven turning couples yaw to lean angle, self-rights on release, and stands up briskly on throttle', () => {
+  const dyn = new CarDynamics('kawasaki');
+  let speed = 120 / 36;
+  // Tip into a left turn
+  for (let i = 0; i < 60; i++) {
+    speed = dyn.step(1 / 120, speed, { ...idle, forward: true, left: true }, true, 2);
+  }
+  assert.ok(dyn.lean < -0.55, `lean tipped in cleanly (${(dyn.lean * 180 / Math.PI).toFixed(1)} deg)`);
+  assert.ok(dyn.yawRate > 0.35, `lean physically drove yaw rate (${dyn.yawRate.toFixed(3)} rad/s)`);
+
+  // Compare self-righting coasting vs rolling on throttle out of the apex
+  const coast = new CarDynamics('kawasaki');
+  const power = new CarDynamics('kawasaki');
+  let vCoast = 120 / 36, vPower = 120 / 36;
+  for (let i = 0; i < 90; i++) {
+    vCoast = coast.step(1 / 120, vCoast, { ...idle, forward: true, left: true }, true, 2);
+    vPower = power.step(1 / 120, vPower, { ...idle, forward: true, left: true }, true, 2);
+  }
+  for (let i = 0; i < 36; i++) {
+    vCoast = coast.step(1 / 120, vCoast, idle, true, 2);
+    vPower = power.step(1 / 120, vPower, { ...idle, forward: true }, true, 2);
+  }
+  assert.ok(Math.abs(coast.lean) < 0.25, `coasting self-rights naturally (${(coast.lean * 180 / Math.PI).toFixed(1)} deg)`);
+  assert.ok(Math.abs(power.lean) < Math.abs(coast.lean),
+    `rolling on throttle stands the bike up faster (${Math.abs(power.lean).toFixed(3)} vs ${Math.abs(coast.lean).toFixed(3)})`);
+});
+
+test('Sportbike engine braking slows noticeably faster off-throttle than a coasting car', () => {
+  const bike = new CarDynamics('kawasaki');
+  const car = new CarDynamics('civic');
+  let vBike = 100 / 36, vCar = 100 / 36;
+  bike.synchronize(vBike);
+  car.synchronize(vCar);
+  let sawEngineBrake = false;
+  for (let i = 0; i < 180; i++) {
+    vBike = bike.step(1 / 120, vBike, idle, true, 2);
+    vCar = car.step(1 / 120, vCar, idle, true, 2);
+    if (bike.engineBraking > 0.1) sawEngineBrake = true;
+  }
+  assert.ok(sawEngineBrake, 'engine braking signal active when coasting off-throttle');
+  assert.ok(vBike < vCar - 0.18,
+    `motorcycle engine braking (${(vBike * 36).toFixed(1)} km/h) scrubs more speed than coasting car (${(vCar * 36).toFixed(1)} km/h)`);
+});
+
+test('Friction-circle trail braking reduces peak decel while leaned, applies mild stand-up, and upright braking dives forks', () => {
+  // Upright braking from 100 km/h
+  const upright = new CarDynamics('kawasaki');
+  const moto = new MotorcycleHandling();
+  let vUp = 100 / 36;
+  let minDivePitch = 0;
+  for (let i = 0; i < 60; i++) {
+    const prev = vUp;
+    vUp = upright.step(1 / 120, vUp, { ...idle, back: true }, true, 2);
+    const step = moto.update(1 / 120, { ...idle, back: true }, vUp, upright.yawRate, (vUp - prev) * 120, upright.gear, false, upright.lean);
+    minDivePitch = Math.min(minDivePitch, step.pitch);
+  }
+  assert.ok(minDivePitch < -0.05, `upright hard braking dives front forks (${(minDivePitch * 180 / Math.PI).toFixed(1)} deg)`);
+
+  // Leaned braking from 100 km/h (pre-leaned into a left turn)
+  const leaned = new CarDynamics('kawasaki');
+  let vLean = 100 / 36;
+  for (let i = 0; i < 90; i++) vLean = leaned.step(1 / 120, vLean, { ...idle, forward: true, left: true }, true, 2);
+  const leanBeforeBrake = Math.abs(leaned.lean);
+  const startVLean = vLean;
+  for (let i = 0; i < 60; i++) vLean = leaned.step(1 / 120, vLean, { ...idle, back: true, left: true }, true, 2);
+
+  const uprightDrop = (100 / 36) - vUp;
+  const leanedDrop = startVLean - vLean;
+  assert.ok(uprightDrop > leanedDrop * 1.15,
+    `upright braking (${(uprightDrop * 36).toFixed(1)} km/h drop) stronger than deeply leaned trail braking (${(leanedDrop * 36).toFixed(1)} km/h drop)`);
+  assert.ok(Math.abs(leaned.lean) < leanBeforeBrake,
+    `hard braking mid-corner gently stands the bike up (${(Math.abs(leaned.lean) * 180 / Math.PI).toFixed(1)} vs ${(leanBeforeBrake * 180 / Math.PI).toFixed(1)} deg)`);
+});
+
+test('Asphalt vs off-road surface contrast limits lean angle and cornering grip on grass', () => {
+  const runCorner = (onRoad: boolean) => {
+    const dyn = new CarDynamics('kawasaki');
+    let speed = 110 / 36;
+    for (let i = 0; i < 150; i++) {
+      speed = dyn.step(1 / 120, speed, { ...idle, forward: true, left: true }, onRoad, 2);
+    }
+    return { maxLean: Math.abs(dyn.lean), latAccel: Math.abs(dyn.yawRate * speed) };
+  };
+  const road = runCorner(true);
+  const grass = runCorner(false);
+  assert.ok(road.maxLean > 0.70, `asphalt allows deep lean (${(road.maxLean * 180 / Math.PI).toFixed(1)} deg)`);
+  assert.ok(grass.maxLean < 0.48, `off-road caps lean much lower (${(grass.maxLean * 180 / Math.PI).toFixed(1)} deg)`);
+  assert.ok(road.latAccel > grass.latAccel * 1.5,
+    `asphalt cornering grip (${road.latAccel.toFixed(2)}) far sharper than off-road (${grass.latAccel.toFixed(2)})`);
+});
+
+test('Sportbike 6-speed inline-4 powerband revs high and fires quickshifter pulse on upshifts', () => {
+  const dyn = new CarDynamics('kawasaki');
+  let speed = 0;
+  let peakRpm = 0;
+  let sawShiftPulse = false;
+  for (let i = 0; i < 120 * 6; i++) {
+    speed = dyn.step(1 / 120, speed, { ...idle, forward: true }, true, 2);
+    peakRpm = Math.max(peakRpm, dyn.rpm);
+    if (dyn.shiftPulse > 0.5) sawShiftPulse = true;
+  }
+  assert.ok(peakRpm > 10500, `inline-4 revs past 10.5k rpm (peak ${peakRpm})`);
+  assert.ok(dyn.gear >= 3, `shifted through gears (gear ${dyn.gear})`);
+  assert.ok(sawShiftPulse, 'quickshifter pulse fired on upshift');
 });
