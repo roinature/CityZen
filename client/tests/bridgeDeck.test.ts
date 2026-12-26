@@ -47,7 +47,7 @@ test('a road bridge stands high over the water and its approaches ramp down to t
 /** A street along x at z = 30 over water of the given size, whose corner is (20, 30 - north). */
 function crossing(width: number, north: number, length: number, extra: PlacedBuilding[] = []) {
   const { grid, buildings, isWater } = river();
-  for (const column of grid) for (const cell of column) cell.terrain = 'grass';
+  for (const column of grid) for (const cell of column) cell.terrain = undefined;
   for (let x = 20; x < 20 + width; x++) for (let z = 30 - north; z < 30 - north + length; z++) grid[x][z].terrain = 'water';
   return raiseBridgeDecks(null, [...buildings, ...extra], grid.length, isWater)!;
 }
@@ -65,7 +65,7 @@ test('a bridge over a pond or creek with no boats stays low, with a short gentle
 });
 
 test('a pond with a marina keeps its bridge clear of masts', () => {
-  const marina = { id: 'm', type: BuildingType.TRANS_MARINA, position: { x: 21, z: 34 }, orientation: 'EW', ownerId: 'p1' } as PlacedBuilding;
+  const marina = { id: 'm', type: BuildingType.WATERFRONT_MARINA, position: { x: 21, z: 34 }, orientation: 'EW', ownerId: 'p1' } as PlacedBuilding;
   assert.ok(Math.abs(crossing(6, 3, 6, [marina]).heightAt(22.5, 30.5) - DECK_HEIGHT) < 1e-6);
 });
 
