@@ -65,15 +65,18 @@ export class PlayerFigure {
   get hasCarEnterClip(): boolean { return this.avatar.hasCarEnterClip; }
   get hasCarExitClip(): boolean { return this.avatar.hasCarExitClip; }
   get hasCarHitClip(): boolean { return this.avatar.hasCarHitClip; }
+  get hasGunLocomotionClips(): boolean { return this.avatar.hasGunLocomotionClips; }
 
-  walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1): void {
+  walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1, moveRight = 0, crouch = 0, aim = 0): void {
     this.resetFallback();
     this.fallback.rotation.set(0, 0, 0);
-    this.fallback.position.set(0, 0, 0);
+    this.fallback.position.set(0, -crouch * 0.036 * BODY_SCALE, 0);
     this.avatar.skydivingPose(null);
-    this.hips[0].rotation.z = swing; this.hips[1].rotation.z = -swing;
+    this.hips[0].rotation.z = swing + crouch * 0.55; this.hips[1].rotation.z = -swing + crouch * 0.55;
+    this.knees[0].rotation.z = -crouch * 1.05; this.knees[1].rotation.z = -crouch * 1.05;
+    this.torso.rotation.z = -crouch * 0.14;
     this.arms[0].rotation.z = -swing * .8; this.arms[1].rotation.z = swing * .8;
-    this.avatar.update(dt, distance, rise, moveDot);
+    this.avatar.update(dt, distance, rise, moveDot, moveRight, crouch, aim);
   }
 
   skydivingPose(mode: 'freefall' | 'canopy' | null, bank = 0, track = 0, time = 0): void {
