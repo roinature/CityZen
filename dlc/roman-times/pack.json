@@ -39,6 +39,7 @@
         "airTraffic": false,
         "billboards": false
       },
+      "aqueductModel": "models/aqueduct/aqueduct.glb",
       "disabledBuildings": [
         "road_highway",
         "road_roundabout_highway",

@@ -13,7 +13,8 @@ import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
-import { registerCulture, unregisterCulture } from './cultureRegistry.js';
+import { forgetAqueductKit } from '../world/Aqueduct.js';
+import { getCulture, registerCulture, unregisterCulture } from './cultureRegistry.js';
 
 /** Metadata exposed by pngcart for each mounted DLC cart. */
 export interface PngCartDLC {
@@ -254,6 +255,7 @@ export class DLCManager {
         ...rawCulture,
         id: fullCultureId,
         dlcId: dlc.id,
+        aqueductModelUrl: rawCulture.aqueductModel ? resolveDLCUrl(dlc.base, rawCulture.aqueductModel) : undefined,
         styleId,
       };
       registerCulture(resolvedCulture);
@@ -347,7 +349,9 @@ export class DLCManager {
       }
     }
     for (const id of record.cultureIds) {
+      const aqueduct = getCulture(id)?.aqueductModelUrl;
       unregisterCulture(id);
+      if (aqueduct) forgetAqueductKit(aqueduct);
     }
     for (const id of record.styleIds) {
       unregisterCityStyle(id);

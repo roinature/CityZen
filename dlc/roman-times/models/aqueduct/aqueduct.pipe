@@ -1,0 +1,55 @@
+# CityZen Imperial Rome DLC: Roman aqueduct kit, for BuildingType utility_water_pipe.
+# Game units (1 = one city cell, 12 m), Z up here, Y up in the GLB. Origin: cell centre, on the ground.
+# pier_* stands on every tile. arm_* is the half arch from the tile centre to its east edge (+X);
+# the game turns a copy towards each neighbour, and two arms meet in a full arch over the shared edge.
+# *_water stays separate: the game tints it by water pressure.
+STONE = "#d8cdb8"
+TRIM = "#b9ac96"
+WATER = "#29a8df"
+
+S = 0.46      # springing height
+R = 0.35      # radius of the arch; its centre is on the tile edge
+DECK = 0.93   # underside of the cornice
+
+# A square block with its edges chamfered top and bottom: r is half its width.
+def block(r, z0, z1, c) = revolve([(0,z0),((r-c)*sqrt(2),z0),(r*sqrt(2),z0+c),(r*sqrt(2),z1-c),((r-c)*sqrt(2),z1),(0,z1)], segs=4) | rot(0,0,45) | flat()
+def arcpt(r, a) = (0.5 - r*cos(radians(a)), S + r*sin(radians(a)))
+def prism(pts, w) = extrude2d(pts, -w, w) | rot(90,0,0)
+
+# --- Pier: plinth, three rusticated courses, impost, upper shaft, distribution basin ---
+_c = [0.07, 0.19, 0.305, 0.42]
+pier_stone = join(
+  [block(0.14, _c[i], _c[i+1], 0.009) for i in range(3)],
+  box(0.28, 0.28, DECK-S, z0=S),
+  box(0.33, 0.33, 0.07, z0=0.97),
+  box(0.085, 0.085, 0.12, at=[(x,y,0) for x in (-0.1275,0.1275) for y in (-0.1275,0.1275)], z0=0.97)
+) | mat("travertine", color=STONE, metallic=0.04, roughness=0.88)
+
+pier_trim = join(
+  block(0.18, 0, 0.07, 0.014),
+  block(0.165, 0.42, S, 0.012),
+  block(0.19, DECK, 0.97, 0.01)
+) | mat("trim", color=TRIM, metallic=0.04, roughness=0.9)
+
+pier_water = box(0.25, 0.25, 0.035, z0=1.01) | mat("channel", color=WATER, metallic=0.1, roughness=0.22)
+
+# --- Arm: six voussoirs (the last is half the keystone), spandrel, dentils, cornice, open channel ---
+_st = 90/5.5
+def wedge(k, w, ri, ro) = prism([arcpt(ri,k*_st), arcpt(ri,min(90,(k+1)*_st)), arcpt(ro,min(90,(k+1)*_st)), arcpt(ro,k*_st)], w)
+
+arm_stone = join(
+  prism([(0.12,DECK),(0.12,arcpt(0.39,20)[1])] + [arcpt(0.39,a) for a in (20,43,66,89.5)] + [(0.497,DECK)], 0.13),
+  [wedge(k, 0.134, R, 0.425) for k in (0,2,4)],
+  box(0.33, 0.045, 0.105, at=[(0.335,-0.105,0),(0.335,0.105,0)], z0=0.96)
+) | mat("travertine", color=STONE, metallic=0.04, roughness=0.88)
+
+arm_trim = join(
+  [wedge(k, 0.138, R, 0.425) for k in (1,3)],
+  wedge(5, 0.15, 0.336, 0.462),
+  box(0.035, 0.29, 0.028, at=[(x,0,0) for x in (0.205,0.275,0.345,0.415)], z0=0.905),
+  box(0.04, 0.3, 0.035, at=(0.2,0,0), z0=0.8),
+  box(0.35, 0.32, 0.032, at=(0.325,0,0), z0=DECK),
+  box(0.33, 0.058, 0.015, at=[(0.335,-0.105,0),(0.335,0.105,0)], z0=1.065)
+) | mat("trim", color=TRIM, metallic=0.04, roughness=0.9)
+
+arm_water = box(0.374, 0.18, 0.09, at=(0.312,0,0), z0=0.955) | mat("channel", color=WATER, metallic=0.1, roughness=0.22)

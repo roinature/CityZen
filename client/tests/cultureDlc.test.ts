@@ -252,6 +252,7 @@ describe('Year & Culture DLC support', () => {
     assert.equal(rome?.rules?.requiresPower, false);
     assert.equal(rome?.rules?.aqueducts, true);
     assert.equal(rome?.rules?.waterWheels, true);
+    assert.equal(rome?.aqueductModel, 'models/aqueduct/aqueduct.glb');
     assert.equal(getCultureBuildingLabel(BuildingType.UTILITY_WATER_PIPE, 'Water Pipe', rome), 'Roman Aqueduct');
     assert.equal(getCultureBuildingLabel(BuildingType.WATER_PUMP_STATION, 'Water Pump Station', rome), 'Water Wheel (Noria)');
   });

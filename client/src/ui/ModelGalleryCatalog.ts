@@ -17,6 +17,7 @@ import { createGurney, loadGurney } from '../world/Ambulance.js';
 import { createTrashCart, createVacuumWand, loadTrashCart, loadVacuumWand } from '../world/GarbageTruck.js';
 import { createLootBag, loadLootBag } from '../world/PoliceCar.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
+import { loadAqueductKit } from '../world/Aqueduct.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
@@ -362,6 +363,9 @@ export function createGalleryCatalog(): GalleryModel[] {
         ? { file: 'models/pumping-station/pumping-station.glb' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT
           ? { file: 'models/nuclear-plant/nuclear-plant.glb' }
+          : def.type === BuildingType.UTILITY_WATER_PIPE
+          // An aqueduct in some eras, whose DLC may bring its own model.
+          ? { create: () => loadAqueductKit().then(() => ({ object: factory.createGalleryModel(def.type) })) }
           : { create: () => isBuildingModelReady(def.type)
             ? { object: factory.createGalleryModel(def.type) }
             : loadBuildingModel(def.type).then(() => ({ object: factory.createGalleryModel(def.type) })) }),

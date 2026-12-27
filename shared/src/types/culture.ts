@@ -113,6 +113,11 @@ export interface CultureConfig {
   /** Culture-scoped 3D building models bundled in the DLC cart. */
   buildings?: CultureModelSpec[];
   /**
+   * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
+   * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.
+   */
+  aqueductModel?: string;
+  /**
    * When true, building billboards draw exclusively from this culture's ads
    * rather than mixing in the built-in modern ads.
    */
@@ -121,6 +126,8 @@ export interface CultureConfig {
   billboardAds?: BillboardAdEntry[];
   /** Runtime metadata: the DLC cart id that provided this culture, if any. */
   dlcId?: string;
+  /** Runtime metadata: where `aqueductModel` is served, while its cart is mounted. */
+  aqueductModelUrl?: string;
   /** Runtime metadata: registered CityStyle id for this culture. */
   styleId?: string;
 }

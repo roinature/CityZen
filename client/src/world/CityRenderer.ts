@@ -417,6 +417,7 @@ export class CityRenderer {
     if (!this.distant) this.buildings.prepareDraw(camera);
     this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
+    this.utilities.prepareDraw(camera);
     if (!this.distant && !this.overviewGrassHidden) this.wildGrass.prepareDraw(camera);
   }
 

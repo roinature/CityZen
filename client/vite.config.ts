@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import rootPackage from '../package.json';
@@ -30,7 +31,7 @@ function listFilesRecursive(rootDir: string, curDir = rootDir, out: string[] = [
 
 /** Exposes workspace `dlc/<folder>/` packs at `/__dev_dlc/` during `vite` dev for instant testing. */
 function devDlcPlugin(): Plugin {
-  const dlcRoot = path.resolve(__dirname, '../dlc');
+  const dlcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dlc');
   return {
     name: 'cityzen-dev-dlc',
     apply: 'serve',
