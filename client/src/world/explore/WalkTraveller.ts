@@ -433,7 +433,7 @@ export class WalkTraveller implements Traveller {
     for (const [ox, oz] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
       const s = world.surfaceAt(x + ox, z + oz);
       if (s === 'outside') return true;
-      if (s === 'water' && world.obstacles.walkableTopAt(x + ox, z + oz, y + STEP_UP) === -Infinity) return true;
+      if (s === 'water' && !this.airborne && !this.jet && world.obstacles.walkableTopAt(x + ox, z + oz, y + STEP_UP) === -Infinity) return true;
     }
     return world.obstacles.hits(x, z, RADIUS, y + STEP_UP, y + EXPLORE_HUMAN_HEIGHT);
   }
@@ -1010,7 +1010,10 @@ export class WalkTraveller implements Traveller {
         this.v = 0;
       }
     }
-    if (!this.outside) this.avoidTraffic(world, x0, z0, dt);
+    if (!this.outside) {
+      this.avoidTraffic(world, x0, z0, dt);
+      if (!this.airborne) this.avoidCrowd(world);
+    }
     const moved = Math.hypot(this.x - x0, this.z - z0);
     // After walking a few steps in a direction different from the camera view (and not actively looking),
     // slowly and smoothly drift the camera behind the character without bending their walking path.
@@ -1075,6 +1078,10 @@ export class WalkTraveller implements Traveller {
         this.vy = 0;
         this.airborne = false;
         this.land();
+        if (!this.outside && world.surfaceAt(this.x, this.z) === 'water' && ground <= street) {
+          this.handoff = { kind: 'swim', x: this.x, z: this.z, yaw: this.yaw, exact: true };
+          return;
+        }
       }
     } else {
       this.y += (ground - this.y) * (1 - Math.exp(-dt * 25));
@@ -1624,7 +1631,7 @@ export class WalkTraveller implements Traveller {
     this.pose();
   }
 
-  /** Walk right up to a car's bodywork and along it, never through it; one that drives into the walker shoves them aside. */
+  /** Walk right up to a car's or train's bodywork and along it, never through it; one that drives into the walker shoves them aside. */
   private avoidTraffic(world: ExploreWorld, x0: number, z0: number, dt: number): void {
     const cars = world.traffic.getCars().filter(car => {
       const carY = car.mesh.position.y;
@@ -1632,6 +1639,14 @@ export class WalkTraveller implements Traveller {
       return this.y < roofY - 0.01 && this.y + EXPLORE_HUMAN_HEIGHT > carY + 0.01;
     });
     const boxes = vehicleBoxesNear(cars, this.x, this.z);
+    const trainHulls = world.trains?.getCarHulls?.();
+    if (trainHulls) {
+      for (const h of trainHulls) {
+        if (this.y + EXPLORE_HUMAN_HEIGHT <= h.y || this.y >= h.y + h.height) continue;
+        if (Math.abs(h.x - this.x) > 1.5 || Math.abs(h.z - this.z) > 1.5) continue;
+        boxes.push({ x: h.x, z: h.z, yaw: h.yaw, halfLength: h.halfLength, halfWidth: h.halfWidth });
+      }
+    }
     const inside = overlap(boxes, this.x, this.z);
     if (!inside) return;
     const out = pushOut(boxes, this.x, this.z);
@@ -1644,6 +1659,16 @@ export class WalkTraveller implements Traveller {
       this.z = z0;
     }
     if (dt > 0) this.v = Math.min(this.v, Math.hypot(this.x - x0, this.z - z0) / dt);
+  }
+
+  /** Gently part from nearby crowd pedestrians so you feel contact without ever getting trapped. */
+  private avoidCrowd(world: ExploreWorld): void {
+    const push = world.separateCrowd?.(this.x, this.z, RADIUS);
+    if (!push || (!push.dx && !push.dz)) return;
+    if (!this.blocked(world, this.x + push.dx, this.z + push.dz, this.y)) {
+      this.x += push.dx;
+      this.z += push.dz;
+    }
   }
 
   /** Height a walker standing at (x, z) has underfoot: the street, or a step or deck within reach of it. */

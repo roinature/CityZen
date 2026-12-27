@@ -167,6 +167,7 @@ export class KnockedProps {
   readonly group = new THREE.Group();
   private sets: KnockableSet[] = [];
   private wrecks: Wreck[] = [];
+  private downKeys = new Set<string>();
   private hits: PropHit[] = [];
   private spin = new THREE.Matrix4();
   private turn = new THREE.Quaternion();
@@ -194,7 +195,7 @@ export class KnockedProps {
 
   /** Whether the prop of this kind standing at (x, z) is down. */
   isDown(kind: PropKind, x: number, z: number): boolean {
-    return this.wrecks.some(w => w.key === keyOf(kind, x, z));
+    return this.downKeys.size > 0 && this.downKeys.has(keyOf(kind, x, z));
   }
 
   update(dt: number, strikers: readonly CrowdStriker[], camera: THREE.Vector3 | null): void {
@@ -229,6 +230,7 @@ export class KnockedProps {
   }
 
   private raise(w: Wreck): void {
+    this.downKeys.delete(w.key);
     this.group.remove(w.copy);
     this.water.stop(w.key);
     const items = w.set.items();
@@ -239,6 +241,7 @@ export class KnockedProps {
 
   /** Whether this vehicle runs into any standing prop; each one it does is knocked over. */
   private strike(s: CrowdStriker): void {
+    if (s.ai) return;
     const speed = Math.hypot(s.vx, s.vz);
     if (speed < MIN_KNOCK_SPEED) return;
     const ax = Math.cos(s.yaw), az = -Math.sin(s.yaw);
@@ -316,6 +319,7 @@ export class KnockedProps {
     }
     // The broken pipe left behind gushes where the hydrant stood.
     if (set.kind === 'hydrant') this.water.start(w.key, p.x, p.z, w.base, dx, dz);
+    this.downKeys.add(w.key);
     this.wrecks.push(w);
     this.hits.push({
       kind: set.kind, x: p.x, z: p.z, speed, strength: Math.min(1, speed / 2), loss: spec.mass, player: Boolean(s.player),
@@ -407,6 +411,7 @@ export class KnockedProps {
   /** Stands everything back up and forgets the wrecks (the town was cleared). */
   clear(): void {
     for (const w of this.wrecks) this.raise(w);
+    this.downKeys.clear();
     this.wrecks = [];
     this.hits = [];
     this.water.clear();

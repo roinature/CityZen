@@ -273,6 +273,8 @@ const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
 carManager.setTrainHulls(() => trainManager.getCarHulls());
+carManager.setObstacles(() => cityRenderer.getObstacles());
+carManager.setWaterChecker((x, z) => cityState?.grid[Math.floor(x)]?.[Math.floor(z)]?.terrain === 'water');
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
 cityRenderer.setStrikers(() => [
   ...carManager.strikers(MIN_STRIKE_SPEED),
@@ -305,6 +307,7 @@ const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets(), (dx, dz) => regionView.woodsObstaclesAt(dx, dz));
 exploreMode.setStreetBikes(cityRenderer.streetBikes());
 exploreMode.setAirTraffic(cityRenderer.airTraffic);
+exploreMode.setCrowdSeparator((x, z, r) => cityRenderer.separateCrowd(x, z, r));
 // Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.
 // A saved trip to resume needs its models now; otherwise fetch the character and car once the page is idle.
 if (pendingExploreSession) exploreMode.preload(pendingExploreSession.kind);

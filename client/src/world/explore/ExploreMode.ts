@@ -1668,6 +1668,11 @@ export class ExploreMode {
     this.world.airTraffic = airTraffic;
   }
 
+  /** Connects soft player-vs-crowd separation when walking on foot. */
+  setCrowdSeparator(separator: ((x: number, z: number, radius: number) => { dx: number; dz: number } | null) | undefined): void {
+    this.world.separateCrowd = separator;
+  }
+
   /** The vehicle being driven ran into something loose and lost `loss` of its speed. */
   bumpVehicle(loss: number): void {
     this.traveller?.bump?.(loss);

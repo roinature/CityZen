@@ -56,9 +56,14 @@ const scratchC = new THREE.Vector3();
 const scratchM = new THREE.Matrix4();
 /** Points checked for collisions, as shares of half length and half width: corners, edges, centre. */
 const FOOTPRINT = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]] as const;
+/** Inscribed circle stations along the car's centreline so thin poles and signs cannot slip between corner samples. */
+const CENTERLINE_T = [-1, -0.5, 0, 0.5, 1] as const;
 /** Sample points on an articulated semi-trailer's oriented footprint (inset slightly so corners clear cleanly). */
 const TRAILER_FOOTPRINT = [[0.85, 0.82], [0.85, -0.82], [-0.9, 0.82], [-0.9, -0.82], [-0.9, 0], [0, 0]] as const;
+const TRAILER_CENTERLINE_T = [-1, -0.33, 0.33, 1] as const;
 const CENTRE = 1 << (FOOTPRINT.length - 1);
+/** Vertical separation (in cells) above which two vehicles are on different levels (overpass/tunnel/jump). */
+const CAR_LEVEL_SEP = 0.25;
 /**
  * Most the surface under the wheels may tilt the car, in radians.
  * Driveable roads can climb well past 25°, so this only stops a near-vertical
@@ -618,7 +623,7 @@ export class CarTraveller implements Traveller {
    */
   private stuck = 0;
 
-  private solid(world: ExploreWorld, x: number, z: number): boolean {
+  private solid(world: ExploreWorld, x: number, z: number, radius = 0): boolean {
     const s = world.surfaceAt(x, z);
     // Water is not a wall: shallow water is forded and deep water swallows the car (see update).
     if (s === 'steep' || s === 'outside') return true;
@@ -629,8 +634,8 @@ export class CarTraveller implements Traveller {
     // Curbs, sidewalks and building plinths are driveable; actual buildings and tall props are not.
     if (!world.obstacles) return s === 'lot';
     // In the air the wheels are where the car is, so it clears anything lower than them.
-    const y = Math.max(this.surfaceY(world, x, z, this.footing()), this.airborne ? this.footing() : -Infinity);
-    return world.obstacles.hits(x, z, 0, y + CLIMB, y + this.top);
+    const y = Math.max(this.surfaceY(world, x, z, this.footing()), this.airborne || radius > 0 ? this.footing() : -Infinity);
+    return world.obstacles.hits(x, z, radius, y + CLIMB, y + this.top);
   }
 
   /**
@@ -659,15 +664,32 @@ export class CarTraveller implements Traveller {
     FOOTPRINT.forEach(([a, b], i) => {
       if (this.solid(world, x + fx * this.halfLength * a + rx * this.halfWidth * b, z + fz * this.halfLength * a + rz * this.halfWidth * b)) mask |= 1 << i;
     });
+    const r = Math.min(this.halfWidth * 0.95, this.halfLength * 0.95);
+    const reach = Math.max(0, this.halfLength - r);
+    const centerBase = FOOTPRINT.length;
+    CENTERLINE_T.forEach((t, i) => {
+      const off = t * reach;
+      if (this.solid(world, x + fx * off, z + fz * off, r)) mask |= 1 << (centerBase + i);
+    });
     const rig = this.articulated();
     if (rig) {
       const tp = trailerWorldPose(x, z, yaw, rig);
       const tfx = Math.cos(tp.yaw), tfz = -Math.sin(tp.yaw);
       const trx = -tfz, trz = tfx;
-      const baseBit = FOOTPRINT.length;
+      const baseBit = centerBase + CENTERLINE_T.length;
       TRAILER_FOOTPRINT.forEach(([a, b], i) => {
         if (this.solid(world, tp.centerX + tfx * rig.trailerExtents.halfLength * a + trx * rig.trailerExtents.halfWidth * b,
           tp.centerZ + tfz * rig.trailerExtents.halfLength * a + trz * rig.trailerExtents.halfWidth * b)) mask |= 1 << (baseBit + i);
+      });
+      const tr = Math.min(rig.trailerExtents.halfWidth * 0.82, rig.trailerExtents.halfLength * 0.82);
+      const tMin = -0.9 * rig.trailerExtents.halfLength + tr;
+      const tMax = 0.85 * rig.trailerExtents.halfLength - tr;
+      const tMid = (tMin + tMax) * 0.5;
+      const tSpan = Math.max(0, (tMax - tMin) * 0.5);
+      const tCenterBase = baseBit + TRAILER_FOOTPRINT.length;
+      TRAILER_CENTERLINE_T.forEach((t, i) => {
+        const off = tMid + t * tSpan;
+        if (this.solid(world, tp.centerX + tfx * off, tp.centerZ + tfz * off, tr)) mask |= 1 << (tCenterBase + i);
       });
     }
     return mask;
@@ -864,7 +886,7 @@ export class CarTraveller implements Traveller {
     this.wash(dt, world);
     this.pose();
     this.updateDriver(dt);
-    const pose = { x: this.x, z: this.z, yaw: this.yaw, v: this.v };
+    const pose = { x: this.x, z: this.z, y: this.footing(), yaw: this.yaw, v: this.v };
     if (this.target) this.owner!.syncControlled(this.target, pose);
     else {
       // Its size, so traffic and people on foot know how much road it fills.
@@ -943,21 +965,30 @@ export class CarTraveller implements Traveller {
     if (!mask) return null;
     const fx = Math.cos(yaw), fz = -Math.sin(yaw), rx = -fz, rz = fx;
     let gx = 0, gz = 0, cx = 0, cz = 0;
-    FOOTPRINT.forEach(([a, b], i) => {
-      if (!(mask & 1 << i)) return;
-      const ox = fx * this.halfLength * a + rx * this.halfWidth * b;
-      const oz = fz * this.halfLength * a + rz * this.halfWidth * b;
+    const probe = (ox: number, oz: number, radius: number) => {
       cx -= ox;
       cz -= oz;
       const px = x + ox, pz = z + oz;
       for (const e of WALL_PROBE) {
-        const sx = Number(this.solid(world, px - e, pz)) - Number(this.solid(world, px + e, pz));
-        const sz = Number(this.solid(world, px, pz - e)) - Number(this.solid(world, px, pz + e));
+        const sx = Number(this.solid(world, px - e, pz, radius)) - Number(this.solid(world, px + e, pz, radius));
+        const sz = Number(this.solid(world, px, pz - e, radius)) - Number(this.solid(world, px, pz + e, radius));
         if (!sx && !sz) continue;
         gx += sx;
         gz += sz;
         break;
       }
+    };
+    FOOTPRINT.forEach(([a, b], i) => {
+      if (!(mask & 1 << i)) return;
+      probe(fx * this.halfLength * a + rx * this.halfWidth * b, fz * this.halfLength * a + rz * this.halfWidth * b, 0);
+    });
+    const r = Math.min(this.halfWidth * 0.95, this.halfLength * 0.95);
+    const reach = Math.max(0, this.halfLength - r);
+    const centerBase = FOOTPRINT.length;
+    CENTERLINE_T.forEach((t, i) => {
+      if (!(mask & 1 << (centerBase + i))) return;
+      const off = t * reach;
+      probe(fx * off, fz * off, r);
     });
     const [nx, nz] = Math.hypot(gx, gz) > 1e-6 ? [gx, gz] : [cx, cz];
     const length = Math.hypot(nx, nz);
@@ -1019,28 +1050,110 @@ export class CarTraveller implements Traveller {
    * contact normal, shared by mass, with a twist from where they touched.
    * Footprints are oriented boxes, so a car can pull out of a tight parking bay.
    */
+  private boxOverlap(
+    ax: number, az: number, ayaw: number, aExt: Extents,
+    bx: number, bz: number, byaw: number, bExt: Extents,
+  ): Contact | null {
+    const afx = Math.cos(ayaw), afz = -Math.sin(ayaw);
+    const bfx = Math.cos(byaw), bfz = -Math.sin(byaw);
+    let hit: Contact | null = null;
+    for (const [u, v] of OUTLINE) {
+      const mine = penetration(ax + afx * aExt.halfLength * u - afz * aExt.halfWidth * v,
+        az + afz * aExt.halfLength * u + afx * aExt.halfWidth * v, bx, bz, byaw, bExt);
+      if (mine && (!hit || mine.depth > hit.depth)) hit = mine;
+      const theirs = penetration(bx + bfx * bExt.halfLength * u - bfz * bExt.halfWidth * v,
+        bz + bfz * bExt.halfLength * u + bfx * bExt.halfWidth * v, ax, az, ayaw, aExt);
+      if (theirs && (!hit || theirs.depth > hit.depth)) hit = { ...theirs, nx: -theirs.nx, nz: -theirs.nz };
+    }
+    return hit;
+  }
+
   private bumpTraffic(world: ExploreWorld): void {
     const model = this.body.children[0];
     const rig = articulatedRigOf(model);
     const own = rig ? rig.tractorExtents : (model ? bodyExtents(model) : { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH });
-    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    const ownParts: Array<{ x: number; z: number; yaw: number; ext: Extents }> = [
+      { x: this.x, z: this.z, yaw: this.yaw, ext: own },
+    ];
+    if (rig) {
+      const tp = trailerWorldPose(this.x, this.z, this.yaw, rig);
+      ownParts.push({ x: tp.centerX, z: tp.centerZ, yaw: tp.yaw, ext: rig.trailerExtents });
+    }
+    const maxDist2 = rig ? 4 : 1.5;
     for (const car of world.traffic.getCars()) {
       if (car === this.target || car.leaving >= 0) continue;
-      if ((this.x - car.x) ** 2 + (this.z - car.z) ** 2 > 1) continue;
-      const other = bodyExtents(car.mesh);
-      const ox = Math.cos(car.yaw), oz = -Math.sin(car.yaw);
-      let hit: Contact | null = null;
-      for (const [a, b] of OUTLINE) {
-        // Our outline inside the other car pushes us out of it...
-        const mine = penetration(this.x + fx * own.halfLength * a - fz * own.halfWidth * b,
-          this.z + fz * own.halfLength * a + fx * own.halfWidth * b, car.x, car.z, car.yaw, other);
-        if (mine && (!hit || mine.depth > hit.depth)) hit = mine;
-        // ...and its outline inside us pushes us the other way.
-        const theirs = penetration(car.x + ox * other.halfLength * a - oz * other.halfWidth * b,
-          car.z + oz * other.halfLength * a + ox * other.halfWidth * b, this.x, this.z, this.yaw, own);
-        if (theirs && (!hit || theirs.depth > hit.depth)) hit = { ...theirs, nx: -theirs.nx, nz: -theirs.nz };
+      if (Math.abs(car.mesh.position.y - this.footing()) >= CAR_LEVEL_SEP) continue;
+      const otherRig = articulatedRigOf(car.mesh);
+      const broad = otherRig ? 4 : maxDist2;
+      if ((this.x - car.x) ** 2 + (this.z - car.z) ** 2 > broad) continue;
+      const other = otherRig ? otherRig.tractorExtents : bodyExtents(car.mesh);
+      const otherParts: Array<{ x: number; z: number; yaw: number; ext: Extents }> = [
+        { x: car.x, z: car.z, yaw: car.yaw, ext: other },
+      ];
+      if (otherRig) {
+        const otp = trailerWorldPose(car.x, car.z, car.yaw, otherRig);
+        otherParts.push({ x: otp.centerX, z: otp.centerZ, yaw: otp.yaw, ext: otherRig.trailerExtents });
       }
-      if (hit) this.collide(world, car, hit, own, other);
+      let hit: Contact | null = null;
+      let hitOwn = own;
+      let hitOther = other;
+      for (const a of ownParts) {
+        for (const b of otherParts) {
+          const c = this.boxOverlap(a.x, a.z, a.yaw, a.ext, b.x, b.z, b.yaw, b.ext);
+          if (c && (!hit || c.depth > hit.depth)) {
+            hit = c;
+            hitOwn = a.ext;
+            hitOther = b.ext;
+          }
+        }
+      }
+      if (hit) this.collide(world, car, hit, hitOwn, hitOther);
+    }
+    this.bumpTrains(world, ownParts);
+  }
+
+  /** Solid rigid-body impact against active train carriages (treated as immovable moving bodies). */
+  private bumpTrains(world: ExploreWorld, ownParts: ReadonlyArray<{ x: number; z: number; yaw: number; ext: Extents }>): void {
+    const hulls = world.trains?.getCarHulls?.();
+    if (!hulls?.length) return;
+    for (const h of hulls) {
+      const carY = this.footing();
+      if (carY + this.top <= h.y || carY >= h.y + h.height) continue;
+      if ((this.x - h.x) ** 2 + (this.z - h.z) ** 2 > 4) continue;
+      const trainExt: Extents = { halfLength: h.halfLength, halfWidth: h.halfWidth };
+      let hit: Contact | null = null;
+      let hitOwn = ownParts[0].ext;
+      for (const a of ownParts) {
+        const c = this.boxOverlap(a.x, a.z, a.yaw, a.ext, h.x, h.z, h.yaw, trainExt);
+        if (c && (!hit || c.depth > hit.depth)) {
+          hit = c;
+          hitOwn = a.ext;
+        }
+      }
+      if (!hit) continue;
+      const { nx, nz, px, pz } = hit;
+      const push = hit.depth + 1e-3;
+      if (!this.blocked(world, this.x + nx * push, this.z + nz * push, this.yaw)) {
+        this.x += nx * push;
+        this.z += nz * push;
+      }
+      const heading = this.yaw + this.dynamics.slip;
+      const vx = Math.cos(heading) * this.v, vz = -Math.sin(heading) * this.v;
+      const closing = (vx - h.vx) * nx + (vz - h.vz) * nz;
+      if (closing >= 0) continue;
+      const mine = massOf(hitOwn);
+      const impulse = -(1 + RESTITUTION) * closing * mine;
+      const strength = -closing;
+      if (strength > CRASH_MIN_SPEED) {
+        const model = this.body.children[0];
+        const dent = model ? absorbBump(model, impulse / mine) : 0;
+        if (model && dent > 0) damageVehicle(model, px, pz, nx, nz, dent, CELL_SIZE);
+        world.onCrash?.(Math.min(1, strength / CRASH_FULL_SPEED));
+      }
+      const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+      this.v += impulse / mine * (nx * fx + nz * fz);
+      const ux = px - this.x, uz = pz - this.z;
+      this.dynamics.yawRate += PLAYER_SPIN_KICK * (uz * impulse * nx - ux * impulse * nz) / inertiaOf(hitOwn);
     }
   }
 

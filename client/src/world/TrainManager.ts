@@ -92,17 +92,19 @@ export interface TrainMarker {
   kind: TrainKind;
 }
 
-/** Oriented collision hull for one carriage of an active train, in cells and cells/s. */
+/** One carriage's oriented bounding box in cell coordinates, for player and vehicle collision. */
 export interface TrainCarHull {
-  x: number;
-  z: number;
-  y: number;
-  yaw: number;
-  halfLength: number;
-  halfWidth: number;
-  vx: number;
-  vz: number;
-  speed: number;
+  readonly x: number;
+  readonly z: number;
+  readonly y: number;
+  readonly yaw: number;
+  readonly vx: number;
+  readonly vz: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  readonly height: number;
+  /** Absolute speed of the train, in cells/s. */
+  readonly speed: number;
 }
 
 interface TrainCar {
@@ -1853,38 +1855,40 @@ export class TrainManager {
     return { x: p.x, z: p.z, yaw: p.yaw };
   }
 
-  /** Collision hulls of every active train carriage, for traffic and crowd strikes. */
-  getCarHulls(): TrainCarHull[] {
-    const hulls: TrainCarHull[] = [];
-    for (const train of this.trains) {
-      if (train.leaving >= 0) continue;
-      const speed = Math.abs(train.v);
-      for (let i = 0; i < train.cars.length; i++) {
-        const cs = train.s - carOffset(train, i);
-        if (cs < -CAR_HALF || cs > train.path.length + CAR_HALF) continue;
-        const sample = sampleRailPath(train.path, Math.max(0, Math.min(train.path.length, cs)));
-        const vx = Math.cos(sample.yaw) * train.v;
-        const vz = -Math.sin(sample.yaw) * train.v;
-        hulls.push({
-          x: sample.x,
-          z: sample.z,
-          y: train.cars[i].mesh.position.y,
-          yaw: sample.yaw,
-          halfLength: CAR_HALF,
-          halfWidth: 0.14,
-          vx,
-          vz,
-          speed,
-        });
-      }
-    }
-    return hulls;
-  }
-
   /** Positions of the trains, for maps. */
   getTrainMarkers(): TrainMarker[] {
     return this.trains
       .filter(t => t.leaving < 0)
       .map(t => ({ x: t.x, z: t.z, yaw: t.yaw, length: trainLength(t) + CAR_HALF * 2, kind: t.kind }));
+  }
+
+  /** Oriented bounding boxes of every active train carriage, for player and vehicle collision. */
+  getCarHulls(): TrainCarHull[] {
+    const out: TrainCarHull[] = [];
+    const halfWidth = 0.14;
+    const height = 0.35;
+    for (const t of this.trains) {
+      if (t.leaving >= 0) continue;
+      for (let i = 0; i < t.cars.length; i++) {
+        const car = t.cars[i];
+        if (!car.mesh.visible) continue;
+        const p = sampleRailPath(t.path, t.s - carOffset(t, i));
+        const vx = Math.cos(p.yaw) * t.v;
+        const vz = -Math.sin(p.yaw) * t.v;
+        out.push({
+          x: p.x,
+          z: p.z,
+          y: car.mesh.position.y / CELL_SIZE,
+          yaw: p.yaw,
+          vx,
+          vz,
+          halfLength: CAR_HALF,
+          halfWidth,
+          height,
+          speed: Math.abs(t.v),
+        });
+      }
+    }
+    return out;
   }
 }

@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { CityState, HeightField } from '@cityzen/shared';
 import type { CarManager, PlayerCar, Rideable } from '../CarManager.js';
-import type { TrainManager, TrainRideInfo } from '../TrainManager.js';
+import type { TrainCarHull, TrainManager, TrainRideInfo } from '../TrainManager.js';
 import { withGround } from '../ground.js';
 
 /** What travellers ask of the cars around them: one town's (CarManager) or the region's (RegionTraffic). */
@@ -12,6 +12,8 @@ export type Traffic = Pick<CarManager, 'getCars' | 'nearestRideable' | 'canBoard
 export type Trains = Pick<TrainManager, 'nearestTrain' | 'setRiding' | 'getRide' | 'carPose' | 'getTrainMarkers' | 'hasNetwork'> & {
   /** Calls a train at the station nearest a point; null if there is none that can leave. */
   callTrain(x: number, z: number, radius: number, state: CityState): number | null;
+  /** Oriented bounding boxes of active train carriages for collision checks. */
+  getCarHulls?(): TrainCarHull[];
 };
 
 /** The running cars and trains of a town near the player. */
@@ -267,6 +269,12 @@ export class RegionTrains implements Trains {
 
   getTrainMarkers(): ReturnType<TrainManager['getTrainMarkers']> {
     return this.fleets().flatMap(({ trains, ox, oz }) => trains.getTrainMarkers().map(t => ({ ...t, x: t.x + ox, z: t.z + oz })));
+  }
+
+  getCarHulls(): TrainCarHull[] {
+    return this.fleets().flatMap(({ trains, ox, oz }) =>
+      trains.getCarHulls().map(h => ({ ...h, x: h.x + ox, z: h.z + oz })),
+    );
   }
 
   hasNetwork(state: CityState): boolean {

@@ -22,7 +22,7 @@ import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
-import { KnockedProps, type PropHit } from './KnockableProps.js';
+import { KnockedProps, type PropHit, type PropKind } from './KnockableProps.js';
 import { whenFurnitureLoaded } from './furnitureLoads.js';
 
 interface Tree {
@@ -766,9 +766,10 @@ export class StreetFurniture {
     const benchList = stopsBuilt ? benches : [...benches, ...stopBenches];
     const binList = stopsBuilt ? bins : [...bins, ...stopBins];
     const obstacles: Obstacle[] = [];
-    const fixture = (x: number, z: number, w: number, d: number, top: number) => {
+    const fixture = (x: number, z: number, w: number, d: number, top: number, knockKind?: PropKind) => {
       const base = groundAt(x, z) / CELL_SIZE;
-      obstacles.push({ x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, base, top });
+      const disabled = knockKind ? () => this.knocked.isDown(knockKind, x, z) : undefined;
+      obstacles.push({ x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, base, top, disabled });
     };
     if (showTrees) {
       for (const tree of trees) fixture(tree.x, tree.z, 0.065 * tree.scale, 0.065 * tree.scale, 0.3 * tree.scale);
@@ -783,12 +784,18 @@ export class StreetFurniture {
         }
       }
     }
-    for (const lamp of lamps) fixture(lamp.x, lamp.z, 0.034, 0.034, LAMP_HEIGHT);
-    for (const hydrant of hydrants) fixture(hydrant.x, hydrant.z, 0.028, 0.028, 0.11);
-    for (const bin of binList) fixture(bin.x, bin.z, 0.036, 0.036, 0.11);
-    for (const bench of benchList) fixture(bench.x, bench.z, 0.12, 0.04, 0.11);
-    for (const sign of signs) fixture(sign.x, sign.z, 0.018, 0.018, 0.3);
-    for (const stop of stopsBuilt ? stops : []) fixture(stop.x, stop.z, 0.15, 0.07, 0.25);
+    for (const lamp of lamps) fixture(lamp.x, lamp.z, 0.034, 0.034, LAMP_HEIGHT, 'lamp');
+    for (const hydrant of hydrants) fixture(hydrant.x, hydrant.z, 0.028, 0.028, 0.11, 'hydrant');
+    for (const bin of binList) fixture(bin.x, bin.z, 0.036, 0.036, 0.11, 'bin');
+    for (const bench of benchList) {
+      const ew = Math.abs(bench.fx) > Math.abs(bench.fz);
+      fixture(bench.x, bench.z, ew ? 0.04 : 0.12, ew ? 0.12 : 0.04, 0.11, 'bench');
+    }
+    for (const sign of signs) fixture(sign.x, sign.z, 0.018, 0.018, 0.3, 'sign');
+    for (const stop of stopsBuilt ? stops : []) {
+      const ew = Math.abs(stop.fx) > Math.abs(stop.fz);
+      fixture(stop.x, stop.z, ew ? 0.07 : 0.15, ew ? 0.15 : 0.07, 0.25);
+    }
     for (const box of newspaperBoxes) fixture(box.x, box.z, 0.05, 0.05, 0.11);
     for (const board of sandwichBoards) fixture(board.x, board.z, 0.05, 0.05, 0.11);
     for (const crate of crates) fixture(crate.x, crate.z, 0.08, 0.08, 0.11);
@@ -796,7 +803,7 @@ export class StreetFurniture {
     // Only the grill stands in the way: a bike taken from it backs out with its front wheel in it.
     for (const rack of bikeRacks) {
       fixture(rack.x + rack.fx * BIKE_GRILL_AHEAD, rack.z + rack.fz * BIKE_GRILL_AHEAD,
-        rack.fx ? BIKE_GRILL_DEPTH : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : BIKE_GRILL_DEPTH, 0.02);
+        rack.fx ? BIKE_GRILL_DEPTH : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : BIKE_GRILL_DEPTH, 0.1, 'bikeRack');
     }
     this.obstacles = obstacles;
     this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
