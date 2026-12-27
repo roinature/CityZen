@@ -475,5 +475,93 @@
     "detail": "balanced",
     "upNormals": true,
     "styles": []
+  },
+  {
+    "id": "giant-kelp",
+    "species": "Giant Kelp",
+    "role": "marine",
+    "budget": 3200,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "eelgrass",
+    "species": "Eelgrass",
+    "role": "marine",
+    "budget": 2200,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "sea-lettuce",
+    "species": "Sea Lettuce",
+    "role": "marine",
+    "budget": 2200,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "bladderwrack",
+    "species": "Bladderwrack",
+    "role": "marine",
+    "budget": 2400,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "staghorn-coral",
+    "species": "Staghorn Coral",
+    "role": "reef",
+    "budget": 2800,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "brain-coral",
+    "species": "Brain Coral",
+    "role": "reef",
+    "budget": 2200,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "red-sea-fan",
+    "species": "Red Sea Fan",
+    "role": "reef",
+    "budget": 2600,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
+  },
+  {
+    "id": "blue-tube-sponge",
+    "species": "Blue Tube Sponge",
+    "role": "reef",
+    "budget": 2200,
+    "resolution": 256,
+    "seed": 1,
+    "woodSize": 256,
+    "detail": "balanced",
+    "styles": []
   }
 ]

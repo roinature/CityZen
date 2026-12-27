@@ -65,7 +65,7 @@ async function exportGlb(model, woodSize, upNormals) {
     const mat = new T.MeshStandardMaterial({
       name: src.name, color: src.color, vertexColors: src.vertexColors, side: src.side,
       alphaTest: src.alphaTest, transparent: false, metalness: 0, roughness: wood ? 0.92 : 0.78,
-      map: webp(src.map, wood ? woodSize : Infinity),
+      map: src.map ? webp(src.map, wood ? woodSize : Infinity) : null,
       normalMap: src.normalMap ? webp(src.normalMap, wood ? woodSize : Infinity) : null,
     })
     if (src.normalScale) mat.normalScale.copy(src.normalScale)
@@ -91,8 +91,8 @@ async function run() {
       const tree = createTree({ species: plant.species, seed: plant.seed ?? 1, detail: plant.detail ?? 'balanced', resolution: plant.resolution })
       // The material names tell the export (and CityZen) which part is wood and which is foliage.
       const [wood, foliage] = tree.children
-      wood.material.name = 'flora-wood'
-      foliage.material.name = 'flora-foliage'
+      if (wood) wood.material.name = 'flora-wood'
+      if (foliage) foliage.material.name = 'flora-foliage'
       const { model, factor, overBudget } = reduce(tree, plant.budget)
       const bounds = new T.Box3().setFromObject(model)
       const size = bounds.getSize(new T.Vector3())
