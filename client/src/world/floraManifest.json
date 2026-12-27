@@ -1,5 +1,5 @@
 {
-  "source": "ProcThreeTree (TreeGen) 2.0.1, MIT licence",
+  "source": "ProcThreeTree (TreeGen) 2.30.0, MIT licence",
   "plants": [
     {
       "id": "small-leaved-lime",
@@ -953,6 +953,179 @@
         "asia",
         "china",
         "japan"
+      ]
+    },
+    {
+      "id": "giant-kelp",
+      "name": "Giant Kelp",
+      "botanicalName": "Macrocystis pyrifera",
+      "role": "marine",
+      "kind": "marine",
+      "styles": [],
+      "file": "models/flora/giant-kelp.glb",
+      "seed": 1,
+      "height": 6.567,
+      "width": 5.259,
+      "triangles": 2920,
+      "traits": [
+        "marine",
+        "kelp"
+      ],
+      "regions": [
+        "pacific",
+        "california"
+      ]
+    },
+    {
+      "id": "eelgrass",
+      "name": "Eelgrass",
+      "botanicalName": "Zostera marina",
+      "role": "marine",
+      "kind": "marine",
+      "styles": [],
+      "file": "models/flora/eelgrass.glb",
+      "seed": 1,
+      "height": 0.86,
+      "width": 0.898,
+      "triangles": 2064,
+      "traits": [
+        "marine",
+        "seagrass"
+      ],
+      "regions": [
+        "north-america",
+        "europe",
+        "asia",
+        "usa",
+        "canada",
+        "mexico",
+        "japan",
+        "china",
+        "uk"
+      ]
+    },
+    {
+      "id": "sea-lettuce",
+      "name": "Sea Lettuce",
+      "botanicalName": "Ulva lactuca",
+      "role": "marine",
+      "kind": "marine",
+      "styles": [],
+      "file": "models/flora/sea-lettuce.glb",
+      "seed": 1,
+      "height": 0.345,
+      "width": 0.683,
+      "triangles": 1512,
+      "traits": [
+        "marine",
+        "seaweed"
+      ],
+      "regions": [
+        "global"
+      ]
+    },
+    {
+      "id": "bladderwrack",
+      "name": "Bladderwrack",
+      "botanicalName": "Fucus vesiculosus",
+      "role": "marine",
+      "kind": "marine",
+      "styles": [],
+      "file": "models/flora/bladderwrack.glb",
+      "seed": 1,
+      "height": 0.477,
+      "width": 0.779,
+      "triangles": 1836,
+      "traits": [
+        "marine",
+        "seaweed"
+      ],
+      "regions": [
+        "europe",
+        "north-america"
+      ]
+    },
+    {
+      "id": "staghorn-coral",
+      "name": "Staghorn Coral",
+      "botanicalName": "Antler branches · pale tips",
+      "role": "reef",
+      "kind": "reef",
+      "styles": [],
+      "file": "models/flora/staghorn-coral.glb",
+      "seed": 1,
+      "height": 1.098,
+      "width": 1.449,
+      "triangles": 3024,
+      "traits": [
+        "reef",
+        "branching"
+      ],
+      "regions": [
+        "indo-pacific"
+      ]
+    },
+    {
+      "id": "brain-coral",
+      "name": "Brain Coral",
+      "botanicalName": "Meandering twin ridges",
+      "role": "reef",
+      "kind": "reef",
+      "styles": [],
+      "file": "models/flora/brain-coral.glb",
+      "seed": 1,
+      "height": 0.715,
+      "width": 1.357,
+      "triangles": 2200,
+      "traits": [
+        "reef",
+        "meandering",
+        "dome"
+      ],
+      "regions": [
+        "caribbean"
+      ]
+    },
+    {
+      "id": "red-sea-fan",
+      "name": "Red Sea Fan",
+      "botanicalName": "Planar network · branching",
+      "role": "reef",
+      "kind": "reef",
+      "styles": [],
+      "file": "models/flora/red-sea-fan.glb",
+      "seed": 1,
+      "height": 0.91,
+      "width": 0.987,
+      "triangles": 6594,
+      "traits": [
+        "reef",
+        "red",
+        "branching"
+      ],
+      "regions": [
+        "caribbean"
+      ]
+    },
+    {
+      "id": "blue-tube-sponge",
+      "name": "Blue Tube Sponge",
+      "botanicalName": "Open chimneys · porous walls",
+      "role": "reef",
+      "kind": "reef",
+      "styles": [],
+      "file": "models/flora/blue-tube-sponge.glb",
+      "seed": 1,
+      "height": 0.47,
+      "width": 0.523,
+      "triangles": 2130,
+      "traits": [
+        "reef",
+        "blue",
+        "tubular"
+      ],
+      "regions": [
+        "caribbean"
       ]
     }
   ]

@@ -129,6 +129,8 @@ export function createGalleryCatalog(): GalleryModel[] {
     tree: 'Planted along streets and in parks', shrub: 'Planted in park corners and back gardens',
     topiary: 'Clipped into park corners and hedges', flower: 'Planted in park flower beds and garden borders',
     grass: 'Planted in tufts around park shrubs',
+    marine: 'Sways along the seabed in coastal and deep water',
+    reef: 'Grows in colourful coral clusters on the ocean floor',
   };
   for (const plant of FLORA) {
     const styles = plant.styles.length ? ` in ${plant.styles.join(' and ')} cities` : '';
