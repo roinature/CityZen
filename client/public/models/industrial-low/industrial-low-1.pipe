@@ -1,0 +1,150 @@
+# CityZen · Industrial · low · level 1: the sawmill ("timber" works). Game units (one cell = 1).
+# Origin: middle of the lot, ground z=0, street front -Y (game +Z). Mill on +X, timber yard on -X.
+# "walls", "battens", "roof", "accent" and "hub" take the lot's own colours in the game; the rest is fixed.
+# The cyclone and the logs keep their shape on lots that are not square (see client/src/world/Sawmill.ts).
+# Build: node scripts/build-industrial-low.mjs
+def on(x, w, y, d, z0, h) = box(w, d, h, at=(x,y,0), z0=z0)
+def rect(x0, x1, y0, y1) = [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
+
+CX = 0.194          # middle of the mill
+HW = 0.243          # half its width
+HD = 0.436          # half its depth
+FOOT = 0.03
+APEX = 0.613        # walls under the ridge
+PITCH = 0.48
+def under(x) = APEX - PITCH*abs(x-CX)      # top of the gable wall at x
+def gable(half, low, top, y0, y1) = extrude2d([(CX-half,low),(CX+half,low),(CX+half,top-PITCH*half),(CX,top),(CX-half,top-PITCH*half)], z0=-y1, z1=-y0) | rot(90,0,0)
+def chevron(half, top, t, y0, y1) = extrude2d([(CX-half,top-PITCH*half-t),(CX,top-t),(CX+half,top-PITCH*half-t),(CX+half,top-PITCH*half),(CX,top),(CX-half,top-PITCH*half)], z0=-y1, z1=-y0) | rot(90,0,0)
+
+# ── board-and-batten walls, with real openings ──
+WIN = [-0.225, 0.225]    # side windows, along the depth
+WZ = 0.268
+WH = 0.132
+WW = 0.290
+DX0 = 0.050         # mill door opening
+DX1 = 0.338
+DH = 0.262
+_shell = gable(HW, FOOT, APEX, -HD, HD)
+_shell = _shell | cut(on((DX0+DX1)/2, DX1-DX0, -HD+0.05, 0.30, FOOT+0.004, DH))
+_shell = _shell | cut(box(0.030, WW, WH, z0=WZ), at=[(CX+s*HW, y, 0) for s in (-1,1) for y in WIN])
+_shell = _shell | cut(on(CX, 0.300, HD, 0.030, WZ, WH))
+B = 0.009
+P = 0.006
+_fx = [CX-HW+0.030+i*(2*HW-0.060)/9 for i in range(10)]
+def batten_x(x, y, z0) = on(x, B, y, P+0.004, z0, under(x)-0.004-z0)
+_front = [batten_x(x, -HD-P/2+0.002, 0.352 if x > -0.05 and x < 0.42 else FOOT+0.02) for x in _fx if abs(x-CX) > 0.062]
+_frontlow = [on(x, B, -HD-P/2+0.002, P+0.004, 0.352, 0.112) for x in _fx if abs(x-CX) < 0.062]
+_back = [batten_x(x, HD+P/2-0.002, WZ+WH+0.018 if abs(x-CX) < 0.165 else FOOT+0.02) for x in _fx]
+_backlow = [on(x, B, HD+P/2-0.002, P+0.004, FOOT+0.02, WZ-0.006-FOOT-0.02) for x in _fx if abs(x-CX) < 0.165]
+_sy = [-0.400+i*0.05 for i in range(17)]
+def clear(y) = min(abs(y-WIN[0]), abs(y-WIN[1])) > WW/2+0.012
+EAVE = APEX-PITCH*HW-0.004
+_side = [on(CX+s*(HW+P/2-0.002), P+0.004, y, B, FOOT+0.02, EAVE-FOOT-0.02) for s in (-1,1) for y in _sy if clear(y) and (abs(y) > 0.045 or s < 0)]
+_side2 = [on(CX+s*(HW+P/2-0.002), P+0.004, y, B, FOOT+0.02, WZ-0.006-FOOT-0.02) for s in (-1,1) for y in _sy if not clear(y)]
+_side3 = [on(CX+s*(HW+P/2-0.002), P+0.004, y, B, WZ+WH+0.018, EAVE-WZ-WH-0.018) for s in (-1,1) for y in _sy if not clear(y)]
+walls = _shell | flat() | mat(color="#9a7047", roughness=0.92)
+_bl = _front + _frontlow + _back + _backlow + _side + _side2 + _side3
+battens = _bl[0] | add(_bl[1:]) | flat() | mat(color="#8d6540", roughness=0.92)
+
+# ── dark structural timber: corner posts, bargeboards, frames, bearers ──
+_posts = box(0.026, 0.026, EAVE-FOOT-0.004, z0=FOOT) | move(CX-HW+0.004,-HD+0.004,0)
+_posts = _posts | add(_posts | move(2*HW-0.008,0,0)) | add(_posts | move(0,2*HD-0.008,0)) | add(_posts | move(2*HW-0.008,2*HD-0.008,0))
+_barge = chevron(0.2655, 0.628, 0.034, -0.472, -0.462) | add(chevron(0.2655, 0.628, 0.034, 0.462, 0.472))
+timber = _posts | add(_barge) | flat() | mat(color="#5d4129", roughness=0.9)
+
+plinth = on(-0.006, 0.102, 0, 0.892, FOOT, 0.018) | add(on(0.394, 0.102, 0, 0.892, FOOT, 0.018)) | add(on(CX, 0.400, HD, 0.020, FOOT, 0.018)) | add(on(CX+HW+0.016, 0.034, 0, 0.100, FOOT, 0.010)) | mat(color="#a9a69d", roughness=0.95)
+
+# ── standing-seam roof with a ridge vent, gutters and rooflights ──
+_seams = [chevron(0.2645, 0.6385, 0.010, y-0.003, y+0.003) for y in [-0.435+i*0.0725 for i in range(13)]]
+roof = chevron(0.2665, 0.632, 0.018, -0.468, 0.468) | add(_seams) | flat() | mat(color="#5d646b", roughness=0.55, metallic=0.35)
+def onslope(s, d, y, w, l, t, lift) = box(w, l, t) | rot(0, s*degrees(atan(PITCH)), 0) | move(CX+s*d, y, 0.632-PITCH*d+lift)
+_curb = [onslope(s, 0.150, y, 0.150, 0.118, 0.018, 0.006) for s in (-1,1) for y in (-0.290, -0.0725)] + [onslope(1, 0.150, 0.2175, 0.150, 0.118, 0.018, 0.006)]
+_lite = [onslope(s, 0.150, y, 0.132, 0.100, 0.006, 0.0175) for s in (-1,1) for y in (-0.290, -0.0725)] + [onslope(1, 0.150, 0.2175, 0.132, 0.100, 0.006, 0.0175)]
+_ventcap = chevron(0.052, 0.668, 0.010, -0.330, 0.330)
+_gut = box(0.016, 0.940, 0.014, at=(CX-0.270,0,0), z0=0.489) | add(box(0.016, 0.940, 0.014, at=(CX+0.270,0,0), z0=0.489))
+_pipes = cyl(0.007, 0.462, at=(CX+HW+0.013, 0.405, 0), z0=FOOT, segs=6) | add(cyl(0.007, 0.462, at=(CX-HW-0.013, 0.405, 0), z0=FOOT, segs=6))
+galv = _curb[0] | add(_curb[1:]) | add(_ventcap) | add(_gut) | add(_pipes) | flat() | mat(color="#8f979c", roughness=0.5, metallic=0.5)
+vent = box(0.058, 0.620, 0.044, at=(CX,0,0), z0=0.598) | mat(color="#2f3437", roughness=0.8)
+
+# ── sawdust cyclone: drum over a hopper, its duct from the mill, legs ──
+KX = 0.085
+KY = 0.229
+_cyc = revolve([(0,0.560),(0.022,0.560),(0.022,0.625),(0.062,0.715),(0.062,0.822),(0.070,0.822),(0.070,0.828),(0.026,0.856),(0.026,0.866),(0.038,0.866),(0.038,0.872),(0,0.896)], segs=14) | move(KX,KY,0)
+_duct = tube([(KX+0.036,KY-0.030,0.785),(KX+0.036,KY-0.120,0.785),(KX+0.036,KY-0.150,0.755),(KX+0.036,KY-0.150,0.580)], r=0.019, segs=8)
+_flange = cyl(0.028, 0.030, at=(KX+0.036,KY-0.150,0), z0=0.580, segs=8)
+cyclone = _cyc | add(_duct) | add(_flange) | smooth(angle=35) | mat(color="#b4babd", roughness=0.42, metallic=0.55)
+_legs = [cyl(0.005, 0.250, at=(KX+a*0.047,KY+b*0.047,0), z0=0.530, segs=4) for a in (-1,1) for b in (-1,1)]
+_band = cyl(0.0645, 0.009, at=(KX,KY,0), z0=0.722, segs=14) | add(cyl(0.0645, 0.009, at=(KX,KY,0), z0=0.795, segs=14))
+steelwork = _legs[0] | add(_legs[1:]) | add(_band) | flat() | mat(color="#6d7276", roughness=0.6, metallic=0.5)
+
+# ── windows: frame, glass set back, glazing bars ──
+def hole(w, h, x0, z0, t) = [rect(-w/2, w/2, z0, z0+h), rect(-w/2+t, w/2-t, z0+t, z0+h-t)]
+def ringwin(w) = extrude2d(rect(-w/2-0.008, w/2+0.008, WZ-0.008, WZ+WH+0.008), z0=-0.010, z1=0.002, holes=[rect(-w/2+0.006, w/2-0.006, WZ+0.006, WZ+WH-0.006)])
+def bars(w) = box(w, WH, 0.008, at=(0,WZ+WH/2,-0.006)) - box(w-0.001, WH-0.001, 0.02, at=(0,WZ+WH/2,-0.006))
+def win(w) = ringwin(w) | add(box(0.007, WH, 0.008, z0=-0.011), at=[(k*w/4, WZ+WH/2, 0) for k in (-1,0,1)]) | add(box(w, 0.007, 0.007, at=(0,WZ+WH/2,0), z0=-0.0105))
+def face_r(p, y) = p | rot(90,0,0) | rot(0,0,90) | move(CX+HW+0.006, y, 0)
+def face_l(p, y) = p | rot(90,0,0) | rot(0,0,-90) | move(CX-HW-0.006, y, 0)
+def face_b(p) = p | rot(90,0,0) | rot(0,0,180) | move(CX, HD+0.006, 0)
+def face_f(p, x) = p | rot(90,0,0) | move(x, -HD-0.006, 0)
+_w = [face_r(win(WW), y) for y in WIN] + [face_l(win(WW), y) for y in WIN] + [face_b(win(0.300))]
+_pframe = box(0.012, 0.094, 0.200, at=(CX+HW+0.001,0,0), z0=FOOT+0.004) | add(on(CX+HW+0.018, 0.040, 0, 0.110, 0.238, 0.007))
+frames = _w[0] | add(_w[1:]) | add(_pframe) | flat() | mat(color="#d8d3c4", roughness=0.7)
+glass = box(0.004, WW+0.004, WH+0.004, at=(CX+HW-0.009,WIN[0],0), z0=WZ-0.002)
+ | add(box(0.004, WW+0.004, WH+0.004, at=(CX+HW-0.009,WIN[1],0), z0=WZ-0.002)) | add(box(0.004, WW+0.004, WH+0.004, at=(CX-HW+0.009,WIN[0],0), z0=WZ-0.002))
+ | add(box(0.004, WW+0.004, WH+0.004, at=(CX-HW+0.009,WIN[1],0), z0=WZ-0.002)) | add(on(CX, 0.304, HD-0.009, 0.004, WZ-0.002, WH+0.004))
+ | mat(color="#5d7889", roughness=0.12, metallic=0.35)
+rooflights = _lite[0] | add(_lite[1:]) | mat(color="#a9c3cc", roughness=0.2, metallic=0.2)
+
+# ── the open front: sliding doors on a rail under the coloured header ──
+FY = -HD-0.012
+_leaf = on(0.262, 0.160, FY, 0.010, FOOT+0.006, 0.272) | add(on(0.030, 0.140, FY, 0.010, FOOT+0.006, 0.272))
+doors = _leaf | mat(color="#4a3626", roughness=0.85)
+def brace(x, w) = on(x, w, FY-0.007, 0.006, FOOT+0.010, 0.014) | add(on(x, w, FY-0.007, 0.006, 0.160, 0.014)) | add(on(x, w, FY-0.007, 0.006, 0.290, 0.014)) | add(on(x-w/2+0.007, 0.014, FY-0.007, 0.006, 0.050, 0.244)) | add(on(x+w/2-0.007, 0.014, FY-0.007, 0.006, 0.050, 0.244))
+door_braces = brace(0.262, 0.160) | add(brace(0.030, 0.140)) | flat() | mat(color="#7a5a3c", roughness=0.85)
+inside = on((DX0+DX1)/2, DX1-DX0-0.002, -HD+0.196, 0.006, FOOT+0.002, DH) | mat(color="#1d1814", roughness=1)
+accent = on(CX, 0.440, -HD-0.018, 0.036, 0.318, 0.036) | mat(color="#c9682c", roughness=0.7)
+_hang = [on(x, 0.008, FY-0.004, 0.012, 0.296, 0.024) for x in (-0.020, 0.080, 0.202, 0.322)]
+# side door, and a saw bench in the doorway
+_bench = on(0.142, 0.070, -HD+0.080, 0.130, FOOT+0.004, 0.060)
+_pdoor = box(0.012, 0.074, 0.186, at=(CX+HW+0.004,0,0), z0=FOOT+0.004)
+iron = _hang[0] | add(_hang[1:]) | add(_bench) | add(_pdoor) | flat() | mat(color="#3b4146", roughness=0.6, metallic=0.4)
+
+# ── saw-blade sign in the gable ──
+_teeth = [((0.049 if i % 2 == 0 else 0.040)*cos(radians(i*11.25+(5 if i % 2 == 0 else 0))), (0.049 if i % 2 == 0 else 0.040)*sin(radians(i*11.25+(5 if i % 2 == 0 else 0)))) for i in range(32)]
+_blade = extrude2d(_teeth, z0=0, z1=0.007) | rot(90,0,0) | move(CX, -HD-0.004, 0.520)
+_bench_blade = cyl(0.030, 0.003, axis=x, at=(0.142,-HD+0.075,0.104), segs=14)
+blade = _blade | add(_bench_blade) | flat() | mat(color="#ccd1d3", roughness=0.35, metallic=0.6)
+hub = cyl(0.014, 0.008, axis=y, at=(CX,-HD-0.013,0.520), segs=10) | mat(color="#c9682c", roughness=0.7)
+
+# ── timber yard ──
+YX = -0.266
+yard = on(YX, 0.347, 0, 0.880, FOOT, 0.012) | mat(color="#a38b68", roughness=1)
+G = 0.042
+TB = 0.020          # thickness of a board layer
+# packs: three layers of four boards on bearers, two packs high; boards of uneven length
+def plank(p, x, y, k, b) = on(YX+0.010*(rand(p*40+k*5+b)-0.5), 0.312-0.022*rand(p*31+k*7+b), y-0.0773+b*0.0515, 0.0475, G+0.022+(p%2)*0.100+k*0.0255, TB)
+_boards = [(p, k, b) for p in range(4) for k in range(3) for b in range(4)]
+def pile(tone) = [plank(q[0], YX, -0.293 if q[0] < 2 else 0.293, q[1], q[2]) for q in _boards if int(rand(q[0]*17+q[1]*4+q[2], seed=5)*2.999) == tone]
+_t0 = pile(0)
+_t1 = pile(1)
+_t2 = pile(2)
+lumber_a = _t0[0] | add(_t0[1:]) | flat() | mat(color="#d9b47c", roughness=0.85)
+lumber_b = _t1[0] | add(_t1[1:]) | flat() | mat(color="#caa067", roughness=0.85)
+lumber_c = _t2[0] | add(_t2[1:]) | flat() | mat(color="#e2c592", roughness=0.85)
+_bear = [on(YX+a, 0.020, y, 0.204, G+0.100*k-(0.004 if k else 0.002), 0.026) for a in (-0.110, 0.110) for y in (-0.293, 0.293) for k in (0,1)]
+# logs, held by stakes
+R = 0.034
+_logs = [(-0.069, 0, 1.0), (0.0, 0, 0.94), (0.069, 0, 1.0), (-0.0345, 1, 0.96), (0.0345, 1, 1.0), (0.0, 2, 0.93)]
+def log(l, r, len, extra) = cyl(r, 0.312*len+extra, axis=x, segs=10, at=(YX+0.008*(l[2]-0.96)*20, l[0], G+0.008+R+l[1]*0.0585))
+_bark = [log(l, R*(0.94+0.06*l[2]), l[2], 0) for l in _logs]
+_ends = [log(l, R*0.84, l[2], 0.003) for l in _logs]
+bark = _bark[0] | add(_bark[1:]) | smooth(angle=40) | mat(color="#6f5138", roughness=1)
+log_ends = _ends[0] | add(_ends[1:]) | flat() | mat(color="#cfa873", roughness=0.9)
+_stakes = [on(YX+a, 0.013, b, 0.013, G-0.004, 0.150) for a in (-0.105, 0.105) for b in (-0.112, 0.112)]
+_sleep = [on(YX+a, 0.022, 0, 0.236, G-0.002, 0.012) for a in (-0.105, 0.105)]
+bearers = _bear[0] | add(_bear[1:]) | flat() | mat(color="#5c4630", roughness=0.95)
+
+log_stakes = _stakes[0] | add(_stakes[1:]) | add(_sleep) | flat() | mat(color="#5c4630", roughness=0.95)
+
+world(physical=2, sun=(0.55,-0.75,0.8))
+render(size=(1200,900), spp=64)

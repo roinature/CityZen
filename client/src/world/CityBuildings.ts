@@ -22,7 +22,8 @@ import { FAR_CHANGE_AT, InstanceDetail, plantGeometry } from './DetailLevels.js'
 import { floraFor, loadFlora, METRE, styleIdOf, type FloraModel } from './Flora.js';
 import { templatesFor as treeTemplatesFor, treeTrunkGeometry, treeTrunkMaterial, type TreeTemplate } from './TreeModels.js';
 import { simplifyBlocks, simplifySolid } from './SimpleMesh.js';
-import { layoutWorks, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
+import { layoutSawmill, sawmillGeometry, sawmillMaterial, sawmillYard, type SawmillDesign, type SawmillModule } from './Sawmill.js';
+import { layoutWorks, timberLook, worksFamily, worksRoofGeometry, type WorksPart } from './IndustrialWorks.js';
 import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhouseModuleGeometry, type RowhousePlan } from './BrickRowhouse.js';
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { getBillboardUniforms, MAX_BILLBOARD_SLOTS } from './BillboardAds.js';
@@ -250,6 +251,8 @@ interface Unit {
   fireStation?: { at?: { x: number; z: number; yaw: number } };
   /** A first-level medium-density shop block, drawn as its own model (see CommercialBlock). */
   commercialBlock?: boolean;
+  /** A first-level low-density sawmill, drawn as its own model (see Sawmill); `works` then only holds what blocks the way. */
+  sawmill?: SawmillDesign;
   /** Cells of the whole building this unit belongs to, which share one pad on raised ground. */
   site?: GridRect & Pick<Foundation, 'front' | 'driveway'>;
   /** World y of the building's pad: every part of the unit stands on it. */
@@ -2005,12 +2008,18 @@ export class CityBuildings {
     }
 
     let works: WorksPart[] | undefined;
+    let sawmill: SawmillDesign | undefined;
     const family = kind === WORKS ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
       const laid = layoutWorks(family, { x: cx, z: cz, w: bw, d: bd, h, level, front: SIDES[side] }, channel => hash(x, z, 210 + channel));
       works = laid.parts;
+      if (family === 'timber' && density === ZoneDensity.LOW && level === 1 && w === 1 && d === 1) {
+        const { side: millSide, ...colors } = timberLook(channel => hash(x, z, 210 + channel));
+        sawmill = { facing: side, mirrored: millSide > 0, ...colors };
+        works = sawmillYard(sawmill, { x: cx, z: cz, w: bw, d: bd }, SIDES[side]);
+      }
       shaped = { blocks: laid.blocks.map(block => ({ ...block, front: false })) };
     }
 
@@ -2029,7 +2038,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, sawmill, ...shaped,
     };
   }
 
@@ -2061,7 +2070,7 @@ export class CityBuildings {
     const haussmann = new Map<string, Array<{ unit: Unit; matrix: THREE.Matrix4 }>>();
 
     for (const u of units) {
-      if (u.rowhouse || u.cottage || u.courtyard || u.corner || u.chineseCorner || u.liveDesign || u.cornerShop || u.commercialBlock) continue;
+      if (u.rowhouse || u.cottage || u.courtyard || u.corner || u.chineseCorner || u.liveDesign || u.cornerShop || u.commercialBlock || u.sawmill) continue;
       if (u.haussmann) {
         const { design, facing, streets } = u.haussmann;
         const instances = layoutHaussmann({
@@ -2179,11 +2188,12 @@ export class CityBuildings {
     const cottages = new Map<Parameters<typeof cottageGeometry>[0], RoofDraft[]>();
     const rows = new Map<Parameters<typeof rowhouseModuleGeometry>[0], RoofDraft[]>();
     const shops = new Map<Parameters<typeof cornerShopGeometry>[0], RoofDraft[]>();
+    const sawmills = [false, true].map(mirrored => ({ mirrored, parts: new Map<SawmillModule, RoofDraft[]>() }));
     const commercialBlocks = new Map<Parameters<typeof commercialBlockGeometry>[0], RoofDraft[]>();
     function batchModules<Module>(unit: Unit, parts: Array<{
       module: Module; x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: number;
     }>, batches: Map<Module, RoofDraft[]>) {
-      const facing = (unit.residential ?? unit.shop)!.facing;
+      const facing = (unit.residential ?? unit.shop ?? unit.sawmill)!.facing;
       const alongX = SIDES[facing][0] !== 0;
       const home = new THREE.Matrix4().makeRotationY((1 - facing) * Math.PI / 2)
         .scale(new THREE.Vector3(alongX ? unit.d : unit.w, 1, alongX ? unit.w : unit.d))
@@ -2237,6 +2247,11 @@ export class CityBuildings {
       if (unit.courtyard) batchModules(unit, layoutCourtyard(unit.courtyard.design, unit.courtyard.stage), courts);
       if (unit.cottage) batchModules(unit, layoutCottage(unit.cottage.design, unit.cottage.stage), cottages);
       if (unit.cornerShop) batchModules(unit, layoutCornerShop(foot, unit.wall), shops);
+      if (unit.sawmill) {
+        const sideways = SIDES[unit.sawmill.facing][0] !== 0;
+        batchModules(unit, layoutSawmill(unit.sawmill, sideways ? unit.d : unit.w, sideways ? unit.w : unit.d, foot),
+          sawmills[Number(unit.sawmill.mirrored)].parts);
+      }
       if (unit.commercialBlock) {
         const sideways = SIDES[unit.shop!.facing][0] !== 0;
         batchModules(unit, layoutCommercialBlock(sideways ? unit.d : unit.w, sideways ? unit.w : unit.d, foot, unit.wall), commercialBlocks);
@@ -2356,6 +2371,10 @@ export class CityBuildings {
       add('fire-station-' + module, () => fireStationGeometry(module), () => fireStationMaterial(module, this.night), drafts,
         kitLevels(drafts));
     }
+
+    for (const { mirrored, parts } of sawmills) for (const [module, drafts] of parts)
+      add(`sawmill-${module}${mirrored ? '-mirrored' : ''}`, () => sawmillGeometry(module, mirrored), () => sawmillMaterial(module, this.night), drafts,
+        kitLevels(drafts));
 
     for (const [module, drafts] of commercialBlocks)
       add('commercial-medium-' + module, () => commercialBlockGeometry(module), () => commercialBlockMaterial(module, this.night), drafts,

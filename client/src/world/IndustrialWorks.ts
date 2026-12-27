@@ -75,6 +75,14 @@ export function worksFamily(x: number, z: number): WorksFamily {
   return WORKS_FAMILIES[(((x + 5 * z) % n) + n) % n];
 }
 
+/** The colours of a timber works, and the side of its lot (seen from the middle, facing the street) the mill is on. */
+export function timberLook(draw: (channel: number) => number) {
+  return {
+    side: draw(0) < 0.5 ? -1 : 1,
+    wood: pick([0x9a7048, 0x7c5a3d, 0xae8658, 0x84705a], draw(1)), metal: pick(METAL_ROOF, draw(2)), accent: pick(ACCENT, draw(4)),
+  };
+}
+
 /** `draw` gives the lot's own repeatable 0..1 number for each channel. */
 export function layoutWorks(
   family: Exclude<WorksFamily, 'classic'>, lot: WorksLot, draw: (channel: number) => number,
@@ -492,14 +500,14 @@ export function layoutWorks(
 
     case 'timber': {
       // An open-fronted sawmill beside stacked boards and logs.
-      const wood = choose(1, [0x9a7048, 0x7c5a3d, 0xae8658, 0x84705a]), metal = choose(2, METAL_ROOF);
+      const { wood, metal, accent } = timberLook(draw);
       const mill = span * 0.56, ma = side * (span - mill) / 2, eaves = Math.min(h * 0.72, 0.95), rise = Math.min(mill, depth) * 0.26;
       block(ma, 0, mill, depth, eaves, rise * 0.6, wood, metal);
       put('wall', ma, 0, 0, mill, eaves, depth, wood);
       ribs(ma, 0, mill, eaves, depth, 0.13, new THREE.Color(wood).multiplyScalar(0.8).getHex());
       roof('gable', 'outward', ma, 0, eaves, mill + 0.04, rise, depth + 0.06, metal);
       box(ma, depth / 2 + 0.006, 0, mill * 0.66, eaves * 0.62, 0.03, 0x33291f);
-      box(ma, depth / 2 + 0.012, eaves * 0.62, mill * 0.74, 0.04, 0.04, choose(4, ACCENT));
+      box(ma, depth / 2 + 0.012, eaves * 0.62, mill * 0.74, 0.04, 0.04, accent);
       const yard = span - mill - 0.04, ya = -side * (span - yard) / 2;
       box(ya, 0, 0, yard, 0.012, depth, 0xa38b68);
       const bays = Math.max(1, Math.floor(depth / 0.24)), long = yard * 0.9;
