@@ -20,7 +20,7 @@ const HANDLING: Record<DriveModel, Handling> = {
   gigant:   { topSpeed: 45, acceleration: 0.4, brake: 1.1, handbrake: 0.9, grip: 1.0, steering: 1.1 },
   kawasaki: { topSpeed: 300, acceleration: 1.0, brake: 1.55, handbrake: 1.2, grip: 1.18, steering: 1.16 },
   // Heavy, long and low: strong off the line, slower to tip in than the sportbike.
-  ridgeback: { topSpeed: 190, acceleration: 0.78, brake: 1.3, handbrake: 1.05, grip: 1.0, steering: 0.94 },
+  ridgeback: { topSpeed: 190, acceleration: 0.78, brake: 1.3, handbrake: 1.05, grip: 1.06, steering: 1.04 },
   police:   { topSpeed: 220, acceleration: 0.78, brake: 1.4, handbrake: 1.1, grip: 1.02, steering: 1.0 },
   taxi:     { topSpeed: 200, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 0.95, steering: 0.94 },
   fire:     { topSpeed: 135, acceleration: 0.42, brake: 0.95, handbrake: 0.75, grip: 0.78, steering: 0.82 },
@@ -98,6 +98,16 @@ const MOTO_SHIFT_POWER = 0.38;
 /** Effective lateral gravity (cells/s²) coupling lean angle to turn rate: a_lat = G * tan(lean). */
 const MOTO_ROAD_G = 1.85;
 const MOTO_GRASS_G = 0.95;
+/** Extra bite of a leaned bike at town speeds, fading as speed builds so it stays calm on the open road. */
+const MOTO_AGILITY = 2;
+const MOTO_AGILITY_FADE = 2.4;
+/** How much harder than a car's a bike's tyres hold a corner at town speeds. */
+const MOTO_GRIP = 1.75;
+/** A turn held on the throttle eases a bike down to this (cells/s, about 49 km/h); tucked in, it keeps its speed. */
+const MOTO_CORNER_SPEED = 1.35;
+/** Where the gearbox changes up and down, as shares of the redline. */
+const MOTO_UPSHIFT = 0.904;
+const MOTO_DOWNSHIFT = 0.356;
 /** Maximum physical lean angle on asphalt (~48°) vs off-road grass/dirt (~25°). */
 const MOTO_MAX_LEAN_ROAD = 0.84;
 const MOTO_MAX_LEAN_GRASS = 0.44;
@@ -374,11 +384,11 @@ export class CarDynamics {
     if (Math.abs(speed) < 0.05) { this.gear = 1; this.shiftTime = 0; }
     this.updateRpm(kmh);
     if (speed >= 0 && this.shiftTime === 0) {
-      if (input.forward && this.gear < 6 && this.rpm > 12200) {
+      if (input.forward && this.gear < 6 && this.rpm > MOTO_UPSHIFT * this.redlineRpm()) {
         this.gear++;
         this.shiftTime = MOTO_SHIFT_TIME;
         this.shiftPulse = 1;
-      } else if (this.gear > 1 && this.rpm < 4800) {
+      } else if (this.gear > 1 && this.rpm < MOTO_DOWNSHIFT * this.redlineRpm()) {
         this.gear--;
       }
       this.updateRpm(kmh);
@@ -395,7 +405,8 @@ export class CarDynamics {
     const steerInput = clamp(key * wind + WRECKED_PULL * this.damage, -1, 1);
 
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / 0.065);
-    this.throttle = approach(this.throttle, input.forward && !pressing ? 1 : 0, dt / 0.10);
+    const cornering = onRoad && input.forward && !pressing && key !== 0 && ramp >= CORNER_HOLD && topMult <= 1.02 && speed > MOTO_CORNER_SPEED;
+    this.throttle = approach(this.throttle, input.forward && !pressing && !cornering ? 1 : 0, dt / 0.10);
 
     // Friction circle: tire grip is shared between cornering lean and longitudinal drive/braking.
     const maxLean = onRoad ? MOTO_MAX_LEAN_ROAD : MOTO_MAX_LEAN_GRASS;
@@ -421,6 +432,8 @@ export class CarDynamics {
         this.brakeHold = BRAKE_HOLD;
         this.holdingBack = before > 0;
       }
+    } else if (cornering) {
+      speed = approach(speed, MOTO_CORNER_SPEED, CORNER_EASE * dt);
     } else if (input.forward) {
       // Inline-4 sportbike powerband: crisp low-end launch, surging mid-range & screaming top-end rush.
       const torque = 0.72 + 0.50 * Math.sin(Math.PI * Math.pow(revs, 0.75));
@@ -472,16 +485,17 @@ export class CarDynamics {
       leanRate = 5.8 + this.throttle * 3.4;
     } else if (flipping) {
       // Crisp chicane left-to-right counter-steer flick.
-      leanRate = 12.0 * (0.68 + 0.32 * speedCalm);
+      leanRate = 14.5 * (0.68 + 0.32 * speedCalm);
     } else {
-      leanRate = 8.4 * (0.68 + 0.32 * speedCalm);
+      leanRate = 11.0 * (0.68 + 0.32 * speedCalm);
     }
     this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * leanRate));
     this.lean = clamp(this.lean, -maxLean, maxLean);
     if (Math.abs(this.lean) < 1e-4 && targetLean === 0) this.lean = 0;
 
     // 2. Front fork steering angle (drives low-speed turning & visual wheel turn).
-    const grip = (onRoad ? (rearBraking ? SLIDING_GRIP * 1.15 : footBraking ? BRAKING_GRIP : ROAD_GRIP) : GRASS_GRIP * 0.78) * this.handling.grip;
+    const townShare = 1 / (1 + (v / MOTO_AGILITY_FADE) ** 2);
+    const grip = (1 + (MOTO_GRIP - 1) * townShare) * (onRoad ? (rearBraking ? SLIDING_GRIP * 1.15 : footBraking ? BRAKING_GRIP : ROAD_GRIP) : GRASS_GRIP * 0.78) * this.handling.grip;
     const gripLock = Math.atan(STEER_GRIP_SHARE * grip * MOTORCYCLE_WHEELBASE / Math.max(v * v, 1e-4));
     const lock = Math.min(0.60 * this.handling.steering, gripLock);
     const targetSteer = steerInput * lock;
@@ -493,7 +507,7 @@ export class CarDynamics {
     const beta = Math.atan(0.5 * Math.tan(this.steer));
     const yawLimit = grip / Math.max(v, 0.12);
     const forkYaw = clamp(speed * Math.cos(beta) * Math.tan(this.steer) / MOTORCYCLE_WHEELBASE, -yawLimit, yawLimit);
-    const gEff = onRoad ? MOTO_ROAD_G : MOTO_GRASS_G;
+    const gEff = (onRoad ? MOTO_ROAD_G : MOTO_GRASS_G) + (onRoad ? 1 : 0.4) * MOTO_AGILITY * this.handling.steering * townShare;
     const leanYaw = speed > 0.05
       ? clamp(-Math.tan(this.lean) * gEff / Math.max(v, 0.35), -yawLimit, yawLimit)
       : 0;

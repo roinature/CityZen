@@ -1893,8 +1893,6 @@ export class CarTraveller implements Traveller {
     out.look.set(cx + Math.cos(lookYaw) * ahead * CELL_SIZE, ground + Math.max(.12, this.top * .5), cz - Math.sin(lookYaw) * ahead * CELL_SIZE);
     out.rigid = false;
     out.follow = CAM_FOLLOW;
-    // Subtle horizon tilt (~20% of lean angle) into corners on the motorcycle chase camera.
-    out.roll = this.isSportbike && view === 0 ? -this.roll * 0.20 : 0;
   }
 
   dispose(): void {

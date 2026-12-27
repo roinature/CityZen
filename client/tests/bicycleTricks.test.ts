@@ -259,3 +259,17 @@ test('BICYCLE_CONTROLS documents all bicycle trick and movement bindings', () =>
   assert.ok(keys.includes('Q'), 'Q wheelie listed');
   assert.ok(keys.includes('F'), 'F stoppie listed');
 });
+
+test('a motorbike leans into a turn while the view behind it stays level', () => {
+  const traveller = makeTraveller('kawasaki');
+  const shot = { position: new THREE.Vector3(), look: new THREE.Vector3(), rigid: false } as any;
+  const world = makeFlatWorld();
+  let lean = 0;
+  for (let i = 0; i < 120; i++) {
+    traveller.update(1 / 60, { ...idleInput(), forward: true, left: true }, world as any);
+    lean = Math.max(lean, Math.abs((traveller as any).roll));
+    traveller.shot(0, shot);
+    assert.ok(!shot.roll, 'the view is not tilted');
+  }
+  assert.ok(lean > .3, `the bike itself leans (${lean.toFixed(2)})`);
+});

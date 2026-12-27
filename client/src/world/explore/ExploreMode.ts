@@ -306,7 +306,6 @@ export class ExploreMode {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private shot: CameraShot = { position: new THREE.Vector3(), look: new THREE.Vector3(), rigid: false };
-  private camRoll = 0;
   private snapCamera = true;
 
   private helicopter: HelicopterId = DEFAULT_HELICOPTER;
@@ -2657,7 +2656,6 @@ export class ExploreMode {
     const traveller = this.traveller!;
     this.shot.zoom = this.orbit.zoom;
     this.shot.follow = undefined;
-    this.shot.roll = undefined;
     traveller.shot(this.view, this.shot);
     const { position, look, rigid } = this.shot;
     // The walker places its own camera, clear of walls.
@@ -2679,13 +2677,9 @@ export class ExploreMode {
       this.keepInTunnel(this.camPos, bore);
       this.keepInTunnel(this.camLook, bore);
     }
-    const targetRoll = this.shot.roll ?? 0;
-    this.camRoll = this.snapCamera ? targetRoll : THREE.MathUtils.damp(this.camRoll, targetRoll, 9, dt);
-    if (Math.abs(this.camRoll) < 1e-4 && targetRoll === 0) this.camRoll = 0;
     this.snapCamera = false;
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
-    if (this.camRoll !== 0) camera.rotateZ(this.camRoll);
     camera.updateMatrixWorld();
     if (traveller instanceof SwimTraveller) {
       const cx = camera.position.x / CELL_SIZE, cz = camera.position.z / CELL_SIZE;

@@ -307,3 +307,35 @@ test('Sportbike 6-speed inline-4 powerband revs high and fires quickshifter puls
   assert.ok(dyn.gear >= 3, `shifted through gears (gear ${dyn.gear})`);
   assert.ok(sawShiftPulse, 'quickshifter pulse fired on upshift');
 });
+
+test('both motorbikes take a street corner tighter and quicker than a car, on or off the throttle', () => {
+  const corner = (model: 'kawasaki' | 'ridgeback' | 'civic', kmh: number, forward: boolean) => {
+    const dyn = new CarDynamics(model);
+    let speed = kmh / 36, yaw = 0, width = 0, time = 0;
+    while (yaw < Math.PI / 2 && time < 12) {
+      speed = dyn.step(1 / 120, speed, { ...idle, forward, left: true }, true, 1);
+      yaw += dyn.yawRate / 120; width += Math.sin(yaw) * speed / 120; time += 1 / 120;
+    }
+    return { width, time };
+  };
+  for (const kmh of [30, 50, 80]) for (const forward of [true, false]) {
+    const car = corner('civic', kmh, forward);
+    for (const model of ['kawasaki', 'ridgeback'] as const) {
+      const bike = corner(model, kmh, forward);
+      const what = `${model} at ${kmh} km/h${forward ? ' on the throttle' : ''}`;
+      assert.ok(bike.width < car.width, `${what}: ${bike.width.toFixed(2)} cells wide, car ${car.width.toFixed(2)}`);
+      assert.ok(bike.time < car.time, `${what}: ${bike.time.toFixed(2)} s, car ${car.time.toFixed(2)}`);
+    }
+  }
+});
+
+test('the Ridgeback works up through its gears within its own rev range', () => {
+  const dyn = new CarDynamics('ridgeback');
+  let speed = 0, gear = 1;
+  for (let i = 0; i < 120 * 15; i++) {
+    speed = dyn.step(1 / 120, speed, { ...idle, forward: true }, true, 2);
+    gear = Math.max(gear, dyn.gear);
+    assert.ok(dyn.rpm <= 5800, `rpm ${dyn.rpm}`);
+  }
+  assert.ok(gear >= 5, `reached gear ${gear}`);
+});
