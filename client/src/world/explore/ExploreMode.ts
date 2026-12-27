@@ -36,6 +36,7 @@ import { ShopDoors } from './ShopDoors.js';
 import { Gunfire, type GunTargets } from './Gunfire.js';
 import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, MAX_ARMOR, Pursuit, type Officer } from './Pursuit.js';
+import { overlap, vehicleBoxes, vehicleBoxesNear } from './VehicleApproach.js';
 import { GUN_SPECS } from './Ballistics.js';
 import {
   AMMO_SPECS, GUN_LABELS, ReloadController, SIGHT_SPECS, effectiveSpread, isMeleeWeapon, usableItemSpec,
@@ -1232,13 +1233,9 @@ export class ExploreMode {
       this.showHealth();
       return;
     }
-    const tick = this.pursuit.update(dt, {
-      x: me.x, z: me.z, speed: me.v, stars,
-      reachable: grounded && !walker?.indoors && feet - world.groundY(me.x, me.z) < EXPLORE_HUMAN_HEIGHT,
-      exposure: me.kind === 'drive' ? 0.4 : 1,
-    }, {
-      blocked: (x, z) => this.footBlocked(x, z),
-      sight: (ax, az, bx, bz) => {
+    const pursuitWorld = {
+      blocked: (x: number, z: number) => this.footBlocked(x, z),
+      sight: (ax: number, az: number, bx: number, bz: number) => {
         const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.05);
         for (let i = 1; i < steps; i++) {
           const x = ax + (bx - ax) * i / steps, z = az + (bz - az) * i / steps;
@@ -1247,9 +1244,23 @@ export class ExploreMode {
         }
         return true;
       },
-    });
+    };
+    if (me.kind === 'drive' && Math.abs(me.v) >= 0.11 && this.pursuit.officers.length) {
+      const driven = world.traffic.getCars().find(c => c.leaving < 0 && Math.hypot(c.x - me.x, c.z - me.z) < 0.05);
+      const boxes = driven ? vehicleBoxes(driven) : [{ x: me.x, z: me.z, yaw: me.yaw, halfLength: 0.24, halfWidth: 0.10 }];
+      const hitOfficers = this.pursuit.hitByVehicle(boxes, Math.cos(me.yaw) * me.v, -Math.sin(me.yaw) * me.v, pursuitWorld);
+      for (let i = 0; i < hitOfficers.length; i++) this.wanted.crime();
+    }
+    const tick = this.pursuit.update(dt, {
+      x: me.x, z: me.z, speed: me.v, stars,
+      reachable: grounded && !walker?.indoors && feet - world.groundY(me.x, me.z) < EXPLORE_HUMAN_HEIGHT,
+      exposure: me.kind === 'drive' ? 0.4 : 1,
+    }, pursuitWorld);
     const chest = new THREE.Vector3(me.x * CELL_SIZE, feet + EXPLORE_HUMAN_HEIGHT * 0.7, me.z * CELL_SIZE);
-    this.officers.update(dt, this.pursuit.officers, (x, z) => world.groundY(x, z), chest);
+    this.officers.update(dt, this.pursuit.officers, (x, z) => {
+      const deck = world.obstacles.walkableTopAt(x, z, Infinity);
+      return Math.max(world.groundY(x, z), Number.isFinite(deck) ? deck : -Infinity);
+    }, chest);
     const muzzle = new THREE.Vector3();
     for (const shot of tick.shots) {
       this.officers.muzzle(shot.officer, muzzle);
@@ -1281,12 +1292,16 @@ export class ExploreMode {
     this.hurtEl.classList.add('drive-hurt-on');
   }
 
-  /** Whether someone on foot cannot stand at a point of the street. */
+  /** Whether someone on foot cannot stand at a point of the street (allows walkable piers, avoids cars). */
   private footBlocked(x: number, z: number): boolean {
     const surface = this.world.surfaceAt(x, z);
-    if (surface === 'water' || surface === 'outside') return true;
-    const y = this.world.groundY(x, z);
-    return this.world.obstacles.hits(x, z, 0.03, y + 0.06, y + EXPLORE_HUMAN_HEIGHT);
+    if (surface === 'outside') return true;
+    const deck = this.world.obstacles.walkableTopAt(x, z, Infinity);
+    if (surface === 'water' && !Number.isFinite(deck)) return true;
+    const y = Math.max(this.world.groundY(x, z), Number.isFinite(deck) ? deck : -Infinity);
+    if (this.world.obstacles.hits(x, z, 0.03, y + 0.06, y + EXPLORE_HUMAN_HEIGHT)) return true;
+    const cars = this.world.traffic.getCars().filter(car => Math.abs(car.mesh.position.y - y) < 0.22);
+    return overlap(vehicleBoxesNear(cars, x, z), x, z) > 0;
   }
 
   /** Keep the life meter visible throughout exploration. */
@@ -1676,8 +1691,13 @@ export class ExploreMode {
    * Lets travellers carry on past the town's edge, onto the tiles `region`
    * returns, among the cars and trains of the towns there.
    */
-  setRegion(region: RegionLookup | null, fleets: FleetLookup | null = null): void {
+  setRegion(
+    region: RegionLookup | null,
+    fleets: FleetLookup | null = null,
+    woods: ((dx: number, dz: number) => ObstacleMap | null) | null = null,
+  ): void {
     this.world.region = region;
+    this.world.woods = woods;
     this.fleets = fleets;
   }
 

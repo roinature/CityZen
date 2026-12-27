@@ -103,6 +103,8 @@ export interface TrainCarHull {
   readonly halfLength: number;
   readonly halfWidth: number;
   readonly height: number;
+  /** Absolute speed of the train, in cells/s. */
+  readonly speed: number;
 }
 
 interface TrainCar {
@@ -1883,6 +1885,7 @@ export class TrainManager {
           halfLength: CAR_HALF,
           halfWidth,
           height,
+          speed: Math.abs(t.v),
         });
       }
     }

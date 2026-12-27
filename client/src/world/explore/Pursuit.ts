@@ -25,6 +25,12 @@ export const FULL_HEALTH = 100;
 export const MAX_ARMOR = 100;
 /** Most officers out at once. */
 export const MAX_OFFICERS = 6;
+/** Minimum center-to-center spacing between pursuing officers, in cells. */
+const OFFICER_MIN_SEP = 0.10;
+/** Officer body radius for vehicle impacts, in cells. */
+const OFFICER_HIT_RADIUS = 0.035;
+/** Minimum vehicle speed (cells/s) to knock down a pursuing officer. */
+const OFFICER_HIT_SPEED = 0.11;
 
 export interface Officer {
   readonly id: number;
@@ -127,6 +133,70 @@ export class Pursuit {
     return this.armor - before;
   }
 
+  /** A driven vehicle strikes any active officers overlapping its box(es), knocking them down. */
+  hitByVehicle(
+    boxes: readonly { x: number; z: number; yaw: number; halfLength: number; halfWidth: number }[],
+    vx: number,
+    vz: number,
+    world?: PursuitWorld,
+  ): Officer[] {
+    const speed = Math.hypot(vx, vz);
+    if (speed < OFFICER_HIT_SPEED || !boxes.length) return [];
+    const dirX = vx / speed, dirZ = vz / speed;
+    const struck: Officer[] = [];
+    for (const o of this.officers) {
+      if (o.state === 'down') continue;
+      let hit = false;
+      for (const box of boxes) {
+        const c = Math.cos(box.yaw), s = Math.sin(box.yaw);
+        const dx = o.x - box.x, dz = o.z - box.z;
+        const along = dx * c - dz * s;
+        const across = dx * s + dz * c;
+        if (Math.abs(along) <= box.halfLength + OFFICER_HIT_RADIUS && Math.abs(across) <= box.halfWidth + OFFICER_HIT_RADIUS) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) continue;
+      o.state = 'down';
+      o.presence = 0;
+      o.age = o.moved = 0;
+      o.aiming = false;
+      const push = Math.min(0.24, 0.08 + speed * 0.16);
+      for (let step = 1; step <= 4; step++) {
+        const tx = o.x + dirX * (push / 4), tz = o.z + dirZ * (push / 4);
+        if (world?.blocked(tx, tz)) break;
+        o.x = tx;
+        o.z = tz;
+      }
+      struck.push(o);
+    }
+    return struck;
+  }
+
+  /** Keeps active officers from stacking on top of each other. */
+  private separateOfficers(world: PursuitWorld): void {
+    const active = this.officers.filter(o => o.state !== 'down');
+    if (active.length < 2) return;
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      for (let j = i + 1; j < active.length; j++) {
+        const b = active[j];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= OFFICER_MIN_SEP) continue;
+        const angle = dist > 1e-6 ? Math.atan2(dz, dx) : ((a.id * 2.39996 + b.id) % (Math.PI * 2));
+        const nx = dist > 1e-6 ? dx / dist : Math.cos(angle);
+        const nz = dist > 1e-6 ? dz / dist : Math.sin(angle);
+        const push = (OFFICER_MIN_SEP - dist) * 0.5;
+        const ax = a.x - nx * push, az = a.z - nz * push;
+        const bx = b.x + nx * push, bz = b.z + nz * push;
+        if (!world.blocked(ax, az)) { a.x = ax; a.z = az; }
+        if (!world.blocked(bx, bz)) { b.x = bx; b.z = bz; }
+      }
+    }
+  }
+
   /** A bullet brings this officer down. False if they were down already, or are not one of ours. */
   shoot(officer: unknown): boolean {
     const o = this.officers.find(candidate => candidate === officer);
@@ -210,6 +280,7 @@ export class Pursuit {
       }
       if (quarry.reachable && distance <= ARREST_REACH && Math.abs(quarry.speed) <= ARREST_SPEED) grabbing = true;
     }
+    this.separateOfficers(world);
     this.held = grabbing ? this.held + dt : 0;
     if (this.held >= ARREST_SECONDS && !tick.wasted) {
       tick.arrested = true;

@@ -771,7 +771,19 @@ export class StreetFurniture {
       const disabled = knockKind ? () => this.knocked.isDown(knockKind, x, z) : undefined;
       obstacles.push({ x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, base, top, disabled });
     };
-    if (showTrees) for (const tree of trees) fixture(tree.x, tree.z, 0.065 * tree.scale, 0.065 * tree.scale, 0.3 * tree.scale);
+    if (showTrees) {
+      for (const tree of trees) fixture(tree.x, tree.z, 0.065 * tree.scale, 0.065 * tree.scale, 0.3 * tree.scale);
+      for (const item of flora) {
+        if (item.role === 'flower' || item.role === 'grass') continue;
+        if (PARK_HEDGE && item.plant === PARK_HEDGE.id) {
+          const len = HEDGE_LENGTH * 0.85, thick = 0.08;
+          const ns = Math.abs(Math.sin(item.angle ?? 0)) > 0.5;
+          fixture(item.x, item.z, ns ? thick : len, ns ? len : thick, 0.16);
+        } else {
+          fixture(item.x, item.z, 0.075, 0.075, 0.14);
+        }
+      }
+    }
     for (const lamp of lamps) fixture(lamp.x, lamp.z, 0.034, 0.034, LAMP_HEIGHT, 'lamp');
     for (const hydrant of hydrants) fixture(hydrant.x, hydrant.z, 0.028, 0.028, 0.11, 'hydrant');
     for (const bin of binList) fixture(bin.x, bin.z, 0.036, 0.036, 0.11, 'bin');

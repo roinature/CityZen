@@ -8,6 +8,9 @@ export const BODY_HALF_WIDTH = 0.1 * CAR_SCALE;
 
 export interface Extents { halfLength: number; halfWidth: number }
 const extentsCache = new WeakMap<THREE.Object3D, Extents>();
+const heightCache = new WeakMap<THREE.Object3D, number>();
+/** Roof height assumed until a model is measured, in world units (approx. a passenger car). */
+export const BODY_HEIGHT = 0.16;
 
 /** Half length and width of a vehicle's body in cells, ignoring its contact shadow. */
 export function bodyExtents(mesh: THREE.Object3D): Extents {
@@ -46,4 +49,26 @@ export function bodyExtents(mesh: THREE.Object3D): Extents {
     };
   extentsCache.set(mesh, extents);
   return extents;
+}
+
+/** Roof height of a vehicle's body above its local origin, in world units. */
+export function bodyHeight(mesh: THREE.Object3D): number {
+  const cached = heightCache.get(mesh);
+  if (cached !== undefined) return cached;
+  mesh.updateMatrixWorld(true);
+  const inverse = mesh.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  const relative = new THREE.Matrix4();
+  mesh.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o.name === 'contact-shadow') return;
+    for (let parent = o.parent; parent && parent !== mesh; parent = parent.parent) {
+      if (parent.name === 'player-figure') return;
+    }
+    o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+    box.union(part.copy(o.geometry.boundingBox!).applyMatrix4(relative.multiplyMatrices(inverse, o.matrixWorld)));
+  });
+  const h = box.isEmpty() ? BODY_HEIGHT : Math.max(0.10, box.max.y * mesh.scale.y);
+  heightCache.set(mesh, h);
+  return h;
 }
