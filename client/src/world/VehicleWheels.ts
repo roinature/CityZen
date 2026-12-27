@@ -3,7 +3,7 @@ import { POLICE_CAR_SCALE, TAXI_SCALE } from './CarScale.js';
 
 interface WheelSpec { x: number; y: number; z: number; radius: number; width: number; front: boolean }
 interface Wheel { steering: THREE.Group; spinner: THREE.Group; radius: number; front: boolean }
-export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'gigant' | 'daf' | 'daf-trailer' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
+export type WheelModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'daf' | 'daf-trailer' | 'police' | 'fire' | 'taxi' | 'ambulance' | 'garbage';
 interface Layout { wheels: WheelSpec[]; materials: RegExp; roundOnly?: RegExp }
 const axle = (x: number, y: number, z: number, radius: number, width: number, front: boolean): WheelSpec[] =>
   [-1, 1].map(side => ({ x, y, z: z * side, radius, width, front }));
@@ -22,6 +22,7 @@ const layouts: Record<WheelModel, Layout> = {
   kawasaki: { wheels: [{ x: .1013, y: .0372, z: -.001, radius: .0408, width: .055, front: true }, { x: -.0947, y: .0380, z: -.0035, radius: .0415, width: .055, front: false }], materials: /^Ninja (black rubber and seat|alloy wheels and forks)$/ },
   // Axles from the model's manifest, x0.28 as loaded.
   ridgeback: { wheels: [{ x: .0999, y: .0405, z: 0, radius: .0402, width: .03, front: true }, { x: -.0956, y: .0399, z: 0, radius: .0396, width: .03, front: false }], materials: /^ridgeback-(tyre|rim|disc)$/ },
+  longhaul: { wheels: [{ x: .1023, y: .0379, z: 0, radius: .0377, width: .03, front: true }, { x: -.0804, y: .0368, z: 0, radius: .0366, width: .03, front: false }], materials: /^longhaul-(tyre|rim|disc)$/ },
   gigant: { wheels: [{ x: .0838, y: .0562, z: 0, radius: .0562, width: .03, front: true }, { x: -.0838, y: .0562, z: 0, radius: .0562, width: .03, front: false }], materials: /^(Tires|Rims|Rims2|Flat_black\.glossy|Flat_black|Material\.005|gigantDecal2|GIGANTLOGO\.001|blackdecal2|glossycolor|levers)$/ },
   // DAF XF tractor (centred at x = 0 after shifting by -0.323): front steer axle + rear drive dualies.
   daf: { wheels: [

@@ -10,6 +10,7 @@ const MOTORIZED_MODELS = [
   'cheetah',
   'kawasaki',
   'ridgeback',
+  'longhaul',
   'pickup',
   'police',
   'taxi',

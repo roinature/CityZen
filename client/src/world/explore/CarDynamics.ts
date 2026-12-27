@@ -8,7 +8,7 @@ export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
@@ -21,6 +21,8 @@ const HANDLING: Record<DriveModel, Handling> = {
   kawasaki: { topSpeed: 300, acceleration: 1.0, brake: 1.55, handbrake: 1.2, grip: 1.18, steering: 1.16 },
   // Heavy, long and low: strong off the line, slower to tip in than the sportbike.
   ridgeback: { topSpeed: 190, acceleration: 0.78, brake: 1.3, handbrake: 1.05, grip: 1.06, steering: 1.04 },
+  // Heavier still under its fairing and panniers, with the bigger engine to pull them.
+  longhaul: { topSpeed: 185, acceleration: 0.8, brake: 1.3, handbrake: 1.05, grip: 1.04, steering: 1.0 },
   police:   { topSpeed: 220, acceleration: 0.78, brake: 1.4, handbrake: 1.1, grip: 1.02, steering: 1.0 },
   taxi:     { topSpeed: 200, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 0.95, steering: 0.94 },
   fire:     { topSpeed: 135, acceleration: 0.42, brake: 0.95, handbrake: 0.75, grip: 0.78, steering: 0.82 },
@@ -92,6 +94,7 @@ const MOTO_REVS: Partial<Record<DriveModel, { idle: number; redline: number }>> 
   kawasaki: { idle: 1250, redline: 13500 },
   // A big V-twin: a slow idle and an early redline.
   ridgeback: { idle: 900, redline: 5800 },
+  longhaul: { idle: 850, redline: 5600 },
 };
 const MOTO_SHIFT_TIME = 0.095;
 const MOTO_SHIFT_POWER = 0.38;

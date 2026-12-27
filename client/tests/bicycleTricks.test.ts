@@ -273,3 +273,40 @@ test('a motorbike leans into a turn while the view behind it stays level', () =>
   }
   assert.ok(lean > .3, `the bike itself leans (${lean.toFixed(2)})`);
 });
+
+test('the view behind a motorbike holds through a turn, then swings round once it runs straight', () => {
+  const world = makeFlatWorld() as any;
+  const degrees = (r: number) => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) * 180 / Math.PI;
+  const start = (model: 'kawasaki' | 'civic', v: number) => {
+    const t = makeTraveller(model) as any;
+    t.v = v;
+    const run = (seconds: number, input: object, each?: () => void) => {
+      for (let i = 0; i < seconds * 60; i++) { t.update(1 / 60, { ...idleInput(), forward: true, ...input }, world); each?.(); }
+    };
+    run(.5, {});
+    return { t, run, view: t.camYaw as number };
+  };
+
+  const bike = start('kawasaki', 1.3), car = start('civic', 1.3);
+  bike.run(.6, { left: true }); car.run(.6, { left: true });
+  assert.ok(degrees(bike.t.yaw - bike.view) > 20, `the bike has turned (${degrees(bike.t.yaw - bike.view).toFixed(0)} deg)`);
+  assert.ok(degrees(bike.t.camYaw - bike.view) < 2, `the view has not (${degrees(bike.t.camYaw - bike.view).toFixed(1)} deg)`);
+  assert.ok(degrees(car.t.camYaw - car.view) > 5, 'a car is still followed round its turn');
+
+  // Straight on: the view comes round behind, never jerking.
+  let last = bike.t.camYaw, fastest = 0;
+  bike.run(3, {}, () => { fastest = Math.max(fastest, degrees(bike.t.camYaw - last) * 60); last = bike.t.camYaw; });
+  assert.ok(degrees(bike.t.yaw - bike.t.camYaw) < 3, `behind it again (${degrees(bike.t.yaw - bike.t.camYaw).toFixed(1)} deg off)`);
+  assert.ok(fastest < 120, `eased round (${fastest.toFixed(0)} deg/s)`);
+
+  // Circling for good, the view is drawn along rather than left facing the bike; at speed it lags less.
+  const lag = (v: number) => {
+    const b = start('kawasaki', v);
+    let most = 0;
+    b.run(v > 2 ? 1 : 5, { left: true, shift: v > 2 }, () => { most = Math.max(most, degrees(b.t.yaw - b.t.camYaw)); });
+    return most;
+  };
+  const town = lag(1.3), fast = lag(4);
+  assert.ok(town < 90, `town ${town.toFixed(0)} deg`);
+  assert.ok(fast < 40 && fast < town, `fast ${fast.toFixed(0)} deg`);
+});

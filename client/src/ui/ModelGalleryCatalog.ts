@@ -67,6 +67,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],
   ['ridgeback/ridgeback', 'Ridgeback 1200', 'Vehicles', 'An original V-twin cruiser in copper with a cream spine, a sprung tan saddle, split-spoke cast wheels and stacked upswept exhausts, sold at the car dealership.'],
+  ['longhaul/longhaul', 'Longhaul 121', 'Vehicles', 'An original V-twin touring bagger in lime and gloss black with teal-pinned lightning bolts, a shark-nosed fairing, a tinted screen, a touchscreen dash and hard panniers, sold at the car dealership.'],
   ['gigant-road/gigant-road', 'Gigant Road', 'Vehicles', 'A lightweight road bicycle with a teal and black frame, drop handlebars, disc brakes and spoked wheels, sold at the car dealership.'],
 
   ['fiesta/fiesta', '2009 Ford Fiesta Zetec S', 'Vehicles', 'A sporty three-door hatchback from the everyday city traffic fleet.'],

@@ -22,6 +22,7 @@ const VEHICLES: Record<CarModelId, () => Promise<VehicleKit>> = {
   cheetah: async () => { const m = await import('../world/Cheetah.js'); return { load: m.loadCheetah, create: paint => m.createCheetah(paint, shadowPlane) }; },
   kawasaki: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadKawasakiNinja, create: () => m.createKawasakiNinja(shadowPlane) }; },
   ridgeback: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadRidgeback, create: () => m.createRidgeback(shadowPlane) }; },
+  longhaul: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadLonghaul, create: () => m.createLonghaul(shadowPlane) }; },
   gigant: async () => { const m = await import('../world/KawasakiNinja.js'); return { load: m.loadGigantRoad, create: () => m.createGigantRoad(shadowPlane) }; },
 };
 

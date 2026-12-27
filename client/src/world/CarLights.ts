@@ -178,6 +178,16 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     frontX: 0.14, rearX: -0.14, width: 0.134, length: 0.28,
     single: true,
   }),
+  // Longhaul 121: one wide headlight under the beak, upright tail lamps beside the plate, signals on the fork legs.
+  'longhaul-121': mirrored({
+    head: { x: 0.1105, y: 0.1103, z: 0, w: 0.073, h: 0.0127 },
+    tail: { x: -0.1267, y: 0.0537, z: -0.0183, w: 0.0028, h: 0.023 },
+    frontSignal: { x: 0.0884, y: 0.0753, z: -0.0126, w: 0.0034, h: 0.0084 },
+    rearSignal: { x: -0.1267, y: 0.0537, z: -0.0154, w: 0.0016, h: 0.0168 },
+    lampW: 0.0175, lampH: 0.012, lampD: 0.004, signalW: 0.0034,
+    frontX: 0.14, rearX: -0.14, width: 0.109, length: 0.28,
+    single: 'head',
+  }),
   // Articulated DAF XF: headlights on the tractor cab; tail & rear signals in trailerPivot space so they bend with the trailer.
   'daf-xf-2013': mirrored({
     head: { x: 0.1765, y: 0.05, z: -0.06, w: 0.03, h: 0.012 },
@@ -194,8 +204,8 @@ function mirrored(o: {
   head: Spot; tail: Spot; frontSignal: Spot; rearSignal: Spot;
   lampW: number; lampH: number; lampD: number; signalW: number;
   frontX: number; rearX: number; width: number; length: number;
-  /** One head and tail lamp on the middle, as on a motorbike. */
-  single?: boolean;
+  /** One head and tail lamp on the middle, as on a motorbike; 'head' for one headlight with a pair of tail lamps. */
+  single?: boolean | 'head';
   /** The model's size now over its size when these were measured. */
   scale?: number;
 }): Layout {
@@ -210,7 +220,7 @@ function mirrored(o: {
   }
   return {
     head: o.single ? [o.head] : [o.head, right(o.head)],
-    tail: o.single ? [o.tail] : [o.tail, right(o.tail)],
+    tail: o.single === true ? [o.tail] : [o.tail, right(o.tail)],
     frontLeft: o.frontSignal, frontRight: right(o.frontSignal),
     rearLeft: o.rearSignal, rearRight: right(o.rearSignal),
     lampW: o.lampW, lampH: o.lampH, lampD: o.lampD, signalW: o.signalW,

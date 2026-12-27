@@ -42,6 +42,7 @@ async function loadBike(relPath: string): Promise<{ group: THREE.Group; bytes: n
 for (const [name, path, wheelModel, maxBytes] of [
   ['Kawasaki Ninja', '../public/models/kawasaki-ninja/kawasaki-ninja.glb', 'kawasaki', 400_000],
   ['Ridgeback 1200', '../public/models/ridgeback/ridgeback.glb', 'ridgeback', 400_000],
+  ['Longhaul 121', '../public/models/longhaul/longhaul.glb', 'longhaul', 400_000],
   ['Gigant Road', '../public/models/gigant-road/gigant-road.glb', 'gigant', 500_000],
 ] as const) {
   test(`${name} GLB is lightweight, grounded, +X forward and has two rigged wheels`, async () => {
@@ -83,6 +84,7 @@ test('the car dealership sells every two-wheeler', () => {
   const cars = SHOP_ITEMS.filter(item => item.shop === 'cars');
   assert.ok(cars.some(item => item.car === 'kawasaki'));
   assert.ok(cars.some(item => item.car === 'ridgeback'));
+  assert.ok(cars.some(item => item.car === 'longhaul'));
   const gigant = cars.find(item => item.car === 'gigant');
   assert.ok(gigant && gigant.price > 0);
 });

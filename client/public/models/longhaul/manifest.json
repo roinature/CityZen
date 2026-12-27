@@ -1,0 +1,62 @@
+{
+  "name": "Longhaul 121",
+  "source": "scripts/build-longhaul.mjs (original design, modelled in code)",
+  "triangles": 44360,
+  "bytes": 321528,
+  "metres": [
+    2.488,
+    1.37,
+    0.967
+  ],
+  "axis": "Y-up, +X nose, grounded, unit length",
+  "unit": {
+    "perMetre": 0.4019,
+    "frontAxle": [
+      0.3655,
+      0.1354,
+      0
+    ],
+    "frontRadius": 0.1346,
+    "rearAxle": [
+      -0.2873,
+      0.1313,
+      0
+    ],
+    "rearRadius": 0.1306,
+    "grip": [
+      0.0708,
+      0.4918,
+      0.1628
+    ],
+    "board": [
+      0.0949,
+      0.1068,
+      0.1145
+    ],
+    "saddle": [
+      -0.104,
+      0.2804,
+      0
+    ],
+    "headlight": [
+      0.3995,
+      0.3966,
+      0
+    ],
+    "tail": [
+      -0.4525,
+      0.1896,
+      0.0611
+    ],
+    "frontSignal": [
+      0.3174,
+      0.267,
+      0.045
+    ],
+    "rearSignal": [
+      -0.4525,
+      0.1896,
+      0.0551
+    ]
+  }
+}

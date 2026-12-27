@@ -101,7 +101,7 @@ test('every hand-placed layout keeps its lamps on the body: front lamps ahead, r
     for (const s of [...l.head, ...l.tail]) assert.ok(Math.abs(s.z) <= l.width / 2, `${name} within its width`);
     assert.ok(l.frontLeft.z < 0 && l.frontRight.z > 0 && l.rearLeft.z < 0 && l.rearRight.z > 0, `${name} sides`);
   }
-  assert.equal(Object.keys(MODEL_LAMPS).length, 12);
+  assert.equal(Object.keys(MODEL_LAMPS).length, 13);
 });
 
 test('a model with headlight glass lights that glass: in its shape, on its surface, and nothing around it', () => {

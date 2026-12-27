@@ -48,6 +48,7 @@
     "models:polypixel-street": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-polypixel-street.py",
     "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",
     "models:ridgeback": "node scripts/build-ridgeback.mjs",
+    "models:longhaul": "node scripts/build-longhaul.mjs",
     "models:taxi": "node scripts/bake-img2threejs.mjs taxi",
     "sounds:build": "node scripts/build-sounds.mjs",
     "models:review": "node scripts/review-img2threejs-pass.mjs",

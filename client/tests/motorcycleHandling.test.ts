@@ -308,8 +308,8 @@ test('Sportbike 6-speed inline-4 powerband revs high and fires quickshifter puls
   assert.ok(sawShiftPulse, 'quickshifter pulse fired on upshift');
 });
 
-test('both motorbikes take a street corner tighter and quicker than a car, on or off the throttle', () => {
-  const corner = (model: 'kawasaki' | 'ridgeback' | 'civic', kmh: number, forward: boolean) => {
+test('every motorbike takes a street corner tighter and quicker than a car, on or off the throttle', () => {
+  const corner = (model: 'kawasaki' | 'ridgeback' | 'longhaul' | 'civic', kmh: number, forward: boolean) => {
     const dyn = new CarDynamics(model);
     let speed = kmh / 36, yaw = 0, width = 0, time = 0;
     while (yaw < Math.PI / 2 && time < 12) {
@@ -320,7 +320,7 @@ test('both motorbikes take a street corner tighter and quicker than a car, on or
   };
   for (const kmh of [30, 50, 80]) for (const forward of [true, false]) {
     const car = corner('civic', kmh, forward);
-    for (const model of ['kawasaki', 'ridgeback'] as const) {
+    for (const model of ['kawasaki', 'ridgeback', 'longhaul'] as const) {
       const bike = corner(model, kmh, forward);
       const what = `${model} at ${kmh} km/h${forward ? ' on the throttle' : ''}`;
       assert.ok(bike.width < car.width, `${what}: ${bike.width.toFixed(2)} cells wide, car ${car.width.toFixed(2)}`);

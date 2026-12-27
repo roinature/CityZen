@@ -42,6 +42,11 @@ const RIDGEBACK: BikeModel = {
   // The wrists and ankles, so a palm's length behind the grips and a little above the pegs.
   pegs: { grips: [.078, .472, .168], feet: [.150, .150, .097], cruiser: true },
 };
+/** An original V-twin touring bagger (scripts/build-longhaul.mjs): a low saddle, high bars and floorboards. */
+const LONGHAUL: BikeModel = {
+  id: 'longhaul', name: 'longhaul-121', file: 'models/longhaul/longhaul.glb', seat: [-.022, .0588], scale: CAR_SCALE,
+  pegs: { grips: [.042, .496, .162], feet: [.088, .124, .114], cruiser: true },
+};
 /**
  * Sized to its rider rather than to the cars: at this scale an explorer seated on the saddle (whose top
  * is at .1655 in the model) reaches the pedals at the bottom of the stroke with the leg nearly straight.
@@ -73,7 +78,7 @@ const STAND_LEAN = .13;
 
 /** Two-wheelers: the models whose rider sits astride rather than behind a door. */
 export function isMotorcycleModel(model: unknown): boolean {
-  return model === 'kawasaki' || model === 'ridgeback' || model === 'gigant';
+  return model === 'kawasaki' || model === 'ridgeback' || model === 'longhaul' || model === 'gigant';
 }
 
 /** Share each bike's geometry; riders have independent skinned skeletons. */
@@ -221,6 +226,8 @@ export function loadKawasakiNinja(): Promise<void> { return loadBike(NINJA); }
 export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(NINJA, createShadow); }
 export function loadRidgeback(): Promise<void> { return loadBike(RIDGEBACK); }
 export function createRidgeback(createShadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null { return createBike(RIDGEBACK, createShadow, options); }
+export function loadLonghaul(): Promise<void> { return loadBike(LONGHAUL); }
+export function createLonghaul(createShadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null { return createBike(LONGHAUL, createShadow, options); }
 export function loadGigantRoad(): Promise<void> { return loadBike(GIGANT); }
 /**
  * The Gigant Road's parts as loaded (+X forward, Y up, ground at 0, in model units: GIGANT_SCALE cells

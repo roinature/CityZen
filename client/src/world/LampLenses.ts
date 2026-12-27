@@ -41,6 +41,8 @@ export const HEADLIGHT_LENSES: Record<string, LensSpec> = {
     outlines: [[[0.0445, 0.04], [0.056, 0.0405], [0.062, 0.042], [0.066, 0.046], [0.068, 0.058], [0.062, 0.058], [0.0505, 0.0525]]],
   },
   'ridgeback-1200': { material: /^ridgeback-headlight$/, fromX: 0.07, single: true, outlines: [box(-0.0088, 0.0088, 0.0996, 0.112)] },
+  // The whole width of the glass: the main lamp and the wing each side of it.
+  'longhaul-121': { material: /^longhaul-headlight$/, fromX: 0.07, single: true, outlines: [box(-0.037, 0.037, 0.103, 0.1175)] },
 };
 
 export const TAIL_LENSES: Record<string, LensSpec> = {
@@ -66,6 +68,7 @@ export const TAIL_LENSES: Record<string, LensSpec> = {
   // On the trailer, in the space of its pivot at the hitch.
   'daf-xf-2013': { material: /^daf-red$/, fromX: -0.71, outlines: [box(0.04, 0.0675, -0.029, -0.019)] },
   'ridgeback-1200': { material: /^ridgeback-taillight$/, fromX: -0.12, single: true, outlines: [box(-0.0064, 0.0064, 0.061, 0.066)] },
+  'longhaul-121': { material: /^longhaul-taillight$/, fromX: -0.12, outlines: [box(0.0168, 0.0199, 0.0415, 0.066)] },
 };
 
 /** Turn signals. Where a model has no lamp of its own for them, the outer part of its head or tail lamp flashes. */
@@ -87,6 +90,7 @@ export const FRONT_SIGNAL_LENSES: Record<string, LensSpec> = {
   // The small lamp in the bumper.
   'daf-xf-2013': { material: /^daf-(glass|metal|light)$/, fromX: 0.15, outlines: [[[0.0437, 0.0271], [0.0593, 0.0278], [0.0618, 0.0336], [0.048, 0.031]]] },
   'ridgeback-1200': { material: /^ridgeback-amber$/, fromX: 0.05, outlines: [box(0.0175, 0.0225, 0.1005, 0.105)] },
+  'longhaul-121': { material: /^longhaul-amber$/, fromX: 0.07, outlines: [box(0.0105, 0.0148, 0.0700, 0.0805)] },
 };
 
 export const REAR_SIGNAL_LENSES: Record<string, LensSpec> = {
@@ -105,6 +109,7 @@ export const REAR_SIGNAL_LENSES: Record<string, LensSpec> = {
   'kawasaki-ninja-zx10r-2007': { fromX: -0.08, outlines: [box(0.012, 0.0225, 0.1125, 0.1185)] },
   'daf-xf-2013': { material: /^daf-red$/, fromX: -0.71, outlines: [box(0.058, 0.0675, -0.029, -0.019)] },
   'ridgeback-1200': { material: /^ridgeback-amber$/, fromX: -0.11, outlines: [box(0.0165, 0.021, 0.066, 0.0705)] },
+  'longhaul-121': { material: /^longhaul-amber$/, fromX: -0.12, outlines: [box(0.0143, 0.0165, 0.0448, 0.0626)] },
 };
 
 /** How far a surface must face its end of the vehicle to count: the rims and backs of a lamp do not shine. */

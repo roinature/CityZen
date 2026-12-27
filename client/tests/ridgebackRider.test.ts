@@ -24,12 +24,12 @@ globalThis.fetch = async input => {
   const { pathname } = new URL(input instanceof Request ? input.url : String(input));
   return new Response(readFileSync(new URL(`../public${pathname}`, import.meta.url)));
 };
-const { loadRidgeback, createRidgeback } = await import('../src/world/KawasakiNinja.ts');
+const { loadLonghaul, createLonghaul, loadRidgeback, createRidgeback } = await import('../src/world/KawasakiNinja.ts');
 const shadow = () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
-await loadRidgeback();
+await Promise.all([loadRidgeback(), loadLonghaul()]);
 
-test('a Ridgeback in traffic has a rider until they have walked off; a parked one leans empty on its stand', () => {
-  const ridden = createRidgeback(shadow)!, parked = createRidgeback(shadow, { riderless: true, onStand: true })!;
+for (const [name, create] of [['Ridgeback', createRidgeback], ['Longhaul', createLonghaul]] as const) test(`a ${name} in traffic has a rider until they have walked off; a parked one leans empty on its stand`, () => {
+  const ridden = create(shadow)!, parked = create(shadow, { riderless: true, onStand: true })!;
   const lean = (bike: THREE.Group) => bike.getObjectByName('motorcycle-bank')!.rotation.x;
   assert.equal(ridden.userData.hasRider(), true);
   assert.equal(lean(ridden), 0);

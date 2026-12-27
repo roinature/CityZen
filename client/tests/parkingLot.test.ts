@@ -55,13 +55,14 @@ test('parking lots are filled with real, boardable cars in their bays', () => {
 test('some bays hold a cruiser without its rider; none hold a lorry or the ridden sportbike', () => {
   const f = fixture();
   const parked = f.m.cars.filter((c: any) => c.lotSlot);
-  const cruisers = parked.filter((c: any) => c.ridgeback);
+  const cruisers = parked.filter((c: any) => c.ridgeback || c.longhaul);
   assert.ok(cruisers.length > 0 && cruisers.length < parked.length / 2, `${cruisers.length} of ${parked.length} bays`);
   for (const car of parked) {
     const { slot, parked: empty } = car.mesh.userData.ambient;
     assert.equal(empty, true, 'asked for without a rider');
-    assert.ok(slot < 6 || slot === 8, `slot ${slot}`);
+    assert.ok(slot < 6 || slot === 8 || slot === 9, `slot ${slot}`);
     assert.equal(!!car.ridgeback, slot === 8);
+    assert.equal(!!car.longhaul, slot === 9);
   }
 });
 

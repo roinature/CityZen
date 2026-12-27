@@ -21,7 +21,7 @@ import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
-import { createKawasakiNinja, createRidgeback, loadKawasakiNinja, loadRidgeback } from './KawasakiNinja.js';
+import { createKawasakiNinja, createLonghaul, createRidgeback, loadKawasakiNinja, loadLonghaul, loadRidgeback } from './KawasakiNinja.js';
 import {
   BuildingType,
   type CityState,
@@ -187,12 +187,14 @@ interface AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   ridgeback?: boolean;
+  longhaul?: boolean;
   dafTruck?: boolean;
 }
 
 /** Models in the ambient rotation (see createAmbientMesh). */
-const AMBIENT_MODELS = 9;
+const AMBIENT_MODELS = 10;
 const RIDGEBACK_SLOT = 8;
+const LONGHAUL_SLOT = 9;
 
 /** Share of trips that take a passenger into a neighbouring town, when a road leads there. */
 const RIDE_ACROSS_SHARE = 0.4;
@@ -229,6 +231,7 @@ interface Car extends AmbientModel {
   kansaiColor?: number;
   kawasaki?: boolean;
   ridgeback?: boolean;
+  longhaul?: boolean;
   dafTruck?: boolean;
   id: number;
   mesh: THREE.Group;
@@ -562,6 +565,7 @@ export class CarManager {
   private ambientSpawnCount = 0;
   private kawasakiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private ridgebackStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private longhaulStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private kansaiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private fiestaStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private civicStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
@@ -1307,6 +1311,7 @@ export class CarManager {
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
     if (this.ridgebackStatus === 'failed') this.ridgebackStatus = 'idle';
+    if (this.longhaulStatus === 'failed') this.longhaulStatus = 'idle';
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
     if (this.fiestaStatus === 'failed') this.fiestaStatus = 'idle';
     if (this.civicStatus === 'failed') this.civicStatus = 'idle';
@@ -1472,7 +1477,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && !(car.ridgeback && car.mesh.userData.hasRider?.()) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+      } else if (!car.service && !car.kawasaki && !((car.ridgeback || car.longhaul) && car.mesh.userData.hasRider?.()) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
         && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
@@ -1486,7 +1491,7 @@ export class CarManager {
     for (const car of this.cars) {
       if (car.handedOff || car.leaving >= 0 || car.manual === 'parked') continue;
       const state = car.manual === 'driving' ? (car.mesh.userData.lamps as LampState | undefined) : car.lamps;
-      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!(car.kawasaki || car.ridgeback));
+      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!(car.kawasaki || car.ridgeback || car.longhaul));
     }
     this.lamps.end();
   }
@@ -1773,6 +1778,26 @@ export class CarManager {
     });
   }
 
+  private ensureLonghaulModel(): void {
+    if (this.longhaulStatus !== 'idle') return;
+    this.longhaulStatus = 'loading';
+    void loadLonghaul().then(() => {
+      this.longhaulStatus = 'ready';
+      for (const car of this.cars) {
+        if (!car.longhaul || car.mesh.name === 'longhaul-121') continue;
+        const mesh = createLonghaul(createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.longhaulStatus = 'failed';
+      console.warn('Longhaul model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
   /** Tractors only ever stand parked: a farm's yard is filled on a refresh after the model arrives. */
   private ensureTractorModel(): void {
     if (this.tractorStatus !== 'idle') return;
@@ -1856,9 +1881,9 @@ export class CarManager {
   }
 
   private createParkedCar(slot: ParkingSlot): Car | null {
-    // The six passenger cars, and in one bay of seven a cruiser on its stand; no lorries.
+    // The six passenger cars, and in two bays of eight a cruiser or tourer on its stand; no lorries.
     const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
-    const first = Math.floor(slot.roll * 7);
+    const first = Math.floor(slot.roll * 8);
     let model = -1;
     let mesh: THREE.Group | null = null;
     if (slot.tractor) {
@@ -1868,9 +1893,10 @@ export class CarManager {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
     }
-    for (let i = 0; i < 7 && !mesh && !slot.tractor; i++) {
-      model = (first + i) % 7;
+    for (let i = 0; i < 8 && !mesh && !slot.tractor; i++) {
+      model = (first + i) % 8;
       if (model === 6) model = RIDGEBACK_SLOT;
+      else if (model === 7) model = LONGHAUL_SLOT;
       mesh = this.createAmbientMesh(model, color, true);
     }
     // Models still loading: try again on the next refresh.
@@ -1888,6 +1914,7 @@ export class CarManager {
       fiestaColor: model === 4 ? color : undefined,
       kansaiColor: model === 5 ? color : undefined,
       ridgeback: model === RIDGEBACK_SLOT,
+      longhaul: model === LONGHAUL_SLOT,
       id: this.nextId++,
       mesh,
       tiles: [],
@@ -1932,6 +1959,7 @@ export class CarManager {
       case 5: this.ensureKansaiModel(); return createKansaiSpirit(color, createContactShadow);
       case 6: this.ensureKawasakiModel(); return createKawasakiNinja(createContactShadow);
       case RIDGEBACK_SLOT: this.ensureRidgebackModel(); return createRidgeback(createContactShadow, { riderless: parked, onStand: parked });
+      case LONGHAUL_SLOT: this.ensureLonghaulModel(); return createLonghaul(createContactShadow, { riderless: parked, onStand: parked });
       default: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
     }
   }
@@ -2024,6 +2052,7 @@ export class CarManager {
         kansaiColor: slot === 5 ? color : undefined,
         kawasaki: slot === 6,
         ridgeback: slot === RIDGEBACK_SLOT,
+        longhaul: slot === LONGHAUL_SLOT,
         dafTruck: slot === 7,
       };
       return this.addAmbientCar(mesh, model, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
@@ -3886,7 +3915,7 @@ export class CarManager {
     if (!gate || !this.border!.joined(gate)) return false;
     const model: AmbientModel = {
       pickupColor: car.pickupColor, cheetahColor: car.cheetahColor, miniColor: car.miniColor, civicColor: car.civicColor,
-      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, ridgeback: car.ridgeback, dafTruck: car.dafTruck,
+      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, ridgeback: car.ridgeback, longhaul: car.longhaul, dafTruck: car.dafTruck,
     };
     if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
     car.handedOff = true;

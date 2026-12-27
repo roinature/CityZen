@@ -3,11 +3,9 @@
 // Run: node scripts/build-ridgeback.mjs
 import fs from 'node:fs/promises';
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { V, bikeKit, both } from './lib-bike.mjs';
 
 const OUT = 'client/public/models/ridgeback';
-const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 const FRONT = { x: .82, y: .33, r: .33, w: .13 }, REAR = { x: -.80, y: .325, r: .325, w: .19 };
 
 const MATERIALS = {
@@ -18,87 +16,7 @@ const MATERIALS = {
   'ridgeback-headlight': [0xf4f7f8, .08, .1], 'ridgeback-taillight': [0xb3130f, .25, .05], 'ridgeback-amber': [0xe07a12, .3, .05],
   'ridgeback-tyre': [0x141414, .92, 0], 'ridgeback-rim': [0x2b2d30, .34, .8], 'ridgeback-disc': [0xa9adb0, .3, .9],
 };
-const parts = new Map(Object.keys(MATERIALS).map(k => [k, []]));
-/** Files a piece under its material. Edges sharper than `crease` radians stay crisp. */
-function put(material, geometry, crease = .6) {
-  let g = geometry.index ? geometry.toNonIndexed() : geometry;
-  for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
-  parts.get(`ridgeback-${material}`).push(toCreasedNormals(g, crease));
-}
-/** Turns a closed skin the right way out: its enclosed volume must be positive. */
-function outward(geometry) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.attributes.position, a = V(0, 0), b = V(0, 0), c = V(0, 0);
-  let volume = 0;
-  for (let i = 0; i < p.count; i += 3) volume += a.fromBufferAttribute(p, i).dot(b.fromBufferAttribute(p, i + 1).cross(c.fromBufferAttribute(p, i + 2)));
-  if (volume < 0) for (let i = 0; i < p.count; i += 3) { b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); p.setXYZ(i + 1, c.x, c.y, c.z); p.setXYZ(i + 2, b.x, b.y, b.z); }
-  return g;
-}
-const both = fn => { fn(1); fn(-1); };
-
-/** A cylinder (or cone) between two points. */
-function rod(m, a, b, r, r2 = r, seg = 12) {
-  const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r2, r, d.length(), seg);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
-  put(m, g.translate(...a.clone().add(b).multiplyScalar(.5).toArray()));
-}
-const tube = (m, points, r, steps = 24, seg = 10) =>
-  put(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), steps, r, seg));
-const ball = (m, at, r, sx = 1, sy = 1, sz = 1) => put(m, new THREE.SphereGeometry(r, 12, 7).scale(sx, sy, sz).translate(at.x, at.y, at.z), 1.2);
-/** A plate drawn in the XY plane, bevelled, centred at depth z and optionally turned about its own origin. */
-function plate(m, outline, depth, z, bevel = .004, holes = []) {
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-  const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(.0005, depth - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 8 });
-  put(m, g.translate(0, 0, z - depth / 2 + bevel));
-}
-/** Superellipse sections skinned along X: { x, y, up, down, w, n } with n the squareness (2 is round). */
-function loft(m, sections, seg = 36, crease = .75) {
-  const pos = [], idx = [];
-  const curve = k => new THREE.CatmullRomCurve3(sections.map((s, i) => V(i, s[k], 0)), false, 'catmullrom', .5);
-  const curves = Object.fromEntries(['x', 'y', 'up', 'down', 'w', 'n'].map(k => [k, curve(k)]));
-  const rows = (sections.length - 1) * 3;
-  for (let i = 0; i <= rows; i++) {
-    const s = Object.fromEntries(Object.entries(curves).map(([k, c]) => [k, c.getPoint(i / rows).y]));
-    for (let j = 0; j < seg; j++) {
-      const a = j / seg * 2 * Math.PI, c = Math.cos(a), q = Math.sin(a), e = 2 / s.n;
-      pos.push(s.x, s.y + Math.sign(q) * Math.abs(q) ** e * (q > 0 ? s.up : s.down), Math.sign(c) * Math.abs(c) ** e * s.w);
-    }
-  }
-  for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) {
-    const a = i * seg + j, b = i * seg + (j + 1) % seg;
-    idx.push(a, b, a + seg, b, b + seg, a + seg);
-  }
-  for (const [row, flip] of [[0, true], [rows, false]]) {
-    const c = pos.length / 3, first = row * seg;
-    let y = 0; for (let j = 0; j < seg; j++) y += pos[(first + j) * 3 + 1] / seg;
-    pos.push(pos[first * 3], y, 0);
-    for (let j = 0; j < seg; j++) idx.push(...(flip ? [c, first + (j + 1) % seg, first + j] : [c, first + j, first + (j + 1) % seg]));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  put(m, outward(g), crease);
-}
-/** A mudguard: a crowned channel swept round an axle between two angles (degrees, 0 ahead, 90 up). */
-function fender(m, axle, radius, width, from, to, skirt = .05) {
-  const outer = [], n = 12;
-  for (let i = 0; i <= n; i++) { const t = i / n * 2 - 1; outer.push([radius + .022 * (1 - t * t) - (Math.abs(t) > .8 ? skirt * (Math.abs(t) - .8) / .2 : 0), t * width / 2]); }
-  const ring = [...outer, ...outer.map(([r, z]) => [r - .006, z * .95]).reverse()];
-  const pos = [], idx = [], steps = 28, k = ring.length;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, a = THREE.MathUtils.degToRad(from + (to - from) * t);
-    const taper = 1 - .45 * Math.max(0, Math.abs(t * 2 - 1) - .8) / .2;
-    for (const [r, z] of ring) pos.push(axle.x + Math.cos(a) * r, axle.y + Math.sin(a) * r, z * taper);
-  }
-  for (let i = 0; i < steps; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; idx.push(a, a + k, b, b, a + k, b + k); }
-  for (const [row, flip] of [[0, false], [steps, true]]) for (let j = 0; j < k / 2 - 1; j++) {
-    const a = row * k + j, b = a + 1, c = row * k + k - 1 - j, d = c - 1;
-    idx.push(...(flip ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); put(m, outward(g), .9);
-}
-const lathe = (m, profile, x, y, z = 0, seg = 40, crease = .6) =>
-  put(m, outward(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg)).rotateX(Math.PI / 2).translate(x, y, z), crease);
+const { put, rod, tube, ball, plate, loft, fender, lathe, pack } = bikeKit('ridgeback', MATERIALS);
 
 // ── Wheels: chunky blocks on a round carcass, five split-spoke cast rims, discs ──────────────────────
 for (const w of [FRONT, REAR]) {
@@ -307,47 +225,8 @@ put('black', new THREE.BoxGeometry(.006, .095, .165).rotateZ(-.30).translate(-1.
 put('cream', new THREE.BoxGeometry(.003, .080, .150).rotateZ(-.30).translate(-1.1545, .4015, 0));
 both(s => rod('black', V(-1.120, .500, s * .05), V(-1.142, .430, s * .05), .007));
 
-// ── Merge, normalise and pack ───────────────────────────────────────────────────────────────────────
-if (process.argv.includes('--stats')) for (const [n, l] of parts) console.log(n, l.reduce((a, g) => a + g.attributes.position.count / 3, 0));
-const merged = [...parts].map(([name, list]) => [name, mergeGeometries(list)]);
-const bounds = new THREE.Box3(); for (const [, g] of merged) { g.computeBoundingBox(); bounds.union(g.boundingBox); }
-const k = 1 / (bounds.max.x - bounds.min.x), cx = (bounds.max.x + bounds.min.x) / 2, cy = bounds.min.y;
-await MeshoptEncoder.ready;
-const chunks = []; let offset = 0, fallback = 0, triangles = 0;
-const gltf = { asset: { version: '2.0', generator: 'CityZen build-ridgeback' }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], extensionsUsed: ['EXT_meshopt_compression', 'KHR_mesh_quantization'], extensionsRequired: ['EXT_meshopt_compression', 'KHR_mesh_quantization'] };
-function view(typed, count, stride, mode, target) {
-  const packed = MeshoptEncoder.encodeGltfBuffer(new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength), count, stride, mode);
-  gltf.bufferViews.push({ buffer: 1, byteOffset: fallback, byteLength: count * stride, target, ...(mode === 'ATTRIBUTES' ? { byteStride: stride } : {}),
-    extensions: { EXT_meshopt_compression: { buffer: 0, byteOffset: offset, byteLength: packed.length, byteStride: stride, count, mode } } });
-  const pad = (4 - packed.length % 4) % 4; chunks.push(Buffer.from(packed), Buffer.alloc(pad)); offset += packed.length + pad; fallback += Math.ceil(count * stride / 4) * 4;
-  return gltf.bufferViews.length - 1;
-}
-for (const [name, raw] of merged) {
-  raw.translate(-cx, -cy, 0).scale(k, k, k);
-  const g = mergeVertices(raw, 1e-6), p = g.attributes.position, n = g.attributes.normal;
-  let index = new Uint32Array(g.index.array); const [remap, unique] = MeshoptEncoder.reorderMesh(index, true, true);
-  const P = new Int16Array(unique * 4), N = new Int8Array(unique * 4), min = [1, 1, 1], max = [-1, -1, -1];
-  for (let i = 0; i < p.count; i++) { const to = remap[i]; if (to === 0xffffffff) continue; for (let c = 0; c < 3; c++) { const q = Math.round(p.getComponent(i, c) * 32767); P[to * 4 + c] = q; min[c] = Math.min(min[c], q); max[c] = Math.max(max[c], q); N[to * 4 + c] = Math.round(n.getComponent(i, c) * 127); } }
-  for (let c = 0; c < 3; c++) { min[c] = Infinity; max[c] = -Infinity; for (let i = 0; i < unique; i++) { min[c] = Math.min(min[c], P[i * 4 + c]); max[c] = Math.max(max[c], P[i * 4 + c]); } }
-  const small = unique < 65535, I = small ? new Uint16Array(index) : index; triangles += I.length / 3;
-  const [hex, roughness, metallic] = MATERIALS[name], color = new THREE.Color(hex), m = gltf.materials.length;
-  gltf.materials.push({ name, pbrMetallicRoughness: { baseColorFactor: [color.r, color.g, color.b, 1], roughnessFactor: roughness, metallicFactor: metallic } });
-  const a = gltf.accessors.length;
-  gltf.accessors.push({ bufferView: view(P, unique, 8, 'ATTRIBUTES', 34962), componentType: 5122, normalized: true, count: unique, type: 'VEC3', min, max },
-    { bufferView: view(N, unique, 4, 'ATTRIBUTES', 34962), componentType: 5120, normalized: true, count: unique, type: 'VEC3' },
-    { bufferView: view(I, I.length, small ? 2 : 4, 'TRIANGLES', 34963), componentType: small ? 5123 : 5125, count: I.length, type: 'SCALAR' });
-  gltf.meshes.push({ name, primitives: [{ attributes: { POSITION: a, NORMAL: a + 1 }, indices: a + 2, material: m }] });
-  gltf.nodes.push({ name, mesh: m }); gltf.scenes[0].nodes.push(m);
-}
-gltf.buffers = [{ byteLength: offset }, { byteLength: fallback, extensions: { EXT_meshopt_compression: { fallback: true } } }];
-let json = Buffer.from(JSON.stringify(gltf)); json = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 32)]);
-const bin = Buffer.concat(chunks), header = Buffer.alloc(20), binHeader = Buffer.alloc(8);
-header.writeUInt32LE(0x46546c67, 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(28 + json.length + bin.length, 8); header.writeUInt32LE(json.length, 12); header.writeUInt32LE(0x4e4f534a, 16);
-binHeader.writeUInt32LE(bin.length, 0); binHeader.writeUInt32LE(0x004e4942, 4);
-await fs.mkdir(OUT, { recursive: true });
-await fs.writeFile(`${OUT}/ridgeback.glb`, Buffer.concat([header, json, binHeader, bin]));
-const unit = p => [(p.x - cx) * k, (p.y - cy) * k, p.z * k].map(n => +n.toFixed(4)), size = bounds.getSize(new THREE.Vector3());
-const manifest = { name: 'Ridgeback 1200', source: 'scripts/build-ridgeback.mjs (original design, modelled in code)', triangles, bytes: 28 + json.length + bin.length, metres: size.toArray().map(n => +n.toFixed(3)),
+const { unit, k, triangles, bytes, metres } = await pack(OUT);
+const manifest = { name: 'Ridgeback 1200', source: 'scripts/build-ridgeback.mjs (original design, modelled in code)', triangles, bytes, metres,
   axis: 'Y-up, +X nose, grounded, unit length', unit: { perMetre: +k.toFixed(4), frontAxle: unit(FRONT), frontRadius: +(FRONT.r * k).toFixed(4), rearAxle: unit(REAR), rearRadius: +(REAR.r * k).toFixed(4), grip: unit(GRIP), peg: unit(V(.385, .275, .225)), saddle: unit(V(-.30, .747)), headlight: unit(V(.66, .873)), tail: unit(tail) } };
 for (const key of ['frontAxle', 'rearAxle']) manifest.unit[key][2] = 0;
 await fs.writeFile(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n');

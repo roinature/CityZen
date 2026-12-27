@@ -10,7 +10,7 @@ import { createFiesta, loadFiesta } from '../Fiesta.js';
 import { createMiniCountryman, loadMiniCountryman } from '../MiniCountryman.js';
 import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
 import { createCheetah, loadCheetah } from '../Cheetah.js';
-import { createGigantRoad, createKawasakiNinja, createRidgeback, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, loadRidgeback, riderRig } from '../KawasakiNinja.js';
+import { createGigantRoad, createKawasakiNinja, createLonghaul, createRidgeback, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, loadLonghaul, loadRidgeback, riderRig } from '../KawasakiNinja.js';
 import type { BikeRig } from './CharacterCarPose.js';
 import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
@@ -102,6 +102,7 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
   cheetah: { load: loadCheetah, create: paint => createCheetah(paint, createContactShadow) },
   kawasaki: { load: loadKawasakiNinja, create: () => createKawasakiNinja(createContactShadow) },
   ridgeback: { load: loadRidgeback, create: () => createRidgeback(createContactShadow) },
+  longhaul: { load: loadLonghaul, create: () => createLonghaul(createContactShadow) },
   gigant: { load: loadGigantRoad, create: () => createGigantRoad(createContactShadow) },
 };
 /** Fetches a player car ahead of the first drive, so the trip does not start on an empty body. */
@@ -246,6 +247,7 @@ const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: n
   tractor:  { pitch: 1.25, roll: 1.30, rate: 6.0 },
   kawasaki: { pitch: 1.00, roll: 1.00, rate: 10 },
   ridgeback: { pitch: 1.05, roll: 1.00, rate: 8.5 },
+  longhaul: { pitch: 1.10, roll: 1.00, rate: 7.5 },
   gigant:   { pitch: 1.00, roll: 1.00, rate: 8 },
   default:  { pitch: 1.00, roll: 1.00, rate: 8 },
 };
@@ -262,6 +264,20 @@ const CAM_HEIGHT_RATE = 6;
 const CAM_SLIP_FOLLOW = 0.6;
 /** The view looks a little into the corner, in radians per rad/s of yaw. */
 const CAM_PEEK = 0.12;
+/**
+ * Behind a motorbike the view holds still through a turn, as it does behind the walker, and swings
+ * round once the bike runs straight. Turning faster than this (rad/s) counts as a turn.
+ */
+const BIKE_CAM_TURNING = 0.25;
+/** How far the bike runs straight (cells) before the view starts to follow, and the seconds it takes to follow in full. */
+const BIKE_CAM_STRAIGHT = 0.25;
+const BIKE_CAM_RAMP = 0.6;
+const BIKE_CAM_RATE = 4;
+/** The furthest a turn leaves the view behind before it is drawn along (radians): about 50 degrees in town, less at speed. */
+const BIKE_CAM_HOLD = 0.9;
+const BIKE_CAM_HOLD_FAST = 0.25;
+/** The speed (cells/s) at which that has fully tightened. */
+const BIKE_CAM_FAST = 3.5;
 /** The viewer's own easing, once the car's springs have smoothed the shot. */
 const CAM_FOLLOW = 30;
 
@@ -298,6 +314,9 @@ export class CarTraveller implements Traveller {
   private camFloor = 0;
   private camFloorVel = 0;
   private camPeek = 0;
+  /** How far a motorbike has run straight since its last turn (cells), and how fully the view follows it again (0..1). */
+  private camStraight = 0;
+  private camFollow = 0;
   private target: Rideable | null = null;
   private owner: Traffic | null = null;
   private halfLength = HALF_LEN;
@@ -1955,6 +1974,27 @@ export class CarTraveller implements Traveller {
     this.camGround = this.rideY - CAR_Y;
     this.camFloor = this.chaseFloor(this.x - Math.cos(this.yaw) * this.camBack, this.z + Math.sin(this.yaw) * this.camBack, this.camGround);
     this.camYawVel = this.camBackVel = this.camGroundVel = this.camFloorVel = this.camPeek = 0;
+    this.camStraight = this.camFollow = 0;
+  }
+
+  /** Turns the view behind a motorbike: still while it turns, then round behind it once it runs straight. */
+  private followBike(heading: number, omega: number, dt: number): void {
+    const speed = Math.abs(this.v);
+    const turning = Math.abs(this.dynamics.yawRate) > BIKE_CAM_TURNING;
+    this.camStraight = turning ? 0 : this.camStraight + speed * dt;
+    const follows = speed > .05 && this.camStraight >= BIKE_CAM_STRAIGHT;
+    this.camFollow = follows ? Math.min(1, this.camFollow + dt / BIKE_CAM_RAMP) : 0;
+
+    const off = angleDelta(this.camYaw, heading);
+    if (follows) {
+      const rate = BIKE_CAM_RATE * THREE.MathUtils.smoothstep(this.camFollow, 0, 1);
+      [this.camYaw, this.camYawVel] = spring(this.camYaw, this.camYawVel, this.camYaw + off, rate, dt);
+      return;
+    }
+    // Held, with any swing left over dying away, or drawn along at the limit of a long turn.
+    const limit = THREE.MathUtils.lerp(BIKE_CAM_HOLD, BIKE_CAM_HOLD_FAST, THREE.MathUtils.smoothstep(speed, 1, BIKE_CAM_FAST));
+    const excess = off - THREE.MathUtils.clamp(off, -limit, limit);
+    [this.camYaw, this.camYawVel] = spring(this.camYaw, this.camYawVel, this.camYaw + excess, omega, dt);
   }
 
   private updateChaseCamera(dt: number): void {
@@ -1963,7 +2003,9 @@ export class CarTraveller implements Traveller {
     // watched from the outside instead of swinging the whole view round.
     const heading = this.yaw + (this.v > 0.3 ? CAM_SLIP_FOLLOW * this.dynamics.slip : 0);
     const omega = CAM_YAW_RATE + CAM_YAW_PER_SPEED * Math.min(Math.abs(this.v), 4);
-    [this.camYaw, this.camYawVel] = spring(this.camYaw, this.camYawVel, this.camYaw + angleDelta(this.camYaw, heading), omega, dt);
+    const holds = this.isSportbike && !this.ride;
+    if (holds) this.followBike(heading, omega, dt);
+    else [this.camYaw, this.camYawVel] = spring(this.camYaw, this.camYawVel, this.camYaw + angleDelta(this.camYaw, heading), omega, dt);
     // Distance eases with speed, so hard braking or a crash doesn't yank the view in.
     [this.camBack, this.camBackVel] = spring(this.camBack, this.camBackVel, this.chaseBack(), CAM_DISTANCE_RATE, dt);
     // Curbs, kerb ramps and the ground behind the car lift the view gently.
@@ -1974,7 +2016,7 @@ export class CarTraveller implements Traveller {
     const floor = this.chaseFloor(this.x - fx * this.camBack, this.z - fz * this.camBack, this.camGround);
     [this.camFloor, this.camFloorVel] = spring(this.camFloor, this.camFloorVel, floor, CAM_HEIGHT_RATE, dt);
     // Glance into the corner, more as the car turns harder.
-    const peek = this.v > 0 ? THREE.MathUtils.clamp(this.dynamics.yawRate * CAM_PEEK, -0.2, 0.2) : 0;
+    const peek = this.v > 0 && !holds ? THREE.MathUtils.clamp(this.dynamics.yawRate * CAM_PEEK, -0.2, 0.2) : 0;
     this.camPeek += (peek - this.camPeek) * (1 - Math.exp(-dt * 4));
   }
 

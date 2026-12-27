@@ -16,6 +16,7 @@ export type EngineModelId =
   | 'cheetah'
   | 'kawasaki'
   | 'ridgeback'
+  | 'longhaul'
   | 'pickup'
   | 'police'
   | 'taxi'
@@ -292,6 +293,36 @@ export const ENGINE_PROFILES: Record<EngineModelId, EngineProfile> = {
     synthMix: 0.42,
     overtoneMix: 0.55,
     pulseDepth: 0.42,
+    pulseRateMult: 0.5,
+    turboLevel: 0,
+    turboBaseHz: 1500,
+    turboSpanHz: 1500,
+  },
+
+  // Longhaul 121: a bigger V-twin through two long mufflers — deeper, rounder and smoother than the Ridgeback.
+  longhaul: {
+    pitchScale: 0.62,
+    rpmExponent: 0.52,
+    idleRpm: 850,
+    redlineRpm: 5600,
+    gain: 1.1,
+    sampleMix: 0.72,
+    cutoffIdle: 430,
+    cutoffLoad: 1020,
+    cutoffRevSpan: 2300,
+    exhaustFreq: 112,
+    exhaustQ: 2.4,
+    exhaustGainDb: 8.5,
+    bassFreq: 72,
+    bassGainDb: 7.5,
+    drive: 0.4,
+    firingHzPer1k: 16.7,
+    oscType: 'sawtooth',
+    overtoneRatio: 2.0,
+    overtoneType: 'triangle',
+    synthMix: 0.42,
+    overtoneMix: 0.55,
+    pulseDepth: 0.38,
     pulseRateMult: 0.5,
     turboLevel: 0,
     turboBaseHz: 1500,
