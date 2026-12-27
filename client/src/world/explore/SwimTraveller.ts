@@ -8,6 +8,7 @@ import type { ExploreWorld } from './ExploreWorld.js';
 import type { VesselHull } from '../BoatManager.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
 import { SEABED_CLEARANCE, UnderwaterBubbles, UnderwaterSeabed, WATER_Y, seabedAt } from './UnderwaterEnvironment.js';
+import { SeaFlora } from './SeaFlora.js';
 
 const H = EXPLORE_HUMAN_HEIGHT;
 /** Swimming, sprinting and backing speeds (cells/s), and how quickly they are reached. */
@@ -94,6 +95,7 @@ export class SwimTraveller implements Traveller {
   private spray = new BoatSpray();
   private bubbles = new UnderwaterBubbles();
   private seabed = new UnderwaterSeabed();
+  private seaFlora = new SeaFlora();
   private splashDebt = 0;
   private bubbleDebt = 0;
   /** Arm cycle in radians, and how much of the pose is the crawl's. */
@@ -128,7 +130,7 @@ export class SwimTraveller implements Traveller {
     this.object.add(this.tilt);
     this.tilt.add(this.character.group);
     this.character.group.position.y = -CHEST;
-    this.environment.add(this.spray.points, this.bubbles.points, this.seabed.mesh);
+    this.environment.add(this.spray.points, this.bubbles.points, this.seabed.mesh, this.seaFlora.group);
   }
 
   /** Current depth below the water surface in world units (0 at the surface). */
@@ -233,6 +235,7 @@ export class SwimTraveller implements Traveller {
     this.drownTimer = 0;
     this.pendingDrownDamage = 0;
     this.diving = null;
+    this.seaFlora.preload();
     this.pose(0);
     return true;
   }
@@ -441,6 +444,7 @@ export class SwimTraveller implements Traveller {
     this.splash(dt, surfaceFactor);
     this.emitBubbles(dt, pace);
     this.seabed.update(dt, this.depth > 0.015, world, this.x, this.z, surface);
+    this.seaFlora.update(dt, this.depth > 0.015, world, this.x, this.z);
     this.pose(dt);
     world.traffic.setPlayer(null);
   }
@@ -571,6 +575,7 @@ export class SwimTraveller implements Traveller {
     this.spray.dispose();
     this.bubbles.dispose();
     this.seabed.dispose();
+    this.seaFlora.dispose();
     this.environment.removeFromParent();
     if (this.ownsCharacter) this.character.dispose();
   }
