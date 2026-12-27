@@ -125,24 +125,25 @@ export function makeInteriorPlan(key: string, label: string, assignedPlan?: Inte
   partition(0.2, back, -0.25, -0.53);
   walls.push({ x: (halfWidth + 0.2) / 2, z: -0.25, w: halfWidth - 0.2, d: 0.025 });
   // Bathroom at the rear right, kitchen on the front right.
-  add('shower', halfWidth - 0.2, back + 0.2, 0.3, 0.3, 0.29);
-  add('toilet', 0.38, back + 0.2, 0.19, 0.26, 0.15);
-  add('bathroomSink', halfWidth - 0.16, -0.49, 0.2, 0.22, 0.15, -Math.PI / 2);
-  for (const [model, z] of [['kitchenFridge', -0.07], ['kitchenSink', 0.17], ['kitchenStove', 0.41]] as const)
-    add(model, halfWidth - 0.16, z, 0.24, 0.22, model === 'kitchenFridge' ? 0.28 : 0.15, -Math.PI / 2);
-  add((seed & 2) ? 'loungeDesignSofa' : 'loungeSofa', -halfWidth + 0.2, 0.05, 0.28, 0.52, 0.16, Math.PI / 2);
-  add('tableCoffee', -0.4, 0.05, 0.2, 0.3, 0.075);
-  add('rugRectangle', -0.5, 0.03, 0.65, 0.64, 0.003, 0, false);
-  add('pottedPlant', -halfWidth + 0.13, 0.53, 0.15, 0.15, 0.24);
-  add('cabinetTelevision', -0.44, 0.55, 0.38, 0.16, 0.09);
-  props.push({ model: 'televisionModern', x: -0.44, z: 0.55, w: 0.3, d: 0.09, h: 0.17, y: 0.09, yaw: Math.PI, solid: false });
-  add('bookcaseOpenLow', halfWidth - 0.17, 0.59, 0.24, 0.12, 0.17);
+  add('shower', halfWidth - 0.08, back + 0.08, 0.095, 0.095, 0.179);
+  add('toilet', 0.34, back + 0.06, 0.071, 0.056, 0.068);
+  add('bathroomSink', halfWidth - 0.05, -0.49, 0.038, 0.045, 0.072, -Math.PI / 2);
+  add('kitchenFridge', halfWidth - 0.06, -0.07, 0.056, 0.075, 0.158, -Math.PI / 2);
+  add('kitchenSink', halfWidth - 0.06, 0.08, 0.076, 0.068, 0.077, -Math.PI / 2);
+  add('kitchenStove', halfWidth - 0.06, 0.23, 0.08, 0.072, 0.075, -Math.PI / 2);
+  add((seed & 2) ? 'loungeDesignSofa' : 'loungeSofa', -halfWidth + 0.06, 0.05, 0.074, 0.2, 0.071, Math.PI / 2);
+  add('tableCoffee', -halfWidth + 0.18, 0.05, 0.064, 0.105, 0.037, Math.PI / 2);
+  add('rugRectangle', -halfWidth + 0.17, 0.05, 0.24, 0.3, 0.003, 0, false);
+  add('pottedPlant', -halfWidth + 0.06, 0.56, 0.055, 0.058, 0.104);
+  add('cabinetTelevision', -0.44, 0.62, 0.125, 0.04, 0.048);
+  props.push({ model: 'televisionModern', x: -0.44, z: 0.62, w: 0.107, d: 0.022, h: 0.071, y: 0.048, yaw: Math.PI, solid: false });
+  add('bookcaseOpenLow', halfWidth - 0.06, 0.62, 0.09, 0.056, 0.088);
   if (id !== 'studio') {
     partition(-0.2, back, -0.25, -0.53);
     walls.push({ x: (-halfWidth - 0.2) / 2, z: -0.25, w: halfWidth - 0.2, d: 0.025 });
   }
-  add('bedDouble', -halfWidth + 0.29, -0.86, 0.46, 0.48, 0.14);
-  add('cabinetBed', -0.31, -1.02, 0.15, 0.15, 0.12);
+  add('bedDouble', -halfWidth + 0.14, -0.95, 0.16, 0.19, 0.052);
+  add('cabinetBed', -halfWidth + 0.28, -1.03, 0.055, 0.046, 0.048);
   if (largeHouse) {
     walls.push({ x: (-halfWidth - 0.2) / 2, z: -1.15, w: halfWidth - 0.2, d: 0.025 });
     // Second bedroom is reached from its own hallway door.
@@ -151,14 +152,14 @@ export function makeInteriorPlan(key: string, label: string, assignedPlan?: Inte
       if (walls[i].x === -0.2) walls.splice(i, 1);
     partition(-0.2, back, -1.15, -1.4);
     partition(-0.2, -1.15, -0.25, -0.53);
-    add('bedSingle', -0.78, -1.49, 0.29, 0.47, 0.14);
-    add('desk', -0.5, -1.64, 0.27, 0.18, 0.13);
-    add('chairDesk', -0.5, -1.41, 0.16, 0.16, 0.18);
+    add('bedSingle', -halfWidth + 0.13, -1.64, 0.145, 0.17, 0.048);
+    add('desk', -0.48, -1.7, 0.125, 0.095, 0.065);
+    add('chairDesk', -0.48, -1.58, 0.085, 0.08, 0.078);
   }
   if (house) {
-    add('tableRound', 0.43, 0.16, 0.24, 0.24, 0.13);
-    add('chair', 0.43, -0.07, 0.14, 0.14, 0.17);
-    add('chair', 0.43, 0.4, 0.14, 0.14, 0.17, Math.PI);
+    add('tableRound', 0.43, 0.16, 0.114, 0.114, 0.063);
+    add('chair', 0.43, 0.05, 0.036, 0.036, 0.075);
+    add('chair', 0.43, 0.27, 0.036, 0.036, 0.075, Math.PI);
   }
   return {
     id, pascal, halfWidth, back, walls: pascal?.walls ?? walls, props: authoredFurniture ? [] : props,

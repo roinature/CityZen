@@ -4,7 +4,7 @@ import { createAmbulance, loadAmbulance } from '../Ambulance.js';
 import { createGarbageTruck, loadGarbageTruck } from '../GarbageTruck.js';
 import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
 import { createServiceVehicleMesh } from '../ServiceVehicles.js';
-import { CELL_SIZE } from '@cityzen/shared';
+import { CELL_METRES, CELL_SIZE } from '@cityzen/shared';
 import { INTERIOR_FRONT, METRES_PER_CELL, type PascalItem } from './PascalInterior.js';
 import { floorWalls, type FloorPlan, type PlanDoor, type PlanFloor, type PlanRect, type PlanRoom, type RoomKind } from '../floorplans/FloorPlan.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
@@ -70,6 +70,49 @@ const KEEPER_LOOKS: Record<ShopKind, PlayerLook> = {
 /** How near (in cells) the customer must come for the shopkeeper to turn to them, and to be served. */
 const KEEPER_NOTICE = 1.2;
 const SERVE_REACH = 0.16;
+
+/**
+ * Realistic upper-bound heights (in metres) and raw GLB bounding-box sizes for bundled Kenney
+ * furniture models, matched to the 1.87 m explorer at CELL_METRES (12 m/cell). Keeps furniture
+ * human-proportioned across all plans without shrinking indoor fleet vehicles.
+ */
+const KENNEY_FURNITURE_FIT: Readonly<Record<string, { maxH: number; size: readonly [number, number, number] }>> = {
+  bathroomSink: { maxH: 0.86, size: [0.34, 0.56, 0.29] },
+  bedDouble: { maxH: 0.62, size: [1.623, 0.505, 1.912] },
+  bedSingle: { maxH: 0.58, size: [1.623, 0.505, 1.892] },
+  bookcaseOpenLow: { maxH: 1.05, size: [0.4, 0.4, 0.25] },
+  cabinetBed: { maxH: 0.58, size: [0.266, 0.233, 0.217] },
+  cabinetTelevision: { maxH: 0.58, size: [0.8, 0.31, 0.25] },
+  chair: { maxH: 0.9, size: [0.2, 0.47, 0.2] },
+  chairDesk: { maxH: 0.96, size: [0.479, 0.418, 0.443] },
+  desk: { maxH: 0.78, size: [0.734, 0.384, 0.556] },
+  kitchenFridge: { maxH: 1.9, size: [0.43, 0.92, 0.317] },
+  kitchenSink: { maxH: 0.92, size: [0.43, 0.49, 0.48] },
+  kitchenStove: { maxH: 0.9, size: [0.43, 0.45, 0.48] },
+  loungeDesignSofa: { maxH: 0.85, size: [1.12, 0.4, 0.41] },
+  loungeSofa: { maxH: 0.88, size: [0.98, 0.46, 0.41] },
+  pottedPlant: { maxH: 1.25, size: [0.255, 0.536, 0.291] },
+  rugRectangle: { maxH: 0.04, size: [1.57, 0.01, 0.92] },
+  shower: { maxH: 2.15, size: [1.3, 2.493, 1.28] },
+  tableCoffee: { maxH: 0.44, size: [0.661, 0.23, 0.4] },
+  tableRound: { maxH: 0.76, size: [0.693, 0.367, 0.8] },
+  televisionModern: { maxH: 0.85, size: [0.685, 0.455, 0.128] },
+  toilet: { maxH: 0.82, size: [1.005, 0.949, 0.79] },
+};
+
+/** Clamps a Kenney furniture prop to realistic human-scale bounds while preserving its aspect ratio. */
+export function fitFurnitureProp<T extends InteriorProp>(prop: T): T {
+  const spec = prop.model ? KENNEY_FURNITURE_FIT[prop.model] : undefined;
+  if (!spec) return prop;
+  const yaw = prop.yaw ?? 0;
+  const cos = Math.abs(Math.cos(yaw)), sin = Math.abs(Math.sin(yaw));
+  const sx = spec.size[0] * cos + spec.size[2] * sin;
+  const sy = spec.size[1];
+  const sz = spec.size[0] * sin + spec.size[2] * cos;
+  const capH = Math.min(prop.h, spec.maxH / CELL_METRES);
+  const scale = Math.min(prop.w / sx, prop.d / sz, capH / sy);
+  return { ...prop, w: sx * scale, h: sy * scale, d: sz * scale };
+}
 
 /** Kenney stand-ins for Pascal pieces, used only when Pascal's own model cannot be loaded. */
 const PASCAL_FURNITURE: Readonly<Record<string, string>> = {
@@ -855,7 +898,8 @@ export class BuildingInterior {
 
   /** Solid props block the walker; those naming a model swap their box for it once loaded. */
   private addProps(props: Array<InteriorProp & { color?: number }>, generation: number, accent: number): void {
-    const furniture = props.flatMap(prop => {
+    const furniture = props.flatMap(raw => {
+      const prop = fitFurnitureProp(raw);
       if (prop.solid !== false) this.solids.push(prop);
       if (prop.model === 'fire-truck' && this.storey === 0) this.bayTruck(prop);
       const fallback = this.box(prop.model ? `fallback-${prop.model}` : 'fixture',

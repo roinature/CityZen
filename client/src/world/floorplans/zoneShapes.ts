@@ -24,22 +24,31 @@ const N = -0.95, S = 0.95;
 function backProps(use: BackUse, r: PlanRect): PlanProp[] {
   const x = (r.x0 + r.x1) / 2;
   switch (use) {
-    case 'bed': return [item('bedDouble', r.x0 + 0.22, N + 0.24, 0.38, 0.44, 0.14), item('cabinetBed', r.x0 + 0.49, N + 0.08, 0.12, 0.12, 0.11)];
+    case 'bed': return [
+      item('bedDouble', r.x0 + 0.13, N + 0.115, 0.16, 0.19, 0.052),
+      item('cabinetBed', r.x0 + 0.26, N + 0.045, 0.055, 0.046, 0.048),
+    ];
     case 'kitchen': return [
-      item('kitchenFridge', r.x1 - 0.11, N + 0.09, 0.17, 0.15, 0.27), item('kitchenSink', r.x1 - 0.3, N + 0.09, 0.18, 0.15, 0.15),
-      item('kitchenStove', r.x1 - 0.49, N + 0.09, 0.18, 0.15, 0.15),
-      item('tableRound', x, N + 0.34, 0.14, 0.14, 0.13), item('chair', x - 0.12, N + 0.34, 0.07, 0.07, 0.16, Math.PI / 2),
+      item('kitchenFridge', r.x1 - 0.07, N + 0.05, 0.075, 0.056, 0.158),
+      item('kitchenSink', r.x1 - 0.16, N + 0.06, 0.068, 0.076, 0.077),
+      item('kitchenStove', r.x1 - 0.25, N + 0.06, 0.072, 0.08, 0.075),
+      item('tableRound', x, N + 0.3, 0.114, 0.114, 0.063),
+      item('chair', x - 0.09, N + 0.3, 0.036, 0.036, 0.075, Math.PI / 2),
+      item('chair', x + 0.09, N + 0.3, 0.036, 0.036, 0.075, -Math.PI / 2),
     ];
     case 'bath': return [
-      item('shower', r.x0 + 0.13, N + 0.13, 0.22, 0.22, 0.29), item('bathroomSink', x + 0.06, N + 0.08, 0.13, 0.12, 0.15),
-      item('toilet', r.x1 - 0.11, N + 0.11, 0.12, 0.17, 0.15),
+      item('shower', r.x0 + 0.075, N + 0.075, 0.095, 0.095, 0.179),
+      item('bathroomSink', x + 0.04, N + 0.045, 0.045, 0.038, 0.072),
+      item('toilet', r.x1 - 0.07, N + 0.06, 0.071, 0.056, 0.068),
     ];
     case 'living': return [
-      item('loungeSofa', x, N + 0.1, 0.42, 0.16, 0.15), item('tableCoffee', x, N + 0.3, 0.22, 0.13, 0.07),
-      { ...item('rugRectangle', x, N + 0.3, 0.46, 0.36, 0.003), solid: false },
+      item('loungeSofa', x, N + 0.055, 0.16, 0.066, 0.073),
+      item('tableCoffee', x, N + 0.16, 0.105, 0.064, 0.037),
+      { ...item('rugRectangle', x, N + 0.15, 0.28, 0.18, 0.003), solid: false },
     ];
-    case 'office': return [-0.16, 0.16].flatMap(dx => [
-      item('desk', x + dx, N + 0.09, 0.2, 0.12, 0.12), item('chairDesk', x + dx, N + 0.22, 0.08, 0.08, 0.16, Math.PI),
+    case 'office': return [-0.14, 0.14].flatMap(dx => [
+      item('desk', x + dx, N + 0.07, 0.125, 0.095, 0.065),
+      item('chairDesk', x + dx, N + 0.16, 0.085, 0.08, 0.078, Math.PI),
     ]);
     case 'meeting': return longTable(x, N + 0.34, 0.32, 'x', 2);
   }
@@ -51,12 +60,19 @@ function legProps(use: LegUse, r: PlanRect, outer: -1 | 1): PlanProp[] {
   const at = (inset: number) => wall - outer * inset;
   const yaw = -outer * Math.PI / 2;
   switch (use) {
-    case 'lobby': return [item('loungeSofa', at(0.1), 0.34, 0.14, 0.36, 0.14, yaw), item('pottedPlant', at(0.1), 0.04, 0.12, 0.12, 0.22)];
-    case 'living': return [
-      item('loungeDesignSofa', at(0.11), 0.32, 0.16, 0.44, 0.16, yaw), item('tableCoffee', at(0.33), 0.32, 0.14, 0.24, 0.07),
-      item('bookcaseOpenLow', at(0.08), 0.69, 0.12, 0.2, 0.17, yaw),
+    case 'lobby': return [
+      item('loungeSofa', at(0.055), 0.34, 0.066, 0.16, 0.073, yaw),
+      item('pottedPlant', at(0.055), 0.06, 0.055, 0.058, 0.104),
     ];
-    case 'bed': return [item('bedDouble', at(0.25), 0.34, 0.46, 0.38, 0.14, yaw), item('cabinetBed', at(0.09), 0.67, 0.12, 0.12, 0.11, yaw)];
+    case 'living': return [
+      item('loungeDesignSofa', at(0.058), 0.32, 0.074, 0.2, 0.071, yaw),
+      item('tableCoffee', at(0.175), 0.32, 0.064, 0.105, 0.037, yaw),
+      item('bookcaseOpenLow', at(0.048), 0.62, 0.056, 0.09, 0.088, yaw),
+    ];
+    case 'bed': return [
+      item('bedDouble', at(0.12), 0.34, 0.19, 0.16, 0.052, yaw),
+      item('cabinetBed', at(0.048), 0.49, 0.046, 0.055, 0.048, yaw),
+    ];
     case 'office': return [0.14, 0.48].flatMap(z => workstation(at(0.08), z, outer < 0 ? 1 : -1));
   }
 }
@@ -94,7 +110,7 @@ function lShape(accent: PlanAccent, hw: number, yard: string, floors: LFloor[]):
       props: [
         ...floor.back.flatMap((use, i) => backProps(use[0], back[i])),
         ...legProps(floor.leg[0], leg, -1),
-        ...(level === 0 ? [block(hw - 0.3, 0.8, 0.3, 0.08, 0.07, WOOD), item('pottedPlant', hw - 0.11, 0.08, 0.13, 0.13, 0.24)] : []),
+        ...(level === 0 ? [block(hw - 0.3, 0.8, 0.3, 0.08, 0.07, WOOD), item('pottedPlant', hw - 0.07, 0.06, 0.055, 0.058, 0.104)] : []),
       ],
     })),
   };
@@ -129,7 +145,7 @@ function uShape(accent: PlanAccent, hw: number, a: number, yard: string, floors:
       props: [
         ...floor.back.flatMap((use, i) => backProps(use[0], back[i])),
         ...floor.legs.flatMap((use, i) => legProps(use[0], legs[i], i ? 1 : -1)),
-        ...(level === 0 ? [item('pottedPlant', -a + 0.09, 0.84, 0.12, 0.12, 0.22), block(a - 0.07, 0.75, 0.08, 0.26, 0.07, WOOD)] : []),
+        ...(level === 0 ? [item('pottedPlant', -a + 0.06, 0.84, 0.055, 0.058, 0.104), block(a - 0.07, 0.75, 0.08, 0.26, 0.07, WOOD)] : []),
       ],
     })),
   };

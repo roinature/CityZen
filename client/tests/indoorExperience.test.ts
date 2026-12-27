@@ -6,8 +6,10 @@ import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 registerHooks({ resolve(s, c, n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c); } });
 
 const { WalkTraveller } = await import('../src/world/explore/WalkTraveller.ts');
-const { BuildingInterior } = await import('../src/world/explore/BuildingInterior.ts');
+const { BuildingInterior, fitFurnitureProp } = await import('../src/world/explore/BuildingInterior.ts');
 const { FLOOR_PLANS } = await import('../src/world/floorplans/index.ts');
+const { ZONE_PLANS } = await import('../src/world/floorplans/zoneShapes.ts');
+const { EXPLORE_HUMAN_HEIGHT } = await import('../src/world/HumanScale.ts');
 
 const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
 const newShot = (zoom = 1) => ({ position: new THREE.Vector3(), look: new THREE.Vector3(), rigid: false, zoom });
@@ -208,4 +210,26 @@ test('all three camera views (Behind, Eyes, Overhead) cycle cleanly indoors with
   assert.ok(follow.position.y > eyes.position.y, 'follow view sits slightly higher than eye level for clear room sightlines');
   assert.equal(eyes.rigid, true, 'first-person view is rigid');
   walker.dispose();
+});
+
+test('interior furniture stays realistically proportioned to the explorer while indoor vehicles keep their size', () => {
+  const house = ZONE_PLANS.find(p => p.id === 'house-l')!.plan;
+  const props = house.floors[0].props.map(p => fitFurnitureProp({ ...p, model: p.model ?? '' }));
+  const byModel = (m: string) => props.find(p => p.model === m)!;
+
+  // Sofa, coffee table, bed, chair, sink and toilet are all well below the 1.87 m explorer's height.
+  assert.ok(byModel('loungeDesignSofa').h < EXPLORE_HUMAN_HEIGHT * 0.55, 'sofa is waist-high, not head-high');
+  assert.ok(byModel('tableCoffee').h < EXPLORE_HUMAN_HEIGHT * 0.3, 'coffee table sits at knee height');
+  assert.ok(byModel('bedDouble').h < EXPLORE_HUMAN_HEIGHT * 0.4, 'bed stays realistic height');
+  assert.ok(byModel('bookcaseOpenLow').h < EXPLORE_HUMAN_HEIGHT * 0.65, 'low bookcase stays below chest height');
+  assert.ok(byModel('chair').h < EXPLORE_HUMAN_HEIGHT * 0.55, 'dining chair stays waist-high');
+  assert.ok(byModel('toilet').h < EXPLORE_HUMAN_HEIGHT * 0.5, 'toilet stays realistic height');
+
+  // Even an oversized prop definition is clamped down while preserving its aspect ratio.
+  const oversized = fitFurnitureProp({ model: 'loungeDesignSofa', x: 0, z: 0, w: 0.28, d: 0.52, h: 0.16, yaw: Math.PI / 2 });
+  assert.ok(oversized.h < EXPLORE_HUMAN_HEIGHT * 0.55 && oversized.d < 0.22);
+
+  // Indoor fleet vehicles are not shrunk by the furniture clamp.
+  const engine = fitFurnitureProp({ model: 'fire-truck', x: 0, z: 0, w: 0.28, d: 0.84, h: 0.24, yaw: -Math.PI / 2 });
+  assert.equal(engine.h, 0.24);
 });
