@@ -102,10 +102,10 @@ const MOTO_SHIFT_POWER = 0.38;
 const MOTO_ROAD_G = 1.85;
 const MOTO_GRASS_G = 0.95;
 /** Extra bite of a leaned bike at town speeds, fading as speed builds so it stays calm on the open road. */
-const MOTO_AGILITY = 2;
+const MOTO_AGILITY = 1.6;
 const MOTO_AGILITY_FADE = 2.4;
 /** How much harder than a car's a bike's tyres hold a corner at town speeds. */
-const MOTO_GRIP = 1.75;
+const MOTO_GRIP = 1.6;
 /** A turn held on the throttle eases a bike down to this (cells/s, about 49 km/h); tucked in, it keeps its speed. */
 const MOTO_CORNER_SPEED = 1.35;
 /** Where the gearbox changes up and down, as shares of the redline. */
@@ -402,9 +402,9 @@ export class CarDynamics {
     this.steerHeld = key && key === this.steerSide ? this.steerHeld + dt : 0;
     this.steerSide = key;
 
-    // Snappier keyboard tip-in ramp than a sedan so tapping A/D feels crisp & immediate.
-    const ramp = Math.min(1, this.steerHeld / (0.09 + 0.09 * Math.abs(speed)));
-    const wind = 0.36 + 0.64 * ramp * ramp * (3 - 2 * ramp);
+    // A tap only nudges the bike over; holding the key winds the turn on in full.
+    const ramp = Math.min(1, this.steerHeld / (0.13 + 0.11 * Math.abs(speed)));
+    const wind = 0.28 + 0.72 * ramp * ramp * (3 - 2 * ramp);
     const steerInput = clamp(key * wind + WRECKED_PULL * this.damage, -1, 1);
 
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / 0.065);
@@ -488,9 +488,9 @@ export class CarDynamics {
       leanRate = 5.8 + this.throttle * 3.4;
     } else if (flipping) {
       // Crisp chicane left-to-right counter-steer flick.
-      leanRate = 14.5 * (0.68 + 0.32 * speedCalm);
+      leanRate = 12.0 * (0.68 + 0.32 * speedCalm);
     } else {
-      leanRate = 11.0 * (0.68 + 0.32 * speedCalm);
+      leanRate = 9.0 * (0.68 + 0.32 * speedCalm);
     }
     this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * leanRate));
     this.lean = clamp(this.lean, -maxLean, maxLean);

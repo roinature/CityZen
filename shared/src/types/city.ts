@@ -32,4 +32,6 @@ export interface CityState {
   cultureId?: string;
   /** Optional historical start year override (negative = BC). */
   startYear?: number;
+  /** Optional active era ruleset (e.g. requiresPower: false for historical eras). */
+  eraRules?: import('./culture.js').CultureEraRules;
 }

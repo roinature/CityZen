@@ -36,6 +36,7 @@ import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -130,6 +131,7 @@ export class CityRenderer {
       this.furniture.group,
       this.wildGrass.group,
       this.utilities.powerLinesGroup,
+      this.utilities.aqueductsGroup,
       this.utilities.layerGroup,
       this.serviceCoverage.group,
       this.seriesFocus.group,
@@ -432,6 +434,7 @@ export class CityRenderer {
     this.construction.group.visible = !this.distant;
     this.furniture.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
+    this.utilities.aqueductsGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
     this.serviceReactions.group.visible = !transport;
     this.airTraffic.group.visible = !transport;
@@ -511,7 +514,11 @@ export class CityRenderer {
   }
 
   private refreshOperatingCity(state: CityState): void {
-    this.operating = operatingCity(state);
+    const activeRules = getActiveCulture().rules;
+    const withRules = activeRules && state.eraRules !== activeRules
+      ? { ...state, eraRules: activeRules }
+      : state;
+    this.operating = operatingCity(withRules);
     this.nextOpening = Infinity;
     for (const b of state.buildings) {
       if (b.construction && !b.construction.crewPending && isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) {
@@ -970,7 +977,9 @@ export class CityRenderer {
         : 'S';
       const foundationInset = civicBay ? this.buildings.getFoundationInset(buildingFootprint(building)) : undefined;
       const superyachtAccess = grid && hasMarinaSuperyachtAccess(grid, building);
-      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}`;
+      const eraRules = getActiveCulture().rules;
+      const waterVariant = `${Number(Boolean(eraRules?.aqueducts))}${Number(Boolean(eraRules?.waterWheels))}`;
+      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
@@ -1001,8 +1010,12 @@ export class CityRenderer {
     this.rotors = [...this.models.values()].flatMap(({ group: model }) => model.getObjectByName('rotor') ?? []);
   }
 
-  /** Planes fly from every finished airport. */
+  /** Planes fly from every finished airport unless disabled by the active era. */
   private syncAirTraffic(): void {
+    if (getActiveCulture().rules?.airTraffic === false) {
+      this.airTraffic.sync([]);
+      return;
+    }
     this.airTraffic.sync((this.operating?.buildings ?? []).flatMap(b => {
       const model = b.type === BuildingType.TRANS_AIRPORT && this.models.get(b.id)?.group;
       return model ? [{ id: b.id, model, level: b.upgradeLevel ?? 0 }] : [];

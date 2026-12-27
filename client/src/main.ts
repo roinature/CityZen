@@ -2618,6 +2618,11 @@ function applyOptions(options: GameOptions): void {
   // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
   const activeCulture = setActiveCulture(options.cultureId);
   const eraRules = activeCulture.rules;
+  if (cityState) {
+    cityState.cultureId = activeCulture.id;
+    cityState.startYear = activeCulture.startYear;
+    cityState.eraRules = eraRules;
+  }
   resourceBar.setCulture(activeCulture);
   toolbar.setCulture(activeCulture);
 
@@ -2977,8 +2982,13 @@ const dlcManager = new DLCManager({
   notify: msg => footerIndicator.toast(msg, 3000),
 });
 void dlcManager.start();
-onActiveCultureChanged(() => {
-  if (cityState) cityRenderer.syncState(cityState);
+onActiveCultureChanged(active => {
+  if (cityState) {
+    cityState.cultureId = active.id;
+    cityState.startYear = active.startYear;
+    cityState.eraRules = active.rules;
+    cityRenderer.syncState(cityState);
+  }
 });
 
 // --- ESC key handler ---

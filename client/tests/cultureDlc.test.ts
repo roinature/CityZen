@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import type { CityState } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -13,6 +15,7 @@ registerHooks({
 const {
   BuildingType,
   DEFAULT_CULTURE_ID,
+  evaluateCityUtilities,
   formatCalendarYear,
   getCultureBuildingLabel,
   isBuildingAllowedInCulture,
@@ -29,6 +32,7 @@ const {
 } = await import('../src/cart/cultureRegistry.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { floraFor } = await import('../src/world/Flora.ts');
+const { buildServiceModelMesh } = await import('../src/world/ServiceModels.ts');
 const {
   getDLCResidentialModelIds,
   isExclusiveCultureResidentialMode,
@@ -160,5 +164,95 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getDLCResidentialModelIds().length, 0);
     assert.equal(galleryRemovedDlc, cart.id);
     assert.ok(listCultures().some(c => c.id === DEFAULT_CULTURE_ID));
+  });
+
+  it('runs Roman water wheels, aqueducts, and zones without electricity when requiresPower is false', () => {
+    const size = 12;
+    const grid = Array.from({ length: size }, (_, x) =>
+      Array.from({ length: size }, (_, z) => ({
+        x,
+        z,
+        terrain: x === 0 ? 'water' as const : 'grass' as const,
+        buildingId: null,
+        zone: null,
+        elevation: 0,
+      })),
+    );
+
+    const city: CityState = {
+      id: 'rome-test',
+      name: 'Roma',
+      ownerId: 'p1',
+      grid,
+      buildings: [
+        { id: 'wheel', type: BuildingType.WATER_PUMP_STATION, position: { x: 1, z: 2 }, ownerId: 'p1', builtAt: 0 },
+        { id: 'aq1', type: BuildingType.UTILITY_WATER_PIPE, position: { x: 3, z: 2 }, ownerId: 'p1', builtAt: 0 },
+        { id: 'aq2', type: BuildingType.UTILITY_WATER_PIPE, position: { x: 4, z: 2 }, ownerId: 'p1', builtAt: 0 },
+        { id: 'res', type: BuildingType.ZONE_RESIDENTIAL, position: { x: 5, z: 2 }, ownerId: 'p1', builtAt: 0, developmentLevel: 1 },
+        { id: 'cloaca', type: BuildingType.WATER_SEWAGE_PLANT, position: { x: 6, z: 2 }, ownerId: 'p1', builtAt: 0 },
+      ],
+      resources: { money: 1000, population: 10, happiness: 80, taxRate: 10, lastTaxTick: 0 },
+      clock: { gameTimeMs: 0, gameDay: 1, gameYear: 1, speed: 1, paused: false },
+      tick: 1,
+      createdAt: 0,
+      updatedAt: 0,
+      eraRules: { requiresPower: false, requiresWater: true, requiresSewage: true, aqueducts: true, waterWheels: true },
+    };
+
+    const romanReport = evaluateCityUtilities(city);
+    assert.equal(romanReport.summary.unpoweredBuildings, 0);
+    assert.equal(romanReport.buildings.get('wheel')?.powered, true);
+    assert.equal(romanReport.buildings.get('wheel')?.powerState, 'not_needed');
+    assert.equal(romanReport.facilityNotes.has('wheel'), false, 'Water wheel should not report Unpowered');
+    assert.equal(romanReport.waterPipeState.get('aq1'), 'pressurized');
+    assert.equal(romanReport.buildings.get('res')?.watered, true);
+    assert.equal(romanReport.buildings.get('res')?.drained, true);
+    assert.equal(romanReport.buildings.get('res')?.efficiency, 1);
+
+    // Switching back to modern era invalidates the utility cache and requires power again
+    city.eraRules = { requiresPower: true, requiresWater: true, requiresSewage: true };
+    const modernReport = evaluateCityUtilities(city);
+    assert.ok(modernReport.summary.unpoweredBuildings > 0);
+    assert.equal(modernReport.buildings.get('wheel')?.powered, false);
+    assert.equal(modernReport.waterPipeState.get('aq1'), 'dry');
+  });
+
+  it('builds animated Roman water wheel and aqueduct cistern 3D models and validates dlc/roman-times/pack.json', async () => {
+    const romanRules = { aqueducts: true, waterWheels: true };
+    const wheelMesh = buildServiceModelMesh(
+      BuildingType.WATER_PUMP_STATION,
+      CITY_STYLES.mediterranean,
+      undefined,
+      undefined,
+      undefined,
+      0,
+      false,
+      true,
+      romanRules,
+    );
+    assert.ok(wheelMesh.getObjectByName('rotor'), 'Roman water wheel should include an animated rotor group');
+
+    const cisternMesh = buildServiceModelMesh(
+      BuildingType.WATER_TOWER,
+      CITY_STYLES.mediterranean,
+      undefined,
+      undefined,
+      undefined,
+      0,
+      false,
+      true,
+      romanRules,
+    );
+    assert.ok(cisternMesh.children.length > 8, 'Roman Castellum Aquae should build arched stone cistern parts');
+
+    const packRaw = await readFile(new URL('../../dlc/roman-times/pack.json', import.meta.url), 'utf8');
+    const pack = JSON.parse(packRaw);
+    const rome = pack.cultures?.[0];
+    assert.equal(rome?.id, 'imperial-rome');
+    assert.equal(rome?.rules?.requiresPower, false);
+    assert.equal(rome?.rules?.aqueducts, true);
+    assert.equal(rome?.rules?.waterWheels, true);
+    assert.equal(getCultureBuildingLabel(BuildingType.UTILITY_WATER_PIPE, 'Water Pipe', rome), 'Roman Aqueduct');
+    assert.equal(getCultureBuildingLabel(BuildingType.WATER_PUMP_STATION, 'Water Pump Station', rome), 'Water Wheel (Noria)');
   });
 });

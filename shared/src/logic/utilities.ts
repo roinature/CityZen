@@ -680,6 +680,9 @@ function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
     inputs[n++] = i.along;
     inputs[n++] = i.amount;
   }
+  inputs[n++] = state.eraRules?.requiresPower ?? true;
+  inputs[n++] = state.eraRules?.requiresWater ?? true;
+  inputs[n++] = state.eraRules?.requiresSewage ?? true;
   inputs.length = n;
   return inputs;
 }
@@ -696,6 +699,9 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const totalCells = size * size;
   const cellFlags = new Uint8Array(totalCells);
   const waterRichness = new Uint8Array(totalCells);
+  const requiresPower = state.eraRules?.requiresPower ?? true;
+  const requiresWater = state.eraRules?.requiresWater ?? true;
+  const requiresSewage = state.eraRules?.requiresSewage ?? true;
 
   // Precompute natural water sources across the grid
   if (sameTerrain) {
@@ -1055,7 +1061,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   }
 
   for (let idx = 0; idx < totalCells; idx++) {
-    if (powerCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_POWER;
+    if (!requiresPower || powerCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_POWER;
   }
 
   // Group power consumers by subgrid and dispatch MW
@@ -1065,7 +1071,15 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     Array.from({ length: powerComps.compMembers.length }, () => []);
 
   for (const b of state.buildings) {
-    const profile = getBuildingUtilityProfile(b);
+    const rawProfile = getBuildingUtilityProfile(b);
+    const profile: UtilityResourceProfile = (requiresPower && requiresWater && requiresSewage)
+      ? rawProfile
+      : {
+          ...rawProfile,
+          powerDemandMW: requiresPower ? rawProfile.powerDemandMW : 0,
+          waterDemandM3: requiresWater ? rawProfile.waterDemandM3 : 0,
+          sewageOutputM3: requiresSewage ? rawProfile.sewageOutputM3 : 0,
+        };
     profiles.set(b.id, profile);
 
     const { w, d } = effectiveFootprint(b);
@@ -1319,7 +1333,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   }
 
   for (let idx = 0; idx < totalCells; idx++) {
-    if (waterCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_WATER;
+    if (!requiresWater || waterCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_WATER;
   }
 
   const waterSubnetConsumers: Array<Array<{ b: PlacedBuilding; profile: UtilityResourceProfile; dist: number }>> =
@@ -1449,7 +1463,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   }
 
   for (let idx = 0; idx < totalCells; idx++) {
-    if (sewageCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_SEWAGE;
+    if (!requiresSewage || sewageCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_SEWAGE;
   }
 
   const sewageSubnetConsumers: Array<Array<{ b: PlacedBuilding; profile: UtilityResourceProfile; dist: number }>> =

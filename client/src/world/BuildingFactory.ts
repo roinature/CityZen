@@ -20,6 +20,7 @@ import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { createDirtRoadModel } from './DirtRoad.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
 import { stuntPiecePreview } from './StuntTrack.js';
@@ -238,6 +239,26 @@ function buildConduitPreview(
       part(ins, 0xffd54f, ns ? s : 0, POLE_WIRE_Y, ns ? 0 : s);
     }
     group.add(pole);
+  } else if (type === BuildingType.UTILITY_WATER_PIPE && getActiveCulture().rules?.aqueducts) {
+    // Above-ground Roman stone aqueduct preview
+    const stone = 0xd8cdb8;
+    const trim = 0xb9ac96;
+    const water = 0x29a8df;
+    add(new THREE.BoxGeometry(0.28, 0.96, 0.28), stone, 0, 0.48, 0);
+    add(new THREE.BoxGeometry(0.38, 0.12, 0.38), trim, 0, 1.0, 0);
+    add(new THREE.BoxGeometry(0.26, 0.04, 0.26), water, 0, 1.07, 0);
+    const addArchArm = (dir: ConduitDirection) => {
+      const ns = dir === 'N' || dir === 'S';
+      const sign = dir === 'S' || dir === 'E' ? 1 : -1;
+      const sx = ns ? 0.26 : 0.54;
+      const sz = ns ? 0.54 : 0.26;
+      add(new THREE.BoxGeometry(sx, 0.28, sz), stone, ns ? 0 : sign * 0.25, 0.9, ns ? sign * 0.25 : 0);
+      add(new THREE.BoxGeometry(ns ? 0.16 : 0.54, 0.04, ns ? 0.54 : 0.16), water, ns ? 0 : sign * 0.25, 1.06, ns ? sign * 0.25 : 0);
+    };
+    if (conn.n) addArchArm('N');
+    if (conn.s) addArchArm('S');
+    if (conn.e) addArchArm('E');
+    if (conn.w) addArchArm('W');
   } else {
     const pipeColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x29b6f6 : 0x26a69a;
     const collarColor = type === BuildingType.UTILITY_WATER_PIPE ? 0x0288d1 : 0x00796b;

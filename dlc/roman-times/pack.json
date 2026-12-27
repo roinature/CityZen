@@ -1,0 +1,233 @@
+{
+  "cultures": [
+    {
+      "id": "imperial-rome",
+      "name": "Imperial Rome",
+      "description": "Build a thriving Roman civitas powered by aqueducts, water wheels, and the Cloaca Maxima — no modern electricity or motorways required.",
+      "eraLabel": "Pax Romana",
+      "startYear": 117,
+      "currencySymbol": "Æ",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#8e8270",
+        "dirt": "#b79e7c",
+        "walk": "#d8cdb8",
+        "kerb": "#c4b69e",
+        "concrete": "#d4c8b2",
+        "lawn": "#7c9455",
+        "paint": "#d8cdb8",
+        "centreLine": "#b9ac96",
+        "downtown": ["#e2d5be", "#d8c6aa", "#ccb798"],
+        "apartments": ["#dfcfb4", "#d6be9c", "#c9ab88", "#e5d9c3"],
+        "shops": ["#d9b994", "#cfa47a", "#e1caa8"],
+        "houses": ["#e6d8c0", "#dcc7a9", "#d4b795", "#e8decb"],
+        "industry": ["#b8a995", "#a89882", "#c3b49f"],
+        "flatRoof": "#c7b89e",
+        "houseRoofs": ["#b85c3c", "#a95035", "#c46844", "#9c472f"],
+        "leaves": ["#5a7c40", "#6c8c4b", "#4c6c36"],
+        "pines": ["#355232", "#2c462a"]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": true,
+        "waterWheels": true,
+        "roadVehicles": false,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement"
+      ],
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Via Glareata",
+          "description": "Compacted gravel Roman country road."
+        },
+        "road_street": {
+          "label": "Via Strata",
+          "description": "Paved basalt cobblestone street."
+        },
+        "road_avenue": {
+          "label": "Via Consularis",
+          "description": "Grand imperial thoroughfare lined with colonnades."
+        },
+        "utility_water_pipe": {
+          "label": "Roman Aqueduct",
+          "description": "Arched stone aqueduct carrying fresh spring water across the city."
+        },
+        "water_tower": {
+          "label": "Castellum Aquae",
+          "description": "Elevated stone aqueduct cistern distributing water to nearby insulae."
+        },
+        "water_pump_station": {
+          "label": "Water Wheel (Noria)",
+          "description": "River-driven timber water wheel lifting water into the aqueduct network without electricity."
+        },
+        "water_treatment": {
+          "label": "Piscina Limaria",
+          "description": "Terraced stone settling basin that clarifies aqueduct water."
+        },
+        "utility_sewage_pipe": {
+          "label": "Cloaca Drain",
+          "description": "Vaulted stone drainage channel carrying waste away from the streets."
+        },
+        "sewage_pump_station": {
+          "label": "Cloaca Outfall",
+          "description": "Stone outfall conduit flushing city drains into the river."
+        },
+        "water_sewage_plant": {
+          "label": "Cloaca Maxima",
+          "description": "Monumental vaulted sewer network keeping dense Roman quarters clean."
+        },
+        "park": {
+          "label": "Horti & Piazza",
+          "description": "Shaded cypress garden and stone courtyard."
+        },
+        "police_station": {
+          "label": "Cohortes Urbanae",
+          "description": "Urban watch post keeping order in the streets."
+        },
+        "police_hq": {
+          "label": "Castra Praetoria",
+          "description": "Praetorian garrison commanding city security."
+        },
+        "police_jail": {
+          "label": "Carcer",
+          "description": "Stone holding prison."
+        },
+        "police_academy": {
+          "label": "Campus Martius",
+          "description": "Training grounds for urban cohorts."
+        },
+        "fire_station": {
+          "label": "Vigiles Watch",
+          "description": "Night watchmen with buckets and siphons fighting insula fires."
+        },
+        "fire_hq": {
+          "label": "Prefecture of the Vigiles",
+          "description": "Central fire-brigade barracks."
+        },
+        "fire_training": {
+          "label": "Vigiles Drill Yard",
+          "description": "Bucket-brigade and siphon drill yard."
+        },
+        "edu_elementary": {
+          "label": "Ludus Litterarius",
+          "description": "Primary school for reading, writing, and reckoning."
+        },
+        "edu_high_school": {
+          "label": "Grammaticus School",
+          "description": "Classical grammar, history, and literature hall."
+        },
+        "edu_university": {
+          "label": "Athenaeum",
+          "description": "Imperial academy of rhetoric, law, and philosophy."
+        },
+        "edu_library": {
+          "label": "Bibliotheca",
+          "description": "Scroll library housing Latin and Greek works."
+        },
+        "gov_city_hall": {
+          "label": "Curia & Forum",
+          "description": "Civic council hall at the heart of the Roman civitas."
+        },
+        "gov_courthouse": {
+          "label": "Basilica",
+          "description": "Colonnaded hall of Roman magistrates and law."
+        },
+        "gov_parliament": {
+          "label": "Senate House",
+          "description": "Grand chamber of senators and imperial decrees."
+        },
+        "gov_monument": {
+          "label": "Triumphal Arch",
+          "description": "Carved marble arch celebrating civic glory."
+        },
+        "tour_landmark": {
+          "label": "Temple of Jupiter",
+          "description": "Monumental marble temple crowning the city skyline."
+        },
+        "tour_museum": {
+          "label": "Tabularium",
+          "description": "Imperial archive and gallery of trophies."
+        },
+        "tour_stadium": {
+          "label": "Colosseum",
+          "description": "Grand stone amphitheater hosting games and spectacles."
+        },
+        "trans_harbor": {
+          "label": "Portus Romanus",
+          "description": "Stone merchant harbor for grain ships and galleys."
+        },
+        "health_clinic": {
+          "label": "Medicus Practice",
+          "description": "Local Roman physician and herbalist."
+        },
+        "health_hospital": {
+          "label": "Valetudinarium",
+          "description": "Roman healing hall and bathhouse infirmary."
+        },
+        "health_cemetery": {
+          "label": "Necropolis",
+          "description": "Roadside stone tombs and cypress memorial grove."
+        },
+        "art_gallery": {
+          "label": "Portico of Statues",
+          "description": "Colonnaded gallery of marble sculptures and mosaics."
+        },
+        "art_theater": {
+          "label": "Roman Theater",
+          "description": "Semicircular stone theater for drama and comedy."
+        },
+        "art_concert_hall": {
+          "label": "Odeon",
+          "description": "Roofed stone hall for music and poetry recitals."
+        },
+        "art_sculpture_park": {
+          "label": "Forum of Statues",
+          "description": "Open marble plaza adorned with civic statuary."
+        },
+        "waterfront_dock": {
+          "label": "River Quay",
+          "description": "Stone mooring quay for river barges and galleys."
+        }
+      }
+    }
+  ]
+}

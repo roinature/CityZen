@@ -44,6 +44,10 @@ export interface CultureEraRules {
   airTraffic?: boolean;
   /** Whether commercial/downtown building billboards are shown (default true). */
   billboards?: boolean;
+  /** Whether water conduits & cisterns render as above-ground Roman stone aqueducts (default false). */
+  aqueducts?: boolean;
+  /** Whether water pump stations render as animated timber & stone water wheels (default false). */
+  waterWheels?: boolean;
 }
 
 export interface CultureBuildingOverride {

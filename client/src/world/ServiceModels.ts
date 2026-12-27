@@ -9,8 +9,9 @@ import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
-  type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
+  type CultureEraRules, type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
 import { STEP_HEIGHT, type BuildingEntrance, type Obstacle } from './explore/ObstacleMap.js';
@@ -708,6 +709,139 @@ export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: Road
   };
 }
 
+const TRAVERTINE = 0xd8cdb8;
+const TRAVERTINE_DARK = 0xb9ac96;
+const TERRACOTTA = 0xb85c3c;
+const TIMBER = 0x6e472b;
+const TIMBER_DARK = 0x4f311c;
+const AQUA_WATER = 0x29a8df;
+
+/** Roman Castellum Aquae: arched travertine distribution cistern with terracotta cap. */
+function buildRomanCastellumAquae(kit: Kit): void {
+  // Base plinth & four travertine corner piers
+  kit.box(0.82, 0.08, 0.82, TRAVERTINE_DARK, 0, 0.02, 0);
+  for (const x of [-0.28, 0.28]) {
+    for (const z of [-0.28, 0.28]) {
+      kit.box(0.18, 0.82, 0.18, TRAVERTINE, x, 0.08, z);
+    }
+  }
+  // Spandrel lintels framing the four lower arches
+  kit.box(0.76, 0.2, 0.16, TRAVERTINE, 0, 0.72, -0.28);
+  kit.box(0.76, 0.2, 0.16, TRAVERTINE, 0, 0.72, 0.28);
+  kit.box(0.16, 0.2, 0.76, TRAVERTINE, -0.28, 0.72, 0);
+  kit.box(0.16, 0.2, 0.76, TRAVERTINE, 0.28, 0.72, 0);
+  // Cornice & elevated distribution tank (castellum)
+  kit.box(0.84, 0.07, 0.84, TRAVERTINE_DARK, 0, 0.92, 0);
+  kit.box(0.76, 0.36, 0.76, TRAVERTINE, 0, 0.99, 0);
+  // Visible open-top water basin inside the stone parapet
+  kit.box(0.58, 0.04, 0.58, AQUA_WATER, 0, 1.32, 0);
+  // Four corner columns supporting a pitched terracotta pavilion roof
+  for (const x of [-0.3, 0.3]) {
+    for (const z of [-0.3, 0.3]) {
+      kit.cylinder(0.045, 0.05, 0.28, TRAVERTINE, x, 1.34, z);
+    }
+  }
+  kit.add(new THREE.ConeGeometry(0.56, 0.26, 4).rotateY(Math.PI / 4), TERRACOTTA, 0, 1.74, 0);
+}
+
+/** Roman Water Wheel (Noria / Barbegal mill) with stone millhouse, flume, and spinning paddle wheel. */
+function buildRomanWaterWheel(kit: Kit, w: number, d: number): void {
+  // Travertine stone apron
+  kit.box(w * 0.94, 0.06, d * 0.94, TRAVERTINE_DARK, 0, 0.02, 0);
+
+  // Recessed stone millrace / flume channel along the +z edge (parallel to X)
+  const flumeZ = d * 0.3;
+  kit.box(w * 0.88, 0.18, 0.07, TRAVERTINE, 0, 0.06, flumeZ - 0.22);
+  kit.box(w * 0.88, 0.18, 0.07, TRAVERTINE, 0, 0.06, flumeZ + 0.22);
+  kit.box(w * 0.86, 0.06, 0.38, AQUA_WATER, 0, 0.08, flumeZ);
+
+  // Stone millhouse behind the flume
+  const houseW = w * 0.54;
+  const houseD = d * 0.42;
+  const houseX = -w * 0.12;
+  const houseZ = -d * 0.16;
+  kit.box(houseW, 0.78, houseD, TRAVERTINE, houseX, 0.08, houseZ);
+  kit.box(houseW + 0.08, 0.06, houseD + 0.08, TRAVERTINE_DARK, houseX, 0.86, houseZ);
+  // Terracotta hip roof over millhouse
+  kit.add(
+    new THREE.ConeGeometry(Math.max(houseW, houseD) * 0.72, 0.36, 4).rotateY(Math.PI / 4),
+    TERRACOTTA,
+    houseX,
+    1.1,
+    houseZ,
+  );
+  // Arched wooden mill doorway
+  kit.box(0.24, 0.38, 0.04, TIMBER_DARK, houseX - houseW * 0.22, 0.08, houseZ + houseD / 2 + 0.01);
+
+  // Aqueduct takeoff pier on the right flank (connects cleanly to outgoing stone aqueducts)
+  const pierX = w * 0.32;
+  kit.box(0.32, 0.9, 0.36, TRAVERTINE, pierX, 0.06, -d * 0.12);
+  kit.box(0.38, 0.08, 0.42, TRAVERTINE_DARK, pierX, 0.94, -d * 0.12);
+  kit.box(0.24, 0.05, 0.28, AQUA_WATER, pierX, 1.0, -d * 0.12);
+
+  // Elevated wooden delivery launder (chute) from the top of the wheel to the aqueduct pier
+  kit.box(w * 0.46, 0.08, 0.16, TIMBER, 0.1, 0.96, 0.06);
+  kit.box(w * 0.42, 0.03, 0.1, AQUA_WATER, 0.1, 1.03, 0.06);
+
+  // Horizontal wooden axle protruding from the millhouse over the flume
+  kit.add(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.46, 10).rotateX(Math.PI / 2),
+    TIMBER_DARK,
+    houseX + 0.04,
+    0.58,
+    flumeZ - 0.18,
+  );
+
+  // Animated timber paddle wheel (named 'rotor' so CityRenderer spins it around Z)
+  const rotor = new THREE.Group();
+  rotor.name = 'rotor';
+  rotor.position.set(houseX + 0.04, 0.58, flumeZ);
+  const wheelMat = new THREE.MeshStandardMaterial({ color: TIMBER, roughness: 0.85 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: TIMBER_DARK, roughness: 0.85 });
+
+  // Double wooden wheel rims
+  for (const rz of [-0.07, 0.07]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.032, 8, 20), rimMat);
+    rim.position.z = rz;
+    rotor.add(rim);
+  }
+  // Central hub
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10).rotateX(Math.PI / 2), rimMat);
+  rotor.add(hub);
+  // 8 radial spokes
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.82, 0.04), wheelMat);
+    spoke.rotation.z = angle;
+    rotor.add(spoke);
+  }
+  // 12 wooden water-lifting paddles around the rim
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI * 2) / 12;
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.2), wheelMat);
+    paddle.position.set(Math.cos(angle) * 0.44, Math.sin(angle) * 0.44, 0);
+    paddle.rotation.z = angle;
+    rotor.add(paddle);
+  }
+  kit.group.add(rotor);
+}
+
+/** Roman Piscina Limaria: terraced travertine settling pools with colonnade. */
+function buildRomanSettlingBasin(kit: Kit, w: number, d: number): void {
+  kit.box(w * 0.94, 0.06, d * 0.94, TRAVERTINE_DARK, 0, 0.02, 0);
+  // Two terraced travertine settling pools
+  for (const sx of [-0.23, 0.23]) {
+    kit.box(w * 0.4, 0.22, d * 0.62, TRAVERTINE, sx * w, 0.06, 0.08 * d);
+    kit.box(w * 0.34, 0.04, d * 0.54, AQUA_WATER, sx * w, 0.26, 0.08 * d);
+  }
+  // Rear colonnaded Roman portico
+  kit.box(w * 0.86, 0.08, d * 0.22, TRAVERTINE_DARK, 0, 0.08, -d * 0.34);
+  for (const cx of [-0.36, -0.12, 0.12, 0.36]) {
+    kit.cylinder(0.045, 0.055, 0.52, TRAVERTINE, cx * w, 0.16, -d * 0.34);
+  }
+  kit.box(w * 0.9, 0.09, d * 0.26, TERRACOTTA, 0, 0.68, -d * 0.34);
+}
+
 /** Builds a service model centered at (0, 0, 0) in world units. */
 export function buildServiceModelMesh(
   type: BuildingType,
@@ -718,7 +852,11 @@ export function buildServiceModelMesh(
   level = 0,
   flipped = false,
   superyachtAccess = true,
+  eraRules?: CultureEraRules,
 ): THREE.Group {
+  const rules = eraRules ?? getActiveCulture().rules;
+  const useRomanWaterWheel = type === BuildingType.WATER_PUMP_STATION && Boolean(rules?.waterWheels);
+  const useRomanAqueduct = (type === BuildingType.WATER_TOWER || type === BuildingType.WATER_TREATMENT) && Boolean(rules?.aqueducts);
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
   const resolvedFacing: WaterfrontFacing | undefined = facing
     ?? (waterfront ? (orientation === 'NS' ? 'W' : 'N') : undefined);
@@ -734,12 +872,15 @@ export function buildServiceModelMesh(
     // Forecourt only: the track row itself is drawn by the railway, so the platform
     // track is the very same track as the line either side of the station.
     kit.box(w, 0.03, d - 1, style.concrete, 0, 0, 0.5);
-  } else if (!waterfront && !OWN_GROUND.has(type)) {
+  } else if (!waterfront && (!OWN_GROUND.has(type) || useRomanWaterWheel)) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  if (type === BuildingType.WATERFRONT_MARINA) buildMaritimeModel(type, kit, w, d, superyachtAccess);
+  if (useRomanWaterWheel) buildRomanWaterWheel(kit, w, d);
+  else if (useRomanAqueduct && type === BuildingType.WATER_TOWER) buildRomanCastellumAquae(kit);
+  else if (useRomanAqueduct && type === BuildingType.WATER_TREATMENT) buildRomanSettlingBasin(kit, w, d);
+  else if (type === BuildingType.WATERFRONT_MARINA) buildMaritimeModel(type, kit, w, d, superyachtAccess);
   else MODELS[type]?.(kit, w, d, level);
-  if (!railStation && level > 0) TIERS[type]?.(kit, w, d, level);
+  if (!railStation && !useRomanWaterWheel && !useRomanAqueduct && level > 0) TIERS[type]?.(kit, w, d, level);
   kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing, flipped);
   kit.group.scale.setScalar(CELL_SIZE);
   return kit.group;

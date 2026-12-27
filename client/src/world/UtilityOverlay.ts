@@ -65,6 +65,7 @@ function cellTop(x: number, z: number): number {
 
 export class UtilityOverlay {
   readonly powerLinesGroup = new THREE.Group();
+  readonly aqueductsGroup = new THREE.Group();
   readonly layerGroup = new THREE.Group();
 
   private activeLayer: UtilityLayer = 'surface';
@@ -72,6 +73,7 @@ export class UtilityOverlay {
 
   constructor() {
     this.powerLinesGroup.name = 'utility-power-lines';
+    this.aqueductsGroup.name = 'utility-aqueducts';
     this.layerGroup.name = 'utility-layer-overlay';
     this.layerGroup.visible = false;
   }
@@ -99,6 +101,7 @@ export class UtilityOverlay {
     this.lastReport = report;
 
     this.rebuildOverheadPowerLines(state, report);
+    this.rebuildAqueducts(state, report);
     disposeGroup(this.layerGroup);
     if (this.activeLayer !== 'surface') {
       this.rebuildActiveLayer(state, report, this.activeLayer);
@@ -109,7 +112,129 @@ export class UtilityOverlay {
   clear(): void {
     this.lastReport = null;
     disposeGroup(this.powerLinesGroup);
+    disposeGroup(this.aqueductsGroup);
     disposeGroup(this.layerGroup);
+  }
+
+  // ── Above-Ground Roman Stone Aqueducts (Visible on Surface when eraRules.aqueducts is true) ──
+
+  private rebuildAqueducts(state: CityState, report: UtilityGridReport): void {
+    disposeGroup(this.aqueductsGroup);
+    if (!state.eraRules?.aqueducts) return;
+
+    const pipes = state.buildings.filter(b => b.type === BuildingType.UTILITY_WATER_PIPE);
+    if (!pipes.length) return;
+
+    const size = report.gridSize;
+    const hasNetworkAt = new Uint8Array(size * size);
+    for (const b of state.buildings) {
+      if (b.type !== BuildingType.UTILITY_WATER_PIPE && !isWaterFacilityBuilding(b.type)) continue;
+      const { w, d } = getEffectiveSize(b.type, b.orientation);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dz = 0; dz < d; dz++) {
+          const cx = b.position.x + dx, cz = b.position.z + dz;
+          if (cx >= 0 && cx < size && cz >= 0 && cz < size) {
+            hasNetworkAt[cx * size + cz] = 1;
+          }
+        }
+      }
+    }
+
+    const deckH = 0.96 * CELL_SIZE;
+    const pierW = 0.28 * CELL_SIZE;
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.88, metalness: 0.04 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb9ac96, roughness: 0.9, metalness: 0.04 });
+    const waterMat = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.1 });
+
+    const transform = new THREE.Matrix4();
+    const color = new THREE.Color();
+
+    const waterColorFor = (id: string): number => {
+      const st = report.waterPipeState.get(id) ?? 'dry';
+      return st === 'pressurized' ? 0x29a8df : st === 'low_pressure' ? 0xe8a238 : 0x9e9382;
+    };
+
+    // Central stone piers + plinths + top specus cap for every aqueduct tile
+    const pierGeo = new THREE.BoxGeometry(pierW, deckH, pierW);
+    const piers = new THREE.InstancedMesh(pierGeo, stoneMat, pipes.length);
+    piers.castShadow = true;
+    piers.receiveShadow = true;
+    piers.name = 'aqueduct-piers';
+
+    const capGeo = new THREE.BoxGeometry(pierW * 1.38, 0.12 * CELL_SIZE, pierW * 1.38);
+    const caps = new THREE.InstancedMesh(capGeo, trimMat, pipes.length);
+    caps.name = 'aqueduct-caps';
+
+    const basinGeo = new THREE.BoxGeometry(pierW * 0.95, 0.04 * CELL_SIZE, pierW * 0.95);
+    const basins = new THREE.InstancedMesh(basinGeo, waterMat, pipes.length);
+    basins.name = 'aqueduct-water-hubs';
+
+    // Collect connecting arch spans (each direction half-span from tile center to tile edge)
+    const spans: Array<{ mx: number; my: number; mz: number; ew: boolean; hex: number }> = [];
+
+    pipes.forEach((p, i) => {
+      const { x, z } = p.position;
+      const wx = (x + 0.5) * CELL_SIZE;
+      const wz = (z + 0.5) * CELL_SIZE;
+      const gy = groundAt(x + 0.5, z + 0.5);
+      const hex = waterColorFor(p.id);
+
+      transform.makeTranslation(wx, gy + deckH * 0.5, wz);
+      piers.setMatrixAt(i, transform);
+
+      transform.makeTranslation(wx, gy + deckH + 0.04 * CELL_SIZE, wz);
+      caps.setMatrixAt(i, transform);
+
+      transform.makeTranslation(wx, gy + deckH + 0.11 * CELL_SIZE, wz);
+      basins.setMatrixAt(i, transform);
+      basins.setColorAt(i, color.setHex(hex));
+
+      const hasE = x + 1 < size && Boolean(hasNetworkAt[(x + 1) * size + z]);
+      const hasW = x - 1 >= 0 && Boolean(hasNetworkAt[(x - 1) * size + z]);
+      const hasS = z + 1 < size && Boolean(hasNetworkAt[x * size + z + 1]);
+      const hasN = z - 1 >= 0 && Boolean(hasNetworkAt[x * size + z - 1]);
+
+      if (hasE) spans.push({ mx: (x + 0.75) * CELL_SIZE, my: gy, mz: wz, ew: true, hex });
+      if (hasW) spans.push({ mx: (x + 0.25) * CELL_SIZE, my: gy, mz: wz, ew: true, hex });
+      if (hasS) spans.push({ mx: wx, my: gy, mz: (z + 0.75) * CELL_SIZE, ew: false, hex });
+      if (hasN) spans.push({ mx: wx, my: gy, mz: (z + 0.25) * CELL_SIZE, ew: false, hex });
+    });
+
+    piers.computeBoundingSphere();
+    caps.computeBoundingSphere();
+    basins.computeBoundingSphere();
+    this.aqueductsGroup.add(piers, caps, basins);
+
+    if (spans.length) {
+      // Upper stone arch spandrel beam + twin side parapets + flowing water strip
+      const spandrelGeo = new THREE.BoxGeometry(0.54 * CELL_SIZE, 0.28 * CELL_SIZE, 0.26 * CELL_SIZE);
+      const spandrels = new THREE.InstancedMesh(spandrelGeo, stoneMat, spans.length);
+      spandrels.castShadow = true;
+      spandrels.receiveShadow = true;
+      spandrels.name = 'aqueduct-spandrels';
+
+      const waterStripGeo = new THREE.BoxGeometry(0.54 * CELL_SIZE, 0.04 * CELL_SIZE, 0.16 * CELL_SIZE);
+      const waterStrips = new THREE.InstancedMesh(waterStripGeo, waterMat, spans.length);
+      waterStrips.name = 'aqueduct-water-channels';
+
+      const rotY90 = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+      const trans = new THREE.Matrix4();
+
+      spans.forEach((s, i) => {
+        trans.makeTranslation(s.mx, s.my + deckH - 0.06 * CELL_SIZE, s.mz);
+        if (!s.ew) trans.multiply(rotY90);
+        spandrels.setMatrixAt(i, trans);
+
+        trans.makeTranslation(s.mx, s.my + deckH + 0.1 * CELL_SIZE, s.mz);
+        if (!s.ew) trans.multiply(rotY90);
+        waterStrips.setMatrixAt(i, trans);
+        waterStrips.setColorAt(i, color.setHex(s.hex));
+      });
+
+      spandrels.computeBoundingSphere();
+      waterStrips.computeBoundingSphere();
+      this.aqueductsGroup.add(spandrels, waterStrips);
+    }
   }
 
   // ── Overhead Power Lines & Stretched Catenary Spans (Always Visible) ──
