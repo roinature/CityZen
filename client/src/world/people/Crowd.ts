@@ -1,5 +1,6 @@
 import { BuildingType, ZoneDensity, type PlacedBuilding } from '@cityzen/shared';
 import type { SidewalkGraph, WalkDoor } from './SidewalkGraph.js';
+import type { Obstacles } from '../explore/ObstacleMap.js';
 
 /** Walking pace at full scale, in cells per second: Nathan's walk cycle covers 1.24 m/s at 12 m a cell. */
 export const WALK_SPEED = 0.098;
@@ -77,12 +78,22 @@ export const CHILD_SCALE = 0.79;
 /** Shoulder room between protesters. */
 const RALLY_SPACING = 0.05;
 
-export interface CrowdCar { readonly x: number; readonly z: number }
+export interface CrowdCar {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw?: number;
+  readonly halfLength?: number;
+  readonly halfWidth?: number;
+  readonly y?: number;
+  readonly mesh?: { readonly position: { readonly y: number } };
+}
 
 /** A vehicle on the move, as a box over the ground that can knock people down. Cells and cells/s. */
 export interface CrowdStriker {
   readonly x: number;
   readonly z: number;
+  /** Vertical height of the vehicle in cells; when set, only hits people on the same level. */
+  readonly y?: number;
   readonly yaw: number;
   readonly vx: number;
   readonly vz: number;
@@ -90,6 +101,8 @@ export interface CrowdStriker {
   readonly halfWidth: number;
   /** The car the player drives. */
   readonly player?: boolean;
+  /** AI-driven traffic: only strikes pedestrians on the carriageway, never sidewalk crowds. */
+  readonly ai?: boolean;
 }
 
 /** Slower than this (cells/s, about 4 km/h), a car only nudges past people. */
@@ -387,6 +400,55 @@ export class Crowd {
   private demand: CrowdDemand = { population: 0, homes: new Map() };
   private night = 0;
   private spawnBudget = 0;
+  private obstaclesLookup: (() => Obstacles | null) | null = null;
+  private waterLookup: ((x: number, z: number) => boolean) | null = null;
+  private groundLookup: ((x: number, z: number) => number) | null = null;
+  private hashBuckets = new Map<number, number[]>();
+
+  /** Connects the town's obstacle map so pedestrians steer around street furniture and fallen bodies stop at walls. */
+  setObstacles(lookup: (() => Obstacles | null) | null): void {
+    this.obstaclesLookup = lookup;
+  }
+
+  /** Connects water terrain checks so pedestrians and fallen bodies stay out of water. */
+  setWaterChecker(lookup: ((x: number, z: number) => boolean) | null): void {
+    this.waterLookup = lookup;
+  }
+
+  /** Connects ground height lookup for vertical Y-level separation on strikes and obstacles. */
+  setGroundLookup(lookup: ((x: number, z: number) => number) | null): void {
+    this.groundLookup = lookup;
+  }
+
+  /** Soft radial separation between the walking player and nearby crowd pedestrians. */
+  separateFrom(px: number, pz: number, playerRadius: number): { dx: number; dz: number } {
+    let pdx = 0, pdz = 0;
+    for (const a of this.agents) {
+      if (a.presence < 0.5) continue;
+      const dx = px - a.x, dz = pz - a.z;
+      const minDist = playerRadius + BODY_RADIUS * a.scale;
+      if (Math.abs(dx) >= minDist || Math.abs(dz) >= minDist) continue;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= minDist) continue;
+      const overlap = minDist - dist;
+      const ux = dist > 1e-6 ? dx / dist : 1;
+      const uz = dist > 1e-6 ? dz / dist : 0;
+      const pedShift = overlap * 0.7;
+      a.ox -= ux * pedShift;
+      a.oz -= uz * pedShift;
+      a.x -= ux * pedShift;
+      a.z -= uz * pedShift;
+      pdx += ux * overlap * 0.3;
+      pdz += uz * overlap * 0.3;
+    }
+    const len = Math.hypot(pdx, pdz);
+    const maxPush = 0.015;
+    if (len > maxPush) {
+      pdx = (pdx / len) * maxPush;
+      pdz = (pdz / len) * maxPush;
+    }
+    return { dx: pdx, dz: pdz };
+  }
   private seeded = false;
   /** Road cells with someone on the crossing, and how many. */
   private onCrossings = new Map<string, number>();
@@ -599,15 +661,114 @@ export class Crowd {
         this.agents.splice(i, 1);
         continue;
       }
+      this.avoidObstacles(a, cars);
       const leg = a.legs[a.leg];
       if (leg?.crossing && a.t > 0) for (const cell of leg.crossing) this.onCrossings.set(cell, (this.onCrossings.get(cell) ?? 0) + 1);
+    }
+    this.separateAgents();
+  }
+
+  /** Fast O(N) spatial-hash separation so pedestrians do not overlap or stack at crosswalks, stops, or protests. */
+  private separateAgents(): void {
+    const n = this.agents.length;
+    if (n < 2) return;
+    const cell = 0.1;
+    this.hashBuckets.clear();
+    const keyOf = (bx: number, bz: number) => ((bx + 10000) << 15) ^ (bz + 10000);
+    for (let i = 0; i < n; i++) {
+      const a = this.agents[i];
+      if (a.presence < 0.5) continue;
+      const k = keyOf(Math.floor(a.x / cell), Math.floor(a.z / cell));
+      let list = this.hashBuckets.get(k);
+      if (!list) { list = []; this.hashBuckets.set(k, list); }
+      list.push(i);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = this.agents[i];
+      if (a.presence < 0.5) continue;
+      const bx = Math.floor(a.x / cell), bz = Math.floor(a.z / cell);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const list = this.hashBuckets.get(keyOf(bx + ox, bz + oz));
+          if (!list) continue;
+          for (const j of list) {
+            if (j <= i) continue;
+            const b = this.agents[j];
+            const dx = a.x - b.x, dz = a.z - b.z;
+            const minDist = (a.scale + b.scale) * BODY_RADIUS;
+            if (Math.abs(dx) >= minDist || Math.abs(dz) >= minDist) continue;
+            const dist = Math.hypot(dx, dz);
+            if (dist >= minDist) continue;
+            const overlap = (minDist - dist) * 0.5;
+            const ux = dist > 1e-6 ? dx / dist : Math.cos(i * 2.39996);
+            const uz = dist > 1e-6 ? dz / dist : Math.sin(i * 2.39996);
+            this.nudgeAgent(a, ux * overlap, uz * overlap);
+            this.nudgeAgent(b, -ux * overlap, -uz * overlap);
+          }
+        }
+      }
+    }
+  }
+
+  private nudgeAgent(a: Agent, dx: number, dz: number): void {
+    const nox = a.ox + dx, noz = a.oz + dz;
+    const len = Math.hypot(nox, noz);
+    const maxOff = 0.14;
+    const clampedX = len > maxOff ? (nox / len) * maxOff : nox;
+    const clampedZ = len > maxOff ? (noz / len) * maxOff : noz;
+    a.x += clampedX - a.ox;
+    a.z += clampedZ - a.oz;
+    a.ox = clampedX;
+    a.oz = clampedZ;
+  }
+
+  /** Steers a pedestrian clear of street furniture, trees, and parked/slow vehicles. */
+  private avoidObstacles(a: Agent, cars: readonly CrowdCar[]): void {
+    if (a.presence < 0.5) return;
+    const footY = this.groundLookup ? this.groundLookup(a.x, a.z) : 0;
+    const r = BODY_RADIUS * a.scale;
+    const obs = this.obstaclesLookup?.() ?? null;
+    if (obs && obs.hits(a.x, a.z, r, footY + 0.08, footY + 0.18)) {
+      const px = -a.fz, pz = a.fx;
+      for (const shift of [0.04, -0.04, 0.08, -0.08, 0.12, -0.12]) {
+        const tx = a.x + px * shift, tz = a.z + pz * shift;
+        if (!obs.hits(tx, tz, r, footY + 0.08, footY + 0.18) && !this.waterLookup?.(tx, tz)) {
+          this.nudgeAgent(a, px * shift, pz * shift);
+          break;
+        }
+      }
+    }
+    for (const car of cars) {
+      if (Math.abs(a.x - car.x) > 0.5 || Math.abs(a.z - car.z) > 0.5) continue;
+      const carY = car.y ?? car.mesh?.position.y;
+      if (carY !== undefined && Math.abs(carY - footY) >= 0.25) continue;
+      const yaw = car.yaw ?? 0;
+      const hl = car.halfLength ?? 0.15;
+      const hw = car.halfWidth ?? 0.075;
+      const ax = Math.cos(yaw), az = -Math.sin(yaw);
+      const rx = a.x - car.x, rz = a.z - car.z;
+      const along = rx * ax + rz * az;
+      const across = rz * ax - rx * az;
+      const penA = hl + r - Math.abs(along);
+      const penB = hw + r - Math.abs(across);
+      if (penA <= 0 || penB <= 0) continue;
+      if (penB <= penA) {
+        const s = across >= 0 ? 1 : -1;
+        this.nudgeAgent(a, -az * s * (penB + 0.005), ax * s * (penB + 0.005));
+      } else {
+        const s = along >= 0 ? 1 : -1;
+        this.nudgeAgent(a, ax * s * (penA + 0.005), az * s * (penA + 0.005));
+      }
     }
   }
 
   /** Whether a vehicle hits this person; if so they are knocked down, and their trip ends there. Never a child. */
   private struck(a: Agent, strikers: readonly CrowdStriker[]): boolean {
     if (a.child || a.presence < 0.5) return false;
+    const footY = this.groundLookup ? this.groundLookup(a.x, a.z) : 0;
     for (const s of strikers) {
+      if (s.ai && !a.onRoad) continue;
+      if (s.y !== undefined && Math.abs(s.y - footY) >= 0.25) continue;
       if (Math.hypot(s.vx, s.vz) < MIN_STRIKE_SPEED) continue;
       const rx = a.x - s.x, rz = a.z - s.z;
       const reach = s.halfLength + BODY_RADIUS;
@@ -707,16 +868,35 @@ export class Crowd {
       const u = f.flight > 0 ? Math.min(1, f.age / f.flight) : 1;
       f.tumble = f.turns * Math.PI * 2 * u * u * (3 - 2 * u)
         + (f.flight > 0 ? Math.sin(Math.PI * u) * 0.5 : 0);
+      let dx = 0, dz = 0;
+      let nextVx = f.vx, nextVz = f.vz;
       if (f.y > 0) {
-        f.x += f.vx * dt;
-        f.z += f.vz * dt;
+        dx = f.vx * dt;
+        dz = f.vz * dt;
       } else {
         const v = Math.hypot(f.vx, f.vz);
         const after = Math.max(0, v - SKID * dt);
-        f.x += f.vx * dt * (v + after) / (2 * (v || 1));
-        f.z += f.vz * dt * (v + after) / (2 * (v || 1));
-        f.vx *= v ? after / v : 0;
-        f.vz *= v ? after / v : 0;
+        dx = f.vx * dt * (v + after) / (2 * (v || 1));
+        dz = f.vz * dt * (v + after) / (2 * (v || 1));
+        nextVx = f.vx * (v ? after / v : 0);
+        nextVz = f.vz * (v ? after / v : 0);
+      }
+      const nx = f.x + dx, nz = f.z + dz;
+      const obs = this.obstaclesLookup?.() ?? null;
+      const footY = this.groundLookup ? this.groundLookup(nx, nz) : 0;
+      const hitWater = Boolean(this.waterLookup?.(nx, nz)) && (!obs || obs.walkableTopAt(nx, nz, footY + f.y + 0.08) === -Infinity);
+      const hitWall = Boolean(obs && obs.hits(nx, nz, BODY_RADIUS, footY + f.y + 0.04, footY + f.y + 0.16));
+      if (hitWater) {
+        f.vx = 0;
+        f.vz = 0;
+      } else if (hitWall) {
+        f.vx = Math.abs(nextVx) < 0.05 ? 0 : -nextVx * 0.25;
+        f.vz = Math.abs(nextVz) < 0.05 ? 0 : -nextVz * 0.25;
+      } else {
+        f.x = nx;
+        f.z = nz;
+        f.vx = nextVx;
+        f.vz = nextVz;
       }
       f.onRoad = this.carriageway(f.x, f.z);
       if (f.still < 0 && f.y <= 0 && f.vy <= 0 && !f.vx && !f.vz && f.fall >= FALL_DOWN) f.still = 0;

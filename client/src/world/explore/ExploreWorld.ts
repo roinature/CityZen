@@ -79,6 +79,8 @@ export class ExploreWorld {
   shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => boolean | void;
   /** Swings a melee attack (bare hands or baseball bat) from (x, z) along unit (dirX, dirZ). Returns true if anything was struck. */
   melee?: (kind: 'fists' | 'bat', x: number, z: number, dirX: number, dirZ: number, power: number) => boolean;
+  /** Soft radial separation between the walking player and nearby crowd pedestrians. */
+  separateCrowd?: (x: number, z: number, radius: number) => { dx: number; dz: number } | null;
   private shops: readonly BuildingEntrance[] = [];
   private shopsOf: ObstacleMap | null = null;
 
