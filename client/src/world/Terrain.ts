@@ -3,6 +3,7 @@ import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buil
 import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { landTexture } from './LandMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
+import { onDistantTownCutouts } from './distantTownGround.js';
 import { tileField } from './tileFields.js';
 import { randomTree, seededRandom, treeMeshes, type CountryTree } from './countryTrees.js';
 import { loadCountryside } from './Countryside.js';
@@ -238,6 +239,8 @@ export function createTerrain(scene: THREE.Scene) {
   scene.add(entranceRoad);
 
   const realCountryside = new RegionCountryside(scene);
+  // Distant towns beyond the region open their own ground in the countryside.
+  onDistantTownCutouts(() => realCountryside.refresh());
 
   let naturalField = buildHeightField(undefined, undefined, { scale: terrainScale() });
   let currentRegion: RaisedRegion | undefined;

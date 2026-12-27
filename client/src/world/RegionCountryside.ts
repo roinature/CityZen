@@ -3,6 +3,7 @@ import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, type SiteId, type TilePosi
 import { regionApron, type Apron, type GroundTile } from './regionGround.js';
 import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
 import { applyGroundShader } from './GroundShader.js';
+import { cutOutTiles, distantTownCutouts } from './distantTownGround.js';
 
 /** Pixels of the land map across a cell. */
 const PER_CELL = LAND_MAP_SIZE / DEFAULT_GRID_SIZE;
@@ -17,6 +18,9 @@ export class RegionCountryside {
   private maps = new Map<string, Uint8Array>();
   private apron: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private siteId: SiteId | null = null;
+  /** The countryside as built, before the distant towns' tiles are cut out of it, and how it was built. */
+  private whole: THREE.BufferGeometry | null = null;
+  private built: { siteId: SiteId; home: TilePosition; tiles: readonly GroundTile[] } | null = null;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-countryside';
@@ -41,9 +45,18 @@ export class RegionCountryside {
     this.siteId = siteId;
     const apron = regionApron(tiles);
     this.apron.geometry.dispose();
-    this.apron.geometry = apron.geometry((x, z) => this.landColour(siteId, home, x, z));
+    this.whole?.dispose();
+    this.whole = apron.geometry((x, z) => this.landColour(siteId, home, x, z));
+    this.built = { siteId, home, tiles };
+    this.apron.geometry = cutOutTiles(this.whole.clone(), distantTownCutouts(), DEFAULT_GRID_SIZE * CELL_SIZE);
     this.group.visible = true;
     return apron;
+  }
+
+  /** Draw the countryside again from the same tiles, with the distant towns' tiles as they are now. */
+  refresh(): void {
+    if (!this.built || !this.group.visible) return;
+    this.show(this.built.siteId, this.built.home, this.built.tiles);
   }
 
   hide(): void {
