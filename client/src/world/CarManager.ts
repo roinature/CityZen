@@ -19,7 +19,7 @@ import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
-import { createKawasakiNinja, loadKawasakiNinja } from './KawasakiNinja.js';
+import { createKawasakiNinja, createRidgeback, loadKawasakiNinja, loadRidgeback } from './KawasakiNinja.js';
 import {
   BuildingType,
   type CityState,
@@ -184,8 +184,13 @@ interface AmbientModel {
   fiestaColor?: number;
   kansaiColor?: number;
   kawasaki?: boolean;
+  ridgeback?: boolean;
   dafTruck?: boolean;
 }
+
+/** Models in the ambient rotation (see createAmbientMesh). */
+const AMBIENT_MODELS = 9;
+const RIDGEBACK_SLOT = 8;
 
 /** Share of trips that take a passenger into a neighbouring town, when a road leads there. */
 const RIDE_ACROSS_SHARE = 0.4;
@@ -221,6 +226,7 @@ interface Car extends AmbientModel {
   fiestaColor?: number;
   kansaiColor?: number;
   kawasaki?: boolean;
+  ridgeback?: boolean;
   dafTruck?: boolean;
   id: number;
   mesh: THREE.Group;
@@ -549,6 +555,7 @@ export class CarManager {
   private nextId = 1;
   private ambientSpawnCount = 0;
   private kawasakiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private ridgebackStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private kansaiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private fiestaStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private civicStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
@@ -1164,6 +1171,7 @@ export class CarManager {
     this.constructionState = null; this.constructionDone.clear(); this.constructionRetry.clear(); this.constructionReachable.clear();
     this.ambientSpawnCount = 0;
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
+    if (this.ridgebackStatus === 'failed') this.ridgebackStatus = 'idle';
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
     if (this.fiestaStatus === 'failed') this.fiestaStatus = 'idle';
     if (this.civicStatus === 'failed') this.civicStatus = 'idle';
@@ -1313,7 +1321,8 @@ export class CarManager {
 
   /**
    * Call last before drawing each frame, paused or not. Ordinary cars are drawn
-   * in batches; a car with a driver, a job or a dent is drawn by itself.
+   * in batches; a car with a driver, a job or a dent is drawn by itself, and
+   * so is a motorbike with its rider (one standing in a lot has none).
    */
   prepareDraw(camera: THREE.Camera): void {
     this.batches.begin(camera);
@@ -1327,7 +1336,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+      } else if (!car.service && !car.kawasaki && !(car.ridgeback && !car.lotSlot) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
         && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
@@ -1341,7 +1350,7 @@ export class CarManager {
     for (const car of this.cars) {
       if (car.handedOff || car.leaving >= 0 || car.manual === 'parked') continue;
       const state = car.manual === 'driving' ? (car.mesh.userData.lamps as LampState | undefined) : car.lamps;
-      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!car.kawasaki);
+      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!(car.kawasaki || car.ridgeback));
     }
     this.lamps.end();
   }
@@ -1608,6 +1617,26 @@ export class CarManager {
     });
   }
 
+  private ensureRidgebackModel(): void {
+    if (this.ridgebackStatus !== 'idle') return;
+    this.ridgebackStatus = 'loading';
+    void loadRidgeback().then(() => {
+      this.ridgebackStatus = 'ready';
+      for (const car of this.cars) {
+        if (!car.ridgeback || car.mesh.name === 'ridgeback-1200') continue;
+        const mesh = createRidgeback(createContactShadow)!;
+        mesh.position.copy(car.mesh.position);
+        mesh.quaternion.copy(car.mesh.quaternion);
+        mesh.scale.copy(car.mesh.scale);
+        this.scene.remove(car.mesh); disposeCarMesh(car.mesh);
+        car.mesh = mesh; this.scene.add(mesh);
+      }
+    }).catch(error => {
+      this.ridgebackStatus = 'failed';
+      console.warn('Ridgeback model unavailable; using the remaining imported fleet.', error);
+    });
+  }
+
   /** Tractors only ever stand parked: a farm's yard is filled on a refresh after the model arrives. */
   private ensureTractorModel(): void {
     if (this.tractorStatus !== 'idle') return;
@@ -1691,9 +1720,9 @@ export class CarManager {
   }
 
   private createParkedCar(slot: ParkingSlot): Car | null {
-    // Passenger cars only: no motorbikes or lorries in the bays.
+    // The six passenger cars, and in one bay of seven a cruiser on its stand; no lorries.
     const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
-    const first = Math.floor(slot.roll * 6);
+    const first = Math.floor(slot.roll * 7);
     let model = -1;
     let mesh: THREE.Group | null = null;
     if (slot.tractor) {
@@ -1703,9 +1732,10 @@ export class CarManager {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
     }
-    for (let i = 0; i < 6 && !mesh && !slot.tractor; i++) {
-      model = (first + i) % 6;
-      mesh = this.createAmbientMesh(model, color);
+    for (let i = 0; i < 7 && !mesh && !slot.tractor; i++) {
+      model = (first + i) % 7;
+      if (model === 6) model = RIDGEBACK_SLOT;
+      mesh = this.createAmbientMesh(model, color, true);
     }
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
@@ -1721,6 +1751,7 @@ export class CarManager {
       civicColor: model === 3 ? color : undefined,
       fiestaColor: model === 4 ? color : undefined,
       kansaiColor: model === 5 ? color : undefined,
+      ridgeback: model === RIDGEBACK_SLOT,
       id: this.nextId++,
       mesh,
       tiles: [],
@@ -1755,7 +1786,7 @@ export class CarManager {
     };
   }
 
-  private createAmbientMesh(slot: number, color: number): THREE.Group | null {
+  private createAmbientMesh(slot: number, color: number, parked = false): THREE.Group | null {
     switch (slot) {
       case 0: this.ensurePickupModel(); return createPickupTruck(color, createContactShadow);
       case 1: this.ensureCheetahModel(); return createCheetah(color, createContactShadow);
@@ -1764,6 +1795,7 @@ export class CarManager {
       case 4: this.ensureFiestaModel(); return createFiesta(color, createContactShadow);
       case 5: this.ensureKansaiModel(); return createKansaiSpirit(color, createContactShadow);
       case 6: this.ensureKawasakiModel(); return createKawasakiNinja(createContactShadow);
+      case RIDGEBACK_SLOT: this.ensureRidgebackModel(); return createRidgeback(createContactShadow, { riderless: parked, onStand: parked });
       default: this.ensureDafTruckModel(); return createDafTruck(createContactShadow);
     }
   }
@@ -1832,10 +1864,10 @@ export class CarManager {
 
       const color = pick(CAR_COLORS);
       // The fleet contains only detailed imported vehicles.
-      let slot = this.ambientSpawnCount % 8;
+      let slot = this.ambientSpawnCount % AMBIENT_MODELS;
       let mesh: THREE.Group | null = null;
-      for (let i = 0; i < 8; i++) {
-        const candidate = (this.ambientSpawnCount + i) % 8;
+      for (let i = 0; i < AMBIENT_MODELS; i++) {
+        const candidate = (this.ambientSpawnCount + i) % AMBIENT_MODELS;
         mesh = this.createAmbientMesh(candidate, color);
         if (mesh) { slot = candidate; break; }
       }
@@ -1855,6 +1887,7 @@ export class CarManager {
         fiestaColor: slot === 4 ? color : undefined,
         kansaiColor: slot === 5 ? color : undefined,
         kawasaki: slot === 6,
+        ridgeback: slot === RIDGEBACK_SLOT,
         dafTruck: slot === 7,
       };
       return this.addAmbientCar(mesh, model, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
@@ -3714,7 +3747,7 @@ export class CarManager {
     if (!gate || !this.border!.joined(gate)) return false;
     const model: AmbientModel = {
       pickupColor: car.pickupColor, cheetahColor: car.cheetahColor, miniColor: car.miniColor, civicColor: car.civicColor,
-      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, dafTruck: car.dafTruck,
+      fiestaColor: car.fiestaColor, kansaiColor: car.kansaiColor, kawasaki: car.kawasaki, ridgeback: car.ridgeback, dafTruck: car.dafTruck,
     };
     if (!this.border!.handOff(gate, { mesh: car.mesh, model, x: car.x, z: car.z, v: car.v })) return false;
     car.handedOff = true;

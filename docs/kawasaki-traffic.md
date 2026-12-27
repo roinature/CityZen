@@ -1,8 +1,9 @@
 # Kawasaki Ninja ZX-10R (2007)
 
 The user-supplied `kawasaki_ninja_zx10r_2007.glb` is included in ambient
-traffic and the Vehicles model gallery. The eight-model traffic rotation
-includes the Kawasaki, the DAF XF tractor-trailer and six other imported
+traffic and the Vehicles model gallery. The nine-model traffic rotation
+includes the Kawasaki, the Ridgeback 1200 cruiser (which also stands riderless in
+parking lots), the DAF XF tractor-trailer and six other imported
 vehicles. The simple City car has been removed; traffic waits for imported
 models to load.
 It shares existing routes, traffic signals, following distances and ride behavior.

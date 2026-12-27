@@ -20,8 +20,9 @@ function fixture() {
   for (let x = 4; x <= 20; x++) state.buildings.push({ id: `road-${x}`, type: BT.ROAD_STREET, position: { x, z: 10 }, placedBy: 'qa', placedAt: 0 });
   const lots = [6, 7, 8, 9, 10, 11].map(x => ({ id: `city-1:plan:lot-${x}`, type: BT.PARKING, position: { x, z: 9 }, placedBy: 'qa', placedAt: 0 }));
   state.buildings.push(...lots);
-  m.createAmbientMesh = () => {
+  m.createAmbientMesh = (slot: number, _color: number, parked: boolean) => {
     const mesh = new THREE.Group(); mesh.scale.setScalar(.65);
+    mesh.userData.ambient = { slot, parked };
     mesh.add(new THREE.Mesh(new THREE.BoxGeometry(.52, .2, .2), new THREE.MeshStandardMaterial()));
     return mesh;
   };
@@ -49,6 +50,19 @@ test('parking lots are filled with real, boardable cars in their bays', () => {
   const ids = parked.map((c: any) => c.id).join();
   for (let i = 0; i < 180; i++) f.manager.update(1 / 60, f.state);
   assert.equal(f.m.cars.filter((c: any) => c.lotSlot).map((c: any) => c.id).join(), ids);
+});
+
+test('some bays hold a cruiser without its rider; none hold a lorry or the ridden sportbike', () => {
+  const f = fixture();
+  const parked = f.m.cars.filter((c: any) => c.lotSlot);
+  const cruisers = parked.filter((c: any) => c.ridgeback);
+  assert.ok(cruisers.length > 0 && cruisers.length < parked.length / 2, `${cruisers.length} of ${parked.length} bays`);
+  for (const car of parked) {
+    const { slot, parked: empty } = car.mesh.userData.ambient;
+    assert.equal(empty, true, 'asked for without a rider');
+    assert.ok(slot < 6 || slot === 8, `slot ${slot}`);
+    assert.equal(!!car.ridgeback, slot === 8);
+  }
 });
 
 test('the player drives a lot car out of its bay; the bay stays empty', () => {

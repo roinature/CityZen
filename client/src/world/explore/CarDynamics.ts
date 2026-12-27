@@ -8,7 +8,7 @@ export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
@@ -19,6 +19,8 @@ const HANDLING: Record<DriveModel, Handling> = {
   kansai:   { topSpeed: 230, acceleration: 0.72, brake: 1.3, handbrake: 1.05, grip: 0.95, steering: 0.96 },
   gigant:   { topSpeed: 45, acceleration: 0.4, brake: 1.1, handbrake: 0.9, grip: 1.0, steering: 1.1 },
   kawasaki: { topSpeed: 300, acceleration: 1.0, brake: 1.55, handbrake: 1.2, grip: 1.18, steering: 1.16 },
+  // Heavy, long and low: strong off the line, slower to tip in than the sportbike.
+  ridgeback: { topSpeed: 190, acceleration: 0.78, brake: 1.3, handbrake: 1.05, grip: 1.0, steering: 0.94 },
   police:   { topSpeed: 220, acceleration: 0.78, brake: 1.4, handbrake: 1.1, grip: 1.02, steering: 1.0 },
   taxi:     { topSpeed: 200, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 0.95, steering: 0.94 },
   fire:     { topSpeed: 135, acceleration: 0.42, brake: 0.95, handbrake: 0.75, grip: 0.78, steering: 0.82 },
@@ -86,8 +88,11 @@ const WRECKED_PULL = 0.08;
 const IDLE_RPM = 850;
 const REDLINE_RPM = 6500;
 /** Sportbike (Kawasaki ZX-10R) inline-4 rev range and quickshifter cadence. */
-const MOTO_IDLE_RPM = 1250;
-const MOTO_REDLINE_RPM = 13500;
+const MOTO_REVS: Partial<Record<DriveModel, { idle: number; redline: number }>> = {
+  kawasaki: { idle: 1250, redline: 13500 },
+  // A big V-twin: a slow idle and an early redline.
+  ridgeback: { idle: 900, redline: 5800 },
+};
 const MOTO_SHIFT_TIME = 0.095;
 const MOTO_SHIFT_POWER = 0.38;
 /** Effective lateral gravity (cells/s²) coupling lean angle to turn rate: a_lat = G * tan(lean). */
@@ -134,15 +139,15 @@ export class CarDynamics {
   constructor(model: DriveModel = 'civic') {
     this.model = model;
     this.handling = HANDLING[model] ?? HANDLING.default;
-    if (model === 'kawasaki') this.rpm = MOTO_IDLE_RPM;
+    this.rpm = this.idleRpm();
   }
 
   private idleRpm(): number {
-    return this.model === 'kawasaki' ? MOTO_IDLE_RPM : IDLE_RPM;
+    return MOTO_REVS[this.model]?.idle ?? IDLE_RPM;
   }
 
   private redlineRpm(): number {
-    return this.model === 'kawasaki' ? MOTO_REDLINE_RPM : REDLINE_RPM;
+    return MOTO_REVS[this.model]?.redline ?? REDLINE_RPM;
   }
 
   reset(): void {
@@ -190,7 +195,7 @@ export class CarDynamics {
   ): number {
     // Out of fuel the engine is dead: the pedals can still brake, but not drive.
     if (!this.fuelled) input = { ...input, forward: input.forward && speed < 0, back: input.back && speed > 0 };
-    if (this.model === 'kawasaki') {
+    if (MOTO_REVS[this.model]) {
       return this.stepMotorcycle(dt, speed, input, onRoad, roadMultiplier, boost);
     }
     // Streets let each vehicle reach a useful cruising speed; avenues and highways
@@ -398,7 +403,7 @@ export class CarDynamics {
     const driveTraction = Math.sqrt(Math.max(0.28, 1 - 0.55 * leanRatio * leanRatio)) * (onRoad ? 1 : 0.64);
     const brakeTraction = Math.sqrt(Math.max(0.32, 1 - 0.58 * leanRatio * leanRatio)) * (onRoad ? 1 : 0.62);
 
-    const revs = clamp((this.rpm - MOTO_IDLE_RPM) / (MOTO_REDLINE_RPM - MOTO_IDLE_RPM), 0, 1);
+    const revs = clamp((this.rpm - this.idleRpm()) / (this.redlineRpm() - this.idleRpm()), 0, 1);
     this.engineBraking = 0;
 
     if (pressing) {

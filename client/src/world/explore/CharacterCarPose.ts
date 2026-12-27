@@ -11,6 +11,8 @@ export interface BikeRig {
   hands: readonly [THREE.Vector3, THREE.Vector3];
   /** A motorcycle's: the feet rest on the pegs rather than going round on pedals. */
   pegs?: boolean;
+  /** A cruiser's: the back upright and the feet out ahead on forward pegs. */
+  cruiser?: boolean;
 }
 
 /** Trick & handling posture weights for a bicycle or motorcycle rider. */
@@ -258,8 +260,8 @@ export class CharacterCarPose {
       const lean = THREE.MathUtils.clamp(tricks?.lean ?? 0, -1, 1);
       const wheelie = tricks?.wheelie ?? 0;
       const stoppie = tricks?.stoppie ?? 0;
-      const spineLean = THREE.MathUtils.clamp(1.25 + tuck * 0.95 - wheelie * 0.58 + stoppie * 0.14, 0.42, 2.4);
-      const upperLean = THREE.MathUtils.clamp(1.55 + tuck * 1.15 - wheelie * 0.68 + stoppie * 0.10, 0.55, 2.8);
+      const spineLean = THREE.MathUtils.clamp((rig.cruiser ? .16 : 1.25) + tuck * 0.95 - wheelie * 0.58 + stoppie * 0.14, rig.cruiser ? 0 : 0.42, 2.4);
+      const upperLean = THREE.MathUtils.clamp((rig.cruiser ? .22 : 1.55) + tuck * 1.15 - wheelie * 0.68 + stoppie * 0.10, rig.cruiser ? 0 : 0.55, 2.8);
       const spineUp = THREE.MathUtils.clamp(1 - tuck * 0.52, 0.35, 1);
       const upperUp = THREE.MathUtils.clamp(1 - tuck * 0.68, 0.25, 1);
       const headPitch = THREE.MathUtils.clamp(0.22 + tuck * 0.38 + wheelie * 0.18 + stoppie * 0.14, 0.08, 0.85);
@@ -277,6 +279,9 @@ export class CharacterCarPose {
         // The knee bends forward and a little out, over the pedal.
         this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, 0, spread * .15, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.25, 0, amount);
+      } else if (rig?.cruiser && !lift) {
+        this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), .4, 1, spread * .35, amount);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, .25, spread * .15, amount);
       } else if (rig?.pegs && !lift) {
         // Sportbike rearsets: boots fold back onto the pegs behind the hips, opening the inside knee into corners.
         const lean = THREE.MathUtils.clamp(tricks?.lean ?? 0, -1, 1);

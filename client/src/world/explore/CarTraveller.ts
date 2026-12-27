@@ -10,7 +10,7 @@ import { createFiesta, loadFiesta } from '../Fiesta.js';
 import { createMiniCountryman, loadMiniCountryman } from '../MiniCountryman.js';
 import { createKansaiSpirit, loadKansaiSpirit } from '../KansaiSpirit.js';
 import { createCheetah, loadCheetah } from '../Cheetah.js';
-import { createGigantRoad, createKawasakiNinja, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, riderRig } from '../KawasakiNinja.js';
+import { createGigantRoad, createKawasakiNinja, createRidgeback, isMotorcycleModel, loadGigantRoad, loadKawasakiNinja, loadRidgeback, riderRig } from '../KawasakiNinja.js';
 import type { BikeRig } from './CharacterCarPose.js';
 import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
@@ -96,6 +96,7 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
   kansai: { load: loadKansaiSpirit, create: paint => createKansaiSpirit(paint, createContactShadow) },
   cheetah: { load: loadCheetah, create: paint => createCheetah(paint, createContactShadow) },
   kawasaki: { load: loadKawasakiNinja, create: () => createKawasakiNinja(createContactShadow) },
+  ridgeback: { load: loadRidgeback, create: () => createRidgeback(createContactShadow) },
   gigant: { load: loadGigantRoad, create: () => createGigantRoad(createContactShadow) },
 };
 /** Fetches a player car ahead of the first drive, so the trip does not start on an empty body. */
@@ -239,6 +240,7 @@ const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: n
   daf:      { pitch: 1.32, roll: 1.35, rate: 6.0 },
   tractor:  { pitch: 1.25, roll: 1.30, rate: 6.0 },
   kawasaki: { pitch: 1.00, roll: 1.00, rate: 10 },
+  ridgeback: { pitch: 1.05, roll: 1.00, rate: 8.5 },
   gigant:   { pitch: 1.00, roll: 1.00, rate: 8 },
   default:  { pitch: 1.00, roll: 1.00, rate: 8 },
 };

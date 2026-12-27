@@ -66,7 +66,7 @@ export function shopKindFor(roll: number): ShopKind {
   return 'clothes';
 }
 
-export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'gigant';
+export type CarModelId = 'civic' | 'fiesta' | 'mini' | 'kansai' | 'cheetah' | 'kawasaki' | 'ridgeback' | 'gigant';
 export type GunShape = 'bat' | 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'hk416' | 'sniper';
 
 /** Whether this weapon is a melee weapon (no ammunition, reload, or firearm optics). */
@@ -241,6 +241,7 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'car-fiesta', shop: 'cars', name: 'Fiesta', price: 6500, note: 'Nimble around town', car: 'fiesta', paint: 0x2f6fb0 },
   { id: 'car-mini', shop: 'cars', name: 'Mini Countryman', price: 14000, note: 'Grippy and quick to turn', car: 'mini', paint: 0xc2453a },
   { id: 'car-kawasaki', shop: 'cars', name: 'Kawasaki Ninja', price: 11000, note: 'Motorbike · 300 km/h', car: 'kawasaki', paint: 0x3c8d5a },
+  { id: 'car-ridgeback', shop: 'cars', name: 'Ridgeback 1200', price: 16500, note: 'V-twin cruiser · 190 km/h', car: 'ridgeback', paint: 0x9a3412 },
   { id: 'car-gigant', shop: 'cars', name: 'Gigant Road', price: 2500, note: 'Road bicycle · pedal-powered · 45 km/h', car: 'gigant', paint: 0x1f6f63 },
   { id: 'car-kansai', shop: 'cars', name: 'Kansai Spirit', price: 28000, note: 'Fast saloon · 230 km/h', car: 'kansai', paint: 0x1d1f24 },
   { id: 'car-cheetah', shop: 'cars', name: 'Cheetah', price: 85000, note: 'Supercar · 280 km/h', car: 'cheetah', paint: 0xe0a23a },

@@ -17,7 +17,7 @@ interface BikeModel {
   /** Cells per unit of the model as loaded. */
   scale: number;
   /** A motorcycle's clip-on grips and footpegs, in the model as loaded (before `scale`). */
-  pegs?: { grips: readonly [number, number, number]; feet: readonly [number, number, number] };
+  pegs?: { grips: readonly [number, number, number]; feet: readonly [number, number, number]; /** Sat upright, feet forward, rather than crouched over the tank. */ cruiser?: boolean };
   /** A bicycle's cranks, grips and the rider's lean, in the model as loaded; a motorcycle has pegs instead. */
   pedals?: {
     /** Bottom bracket (x, y), crank length, and how far out from the middle each pedal is. */
@@ -35,6 +35,12 @@ const NINJA: BikeModel = {
   id: 'kawasaki', name: 'kawasaki-ninja-zx10r-2007', file: 'models/kawasaki-ninja/kawasaki-ninja.glb', seat: [-.033, .096], scale: CAR_SCALE,
   // Clip-on grips and footpegs measured on the turned model (model units, x0.28 when loaded).
   pegs: { grips: [.222, .375, .168], feet: [-.128, .156, .118] },
+};
+/** An original V-twin cruiser (scripts/build-ridgeback.mjs); its measurements are in the model's manifest. */
+const RIDGEBACK: BikeModel = {
+  id: 'ridgeback', name: 'ridgeback-1200', file: 'models/ridgeback/ridgeback.glb', seat: [-.0215, .0665], scale: CAR_SCALE,
+  // The wrists and ankles, so a palm's length behind the grips and a little above the pegs.
+  pegs: { grips: [.078, .472, .168], feet: [.150, .150, .097], cruiser: true },
 };
 /**
  * Sized to its rider rather than to the cars: at this scale an explorer seated on the saddle (whose top
@@ -58,11 +64,16 @@ export interface BikeOptions {
   paint?: number;
   /** Comes without a rider of its own (a bike standing in the street). */
   riderless?: boolean;
+  /** Leaning on its side stand, until it is next ridden. */
+  onStand?: boolean;
 }
+
+/** How far a bike leans to its left on the stand, in radians. */
+const STAND_LEAN = .13;
 
 /** Two-wheelers: the models whose rider sits astride rather than behind a door. */
 export function isMotorcycleModel(model: unknown): boolean {
-  return model === 'kawasaki' || model === 'gigant';
+  return model === 'kawasaki' || model === 'ridgeback' || model === 'gigant';
 }
 
 /** Share each bike's geometry; riders have independent skinned skeletons. */
@@ -117,7 +128,7 @@ function bikeRig(bike: BikeModel, crank: number): BikeRig | null {
     const k = bike.scale * .28;
     const pair = (c: readonly [number, number, number]): [THREE.Vector3, THREE.Vector3] =>
       [new THREE.Vector3(c[0] * k, c[1] * k, -c[2] * k), new THREE.Vector3(c[0] * k, c[1] * k, c[2] * k)];
-    return { feet: pair(m.feet), hands: pair(m.grips), pegs: true };
+    return { feet: pair(m.feet), hands: pair(m.grips), pegs: true, cruiser: m.cruiser };
   }
   const s = bike.scale;
   const pedal = (turn: number, side: number) => new THREE.Vector3(
@@ -138,6 +149,7 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
   group.name = bike.name;
   const visual = new THREE.Group();
   visual.name = 'motorcycle-bank';
+  if (options.onStand) visual.rotation.x = -STAND_LEAN;
   group.add(visual);
   for (const part of bike.parts) {
     const material = options.paint === undefined || Array.isArray(part.material) ? part.material : repaint(part.material, options.paint);
@@ -205,6 +217,8 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
 
 export function loadKawasakiNinja(): Promise<void> { return loadBike(NINJA); }
 export function createKawasakiNinja(createShadow: () => THREE.Mesh): THREE.Group | null { return createBike(NINJA, createShadow); }
+export function loadRidgeback(): Promise<void> { return loadBike(RIDGEBACK); }
+export function createRidgeback(createShadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null { return createBike(RIDGEBACK, createShadow, options); }
 export function loadGigantRoad(): Promise<void> { return loadBike(GIGANT); }
 /**
  * The Gigant Road's parts as loaded (+X forward, Y up, ground at 0, in model units: GIGANT_SCALE cells
@@ -227,5 +241,5 @@ function rigFor(bike: BikeModel, crank: number, at: THREE.Vector3, yaw = 0): Bik
  */
 export function riderRig(rig: BikeRig, at: THREE.Vector3, yaw = 0): BikeRig {
   const into = (p: THREE.Vector3) => p.clone().sub(at).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
-  return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])], pegs: rig.pegs };
+  return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])], pegs: rig.pegs, cruiser: rig.cruiser };
 }

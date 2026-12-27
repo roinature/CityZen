@@ -168,6 +168,16 @@ export const MODEL_LAMPS: Record<string, Layout> = {
     frontX: 0.14, rearX: -0.14, width: 0.114, length: 0.28,
     single: true,
   }),
+  // Ridgeback 1200: one headlight in the cowl, a tail blade on the mudguard, signals on short stalks.
+  'ridgeback-1200': mirrored({
+    head: { x: 0.0806, y: 0.1056, z: 0, w: 0.0175, h: 0.012 },
+    tail: { x: -0.1375, y: 0.0637, z: 0, w: 0.0125, h: 0.004 },
+    frontSignal: { x: 0.0655, y: 0.1028, z: -0.0199, w: 0.004, h: 0.004 },
+    rearSignal: { x: -0.1245, y: 0.0682, z: -0.0187, w: 0.004, h: 0.004 },
+    lampW: 0.0175, lampH: 0.012, lampD: 0.004, signalW: 0.004,
+    frontX: 0.14, rearX: -0.14, width: 0.134, length: 0.28,
+    single: true,
+  }),
   // Articulated DAF XF: headlights on the tractor cab; tail & rear signals in trailerPivot space so they bend with the trailer.
   'daf-xf-2013': mirrored({
     head: { x: 0.1765, y: 0.05, z: -0.06, w: 0.03, h: 0.012 },

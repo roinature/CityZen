@@ -1,0 +1,52 @@
+{
+  "name": "Ridgeback 1200",
+  "source": "scripts/build-ridgeback.mjs (original design, modelled in code)",
+  "triangles": 43064,
+  "bytes": 298124,
+  "metres": [
+    2.32,
+    1.154,
+    1.117
+  ],
+  "axis": "Y-up, +X nose, grounded, unit length",
+  "unit": {
+    "perMetre": 0.4311,
+    "frontAxle": [
+      0.3569,
+      0.1448,
+      0
+    ],
+    "frontRadius": 0.1423,
+    "rearAxle": [
+      -0.3415,
+      0.1427,
+      0
+    ],
+    "rearRadius": 0.1401,
+    "grip": [
+      0.1163,
+      0.453,
+      0.1724
+    ],
+    "peg": [
+      0.1693,
+      0.1211,
+      0.097
+    ],
+    "saddle": [
+      -0.1259,
+      0.3246,
+      0
+    ],
+    "headlight": [
+      0.2879,
+      0.3789,
+      0
+    ],
+    "tail": [
+      -0.4845,
+      0.2252,
+      0
+    ]
+  }
+}

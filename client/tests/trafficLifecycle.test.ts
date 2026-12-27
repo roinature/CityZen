@@ -149,7 +149,7 @@ test('traffic faces forward through dead-end turnarounds over repeated trips',()
     const f=fixture();
     f.state.buildings=f.state.buildings.filter((b:any)=>b.position.z===10);
     f.manager.clear();
-    for(const model of ['pickup','cheetah','mini','civic','fiesta','kansai','kawasaki'])f.m[`${model}Status`]='failed';
+    for(const model of ['pickup','cheetah','mini','civic','fiesta','kansai','kawasaki','ridgeback'])f.m[`${model}Status`]='failed';
     f.manager.update(dt,f.state);
     const net=f.m.network;
     const trip=f.m.planTrip(net,net.tileAt(24,10),[0],net.tileAt(4,10),{x:24.5,z:10.75,yaw:0});
