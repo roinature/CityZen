@@ -4,6 +4,7 @@ import { hasAirport, loadAirport } from './Airport.js';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
+import { getActiveDLCBuildingModel, hasLoadedDLCBuildingModel, loadDLCBuildingModel } from './DLCBuildingModels.js';
 
 /** Service buildings that replace or enhance their procedural models once their assets arrive. */
 const IMPORTED: Partial<Record<BuildingType, { ready: () => boolean; load: () => Promise<void> }>> = {
@@ -18,10 +19,16 @@ const LAST_RETRY_MS = 60_000;
 const requests = new Map<BuildingType, Promise<void>>();
 
 /** Whether all imported parts of a building are ready. */
-export const isBuildingModelReady = (type: BuildingType): boolean => IMPORTED[type]?.ready() ?? true;
+export const isBuildingModelReady = (type: BuildingType): boolean => {
+  if (getActiveDLCBuildingModel(type)) return hasLoadedDLCBuildingModel(type);
+  return IMPORTED[type]?.ready() ?? true;
+};
 
 /** Fetch a building's imported model, retrying until it arrives. */
 export function loadBuildingModel(type: BuildingType): Promise<void> {
+  if (getActiveDLCBuildingModel(type)) {
+    return loadDLCBuildingModel(type).then(() => undefined);
+  }
   const model = IMPORTED[type];
   // Node-side tests do not fetch browser assets.
   if (!model || model.ready() || typeof window === 'undefined') return Promise.resolve();

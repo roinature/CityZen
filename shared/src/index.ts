@@ -42,6 +42,8 @@ export type {
   CulturePalette,
   CultureEraRules,
   CultureBuildingOverride,
+  CultureToolbar,
+  CultureToolbarGroup,
   CultureModelSpec,
   BillboardAdEntry,
   CultureConfig,

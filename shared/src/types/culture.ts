@@ -53,7 +53,27 @@ export interface CultureEraRules {
 export interface CultureBuildingOverride {
   label?: string;
   description?: string;
+  /** Name of a toolbar icon drawn for historical eras (see client/src/ui/EraIcons.ts). */
+  icon?: string;
   disabled?: boolean;
+}
+
+/** A group of the build toolbar as an era has it. */
+export interface CultureToolbarGroup {
+  label: string;
+  /** Name of a toolbar icon, as in CultureBuildingOverride. */
+  icon?: string;
+  types: BuildingType[];
+}
+
+/** How an era arranges the build toolbar. Buildings it does not place stay in their usual group. */
+export interface CultureToolbar {
+  /** Groups of the main rail by their usual name: Roads, Rail, Zones, Parks, Stunts, Waterfront or Services. */
+  categories?: Partial<Record<string, Partial<CultureToolbarGroup>>>;
+  /** Groups under Services, in order, ahead of the usual ones. */
+  services?: Array<CultureToolbarGroup & { id: string }>;
+  /** Names of the utility layers. */
+  layers?: Partial<Record<'power' | 'water' | 'sewage', string>>;
 }
 
 export interface CultureModelSpec {
@@ -62,10 +82,12 @@ export interface CultureModelSpec {
   description?: string;
   /** Relative path to a .glb/.gltf inside the DLC cart. */
   file: string;
-  /** Lot footprint in CityZen grid cells (defaults to 3x3). */
+  /** Lot footprint in CityZen grid cells (defaults to 3x3 for residential). */
   footprint?: { w: number; d: number };
-  /** Currently supports "residential" (default). */
-  kind?: 'residential';
+  /** "residential" (default) spawns in residential zones; "building" replaces a specific BuildingType. */
+  kind?: 'residential' | 'building';
+  /** When kind is "building", the BuildingType this model replaces (e.g. "tour_stadium"). */
+  buildingType?: BuildingType;
 }
 
 /** A billboard ad image entry in a DLC cart: either a relative image path or an explicit spec. */
@@ -105,6 +127,8 @@ export interface CultureConfig {
   disabledBuildings?: BuildingType[];
   /** Per-building display name / description / disable overrides. */
   buildingOverrides?: Partial<Record<BuildingType, CultureBuildingOverride>>;
+  /** The build toolbar as this era has it. */
+  toolbar?: CultureToolbar;
   /**
    * When true, medium-density residential complexes draw exclusively from this culture's
    * registered models rather than mixing in built-in modern complexes.

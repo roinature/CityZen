@@ -37,6 +37,7 @@ import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -980,7 +981,8 @@ export class CityRenderer {
       const superyachtAccess = grid && hasMarinaSuperyachtAccess(grid, building);
       const eraRules = getActiveCulture().rules;
       const waterVariant = `${Number(Boolean(eraRules?.aqueducts))}${Number(Boolean(eraRules?.waterWheels))}`;
-      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}`;
+      const dlcOverrideId = getActiveDLCBuildingModel(building.type)?.id ?? '';
+      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {

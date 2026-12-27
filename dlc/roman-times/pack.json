@@ -42,6 +42,9 @@
       "aqueductModel": "models/aqueduct/aqueduct.glb",
       "disabledBuildings": [
         "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
         "road_roundabout_highway",
         "rail_track",
         "rail_electrified",
@@ -73,162 +76,295 @@
         "trans_small_airport",
         "trans_airport",
         "health_research_center",
-        "tour_amusement"
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
       ],
+      "toolbar": {
+        "categories": {
+          "Roads": { "label": "Viae (Roads)", "icon": "paved-road" },
+          "Zones": { "label": "City Quarters", "icon": "insula" },
+          "Parks": { "label": "Horti (Gardens)", "icon": "garden" },
+          "Waterfront": { "label": "River & Harbor", "icon": "galley", "types": ["waterfront_dock", "trans_harbor"] },
+          "Services": { "label": "Public Works", "icon": "temple" }
+        },
+        "services": [
+          { "id": "water", "label": "Aqueducts & Water", "icon": "aqueduct", "types": ["utility_water_pipe", "water_pump_station", "water_tower", "water_treatment"] },
+          { "id": "sewage", "label": "Cloacae (Sewers)", "icon": "vault", "types": ["utility_sewage_pipe", "sewage_pump_station", "water_sewage_plant"] },
+          { "id": "forum", "label": "Forum & Law", "icon": "curia", "types": ["gov_city_hall", "gov_courthouse", "gov_parliament", "tour_museum"] },
+          { "id": "temples", "label": "Temples & Monuments", "icon": "triumphal-arch", "types": ["tour_landmark", "gov_monument", "art_sculpture_park", "art_gallery"] },
+          { "id": "games", "label": "Games & Theater", "icon": "amphitheatre", "types": ["tour_stadium", "art_theater", "art_concert_hall"] },
+          { "id": "cohorts", "label": "Urban Cohorts", "icon": "scutum", "types": ["police_station", "police_hq", "police_jail", "police_academy"] },
+          { "id": "vigiles", "label": "Vigiles (Fire Watch)", "icon": "bucket", "types": ["fire_station", "fire_hq", "fire_training"] },
+          { "id": "medicine", "label": "Medicine & Burial", "icon": "asclepius", "types": ["health_clinic", "health_hospital", "health_cemetery"] },
+          { "id": "learning", "label": "Schools & Libraries", "icon": "scroll", "types": ["edu_elementary", "edu_high_school", "edu_university", "edu_library"] }
+        ],
+        "layers": { "water": "Aqueducts & Water", "sewage": "Cloacae (Sewers)" }
+      },
       "buildingOverrides": {
+        "zone_residential": {
+          "label": "Insulae & Domus",
+          "icon": "insula",
+          "description": "Apartment blocks for the many, courtyard houses for the few."
+        },
+        "zone_commercial": {
+          "label": "Tabernae",
+          "icon": "taberna",
+          "description": "Street-front shops, taverns and market stalls."
+        },
+        "zone_industrial": {
+          "label": "Fabricae",
+          "icon": "workshop",
+          "description": "Potteries, smithies, fulleries and brickyards."
+        },
+        "zone_agriculture": {
+          "label": "Villa Rustica",
+          "icon": "wheat",
+          "description": "Country estates growing grain and raising livestock."
+        },
         "road_dirt": {
           "label": "Via Glareata",
+          "icon": "gravel-road",
           "description": "Compacted gravel Roman country road."
         },
         "road_street": {
           "label": "Via Strata",
+          "icon": "paved-road",
           "description": "Paved basalt cobblestone street."
         },
         "road_avenue": {
           "label": "Via Consularis",
+          "icon": "consular-road",
           "description": "Grand imperial thoroughfare lined with colonnades."
         },
         "utility_water_pipe": {
           "label": "Roman Aqueduct",
+          "icon": "aqueduct",
           "description": "Arched stone aqueduct carrying fresh spring water across the city."
         },
         "water_tower": {
           "label": "Castellum Aquae",
+          "icon": "cistern",
           "description": "Elevated stone aqueduct cistern distributing water to nearby insulae."
         },
         "water_pump_station": {
           "label": "Water Wheel (Noria)",
+          "icon": "water-wheel",
           "description": "River-driven timber water wheel lifting water into the aqueduct network without electricity."
         },
         "water_treatment": {
           "label": "Piscina Limaria",
+          "icon": "settling-basin",
           "description": "Terraced stone settling basin that clarifies aqueduct water."
         },
         "utility_sewage_pipe": {
           "label": "Cloaca Drain",
+          "icon": "drain",
           "description": "Vaulted stone drainage channel carrying waste away from the streets."
         },
         "sewage_pump_station": {
           "label": "Cloaca Outfall",
+          "icon": "outfall",
           "description": "Stone outfall conduit flushing city drains into the river."
         },
         "water_sewage_plant": {
           "label": "Cloaca Maxima",
+          "icon": "vault",
           "description": "Monumental vaulted sewer network keeping dense Roman quarters clean."
         },
         "park": {
           "label": "Horti & Piazza",
+          "icon": "garden",
           "description": "Shaded cypress garden and stone courtyard."
         },
         "police_station": {
           "label": "Cohortes Urbanae",
+          "icon": "scutum",
           "description": "Urban watch post keeping order in the streets."
         },
         "police_hq": {
           "label": "Castra Praetoria",
+          "icon": "castra",
           "description": "Praetorian garrison commanding city security."
         },
         "police_jail": {
           "label": "Carcer",
+          "icon": "prison",
           "description": "Stone holding prison."
         },
         "police_academy": {
           "label": "Campus Martius",
+          "icon": "swords",
           "description": "Training grounds for urban cohorts."
         },
         "fire_station": {
           "label": "Vigiles Watch",
+          "icon": "bucket",
           "description": "Night watchmen with buckets and siphons fighting insula fires."
         },
         "fire_hq": {
           "label": "Prefecture of the Vigiles",
+          "icon": "watch-barracks",
           "description": "Central fire-brigade barracks."
         },
         "fire_training": {
           "label": "Vigiles Drill Yard",
+          "icon": "siphon",
           "description": "Bucket-brigade and siphon drill yard."
         },
         "edu_elementary": {
           "label": "Ludus Litterarius",
+          "icon": "wax-tablet",
           "description": "Primary school for reading, writing, and reckoning."
         },
         "edu_high_school": {
           "label": "Grammaticus School",
+          "icon": "scroll",
           "description": "Classical grammar, history, and literature hall."
         },
         "edu_university": {
           "label": "Athenaeum",
+          "icon": "owl",
           "description": "Imperial academy of rhetoric, law, and philosophy."
         },
         "edu_library": {
           "label": "Bibliotheca",
+          "icon": "scroll-rack",
           "description": "Scroll library housing Latin and Greek works."
         },
         "gov_city_hall": {
           "label": "Curia & Forum",
+          "icon": "curia",
           "description": "Civic council hall at the heart of the Roman civitas."
         },
         "gov_courthouse": {
           "label": "Basilica",
+          "icon": "scales",
           "description": "Colonnaded hall of Roman magistrates and law."
         },
         "gov_parliament": {
           "label": "Senate House",
+          "icon": "laurel",
           "description": "Grand chamber of senators and imperial decrees."
         },
         "gov_monument": {
           "label": "Triumphal Arch",
+          "icon": "triumphal-arch",
           "description": "Carved marble arch celebrating civic glory."
         },
         "tour_landmark": {
           "label": "Temple of Jupiter",
+          "icon": "temple",
           "description": "Monumental marble temple crowning the city skyline."
         },
         "tour_museum": {
           "label": "Tabularium",
+          "icon": "archive",
           "description": "Imperial archive and gallery of trophies."
         },
         "tour_stadium": {
           "label": "Colosseum",
+          "icon": "amphitheatre",
           "description": "Grand stone amphitheater hosting games and spectacles."
         },
         "trans_harbor": {
           "label": "Portus Romanus",
+          "icon": "galley",
           "description": "Stone merchant harbor for grain ships and galleys."
         },
         "health_clinic": {
           "label": "Medicus Practice",
+          "icon": "asclepius",
           "description": "Local Roman physician and herbalist."
         },
         "health_hospital": {
           "label": "Valetudinarium",
+          "icon": "valetudinarium",
           "description": "Roman healing hall and bathhouse infirmary."
         },
         "health_cemetery": {
           "label": "Necropolis",
+          "icon": "tomb",
           "description": "Roadside stone tombs and cypress memorial grove."
         },
         "art_gallery": {
           "label": "Portico of Statues",
+          "icon": "bust",
           "description": "Colonnaded gallery of marble sculptures and mosaics."
         },
         "art_theater": {
           "label": "Roman Theater",
+          "icon": "theatre-mask",
           "description": "Semicircular stone theater for drama and comedy."
         },
         "art_concert_hall": {
           "label": "Odeon",
+          "icon": "lyre",
           "description": "Roofed stone hall for music and poetry recitals."
         },
         "art_sculpture_park": {
           "label": "Forum of Statues",
+          "icon": "statue",
           "description": "Open marble plaza adorned with civic statuary."
         },
         "waterfront_dock": {
           "label": "River Quay",
+          "icon": "amphora",
           "description": "Stone mooring quay for river barges and galleys."
         }
-      }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "insula",
+          "name": "Roman Insula",
+          "description": "Four-story travertine and ochre apartment block with ground-floor tabernae and an inner courtyard.",
+          "file": "models/insula.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "domus",
+          "name": "Roman Domus",
+          "description": "Peristyle courtyard townhouse centered around a marble impluvium reflecting pool.",
+          "file": "models/domus.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "villa",
+          "name": "Roman Villa",
+          "description": "Grand patrician estate with a colonnaded portico, cypress gardens, and marble pool.",
+          "file": "models/villa.glb",
+          "footprint": { "w": 4, "d": 4 },
+          "kind": "residential"
+        },
+        {
+          "id": "colosseum",
+          "name": "Colosseum",
+          "description": "Three-tier elliptical travertine Roman amphitheater.",
+          "file": "models/colosseum.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "temple-of-jupiter",
+          "name": "Temple of Jupiter",
+          "description": "Hexastyle marble temple on a raised travertine podium.",
+          "file": "models/temple-of-jupiter.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "curia-forum",
+          "name": "Curia & Forum",
+          "description": "Roman Senate and civic council hall fronting a paved marble forum and rostra.",
+          "file": "models/curia-forum.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        }
+      ]
     }
   ]
 }

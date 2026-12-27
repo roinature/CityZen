@@ -33,6 +33,7 @@ const {
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { floraFor } = await import('../src/world/Flora.ts');
 const { buildServiceModelMesh } = await import('../src/world/ServiceModels.ts');
+const { getActiveDLCBuildingModel } = await import('../src/world/DLCBuildingModels.ts');
 const {
   getDLCResidentialModelIds,
   isExclusiveCultureResidentialMode,
@@ -255,5 +256,36 @@ describe('Year & Culture DLC support', () => {
     assert.equal(rome?.aqueductModel, 'models/aqueduct/aqueduct.glb');
     assert.equal(getCultureBuildingLabel(BuildingType.UTILITY_WATER_PIPE, 'Water Pipe', rome), 'Roman Aqueduct');
     assert.equal(getCultureBuildingLabel(BuildingType.WATER_PUMP_STATION, 'Water Pump Station', rome), 'Water Wheel (Noria)');
+
+    // Verify all bundled Roman GLB models exist and have valid glTF binary headers
+    assert.ok(Array.isArray(rome.buildings) && rome.buildings.length >= 6);
+    for (const spec of rome.buildings) {
+      const glbBytes = await readFile(new URL(`../../dlc/roman-times/${spec.file}`, import.meta.url));
+      assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', `${spec.file} should be a valid binary GLB`);
+    }
+
+    // Verify culture-scoped BuildingType overrides mount, filter by active culture, and unmount cleanly
+    const manager = new DLCManager({
+      fetchFn: (async () => new Response(packRaw, { status: 200 })) as unknown as typeof fetch,
+    });
+    await manager.mount({
+      id: 'dev-roman-times',
+      title: 'Imperial Rome',
+      base: '/__dev_dlc/roman-times/',
+      files: ['pack.json', ...rome.buildings.map((b: { file: string }) => b.file)],
+    });
+    const fullCultureId = 'dev-roman-times:imperial-rome';
+
+    setActiveCulture(DEFAULT_CULTURE_ID);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM), undefined);
+
+    setActiveCulture(fullCultureId);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullCultureId}:colosseum`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullCultureId}:temple-of-jupiter`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL)?.id, `${fullCultureId}:curia-forum`);
+    assert.equal(getDLCResidentialModelIds().length, 3);
+
+    await manager.unmount('dev-roman-times');
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM), undefined);
   });
 });

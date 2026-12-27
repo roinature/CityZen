@@ -1,4 +1,4 @@
-import type { BillboardAdEntry, CultureConfig } from '@cityzen/shared';
+import type { BillboardAdEntry, BuildingType, CultureConfig } from '@cityzen/shared';
 import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
 import {
   registerDLCBillboardAd,
@@ -9,6 +9,10 @@ import {
   registerCityStyle,
   unregisterCityStyle,
 } from '../world/CityStyle.js';
+import {
+  registerDLCBuildingModel,
+  unregisterDLCBuildingModel,
+} from '../world/DLCBuildingModels.js';
 import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
@@ -48,8 +52,10 @@ export interface DLCBuildingSpec {
   file: string;
   /** Lot footprint in CityZen grid cells (defaults to 3x3). */
   footprint?: { w: number; d: number };
-  /** Currently supports "residential" (default). */
-  kind?: 'residential';
+  /** "residential" (default) or "building" (replaces a specific BuildingType). */
+  kind?: 'residential' | 'building';
+  /** When kind is "building", the BuildingType this GLB replaces. */
+  buildingType?: BuildingType;
   /** Optional culture id this building belongs to (defaults to global). */
   cultureId?: string;
 }
@@ -98,6 +104,7 @@ interface MountedRecord {
   dlc: PngCartDLC;
   pack: CityZenDLCPack;
   residentialIds: string[];
+  buildingModelIds: string[];
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
@@ -170,6 +177,7 @@ export class DLCManager {
     }
     const pack = await this.readPack(dlc);
     const residentialIds: string[] = [];
+    const buildingModelIds: string[] = [];
     const billboardAdIds: string[] = [];
     const cultureIds: string[] = [];
     const styleIds: string[] = [];
@@ -202,7 +210,10 @@ export class DLCManager {
       const scopedCulture = b.cultureId
         ? (b.cultureId.includes(':') ? b.cultureId : `${dlc.id}:${b.cultureId}`)
         : undefined;
-      if (!b.kind || b.kind === 'residential') {
+      if (b.kind === 'building' && b.buildingType) {
+        registerDLCBuildingModel(fullId, b.buildingType, url, scopedCulture);
+        buildingModelIds.push(fullId);
+      } else if (!b.kind || b.kind === 'residential') {
         registerDLCResidentialModel(fullId, url, footprint, scopedCulture);
         residentialIds.push(fullId);
       }
@@ -231,7 +242,10 @@ export class DLCManager {
         const fullModelId = `${fullCultureId}:${b.id}`;
         const url = resolveDLCUrl(dlc.base, b.file);
         const footprint = b.footprint ?? { w: 3, d: 3 };
-        if (!b.kind || b.kind === 'residential') {
+        if (b.kind === 'building' && b.buildingType) {
+          registerDLCBuildingModel(fullModelId, b.buildingType, url, fullCultureId);
+          buildingModelIds.push(fullModelId);
+        } else if (!b.kind || b.kind === 'residential') {
           registerDLCResidentialModel(fullModelId, url, footprint, fullCultureId);
           residentialIds.push(fullModelId);
         }
@@ -292,7 +306,7 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds, billboardAdIds, cultureIds, styleIds };
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, billboardAdIds, cultureIds, styleIds };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
@@ -358,6 +372,9 @@ export class DLCManager {
     }
     for (const id of record.residentialIds) {
       unregisterDLCResidentialModel(id);
+    }
+    for (const id of record.buildingModelIds) {
+      unregisterDLCBuildingModel(id);
     }
     for (const id of record.billboardAdIds) {
       unregisterDLCBillboardAd(id);

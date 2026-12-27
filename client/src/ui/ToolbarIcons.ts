@@ -1,6 +1,6 @@
 import { BuildingType, ZoneDensity } from '@cityzen/shared';
 
-function svg(body: string, viewBox = '0 0 24 24'): string {
+export function svg(body: string, viewBox = '0 0 24 24'): string {
   return `<svg class="toolbar-svg" viewBox="${viewBox}" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 

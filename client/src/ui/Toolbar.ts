@@ -1,18 +1,16 @@
 import {
   formatMoney, FARM_USES, type FarmUse,
-  BuildingType, BUILDING_DEFS, INFRA_CATEGORIES, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
+  BuildingType, BUILDING_DEFS, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
   ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
-  getCultureBuildingLabel, isBuildingAllowedInCulture,
-  type CultureConfig, type InfraCategory, type ZoneType,
+  getCultureBuildingLabel,
+  type CultureConfig, type ZoneType,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import {
   AUTO_STUNT_ICON,
-  CATEGORY_ICONS,
-  SERVICE_CATEGORY_ICONS,
-  getBuildingSvgIcon,
   getDensityIcon,
 } from './ToolbarIcons.js';
+import { buildCategories, getCultureBuildingIcon, serviceCategories, type ToolbarGroup } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
@@ -37,10 +35,6 @@ const CATEGORIES: readonly MainCategory[] = [
   { label: 'Waterfront', types: INFRA_WATERFRONT_TYPES },
   { label: 'Services', types: [] },
 ];
-
-const SERVICE_CATEGORIES: readonly InfraCategory[] = INFRA_CATEGORIES.filter(
-  (category) => category.id !== 'waterfront',
-);
 
 const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
   { density: ZoneDensity.LOW, label: 'Low Density' },
@@ -92,6 +86,9 @@ export class Toolbar {
   private openServiceId: string | null = null;
   private openZoneType: BuildingType | null = null;
   private culture: CultureConfig | null = null;
+  /** The groups as the era has them. */
+  private categories: ToolbarGroup[] = buildCategories(CATEGORIES, null);
+  private services: ToolbarGroup[] = serviceCategories(null);
 
   constructor(
     parent: HTMLElement,
@@ -121,25 +118,24 @@ export class Toolbar {
     categories.setAttribute('role', 'group');
     categories.setAttribute('aria-label', 'Build categories');
 
-    for (const category of CATEGORIES) {
+    for (const { label: id } of CATEGORIES) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.innerHTML = CATEGORY_ICONS[category.label] ?? '';
-      btn.setAttribute('aria-label', category.label);
       btn.setAttribute('aria-controls', 'build-catalog-l2');
       btn.setAttribute('aria-expanded', 'false');
-      btn.dataset.tooltipTitle = category.label;
       btn.addEventListener('click', () => {
-        if (this.openCategory === category.label) {
+        if (this.openCategory === id) {
           this.close();
           return;
         }
-        this.showCategory(category);
+        const category = this.categories.find(c => c.id === id);
+        if (category) this.showCategory(category);
       });
       categories.appendChild(btn);
-      this.categoryButtons.set(category.label, btn);
+      this.categoryButtons.set(id, btn);
     }
+    this.syncCategoryButtons();
 
     const sep2 = document.createElement('div');
     sep2.className = 'build-rail-sep';
@@ -189,6 +185,12 @@ export class Toolbar {
         subEl.textContent = sub;
         this.tooltip.appendChild(subEl);
       }
+      if (target.dataset.tooltipDesc) {
+        const descEl = document.createElement('span');
+        descEl.className = 'build-tooltip-desc';
+        descEl.textContent = target.dataset.tooltipDesc;
+        this.tooltip.appendChild(descEl);
+      }
       this.tooltip.hidden = false;
 
       const rect = target.getBoundingClientRect();
@@ -233,10 +235,10 @@ export class Toolbar {
     if (this.activeType && isZone(this.activeType)) this.onZonesClosed?.();
   }
 
-  private showCategory(category: MainCategory): void {
-    if (category.label !== 'Zones') this.dropZoneTool();
+  private showCategory(category: ToolbarGroup): void {
+    if (category.id !== 'Zones') this.dropZoneTool();
     this.onOpen?.();
-    this.openCategory = category.label;
+    this.openCategory = category.id;
     this.openServiceId = null;
     this.openZoneType = null;
     this.level2Rail.hidden = false;
@@ -247,20 +249,20 @@ export class Toolbar {
     this.autoStuntBtn = null;
     this.updateCategories();
 
-    if (category.label === 'Services') {
+    if (category.id === 'Services') {
       this.renderServiceCategories();
       if (this.activeType) {
-        const activeService = SERVICE_CATEGORIES.find((s) => s.types.includes(this.activeType!));
+        const activeService = this.services.find((s) => s.types.includes(this.activeType!));
         if (activeService) this.showServiceCategory(activeService);
       }
       return;
     }
 
     this.renderBuildings(this.level2Rail, category.types);
-    if (category.label === 'Stunts' && this.onAutoStunt) {
+    if (category.id === 'Stunts' && this.onAutoStunt) {
       this.prependAutoStuntAction(this.level2Rail);
     }
-    if (category.label === 'Zones' && this.activeType && isZone(this.activeType)) {
+    if (category.id === 'Zones' && this.activeType && isZone(this.activeType)) {
       this.showZoneDensities(this.activeType);
     }
   }
@@ -316,16 +318,16 @@ export class Toolbar {
     this.serviceButtons.clear();
     this.itemButtons.clear();
 
-    for (const service of SERVICE_CATEGORIES) {
+    for (const service of this.services) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.innerHTML = SERVICE_CATEGORY_ICONS[service.id] ?? '';
+      btn.innerHTML = service.icon;
       btn.setAttribute('aria-label', service.label);
       btn.setAttribute('aria-controls', 'build-catalog-l3');
       btn.setAttribute('aria-expanded', String(this.openServiceId === service.id));
       btn.dataset.tooltipTitle = service.label;
-      btn.dataset.tooltipSub = `${service.types.length} buildings`;
+      btn.dataset.tooltipSub = `${service.types.length} building${service.types.length === 1 ? '' : 's'}`;
       btn.addEventListener('click', () => {
         if (this.openServiceId === service.id) {
           this.closeLevel3();
@@ -339,7 +341,7 @@ export class Toolbar {
     this.level2Rail.scrollTop = 0;
   }
 
-  private showServiceCategory(service: InfraCategory): void {
+  private showServiceCategory(service: ToolbarGroup): void {
     this.openServiceId = service.id;
     this.openZoneType = null;
     this.densityButtons.clear();
@@ -350,7 +352,7 @@ export class Toolbar {
   }
 
   private showZoneDensities(zoneType: BuildingType): void {
-    const def = BUILDING_DEFS[zoneType];
+    const zoneLabel = getCultureBuildingLabel(zoneType, BUILDING_DEFS[zoneType].label, this.culture);
     this.openZoneType = zoneType;
     this.openServiceId = null;
     this.level3Rail.hidden = false;
@@ -390,13 +392,13 @@ export class Toolbar {
       btn.style.setProperty('--btn-accent', getZoneColor(zoneType as ZoneType, density));
       btn.innerHTML = getDensityIcon(density);
       const cost = formatMoney(ZONE_DENSITY_COSTS[density]);
-      btn.setAttribute('aria-label', `${def.label} — ${label} (${cost})`);
+      btn.setAttribute('aria-label', `${zoneLabel} — ${label} (${cost})`);
       btn.setAttribute(
         'aria-pressed',
         String(this.activeType === zoneType && this.activeDensity === density),
       );
       btn.dataset.tooltipTitle = label;
-      btn.dataset.tooltipSub = `${def.label} · ${cost}`;
+      btn.dataset.tooltipSub = `${zoneLabel} · ${cost}`;
 
       btn.addEventListener('click', () => {
         if (isClickBlocked(btn)) return;
@@ -419,16 +421,47 @@ export class Toolbar {
     this.syncZoneExpanded();
   }
 
+  /** Rearranges the toolbar for an era: its own groups, names and icons, and nothing it lacks. */
   setCulture(culture: CultureConfig | null): void {
+    if (this.culture === culture) return;
     this.culture = culture;
-    if (this.openCategory) {
-      const cat = CATEGORIES.find(c => c.label === this.openCategory);
-      if (cat && cat.types.length > 0) {
-        this.renderBuildings(this.level2Rail, cat.types);
-      } else if (this.openServiceId) {
-        const svc = SERVICE_CATEGORIES.find(s => s.id === this.openServiceId);
-        if (svc) this.renderBuildings(this.level3Rail, svc.types);
-      }
+    this.categories = buildCategories(CATEGORIES, culture);
+    this.services = serviceCategories(culture);
+    this.syncCategoryButtons();
+    this.hideTooltip();
+    if (!this.openCategory) return;
+
+    // Draw what is open again, as far as the era still has it.
+    const category = this.categories.find(c => c.id === this.openCategory);
+    if (!category || this.isEmpty(category)) {
+      this.close();
+      return;
+    }
+    const serviceId = this.openServiceId, zone = this.openZoneType;
+    this.closeLevel3();
+    if (category.id === 'Services') {
+      this.renderServiceCategories();
+      const service = this.services.find(s => s.id === serviceId);
+      if (service) this.showServiceCategory(service);
+      return;
+    }
+    this.renderBuildings(this.level2Rail, category.types);
+    if (category.id === 'Stunts' && this.onAutoStunt) this.prependAutoStuntAction(this.level2Rail);
+    if (zone && category.types.includes(zone)) this.showZoneDensities(zone);
+  }
+
+  private isEmpty(category: ToolbarGroup): boolean {
+    return category.id === 'Services' ? !this.services.length : !category.types.length;
+  }
+
+  private syncCategoryButtons(): void {
+    for (const category of this.categories) {
+      const btn = this.categoryButtons.get(category.id);
+      if (!btn) continue;
+      btn.hidden = this.isEmpty(category);
+      btn.innerHTML = category.icon;
+      btn.setAttribute('aria-label', category.label);
+      btn.dataset.tooltipTitle = category.label;
     }
   }
 
@@ -437,7 +470,6 @@ export class Toolbar {
     this.itemButtons.clear();
 
     for (const type of types) {
-      if (!isBuildingAllowedInCulture(type, this.culture)) continue;
       const def = BUILDING_DEFS[type];
       const label = getCultureBuildingLabel(type, def.label, this.culture);
       const btn = document.createElement('button');
@@ -447,8 +479,10 @@ export class Toolbar {
       btn.setAttribute('aria-pressed', String(this.activeType === type));
       btn.dataset.tooltipTitle = label;
       btn.dataset.tooltipSub = formatBuildingTooltipSub(type);
+      const description = this.culture?.buildingOverrides?.[type]?.description;
+      if (description) btn.dataset.tooltipDesc = description;
 
-      const customSvg = getBuildingSvgIcon(type);
+      const customSvg = getCultureBuildingIcon(type, this.culture);
       const iconPath = customSvg ? null : BuildingFactory.getBuildingIcon(type);
 
       if (customSvg) {
@@ -498,7 +532,7 @@ export class Toolbar {
   }
 
   showBuilding(type: BuildingType): void {
-    const direct = CATEGORIES.find((category) => category.types.includes(type));
+    const direct = this.categories.find((category) => category.types.includes(type));
     if (direct) {
       this.showCategory(direct);
       if (isZone(type)) {
@@ -508,8 +542,8 @@ export class Toolbar {
       return;
     }
 
-    const service = SERVICE_CATEGORIES.find((category) => category.types.includes(type));
-    const servicesMain = CATEGORIES.find((category) => category.label === 'Services');
+    const service = this.services.find((category) => category.types.includes(type));
+    const servicesMain = this.categories.find((category) => category.id === 'Services');
     if (!service || !servicesMain) return;
     this.showCategory(servicesMain);
     this.showServiceCategory(service);

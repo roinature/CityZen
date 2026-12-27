@@ -11,6 +11,7 @@
     "clean": "rm -rf shared/dist client/dist shared/tsconfig.tsbuildinfo",
     "build": "npm run clean && npm run build -w shared && npm run build -w client",
     "cart:build": "npm run build -w shared && VITE_CART=1 npm run build -w client",
+    "dlc:roman-models": "node scripts/build-roman-models.mjs",
     "dlc:pack": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs",
     "test": "npm run build -w shared && node --experimental-transform-types --no-warnings --test \"client/tests/*.test.ts\" \"shared/tests/*.test.ts\"",
     "lint": "eslint . --ext .ts",

@@ -1904,6 +1904,15 @@ body.in-city {
   line-height: 1.2;
 }
 
+.build-tooltip-desc {
+  max-width: 230px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--hud-text);
+  line-height: 1.35;
+  white-space: normal;
+}
+
 .finance-tax-controls {
   display: grid;
   gap: 6px;

@@ -12,6 +12,7 @@ import {
   type CultureEraRules, type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { createDLCBuildingModel, getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
 import { STEP_HEIGHT, type BuildingEntrance, type Obstacle } from './explore/ObstacleMap.js';
@@ -868,19 +869,22 @@ export function buildServiceModelMesh(
   const { w, d } = (resolvedFacing || railStation || isAirport(type) || type === BuildingType.TOUR_STADIUM)
     ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
+  const dlcModel = createDLCBuildingModel(type, w, d);
+  const hasDlcOverride = Boolean(getActiveDLCBuildingModel(type));
   if (railStation) {
     // Forecourt only: the track row itself is drawn by the railway, so the platform
     // track is the very same track as the line either side of the station.
     kit.box(w, 0.03, d - 1, style.concrete, 0, 0, 0.5);
-  } else if (!waterfront && (!OWN_GROUND.has(type) || useRomanWaterWheel)) {
+  } else if (!waterfront && (!OWN_GROUND.has(type) || useRomanWaterWheel || hasDlcOverride)) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  if (useRomanWaterWheel) buildRomanWaterWheel(kit, w, d);
+  if (dlcModel) kit.group.add(dlcModel);
+  else if (useRomanWaterWheel) buildRomanWaterWheel(kit, w, d);
   else if (useRomanAqueduct && type === BuildingType.WATER_TOWER) buildRomanCastellumAquae(kit);
   else if (useRomanAqueduct && type === BuildingType.WATER_TREATMENT) buildRomanSettlingBasin(kit, w, d);
   else if (type === BuildingType.WATERFRONT_MARINA) buildMaritimeModel(type, kit, w, d, superyachtAccess);
   else MODELS[type]?.(kit, w, d, level);
-  if (!railStation && !useRomanWaterWheel && !useRomanAqueduct && level > 0) TIERS[type]?.(kit, w, d, level);
+  if (!railStation && !dlcModel && !useRomanWaterWheel && !useRomanAqueduct && level > 0) TIERS[type]?.(kit, w, d, level);
   kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing, flipped);
   kit.group.scale.setScalar(CELL_SIZE);
   return kit.group;

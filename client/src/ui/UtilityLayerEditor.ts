@@ -14,15 +14,18 @@ import {
   getUtilityWarnings,
   waterCost,
   evaluateServiceCoverage,
+  getCultureBuildingLabel,
   getEffectiveSize,
   getServiceRadius,
   getServiceSeries,
   hasServiceRadius,
+  isBuildingAllowedInCulture,
   isRailTrack,
   isRoad,
   isUtilityConduit,
   isZone,
   type CityState,
+  type CultureConfig,
   type PlacedBuilding,
   type ServiceCoverageReport,
   type UtilityExportKind,
@@ -34,7 +37,8 @@ import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHapp
 import { isTransportType } from '../world/transportView.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
-import { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
+import { LAYER_ICONS, TOOL_ICONS } from './ToolbarIcons.js';
+import { getCultureBuildingIcon } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
@@ -147,9 +151,9 @@ function formatBuildingSpec(type: BuildingType): string {
   return parts.join(' · ');
 }
 
-function applyBuildingRoundIcon(btn: HTMLButtonElement, type: BuildingType): void {
+function applyBuildingRoundIcon(btn: HTMLButtonElement, type: BuildingType, culture: CultureConfig | null): void {
   const def = BUILDING_DEFS[type];
-  const customSvg = getBuildingSvgIcon(type);
+  const customSvg = getCultureBuildingIcon(type, culture);
   const iconPath = customSvg ? null : BuildingFactory.getBuildingIcon(type);
 
   if (customSvg) {
@@ -213,6 +217,7 @@ export class UtilityLayerEditor {
   private inspectorOpen = false;
   private lastState: CityState | null = null;
   private lastReport: UtilityGridReport | null = null;
+  private culture: CultureConfig | null = null;
 
   constructor(parent: HTMLElement, private readonly callbacks: UtilityLayerCallbacks) {
     this.root = document.createElement('div');
@@ -389,8 +394,58 @@ export class UtilityLayerEditor {
     return this.serviceFilter;
   }
 
+  /** Names the tools as the era does, and leaves out layers and tools it lacks, such as the power grid. */
+  setCulture(culture: CultureConfig | null): void {
+    if (this.culture === culture) return;
+    this.culture = culture;
+    this.tooltip.hidden = true;
+    for (const meta of LAYER_META) {
+      const btn = this.tabButtons.get(meta.id)!;
+      btn.hidden = !this.hasLayer(meta.id);
+      btn.dataset.tooltipTitle = this.layerTitle(meta.id);
+    }
+    if (!this.hasLayer(this.activeLayer)) {
+      this.callbacks.onSelectLayer('surface');
+    } else if (this.activeLayer === 'services') {
+      const lost = !this.serviceFilters().includes(this.serviceFilter);
+      this.renderServiceTools();
+      if (lost) {
+        this.setServiceFilter('happiness');
+        this.callbacks.onServiceFilter('happiness');
+      }
+    } else if (this.activeLayer === 'power' || this.activeLayer === 'water' || this.activeLayer === 'sewage') {
+      this.renderLayerTools(this.activeLayer);
+    }
+    if (!this.serviceFilters().includes(this.serviceFilter)) this.serviceFilter = 'happiness';
+  }
+
+  /** Whether the era has anything to build on a utility layer; the others are always there. */
+  private hasLayer(layer: MapLayer): boolean {
+    const types = LAYER_META.find(m => m.id === layer)!.types;
+    return !types.length || types.some(type => isBuildingAllowedInCulture(type, this.culture));
+  }
+
+  private layerTitle(layer: MapLayer): string {
+    const own = layer === 'power' || layer === 'water' || layer === 'sewage' ? this.culture?.toolbar?.layers?.[layer] : undefined;
+    return own ?? LAYER_META.find(m => m.id === layer)!.title;
+  }
+
+  private buildingLabel(type: BuildingType): string {
+    return getCultureBuildingLabel(type, BUILDING_DEFS[type].label, this.culture);
+  }
+
+  /** The buildings of a service that the era has. */
+  private serviceTypes(filter: Exclude<ServiceFilter, 'happiness'>): BuildingType[] {
+    return (Object.keys(SERVICE_RADIUS_DEFS) as BuildingType[])
+      .filter(t => SERVICE_RADIUS_DEFS[t]?.series === filter && isBuildingAllowedInCulture(t, this.culture));
+  }
+
+  private serviceFilters(): ServiceFilter[] {
+    return ['happiness', ...SERVICE_SERIES_ORDER.filter(series => this.serviceTypes(series).length > 0)];
+  }
+
   cycleLayer(): MapLayer {
-    const order: MapLayer[] = ['surface', 'power', 'water', 'sewage', 'services', 'transport'];
+    const order = LAYER_META.map(m => m.id).filter(id => this.hasLayer(id));
     const next = order[(order.indexOf(this.activeLayer) + 1) % order.length];
     this.callbacks.onSelectLayer(next);
     return next;
@@ -565,8 +620,7 @@ export class UtilityLayerEditor {
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-label', 'Services map view');
 
-    const filters: ServiceFilter[] = ['happiness', ...SERVICE_SERIES_ORDER];
-    for (const filter of filters) {
+    for (const filter of this.serviceFilters()) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn tool-round-btn-tinted service-filter-btn';
@@ -623,9 +677,7 @@ export class UtilityLayerEditor {
     group.replaceChildren();
     this.toolButtons.clear();
     const filter = this.serviceFilter;
-    const types = filter === 'happiness'
-      ? []
-      : (Object.keys(SERVICE_RADIUS_DEFS) as BuildingType[]).filter(t => SERVICE_RADIUS_DEFS[t]?.series === filter);
+    const types = filter === 'happiness' ? [] : this.serviceTypes(filter);
     group.hidden = types.length === 0;
     if (types.length === 0) return;
 
@@ -633,14 +685,14 @@ export class UtilityLayerEditor {
     sep.className = 'utility-rail-sep';
     group.appendChild(sep);
     for (const type of types) {
-      const def = BUILDING_DEFS[type];
+      const label = this.buildingLabel(type);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.setAttribute('aria-label', def.label);
-      btn.dataset.tooltipTitle = def.label;
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tooltipTitle = label;
       btn.dataset.tooltipSub = `${formatBuildingSpec(type)} · reach ${SERVICE_RADIUS_DEFS[type]!.radius}`;
-      applyBuildingRoundIcon(btn, type);
+      applyBuildingRoundIcon(btn, type, this.culture);
       btn.addEventListener('click', () => {
         if (!isClickBlocked(btn)) this.callbacks.onSelectBuilding(type, 'services');
       });
@@ -726,7 +778,7 @@ export class UtilityLayerEditor {
 
   private renderLayerTools(layer: Exclude<UtilityLayer, 'surface'>): void {
     const meta = LAYER_META.find(m => m.id === layer)!;
-    this.titleEl.textContent = meta.title;
+    this.titleEl.textContent = this.layerTitle(layer);
     this.titleEl.style.color = meta.accent;
 
     this.toolsRail.replaceChildren();
@@ -735,14 +787,15 @@ export class UtilityLayerEditor {
     this.serviceBuildings = null;
 
     for (const type of meta.types) {
-      const def = BUILDING_DEFS[type];
+      if (!isBuildingAllowedInCulture(type, this.culture)) continue;
+      const label = this.buildingLabel(type);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.setAttribute('aria-label', def.label);
-      btn.dataset.tooltipTitle = def.label;
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tooltipTitle = label;
       btn.dataset.tooltipSub = formatBuildingSpec(type);
-      applyBuildingRoundIcon(btn, type);
+      applyBuildingRoundIcon(btn, type, this.culture);
       btn.addEventListener('click', () => {
         if (!isClickBlocked(btn)) this.callbacks.onSelectBuilding(type, layer);
       });
@@ -754,11 +807,9 @@ export class UtilityLayerEditor {
     sep.className = 'utility-rail-sep';
     this.toolsRail.appendChild(sep);
 
-    const bulldozeLabel = layer === 'power'
-      ? 'Clear Power Line'
-      : layer === 'water'
-        ? 'Clear Water Pipe'
-        : 'Clear Sewage Pipe';
+    const bulldozeLabel = `Clear ${this.buildingLabel(layer === 'power'
+      ? BuildingType.UTILITY_POWER_LINE
+      : layer === 'water' ? BuildingType.UTILITY_WATER_PIPE : BuildingType.UTILITY_SEWAGE_PIPE)}`;
     this.bulldozeBtn = document.createElement('button');
     this.bulldozeBtn.type = 'button';
     this.bulldozeBtn.className = 'tool-round-btn utility-tool-bulldoze';
@@ -769,15 +820,14 @@ export class UtilityLayerEditor {
     this.bulldozeBtn.addEventListener('click', () => this.callbacks.onSelectBulldoze(layer));
     this.toolsRail.appendChild(this.bulldozeBtn);
 
-    this.appendInspectorButton(layer, meta.title);
+    this.appendInspectorButton(layer, this.layerTitle(layer));
   }
 
   private syncInspectorTooltip(): void {
     if (!this.inspectorBtn || this.activeLayer === 'surface') return;
-    const meta = LAYER_META.find(m => m.id === this.activeLayer)!;
     const tabBtn = this.tabButtons.get(this.activeLayer);
     const summaryLine = tabBtn?.dataset.tooltipSub?.replace(/ · Press L.*$/, '');
-    this.inspectorBtn.dataset.tooltipTitle = `${meta.title} Stats`;
+    this.inspectorBtn.dataset.tooltipTitle = `${this.layerTitle(this.activeLayer)} Stats`;
     this.inspectorBtn.dataset.tooltipSub = summaryLine
       ? `${summaryLine} · ${this.inspectorOpen ? 'Hide' : 'Details'}`
       : this.inspectorOpen ? 'Hide stats & legend' : 'Show stats & legend';

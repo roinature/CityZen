@@ -47,6 +47,8 @@ import {
   autoMaintenanceFor,
   type BusLine,
   type FarmUse,
+  type CultureConfig,
+  isBuildingAllowedInCulture,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -2614,6 +2616,14 @@ function gridShown(options: GameOptions): boolean {
   return options.showGrid && (!exploreMode.isActive() || exploreMode.isBuilding());
 }
 
+/** Shows the build menus as an era has them, and puts down a tool it lacks. */
+function syncBuildMenus(culture: CultureConfig): void {
+  const selected = buildMode.getSelectedType();
+  if (selected && !isBuildingAllowedInCulture(selected, culture)) setToolMode('pointer');
+  toolbar.setCulture(culture);
+  utilityLayerEditor.setCulture(culture);
+}
+
 function applyOptions(options: GameOptions): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
@@ -2629,7 +2639,7 @@ function applyOptions(options: GameOptions): void {
     cityState.eraRules = eraRules;
   }
   resourceBar.setCulture(activeCulture);
-  toolbar.setCulture(activeCulture);
+  syncBuildMenus(activeCulture);
 
   // Cars & boats
   const allowRoadVehicles = options.showCars && (eraRules?.roadVehicles ?? true);
@@ -2998,6 +3008,7 @@ if (import.meta.env.DEV) {
     .catch(() => { /* dev DLC middleware unavailable */ });
 }
 onActiveCultureChanged(active => {
+  syncBuildMenus(active);
   if (cityState) {
     cityState.cultureId = active.id;
     cityState.startYear = active.startYear;
