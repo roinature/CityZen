@@ -272,8 +272,12 @@ boatManager.setPierDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopA
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
 carManager.setCrossingClosedChecker((x, z) => trainManager.isCrossingClosed(x, z) || cityRenderer.isPedestrianCrossing(x, z));
+carManager.setTrainHulls(() => trainManager.getCarHulls());
 cityRenderer.setTraffic(() => carManager.getCars(), (x, z, alongX) => carManager.pedestrianSignal(x, z, alongX));
-cityRenderer.setStrikers(() => carManager.strikers(MIN_STRIKE_SPEED), hit => {
+cityRenderer.setStrikers(() => [
+  ...carManager.strikers(MIN_STRIKE_SPEED),
+  ...trainManager.getCarHulls().filter(h => h.speed >= MIN_STRIKE_SPEED),
+], hit => {
   if (!hit.shot) soundManager.triggerPedestrianHit(hit.strength);
   // Someone run down: the nearest ambulance and police crew are sent to the scene.
   if (carManager.reportAccident(hit.fallenId, hit.x, hit.z)) cityRenderer.awaitHelp(hit.fallenId);
@@ -298,7 +302,7 @@ const exploreMode = new ExploreMode(
 );
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
-exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets());
+exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets(), (dx, dz) => regionView.woodsObstaclesAt(dx, dz));
 exploreMode.setStreetBikes(cityRenderer.streetBikes());
 exploreMode.setAirTraffic(cityRenderer.airTraffic);
 // Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.

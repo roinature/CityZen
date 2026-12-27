@@ -11,6 +11,7 @@ import {
   type PlacedBuilding,
 } from '@cityzen/shared';
 import { deckLiftAt, groundAt, isViaductAt } from './ground.js';
+import type { Obstacle } from './explore/ObstacleMap.js';
 import { PIER_SPACING } from './bridgeDeck.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addDeckRun, bridgePaintColor, findDeckRuns } from './BridgeSpans.js';
@@ -80,6 +81,7 @@ function slopeWithDeck(cellGroup: THREE.Object3D, cx: number, cz: number, deckY:
 export class BridgeStructures {
   readonly group = new THREE.Group();
   private lights: THREE.MeshStandardMaterial[] = [];
+  private obstacles: Obstacle[] = [];
   private night = 0;
 
   constructor() {
@@ -161,6 +163,13 @@ export class BridgeStructures {
     const cableMat = new THREE.MeshStandardMaterial({ color: 0xeceff1, roughness: 0.4, metalness: 0.35 });
 
     const root = new THREE.Group();
+    const addSolid = (x: number, z: number, w: number, d: number, minY: number, maxY: number, bottom?: number) => {
+      const top = maxY - minY;
+      if (top <= 0.08) return;
+      const box: Obstacle = { x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, base: minY, top };
+      if (bottom !== undefined) box.bottom = bottom;
+      this.obstacles.push(box);
+    };
 
     const addBox = (
       parent: THREE.Object3D,
@@ -290,6 +299,8 @@ export class BridgeStructures {
           // A raised deck's abutment reaches down to the bank.
           const wall = Math.max(0.22, drop + 0.12);
           addBox(abutGroup, abutMat, 0.16, wall, 1.12, 0.48, 0.01 - wall / 2, 0);
+          // Solid shoreline abutment wall strictly below the deck surface so deck traffic crosses freely.
+          addSolid(cx + dx * 0.48, cz + dz * 0.48, dx ? 0.16 : 1.0, dx ? 1.0 : 0.16, deckY - wall, deckY - 0.03);
           for (const side of [-1, 1]) {
             if (connected[(d + side + 4) % 4]) continue;
             addBox(abutGroup, concreteMat, 0.18, 0.14, 0.09, 0.46, 0.04, side * 0.5);
@@ -306,6 +317,7 @@ export class BridgeStructures {
         if (isDirt) {
           for (const [px, pz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
             addCyl(cellGroup, darkTimberMat, 0.045, 0.055, tall, px, 0.01 - tall / 2, pz);
+            addSolid(cx + px, cz + pz, 0.11, 0.11, deckY - tall, deckY - 0.03);
           }
         } else if (drop > 0.3) {
           // A tall pier: a cap beam under the girders, twin columns, and footings at the waterline.
@@ -313,11 +325,13 @@ export class BridgeStructures {
           const capW = ew ? 0.24 : 0.96;
           const capD = ew ? 0.96 : 0.24;
           addBox(cellGroup, concreteMat, capW, 0.08, capD, 0, -0.14, 0);
+          addSolid(cx, cz, capW, capD, deckY - 0.18, deckY - 0.10, deckY - 0.18);
           for (const side of [-0.32, 0.32]) {
             const px = ew ? 0 : side;
             const pz = ew ? side : 0;
             addCyl(cellGroup, pierMat, 0.085, 0.11, tall, px, -0.1 - tall / 2 + 0.05, pz);
             addBox(cellGroup, footingMat, 0.28, 0.06, 0.28, px, -drop + 0.02, pz);
+            addSolid(cx + px, cz + pz, 0.24, 0.24, deckY - drop - 0.05, deckY - 0.10);
           }
         } else {
           // Pier cap beam + twin heavy concrete columns + waterline footings
@@ -330,6 +344,7 @@ export class BridgeStructures {
             const pz = ew ? side : 0;
             addCyl(cellGroup, pierMat, 0.095, 0.115, 0.2, px, -0.13, pz);
             addBox(cellGroup, footingMat, 0.26, 0.045, 0.26, px, -0.02, pz);
+            addSolid(cx + px, cz + pz, 0.24, 0.24, deckY - Math.max(drop, 0.25), deckY - 0.03);
           }
         }
       }
@@ -480,8 +495,14 @@ export class BridgeStructures {
     for (const mat of this.lights) mat.emissiveIntensity = 0.05 + amount * 2.4;
   }
 
+  /** Solid obstacles for bridge piers, pilings, columns, and shoreline abutments (below deck level). */
+  getObstacles(): readonly Obstacle[] {
+    return this.obstacles;
+  }
+
   clear(): void {
     this.lights = [];
+    this.obstacles = [];
     const mats = new Set<THREE.Material>();
     this.group.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;

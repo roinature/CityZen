@@ -1056,6 +1056,7 @@ export class BoatManager {
         this.boats.splice(i, 1);
       }
     }
+    this.separateBoats(net, dt);
     this.syncVesselAccess(this.boats, net.size);
     this.updateFerryCars(net, dt);
     this.throwSpray(dt);
@@ -1304,6 +1305,65 @@ export class BoatManager {
     return false;
   }
 
+  /** Soft hull-to-hull separation so oncoming or close-passing AI vessels never sail through each other. */
+  private separateBoats(net: WaterNetwork, dt: number): void {
+    if (this.boats.length < 2) return;
+    const maxStep = Math.max(0.04, dt * 1.4);
+    for (let i = 0; i < this.boats.length; i++) {
+      const a = this.boats[i];
+      if (a.leaving >= 0) continue;
+      for (let j = i + 1; j < this.boats.length; j++) {
+        const b = this.boats[j];
+        if (b.leaving >= 0 || (a.phase === 'docked' && b.phase === 'docked')) continue;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const maxReach = (a.spec.length + b.spec.length) * 0.52;
+        const distSq = dx * dx + dz * dz;
+        if (distSq >= maxReach * maxReach) continue;
+        // Project center-to-center vector into each hull's oriented frame.
+        const ac = Math.cos(a.yaw), as = Math.sin(a.yaw);
+        const bc = Math.cos(b.yaw), bs = Math.sin(b.yaw);
+        const aAlong = Math.abs(dx * ac - dz * as);
+        const aAcross = Math.abs(dx * as + dz * ac);
+        const bAlong = Math.abs(dx * bc - dz * bs);
+        const bAcross = Math.abs(dx * bs + dz * bc);
+        const padL = (a.spec.length + b.spec.length) * 0.45;
+        const padB = (a.spec.beam + b.spec.beam) * 0.5 + 0.08;
+        if (aAlong > padL || aAcross > padB || bAlong > padL || bAcross > padB) continue;
+        const pen = Math.min(padB - aAcross, padB - bAcross, padL - aAlong, padL - bAlong);
+        if (pen <= 0) continue;
+        // Push apart laterally; when nearly head-on, peel each vessel to its own starboard.
+        let nx = 0, nz = 0;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1e-4 && aAcross > 0.04) {
+          nx = dx / dist; nz = dz / dist;
+        } else {
+          const [hx, hz] = this.travelDirection(a);
+          // Starboard of a is (-hz, hx); push a to its starboard and b to the opposite (b's starboard when oncoming).
+          nx = hz; nz = -hx;
+        }
+        const push = Math.min(pen * 0.65, maxStep);
+        const moveA = a.phase === 'docked' ? 0 : b.phase === 'docked' ? push : push * 0.5;
+        const moveB = b.phase === 'docked' ? 0 : a.phase === 'docked' ? push : push * 0.5;
+        if (moveA > 0) {
+          const tx = a.x - nx * moveA, tz = a.z - nz * moveA;
+          if (net.isNavigable(Math.floor(tx), Math.floor(tz))) {
+            a.ox -= nx * moveA; a.oz -= nz * moveA;
+            a.x = tx; a.z = tz;
+            this.applyTransform(a, 0);
+          }
+        }
+        if (moveB > 0) {
+          const tx = b.x + nx * moveB, tz = b.z + nz * moveB;
+          if (net.isNavigable(Math.floor(tx), Math.floor(tz))) {
+            b.ox += nx * moveB; b.oz += nz * moveB;
+            b.x = tx; b.z = tz;
+            this.applyTransform(b, 0);
+          }
+        }
+      }
+    }
+  }
+
   /** Travel follows the route even while the hull is still turning or backing out. */
   private travelDirection(boat: Boat): [number, number] {
     const k = Math.min(boat.seg, boat.path.xs.length - 2);
@@ -1322,12 +1382,13 @@ export class BoatManager {
     for (const other of this.boats) {
       if (other === boat || other.leaving >= 0) continue;
       if (boat.phase === 'docking' && other.phase === 'docked' && other.targetBerth !== boat.targetBerth) continue;
+      let oncoming = false;
       if (other.phase !== 'docked') {
         const [ox, oz] = this.travelDirection(other);
         const alignment = ox * hx + oz * hz;
-        // Oncoming traffic passes; crossing traffic yields to the older vessel.
-        // Following traffic still brakes for its leader regardless of spawn order.
-        if (alignment < -0.5 || (alignment < 0.85 && boat.id < other.id)) continue;
+        oncoming = alignment < -0.5;
+        // Crossing traffic yields to the older vessel; following traffic always brakes for its leader.
+        if (!oncoming && alignment < 0.85 && boat.id < other.id) continue;
       }
       const dx = other.x - boat.x, dz = other.z - boat.z;
       const ahead = dx * hx + dz * hz;
@@ -1335,6 +1396,17 @@ export class BoatManager {
       const lateral = Math.abs(-dx * hz + dz * hx);
       const minBeam = (boat.spec.beam + other.spec.beam) * 0.5 + 0.18;
       if (lateral > minBeam) continue;
+      if (oncoming) {
+        // Steer to starboard (right-hand passing) and yield at close quarters if beams still conflict.
+        const need = (minBeam - lateral) * 0.6;
+        if (need > 0) {
+          const rx = -hz, rz = hx;
+          const nudge = Math.min(0.25, need * 0.8);
+          boat.ovx += rx * nudge * 0.15;
+          boat.ovz += rz * nudge * 0.15;
+        }
+        if (boat.id < other.id || lateral > minBeam * 0.65) continue;
+      }
       const free = Math.max(0, ahead - (boat.spec.length + other.spec.length) * 0.55 - 0.15);
       limit = Math.min(limit, Math.sqrt(2 * BRAKE * free));
     }

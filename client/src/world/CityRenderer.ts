@@ -100,6 +100,7 @@ export class CityRenderer {
   private look: CityLook = { style: 'classic', skyline: 1, crossings: true, trees: true };
   private obstacles: ObstacleMap | null = null;
   private obstacleFootprints: readonly Obstacle[] | null = null;
+  private obstacleConstructionRev = -1;
   private selectionGroup: THREE.Group | null = null;
   /** Seen from afar, the town is drawn as its impostor (see TownImpostor). */
   private distant = false;
@@ -761,10 +762,18 @@ export class CityRenderer {
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
       const footprints = this.buildings.getFootprints();
-      if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
+      const constructionRev = this.construction.revision;
+      if (this.obstacles && this.obstacleFootprints === footprints && this.obstacleConstructionRev === constructionRev) return this.obstacles;
       // Imported assets can replace procedural footprints after loading, without a city edit.
       this.obstacleFootprints = footprints;
-      const boxes: Obstacle[] = [...footprints, ...this.furniture.getObstacles(), ...this.tunnels.obstacles];
+      this.obstacleConstructionRev = constructionRev;
+      const boxes: Obstacle[] = [
+        ...footprints,
+        ...this.furniture.getObstacles(),
+        ...this.bridges.getObstacles(),
+        ...this.construction.getObstacles(),
+        ...this.tunnels.obstacles,
+      ];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
       this.obstacles.stunts = this.buildings.getStuntTrack();

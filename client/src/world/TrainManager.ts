@@ -92,6 +92,19 @@ export interface TrainMarker {
   kind: TrainKind;
 }
 
+/** Oriented collision hull for one carriage of an active train, in cells and cells/s. */
+export interface TrainCarHull {
+  x: number;
+  z: number;
+  y: number;
+  yaw: number;
+  halfLength: number;
+  halfWidth: number;
+  vx: number;
+  vz: number;
+  speed: number;
+}
+
 interface TrainCar {
   /** Imported cars own only dynamic materials; geometry and atlas stay cached. */
   dispose?: () => void;
@@ -1838,6 +1851,34 @@ export class TrainManager {
     const i = Math.max(0, Math.min(t.cars.length - 1, index));
     const p = sampleRailPath(t.path, t.s - carOffset(t, i));
     return { x: p.x, z: p.z, yaw: p.yaw };
+  }
+
+  /** Collision hulls of every active train carriage, for traffic and crowd strikes. */
+  getCarHulls(): TrainCarHull[] {
+    const hulls: TrainCarHull[] = [];
+    for (const train of this.trains) {
+      if (train.leaving >= 0) continue;
+      const speed = Math.abs(train.v);
+      for (let i = 0; i < train.cars.length; i++) {
+        const cs = train.s - carOffset(train, i);
+        if (cs < -CAR_HALF || cs > train.path.length + CAR_HALF) continue;
+        const sample = sampleRailPath(train.path, Math.max(0, Math.min(train.path.length, cs)));
+        const vx = Math.cos(sample.yaw) * train.v;
+        const vz = -Math.sin(sample.yaw) * train.v;
+        hulls.push({
+          x: sample.x,
+          z: sample.z,
+          y: train.cars[i].mesh.position.y,
+          yaw: sample.yaw,
+          halfLength: CAR_HALF,
+          halfWidth: 0.14,
+          vx,
+          vz,
+          speed,
+        });
+      }
+    }
+    return hulls;
   }
 
   /** Positions of the trains, for maps. */

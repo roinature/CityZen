@@ -1,6 +1,7 @@
 import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
 import * as THREE from 'three';
 import { CAR_SCALE } from './CarScale.js';
+import type { TrainCarHull } from './TrainManager.js';
 import { advanceVehicleWheels } from './VehicleWheels.js';
 import type { EmergencyCrewControl } from './people/EmergencyCrewControl.js';
 import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js';
@@ -644,9 +645,50 @@ export class CarManager {
     this.lamps.setNight(night);
   }
 
+  private trainHulls: (() => readonly TrainCarHull[]) | null = null;
+
   /** Connects rail level-crossing signals so cars stop cleanly before lowered gates. */
   setCrossingClosedChecker(checker: ((x: number, z: number) => boolean) | null): void {
     this.crossingClosed = checker;
+  }
+
+  /** Supplies active train carriage hulls so trains knock aside cars caught on the tracks. */
+  setTrainHulls(source: (() => readonly TrainCarHull[]) | null): void {
+    this.trainHulls = source;
+  }
+
+  /** Checks moving train carriages against cars on the rails and wrecks/shoves any struck car. */
+  strikeByTrains(hulls: readonly TrainCarHull[]): number {
+    let struck = 0;
+    const moving = hulls.filter(h => h.speed > 0.05);
+    if (!moving.length) return 0;
+    for (const car of this.cars) {
+      if (car.leaving >= 0 || car.handedOff || car.manual === 'driving') continue;
+      if (car.knock && Math.hypot(car.knock.vx, car.knock.vz) > 0.5) continue;
+      const ext = bodyExtents(car.mesh);
+      const carY = car.mesh.position.y;
+      for (const hull of moving) {
+        if (Math.abs(carY - hull.y) > 0.25) continue;
+        const reach = hull.halfLength + ext.halfLength + 0.25;
+        const dx = car.x - hull.x, dz = car.z - hull.z;
+        if (dx * dx + dz * dz > reach * reach) continue;
+        const c = Math.cos(hull.yaw), s = Math.sin(hull.yaw);
+        const along = dx * c - dz * s;
+        const across = dx * s + dz * c;
+        const padL = hull.halfLength + ext.halfLength * 0.7;
+        const padW = hull.halfWidth + ext.halfWidth * 0.85;
+        if (Math.abs(along) > padL || Math.abs(across) > padW) continue;
+        const sideSign = across >= 0 ? 1 : -1;
+        const sideX = s * sideSign, sideZ = c * sideSign;
+        const push = Math.max(0.18, padW - Math.abs(across) + 0.06);
+        const dvx = hull.vx * 0.9 + sideX * Math.max(0.6, hull.speed * 0.85);
+        const dvz = hull.vz * 0.9 + sideZ * Math.max(0.6, hull.speed * 0.85);
+        const dspin = sideSign * Math.min(8, 2.5 + hull.speed * 3);
+        if (this.knock(car, dvx, dvz, dspin, sideX * push, sideZ * push)) struck++;
+        break;
+      }
+    }
+    return struck;
   }
 
   setEnabled(enabled: boolean): void {
@@ -1292,6 +1334,7 @@ export class CarManager {
         this.cars.splice(i, 1);
       }
     }
+    if (this.trainHulls) this.strikeByTrains(this.trainHulls());
 
     for (const car of this.cars) this.updateLamps(car, dt);
 

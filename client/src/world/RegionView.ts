@@ -25,6 +25,7 @@ import {
   type BuildingType,
 } from '@cityzen/shared';
 import type { ExploreTile } from './explore/ExploreWorld.js';
+import type { ObstacleMap } from './explore/ObstacleMap.js';
 import type { TownFleet } from './explore/RegionFleet.js';
 import { CityRenderer, type CityLook } from './CityRenderer.js';
 import { CarManager, type TrafficBorder } from './CarManager.js';
@@ -287,6 +288,17 @@ export class RegionView {
     return this.woods.whenReady();
   }
 
+  /** Spatial map of countryside tree trunks standing on the tile at offset (dx, dz). */
+  woodsObstaclesAt(dx: number, dz: number): ObstacleMap | null {
+    if (!dx && !dz) {
+      const homeKey = this.siteId && this.home ? tileKey(this.siteId, this.home) : null;
+      return (homeKey ? this.woods.getPlotObstacleMap(homeKey, DEFAULT_GRID_SIZE) : null)
+        ?? this.woods.getPlotObstacleMap('home-editor', DEFAULT_GRID_SIZE);
+    }
+    const tile = this.byOffset.get(`${dx},${dz}`);
+    return tile ? this.woods.getPlotObstacleMap(tile.key, DEFAULT_GRID_SIZE) : null;
+  }
+
   setLook(look: CityLook): void {
     this.look = look;
     this.woods.group.visible = look.trees;
@@ -540,6 +552,7 @@ export class RegionView {
         town.trains.border = this.railBorder(tile.dx, tile.dz);
         const trains = town.trains;
         town.traffic.setCrossingClosedChecker((x, z) => trains.isCrossingClosed(x, z));
+        town.traffic.setTrainHulls(() => trains.getCarHulls());
       } else if (town.traffic && (!this.trafficEnabled || away > TRAFFIC_OFF)) {
         this.stopTraffic(tile);
       }

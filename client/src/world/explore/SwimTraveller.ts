@@ -5,6 +5,7 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { BoatSpray } from './BoatSpray.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import type { ExploreWorld } from './ExploreWorld.js';
+import type { VesselHull } from '../BoatManager.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
 import { SEABED_CLEARANCE, UnderwaterBubbles, UnderwaterSeabed, WATER_Y, seabedAt } from './UnderwaterEnvironment.js';
 
@@ -259,13 +260,61 @@ export class SwimTraveller implements Traveller {
     this.yaw = this.camYaw = yaw;
   }
 
+  /** Underwater hull draft in world units by vessel class; diving deeper clears the keel. */
+  private static vesselDraft(kind: VesselHull['kind']): number {
+    if (kind === 'cargo' || kind === 'superyacht') return 0.22;
+    if (kind === 'ferry') return 0.14;
+    return 0.08;
+  }
+
+  /** Whether (x, z) at the swimmer's current depth intersects any afloat boat or ship hull. */
+  private hitsVessel(world: ExploreWorld, x: number, z: number): boolean {
+    const hulls = world.boats?.getHulls?.() ?? [];
+    for (const hull of hulls) {
+      if (this.depth > SwimTraveller.vesselDraft(hull.kind) + 0.08) continue;
+      const c = Math.cos(hull.yaw), s = Math.sin(hull.yaw);
+      const dx = x - hull.x, dz = z - hull.z;
+      const along = dx * c - dz * s;
+      const across = dx * s + dz * c;
+      if (Math.abs(along) <= hull.halfLength + RADIUS && Math.abs(across) <= hull.halfBeam + RADIUS) return true;
+    }
+    return false;
+  }
+
+  /** Pushes the swimmer clear if a moving vessel sweeps into them. */
+  private pushOutOfVessels(world: ExploreWorld): void {
+    const hulls = world.boats?.getHulls?.() ?? [];
+    for (const hull of hulls) {
+      if (this.depth > SwimTraveller.vesselDraft(hull.kind) + 0.08) continue;
+      const c = Math.cos(hull.yaw), s = Math.sin(hull.yaw);
+      const dx = this.x - hull.x, dz = this.z - hull.z;
+      const along = dx * c - dz * s;
+      const across = dx * s + dz * c;
+      const padL = hull.halfLength + RADIUS + 0.015;
+      const padB = hull.halfBeam + RADIUS + 0.015;
+      const penL = padL - Math.abs(along);
+      const penB = padB - Math.abs(across);
+      if (penL <= 0 || penB <= 0) continue;
+      let newAlong = along, newAcross = across;
+      if (penB <= penL) newAcross = (across >= 0 ? 1 : -1) * padB;
+      else newAlong = (along >= 0 ? 1 : -1) * padL;
+      const nx = hull.x + newAlong * c + newAcross * s;
+      const nz = hull.z - newAlong * s + newAcross * c;
+      if (world.isWater(nx, nz)) {
+        this.x = nx;
+        this.z = nz;
+      }
+    }
+  }
+
   /** Open water a swimmer fits in here: not land, and clear of quays, hulls and piers. */
   private swimmable(world: ExploreWorld, x: number, z: number): boolean {
     for (const [ox, oz] of [[0, 0], [RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
       if (!world.isWater(x + ox, z + oz)) return false;
     }
     const y = this.waterAt(x * CELL_SIZE, z * CELL_SIZE) - this.depth;
-    return !world.obstacles?.hits(x, z, RADIUS, y - 0.05 * H, y + 0.3 * H);
+    if (world.obstacles?.hits(x, z, RADIUS, y - 0.05 * H, y + 0.3 * H)) return false;
+    return !this.hitsVessel(world, x, z);
   }
 
   /** A bank someone can climb out onto at (x, z): level ground, a lot or a street with nothing in the way. */
@@ -319,6 +368,7 @@ export class SwimTraveller implements Traveller {
     } else {
       this.v = 0;
     }
+    this.pushOutOfVessels(world);
     this.distance += Math.hypot(this.x - before[0], this.z - before[1]);
 
     // Integrate depth and clamp cleanly between the water surface (0) and seabed clearance.

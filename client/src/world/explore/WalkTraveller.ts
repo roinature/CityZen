@@ -15,6 +15,7 @@ import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, 
 import { vehicleCabin } from '../VehicleCabins.js';
 import { sampleDoorSwingStand } from './CarEntryMotion.js';
 import { VEHICLE_CLEARANCE, attention, overlap, pickVehicle, planApproach, pushOut, vehicleBoxes, vehicleBoxesNear } from './VehicleApproach.js';
+import { bodyHeight } from '../VehicleExtents.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
 import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
@@ -1009,7 +1010,7 @@ export class WalkTraveller implements Traveller {
         this.v = 0;
       }
     }
-    if (!this.outside && !this.airborne) this.avoidTraffic(world, x0, z0, dt);
+    if (!this.outside) this.avoidTraffic(world, x0, z0, dt);
     const moved = Math.hypot(this.x - x0, this.z - z0);
     // After walking a few steps in a direction different from the camera view (and not actively looking),
     // slowly and smoothly drift the camera behind the character without bending their walking path.
@@ -1625,7 +1626,11 @@ export class WalkTraveller implements Traveller {
 
   /** Walk right up to a car's bodywork and along it, never through it; one that drives into the walker shoves them aside. */
   private avoidTraffic(world: ExploreWorld, x0: number, z0: number, dt: number): void {
-    const cars = world.traffic.getCars().filter(car => Math.abs(car.mesh.position.y - this.y) < CAR_LEVEL);
+    const cars = world.traffic.getCars().filter(car => {
+      const carY = car.mesh.position.y;
+      const roofY = carY + bodyHeight(car.mesh);
+      return this.y < roofY - 0.01 && this.y + EXPLORE_HUMAN_HEIGHT > carY + 0.01;
+    });
     const boxes = vehicleBoxesNear(cars, this.x, this.z);
     const inside = overlap(boxes, this.x, this.z);
     if (!inside) return;
