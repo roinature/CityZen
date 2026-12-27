@@ -1333,10 +1333,30 @@ body.in-city {
   color: rgba(200, 214, 207, 0.45);
 }
 
-.worldmap-city-name:focus {
+.worldmap-city-name:focus,
+.worldmap-city-culture:focus {
   outline: none;
   border-color: #7cd67b;
   box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.25);
+}
+
+.worldmap-city-culture {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 208, 147, 0.32);
+  background: rgba(9, 17, 26, 0.88);
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.worldmap-culture-desc {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #b7c8c0;
 }
 
 .worldmap-claim-buttons {

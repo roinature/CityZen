@@ -1,7 +1,84 @@
 import { execFileSync } from 'node:child_process';
-import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import rootPackage from '../package.json';
+
+const DEV_DLC_MIME: Record<string, string> = {
+  '.json': 'application/json; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+};
+
+function listFilesRecursive(rootDir: string, curDir = rootDir, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(curDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const full = path.join(curDir, entry.name);
+    if (entry.isDirectory()) listFilesRecursive(rootDir, full, out);
+    else if (!entry.name.endsWith('.cart.png') && entry.name !== 'README.md') {
+      out.push(path.relative(rootDir, full).replace(/\\/g, '/'));
+    }
+  }
+  return out;
+}
+
+/** Exposes workspace `dlc/<folder>/` packs at `/__dev_dlc/` during `vite` dev for instant testing. */
+function devDlcPlugin(): Plugin {
+  const dlcRoot = path.resolve(__dirname, '../dlc');
+  return {
+    name: 'cityzen-dev-dlc',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const urlPath = (req.url ?? '').split('?')[0];
+        if (!urlPath.startsWith('/__dev_dlc/')) return next();
+
+        if (urlPath === '/__dev_dlc/manifest.json') {
+          const dlcs: Array<{ id: string; title: string; base: string; files: string[] }> = [];
+          if (fs.existsSync(dlcRoot)) {
+            for (const entry of fs.readdirSync(dlcRoot, { withFileTypes: true })) {
+              if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+              const dir = path.join(dlcRoot, entry.name);
+              const packFile = path.join(dir, 'pack.json');
+              if (!fs.existsSync(packFile)) continue;
+              let title = entry.name;
+              try {
+                const parsed = JSON.parse(fs.readFileSync(packFile, 'utf8'));
+                title = parsed.cultures?.[0]?.name || title;
+              } catch { /* ignore malformed pack */ }
+              dlcs.push({
+                id: `dev-${entry.name}`,
+                title,
+                base: `/__dev_dlc/${entry.name}/`,
+                files: listFilesRecursive(dir),
+              });
+            }
+          }
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(dlcs));
+          return;
+        }
+
+        const rel = decodeURIComponent(urlPath.slice('/__dev_dlc/'.length));
+        const target = path.resolve(dlcRoot, rel);
+        if (!target.startsWith(dlcRoot + path.sep) || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+          res.statusCode = 404;
+          res.end('Not found');
+          return;
+        }
+        const ext = path.extname(target).toLowerCase();
+        res.setHeader('Content-Type', DEV_DLC_MIME[ext] ?? 'application/octet-stream');
+        fs.createReadStream(target).pipe(res);
+      });
+    },
+  };
+}
 
 function getCommitId(): string {
   const deploymentCommit = process.env.GITHUB_SHA;
@@ -50,6 +127,7 @@ export default defineConfig(({ mode }) => {
       conditions: ['source', 'import'],
     },
     plugins: [
+      devDlcPlugin(),
       !isDesktop && !isCart && VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg'],

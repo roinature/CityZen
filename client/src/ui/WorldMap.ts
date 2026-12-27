@@ -1,4 +1,5 @@
-import { EARTH_SITES, distanceKm, type EarthSite, type WorldState, type SiteId } from '@cityzen/shared';
+import { DEFAULT_CULTURE_ID, EARTH_SITES, distanceKm, formatCalendarYear, type EarthSite, type WorldState, type SiteId } from '@cityzen/shared';
+import { getActiveCulture, getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { drawSiteMap } from '../world/SiteMap.js';
 import { estimateUserLocation, hasGeolocationPermission, requestPreciseLocation, type UserLocation } from '../world/userLocation.js';
 import { DICE_ICON } from './ToolbarIcons.js';
@@ -7,7 +8,7 @@ import { EarthGlobe, type PinState } from './EarthGlobe.js';
 
 interface WorldMapCallbacks {
   playerId?: string;
-  onClaimPlot(siteId: string, cityName: string): void;
+  onClaimPlot(siteId: string, cityName: string, cultureId?: string): void;
   onEnterCity(cityId: string): void;
   onInvite?: () => void;
   onImportCart?: () => void;
@@ -54,6 +55,8 @@ export class WorldMap {
   private claimSiteMeta: HTMLElement;
   private form: HTMLFormElement;
   private cityName: HTMLInputElement;
+  private cultureSelect: HTMLSelectElement;
+  private cultureDesc: HTMLElement;
   private continent: HTMLSelectElement;
   private country: HTMLSelectElement;
   private locateBtn: HTMLButtonElement;
@@ -116,6 +119,11 @@ export class WorldMap {
               <button type="button" class="worldmap-shuffle-btn" title="Random name" aria-label="Random name">${DICE_ICON}</button>
             </div>
           </div>
+          <div class="worldmap-claim-label">
+            <label for="worldmap-city-culture">Era / DLC</label>
+            <select id="worldmap-city-culture" class="worldmap-city-culture"></select>
+            <span class="worldmap-culture-desc"></span>
+          </div>
           <div class="worldmap-claim-buttons">
             <button type="button" class="worldmap-cancel-btn">Choose another site</button>
             <button type="submit" class="worldmap-claim-btn">Found City</button>
@@ -144,6 +152,8 @@ export class WorldMap {
     this.claimSiteMeta = this.claimModal.querySelector('.worldmap-claim-site-meta')!;
     this.form = this.claimModal.querySelector('form')!;
     this.cityName = this.form.querySelector('input')!;
+    this.cultureSelect = this.form.querySelector('.worldmap-city-culture')!;
+    this.cultureDesc = this.form.querySelector('.worldmap-culture-desc')!;
     this.continent = this.overlay.querySelector('.continent')!;
     this.country = this.overlay.querySelector('.country')!;
 
@@ -163,8 +173,17 @@ export class WorldMap {
     this.locateBtn.onclick = () => void this.locate(true);
     this.form.onsubmit = event => {
       event.preventDefault();
-      if (this.selected && this.cityName.value.trim()) this.callbacks.onClaimPlot(this.selected, this.cityName.value.trim());
+      if (this.selected && this.cityName.value.trim()) {
+        this.callbacks.onClaimPlot(
+          this.selected,
+          this.cityName.value.trim(),
+          this.cultureSelect.value || DEFAULT_CULTURE_ID,
+        );
+      }
     };
+    this.cultureSelect.onchange = () => this.updateCultureDesc();
+    onCulturesChanged(() => this.refreshCultureSelect());
+    this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
       this.cityName.value = randomTownName([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
     };
@@ -389,12 +408,32 @@ export class WorldMap {
     this.render();
   }
 
+  private refreshCultureSelect(preferredId?: string) {
+    const prev = preferredId ?? this.cultureSelect.value ?? getActiveCulture().id;
+    const cultures = listCultures();
+    this.cultureSelect.replaceChildren();
+    for (const c of cultures) {
+      const suffix = c.startYear !== undefined
+        ? ` (${formatCalendarYear(1, c.startYear)}${c.eraLabel ? ` · ${c.eraLabel}` : ''})`
+        : c.eraLabel ? ` (${c.eraLabel})` : '';
+      this.cultureSelect.add(new Option(`${c.name}${suffix}`, c.id));
+    }
+    this.cultureSelect.value = cultures.some(c => c.id === prev) ? prev : DEFAULT_CULTURE_ID;
+    this.updateCultureDesc();
+  }
+
+  private updateCultureDesc() {
+    const culture = getCulture(this.cultureSelect.value);
+    this.cultureDesc.textContent = culture?.description ?? '';
+  }
+
   private renderClaimModal() {
     const site = this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined;
     if (!site) {
       this.claimModal.hidden = true;
       return;
     }
+    this.refreshCultureSelect(this.claimModal.hidden ? getActiveCulture().id : this.cultureSelect.value);
     const { canvas: source, min, max, buildable } = siteStats(site.id);
     this.claimPreview.width = source.width;
     this.claimPreview.height = source.height;

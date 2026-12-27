@@ -89,8 +89,8 @@ import {
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
-import { DLCManager } from './cart/dlcManager.js';
-import { onActiveCultureChanged, setActiveCulture } from './cart/cultureRegistry.js';
+import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
+import { getActiveCulture, onActiveCultureChanged, setActiveCulture } from './cart/cultureRegistry.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -1586,6 +1586,10 @@ connect({
     }
     endedTripTown = false;
     refreshBackToStreet();
+    const activeCulture = getActiveCulture();
+    city.cultureId = activeCulture.id;
+    city.startYear = activeCulture.startYear;
+    city.eraRules = activeCulture.rules;
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -2302,7 +2306,8 @@ const worldMap = new WorldMap(uiRoot, {
   playerId,
   onInvite: shareWorldInvite,
   onImportCart: () => void importCart(),
-  onClaimPlot: (siteId, cityName) => {
+  onClaimPlot: (siteId, cityName, cultureId) => {
+    if (cultureId) optionsPanel.setCulture(cultureId);
     beginCityLoad(`Founding ${cityName}…`);
     gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId).catch((err) => {
       console.error('Claim failed:', err);
@@ -2982,6 +2987,16 @@ const dlcManager = new DLCManager({
   notify: msg => footerIndicator.toast(msg, 3000),
 });
 void dlcManager.start();
+if (import.meta.env.DEV) {
+  void fetch('/__dev_dlc/manifest.json')
+    .then(res => (res.ok ? (res.json() as Promise<PngCartDLC[]>) : []))
+    .then(async dlcs => {
+      for (const dlc of dlcs) {
+        await dlcManager.mount(dlc, false);
+      }
+    })
+    .catch(() => { /* dev DLC middleware unavailable */ });
+}
 onActiveCultureChanged(active => {
   if (cityState) {
     cityState.cultureId = active.id;

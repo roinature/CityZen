@@ -216,17 +216,7 @@ export class OptionsPanel {
 
     const cultureSelect = this.overlay.querySelector('#opt-culture') as HTMLSelectElement;
     cultureSelect.addEventListener('change', () => {
-      const nextId = cultureSelect.value;
-      const nextCulture = getCulture(nextId);
-      this.options.cultureId = nextCulture ? nextCulture.id : DEFAULT_CULTURE_ID;
-      const targetStyle = nextCulture?.styleId ?? nextCulture?.baseStyle;
-      if (targetStyle && targetStyle in CITY_STYLES) {
-        this.options.cityStyle = targetStyle;
-      } else if (!(this.options.cityStyle in CITY_STYLES)) {
-        this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
-      }
-      this.syncUI();
-      this.saveAndNotify();
+      this.setCulture(cultureSelect.value);
     });
 
     onCulturesChanged(() => {
@@ -404,6 +394,20 @@ export class OptionsPanel {
     if (styleEl) {
       styleEl.innerHTML = selectOptions(CITY_STYLES);
     }
+  }
+
+  /** Switches the active Year & Culture ruleset and applies its matching city style. */
+  setCulture(cultureId: string): void {
+    const nextCulture = getCulture(cultureId);
+    this.options.cultureId = nextCulture ? nextCulture.id : DEFAULT_CULTURE_ID;
+    const targetStyle = nextCulture?.styleId ?? nextCulture?.baseStyle;
+    if (targetStyle && targetStyle in CITY_STYLES) {
+      this.options.cityStyle = targetStyle;
+    } else if (!(this.options.cityStyle in CITY_STYLES)) {
+      this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
+    }
+    this.syncUI();
+    this.saveAndNotify();
   }
 
   private saveAndNotify(): void {
