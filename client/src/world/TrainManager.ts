@@ -92,6 +92,21 @@ export interface TrainMarker {
   kind: TrainKind;
 }
 
+/** One carriage's oriented bounding box in cell coordinates, for player and vehicle collision. */
+export interface TrainCarHull {
+  readonly x: number;
+  readonly z: number;
+  readonly y: number;
+  readonly yaw: number;
+  readonly vx: number;
+  readonly vz: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  readonly height: number;
+  /** Absolute speed of the train, in cells/s. */
+  readonly speed: number;
+}
+
 interface TrainCar {
   /** Imported cars own only dynamic materials; geometry and atlas stay cached. */
   dispose?: () => void;
@@ -1845,5 +1860,35 @@ export class TrainManager {
     return this.trains
       .filter(t => t.leaving < 0)
       .map(t => ({ x: t.x, z: t.z, yaw: t.yaw, length: trainLength(t) + CAR_HALF * 2, kind: t.kind }));
+  }
+
+  /** Oriented bounding boxes of every active train carriage, for player and vehicle collision. */
+  getCarHulls(): TrainCarHull[] {
+    const out: TrainCarHull[] = [];
+    const halfWidth = 0.14;
+    const height = 0.35;
+    for (const t of this.trains) {
+      if (t.leaving >= 0) continue;
+      for (let i = 0; i < t.cars.length; i++) {
+        const car = t.cars[i];
+        if (!car.mesh.visible) continue;
+        const p = sampleRailPath(t.path, t.s - carOffset(t, i));
+        const vx = Math.cos(p.yaw) * t.v;
+        const vz = -Math.sin(p.yaw) * t.v;
+        out.push({
+          x: p.x,
+          z: p.z,
+          y: car.mesh.position.y / CELL_SIZE,
+          yaw: p.yaw,
+          vx,
+          vz,
+          halfLength: CAR_HALF,
+          halfWidth,
+          height,
+          speed: Math.abs(t.v),
+        });
+      }
+    }
+    return out;
   }
 }

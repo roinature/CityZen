@@ -29,7 +29,7 @@ import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { ConstructionSites } from './ConstructionSites.js';
-import { withGround } from './ground.js';
+import { groundAt, withGround } from './ground.js';
 import { analyzeRoadElevation, isDeckGround, type DeckGround, raiseBridgeDecks } from './bridgeDeck.js';
 import { gradeCityTerrain } from './terrainGrading.js';
 import { TunnelStructures } from './TunnelStructures.js';
@@ -100,6 +100,7 @@ export class CityRenderer {
   private look: CityLook = { style: 'classic', skyline: 1, crossings: true, trees: true };
   private obstacles: ObstacleMap | null = null;
   private obstacleFootprints: readonly Obstacle[] | null = null;
+  private obstacleConstructionRev = -1;
   private selectionGroup: THREE.Group | null = null;
   /** Seen from afar, the town is drawn as its impostor (see TownImpostor). */
   private distant = false;
@@ -116,6 +117,9 @@ export class CityRenderer {
 
   constructor(private scene: THREE.Object3D, private entranceRoad: THREE.Object3D) {
     this.furniture.setDecks(() => this.buildings.getFootprints());
+    this.furniture.crowd.setObstacles(() => this.obstacles);
+    this.furniture.crowd.setWaterChecker((x, z) => this.state?.grid[Math.floor(x)]?.[Math.floor(z)]?.terrain === 'water');
+    this.furniture.crowd.setGroundLookup((x, z) => groundAt(x, z) / CELL_SIZE);
     scene.add(
       this.construction.group,
       this.buildings.group,
@@ -353,6 +357,11 @@ export class CityRenderer {
   /** Everyone out walking in town, for a bullet to find. */
   walkers(): readonly Walker[] {
     return this.furniture.crowd.walkers;
+  }
+
+  /** Soft radial separation between the walking player and nearby crowd pedestrians. */
+  separateCrowd(x: number, z: number, radius: number): { dx: number; dz: number } {
+    return this.furniture.crowd.separateFrom(x, z, radius);
   }
 
   /** One of `walkers()` is shot, by a bullet going the way of the unit vector (dx, dz). */
@@ -761,10 +770,18 @@ export class CityRenderer {
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
       const footprints = this.buildings.getFootprints();
-      if (this.obstacles && this.obstacleFootprints === footprints) return this.obstacles;
+      const constructionRev = this.construction.revision;
+      if (this.obstacles && this.obstacleFootprints === footprints && this.obstacleConstructionRev === constructionRev) return this.obstacles;
       // Imported assets can replace procedural footprints after loading, without a city edit.
       this.obstacleFootprints = footprints;
-      const boxes: Obstacle[] = [...footprints, ...this.furniture.getObstacles(), ...this.tunnels.obstacles];
+      this.obstacleConstructionRev = constructionRev;
+      const boxes: Obstacle[] = [
+        ...footprints,
+        ...this.furniture.getObstacles(),
+        ...this.bridges.getObstacles(),
+        ...this.construction.getObstacles(),
+        ...this.tunnels.obstacles,
+      ];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
       this.obstacles.stunts = this.buildings.getStuntTrack();

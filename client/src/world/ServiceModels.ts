@@ -848,9 +848,11 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
     box.setFromObject(child);
     if (box.isEmpty()) return;
     const top = box.max.y / CELL_SIZE - base;
+    const bottom = box.min.y / CELL_SIZE;
     boxes.push({
       x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
       x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+      bottom: bottom > base + STEP_HEIGHT ? bottom : undefined,
       top, base,
       // Aprons, forecourts and kerbs too low to walk into are stood on.
       walkable: top < STEP_HEIGHT || undefined,

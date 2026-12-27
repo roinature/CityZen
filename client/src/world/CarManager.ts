@@ -1,6 +1,8 @@
 import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
+import type { Obstacles } from './explore/ObstacleMap.js';
 import * as THREE from 'three';
 import { CAR_SCALE } from './CarScale.js';
+import type { TrainCarHull } from './TrainManager.js';
 import { advanceVehicleWheels } from './VehicleWheels.js';
 import type { EmergencyCrewControl } from './people/EmergencyCrewControl.js';
 import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js';
@@ -457,6 +459,7 @@ function appendPoints(path: Path, pts: [number, number][], speed: number): void 
 export interface PlayerCar {
   x: number;
   z: number;
+  y?: number;
   yaw: number;
   v: number;
   /** Half the body's length and width, in cells, when known. */
@@ -545,6 +548,9 @@ export class CarManager {
   /** Signalled junctions by the road cells they cover. */
   private signalAt = new Map<string, Junction>();
   private lights: TrafficLights;
+  private playerY = 0;
+  private obstaclesLookup: (() => Obstacles | null) | null = null;
+  private waterLookup: ((x: number, z: number) => boolean) | null = null;
   private roadSig = '';
   private fleetSig = '';
   private lastBuildings: readonly PlacedBuilding[] | null = null;
@@ -651,9 +657,60 @@ export class CarManager {
     this.lamps.setNight(night);
   }
 
+  private trainHulls: (() => readonly TrainCarHull[]) | null = null;
+
   /** Connects rail level-crossing signals so cars stop cleanly before lowered gates. */
   setCrossingClosedChecker(checker: ((x: number, z: number) => boolean) | null): void {
     this.crossingClosed = checker;
+  }
+
+  /** Supplies active train carriage hulls so trains knock aside cars caught on the tracks. */
+  setTrainHulls(source: (() => readonly TrainCarHull[]) | null): void {
+    this.trainHulls = source;
+  }
+
+  /** Checks moving train carriages against cars on the rails and wrecks/shoves any struck car. */
+  strikeByTrains(hulls: readonly TrainCarHull[]): number {
+    let struck = 0;
+    const moving = hulls.filter(h => h.speed > 0.05);
+    if (!moving.length) return 0;
+    for (const car of this.cars) {
+      if (car.leaving >= 0 || car.handedOff || car.manual === 'driving') continue;
+      if (car.knock && Math.hypot(car.knock.vx, car.knock.vz) > 0.5) continue;
+      const ext = bodyExtents(car.mesh);
+      const carY = car.mesh.position.y;
+      for (const hull of moving) {
+        if (Math.abs(carY - hull.y) > 0.25) continue;
+        const reach = hull.halfLength + ext.halfLength + 0.25;
+        const dx = car.x - hull.x, dz = car.z - hull.z;
+        if (dx * dx + dz * dz > reach * reach) continue;
+        const c = Math.cos(hull.yaw), s = Math.sin(hull.yaw);
+        const along = dx * c - dz * s;
+        const across = dx * s + dz * c;
+        const padL = hull.halfLength + ext.halfLength * 0.7;
+        const padW = hull.halfWidth + ext.halfWidth * 0.85;
+        if (Math.abs(along) > padL || Math.abs(across) > padW) continue;
+        const sideSign = across >= 0 ? 1 : -1;
+        const sideX = s * sideSign, sideZ = c * sideSign;
+        const push = Math.max(0.18, padW - Math.abs(across) + 0.06);
+        const dvx = hull.vx * 0.9 + sideX * Math.max(0.6, hull.speed * 0.85);
+        const dvz = hull.vz * 0.9 + sideZ * Math.max(0.6, hull.speed * 0.85);
+        const dspin = sideSign * Math.min(8, 2.5 + hull.speed * 3);
+        if (this.knock(car, dvx, dvz, dspin, sideX * push, sideZ * push)) struck++;
+        break;
+      }
+    }
+    return struck;
+  }
+
+  /** Connects the town's obstacles so knocked/wrecked cars bounce off buildings and walls. */
+  setObstacles(lookup: (() => Obstacles | null) | null): void {
+    this.obstaclesLookup = lookup;
+  }
+
+  /** Connects water terrain checks so knocked/wrecked cars stop at the shoreline instead of skidding across water. */
+  setWaterChecker(lookup: ((x: number, z: number) => boolean) | null): void {
+    this.waterLookup = lookup;
   }
 
   setEnabled(enabled: boolean): void {
@@ -681,6 +738,7 @@ export class CarManager {
     this.player.z = p.z;
     this.player.yaw = p.yaw;
     this.player.v = p.v;
+    this.playerY = p.y ?? p.pedestrian?.y ?? groundAt(p.x, p.z) + CAR_Y;
     this.playerExtents = { halfLength: p.halfLength ?? BODY_HALF_LEN, halfWidth: p.halfWidth ?? BODY_HALF_WIDTH };
     // Shared with waitingLegitimately(), which caches per frame on real cars only.
     this.player.waitMemo = 1;
@@ -795,18 +853,86 @@ export class CarManager {
     return true;
   }
 
+  /** Whether a knocked/wrecked car at (x, z, yaw) hits a solid building/wall or open water. */
+  private slideBlocked(x: number, z: number, yaw: number, carY: number, ext: { halfLength: number; halfWidth: number }): boolean {
+    const obs = this.obstaclesLookup?.() ?? null;
+    if (this.waterLookup?.(x, z) && (!obs || obs.walkableTopAt(x, z, carY + 0.08) === -Infinity)) return true;
+    if (!obs) return false;
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    const r = Math.min(ext.halfWidth * 0.9, ext.halfLength * 0.9);
+    const reach = Math.max(0, ext.halfLength - r);
+    for (const t of [-1, 0, 1]) {
+      const px = x + fx * reach * t, pz = z + fz * reach * t;
+      if (this.waterLookup?.(px, pz) && obs.walkableTopAt(px, pz, carY + 0.08) === -Infinity) return true;
+      if (obs.hits(px, pz, r, carY + 0.08, carY + 0.22)) return true;
+    }
+    return false;
+  }
+
   /** A shoved car rolls on along its heading but scrubs off sideways slide and spin. */
   private slide(car: Car, k: NonNullable<Car['knock']>, dt: number): void {
     const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
-    const along = approach(k.vx * fx + k.vz * fz, 0, KNOCK_ROLL_DRAG * dt);
-    const side = approach(k.vz * fx - k.vx * fz, 0, KNOCK_SLIDE_DRAG * dt);
+    let along = approach(k.vx * fx + k.vz * fz, 0, KNOCK_ROLL_DRAG * dt);
+    let side = approach(k.vz * fx - k.vx * fz, 0, KNOCK_SLIDE_DRAG * dt);
     k.spin = approach(k.spin, 0, KNOCK_SPIN_DRAG * dt);
     k.vx = along * fx - side * fz;
     k.vz = along * fz + side * fx;
-    car.x += k.vx * dt;
-    car.z += k.vz * dt;
+    const carY = car.mesh.position.y;
+    const ext = bodyExtents(car.mesh);
+    const nx = car.x + k.vx * dt;
+    const nz = car.z + k.vz * dt;
     const dYaw = k.spin * dt;
-    car.yaw += dYaw;
+    const nextYaw = car.yaw + dYaw;
+    if (!this.slideBlocked(nx, nz, nextYaw, carY, ext)) {
+      car.x = nx;
+      car.z = nz;
+      car.yaw = nextYaw;
+    } else if (!this.slideBlocked(nx, car.z, car.yaw, carY, ext)) {
+      car.x = nx;
+      k.vz *= -0.3;
+      k.spin *= 0.5;
+    } else if (!this.slideBlocked(car.x, nz, car.yaw, carY, ext)) {
+      car.z = nz;
+      k.vx *= -0.3;
+      k.spin *= 0.5;
+    } else {
+      const speed = Math.hypot(k.vx, k.vz);
+      if (speed < 0.05) {
+        k.vx = k.vz = k.spin = 0;
+      } else {
+        k.vx *= -0.3;
+        k.vz *= -0.3;
+        k.spin *= 0.4;
+      }
+    }
+    // Collide with other nearby vehicles on the same vertical level.
+    for (const other of this.query(car.x, car.z, 0.8)) {
+      if (other === car || other.leaving >= 0 || other.handedOff) continue;
+      if (Math.abs(other.mesh.position.y - carY) >= 0.25) continue;
+      const oExt = bodyExtents(other.mesh);
+      const dx = car.x - other.x, dz = car.z - other.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = (ext.halfWidth + oExt.halfWidth) * 1.15;
+      if (dist >= minDist) continue;
+      const ux = dist > 1e-6 ? dx / dist : fx;
+      const uz = dist > 1e-6 ? dz / dist : fz;
+      const push = minDist - dist + 1e-3;
+      if (!this.slideBlocked(car.x + ux * push, car.z + uz * push, car.yaw, carY, ext)) {
+        car.x += ux * push;
+        car.z += uz * push;
+      }
+      const closing = k.vx * ux + k.vz * uz;
+      if (closing < 0) {
+        const transfer = -closing * 0.6;
+        if (other.manual === 'parked') {
+          this.knock(other, -ux * transfer, -uz * transfer, 0, -ux * push * 0.3, -uz * push * 0.3);
+        }
+        k.vx -= ux * closing * 1.3;
+        k.vz -= uz * closing * 1.3;
+      }
+    }
+    along = k.vx * Math.cos(car.yaw) - k.vz * Math.sin(car.yaw);
+    side = k.vz * Math.cos(car.yaw) + k.vx * Math.sin(car.yaw);
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
     const rig = articulatedRigOf(car.mesh);
     if (rig) {
@@ -1123,14 +1249,23 @@ export class CarManager {
   strikers(minSpeed: number): CrowdStriker[] {
     const out: CrowdStriker[] = [];
     for (const car of this.cars) {
-      if (car.leaving >= 0 || car.handedOff || (car.manual !== 'driving' && !car.knock)) continue;
+      if (car.leaving >= 0 || car.handedOff) continue;
+      const ai = car.manual !== 'driving' && !car.knock;
+      if (ai && car.manual === 'parked') continue;
       const { vx, vz } = this.motionOf(car);
       if (Math.hypot(vx, vz) < minSpeed) continue;
-      out.push({ x: car.x, z: car.z, yaw: car.yaw, vx, vz, ...bodyExtents(car.mesh), player: car.manual === 'driving' });
+      out.push({
+        x: car.x, z: car.z, y: car.mesh.position.y, yaw: car.yaw, vx, vz,
+        ...bodyExtents(car.mesh), player: car.manual === 'driving', ai,
+      });
     }
     const p = this.player;
     if (p && Math.abs(p.v) >= minSpeed) {
-      out.push({ x: p.x, z: p.z, yaw: p.yaw, vx: Math.cos(p.yaw) * p.v, vz: -Math.sin(p.yaw) * p.v, ...this.playerExtents, player: true });
+      out.push({
+        x: p.x, z: p.z, y: this.playerY, yaw: p.yaw,
+        vx: Math.cos(p.yaw) * p.v, vz: -Math.sin(p.yaw) * p.v,
+        ...this.playerExtents, player: true,
+      });
     }
     return out;
   }
@@ -1300,6 +1435,7 @@ export class CarManager {
         this.cars.splice(i, 1);
       }
     }
+    if (this.trainHulls) this.strikeByTrains(this.trainHulls());
 
     for (const car of this.cars) this.updateLamps(car, dt);
 
@@ -3277,8 +3413,11 @@ export class CarManager {
     while (k0 > 0 && ss[k0] > sFrom) k0--;
     while (k0 < ss.length - 2 && ss[k0 + 1] < sFrom) k0++;
 
+    const carY = car.mesh.position.y;
     for (const other of candidates) {
       if (other === car || (slowOnly && other.v > 0.6)) continue;
+      const otherY = other === p ? this.playerY : other.mesh.position.y;
+      if (Math.abs(carY - otherY) >= 0.25) continue;
       const ohx = Math.cos(other.yaw);
       const ohz = -Math.sin(other.yaw);
       for (let k = k0; k < ss.length - 1 && ss[k] <= sTo; k++) {

@@ -6,6 +6,7 @@ import {
 import { groundAt, groundPitch } from './ground.js';
 import { isTransportType } from './transportView.js';
 import { CAR_SCALE } from './CarScale.js';
+import type { Obstacle } from './explore/ObstacleMap.js';
 
 interface Site {
   building: PlacedBuilding;
@@ -189,6 +190,28 @@ export class ConstructionSites {
   /** Show only work on roads, railways and transport buildings. */
   transportOnly = false;
   private sites = new Map<string, Site>();
+  private rev = 0;
+
+  /** Increments whenever active construction sites change, for obstacle-map invalidation. */
+  get revision(): number {
+    return this.rev;
+  }
+
+  /** Solid perimeter obstacles for active building construction sites (scaffolding & barriers). */
+  getObstacles(): Obstacle[] {
+    const out: Obstacle[] = [];
+    for (const site of this.sites.values()) {
+      if (isRoad(site.building.type) || isRailTrack(site.building.type)) continue;
+      const { rect, height, base } = site;
+      const w = rect.w * 0.92, d = rect.d * 0.92;
+      const cx = rect.x + rect.w / 2, cz = rect.z + rect.d / 2;
+      out.push({
+        x0: cx - w / 2, z0: cz - d / 2, x1: cx + w / 2, z1: cz + d / 2,
+        base: base / CELL_SIZE, top: Math.max(0.22, height),
+      });
+    }
+    return out;
+  }
   private pixels?: Float32Array;
   /** Where this town's work is in the shared mask; -1 while it has none. */
   private slot = -1;
@@ -215,10 +238,12 @@ export class ConstructionSites {
       if (current && (current.crewDeadline ?? current.end) >= end) continue;
       lots.set(key, { building, bounds: size });
     }
+    let changed = false;
     for (const [key, site] of this.sites) {
       if (lots.has(key)) continue;
       this.group.remove(site.prop);
       this.sites.delete(key);
+      changed = true;
     }
     for (const [key, lot] of lots) {
       const { building, bounds: { rect, height, base } } = lot;
@@ -237,7 +262,9 @@ export class ConstructionSites {
       if (!segment) scaffold(site);
       this.group.add(site.prop);
       this.sites.set(key, site);
+      changed = true;
     }
+    if (changed) this.rev++;
     if (this.sites.size) this.pixels ??= new Float32Array(LAYER_VALUES);
     this.place();
   }
@@ -362,6 +389,7 @@ export class ConstructionSites {
   }
 
   clear(): void {
+    if (this.sites.size) this.rev++;
     this.group.clear();
     this.sites.clear();
     this.releaseMask();

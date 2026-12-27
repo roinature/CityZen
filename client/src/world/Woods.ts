@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CELL_SIZE, getSite, type SiteId } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, type SiteId } from '@cityzen/shared';
+import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { plantGeometry } from './DetailLevels.js';
 import { FLORA, loadFlora } from './Flora.js';
 import { SIMPLE_TREE_HEIGHT, disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
@@ -365,9 +366,20 @@ const EYE_SECONDS = 0.15;
 /** Should the models not load, one tree in so many is drawn as a simple shape. */
 const SIMPLE_EVERY = 8;
 
+/** Trunk obstacle box for a countryside tree, in tile-local cell coordinates. */
+export function countryTreeObstacle(tree: CountryTree): Obstacle {
+  const cx = tree.x / CELL_SIZE;
+  const cz = tree.z / CELL_SIZE;
+  const scale = tree.scale / CELL_SIZE;
+  const half = Math.max(0.018, 0.08 * scale);
+  const top = Math.max(0.24, 0.9 * scale);
+  return { x0: cx - half, z0: cz - half, x1: cx + half, z1: cz + half, base: tree.y / CELL_SIZE, top };
+}
+
 interface Plot {
   group: THREE.Group;
   trees: CountryTree[];
+  obstacles?: ObstacleMap | null;
   /** Species of each tree: an index into `species`. */
   kinds: Uint8Array;
   pictures: THREE.Mesh | null;
@@ -471,6 +483,25 @@ export class Woods {
 
   keys(): string[] {
     return [...this.plots.keys()];
+  }
+
+  /** Trunk obstacles for a visible plot, in tile-local cell coordinates. */
+  getPlotObstacles(key: string): Obstacle[] {
+    if (!this.group.visible) return [];
+    const plot = this.plots.get(key);
+    if (!plot || !plot.group.visible || !plot.trees.length) return [];
+    return plot.trees.map(countryTreeObstacle);
+  }
+
+  /** Cached spatial obstacle map for a visible plot's tree trunks. */
+  getPlotObstacleMap(key: string, gridSize = DEFAULT_GRID_SIZE): ObstacleMap | null {
+    if (!this.group.visible) return null;
+    const plot = this.plots.get(key);
+    if (!plot || !plot.group.visible || !plot.trees.length) return null;
+    if (plot.obstacles === undefined) {
+      plot.obstacles = new ObstacleMap(gridSize, plot.trees.map(countryTreeObstacle));
+    }
+    return plot.obstacles;
   }
 
   /** Every tree on a visible tile, in world units. */

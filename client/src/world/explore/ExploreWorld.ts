@@ -54,6 +54,8 @@ export class ExploreWorld {
   obstacles!: Obstacles;
   /** The rest of the region; without it, everything past the town's edge is 'outside'. */
   region: RegionLookup | null = null;
+  /** Countryside tree trunk obstacles for the tile at offset (dx, dz). */
+  woods: ((dx: number, dz: number) => ObstacleMap | null) | null = null;
   private home: ExploreTile = { grid: [], typeOf: id => this.typeById.get(id), slabOf: id => this.slabById.get(id), obstacles: null };
   /** Told of every crash the player's car is in, with its strength 0..1 (for sound). */
   onCrash?: (strength: number) => void;
@@ -79,6 +81,8 @@ export class ExploreWorld {
   shoot?: (gun: GunShape, muzzle: THREE.Vector3, x: number, z: number) => boolean | void;
   /** Swings a melee attack (bare hands or baseball bat) from (x, z) along unit (dirX, dirZ). Returns true if anything was struck. */
   melee?: (kind: 'fists' | 'bat', x: number, z: number, dirX: number, dirZ: number, power: number) => boolean;
+  /** Soft radial separation between the walking player and nearby crowd pedestrians. */
+  separateCrowd?: (x: number, z: number, radius: number) => { dx: number; dz: number } | null;
   private shops: readonly BuildingEntrance[] = [];
   private shopsOf: ObstacleMap | null = null;
 
@@ -99,7 +103,8 @@ export class ExploreWorld {
     this.home.town = { cityId: state.id, name: state.name };
     this.home.obstacles = obstacles;
     if (changed) this.obstacles = new RegionObstacles(obstacles, state.grid.length,
-      (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null, () => this.boats.dockedVesselObstacles?.() ?? null);
+      (dx, dz) => this.region?.(dx, dz)?.obstacles ?? null, () => this.boats.dockedVesselObstacles?.() ?? null,
+      (dx, dz) => this.woods?.(dx, dz) ?? null);
     if (state.buildings === this.indexed && state.buildings.length === this.indexedCount) return false;
     this.indexed = state.buildings;
     this.indexedCount = state.buildings.length;
