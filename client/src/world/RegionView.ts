@@ -33,7 +33,8 @@ import { DX, DZ, type EdgeGate } from './traffic/RoadNetwork.js';
 import { AirRoutes } from './AirRoutes.js';
 import { getGround, withGround } from './ground.js';
 import { lotSlabY } from './RoadSurface.js';
-import { REGION_GROUND_LIFT } from './regionGround.js';
+import { REGION_GROUND_LIFT, regionApron, type GroundTile } from './regionGround.js';
+import { setDistantTownCutouts } from './distantTownGround.js';
 import { scatterTrees, unbuilt, type CountryTree } from './countryTrees.js';
 import { applyGroundShader } from './GroundShader.js';
 import { landTexture } from './LandMap.js';
@@ -107,6 +108,10 @@ interface NeighbourTile {
    * since before that the decorative countryside stands there (see Terrain).
    */
   outer: boolean;
+  /** A distant town's preview beyond the 5×5 window: always drawn as its impostor. */
+  preview?: boolean;
+  /** The earth wall from a preview's ground down (or up) to the countryside around it. */
+  skirt?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   /** Set when one of the player's towns stands on this tile. */
   town?: {
     entry: WorldCityEntry;
@@ -138,6 +143,15 @@ export class RegionView {
   readonly group = new THREE.Group();
   private tiles: NeighbourTile[] = [];
   private byOffset = new Map<string, NeighbourTile>();
+  /**
+   * The player's towns beyond the 5×5 window, each drawn as a lightweight
+   * preview: its own grounded terrain and the town kept as its impostor.
+   * Never explored, driven or wooded; keyed by tile.
+   */
+  private distantTiles: NeighbourTile[] = [];
+  /** The countryside beyond the region, as Terrain draws it, to stand the distant towns' skirts on. */
+  private apron: ReturnType<typeof regionApron> | null = null;
+  private apronKey = '';
   private activeKey = '';
   /** Towns still to be brought up to date since the last time they all were due. */
   private toRefresh: NeighbourTile[] = [];
@@ -205,11 +219,14 @@ export class RegionView {
           for (const tile of this.tiles) tile.open = undefined;
           this.repaintGrounds(site.id);
           this.raiseTiles();
+          this.publishCutouts();
+          this.updateSkirts();
           this.plantTrees();
         }).catch(error => console.warn('Terrain around this town could not load; showing it flat.', error));
       }
     }
     this.syncTowns(site.id, world);
+    this.syncDistantTowns(site.id, world);
     this.plantTrees();
   }
 
@@ -221,8 +238,9 @@ export class RegionView {
   private centreOn(siteId: SiteId, home: TilePosition): void {
     this.airRoutes.reset();
     this.home = home;
-    const drawn = new Map(this.tiles.map(tile => [tile.key, tile]));
+    const drawn = new Map([...this.tiles, ...this.distantTiles].map(tile => [tile.key, tile]));
     this.tiles = [];
+    this.distantTiles = [];
     this.byOffset.clear();
     for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
       for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
@@ -241,7 +259,11 @@ export class RegionView {
         this.byOffset.set(`${dx},${dz}`, tile);
       }
     }
-    for (const tile of drawn.values()) this.removeTile(tile);
+    // Towns that left the window stay on as distant previews (see syncDistantTowns); the rest go.
+    for (const tile of drawn.values()) {
+      if (tile.town) this.distantTiles.push(tile);
+      else this.removeTile(tile);
+    }
   }
 
   /** Move a tile, and everything drawn on it, to another offset from the town on screen. */
@@ -252,6 +274,7 @@ export class RegionView {
     tile.outer = isOuter(dx, dz);
     tile.group.position.set(dx * SIZE, 0, dz * SIZE);
     tile.group.visible = !tile.outer || tile.field !== null;
+    if (tile.preview) this.markPreview(tile, false);
     const town = tile.town;
     if (!town) return;
     town.renderer.moved();
@@ -267,14 +290,14 @@ export class RegionView {
   setLook(look: CityLook): void {
     this.look = look;
     this.woods.group.visible = look.trees;
-    for (const tile of this.tiles) tile.town?.renderer.setLook(look);
+    for (const tile of this.allTiles()) tile.town?.renderer.setLook(look);
   }
 
   /** Draw the towns around without their buildings too: see CityRenderer.setTransportView. */
   setTransportView(active: boolean): void {
     this.transportView = active;
     this.airRoutes.group.visible = !active;
-    for (const tile of this.tiles) {
+    for (const tile of this.allTiles()) {
       tile.town?.renderer.setTransportView(active);
       tile.town?.traffic?.setHidden(active);
     }
@@ -311,6 +334,11 @@ export class RegionView {
       : grove.trees;
   }
 
+  /** The region's tiles and the distant town previews beyond them. */
+  private allTiles(): NeighbourTile[] {
+    return this.distantTiles.length ? [...this.tiles, ...this.distantTiles] : this.tiles;
+  }
+
   /** Whether one of the player's towns is drawn on the tile at this offset. */
   hasTown(dx: number, dz: number): boolean {
     return this.tiles.some(tile => tile.dx === dx && tile.dz === dz && tile.town);
@@ -326,14 +354,15 @@ export class RegionView {
   townAt(x: number, z: number): WorldCityEntry | null {
     const dx = Math.floor(x / SIZE);
     const dz = Math.floor(z / SIZE);
-    return this.tiles.find(tile => tile.dx === dx && tile.dz === dz)?.town?.entry ?? null;
+    return this.allTiles().find(tile => tile.dx === dx && tile.dz === dz)?.town?.entry ?? null;
   }
 
   /** The drawn region tile (and any town on it) at a world point outside the active plot, if any. */
   tileAt(x: number, z: number): { tile: TilePosition; town: WorldCityEntry | null } | null {
     const dx = Math.floor(x / SIZE);
     const dz = Math.floor(z / SIZE);
-    const found = this.tiles.find(tile => tile.dx === dx && tile.dz === dz);
+    const found = this.tiles.find(tile => tile.dx === dx && tile.dz === dz)
+      ?? this.distantTiles.find(tile => tile.dx === dx && tile.dz === dz);
     return found ? { tile: found.tile, town: found.town?.entry ?? null } : null;
   }
 
@@ -444,6 +473,8 @@ export class RegionView {
     if (terrainScale() !== this.scale) {
       this.scale = terrainScale();
       this.raiseTiles();
+      this.publishCutouts();
+      this.updateSkirts();
       this.plantTrees();
     }
     this.clearTimer += deltaTime;
@@ -454,13 +485,14 @@ export class RegionView {
     this.refreshTimer += deltaTime;
     const refresh = this.refreshTimer >= REFRESH_SECONDS;
     if (refresh) this.refreshTimer = 0;
-    if (refresh) this.toRefresh = this.tiles.filter(tile => tile.town);
+    if (refresh) this.toRefresh = this.allTiles().filter(tile => tile.town);
     // One a frame: a town that has grown is built again, which takes a while.
     const next = this.toRefresh.shift();
     if (next?.town) this.refreshTown(next);
     this.chooseDetail(focus);
+    this.showDistantTowns(focus);
     // A hidden town waits: it catches up on its changes when it comes into view.
-    for (const tile of this.tiles) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);
+    for (const tile of this.allTiles()) if (tile.town?.group.visible) tile.town.renderer.update(deltaTime, isNight);
     for (const tile of this.tiles) tile.town?.traffic?.setNight(isNight);
     this.flyPlanes(paused ? 0 : deltaTime);
     this.runTraffic(deltaTime, focus, paused);
@@ -469,7 +501,7 @@ export class RegionView {
   /** Call last before drawing each frame: see CarManager.prepareDraw and CityRenderer.prepareDraw. */
   prepareDraw(camera: THREE.Camera, renderer?: THREE.WebGLRenderer): void {
     if (renderer) this.woods.prepareDraw(camera, renderer, this.overview);
-    for (const { town } of this.tiles) {
+    for (const { town } of this.allTiles()) {
       if (!town?.group.visible) continue;
       town.renderer.prepareDraw(camera);
       town.traffic?.prepareDraw(camera);
@@ -621,9 +653,11 @@ export class RegionView {
 
   clear(): void {
     this.airRoutes.reset();
-    for (const tile of this.tiles) this.removeTile(tile);
+    for (const tile of this.allTiles()) this.removeTile(tile);
     this.tiles = [];
+    this.distantTiles = [];
     this.byOffset.clear();
+    setDistantTownCutouts([]);
     this.activeKey = '';
     this.siteId = null;
     this.home = null;
@@ -632,6 +666,7 @@ export class RegionView {
 
   private removeTile(tile: NeighbourTile): void {
     this.removeTown(tile);
+    this.removeSkirt(tile);
     this.group.remove(tile.group);
     tile.ground.geometry.dispose();
     tile.ground.material.map?.dispose();
@@ -662,7 +697,7 @@ export class RegionView {
 
   private raiseTiles(): void {
     if (!this.siteId) return;
-    for (const tile of this.tiles) this.raiseTile(this.siteId, tile);
+    for (const tile of this.allTiles()) this.raiseTile(this.siteId, tile);
   }
 
   /**
@@ -793,6 +828,199 @@ export class RegionView {
     }
   }
 
+
+  /**
+   * Draw every founded town of this site beyond the 5×5 window as a preview:
+   * its tile's own ground with the town on it, kept as its impostor. Tiles
+   * already drawn, in the window or as previews, are reused and only moved.
+   */
+  private syncDistantTowns(siteId: SiteId, world: WorldState | null): void {
+    const home = this.home;
+    if (!home) return;
+    const wanted = new Map<string, { entry: WorldCityEntry; dx: number; dz: number }>();
+    for (const entry of world?.cities ?? []) {
+      if (entry.siteId !== siteId) continue;
+      const tile = tileOf(entry);
+      const dx = tile.tx - home.tx, dz = tile.tz - home.tz;
+      if (Math.max(Math.abs(dx), Math.abs(dz)) <= REGION_RADIUS) continue;
+      if (!this.getTown(entry.cityId)) continue;
+      wanted.set(tileKey(siteId, tile), { entry, dx, dz });
+    }
+    const kept: NeighbourTile[] = [];
+    for (const tile of this.distantTiles) {
+      const want = wanted.get(tile.key);
+      if (!want || (tile.town && tile.town.entry.cityId !== want.entry.cityId)) {
+        this.removeTile(tile);
+        continue;
+      }
+      wanted.delete(tile.key);
+      this.placePreview(tile, want.dx, want.dz);
+      kept.push(tile);
+    }
+    for (const [key, want] of wanted) {
+      const tile = this.createTile(siteId, tileOf(want.entry), want.dx, want.dz);
+      this.placePreview(tile, want.dx, want.dz);
+      kept.push(tile);
+    }
+    this.distantTiles = kept;
+    // Towns that came into the window from the previews are drawn as the region's towns again.
+    for (const tile of this.tiles) if (tile.preview) this.markPreview(tile, false);
+    for (const tile of this.distantTiles) {
+      const want = (world?.cities ?? []).find(c => c.siteId === siteId && tileKey(siteId, tileOf(c)) === tile.key);
+      if (want) this.syncPreviewTown(siteId, tile, want);
+    }
+    this.publishCutouts();
+    this.updateSkirts();
+  }
+
+  /** Open the countryside under every preview drawn on its real ground. */
+  private publishCutouts(): void {
+    setDistantTownCutouts(this.distantTiles.filter(tile => tile.field).map(tile => ({ dx: tile.dx, dz: tile.dz })));
+  }
+
+  private placePreview(tile: NeighbourTile, dx: number, dz: number): void {
+    this.stopTraffic(tile);
+    if (tile.dx !== dx || tile.dz !== dz) {
+      tile.dx = dx;
+      tile.dz = dz;
+      tile.group.position.set(dx * SIZE, 0, dz * SIZE);
+      tile.town?.renderer.moved();
+    }
+    tile.outer = true;
+    this.markPreview(tile, true);
+  }
+
+  /** Turn a tile into a distant preview, or back into one of the region's tiles. */
+  private markPreview(tile: NeighbourTile, preview: boolean): void {
+    tile.preview = preview;
+    if (!preview) this.removeSkirt(tile);
+    const town = tile.town;
+    if (!town) return;
+    if (preview) {
+      town.distant = true;
+      town.renderer.setDistant(true);
+    } else if (town.distant) {
+      // Let chooseDetail decide again from where the focus is.
+      town.distant = false;
+      town.renderer.setDistant(false);
+    }
+  }
+
+  private syncPreviewTown(siteId: SiteId, tile: NeighbourTile, entry: WorldCityEntry): void {
+    if (tile.town) {
+      tile.town.entry = entry;
+      return;
+    }
+    const state = this.getTown(entry.cityId);
+    if (!state) return;
+    const group = new THREE.Group();
+    group.name = `town-${tile.key}`;
+    tile.group.add(group);
+    const renderer = new CityRenderer(group, new THREE.Group());
+    renderer.setGround(tile.field);
+    if (this.look) renderer.setLook(this.look);
+    renderer.setTransportView(this.transportView);
+    tile.town = { entry, renderer, group, signature: '', buildings: state.buildings.length, distant: true };
+    renderer.setDistant(true);
+    this.paintGround(siteId, tile, state.grid);
+    this.refreshTown(tile);
+  }
+
+  /** Distant previews past the draw distance are hidden, like the region's towns; they always stay impostors. */
+  private showDistantTowns(focus: { x: number; z: number } | null): void {
+    for (const tile of this.distantTiles) {
+      const town = tile.town;
+      if (!town) continue;
+      const away = focus ? this.distanceTo(tile, focus) : Infinity;
+      town.group.visible = away <= this.drawDistance + DRAW_MARGIN;
+      if (!town.distant) {
+        town.distant = true;
+        town.renderer.setDistant(true);
+      }
+    }
+  }
+
+  private skirtMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+
+  private removeSkirt(tile: NeighbourTile): void {
+    if (!tile.skirt) return;
+    tile.skirt.removeFromParent();
+    tile.skirt.geometry.dispose();
+    tile.skirt = undefined;
+  }
+
+  /**
+   * Close the gap between each preview's own ground and the countryside around
+   * it, which is smoothed towards one level and so rarely meets it: a wall of
+   * earth along every edge of the preview that no other drawn tile meets.
+   */
+  private updateSkirts(): void {
+    const siteId = this.siteId, home = this.home;
+    if (!siteId || !home) return;
+    const scale = terrainScale();
+    const apronKey = `${siteId}:${home.tx},${home.tz}:${scale}:${hasSiteRegion(siteId)}`;
+    if (apronKey !== this.apronKey) {
+      this.apronKey = apronKey;
+      this.apron = null;
+      if (scale > 0 && hasSiteRegion(siteId)) {
+        const tiles: GroundTile[] = [{ dx: 0, dz: 0, field: tileField(siteId, home, scale), lift: 0 }];
+        for (const tile of this.tiles) if (tile.field) tiles.push({ dx: tile.dx, dz: tile.dz, field: tile.field, lift: REGION_GROUND_LIFT });
+        this.apron = regionApron(tiles);
+      }
+    }
+    const drawn = new Set(['0,0', ...this.tiles.filter(t => t.field || scale === 0).map(t => `${t.dx},${t.dz}`), ...this.distantTiles.map(t => `${t.dx},${t.dz}`)]);
+    for (const tile of this.distantTiles) {
+      this.removeSkirt(tile);
+      tile.group.visible = tile.field !== null || scale === 0;
+      if (!tile.group.visible) continue;
+      const positions: number[] = [];
+      const colours: number[] = [];
+      const colour = new THREE.Color();
+      const field = tile.field;
+      const top = (x: number, z: number) => (field ? field.heightAt(x / CELL_SIZE, z / CELL_SIZE) : 0) + REGION_GROUND_LIFT;
+      const sides = [
+        { dx: 0, dz: -1, at: (t: number) => [t, 0] },
+        { dx: 1, dz: 0, at: (t: number) => [SIZE, t] },
+        { dx: 0, dz: 1, at: (t: number) => [SIZE - t, SIZE] },
+        { dx: -1, dz: 0, at: (t: number) => [0, SIZE - t] },
+      ] as const;
+      for (const side of sides) {
+        if (drawn.has(`${tile.dx + side.dx},${tile.dz + side.dz}`)) continue;
+        for (let i = 0; i < DEFAULT_GRID_SIZE; i++) {
+          const [ax, az] = side.at(i * CELL_SIZE);
+          const [bx, bz] = side.at((i + 1) * CELL_SIZE);
+          const ay = top(ax, az), by = top(bx, bz);
+          const ac = this.countrysideHeight(tile, ax, az, scale);
+          const bc = this.countrysideHeight(tile, bx, bz, scale);
+          // Tuck a little past the countryside so no crack opens between them.
+          const ab = ac + (ac > ay ? 0.05 : -0.05), bb = bc + (bc > by ? 0.05 : -0.05);
+          const quad = [[ax, ay, az], [bx, by, bz], [bx, bb, bz], [ax, ay, az], [bx, bb, bz], [ax, ab, az]];
+          for (const [x, y, z] of quad) {
+            positions.push(x, y, z);
+            colour.setHex(y < TERRAIN_WATER_LEVEL ? 0x8f8466 : 0x7d6a4f);
+            colours.push(colour.r, colour.g, colour.b);
+          }
+        }
+      }
+      if (!positions.length) continue;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+      geometry.computeVertexNormals();
+      const skirt = new THREE.Mesh(geometry, this.skirtMaterial);
+      skirt.name = 'distant-town-skirt';
+      skirt.receiveShadow = true;
+      tile.group.add(skirt);
+      tile.skirt = skirt;
+    }
+  }
+
+  /** The countryside's surface beside a preview, in world units: the apron once the region is drawn, else the flat decorative ground. */
+  private countrysideHeight(tile: NeighbourTile, x: number, z: number, scale: number): number {
+    if (this.apron && scale > 0) return this.apron.heightAt(tile.dx * SIZE + x, tile.dz * SIZE + z);
+    return -0.3;
+  }
+
   private paintGround(siteId: string, tile: NeighbourTile, grid?: CityState['grid']): void {
     const site = getSite(siteId);
     if (!site) return;
@@ -802,7 +1030,7 @@ export class RegionView {
   }
 
   private repaintGrounds(siteId: string): void {
-    for (const tile of this.tiles) {
+    for (const tile of this.allTiles()) {
       this.paintGround(siteId, tile, tile.town ? this.getTown(tile.town.entry.cityId)?.grid : undefined);
     }
   }
