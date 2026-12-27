@@ -1322,7 +1322,7 @@ export class CarManager {
   /**
    * Call last before drawing each frame, paused or not. Ordinary cars are drawn
    * in batches; a car with a driver, a job or a dent is drawn by itself, and
-   * so is a motorbike with its rider (one standing in a lot has none).
+   * so is a motorbike with its rider (one standing empty is batched).
    */
   prepareDraw(camera: THREE.Camera): void {
     this.batches.begin(camera);
@@ -1336,7 +1336,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && !(car.ridgeback && !car.lotSlot) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+      } else if (!car.service && !car.kawasaki && !(car.ridgeback && car.mesh.userData.hasRider?.()) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
         && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {

@@ -23,6 +23,7 @@
 
 import type { FootSurface } from '../world/explore/ExploreWorld.js';
 import type { EngineState } from '../world/explore/types.js';
+import { resolveEngineProfile, type EngineModelId, type EngineProfile } from './engineProfiles.js';
 
 const AUDIO_BASE = `${import.meta.env.BASE_URL}audio/`;
 
@@ -60,7 +61,6 @@ type SfxName = keyof typeof SFX;
  */
 const ENGINE_LOOPS = Array.from({ length: 6 }, (_, i) => `sfx/engine-${i}.wav`);
 const ENGINE_NATIVE_RPM = [42.8, 60.2, 64.5, 69.6, 72.7, 76.2].map(hz => hz * 28);
-const IDLE_RPM = 850;
 
 const MUSIC = ['music/pleasant-creek.mp3', 'music/beautiful-city.mp3'];
 /** Seconds of ambience only between two music tracks. */
@@ -99,11 +99,24 @@ function glide(ctx: AudioContext, param: AudioParam, value: number, seconds = 0.
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
- * The rpm the engine sound plays at. The car revs 850-6500, but six loops
- * pitched that far would squeal, so the range is compressed: idle plays the
- * lowest loop as recorded, the redline about 1.7 times the highest.
+ * The rpm the recorded engine loops play at for a given vehicle profile.
+ * Normalizes against the vehicle's idle RPM and applies its pitch scale and
+ * rev exponent so each vehicle sits in its own tonal register.
  */
-const soundRpm = (rpm: number) => ENGINE_NATIVE_RPM[0] * (Math.max(rpm, 300) / IDLE_RPM) ** 0.55;
+const soundRpm = (rpm: number, profile: EngineProfile) =>
+    ENGINE_NATIVE_RPM[0] * profile.pitchScale * (Math.max(rpm, 300) / profile.idleRpm) ** profile.rpmExponent;
+
+/** Soft saturation curve for exhaust grit/rasp (0 = linear, 1 = aggressive). */
+function makeDriveCurve(drive: number): Float32Array<ArrayBuffer> {
+    const samples = 256;
+    const curve = new Float32Array(new ArrayBuffer(samples * 4));
+    const k = Math.max(0, drive) * 6;
+    for (let i = 0; i < samples; i++) {
+        const x = (i * 2) / (samples - 1) - 1;
+        curve[i] = k > 0.001 ? ((1 + k) * x) / (1 + k * Math.abs(x)) : x;
+    }
+    return curve;
+}
 
 export class SoundManager {
     private ctx: AudioContext | null = null;
@@ -160,10 +173,30 @@ export class SoundManager {
 
     // Engine
     private engineBuffers: AudioBuffer[] = [];
-    private engine: { bus: GainNode; filter: BiquadFilterNode; voices: { source: AudioBufferSourceNode; gain: GainNode }[] } | null = null;
+    private engine: {
+        modelId: EngineModelId;
+        bus: GainNode;
+        pulseBus: GainNode;
+        sampleBus: GainNode;
+        synthBus: GainNode;
+        shaper: WaveShaperNode;
+        exhaustFilter: BiquadFilterNode;
+        bassFilter: BiquadFilterNode;
+        filter: BiquadFilterNode;
+        voices: { source: AudioBufferSourceNode; gain: GainNode }[];
+        osc1: OscillatorNode;
+        osc2: OscillatorNode;
+        osc2Gain: GainNode;
+        pulseLfo: OscillatorNode;
+        pulseDepthGain: GainNode;
+        turboOsc: OscillatorNode;
+        turboGain: GainNode;
+    } | null = null;
     private engineStop: ReturnType<typeof setTimeout> | null = null;
     private engineRates: number[] = [];
     private engineCutoff = 0;
+    private engineFiringHz = 0;
+    private engineTurboHz = 0;
     private rotorBuffer: AudioBuffer | null = null;
     private rotor: { bus: GainNode; source: AudioBufferSourceNode; rate: number; level: number } | null = null;
     private rotorStop: ReturnType<typeof setTimeout> | null = null;
@@ -749,19 +782,21 @@ export class SoundManager {
             this.stopEngine();
             return;
         }
-        // An outboard sounds deeper and more muffled than a car.
-        const boat = state.kind === 'boat';
-        if (!this.engine && !this.startEngine()) return;
+        const { id, profile } = resolveEngineProfile(state.kind === 'boat' ? 'boat' : state.model);
+        if (!this.engine && !this.startEngine(id, profile)) return;
         const engine = this.engine!;
         if (this.engineStop) {
             clearTimeout(this.engineStop);
             this.engineStop = null;
         }
+        if (engine.modelId !== id) {
+            this.configureEngineProfile(engine, id, profile);
+        }
 
         // Crossfade (equal power) between the two loops nearest the note. Only
         // those two are touched each frame, with one automation call per
         // parameter, so revving costs a handful of events a frame.
-        const note = soundRpm(state.rpm) * (boat ? 0.8 : 1);
+        const note = soundRpm(state.rpm, profile);
         const native = ENGINE_NATIVE_RPM;
         let k = 0;
         while (k < native.length - 2 && note > native[k + 1]) k++;
@@ -775,7 +810,7 @@ export class SoundManager {
                 voice.gain.gain.setTargetAtTime(level, now, 0.03);
             }
             if (level === 0) return;
-            const rate = note / native[i];
+            const rate = Math.max(0.25, Math.min(3.5, note / native[i]));
             if (Math.abs(rate / (this.engineRates[i] || 1) - 1) > 0.003) {
                 // A voice coming in jumps straight to pitch; one already sounding slides.
                 if (last === 0) voice.source.playbackRate.setValueAtTime(rate, now);
@@ -785,34 +820,126 @@ export class SoundManager {
         });
 
         // Under load the engine is louder and brighter; off the pedal it burbles.
-        const revs = Math.max(0, Math.min(1, (state.rpm - IDLE_RPM) / 5650));
-        const level = ((state.throttle ? 0.5 : 0.3) + 0.3 * revs) * (boat ? 0.85 : 1);
+        const revSpan = Math.max(1000, profile.redlineRpm - profile.idleRpm);
+        const revs = Math.max(0, Math.min(1, (state.rpm - profile.idleRpm) / revSpan));
+        const level = ((state.throttle ? 0.5 : 0.3) + 0.3 * revs) * profile.gain;
         if (Math.abs(level - (this.applied.get(engine.bus) ?? -1)) > 0.01) {
             this.applied.set(engine.bus, level);
             engine.bus.gain.setTargetAtTime(level, now, 0.05);
         }
-        const cutoff = ((state.throttle ? 1400 : 700) + (state.throttle ? 3600 : 1500) * revs) * (boat ? 0.55 : 1);
-        if (Math.abs(cutoff - this.engineCutoff) > 40) {
+        const cutoff = (state.throttle ? profile.cutoffLoad : profile.cutoffIdle)
+            + profile.cutoffRevSpan * revs * (state.throttle ? 1 : 0.45);
+        if (Math.abs(cutoff - this.engineCutoff) > 35) {
             this.engineCutoff = cutoff;
             engine.filter.frequency.setTargetAtTime(cutoff, now, 0.05);
         }
+
+        // Synchronized cylinder harmonic layer (firing frequency + overtone)
+        const firingHz = Math.max(14, Math.min(720, (Math.max(state.rpm, 300) / 1000) * profile.firingHzPer1k));
+        if (Math.abs(firingHz - this.engineFiringHz) > 0.4) {
+            this.engineFiringHz = firingHz;
+            engine.osc1.frequency.setTargetAtTime(firingHz, now, 0.025);
+            engine.osc2.frequency.setTargetAtTime(firingHz * profile.overtoneRatio, now, 0.025);
+            engine.pulseLfo.frequency.setTargetAtTime(Math.max(4, firingHz * profile.pulseRateMult), now, 0.04);
+        }
+        const synthLevel = profile.synthMix * (0.45 + 0.55 * revs) * (state.throttle ? 1.15 : 0.72);
+        if (Math.abs(synthLevel - (this.applied.get(engine.synthBus) ?? -1)) > 0.008) {
+            this.applied.set(engine.synthBus, synthLevel);
+            engine.synthBus.gain.setTargetAtTime(synthLevel, now, 0.04);
+        }
+
+        // Rhythmic cylinder pulse (strong at idle/low revs for V-twins & heavy diesels)
+        const depth = profile.pulseDepth * (1 - 0.55 * revs);
+        const pulseCenter = 1 - depth * 0.5;
+        if (Math.abs(pulseCenter - (this.applied.get(engine.pulseBus) ?? -1)) > 0.01) {
+            this.applied.set(engine.pulseBus, pulseCenter);
+            engine.pulseBus.gain.setTargetAtTime(pulseCenter, now, 0.06);
+            engine.pulseDepthGain.gain.setTargetAtTime(depth * 0.5, now, 0.06);
+        }
+
+        // Turbocharger spool whistle (lags slightly behind throttle/revs)
+        const turboGain = profile.turboLevel > 0
+            ? profile.turboLevel * (state.throttle ? 0.25 + 0.75 * revs : 0.1 * revs)
+            : 0;
+        if (Math.abs(turboGain - (this.applied.get(engine.turboGain) ?? -1)) > 0.005) {
+            this.applied.set(engine.turboGain, turboGain);
+            engine.turboGain.gain.setTargetAtTime(turboGain, now, 0.2);
+        }
+        if (profile.turboLevel > 0) {
+            const turboHz = profile.turboBaseHz + profile.turboSpanHz * (revs * (state.throttle ? 1 : 0.65));
+            if (Math.abs(turboHz - this.engineTurboHz) > 25) {
+                this.engineTurboHz = turboHz;
+                engine.turboOsc.frequency.setTargetAtTime(turboHz, now, 0.22);
+            }
+        }
+    }
+
+    /** Applies a vehicle's static timbre parameters to the live engine graph. */
+    private configureEngineProfile(
+        engine: NonNullable<SoundManager['engine']>,
+        id: EngineModelId,
+        profile: EngineProfile,
+    ): void {
+        const now = this.ctx!.currentTime;
+        engine.modelId = id;
+        engine.sampleBus.gain.setTargetAtTime(profile.sampleMix, now, 0.04);
+        engine.shaper.curve = makeDriveCurve(profile.drive);
+        engine.exhaustFilter.frequency.setTargetAtTime(profile.exhaustFreq, now, 0.04);
+        engine.exhaustFilter.Q.setTargetAtTime(profile.exhaustQ, now, 0.04);
+        engine.exhaustFilter.gain.setTargetAtTime(profile.exhaustGainDb, now, 0.04);
+        engine.bassFilter.frequency.setTargetAtTime(profile.bassFreq, now, 0.04);
+        engine.bassFilter.gain.setTargetAtTime(profile.bassGainDb, now, 0.04);
+        engine.osc1.type = profile.oscType;
+        engine.osc2.type = profile.overtoneType;
+        engine.osc2Gain.gain.setTargetAtTime(profile.overtoneMix, now, 0.04);
+        this.engineRates = [];
+        this.engineCutoff = 0;
+        this.engineFiringHz = 0;
+        this.engineTurboHz = 0;
     }
 
     /** Starts the engine voices with a short fade in; false until the loops load. */
-    private startEngine(): boolean {
+    private startEngine(id: EngineModelId, profile: EngineProfile): boolean {
         const ctx = this.ctx!;
         if (this.engineBuffers.length !== ENGINE_LOOPS.length) return false;
         const bus = ctx.createGain();
         bus.gain.value = 0;
+        bus.connect(this.sfxGain);
+
+        const pulseBus = ctx.createGain();
+        pulseBus.gain.value = 1;
+        pulseBus.connect(bus);
+
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.value = 900;
+        filter.frequency.value = profile.cutoffIdle;
         filter.Q.value = 0.7;
-        filter.connect(bus).connect(this.sfxGain);
+
+        const bassFilter = ctx.createBiquadFilter();
+        bassFilter.type = 'lowshelf';
+        bassFilter.frequency.value = profile.bassFreq;
+        bassFilter.gain.value = profile.bassGainDb;
+
+        const exhaustFilter = ctx.createBiquadFilter();
+        exhaustFilter.type = 'peaking';
+        exhaustFilter.frequency.value = profile.exhaustFreq;
+        exhaustFilter.Q.value = profile.exhaustQ;
+        exhaustFilter.gain.value = profile.exhaustGainDb;
+
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = makeDriveCurve(profile.drive);
+        shaper.oversample = '2x';
+
+        shaper.connect(exhaustFilter).connect(bassFilter).connect(filter).connect(pulseBus);
+
+        const sampleBus = ctx.createGain();
+        sampleBus.gain.value = profile.sampleMix;
+        sampleBus.connect(shaper);
+
         const voices = this.engineBuffers.map(buffer => {
             const gain = ctx.createGain();
             gain.gain.value = 0;
-            gain.connect(filter);
+            gain.connect(sampleBus);
             const source = ctx.createBufferSource();
             source.buffer = buffer;
             source.loop = true;
@@ -820,9 +947,69 @@ export class SoundManager {
             source.start(0, Math.random() * buffer.duration);
             return { source, gain };
         });
-        this.engine = { bus, filter, voices };
+
+        // Synchronized harmonic cylinder layer
+        const synthBus = ctx.createGain();
+        synthBus.gain.value = 0;
+        synthBus.connect(shaper);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = profile.oscType;
+        osc1.frequency.value = (profile.idleRpm / 1000) * profile.firingHzPer1k;
+        osc1.connect(synthBus);
+        osc1.start();
+
+        const osc2Gain = ctx.createGain();
+        osc2Gain.gain.value = profile.overtoneMix;
+        osc2Gain.connect(synthBus);
+        const osc2 = ctx.createOscillator();
+        osc2.type = profile.overtoneType;
+        osc2.frequency.value = osc1.frequency.value * profile.overtoneRatio;
+        osc2.connect(osc2Gain);
+        osc2.start();
+
+        // Firing-rate amplitude modulation for V-twin lope & heavy diesel chug
+        const pulseLfo = ctx.createOscillator();
+        pulseLfo.type = 'sine';
+        pulseLfo.frequency.value = Math.max(4, osc1.frequency.value * profile.pulseRateMult);
+        const pulseDepthGain = ctx.createGain();
+        pulseDepthGain.gain.value = 0;
+        pulseLfo.connect(pulseDepthGain).connect(pulseBus.gain);
+        pulseLfo.start();
+
+        // Turbocharger spool whistle
+        const turboGain = ctx.createGain();
+        turboGain.gain.value = 0;
+        turboGain.connect(bus);
+        const turboOsc = ctx.createOscillator();
+        turboOsc.type = 'sine';
+        turboOsc.frequency.value = profile.turboBaseHz;
+        turboOsc.connect(turboGain);
+        turboOsc.start();
+
+        this.engine = {
+            modelId: id,
+            bus,
+            pulseBus,
+            sampleBus,
+            synthBus,
+            shaper,
+            exhaustFilter,
+            bassFilter,
+            filter,
+            voices,
+            osc1,
+            osc2,
+            osc2Gain,
+            pulseLfo,
+            pulseDepthGain,
+            turboOsc,
+            turboGain,
+        };
         this.engineRates = [];
-        this.engineCutoff = 900;
+        this.engineCutoff = profile.cutoffIdle;
+        this.engineFiringHz = 0;
+        this.engineTurboHz = 0;
         return true;
     }
 
@@ -836,8 +1023,15 @@ export class SoundManager {
             this.engineStop = null;
             if (this.engine !== engine) return;
             for (const { source } of engine.voices) source.stop();
+            engine.osc1.stop();
+            engine.osc2.stop();
+            engine.pulseLfo.stop();
+            engine.turboOsc.stop();
             engine.bus.disconnect();
             for (const { gain } of engine.voices) this.applied.delete(gain);
+            this.applied.delete(engine.synthBus);
+            this.applied.delete(engine.pulseBus);
+            this.applied.delete(engine.turboGain);
             this.engine = null;
         }, 500);
     }

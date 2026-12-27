@@ -679,7 +679,14 @@ export class CarTraveller implements Traveller {
   engineState(): EngineState | null {
     // A bicycle is pedalled: there is no engine to hear.
     if (isPedalled(this.body.children[0])) return null;
-    return { kind: 'car', rpm: this.dynamics.rpm, throttle: this.throttle, running: this.dynamics.fuelled && this.sinking === null };
+    const rawModel = this.body.children[0]?.userData?.vehicleModel as string | undefined;
+    return {
+      kind: 'car',
+      model: rawModel ?? this.dynamics.model,
+      rpm: this.dynamics.rpm,
+      throttle: this.throttle,
+      running: this.dynamics.fuelled && this.sinking === null,
+    };
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {

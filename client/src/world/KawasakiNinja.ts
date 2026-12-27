@@ -176,6 +176,8 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
   let departure: number | null = null;
   let released = !!options.riderless;
   let departureSide = 1;
+  /** Whether a rider of its own is on it, or still stepping off. */
+  group.userData.hasRider = () => !released;
   const seat = new THREE.Vector3(), start = new THREE.Vector3(-.03, 0, .13);
   const frame = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   group.userData.dismountRider = (side = 1) => { departureSide = side; departure ??= 0; };

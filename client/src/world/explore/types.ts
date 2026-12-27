@@ -16,6 +16,8 @@ export interface ExplorePose {
 export type EngineState =
   | {
     kind: 'car' | 'boat';
+    /** Vehicle model identifier (e.g. 'civic', 'cheetah', 'daf', 'kawasaki') for per-car engine sound. */
+    model?: string;
     rpm: number;
     /** A pedal (or the boat's throttle) is held. */
     throttle: boolean;
