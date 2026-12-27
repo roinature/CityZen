@@ -34,6 +34,8 @@ export interface Obstacle {
   base?: number;
   /** Bottom of a suspended part, above y = 0. */
   bottom?: number;
+  /** When true, this obstacle is temporarily inactive (e.g. a knocked-down street prop). */
+  disabled?: () => boolean;
   /** A tread or deck whose top can support a walker. */
   walkable?: boolean;
   /**
@@ -119,7 +121,7 @@ export class ObstacleMap implements Obstacles {
   heightAt(x: number, z: number): number {
     let top = 0;
     for (const o of this.bucket(x, z)) {
-      if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      if (o.disabled?.() || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
       const y = topAt(o, x, z);
       if (y > top) top = y;
     }
@@ -132,6 +134,7 @@ export class ObstacleMap implements Obstacles {
     for (let cx = Math.floor(x - radius); cx <= Math.floor(x + radius); cx++) {
       for (let cz = Math.floor(z - radius); cz <= Math.floor(z + radius); cz++) {
         for (const o of this.bucket(cx + 0.5, cz + 0.5)) {
+          if (o.disabled?.()) continue;
           const y = (o.base ?? 0) + o.top;
           if (y <= top) continue;
           const dx = Math.max(o.x0 - x, 0, x - o.x1);
@@ -147,7 +150,7 @@ export class ObstacleMap implements Obstacles {
   walkableTopAt(x: number, z: number, maxY: number, grounded = false): number {
     let top = -Infinity;
     for (const o of this.bucket(x, z)) {
-      if (grounded && o.bottom !== undefined) continue;
+      if (o.disabled?.() || (grounded && o.bottom !== undefined)) continue;
       if (!o.walkable || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
       const y = topAt(o, x, z);
       if (y <= maxY && y > top) top = y;
@@ -160,7 +163,7 @@ export class ObstacleMap implements Obstacles {
     for (let cx = Math.floor(x - radius); cx <= Math.floor(x + radius); cx++) {
       for (let cz = Math.floor(z - radius); cz <= Math.floor(z + radius); cz++) {
         for (const o of this.bucket(cx + 0.5, cz + 0.5)) {
-          if ((o.base ?? 0) + o.top <= y || (o.bottom ?? -Infinity) >= head) continue;
+          if (o.disabled?.() || (o.base ?? 0) + o.top <= y || (o.bottom ?? -Infinity) >= head) continue;
           const dx = Math.max(o.x0 - x, 0, x - o.x1);
           const dz = Math.max(o.z0 - z, 0, z - o.z1);
           if (dx * dx + dz * dz > radius * radius) continue;
