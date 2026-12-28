@@ -82,6 +82,7 @@ import { Toolbar } from './ui/Toolbar.js';
 import { SecondaryToolbar } from './ui/SecondaryToolbar.js';
 import { Lobby } from './ui/Lobby.js';
 import { WorldMap } from './ui/WorldMap.js';
+import { DlcCatalogPage } from './ui/DlcCatalogPage.js';
 import { PascalBuildingEditor } from './ui/PascalBuildingEditor.js';
 import { CityChatPanel } from './ui/CityChatPanel.js';
 import { findShops } from './agent/findShops.js';
@@ -2315,11 +2316,22 @@ const lobby = new Lobby(uiRoot, {
   },
 });
 
+// --- Era DLC Showcase ---
+const dlcCatalogPage = new DlcCatalogPage(uiRoot, {
+  onImportCart: () => void importCart(),
+  onSelectCulture: (cultureId) => {
+    const chosen = setActiveCulture(cultureId);
+    worldMap.setPreferredCulture(chosen.id);
+    footerIndicator.toast(`Selected ${chosen.name} — pick a site on Earth to found your city`, 3200);
+  },
+});
+
 // --- World Map ---
 const worldMap = new WorldMap(uiRoot, {
   playerId,
   onInvite: shareWorldInvite,
   onImportCart: () => void importCart(),
+  onOpenDlcCatalog: () => dlcCatalogPage.show(),
   onClaimPlot: (siteId, cityName, cultureId) => {
     const chosenCulture = cultureId ? getCulture(cultureId) : undefined;
     beginCityLoad(`Founding ${cityName}…`);

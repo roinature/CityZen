@@ -12,6 +12,7 @@ interface WorldMapCallbacks {
   onEnterCity(cityId: string): void;
   onInvite?: () => void;
   onImportCart?: () => void;
+  onOpenDlcCatalog?: () => void;
 }
 
 type CityEntry = NonNullable<WorldState['cities'][number]>;
@@ -76,6 +77,7 @@ export class WorldMap {
         <div class="worldmap-header-row">
           <h2>Earth</h2>
           <div class="worldmap-header-actions">
+            <button type="button" class="worldmap-dlc-btn" hidden>Era DLCs <span class="worldmap-dlc-pill">NEW</span></button>
             <button type="button" class="worldmap-invite-btn worldmap-import-btn" hidden>Import Cart</button>
             <button type="button" class="worldmap-invite-btn worldmap-friends-btn" hidden>Invite Friends</button>
           </div>
@@ -120,7 +122,10 @@ export class WorldMap {
             </div>
           </div>
           <div class="worldmap-claim-label">
-            <label for="worldmap-city-culture">Era / DLC</label>
+            <div class="worldmap-culture-header">
+              <label for="worldmap-city-culture">Era / DLC</label>
+              <button type="button" class="worldmap-dlc-link" hidden>Explore Era DLCs →</button>
+            </div>
             <select id="worldmap-city-culture" class="worldmap-city-culture"></select>
             <span class="worldmap-culture-desc"></span>
           </div>
@@ -140,6 +145,14 @@ export class WorldMap {
       const importBtn = this.overlay.querySelector('.worldmap-import-btn') as HTMLButtonElement;
       importBtn.hidden = false;
       importBtn.onclick = () => callbacks.onImportCart?.();
+    }
+    if (callbacks.onOpenDlcCatalog) {
+      const dlcBtn = this.overlay.querySelector('.worldmap-dlc-btn') as HTMLButtonElement;
+      dlcBtn.hidden = false;
+      dlcBtn.onclick = () => callbacks.onOpenDlcCatalog?.();
+      const dlcLink = this.overlay.querySelector('.worldmap-dlc-link') as HTMLButtonElement;
+      dlcLink.hidden = false;
+      dlcLink.onclick = () => callbacks.onOpenDlcCatalog?.();
     }
     this.globeHost = this.overlay.querySelector('.earth-globe')!;
     this.sites = this.overlay.querySelector('.earth-sites')!;
@@ -433,6 +446,11 @@ export class WorldMap {
   private updateCultureDesc() {
     const culture = getCulture(this.cultureSelect.value);
     this.cultureDesc.textContent = culture?.description ?? '';
+  }
+
+  /** Pre-selects an Era DLC in the Found City dialog (e.g. after picking one from the DLC showcase). */
+  setPreferredCulture(cultureId: string) {
+    this.refreshCultureSelect(cultureId);
   }
 
   private renderClaimModal() {

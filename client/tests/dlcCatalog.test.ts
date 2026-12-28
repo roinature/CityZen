@@ -1,0 +1,52 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CULTURE_ID, type CultureConfig } from '@cityzen/shared';
+import {
+  OFFICIAL_DLC_CATALOG,
+  matchesCultureBaseId,
+  resolveDlcCatalog,
+} from '../src/ui/dlcCatalogData.ts';
+
+describe('Era DLC catalog promotion data', () => {
+  it('promotes WW2 Times, Age of Pyramids, and Imperial Rome with WW2 featured', () => {
+    const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
+    assert.deepEqual(ids, ['ww2-times', 'age-of-pyramids', 'imperial-rome']);
+    assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
+    assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
+  });
+
+  it('matches both bare and cart-prefixed culture IDs', () => {
+    assert.equal(matchesCultureBaseId('ww2-times', 'ww2-times'), true);
+    assert.equal(matchesCultureBaseId('dev-ww2-times:ww2-times', 'ww2-times'), true);
+    assert.equal(matchesCultureBaseId('cityzen-culture-ww2-times:ww2-times', 'ww2-times'), true);
+    assert.equal(matchesCultureBaseId('dev-roman-times:imperial-rome', 'ww2-times'), false);
+  });
+
+  it('resolves mounted status for official DLCs and appends extra custom DLCs', () => {
+    const mounted: CultureConfig[] = [
+      { id: DEFAULT_CULTURE_ID, name: 'Modern (Default)' },
+      { id: 'dev-ww2-times:ww2-times', name: 'WW2 Times', startYear: 1939 },
+      { id: 'dev-roman-times:imperial-rome', name: 'Imperial Rome', startYear: 117 },
+      {
+        id: 'community-edo:edo-japan',
+        name: 'Edo Period',
+        eraLabel: 'Tokugawa Shogunate',
+        startYear: 1603,
+        currencySymbol: '両',
+        description: 'Castle towns and wooden bridges.',
+      },
+    ];
+
+    const resolved = resolveDlcCatalog(mounted);
+    assert.equal(resolved.length, 4);
+    assert.equal(resolved[0].entry.id, 'ww2-times');
+    assert.equal(resolved[0].mounted?.id, 'dev-ww2-times:ww2-times');
+    assert.equal(resolved[1].entry.id, 'age-of-pyramids');
+    assert.equal(resolved[1].mounted, undefined);
+    assert.equal(resolved[2].entry.id, 'imperial-rome');
+    assert.equal(resolved[2].mounted?.id, 'dev-roman-times:imperial-rome');
+    assert.equal(resolved[3].entry.id, 'community-edo:edo-japan');
+    assert.equal(resolved[3].entry.emblem, 'custom');
+    assert.equal(resolved[3].mounted?.id, 'community-edo:edo-japan');
+  });
+});
