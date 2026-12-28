@@ -289,7 +289,7 @@ describe('Year & Culture DLC support', () => {
     assert.equal(rome?.rules?.aqueducts, true);
     assert.equal(rome?.rules?.waterWheels, true);
     assert.equal(rome?.aqueductModel, 'models/aqueduct/aqueduct.glb');
-    assert.equal(getCultureBuildingLabel(BuildingType.UTILITY_WATER_PIPE, 'Water Pipe', rome), 'Roman Aqueduct');
+    assert.equal(getCultureBuildingLabel(BuildingType.UTILITY_WATER_PIPE, 'Water Pipe', rome), 'Main Aqueduct');
     assert.equal(getCultureBuildingLabel(BuildingType.WATER_PUMP_STATION, 'Water Pump Station', rome), 'Water Wheel (Noria)');
 
     // Verify all bundled Roman GLB models & vehicles exist and have valid glTF binary headers
@@ -325,7 +325,7 @@ describe('Year & Culture DLC support', () => {
       ...Object.values(rome.toolbar?.categories ?? {}).map(category => category?.icon),
       ...(rome.toolbar?.services ?? []).map(service => service.icon),
     ].filter((icon): icon is string => Boolean(icon)))];
-    assert.equal(iconPaths.length, 42);
+    assert.equal(iconPaths.length, 43);
     for (const iconPath of iconPaths) {
       assert.match(iconPath, /^icons\/.*\.webp$/);
       const bytes = await readFile(new URL(`../../dlc/roman-times/${iconPath}`, import.meta.url));

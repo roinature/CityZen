@@ -48,6 +48,8 @@ export enum BuildingType {
   // --- Utility Network Conduits & Substations ---
   UTILITY_POWER_LINE = 'utility_power_line',
   UTILITY_WATER_PIPE = 'utility_water_pipe',
+  /** Low ground-level stone distribution/irrigation channel branching off a Roman Main Aqueduct. */
+  UTILITY_WATER_CANAL = 'utility_water_canal',
   UTILITY_SEWAGE_PIPE = 'utility_sewage_pipe',
 
   // --- Infrastructure ---
@@ -163,6 +165,7 @@ export const RAIL_CATALOG_TYPES = [
 export const UTILITY_CONDUIT_TYPES = [
   BuildingType.UTILITY_POWER_LINE,
   BuildingType.UTILITY_WATER_PIPE,
+  BuildingType.UTILITY_WATER_CANAL,
   BuildingType.UTILITY_SEWAGE_PIPE,
 ] as const;
 
@@ -175,6 +178,7 @@ export const INFRA_ENERGY_TYPES = [
 
 export const INFRA_WATER_TYPES = [
   BuildingType.UTILITY_WATER_PIPE,
+  BuildingType.UTILITY_WATER_CANAL,
   BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION,
   BuildingType.WATER_TREATMENT,
 ] as const;
@@ -336,6 +340,11 @@ export function upgradesRoad(type: BuildingType, occupant: BuildingType): boolea
 
 export function isUtilityConduit(type: BuildingType): type is UtilityConduitType {
   return (UTILITY_CONDUIT_TYPES as readonly BuildingType[]).includes(type);
+}
+
+/** Whether a conduit carries water (main water pipe / aqueduct trunk, or ground-level side canal). */
+export function isWaterConduit(type: BuildingType): boolean {
+  return type === BuildingType.UTILITY_WATER_PIPE || type === BuildingType.UTILITY_WATER_CANAL;
 }
 
 export const MAX_BUILDING_UPGRADE_LEVEL = 3;

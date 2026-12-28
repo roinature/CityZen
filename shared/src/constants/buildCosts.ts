@@ -134,6 +134,7 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
 
   [T.UTILITY_POWER_LINE]: B.powerPole.value,
   [T.UTILITY_WATER_PIPE]: B.waterMain.value * FEET_PER_CELL,
+  [T.UTILITY_WATER_CANAL]: B.waterMain.value * FEET_PER_CELL * 0.45,
   [T.UTILITY_SEWAGE_PIPE]: B.sewer.value * FEET_PER_CELL,
 
   [T.ENERGY_SUBSTATION]: B.substation.value,
@@ -227,6 +228,7 @@ const YEARLY_UPKEEP: Partial<Record<BuildingType, number>> = {
   [T.ROAD_ROUNDABOUT_AVENUE]: roundaboutOverlay(5),
   [T.ROAD_ROUNDABOUT_HIGHWAY]: roundaboutOverlay(7),
   [T.UTILITY_WATER_PIPE]: UNROUNDED_BUILD_COST[T.UTILITY_WATER_PIPE] / B.pipeLife.value,
+  [T.UTILITY_WATER_CANAL]: UNROUNDED_BUILD_COST[T.UTILITY_WATER_CANAL] / B.pipeLife.value,
   [T.UTILITY_SEWAGE_PIPE]: UNROUNDED_BUILD_COST[T.UTILITY_SEWAGE_PIPE] / B.pipeLife.value,
   // Standing cost of a plant. Fuel is charged by what it generates.
   [T.ENERGY_WIND_TURBINE]: plantCare(power.windTurbineSize.value, dollars2025(power.windFixedOperating)),

@@ -1,12 +1,12 @@
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
-import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
+import { BuildingType, ZoneDensity, isWaterConduit, isZone, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
 import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import type { Grid } from '../types/grid.js';
 import type { EdgeConnection, EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { findAdjacentCity, getOppositeDirection } from './edgeConnections.js';
 import { getEffectiveSize, getWaterfrontBasin, getWaterfrontFacing, setGridBuilding, waterfrontBasinIsClear } from './placement.js';
 import { getStarterEntranceX } from './starterLayout.js';
-import { hasWaterSourceInFootprint, isPowerConductorBuilding, isSewageFacilityBuilding, isWaterFacilityBuilding } from './utilities.js';
+import { AQUEDUCT_TRUNK_RADIUS, WATER_CANAL_RADIUS, hasWaterSourceInFootprint, isPowerConductorBuilding, isSewageFacilityBuilding, isWaterFacilityBuilding } from './utilities.js';
 
 /**
  * Seeded town plans on the city grid. The vocabulary (town characters, downtown
@@ -207,7 +207,7 @@ class TownPlanner {
   private allowed(type: BuildingType): boolean {
     const { requiresPower, requiresWater, requiresSewage } = this.era.eraRules ?? {};
     if (requiresPower === false && isPowerConductorBuilding(type)) return false;
-    if (requiresWater === false && (type === BuildingType.UTILITY_WATER_PIPE || isWaterFacilityBuilding(type))) return false;
+    if (requiresWater === false && (isWaterConduit(type) || isWaterFacilityBuilding(type))) return false;
     if (requiresSewage === false && (type === BuildingType.UTILITY_SEWAGE_PIPE || isSewageFacilityBuilding(type))) return false;
     return isBuildingAllowedInEra(type, this.era);
   }
@@ -1101,14 +1101,19 @@ class TownPlanner {
       }
     }
 
+    const useAqueductCanals = Boolean(this.era.eraRules?.aqueducts) && this.allowed(BuildingType.UTILITY_WATER_CANAL);
     let roadAnchor: [number, number] | null = null;
+    const roadCells: Array<[number, number]> = [];
     for (let x = 0; x < this.n; x++) {
       for (let z = 0; z < this.n; z++) {
         if (this.roadAt(x, z)) {
+          roadCells.push([x, z]);
           if (!roadAnchor || Math.hypot(x - this.cx, z - this.cz) < Math.hypot(roadAnchor[0] - this.cx, roadAnchor[1] - this.cz)) {
             roadAnchor = [x, z];
           }
-          addConduit(waterSet, BuildingType.UTILITY_WATER_PIPE, x, z);
+          if (!useAqueductCanals) {
+            addConduit(waterSet, BuildingType.UTILITY_WATER_PIPE, x, z);
+          }
           addConduit(sewageSet, BuildingType.UTILITY_SEWAGE_PIPE, x, z);
         }
       }
@@ -1139,6 +1144,65 @@ class TownPlanner {
           || anchor.type === BuildingType.ENERGY_SUBSTATION
         ) {
           if (bestDist > 4) connectSpacedPylons(anchor.x, anchor.z, nearestTown[0], nearestTown[1]);
+        }
+      }
+
+      // In aqueduct eras, keep one bold elevated Main Aqueduct trunk into the town centre
+      // and splinter low ground-level Side Canals off it to water surrounding blocks & fields.
+      if (useAqueductCanals) {
+        if (waterSet.size === 0) {
+          addConduit(waterSet, BuildingType.UTILITY_WATER_PIPE, roadAnchor[0], roadAnchor[1]);
+        }
+        const waterCovered = new Uint8Array(this.n * this.n);
+        const markCovered = (cx: number, cz: number, radius: number) => {
+          const x0 = Math.max(0, cx - radius), x1 = Math.min(this.n - 1, cx + radius);
+          const z0 = Math.max(0, cz - radius), z1 = Math.min(this.n - 1, cz + radius);
+          for (let x = x0; x <= x1; x++) {
+            for (let z = z0; z <= z1; z++) waterCovered[x * this.n + z] = 1;
+          }
+        };
+        for (const key of waterSet) {
+          markCovered(Math.floor(key / this.n), key % this.n, Math.max(1, AQUEDUCT_TRUNK_RADIUS - 1));
+        }
+        const canalReach = Math.max(2, WATER_CANAL_RADIUS - 2);
+        // Splinter side canals from the nearest trunk/canal tile to reach every uncovered street.
+        for (let guard = 0; guard < 64; guard++) {
+          let bestTarget: [number, number] | null = null;
+          let bestSource: [number, number] | null = null;
+          let bestDist = Infinity;
+          for (const [rx, rz] of roadCells) {
+            if (waterCovered[rx * this.n + rz]) continue;
+            for (const key of waterSet) {
+              const sx = Math.floor(key / this.n), sz = key % this.n;
+              const d = Math.abs(rx - sx) + Math.abs(rz - sz);
+              if (d < bestDist) {
+                bestDist = d;
+                bestTarget = [rx, rz];
+                bestSource = [sx, sz];
+              }
+            }
+          }
+          if (!bestTarget || !bestSource) break;
+          const [sx, sz] = bestSource;
+          const [tx, tz] = bestTarget;
+          // Step from the trunk/canal toward the target, stopping once the target is within canal reach.
+          let cx = sx, cz = sz;
+          const stepX = tx >= sx ? 1 : -1;
+          while (cx !== tx && Math.max(Math.abs(tx - cx), Math.abs(tz - cz)) > canalReach) {
+            cx += stepX;
+            addConduit(waterSet, BuildingType.UTILITY_WATER_CANAL, cx, cz);
+            markCovered(cx, cz, canalReach);
+          }
+          const stepZ = tz >= sz ? 1 : -1;
+          while (cz !== tz && Math.max(Math.abs(tx - cx), Math.abs(tz - cz)) > canalReach) {
+            cz += stepZ;
+            addConduit(waterSet, BuildingType.UTILITY_WATER_CANAL, cx, cz);
+            markCovered(cx, cz, canalReach);
+          }
+          if (!waterCovered[tx * this.n + tz]) {
+            addConduit(waterSet, BuildingType.UTILITY_WATER_CANAL, tx, tz);
+            markCovered(tx, tz, canalReach);
+          }
         }
       }
     }

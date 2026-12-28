@@ -369,6 +369,7 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
     '<path d="M12 3v18M8 7h8M6 12h12"/>' +
     '<path d="M9 21l3-9 3 9M8 7l4-4 4 4"/>',
   ),
+  [BuildingType.UTILITY_WATER_CANAL]: svg('<path d="M2 14h20v5H2Z" fill="currentColor" fill-opacity="0.2"/><path d="M2 13h20M2 19h20M4 13v6M12 13v6M20 13v6"/><path d="M3 16c2-1 3.5-1 5.5 0s3.5 1 5.5 0 3.5-1 5.5 0" stroke-width="1.6"/><path d="M12 5v5M10 8l2 2 2-2" stroke-width="1.5"/>'),
   [BuildingType.UTILITY_WATER_PIPE]: svg(
     '<path d="M3 10h18M3 14h18"/>' +
     '<path d="M8 8v8M16 8v8"/>' +

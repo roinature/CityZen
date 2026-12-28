@@ -16,6 +16,7 @@ import {
   isRoad,
   isRoadDrivable,
   isRoundabout,
+  isUtilityConduit,
   isZone,
   type PlacedBuilding,
   type RoadOrientation,
@@ -42,7 +43,9 @@ import {
   POWER_GENERATOR_RADIUS,
   POWER_LINE_RADIUS,
   POWER_MAX_SPAN,
+  AQUEDUCT_TRUNK_RADIUS,
   SEWAGE_PIPE_RADIUS,
+  WATER_CANAL_RADIUS,
   WATER_PIPE_RADIUS,
   conductsDistrictPower,
   edgeCellPosition,
@@ -679,7 +682,7 @@ class Draft {
       ...(isZone(type) ? { developmentLevel: 0, density: density ?? ZoneDensity.MEDIUM } : {}),
       ...(orientation ? { orientation } : {}),
     };
-    if (type !== BuildingType.UTILITY_POWER_LINE && type !== BuildingType.UTILITY_WATER_PIPE && type !== BuildingType.UTILITY_SEWAGE_PIPE) {
+    if (!isUtilityConduit(type)) {
       const replaced = new Set(this.footprint(building).map(c => this.surfaceId(c)));
       for (const id of replaced) {
         const lot = this.get(id);
@@ -1321,22 +1324,31 @@ class Planner {
   /** Runs pipes from working networks until every given building is in reach. */
   private extendPipes(system: PipeSystem, category: MaintenanceCategory, ids: ReadonlySet<string>, mayFound = true): boolean {
     const { draft } = this;
-    const reach = squareOffsets(system.radius);
+    const useAqueductCanals = system.category === 'water'
+      && Boolean(draft.city.eraRules?.aqueducts)
+      && draft.allowed(BuildingType.UTILITY_WATER_CANAL);
     for (let round = 0; round < MAX_STEPS; round++) {
       let targets = this.unserved(ids, system.flag);
       if (!targets.length) return true;
       const before = targets.length;
       const live = this.liveCells(system);
       if (live.length) {
+        // In aqueduct eras, lay a Main Aqueduct trunk first if none exists yet, then splinter Side Canals.
+        const hasMainTrunk = useAqueductCanals && draft.buildings.some(b => b.type === BuildingType.UTILITY_WATER_PIPE);
+        const conduitType = useAqueductCanals && hasMainTrunk ? BuildingType.UTILITY_WATER_CANAL : system.pipe;
+        const effectiveRadius = useAqueductCanals
+          ? (hasMainTrunk ? WATER_CANAL_RADIUS : AQUEDUCT_TRUNK_RADIUS)
+          : system.radius;
+        const reach = squareOffsets(effectiveRadius);
         const costs = this.pipeCosts(system);
         const footprints = targets.map(b => draft.footprint(b));
-        const key = [system.category, live.join(), costs.join(), footprints.join(';')].join('|');
+        const key = [system.category, conduitType, effectiveRadius, live.join(), costs.join(), footprints.join(';')].join('|');
         const layout = this.layouts.get(key) ?? layoutPipes(draft.size, live, costs, footprints, reach);
         this.layouts.set(key, layout);
         const { cells, stranded } = layout;
         // Laid from the source out, so stopping at the budget still leaves working pipes.
         for (const c of cells) {
-          if (costs[c] > 0 && !draft.place(category, system.pipe, c)) return false;
+          if (costs[c] > 0 && !draft.place(category, conduitType, c)) return false;
         }
         targets = stranded.map(t => targets[t]);
       }

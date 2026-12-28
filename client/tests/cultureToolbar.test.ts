@@ -32,7 +32,7 @@ const rome: CultureConfig = pack.cultures[0];
 
 test('the modern toolbar keeps its usual groups', () => {
   assert.deepEqual(buildCategories(DEFAULTS, null).map(c => [c.label, c.types]), DEFAULTS.map(c => [c.label, [...c.types]]));
-  assert.deepEqual(serviceCategories(null).map(c => [c.id, c.label, c.types]), services.map(c => [c.id, c.label, [...c.types]]));
+  assert.deepEqual(serviceCategories(null).map(c => [c.id, c.label, c.types]), services.map(c => [c.id, c.label, c.types.filter(t => isBuildingAllowedInCulture(t, null))]));
 });
 
 test('the default and active Modern toolbars resolve to bundled miniature icons', async () => {

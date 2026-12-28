@@ -369,6 +369,15 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#29B6F6',
     height: 0.1,
   },
+  [BuildingType.UTILITY_WATER_CANAL]: {
+    type: BuildingType.UTILITY_WATER_CANAL,
+    label: 'Side Canal',
+    cost: BUILD_COST[BuildingType.UTILITY_WATER_CANAL],
+    size: { w: 1, d: 1 },
+    effects: { maintenance: UPKEEP[BuildingType.UTILITY_WATER_CANAL] },
+    color: '#4FC3F7',
+    height: 0.25,
+  },
   [BuildingType.UTILITY_SEWAGE_PIPE]: {
     type: BuildingType.UTILITY_SEWAGE_PIPE,
     label: 'Sewage Pipe',

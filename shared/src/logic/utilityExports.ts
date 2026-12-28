@@ -16,6 +16,7 @@ import {
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize,
   isRoad,
+  isWaterConduit,
   type PlacedBuilding,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
@@ -97,7 +98,7 @@ export function getNeighborUtilityDemand(kind: UtilityExportKind, population: nu
 function carriesService(kind: UtilityExportKind, type: BuildingType): boolean {
   switch (kind) {
     case 'power': return isPowerConductorBuilding(type);
-    case 'water': return type === BuildingType.UTILITY_WATER_PIPE || isWaterFacilityBuilding(type);
+    case 'water': return isWaterConduit(type) || isWaterFacilityBuilding(type);
     case 'sewage': return type === BuildingType.UTILITY_SEWAGE_PIPE || isSewageFacilityBuilding(type);
     case 'waste': return isRoad(type);
   }

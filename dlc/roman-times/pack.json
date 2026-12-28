@@ -191,6 +191,7 @@
             "icon": "icons/aqueduct.webp",
             "types": [
               "utility_water_pipe",
+              "utility_water_canal",
               "water_pump_station",
               "water_tower",
               "water_treatment"
@@ -321,9 +322,14 @@
           "description": "Grand imperial thoroughfare lined with colonnades."
         },
         "utility_water_pipe": {
-          "label": "Roman Aqueduct",
+          "label": "Main Aqueduct",
           "icon": "icons/aqueduct.webp",
-          "description": "Arched stone aqueduct carrying fresh spring water across the city."
+          "description": "Elevated arched stone aqueduct trunk carrying fresh spring water into the city. Splinter Side Canals off it to feed fields and insulae."
+        },
+        "utility_water_canal": {
+          "label": "Side Canal",
+          "icon": "icons/side-canal.webp",
+          "description": "Low ground-level stone irrigation channel splintering off the Main Aqueduct to water nearby fields and housing."
         },
         "water_tower": {
           "label": "Castellum Aquae",

@@ -15,7 +15,7 @@ import {
   BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
   isStuntPiece, type RoadOrientation, type StuntType, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
-import { createAqueductTile, loadAqueductKit } from './Aqueduct.js';
+import { createAqueductTile, createSideCanalTile, loadAqueductKit } from './Aqueduct.js';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { createDirtRoadModel } from './DirtRoad.js';
@@ -245,6 +245,12 @@ function buildConduitPreview(
     // Above-ground Roman stone aqueduct. Plain until the DLC's model arrives.
     void loadAqueductKit();
     group.add(createAqueductTile([
+      ...(conn.n ? ['N' as const] : []), ...(conn.s ? ['S' as const] : []),
+      ...(conn.e ? ['E' as const] : []), ...(conn.w ? ['W' as const] : []),
+    ]));
+  } else if (type === BuildingType.UTILITY_WATER_CANAL) {
+    // Low ground-level Roman stone side canal.
+    group.add(createSideCanalTile([
       ...(conn.n ? ['N' as const] : []), ...(conn.s ? ['S' as const] : []),
       ...(conn.e ? ['E' as const] : []), ...(conn.w ? ['W' as const] : []),
     ]));

@@ -21,6 +21,7 @@ import {
   isRoad,
   isSewageFacilityBuilding,
   isUtilityConduit,
+  isWaterConduit,
   isWaterFacilityBuilding,
   isWaterfront,
   isZone,
@@ -646,7 +647,7 @@ export class BuildMode {
   private hasMatchingUtilityNeighbor(state: CityState, x: number, z: number, type: BuildingType): boolean {
     const cell = state.grid[x]?.[z];
     if (!cell) return false;
-    if (type === BuildingType.UTILITY_WATER_PIPE) {
+    if (isWaterConduit(type)) {
       if (cell.waterPipeId) return true;
       if (cell.buildingId) {
         const b = state.buildings.find(item => item.id === cell.buildingId);
