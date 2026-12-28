@@ -6,7 +6,6 @@ import {
   applySiteTerrain,
   createEmptyGrid,
   getSite,
-  getStarterEntranceX,
   hasSiteRegion,
   loadSiteRegion,
   tileKey,
@@ -76,10 +75,6 @@ const TRAFFIC_SHARE = 0.5;
 const REFRESH_SECONDS = 4;
 /** How often the woods are checked against what has been built among them. */
 const CLEAR_SECONDS = 2.0;
-/** Half the width, in world units, of the gap the woods leave for the road out of town. */
-const ROAD_GAP = 1.6;
-/** The middle of the road out of the town on screen, which runs south (see Terrain). */
-const ENTRANCE_X = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
 
 /** Whether a tile at this offset is beyond the eight next door to the town on screen. */
 function isOuter(dx: number, dz: number): boolean {
@@ -785,10 +780,9 @@ export class RegionView {
           grove = { trees: scatterTrees(siteId, tile, [ground]), scale: this.scale, cleared: '' };
           this.groves.set(key, grove);
         }
-        const road = dx === 0 && dz > 0;
         const cleared = isHome
-          ? `${road}:${grid ? builtHash(grid) : ''}:rev${this.homeTreeRevision}`
-          : `${road}:${grid ? builtHash(grid) : ''}`;
+          ? `${grid ? builtHash(grid) : ''}:rev${this.homeTreeRevision}`
+          : `${grid ? builtHash(grid) : ''}`;
         if (cleared !== grove.cleared) {
           grove.cleared = cleared;
           if (isHome) {
@@ -808,8 +802,7 @@ export class RegionView {
             this.woods.setPlot(key, editorTrees.length ? [...nativeTrees, ...editorTrees] : nativeTrees);
           } else {
             this.woods.setPlot(key, grove.trees.filter(tree =>
-              !(road && Math.abs(tree.x - ENTRANCE_X) < ROAD_GAP)
-              && (!grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE))));
+              !grid || unbuilt(grid, tree.x / CELL_SIZE, tree.z / CELL_SIZE)));
           }
         }
         this.woods.movePlot(key, dx * SIZE, dz * SIZE);
@@ -929,7 +922,7 @@ export class RegionView {
     const group = new THREE.Group();
     group.name = `town-${tile.key}`;
     tile.group.add(group);
-    const renderer = new CityRenderer(group, new THREE.Group());
+    const renderer = new CityRenderer(group);
     renderer.setGround(tile.field);
     if (this.look) renderer.setLook(this.look);
     renderer.setTransportView(this.transportView);
@@ -1066,7 +1059,7 @@ export class RegionView {
       const group = new THREE.Group();
       group.name = `town-${tile.key}`;
       tile.group.add(group);
-      const renderer = new CityRenderer(group, new THREE.Group());
+      const renderer = new CityRenderer(group);
       renderer.setGround(tile.field);
       if (this.look) renderer.setLook(this.look);
       renderer.setTransportView(this.transportView);

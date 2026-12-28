@@ -250,7 +250,7 @@ const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
 const underwaterEnvironment = new UnderwaterEnvironment(sceneManager.scene);
-const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
+const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -261,7 +261,7 @@ const unconnectedRoadOverlay = new UnconnectedRoadOverlay(sceneManager.scene);
 const utilityExportIndicator = new UtilityExportIndicator(sceneManager.scene);
 utilityExportIndicator.setTownSource(id => gameClient?.getTownState?.(id) ?? null);
 
-const cityRenderer = new CityRenderer(sceneManager.scene, entranceRoad);
+const cityRenderer = new CityRenderer(sceneManager.scene);
 cityRenderer.onTerrainGraded = (graded, deck) => {
   applyCityTerrain(graded, deck);
   if (graded) drapeGridOverlay(gridHelper, graded);
@@ -2412,8 +2412,6 @@ function syncTerritoryControls(): void {
   townLabels.setTowns(exploring ? null : cityState, worldState, autoMaintained);
   if (travelling) return;
   regionView.setActive(cityState, worldState, id => gameClient?.getTownState?.(id) ?? null);
-  // The road out of the home town runs south across two tiles; a town on either stands across it.
-  cityRenderer.setEntranceBlocked(regionView.hasTown(0, 1) || regionView.hasTown(0, 2));
 }
 
 /** Tapping a town beside this one goes there; with an airport, tapping an empty tile founds a new town there. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, clamp, getEffectiveSize, getStarterEntranceX, type CityState } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, clamp, getEffectiveSize, type CityState } from '@cityzen/shared';
 import type { CameraPose, SceneManager } from './SceneManager.js';
 import { groundAt } from '../world/ground.js';
 
@@ -123,9 +123,8 @@ export class CameraController {
     // The city's extent across the screen and away from the viewer, as seen from this angle.
     let across = 0, away = 0;
     if (city.buildings.length === 0) {
-      // Start near the foreground edge with space to lay out the first streets.
-      const entranceX = (getStarterEntranceX(city.grid.length) + 0.5) * CELL_SIZE;
-      this.target.set(entranceX, 0, this.plotSize * 0.87);
+      // Frame the centre of the empty plot so the player can start anywhere.
+      this.target.set(this.plotSize / 2, 0, this.plotSize / 2);
       this.target.y = this.groundUnder(this.target);
     } else {
       let minX = this.plotSize, minZ = this.plotSize, maxX = 0, maxZ = 0;

@@ -13,19 +13,18 @@ const smooth = (distance: number, width: number) => {
 const SCALE = 8;
 const LEVEL_TILES = 1;
 
-/** Keep the town, its neighbouring tiles and its entrance level, blending into the original hills. */
-export function countrysideHeight(x: number, z: number, originalY: number, size: number, entranceX: number): number {
+/** Keep the town and its neighbouring tiles level, blending into the original hills. */
+export function countrysideHeight(x: number, z: number, originalY: number, size: number): number {
   const reach = size * LEVEL_TILES;
   const plotDistance = Math.max(-x - reach, x - size - reach, -z - reach, z - size - reach) - 4;
-  const roadDistance = z >= size - 8 ? Math.abs(x - entranceX) - 4 : Infinity;
-  const relief = smooth(Math.min(plotDistance, roadDistance), 20);
+  const relief = smooth(plotDistance, 20);
   const half = size * SCALE / 2;
   const edgeDistance = Math.min(x - size / 2 + half, size / 2 + half - x, z - size / 2 + half, size / 2 + half - z);
   return GROUND_Y + (originalY - GROUND_Y) * relief * smooth(edgeDistance, 12);
 }
 
 /** Load the supplied landscape without changing the simulation's flat build grid. */
-export async function loadCountryside(size: number, entranceX: number): Promise<{ group: THREE.Group; grass: THREE.Texture }> {
+export async function loadCountryside(size: number): Promise<{ group: THREE.Group; grass: THREE.Texture }> {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/terrapoly-plains/plains.glb`);
   const sourceTerrain = scene.getObjectByName('Plain_1_Terrain') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
@@ -51,7 +50,7 @@ export async function loadCountryside(size: number, entranceX: number): Promise<
   };
   const positions = geometry.getAttribute('position');
   for (let i = 0; i < positions.count; i++) {
-    positions.setY(i, countrysideHeight(positions.getX(i), positions.getZ(i), positions.getY(i), size, entranceX));
+    positions.setY(i, countrysideHeight(positions.getX(i), positions.getZ(i), positions.getY(i), size));
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
@@ -94,10 +93,9 @@ export async function loadCountryside(size: number, entranceX: number): Promise<
       const { x, z } = bounds.getCenter(new THREE.Vector3());
       const reach = size * LEVEL_TILES + 4;
       const touchesCity = bounds.max.x > -reach && bounds.min.x < size + reach && bounds.max.z > -reach && bounds.min.z < size + reach;
-      const touchesRoad = bounds.max.z > size && bounds.max.x > entranceX - 4 && bounds.min.x < entranceX + 4;
-      if (touchesCity || touchesRoad) { removed.add(id); continue; }
+      if (touchesCity) { removed.add(id); continue; }
       const oldY = sample(x, z);
-      const shift = countrysideHeight(x, z, oldY, size, entranceX) - oldY;
+      const shift = countrysideHeight(x, z, oldY, size) - oldY;
       const propScale = 0.85 / (size * SCALE / 100);
       for (const i of vertices) {
         position.setXYZ(i, x + (position.getX(i) - x) * propScale, position.getY(i) + shift, z + (position.getZ(i) - z) * propScale);

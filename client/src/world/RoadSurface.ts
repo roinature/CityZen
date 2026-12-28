@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
-  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
+  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isUtilityConduit, isZone,
   collectStreets, streetHash, hasRoadMarkings,
   type CultureEraRules, type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
@@ -164,7 +164,6 @@ class RoadSurfaceBuilder {
 
   private links(tile: RoadTile): boolean[] {
     return SIDES.map(([dx, dz], d) => !!this.at(tile.x + dx, tile.z + dz)
-      || (d === 1 && isStarterEntranceRoad(tile.building, DEFAULT_GRID_SIZE))
       // Roads run off the edge of the map.
       || (this.leavesMap(tile, d) && !!this.at(tile.x - dx, tile.z - dz)));
   }

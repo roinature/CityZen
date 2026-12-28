@@ -8,8 +8,6 @@ import {
     calculateEdgeConnections,
     findAdjacentCity,
     getOppositeDirection,
-    getStarterEntranceX,
-    isStarterEntranceRoad,
     getSite,
     hasSiteRegion,
     isTileInRegion,
@@ -124,23 +122,17 @@ export class EdgeRoadIndicator {
         this.clearMeshes();
 
         const connections = calculateEdgeConnections(buildings);
-        const entranceX = getStarterEntranceX(DEFAULT_GRID_SIZE);
-        const hasEntrance = buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE));
 
         // Find current city in world state to determine world position
         const currentCity = worldState?.cities.find(c => c.cityId === cityId) ?? null;
 
         for (const kind of ['road', 'rail'] as const) {
             const crossings = CROSSINGS[kind];
-            // The exterior road already marks this entrance in the scene.
-            const isEntrance = (direction: EdgeDirection, pos: number) =>
-                kind === 'road' && hasEntrance && direction === 'south' && pos === entranceX;
 
             // Own edge crossings: green (the neighbor carries on) / orange (it doesn't).
             for (const conn of connections) {
                 for (const pos of crossings(conn)) {
                     const connected = this.isEdgeConnected(kind, conn.direction, pos, currentCity, worldState);
-                    if (!connected && isEntrance(conn.direction, pos)) continue;
                     this.addArrow(conn.direction, pos, connected ? this.connectedMaterial : this.unconnectedMaterial);
                 }
             }
@@ -153,7 +145,6 @@ export class EdgeRoadIndicator {
                 const ground = this.openLandGround(conn.direction, currentCity, worldState);
                 if (!ground) continue;
                 for (const pos of crossings(conn)) {
-                    if (isEntrance(conn.direction, pos)) continue;
                     if (kind === 'road') this.addRoadStub(conn.direction, pos, ground);
                     else this.addRailStub(conn.direction, pos, ground);
                 }

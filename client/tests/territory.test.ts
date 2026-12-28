@@ -51,10 +51,9 @@ function roadAcross(room: CityRoom): void {
 const cityOf = (host: InstanceType<typeof LocalCityHost>, id: string): CityState =>
   host.toOwnedWorldRecord().cities.find(c => c.city.id === id)!.city;
 
-test('the home town still starts with its street coming in from the south', () => {
+test('a new home town starts empty with no starter road', () => {
   const { buildings } = createStarterLayout('c', 'o', SITE);
-  assert.deepEqual(buildings.map(b => [b.id, b.position.x, b.position.z, b.orientation]),
-    Array.from({ length: 9 }, (_, i) => [`c:starter-street:${55 + i}`, 35, 55 + i, 'NS']));
+  assert.deepEqual(buildings, []);
 });
 
 test('expanding founds a town next door whose street meets the border road', async () => {
@@ -233,7 +232,7 @@ test('expansion towns keep their tile through a save and reload', async () => {
   let saved: ReturnType<typeof host.toOwnedWorldRecord>;
   let townId: string;
   try {
-    const result = await host.expandTerritory('home', 'south', 'Home South', 'Mayor');
+    const result = await host.expandTerritory('home', 'east', 'Home East', 'Mayor');
     assert.ok(result.success, result.error);
     townId = result.cityId as string;
     saved = JSON.parse(JSON.stringify(host.toOwnedWorldRecord()));
@@ -242,11 +241,11 @@ test('expansion towns keep their tile through a save and reload', async () => {
   }
   const restored = new LocalCityHost('region', 'owner', saved, sink);
   try {
-    assert.deepEqual(cityOf(restored, townId).tile, { tx: 0, tz: 1 });
+    assert.deepEqual(cityOf(restored, townId).tile, { tx: 1, tz: 0 });
     const entry = restored.getOwnedEntries().find(e => e.cityId === townId)!;
-    assert.deepEqual(entry.tile, { tx: 0, tz: 1 });
+    assert.deepEqual(entry.tile, { tx: 1, tz: 0 });
     // The tile it was founded from now counts as taken.
-    const again = await restored.expandTerritory('home', 'south', 'Twice', 'Mayor');
+    const again = await restored.expandTerritory('home', 'east', 'Twice', 'Mayor');
     assert.equal(again.success, false);
   } finally {
     restored.stop();

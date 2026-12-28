@@ -14,7 +14,6 @@ import {
 } from './placement.js';
 
 import { applySiteTerrain } from '../terrain/sites.js';
-import { isHomeTile } from '../terrain/regions.js';
 import type { EdgeDirection, TilePosition } from '../types/world.js';
 
 /** Cells of road a new town starts with, running in from its entrance edge. */
@@ -60,15 +59,6 @@ function starterStreetCells({ edge, position }: StarterEntrance, size: number): 
       case 'east': return { x: size - 1 - i, z: position };
     }
   });
-}
-
-/**
- * The edge of a town beyond the home tile that faces home, so a town that is
- * reset still opens towards the rest of its region.
- */
-function edgeTowardHome(tile: TilePosition): EdgeDirection {
-  if (Math.abs(tile.tx) >= Math.abs(tile.tz)) return tile.tx > 0 ? 'west' : 'east';
-  return tile.tz > 0 ? 'north' : 'south';
 }
 
 /**
@@ -284,13 +274,11 @@ export function chooseRemoteStarterHub(grid: Grid, era?: CityEra): RemoteStarter
 }
 
 /**
- * A new town's grid and buildings: its terrain and a short street to extend.
- * The home town's street comes in from the south as it always has; other
- * towns' from `entrance`, or from the edge facing home. `tracks` lay short
- * starter track too, where they fit beside the road; with track and no
- * `entrance`, the town starts with track alone. When `remoteHub` is given,
- * the town starts with that Ferry Terminal or Small Airport and a short
- * street beside it instead of a border road.
+ * A new town's grid and buildings: its terrain, left empty by default so the
+ * player (or active DLC era) chooses the starting road. When `entrance` or
+ * `tracks` are given (e.g. expanding from a neighbour), short connecting roads
+ * or tracks are laid from that edge. When `remoteHub` is given, the town starts
+ * with that Ferry Terminal or Small Airport and a short street beside it.
  */
 export function createStarterLayout(
   cityId: string, ownerId: string, siteId?: string, tile?: TilePosition, entrance?: StarterEntrance,
@@ -332,11 +320,7 @@ export function createStarterLayout(
     }
     return { grid, buildings };
   }
-  const start = entrance
-    ?? (tracks.length ? null
-      : isHomeTile(tile)
-        ? { edge: 'south' as const, position: getStarterEntranceX(DEFAULT_GRID_SIZE) }
-        : chooseStarterEntrance(grid, edgeTowardHome(tile!)));
+  const start = entrance ?? null;
   if (start) layStarterRoad(grid, buildings, cityId, ownerId, start);
   // Track goes only where the road is not.
   const taken = new Set(start ? starterCells(start, grid.length).flat().map(({ x, z }) => `${x},${z}`) : []);

@@ -1,6 +1,6 @@
 import type { DeckGround } from './bridgeDeck.js';
 import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TerrainEdits, type TilePosition } from '@cityzen/shared';
-import { REGION_GROUND_LIFT, entranceProfile, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
+import { REGION_GROUND_LIFT, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { landTexture } from './LandMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
 import { onDistantTownCutouts } from './distantTownGround.js';
@@ -10,7 +10,7 @@ import { loadCountryside } from './Countryside.js';
 import { applyGroundShader } from './GroundShader.js';
 import { terrainScale } from './terrainScale.js';
 import * as THREE from 'three';
-import { BUILDING_DEFS, BuildingType, DEFAULT_GRID_SIZE, CELL_SIZE, getStarterEntranceX } from '@cityzen/shared';
+import { DEFAULT_GRID_SIZE, CELL_SIZE } from '@cityzen/shared';
 
 // Cluster positions are relative to the plot. Gaps keep the boundary readable.
 const TREE_GROVES = [
@@ -26,7 +26,7 @@ const TREE_GROVES = [
   { x: -0.12, z: 0.72, count: 9 },
 ];
 
-function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number): void {
+function addTreeGroves(parent: THREE.Object3D, size: number): void {
   const trees: CountryTree[] = [];
   const random = seededRandom(14771);
 
@@ -37,9 +37,8 @@ function addTreeGroves(parent: THREE.Object3D, size: number, entranceX: number):
       // Groves ring the town's neighbouring tiles, three plots across.
       const x = (0.5 + (grove.x - 0.5) * 3) * size + Math.cos(angle) * radius * 6;
       const z = (0.5 + (grove.z - 0.5) * 3) * size + Math.sin(angle) * radius * 5;
-      // Keep trunks and overhanging crowns clear of the tiles and the road.
+      // Keep trunks and overhanging crowns clear of the tiles.
       if (x > -size - 1 && x < 2 * size + 1 && z > -size - 1 && z < 2 * size + 1) continue;
-      if (z >= size && Math.abs(x - entranceX) < 2.4) continue;
       if (trees.some(tree => Math.hypot(tree.x - x, tree.z - z) < 0.6)) continue;
       const tree = randomTree(random, x, 0, z);
       tree.angle = angle;
@@ -57,81 +56,6 @@ interface RaisedRegion {
   siteId: SiteId;
   home: TilePosition;
   tiles: GroundTile[];
-}
-
-interface EntranceRoad {
-  group: THREE.Group;
-  /** Lay the road on `heightAt`, the height of its ground at each point. */
-  setProfile(heightAt: (x: number, z: number) => number): void;
-}
-
-function createEntranceRoad(entranceX: number, startZ: number, endZ: number): EntranceRoad {
-  const exterior = new THREE.Group();
-  exterior.name = 'countryside-entrance-road';
-  exterior.visible = false;
-
-  const length = endZ - startZ;
-  const segments = Math.floor(length / CELL_SIZE);
-  const strip = (width: number) => {
-    const geometry = new THREE.PlaneGeometry(width, length, 1, segments);
-    geometry.rotateX(-Math.PI / 2);
-    return geometry;
-  };
-  // The verge's middle columns run along the road's edges, so on a cross-slope it
-  // folds exactly as the road does and stays beneath it; its shoulders stay level.
-  const vergeWidth = CELL_SIZE * 1.44;
-  const vergeStrip = () => {
-    const geometry = new THREE.PlaneGeometry(vergeWidth, length, 3, segments);
-    geometry.rotateX(-Math.PI / 2);
-    const position = geometry.attributes.position;
-    for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i);
-      if (Math.abs(x) < vergeWidth / 2 - 1e-6) position.setX(i, Math.sign(x) * CELL_SIZE / 2);
-    }
-    return geometry;
-  };
-
-  // Just above a neighbouring tile's ground (2 cm below its field), and the road above that.
-  const verge = new THREE.Mesh(vergeStrip(), new THREE.MeshLambertMaterial({ color: 0x82765d }));
-  verge.position.set(entranceX, 0, startZ + length / 2);
-  verge.receiveShadow = true;
-  exterior.add(verge);
-
-  const road = new THREE.Mesh(strip(CELL_SIZE), new THREE.MeshLambertMaterial({ color: BUILDING_DEFS[BuildingType.ROAD_STREET].color }));
-  road.position.set(entranceX, 0.02, startZ + length / 2);
-  road.receiveShadow = true;
-  exterior.add(road);
-
-  const mark = new THREE.PlaneGeometry(CELL_SIZE * 0.025, CELL_SIZE * 0.2);
-  mark.rotateX(-Math.PI / 2);
-  const markings = new THREE.InstancedMesh(mark, new THREE.MeshBasicMaterial({ color: 0xe8e7df }), segments * 3);
-  const offset = new THREE.Matrix4();
-  exterior.add(markings);
-
-  return {
-    group: exterior,
-    setProfile(heightAt) {
-      for (const strip of [verge, road]) {
-        const position = strip.geometry.attributes.position;
-        for (let i = 0; i < position.count; i++) {
-          const x = THREE.MathUtils.clamp(position.getX(i), -CELL_SIZE / 2, CELL_SIZE / 2);
-          position.setY(i, heightAt(strip.position.x + x, strip.position.z + position.getZ(i)));
-        }
-        position.needsUpdate = true;
-        strip.geometry.computeVertexNormals();
-        strip.geometry.computeBoundingSphere();
-      }
-      let index = 0;
-      for (let tile = 0; tile < segments; tile++) {
-        for (const dash of [0.15, 0.5, 0.85]) {
-          const z = startZ + (tile + dash) * CELL_SIZE;
-          markings.setMatrixAt(index++, offset.makeTranslation(entranceX, 0.025 + heightAt(entranceX, z), z));
-        }
-      }
-      markings.instanceMatrix.needsUpdate = true;
-      markings.computeBoundingSphere();
-    },
-  };
 }
 
 /** Points around the plot edge, one per cell, for the boundary line. */
@@ -231,12 +155,7 @@ export function createTerrain(scene: THREE.Scene) {
   wall.receiveShadow = true;
   scene.add(wall);
 
-  const entranceX = (getStarterEntranceX(DEFAULT_GRID_SIZE) + 0.5) * CELL_SIZE;
-  addTreeGroves(surroundings, size, entranceX);
-  const entranceEnd = size * 4;
-  const entrance = createEntranceRoad(entranceX, size, entranceEnd);
-  const entranceRoad = entrance.group;
-  scene.add(entranceRoad);
+  addTreeGroves(surroundings, size);
 
   const realCountryside = new RegionCountryside(scene);
   // Distant towns beyond the region open their own ground in the countryside.
@@ -307,8 +226,6 @@ export function createTerrain(scene: THREE.Scene) {
       heightField = extendField(field, tiles, apron);
       surroundings.visible = false;
       wall.visible = false;
-      // Past the region the road runs on the ground beyond it, as high above it as on a neighbouring tile.
-      entrance.setProfile(entranceProfile(tiles, entranceX, apron.horizon, entranceEnd, (x, z) => apron.heightAt(x, z) - REGION_GROUND_LIFT));
     } else {
       realCountryside.hide();
       surroundings.visible = true;
@@ -319,7 +236,6 @@ export function createTerrain(scene: THREE.Scene) {
       wall.geometry.dispose();
       wall.geometry = outerWallGeometry(tiles, base - WALL_DEPTH);
       wall.visible = field.scale > 0;
-      entrance.setProfile(entranceProfile(tiles, entranceX, base, entranceEnd));
     }
     heightListeners.forEach(listener => listener(heightField));
   }
@@ -393,7 +309,7 @@ export function createTerrain(scene: THREE.Scene) {
       if (trees) trees.visible = visible;
     }
   }
-  const countrysideReady = loadCountryside(size, entranceX).then(({ group, grass: modelGrass }) => {
+  const countrysideReady = loadCountryside(size).then(({ group, grass: modelGrass }) => {
     surroundings.add(group);
     setTreesVisible(treesVisible);
     // Keep the procedural scenery as a loading/failure fallback only.
@@ -420,7 +336,6 @@ export function createTerrain(scene: THREE.Scene) {
     return false;
   });
   return {
-    entranceRoad,
     setSite,
     setTreesVisible,
     /** Show or hide the plot's outline (hidden in street view, as the grid is). */

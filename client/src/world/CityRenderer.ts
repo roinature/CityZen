@@ -6,7 +6,7 @@ import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
 import {
-  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, hasMarinaSuperyachtAccess, isRailStation, isStarterEntranceRoad,
+  getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, hasMarinaSuperyachtAccess, isRailStation,
   BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
@@ -99,8 +99,6 @@ export class CityRenderer {
   private layoutKey = '';
   private furnitureKey = '';
   private night = 0;
-  /** A neighbouring town stands where the road out of town would run. */
-  private entranceBlocked = false;
   private activeLayer: UtilityLayer = 'surface';
   private look: CityLook = { style: 'classic', skyline: 1, crossings: true, trees: true };
   private obstacles: ObstacleMap | null = null;
@@ -122,7 +120,7 @@ export class CityRenderer {
   private selectionVariant = '';
   private selectionPulse = 0;
 
-  constructor(private scene: THREE.Object3D, private entranceRoad: THREE.Object3D) {
+  constructor(private scene: THREE.Object3D) {
     this.furniture.setDecks(() => this.buildings.getFootprints());
     this.furniture.crowd.setObstacles(() => this.obstacles);
     this.furniture.crowd.setWaterChecker((x, z) => this.state?.grid[Math.floor(x)]?.[Math.floor(z)]?.terrain === 'water');
@@ -501,13 +499,6 @@ export class CityRenderer {
     if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.operating ?? this.state);
   }
 
-  /** Hide the road out of town when a neighbouring town stands across it. */
-  setEntranceBlocked(blocked: boolean): void {
-    if (blocked === this.entranceBlocked) return;
-    this.entranceBlocked = blocked;
-    this.needsSync = true;
-  }
-
   syncState(state: CityState): void {
     if (this.state && this.state.id !== state.id) this.clearConstruction();
     this.construction.reconcile(state.buildings);
@@ -810,8 +801,6 @@ export class CityRenderer {
   private rebuild(state: CityState): void {
     this.cropSeason = getCropSeason(state.clock?.gameDay ?? 0);
     this.obstacles = null;
-    this.entranceRoad.visible = !this.entranceBlocked && (state.buildings.length === 0
-      || state.buildings.some(building => isStarterEntranceRoad(building, DEFAULT_GRID_SIZE)));
     const { look } = this;
     const style = CITY_STYLES[look.style];
     const roads = indexRoads(state.buildings);
@@ -1066,7 +1055,6 @@ export class CityRenderer {
     this.surfaceKey = '';
     this.layoutKey = '';
     this.furnitureKey = '';
-    this.entranceRoad.visible = false;
     this.clearSurface();
     this.roadSurface.clear();
     this.railSurface.clear();

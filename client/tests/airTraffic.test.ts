@@ -220,7 +220,7 @@ test('two runways get more planes through', () => {
 
 test('the city flies planes only from a finished airport, and holds them while paused', () => {
   const scene = new THREE.Group();
-  const renderer = new CityRenderer(scene, new THREE.Group());
+  const renderer = new CityRenderer(scene);
   const airport = {
     id: 'air', type: BuildingType.TRANS_AIRPORT, position: { x: 20, z: 20 }, orientation: 'EW', placedBy: 'p', placedAt: 0,
     construction: { start: 0, end: 1000 },

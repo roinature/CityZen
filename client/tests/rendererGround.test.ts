@@ -58,14 +58,14 @@ test('each town renderer stands on its own ground, whatever the town on screen s
   setGround(hills);
   try {
     const raised = new THREE.Group();
-    const home = new CityRenderer(raised, new THREE.Group());
+    const home = new CityRenderer(raised);
     home.setGround(hills);
     home.syncState(state);
     home.update(0.016, false);
 
     // A neighbour drawn flat while the global ground is the hills.
     const level = new THREE.Group();
-    const neighbour = new CityRenderer(level, new THREE.Group());
+    const neighbour = new CityRenderer(level);
     neighbour.setGround(null);
     neighbour.syncState(state);
     neighbour.update(0.016, false);
@@ -85,7 +85,7 @@ test('each town renderer stands on its own ground, whatever the town on screen s
 
 test('a distant town is drawn as its impostor, and its full detail comes back up close', () => {
   const root = new THREE.Group();
-  const renderer = new CityRenderer(root, new THREE.Group());
+  const renderer = new CityRenderer(root);
   renderer.setGround(null);
   renderer.syncState(town());
   renderer.update(0.016, false);
@@ -119,7 +119,7 @@ test('from afar, the line still shows through stations, depots and freight yards
       for (const flipped of [false, true]) {
         const stop: PlacedBuilding = { id: 'stop', type, position: { x: 20, z: 20 }, orientation, flipped, placedBy: 'p', placedAt: 0 };
         const root = new THREE.Group();
-        const renderer = new CityRenderer(root, new THREE.Group());
+        const renderer = new CityRenderer(root);
         renderer.setGround(null);
         renderer.syncState({ ...town(), buildings: [stop] });
         renderer.setDistant(true);
@@ -143,7 +143,7 @@ test('from afar, the line still shows through stations, depots and freight yards
 test('track being laid in a distant town is finished from afar', async () => {
   const { scheduleConstruction, GAME_MS_PER_TICK } = await import('@cityzen/shared');
   const root = new THREE.Group();
-  const renderer = new CityRenderer(root, new THREE.Group());
+  const renderer = new CityRenderer(root);
   const state = town();
   state.clock = { gameTimeMs: 0, speed: 1, gameDay: 0, gameYear: 1 };
   state.buildings = [{ id: 'rail', type: BuildingType.RAIL_TRACK, position: { x: 11, z: 10 }, placedAt: 0, placedBy: 'p' }];
@@ -164,7 +164,7 @@ test('track being laid in a distant town is finished from afar', async () => {
 test('construction opens road and rail segments on the confirmed clock and keeps buildings closed until completion', async () => {
   const { scheduleConstruction, GAME_MS_PER_TICK, SEGMENT_LEAD_MS } = await import('@cityzen/shared');
   const root = new THREE.Group();
-  const renderer = new CityRenderer(root, new THREE.Group());
+  const renderer = new CityRenderer(root);
   const state = town();
   state.clock = { gameTimeMs: 0, speed: 1, gameDay: 0, gameYear: 1 };
   state.buildings = [
