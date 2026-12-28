@@ -7,6 +7,7 @@ export const STREET_THEMES = {
   heritage: { title: 'Old quarter', hint: 'Stories written in stone', roots: ['Foundry', 'Crown', 'Guild', 'Clocktower', 'Lantern', 'Copper', 'Market', 'Regent', 'Abbey', 'Bastion', 'Chapel', 'Sovereign', 'Millstone', 'Garrison', 'Artisan', 'Hearth'] },
   cosmic: { title: 'After the stars', hint: 'A little wonder, on every block', roots: ['Aurora', 'Lyra', 'Orion', 'Solstice', 'Nova', 'Celeste', 'Equinox', 'Vega', 'Stardust', 'Lunar', 'Andromeda', 'Polaris', 'Nebula', 'Aster', 'Comet', 'Zenith'] },
   roman: { title: 'Imperial Rome', hint: 'Viae, cardines & fora', roots: ['Appia', 'Sacra', 'Flaminia', 'Aurelia', 'Latina', 'Salaria', 'Cassia', 'Nomentana', 'Tiburtina', 'Ostiensis', 'Praenestina', 'Triumphalis', 'Capitolina', 'Palatina', 'Aventina', 'Quirinalis'] },
+  egyptian: { title: 'Age of Pyramids', hint: 'Causeways, avenues of gods & Nile paths', roots: ['Ra', 'Horus', 'Isis', 'Osiris', 'Anubis', 'Amun', 'Ptah', 'Thoth', 'Hathor', 'Sobek', 'Khufu', 'Imhotep', 'Memphis', 'Saqqara', 'Nile', 'Lotus'] },
 } as const;
 export type StreetTheme = keyof typeof STREET_THEMES;
 export interface StreetNaming { theme: StreetTheme; seed: number; names: Record<string, string> }
@@ -21,6 +22,10 @@ export function generatedStreetName(id: string, theme: StreetTheme, seed: number
   const hash = streetHash(`${seed}:${id}`);
   if (theme === 'roman') {
     const prefixes = id.startsWith('x:') ? ['Via', 'Decumanus', 'Vicus'] : ['Via', 'Cardo', 'Clivus'];
+    return `${prefixes[Math.floor(hash / roots.length) % prefixes.length]} ${roots[hash % roots.length]}`;
+  }
+  if (theme === 'egyptian') {
+    const prefixes = id.startsWith('x:') ? ['Causeway of', 'Way of', 'Path of'] : ['Avenue of', 'Processional of', 'Walk of'];
     return `${prefixes[Math.floor(hash / roots.length) % prefixes.length]} ${roots[hash % roots.length]}`;
   }
   const endings = id.startsWith('x:') ? ['Street', 'Way', 'Lane', 'Walk'] : ['Avenue', 'Road', 'Drive', 'Boulevard'];
