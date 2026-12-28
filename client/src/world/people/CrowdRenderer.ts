@@ -137,8 +137,9 @@ export class CrowdRenderer {
   private loading = false;
   private failed = false;
   private figures: Figure[] = [];
-  /** Indices into `figures` of the grown-ups and of the children. */
+  /** Indices into `figures` of the grown-ups, tintable grown-ups (for era palettes), and children. */
   private adults: number[] = [];
+  private tintableAdults: number[] = [];
   private children: number[] = [];
   private clock = 0;
   private fallback: THREE.InstancedMesh[] = [];
@@ -212,6 +213,7 @@ export class CrowdRenderer {
 
   private build(): void {
     this.adults = [];
+    this.tintableAdults = [];
     this.children = [];
     for (const people of this.packs!) {
       people.data.figures.forEach((_, i) => {
@@ -220,7 +222,12 @@ export class CrowdRenderer {
         figure.mesh.receiveShadow = true;
         figure.mesh.count = 0;
         this.group.add(figure.mesh);
-        (figure.child ? this.children : this.adults).push(this.figures.length);
+        if (figure.child) {
+          this.children.push(this.figures.length);
+        } else {
+          this.adults.push(this.figures.length);
+          if (!people.data.dressed) this.tintableAdults.push(this.figures.length);
+        }
         this.figures.push(figure);
       });
     }
@@ -311,12 +318,22 @@ export class CrowdRenderer {
 
   private place(walkers: readonly Walker[], fallen: readonly Fallen[]): void {
     const counts = new Array<number>(this.figures.length).fill(0);
+    const customColors = this.townCitizenColors ?? getActiveCulture().citizenColors;
+    const toHex = (c: number | string) => typeof c === 'number' ? c : this.colour.set(c).getHex();
+    const eraPalettes = customColors
+      ? {
+          tops: customColors.tops?.length ? customColors.tops.map(toHex) : undefined,
+          bottoms: customColors.bottoms?.length ? customColors.bottoms.map(toHex) : undefined,
+        }
+      : undefined;
+    // In historical/themed eras with custom citizenColors, use tintable figures so modern Rocketbox suits/jeans don't appear.
+    const adultPool = eraPalettes && this.tintableAdults.length ? this.tintableAdults : this.adults;
     let shadows = 0;
     for (const w of walkers) {
       // Inside the doorway: hidden behind the building anyway.
       if (w.presence < 0.15) continue;
       const [rFigure, rWalk, rIdle, rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs, rTime] = traits(w.look, this.rolls);
-      const f = pick(w.child && this.children.length ? this.children : this.adults, rFigure);
+      const f = pick(w.child && this.children.length && !eraPalettes ? this.children : adultPool, rFigure);
       const figure = this.figures[f];
       const n = counts[f];
       if (n >= MAX_CROWD) continue;
@@ -332,13 +349,13 @@ export class CrowdRenderer {
         const clip = rWalk < 0.7 ? figure.walks[0] : pick(figure.walks, rWalk);
         setFrame(figure.attributes.frame, n, clip, w.stride / ((clip.stride ?? 1.3) * figure.scale));
       }
-      dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
+      dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs], eraPalettes));
       counts[f]++;
     }
     for (const p of fallen) {
       const [rFigure, , , rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs] = traits(p.look, this.rolls);
       // Only ever a grown-up: children cannot be knocked down.
-      const f = pick(this.adults, rFigure);
+      const f = pick(adultPool, rFigure);
       const figure = this.figures[f];
       const clip = figure.fall;
       const n = counts[f];
@@ -347,7 +364,7 @@ export class CrowdRenderer {
       if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, this.fallenShadow(p));
       // Played once, held on its last frame: never wrapped back to standing.
       setFrame(figure.attributes.frame, n, clip, Math.min(p.fall / clip.duration, (clip.frames - 1) / clip.frames));
-      dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs]));
+      dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs], eraPalettes));
       counts[f]++;
     }
     this.figures.forEach((figure, i) => upload(figure, counts[i]));

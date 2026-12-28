@@ -141,10 +141,15 @@ export function traits(look: number, out: number[]): number[] {
 export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
 /** An outfit from six of a person's traits: skin, hair, top, bottom, shoes, sleeves, legs. */
-export function outfitOf(r: readonly number[]): Outfit {
+export function outfitOf(
+  r: readonly number[],
+  palettes?: { tops?: readonly number[]; bottoms?: readonly number[] },
+): Outfit {
   const [skin, hair, top, bottom, shoes, sleeve, legs] = r;
+  const topList = palettes?.tops?.length ? palettes.tops : TOPS;
+  const bottomList = palettes?.bottoms?.length ? palettes.bottoms : BOTTOMS;
   return {
-    skin: pick(SKIN, skin), hair: pick(HAIR, hair), top: pick(TOPS, top), bottom: pick(BOTTOMS, bottom), shoes: pick(SHOES, shoes),
+    skin: pick(SKIN, skin), hair: pick(HAIR, hair), top: pick(topList, top), bottom: pick(bottomList, bottom), shoes: pick(SHOES, shoes),
     // Sleeves: vest, short or long; legs: shorts, cropped or full length.
     sleeve: sleeve < 0.12 ? 0.02 : sleeve < 0.6 ? 0.34 : 1,
     legs: legs < 0.2 ? 0.42 : legs < 0.3 ? 0.75 : 1,

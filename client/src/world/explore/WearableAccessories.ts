@@ -116,6 +116,42 @@ function buildNemes(accent?: number): WearableMount {
   return { bone: 'Bip01_Head', offset: new THREE.Vector3(0, 0.072 * H, 0), object: root };
 }
 
+/** Classic everyday Egyptian linen headcloth (khat) draped back over the crown and nape. */
+function buildKhat(accent?: number): WearableMount {
+  const root = new THREE.Group();
+  root.name = 'acc-khat';
+  const linen = mat(accent ?? 0xf2ead7, 0.86, 0.02);
+  const fillet = mat(0xc9963e, 0.42, 0.55);
+  // Smooth linen dome covering the scalp
+  addMesh(root, new THREE.SphereGeometry(0.064 * H, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), linen);
+  // Golden/ochre brow fillet band
+  const band = addMesh(root, new THREE.TorusGeometry(0.062 * H, 0.0055 * H, 8, 20), fillet, 0, 0.006 * H, 0);
+  band.rotation.x = Math.PI / 2;
+  // Soft draped rear bag/tail hanging behind the neck
+  const drape = addMesh(root, new THREE.CylinderGeometry(0.044 * H, 0.032 * H, 0.095 * H, 12), linen, -0.046 * H, -0.030 * H, 0);
+  drape.rotation.z = 0.28;
+  return { bone: 'Bip01_Head', offset: new THREE.Vector3(0, 0.072 * H, 0), object: root };
+}
+
+/** Ancient Egyptian pleated white linen wrap-around kilt (shendyt) with gold belt & front apron. */
+function buildShendyt(accent?: number): WearableMount {
+  const root = new THREE.Group();
+  root.name = 'acc-shendyt';
+  const linen = mat(0xf4ede0, 0.86, 0.02, { side: THREE.DoubleSide });
+  const beltMat = mat(accent ?? 0xd8a836, 0.36, 0.68);
+  const lapis = mat(0x1f3f7a, 0.55, 0.18);
+  // Gilded waistband around the hips
+  const belt = addMesh(root, new THREE.CylinderGeometry(0.112 * H, 0.114 * H, 0.036 * H, 18), beltMat, 0, 0.025 * H, 0);
+  belt.scale.set(0.82, 1, 1.06);
+  // Pleated linen wrap kilt descending to the knees
+  const skirt = addMesh(root, new THREE.CylinderGeometry(0.112 * H, 0.128 * H, 0.21 * H, 18, 1, true), linen, 0, -0.095 * H, 0);
+  skirt.scale.set(0.82, 1, 1.06);
+  // Ceremonial central front apron panel with lapis & gold trim
+  addMesh(root, new THREE.BoxGeometry(0.016 * H, 0.22 * H, 0.062 * H), beltMat, 0.095 * H, -0.095 * H, 0);
+  addMesh(root, new THREE.BoxGeometry(0.018 * H, 0.16 * H, 0.034 * H), lapis, 0.097 * H, -0.095 * H, 0);
+  return { bone: 'Bip01_Pelvis', offset: new THREE.Vector3(0, -0.02 * H, 0), object: root };
+}
+
 /** Edo Japan woven conical sedge hat (kasa). */
 function buildKasa(accent?: number): WearableMount {
   const root = new THREE.Group();
@@ -440,6 +476,8 @@ const BUILDERS: Record<CultureAccessoryId, (accent?: number) => WearableMount> =
   galea: buildGalea,
   'corinthian-helm': buildCorinthianHelm,
   nemes: buildNemes,
+  khat: buildKhat,
+  shendyt: buildShendyt,
   kasa: buildKasa,
   stetson: buildStetson,
   fedora: buildFedora,

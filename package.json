@@ -20,6 +20,7 @@
     "dlc:pack-egypt": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/age-of-pyramids",
     "dlc:pack-ww2": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/ww2-times",
     "dlc:audit": "node scripts/audit-dlc-coverage.mjs",
+    "dlc:icon-report": "node scripts/build-dlc-icon-report.mjs",
     "test": "npm run build -w shared && node --experimental-transform-types --no-warnings --test \"client/tests/*.test.ts\" \"shared/tests/*.test.ts\"",
     "lint": "eslint . --ext .ts",
     "models:textures": "python3 scripts/optimize-model-textures.py",

@@ -1,0 +1,72 @@
+{
+  "abyssal-reef": {
+    "tour_museum": "icons/kelp-coral.webp",
+    "tour_stadium": "icons/mini-sub.webp",
+    "edu_elementary": "icons/abyssal-spire.webp",
+    "edu_university": "icons/abyssal-spire.webp"
+  },
+  "ancient-greece": {
+    "zone_residential": "icons/amphora.webp",
+    "zone_commercial": "icons/amphora.webp",
+    "zone_industrial": "icons/amphora.webp",
+    "road_avenue": "icons/parthenon-pediment.svg",
+    "tour_stadium": "icons/olive-laurel.svg",
+    "health_clinic": "icons/tripod-flame.svg",
+    "health_hospital": "icons/tripod-flame.svg",
+    "edu_elementary": "icons/olive-laurel.svg",
+    "edu_university": "icons/olive-laurel.svg"
+  },
+  "art-deco-1920s": {
+    "tour_museum": "icons/city-hall.webp",
+    "health_clinic": "icons/city-hall.webp",
+    "health_hospital": "icons/city-hall.webp",
+    "edu_elementary": "icons/city-hall.webp",
+    "edu_university": "icons/city-hall.webp",
+    "Rail": "icons/deco-spire.webp"
+  },
+  "cyberpunk-2099": {
+    "health_clinic": "icons/recycler-drop.webp",
+    "health_hospital": "icons/recycler-drop.webp",
+    "edu_elementary": "icons/holo-spire.webp",
+    "edu_university": "icons/holo-spire.webp",
+    "tour_museum": "icons/cyber-arcade.webp",
+    "Rail": "icons/holo-spire.webp"
+  },
+  "edo-japan": {
+    "road_dirt": "icons/machiya.webp",
+    "zone_commercial": "icons/lantern.webp",
+    "zone_agriculture": "icons/sakura.webp",
+    "gov_courthouse": "icons/machiya.webp",
+    "tour_stadium": "icons/machiya.webp",
+    "health_hospital": "icons/well.webp",
+    "art_theater": "icons/torii.webp"
+  },
+  "medieval-europe": {
+    "zone_residential": "icons/guild-market.webp",
+    "zone_industrial": "icons/guild-market.webp",
+    "art_theater": "icons/guild-market.webp"
+  },
+  "polynesian-island": {
+    "zone_commercial": "icons/shell-cistern.webp",
+    "health_clinic": "icons/tiki-torch.webp",
+    "health_hospital": "icons/tiki-torch.webp",
+    "gov_courthouse": "icons/moai-tiki.webp"
+  },
+  "viking-norse": {
+    "health_clinic": "icons/crossed-axes.webp",
+    "health_hospital": "icons/crossed-axes.webp"
+  },
+  "wild-west": {
+    "fire_station": "icons/water-tower.webp",
+    "fire_hq": "icons/water-tower.webp",
+    "health_clinic": "icons/church-steeple.webp",
+    "health_hospital": "icons/church-steeple.webp",
+    "edu_elementary": "icons/church-steeple.webp",
+    "edu_university": "icons/church-steeple.webp",
+    "tour_stadium": "icons/saloon-doors.webp"
+  },
+  "ww2-times": {
+    "tour_museum": "icons/victory-cenotaph.webp",
+    "utility_power_line": "icons/coal-powerhouse.webp"
+  }
+}

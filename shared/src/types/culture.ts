@@ -274,6 +274,8 @@ export const CULTURE_ACCESSORY_IDS = [
   'galea',
   'corinthian-helm',
   'nemes',
+  'khat',
+  'shendyt',
   'kasa',
   'stetson',
   'fedora',

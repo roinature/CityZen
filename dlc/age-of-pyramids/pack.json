@@ -898,71 +898,101 @@
       "outfits": [
         {
           "id": "shendyt-linen",
-          "name": "Nile Linen Tunic",
+          "name": "Nile Shendyt & Khat",
           "price": 0,
-          "note": "Cool sun-bleached flax for the Nile valley",
+          "note": "Pleated white flax kilt and sun-bleached Egyptian headcloth",
           "outfit": {
-            "jacket": "#efe3c8",
-            "shirt": "#e6d6b5",
-            "trousers": "#d8c39b"
+            "jacket": "#f2ead7",
+            "shirt": "#efe3c8",
+            "trousers": "#d6a97c"
           },
+          "accessories": [
+            "shendyt",
+            "khat"
+          ],
+          "accessoryColor": "#c9963e",
           "default": true
         },
         {
           "id": "scribe-garb",
           "name": "Temple Scribe Linen",
           "price": 150,
-          "note": "Crisp pleated white linen with ochre trim",
+          "note": "Crisp pleated white linen kilt & gilded usekh collar",
           "outfit": {
-            "jacket": "#f4ecdc",
-            "shirt": "#c99542",
-            "trousers": "#e8dac0"
+            "jacket": "#f6efe0",
+            "shirt": "#f2ead7",
+            "trousers": "#d6a97c"
           },
+          "accessories": [
+            "shendyt",
+            "usekh"
+          ],
+          "accessoryColor": "#d8a836",
           "keeper": true
         },
         {
-          "id": "vizier-collar",
-          "name": "Vizier Broad Collar",
-          "price": 420,
-          "note": "Fine royal linen & lapis-and-gold usekh collar",
-          "outfit": {
-            "jacket": "#f6efe0",
-            "shirt": "#244c7c",
-            "trousers": "#e6d6b5"
-          },
-          "accessories": [
-            "usekh"
-          ],
-          "accessoryColor": "#d8a836"
-        },
-        {
           "id": "desert-nomad",
-          "name": "Red Land Cloak",
+          "name": "Red Land Cloak & Khat",
           "price": 320,
-          "note": "Sand-toned wrap for the Giza plateau",
+          "note": "Sand-ochre desert mantle, shendyt & linen headcloth",
           "outfit": {
             "jacket": "#b87a42",
             "shirt": "#e8d6b5",
             "trousers": "#8a5a32"
           },
           "accessories": [
-            "cloak"
+            "cloak",
+            "khat"
           ],
           "accessoryColor": "#c28e50"
+        },
+        {
+          "id": "vizier-collar",
+          "name": "Vizier Broad Collar",
+          "price": 420,
+          "note": "Royal white linen, lapis-and-gold usekh collar & pleated shendyt",
+          "outfit": {
+            "jacket": "#f6efe0",
+            "shirt": "#244c7c",
+            "trousers": "#d6a97c"
+          },
+          "accessories": [
+            "usekh",
+            "shendyt",
+            "khat"
+          ],
+          "accessoryColor": "#d8a836"
+        },
+        {
+          "id": "medjay-guard",
+          "name": "Medjay Palace Guard",
+          "price": 780,
+          "note": "Ochre-and-lapis guardian wrap, broad collar & gilded shendyt",
+          "outfit": {
+            "jacket": "#a8442a",
+            "shirt": "#d8a836",
+            "trousers": "#b88456"
+          },
+          "accessories": [
+            "usekh",
+            "shendyt"
+          ],
+          "accessoryColor": "#d8a836"
         },
         {
           "id": "pharaoh-nemes",
           "name": "Pharaoh Regalia",
           "price": 1450,
-          "note": "Striped gold-and-lapis nemes headdress & usekh",
+          "note": "Striped gold-and-lapis nemes headdress, royal usekh & gilded shendyt",
           "outfit": {
             "jacket": "#f4ead4",
             "shirt": "#d8a836",
-            "trousers": "#e8d8b8"
+            "trousers": "#d6a97c"
           },
           "accessories": [
             "nemes",
-            "usekh"
+            "usekh",
+            "shendyt"
           ],
           "accessoryColor": "#d8a836"
         }
