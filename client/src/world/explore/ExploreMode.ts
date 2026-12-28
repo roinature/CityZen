@@ -14,6 +14,7 @@ import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlaye
 import { WalkTraveller } from './WalkTraveller.js';
 import { BREATH_LOW_THRESHOLD, SwimTraveller } from './SwimTraveller.js';
 import { CAMERA_SEABED_CLEARANCE, seabedAt } from './UnderwaterEnvironment.js';
+import { MarineLife } from './MarineLife.js';
 import { HELICOPTERS, DEFAULT_HELICOPTER, type HelicopterId } from './Helicopters.js';
 import { FlyTraveller } from './FlyTraveller.js';
 import { LandedPlaneStore, PlaneTraveller } from './PlaneTraveller.js';
@@ -347,6 +348,7 @@ export class ExploreMode {
   private activeShopDoor: BuildingEntrance | null = null;
   private signs = new ShopSigns();
   private shopDoors = new ShopDoors();
+  private marineLife = new MarineLife();
   private walletEl: HTMLDivElement;
   /** The full map of the region, opened from the minimap or with M. */
   private map: ExploreMap;
@@ -1515,7 +1517,7 @@ export class ExploreMode {
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group);
+    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group, this.marineLife.group);
     this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
     document.body.classList.add('driving');
@@ -1767,6 +1769,7 @@ export class ExploreMode {
     // Moved now, not next frame: the new town may be drawn before the trip moves again.
     traveller.object.position.sub(shift);
     this.landedPlanes.shift(dx, dz);
+    this.marineLife.shift(dx, dz);
     this.sceneManager.camera.position.sub(shift);
     this.sceneManager.camera.updateMatrixWorld();
     this.gunfire.clear();
@@ -1861,6 +1864,8 @@ export class ExploreMode {
     this.gpsEl.hidden = true;
     this.signs.group.removeFromParent();
     this.shopDoors.group.removeFromParent();
+    this.marineLife.group.removeFromParent();
+    this.marineLife.reset();
     this.gunfire.group.removeFromParent();
     this.gunfire.clear();
     this.laser.group.removeFromParent();
@@ -1980,6 +1985,33 @@ export class ExploreMode {
       }
     } else {
       this.showBreath(1, false, false);
+    }
+    const activeTraveller = this.traveller ?? traveller;
+    const marineStep = this.marineLife.update(dt, this.world, {
+      x: activeTraveller.x,
+      z: activeTraveller.z,
+      y: activeTraveller.object.position.y,
+      swimming: activeTraveller instanceof SwimTraveller,
+    });
+    if (marineStep.sharkWarning) {
+      this.onNotice?.('Shark nearby · swim back to shallow water!');
+    }
+    if (marineStep.biteDamage > 0 && activeTraveller instanceof SwimTraveller) {
+      activeTraveller.applyKnockback(marineStep.knockbackX, marineStep.knockbackZ, this.world);
+      const mauled = this.pursuit.damage(marineStep.biteDamage);
+      this.flashHurt();
+      this.showHealth();
+      if (mauled) {
+        const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
+        activeTraveller.handoff = null;
+        this.wanted.clear();
+        this.pursuit.recover();
+        this.showBreath(1, false, false);
+        const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
+        this.onNotice?.('Shark attack · ' + formatCash(paid) + ' hospital bill' + (taken ? ' · discharged from the hospital' : ''));
+      } else {
+        this.onNotice?.('Shark bite! Swim to shallow water');
+      }
     }
     const onFoot = this.traveller instanceof WalkTraveller && !this.traveller.indoors ? this.traveller : null;
     const ashore = onFoot ?? (this.traveller instanceof CarTraveller ? this.traveller : null);

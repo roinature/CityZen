@@ -177,6 +177,18 @@ export class SwimTraveller implements Traveller {
     return dmg;
   }
 
+  /** Applies a gentle horizontal knockback impulse (cell units) when struck underwater, staying in swimmable water. */
+  applyKnockback(dx: number, dz: number, world: ExploreWorld): void {
+    const nx = this.x + dx;
+    const nz = this.z + dz;
+    if (this.swimmable(world, nx, nz)) {
+      this.x = nx;
+      this.z = nz;
+      this.object.position.x = this.x * CELL_SIZE;
+      this.object.position.z = this.z * CELL_SIZE;
+    }
+  }
+
   /** Water surface elevation in world units at world coordinates (wx, wz). */
   waterSurfaceAt(wx: number, wz: number): number {
     return this.waterAt(wx, wz);
