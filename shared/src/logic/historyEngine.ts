@@ -271,6 +271,7 @@ export function evaluateMission(
   city: CityState,
   mission: HistoricalMission,
   progress: CityHistoryProgress,
+  applicableMissionIds?: ReadonlySet<string>,
 ): MissionEvaluation {
   const completedSet = new Set(progress.completedMissionIds);
   const objectives = mission.objectives.map(obj => evaluateObjective(city, obj));
@@ -286,8 +287,8 @@ export function evaluateMission(
     };
   }
 
-  const prereqs = mission.prerequisiteMissionIds ?? [];
-  const unlocked = prereqs.every(id => completedSet.has(id));
+  const applicableIds = applicableMissionIds ?? new Set([mission.id, ...(mission.prerequisiteMissionIds ?? [])]);
+  const unlocked = areMissionPrerequisitesMet(mission, completedSet, applicableIds);
   return {
     mission,
     status: unlocked ? 'active' : 'locked',
@@ -297,6 +298,24 @@ export function evaluateMission(
   };
 }
 
+/**
+ * Returns whether a mission's prerequisites are satisfied.
+ *
+ * Prerequisites that are not part of the applicable mission set (for example a
+ * mission deliberately left out of the active scenario's `missionIds`) can never
+ * be completed in this playthrough, so they are skipped instead of locking the
+ * dependent mission forever. Prerequisites inside the applicable set still gate.
+ */
+function areMissionPrerequisitesMet(
+  mission: HistoricalMission,
+  completedSet: ReadonlySet<string>,
+  applicableIds: ReadonlySet<string>,
+): boolean {
+  return (mission.prerequisiteMissionIds ?? []).every(
+    id => !applicableIds.has(id) || completedSet.has(id),
+  );
+}
+
 /** Evaluates all applicable missions for a city and culture. */
 export function evaluateAllMissions(
   city: CityState,
@@ -304,7 +323,8 @@ export function evaluateAllMissions(
   progress: CityHistoryProgress,
 ): MissionEvaluation[] {
   const missions = getApplicableMissions(culture, progress.scenarioId);
-  return missions.map(m => evaluateMission(city, m, progress));
+  const applicableIds = new Set(missions.map(m => m.id));
+  return missions.map(m => evaluateMission(city, m, progress, applicableIds));
 }
 
 function isStoryEventTriggered(
@@ -385,13 +405,14 @@ export function stepCityHistory(
 
   // 2. Evaluate active missions (loop until fixed point in case completing one unlocks a chained mission already met).
   const missions = getApplicableMissions(culture, prev.scenarioId);
+  const applicableIds = new Set(missions.map(m => m.id));
   const rewardEventIds: string[] = [];
   let completedAny = true;
   while (completedAny) {
     completedAny = false;
     for (const mission of missions) {
       if (completedSet.has(mission.id)) continue;
-      const prereqsMet = (mission.prerequisiteMissionIds ?? []).every(id => completedSet.has(id));
+      const prereqsMet = areMissionPrerequisitesMet(mission, completedSet, applicableIds);
       if (!prereqsMet) continue;
       if (mission.objectives.length === 0) continue;
       const allMet = mission.objectives.every(obj => evaluateObjective(city, obj).met);
