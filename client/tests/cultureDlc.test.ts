@@ -394,7 +394,7 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK), undefined);
   });
 
-  it('validates and mounts the WW2 Times DLC (1939, wartime rules, 27 models, vehicles, boats, WW2 streets)', async () => {
+  it('validates and mounts the WW2 Times DLC (1939, wartime rules, 31 models, vehicles, boats, WW2 streets)', async () => {
     const packRaw = await readFile(new URL('../../dlc/ww2-times/pack.json', import.meta.url), 'utf8');
     const pack = JSON.parse(packRaw);
     const ww2 = pack.cultures?.[0];
@@ -438,12 +438,13 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.PARK)?.id, `${fullId}:victory-garden`);
     assert.equal(getDLCResidentialModelIds().length, 3);
     assert.equal(isExclusiveCultureVehicleMode(), true);
-    assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(getActiveDLCVehicleSpecs().length, 6);
     assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullId}:mp-armored-car`);
     assert.equal(getActiveDLCServiceVehicleSpec('fire')?.id, `${fullId}:afs-fire-engine`);
     assert.equal(getActiveDLCServiceVehicleSpec('ambulance')?.id, `${fullId}:field-ambulance`);
     assert.equal(getActiveDLCServiceVehicleSpec('garbage')?.id, `${fullId}:salvage-lorry`);
     assert.equal(getActiveDLCServiceVehicleSpec('bus')?.id, `${fullId}:wartime-bus`);
+    assert.equal(getActiveDLCServiceVehicleSpec('taxi')?.id, `${fullId}:black-cab`);
     assert.equal(isExclusiveCultureBoatMode(), true);
     assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullId}:liberty-ship`);
     assert.equal(pickDLCBoatSpecForRole('ferry')?.id, `${fullId}:patrol-corvette`);
