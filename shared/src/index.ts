@@ -34,6 +34,7 @@ export {
   DEFAULT_CULTURE_ID,
   normalizeCultureId,
   resolveStreetFurniture,
+  resolveCultureEnvironment,
   hasRoadMarkings,
   hasTrafficSignals,
   validateCultureConfig,
@@ -55,6 +56,9 @@ export type {
   CultureToolbarGroup,
   CultureModelSpec,
   BillboardAdEntry,
+  CultureEnvironmentMode,
+  CultureEnvironmentConfig,
+  ResolvedCultureEnvironmentConfig,
   CultureConfig,
   CityEra,
 } from './types/culture.js';
