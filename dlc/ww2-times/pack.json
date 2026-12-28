@@ -27,8 +27,21 @@
         "Cardiff"
       ],
       "citizenColors": {
-        "tops": ["#4a533b", "#3d4652", "#5c4d3c", "#6b6559", "#2f353b", "#7a6855", "#4c3b36"],
-        "bottoms": ["#33383d", "#423a31", "#2c3138", "#4d4b42"]
+        "tops": [
+          "#4a533b",
+          "#3d4652",
+          "#5c4d3c",
+          "#6b6559",
+          "#2f353b",
+          "#7a6855",
+          "#4c3b36"
+        ],
+        "bottoms": [
+          "#33383d",
+          "#423a31",
+          "#2c3138",
+          "#4d4b42"
+        ]
       },
       "baseStyle": "classic",
       "palette": {
@@ -40,15 +53,49 @@
         "lawn": "#566b46",
         "paint": "#d8d2be",
         "centreLine": "#c9bfa3",
-        "downtown": ["#8c8376", "#78726a", "#998f80"],
-        "apartments": ["#8f5443", "#7d4b3e", "#9c634f", "#7e766b"],
-        "shops": ["#8a5b48", "#766f63", "#9b8d7a"],
-        "houses": ["#945b48", "#877c6e", "#a19482", "#7a4c3e"],
-        "industry": ["#635d56", "#54504b", "#73695f"],
+        "downtown": [
+          "#8c8376",
+          "#78726a",
+          "#998f80"
+        ],
+        "apartments": [
+          "#8f5443",
+          "#7d4b3e",
+          "#9c634f",
+          "#7e766b"
+        ],
+        "shops": [
+          "#8a5b48",
+          "#766f63",
+          "#9b8d7a"
+        ],
+        "houses": [
+          "#945b48",
+          "#877c6e",
+          "#a19482",
+          "#7a4c3e"
+        ],
+        "industry": [
+          "#635d56",
+          "#54504b",
+          "#73695f"
+        ],
         "flatRoof": "#585c60",
-        "houseRoofs": ["#43484f", "#524944", "#3d4249", "#5c463e"],
-        "leaves": ["#475e3a", "#536942", "#3b5031"],
-        "pines": ["#2f442c", "#263824"]
+        "houseRoofs": [
+          "#43484f",
+          "#524944",
+          "#3d4249",
+          "#5c463e"
+        ],
+        "leaves": [
+          "#475e3a",
+          "#536942",
+          "#3b5031"
+        ],
+        "pines": [
+          "#2f442c",
+          "#263824"
+        ]
       },
       "rules": {
         "requiresPower": true,
@@ -63,7 +110,9 @@
         "boats": true,
         "railTraffic": true,
         "airTraffic": true,
-        "billboards": false
+        "billboards": false,
+        "roadMarkings": true,
+        "trafficSignals": true
       },
       "disabledBuildings": [
         "energy_nuclear_plant",
@@ -176,7 +225,10 @@
           "name": "1940s Brick Terrace Row",
           "description": "Two-story red-brick terraced homes with slate roofs and backyard Anderson shelter.",
           "file": "models/brick-terrace.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -184,7 +236,10 @@
           "name": "Wartime Brick Tenement",
           "description": "Three-story brick apartment block with sandbagged cellar air-raid shelter.",
           "file": "models/wartime-tenement.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -192,7 +247,10 @@
           "name": "Nissen & Quonset Quarters",
           "description": "Corrugated steel semi-cylindrical housing compound for wartime workers.",
           "file": "models/nissen-quarters.glb",
-          "footprint": { "w": 4, "d": 4 },
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
           "kind": "residential"
         },
         {
@@ -316,7 +374,8 @@
           "description": "Olive-drab Allied utility jeep with folding windshield and white hood star.",
           "file": "models/willys-jeep.glb",
           "lengthMeters": 3.4,
-          "speedFactor": 0.85
+          "speedFactor": 0.85,
+          "hasLights": true
         },
         {
           "id": "deuce-truck",
@@ -324,7 +383,8 @@
           "description": "Six-wheel-drive canvas-topped logistics lorry hauling wartime supplies.",
           "file": "models/deuce-truck.glb",
           "lengthMeters": 6.4,
-          "speedFactor": 0.65
+          "speedFactor": 0.65,
+          "hasLights": true
         },
         {
           "id": "vintage-sedan",
@@ -332,7 +392,8 @@
           "description": "Dark navy pre-war touring sedan with running boards and chrome grille.",
           "file": "models/vintage-sedan.glb",
           "lengthMeters": 4.3,
-          "speedFactor": 0.78
+          "speedFactor": 0.78,
+          "hasLights": true
         },
         {
           "id": "sherman-tank",
@@ -340,7 +401,8 @@
           "description": "Olive-drab Allied medium tank with cast turret, white star, and 75mm gun.",
           "file": "models/sherman-tank.glb",
           "lengthMeters": 5.8,
-          "speedFactor": 0.52
+          "speedFactor": 0.52,
+          "hasLights": true
         },
         {
           "id": "half-track",
@@ -348,7 +410,8 @@
           "description": "Armored personnel carrier with front steering wheels and rear caterpillar tracks.",
           "file": "models/half-track.glb",
           "lengthMeters": 6.1,
-          "speedFactor": 0.62
+          "speedFactor": 0.62,
+          "hasLights": true
         },
         {
           "id": "staff-car",
@@ -356,16 +419,18 @@
           "description": "Olive-drab 1940s officer touring sedan with door star and fender pennant.",
           "file": "models/staff-car.glb",
           "lengthMeters": 4.7,
-          "speedFactor": 0.84
+          "speedFactor": 0.84,
+          "hasLights": true
         },
         {
           "id": "mp-armored-car",
           "name": "Military Police Patrol Car",
           "description": "Hardtop olive MP utility patrol vehicle with white stripe and roof beacon.",
           "file": "models/mp-armored-car.glb",
-          "lengthMeters": 4.0,
+          "lengthMeters": 4,
           "speedFactor": 0.88,
-          "serviceRole": "police"
+          "serviceRole": "police",
+          "hasLights": true
         },
         {
           "id": "afs-fire-engine",
@@ -374,7 +439,8 @@
           "file": "models/afs-fire-engine.glb",
           "lengthMeters": 6.8,
           "speedFactor": 0.78,
-          "serviceRole": "fire"
+          "serviceRole": "fire",
+          "hasLights": true
         },
         {
           "id": "field-ambulance",
@@ -383,7 +449,8 @@
           "file": "models/field-ambulance.glb",
           "lengthMeters": 5.4,
           "speedFactor": 0.82,
-          "serviceRole": "ambulance"
+          "serviceRole": "ambulance",
+          "hasLights": true
         },
         {
           "id": "salvage-lorry",
@@ -392,7 +459,8 @@
           "file": "models/salvage-lorry.glb",
           "lengthMeters": 6.2,
           "speedFactor": 0.62,
-          "serviceRole": "garbage"
+          "serviceRole": "garbage",
+          "hasLights": true
         },
         {
           "id": "wartime-bus",
@@ -401,7 +469,8 @@
           "file": "models/wartime-bus.glb",
           "lengthMeters": 8.6,
           "speedFactor": 0.68,
-          "serviceRole": "bus"
+          "serviceRole": "bus",
+          "hasLights": true
         },
         {
           "id": "black-cab",
@@ -410,7 +479,8 @@
           "file": "models/black-cab.glb",
           "lengthMeters": 4.3,
           "speedFactor": 0.78,
-          "serviceRole": "taxi"
+          "serviceRole": "taxi",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,
@@ -420,16 +490,57 @@
           "name": "WW2 Liberty Cargo Ship",
           "description": "Battleship-grey wartime freighter with cargo derrick masts and midship bridge.",
           "file": "models/liberty-ship.glb",
-          "roles": ["cargo", "fishing"]
+          "roles": [
+            "cargo",
+            "fishing"
+          ]
         },
         {
           "id": "patrol-corvette",
           "name": "Naval Patrol Corvette",
           "description": "Allied escort corvette with bow deck gun, radar mast, and depth-charge racks.",
           "file": "models/patrol-corvette.glb",
-          "roles": ["ferry", "yacht", "superyacht", "sailboat"]
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht",
+            "sailboat"
+          ]
         }
-      ]
+      ],
+      "streetNames": {
+        "roots": [
+          "Victory",
+          "Churchill",
+          "Spitfire",
+          "Dover",
+          "Allied",
+          "Liberty",
+          "Normandy",
+          "Bletchley",
+          "Coventry",
+          "Lancaster",
+          "Cromwell",
+          "Trafalgar",
+          "Ration",
+          "Blackout",
+          "Garrison",
+          "Armistice"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Street",
+          "Lane",
+          "Row"
+        ],
+        "zSuffixes": [
+          "Avenue",
+          "Way",
+          "Parade",
+          "Terrace"
+        ],
+        "separator": " "
+      }
     }
   ]
 }

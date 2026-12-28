@@ -1,4 +1,5 @@
 import { isRoundabout, BuildingType, isRoadDrivable, type PlacedBuilding } from '../types/building.js';
+import type { CultureStreetNamesConfig } from '../types/culture.js';
 import { getEffectiveSize } from './placement.js';
 
 export const STREET_THEMES = {
@@ -11,16 +12,33 @@ export const STREET_THEMES = {
   ww2: { title: 'WW2 Home Front', hint: 'Wartime avenues, victory lanes & airfield ways', roots: ['Victory', 'Churchill', 'Spitfire', 'Dover', 'Allied', 'Liberty', 'Normandy', 'Bletchley', 'Coventry', 'Lancaster', 'Cromwell', 'Trafalgar', 'Ration', 'Blackout', 'Garrison', 'Armistice'] },
 } as const;
 export type StreetTheme = keyof typeof STREET_THEMES;
-export interface StreetNaming { theme: StreetTheme; seed: number; names: Record<string, string> }
+export interface StreetNaming { theme: StreetTheme; seed: number; names: Record<string, string>; custom?: CultureStreetNamesConfig }
 export interface NamedStreet { id: string; axis: 'x' | 'z'; fixed: number; start: number; end: number; cells: string[]; name: string }
 export function streetHash(value: string): number {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
   return hash >>> 0;
 }
-export function generatedStreetName(id: string, theme: StreetTheme, seed: number): string {
-  const roots = STREET_THEMES[theme].roots;
+export function generatedStreetName(id: string, theme: StreetTheme, seed: number, custom?: CultureStreetNamesConfig): string {
   const hash = streetHash(`${seed}:${id}`);
+  if (custom?.roots?.length) {
+    const root = custom.roots[hash % custom.roots.length];
+    const isX = id.startsWith('x:');
+    const prefixes = isX ? (custom.xPrefixes ?? custom.prefixes) : (custom.zPrefixes ?? custom.prefixes);
+    const suffixes = isX ? (custom.xSuffixes ?? custom.suffixes) : (custom.zSuffixes ?? custom.suffixes);
+    const sep = custom.separator ?? ' ';
+    if (prefixes?.length) {
+      const prefix = prefixes[Math.floor(hash / custom.roots.length) % prefixes.length];
+      return `${prefix}${sep}${root}`;
+    }
+    if (suffixes?.length) {
+      const suffix = suffixes[Math.floor(hash / custom.roots.length) % suffixes.length];
+      return `${root}${sep}${suffix}`;
+    }
+    return root;
+  }
+  const themeDef = STREET_THEMES[theme] ?? STREET_THEMES.garden;
+  const roots = themeDef.roots;
   if (theme === 'roman') {
     const prefixes = id.startsWith('x:') ? ['Via', 'Decumanus', 'Vicus'] : ['Via', 'Cardo', 'Clivus'];
     return `${prefixes[Math.floor(hash / roots.length) % prefixes.length]} ${roots[hash % roots.length]}`;
@@ -68,7 +86,7 @@ export function collectStreets(buildings: readonly PlacedBuilding[], naming?: St
         const votes = new Map<string, number>();
         for (const key of keys) { const n = naming?.names[key]; if (n) votes.set(n, (votes.get(n) ?? 0) + 1); }
         const name = [...votes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]
-          ?? generatedStreetName(id, naming?.theme ?? 'garden', naming?.seed ?? 1);
+          ?? generatedStreetName(id, naming?.theme ?? 'garden', naming?.seed ?? 1, naming?.custom);
         streets.push({ id, axis, fixed, start, end, cells: keys, name });
       }
     }

@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
   BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isStarterEntranceRoad, isUtilityConduit, isZone,
-  collectStreets, streetHash,
-  type HeightField, type PlacedBuilding,
+  collectStreets, streetHash, hasRoadMarkings,
+  type CultureEraRules, type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
@@ -103,6 +102,8 @@ export interface RoadSurfaceOptions {
   crossings: boolean;
   /** Cells of open water, which get no sidewalk. */
   isWater?: (x: number, z: number) => boolean;
+  /** Per-town era rules controlling road markings. */
+  eraRules?: CultureEraRules;
 }
 
 /**
@@ -273,7 +274,7 @@ class RoadSurfaceBuilder {
     if (dirt) return;
     for (let i = 0; i < 3; i++) {
       const s = from + (Math.PI / 2) * (i / 3 + 0.06);
-      if (getActiveCulture().rules?.streetFurniture !== 'roman') {
+      if (hasRoadMarkings(this.o.eraRules)) {
         this.mesh.ring(px, pz, 0.488, 0.512, s, s + 0.32, PAINT_Y, style.centreLine);
       }
     }
@@ -434,7 +435,7 @@ class RoadSurfaceBuilder {
         const r = island + (radius * 0.95 - island) * lane / lanes;
         for (let i = 0; i < dashes; i++) {
           const a = (i / dashes) * Math.PI * 2;
-          if (getActiveCulture().rules?.streetFurniture !== 'roman') {
+          if (hasRoadMarkings(this.o.eraRules)) {
             this.mesh.ring(cx, cz, r, r + 0.025, a, a + Math.PI / dashes, PAINT_Y, style.paint);
           }
         }
@@ -496,7 +497,7 @@ class RoadSurfaceBuilder {
   }
 
   private paint(axis: Axis, a0: number, a1: number, c0: number, c1: number, color: number): void {
-    if (getActiveCulture().rules?.streetFurniture === 'roman') return;
+    if (!hasRoadMarkings(this.o.eraRules)) return;
     this.mesh.polygon([axis.point(a0, c0), axis.point(a1, c0), axis.point(a1, c1), axis.point(a0, c1)], PAINT_Y, color);
   }
 
@@ -976,7 +977,7 @@ export class RoadSurface {
     };
 
     // The decks depend on the water as well as the roads.
-    const romanRoads = getActiveCulture().rules?.streetFurniture === 'roman';
+    const romanRoads = !hasRoadMarkings(options.eraRules);
     let streets = `${gridSize}:${options.crossings}:${romanRoads ? 'roman' : 'modern'}:${streetGround === lotGround ? '' : 'deck'}`;
     for (const b of buildings) {
       if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}`;

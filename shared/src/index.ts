@@ -32,6 +32,11 @@ export type {
 export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export {
   DEFAULT_CULTURE_ID,
+  normalizeCultureId,
+  resolveStreetFurniture,
+  hasRoadMarkings,
+  hasTrafficSignals,
+  validateCultureConfig,
   formatCalendarYear,
   isBuildingAllowedInCulture,
   getCultureBuildingLabel,
@@ -41,6 +46,10 @@ export type {
   CultureColorValue,
   CulturePalette,
   CultureEraRules,
+  CultureStreetFurnitureStyle,
+  CultureStreetFurnitureConfig,
+  CultureStreetNamesConfig,
+  CultureWaterworksModels,
   CultureBuildingOverride,
   CultureToolbar,
   CultureToolbarGroup,

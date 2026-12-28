@@ -14,8 +14,17 @@ export interface ToolbarGroup {
 
 const SERVICES = 'Services';
 
-function eraIcon(name: string | undefined, fallback: string): string {
-  return (name !== undefined && Object.hasOwn(ERA_ICONS, name) && ERA_ICONS[name]) || fallback;
+function sanitizeInlineSvg(raw: string): string {
+  return raw
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+}
+
+export function eraIcon(nameOrSvg: string | undefined, fallback: string): string {
+  if (!nameOrSvg) return fallback;
+  const trimmed = nameOrSvg.trim();
+  if (trimmed.startsWith('<svg')) return sanitizeInlineSvg(trimmed);
+  return (Object.hasOwn(ERA_ICONS, trimmed) && ERA_ICONS[trimmed]) || fallback;
 }
 
 /** The icon of a building in this era, or null when it has only a picture. */

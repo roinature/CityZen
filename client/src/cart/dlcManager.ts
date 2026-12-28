@@ -1,4 +1,11 @@
-import type { BillboardAdEntry, BuildingType, CultureConfig } from '@cityzen/shared';
+import {
+  BuildingType,
+  normalizeCultureId,
+  resolveStreetFurniture,
+  validateCultureConfig,
+  type BillboardAdEntry,
+  type CultureConfig,
+} from '@cityzen/shared';
 import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
 import {
   registerDLCBillboardAd,
@@ -96,9 +103,13 @@ export interface DLCPluginContext {
   pack: CityZenDLCPack;
   base: string;
   registerResidentialModel: typeof registerDLCResidentialModel;
+  registerBuildingModel: typeof registerDLCBuildingModel;
+  registerVehicleModel: typeof registerDLCVehicleModel;
+  registerBoatModel: typeof registerDLCBoatModel;
   registerBillboardAd: (id: string, url: string, options?: { cultureId?: string; exclusive?: boolean }) => void;
   registerCulture: (culture: CultureConfig) => void;
   registerCityStyle: typeof registerCityStyle;
+  buildCityStyleFromPalette: typeof buildCityStyleFromPalette;
   addGalleryModels: (models: readonly GalleryModel[]) => void;
   notify: (message: string) => void;
 }
@@ -132,6 +143,27 @@ export interface DLCManagerOptions {
 function titleFromFile(file: string): string {
   const base = file.split('/').pop()?.replace(/\.[^.]+$/, '') ?? file;
   return base.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+const VALID_BUILDING_TYPES: ReadonlySet<string> = new Set(Object.values(BuildingType));
+
+/** Validates a CityZenDLCPack manifest against known BuildingTypes and optional cart file list. */
+export function validateDLCPack(pack: CityZenDLCPack, files?: readonly string[]): string[] {
+  const errors: string[] = [];
+  const fileSet = files ? new Set(files.map(f => f.replace(/^\/+/, ''))) : null;
+  for (const b of pack.buildings ?? []) {
+    if (!b.id || !b.file) errors.push('Top-level building entry missing id or file');
+    if (b.kind === 'building' && b.buildingType && !VALID_BUILDING_TYPES.has(b.buildingType)) {
+      errors.push(`Top-level building "${b.id}" references unknown BuildingType "${b.buildingType}"`);
+    }
+    if (fileSet && b.file && !fileSet.has(b.file.replace(/^\/+/, ''))) {
+      errors.push(`Top-level building "${b.id}" references missing file "${b.file}"`);
+    }
+  }
+  for (const c of pack.cultures ?? []) {
+    errors.push(...validateCultureConfig(c, VALID_BUILDING_TYPES, files));
+  }
+  return errors;
 }
 
 function resolveDLCUrl(base: string, rel: string): string {
@@ -186,6 +218,10 @@ export class DLCManager {
       await this.unmount(dlc.id, false);
     }
     const pack = await this.readPack(dlc);
+    const validationErrors = validateDLCPack(pack, dlc.files.length ? dlc.files : undefined);
+    if (validationErrors.length) {
+      console.warn(`CityZen DLC "${dlc.id}" pack.json validation issues:`, validationErrors);
+    }
     const residentialIds: string[] = [];
     const buildingModelIds: string[] = [];
     const vehicleIds: string[] = [];
@@ -219,9 +255,7 @@ export class DLCManager {
       const fullId = `${dlc.id}:${b.id}`;
       const url = resolveDLCUrl(dlc.base, b.file);
       const footprint = b.footprint ?? { w: 3, d: 3 };
-      const scopedCulture = b.cultureId
-        ? (b.cultureId.includes(':') ? b.cultureId : `${dlc.id}:${b.cultureId}`)
-        : undefined;
+      const scopedCulture = b.cultureId ? normalizeCultureId(b.cultureId) : undefined;
       if (b.kind === 'building' && b.buildingType) {
         registerDLCBuildingModel(fullId, b.buildingType, url, scopedCulture);
         buildingModelIds.push(fullId);
@@ -241,7 +275,7 @@ export class DLCManager {
 
     for (const rawCulture of pack.cultures ?? []) {
       if (!rawCulture?.id || !rawCulture?.name) continue;
-      const fullCultureId = rawCulture.id.includes(':') ? rawCulture.id : `${dlc.id}:${rawCulture.id}`;
+      const fullCultureId = normalizeCultureId(rawCulture.id);
       let styleId: string = rawCulture.baseStyle ?? 'classic';
       if (rawCulture.palette) {
         styleId = `culture:${fullCultureId}`;
@@ -285,6 +319,7 @@ export class DLCManager {
           speedFactor: v.speedFactor,
           serviceRole: v.serviceRole,
           cultureId: fullCultureId,
+          hasLights: v.hasLights,
         });
         vehicleIds.push(fullVehicleId);
         galleryModels.push({
@@ -315,11 +350,76 @@ export class DLCManager {
         });
       }
 
+      // Register optional era waterworks models as culture-scoped building overrides
+      const ww = rawCulture.waterworksModels;
+      const wwEntries: Array<[string, BuildingType, string | undefined]> = [
+        ['waterworks-pump', BuildingType.WATER_PUMP_STATION, ww?.pump],
+        ['waterworks-tower', BuildingType.WATER_TOWER, ww?.tower],
+        ['waterworks-treatment', BuildingType.WATER_TREATMENT, ww?.treatment],
+      ];
+      for (const [key, bt, file] of wwEntries) {
+        if (!file) continue;
+        const fullModelId = `${fullCultureId}:${key}`;
+        registerDLCBuildingModel(fullModelId, bt, resolveDLCUrl(dlc.base, file), fullCultureId);
+        buildingModelIds.push(fullModelId);
+      }
+
+      // Resolve any pack-relative .svg icon files in buildingOverrides and toolbar
+      const loadSvgIcon = async (icon: string | undefined): Promise<string | undefined> => {
+        if (!icon || !icon.endsWith('.svg')) return icon;
+        try {
+          const res = await this.fetchFn(resolveDLCUrl(dlc.base, icon));
+          if (!res.ok) return icon;
+          const text = (await res.text()).trim();
+          return text.startsWith('<svg') ? text : icon;
+        } catch {
+          return icon;
+        }
+      };
+
+      let resolvedOverrides = rawCulture.buildingOverrides;
+      if (resolvedOverrides) {
+        const nextOverrides: NonNullable<CultureConfig['buildingOverrides']> = { ...resolvedOverrides };
+        for (const [bt, ov] of Object.entries(resolvedOverrides)) {
+          if (ov?.icon?.endsWith('.svg')) {
+            nextOverrides[bt as BuildingType] = { ...ov, icon: await loadSvgIcon(ov.icon) };
+          }
+        }
+        resolvedOverrides = nextOverrides;
+      }
+
+      let resolvedToolbar = rawCulture.toolbar;
+      if (resolvedToolbar) {
+        const nextCategories = resolvedToolbar.categories ? { ...resolvedToolbar.categories } : undefined;
+        if (nextCategories) {
+          for (const [k, g] of Object.entries(nextCategories)) {
+            if (g?.icon?.endsWith('.svg')) {
+              nextCategories[k] = { ...g, icon: await loadSvgIcon(g.icon) };
+            }
+          }
+        }
+        const nextServices = resolvedToolbar.services
+          ? await Promise.all(resolvedToolbar.services.map(async g => (
+              g.icon?.endsWith('.svg') ? { ...g, icon: await loadSvgIcon(g.icon) } : g
+            )))
+          : undefined;
+        resolvedToolbar = {
+          ...resolvedToolbar,
+          ...(nextCategories ? { categories: nextCategories } : {}),
+          ...(nextServices ? { services: nextServices } : {}),
+        };
+      }
+
+      const sfResolved = resolveStreetFurniture(rawCulture.rules);
       const resolvedCulture: CultureConfig = {
         ...rawCulture,
         id: fullCultureId,
         dlcId: dlc.id,
+        ...(resolvedOverrides ? { buildingOverrides: resolvedOverrides } : {}),
+        ...(resolvedToolbar ? { toolbar: resolvedToolbar } : {}),
         aqueductModelUrl: rawCulture.aqueductModel ? resolveDLCUrl(dlc.base, rawCulture.aqueductModel) : undefined,
+        lampModelUrl: sfResolved.lampModel ? resolveDLCUrl(dlc.base, sfResolved.lampModel) : undefined,
+        benchModelUrl: sfResolved.benchModel ? resolveDLCUrl(dlc.base, sfResolved.benchModel) : undefined,
         styleId,
       };
       registerCulture(resolvedCulture);
@@ -368,8 +468,23 @@ export class DLCManager {
           base: dlc.base,
           registerResidentialModel: (id, url, fp, cultureId) => {
             const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
-            registerDLCResidentialModel(fullId, url, fp, cultureId);
+            registerDLCResidentialModel(fullId, url, fp, cultureId ? normalizeCultureId(cultureId) : undefined);
             if (!record.residentialIds.includes(fullId)) record.residentialIds.push(fullId);
+          },
+          registerBuildingModel: (id, bt, url, cultureId) => {
+            const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
+            registerDLCBuildingModel(fullId, bt, url, cultureId ? normalizeCultureId(cultureId) : undefined);
+            if (!record.buildingModelIds.includes(fullId)) record.buildingModelIds.push(fullId);
+          },
+          registerVehicleModel: (id, url, opts) => {
+            const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
+            registerDLCVehicleModel(fullId, url, opts ? { ...opts, cultureId: opts.cultureId ? normalizeCultureId(opts.cultureId) : undefined } : undefined);
+            if (!record.vehicleIds.includes(fullId)) record.vehicleIds.push(fullId);
+          },
+          registerBoatModel: (id, url, opts) => {
+            const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
+            registerDLCBoatModel(fullId, url, opts ? { ...opts, cultureId: opts.cultureId ? normalizeCultureId(opts.cultureId) : undefined } : undefined);
+            if (!record.boatIds.includes(fullId)) record.boatIds.push(fullId);
           },
           registerBillboardAd: (id, url, opts) => {
             const fullId = id.includes(':') ? id : `${dlc.id}:${id}`;
@@ -377,10 +492,11 @@ export class DLCManager {
             if (!record.billboardAdIds.includes(fullId)) record.billboardAdIds.push(fullId);
           },
           registerCulture: culture => {
-            const fullId = culture.id.includes(':') ? culture.id : `${dlc.id}:${culture.id}`;
+            const fullId = normalizeCultureId(culture.id);
             registerCulture({ ...culture, id: fullId, dlcId: dlc.id });
             if (!record.cultureIds.includes(fullId)) record.cultureIds.push(fullId);
           },
+          buildCityStyleFromPalette,
           registerCityStyle: (id, style) => {
             registerCityStyle(id, style);
             if (!record.styleIds.includes(id)) record.styleIds.push(id);

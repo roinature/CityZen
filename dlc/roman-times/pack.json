@@ -27,8 +27,20 @@
         "Ravenna"
       ],
       "citizenColors": {
-        "tops": ["#f0e6d2", "#e8dcc4", "#b84a39", "#7b2d4e", "#c99a52", "#dfd3bc"],
-        "bottoms": ["#e5d8c0", "#d4c3a4", "#8a5a3c", "#6e4b3a"]
+        "tops": [
+          "#f0e6d2",
+          "#e8dcc4",
+          "#b84a39",
+          "#7b2d4e",
+          "#c99a52",
+          "#dfd3bc"
+        ],
+        "bottoms": [
+          "#e5d8c0",
+          "#d4c3a4",
+          "#8a5a3c",
+          "#6e4b3a"
+        ]
       },
       "baseStyle": "mediterranean",
       "palette": {
@@ -40,15 +52,49 @@
         "lawn": "#7c9455",
         "paint": "#d8cdb8",
         "centreLine": "#b9ac96",
-        "downtown": ["#e2d5be", "#d8c6aa", "#ccb798"],
-        "apartments": ["#dfcfb4", "#d6be9c", "#c9ab88", "#e5d9c3"],
-        "shops": ["#d9b994", "#cfa47a", "#e1caa8"],
-        "houses": ["#e6d8c0", "#dcc7a9", "#d4b795", "#e8decb"],
-        "industry": ["#b8a995", "#a89882", "#c3b49f"],
+        "downtown": [
+          "#e2d5be",
+          "#d8c6aa",
+          "#ccb798"
+        ],
+        "apartments": [
+          "#dfcfb4",
+          "#d6be9c",
+          "#c9ab88",
+          "#e5d9c3"
+        ],
+        "shops": [
+          "#d9b994",
+          "#cfa47a",
+          "#e1caa8"
+        ],
+        "houses": [
+          "#e6d8c0",
+          "#dcc7a9",
+          "#d4b795",
+          "#e8decb"
+        ],
+        "industry": [
+          "#b8a995",
+          "#a89882",
+          "#c3b49f"
+        ],
         "flatRoof": "#c7b89e",
-        "houseRoofs": ["#b85c3c", "#a95035", "#c46844", "#9c472f"],
-        "leaves": ["#5a7c40", "#6c8c4b", "#4c6c36"],
-        "pines": ["#355232", "#2c462a"]
+        "houseRoofs": [
+          "#b85c3c",
+          "#a95035",
+          "#c46844",
+          "#9c472f"
+        ],
+        "leaves": [
+          "#5a7c40",
+          "#6c8c4b",
+          "#4c6c36"
+        ],
+        "pines": [
+          "#355232",
+          "#2c462a"
+        ]
       },
       "rules": {
         "requiresPower": false,
@@ -63,7 +109,9 @@
         "boats": true,
         "railTraffic": false,
         "airTraffic": false,
-        "billboards": false
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false
       },
       "aqueductModel": "models/aqueduct/aqueduct.glb",
       "disabledBuildings": [
@@ -109,24 +157,132 @@
       ],
       "toolbar": {
         "categories": {
-          "Roads": { "label": "Viae (Roads)", "icon": "paved-road" },
-          "Zones": { "label": "City Quarters", "icon": "insula" },
-          "Parks": { "label": "Horti (Gardens)", "icon": "garden" },
-          "Waterfront": { "label": "River & Harbor", "icon": "galley", "types": ["waterfront_dock", "trans_harbor"] },
-          "Services": { "label": "Public Works", "icon": "temple" }
+          "Roads": {
+            "label": "Viae (Roads)",
+            "icon": "paved-road"
+          },
+          "Zones": {
+            "label": "City Quarters",
+            "icon": "insula"
+          },
+          "Parks": {
+            "label": "Horti (Gardens)",
+            "icon": "garden"
+          },
+          "Waterfront": {
+            "label": "River & Harbor",
+            "icon": "galley",
+            "types": [
+              "waterfront_dock",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Public Works",
+            "icon": "temple"
+          }
         },
         "services": [
-          { "id": "water", "label": "Aqueducts & Water", "icon": "aqueduct", "types": ["utility_water_pipe", "water_pump_station", "water_tower", "water_treatment"] },
-          { "id": "sewage", "label": "Cloacae (Sewers)", "icon": "vault", "types": ["utility_sewage_pipe", "sewage_pump_station", "water_sewage_plant"] },
-          { "id": "forum", "label": "Forum & Law", "icon": "curia", "types": ["gov_city_hall", "gov_courthouse", "gov_parliament", "tour_museum"] },
-          { "id": "temples", "label": "Temples & Monuments", "icon": "triumphal-arch", "types": ["tour_landmark", "gov_monument", "art_sculpture_park", "art_gallery"] },
-          { "id": "games", "label": "Games & Theater", "icon": "amphitheatre", "types": ["tour_stadium", "art_theater", "art_concert_hall"] },
-          { "id": "cohorts", "label": "Urban Cohorts", "icon": "scutum", "types": ["police_station", "police_hq", "police_jail", "police_academy"] },
-          { "id": "vigiles", "label": "Vigiles (Fire Watch)", "icon": "bucket", "types": ["fire_station", "fire_hq", "fire_training"] },
-          { "id": "medicine", "label": "Medicine & Burial", "icon": "asclepius", "types": ["health_clinic", "health_hospital", "health_cemetery"] },
-          { "id": "learning", "label": "Schools & Libraries", "icon": "scroll", "types": ["edu_elementary", "edu_high_school", "edu_university", "edu_library"] }
+          {
+            "id": "water",
+            "label": "Aqueducts & Water",
+            "icon": "aqueduct",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "sewage",
+            "label": "Cloacae (Sewers)",
+            "icon": "vault",
+            "types": [
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "forum",
+            "label": "Forum & Law",
+            "icon": "curia",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "temples",
+            "label": "Temples & Monuments",
+            "icon": "triumphal-arch",
+            "types": [
+              "tour_landmark",
+              "gov_monument",
+              "art_sculpture_park",
+              "art_gallery"
+            ]
+          },
+          {
+            "id": "games",
+            "label": "Games & Theater",
+            "icon": "amphitheatre",
+            "types": [
+              "tour_stadium",
+              "art_theater",
+              "art_concert_hall"
+            ]
+          },
+          {
+            "id": "cohorts",
+            "label": "Urban Cohorts",
+            "icon": "scutum",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "vigiles",
+            "label": "Vigiles (Fire Watch)",
+            "icon": "bucket",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "medicine",
+            "label": "Medicine & Burial",
+            "icon": "asclepius",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "learning",
+            "label": "Schools & Libraries",
+            "icon": "scroll",
+            "types": [
+              "edu_elementary",
+              "edu_high_school",
+              "edu_university",
+              "edu_library"
+            ]
+          }
         ],
-        "layers": { "water": "Aqueducts & Water", "sewage": "Cloacae (Sewers)" }
+        "layers": {
+          "water": "Aqueducts & Water",
+          "sewage": "Cloacae (Sewers)"
+        }
       },
       "buildingOverrides": {
         "zone_residential": {
@@ -347,7 +503,10 @@
           "name": "Roman Insula",
           "description": "Four-story travertine and ochre apartment block with ground-floor tabernae and an inner courtyard.",
           "file": "models/insula.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -355,7 +514,10 @@
           "name": "Roman Domus",
           "description": "Peristyle courtyard townhouse centered around a marble impluvium reflecting pool.",
           "file": "models/domus.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -363,7 +525,10 @@
           "name": "Roman Villa",
           "description": "Grand patrician estate with a colonnaded portico, cypress gardens, and marble pool.",
           "file": "models/villa.glb",
-          "footprint": { "w": 4, "d": 4 },
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
           "kind": "residential"
         },
         {
@@ -598,7 +763,7 @@
           "name": "Vigiles Siphon Wagon",
           "description": "Horse-drawn Roman fire-brigade water cask and bronze siphon pump.",
           "file": "models/vigiles-wagon.glb",
-          "lengthMeters": 5.0,
+          "lengthMeters": 5,
           "speedFactor": 0.72,
           "serviceRole": "fire"
         },
@@ -637,16 +802,55 @@
           "name": "Roman Trireme Galley",
           "description": "Sleek oared Roman war galley with a bronze naval ram and crimson-and-gold square sail.",
           "file": "models/trireme.glb",
-          "roles": ["ferry", "yacht", "superyacht"]
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
         },
         {
           "id": "corbita",
           "name": "Roman Corbita Merchant Ship",
           "description": "Broad-beamed Mediterranean grain and wine amphora freighter with a square linen sail.",
           "file": "models/corbita.glb",
-          "roles": ["cargo", "sailboat", "fishing"]
+          "roles": [
+            "cargo",
+            "sailboat",
+            "fishing"
+          ]
         }
-      ]
+      ],
+      "streetNames": {
+        "roots": [
+          "Appia",
+          "Sacra",
+          "Flaminia",
+          "Aurelia",
+          "Latina",
+          "Salaria",
+          "Cassia",
+          "Nomentana",
+          "Tiburtina",
+          "Ostiensis",
+          "Praenestina",
+          "Triumphalis",
+          "Capitolina",
+          "Palatina",
+          "Aventina",
+          "Quirinalis"
+        ],
+        "xPrefixes": [
+          "Via",
+          "Decumanus",
+          "Vicus"
+        ],
+        "zPrefixes": [
+          "Via",
+          "Cardo",
+          "Clivus"
+        ],
+        "separator": " "
+      }
     }
   ]
 }

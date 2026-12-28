@@ -24,7 +24,7 @@ import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit, type PropKind } from './KnockableProps.js';
 import { whenFurnitureLoaded } from './furnitureLoads.js';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { resolveStreetFurniture, type CultureEraRules, type CultureStreetFurnitureStyle } from '@cityzen/shared';
 
 interface Tree {
   x: number;
@@ -220,6 +220,10 @@ export class StreetFurniture {
   /** Wheel-slot grills with bikes parked in them. */
   private bikeRacks = new BikeRacks();
   /** People walking the sidewalks between the town's buildings. */
+  setCitizenColors(colors?: import('@cityzen/shared').CultureConfig['citizenColors']): void {
+    this.crowdView.setCitizenColors(colors);
+  }
+
   readonly crowd = new Crowd();
   private crowdView = new CrowdRenderer();
   /** Where the town's traffic is, for people to wait for a gap. */
@@ -586,6 +590,7 @@ export class StreetFurniture {
      * a shelter there.
      */
     busStops: ReadonlyMap<string, number> = new Map(),
+    eraRules?: CultureEraRules,
   ): void {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
@@ -749,8 +754,8 @@ export class StreetFurniture {
       }
     }
 
-    const romanFurniture = getActiveCulture().rules?.streetFurniture === 'roman';
-    if (romanFurniture) {
+    const sfConfig = resolveStreetFurniture(eraRules);
+    if (sfConfig.hideModernProps) {
       hydrants.length = 0;
       bins.length = 0;
       stopBins.length = 0;
@@ -770,8 +775,8 @@ export class StreetFurniture {
       this.importedTrees.rebuild([], style);
       this.flora.rebuild([], style);
     }
-    this.addLamps(lamps, romanFurniture);
-    if (romanFurniture) {
+    this.addLamps(lamps, sfConfig.style);
+    if (sfConfig.style !== 'modern') {
       this.streetlights.rebuild([]);
     } else if (this.streetlights.rebuild(lamps)) {
       this.hideProceduralStreetlights();
@@ -824,8 +829,9 @@ export class StreetFurniture {
         rack.fx ? BIKE_GRILL_DEPTH : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : BIKE_GRILL_DEPTH, 0.1, 'bikeRack');
     }
     this.obstacles = obstacles;
-    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs, romanFurniture);
-    if (romanFurniture) {
+    const historicalBenches = sfConfig.style !== 'modern';
+    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs, historicalBenches);
+    if (historicalBenches) {
       this.benches.rebuild([]);
     } else if (this.benches.rebuild(benchList)) {
       this.hideProceduralBenches();
@@ -889,9 +895,57 @@ export class StreetFurniture {
     }
   }
 
-  private addLamps(lamps: Array<{ x: number; z: number; dx: number; dz: number }>, roman = false): void {
-    if (!lamps.length) return;
-    if (roman) {
+  private addLamps(lamps: Array<{ x: number; z: number; dx: number; dz: number }>, style: CultureStreetFurnitureStyle = 'modern'): void {
+    if (!lamps.length || style === 'none') return;
+    if (style === 'lantern') {
+      // Traditional stone/timber street lanterns (e.g. Edo Tōrō) with warm glowing paper boxes
+      const stone = new THREE.MeshStandardMaterial({ color: 0x8a867e, roughness: 0.92 });
+      const wood = new THREE.MeshStandardMaterial({ color: 0x4c3626, roughness: 0.85 });
+      const paper = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffb347, emissiveIntensity: 1.25, roughness: 0.55 });
+      const roof = new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.88 });
+      const postH = LAMP_HEIGHT * 0.58;
+      const bases = this.batch(new THREE.BoxGeometry(0.068, 0.045, 0.068), stone, lamps.length);
+      const posts = this.batch(new THREE.CylinderGeometry(0.016, 0.022, postH, 6), wood, lamps.length);
+      const boxes = this.batch(new THREE.BoxGeometry(0.056, 0.072, 0.056), paper, lamps.length, false);
+      const caps = this.batch(new THREE.ConeGeometry(0.068, 0.042, 4).rotateY(Math.PI / 4), roof, lamps.length);
+      bases.name = posts.name = boxes.name = caps.name = 'era-lantern';
+      this.glow = new THREE.MeshBasicMaterial({
+        color: 0xffc066, map: this.glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      this.glow.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+          if (any(lessThan(vMapUv, vec2(0.0))) || any(greaterThan(vMapUv, vec2(1.0)))) discard;
+          #include <map_fragment>`);
+      };
+      const pools = this.batch(new THREE.PlaneGeometry(1.75, 1.75).rotateX(-Math.PI / 2), this.glow, lamps.length, false);
+      pools.name = 'streetlight-glow-pools';
+      this.glowRanges = null;
+      this.darkLamps.clear();
+      const t = new THREE.Object3D();
+      lamps.forEach(({ x, z }, i) => {
+        const ground = kerbsideGroundAt(x, z);
+        const wx = x * CELL_SIZE;
+        const wz = z * CELL_SIZE;
+        t.rotation.set(0, 0, 0);
+        t.position.set(wx, ground + WALK_Y + 0.022, wz);
+        t.updateMatrix();
+        bases.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.045 + postH / 2, wz);
+        t.updateMatrix();
+        posts.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.045 + postH + 0.036, wz);
+        t.updateMatrix();
+        boxes.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.045 + postH + 0.09, wz);
+        t.updateMatrix();
+        caps.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.02, wz);
+        t.updateMatrix();
+        pools.setMatrixAt(i, t.matrix);
+      });
+      return;
+    }
+    if (style === 'roman') {
       // Roman bronze brazier / torch columns with warm firelight bowls
       const stone = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.88 });
       const bronze = new THREE.MeshStandardMaterial({ color: 0x7b5c34, roughness: 0.5, metalness: 0.45 });

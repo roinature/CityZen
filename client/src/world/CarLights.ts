@@ -294,7 +294,8 @@ export class CarLights {
 
   /** Light one vehicle. `single` puts one head and tail lamp on the middle, as on a motorbike. */
   add(mesh: THREE.Object3D, state: LampState, single = false): void {
-    if (!mesh.visible || mesh.userData.isDlcVehicle || mesh.name.startsWith('dlc-service-')) return;
+    if (!mesh.visible) return;
+    if ((mesh.userData.isDlcVehicle || mesh.name.startsWith('dlc-service-')) && !mesh.userData.hasLights) return;
     const night = this.night;
     const signalOn = this.blinkOn && (state.left || state.right);
     const layout = layoutOf(mesh, single);

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { BuildingType, validateCultureConfig } from '../shared/dist/index.js';
 import { registerHooks } from 'node:module';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -111,6 +112,11 @@ async function main() {
   }
 
   const assets = await collectAssets(dlcDir);
+  const validTypes = new Set(Object.values(BuildingType));
+  const errors = validateCultureConfig(culture, validTypes, Object.keys(assets));
+  if (errors.length) {
+    throw new Error(`pack.json validation failed for ${packPath}:\n  - ${errors.join('\n  - ')}`);
+  }
   let coverPng;
   try {
     const coverPath = path.join(dlcDir, 'cover.png');

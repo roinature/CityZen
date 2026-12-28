@@ -225,6 +225,34 @@ function checkTown(raw: unknown): TownRecord {
   if (isObject(city.streetNaming)) checked.streetNaming = city.streetNaming as unknown as CityState['streetNaming'];
   if (isId(city.cultureId)) checked.cultureId = city.cultureId;
   if (isNumber(city.startYear) && Math.abs(city.startYear) <= 100_000) checked.startYear = Math.trunc(city.startYear);
+  if (isObject(city.eraRules)) {
+    const r = city.eraRules as Record<string, unknown>;
+    const eraRules: NonNullable<CityState['eraRules']> = {};
+    for (const k of ['requiresPower', 'requiresWater', 'requiresSewage', 'roadVehicles', 'boats', 'railTraffic', 'airTraffic', 'billboards', 'aqueducts', 'waterWheels', 'pitchedRoofs', 'roadMarkings', 'trafficSignals'] as const) {
+      if (typeof r[k] === 'boolean') eraRules[k] = r[k] as boolean;
+    }
+    if (isNumber(r.maxBuildingHeight) && r.maxBuildingHeight > 0 && r.maxBuildingHeight <= 20) {
+      eraRules.maxBuildingHeight = r.maxBuildingHeight;
+    }
+    if (typeof r.streetFurniture === 'string' && ['modern', 'roman', 'lantern', 'none'].includes(r.streetFurniture)) {
+      eraRules.streetFurniture = r.streetFurniture as 'modern' | 'roman' | 'lantern' | 'none';
+    } else if (isObject(r.streetFurniture)) {
+      const sf = r.streetFurniture as Record<string, unknown>;
+      const style = typeof sf.style === 'string' && ['modern', 'roman', 'lantern', 'none'].includes(sf.style) ? sf.style as 'modern' | 'roman' | 'lantern' | 'none' : undefined;
+      eraRules.streetFurniture = {
+        ...(style ? { style } : {}),
+        ...(typeof sf.hideModernProps === 'boolean' ? { hideModernProps: sf.hideModernProps } : {}),
+        ...(typeof sf.lampModel === 'string' ? { lampModel: sf.lampModel } : {}),
+        ...(typeof sf.benchModel === 'string' ? { benchModel: sf.benchModel } : {}),
+      };
+    }
+    if (Object.keys(eraRules).length) checked.eraRules = eraRules;
+  }
+  if (Array.isArray(city.disabledBuildings)) {
+    const validTypes = new Set<string>(Object.values(BuildingType));
+    const disabled = city.disabledBuildings.filter((t): t is BuildingType => typeof t === 'string' && validTypes.has(t));
+    if (disabled.length) checked.disabledBuildings = [...new Set(disabled)];
+  }
 
   const residents = (Array.isArray(raw.residents) ? raw.residents : []).filter((person): person is SerializedPerson =>
     Array.isArray(person) && isNumber(person[1]) && person[1] >= 0 && person[1] <= 150

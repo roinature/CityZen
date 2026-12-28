@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { DX, DZ, isXAxis, rightOf, type Junction } from './RoadNetwork.js';
 import { groundAt } from '../ground.js';
 import { METRES_TO_WORLD } from '../PipeLayout.js';
+import { hasTrafficSignals, type CultureEraRules } from '@cityzen/shared';
 import { getActiveCulture, onActiveCultureChanged } from '../../cart/cultureRegistry.js';
 
 export type Light = 'green' | 'yellow' | 'red';
@@ -72,22 +73,28 @@ interface Head {
 /** Signal timing plus the poles and lamps drawn at signalled junctions. */
 export class TrafficLights {
   private group = new THREE.Group();
+  private eraRules?: CultureEraRules;
+
+  setEraRules(rules?: CultureEraRules): void {
+    this.eraRules = rules;
+    this.group.visible = hasTrafficSignals(rules);
+  }
   private heads: Head[] = [];
   private lamps: THREE.InstancedMesh | null = null;
   private signals: Junction[] = [];
 
   constructor(private scene: THREE.Object3D) {
     this.group.name = 'traffic-lights';
-    this.group.visible = getActiveCulture().rules?.streetFurniture !== 'roman';
+    this.group.visible = hasTrafficSignals(getActiveCulture().rules);
     onActiveCultureChanged(active => {
-      this.group.visible = active.rules?.streetFurniture !== 'roman';
+      this.group.visible = hasTrafficSignals(active.rules);
     });
     scene.add(this.group);
   }
 
   rebuild(junctions: readonly Junction[]): void {
     this.clear();
-    this.group.visible = getActiveCulture().rules?.streetFurniture !== 'roman';
+    this.group.visible = hasTrafficSignals(this.eraRules ?? getActiveCulture().rules);
     this.signals = junctions.filter(j => j.control === 'signal');
     for (const j of this.signals) {
       for (let d = 0; d < 4; d++) {

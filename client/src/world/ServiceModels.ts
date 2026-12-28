@@ -11,7 +11,7 @@ import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
   type CultureEraRules, type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { createDLCBuildingModel, getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
@@ -854,8 +854,9 @@ export function buildServiceModelMesh(
   flipped = false,
   superyachtAccess = true,
   eraRules?: CultureEraRules,
+  cultureId?: string,
 ): THREE.Group {
-  const rules = eraRules ?? getActiveCulture().rules;
+  const rules = eraRules ?? resolveTownCulture(cultureId).rules;
   const useRomanWaterWheel = type === BuildingType.WATER_PUMP_STATION && Boolean(rules?.waterWheels);
   const useRomanAqueduct = (type === BuildingType.WATER_TOWER || type === BuildingType.WATER_TREATMENT) && Boolean(rules?.aqueducts);
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
@@ -869,8 +870,8 @@ export function buildServiceModelMesh(
   const { w, d } = (resolvedFacing || railStation || isAirport(type) || type === BuildingType.TOUR_STADIUM)
     ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
-  const dlcModel = createDLCBuildingModel(type, w, d);
-  const hasDlcOverride = Boolean(getActiveDLCBuildingModel(type));
+  const dlcModel = createDLCBuildingModel(type, w, d, cultureId);
+  const hasDlcOverride = Boolean(getActiveDLCBuildingModel(type, cultureId));
   if (railStation) {
     // Forecourt only: the track row itself is drawn by the railway, so the platform
     // track is the very same track as the line either side of the station.
@@ -1011,6 +1012,8 @@ export function createServiceModel(
   style: CityStyle,
   grid?: Grid,
   roads?: RoadMap,
+  eraRules?: CultureEraRules,
+  cultureId?: string,
 ): THREE.Group {
   const { w, d } = getEffectiveSize(building.type, building.orientation);
   const facing = grid && (isWaterfront(building.type) || building.type === BuildingType.TRANS_HARBOR)

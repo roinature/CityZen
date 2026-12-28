@@ -16,23 +16,28 @@ const { registerCulture, setActiveCulture, unregisterCulture, onActiveCultureCha
 const SITE = 'jezreel-valley';
 const sink = { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, persist: async () => {} };
 
-test('the host moves every owned town to the era, and saves it with them', () => {
+test('the host sets era per town without converting other owned towns, and saves it with them', () => {
   const cities = ['one', 'two'].map(id => ({ city: new CityRoom(id, id, 'owner', 'Mayor').state, createdAt: 1, savedAt: 1 }));
   const record = { version: 2 as const, worldId: 'w', clock: cities[0].city.clock, population: [], cities, savedAt: 1 };
   const host = new LocalCityHost('w', 'owner', record, sink);
   assert.equal(host.getCityState('two')?.eraRules, undefined);
-  host.setCulture(ROME);
-  for (const id of ['one', 'two']) {
-    assert.equal(host.getCityState(id)?.eraRules?.requiresPower, false, id);
-    assert.ok(host.getCityState(id)?.disabledBuildings?.includes(BuildingType.ENERGY_NUCLEAR_PLANT), id);
-  }
-  const claimed = host.claimSite(SITE, 'Nova Roma', 'owner', 'Mayor');
-  assert.equal(host.getCityState(String(claimed.cityId))?.cultureId, ROME.id);
+  host.setCulture(ROME, 'one');
+  assert.equal(host.getCityState('one')?.eraRules?.requiresPower, false);
+  assert.ok(host.getCityState('one')?.disabledBuildings?.includes(BuildingType.ENERGY_NUCLEAR_PLANT));
+  // Town "two" stays in its own era!
+  assert.equal(host.getCityState('two')?.eraRules, undefined);
+  assert.equal(host.getCityState('two')?.cultureId, undefined);
 
-  // Loaded again before the cart is: the towns are Roman still.
+  // Founding a new town with an explicit era only applies to that new town.
+  const claimed = host.claimSite(SITE, 'Nova Roma', 'owner', 'Mayor', ROME);
+  assert.equal(host.getCityState(String(claimed.cityId))?.cultureId, ROME.id);
+  assert.equal(host.getCityState('two')?.cultureId, undefined);
+
+  // Loaded again before the cart is: town "one" is Roman still, "two" stays modern.
   const again = new LocalCityHost('w', 'owner', host.toOwnedWorldRecord(), sink);
   assert.equal(again.getCityState('one')?.eraRules?.requiresPower, false);
-  again.setCulture({ id: 'modern', name: 'Modern' });
+  assert.equal(again.getCityState('two')?.eraRules, undefined);
+  again.setCulture({ id: 'modern', name: 'Modern' }, 'one');
   assert.equal(again.getCityState('one')?.disabledBuildings, undefined);
   host.stop();
   again.stop();

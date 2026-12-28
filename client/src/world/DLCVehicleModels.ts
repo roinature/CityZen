@@ -15,6 +15,8 @@ export interface DLCVehicleSpec {
   serviceRole?: DLCServiceVehicleRole;
   /** When set, this vehicle only spawns when the matching culture is active. */
   cultureId?: string;
+  /** Whether this DLC vehicle has working headlights/taillights at night (default false). */
+  hasLights?: boolean;
 }
 
 interface LoadedVehicleProto {
@@ -31,7 +33,7 @@ let exclusiveCultureMode = false;
 export function registerDLCVehicleModel(
   id: string,
   url: string,
-  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string } = {},
+  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string; hasLights?: boolean } = {},
 ): void {
   specs.set(id, {
     id,
@@ -40,6 +42,7 @@ export function registerDLCVehicleModel(
     speedFactor: options.speedFactor ?? 0.7,
     serviceRole: options.serviceRole,
     cultureId: options.cultureId,
+    hasLights: Boolean(options.hasLights),
   });
 }
 
@@ -100,6 +103,8 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   if (!proto) return null;
   const body = new THREE.Group();
   body.name = `dlc-service-${spec.id}`;
+  body.userData.isDlcVehicle = true;
+  body.userData.hasLights = Boolean(spec.hasLights);
   const scale = proto.scale / 0.9;
   for (const part of proto.parts) {
     const mesh = new THREE.Mesh(part.geometry, part.material);
@@ -186,6 +191,7 @@ export function createDLCVehicleMesh(
   group.scale.setScalar(proto.scale);
   group.userData.trafficScale = proto.scale;
   group.userData.isDlcVehicle = true;
+  group.userData.hasLights = Boolean(spec.hasLights);
   group.userData.dlcVehicleId = spec.id;
   group.userData.speedFactor = spec.speedFactor;
   group.userData.disposeVehicle = () => {

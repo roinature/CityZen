@@ -93,7 +93,7 @@ import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
 import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
-import { getActiveCulture, onActiveCultureChanged, setActiveCulture } from './cart/cultureRegistry.js';
+import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -1589,11 +1589,20 @@ connect({
     }
     endedTripTown = false;
     refreshBackToStreet();
-    const activeCulture = getActiveCulture();
-    applyCultureToCity(city, activeCulture);
-    if (activeCulture.streetTheme && !city.streetNaming) {
-      city.streetNaming = { theme: activeCulture.streetTheme, seed: 1, names: {} };
+    const townCulture = resolveTownCulture(city.cultureId);
+    if (getActiveCulture().id !== townCulture.id) {
+      setActiveCulture(townCulture.id);
     }
+    if ((townCulture.streetNames || townCulture.streetTheme) && !city.streetNaming) {
+      city.streetNaming = {
+        theme: townCulture.streetTheme ?? 'heritage',
+        seed: 1,
+        names: {},
+        ...(townCulture.streetNames ? { custom: townCulture.streetNames } : {}),
+      };
+    }
+    resourceBar.setCulture(townCulture);
+    syncBuildMenus(townCulture);
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -2312,9 +2321,9 @@ const worldMap = new WorldMap(uiRoot, {
   onInvite: shareWorldInvite,
   onImportCart: () => void importCart(),
   onClaimPlot: (siteId, cityName, cultureId) => {
-    if (cultureId) optionsPanel.setCulture(cultureId);
+    const chosenCulture = cultureId ? getCulture(cultureId) : undefined;
     beginCityLoad(`Founding ${cityName}…`);
-    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId).catch((err) => {
+    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture).catch((err) => {
       console.error('Claim failed:', err);
       abortCityLoad('Could not reach the host');
     });
@@ -2631,8 +2640,8 @@ function syncBuildMenus(culture: CultureConfig): void {
  * Moves the player's own towns to the active era. While the chosen era's cart is still loading the
  * game runs as Modern: the towns keep the era they were saved with, rather than being modernised.
  */
-function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions().cultureId): void {
-  if (culture.id === chosenId) gameClient?.setCulture?.(culture);
+function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions().cultureId, targetCityId?: string): void {
+  if (culture.id === chosenId) gameClient?.setCulture?.(culture, targetCityId);
 }
 
 function applyOptions(options: GameOptions): void {
@@ -2643,8 +2652,8 @@ function applyOptions(options: GameOptions): void {
 
   // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
   const activeCulture = setActiveCulture(options.cultureId);
-  const eraRules = activeCulture.rules;
-  if (cityState) applyCultureToCity(cityState, activeCulture);
+  const eraRules = cityState?.eraRules ?? activeCulture.rules;
+  // Set default culture for newly founded towns; only update the currently viewed owned town when explicitly changed
   syncTownEra(activeCulture, options.cultureId);
   resourceBar.setCulture(activeCulture);
   syncBuildMenus(activeCulture);

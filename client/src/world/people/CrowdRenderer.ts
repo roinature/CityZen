@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CultureConfig } from '@cityzen/shared';
 import { getActiveCulture, onActiveCultureChanged } from '../../cart/cultureRegistry.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
@@ -126,6 +127,12 @@ function createFootShadows(): THREE.InstancedMesh {
  */
 export class CrowdRenderer {
   readonly group = new THREE.Group();
+  private townCitizenColors?: CultureConfig['citizenColors'];
+
+  setCitizenColors(colors?: CultureConfig['citizenColors']): void {
+    this.townCitizenColors = colors;
+    this.applyFallbackColors();
+  }
   private packs?: People[];
   private loading = false;
   private failed = false;
@@ -386,7 +393,7 @@ export class CrowdRenderer {
   private activePaletteKey = '';
 
   private resolveClothingPalettes(): { tops: readonly (number | string)[]; bottoms: readonly (number | string)[]; key: string } {
-    const custom = getActiveCulture().citizenColors;
+    const custom = this.townCitizenColors ?? getActiveCulture().citizenColors;
     const tops = custom?.tops?.length ? custom.tops : PED_TOPS;
     const bottoms = custom?.bottoms?.length ? custom.bottoms : PED_BOTTOMS;
     const key = custom ? JSON.stringify(custom) : 'modern';

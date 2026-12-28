@@ -5,6 +5,7 @@ import {
   type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
+import type { CultureEraRules } from '@cityzen/shared';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
 import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseCornerMaterial, layoutChineseCorner, planChineseCorner, type ChineseCornerPlan } from './ChineseCorner.js';
@@ -409,6 +410,7 @@ export interface CityBuildingsOptions {
   grid?: Grid;
   cropSeason?: CropSeason;
   constructionCells?: ReadonlySet<string>;
+  eraRules?: CultureEraRules;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -1907,7 +1909,7 @@ export class CityBuildings {
     }
     if (kind === TOWER || kind === SHOP) {
       h = Math.max(0.45, h * skyline);
-      const maxH = getActiveCulture().rules?.maxBuildingHeight;
+      const maxH = (this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.maxBuildingHeight;
       if (maxH !== undefined && maxH > 0) h = Math.min(h, maxH);
     }
     // Low-density shops start out as one modelled shop, the same height in every city.
@@ -1982,7 +1984,7 @@ export class CityBuildings {
     let haussmann: Unit['haussmann'];
     if (isResidential && density === ZoneDensity.HIGH && !liveDesign && this.haussmannKit) {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
-      const maxH = getActiveCulture().rules?.maxBuildingHeight;
+      const maxH = (this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.maxBuildingHeight;
       const floorCap = maxH !== undefined && maxH > 0 ? Math.max(2, Math.min(9, Math.round(maxH * 3.4))) : 9;
       const floors = Math.min(floorCap, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
       const detail = hash(x, z, 61);
@@ -2143,7 +2145,7 @@ export class CityBuildings {
         // The tallest step back near the top.
         const stepped = !block && u.kind === TOWER && u.h > 3.2 && u.seed < 0.55;
         const main = stepped ? u.h * 0.72 : u.h;
-        const pitchedRoofs = Boolean(getActiveCulture().rules?.pitchedRoofs);
+        const pitchedRoofs = Boolean((this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.pitchedRoofs);
         const roof = (y: number, w: number, d: number) => {
           part(slabs, y, w + 0.03, 0.045, d + 0.03, style.walk, shell.x, shell.z);
           if (pitchedRoofs) {

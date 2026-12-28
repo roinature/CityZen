@@ -2,6 +2,7 @@ import { resolveRoundaboutPlacement } from './roundabouts.js';
 import type { Grid, GridCell, Position, UtilityLayer } from '../types/grid.js';
 import type { ResourceState } from '../types/resources.js';
 import type { PlacedBuilding } from '../types/building.js';
+import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import {
   BuildingType,
   type RoadOrientation,
@@ -760,7 +761,11 @@ export function canPlaceBuilding(
   density?: ZoneDensity,
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
+  era?: Pick<CityEra, 'disabledBuildings'> | null,
 ): PlacementResult {
+  if (era && !isBuildingAllowedInEra(type, era)) {
+    return { valid: false, reason: 'Not available in this era' };
+  }
   if (type === BuildingType.ZONE_AGRICULTURE) return { valid: false, reason: 'Drag to define a farm parcel' };
   if (type === BuildingType.ROAD_ROUNDABOUT && buildings && !ignoreBuildingId) {
     const resolved = resolveRoundaboutPlacement(pos, buildings);
