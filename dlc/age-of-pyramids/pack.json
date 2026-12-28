@@ -1,0 +1,404 @@
+{
+  "cultures": [
+    {
+      "id": "age-of-pyramids",
+      "name": "Age of Pyramids",
+      "description": "Raise monumental pyramids, obelisks, and Nile irrigation canals in Old Kingdom Egypt — powered by the river and sunlight, with no modern electricity or sewers required.",
+      "eraLabel": "Old Kingdom",
+      "startYear": -2560,
+      "currencySymbol": "Db",
+      "streetTheme": "egyptian",
+      "townNames": [
+        "Memphis",
+        "Giza",
+        "Saqqara",
+        "Heliopolis",
+        "Thebes",
+        "Abydos",
+        "Dashur",
+        "Meidum",
+        "Elephantine",
+        "Edfu",
+        "Dendera",
+        "Bubastis",
+        "Hermopolis",
+        "Asyut",
+        "Nekhen",
+        "Buto"
+      ],
+      "citizenColors": {
+        "tops": ["#f2ebd9", "#eae0c8", "#d9b048", "#2d9ca8", "#1e4e79", "#c88652"],
+        "bottoms": ["#ede4cf", "#dfd2b4", "#c7b189", "#9e7c52"]
+      },
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#c2a575",
+        "dirt": "#cfa974",
+        "walk": "#e3d1a7",
+        "kerb": "#cbb483",
+        "concrete": "#dcc79b",
+        "lawn": "#688e46",
+        "paint": "#e3d1a7",
+        "centreLine": "#cbb483",
+        "downtown": ["#e5d2a7", "#d9c08f", "#ceb27c"],
+        "apartments": ["#e6d4ae", "#d4b483", "#c8a372", "#eee4ce"],
+        "shops": ["#d9b986", "#cca36e", "#e4cfa4"],
+        "houses": ["#ead9b5", "#d9be8e", "#cca878", "#f0e6cf"],
+        "industry": ["#ba986c", "#aa885e", "#c6a77c"],
+        "flatRoof": "#d6be8f",
+        "houseRoofs": ["#d6be8f", "#c9ae7d", "#dfc89d", "#bfa272"],
+        "leaves": ["#4f7d3a", "#5f8c44", "#406b2e"],
+        "pines": ["#3b632d", "#315426"]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "aqueducts": true,
+        "waterWheels": true,
+        "streetFurniture": "roman",
+        "maxBuildingHeight": 1.25,
+        "pitchedRoofs": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement"
+      ],
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Desert Track",
+          "description": "Sun-baked sand and mudbrick path."
+        },
+        "road_street": {
+          "label": "Limestone Way",
+          "description": "Paved golden limestone street."
+        },
+        "road_avenue": {
+          "label": "Royal Causeway",
+          "description": "Ceremonial stone causeway linking temples and pyramids."
+        },
+        "utility_water_pipe": {
+          "label": "Nile Canal",
+          "description": "Elevated stone irrigation canal carrying fresh Nile water across the city."
+        },
+        "water_tower": {
+          "label": "Stone Cistern",
+          "description": "Limestone reservoir storing Nile water for surrounding quarters."
+        },
+        "water_pump_station": {
+          "label": "Nile Water Wheel (Sakia)",
+          "description": "Timber water-lifting wheel drawing Nile water into the irrigation canals."
+        },
+        "water_treatment": {
+          "label": "Sacred Settling Pool",
+          "description": "Terraced limestone basins clarifying Nile floodwater."
+        },
+        "park": {
+          "label": "Nile Palm Oasis",
+          "description": "Shaded turquoise oasis pool ringed by date palms."
+        },
+        "police_station": {
+          "label": "Medjay Garrison",
+          "description": "Desert watch fortress keeping Pharaoh's peace."
+        },
+        "fire_station": {
+          "label": "Nile Water-Bearers",
+          "description": "Bucket-brigade station guarding mudbrick quarters from fire."
+        },
+        "edu_elementary": {
+          "label": "Scribe's Courtyard",
+          "description": "Primary school teaching hieroglyphs and reed-pen reckoning."
+        },
+        "edu_library": {
+          "label": "House of Life (Per-Ankh)",
+          "description": "Sacred papyrus scroll archive and seat of Egyptian learning."
+        },
+        "gov_city_hall": {
+          "label": "Royal Palace of Memphis",
+          "description": "Monumental twin-pylon palace governing the nome."
+        },
+        "gov_courthouse": {
+          "label": "Hall of Ma'at",
+          "description": "Columned hall of cosmic order and royal magistrates."
+        },
+        "gov_parliament": {
+          "label": "Hall of the Vizier",
+          "description": "Grand royal council chamber and treasury."
+        },
+        "gov_monument": {
+          "label": "Great Sphinx & Obelisks",
+          "description": "Monumental sandstone guardian flanked by gilded granite obelisks."
+        },
+        "tour_landmark": {
+          "label": "Great Pyramid of Giza",
+          "description": "Colossal golden limestone pyramid crowned with an electrum pyramidion."
+        },
+        "tour_stadium": {
+          "label": "Step Pyramid of Djoser",
+          "description": "Six-tier limestone pyramid complex and royal Sed-festival court."
+        },
+        "trans_harbor": {
+          "label": "Nile Royal Quay",
+          "description": "Stone river quay with mudbrick grain silos and harbor obelisk."
+        },
+        "health_hospital": {
+          "label": "Sanctuary of Imhotep",
+          "description": "Sacred limestone healing temple and herbal infirmary."
+        },
+        "health_cemetery": {
+          "label": "Royal Necropolis",
+          "description": "Sacred desert valley of mastabas and pyramid tombs."
+        },
+        "art_theater": {
+          "label": "Sun Temple of Ra",
+          "description": "Open-air solar sanctuary crowned by a towering golden benben obelisk."
+        },
+        "waterfront_dock": {
+          "label": "Papyrus Landing",
+          "description": "Stone river landing for solar barques and limestone barges."
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "mudbrick-house",
+          "name": "Mudbrick Courtyard House",
+          "description": "Sun-baked mudbrick home with shaded roof pergola and date palms.",
+          "file": "models/mudbrick-house.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "scribe-estate",
+          "name": "Scribe's Limestone Estate",
+          "description": "Whitewashed walled estate with lotus columns and a reflecting pool.",
+          "file": "models/scribe-estate.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "nomarch-villa",
+          "name": "Nomarch's Villa",
+          "description": "Grand noble Egyptian residence with lapis frieze and palm gardens.",
+          "file": "models/nomarch-villa.glb",
+          "footprint": { "w": 4, "d": 4 },
+          "kind": "residential"
+        },
+        {
+          "id": "great-pyramid",
+          "name": "Great Pyramid of Giza",
+          "description": "Colossal golden limestone pyramid crowned with a gilded pyramidion.",
+          "file": "models/great-pyramid.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "step-pyramid",
+          "name": "Step Pyramid of Djoser",
+          "description": "Six-tier limestone pyramid complex with ceremonial enclosure wall.",
+          "file": "models/step-pyramid.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "great-sphinx",
+          "name": "Great Sphinx & Obelisks",
+          "description": "Reclining sandstone Sphinx flanked by twin gilded granite obelisks.",
+          "file": "models/great-sphinx.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "pharaoh-palace",
+          "name": "Royal Palace of Memphis",
+          "description": "Twin-pylon Egyptian palace with crimson banners and hypostyle hall.",
+          "file": "models/pharaoh-palace.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "vizier-hall",
+          "name": "Hall of the Vizier",
+          "description": "Royal council hall fronted by gilded lotus columns and obelisks.",
+          "file": "models/vizier-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "hall-of-maat",
+          "name": "Hall of Ma'at",
+          "description": "Columned limestone hall of justice and cosmic order.",
+          "file": "models/hall-of-maat.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "temple-of-ra",
+          "name": "Sun Temple of Ra",
+          "description": "Open solar sanctuary with towering golden obelisk and alabaster altar.",
+          "file": "models/temple-of-ra.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "house-of-life",
+          "name": "House of Life (Per-Ankh)",
+          "description": "Sacred papyrus scroll library and seat of Egyptian scholarship.",
+          "file": "models/house-of-life.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "sanctuary-of-imhotep",
+          "name": "Sanctuary of Imhotep",
+          "description": "Limestone healing temple surrounding a sacred turquoise water basin.",
+          "file": "models/sanctuary-of-imhotep.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "valley-of-tombs",
+          "name": "Royal Necropolis",
+          "description": "Desert necropolis of limestone pyramid tombs and mastabas.",
+          "file": "models/valley-of-tombs.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "medjay-fort",
+          "name": "Medjay Garrison",
+          "description": "Twin-towered mudbrick desert watch fortress.",
+          "file": "models/medjay-fort.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "nile-quay",
+          "name": "Nile Royal Quay",
+          "description": "Stone harbor with domed mudbrick grain silos and obelisk beacon.",
+          "file": "models/nile-quay.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "palm-oasis",
+          "name": "Nile Palm Oasis",
+          "description": "Turquoise oasis pool shaded by date palms.",
+          "file": "models/palm-oasis.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "egyptian-chariot",
+          "name": "Pharaoh's Solar Chariot",
+          "description": "Gilded two-wheeled royal chariot drawn by twin horses.",
+          "file": "models/egyptian-chariot.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.72
+        },
+        {
+          "id": "stone-sledge",
+          "name": "Pyramid Limestone Wagon",
+          "description": "Heavy timber wagon hauling a carved golden limestone pyramid block.",
+          "file": "models/stone-sledge.glb",
+          "lengthMeters": 5.0,
+          "speedFactor": 0.44
+        },
+        {
+          "id": "papyrus-cart",
+          "name": "Nile Grain & Papyrus Cart",
+          "description": "Two-wheeled wooden merchant cart loaded with reed bundles and linen.",
+          "file": "models/papyrus-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.52
+        },
+        {
+          "id": "medjay-chariot",
+          "name": "Medjay Patrol Chariot",
+          "description": "Lapis-and-turquoise royal guard chariot patrolling the causeways.",
+          "file": "models/medjay-chariot.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.8,
+          "serviceRole": "police"
+        },
+        {
+          "id": "nile-water-cart",
+          "name": "Nile Water-Bearer Cart",
+          "description": "Cart carrying turquoise water jars to douse mudbrick fires.",
+          "file": "models/nile-water-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.7,
+          "serviceRole": "fire"
+        },
+        {
+          "id": "imhotep-litter",
+          "name": "Healer's Canopy Cart",
+          "description": "Shaded linen-and-turquoise cart carrying healers from Imhotep's Sanctuary.",
+          "file": "models/imhotep-litter.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.72,
+          "serviceRole": "ambulance"
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "solar-barque",
+          "name": "Royal Solar Barque",
+          "description": "Gilded lotus-prow cedar barge with a shaded pavilion and square linen sail.",
+          "file": "models/solar-barque.glb",
+          "roles": ["ferry", "yacht", "superyacht"]
+        },
+        {
+          "id": "papyrus-felucca",
+          "name": "Nile Limestone & Reed Freighter",
+          "description": "Curved reed-and-timber barge hauling pyramid limestone blocks along the Nile.",
+          "file": "models/papyrus-felucca.glb",
+          "roles": ["cargo", "sailboat", "fishing"]
+        }
+      ]
+    }
+  ]
+}

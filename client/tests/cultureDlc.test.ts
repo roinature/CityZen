@@ -347,4 +347,50 @@ describe('Year & Culture DLC support', () => {
     assert.equal(isExclusiveCultureBoatMode(), false);
     assert.equal(getActiveDLCBoatSpecs().length, 0);
   });
+
+  it('validates and mounts the Age of Pyramids DLC (2560 BC, Nile canals, pyramids, boats, Egyptian streets)', async () => {
+    const packRaw = await readFile(new URL('../../dlc/age-of-pyramids/pack.json', import.meta.url), 'utf8');
+    const pack = JSON.parse(packRaw);
+    const egypt = pack.cultures?.[0];
+    assert.equal(egypt?.id, 'age-of-pyramids');
+    assert.equal(formatCalendarYear(1, egypt?.startYear), '2560 BC');
+    assert.equal(egypt?.rules?.requiresPower, false);
+    assert.equal(egypt?.rules?.requiresSewage, false);
+    assert.equal(egypt?.rules?.requiresWater, true);
+    assert.equal(egypt?.streetTheme, 'egyptian');
+    assert.match(generatedStreetName('x:3:1', 'egyptian', 1), /^(Causeway of|Way of|Path of) /);
+
+    for (const spec of [...egypt.buildings, ...egypt.vehicles, ...egypt.boats]) {
+      const glbBytes = await readFile(new URL(`../../dlc/age-of-pyramids/${spec.file}`, import.meta.url));
+      assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', `${spec.file} should be a valid binary GLB`);
+    }
+
+    const manager = new DLCManager({
+      fetchFn: (async () => new Response(packRaw, { status: 200 })) as unknown as typeof fetch,
+    });
+    await manager.mount({
+      id: 'dev-age-of-pyramids',
+      title: 'Age of Pyramids',
+      base: '/__dev_dlc/age-of-pyramids/',
+      files: [
+        'pack.json',
+        ...egypt.buildings.map((b: { file: string }) => b.file),
+        ...egypt.vehicles.map((v: { file: string }) => v.file),
+        ...egypt.boats.map((b: { file: string }) => b.file),
+      ],
+    });
+    const fullId = 'dev-age-of-pyramids:age-of-pyramids';
+    setActiveCulture(fullId);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullId}:great-pyramid`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullId}:step-pyramid`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_MONUMENT)?.id, `${fullId}:great-sphinx`);
+    assert.equal(getDLCResidentialModelIds().length, 3);
+    assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullId}:medjay-chariot`);
+    assert.equal(pickDLCBoatSpecForRole('ferry')?.id, `${fullId}:solar-barque`);
+    assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullId}:papyrus-felucca`);
+
+    await manager.unmount('dev-age-of-pyramids');
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK), undefined);
+  });
 });
