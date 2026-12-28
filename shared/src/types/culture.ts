@@ -50,6 +50,10 @@ export interface CultureEraRules {
   waterWheels?: boolean;
   /** Street furniture style: "modern" (default) or "roman" (bronze braziers, stone benches, no modern hydrants/bins). */
   streetFurniture?: 'modern' | 'roman';
+  /** Optional maximum height (in cell units) for procedural towers & shops (e.g. 1.45 for Roman Lex Julia cap). */
+  maxBuildingHeight?: number;
+  /** When true, procedural commercial & tower blocks receive pitched roofs from style.houseRoofs instead of flat roofs. */
+  pitchedRoofs?: boolean;
 }
 
 export interface CultureBuildingOverride {

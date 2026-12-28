@@ -819,7 +819,8 @@ export class CityRenderer {
         if (!busStops.has(cell)) busStops.set(cell, call ? (call.heading + 1) & 3 : -1);
       });
     }
-    const commonPrefix = `${state.grid.length}:${getActiveCulture().rules?.streetFurniture ?? 'modern'}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    const activeRules = getActiveCulture().rules;
+    const commonPrefix = `${state.grid.length}:${activeRules?.streetFurniture ?? 'modern'}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}`;
     let furnitureKey = commonPrefix;
     let key = commonPrefix;

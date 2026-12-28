@@ -289,6 +289,8 @@ describe('Year & Culture DLC support', () => {
     }
     assert.equal(rome.streetTheme, 'roman');
     assert.equal(rome.rules?.streetFurniture, 'roman');
+    assert.equal(rome.rules?.maxBuildingHeight, 1.45);
+    assert.equal(rome.rules?.pitchedRoofs, true);
     assert.ok(Array.isArray(rome.townNames) && rome.townNames.includes('Ostia'));
     assert.ok(Array.isArray(rome.citizenColors?.tops) && rome.citizenColors.tops.length >= 4);
     const latinStreet = generatedStreetName('x:4:2', 'roman', 1);

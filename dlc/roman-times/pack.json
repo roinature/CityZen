@@ -57,6 +57,8 @@
         "aqueducts": true,
         "waterWheels": true,
         "streetFurniture": "roman",
+        "maxBuildingHeight": 1.45,
+        "pitchedRoofs": true,
         "roadVehicles": true,
         "boats": true,
         "railTraffic": false,

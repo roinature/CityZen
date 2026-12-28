@@ -5,6 +5,7 @@ import {
   type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
 import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseCornerMaterial, layoutChineseCorner, planChineseCorner, type ChineseCornerPlan } from './ChineseCorner.js';
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
@@ -1904,7 +1905,11 @@ export class CityBuildings {
       // Uneven heights make a skyline; a few landmarks stand above the rest.
       h = base * (w * d > 1 ? 0.5 : 0.36) * (0.7 + roll * 0.45 + (roll2 > 0.9 ? 0.35 : 0));
     }
-    if (kind === TOWER || kind === SHOP) h = Math.max(0.45, h * skyline);
+    if (kind === TOWER || kind === SHOP) {
+      h = Math.max(0.45, h * skyline);
+      const maxH = getActiveCulture().rules?.maxBuildingHeight;
+      if (maxH !== undefined && maxH > 0) h = Math.min(h, maxH);
+    }
     // Low-density shops start out as one modelled shop, the same height in every city.
     const cornerShop = kind === SHOP && density === ZoneDensity.LOW && level === 1;
     if (cornerShop) h = CORNER_SHOP_HEIGHT;
@@ -1977,7 +1982,9 @@ export class CityBuildings {
     let haussmann: Unit['haussmann'];
     if (isResidential && density === ZoneDensity.HIGH && !liveDesign && this.haussmannKit) {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
-      const floors = Math.min(9, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
+      const maxH = getActiveCulture().rules?.maxBuildingHeight;
+      const floorCap = maxH !== undefined && maxH > 0 ? Math.max(2, Math.min(9, Math.round(maxH * 3.4))) : 9;
+      const floors = Math.min(floorCap, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
       const detail = hash(x, z, 61);
       haussmann = {
         design: {
@@ -2136,9 +2143,15 @@ export class CityBuildings {
         // The tallest step back near the top.
         const stepped = !block && u.kind === TOWER && u.h > 3.2 && u.seed < 0.55;
         const main = stepped ? u.h * 0.72 : u.h;
+        const pitchedRoofs = Boolean(getActiveCulture().rules?.pitchedRoofs);
         const roof = (y: number, w: number, d: number) => {
           part(slabs, y, w + 0.03, 0.045, d + 0.03, style.walk, shell.x, shell.z);
-          part(slabs, y + 0.045, w - 0.04, 0.012, d - 0.04, u.accent ?? style.flatRoof, shell.x, shell.z);
+          if (pitchedRoofs) {
+            const roofCol = pick(style.houseRoofs, u.seed);
+            part(caps, y + 0.045, Math.max(w, d) * 0.72, Math.min(0.28, Math.min(w, d) * 0.32), Math.max(w, d) * 0.72, roofCol, shell.x, shell.z);
+          } else {
+            part(slabs, y + 0.045, w - 0.04, 0.012, d - 0.04, u.accent ?? style.flatRoof, shell.x, shell.z);
+          }
         };
         part(walls, foot, shell.w, main, shell.d, u.wall, shell.x, shell.z);
         roof(foot + main, shell.w, shell.d);
