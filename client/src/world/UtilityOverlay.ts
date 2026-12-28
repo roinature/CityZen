@@ -11,7 +11,7 @@ import {
   POLE_WIRE_Y,
   createPoleSiter,
 } from './PowerPoles.js';
-import { AQUEDUCT_BOXES, AQUEDUCT_YAW, getAqueductKit, loadAqueductKit, type AqueductDirection, type AqueductKit } from './Aqueduct.js';
+import { AQUEDUCT_BOXES, AQUEDUCT_YAW, CASTELLUM_SPOUT_KIT, SIDE_CANAL_KIT, getAqueductKit, loadAqueductKit, type AqueductDirection, type AqueductKit } from './Aqueduct.js';
 import { ViewScale } from './DetailLevels.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import {
@@ -28,6 +28,7 @@ import {
   isGeneratorBuilding,
   isPowerConductorBuilding,
   isSewageFacilityBuilding,
+  isWaterConduit,
   isWaterFacilityBuilding,
   type CityState,
   type PlacedBuilding,
@@ -158,10 +159,11 @@ export class UtilityOverlay {
     if (!state.eraRules?.aqueducts) return;
 
     const pipes = state.buildings.filter(b => b.type === BuildingType.UTILITY_WATER_PIPE);
-    if (!pipes.length) return;
+    const canals = state.buildings.filter(b => b.type === BuildingType.UTILITY_WATER_CANAL);
+    if (!pipes.length && !canals.length) return;
 
-    const kit = getAqueductKit(state.cultureId);
-    if (!kit) {
+    const kit = pipes.length ? getAqueductKit(state.cultureId) : null;
+    if (pipes.length && !kit) {
       const revision = this.aqueductRevision, ground = getGround();
       void loadAqueductKit(state.cultureId).then(loaded => {
         if (loaded && revision === this.aqueductRevision) withGround(ground, () => this.rebuildAqueducts(state, report));
@@ -170,17 +172,21 @@ export class UtilityOverlay {
 
     const size = report.gridSize;
     const isPipeAt = new Uint8Array(size * size);
-    const hasNetworkAt = new Uint8Array(size * size);
+    const isCanalAt = new Uint8Array(size * size);
+    const isFacilityAt = new Uint8Array(size * size);
     for (const b of state.buildings) {
       const pipe = b.type === BuildingType.UTILITY_WATER_PIPE;
-      if (!pipe && !isWaterFacilityBuilding(b.type)) continue;
+      const canal = b.type === BuildingType.UTILITY_WATER_CANAL;
+      const facility = isWaterFacilityBuilding(b.type);
+      if (!pipe && !canal && !facility) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           const cx = b.position.x + dx, cz = b.position.z + dz;
           if (cx >= 0 && cx < size && cz >= 0 && cz < size) {
-            hasNetworkAt[cx * size + cz] = 1;
             if (pipe) isPipeAt[cx * size + cz] = 1;
+            if (canal) isCanalAt[cx * size + cz] = 1;
+            if (facility) isFacilityAt[cx * size + cz] = 1;
           }
         }
       }
@@ -192,21 +198,31 @@ export class UtilityOverlay {
     };
 
     const blocks = new Map<string, AqueductTile[]>();
+    const spoutTiles: AqueductTile[] = [];
     for (const p of pipes) {
       const { x, z } = p.position;
       const y = groundAt(x + 0.5, z + 0.5);
       const arms: AqueductTile['arms'] = [];
+      const spouts: AqueductTile['arms'] = [];
       for (const [dir, dx, dz] of [['E', 1, 0], ['W', -1, 0], ['S', 0, 1], ['N', 0, -1]] as const) {
         const nx = x + dx, nz = z + dz;
-        if (nx < 0 || nz < 0 || nx >= size || nz >= size || !hasNetworkAt[nx * size + nz]) continue;
-        // On sloping ground both arms of an arch climb or fall to meet halfway between their piers.
-        const slope = isPipeAt[nx * size + nz] ? (groundAt(nx + 0.5, nz + 0.5) - y) / CELL_SIZE : 0;
-        arms.push({ dir, slope });
+        if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+        const nIdx = nx * size + nz;
+        if (isPipeAt[nIdx] || isFacilityAt[nIdx]) {
+          // On sloping ground both arms of an arch climb or fall to meet halfway between their piers.
+          const slope = isPipeAt[nIdx] ? (groundAt(nx + 0.5, nz + 0.5) - y) / CELL_SIZE : 0;
+          arms.push({ dir, slope });
+        } else if (isCanalAt[nIdx]) {
+          // Where a tall Main Aqueduct splinters into a ground-level Side Canal, render a stone castellum spout.
+          spouts.push({ dir, slope: 0 });
+        }
       }
+      const hex = waterColorFor(p.id);
       const key = `${Math.floor(x / AQUEDUCT_BLOCK)},${Math.floor(z / AQUEDUCT_BLOCK)}`;
       let tiles = blocks.get(key);
       if (!tiles) blocks.set(key, tiles = []);
-      tiles.push({ x, z, y, hex: waterColorFor(p.id), arms });
+      tiles.push({ x, z, y, hex, arms });
+      if (spouts.length) spoutTiles.push({ x, z, y, hex, arms: spouts });
     }
 
     for (const tiles of blocks.values()) {
@@ -219,6 +235,30 @@ export class UtilityOverlay {
         box.expandByPoint(new THREE.Vector3((x + 1) * CELL_SIZE, y + 1.1 * CELL_SIZE, (z + 1) * CELL_SIZE));
       }
       this.aqueductBlocks.push({ box, near, far, distant: false });
+    }
+
+    if (spoutTiles.length) {
+      this.addAqueductMeshes(CASTELLUM_SPOUT_KIT, spoutTiles);
+    }
+
+    // Low ground-level stone Side Canals (drawn directly in aqueductsGroup alongside the main trunk)
+    if (canals.length) {
+      const canalTiles: AqueductTile[] = [];
+      for (const c of canals) {
+        const { x, z } = c.position;
+        const y = groundAt(x + 0.5, z + 0.5);
+        const arms: AqueductTile['arms'] = [];
+        for (const [dir, dx, dz] of [['E', 1, 0], ['W', -1, 0], ['S', 0, 1], ['N', 0, -1]] as const) {
+          const nx = x + dx, nz = z + dz;
+          if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+          const nIdx = nx * size + nz;
+          if (!isCanalAt[nIdx] && !isPipeAt[nIdx] && !isFacilityAt[nIdx]) continue;
+          const slope = isCanalAt[nIdx] ? (groundAt(nx + 0.5, nz + 0.5) - y) / CELL_SIZE : 0;
+          arms.push({ dir, slope });
+        }
+        canalTiles.push({ x, z, y, hex: waterColorFor(c.id), arms });
+      }
+      this.addAqueductMeshes(SIDE_CANAL_KIT, canalTiles);
     }
   }
 
@@ -599,8 +639,8 @@ export class UtilityOverlay {
   ): void {
     const size = report.gridSize;
     const isWater = layer === 'water';
-    const pipeType = isWater ? BuildingType.UTILITY_WATER_PIPE : BuildingType.UTILITY_SEWAGE_PIPE;
-    const pipes = state.buildings.filter(b => b.type === pipeType);
+    const isPipe = isWater ? isWaterConduit : (t: BuildingType) => t === BuildingType.UTILITY_SEWAGE_PIPE;
+    const pipes = state.buildings.filter(b => isPipe(b.type));
     if (!pipes.length) return;
 
     const hasNetworkAt = new Uint8Array(size * size);
@@ -608,7 +648,7 @@ export class UtilityOverlay {
     const stationAt = new Map<number, PlacedBuilding>();
 
     for (const b of state.buildings) {
-      const inLayer = b.type === pipeType
+      const inLayer = isPipe(b.type)
         || (isWater ? isWaterFacilityBuilding(b.type) : isSewageFacilityBuilding(b.type));
       if (!inLayer) continue;
       const { w, d } = getEffectiveSize(b.type, b.orientation);
@@ -623,7 +663,7 @@ export class UtilityOverlay {
           }
         }
       }
-      if (b.type === pipeType) {
+      if (isPipe(b.type)) {
         pipeAt.set(b.position.x * size + b.position.z, b.id);
       }
     }
