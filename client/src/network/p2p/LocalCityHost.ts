@@ -1117,7 +1117,7 @@ export class LocalCityHost {
         return res;
       }
       case 'terrainEdits': {
-        const res = room.setTerrainEdits(args.edits);
+        const res = room.setTerrainEdits(args.edits, typeof args.terrainScale === 'number' ? args.terrainScale : undefined);
         if (res.success) this.markDirty();
         return res;
       }

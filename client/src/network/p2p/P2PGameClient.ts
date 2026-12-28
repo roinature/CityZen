@@ -1023,8 +1023,8 @@ export class P2PGameClient implements CityConnection {
     return this.sendCityCommand('streetNames', { naming }, playerId);
   }
 
-  async setTerrainEdits(edits: import('@cityzen/shared').TerrainEdits | undefined, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
-    return this.sendCityCommand('terrainEdits', { edits }, playerId);
+  async setTerrainEdits(edits: import('@cityzen/shared').TerrainEdits | undefined, playerId = this.playerId, terrainScale?: number): Promise<{ success: boolean; error?: string }> {
+    return this.sendCityCommand('terrainEdits', { edits, terrainScale }, playerId);
   }
 
   async saveBusLine(line: import('@cityzen/shared').BusLineDraft, playerId = this.playerId): Promise<{ success: boolean; lineId?: string; error?: string }> {

@@ -1720,7 +1720,10 @@ export class ExploreMode {
       return;
     }
     const size = state.grid.length;
-    let key = `${state.id}:${size}`;
+    const waterEditSig = state.terrainEdits
+      ? `f:${state.terrainEdits.floodedCells?.length ?? 0}:${state.terrainEdits.floodedCells?.[0] ?? ''}:r:${state.terrainEdits.reclaimedCells?.length ?? 0}`
+      : '';
+    let key = `${state.id}:${size}:${waterEditSig}`;
     for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
       for (let dx = -REGION_RADIUS; dx <= REGION_RADIUS; dx++) {
         const tile = (dx || dz) && this.world.region?.(dx, dz);

@@ -5,6 +5,7 @@ import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
 import { sanitizeTerrainEdits, type TerrainEdits } from '../terrain/sculpt.js';
+import { syncCityTerrainWater } from '../terrain/waterFlooding.js';
 import { newId } from './id.js';
 import { MAX_CITY_NAME_LENGTH, type CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
@@ -1216,12 +1217,25 @@ export class CityRoom {
     return { success: true, lineId: line.id, cost };
   }
 
-  setTerrainEdits(input: unknown): { success: boolean; terrainEdits?: TerrainEdits; error?: string } {
+  setTerrainEdits(
+    input: unknown,
+    terrainScale?: number,
+  ): { success: boolean; terrainEdits?: TerrainEdits; waterChanged?: boolean; error?: string } {
     const clean = sanitizeTerrainEdits(input, this.state.grid.length);
-    this.state.terrainEdits = clean;
+    const { edits: synced, applied } = syncCityTerrainWater(this.state, clean, {
+      previousEdits: this.state.terrainEdits,
+      terrainScale,
+    });
+    this.state.terrainEdits = synced;
     this.state.updatedAt = Date.now();
+    if (applied.changed) {
+      this.broadcast(S2C.CITY_STATE, {
+        city: this.state,
+        players: this.getPlayerList(),
+      });
+    }
     this.onMutated();
-    return { success: true, terrainEdits: clean };
+    return { success: true, terrainEdits: synced, waterChanged: applied.changed };
   }
 
   deleteBusLine(lineId: string): { success: boolean; error?: string } {

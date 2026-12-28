@@ -66,6 +66,10 @@ export interface TerrainEdits {
   trees?: EditorTree[];
   /** Circular regions where native procedural trees have been cleared. */
   clearedTreeZones?: ClearedTreeZone[];
+  /** Sorted sparse cell indices (z * gridSize + x) of land cells flooded by connected sculpting. */
+  floodedCells?: number[];
+  /** Sorted sparse cell indices (z * gridSize + x) of natural water cells raised to dry land. */
+  reclaimedCells?: number[];
 }
 
 export const EDITOR_LEAF_COLORS = [0x689351, 0x4f824b, 0x86a95b, 0x728f53] as const;
@@ -605,11 +609,29 @@ export function sanitizeTerrainEdits(input: unknown, gridSize = DEFAULT_GRID_SIZ
     if (clean.length > 0) clearedTreeZones = clean;
   }
 
+  const sanitizeCellIndexList = (val: unknown): number[] | undefined => {
+    if (!Array.isArray(val) || val.length === 0) return undefined;
+    const maxCells = gridSize * gridSize;
+    const seen = new Set<number>();
+    for (const item of val) {
+      if (typeof item === 'number' && Number.isInteger(item) && item >= 0 && item < maxCells) {
+        seen.add(item);
+      }
+    }
+    if (seen.size === 0) return undefined;
+    return [...seen].sort((a, b) => a - b);
+  };
+
+  const floodedCells = deltas ? sanitizeCellIndexList(raw.floodedCells) : undefined;
+  const reclaimedCells = deltas ? sanitizeCellIndexList(raw.reclaimedCells) : undefined;
+
   if (!deltas && !trees && !clearedTreeZones) return undefined;
   return {
     subdivisions: deltas ? sub : undefined,
     deltas,
     trees,
     clearedTreeZones,
+    ...(floodedCells ? { floodedCells } : {}),
+    ...(reclaimedCells ? { reclaimedCells } : {}),
   };
 }

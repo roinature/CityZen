@@ -400,6 +400,7 @@ export * from './terrain/sites.js';
 export * from './terrain/regions.js';
 export * from './terrain/height.js';
 export * from './terrain/sculpt.js';
+export * from './terrain/waterFlooding.js';
 
 // Simulation runtime (runs on the server or in a peer-to-peer host's browser)
 export { newId } from './sim/id.js';
