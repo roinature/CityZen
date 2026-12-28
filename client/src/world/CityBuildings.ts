@@ -6,7 +6,7 @@ import {
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
 import type { CultureEraRules } from '@cityzen/shared';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL, JUNIPER_COURT_NAME } from './JuniperCourt.js';
 import { chineseCornerDoor, chineseCornerGeometry, chineseCornerHeight, chineseCornerMaterial, layoutChineseCorner, planChineseCorner, type ChineseCornerPlan } from './ChineseCorner.js';
 import { CORNER_FRONT, cornerDoor, cornerGeometry, cornerHeight, cornerMaterial, layoutCorner, planCorner, type CornerPlan } from './NewYorkCorner.js';
@@ -1248,7 +1248,8 @@ export class CityBuildings {
     const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
     this.addFoundations(this.transportPlinths, transportFoundations, options.style);
     this.addRamps(this.transportPlinths, planRamps(transportFoundations), options.style);
-    this.farms.rebuild(buildings, options.grid, options.ground, options.cropSeason);
+    this.farms.rebuild(buildings, options.grid, options.ground, options.cropSeason,
+      resolveTownCulture(options.cultureId).farmAnimals);
     this.footprints.push(...this.farms.obstacles);
     this.massing.push(...this.farms.massing);
     this.addZoneTints(buildings, options.ground);

@@ -132,6 +132,16 @@ export interface CultureToolbar {
   layers?: Partial<Record<'power' | 'water' | 'sewage', string>>;
 }
 
+/** Animals an era can keep on its pastures; the game ships their models. */
+export const CULTURE_FARM_ANIMALS = ['dairy-cow', 'brown-cow', 'sheep', 'pig', 'horse', 'donkey', 'camel'] as const;
+export type CultureFarmAnimal = typeof CULTURE_FARM_ANIMALS[number];
+
+/**
+ * Who grazes on an era's pastures, by the kind of farm. Animals take turns along the list, so naming one twice
+ * makes it twice as common. A farm left out keeps its usual animals.
+ */
+export type CultureFarmAnimals = Partial<Record<'cattle' | 'horse', CultureFarmAnimal[]>>;
+
 export type CultureZoneKind = 'residential' | 'commercial' | 'industrial';
 
 export interface CultureModelSpec {
@@ -302,6 +312,8 @@ export interface CultureConfig {
   exclusiveBoats?: boolean;
   /** Culture-scoped 3D boat/ship models bundled in the DLC cart. */
   boats?: CultureBoatSpec[];
+  /** Animals on this era's pastures, in place of the usual dairy cows and horses. */
+  farmAnimals?: CultureFarmAnimals;
   /** Optional default street naming theme for cities founded in this culture (e.g. "roman"). */
   streetTheme?: import('../logic/streetNames.js').StreetTheme;
   /** Optional random town name suggestions when founding a city in this culture. */
@@ -558,6 +570,16 @@ export function validateCultureConfig(
   for (const b of culture.boats ?? []) {
     if (!b.id || !b.file) errors.push(`Culture "${tag}": boat entry missing id or file`);
     checkFile(b.file, `boat "${b.id}"`);
+  }
+  for (const [use, herd] of Object.entries(culture.farmAnimals ?? {})) {
+    if (use !== 'cattle' && use !== 'horse') errors.push(`Culture "${tag}": farmAnimals has unknown farm "${use}"`);
+    if (!Array.isArray(herd) || !herd.length) {
+      errors.push(`Culture "${tag}": farmAnimals.${use} must be a non-empty list`);
+      continue;
+    }
+    for (const animal of herd) {
+      if (!CULTURE_FARM_ANIMALS.includes(animal)) errors.push(`Culture "${tag}": farmAnimals.${use} references unknown animal "${animal}"`);
+    }
   }
   for (const ad of culture.billboardAds ?? []) {
     const file = typeof ad === 'string' ? ad : ad?.file;

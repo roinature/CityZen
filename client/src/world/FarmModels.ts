@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type Grid, type HeightField, type PlacedBuilding, type Position } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type CultureFarmAnimal, type CultureFarmAnimals, type Grid, type HeightField, type PlacedBuilding, type Position } from '@cityzen/shared';
 
 import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
@@ -44,6 +44,8 @@ interface Animal extends Position {
 interface AnimalGroup {
   enclosure: Enclosure;
   kind: AnimalKind;
+  /** The kinds in it, in turn. */
+  herd: readonly AnimalModelKind[];
   animals: Animal[];
 }
 
@@ -73,6 +75,9 @@ const MOVEMENT = {
 type AnimalKind = keyof typeof MOVEMENT;
 /** Who is in a chicken yard, in order: mostly hens. */
 const FLOCK: readonly AnimalModelKind[] = ['hen', 'hen', 'rooster', 'hen', 'chick', 'hen', 'hen', 'chick', 'hen'];
+
+/** The model of each animal an era can name. */
+const eraAnimal = (animal: CultureFarmAnimal): AnimalModelKind => animal === 'dairy-cow' ? 'cattle' : animal;
 
 const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-barns', 'farm-animals', ...ANIMAL_MESH_NAMES];
 
@@ -175,7 +180,7 @@ function randomEnclosurePoint(enclosure: Enclosure, inset: number, random: () =>
   };
 }
 
-function createAnimalGroup(enclosure: Enclosure, kind: AnimalKind, count: number): AnimalGroup {
+function createAnimalGroup(enclosure: Enclosure, kind: AnimalKind, count: number, herd: readonly AnimalModelKind[]): AnimalGroup {
   const movement = MOVEMENT[kind];
   const inset = movement.clearance;
   const random = seededRandom(enclosure.x * 73856093 + enclosure.z * 19349663);
@@ -193,13 +198,13 @@ function createAnimalGroup(enclosure: Enclosure, kind: AnimalKind, count: number
     }
     const individual = seededRandom(random() * 2147483646);
     animals.push({
-      ...position, model: kind === 'chicken' ? FLOCK[i % FLOCK.length] : kind, parts: livestock(kind, i),
+      ...position, model: herd[i % herd.length], parts: livestock(kind, i),
       heading: individual() * 2 * Math.PI, speed: movement.speed + movement.speedRange * individual(),
       wait: movement.startPause * individual(), target: randomEnclosurePoint(enclosure, inset, individual),
       random: individual, travelled: 0, stride: 0, walkBlend: 0, grazeBlend: 0,
     });
   }
-  return { enclosure, kind, animals };
+  return { enclosure, kind, herd, animals };
 }
 
 function walkAnimal(animal: Animal, group: AnimalGroup, dt: number): void {
@@ -454,7 +459,7 @@ export class FarmModels {
   private drawAnimals(): void {
     const mesh = this.animalMesh;
     let index = 0;
-    const indices: Record<AnimalModelKind, number> = { cattle: 0, horse: 0, hen: 0, rooster: 0, chick: 0, retriever: 0, guardian: 0 };
+    const indices = new Map<AnimalModelKind, number>();
     for (const breed of DOG_BREEDS) {
       const dogs = this.grazingMeshes.get(breed);
       if (dogs) this.drawDogs(breed, dogs);
@@ -467,7 +472,9 @@ export class FarmModels {
         pose.y = (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE + group.enclosure.lift;
         const batch = this.grazingMeshes.get(animal.model);
         if (batch) {
-          batch.setPose(indices[animal.model]++, pose.x, pose.y, pose.z, animal.heading,
+          const place = indices.get(animal.model) ?? 0;
+          indices.set(animal.model, place + 1);
+          batch.setPose(place, pose.x, pose.y, pose.z, animal.heading,
             animal.travelled, animal.walkBlend, animal.grazeBlend);
           continue;
         }
@@ -485,6 +492,7 @@ export class FarmModels {
 
   rebuild(
     buildings: readonly PlacedBuilding[], grid: Grid | undefined, ground?: HeightField | null, season: CropSeason = 'spring',
+    eraAnimals?: CultureFarmAnimals,
   ): void {
     const farms = buildings.filter(b => b.type === BuildingType.ZONE_AGRICULTURE && b.farm);
     const byId = new Map(grid && farms.length ? buildings.map(b => [b.id, b]) : []);
@@ -494,6 +502,7 @@ export class FarmModels {
     }));
     const key = JSON.stringify(sites.map(({ b, farm, entrance }) => [
       b.id, b.position, farm, b.developmentLevel, entrance, farm.use === 'crops' ? season : null,
+      farm.use === 'cattle' || farm.use === 'horse' ? eraAnimals?.[farm.use] : null,
     ]));
     if (key === this.key && ground === this.ground) return;
     const previousGroups = this.animalGroups;
@@ -501,7 +510,7 @@ export class FarmModels {
     this.clear();
     this.key = key;
     this.ground = ground;
-    this.built = [buildings, grid, ground, season];
+    this.built = [buildings, grid, ground, season, eraAnimals];
     if (!farms.length) return;
 
     const vertices: number[] = [];
@@ -592,12 +601,13 @@ export class FarmModels {
       rail(x, z, w, true); rail(x, z + d, w, true);
       rail(x, z, d, false); rail(x + w, z, d, false);
     };
-    const populateEnclosure = (id: string, enclosure: Enclosure, kind: AnimalKind, count: number) => {
+    const populateEnclosure = (id: string, enclosure: Enclosure, kind: AnimalKind, count: number, herd: readonly AnimalModelKind[]) => {
       const previous = previousGroups.get(id);
       const sameEnclosure = previous && previous.kind === kind && previous.animals.length === count
+        && previous.herd.join() === herd.join()
         && previous.enclosure.x === enclosure.x && previous.enclosure.z === enclosure.z
         && previous.enclosure.w === enclosure.w && previous.enclosure.d === enclosure.d;
-      this.animalGroups.set(id, sameEnclosure ? previous : createAnimalGroup(enclosure, kind, count));
+      this.animalGroups.set(id, sameEnclosure ? previous : createAnimalGroup(enclosure, kind, count, herd));
     };
     for (const { b, farm, entrance } of sites) {
       const { x, z } = b.position;
@@ -674,7 +684,8 @@ export class FarmModels {
         const pasture = { x: x + 0.23, z: z + 1.57, w: w - 0.46, d: d - 1.82, lift: 0.013 };
         fence(pasture.x, pasture.z, pasture.w, pasture.d);
         const count = horse ? Math.min(14, Math.max(3, Math.floor(w * d / 7))) : Math.min(20, Math.max(4, Math.floor(w * d / 4)));
-        populateEnclosure(b.id, pasture, use, count);
+        const herd = eraAnimals?.[use];
+        populateEnclosure(b.id, pasture, use, count, herd?.length ? herd.map(eraAnimal) : [use]);
       } else {
         const rows = Math.max(1, Math.floor((d - 0.30) / 1.5));
         const rowDepth = (d - 0.45) / rows;
@@ -689,7 +700,7 @@ export class FarmModels {
           surface(x + 0.46, cz + 0.58, w - 0.92, yard, '#ab956d', 0.012);
           fence(x + 0.46, cz + 0.58, w - 0.92, yard);
           populateEnclosure(`${b.id}/${i}`, { x: x + 0.46, z: cz + 0.58, w: w - 0.92, d: yard, lift: 0.012 },
-            'chicken', Math.min(9, w + 2));
+            'chicken', Math.min(9, w + 2), FLOCK);
         }
       }
       if (entrance) {

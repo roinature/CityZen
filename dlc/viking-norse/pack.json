@@ -785,7 +785,17 @@
             "sailboat"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "sheep",
+          "brown-cow",
+          "pig"
+        ],
+        "horse": [
+          "horse"
+        ]
+      }
     }
   ]
 }

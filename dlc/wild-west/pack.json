@@ -803,6 +803,15 @@
           "hasLights": false
         },
         {
+          "id": "overland-coach",
+          "name": "Overland Mail Coach",
+          "description": "Green-panelled mail coach on yellow running gear, drawn by a pair of bay horses.",
+          "file": "models/overland-coach.glb",
+          "lengthMeters": 6.4,
+          "speedFactor": 0.6,
+          "hasLights": false
+        },
+        {
           "id": "sheriff-buggy",
           "name": "Sheriff Patrol Buggy",
           "description": "Fast black-and-tan frontier patrol buggy for town lawmen.",
@@ -847,7 +856,22 @@
             "sailboat"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "brown-cow",
+          "brown-cow",
+          "sheep",
+          "brown-cow",
+          "pig"
+        ],
+        "horse": [
+          "horse",
+          "horse",
+          "donkey"
+        ]
+      }
     }
   ]
 }

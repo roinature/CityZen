@@ -32,6 +32,7 @@ export type {
 export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export {
   DEFAULT_CULTURE_ID,
+  CULTURE_FARM_ANIMALS,
   normalizeCultureId,
   resolveStreetFurniture,
   resolveCultureEnvironment,
@@ -56,6 +57,8 @@ export type {
   CultureToolbarGroup,
   CultureModelSpec,
   CultureZoneKind,
+  CultureFarmAnimal,
+  CultureFarmAnimals,
   BillboardAdEntry,
   CultureEnvironmentMode,
   CultureEnvironmentConfig,

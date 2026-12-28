@@ -810,6 +810,19 @@
             ]
           }
         ]
+      },
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "sheep",
+          "brown-cow",
+          "pig"
+        ],
+        "horse": [
+          "donkey",
+          "camel",
+          "horse"
+        ]
       }
     }
   ]

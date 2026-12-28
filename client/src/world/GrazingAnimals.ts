@@ -10,7 +10,7 @@ export const HORSE_HEIGHT = 1.22 * EXPLORE_HUMAN_HEIGHT;
 export const HEN_HEIGHT = 0.26 * EXPLORE_HUMAN_HEIGHT;
 /** The retriever's; the guardian dog stands taller. */
 export const DOG_HEIGHT = 0.42 * EXPLORE_HUMAN_HEIGHT;
-export type AnimalModelKind = 'cattle' | 'horse' | 'hen' | 'rooster' | 'chick' | 'retriever' | 'guardian';
+export type AnimalModelKind = 'cattle' | 'brown-cow' | 'sheep' | 'pig' | 'horse' | 'donkey' | 'camel' | 'hen' | 'rooster' | 'chick' | 'retriever' | 'guardian';
 
 interface ModelSpec {
   name: string;
@@ -28,7 +28,31 @@ interface ModelSpec {
 
 const MODELS: Record<AnimalModelKind, ModelSpec> = {
   cattle: { name: 'farm-cows', file: 'dairy-cow/dairy-cow.glb', local: 'shepherd-cow.glb', height: COW_HEIGHT, stride: 0.58 },
-  horse: { name: 'farm-horses', local: 'horse.glb', height: HORSE_HEIGHT, stride: 0.58 },
+  'brown-cow': {
+    name: 'farm-brown-cows', file: 'livestock/brown-cow.glb', height: COW_HEIGHT, stride: 0.5,
+    coats: ['#ffffff', '#d9c7b4', '#ffe9cf'],
+  },
+  sheep: {
+    name: 'farm-sheep', file: 'livestock/sheep.glb', height: 0.56 * EXPLORE_HUMAN_HEIGHT, stride: 0.4,
+    coats: ['#ffffff', '#fff6e6', '#ffffff', '#8d7a69'],
+  },
+  pig: {
+    name: 'farm-pigs', file: 'livestock/pig.glb', height: 0.5 * EXPLORE_HUMAN_HEIGHT, stride: 0.3,
+    coats: ['#ffffff', '#ffeee4', '#b58f7c'],
+  },
+  // Painted pale, for the coats to tint: bay, chestnut, dark bay, grey, buckskin and black.
+  horse: {
+    name: 'farm-horses', file: 'livestock/horse.glb', height: HORSE_HEIGHT, stride: 0.58,
+    coats: ['#a5673a', '#b5764a', '#74503a', '#dcd6cc', '#c9a271', '#50433d'],
+  },
+  donkey: {
+    name: 'farm-donkeys', file: 'livestock/donkey.glb', height: 0.84 * EXPLORE_HUMAN_HEIGHT, stride: 0.5,
+    coats: ['#ffffff', '#ffe8d2'],
+  },
+  camel: {
+    name: 'farm-camels', file: 'livestock/camel.glb', height: 1.28 * EXPLORE_HUMAN_HEIGHT, stride: 0.55,
+    coats: ['#ffffff', '#ffeeda', '#dcc6ac'],
+  },
   hen: {
     name: 'farm-hens', file: 'chickens/chickens.glb', mesh: 'hen', height: HEN_HEIGHT, stride: 0.36,
     coats: ['#ffffff', '#b9774a', '#f3e3c4', '#ffffff', '#8c5a3c'],

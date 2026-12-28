@@ -1115,6 +1115,17 @@
             ]
           }
         ]
+      },
+      "farmAnimals": {
+        "cattle": [
+          "dairy-cow",
+          "brown-cow",
+          "sheep",
+          "pig"
+        ],
+        "horse": [
+          "horse"
+        ]
       }
     }
   ]

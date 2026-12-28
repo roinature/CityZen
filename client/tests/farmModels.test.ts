@@ -168,3 +168,25 @@ test('farm dogs run to a walker who comes near, keep at heel without touching th
   models.rebuild([farm, idle], undefined, undefined, 'summer');
   assert.equal(models.farmDogs()[0], dog, 'a rebuild keeps the dog where it was');
 });
+
+test('an era keeps its own animals on its pastures, in turn, and changes them when the era changes', () => {
+  const group = new THREE.Group();
+  const models = new FarmModels(group);
+  const herds = () => [...(models as any).animalGroups.values()].map((g: any) => g.animals.map((a: any) => a.model));
+  const cattle: PlacedBuilding = {
+    id: 'pasture', type: BuildingType.ZONE_AGRICULTURE, position: { x: 12, z: 15 },
+    developmentLevel: 1, farm: { use: 'cattle', w: 4, d: 6 }, placedAt: 0, placedBy: 'mayor',
+  };
+  const horses: PlacedBuilding = { ...cattle, id: 'stable', position: { x: 22, z: 15 }, farm: { use: 'horse', w: 4, d: 6 } };
+  models.rebuild([cattle, horses], undefined);
+  assert.deepEqual(herds().map(herd => [...new Set(herd)]), [['cattle'], ['horse']]);
+  models.rebuild([cattle, horses], undefined, undefined, 'spring', { cattle: ['sheep', 'dairy-cow'], horse: ['donkey', 'camel'] });
+  assert.deepEqual(herds()[0].slice(0, 4), ['sheep', 'cattle', 'sheep', 'cattle']);
+  assert.deepEqual(herds()[1].slice(0, 3), ['donkey', 'camel', 'donkey']);
+  // As when the barn's model arrives: the farms are drawn again from what they were last built with.
+  (models as any).key = '';
+  models.rebuild(...(models as any).built as Parameters<typeof models.rebuild>);
+  assert.equal(herds()[0][0], 'sheep', 'a redraw keeps the era');
+  models.rebuild([cattle, horses], undefined, undefined, 'spring', { cattle: ['pig'] });
+  assert.deepEqual(herds().map(herd => [...new Set(herd)]), [['pig'], ['horse']], 'a farm the era leaves out keeps its usual animals');
+});

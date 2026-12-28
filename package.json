@@ -52,6 +52,8 @@
     "models:barn": "node scripts/build-barn.mjs",
     "models:tractor": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-tractor.py",
     "models:dogs": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-dog.py",
+    "models:livestock": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-livestock.py",
+    "dlc:coach-models": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-coach.py",
     "models:wild-grass": "node scripts/build-wild-grass.mjs",
     "models:polypixel-street": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-polypixel-street.py",
     "models:bus-stop": "node scripts/bake-img2threejs.mjs bus-stop",

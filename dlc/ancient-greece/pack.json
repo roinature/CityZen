@@ -1235,7 +1235,19 @@
             "greece-hoplites"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "sheep",
+          "brown-cow",
+          "sheep",
+          "pig"
+        ],
+        "horse": [
+          "horse",
+          "donkey"
+        ]
+      }
     }
   ]
 }

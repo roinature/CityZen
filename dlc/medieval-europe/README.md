@@ -8,12 +8,15 @@ Self-contained High Middle Ages era & culture pack (`id: "medieval-europe"`, `st
 - **24 Custom Low-Poly 3D Models:**
   - **4 Residential:** Thatched Peasant Cottage, Half-Timbered Townhouse, Merchant Guildhouse, Noble Stone Manor
   - **12 Civic, Landmark, Waterworks & Park:** Stone Keep & Curtain Castle (`gov_city_hall`), Gothic Stone Cathedral (`tour_landmark`), Guild Market Hall & Cross (`tour_stadium`), Town Watch Gatehouse (`police_station` / `police_hq`), Coaching Inn & Tavern (`art_theater`), Guildhall & Magistrate's Court (`gov_courthouse`), Cloistered Abbey & Scriptorium (`tour_museum`), Abbey Infirmary & Hospitium (`health_hospital` / `health_clinic`), Bucket-Brigade Bellhouse (`fire_station` / `fire_hq`), Cathedral Choir School (`edu_elementary` / `edu_university`), Stone Conduit Tower & Covered Wellhead (`waterworksModels`), Jousting Tilt-Yard & Green (`park`)
-  - **5 Period Vehicles:** Medieval Ox Cart, Gilded Noble Carriage (`hasLights: true`), Timber Hay Wagon, Town Watch Patrol Cart (`police`, `hasLights: true`), Fire Water-Barrel Cart (`fire`)
+  - **6 Period Vehicles:** Medieval Ox Cart, Gilded Noble Carriage (`hasLights: true`), Timber Hay Wagon, Travelling Coach, Town Watch Patrol Cart (`police`, `hasLights: true`), Fire Water-Barrel Cart (`fire`)
   - **2 Maritime Vessels:** Hanseatic Medieval Cog, Medieval River Cargo Barge
   - **1 Street Furniture:** Wrought-Iron Medieval Torch Lantern
 
 ## Build & Pack
 ```bash
+# Regenerate the travelling coach (needs Blender)
+npm run dlc:coach-models
+
 # Regenerate all 24 GLB models
 node scripts/build-medieval-models.mjs
 
