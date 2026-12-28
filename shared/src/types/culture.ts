@@ -179,6 +179,67 @@ export type BillboardAdEntry =
  * A Year & Culture scenario configuration, typically delivered by a CityZen DLC cart
  * carrying only the 3D models and rules relevant to that era/culture.
  */
+
+/** Environment rendering mode for a culture (opt-in underwater atmosphere). */
+export type CultureEnvironmentMode = 'surface' | 'underwater';
+
+/** Optional environment atmosphere configuration for a culture. */
+export interface CultureEnvironmentConfig {
+  mode: CultureEnvironmentMode;
+  /** Deep-water sky/background hex color (default '#06263a'). */
+  waterColor?: string;
+  /** Exponential underwater fog hex color (default '#08354f'). */
+  fogColor?: string;
+  /** Exponential fog density (default 0.0045). */
+  fogDensity?: number;
+  /** World-Y height of the translucent ocean surface ceiling above the city (default 54). */
+  ceilingHeight?: number;
+  /** Ambient overhead schooling fish/marine-life enabled (default true). */
+  ambientMarineLife?: boolean;
+}
+
+/** Normalized culture environment configuration with all defaults resolved. */
+export interface ResolvedCultureEnvironmentConfig {
+  mode: CultureEnvironmentMode;
+  waterColor: string;
+  fogColor: string;
+  fogDensity: number;
+  ceilingHeight: number;
+  ambientMarineLife: boolean;
+}
+
+const DEFAULT_UNDERWATER_ENV: Omit<ResolvedCultureEnvironmentConfig, 'mode'> = {
+  waterColor: '#06263a',
+  fogColor: '#08354f',
+  fogDensity: 0.0045,
+  ceilingHeight: 54,
+  ambientMarineLife: true,
+};
+
+/** Resolves a culture's optional environment config into a normalized structure. */
+export function resolveCultureEnvironment(
+  culture?: Pick<CultureConfig, 'environment'> | null,
+): ResolvedCultureEnvironmentConfig {
+  const env = culture?.environment;
+  if (!env) {
+    return { mode: 'surface', ...DEFAULT_UNDERWATER_ENV };
+  }
+  if (typeof env === 'string') {
+    return {
+      mode: env === 'underwater' ? 'underwater' : 'surface',
+      ...DEFAULT_UNDERWATER_ENV,
+    };
+  }
+  return {
+    mode: env.mode === 'underwater' ? 'underwater' : 'surface',
+    waterColor: typeof env.waterColor === 'string' && env.waterColor.trim() ? env.waterColor.trim() : DEFAULT_UNDERWATER_ENV.waterColor,
+    fogColor: typeof env.fogColor === 'string' && env.fogColor.trim() ? env.fogColor.trim() : DEFAULT_UNDERWATER_ENV.fogColor,
+    fogDensity: typeof env.fogDensity === 'number' && Number.isFinite(env.fogDensity) && env.fogDensity >= 0 ? env.fogDensity : DEFAULT_UNDERWATER_ENV.fogDensity,
+    ceilingHeight: typeof env.ceilingHeight === 'number' && Number.isFinite(env.ceilingHeight) && env.ceilingHeight > 0 ? env.ceilingHeight : DEFAULT_UNDERWATER_ENV.ceilingHeight,
+    ambientMarineLife: typeof env.ambientMarineLife === 'boolean' ? env.ambientMarineLife : DEFAULT_UNDERWATER_ENV.ambientMarineLife,
+  };
+}
+
 export interface CultureConfig {
   id: string;
   name: string;
@@ -259,6 +320,8 @@ export interface CultureConfig {
   lampModelUrl?: string;
   /** Runtime metadata: where `rules.streetFurniture.benchModel` is served, while its cart is mounted. */
   benchModelUrl?: string;
+  /** Optional environment atmosphere hook (default: 'surface'). */
+  environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
   /** Runtime metadata: registered CityStyle id for this culture. */
   styleId?: string;
 }
@@ -401,6 +464,36 @@ export function validateCultureConfig(
   }
   if (culture.rules?.maxBuildingHeight !== undefined && (typeof culture.rules.maxBuildingHeight !== 'number' || !Number.isFinite(culture.rules.maxBuildingHeight) || culture.rules.maxBuildingHeight <= 0)) {
     errors.push(`Culture "${tag}": rules.maxBuildingHeight must be a positive number`);
+  }
+  if (culture.environment !== undefined) {
+    const env = culture.environment;
+    const isHexColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim());
+    if (typeof env === 'string') {
+      if (env !== 'surface' && env !== 'underwater') {
+        errors.push(`Culture "${tag}": environment must be "surface" or "underwater"`);
+      }
+    } else if (env && typeof env === 'object') {
+      if (env.mode !== 'surface' && env.mode !== 'underwater') {
+        errors.push(`Culture "${tag}": environment.mode must be "surface" or "underwater"`);
+      }
+      if (env.waterColor !== undefined && !isHexColor(env.waterColor)) {
+        errors.push(`Culture "${tag}": environment.waterColor must be a 6-digit hex color string`);
+      }
+      if (env.fogColor !== undefined && !isHexColor(env.fogColor)) {
+        errors.push(`Culture "${tag}": environment.fogColor must be a 6-digit hex color string`);
+      }
+      if (env.fogDensity !== undefined && (typeof env.fogDensity !== 'number' || !Number.isFinite(env.fogDensity) || env.fogDensity < 0)) {
+        errors.push(`Culture "${tag}": environment.fogDensity must be a non-negative finite number`);
+      }
+      if (env.ceilingHeight !== undefined && (typeof env.ceilingHeight !== 'number' || !Number.isFinite(env.ceilingHeight) || env.ceilingHeight <= 0)) {
+        errors.push(`Culture "${tag}": environment.ceilingHeight must be a positive finite number`);
+      }
+      if (env.ambientMarineLife !== undefined && typeof env.ambientMarineLife !== 'boolean') {
+        errors.push(`Culture "${tag}": environment.ambientMarineLife must be a boolean`);
+      }
+    } else {
+      errors.push(`Culture "${tag}": environment must be "surface", "underwater", or a CultureEnvironmentConfig object`);
+    }
   }
 
   const fileSet = files ? new Set(files.map(f => f.replace(/^\/+/, ''))) : null;
