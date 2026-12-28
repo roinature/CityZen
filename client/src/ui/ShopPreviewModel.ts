@@ -1,5 +1,5 @@
 import {
-  cleanlinessLabel, formatCash, isGunWeaponItem, itemsOf, shopItem,
+  cleanlinessLabel, formatCash, getShopInfo, isGunWeaponItem, itemsOf, shopItem,
   type GunShape, type Outfit, type PlayerLook, type PlayerWallet, type ShopItem, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
 import { AMMO_SPECS, isMeleeWeapon, usableItemSpec } from '../world/explore/WeaponSystem.js';
@@ -57,7 +57,7 @@ export class ShopPreviewModel {
   constructor(private wallet: PlayerWallet) {}
 
   get kind(): ShopKind { return this.shop; }
-  get listLabel(): string { return LIST_LABELS[this.shop]; }
+  get listLabel(): string { return getShopInfo(this.shop).listLabel ?? LIST_LABELS[this.shop]; }
 
   private items(): ShopItem[] {
     return itemsOf(this.shop);
@@ -131,10 +131,11 @@ export class ShopPreviewModel {
           if (item.hair.shade !== undefined) swatch = [item.hair.shade];
           else mark = item.hair.crop ? '✂' : '✂';
           break;
-        case 'cars': swatch = [item.paint]; mark = item.car === 'kawasaki' || item.car === 'ridgeback' || item.car === 'longhaul' ? '🏍' : item.car === 'gigant' ? '🚲' : ''; break;
-        case 'tattoo': mark = TATTOO_MARKS[item.tattoo] ?? '✒'; break;
+        case 'cars': swatch = [item.paint]; mark = item.mark ?? (item.car === 'kawasaki' || item.car === 'ridgeback' || item.car === 'longhaul' ? '🏍' : item.car === 'gigant' ? '🚲' : ''); break;
+        case 'tattoo': mark = item.mark ?? TATTOO_MARKS[item.tattoo] ?? '✒'; break;
         case 'guns':
-          if ('ammoPack' in item) mark = '📦';
+          if (item.mark) mark = item.mark;
+          else if ('ammoPack' in item) mark = '📦';
           else if ('laserUpgrade' in item) mark = '🟢';
           else if ('consumable' in item) mark = usableItemSpec(item.consumable).icon;
           else mark = '🔫';

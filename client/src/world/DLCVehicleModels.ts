@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
+import { assembleVehicle, prepareVehicleJoints, vehicleJointOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
 
 export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
 
@@ -20,7 +21,8 @@ export interface DLCVehicleSpec {
 }
 
 interface LoadedVehicleProto {
-  parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>;
+  parts: VehiclePart[];
+  joints?: VehicleJoints;
   scale: number;
 }
 
@@ -51,6 +53,11 @@ export function unregisterDLCVehicleModel(id: string): void {
   if (!removed) return;
   specs.delete(id);
   pending.delete(removed.url);
+}
+
+/** Looks up a registered DLC vehicle spec by its full scoped id (e.g. "imperial-rome:chariot"). */
+export function getDLCVehicleSpecById(id: string): DLCVehicleSpec | undefined {
+  return specs.get(id);
 }
 
 export function setActiveCultureVehicleFilter(cultureId: string | undefined, exclusive = false): void {
@@ -106,12 +113,8 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   body.userData.isDlcVehicle = true;
   body.userData.hasLights = Boolean(spec.hasLights);
   const scale = proto.scale / 0.9;
-  for (const part of proto.parts) {
-    const mesh = new THREE.Mesh(part.geometry, part.material);
-    mesh.receiveShadow = true;
-    mesh.scale.setScalar(scale);
-    body.add(mesh);
-  }
+  body.scale.setScalar(scale);
+  assembleVehicle(body, proto.parts, proto.joints, proto.scale);
   body.userData.disposeVehicle = () => { /* shared prototype geometry & materials */ };
   return body;
 }
@@ -127,7 +130,8 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const gltf = await new GLTFLoader().loadAsync(spec.url);
       gltf.scene.updateMatrixWorld(true);
-      const parts: LoadedVehicleProto['parts'] = [];
+      const parts: VehiclePart[] = [];
+      const origins = new Map<string, THREE.Vector3>();
       const bounds = new THREE.Box3();
       gltf.scene.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -136,7 +140,9 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         if (geometry.boundingBox) bounds.union(geometry.boundingBox);
         const mat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (mat) simplifyGlass(mat);
-        parts.push({ geometry, material: mat });
+        const joint = vehicleJointOf(child);
+        if (joint && !origins.has(joint.name)) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
+        parts.push({ geometry, material: mat, joint: joint?.name });
       });
       if (!parts.length || bounds.isEmpty()) return false;
       const size = bounds.getSize(new THREE.Vector3());
@@ -145,10 +151,12 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       for (const p of parts) {
         p.geometry.translate(-center.x, -bounds.min.y, -center.z);
       }
+      for (const origin of origins.values()) origin.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+      const joints = prepareVehicleJoints(parts, origins);
       const rawLen = Math.max(size.x, 0.01);
       const targetMeters = spec.lengthMeters ?? rawLen;
       const scale = (targetMeters * UNITS_PER_METRE) / rawLen;
-      loaded.set(spec.url, { parts, scale });
+      loaded.set(spec.url, { parts, joints, scale });
       return true;
     } catch (err) {
       console.warn(`Failed to load DLC vehicle model "${spec.id}" (${spec.url}):`, err);
@@ -178,11 +186,7 @@ export function createDLCVehicleMesh(
 
   const group = new THREE.Group();
   group.name = `dlc-vehicle-${spec.id}`;
-  for (const part of proto.parts) {
-    const mesh = new THREE.Mesh(part.geometry, part.material);
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
+  assembleVehicle(group, proto.parts, proto.joints, proto.scale);
   const shadow = createShadow();
   // Match shadow scale to normalized mesh space
   shadow.scale.setScalar(1 / Math.max(proto.scale, 0.01) * UNITS_PER_METRE * 0.4);

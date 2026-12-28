@@ -435,12 +435,27 @@ export class DLCManager {
         };
       }
 
-      if (rawCulture.outfits?.length || rawCulture.shopOverrides) {
+      if (rawCulture.outfits?.length || rawCulture.shopOverrides || rawCulture.shopSign || rawCulture.shopProducts) {
+        let resolvedShopOverrides = rawCulture.shopOverrides;
+        if (resolvedShopOverrides) {
+          const nextShopOverrides: NonNullable<CultureConfig['shopOverrides']> = { ...resolvedShopOverrides };
+          for (const [kind, ov] of Object.entries(resolvedShopOverrides)) {
+            if (ov?.signImage) {
+              nextShopOverrides[kind as keyof typeof nextShopOverrides] = {
+                ...ov,
+                signImage: resolveDLCUrl(dlc.base, ov.signImage),
+              };
+            }
+          }
+          resolvedShopOverrides = nextShopOverrides;
+        }
         registerCultureClothing(
           fullCultureId,
           rawCulture.outfits,
           Boolean(rawCulture.exclusiveOutfits),
-          rawCulture.shopOverrides,
+          resolvedShopOverrides,
+          rawCulture.shopSign,
+          rawCulture.shopProducts,
         );
       }
 

@@ -15,7 +15,8 @@ import type { BikeRig } from './CharacterCarPose.js';
 import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
 import type { StreetBike, StreetBikes } from '../BikeRacks.js';
-import type { CarModelId } from './PlayerWallet.js';
+import type { BuiltinCarModelId, CarModelId } from './PlayerWallet.js';
+import { createDLCVehicleMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../DLCVehicleModels.js';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, poseVehicleDoor, setVehicleDoor, vehicleDoorHandle, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
@@ -94,7 +95,7 @@ const REBOARD_DELAY = 0.25;
 /** Least share of its heading a car on the ground must point along a track to drive onto it. */
 const BOARD_ALIGN = 0.5;
 /** The cars a player can own: how each is fetched and built. */
-const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: number): THREE.Group | null }> = {
+const PLAYER_CARS: Record<BuiltinCarModelId, { load(): Promise<void>; create(paint: number): THREE.Group | null }> = {
   civic: { load: loadCivic, create: paint => createCivic(paint, createContactShadow) },
   fiesta: { load: loadFiesta, create: paint => createFiesta(paint, createContactShadow) },
   mini: { load: loadMiniCountryman, create: paint => createMiniCountryman(paint, createContactShadow) },
@@ -107,11 +108,20 @@ const PLAYER_CARS: Record<CarModelId, { load(): Promise<void>; create(paint: num
 };
 /** Fetches a player car ahead of the first drive, so the trip does not start on an empty body. */
 export function preloadPlayerCar(model: CarModelId): Promise<void> {
-  return PLAYER_CARS[model].load();
+  if (model in PLAYER_CARS) return PLAYER_CARS[model as BuiltinCarModelId].load();
+  const dlcSpec = getDLCVehicleSpecById(model);
+  if (dlcSpec) return loadDLCVehicleModel(dlcSpec).then(() => undefined);
+  return PLAYER_CARS.civic.load();
 }
 /** Builds a ready-to-park player vehicle mesh once its model has loaded (null if not yet loaded). */
 export function createPlayerCarMesh(model: CarModelId, paint: number): THREE.Group | null {
-  const mesh = PLAYER_CARS[model].create(paint);
+  let mesh: THREE.Group | null = null;
+  if (model in PLAYER_CARS) {
+    mesh = PLAYER_CARS[model as BuiltinCarModelId].create(paint);
+  } else {
+    const dlcSpec = getDLCVehicleSpecById(model);
+    if (dlcSpec) mesh = createDLCVehicleMesh(dlcSpec, createContactShadow);
+  }
   if (!mesh) return null;
   if (!mesh.userData.vehicleModel) mesh.userData.vehicleModel = model;
   if (isMotorcycleModel(mesh.userData.vehicleModel)) {
@@ -451,11 +461,12 @@ export class CarTraveller implements Traveller {
     this.driverRoot.name = 'car-driver';
     this.object.add(this.body, this.driverRoot);
     if (!loadDefault) return;
-    const car = PLAYER_CARS[own.model];
-    this.dynamics = new CarDynamics(own.model);
-    void car.load().then(() => {
+    const dynamicsModel: BuiltinCarModelId = own.model in PLAYER_CARS ? (own.model as BuiltinCarModelId) : 'civic';
+    this.dynamics = new CarDynamics(dynamicsModel);
+    void preloadPlayerCar(own.model).then(() => {
       if (this.disposed || this.target) return;
-      const model = car.create(own.paint)!;
+      const model = createPlayerCarMesh(own.model, own.paint);
+      if (!model) return;
       if (isMotorcycleModel(model.userData.vehicleModel)) {
         // The bike comes with a rider of its own: it is the player's, so send them off at once.
         model.userData.playerControlled = true;
@@ -473,7 +484,7 @@ export class CarTraveller implements Traveller {
       this.body.add(model);
       this.createDriver();
       setVehicleDoor(model, -1, true, .45);
-    }).catch(error => {
+    }).catch((error: unknown) => {
       if (!this.disposed) console.warn(`Driving ${own.model} unavailable.`, error);
     });
   }

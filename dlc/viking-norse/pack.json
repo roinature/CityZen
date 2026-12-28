@@ -800,14 +800,71 @@
       "shopOverrides": {
         "clothes": {
           "name": "Longhouse Weaver",
+          "icon": "🧵",
+          "color": "#3d556b",
           "tagline": "Heavy wool, furs and iron helms",
           "keeper": "weaver",
-          "color": "#3d556b"
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.28,
+          "listLabel": "Wool & Furs"
         },
         "barber": {
           "name": "Skald’s Grooming",
+          "icon": "✂",
+          "color": "#8a4a3a",
           "tagline": "Braids, trims and sea-salt care",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.2,
+          "listLabel": "Norse Grooming"
+        },
+        "laundry": {
+          "name": "Fjord Washhouse",
+          "icon": "🧺",
+          "color": "#3b7a75",
+          "tagline": "Birch-ash lye and boiling spring water",
+          "keeper": "laundress",
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.18,
+          "listLabel": "Washing"
+        },
+        "tattoo": {
+          "name": "Runic Ink Hall",
+          "icon": "ᚱ",
+          "color": "#55447a",
+          "tagline": "Woad runes and Norse knotwork",
+          "keeper": "rune-inker",
+          "hours": [
+            10,
+            22
+          ],
+          "weight": 0.16,
+          "listLabel": "Runes & Ink"
+        },
+        "cars": {
+          "name": "Wainwright & Sledge Yard",
+          "icon": "🛞",
+          "color": "#9c6d38",
+          "tagline": "Sturdy sledges and merchant wagons",
+          "keeper": "wainwright",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.18,
+          "listLabel": "Wagons & Sledges"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -882,7 +939,158 @@
           ],
           "accessoryColor": "#9e7d43"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "wood-carved",
+        "background": "#3d556b",
+        "borderColor": "#d8b982",
+        "textColor": "#fff6e4"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-norse-trim",
+            "name": "Longhouse Trim",
+            "price": 20,
+            "note": "Combed with bone comb and pine oil",
+            "hair": {}
+          },
+          {
+            "id": "hair-shieldwall",
+            "name": "Shield-Wall Crop",
+            "price": 28,
+            "note": "Trimmed short for iron helms",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-raider-shave",
+            "name": "Raider Shave",
+            "price": 30,
+            "note": "Clipped close to the scalp",
+            "hair": {
+              "crop": 0.8
+            }
+          },
+          {
+            "id": "hair-nordic-blond",
+            "name": "Nordic Flaxen",
+            "price": 70,
+            "note": "Lye-soap bleached golden blond",
+            "hair": {
+              "shade": "#d9bd78"
+            }
+          },
+          {
+            "id": "hair-copper",
+            "name": "Fjord Copper",
+            "price": 65,
+            "note": "Fiery red-bronze tone",
+            "hair": {
+              "shade": "#a84c2c"
+            }
+          },
+          {
+            "id": "hair-raven",
+            "name": "Odin’s Raven",
+            "price": 55,
+            "note": "Deep pitch black",
+            "hair": {
+              "shade": "#18191e"
+            }
+          },
+          {
+            "id": "hair-frost",
+            "name": "Frost Silver",
+            "price": 75,
+            "note": "Winter-grey skald hair",
+            "hair": {
+              "shade": "#b8bec4"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-birch-lye",
+            "name": "Birch-Lye Boil & Rinse",
+            "price": 10,
+            "note": "Salt spray and mud boiled out clean"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-sea-anchor",
+            "name": "Longship Anchor",
+            "price": 140,
+            "note": "Woad ink on the back of the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-vegvisir",
+            "name": "Wayfinder Star",
+            "price": 180,
+            "note": "Guiding compass rune on the neck",
+            "tattoo": "star",
+            "mark": "✦"
+          },
+          {
+            "id": "ink-armrings",
+            "name": "Oath-Ring Bands",
+            "price": 120,
+            "note": "Runic bands across the fingers",
+            "tattoo": "bands",
+            "mark": "ᚱ"
+          },
+          {
+            "id": "ink-raven-drop",
+            "name": "Raven Drop",
+            "price": 95,
+            "note": "Dark woad mark under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-knotwork",
+            "name": "Yggdrasil Knot",
+            "price": 280,
+            "note": "Interlaced Norse knot on the throat",
+            "tattoo": "rose",
+            "mark": "❖"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-timber-sledge",
+            "name": "Timber Sledge",
+            "price": 0,
+            "note": "Rugged fjord haulage sledge",
+            "vehicleId": "timber-sledge",
+            "paint": "#7a5538",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-norse-ox-cart",
+            "name": "Norse Ox Cart",
+            "price": 1200,
+            "note": "Heavy oak-framed coastal cart",
+            "vehicleId": "norse-ox-cart",
+            "paint": "#8f6239",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-merchant-wagon",
+            "name": "Merchant Wagon",
+            "price": 3200,
+            "note": "Covered trader wagon for fjord roads",
+            "vehicleId": "merchant-wagon",
+            "paint": "#4a647a",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

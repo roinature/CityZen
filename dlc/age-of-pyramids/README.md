@@ -18,6 +18,14 @@ A Year & Culture DLC cart for CityZen set in **2560 BC**.
 
 ```bash
 npm run dlc:egypt-models   # Regenerate Egyptian .glb assets
+npm run dlc:egypt-carts    # Rebuild the water and healer carts from their .pipe files (needs Bob)
 npm run dlc:pack-egypt     # Pack dlc/age-of-pyramids/cityzen-culture-age-of-pyramids.cart.png
 npm run dev                # Auto-mounts dlc/age-of-pyramids in the New City Era / DLC picker
 ```
+
+## Model credits
+
+- `nile-water-cart.glb` and `imhotep-litter.glb`: the carts and harness are original work for CityZen, modelled with
+  [Bob](https://github.com/bndrwe/bob) in the `.pipe` file beside each GLB. **The horse is third-party work**: it is the game's
+  farm horse (`client/public/models/livestock/horse.glb`, from `horse-v1.6.0.6.fbx`), held in one walking pose.
+  Its origin and licence are not recorded yet; settle them before this pack ships (see `client/public/models/livestock/README.md`).

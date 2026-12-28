@@ -1,5 +1,5 @@
 import type { FloorPlan, PlanAccent, PlanProp } from './FloorPlan.js';
-import type { ShopKind } from '../explore/PlayerWallet.js';
+import { getShopInfo, type ShopKind } from '../explore/PlayerWallet.js';
 import { STEEL, WOOD, block, door, item, painting, room } from './kit.js';
 
 /**
@@ -170,13 +170,34 @@ const WARES: Record<ShopKind, readonly number[]> = {
   guns: [0x2a2c2f, 0x55613a, 0x6d5646, 0x3a3f44],
 };
 
-const plans = new Map<ShopKind, FloorPlan>();
+const plans = new Map<string, FloorPlan>();
 
-/** The shop floor for a kind of shop; one plan per kind, shared by every shop of it. */
+function shadeHex(hex: number, factor: number): number {
+  const r = Math.min(255, Math.max(0, Math.round(((hex >> 16) & 0xff) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((hex >> 8) & 0xff) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((hex & 0xff) * factor)));
+  return (r << 16) | (g << 8) | b;
+}
+
+function accentFor(kind: ShopKind): { key: string; accent: PlanAccent } {
+  const colorStr = getShopInfo(kind).color;
+  const parsed = Number.parseInt(colorStr.replace(/^#/, ''), 16);
+  if (!Number.isFinite(parsed)) return { key: kind, accent: ACCENTS[kind] };
+  return {
+    key: `${kind}:${parsed.toString(16)}`,
+    accent: {
+      dado: parsed,
+      dadoShade: shadeHex(parsed, 0.88),
+      door: shadeHex(parsed, 0.52),
+    },
+  };
+}
+
+/** The shop floor for a kind of shop; cached per kind and culture accent colour. */
 export function shopFloorPlan(kind: ShopKind): FloorPlan {
-  let plan = plans.get(kind);
+  const { key, accent } = accentFor(kind);
+  let plan = plans.get(key);
   if (plan) return plan;
-  const accent = ACCENTS[kind];
   plan = {
     accent,
     wings: [{ id: 'shop', x0: W, z0: N, x1: E, z1: S, height: 1, style: 'shop' }],
@@ -192,6 +213,6 @@ export function shopFloorPlan(kind: ShopKind): FloorPlan {
       props: [...counter(accent.dado, WARES[kind]), ...DRESSING[kind]()],
     }],
   };
-  plans.set(kind, plan);
+  plans.set(key, plan);
   return plan;
 }

@@ -15,3 +15,5 @@ The horse, pig and sheep came without their textures, so the script paints them 
 and tail the horse lacks. The horse is painted pale for the coats in `GrazingAnimals.ts` to tint.
 
 `npm run dlc:coach-models` (`scripts/build-coach.py`) builds the coaches.
+
+The horse also draws the water and healer carts of the Age of Pyramids pack (`npm run dlc:egypt-carts`), so its licence covers those too.

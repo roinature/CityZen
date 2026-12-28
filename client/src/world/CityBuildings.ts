@@ -66,7 +66,7 @@ import {
 } from './Haussmann.js';
 import type { BuildingTarget, PascalBuilding } from './explore/PascalInterior.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
-import { SHOPS, shopKindFor, type ShopKind } from './explore/PlayerWallet.js';
+import { getShopInfo, shopKindFor, type ShopKind } from './explore/PlayerWallet.js';
 
 /** Values of the `kind` attribute the facade shader switches on. */
 const HOUSE = 0, SHOP = 1, TOWER = 2, WORKS = 3;
@@ -1181,7 +1181,7 @@ export class CityBuildings {
         } : u.shop ? {
           key: u.key,
           x: u.x + fx * entranceDepth + fz * (u.doorOffset ?? 0), z: u.z + fz * entranceDepth - fx * (u.doorOffset ?? 0), fx, fz,
-          label: SHOPS[u.shop.kind].name.toLowerCase(), name: SHOPS[u.shop.kind].name, shop: u.shop.kind,
+          label: getShopInfo(u.shop.kind).name.toLowerCase(), name: getShopInfo(u.shop.kind).name, shop: u.shop.kind,
         } : undefined,
       };
       mass(u, obstacle, roof, block);

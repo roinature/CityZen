@@ -828,14 +828,71 @@
       "shopOverrides": {
         "clothes": {
           "name": "Nile Linen Bazaar",
+          "icon": "🧵",
+          "color": "#c9963e",
           "tagline": "Fine Egyptian linen and royal gold",
           "keeper": "linen merchant",
-          "color": "#c9963e"
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.3,
+          "listLabel": "Linen & Garments"
         },
         "barber": {
           "name": "Royal Barber",
+          "icon": "✂",
+          "color": "#9e6b3b",
           "tagline": "Clean-shaven styling of the Old Kingdom",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Royal Grooming"
+        },
+        "laundry": {
+          "name": "Nile Washhouse",
+          "icon": "🏺",
+          "color": "#3d8b8c",
+          "tagline": "Natron and river-washed fine linen",
+          "keeper": "washerman",
+          "hours": [
+            6,
+            20
+          ],
+          "weight": 0.2,
+          "listLabel": "Linen Washing"
+        },
+        "tattoo": {
+          "name": "Henna & Kohl Parlour",
+          "icon": "👁",
+          "color": "#7d4a3a",
+          "tagline": "Sacred kohl, ochre and Nile henna",
+          "keeper": "artisan",
+          "hours": [
+            8,
+            20
+          ],
+          "weight": 0.12,
+          "listLabel": "Sacred Markings"
+        },
+        "cars": {
+          "name": "Chariot & Cart Yard",
+          "icon": "🛞",
+          "color": "#b57a2e",
+          "tagline": "Solar chariots and Nile haulage carts",
+          "keeper": "chariot-wright",
+          "hours": [
+            6,
+            18
+          ],
+          "weight": 0.16,
+          "listLabel": "Chariots & Carts"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -909,7 +966,149 @@
           ],
           "accessoryColor": "#d8a836"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "papyrus",
+        "background": "#b88438",
+        "borderColor": "#f0c869",
+        "textColor": "#fff8e4"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-natural",
+            "name": "Nile Trim",
+            "price": 20,
+            "note": "Natural hair, neatly combed",
+            "hair": {}
+          },
+          {
+            "id": "hair-scribe-crop",
+            "name": "Scribe Crop",
+            "price": 25,
+            "note": "Short and cool in the desert heat",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-priest-shave",
+            "name": "Temple Shave",
+            "price": 30,
+            "note": "Clean-shaven in the Old Kingdom style",
+            "hair": {
+              "crop": 0.85
+            }
+          },
+          {
+            "id": "hair-kohl",
+            "name": "Kohl Black",
+            "price": 50,
+            "note": "Deep obsidian sheen",
+            "hair": {
+              "shade": "#18171c"
+            }
+          },
+          {
+            "id": "hair-henna",
+            "name": "Nile Henna",
+            "price": 65,
+            "note": "Warm reddish-ochre plant dye",
+            "hair": {
+              "shade": "#9e482a"
+            }
+          },
+          {
+            "id": "hair-desert-gold",
+            "name": "Sun Ochre",
+            "price": 75,
+            "note": "Sun-bleached golden tone",
+            "hair": {
+              "shade": "#cfa85c"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-natron",
+            "name": "Natron Linen Wash",
+            "price": 10,
+            "note": "Scrubbed with Nile natron and sun-bleached clean"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-horus",
+            "name": "Eye of Horus",
+            "price": 120,
+            "note": "Protective kohl emblem under the eye",
+            "tattoo": "tear",
+            "mark": "👁"
+          },
+          {
+            "id": "ink-scarab",
+            "name": "Scarab Seal",
+            "price": 160,
+            "note": "Henna scarab on the back of the hands",
+            "tattoo": "anchor",
+            "mark": "🪲"
+          },
+          {
+            "id": "ink-reeds",
+            "name": "Nile Reed Bands",
+            "price": 110,
+            "note": "Woven river-reed bands across the fingers",
+            "tattoo": "bands",
+            "mark": "☰"
+          },
+          {
+            "id": "ink-ra",
+            "name": "Solar Disk",
+            "price": 180,
+            "note": "Mark of Ra at the side of the neck",
+            "tattoo": "star",
+            "mark": "☀"
+          },
+          {
+            "id": "ink-lotus",
+            "name": "Blue Lotus",
+            "price": 240,
+            "note": "Sacred Nile blossom on the throat",
+            "tattoo": "rose",
+            "mark": "🪷"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-papyrus-cart",
+            "name": "Nile Grain & Papyrus Cart",
+            "price": 0,
+            "note": "Sturdy river-valley trade cart",
+            "vehicleId": "papyrus-cart",
+            "paint": "#c9a66b",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-stone-sledge",
+            "name": "Pyramid Limestone Wagon",
+            "price": 1200,
+            "note": "Heavy quarry haulage wagon",
+            "vehicleId": "stone-sledge",
+            "paint": "#b59a72",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-solar-chariot",
+            "name": "Pharaoh's Solar Chariot",
+            "price": 4500,
+            "note": "Swift gilded ceremonial chariot",
+            "vehicleId": "egyptian-chariot",
+            "paint": "#d4a438",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

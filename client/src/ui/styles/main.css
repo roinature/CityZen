@@ -1676,26 +1676,87 @@ body.in-city {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 6px;
+  --rail-pad-y: 8px;
+  --rail-pad-x: 6px;
+  padding: var(--rail-pad-y) var(--rail-pad-x);
   border-radius: 28px;
   max-height: calc(100dvh - 150px);
 }
 
-.build-rail-main {
-  overflow: visible;
+/* Icons swell under the mouse (dockMagnifier.ts), and the rail grows with them. */
+.build-dock > .build-rail {
+  --grow: calc(var(--grow-top, 0px) + var(--grow-bottom, 0px));
+  position: relative;
+  margin-top: calc(-1 * var(--grow-top, 0px));
+  margin-bottom: calc(-1 * var(--grow-bottom, 0px));
+  max-height: calc(100dvh - 150px + var(--grow));
 }
 
-.build-rail-sub,
-.build-rail-leaf {
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-width: none;
+.build-dock > .build-rail:hover {
+  z-index: 1;
+}
+
+.build-dock > .build-rail-main {
+  overflow: visible;
+  padding-top: calc(var(--rail-pad-y) + var(--grow-top, 0px));
+  padding-bottom: calc(var(--rail-pad-y) + var(--grow-bottom, 0px));
+}
+
+.build-dock > .build-rail-sub,
+.build-dock > .build-rail-leaf {
+  padding: var(--grow-top, 0px) 0 var(--grow-bottom, 0px);
   animation: build-rail-in 0.14s ease-out;
 }
 
-.build-rail-sub::-webkit-scrollbar,
-.build-rail-leaf::-webkit-scrollbar {
+/* The scrolling part of a rail, apart from its background so that icons can swell past it. */
+.build-rail-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: inherit;
+  min-height: 0;
+  padding: var(--rail-pad-y) var(--rail-pad-x);
+  border-radius: inherit;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+.build-rail-list::-webkit-scrollbar {
   display: none;
+}
+
+.build-rail-list.is-fitting {
+  overflow: visible;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Room for swollen icons to the right; only the icons themselves catch the pointer there. */
+  .build-rail-list {
+    --overhang: 24px;
+    margin-right: calc(-1 * var(--overhang));
+    padding-right: calc(var(--rail-pad-x) + var(--overhang));
+    pointer-events: none;
+  }
+
+  .build-rail-list:not(.is-fitting) {
+    mask-image: linear-gradient(transparent, #000 var(--rail-pad-y), #000 calc(100% - var(--rail-pad-y)), transparent);
+  }
+
+  .build-rail-list > .tool-round-btn {
+    pointer-events: auto;
+  }
+
+  .build-dock .tool-round-btn:not(.tool-round-btn-sm) {
+    transform-origin: left center;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .build-dock .tool-round-btn:not(.tool-round-btn-sm):hover:not(:active) {
+    transform: none;
+  }
 }
 
 @keyframes build-rail-in {
@@ -1733,6 +1794,7 @@ body.in-city {
 
 .build-tool-anchor {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
 }
@@ -3061,9 +3123,14 @@ body:not(.in-city) .weather-control {
   }
 
   .build-rail {
-    padding: 6px 5px;
+    --rail-pad-y: 6px;
+    --rail-pad-x: 5px;
     gap: 5px;
     max-height: calc(100dvh - 180px);
+  }
+
+  .build-dock > .build-rail {
+    max-height: calc(100dvh - 180px + var(--grow));
   }
 
   .tool-round-btn {

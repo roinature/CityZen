@@ -142,13 +142,130 @@ export type CultureFarmAnimal = typeof CULTURE_FARM_ANIMALS[number];
 export const CULTURE_SHOP_KINDS = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns'] as const;
 export type CultureShopKind = typeof CULTURE_SHOP_KINDS[number];
 
-/** Era-specific store branding overrides (name, icon, colour, tagline, keeper title). */
+/** Visual frame & typography styles for street shop signs over shop doors. */
+export const CULTURE_SHOP_SIGN_STYLES = [
+  'modern',
+  'papyrus',
+  'marble',
+  'terracotta',
+  'noren',
+  'timber',
+  'wood-carved',
+  'saloon',
+  'art-deco',
+  'wartime',
+  'neon',
+  'coral',
+] as const;
+export type CultureShopSignStyle = typeof CULTURE_SHOP_SIGN_STYLES[number];
+
+/** Era-wide shop sign visual styling. */
+export interface CultureShopSignConfig {
+  style?: CultureShopSignStyle;
+  /** Optional default sign background hex color (used when a shop doesn't specify its own color). */
+  background?: string;
+  /** Optional sign border/trim hex color. */
+  borderColor?: string;
+  /** Optional sign lettering hex color. */
+  textColor?: string;
+}
+
+/** Era-specific store branding, availability, hours, sign style, and spawn weight overrides. */
 export interface CultureShopOverride {
+  /** When false, this shop type does not spawn in commercial zones for this culture. */
+  enabled?: boolean;
+  /** Optional relative spawn weight when assigning commercial lots to shop types (must be > 0). */
+  weight?: number;
   name?: string;
   icon?: string;
   color?: string;
   tagline?: string;
   keeper?: string;
+  /** Opening and closing hour (0..24), or null for 24-hour shops. */
+  hours?: readonly [number, number] | null;
+  /** Accessible label for the shop's product list (e.g. "Chariots & Carts"). */
+  listLabel?: string;
+  /** Optional per-shop sign visual style override. */
+  signStyle?: CultureShopSignStyle;
+  /** Optional pack-relative image file (.png/.jpg/.webp/.svg) used as the shop sign banner. */
+  signImage?: string;
+}
+
+/** Era/culture-specific barber service item. */
+export interface CultureBarberItemSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+  hair: {
+    shade?: CultureColorValue;
+    crop?: number;
+  };
+}
+
+/** Era/culture-specific washhouse/laundry service item. */
+export interface CultureLaundryItemSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+}
+
+/** Era/culture-specific tattoo or body-art item. */
+export interface CultureTattooItemSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+  /** Built-in skin tattoo pattern id ('anchor' | 'star' | 'bands' | 'tear' | 'rose'). */
+  tattoo: string;
+  /** Optional glyph/icon shown in the shop list swatch. */
+  mark?: string;
+}
+
+/** Era/culture-specific vehicle sold in the vehicle yard / dealership. */
+export interface CultureVehicleShopItemSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+  /** Vehicle id from this culture's `vehicles` list (or a built-in player car id). */
+  vehicleId: string;
+  /** Swatch & fallback paint color. */
+  paint?: CultureColorValue;
+  /** Optional glyph/icon shown in the shop list swatch. */
+  mark?: string;
+  /** When true, this is the culture's free default vehicle. */
+  default?: boolean;
+}
+
+export const CULTURE_WEAPON_SHAPES = ['bat', 'pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'hk416', 'sniper'] as const;
+export type CultureWeaponShape = typeof CULTURE_WEAPON_SHAPES[number];
+
+export const CULTURE_USABLE_ITEM_IDS = ['item-medkit', 'item-bandage', 'item-energy', 'item-armor'] as const;
+export type CultureUsableItemId = typeof CULTURE_USABLE_ITEM_IDS[number];
+
+/** Era/culture-specific weapon, ammo, or provision item sold in the armoury / gun shop. */
+export interface CultureWeaponShopItemSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+  gun?: CultureWeaponShape;
+  ammoPack?: true;
+  laserUpgrade?: true;
+  consumable?: CultureUsableItemId;
+  quantity?: number;
+  mark?: string;
+}
+
+/** Era/culture-specific catalogs for non-clothing shops (replaces built-in modern items when provided). */
+export interface CultureShopProducts {
+  barber?: CultureBarberItemSpec[];
+  laundry?: CultureLaundryItemSpec[];
+  tattoo?: CultureTattooItemSpec[];
+  cars?: CultureVehicleShopItemSpec[];
+  guns?: CultureWeaponShopItemSpec[];
 }
 
 /** Built-in procedural 3D bone-mounted wearable accessories for era outfits. */
@@ -410,8 +527,12 @@ export interface CultureConfig {
   exclusiveOutfits?: boolean;
   /** Culture-scoped player outfits sold in the clothing store (and starter/shopkeeper attire). */
   outfits?: CultureOutfitSpec[];
-  /** Era-specific store name, icon, colour, tagline, and shopkeeper overrides. */
+  /** Era-wide shop sign visual styling (frame, trim, typography). */
+  shopSign?: CultureShopSignConfig;
+  /** Era-specific store name, icon, colour, tagline, hours, sign style, availability, and shopkeeper overrides. */
   shopOverrides?: Partial<Record<CultureShopKind, CultureShopOverride>>;
+  /** Era-specific product catalogs for barber, laundry, tattoo, vehicle, and armoury/gun shops. */
+  shopProducts?: CultureShopProducts;
   /**
    * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
    * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.
@@ -703,10 +824,85 @@ export function validateCultureConfig(
       }
     }
   }
+  const validSignStyles: ReadonlySet<string> = new Set(CULTURE_SHOP_SIGN_STYLES);
+  if (culture.shopSign?.style !== undefined && !validSignStyles.has(culture.shopSign.style)) {
+    errors.push(`Culture "${tag}": shopSign.style "${culture.shopSign.style}" is not a valid sign style`);
+  }
   const validShopKinds: ReadonlySet<string> = new Set(CULTURE_SHOP_KINDS);
-  for (const kind of Object.keys(culture.shopOverrides ?? {})) {
+  for (const [kind, ov] of Object.entries(culture.shopOverrides ?? {})) {
     if (!validShopKinds.has(kind)) {
       errors.push(`Culture "${tag}": shopOverrides references unknown shop kind "${kind}"`);
+      continue;
+    }
+    if (!ov) continue;
+    if (ov.weight !== undefined && (typeof ov.weight !== 'number' || !Number.isFinite(ov.weight) || ov.weight <= 0)) {
+      errors.push(`Culture "${tag}": shopOverrides["${kind}"].weight must be a positive finite number`);
+    }
+    if (ov.hours !== undefined && ov.hours !== null) {
+      if (
+        !Array.isArray(ov.hours) ||
+        ov.hours.length !== 2 ||
+        typeof ov.hours[0] !== 'number' ||
+        typeof ov.hours[1] !== 'number' ||
+        ov.hours[0] < 0 || ov.hours[0] > 24 ||
+        ov.hours[1] < 0 || ov.hours[1] > 24
+      ) {
+        errors.push(`Culture "${tag}": shopOverrides["${kind}"].hours must be null or [open, close] within 0..24`);
+      }
+    }
+    if (ov.signStyle !== undefined && !validSignStyles.has(ov.signStyle)) {
+      errors.push(`Culture "${tag}": shopOverrides["${kind}"].signStyle "${ov.signStyle}" is not a valid sign style`);
+    }
+    checkFile(ov.signImage, `shopOverrides["${kind}"].signImage`);
+  }
+  if (culture.shopProducts) {
+    const productIds = new Set<string>();
+    const checkProductBase = (p: { id?: string; name?: string; price?: number }, ctx: string) => {
+      if (!p.id || !p.name) {
+        errors.push(`Culture "${tag}": ${ctx} entry missing id or name`);
+      } else if (productIds.has(p.id)) {
+        errors.push(`Culture "${tag}": duplicate shop product id "${p.id}"`);
+      } else {
+        productIds.add(p.id);
+      }
+      if (typeof p.price !== 'number' || !Number.isFinite(p.price) || p.price < 0) {
+        errors.push(`Culture "${tag}": ${ctx} "${p.id ?? '?'}" has invalid price`);
+      }
+    };
+    const knownVehicleIds = new Set((culture.vehicles ?? []).map(v => v.id));
+    const builtinCarIds = new Set(['civic', 'fiesta', 'mini', 'kansai', 'cheetah', 'kawasaki', 'ridgeback', 'longhaul', 'gigant']);
+    const validWeapons: ReadonlySet<string> = new Set(CULTURE_WEAPON_SHAPES);
+    const validUsables: ReadonlySet<string> = new Set(CULTURE_USABLE_ITEM_IDS);
+
+    for (const b of culture.shopProducts.barber ?? []) {
+      checkProductBase(b, 'shopProducts.barber');
+    }
+    for (const l of culture.shopProducts.laundry ?? []) {
+      checkProductBase(l, 'shopProducts.laundry');
+    }
+    for (const t of culture.shopProducts.tattoo ?? []) {
+      checkProductBase(t, 'shopProducts.tattoo');
+      if (!t.tattoo) errors.push(`Culture "${tag}": shopProducts.tattoo "${t.id ?? '?'}" missing tattoo pattern`);
+    }
+    for (const c of culture.shopProducts.cars ?? []) {
+      checkProductBase(c, 'shopProducts.cars');
+      if (!c.vehicleId) {
+        errors.push(`Culture "${tag}": shopProducts.cars "${c.id ?? '?'}" missing vehicleId`);
+      } else if (!knownVehicleIds.has(c.vehicleId) && !builtinCarIds.has(c.vehicleId)) {
+        errors.push(`Culture "${tag}": shopProducts.cars "${c.id ?? '?'}" references unknown vehicleId "${c.vehicleId}"`);
+      }
+    }
+    for (const g of culture.shopProducts.guns ?? []) {
+      checkProductBase(g, 'shopProducts.guns');
+      if (g.gun !== undefined && !validWeapons.has(g.gun)) {
+        errors.push(`Culture "${tag}": shopProducts.guns "${g.id ?? '?'}" references unknown gun "${g.gun}"`);
+      }
+      if (g.consumable !== undefined && !validUsables.has(g.consumable)) {
+        errors.push(`Culture "${tag}": shopProducts.guns "${g.id ?? '?'}" references unknown consumable "${g.consumable}"`);
+      }
+      if (!g.gun && !g.ammoPack && !g.laserUpgrade && !g.consumable) {
+        errors.push(`Culture "${tag}": shopProducts.guns "${g.id ?? '?'}" must define gun, ammoPack, laserUpgrade, or consumable`);
+      }
     }
   }
   checkFile(culture.aqueductModel, 'aqueductModel');

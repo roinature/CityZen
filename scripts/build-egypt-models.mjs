@@ -439,49 +439,22 @@ function buildStoneSledge() {
 }
 
 /** 19. Nile Grain & Papyrus Cart (nose +X). */
-function buildPapyrusCart(isWater = false) {
+function buildPapyrusCart() {
   const g = new THREE.Group();
-  g.name = isWater ? 'egypt-nile-water-cart' : 'egypt-papyrus-cart';
+  g.name = 'egypt-papyrus-cart';
   addWheel(g, 0.58, -1.1, -0.78, 6);
   addWheel(g, 0.58, -1.1, 0.78, 6);
   addBox(g, 1.95, 0.12, 1.32, MAT.timber, -1.1, 0.56, 0);
-  if (isWater) {
-    // Large turquoise-painted terracotta water jars for fire fighting
-    for (const ax of [-1.55, -1.1, -0.65]) {
-      for (const az of [-0.3, 0.3]) {
-        addCyl(g, 0.2, 0.14, 0.65, MAT.turquoise, ax, 0.68, az, 10);
-      }
-    }
-  } else {
-    // Bundled golden reed & grain sheaves
-    addBox(g, 1.65, 0.58, 1.12, MAT.reed, -1.1, 0.68, 0);
-    addBox(g, 1.15, 0.42, 0.92, MAT.linen, -1.1, 1.26, 0);
-  }
+  // Bundled golden reed & grain sheaves
+  addBox(g, 1.65, 0.58, 1.12, MAT.reed, -1.1, 0.68, 0);
+  addBox(g, 1.15, 0.42, 0.92, MAT.linen, -1.1, 1.26, 0);
   addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, -0.34);
   addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, 0.34);
   addHorse(g, 1.22, 0, MAT.horseCream);
   return g;
 }
 
-/** 20. Healer's Canopy Cart (serviceRole: 'ambulance', nose +X). */
-function buildHealerCart() {
-  const g = new THREE.Group();
-  g.name = 'egypt-healer-cart';
-  addWheel(g, 0.52, -1.65, -0.76, 6);
-  addWheel(g, 0.52, -1.65, 0.76, 6);
-  addWheel(g, 0.42, -0.45, -0.76, 6);
-  addWheel(g, 0.42, -0.45, 0.76, 6);
-  addBox(g, 2.05, 0.12, 1.28, MAT.timber, -1.08, 0.5, 0);
-  addBox(g, 1.55, 0.55, 1.24, MAT.linen, -1.35, 0.62, 0);
-  for (const [cx, cz] of [[-2.05, -0.58], [-2.05, 0.58], [-0.65, -0.58], [-0.65, 0.58]]) {
-    addCyl(g, 0.035, 0.035, 0.95, MAT.gold, cx, 1.15, cz, 6);
-  }
-  addBox(g, 1.68, 0.1, 1.36, MAT.turquoise, -1.35, 2.08, 0);
-  addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, -0.34);
-  addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, 0.34);
-  addHorse(g, 1.25, 0, MAT.horseCream);
-  return g;
-}
+// 20. The Nile Water-Bearer Cart and the Healer's Canopy Cart are built by build-egypt-carts.mjs.
 
 /** 21. Royal Solar Barque (bow +X, waterline Y=0). */
 function buildSolarBarque() {
@@ -558,10 +531,8 @@ async function main() {
   await exportGlb(buildPalmOasis(), 'palm-oasis.glb');
   await exportGlb(buildEgyptianChariot(false), 'egyptian-chariot.glb');
   await exportGlb(buildStoneSledge(), 'stone-sledge.glb');
-  await exportGlb(buildPapyrusCart(false), 'papyrus-cart.glb');
+  await exportGlb(buildPapyrusCart(), 'papyrus-cart.glb');
   await exportGlb(buildEgyptianChariot(true), 'medjay-chariot.glb');
-  await exportGlb(buildPapyrusCart(true), 'nile-water-cart.glb');
-  await exportGlb(buildHealerCart(), 'imhotep-litter.glb');
   await exportGlb(buildSolarBarque(), 'solar-barque.glb');
   await exportGlb(buildPapyrusFelucca(), 'papyrus-felucca.glb');
 }

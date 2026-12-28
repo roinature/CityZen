@@ -1014,14 +1014,81 @@
       "shopOverrides": {
         "clothes": {
           "name": "Metropolis Haberdashery",
+          "icon": "🎩",
+          "color": "#c29b48",
           "tagline": "Tailored wool, fedoras and evening wear",
           "keeper": "haberdasher",
-          "color": "#c29b48"
+          "hours": [
+            9,
+            20
+          ],
+          "weight": 0.26,
+          "listLabel": "Haberdashery"
         },
         "barber": {
           "name": "Grand Hotel Barber",
+          "icon": "✂",
+          "color": "#9c3a3a",
           "tagline": "Slick pomade and razor shaves",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            8,
+            20
+          ],
+          "weight": 0.18,
+          "listLabel": "Pomade & Shaves"
+        },
+        "laundry": {
+          "name": "Steam Pressing Co.",
+          "icon": "🧺",
+          "color": "#367d7d",
+          "tagline": "Pressed collars and spotless evening wear",
+          "keeper": "presser",
+          "hours": [
+            7,
+            21
+          ],
+          "weight": 0.16,
+          "listLabel": "Dry Cleaning"
+        },
+        "tattoo": {
+          "name": "Harbour Ink Parlour",
+          "icon": "✒",
+          "color": "#66458f",
+          "tagline": "Classic 1920s flash and maritime ink",
+          "keeper": "tattooist",
+          "hours": [
+            12,
+            24
+          ],
+          "weight": 0.1,
+          "listLabel": "Flash Ink"
+        },
+        "cars": {
+          "name": "Deco Motor Showroom",
+          "icon": "🚗",
+          "color": "#b88930",
+          "tagline": "Touring sedans and Gatsby roadsters",
+          "keeper": "showroom dealer",
+          "hours": [
+            9,
+            19
+          ],
+          "weight": 0.18,
+          "listLabel": "Motorcars"
+        },
+        "guns": {
+          "name": "Sporting Arms & Vault",
+          "icon": "🔫",
+          "color": "#4f5761",
+          "tagline": "Sidearms, Thompsons and bodyguard gear",
+          "keeper": "armourer",
+          "hours": [
+            10,
+            22
+          ],
+          "weight": 0.12,
+          "listLabel": "Arms & Gear"
         }
       },
       "outfits": [
@@ -1098,7 +1165,226 @@
           ],
           "accessoryColor": "#16181e"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "art-deco",
+        "background": "#1e222b",
+        "borderColor": "#e2be67",
+        "textColor": "#f8e9be"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-pomade",
+            "name": "Pomade Side-Part",
+            "price": 25,
+            "note": "Slicked back for the jazz club",
+            "hair": {}
+          },
+          {
+            "id": "hair-jazz-crop",
+            "name": "Jazz Crop",
+            "price": 32,
+            "note": "Short tapered sides",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-razor-buzz",
+            "name": "Razor Close Cut",
+            "price": 30,
+            "note": "Clipped close",
+            "hair": {
+              "crop": 0.8
+            }
+          },
+          {
+            "id": "hair-patent",
+            "name": "Patent Black",
+            "price": 60,
+            "note": "Glossy midnight black",
+            "hair": {
+              "shade": "#16161a"
+            }
+          },
+          {
+            "id": "hair-champagne",
+            "name": "Champagne Blond",
+            "price": 85,
+            "note": "Roaring Twenties gold",
+            "hair": {
+              "shade": "#dec078"
+            }
+          },
+          {
+            "id": "hair-platinum",
+            "name": "Platinum Silver",
+            "price": 90,
+            "note": "Silver-screen sheen",
+            "hair": {
+              "shade": "#c4c7cc"
+            }
+          },
+          {
+            "id": "hair-auburn",
+            "name": "Auburn Copper",
+            "price": 75,
+            "note": "Rich mahogany red",
+            "hair": {
+              "shade": "#a3462a"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-steam-press",
+            "name": "Steam Press & Dry Clean",
+            "price": 15,
+            "note": "Crisp lapels and spotless silk"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-harbour",
+            "name": "Harbour Anchor",
+            "price": 150,
+            "note": "Back of the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-compass",
+            "name": "Compass Star",
+            "price": 180,
+            "note": "Side of the neck",
+            "tattoo": "star",
+            "mark": "★"
+          },
+          {
+            "id": "ink-deco",
+            "name": "Deco Bands",
+            "price": 120,
+            "note": "Across the fingers",
+            "tattoo": "bands",
+            "mark": "☰"
+          },
+          {
+            "id": "ink-noir",
+            "name": "Noir Tear",
+            "price": 90,
+            "note": "Under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-speakeasy",
+            "name": "Speakeasy Rose",
+            "price": 310,
+            "note": "On the throat",
+            "tattoo": "rose",
+            "mark": "🌹"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-delivery-van",
+            "name": "1920s Panel Delivery Van",
+            "price": 0,
+            "note": "Trusty city delivery motorvan",
+            "vehicleId": "delivery-van",
+            "paint": "#3a4f5e",
+            "mark": "🚗",
+            "default": true
+          },
+          {
+            "id": "veh-touring-sedan",
+            "name": "1920s Touring Sedan",
+            "price": 4500,
+            "note": "Polished brass-era touring car",
+            "vehicleId": "touring-sedan",
+            "paint": "#243040",
+            "mark": "🚗"
+          },
+          {
+            "id": "veh-gatsby-roadster",
+            "name": "Gatsby Luxury Roadster",
+            "price": 14000,
+            "note": "Long-hood gilded grand tourer",
+            "vehicleId": "gatsby-roadster",
+            "paint": "#d4a846",
+            "mark": "🚗"
+          }
+        ],
+        "guns": [
+          {
+            "id": "gun-ash-slugger",
+            "name": "Ash Slugger",
+            "price": 80,
+            "note": "Ballpark hardwood bat · melee",
+            "gun": "bat",
+            "mark": "🏏"
+          },
+          {
+            "id": "gun-pocket-auto",
+            "name": "Pocket Automatic",
+            "price": 420,
+            "note": "Compact .32 sidearm",
+            "gun": "pistol",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-detective-rev",
+            "name": "Detective Revolver",
+            "price": 650,
+            "note": "Snub-nose six-shooter",
+            "gun": "revolver",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-tommy",
+            "name": "Chicago Typewriter",
+            "price": 1450,
+            "note": "Drum-fed 1920s submachine gun",
+            "gun": "smg",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-trench",
+            "name": "Trench Shotgun",
+            "price": 1050,
+            "note": "12-gauge pump action",
+            "gun": "shotgun",
+            "mark": "🔫"
+          },
+          {
+            "id": "ammo-shells",
+            "name": "Box of Cartridges",
+            "price": 90,
+            "note": "Refills reserve ammo for every gun you own",
+            "ammoPack": true,
+            "mark": "📦"
+          },
+          {
+            "id": "buy-firstaid-tin",
+            "name": "First-Aid Tin",
+            "price": 110,
+            "note": "Restores +50 health from the wheel (Tab)",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "buy-gauze",
+            "name": "Gauze Rolls (×2)",
+            "price": 70,
+            "note": "Two sterile wraps · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          }
+        ]
+      }
     }
   ]
 }

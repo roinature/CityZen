@@ -1,0 +1,146 @@
+# CityZen Age of Pyramids DLC: the Healer's Canopy Cart (the ambulance; its file keeps the name imhotep-litter).
+# Z up here, Y up in the GLB. Nose +X, ground at z=0, X from -2.19 to 2.325 like the first version of the cart.
+# This script models the cart and the harness. scripts/build-egypt-carts.mjs adds the painted horse and merges
+# the parts by surface: `npm run dlc:egypt-carts`. The harness is the one in nile-water-cart.pipe.
+
+# The game's own farm horse; the build passes it in the walking pose it uses. Only the harness is cut from it.
+HORSE = "../../../client/public/models/livestock/horse.glb"
+HS = 2.033                 # its scale and place match HORSE_SCALE and this cart's horseX in the build script
+HX = 1.3085
+
+CEDAR = "#7a5130"
+CEDAR2 = "#6a4427"
+CEDAR3 = "#8a6039"
+DARK = "#4a2f1c"
+LEATHER = "#6b3a22"
+GOLD = "#d9b048"
+TURQ = "#2d9ca8"
+LAPIS = "#1e4e79"
+LINEN = "#f0e7d4"
+REED = "#cab068"
+WATER = "#2496b5"
+
+def wood(p, c) = mat(p, "matte", color=c, metallic=0.0, roughness=0.88)
+def glaze(p, c) = mat(p, "glaze", color=c, metallic=0.05, roughness=0.38)
+def gilt(p) = mat(p, "gilt", color=GOLD, metallic=0.65, roughness=0.32)
+
+# --- Four wheels: larger at the back ---
+WY = 0.735
+def place(p, x, r) = p | rot(90,0,0) | move(x,WY,r) | mirror(y)
+def felloe(r) = revolve([(r-0.10,-0.03),(r-0.03,-0.03),(r-0.03,0.03),(r-0.10,0.03),(r-0.10,-0.03)], segs=16) | smooth(35)
+def tyre(r) = revolve([(r-0.04,-0.038),(r,-0.032),(r,0.032),(r-0.04,0.038),(r-0.04,-0.038)], segs=16) | smooth(35)
+def spokes(r) = join([tube([(0.045*cos(radians(a)),0.045*sin(radians(a)),0),((r-0.08)*cos(radians(a)),(r-0.08)*sin(radians(a)),0)], [0.034,0.022], segs=4) for a in range(0,360,60)])
+_hub = revolve([(0,-0.04),(0.08,-0.04),(0.08,0.03),(0.065,0.08),(0,0.08)], segs=10) | smooth(35)
+_cap = revolve([(0,0.035),(0.068,0.035),(0.056,0.07),(0.026,0.085),(0,0.085)], segs=10) | smooth(40)
+def caps(x, r) = join(_cap | rot(90,0,0) | move(x,-WY,r), _cap | rot(-90,0,0) | move(x,WY,r))
+BX = -1.62
+BR = 0.52
+FX = -0.50
+FR = 0.42
+felloe_back = place(felloe(BR),BX,BR) | wood(CEDAR3)
+tyre_back = place(tyre(BR),BX,BR) | wood(DARK)
+spokes_back = place(spokes(BR),BX,BR) | wood(CEDAR)
+hub_back = place(_hub,BX,BR) | wood(CEDAR2)
+cap_back = caps(BX,BR) | gilt()
+group("axle-1", ["felloe_back","tyre_back","spokes_back","hub_back","cap_back"], pivot=(BX,0,BR))   # rolls about its pivot
+felloe_front = place(felloe(FR),FX,FR) | wood(CEDAR3)
+tyre_front = place(tyre(FR),FX,FR) | wood(DARK)
+spokes_front = place(spokes(FR),FX,FR) | wood(CEDAR)
+hub_front = place(_hub,FX,FR) | wood(CEDAR2)
+cap_front = caps(FX,FR) | gilt()
+group("axle-2", ["felloe_front","tyre_front","spokes_front","hub_front","cap_front"], pivot=(FX,0,FR))   # rolls about its pivot
+
+# --- Bed: axles on bolsters, side beams, planks in three tones ---
+axles = join(box(0.09,1.32,0.09, at=(BX,0,BR)), box(0.09,1.32,0.09, at=(FX,0,FR)), box(0.12,0.9,0.13, at=(FX,0,0.51))) | wood(CEDAR2)
+beams = box(1.98, 0.08, 0.10, at=[(-1.10,-0.54,0.60),(-1.10,0.54,0.60)]) | wood(CEDAR2)
+def plank(i) = box(0.213, 1.16, 0.035, at=(-1.98+0.22*i, 0, 0.665))
+planks_a = join([plank(i) for i in (0,3,6)]) | wood(CEDAR)
+planks_b = join([plank(i) for i in (1,4,7)]) | wood(CEDAR3)
+planks_c = join([plank(i) for i in (2,5,8)]) | wood("#74492a")
+
+# --- Low sides: whitewashed panels in a cedar frame, with a turquoise and gold frieze ---
+panels = box(1.44, 0.03, 0.24, at=[(-1.36,-0.555,0.80),(-1.36,0.555,0.80)]) | wood(LINEN)
+frieze = box(1.44, 0.036, 0.055, at=[(-1.36,-0.556,0.90),(-1.36,0.556,0.90)]) | glaze(TURQ)
+lozenges = join([box(0.052,0.042,0.052) | rot(0,45,0) | move(-1.96+0.2*i,y,0.79) for i in range(7) for y in (-0.555,0.555)]) | glaze(LAPIS)
+rails = join([tube([(-2.10,y,0.95),(-0.60,y,0.95)], 0.03, segs=6) for y in (-0.555,0.555)]) | wood(CEDAR3)
+tailboard = box(0.03, 1.08, 0.24, at=(-2.065,0,0.80)) | wood(CEDAR)
+
+# --- The litter: a lion-footed couch with a mattress, a bolster and a folded blanket ---
+couch = box(1.22, 0.66, 0.05, at=(-1.40,0,0.90)) | wood(CEDAR2)
+couch_legs = box(0.06, 0.06, 0.20, at=[(x,y,0.78) for x in (-1.96,-0.84) for y in (-0.28,0.28)]) | gilt()
+mattress = box(1.18, 0.62, 0.10, at=(-1.40,0,0.97)) | bevel(top_rim, 0.03) | wood(LINEN)
+bolster = cyl(0.085, 0.54, axis=y, segs=10, at=(-1.87,0,1.085)) | smooth(40) | wood("#e4d6b8")
+blanket = box(0.42, 0.68, 0.13, at=(-1.08,0,0.975)) | bevel(top_rim, 0.03) | glaze(TURQ)
+blanket_hem = box(0.045, 0.69, 0.14, at=[(-1.265,0,0.975),(-0.895,0,0.975)]) | bevel(top_rim, 0.03) | gilt()
+
+# --- Canopy: gilded lotus posts, a bowed turquoise cloth and a scalloped linen valance ---
+CX = -1.35
+PX = [-2.02,-0.68]
+_post = revolve([(0,0.68),(0.036,0.68),(0.022,0.95),(0.022,1.84),(0.058,1.98),(0,1.98)], segs=8) | smooth(40)
+posts = join([_post | move(x,y,0) for x in PX for y in (-0.555,0.555)]) | gilt()
+def bow(y) = 2.17 - 0.15*(y/0.68)**2
+CY = linspace(-0.68, 0.68, 9)
+CYR = [-y for y in CY]
+canopy = extrude2d([(y,bow(y)) for y in CY] + [(y,bow(y)-0.035) for y in CYR], -0.835, 0.835) | rot(90,0,90) | move(CX,0,0) | smooth(40) | glaze(TURQ)
+def stripe(x, w) = extrude2d([(y*1.004,bow(y)+0.009) for y in CY] + [(y*1.004,bow(y)-0.045) for y in CYR], -w, w) | rot(90,0,90) | move(x,0,0) | smooth(40)
+stripes = join([stripe(x, 0.05) for x in (-1.77,-0.93)]) | wood(LINEN)
+hems = join([stripe(x, 0.022) for x in (CX-0.818, CX+0.818)]) | gilt()
+def scallop(n, w) = [(-w/2,0)] + [p for i in range(n) for p in ((-w/2+w*(i+0.2)/n,-0.085),(-w/2+w*(i+0.5)/n,-0.12),(-w/2+w*(i+0.8)/n,-0.085),(-w/2+w*(i+1)/n,-0.03))] + [(w/2,0)]
+_side = extrude2d(scallop(8,1.62), -0.008, 0.008) | rot(90,0,0)
+valance = join(_side | move(CX,-0.668,2.015), _side | move(CX,0.668,2.015)) | wood(LINEN)
+edge = box(1.65, 0.03, 0.03, at=[(CX,-0.672,2.022),(CX,0.672,2.022)]) | gilt()
+crossbeams = join([tube([(x,-0.62,1.985),(x,0.62,1.985)], 0.024, segs=6) for x in PX]) | wood(CEDAR3)
+
+# Linen curtains gathered to the back posts.
+def curtain(y) = revolve([(0,0.99),(0.105,0.99),(0.085,1.12),(0.036,1.32),(0.07,1.55),(0.10,1.80),(0.105,1.96),(0,1.96)], segs=10) | smooth(50) | scale(1,0.55,1) | move(-1.95,y,0)
+curtains = join(curtain(-0.545), curtain(0.545)) | wood(LINEN)
+sashes = join([cyl(0.045, 0.05, segs=8) | scale(1,0.75,1) | move(-1.95,y,1.32) for y in (-0.545,0.545)]) | glaze(TURQ)
+
+# --- The healer's place at the front: a painted medicine chest, jars and rolled bandages ---
+chest = box(0.30, 0.46, 0.27, at=(-0.40,-0.24,0.815)) | wood(CEDAR3)
+chest_lid = box(0.33, 0.49, 0.05, at=(-0.40,-0.24,0.97)) | bevel(top_rim, 0.02) | glaze(LAPIS)
+chest_bands = box(0.306, 0.035, 0.275, at=[(-0.40,-0.41,0.815),(-0.40,-0.07,0.815)]) | gilt()
+_jar = revolve([(0,0),(0.05,0),(0.085,0.10),(0.08,0.16),(0.042,0.21),(0.058,0.245),(0,0.245)], segs=10) | smooth(45)
+jar_a = _jar | move(-0.47,0.12,0.68) | glaze(TURQ)
+jar_b = _jar | move(-0.30,0.19,0.68) | glaze(LAPIS)
+jar_c = _jar | move(-0.47,0.31,0.68) | glaze("#35aab4")
+bandages = join([cyl(0.05, 0.17, axis=x, segs=9, at=p) for p in ((-0.30,0.38,0.733),(-0.30,0.485,0.733),(-0.30,0.432,0.822))]) | smooth(40) | wood(LINEN)
+# The rail the reins are tied to.
+rein_rail = join(tube([(-0.17,-0.50,1.065),(-0.17,0.50,1.065)], 0.022, segs=6), box(0.045,0.045,0.38, at=(-0.17,-0.46,0.87)), box(0.045,0.045,0.38, at=(-0.17,0.46,0.87))) | wood(CEDAR3)
+rail_ends = icosphere(0.036, 0, at=[(-0.17,-0.50,1.065),(-0.17,0.50,1.065)]) | gilt()
+# A gilded ankh, the sign of life, on each side, below the front of the canopy.
+_loop = [(0.062*sin(radians(a))*0.72, 0.165+0.062*(1-cos(radians(a)))*1.05) for a in range(0,360,60)]
+_ankh = join(tube([(p[0],0,p[1]) for p in _loop] + [(_loop[0][0],0,_loop[0][1])], 0.016, segs=4), box(0.034,0.026,0.18, at=(0,0,0.085)), box(0.15,0.026,0.034, at=(0,0,0.155)))
+ankhs = join(_ankh | move(-0.68,-0.592,1.22), _ankh | move(-0.68,0.592,1.22)) | gilt()
+
+# --- The hitch: a tongue under the bed, and a crossbar that turns on its pin ---
+# The game bends the vehicle here: all of joint-horse turns about the pin, against the rest of the cart.
+HINGE = 0.06
+tongue = join(box(0.62, 0.13, 0.05, at=(-0.20,0,0.543)), box(0.09, 0.98, 0.09, at=(-0.30,0,0.605))) | wood(CEDAR2)
+pin = cyl(0.034, 0.15, segs=8, at=(HINGE,0,0.585)) | gilt()
+
+# --- Shafts, bent up from the bed to the horse's shoulders ---
+SH = spline([(HINGE-0.03,0.365,0.595),(0.20,0.36,0.66),(0.55,0.34,0.80),(1.08,0.315,0.92),(1.65,0.30,0.955)], 2)
+shafts = tube(SH, [0.036-0.012*i/(len(SH)-1) for i in range(len(SH))], segs=6) | smooth(60) | mirror(y) | wood(CEDAR3)
+shaft_tips = icosphere(0.042, 0, at=[(1.66,0.30,0.956),(1.66,-0.30,0.956)]) | gilt()
+crossbar = tube([(HINGE,-0.40,0.595),(HINGE,0.40,0.595)], 0.028, segs=6) | wood(CEDAR2)
+lashings = join([cyl(0.042, 0.07, axis=x, segs=8, at=(HINGE,y,0.597)) for y in (-0.365,0.365)]) | wood(REED)
+
+# --- Harness, cut from the horse's own skin so that it lies on it ---
+_horse = load(HORSE) | scale(HS) | move(HX,0,0)
+_skin = _horse | offset(0.014)
+_skin2 = _horse | offset(0.024)
+def slab(t, h, x, z, a) = box(t, 1, h) | rot(0,a,0) | move(x,0,z)
+cloth_pad = _skin * box(0.30, 1, 0.40, at=(1.25,0,1.10)) | smooth(40) | wood(TURQ)
+girth = _skin2 * box(0.065, 1, 0.80, at=(1.25,0,0.92)) | smooth(40) | wood(LEATHER)
+collar = _skin2 * slab(0.085, 0.80, 1.63, 1.12, -48) | smooth(40) | gilt()
+collar_trim = _skin * slab(0.16, 0.80, 1.63, 1.12, -48) | smooth(40) | wood(LAPIS)
+noseband = _skin * slab(0.035, 0.34, 2.20, 1.41, 35) | smooth(40) | wood(LEATHER)
+browband = _skin * slab(0.035, 0.42, 2.015, 1.50, 15) | smooth(40) | wood(LEATHER)
+tugs = cyl(0.045, 0.06, axis=x, segs=8, at=[(1.25,0.312,0.935),(1.25,-0.312,0.935)]) | wood(LEATHER)
+REIN = [(2.19,0.075,1.385),(1.93,0.125,1.36),(1.65,0.185,1.27),(1.43,0.185,1.22),(1.25,0.15,1.215),(0.60,0.16,1.225),(HINGE,0.045,1.205)]
+reins = tube(REIN, 0.01, segs=3) | mirror(y) | wood(LEATHER)
+# The reins meet in a ring over the hinge, so that they hold together however the cart bends.
+rein_ring = cyl(0.062, 0.03, segs=10, at=(HINGE,0,1.205)) | gilt()
+rein_ends = tube([(HINGE,0.045,1.205),(-0.17,0.20,1.075)], 0.01, segs=3) | mirror(y) | wood(LEATHER)
+group("joint-horse", ["shafts","shaft_tips","crossbar","lashings","cloth_pad","girth","collar","collar_trim","noseband","browband","tugs","reins","rein_ring"], pivot=(HINGE,0,0))

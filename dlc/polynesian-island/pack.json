@@ -791,14 +791,71 @@
       "shopOverrides": {
         "clothes": {
           "name": "Tapa Cloth Hut",
+          "icon": "🌺",
+          "color": "#2d8c7c",
           "tagline": "Barkcloth wraps and fresh island lei",
           "keeper": "tapa maker",
-          "color": "#2d8c7c"
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.26,
+          "listLabel": "Tapa & Lei"
         },
         "barber": {
           "name": "Lagoon Grooming",
-          "tagline": "Island cuts and flower crowns",
-          "keeper": "stylist"
+          "icon": "✂",
+          "color": "#c46542",
+          "tagline": "Island cuts and coconut-oil care",
+          "keeper": "stylist",
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.18,
+          "listLabel": "Island Cuts"
+        },
+        "laundry": {
+          "name": "Stream Washhouse",
+          "icon": "🌊",
+          "color": "#2c8da6",
+          "tagline": "Fresh mountain stream and coconut oil",
+          "keeper": "attendant",
+          "hours": [
+            6,
+            20
+          ],
+          "weight": 0.16,
+          "listLabel": "Washing"
+        },
+        "tattoo": {
+          "name": "Tatau Master’s Hale",
+          "icon": "❖",
+          "color": "#523e6b",
+          "tagline": "Sacred bone-comb tatau patterns",
+          "keeper": "tatau master",
+          "hours": [
+            8,
+            20
+          ],
+          "weight": 0.24,
+          "listLabel": "Tatau Patterns"
+        },
+        "cars": {
+          "name": "Cart & Trade Yard",
+          "icon": "🛞",
+          "color": "#b57c35",
+          "tagline": "Bamboo handcarts and island trade wagons",
+          "keeper": "cart-maker",
+          "hours": [
+            6,
+            18
+          ],
+          "weight": 0.16,
+          "listLabel": "Island Carts"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -879,7 +936,149 @@
           ],
           "accessoryColor": "#e6b836"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "wood-carved",
+        "background": "#2d7c6e",
+        "borderColor": "#e6c785",
+        "textColor": "#fff8e8"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-island",
+            "name": "Island Trim",
+            "price": 18,
+            "note": "Coconut-oiled and neatly trimmed",
+            "hair": {}
+          },
+          {
+            "id": "hair-wayfinder",
+            "name": "Wayfinder Crop",
+            "price": 24,
+            "note": "Short for open-ocean voyages",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-close",
+            "name": "Lagoon Close Cut",
+            "price": 24,
+            "note": "Cool and salt-ready",
+            "hair": {
+              "crop": 0.8
+            }
+          },
+          {
+            "id": "hair-volcanic",
+            "name": "Volcanic Black",
+            "price": 45,
+            "note": "Glossy candlenut-oil black",
+            "hair": {
+              "shade": "#16161a"
+            }
+          },
+          {
+            "id": "hair-sunlit",
+            "name": "Sun-Tipped Chestnut",
+            "price": 60,
+            "note": "Salt-and-sun warm brown",
+            "hair": {
+              "shade": "#6e472d"
+            }
+          },
+          {
+            "id": "hair-coral",
+            "name": "Coral Red",
+            "price": 70,
+            "note": "Red-earth hibiscus tint",
+            "hair": {
+              "shade": "#a8442c"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-stream",
+            "name": "Stream Rinse & Scent",
+            "price": 8,
+            "note": "Rinsed in clear stream water and scented with tiare"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-hook",
+            "name": "Wayfinder Hook",
+            "price": 140,
+            "note": "Prosperity hook on the back of the hands",
+            "tattoo": "anchor",
+            "mark": "🪝"
+          },
+          {
+            "id": "ink-compass",
+            "name": "Star Compass",
+            "price": 180,
+            "note": "Navigator’s star on the neck",
+            "tattoo": "star",
+            "mark": "✦"
+          },
+          {
+            "id": "ink-mana",
+            "name": "Mana Bands",
+            "price": 120,
+            "note": "Geometric tatau bands across the fingers",
+            "tattoo": "bands",
+            "mark": "❖"
+          },
+          {
+            "id": "ink-ocean",
+            "name": "Ocean Drop",
+            "price": 90,
+            "note": "Kukui-soot drop under the eye",
+            "tattoo": "tear",
+            "mark": "🌊"
+          },
+          {
+            "id": "ink-hibiscus",
+            "name": "Hibiscus Crest",
+            "price": 260,
+            "note": "Ceremonial island blossom on the throat",
+            "tattoo": "rose",
+            "mark": "🌺"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-bamboo-handcart",
+            "name": "Bamboo Handcart",
+            "price": 0,
+            "note": "Light woven-bamboo village cart",
+            "vehicleId": "bamboo-handcart",
+            "paint": "#b59656",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-coconut-ox-cart",
+            "name": "Coconut Ox Cart",
+            "price": 1100,
+            "note": "Sturdy island harvest cart",
+            "vehicleId": "coconut-ox-cart",
+            "paint": "#8a6239",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-tapa-trade-wagon",
+            "name": "Tapa Trade Wagon",
+            "price": 2800,
+            "note": "Canopied coastal trade wagon",
+            "vehicleId": "tapa-trade-wagon",
+            "paint": "#2d8c7c",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

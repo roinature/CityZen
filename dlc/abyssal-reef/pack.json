@@ -945,14 +945,72 @@
       "shopOverrides": {
         "clothes": {
           "name": "Bathysphere Outfitter",
+          "icon": "🤿",
+          "color": "#0e7490",
           "tagline": "Pressure suits, dive rigs and coral weave",
           "keeper": "dive outfitter",
-          "color": "#0e7490"
+          "hours": null,
+          "weight": 0.26,
+          "listLabel": "Dive Suits"
         },
         "barber": {
           "name": "Reef Grooming",
+          "icon": "✂",
+          "color": "#1b8a99",
           "tagline": "Salt-proof cuts for colony life",
-          "keeper": "stylist"
+          "keeper": "stylist",
+          "hours": [
+            7,
+            22
+          ],
+          "weight": 0.16,
+          "listLabel": "Reef Cuts"
+        },
+        "laundry": {
+          "name": "Salt-Flush Decon",
+          "icon": "🫧",
+          "color": "#22a699",
+          "tagline": "Desalination rinse and seal inspection",
+          "keeper": "decon tech",
+          "hours": null,
+          "weight": 0.16,
+          "listLabel": "Decon Rinse"
+        },
+        "tattoo": {
+          "name": "Biolum Ink Studio",
+          "icon": "✦",
+          "color": "#5c6bc0",
+          "tagline": "Deep-sea phosphorescent coral ink",
+          "keeper": "bio-artist",
+          "hours": [
+            10,
+            24
+          ],
+          "weight": 0.14,
+          "listLabel": "Biolum Ink"
+        },
+        "cars": {
+          "name": "Submersible Bay",
+          "icon": "🫧",
+          "color": "#0e8aa8",
+          "tagline": "Personal mini-subs and glass bathyspheres",
+          "keeper": "dock engineer",
+          "hours": [
+            6,
+            22
+          ],
+          "weight": 0.16,
+          "listLabel": "Submersibles"
+        },
+        "guns": {
+          "name": "Reef Security Locker",
+          "icon": "🛡",
+          "color": "#3b6978",
+          "tagline": "Colony defense gear and emergency dive meds",
+          "keeper": "security chief",
+          "hours": null,
+          "weight": 0.12,
+          "listLabel": "Security Gear"
         }
       },
       "outfits": [
@@ -1029,7 +1087,227 @@
           "accessoryColor": "#d8a836",
           "scuba": true
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "coral",
+        "background": "#0b3b4c",
+        "borderColor": "#48e5d8",
+        "textColor": "#e6fffe"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-saltproof",
+            "name": "Salt-Proof Trim",
+            "price": 25,
+            "note": "Easy under a pressure helmet",
+            "hair": {}
+          },
+          {
+            "id": "hair-dive-crop",
+            "name": "Dive-Helm Crop",
+            "price": 30,
+            "note": "Short and seal-friendly",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-hydro-buzz",
+            "name": "Hydro Buzz",
+            "price": 30,
+            "note": "Ultra-short colony cut",
+            "hair": {
+              "crop": 0.82
+            }
+          },
+          {
+            "id": "hair-abyssal",
+            "name": "Abyssal Black",
+            "price": 60,
+            "note": "Deep trench black",
+            "hair": {
+              "shade": "#141820"
+            }
+          },
+          {
+            "id": "hair-seafoam",
+            "name": "Seafoam Silver",
+            "price": 85,
+            "note": "Pearly deep-sea silver",
+            "hair": {
+              "shade": "#c2d4d8"
+            }
+          },
+          {
+            "id": "hair-coral-red",
+            "name": "Coral Red",
+            "price": 80,
+            "note": "Warm reef-coral tint",
+            "hair": {
+              "shade": "#c44d3c"
+            }
+          },
+          {
+            "id": "hair-biolum",
+            "name": "Biolum Cyan",
+            "price": 110,
+            "note": "Glowing reef-cyan dye",
+            "hair": {
+              "shade": "#26d9cf"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-desal",
+            "name": "Desalination Flush & Seal",
+            "price": 15,
+            "note": "Brine flushed and pressure gaskets cleaned"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-deep-anchor",
+            "name": "Deep Anchor",
+            "price": 160,
+            "note": "Biolum ink on the back of the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-sea-star",
+            "name": "Sea Star",
+            "price": 190,
+            "note": "Glowing star on the neck",
+            "tattoo": "star",
+            "mark": "✦"
+          },
+          {
+            "id": "ink-tide-bands",
+            "name": "Tide Bands",
+            "price": 130,
+            "note": "Current lines across the fingers",
+            "tattoo": "bands",
+            "mark": "〰"
+          },
+          {
+            "id": "ink-abyss-drop",
+            "name": "Abyssal Drop",
+            "price": 95,
+            "note": "Phosphor drop under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-sea-rose",
+            "name": "Sea-Rose",
+            "price": 320,
+            "note": "Coral blossom on the throat",
+            "tattoo": "rose",
+            "mark": "🪸"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-bathysphere",
+            "name": "Glass Bathysphere",
+            "price": 0,
+            "note": "Panoramic deep-sea colony pod",
+            "vehicleId": "glass-bathysphere",
+            "paint": "#0e7490",
+            "mark": "🫧",
+            "default": true
+          },
+          {
+            "id": "veh-mini-sub",
+            "name": "Mini-Sub Pod",
+            "price": 14000,
+            "note": "Agile personal reef submersible",
+            "vehicleId": "mini-sub-pod",
+            "paint": "#22a699",
+            "mark": "🫧"
+          }
+        ],
+        "guns": [
+          {
+            "id": "gun-pry-bat",
+            "name": "Salvage Pry-Bar",
+            "price": 110,
+            "note": "Titanium dive tool · melee",
+            "gun": "bat",
+            "mark": "🔧"
+          },
+          {
+            "id": "gun-tranq-pistol",
+            "name": "Dart Sidearm",
+            "price": 520,
+            "note": "Compact colony defense pistol",
+            "gun": "pistol",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-harpoon-carbine",
+            "name": "Harpoon Carbine",
+            "price": 2800,
+            "note": "Precision tactical reef carbine",
+            "gun": "hk416",
+            "mark": "🔫"
+          },
+          {
+            "id": "ammo-reef-pack",
+            "name": "Reef Ammo Pack",
+            "price": 105,
+            "note": "Refills reserve ammo for every gun you own",
+            "ammoPack": true,
+            "mark": "📦"
+          },
+          {
+            "id": "gear-dive-laser",
+            "name": "Green Dive Laser",
+            "price": 240,
+            "note": "High-visibility underwater green laser (L)",
+            "laserUpgrade": true,
+            "mark": "🟢"
+          },
+          {
+            "id": "buy-hyperbaric-med",
+            "name": "Hyperbaric Medkit",
+            "price": 130,
+            "note": "Restores +50 health from the wheel (Tab)",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "buy-seal-bandages",
+            "name": "Seal Bandages (×2)",
+            "price": 80,
+            "note": "Two waterproof wraps · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "buy-o2-stim",
+            "name": "O₂ Boost Stim (×2)",
+            "price": 70,
+            "note": "+15 health & 15s sprint boost each",
+            "consumable": "item-energy",
+            "quantity": 2,
+            "mark": "⚡"
+          },
+          {
+            "id": "buy-pressure-vest",
+            "name": "Pressure Vest",
+            "price": 380,
+            "note": "+50 ballistic armor · halves bullet harm",
+            "consumable": "item-armor",
+            "quantity": 1,
+            "mark": "🛡"
+          }
+        ]
+      }
     }
   ]
 }

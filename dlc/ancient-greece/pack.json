@@ -1252,14 +1252,61 @@
       "shopOverrides": {
         "clothes": {
           "name": "Agora Weaver",
+          "icon": "🧵",
+          "color": "#3b6ea5",
           "tagline": "Chitons, himations and bronze gear",
           "keeper": "weaver",
-          "color": "#3b6ea5"
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.32,
+          "listLabel": "Chitons & Attire"
         },
         "barber": {
           "name": "Koureion",
+          "icon": "✂",
+          "color": "#b35c3e",
           "tagline": "Classic Attic trim and beard care",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.24,
+          "listLabel": "Attic Grooming"
+        },
+        "laundry": {
+          "name": "Agora Fullery",
+          "icon": "🏺",
+          "color": "#4a7f8c",
+          "tagline": "Olive-oil soap and sun-dried wool",
+          "keeper": "fuller",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Fullery"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "cars": {
+          "name": "Chariot & Wain Yard",
+          "icon": "🛞",
+          "color": "#b8843c",
+          "tagline": "Attic chariots and olive carts",
+          "keeper": "wainwright",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.22,
+          "listLabel": "Chariots & Carts"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -1349,7 +1396,107 @@
           ],
           "accessoryColor": "#d4af37"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "terracotta",
+        "background": "#9e4b2e",
+        "borderColor": "#e6b86a",
+        "textColor": "#fff4dc"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-attic",
+            "name": "Attic Trim",
+            "price": 20,
+            "note": "Classical sculpted curls",
+            "hair": {}
+          },
+          {
+            "id": "hair-athlete",
+            "name": "Athlete's Crop",
+            "price": 28,
+            "note": "Short cut for the gymnasium",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-hoplite",
+            "name": "Hoplite Close Cut",
+            "price": 30,
+            "note": "Clipped close beneath a bronze helm",
+            "hair": {
+              "crop": 0.78
+            }
+          },
+          {
+            "id": "hair-raven",
+            "name": "Aegean Raven",
+            "price": 55,
+            "note": "Deep olive-oiled black",
+            "hair": {
+              "shade": "#19191d"
+            }
+          },
+          {
+            "id": "hair-chestnut",
+            "name": "Attic Chestnut",
+            "price": 65,
+            "note": "Warm Mediterranean brown",
+            "hair": {
+              "shade": "#6e462d"
+            }
+          },
+          {
+            "id": "hair-ochre",
+            "name": "Golden Ochre",
+            "price": 80,
+            "note": "Sun-kissed saffron rinse",
+            "hair": {
+              "shade": "#d4ae62"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-olive",
+            "name": "Olive-Soap Fulling",
+            "price": 12,
+            "note": "Cleaned with olive soap and dried in the Attic sun"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-amphora-handcart",
+            "name": "Amphora Handcart",
+            "price": 0,
+            "note": "Light market cart for the agora",
+            "vehicleId": "amphora-handcart",
+            "paint": "#b87c4b",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-olive-ox-cart",
+            "name": "Olive Ox Cart",
+            "price": 1400,
+            "note": "Sturdy timber cart for orchard roads",
+            "vehicleId": "olive-ox-cart",
+            "paint": "#8f6239",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-greek-chariot",
+            "name": "Greek Chariot",
+            "price": 4800,
+            "note": "Swift two-wheeled Attic chariot",
+            "vehicleId": "greek-chariot",
+            "paint": "#c9963e",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

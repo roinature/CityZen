@@ -3,7 +3,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../world/HumanScale.js';
 import { PersonAvatar } from '../world/explore/PersonAvatar.js';
 import { createGun, disposeGun, onGunModel } from '../world/explore/PlayerAppearance.js';
-import type { CarModelId, GunShape } from '../world/explore/PlayerWallet.js';
+import type { BuiltinCarModelId, CarModelId, GunShape } from '../world/explore/PlayerWallet.js';
+import { createDLCVehicleMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../world/DLCVehicleModels.js';
 import { TURN_STEP, type ShopPreviewModel } from './ShopPreviewModel.js';
 
 const H = EXPLORE_HUMAN_HEIGHT;
@@ -14,7 +15,7 @@ interface VehicleKit {
 }
 
 /** The dealership's vehicles, loaded only when the dealership opens. */
-const VEHICLES: Record<CarModelId, () => Promise<VehicleKit>> = {
+const VEHICLES: Record<BuiltinCarModelId, () => Promise<VehicleKit>> = {
   civic: async () => { const m = await import('../world/Civic.js'); return { load: m.loadCivic, create: paint => m.createCivic(paint, shadowPlane) }; },
   fiesta: async () => { const m = await import('../world/Fiesta.js'); return { load: m.loadFiesta, create: paint => m.createFiesta(paint, shadowPlane) }; },
   mini: async () => { const m = await import('../world/MiniCountryman.js'); return { load: m.loadMiniCountryman, create: paint => m.createMiniCountryman(paint, shadowPlane) }; },
@@ -261,11 +262,21 @@ export class ShopPreview {
     }
     const ticket = ++this.vehicleTicket;
     try {
-      const kit = await VEHICLES[car]();
-      await kit.load();
-      if (this.disposed || ticket !== this.vehicleTicket || !this.turntable) return;
-      const vehicle = kit.create(paint);
-      if (!vehicle) return;
+      let vehicle: THREE.Group | null = null;
+      if (car in VEHICLES) {
+        const kit = await VEHICLES[car as BuiltinCarModelId]();
+        await kit.load();
+        if (this.disposed || ticket !== this.vehicleTicket || !this.turntable) return;
+        vehicle = kit.create(paint);
+      } else {
+        const dlcSpec = getDLCVehicleSpecById(car);
+        if (dlcSpec) {
+          await loadDLCVehicleModel(dlcSpec);
+          if (this.disposed || ticket !== this.vehicleTicket || !this.turntable) return;
+          vehicle = createDLCVehicleMesh(dlcSpec, shadowPlane);
+        }
+      }
+      if (!vehicle || !this.turntable) return;
       this.releaseVehicle();
       this.vehicleTicket = ticket;
       // No rider on the showroom bike, and no road shadow under it.

@@ -823,14 +823,61 @@
       "shopOverrides": {
         "clothes": {
           "name": "Guild Tailor",
+          "icon": "🧵",
+          "color": "#6e3b2e",
           "tagline": "Wool tunics, cloaks and chainmail",
           "keeper": "master tailor",
-          "color": "#6e3b2e"
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.32,
+          "listLabel": "Tunics & Cloaks"
         },
         "barber": {
           "name": "Barber-Surgeon",
+          "icon": "✂",
+          "color": "#a63a35",
           "tagline": "A clean cut for town and court",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.24,
+          "listLabel": "Cuts & Grooming"
+        },
+        "laundry": {
+          "name": "Town Washhouse",
+          "icon": "🧺",
+          "color": "#3d7d78",
+          "tagline": "Wood-ash soap and wooden washtubs",
+          "keeper": "laundress",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Washing"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "cars": {
+          "name": "Coach & Wainwright",
+          "icon": "🛞",
+          "color": "#9c6e2f",
+          "tagline": "Timber wagons and gilded noble coaches",
+          "keeper": "wainwright",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.22,
+          "listLabel": "Wagons & Coaches"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -923,7 +970,125 @@
           ],
           "accessoryColor": "#5e1f2e"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "timber",
+        "background": "#5c3626",
+        "borderColor": "#3b281c",
+        "textColor": "#f8ebd2"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-guild-trim",
+            "name": "Townsman Trim",
+            "price": 18,
+            "note": "Tidy guild-standard cut",
+            "hair": {}
+          },
+          {
+            "id": "hair-squire",
+            "name": "Squire’s Crop",
+            "price": 24,
+            "note": "Short cut for helmet and coif",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-tonsure",
+            "name": "Abbey Close Cut",
+            "price": 24,
+            "note": "Clipped very short",
+            "hair": {
+              "crop": 0.8
+            }
+          },
+          {
+            "id": "hair-charcoal",
+            "name": "Charcoal Black",
+            "price": 50,
+            "note": "Rich dark walnut tint",
+            "hair": {
+              "shade": "#1a1a1f"
+            }
+          },
+          {
+            "id": "hair-chestnut",
+            "name": "Autumn Chestnut",
+            "price": 60,
+            "note": "Warm russet-brown tone",
+            "hair": {
+              "shade": "#734229"
+            }
+          },
+          {
+            "id": "hair-wheat",
+            "name": "Wheat Blond",
+            "price": 70,
+            "note": "Chamomile-rinsed gold",
+            "hair": {
+              "shade": "#d4b46c"
+            }
+          },
+          {
+            "id": "hair-abbot",
+            "name": "Elder Silver",
+            "price": 70,
+            "note": "Dignified silver-grey",
+            "hair": {
+              "shade": "#b8bcc0"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-ash-soap",
+            "name": "Ash-Soap Tub Wash",
+            "price": 8,
+            "note": "Scrubbed clean in hot water and wood-ash soap"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-ox-cart",
+            "name": "Medieval Ox Cart",
+            "price": 0,
+            "note": "Trusty village timber cart",
+            "vehicleId": "ox-cart",
+            "paint": "#7d5634",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-hay-wagon",
+            "name": "Timber Hay Wagon",
+            "price": 900,
+            "note": "Broad-wheeled market wagon",
+            "vehicleId": "hay-wagon",
+            "paint": "#9e7342",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-travelling-coach",
+            "name": "Travelling Coach",
+            "price": 3200,
+            "note": "Enclosed road coach for long journeys",
+            "vehicleId": "travelling-coach",
+            "paint": "#5e3628",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-noble-carriage",
+            "name": "Gilded Noble Carriage",
+            "price": 7500,
+            "note": "Ornate court carriage with crimson trim",
+            "vehicleId": "noble-carriage",
+            "paint": "#b88a32",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

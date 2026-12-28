@@ -1,6 +1,6 @@
 import { searchWords, wordsMatch, type AgentFinding, type CityState } from '@cityzen/shared';
 import { CityBuildings } from '../world/CityBuildings.js';
-import { getShopInfo, SHOP_KINDS, type ShopKind } from '../world/explore/PlayerWallet.js';
+import { getEnabledShopKinds, getShopInfo, type ShopKind } from '../world/explore/PlayerWallet.js';
 
 /** More words each trade answers to, beyond its name and who serves there. */
 const SHOP_WORDS: Record<ShopKind, string> = {
@@ -25,7 +25,7 @@ function shopWords(kind: ShopKind): string[] {
 export function findShops(city: CityState | null, what: string): AgentFinding | null {
   if (!city) return null;
   const words = searchWords(what);
-  const kinds = SHOP_KINDS.filter(kind => wordsMatch(words, shopWords(kind)));
+  const kinds = getEnabledShopKinds().filter(kind => wordsMatch(words, shopWords(kind)));
   if (!kinds.length) return null;
   const wanted = new Set<ShopKind>(kinds);
   const places = CityBuildings.shopsIn(city.buildings)

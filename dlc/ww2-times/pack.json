@@ -1131,14 +1131,78 @@
       "shopOverrides": {
         "clothes": {
           "name": "Quartermaster & Tailor",
+          "icon": "🧥",
+          "color": "#55613a",
           "tagline": "Utility wool, greatcoats and service kit",
           "keeper": "quartermaster",
-          "color": "#55613a"
+          "hours": [
+            8,
+            19
+          ],
+          "weight": 0.24,
+          "listLabel": "Service Kit"
         },
         "barber": {
           "name": "Service Barber",
+          "icon": "✂",
+          "color": "#8c3d35",
           "tagline": "Regulation short back and sides",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            8,
+            19
+          ],
+          "weight": 0.16,
+          "listLabel": "Regulation Cuts"
+        },
+        "laundry": {
+          "name": "Garrison Laundry",
+          "icon": "🧺",
+          "color": "#3f7370",
+          "tagline": "Hot steam wash for battle dress and greatcoats",
+          "keeper": "orderly",
+          "hours": [
+            6,
+            22
+          ],
+          "weight": 0.14,
+          "listLabel": "Garrison Wash"
+        },
+        "tattoo": {
+          "name": "Service Ink Parlour",
+          "icon": "✒",
+          "color": "#59487a",
+          "tagline": "Regimental stars, anchors and sweetheart roses",
+          "keeper": "tattooist",
+          "hours": [
+            11,
+            23
+          ],
+          "weight": 0.12,
+          "listLabel": "Service Ink"
+        },
+        "cars": {
+          "name": "Motor Pool & Surplus",
+          "icon": "🚙",
+          "color": "#6b7346",
+          "tagline": "Jeeps, staff cars, trucks and armour",
+          "keeper": "motor sergeant",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.18,
+          "listLabel": "Motor Pool"
+        },
+        "guns": {
+          "name": "Ordnance Armoury",
+          "icon": "🔫",
+          "color": "#545c58",
+          "tagline": "Service sidearms, rifles and field medical kit",
+          "keeper": "armourer",
+          "hours": null,
+          "weight": 0.16,
+          "listLabel": "Ordnance"
         }
       },
       "outfits": [
@@ -1216,7 +1280,287 @@
           ],
           "accessoryColor": "#3c281c"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "wartime",
+        "background": "#434d36",
+        "borderColor": "#d8d2be",
+        "textColor": "#f2eee0"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-reg-trim",
+            "name": "Regulation Trim",
+            "price": 20,
+            "note": "Neat civilian or officer cut",
+            "hair": {}
+          },
+          {
+            "id": "hair-short-sides",
+            "name": "Short Back & Sides",
+            "price": 25,
+            "note": "Standard 1940s service cut",
+            "hair": {
+              "crop": 0.48
+            }
+          },
+          {
+            "id": "hair-barracks",
+            "name": "Barracks Buzz",
+            "price": 25,
+            "note": "Recruit-depot close buzz",
+            "hair": {
+              "crop": 0.82
+            }
+          },
+          {
+            "id": "hair-jet",
+            "name": "Jet Black",
+            "price": 55,
+            "note": "Cut and dark pomade",
+            "hair": {
+              "shade": "#17171a"
+            }
+          },
+          {
+            "id": "hair-sandy",
+            "name": "Sandy Blond",
+            "price": 70,
+            "note": "Light natural blond",
+            "hair": {
+              "shade": "#d4b46e"
+            }
+          },
+          {
+            "id": "hair-chestnut",
+            "name": "Chestnut Brown",
+            "price": 60,
+            "note": "Classic warm brown",
+            "hair": {
+              "shade": "#6b432b"
+            }
+          },
+          {
+            "id": "hair-officer-silver",
+            "name": "Officer Silver",
+            "price": 75,
+            "note": "Distinguished grey",
+            "hair": {
+              "shade": "#b8bcc0"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-garrison",
+            "name": "Garrison Steam Wash",
+            "price": 10,
+            "note": "Mud and soot steamed out of wool and khaki"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-fleet-anchor",
+            "name": "Fleet Anchor",
+            "price": 140,
+            "note": "Back of the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-allied-star",
+            "name": "Allied Star",
+            "price": 170,
+            "note": "Side of the neck",
+            "tattoo": "star",
+            "mark": "★"
+          },
+          {
+            "id": "ink-stripes",
+            "name": "Service Stripes",
+            "price": 115,
+            "note": "Across the fingers",
+            "tattoo": "bands",
+            "mark": "☰"
+          },
+          {
+            "id": "ink-wartime-tear",
+            "name": "Wartime Tear",
+            "price": 85,
+            "note": "Under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-sweetheart",
+            "name": "Sweetheart Rose",
+            "price": 290,
+            "note": "On the throat",
+            "tattoo": "rose",
+            "mark": "🌹"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-vintage-sedan",
+            "name": "1940s Civilian Sedan",
+            "price": 0,
+            "note": "Everyday wartime town motorcar",
+            "vehicleId": "vintage-sedan",
+            "paint": "#3b444c",
+            "mark": "🚗",
+            "default": true
+          },
+          {
+            "id": "veh-willys-jeep",
+            "name": "Willys 4x4 Military Jeep",
+            "price": 3500,
+            "note": "Nimble olive-drab reconnaissance jeep",
+            "vehicleId": "willys-jeep",
+            "paint": "#55613a",
+            "mark": "🚙"
+          },
+          {
+            "id": "veh-staff-car",
+            "name": "Allied Command Staff Car",
+            "price": 6200,
+            "note": "Fast officer transport saloon",
+            "vehicleId": "staff-car",
+            "paint": "#4a5438",
+            "mark": "🚗"
+          },
+          {
+            "id": "veh-deuce-truck",
+            "name": "2.5-Ton Military Cargo Truck",
+            "price": 7800,
+            "note": "Heavy supply convoy truck",
+            "vehicleId": "deuce-truck",
+            "paint": "#4f593b",
+            "mark": "🚚"
+          },
+          {
+            "id": "veh-half-track",
+            "name": "M3 Armored Half-Track",
+            "price": 14500,
+            "note": "Armoured personnel carrier",
+            "vehicleId": "half-track",
+            "paint": "#525c3e",
+            "mark": "🚙"
+          },
+          {
+            "id": "veh-sherman-tank",
+            "name": "M4 Sherman Medium Tank",
+            "price": 32000,
+            "note": "Heavy olive-drab battle tank",
+            "vehicleId": "sherman-tank",
+            "paint": "#485236",
+            "mark": "🛡"
+          }
+        ],
+        "guns": [
+          {
+            "id": "gun-trench-club",
+            "name": "Trench Club",
+            "price": 75,
+            "note": "Weighted hardwood club · melee",
+            "gun": "bat",
+            "mark": "🏏"
+          },
+          {
+            "id": "gun-service-pistol",
+            "name": "Service Pistol",
+            "price": 420,
+            "note": "Standard .45 sidearm",
+            "gun": "pistol",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-service-rev",
+            "name": "Webley Revolver",
+            "price": 650,
+            "note": "Six-shot officer’s revolver",
+            "gun": "revolver",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-sten",
+            "name": "Sten Submachine Gun",
+            "price": 1350,
+            "note": "Compact wartime 9mm SMG",
+            "gun": "smg",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-trench-gun",
+            "name": "Trench Shotgun",
+            "price": 1050,
+            "note": "12-gauge combat shotgun",
+            "gun": "shotgun",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-service-rifle",
+            "name": "Service Rifle",
+            "price": 2100,
+            "note": "Full-length infantry rifle",
+            "gun": "rifle",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-marksman",
+            "name": "Marksman Rifle",
+            "price": 4200,
+            "note": "Scoped long-range rifle",
+            "gun": "sniper",
+            "mark": "🔫"
+          },
+          {
+            "id": "ammo-crate",
+            "name": "Ammunition Crate",
+            "price": 90,
+            "note": "Refills reserve ammo for every gun you own",
+            "ammoPack": true,
+            "mark": "📦"
+          },
+          {
+            "id": "buy-field-medkit",
+            "name": "Field Medkit",
+            "price": 115,
+            "note": "Restores +50 health from the wheel (Tab)",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "buy-dressings",
+            "name": "Field Dressings (×2)",
+            "price": 70,
+            "note": "Two sterile wraps · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "buy-ration-pack",
+            "name": "Ration Stimulants (×2)",
+            "price": 55,
+            "note": "+15 health & 15s sprint boost each",
+            "consumable": "item-energy",
+            "quantity": 2,
+            "mark": "⚡"
+          },
+          {
+            "id": "buy-flak-vest",
+            "name": "Flak Vest",
+            "price": 340,
+            "note": "+50 ballistic armor · halves bullet harm",
+            "consumable": "item-armor",
+            "quantity": 1,
+            "mark": "🛡"
+          }
+        ]
+      }
     }
   ]
 }

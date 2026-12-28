@@ -799,14 +799,71 @@
       "shopOverrides": {
         "clothes": {
           "name": "Gofukuya",
+          "icon": "👘",
+          "color": "#2d4a6f",
           "tagline": "Kimono, haori and fine silk obi",
           "keeper": "draper",
-          "color": "#2d4a6f"
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.28,
+          "listLabel": "Kimono & Haori"
         },
         "barber": {
           "name": "Kamiyuidoko",
+          "icon": "✂",
+          "color": "#9e3c32",
           "tagline": "Edo topknot and grooming",
-          "keeper": "kamiyui"
+          "keeper": "kamiyui",
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.22,
+          "listLabel": "Edo Grooming"
+        },
+        "laundry": {
+          "name": "Sento & Washhouse",
+          "icon": "♨",
+          "color": "#337d7a",
+          "tagline": "Hot cedar bath and fresh-pressed kimono",
+          "keeper": "bath attendant",
+          "hours": [
+            6,
+            23
+          ],
+          "weight": 0.2,
+          "listLabel": "Bath & Wash"
+        },
+        "tattoo": {
+          "name": "Horishi Irezumi",
+          "icon": "✒",
+          "color": "#623f82",
+          "tagline": "Hand-poked Edo woodblock ink",
+          "keeper": "horishi",
+          "hours": [
+            12,
+            23
+          ],
+          "weight": 0.14,
+          "listLabel": "Irezumi"
+        },
+        "cars": {
+          "name": "Kago & Carriage House",
+          "icon": "🛞",
+          "color": "#9c6e2f",
+          "tagline": "Palanquins, rickshaws and noble ox-carts",
+          "keeper": "kago master",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.16,
+          "listLabel": "Palanquins & Carts"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -900,7 +957,158 @@
           ],
           "accessoryColor": "#d4af37"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "noren",
+        "background": "#22344d",
+        "borderColor": "#c99b49",
+        "textColor": "#f6eedc"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-edo-trim",
+            "name": "Edo Trim",
+            "price": 22,
+            "note": "Camellia-oiled and neatly tied",
+            "hair": {}
+          },
+          {
+            "id": "hair-chonmage",
+            "name": "Chonmage Crop",
+            "price": 30,
+            "note": "Crisp samurai-era close crop",
+            "hair": {
+              "crop": 0.48
+            }
+          },
+          {
+            "id": "hair-monk",
+            "name": "Temple Shave",
+            "price": 28,
+            "note": "Clean-shaven monk style",
+            "hair": {
+              "crop": 0.85
+            }
+          },
+          {
+            "id": "hair-sumi",
+            "name": "Sumi Ink Black",
+            "price": 55,
+            "note": "Lustrous lacquered black",
+            "hair": {
+              "shade": "#14151a"
+            }
+          },
+          {
+            "id": "hair-cedar",
+            "name": "Cedar Brown",
+            "price": 65,
+            "note": "Subtle warm chestnut",
+            "hair": {
+              "shade": "#5c3b28"
+            }
+          },
+          {
+            "id": "hair-elder",
+            "name": "Master Silver",
+            "price": 75,
+            "note": "Venerable silver grey",
+            "hair": {
+              "shade": "#bcc0c4"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-sento",
+            "name": "Sento Bath & Kimono Press",
+            "price": 12,
+            "note": "Steamed fresh and folded crisp"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-wave",
+            "name": "Harbour Anchor",
+            "price": 160,
+            "note": "Indigo Edo mark on the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-mon",
+            "name": "Star Crest (Mon)",
+            "price": 190,
+            "note": "Clean geometric crest on the neck",
+            "tattoo": "star",
+            "mark": "✦"
+          },
+          {
+            "id": "ink-bands",
+            "name": "Obi Bands",
+            "price": 130,
+            "note": "Sumi ink bands across the fingers",
+            "tattoo": "bands",
+            "mark": "☰"
+          },
+          {
+            "id": "ink-rain",
+            "name": "Raindrop",
+            "price": 95,
+            "note": "Delicate sumi drop under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-peony",
+            "name": "Edo Peony",
+            "price": 320,
+            "note": "Woodblock blossom on the throat",
+            "tattoo": "rose",
+            "mark": "🌸"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-daihachiguruma",
+            "name": "Daihachiguruma Handcart",
+            "price": 0,
+            "note": "Two-wheeled Edo merchant cart",
+            "vehicleId": "daihachiguruma",
+            "paint": "#8a6239",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-kago",
+            "name": "Kago Palanquin",
+            "price": 1800,
+            "note": "Woven bamboo traveller’s palanquin",
+            "vehicleId": "kago-palanquin",
+            "paint": "#6e4e2e",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-jinrikisha",
+            "name": "Jinrikisha",
+            "price": 2600,
+            "note": "Swift lacquered two-wheeled rickshaw",
+            "vehicleId": "jinrikisha",
+            "paint": "#2b2f38",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-gissha",
+            "name": "Gissha Ox Carriage",
+            "price": 5400,
+            "note": "Lacquered court carriage of Edo",
+            "vehicleId": "gissha-oxcart",
+            "paint": "#8c2f27",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

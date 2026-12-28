@@ -1066,19 +1066,63 @@
       "shopOverrides": {
         "clothes": {
           "name": "Chrome & Thread",
+          "icon": "🧥",
+          "color": "#d92b7a",
           "tagline": "Techwear, holo-visors and synth-leather",
           "keeper": "synth-stylist",
-          "color": "#d92b7a"
+          "hours": null,
+          "weight": 0.24,
+          "listLabel": "Techwear"
         },
         "barber": {
           "name": "Chroma Salon",
+          "icon": "✂",
+          "color": "#ff4d94",
           "tagline": "Neon dye and cyber-crops",
-          "keeper": "stylist"
+          "keeper": "stylist",
+          "hours": null,
+          "weight": 0.16,
+          "listLabel": "Chroma Styles"
+        },
+        "laundry": {
+          "name": "Sonic-Clean Pod",
+          "icon": "✨",
+          "color": "#00c4cc",
+          "tagline": "Ultrasonic grime strip in 30 seconds",
+          "keeper": "pod tech",
+          "hours": null,
+          "weight": 0.14,
+          "listLabel": "Sonic Clean"
         },
         "tattoo": {
           "name": "Circuit Ink",
+          "icon": "⚡",
+          "color": "#9d4edd",
           "tagline": "Subdermal ink and glowing lines",
-          "keeper": "ink tech"
+          "keeper": "ink tech",
+          "hours": null,
+          "weight": 0.16,
+          "listLabel": "Subdermal Ink"
+        },
+        "cars": {
+          "name": "Cyber Auto Salon",
+          "icon": "🚗",
+          "color": "#ff9f1c",
+          "tagline": "Spinners, coupes and street-tuned haulers",
+          "keeper": "auto broker",
+          "hours": null,
+          "weight": 0.16,
+          "listLabel": "Cyber Vehicles"
+        },
+        "guns": {
+          "name": "Black-Ice Armoury",
+          "icon": "🔫",
+          "color": "#4cc9f0",
+          "tagline": "Smart carbines, optics and trauma stims",
+          "keeper": "arms dealer",
+          "hours": null,
+          "weight": 0.14,
+          "listLabel": "Cyber Arms"
         }
       },
       "outfits": [
@@ -1156,7 +1200,269 @@
           ],
           "accessoryColor": "#00f0ff"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "neon",
+        "background": "#d92b7a",
+        "borderColor": "#00e5ff",
+        "textColor": "#f6f2ff"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-street-reset",
+            "name": "Street Reset",
+            "price": 25,
+            "note": "Back to natural hair",
+            "hair": {}
+          },
+          {
+            "id": "hair-cyber-crop",
+            "name": "Cyber-Crop",
+            "price": 35,
+            "note": "Sharp geometric short cut",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-zero-fade",
+            "name": "Zero-Fade",
+            "price": 35,
+            "note": "Chrome-ready stubble",
+            "hair": {
+              "crop": 0.82
+            }
+          },
+          {
+            "id": "hair-carbon",
+            "name": "Carbon Black",
+            "price": 65,
+            "note": "Matte obsidian",
+            "hair": {
+              "shade": "#14151c"
+            }
+          },
+          {
+            "id": "hair-chrome",
+            "name": "Chrome Silver",
+            "price": 95,
+            "note": "Metallic mirror sheen",
+            "hair": {
+              "shade": "#cfd4dc"
+            }
+          },
+          {
+            "id": "hair-neon-cyan",
+            "name": "Neon Cyan",
+            "price": 120,
+            "note": "Luminous cyber blue",
+            "hair": {
+              "shade": "#00e5ff"
+            }
+          },
+          {
+            "id": "hair-synth-magenta",
+            "name": "Synth Magenta",
+            "price": 120,
+            "note": "Electric neon pink",
+            "hair": {
+              "shade": "#ff2e97"
+            }
+          },
+          {
+            "id": "hair-acid-gold",
+            "name": "Acid Gold",
+            "price": 115,
+            "note": "High-vis street yellow",
+            "hair": {
+              "shade": "#f5d300"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-sonic",
+            "name": "Ultrasonic Decon Cycle",
+            "price": 18,
+            "note": "Acid rain and street soot vaporised clean"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-chrome-anchor",
+            "name": "Chrome Anchor",
+            "price": 180,
+            "note": "Subdermal chrome on the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-neon-star",
+            "name": "Neon Star",
+            "price": 220,
+            "note": "Luminous star on the neck",
+            "tattoo": "star",
+            "mark": "★"
+          },
+          {
+            "id": "ink-circuit-bands",
+            "name": "Circuit Bands",
+            "price": 150,
+            "note": "Trace lines across the fingers",
+            "tattoo": "bands",
+            "mark": "⚡"
+          },
+          {
+            "id": "ink-glitch-tear",
+            "name": "Glitch Tear",
+            "price": 110,
+            "note": "Cyber-drop under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-holo-rose",
+            "name": "Holo-Rose",
+            "price": 380,
+            "note": "Chroma-reactive rose on the throat",
+            "tattoo": "rose",
+            "mark": "🌹"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-cargo-hauler",
+            "name": "Cargo Hauler",
+            "price": 0,
+            "note": "Armoured megacity utility rig",
+            "vehicleId": "cargo-hauler",
+            "paint": "#3a4554",
+            "mark": "🚚",
+            "default": true
+          },
+          {
+            "id": "veh-cyber-coupe",
+            "name": "Cyber Coupe",
+            "price": 12000,
+            "note": "Neon-trimmed street interceptor",
+            "vehicleId": "cyber-coupe",
+            "paint": "#d92b7a",
+            "mark": "🚗"
+          },
+          {
+            "id": "veh-neon-spinner",
+            "name": "Neon Spinner",
+            "price": 38000,
+            "note": "High-speed futuristic street spinner",
+            "vehicleId": "neon-spinner",
+            "paint": "#00e5ff",
+            "mark": "🚗"
+          }
+        ],
+        "guns": [
+          {
+            "id": "gun-carbon-bat",
+            "name": "Carbon Slugger",
+            "price": 120,
+            "note": "Composite street bat · melee",
+            "gun": "bat",
+            "mark": "🏏"
+          },
+          {
+            "id": "gun-smart-pistol",
+            "name": "Smart Pistol",
+            "price": 550,
+            "note": "Polymer 9mm sidearm",
+            "gun": "pistol",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-street-smg",
+            "name": "Street SMG",
+            "price": 1600,
+            "note": "High-rate cyber submachine gun",
+            "gun": "smg",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-riot-shotgun",
+            "name": "Riot Shotgun",
+            "price": 1350,
+            "note": "Heavy close-quarters scattergun",
+            "gun": "shotgun",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-pulse-carbine",
+            "name": "Pulse Carbine",
+            "price": 3200,
+            "note": "Tactical 5.56 smart carbine",
+            "gun": "hk416",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-rail-sniper",
+            "name": "Rail Sniper",
+            "price": 5400,
+            "note": "Long-range precision optics rifle",
+            "gun": "sniper",
+            "mark": "🔫"
+          },
+          {
+            "id": "ammo-smart-pack",
+            "name": "Smart-Ammo Pack",
+            "price": 110,
+            "note": "Refills reserve ammo for every gun you own",
+            "ammoPack": true,
+            "mark": "📦"
+          },
+          {
+            "id": "gear-holo-laser",
+            "name": "Holo-Green Laser",
+            "price": 260,
+            "note": "High-visibility green cyber laser sight (L)",
+            "laserUpgrade": true,
+            "mark": "🟢"
+          },
+          {
+            "id": "buy-trauma-kit",
+            "name": "Trauma Medkit",
+            "price": 140,
+            "note": "Restores +50 health from the wheel (Tab)",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "buy-nanopatch",
+            "name": "Nano-Patch (×2)",
+            "price": 85,
+            "note": "Two synth-skin patches · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "buy-overdrive",
+            "name": "Overdrive Stim (×2)",
+            "price": 75,
+            "note": "+15 health & 15s sprint boost each",
+            "consumable": "item-energy",
+            "quantity": 2,
+            "mark": "⚡"
+          },
+          {
+            "id": "buy-subdermal",
+            "name": "Subdermal Armor",
+            "price": 420,
+            "note": "+50 ballistic armor · halves bullet harm",
+            "consumable": "item-armor",
+            "quantity": 1,
+            "mark": "🛡"
+          }
+        ]
+      }
     }
   ]
 }

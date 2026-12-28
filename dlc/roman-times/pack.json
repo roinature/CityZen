@@ -1384,19 +1384,61 @@
       "shopOverrides": {
         "clothes": {
           "name": "Tailor & Fullonica",
+          "icon": "🧵",
+          "color": "#9c472f",
           "tagline": "Tunics, togas and fine wool",
           "keeper": "tailor",
-          "color": "#9c472f"
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.32,
+          "listLabel": "Tunics & Togas"
         },
         "barber": {
           "name": "Tonsor",
+          "icon": "✂",
+          "color": "#b0533c",
           "tagline": "A clean Roman shave or trim",
-          "keeper": "tonsor"
+          "keeper": "tonsor",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.24,
+          "listLabel": "Tonsor Cuts"
         },
         "laundry": {
           "name": "Fullonica",
+          "icon": "🏺",
+          "color": "#3e7d82",
           "tagline": "Freshly fulled wool and linen",
-          "keeper": "fuller"
+          "keeper": "fuller",
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.22,
+          "listLabel": "Fulling"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "cars": {
+          "name": "Chariot & Raeda Yard",
+          "icon": "🛞",
+          "color": "#b88435",
+          "tagline": "Biga chariots and patrician carriages",
+          "keeper": "cartwright",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.22,
+          "listLabel": "Chariots & Carriages"
+        },
+        "guns": {
+          "enabled": false
         }
       },
       "outfits": [
@@ -1486,7 +1528,107 @@
           ],
           "accessoryColor": "#d4af37"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "marble",
+        "background": "#8c3d2b",
+        "borderColor": "#e4d8c0",
+        "textColor": "#fffaf0"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-patrician",
+            "name": "Patrician Trim",
+            "price": 22,
+            "note": "Neatly combed in the imperial fashion",
+            "hair": {}
+          },
+          {
+            "id": "hair-caesar",
+            "name": "Caesar Crop",
+            "price": 28,
+            "note": "Short forward-combed fringe",
+            "hair": {
+              "crop": 0.42
+            }
+          },
+          {
+            "id": "hair-legionary",
+            "name": "Legionary Close Cut",
+            "price": 25,
+            "note": "Regulation short under a galea helm",
+            "hair": {
+              "crop": 0.78
+            }
+          },
+          {
+            "id": "hair-roman-black",
+            "name": "Roman Raven",
+            "price": 55,
+            "note": "Walnut-oil dark sheen",
+            "hair": {
+              "shade": "#18181c"
+            }
+          },
+          {
+            "id": "hair-tuscan",
+            "name": "Tuscan Chestnut",
+            "price": 65,
+            "note": "Warm Roman brown",
+            "hair": {
+              "shade": "#6b4228"
+            }
+          },
+          {
+            "id": "hair-senator-silver",
+            "name": "Senatorial Silver",
+            "price": 80,
+            "note": "Distinguished silver grey",
+            "hair": {
+              "shade": "#b8bcc2"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-fullonica",
+            "name": "Fullonica Wool & Linen Wash",
+            "price": 10,
+            "note": "Trodden clean, rinsed and pressed"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-amphora-cart",
+            "name": "Amphora Cart (Plaustrum)",
+            "price": 0,
+            "note": "Everyday Roman freight cart",
+            "vehicleId": "amphora-cart",
+            "paint": "#a67549",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-patrician-carriage",
+            "name": "Patrician Carriage (Raeda)",
+            "price": 2200,
+            "note": "Four-wheeled travelling carriage",
+            "vehicleId": "patrician-carriage",
+            "paint": "#8c3d2b",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-roman-chariot",
+            "name": "Roman Biga Chariot",
+            "price": 5500,
+            "note": "Fast two-horse circus chariot",
+            "vehicleId": "chariot",
+            "paint": "#c9963e",
+            "mark": "🛞"
+          }
+        ]
+      }
     }
   ]
 }

@@ -20,12 +20,17 @@ registerHooks({
 });
 
 const {
+  getEnabledShopKinds,
   getShopInfo,
+  getShopSignConfig,
   itemsOf,
   keeperOutfitForCulture,
   PlayerWallet,
   registerCultureClothing,
   setActiveCultureClothing,
+  shopHoursLabel,
+  shopKindFor,
+  shopOpenAt,
   unregisterCultureClothing,
 } = await import('../src/world/explore/PlayerWallet.ts');
 const { createAccessory, disposeWearable } = await import('../src/world/explore/WearableAccessories.ts');
@@ -66,6 +71,16 @@ describe('Culture- and era-matching clothing & stores', () => {
         assert.equal(c.exclusiveOutfits, true, `dlc/${dir} should enable exclusiveOutfits`);
         assert.ok(c.shopOverrides?.clothes?.name, `dlc/${dir} should override clothing store name`);
         assert.ok(c.outfits?.some(o => o.default), `dlc/${dir} should have a default starter outfit`);
+        assert.ok(c.shopSign?.style, `dlc/${dir} should define shopSign.style`);
+        assert.ok(c.shopProducts?.barber?.length, `dlc/${dir} should define era barber products`);
+        assert.ok(c.shopProducts?.laundry?.length, `dlc/${dir} should define era laundry products`);
+        assert.ok(c.shopProducts?.cars?.length, `dlc/${dir} should define era vehicle products`);
+        if (c.shopOverrides?.tattoo?.enabled !== false) {
+          assert.ok(c.shopProducts?.tattoo?.length, `dlc/${dir} has tattoo enabled and should define era tattoo products`);
+        }
+        if (c.shopOverrides?.guns?.enabled !== false) {
+          assert.ok(c.shopProducts?.guns?.length, `dlc/${dir} has guns enabled and should define era gun products`);
+        }
       }
     }
   });
@@ -205,5 +220,88 @@ describe('Culture- and era-matching clothing & stores', () => {
       assert.ok(mount.object.children.length > 0);
       disposeWearable(mount.object);
     }
+  });
+
+  it('respects DLC shop types (enabled/disabled/weights), sign styles, opening hours, and era products', () => {
+    registerCultureClothing(
+      TEST_CULTURE_ID,
+      [
+        { id: 'tunic', name: 'Plebeian Tunic', price: 0, note: 'Starter', outfit: { jacket: '#e5d8c0', shirt: '#d8c7a9', trousers: '#8a5a3c' }, default: true },
+      ],
+      true,
+      {
+        clothes: { name: 'Tailor & Fullonica', icon: '🧵', color: '#9c472f', hours: [7, 19], weight: 0.4 },
+        barber: { name: 'Tonsor', hours: [7, 18], weight: 0.2 },
+        laundry: { name: 'Fullonica', hours: [7, 20], weight: 0.2 },
+        tattoo: { enabled: false },
+        cars: { name: 'Chariot Yard', icon: '🛞', color: '#b88435', hours: [7, 18], weight: 0.2, listLabel: 'Chariots' },
+        guns: { enabled: false },
+      },
+      { style: 'marble', borderColor: '#e4d8c0', textColor: '#fffaf0' },
+      {
+        barber: [{ id: 'caesar', name: 'Caesar Crop', price: 25, note: 'Short fringe', hair: { crop: 0.4 } }],
+        laundry: [{ id: 'fulling', name: 'Fullonica Wash', price: 10, note: 'Fresh wool' }],
+        cars: [
+          { id: 'plaustrum', name: 'Amphora Cart', price: 0, note: 'Freight cart', vehicleId: 'amphora-cart', paint: '#a67549', default: true },
+          { id: 'biga', name: 'Roman Biga Chariot', price: 1200, note: 'Fast chariot', vehicleId: 'chariot', paint: '#c9963e' },
+        ],
+      },
+    );
+    registerCulture({ id: TEST_CULTURE_ID, name: 'Test Rome' });
+    setActiveCulture(TEST_CULTURE_ID);
+
+    // Disabled shop types never spawn
+    assert.deepEqual(getEnabledShopKinds(), ['clothes', 'barber', 'laundry', 'cars']);
+    for (let i = 0; i < 100; i++) {
+      const kind = shopKindFor(i / 100);
+      assert.notEqual(kind, 'guns');
+      assert.notEqual(kind, 'tattoo');
+    }
+
+    // Sign style & hours come from DLC
+    const signCfg = getShopSignConfig('cars');
+    assert.equal(signCfg.style, 'marble');
+    assert.equal(signCfg.background, '#b88435');
+    assert.equal(signCfg.borderColor, '#e4d8c0');
+    assert.equal(shopHoursLabel('cars'), '07:00–18:00');
+    assert.equal(shopOpenAt('cars', 7.5), true);
+    assert.equal(shopOpenAt('cars', 18.5), false);
+
+    // Era products replace modern catalog
+    assert.deepEqual(itemsOf('barber').map(i => i.name), ['Caesar Crop']);
+    assert.deepEqual(itemsOf('laundry').map(i => i.name), ['Fullonica Wash']);
+    assert.deepEqual(itemsOf('cars').map(i => i.name), ['Amphora Cart', 'Roman Biga Chariot']);
+
+    // Wallet uses culture starter vehicle, buys era chariot, and restores modern Civic when switching back
+    const wallet = new PlayerWallet('era-shops-test', memoryStorage());
+    assert.equal(wallet.car().model, `${TEST_CULTURE_ID}:amphora-cart`);
+    assert.equal(wallet.buy(`${TEST_CULTURE_ID}:biga`).ok, true);
+    assert.equal(wallet.car().model, `${TEST_CULTURE_ID}:chariot`);
+
+    setActiveCulture(DEFAULT_CULTURE_ID);
+    assert.equal(wallet.car().model, 'civic');
+    assert.equal(getShopSignConfig('cars').style, 'modern');
+    wallet.dispose();
+  });
+
+  it('validates shopSign, shopOverrides, and shopProducts errors', () => {
+    const errors = validateCultureConfig({
+      id: 'bad-shops',
+      name: 'Bad Shops',
+      shopSign: { style: 'hologram-invalid' as never },
+      shopOverrides: {
+        cars: { weight: -2, hours: [25, 30] as unknown as [number, number] },
+      },
+      shopProducts: {
+        cars: [{ id: 'c1', name: 'Bad Car', price: -5, note: '', vehicleId: 'missing-glb' }],
+        guns: [{ id: 'c1', name: 'Bad Gun', price: 100, note: '', gun: 'laser-cannon' as never }],
+      },
+    });
+    assert.ok(errors.some(e => e.includes('shopSign.style')));
+    assert.ok(errors.some(e => e.includes('weight')));
+    assert.ok(errors.some(e => e.includes('hours')));
+    assert.ok(errors.some(e => e.includes('unknown vehicleId')));
+    assert.ok(errors.some(e => e.includes('duplicate shop product id')));
+    assert.ok(errors.some(e => e.includes('unknown gun')));
   });
 });

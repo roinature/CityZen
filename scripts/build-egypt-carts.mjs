@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// Builds the horse-drawn service carts of the Age of Pyramids pack: npm run dlc:egypt-carts (needs Bob, github.com/bndrwe/bob).
+// Bob models each cart and its harness from the .pipe beside the GLB. This adds the game's own farm horse, in one of its
+// baked walking poses and with its painted coat, and merges the parts by surface within each moving section, to keep the
+// draw calls few. The sections are the groups of the .pipe: `joint-horse` turns at the hitch and `axle-<n>` rolls (see
+// client/src/world/DLCVehicleJoints.ts); the rest is the cart.
+// Name a cart to build only that one: npm run dlc:egypt-carts -- nile-water-cart
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+globalThis.FileReader ??= class {
+  readAsArrayBuffer(blob) { void blob.arrayBuffer().then(buffer => { this.result = buffer; this.onloadend?.(); }); }
+};
+
+const MODELS = path.resolve('dlc/age-of-pyramids/models');
+const HORSE = path.resolve('client/public/models/livestock/horse.glb');
+/** The walking pose both horses hold: mid-stride, with two hooves on the ground. */
+const HORSE_POSE = 'walk0';
+/** HS and HX in the .pipe files. */
+const HORSE_SCALE = 2.033;
+const CARTS = [
+  { file: 'nile-water-cart', name: 'egypt-nile-water-cart', horseX: 1.2785 },
+  { file: 'imhotep-litter', name: 'egypt-healer-cart', horseX: 1.3085 },
+];
+/** Bob's material names, by surface. The colours go into the vertices. */
+const SURFACES = {
+  matte: { roughness: 0.88, metalness: 0 },
+  glaze: { roughness: 0.38, metalness: 0.05 },
+  gilt: { roughness: 0.32, metalness: 0.65 },
+};
+
+async function load(file) {
+  const bytes = await readFile(file);
+  const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+  scene.updateMatrixWorld(true);
+  return scene;
+}
+
+async function save(object, file) {
+  const buffer = await new GLTFExporter().parseAsync(object, { binary: true });
+  await writeFile(file, new Uint8Array(buffer));
+  return buffer.byteLength;
+}
+
+const triangles = geometry => (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+
+async function posedHorse() {
+  let source;
+  (await load(HORSE)).traverse(node => { if (node.isMesh) source = node; });
+  const frame = source.morphTargetDictionary[HORSE_POSE];
+  const { position, normal, color } = source.geometry.attributes;
+  const offsets = source.geometry.morphAttributes.position[frame];
+  const points = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    for (let k = 0; k < 3; k++) points[i * 3 + k] = position.getComponent(i, k) + offsets.getComponent(i, k);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(source.geometry.index);
+  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  geometry.setAttribute('normal', normal);
+  geometry.setAttribute('color', color);
+  geometry.computeBoundingBox();
+  geometry.translate(0, -geometry.boundingBox.min.y, 0);
+  const material = new THREE.MeshStandardMaterial({ name: 'horse', roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide });
+  return new THREE.Mesh(geometry, material);
+}
+
+function painted(mesh) {
+  const source = mesh.geometry.index ? mesh.geometry : mergeVertices(mesh.geometry);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(source.index);
+  geometry.setAttribute('position', source.attributes.position);
+  geometry.setAttribute('normal', source.attributes.normal);
+  const { r, g, b } = mesh.material.color;
+  const colors = new Uint8Array(source.attributes.position.count * 4);
+  for (let i = 0; i < colors.length; i += 4) colors.set([r * 255 + 0.5, g * 255 + 0.5, b * 255 + 0.5, 255], i);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
+  return geometry.applyMatrix4(mesh.matrixWorld);
+}
+
+/** Unit vectors spread evenly over the sphere. */
+const DIRECTIONS = Array.from({ length: 96 }, (_, i) => {
+  const y = 1 - (2 * i + 1) / 96, a = i * Math.PI * (3 - Math.sqrt(5)), s = Math.sqrt(1 - y * y);
+  return [s * Math.cos(a), y, s * Math.sin(a)];
+});
+
+/** Drops the faces nothing can see: those of solids sunk into one another, such as the harness inside the horse. */
+function dropHidden(geometries, horse) {
+  const solid = mergeGeometries([...geometries, ...(horse ? [horse] : [])].map(geometry => {
+    const bare = new THREE.BufferGeometry().setIndex(geometry.index);
+    return bare.setAttribute('position', geometry.attributes.position);
+  })).toNonIndexed().attributes.position.array;
+  const count = solid.length / 9;
+  let last = 0; // the face that blocked the ray before often blocks the next
+  const blocks = (f, o, d) => {
+    const i = f * 9, ax = solid[i], ay = solid[i + 1], az = solid[i + 2];
+    const ux = solid[i + 3] - ax, uy = solid[i + 4] - ay, uz = solid[i + 5] - az;
+    const vx = solid[i + 6] - ax, vy = solid[i + 7] - ay, vz = solid[i + 8] - az;
+    const px = d[1] * vz - d[2] * vy, py = d[2] * vx - d[0] * vz, pz = d[0] * vy - d[1] * vx;
+    const det = ux * px + uy * py + uz * pz;
+    if (Math.abs(det) < 1e-12) return false;
+    const tx = o[0] - ax, ty = o[1] - ay, tz = o[2] - az;
+    const u = (tx * px + ty * py + tz * pz) / det;
+    if (u < 0 || u > 1) return false;
+    const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux;
+    const v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+    return v >= 0 && u + v <= 1 && (vx * qx + vy * qy + vz * qz) / det > 0;
+  };
+  const escapes = (o, d) => {
+    if (blocks(last, o, d)) return false;
+    for (let f = 0; f < count; f++) if (blocks(f, o, d)) { last = f; return false; }
+    return true;
+  };
+  // The middle of a face and points towards its corners and sides.
+  const spots = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [4, 4, 1], [1, 4, 4], [4, 1, 4]].map(w => w.map(n => n / (w[0] + w[1] + w[2])));
+  let first = 0;
+  return geometries.map(geometry => {
+    const index = geometry.index.array, kept = [];
+    for (let i = 0; i < index.length; i += 3, first++) {
+      const p = solid.subarray(first * 9, first * 9 + 9);
+      const u = [p[3] - p[0], p[4] - p[1], p[5] - p[2]], v = [p[6] - p[0], p[7] - p[1], p[8] - p[2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const size = Math.hypot(...n);
+      if (size < 1e-10) continue;
+      const seen = spots.some(w => {
+        const o = [0, 1, 2].map(k => w[0] * p[k] + w[1] * p[k + 3] + w[2] * p[k + 6] + n[k] / size * 1e-4);
+        return DIRECTIONS.some(d => d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > 0.05 * size && escapes(o, d));
+      });
+      if (seen) kept.push(index[i], index[i + 1], index[i + 2]);
+    }
+    if (!kept.length) return null;
+    // Leave out the vertices that no face uses any more.
+    return mergeVertices(geometry.clone().setIndex(kept).toNonIndexed(), 1e-6);
+  });
+}
+
+const materials = {};
+const work = await mkdtemp(path.join(os.tmpdir(), 'egypt-carts-'));
+try {
+  const horse = await posedHorse();
+  const horseFile = path.join(work, 'horse.glb');
+  await save(horse, horseFile);
+  for (const cart of CARTS.filter(({ file }) => !process.argv[2] || file === process.argv[2])) {
+    const cartFile = path.join(work, `${cart.file}.glb`);
+    execFileSync('bob', ['eval', '-q', '--scene', '--set', `HORSE=${JSON.stringify(horseFile)}`, '--out', cartFile, path.join(MODELS, `${cart.file}.pipe`)], { stdio: 'inherit' });
+    const drawn = new THREE.Mesh(horse.geometry.clone().scale(HORSE_SCALE, HORSE_SCALE, HORSE_SCALE).translate(cart.horseX, 0, 0), horse.material);
+    drawn.name = 'horse';
+    const sections = new Map([['cart', { origin: new THREE.Vector3(), names: [], pieces: [] }]]);
+    (await load(cartFile)).traverse(node => {
+      if (!node.isMesh) return;
+      if (!SURFACES[node.material.name]) throw new Error(`${cart.file}: ${node.name} has the unknown material "${node.material.name}"`);
+      const joint = /^(joint-horse|axle-\d+)$/.test(node.parent.name) ? node.parent : undefined;
+      const key = joint?.name ?? 'cart';
+      if (!sections.has(key)) sections.set(key, { origin: joint.getWorldPosition(new THREE.Vector3()), names: [], pieces: [] });
+      sections.get(key).names.push(node.material.name);
+      sections.get(key).pieces.push(painted(node));
+    });
+    const group = new THREE.Group();
+    group.name = cart.name;
+    for (const [key, { origin, names, pieces }] of sections) {
+      const parent = key === 'cart' ? group : new THREE.Group();
+      if (parent !== group) {
+        parent.name = key;
+        parent.position.copy(origin);
+        group.add(parent);
+      }
+      // Each section moves against the others, so only its own faces can hide one of its faces.
+      const visible = dropHidden(pieces, key === 'joint-horse' ? drawn.geometry : undefined);
+      for (const [surface, look] of Object.entries(SURFACES)) {
+        const geometries = visible.filter((geometry, i) => geometry && names[i] === surface);
+        if (!geometries.length) continue;
+        materials[surface] ??= new THREE.MeshStandardMaterial({ name: `cart-${surface}`, vertexColors: true, ...look });
+        const mesh = new THREE.Mesh(mergeGeometries(geometries).translate(-origin.x, -origin.y, -origin.z), materials[surface]);
+        mesh.name = `${key}-${surface}`;
+        parent.add(mesh);
+      }
+      if (key === 'joint-horse') {
+        drawn.geometry.translate(-origin.x, -origin.y, -origin.z);
+        parent.add(drawn);
+      }
+    }
+    const bytes = await save(group, path.join(MODELS, `${cart.file}.glb`));
+    const { min, max } = new THREE.Box3().setFromObject(group, true);
+    let total = 0, meshes = 0;
+    group.traverse(node => { if (node.isMesh) { total += triangles(node.geometry); meshes++; } });
+    console.log(`${cart.file}: ${meshes} meshes, ${total} triangles (horse ${triangles(horse.geometry)}), ${bytes} bytes, ${[min, max].map(v => v.toArray().map(n => n.toFixed(3)).join(' ')).join(' to ')}`);
+  }
+} finally {
+  await rm(work, { recursive: true, force: true });
+}

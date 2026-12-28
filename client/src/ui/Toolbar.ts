@@ -13,6 +13,7 @@ import {
 import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, usesModernToolbarIcons, type ToolbarGroup } from './cultureToolbar.js';
 import { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
+import { attachDockMagnifier } from './dockMagnifier.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface MainCategory {
@@ -66,7 +67,9 @@ export class Toolbar {
   readonly controls: HTMLDivElement;
   private dock: HTMLDivElement;
   private level2Rail: HTMLDivElement;
+  private level2List: HTMLDivElement;
   private level3Rail: HTMLDivElement;
+  private level3List: HTMLDivElement;
   private tooltip: HTMLDivElement;
 
   private categoryButtons = new Map<string, HTMLButtonElement>();
@@ -148,12 +151,18 @@ export class Toolbar {
     this.level2Rail.className = 'build-rail build-rail-sub';
     this.level2Rail.id = 'build-catalog-l2';
     this.level2Rail.hidden = true;
+    this.level2List = document.createElement('div');
+    this.level2List.className = 'build-rail-list';
+    this.level2Rail.appendChild(this.level2List);
 
     // Level 3: Nested rail (zone density levels or service buildings)
     this.level3Rail = document.createElement('div');
     this.level3Rail.className = 'build-rail build-rail-leaf';
     this.level3Rail.id = 'build-catalog-l3';
     this.level3Rail.hidden = true;
+    this.level3List = document.createElement('div');
+    this.level3List.className = 'build-rail-list';
+    this.level3Rail.appendChild(this.level3List);
 
     // Shared floating hover tooltip (never clipped by scrolling rails)
     this.tooltip = document.createElement('div');
@@ -164,11 +173,24 @@ export class Toolbar {
     this.dock.append(mainRail, this.level2Rail, this.level3Rail, this.tooltip);
     parent.appendChild(this.dock);
 
-    this.bindTooltips();
+    const placeTooltip = this.bindTooltips();
+    attachDockMagnifier(mainRail, mainRail, placeTooltip);
+    attachDockMagnifier(this.level2Rail, this.level2List, placeTooltip);
+    attachDockMagnifier(this.level3Rail, this.level3List, placeTooltip);
   }
 
-  private bindTooltips(): void {
+  /** Returns a function that keeps the open tooltip beside its icon while the icon swells. */
+  private bindTooltips(): () => void {
     let activeTarget: HTMLElement | null = null;
+
+    const place = (): void => {
+      if (!activeTarget || this.tooltip.hidden) return;
+      const rect = activeTarget.getBoundingClientRect();
+      const tipHeight = this.tooltip.offsetHeight;
+      const top = Math.max(8, Math.min(rect.top + rect.height / 2 - tipHeight / 2, window.innerHeight - tipHeight - 8));
+      this.tooltip.style.left = `${rect.right + 10}px`;
+      this.tooltip.style.top = `${top}px`;
+    };
 
     const show = (target: HTMLElement): void => {
       const title = target.dataset.tooltipTitle;
@@ -193,12 +215,7 @@ export class Toolbar {
         this.tooltip.appendChild(descEl);
       }
       this.tooltip.hidden = false;
-
-      const rect = target.getBoundingClientRect();
-      const tipHeight = this.tooltip.offsetHeight;
-      const top = Math.max(8, Math.min(rect.top + rect.height / 2 - tipHeight / 2, window.innerHeight - tipHeight - 8));
-      this.tooltip.style.left = `${rect.right + 10}px`;
-      this.tooltip.style.top = `${top}px`;
+      place();
     };
 
     const hide = (): void => {
@@ -224,8 +241,9 @@ export class Toolbar {
     });
 
     this.dock.addEventListener('focusout', () => hide());
-    this.level2Rail.addEventListener('scroll', hide, { passive: true });
-    this.level3Rail.addEventListener('scroll', hide, { passive: true });
+    this.level2List.addEventListener('scroll', hide, { passive: true });
+    this.level3List.addEventListener('scroll', hide, { passive: true });
+    return place;
   }
 
   private hideTooltip(): void {
@@ -244,7 +262,7 @@ export class Toolbar {
     this.openZoneType = null;
     this.level2Rail.hidden = false;
     this.level3Rail.hidden = true;
-    this.level3Rail.replaceChildren();
+    this.level3List.replaceChildren();
     this.densityButtons.clear();
     this.farmButtons.clear();
     this.autoStuntBtn = null;
@@ -259,9 +277,9 @@ export class Toolbar {
       return;
     }
 
-    this.renderBuildings(this.level2Rail, category.types);
+    this.renderBuildings(this.level2List, category.types);
     if (category.id === 'Stunts' && this.onAutoStunt) {
-      this.prependAutoStuntAction(this.level2Rail);
+      this.prependAutoStuntAction(this.level2List);
     }
     if (category.id === 'Zones' && this.activeType && isZone(this.activeType)) {
       this.showZoneDensities(this.activeType);
@@ -315,7 +333,7 @@ export class Toolbar {
   }
 
   private renderServiceCategories(): void {
-    this.level2Rail.replaceChildren();
+    this.level2List.replaceChildren();
     this.serviceButtons.clear();
     this.itemButtons.clear();
 
@@ -337,9 +355,9 @@ export class Toolbar {
         this.showServiceCategory(service);
       });
       this.serviceButtons.set(service.id, btn);
-      this.level2Rail.appendChild(btn);
+      this.level2List.appendChild(btn);
     }
-    this.level2Rail.scrollTop = 0;
+    this.level2List.scrollTop = 0;
   }
 
   private showServiceCategory(service: ToolbarGroup): void {
@@ -349,7 +367,7 @@ export class Toolbar {
     this.farmButtons.clear();
     this.level3Rail.hidden = false;
     this.updateServiceButtons();
-    this.renderBuildings(this.level3Rail, service.types);
+    this.renderBuildings(this.level3List, service.types);
   }
 
   private showZoneDensities(zoneType: BuildingType): void {
@@ -357,7 +375,7 @@ export class Toolbar {
     this.openZoneType = zoneType;
     this.openServiceId = null;
     this.level3Rail.hidden = false;
-    this.level3Rail.replaceChildren();
+    this.level3List.replaceChildren();
     this.densityButtons.clear();
     this.farmButtons.clear();
     const modern = usesModernToolbarIcons(this.culture);
@@ -380,11 +398,11 @@ export class Toolbar {
           else this.onSelect(zoneType, undefined, use);
         });
         this.farmButtons.set(use, btn);
-        this.level3Rail.appendChild(btn);
+        this.level3List.appendChild(btn);
       }
       this.syncActiveStates();
       this.syncZoneExpanded();
-      this.level3Rail.scrollTop = 0;
+      this.level3List.scrollTop = 0;
       return;
     }
 
@@ -416,11 +434,11 @@ export class Toolbar {
       });
 
       this.densityButtons.set(density, btn);
-      this.level3Rail.appendChild(btn);
+      this.level3List.appendChild(btn);
     }
 
     this.syncAffordability();
-    this.level3Rail.scrollTop = 0;
+    this.level3List.scrollTop = 0;
     this.syncZoneExpanded();
   }
 
@@ -448,8 +466,8 @@ export class Toolbar {
       if (service) this.showServiceCategory(service);
       return;
     }
-    this.renderBuildings(this.level2Rail, category.types);
-    if (category.id === 'Stunts' && this.onAutoStunt) this.prependAutoStuntAction(this.level2Rail);
+    this.renderBuildings(this.level2List, category.types);
+    if (category.id === 'Stunts' && this.onAutoStunt) this.prependAutoStuntAction(this.level2List);
     if (zone && category.types.includes(zone)) this.showZoneDensities(zone);
   }
 
@@ -558,7 +576,7 @@ export class Toolbar {
     this.openServiceId = null;
     this.openZoneType = null;
     this.level3Rail.hidden = true;
-    this.level3Rail.replaceChildren();
+    this.level3List.replaceChildren();
     this.densityButtons.clear();
     this.farmButtons.clear();
     this.updateServiceButtons();
@@ -627,9 +645,9 @@ export class Toolbar {
     this.openServiceId = null;
     this.openZoneType = null;
     this.level2Rail.hidden = true;
-    this.level2Rail.replaceChildren();
+    this.level2List.replaceChildren();
     this.level3Rail.hidden = true;
-    this.level3Rail.replaceChildren();
+    this.level3List.replaceChildren();
     this.serviceButtons.clear();
     this.itemButtons.clear();
     this.densityButtons.clear();

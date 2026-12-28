@@ -876,14 +876,81 @@
       "shopOverrides": {
         "clothes": {
           "name": "General Outfitter",
+          "icon": "🤠",
+          "color": "#9c5a2d",
           "tagline": "Dusters, boots and Stetsons",
           "keeper": "outfitter",
-          "color": "#9c5a2d"
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.24,
+          "listLabel": "Frontier Attire"
         },
         "barber": {
           "name": "Frontier Barber",
+          "icon": "✂",
+          "color": "#a63d35",
           "tagline": "Hot towel shave and trim",
-          "keeper": "barber"
+          "keeper": "barber",
+          "hours": [
+            7,
+            20
+          ],
+          "weight": 0.16,
+          "listLabel": "Shaves & Cuts"
+        },
+        "laundry": {
+          "name": "Town Washhouse",
+          "icon": "🧺",
+          "color": "#3d7d78",
+          "tagline": "Boil tub, washboard and starch",
+          "keeper": "washhouse clerk",
+          "hours": [
+            7,
+            21
+          ],
+          "weight": 0.14,
+          "listLabel": "Washhouse"
+        },
+        "tattoo": {
+          "name": "Frontier Ink",
+          "icon": "✒",
+          "color": "#6b4585",
+          "tagline": "Trailblazer and riverboat ink",
+          "keeper": "inkman",
+          "hours": [
+            12,
+            23
+          ],
+          "weight": 0.1,
+          "listLabel": "Frontier Ink"
+        },
+        "cars": {
+          "name": "Livery & Coachworks",
+          "icon": "🛞",
+          "color": "#b37a2e",
+          "tagline": "Buckboards, wagons and Concord coaches",
+          "keeper": "liveryman",
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.18,
+          "listLabel": "Wagons & Coaches"
+        },
+        "guns": {
+          "name": "Frontier Gunsmith",
+          "icon": "🔫",
+          "color": "#5e5952",
+          "tagline": "Six-shooters, repeaters and trail gear",
+          "keeper": "gunsmith",
+          "hours": [
+            8,
+            20
+          ],
+          "weight": 0.18,
+          "listLabel": "Arms & Provisions"
         }
       },
       "outfits": [
@@ -961,7 +1028,236 @@
           ],
           "accessoryColor": "#3a2224"
         }
-      ]
+      ],
+      "shopSign": {
+        "style": "saloon",
+        "background": "#6e3f23",
+        "borderColor": "#d9a45b",
+        "textColor": "#fff3d6"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-trail",
+            "name": "Trail Trim",
+            "price": 20,
+            "note": "Hot towel and tidy trim",
+            "hair": {}
+          },
+          {
+            "id": "hair-cowboy-crop",
+            "name": "Ranch Hand Crop",
+            "price": 25,
+            "note": "Short under a Stetson",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-cavalry",
+            "name": "Cavalry Buzz",
+            "price": 25,
+            "note": "Clipped close",
+            "hair": {
+              "crop": 0.8
+            }
+          },
+          {
+            "id": "hair-coal",
+            "name": "Coal Black",
+            "price": 50,
+            "note": "Deep frontier black",
+            "hair": {
+              "shade": "#18181c"
+            }
+          },
+          {
+            "id": "hair-dust-blond",
+            "name": "Prairie Blond",
+            "price": 65,
+            "note": "Sun-bleached wheat blond",
+            "hair": {
+              "shade": "#d6b66e"
+            }
+          },
+          {
+            "id": "hair-rust",
+            "name": "Red Rock Copper",
+            "price": 65,
+            "note": "Canyon copper red",
+            "hair": {
+              "shade": "#a6482b"
+            }
+          },
+          {
+            "id": "hair-grizzled",
+            "name": "Grizzled Silver",
+            "price": 70,
+            "note": "Old-timer silver grey",
+            "hair": {
+              "shade": "#b8bcc0"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-trail",
+            "name": "Boil Tub & Starch",
+            "price": 10,
+            "note": "Red canyon dust scrubbed right out"
+          }
+        ],
+        "tattoo": [
+          {
+            "id": "ink-riverboat",
+            "name": "Riverboat Anchor",
+            "price": 140,
+            "note": "Back of the hands",
+            "tattoo": "anchor",
+            "mark": "⚓"
+          },
+          {
+            "id": "ink-lonestar",
+            "name": "Lone Star",
+            "price": 170,
+            "note": "Side of the neck",
+            "tattoo": "star",
+            "mark": "★"
+          },
+          {
+            "id": "ink-saddle",
+            "name": "Saddle Bands",
+            "price": 115,
+            "note": "Across the fingers",
+            "tattoo": "bands",
+            "mark": "☰"
+          },
+          {
+            "id": "ink-outlaw",
+            "name": "Outlaw Tear",
+            "price": 90,
+            "note": "Under the eye",
+            "tattoo": "tear",
+            "mark": "💧"
+          },
+          {
+            "id": "ink-prairie-rose",
+            "name": "Prairie Rose",
+            "price": 290,
+            "note": "On the throat",
+            "tattoo": "rose",
+            "mark": "🌹"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-buckboard",
+            "name": "Freight Buckboard Wagon",
+            "price": 0,
+            "note": "Nimble wooden frontier buckboard",
+            "vehicleId": "buckboard-wagon",
+            "paint": "#8f6239",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-conestoga",
+            "name": "Conestoga Covered Wagon",
+            "price": 2200,
+            "note": "Canvas-topped prairie schooner",
+            "vehicleId": "conestoga-wagon",
+            "paint": "#d9cdb4",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-overland",
+            "name": "Overland Mail Coach",
+            "price": 4800,
+            "note": "Fast express mail stagecoach",
+            "vehicleId": "overland-coach",
+            "paint": "#7a3b26",
+            "mark": "🛞"
+          },
+          {
+            "id": "veh-concord",
+            "name": "Concord Stagecoach",
+            "price": 7200,
+            "note": "Fine gilded frontier stagecoach",
+            "vehicleId": "concord-stagecoach",
+            "paint": "#b8452e",
+            "mark": "🛞"
+          }
+        ],
+        "guns": [
+          {
+            "id": "gun-hickory-club",
+            "name": "Hickory Slugger",
+            "price": 65,
+            "note": "Heavy frontier wood club · melee",
+            "gun": "bat",
+            "mark": "🏏"
+          },
+          {
+            "id": "gun-sixshooter",
+            "name": "Peacemaker Revolver",
+            "price": 550,
+            "note": "Six-shot frontier wheelgun",
+            "gun": "revolver",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-coach-shotgun",
+            "name": "Coach Shotgun",
+            "price": 950,
+            "note": "Stagecoach guard scattergun",
+            "gun": "shotgun",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-repeater",
+            "name": "Lever-Action Rifle",
+            "price": 1800,
+            "note": "Long-barrel frontier repeater",
+            "gun": "rifle",
+            "mark": "🔫"
+          },
+          {
+            "id": "ammo-cartridges",
+            "name": "Cartridge Box",
+            "price": 75,
+            "note": "Refills reserve ammo for every gun you own",
+            "ammoPack": true,
+            "mark": "📦"
+          },
+          {
+            "id": "buy-doc-satchel",
+            "name": "Doctor’s Satchel",
+            "price": 110,
+            "note": "Restores +50 health from the wheel (Tab)",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "buy-linen-bandages",
+            "name": "Linen Bandages (×2)",
+            "price": 60,
+            "note": "Two clean trail bandages · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "buy-trail-tonic",
+            "name": "Sarsaparilla Tonic (×2)",
+            "price": 55,
+            "note": "+15 health & 15s sprint boost each",
+            "consumable": "item-energy",
+            "quantity": 2,
+            "mark": "⚡"
+          }
+        ]
+      }
     }
   ]
 }
