@@ -15,6 +15,7 @@ registerHooks({
 });
 
 const { exportCultureAsDLCCart } = await import('../client/src/cart/dlcCart.ts');
+const { frameCoverPng } = await import('./lib/frameCover.mjs');
 
 function parseHexRgb(value, fallback) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -172,7 +173,11 @@ async function collectAssets(rootDir, currentDir = rootDir, assets = {}) {
 }
 
 async function main() {
-  const dlcDir = path.resolve(process.argv[2] ?? 'dlc/roman-times');
+  const cliArgs = process.argv.slice(2);
+  const frameFlag = cliArgs.find(a => a.startsWith('--frame='));
+  const frameStyle = cliArgs.includes('--no-frame') ? 'none' : (frameFlag ? frameFlag.slice('--frame='.length) : 'classic');
+  const posArgs = cliArgs.filter(a => !a.startsWith('--'));
+  const dlcDir = path.resolve(posArgs[0] ?? 'dlc/roman-times');
   const packPath = path.join(dlcDir, 'pack.json');
   const pack = JSON.parse(await readFile(packPath, 'utf8'));
   const culture = pack.cultures?.[0];
@@ -186,25 +191,37 @@ async function main() {
   if (errors.length) {
     throw new Error(`pack.json validation failed for ${packPath}:\n  - ${errors.join('\n  - ')}`);
   }
-  let coverPng;
+  let rawCoverPng;
   try {
     const coverPath = path.join(dlcDir, 'cover.png');
     await stat(coverPath);
-    coverPng = new Uint8Array(await readFile(coverPath));
+    rawCoverPng = new Uint8Array(await readFile(coverPath));
   } catch {
-    coverPng = makeDefaultCoverPng(culture);
+    rawCoverPng = makeDefaultCoverPng(culture);
+  }
+
+  const slug = culture.id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dlc';
+  const cartId = slug.startsWith('cityzen-') ? slug : `cityzen-culture-${slug}`;
+  let coverPng = rawCoverPng;
+  let frame;
+  if (frameStyle !== 'none') {
+    const framed = await frameCoverPng(rawCoverPng, { id: cartId, title: culture.name, style: frameStyle });
+    coverPng = framed.png;
+    frame = framed.frame;
   }
 
   const cart = await exportCultureAsDLCCart({
+    id: cartId,
     title: culture.name,
     culture,
     assets,
     coverPng,
+    frame,
   });
 
-  const outPath = path.resolve(process.argv[3] ?? path.join(dlcDir, cart.filename));
+  const outPath = path.resolve(posArgs[1] ?? path.join(dlcDir, cart.filename));
   await writeFile(outPath, cart.bytes);
-  console.log(`Packed ${cart.id} -> ${path.relative(process.cwd(), outPath)} (${cart.bytes.length} bytes, ${Object.keys(assets).length} asset files)`);
+  console.log(`Packed ${cart.id} -> ${path.relative(process.cwd(), outPath)} (${cart.bytes.length} bytes, ${Object.keys(assets).length} asset files, frame=${frameStyle})`);
 }
 
 main().catch(err => {

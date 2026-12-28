@@ -230,6 +230,8 @@ export interface ExportCultureDLCOptions {
   assets?: Record<string, Uint8Array>;
   /** Cover PNG bytes for the cartridge. */
   coverPng: Uint8Array;
+  /** Optional cartridge shell frame metadata (when coverPng has been framed via drawFrame). */
+  frame?: CartFrame;
 }
 
 /**
@@ -257,6 +259,7 @@ export async function exportCultureAsDLCCart(
     entry: '__dlc_info.html',
     width: 640,
     height: 420,
+    ...(opts.frame ? { frame: opts.frame } : {}),
   };
 
   const files: Record<string, Uint8Array> = {
