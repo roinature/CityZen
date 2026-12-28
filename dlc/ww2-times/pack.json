@@ -396,6 +396,33 @@
           "hasLights": true
         },
         {
+          "id": "sherman-tank",
+          "name": "M4 Sherman Medium Tank",
+          "description": "Olive-drab Allied medium tank with cast turret, white star, and 75mm gun.",
+          "file": "models/sherman-tank.glb",
+          "lengthMeters": 5.8,
+          "speedFactor": 0.52,
+          "hasLights": true
+        },
+        {
+          "id": "half-track",
+          "name": "M3 Armored Half-Track",
+          "description": "Armored personnel carrier with front steering wheels and rear caterpillar tracks.",
+          "file": "models/half-track.glb",
+          "lengthMeters": 6.1,
+          "speedFactor": 0.62,
+          "hasLights": true
+        },
+        {
+          "id": "staff-car",
+          "name": "Allied Command Staff Car",
+          "description": "Olive-drab 1940s officer touring sedan with door star and fender pennant.",
+          "file": "models/staff-car.glb",
+          "lengthMeters": 4.7,
+          "speedFactor": 0.84,
+          "hasLights": true
+        },
+        {
           "id": "mp-armored-car",
           "name": "Military Police Patrol Car",
           "description": "Hardtop olive MP utility patrol vehicle with white stripe and roof beacon.",
@@ -443,6 +470,16 @@
           "lengthMeters": 8.6,
           "speedFactor": 0.68,
           "serviceRole": "bus",
+          "hasLights": true
+        },
+        {
+          "id": "black-cab",
+          "name": "1940s London Black Cab",
+          "description": "Classic upright black 1940s taxi cab with brass roof sign and running boards.",
+          "file": "models/black-cab.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.78,
+          "serviceRole": "taxi",
           "hasLights": true
         }
       ],

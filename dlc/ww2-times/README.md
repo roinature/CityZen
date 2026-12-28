@@ -7,10 +7,10 @@ A Year & Culture DLC cart for CityZen set in **1939**.
   - Starts in `1939` (*World War II*), using `£` (Pound Sterling).
   - Wartime street names (`streetTheme: "ww2"` — *Victory Road*, *Spitfire Avenue*, *Bletchley Lane*, *Dover Parade*) and 16 home-front city names (*Coventry*, *Dover*, *Portsmouth*, *Plymouth*, *Bletchley*, *Scapa Flow*, etc.).
 - **1940s Home-Front Simulation**: Full coal-fired power grid, water, sewage, steam rail, and wartime airfields (`requiresPower: true`, `requiresWater: true`, `requiresSewage: true`, `railTraffic: true`, `airTraffic: true`) while disabling post-war anachronisms (nuclear, solar, wind turbines, electrified rail, jumbo jetports, fire helicopters, stunt tracks).
-- **27 Custom WW2 3D `.glb` Assets**:
+- **31 Custom WW2 3D `.glb` Assets**:
   - **Residential (`exclusiveResidentialModels: true`)**: *1940s Brick Terrace Row*, *Wartime Brick Tenement*, *Nissen & Quonset Quarters*.
   - **Civic, Military & Landmarks (`14 BuildingType overrides`)**: *War Cabinet Hall*, *Allied War Room*, *Ministry of Information*, *Victory Cenotaph*, *Chain Home Radar Station*, *Parade Ground & Barracks*, *Military Field Hospital*, *War Memorial Cemetery*, *Military Police Post*, *AFS Fire & Air-Raid Station*, *USO / ENSA Variety Hall*, *Codebreaking & Cipher Manor*, *Victory Garden & Shelter* (with tethered barrage balloon), *Naval Supply Dock*.
-  - **Road & Service Vehicles (`exclusiveVehicles: true`)**: *Willys 4x4 Military Jeep*, *2.5-Ton Military Cargo Truck*, *1940s Civilian Sedan*, *Military Police Patrol Car*, *AFS Pump Fire Engine*, *Military Field Ambulance*, *Wartime Salvage Lorry*, *1940s Utility Double-Decker*.
+  - **Road & Service Vehicles (`exclusiveVehicles: true` — 12 vehicles, all 6 service fleets covered)**: *Willys 4x4 Military Jeep*, *2.5-Ton Military Cargo Truck*, *1940s Civilian Sedan*, *M4 Sherman Medium Tank*, *M3 Armored Half-Track*, *Allied Command Staff Car*, *Military Police Patrol Car*, *AFS Pump Fire Engine*, *Military Field Ambulance*, *Wartime Salvage Lorry*, *1940s Utility Double-Decker*, *1940s London Black Cab*.
   - **Maritime Vessels (`exclusiveBoats: true`)**: *WW2 Liberty Cargo Ship* & *Naval Patrol Corvette*.
 - **1940s Brick & Slate Skyline**: Pitched slate roofs (`pitchedRoofs: true`) and a mid-rise skyline cap (`maxBuildingHeight: 2.2`) in weathered brick, Portland stone, olive drab, and overcast soot tones.
 
