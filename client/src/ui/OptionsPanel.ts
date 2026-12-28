@@ -427,6 +427,15 @@ export class OptionsPanel {
 
   /** Switches the active Year & Culture ruleset and applies its matching city style. */
   setCulture(cultureId: string): void {
+    this.syncCulture(cultureId);
+    this.onChange(this.options);
+  }
+
+  /**
+   * Aligns the panel's stored culture and matching city style with a town's own era
+   * without triggering `onChange` (so entering a town never overwrites it with a stale option).
+   */
+  syncCulture(cultureId: string): void {
     this.pendingCultureId = null;
     this.pendingCityStyle = null;
     const nextCulture = getCulture(cultureId);
@@ -437,8 +446,8 @@ export class OptionsPanel {
     } else if (!(this.options.cityStyle in CITY_STYLES)) {
       this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
     }
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options));
     this.syncUI();
-    this.saveAndNotify();
   }
 
   private saveAndNotify(): void {

@@ -49,6 +49,7 @@ import {
   type FarmUse,
   type CultureConfig,
   applyCultureToCity,
+  DEFAULT_CULTURE_ID,
   resolveCultureEnvironment,
   isBuildingAllowedInCulture,
 } from '@cityzen/shared';
@@ -1594,6 +1595,7 @@ connect({
     endedTripTown = false;
     refreshBackToStreet();
     const townCulture = resolveTownCulture(city.cultureId);
+    optionsPanel.syncCulture(townCulture.id);
     if (getActiveCulture().id !== townCulture.id) {
       setActiveCulture(townCulture.id);
     }
@@ -2323,7 +2325,8 @@ const lobby = new Lobby(uiRoot, {
 const dlcCatalogPage = new DlcCatalogPage(uiRoot, {
   onImportCart: () => void importCart(),
   onSelectCulture: (cultureId) => {
-    const chosen = setActiveCulture(cultureId);
+    optionsPanel.setCulture(cultureId);
+    const chosen = getActiveCulture();
     worldMap.setPreferredCulture(chosen.id);
     footerIndicator.toast(`Selected ${chosen.name} — pick a site on Earth to found your city`, 3200);
   },
@@ -2337,6 +2340,7 @@ const worldMap = new WorldMap(uiRoot, {
   onOpenDlcCatalog: () => dlcCatalogPage.show(),
   onClaimPlot: (siteId, cityName, cultureId) => {
     const chosenCulture = cultureId ? getCulture(cultureId) : undefined;
+    optionsPanel.syncCulture(chosenCulture?.id ?? DEFAULT_CULTURE_ID);
     beginCityLoad(`Founding ${cityName}…`);
     gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture).catch((err) => {
       console.error('Claim failed:', err);
