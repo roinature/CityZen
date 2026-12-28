@@ -1,0 +1,656 @@
+{
+  "cultures": [
+    {
+      "id": "medieval-europe",
+      "name": "Medieval Europe",
+      "description": "Raise a fortified High Middle Ages realm of crenellated stone keeps, soaring Gothic cathedrals, half-timbered guildhouses, bustling market crosses, horse-drawn carts, and Hanseatic cogs.",
+      "eraLabel": "High Middle Ages",
+      "startYear": 1200,
+      "currencySymbol": "£",
+      "townNames": [
+        "Camelot",
+        "York",
+        "Canterbury",
+        "Bruges",
+        "Nuremberg",
+        "Carcassonne",
+        "Rothenburg",
+        "Ghent",
+        "Avignon",
+        "Toledo",
+        "Salzburg",
+        "Kraków"
+      ],
+      "streetNames": {
+        "roots": [
+          "King's",
+          "Highgate",
+          "Market Cross",
+          "Blacksmith",
+          "Guildhall",
+          "Cobbler's",
+          "Abbey",
+          "Castle Hill",
+          "Millwright",
+          "Friarsgate",
+          "Tanner's",
+          "Watchtower",
+          "Bishopsgate",
+          "Chandler's",
+          "Fletcher's",
+          "Silversmith",
+          "St. George",
+          "Crown",
+          "Bellfounder",
+          "Bailiff's"
+        ],
+        "xSuffixes": [
+          "Way",
+          "Lane",
+          "Row",
+          "Gate"
+        ],
+        "zSuffixes": [
+          "Walk",
+          "Alley",
+          "Yard",
+          "Road"
+        ],
+        "separator": " "
+      },
+      "citizenColors": {
+        "tops": [
+          "#2f5738",
+          "#8c4a2e",
+          "#9e2624",
+          "#e8dec8",
+          "#3a3d42",
+          "#2d4f82"
+        ],
+        "bottoms": [
+          "#3a332b",
+          "#4f4032",
+          "#2d3540",
+          "#5e4b38"
+        ]
+      },
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#8e887c",
+        "dirt": "#a8987d",
+        "walk": "#a69e8e",
+        "kerb": "#6e685d",
+        "concrete": "#b8b0a0",
+        "lawn": "#6e8a52",
+        "paint": "#d6ceb8",
+        "centreLine": "#a39a86",
+        "downtown": [
+          "#9e9788",
+          "#8b8375",
+          "#b5ad9c"
+        ],
+        "apartments": [
+          "#d4c8b0",
+          "#b8aa92",
+          "#9e9482",
+          "#c7baa0"
+        ],
+        "shops": [
+          "#ccbca0",
+          "#a68b6c",
+          "#b8a88c"
+        ],
+        "houses": [
+          "#d8ccb4",
+          "#c4b498",
+          "#b3a388",
+          "#dfd4bc"
+        ],
+        "industry": [
+          "#7a7368",
+          "#6b6156",
+          "#877d70"
+        ],
+        "flatRoof": "#4e5661",
+        "houseRoofs": [
+          "#4a5566",
+          "#8f7546",
+          "#6b4735",
+          "#3f4957"
+        ],
+        "leaves": [
+          "#4c6e3b",
+          "#5c7d44",
+          "#3f5e32"
+        ],
+        "pines": [
+          "#2f4d30",
+          "#263f28"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/medieval-torch-lamp.glb",
+          "hideModernProps": true
+        }
+      },
+      "waterworksModels": {
+        "pump": "models/stone-well-tower.glb",
+        "tower": "models/stone-well-tower.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
+      ],
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Cobblestone Ways",
+            "icon": "icons/horse-cart.svg"
+          },
+          "Zones": {
+            "label": "Burghs & Guilds",
+            "icon": "icons/guild-market.svg"
+          },
+          "Parks": {
+            "label": "Tilt-Yards & Greens",
+            "icon": "icons/jousting-banner.svg"
+          },
+          "Waterfront": {
+            "label": "Quay & Cog Port",
+            "icon": "icons/wooden-cog.svg",
+            "types": [
+              "waterfront_dock",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Realm & Crown",
+            "icon": "icons/castle-keep.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Wells & Conduits",
+            "icon": "icons/stone-well.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "Town Watch",
+            "icon": "icons/heraldic-shield.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "crown",
+            "label": "Castle & Guildhall",
+            "icon": "icons/castle-keep.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "faith-trade",
+            "label": "Cathedral, Market & Inn",
+            "icon": "icons/gothic-cathedral.svg",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "welfare",
+            "label": "Infirmary, Bell & School",
+            "icon": "icons/abbey-cross.svg",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "fire_station",
+              "fire_hq",
+              "edu_elementary",
+              "edu_university"
+            ]
+          }
+        ]
+      },
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Cart Track",
+          "description": "Rutted country lane for ox carts and hay wagons.",
+          "icon": "icons/horse-cart.svg"
+        },
+        "road_street": {
+          "label": "Cobblestone Lane",
+          "description": "Winding stone-paved burgh street lined with wrought-iron torch brackets.",
+          "icon": "icons/horse-cart.svg"
+        },
+        "road_avenue": {
+          "label": "King's High Road",
+          "description": "Broad stone-flagged royal thoroughfare for noble carriages and guild processions.",
+          "icon": "icons/horse-cart.svg"
+        },
+        "zone_residential": {
+          "label": "Burgh Cottages",
+          "description": "Thatched cottages, half-timbered houses, merchant guildhouses, and stone manors.",
+          "icon": "icons/guild-market.svg"
+        },
+        "zone_commercial": {
+          "label": "Merchant Quarter",
+          "description": "Shuttered craft workshops, chandlers, and guild storefronts.",
+          "icon": "icons/guild-market.svg"
+        },
+        "zone_industrial": {
+          "label": "Smithy & Tannery",
+          "description": "Blacksmith forges, cooperages, and medieval craft yards.",
+          "icon": "icons/guild-market.svg"
+        },
+        "park": {
+          "label": "Jousting Tilt-Yard & Green",
+          "description": "Royal striped pavilion tent, wooden jousting tilt barrier, and festival pennants.",
+          "icon": "icons/jousting-banner.svg"
+        },
+        "water_tower": {
+          "label": "Stone Conduit Tower",
+          "description": "Circular stone conduit tower and covered village wellhead supplying fresh water.",
+          "icon": "icons/stone-well.svg"
+        },
+        "water_pump_station": {
+          "label": "Village Wellhead & Mill",
+          "description": "Stone wellhead and timber bucket winch drawing water from the town spring.",
+          "icon": "icons/stone-well.svg"
+        },
+        "gov_city_hall": {
+          "label": "Stone Keep & Curtain Castle",
+          "description": "Crenellated royal stone keep with four corner towers, portcullis gatehouse, and crimson banners.",
+          "icon": "icons/castle-keep.svg"
+        },
+        "gov_courthouse": {
+          "label": "Guildhall & Magistrate's Court",
+          "description": "Stepped-gable stone guildhall with arched cloister where aldermen dispense justice.",
+          "icon": "icons/castle-keep.svg"
+        },
+        "police_station": {
+          "label": "Town Watch Gatehouse",
+          "description": "Fortified stone watch barracks and battlement gatehouse displaying heraldic shields.",
+          "icon": "icons/heraldic-shield.svg"
+        },
+        "police_hq": {
+          "label": "Sheriff's Keep & Garrison",
+          "description": "Central stronghold for the royal bailiff and armored Town Watch patrols.",
+          "icon": "icons/heraldic-shield.svg"
+        },
+        "art_theater": {
+          "label": "Coaching Inn & Tavern",
+          "description": "Half-timbered medieval inn with hanging wrought-iron sign, warm hearth windows, and ale casks.",
+          "icon": "icons/guild-market.svg"
+        },
+        "tour_stadium": {
+          "label": "Guild Market Hall & Cross",
+          "description": "Covered timber market hall and stone cross surrounded by colorful cloth merchant stalls.",
+          "icon": "icons/guild-market.svg"
+        },
+        "tour_landmark": {
+          "label": "Gothic Stone Cathedral",
+          "description": "Soaring Gothic cathedral with twin bell towers, rose window facade, flying buttresses, and central spire.",
+          "icon": "icons/gothic-cathedral.svg"
+        },
+        "tour_museum": {
+          "label": "Cloistered Abbey & Scriptorium",
+          "description": "Stone monastery with bell gable, arched cloisters, illuminated manuscripts, and herb courtyard.",
+          "icon": "icons/abbey-cross.svg"
+        },
+        "health_hospital": {
+          "label": "Abbey Infirmary & Hospitium",
+          "description": "Monastic stone hospitium and apothecary tending the sick beneath a red-cross banner.",
+          "icon": "icons/abbey-cross.svg"
+        },
+        "health_clinic": {
+          "label": "Apothecary & Herbalist",
+          "description": "Small stone apothecary stocked with medicinal tinctures and abbey herbs.",
+          "icon": "icons/abbey-cross.svg"
+        },
+        "fire_station": {
+          "label": "Bucket-Brigade Bellhouse",
+          "description": "Timber fire watchtower with brass alarm bell, leather-bucket rack, and water casks.",
+          "icon": "icons/fire-bell.svg"
+        },
+        "fire_hq": {
+          "label": "Master Fireward's Belfry",
+          "description": "Central bellhouse coordinating the burgh's bucket brigades and water-barrel carts.",
+          "icon": "icons/fire-bell.svg"
+        },
+        "edu_elementary": {
+          "label": "Cathedral Choir School",
+          "description": "Stone collegiate hall with arched lancet windows teaching Latin, letters, and reckoning.",
+          "icon": "icons/gothic-cathedral.svg"
+        },
+        "edu_university": {
+          "label": "Collegiate Studium & Library",
+          "description": "Medieval university hall and chained-book library for scholars and scribes.",
+          "icon": "icons/gothic-cathedral.svg"
+        },
+        "waterfront_dock": {
+          "label": "River Quay & Landing",
+          "description": "Stone-and-oak quay welcoming Hanseatic merchant cogs and wine-cask river barges.",
+          "icon": "icons/wooden-cog.svg"
+        },
+        "trans_harbor": {
+          "label": "Hanseatic Cog Harbor",
+          "description": "Fortified medieval trading port handling wool, timber, and spice cargoes.",
+          "icon": "icons/wooden-cog.svg"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "thatched-cottage",
+          "name": "Thatched Peasant Cottage",
+          "description": "Timber-and-wattle medieval cottage with steep golden thatched roof and stone hearth chimney.",
+          "file": "models/thatched-cottage.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "half-timber-house",
+          "name": "Half-Timbered Townhouse",
+          "description": "Overhanging two-story Tudor/medieval half-timbered house with dark oak beams and steep slate roof.",
+          "file": "models/half-timber-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "merchant-guildhouse",
+          "name": "Merchant Guildhouse",
+          "description": "Tall gabled merchant house with shuttered ground-floor shopfront, leaded windows, and gable hoist beam.",
+          "file": "models/merchant-guildhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "stone-manor",
+          "name": "Noble Stone Manor",
+          "description": "Fortified limestone manor house with crenellated corner turret, arched doorway, and courtyard wall.",
+          "file": "models/stone-manor.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "stone-keep-castle",
+          "name": "Stone Keep & Curtain Castle",
+          "description": "Crenellated medieval stone keep with four corner towers, portcullis gatehouse, and crimson heraldic banners.",
+          "file": "models/stone-keep-castle.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "gothic-cathedral",
+          "name": "Gothic Stone Cathedral",
+          "description": "Soaring Gothic cathedral with twin bell towers, rose window facade, flying buttresses, and central spire.",
+          "file": "models/gothic-cathedral.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "guild-market-hall",
+          "name": "Guild Market Hall & Cross",
+          "description": "Covered medieval timber market hall and stone cross surrounded by colorful cloth merchant stalls.",
+          "file": "models/guild-market-hall.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "watch-gatehouse",
+          "name": "Town Watch Gatehouse",
+          "description": "Fortified Town Watch barracks and battlement gatehouse displaying heraldic shields.",
+          "file": "models/watch-gatehouse.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "watch-gatehouse-hq",
+          "name": "Sheriff's Keep & Garrison",
+          "description": "Central fortified garrison for the Town Watch.",
+          "file": "models/watch-gatehouse.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "medieval-tavern",
+          "name": "Coaching Inn & Tavern",
+          "description": "Half-timbered medieval inn with hanging wrought-iron sign, warm windows, and wooden barrels.",
+          "file": "models/medieval-tavern.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "royal-courthouse",
+          "name": "Guildhall & Magistrate's Court",
+          "description": "Stone guildhall with stepped gable and arched ground-floor cloister.",
+          "file": "models/royal-courthouse.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "medieval-abbey",
+          "name": "Cloistered Abbey & Scriptorium",
+          "description": "Cloistered stone monastery with bell gable and herb garden courtyard.",
+          "file": "models/medieval-abbey.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "infirmary-hospitium",
+          "name": "Abbey Infirmary & Hospitium",
+          "description": "Medieval abbey infirmary and apothecary with arched stone porch and red-cross banner.",
+          "file": "models/infirmary-hospitium.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "infirmary-clinic",
+          "name": "Apothecary & Herbalist",
+          "description": "Small stone apothecary and herbalist clinic.",
+          "file": "models/infirmary-hospitium.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "watch-firehouse",
+          "name": "Bucket-Brigade Bellhouse",
+          "description": "Timber bucket-brigade bellhouse with leather-bucket rack and lookout belfry.",
+          "file": "models/watch-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "watch-firehouse-hq",
+          "name": "Master Fireward's Belfry",
+          "description": "Central fireward belfry and bucket-brigade headquarters.",
+          "file": "models/watch-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "cathedral-school",
+          "name": "Cathedral Choir School",
+          "description": "Stone collegiate hall and library with arched lancet windows and slate roof.",
+          "file": "models/cathedral-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "cathedral-university",
+          "name": "Collegiate Studium & Library",
+          "description": "Medieval collegiate hall and scholarly library.",
+          "file": "models/cathedral-school.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "tournament-green",
+          "name": "Jousting Tilt-Yard & Green",
+          "description": "Medieval jousting tilt-yard with striped royal pavilion tent, wooden tilt barrier, and colorful pennants.",
+          "file": "models/tournament-green.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "ox-cart",
+          "name": "Medieval Ox Cart",
+          "description": "Heavy two-wheeled oak ox cart loaded with plump grain sacks.",
+          "file": "models/ox-cart.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.4,
+          "hasLights": false
+        },
+        {
+          "id": "noble-carriage",
+          "name": "Gilded Noble Carriage",
+          "description": "Ornate crimson-and-oak royal coach with gilded trim and glowing brass coach lanterns.",
+          "file": "models/noble-carriage.glb",
+          "lengthMeters": 5,
+          "speedFactor": 0.62,
+          "hasLights": true
+        },
+        {
+          "id": "hay-wagon",
+          "name": "Timber Hay Wagon",
+          "description": "Four-wheeled wooden farm wagon piled high with golden hay bales.",
+          "file": "models/hay-wagon.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.46,
+          "hasLights": false
+        },
+        {
+          "id": "watch-patrol-cart",
+          "name": "Town Watch Patrol Cart",
+          "description": "Armored timber Town Watch supply and patrol cart bearing a crimson heraldic shield.",
+          "file": "models/watch-patrol-cart.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.68,
+          "serviceRole": "police",
+          "hasLights": true
+        },
+        {
+          "id": "water-barrel-cart",
+          "name": "Fire Water-Barrel Cart",
+          "description": "Horse-drawn wooden bucket-brigade cart carrying twin banded water casks.",
+          "file": "models/water-barrel-cart.glb",
+          "lengthMeters": 4.5,
+          "speedFactor": 0.6,
+          "serviceRole": "fire",
+          "hasLights": false
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "medieval-cog",
+          "name": "Hanseatic Medieval Cog",
+          "description": "Single-masted clinker-built merchant cog with high fore and stern castles and a billowing striped square sail.",
+          "file": "models/medieval-cog.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "river-barge",
+          "name": "Medieval River Cargo Barge",
+          "description": "Oak river cargo skiff loaded with wine casks and wool bales.",
+          "file": "models/river-barge.glb",
+          "roles": [
+            "cargo",
+            "fishing",
+            "sailboat"
+          ]
+        }
+      ]
+    }
+  ]
+}
