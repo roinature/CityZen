@@ -281,9 +281,111 @@
           "icon": "icons/zen-gate.svg"
         },
         "trans_harbor": {
-          "label": "Hydrofoil Terminal",
+          "label": "Neon Hydro-Harbor",
           "description": "Waterfront terminal serving hydrofoil ferries and stealth yachts.",
           "icon": "icons/hydrofoil.svg"
+        },
+        "rail_depot": {
+          "label": "Maglev Rail Depot"
+        },
+        "rail_freight_yard": {
+          "label": "Automated Freight Hub"
+        },
+        "parking": {
+          "label": "Auto-Stack Parking Spire"
+        },
+        "auto_garage": {
+          "label": "Cyber-Auto Modshop"
+        },
+        "gas_station": {
+          "label": "Hyper-Charge Bay"
+        },
+        "energy_substation": {
+          "label": "Neon Grid Relay"
+        },
+        "energy_wind_turbine": {
+          "label": "Vortex Wind Spire"
+        },
+        "energy_solar_farm": {
+          "label": "Photovoltaic Grid Array"
+        },
+        "energy_nuclear_plant": {
+          "label": "Tokamak Fusion Reactor"
+        },
+        "sewage_pump_station": {
+          "label": "Hydro-Reclaim Pump"
+        },
+        "water_sewage_plant": {
+          "label": "Bio-Matter Reclaimer"
+        },
+        "police_jail": {
+          "label": "Cryo-Detention Spire"
+        },
+        "police_academy": {
+          "label": "Cyber-Sec Academy"
+        },
+        "fire_helicopter": {
+          "label": "Fire-Drone VTOL Pad"
+        },
+        "fire_training": {
+          "label": "Hazard Sim Center"
+        },
+        "edu_high_school": {
+          "label": "Neural High Academy"
+        },
+        "edu_library": {
+          "label": "Net-Core Data Archive"
+        },
+        "gov_parliament": {
+          "label": "Megacorp Senate Spire"
+        },
+        "gov_monument": {
+          "label": "Holographic Obelisk"
+        },
+        "tour_amusement": {
+          "label": "Holo-VR Pleasure Dome"
+        },
+        "trans_bus_depot": {
+          "label": "Mag-Bus Hub"
+        },
+        "trans_taxi_station": {
+          "label": "Auto-Cab Dispatch"
+        },
+        "trans_train_station": {
+          "label": "Maglev Central Terminal"
+        },
+        "trans_small_airport": {
+          "label": "Sky-VTOL Landing Pad"
+        },
+        "trans_airport": {
+          "label": "Orbital Shuttle Spaceport"
+        },
+        "health_research_center": {
+          "label": "Cybernetics Biotech Lab"
+        },
+        "health_cemetery": {
+          "label": "Digital Memory Vault"
+        },
+        "art_gallery": {
+          "label": "Holo-Art Gallery"
+        },
+        "art_concert_hall": {
+          "label": "Synthwave Concert Arena"
+        },
+        "art_sculpture_park": {
+          "label": "Neon Monolith Plaza"
+        },
+        "waterfront_dock": {
+          "label": "Hydro-Foil Dock"
+        },
+        "waterfront_marina": {
+          "label": "Neon Yacht Marina"
+        },
+        "waterfront_ferry": {
+          "label": "Mag-Ferry Terminal"
+        },
+        "waterfront_port": {
+          "label": "Automated Mega-Port"
         }
       },
       "toolbar": {
@@ -555,6 +657,311 @@
           "file": "models/neon-zen-plaza.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "cyber-magrail-depot",
+          "name": "Maglev Rail Depot",
+          "file": "models/cyber-magrail-depot.glb",
+          "kind": "building",
+          "buildingType": "rail_depot"
+        },
+        {
+          "id": "cyber-freight-yard",
+          "name": "Automated Freight Hub",
+          "file": "models/cyber-freight-yard.glb",
+          "kind": "building",
+          "buildingType": "rail_freight_yard"
+        },
+        {
+          "id": "cyber-parking-stack",
+          "name": "Auto-Stack Parking Spire",
+          "file": "models/cyber-parking-stack.glb",
+          "kind": "building",
+          "buildingType": "parking"
+        },
+        {
+          "id": "cyber-auto-modshop",
+          "name": "Cyber-Auto Modshop",
+          "file": "models/cyber-auto-modshop.glb",
+          "kind": "building",
+          "buildingType": "auto_garage"
+        },
+        {
+          "id": "cyber-charge-station",
+          "name": "Hyper-Charge Bay",
+          "file": "models/cyber-charge-station.glb",
+          "kind": "building",
+          "buildingType": "gas_station"
+        },
+        {
+          "id": "cyber-substation",
+          "name": "Neon Grid Relay",
+          "file": "models/cyber-substation.glb",
+          "kind": "building",
+          "buildingType": "energy_substation"
+        },
+        {
+          "id": "cyber-wind-spire",
+          "name": "Vortex Wind Spire",
+          "file": "models/cyber-wind-spire.glb",
+          "kind": "building",
+          "buildingType": "energy_wind_turbine"
+        },
+        {
+          "id": "cyber-solar-array",
+          "name": "Photovoltaic Grid Array",
+          "file": "models/cyber-solar-array.glb",
+          "kind": "building",
+          "buildingType": "energy_solar_farm"
+        },
+        {
+          "id": "cyber-fusion-plant",
+          "name": "Tokamak Fusion Reactor",
+          "file": "models/cyber-fusion-plant.glb",
+          "kind": "building",
+          "buildingType": "energy_nuclear_plant"
+        },
+        {
+          "id": "cyber-sewage-pump",
+          "name": "Hydro-Reclaim Pump",
+          "file": "models/cyber-sewage-pump.glb",
+          "kind": "building",
+          "buildingType": "sewage_pump_station"
+        },
+        {
+          "id": "cyber-bio-reclaimer",
+          "name": "Bio-Matter Reclaimer",
+          "file": "models/cyber-bio-reclaimer.glb",
+          "kind": "building",
+          "buildingType": "water_sewage_plant"
+        },
+        {
+          "id": "cyber-cryo-prison",
+          "name": "Cryo-Detention Spire",
+          "file": "models/cyber-cryo-prison.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "cyber-tactical-academy",
+          "name": "Cyber-Sec Academy",
+          "file": "models/cyber-tactical-academy.glb",
+          "kind": "building",
+          "buildingType": "police_academy"
+        },
+        {
+          "id": "cyber-drone-helipad",
+          "name": "Fire-Drone VTOL Pad",
+          "file": "models/cyber-drone-helipad.glb",
+          "kind": "building",
+          "buildingType": "fire_helicopter"
+        },
+        {
+          "id": "cyber-fire-sim-hub",
+          "name": "Hazard Sim Center",
+          "file": "models/cyber-fire-sim-hub.glb",
+          "kind": "building",
+          "buildingType": "fire_training"
+        },
+        {
+          "id": "cyber-high-school",
+          "name": "Neural High Academy",
+          "file": "models/cyber-high-school.glb",
+          "kind": "building",
+          "buildingType": "edu_high_school"
+        },
+        {
+          "id": "cyber-net-archive",
+          "name": "Net-Core Data Archive",
+          "file": "models/cyber-net-archive.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "cyber-megacorp-senate",
+          "name": "Megacorp Senate Spire",
+          "file": "models/cyber-megacorp-senate.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "cyber-holo-monument",
+          "name": "Holographic Obelisk",
+          "file": "models/cyber-holo-monument.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "cyber-vr-arcade-park",
+          "name": "Holo-VR Pleasure Dome",
+          "file": "models/cyber-vr-arcade-park.glb",
+          "kind": "building",
+          "buildingType": "tour_amusement"
+        },
+        {
+          "id": "cyber-magbus-depot",
+          "name": "Mag-Bus Hub",
+          "file": "models/cyber-magbus-depot.glb",
+          "kind": "building",
+          "buildingType": "trans_bus_depot"
+        },
+        {
+          "id": "cyber-autocab-hub",
+          "name": "Auto-Cab Dispatch",
+          "file": "models/cyber-autocab-hub.glb",
+          "kind": "building",
+          "buildingType": "trans_taxi_station"
+        },
+        {
+          "id": "cyber-magrail-terminal",
+          "name": "Maglev Central Terminal",
+          "file": "models/cyber-magrail-terminal.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "cyber-vtol-port",
+          "name": "Sky-VTOL Landing Pad",
+          "file": "models/cyber-vtol-port.glb",
+          "kind": "building",
+          "buildingType": "trans_small_airport"
+        },
+        {
+          "id": "cyber-orbital-spaceport",
+          "name": "Orbital Shuttle Spaceport",
+          "file": "models/cyber-orbital-spaceport.glb",
+          "kind": "building",
+          "buildingType": "trans_airport"
+        },
+        {
+          "id": "cyber-harbor",
+          "name": "Neon Hydro-Harbor",
+          "file": "models/cyber-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "cyber-cybernetics-lab",
+          "name": "Cybernetics Biotech Lab",
+          "file": "models/cyber-cybernetics-lab.glb",
+          "kind": "building",
+          "buildingType": "health_research_center"
+        },
+        {
+          "id": "cyber-memory-vault",
+          "name": "Digital Memory Vault",
+          "file": "models/cyber-memory-vault.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "cyber-holo-gallery",
+          "name": "Holo-Art Gallery",
+          "file": "models/cyber-holo-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "cyber-synth-hall",
+          "name": "Synthwave Concert Arena",
+          "file": "models/cyber-synth-hall.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "cyber-neon-sculpture",
+          "name": "Neon Monolith Plaza",
+          "file": "models/cyber-neon-sculpture.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "cyber-dock",
+          "name": "Hydro-Foil Dock",
+          "file": "models/cyber-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "cyber-marina",
+          "name": "Neon Yacht Marina",
+          "file": "models/cyber-marina.glb",
+          "kind": "building",
+          "buildingType": "waterfront_marina"
+        },
+        {
+          "id": "cyber-ferry",
+          "name": "Mag-Ferry Terminal",
+          "file": "models/cyber-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "cyber-megaport",
+          "name": "Automated Mega-Port",
+          "file": "models/cyber-megaport.glb",
+          "kind": "building",
+          "buildingType": "waterfront_port"
+        },
+        {
+          "id": "cyber-neon-shop",
+          "name": "Neon Cyber-Shop",
+          "file": "models/cyber-neon-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "cyber-holo-mall",
+          "name": "Megacorp Holo-Mall",
+          "file": "models/cyber-holo-mall.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "cyber-foundry",
+          "name": "Drone & Cyber Foundry",
+          "file": "models/cyber-foundry.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "cyber-synth-fab",
+          "name": "Orbital Synth-Fab",
+          "file": "models/cyber-synth-fab.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

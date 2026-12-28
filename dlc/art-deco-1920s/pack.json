@@ -294,9 +294,90 @@
           "icon": "icons/deco-fountain.svg"
         },
         "trans_harbor": {
-          "label": "Transatlantic Pier",
+          "label": "Ocean Liner Pier",
           "description": "Grand passenger pier welcoming four-funnel ocean liners and mahogany runabouts.",
           "icon": "icons/ocean-liner.svg"
+        },
+        "rail_depot": {
+          "label": "Art Deco Locomotive Depot"
+        },
+        "rail_freight_yard": {
+          "label": "1920s Rail Freight Yard"
+        },
+        "parking": {
+          "label": "Motor Car Garage"
+        },
+        "auto_garage": {
+          "label": "1920s Service Garage"
+        },
+        "gas_station": {
+          "label": "Art Deco Filling Station"
+        },
+        "energy_substation": {
+          "label": "Brick Power Substation"
+        },
+        "energy_coal_plant": {
+          "label": "Powerhouse Coal Station"
+        },
+        "water_treatment": {
+          "label": "Filtration Waterworks"
+        },
+        "sewage_pump_station": {
+          "label": "Drainage Pumping House"
+        },
+        "water_sewage_plant": {
+          "label": "Municipal Sanitation Plant"
+        },
+        "police_jail": {
+          "label": "Granite City Penitentiary"
+        },
+        "edu_high_school": {
+          "label": "Metropolis High School"
+        },
+        "edu_library": {
+          "label": "Public Art Deco Library"
+        },
+        "gov_parliament": {
+          "label": "Grand Civic Assembly"
+        },
+        "gov_monument": {
+          "label": "Gilded Deco Obelisk"
+        },
+        "tour_amusement": {
+          "label": "1920s Boardwalk Luna Park"
+        },
+        "trans_bus_depot": {
+          "label": "Omnibus Garage"
+        },
+        "trans_taxi_station": {
+          "label": "Checker Cab Dispatch"
+        },
+        "trans_train_station": {
+          "label": "Grand Central Terminal"
+        },
+        "trans_small_airport": {
+          "label": "1920s Municipal Aerodrome"
+        },
+        "health_cemetery": {
+          "label": "Memorial Mausoleum Park"
+        },
+        "art_gallery": {
+          "label": "Modernist Art Gallery"
+        },
+        "art_concert_hall": {
+          "label": "Jazz Symphony Hall"
+        },
+        "art_sculpture_park": {
+          "label": "Brass Sculpture Plaza"
+        },
+        "waterfront_dock": {
+          "label": "Harbor Pier"
+        },
+        "waterfront_marina": {
+          "label": "1920s Yacht Club"
+        },
+        "waterfront_ferry": {
+          "label": "Art Deco Ferry Slip"
         }
       },
       "toolbar": {
@@ -566,6 +647,262 @@
           "file": "models/deco-fountain-plaza.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "deco-rail-depot",
+          "name": "Art Deco Locomotive Depot",
+          "file": "models/deco-rail-depot.glb",
+          "kind": "building",
+          "buildingType": "rail_depot"
+        },
+        {
+          "id": "deco-freight-yard",
+          "name": "1920s Rail Freight Yard",
+          "file": "models/deco-freight-yard.glb",
+          "kind": "building",
+          "buildingType": "rail_freight_yard"
+        },
+        {
+          "id": "deco-parking-garage",
+          "name": "Motor Car Garage",
+          "file": "models/deco-parking-garage.glb",
+          "kind": "building",
+          "buildingType": "parking"
+        },
+        {
+          "id": "deco-auto-garage",
+          "name": "1920s Service Garage",
+          "file": "models/deco-auto-garage.glb",
+          "kind": "building",
+          "buildingType": "auto_garage"
+        },
+        {
+          "id": "deco-gas-station",
+          "name": "Art Deco Filling Station",
+          "file": "models/deco-gas-station.glb",
+          "kind": "building",
+          "buildingType": "gas_station"
+        },
+        {
+          "id": "deco-substation",
+          "name": "Brick Power Substation",
+          "file": "models/deco-substation.glb",
+          "kind": "building",
+          "buildingType": "energy_substation"
+        },
+        {
+          "id": "deco-coal-plant",
+          "name": "Powerhouse Coal Station",
+          "file": "models/deco-coal-plant.glb",
+          "kind": "building",
+          "buildingType": "energy_coal_plant"
+        },
+        {
+          "id": "deco-water-treatment",
+          "name": "Filtration Waterworks",
+          "file": "models/deco-water-treatment.glb",
+          "kind": "building",
+          "buildingType": "water_treatment"
+        },
+        {
+          "id": "deco-sewage-pump",
+          "name": "Drainage Pumping House",
+          "file": "models/deco-sewage-pump.glb",
+          "kind": "building",
+          "buildingType": "sewage_pump_station"
+        },
+        {
+          "id": "deco-sewage-plant",
+          "name": "Municipal Sanitation Plant",
+          "file": "models/deco-sewage-plant.glb",
+          "kind": "building",
+          "buildingType": "water_sewage_plant"
+        },
+        {
+          "id": "deco-jail",
+          "name": "Granite City Penitentiary",
+          "file": "models/deco-jail.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "deco-high-school",
+          "name": "Metropolis High School",
+          "file": "models/deco-high-school.glb",
+          "kind": "building",
+          "buildingType": "edu_high_school"
+        },
+        {
+          "id": "deco-library",
+          "name": "Public Art Deco Library",
+          "file": "models/deco-library.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "deco-parliament",
+          "name": "Grand Civic Assembly",
+          "file": "models/deco-parliament.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "deco-monument",
+          "name": "Gilded Deco Obelisk",
+          "file": "models/deco-monument.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "deco-amusement",
+          "name": "1920s Boardwalk Luna Park",
+          "file": "models/deco-amusement.glb",
+          "kind": "building",
+          "buildingType": "tour_amusement"
+        },
+        {
+          "id": "deco-bus-depot",
+          "name": "Omnibus Garage",
+          "file": "models/deco-bus-depot.glb",
+          "kind": "building",
+          "buildingType": "trans_bus_depot"
+        },
+        {
+          "id": "deco-taxi-rank",
+          "name": "Checker Cab Dispatch",
+          "file": "models/deco-taxi-rank.glb",
+          "kind": "building",
+          "buildingType": "trans_taxi_station"
+        },
+        {
+          "id": "deco-grand-terminal",
+          "name": "Grand Central Terminal",
+          "file": "models/deco-grand-terminal.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "deco-airfield",
+          "name": "1920s Municipal Aerodrome",
+          "file": "models/deco-airfield.glb",
+          "kind": "building",
+          "buildingType": "trans_small_airport"
+        },
+        {
+          "id": "deco-harbor",
+          "name": "Ocean Liner Pier",
+          "file": "models/deco-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "deco-cemetery",
+          "name": "Memorial Mausoleum Park",
+          "file": "models/deco-cemetery.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "deco-art-gallery",
+          "name": "Modernist Art Gallery",
+          "file": "models/deco-art-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "deco-concert-hall",
+          "name": "Jazz Symphony Hall",
+          "file": "models/deco-concert-hall.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "deco-sculpture-park",
+          "name": "Brass Sculpture Plaza",
+          "file": "models/deco-sculpture-park.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "deco-dock",
+          "name": "Harbor Pier",
+          "file": "models/deco-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "deco-marina",
+          "name": "1920s Yacht Club",
+          "file": "models/deco-marina.glb",
+          "kind": "building",
+          "buildingType": "waterfront_marina"
+        },
+        {
+          "id": "deco-ferry",
+          "name": "Art Deco Ferry Slip",
+          "file": "models/deco-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "deco-emporium",
+          "name": "Jazz-Age Emporium",
+          "file": "models/deco-emporium.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "deco-department-store",
+          "name": "Grand Department Store",
+          "file": "models/deco-department-store.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "deco-workshop",
+          "name": "1920s Brick Works",
+          "file": "models/deco-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "deco-factory",
+          "name": "Deco Motor Factory",
+          "file": "models/deco-factory.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

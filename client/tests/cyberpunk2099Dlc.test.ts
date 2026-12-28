@@ -74,7 +74,7 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
-    assert.equal(glbs.length, 26, 'expected 26 Cyberpunk GLB models');
+    assert.equal(glbs.length, 65, 'expected 65 Cyberpunk GLB models');
     assert.equal(svgs.length, 10, 'expected 10 custom Cyberpunk SVG icons');
     assert.equal(billboards.length, 7, 'expected 7 neon billboard PNGs');
 

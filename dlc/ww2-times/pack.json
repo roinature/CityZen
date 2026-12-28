@@ -138,7 +138,7 @@
       ],
       "buildingOverrides": {
         "energy_coal_plant": {
-          "label": "Wartime Coal Power Station",
+          "label": "Wartime Coal Powerhouse",
           "description": "Heavy brick coal-fired generating station powering munitions works and home-front districts."
         },
         "police_station": {
@@ -146,7 +146,7 @@
           "description": "Sandbagged MP guardhouse and civil defense patrol station."
         },
         "police_hq": {
-          "label": "Allied Command HQ",
+          "label": "Military Police HQ",
           "description": "Reinforced concrete headquarters coordinating civil defense and military police."
         },
         "fire_station": {
@@ -154,7 +154,7 @@
           "description": "Auxiliary Fire Service depot protecting neighborhoods during air raids."
         },
         "health_clinic": {
-          "label": "First-Aid & Ration Post",
+          "label": "First-Aid & ARP Post",
           "description": "Wartime triage clinic and civil medical supply post."
         },
         "health_hospital": {
@@ -186,7 +186,7 @@
           "description": "Coastal steel lattice radar mast and concrete operations bunker."
         },
         "tour_museum": {
-          "label": "War Archives & Map Room",
+          "label": "Imperial War Museum",
           "description": "Brick archive displaying reconnaissance charts and wartime relics."
         },
         "tour_stadium": {
@@ -206,7 +206,7 @@
           "description": "Allotment vegetable plots, Anderson air-raid shelter, and tethered barrage balloon."
         },
         "trans_small_airport": {
-          "label": "Allied Airfield",
+          "label": "Allied Fighter Airfield",
           "description": "Wartime tarmac strip for reconnaissance and transport aircraft."
         },
         "trans_harbor": {
@@ -218,8 +218,77 @@
           "description": "Steam railway station moving troops, evacuees, and industrial freight."
         },
         "waterfront_dock": {
-          "label": "Coastal Supply Pier",
+          "label": "Naval Supply Pier",
           "description": "Timber-and-steel jetty for patrol corvettes and coastal cargo ships."
+        },
+        "rail_depot": {
+          "label": "Wartime Locomotive Depot"
+        },
+        "rail_freight_yard": {
+          "label": "Supply Rail Yard"
+        },
+        "parking": {
+          "label": "Allied Motor Pool"
+        },
+        "auto_garage": {
+          "label": "Motor Repair Workshop"
+        },
+        "gas_station": {
+          "label": "Petrol Ration Depot"
+        },
+        "energy_substation": {
+          "label": "Bunker Power Substation"
+        },
+        "water_tower": {
+          "label": "Camouflaged Water Tower"
+        },
+        "water_pump_station": {
+          "label": "Brick Water Pumping House"
+        },
+        "water_treatment": {
+          "label": "Municipal Filtration Works"
+        },
+        "sewage_pump_station": {
+          "label": "Civil Drainage Pump"
+        },
+        "water_sewage_plant": {
+          "label": "Wartime Sanitation Works"
+        },
+        "police_jail": {
+          "label": "Stockade & Guardhouse"
+        },
+        "fire_hq": {
+          "label": "AFS Fire Brigade HQ"
+        },
+        "edu_elementary": {
+          "label": "1940s Parish School"
+        },
+        "edu_high_school": {
+          "label": "Grammar & Cadet School"
+        },
+        "edu_university": {
+          "label": "Wartime College"
+        },
+        "trans_bus_depot": {
+          "label": "Wartime Omnibus Garage"
+        },
+        "trans_taxi_station": {
+          "label": "Black Cab Dispatch"
+        },
+        "health_research_center": {
+          "label": "Bletchley Research Annex"
+        },
+        "art_gallery": {
+          "label": "Wartime Civic Gallery"
+        },
+        "art_concert_hall": {
+          "label": "Home-Front Concert Hall"
+        },
+        "waterfront_ferry": {
+          "label": "Troop Ferry Landing"
+        },
+        "waterfront_port": {
+          "label": "Convoy Cargo Port"
         }
       },
       "exclusiveResidentialModels": true,
@@ -368,6 +437,276 @@
           "file": "models/naval-dock.glb",
           "kind": "building",
           "buildingType": "trans_harbor"
+        },
+        {
+          "id": "ww2-rail-depot",
+          "name": "Wartime Locomotive Depot",
+          "file": "models/ww2-rail-depot.glb",
+          "kind": "building",
+          "buildingType": "rail_depot"
+        },
+        {
+          "id": "ww2-freight-yard",
+          "name": "Supply Rail Yard",
+          "file": "models/ww2-freight-yard.glb",
+          "kind": "building",
+          "buildingType": "rail_freight_yard"
+        },
+        {
+          "id": "ww2-motor-pool",
+          "name": "Allied Motor Pool",
+          "file": "models/ww2-motor-pool.glb",
+          "kind": "building",
+          "buildingType": "parking"
+        },
+        {
+          "id": "ww2-auto-garage",
+          "name": "Motor Repair Workshop",
+          "file": "models/ww2-auto-garage.glb",
+          "kind": "building",
+          "buildingType": "auto_garage"
+        },
+        {
+          "id": "ww2-fuel-depot",
+          "name": "Petrol Ration Depot",
+          "file": "models/ww2-fuel-depot.glb",
+          "kind": "building",
+          "buildingType": "gas_station"
+        },
+        {
+          "id": "ww2-substation",
+          "name": "Bunker Power Substation",
+          "file": "models/ww2-substation.glb",
+          "kind": "building",
+          "buildingType": "energy_substation"
+        },
+        {
+          "id": "ww2-coal-plant",
+          "name": "Wartime Coal Powerhouse",
+          "file": "models/ww2-coal-plant.glb",
+          "kind": "building",
+          "buildingType": "energy_coal_plant"
+        },
+        {
+          "id": "ww2-water-tower",
+          "name": "Camouflaged Water Tower",
+          "file": "models/ww2-water-tower.glb",
+          "kind": "building",
+          "buildingType": "water_tower"
+        },
+        {
+          "id": "ww2-water-pump",
+          "name": "Brick Water Pumping House",
+          "file": "models/ww2-water-pump.glb",
+          "kind": "building",
+          "buildingType": "water_pump_station"
+        },
+        {
+          "id": "ww2-water-treatment",
+          "name": "Municipal Filtration Works",
+          "file": "models/ww2-water-treatment.glb",
+          "kind": "building",
+          "buildingType": "water_treatment"
+        },
+        {
+          "id": "ww2-sewage-pump",
+          "name": "Civil Drainage Pump",
+          "file": "models/ww2-sewage-pump.glb",
+          "kind": "building",
+          "buildingType": "sewage_pump_station"
+        },
+        {
+          "id": "ww2-sewage-plant",
+          "name": "Wartime Sanitation Works",
+          "file": "models/ww2-sewage-plant.glb",
+          "kind": "building",
+          "buildingType": "water_sewage_plant"
+        },
+        {
+          "id": "ww2-mp-hq",
+          "name": "Military Police HQ",
+          "file": "models/ww2-mp-hq.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "ww2-detention-camp",
+          "name": "Stockade & Guardhouse",
+          "file": "models/ww2-detention-camp.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "ww2-afs-hq",
+          "name": "AFS Fire Brigade HQ",
+          "file": "models/ww2-afs-hq.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "ww2-elementary",
+          "name": "1940s Parish School",
+          "file": "models/ww2-elementary.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "ww2-high-school",
+          "name": "Grammar & Cadet School",
+          "file": "models/ww2-high-school.glb",
+          "kind": "building",
+          "buildingType": "edu_high_school"
+        },
+        {
+          "id": "ww2-university",
+          "name": "Wartime College",
+          "file": "models/ww2-university.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "ww2-war-museum",
+          "name": "Imperial War Museum",
+          "file": "models/ww2-war-museum.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "ww2-bus-depot",
+          "name": "Wartime Omnibus Garage",
+          "file": "models/ww2-bus-depot.glb",
+          "kind": "building",
+          "buildingType": "trans_bus_depot"
+        },
+        {
+          "id": "ww2-cab-rank",
+          "name": "Black Cab Dispatch",
+          "file": "models/ww2-cab-rank.glb",
+          "kind": "building",
+          "buildingType": "trans_taxi_station"
+        },
+        {
+          "id": "ww2-rail-terminus",
+          "name": "Wartime Rail Terminus",
+          "file": "models/ww2-rail-terminus.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "ww2-raf-airfield",
+          "name": "Allied Fighter Airfield",
+          "file": "models/ww2-raf-airfield.glb",
+          "kind": "building",
+          "buildingType": "trans_small_airport"
+        },
+        {
+          "id": "ww2-aid-post",
+          "name": "First-Aid & ARP Post",
+          "file": "models/ww2-aid-post.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "ww2-research-lab",
+          "name": "Bletchley Research Annex",
+          "file": "models/ww2-research-lab.glb",
+          "kind": "building",
+          "buildingType": "health_research_center"
+        },
+        {
+          "id": "ww2-art-gallery",
+          "name": "Wartime Civic Gallery",
+          "file": "models/ww2-art-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "ww2-concert-hall",
+          "name": "Home-Front Concert Hall",
+          "file": "models/ww2-concert-hall.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "ww2-dock",
+          "name": "Naval Supply Pier",
+          "file": "models/ww2-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "ww2-ferry",
+          "name": "Troop Ferry Landing",
+          "file": "models/ww2-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "ww2-naval-port",
+          "name": "Convoy Cargo Port",
+          "file": "models/ww2-naval-port.glb",
+          "kind": "building",
+          "buildingType": "waterfront_port"
+        },
+        {
+          "id": "ww2-ration-shop",
+          "name": "1940s Ration Shop",
+          "file": "models/ww2-ration-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "ww2-coop-store",
+          "name": "Wartime Co-Op Store",
+          "file": "models/ww2-coop-store.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "ww2-munitions-shed",
+          "name": "Munitions & Tool Shed",
+          "file": "models/ww2-munitions-shed.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "ww2-war-factory",
+          "name": "Allied War Factory",
+          "file": "models/ww2-war-factory.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

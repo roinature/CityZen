@@ -102,7 +102,7 @@ describe('CultureEnvironmentConfig & Underwater Hook', () => {
 });
 
 describe('Abyssal Reef Colony (2085) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all 25 GLBs and 10 SVGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all 54 GLBs and 10 SVGs on disk', async () => {
     const raw = await loadCulture();
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);
@@ -135,7 +135,7 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
-    assert.equal(glbs.length, 25, 'expected 25 Abyssal Reef GLB models');
+    assert.equal(glbs.length, 54, 'expected 54 Abyssal Reef GLB models');
     assert.equal(svgs.length, 10, 'expected 10 custom underwater SVG icons');
 
     for (const f of glbs) {
@@ -253,7 +253,7 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
     assert.ok(culture.streetNames.roots.some((r: string) => streetZ.includes(r)), `unexpected z street: ${streetZ}`);
   });
 
-  it('packs cleanly into cityzen-culture-abyssal-reef.cart.png with all 35 assets', async () => {
+  it('packs cleanly into cityzen-culture-abyssal-reef.cart.png with all 64 assets', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-abyssal-reef.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Abyssal Reef cart');

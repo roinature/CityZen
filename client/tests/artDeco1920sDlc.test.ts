@@ -63,7 +63,7 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
-    assert.equal(glbs.length, 26, 'expected 26 Art Deco GLB models');
+    assert.equal(glbs.length, 58, 'expected 58 Art Deco GLB models');
     assert.equal(svgs.length, 10, 'expected 10 custom Art Deco SVG icons');
     assert.equal(billboards.length, 7, 'expected 7 vintage 1920s billboard PNGs');
 
