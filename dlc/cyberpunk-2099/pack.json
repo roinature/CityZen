@@ -1,0 +1,657 @@
+{
+  "cultures": [
+    {
+      "id": "cyberpunk-2099",
+      "name": "Cyberpunk 2099",
+      "eraLabel": "Neon Megalopolis",
+      "description": "Raise a rain-slicked 2099 neon megalopolis of obsidian megacorp monoliths, holographic nexus spires, capsule-stack arcologies, autonomous neon traffic, maglev shuttles, and hydrofoil ferries.",
+      "startYear": 2099,
+      "currencySymbol": "₵",
+      "baseStyle": "classic",
+      "townNames": [
+        "Neo-Kowloon",
+        "Nightport",
+        "Helix Bay",
+        "Chrome Spire",
+        "Sector 9",
+        "Volt Harbor",
+        "Neon District",
+        "Synth City",
+        "Obsidian Reach",
+        "Pulse Quarter",
+        "Arcadia Node",
+        "Zenith Grid"
+      ],
+      "streetNames": {
+        "roots": [
+          "Neon",
+          "Chrome",
+          "Volt",
+          "Helix",
+          "Synth",
+          "Circuit",
+          "Plasma",
+          "Nexus",
+          "Vector",
+          "Quantum",
+          "Holo",
+          "Grid",
+          "Pulse",
+          "Cipher",
+          "Orbit",
+          "Data",
+          "Nova",
+          "Flux",
+          "Ion",
+          "Laser"
+        ],
+        "xSuffixes": [
+          "Boulevard",
+          "Expressway",
+          "Concourse",
+          "Skyway"
+        ],
+        "zSuffixes": [
+          "Street",
+          "Alley",
+          "Sector",
+          "Lane"
+        ],
+        "separator": " "
+      },
+      "palette": {
+        "asphalt": "#1b1e25",
+        "dirt": "#2a2c31",
+        "walk": "#2e333d",
+        "kerb": "#3c4350",
+        "concrete": "#343a45",
+        "lawn": "#1f3a33",
+        "paint": "#3df0ff",
+        "centreLine": "#ff3db8",
+        "downtown": [
+          "#232833",
+          "#1a1e26",
+          "#2f3642",
+          "#3d4654",
+          "#161920"
+        ],
+        "apartments": [
+          "#262c37",
+          "#313845",
+          "#1d222b",
+          "#3a4250"
+        ],
+        "shops": [
+          "#2a2436",
+          "#1f2d36",
+          "#33283a",
+          "#242a35"
+        ],
+        "houses": [
+          "#272d38",
+          "#303744",
+          "#1f242d",
+          "#39414e"
+        ],
+        "industry": [
+          "#2b2f36",
+          "#22262d",
+          "#363c46"
+        ],
+        "flatRoof": "#12151b",
+        "houseRoofs": [
+          "#171b22",
+          "#20252e",
+          "#1b2028"
+        ],
+        "leaves": [
+          "#1f5a4a",
+          "#26705a",
+          "#1a4a3e"
+        ],
+        "pines": [
+          "#184438",
+          "#1d5244"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#14161c",
+          "#1d2636",
+          "#ff2bd6",
+          "#19e6ff",
+          "#7a3cff",
+          "#f0b429",
+          "#2b3038"
+        ],
+        "bottoms": [
+          "#0e1014",
+          "#1a1f28",
+          "#243044",
+          "#2a1830",
+          "#1c1c22"
+        ]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": true,
+        "billboards": true,
+        "roadMarkings": true,
+        "trafficSignals": true,
+        "maxBuildingHeight": 16,
+        "pitchedRoofs": false,
+        "streetFurniture": {
+          "style": "modern",
+          "lampModel": "models/neon-holo-lamp.glb",
+          "hideModernProps": false
+        }
+      },
+      "exclusiveBillboardAds": true,
+      "billboardAds": [
+        {
+          "id": "synthcore-cybernetics",
+          "file": "billboards/synthcore-cybernetics.png"
+        },
+        {
+          "id": "orbital-transit",
+          "file": "billboards/orbital-transit.png"
+        },
+        {
+          "id": "neon-noodle-bar",
+          "file": "billboards/neon-noodle-bar.png"
+        },
+        {
+          "id": "holonet-9g",
+          "file": "billboards/holonet-9g.png"
+        },
+        {
+          "id": "chrome-motors",
+          "file": "billboards/chrome-motors.png"
+        },
+        {
+          "id": "cryolux-suites",
+          "file": "billboards/cryolux-suites.png"
+        },
+        {
+          "id": "apex-biotech",
+          "file": "billboards/apex-biotech.png"
+        }
+      ],
+      "waterworksModels": {
+        "pump": "models/atmos-water-recycler.glb",
+        "tower": "models/atmos-water-recycler.glb",
+        "treatment": "models/atmos-water-recycler.glb"
+      },
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Megacorp HQ",
+          "description": "Towering angled obsidian monolith crowned with neon and a floating holographic beacon.",
+          "icon": "icons/megacorp.svg"
+        },
+        "gov_courthouse": {
+          "label": "Neural Tribunal",
+          "description": "Dark judicial hall fronted by chrome pylons beneath a violet neural halo.",
+          "icon": "icons/megacorp.svg"
+        },
+        "tour_landmark": {
+          "label": "Holo Nexus Tower",
+          "description": "Iconic landmark spire with an observation deck and orbiting holographic rings.",
+          "icon": "icons/holo-spire.svg"
+        },
+        "art_theater": {
+          "label": "Cyber Arcade",
+          "description": "Neon entertainment plaza with giant holographic signs and a glowing canopy.",
+          "icon": "icons/cyber-arcade.svg"
+        },
+        "tour_museum": {
+          "label": "Synth Museum",
+          "description": "Angular glass-and-gunmetal gallery crowned by a floating holographic sculpture.",
+          "icon": "icons/cyber-arcade.svg"
+        },
+        "tour_stadium": {
+          "label": "Hover Arena",
+          "description": "Futuristic oval stadium with neon ribs and a hovering holographic score ring.",
+          "icon": "icons/hover-arena.svg"
+        },
+        "police_station": {
+          "label": "Enforcer Precinct",
+          "description": "Armoured enforcer block with blue and red strobes and a rooftop drone pad.",
+          "icon": "icons/enforcer-shield.svg"
+        },
+        "police_hq": {
+          "label": "Enforcer Command",
+          "description": "Central enforcer headquarters dispatching interceptor cruisers across the sectors.",
+          "icon": "icons/enforcer-shield.svg"
+        },
+        "fire_station": {
+          "label": "Drone Fire Bay",
+          "description": "Fire station with drone launch bays, rooftop fire drones, and amber hazard strips.",
+          "icon": "icons/drone-rotor.svg"
+        },
+        "fire_hq": {
+          "label": "Fire Drone Command",
+          "description": "Headquarters of the plasma fire-rig and drone response fleet.",
+          "icon": "icons/drone-rotor.svg"
+        },
+        "health_hospital": {
+          "label": "Bio Clinic",
+          "description": "White-and-graphite medical block with an emerald cross and glowing bio tanks.",
+          "icon": "icons/recycler-drop.svg"
+        },
+        "health_clinic": {
+          "label": "Street Bio Clinic",
+          "description": "Neighbourhood cybernetic and biotech clinic.",
+          "icon": "icons/recycler-drop.svg"
+        },
+        "edu_elementary": {
+          "label": "Cyber Academy",
+          "description": "Campus hall with twin data pylons and a holographic globe.",
+          "icon": "icons/holo-spire.svg"
+        },
+        "edu_university": {
+          "label": "Neural University",
+          "description": "Advanced neural-science campus with data pylons and a holographic globe.",
+          "icon": "icons/holo-spire.svg"
+        },
+        "water_tower": {
+          "label": "Atmos Water Recycler",
+          "description": "Atmospheric waterworks with glowing filtration tanks and condenser stacks.",
+          "icon": "icons/recycler-drop.svg"
+        },
+        "water_pump_station": {
+          "label": "Recycler Pump Station",
+          "description": "Pressurised recycling station feeding the megalopolis water mains.",
+          "icon": "icons/recycler-drop.svg"
+        },
+        "water_treatment": {
+          "label": "Atmos Treatment Plant",
+          "description": "Atmospheric water treatment and recycling plant.",
+          "icon": "icons/recycler-drop.svg"
+        },
+        "park": {
+          "label": "Neon Zen Plaza",
+          "description": "Tranquil plaza with glowing holo-trees, a reflecting pool, and a neon gate.",
+          "icon": "icons/zen-gate.svg"
+        },
+        "trans_harbor": {
+          "label": "Hydrofoil Terminal",
+          "description": "Waterfront terminal serving hydrofoil ferries and stealth yachts.",
+          "icon": "icons/hydrofoil.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Neon Expressways",
+            "icon": "icons/neon-spinner.svg"
+          },
+          "Rail": {
+            "label": "Maglev Lines",
+            "icon": "icons/holo-spire.svg"
+          },
+          "Zones": {
+            "label": "Megalopolis Zones",
+            "icon": "icons/megacorp.svg"
+          },
+          "Parks": {
+            "label": "Zen Plazas",
+            "icon": "icons/zen-gate.svg"
+          },
+          "Waterfront": {
+            "label": "Hydrofoil Harbor",
+            "icon": "icons/hydrofoil.svg",
+            "types": [
+              "waterfront_dock",
+              "waterfront_ferry",
+              "waterfront_port",
+              "waterfront_marina",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Megalopolis",
+            "icon": "icons/megacorp.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "megacorp",
+            "label": "Megacorp & Civic",
+            "icon": "icons/megacorp.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument",
+              "tour_landmark"
+            ]
+          },
+          {
+            "id": "nightlife",
+            "label": "Arcades, Museums & Arena",
+            "icon": "icons/cyber-arcade.svg",
+            "types": [
+              "art_theater",
+              "art_concert_hall",
+              "art_gallery",
+              "tour_museum",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Atmos Waterworks",
+            "icon": "icons/recycler-drop.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment",
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "enforcers",
+            "label": "Enforcers & Fire Drones",
+            "icon": "icons/enforcer-shield.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "fire_station",
+              "fire_hq"
+            ]
+          },
+          {
+            "id": "transit",
+            "label": "Auto-Cabs, Shuttles & Skyport",
+            "icon": "icons/neon-spinner.svg",
+            "types": [
+              "trans_taxi_station",
+              "trans_bus_depot",
+              "trans_train_station",
+              "trans_small_airport",
+              "trans_airport"
+            ]
+          }
+        ],
+        "layers": {
+          "power": "City Power Grid",
+          "water": "Recycled Water Mains",
+          "sewage": "Reclamation Mains"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "capsule-stack",
+          "name": "Capsule Stack Hab",
+          "description": "Stacked modular sleeping-capsule block with glowing cyan pod windows and magenta light strips.",
+          "file": "models/capsule-stack.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "neon-arcology-block",
+          "name": "Neon Arcology Block",
+          "description": "Massive terraced arcology megastructure banded with magenta and cyan light.",
+          "file": "models/neon-arcology-block.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "skybridge-hab-tower",
+          "name": "Skybridge Hab Towers",
+          "description": "Twin residential towers linked by glowing skybridges high above the street.",
+          "file": "models/skybridge-hab-tower.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "penthouse-spire",
+          "name": "Penthouse Spire",
+          "description": "Slender luxury residential spire with glass curtain walls, a sky garden, and a violet crown.",
+          "file": "models/penthouse-spire.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "megacorp-hq",
+          "name": "Megacorp HQ",
+          "description": "Towering angled obsidian monolith with a neon crown and floating holo-beacon.",
+          "file": "models/megacorp-hq.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "holo-nexus-tower",
+          "name": "Holo Nexus Tower",
+          "description": "Iconic landmark spire with tripod legs, an observation deck, and orbiting holographic rings.",
+          "file": "models/holo-nexus-tower.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "cyber-arcade",
+          "name": "Cyber Arcade",
+          "description": "Neon entertainment plaza with giant holographic signs, a glowing canopy, and a rooftop dome.",
+          "file": "models/cyber-arcade.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "synth-museum",
+          "name": "Synth Museum",
+          "description": "Angular glass-and-gunmetal gallery with a floating holographic sculpture.",
+          "file": "models/synth-museum.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "hover-arena",
+          "name": "Hover Arena",
+          "description": "Futuristic oval stadium with neon ribs and a hovering holographic score ring.",
+          "file": "models/hover-arena.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "neural-tribunal",
+          "name": "Neural Tribunal",
+          "description": "Dark courthouse with chrome pylons and a violet neural halo.",
+          "file": "models/neural-tribunal.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "enforcer-precinct",
+          "name": "Enforcer Precinct",
+          "description": "Armoured enforcer block with blue and red strobes and a rooftop landing pad.",
+          "file": "models/enforcer-precinct.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "enforcer-command",
+          "name": "Enforcer Command",
+          "description": "Central enforcer headquarters with strobes and a rooftop landing pad.",
+          "file": "models/enforcer-precinct.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "drone-fire-bay",
+          "name": "Drone Fire Bay",
+          "description": "Fire station with drone launch bays, parked rooftop fire drones, and amber hazard strips.",
+          "file": "models/drone-fire-bay.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "drone-fire-command",
+          "name": "Fire Drone Command",
+          "description": "Fire drone response headquarters with launch bays and hose tower beacon.",
+          "file": "models/drone-fire-bay.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "bio-clinic",
+          "name": "Bio Clinic",
+          "description": "White-and-graphite medical block with an emerald cross and glowing bio tanks.",
+          "file": "models/bio-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "bio-clinic-street",
+          "name": "Street Bio Clinic",
+          "description": "Neighbourhood cybernetic and biotech clinic.",
+          "file": "models/bio-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "cyber-academy",
+          "name": "Cyber Academy",
+          "description": "Campus hall with twin data pylons and a holographic globe.",
+          "file": "models/cyber-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "neural-university",
+          "name": "Neural University",
+          "description": "Advanced neural-science campus with data pylons and a holographic globe.",
+          "file": "models/cyber-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "neon-zen-plaza",
+          "name": "Neon Zen Plaza",
+          "description": "Tranquil park plaza with glowing holo-trees, a reflecting pool, and a neon gate.",
+          "file": "models/neon-zen-plaza.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "cyber-coupe",
+          "name": "Cyber Coupe",
+          "description": "Low wedge sports coupe with cyan underglow and magenta side strips.",
+          "file": "models/cyber-coupe.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 1.15,
+          "hasLights": true
+        },
+        {
+          "id": "neon-spinner",
+          "name": "Neon Spinner",
+          "description": "Hovering spinner with ducted lift fans and violet neon trim.",
+          "file": "models/neon-spinner.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 1.2,
+          "hasLights": true
+        },
+        {
+          "id": "auto-cab",
+          "name": "Auto Cab",
+          "description": "Autonomous yellow taxi pod with a holographic roof sign.",
+          "file": "models/auto-cab.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.95,
+          "serviceRole": "taxi",
+          "hasLights": true
+        },
+        {
+          "id": "mag-shuttle",
+          "name": "Mag Shuttle",
+          "description": "Maglev-styled city shuttle bus with a cyan window band.",
+          "file": "models/mag-shuttle.glb",
+          "lengthMeters": 9.0,
+          "speedFactor": 0.85,
+          "serviceRole": "bus",
+          "hasLights": true
+        },
+        {
+          "id": "cargo-hauler",
+          "name": "Cargo Hauler",
+          "description": "Armoured autonomous freight truck hauling a neon-striped container.",
+          "file": "models/cargo-hauler.glb",
+          "lengthMeters": 8.0,
+          "speedFactor": 0.8,
+          "hasLights": true
+        },
+        {
+          "id": "enforcer-cruiser",
+          "name": "Enforcer Cruiser",
+          "description": "Police interceptor with a blue and red light bar and push bumper.",
+          "file": "models/enforcer-cruiser.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 1.1,
+          "serviceRole": "police",
+          "hasLights": true
+        },
+        {
+          "id": "plasma-fire-rig",
+          "name": "Plasma Fire Rig",
+          "description": "Futuristic fire engine with a rooftop plasma cannon and amber beacons.",
+          "file": "models/plasma-fire-rig.glb",
+          "lengthMeters": 7.6,
+          "speedFactor": 0.9,
+          "serviceRole": "fire",
+          "hasLights": true
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "hydrofoil-ferry",
+          "name": "Hydrofoil Ferry",
+          "description": "Passenger hydrofoil ferry with foils below the waterline and a cyan window band.",
+          "file": "models/hydrofoil-ferry.glb",
+          "roles": [
+            "ferry",
+            "cargo",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "stealth-yacht",
+          "name": "Stealth Yacht",
+          "description": "Angular faceted luxury yacht with a magenta neon waterline strip.",
+          "file": "models/stealth-yacht.glb",
+          "roles": [
+            "yacht",
+            "sailboat",
+            "fishing"
+          ]
+        }
+      ]
+    }
+  ]
+}
