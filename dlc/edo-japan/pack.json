@@ -1,0 +1,589 @@
+{
+  "cultures": [
+    {
+      "id": "edo-japan",
+      "name": "Edo Japan (1603)",
+      "eraLabel": "Edo Period",
+      "description": "Tokugawa-era castle towns with cedar machiya townhouses, multi-tiered Tenshukaku keeps, vermilion Torii shrines, Tōrō street lanterns, palanquins, handcarts, and wooden river sampans.",
+      "startYear": 1603,
+      "currencySymbol": "両",
+      "baseStyle": "autumn",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Nihon",
+          "Sakura",
+          "Ueno",
+          "Asakusa",
+          "Ginza",
+          "Kanda",
+          "Sumida",
+          "Shinagawa",
+          "Tōkaidō",
+          "Kōjimachi",
+          "Fukagawa",
+          "Yanaka",
+          "Yotsuya",
+          "Akasaka",
+          "Kyōbashi",
+          "Aoyama"
+        ],
+        "xSuffixes": [
+          "-dōri",
+          "-machi",
+          "-bashi"
+        ],
+        "zSuffixes": [
+          "-chō",
+          "-zaka",
+          "-kōji"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Edo",
+        "Kyoto",
+        "Osaka",
+        "Kanazawa",
+        "Nagasaki",
+        "Kamakura",
+        "Matsumoto",
+        "Himeji",
+        "Nikko",
+        "Takayama",
+        "Sendai",
+        "Kagoshima"
+      ],
+      "palette": {
+        "asphalt": "#7c7263",
+        "dirt": "#9a8668",
+        "walk": "#c5b9a3",
+        "kerb": "#8c8273",
+        "concrete": "#bfb5a2",
+        "lawn": "#6e8651",
+        "paint": "#d6cab4",
+        "centreLine": "#8e8270",
+        "downtown": [
+          "#efe7d6",
+          "#e4d8c1",
+          "#d9ccb2"
+        ],
+        "apartments": [
+          "#f1eadb",
+          "#e3d6be",
+          "#cfc0a5"
+        ],
+        "shops": [
+          "#5c3c24",
+          "#6b472b",
+          "#4a301d",
+          "#efe7d6"
+        ],
+        "houses": [
+          "#f0e8d8",
+          "#e5d8c0",
+          "#5c3c24",
+          "#69482e"
+        ],
+        "industry": [
+          "#544030",
+          "#66503c",
+          "#47372a"
+        ],
+        "flatRoof": "#393d45",
+        "houseRoofs": [
+          "#353940",
+          "#3e434b",
+          "#2f333a",
+          "#457566"
+        ],
+        "leaves": [
+          "#628c42",
+          "#4e7a38",
+          "#f2b5c8",
+          "#c97448"
+        ],
+        "pines": [
+          "#2f5432",
+          "#3a613b",
+          "#26472a"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#264166",
+          "#c23325",
+          "#c88d3a",
+          "#4e7a52",
+          "#f0e7d4",
+          "#6b4466"
+        ],
+        "bottoms": [
+          "#2a2c33",
+          "#3b2c22",
+          "#264166",
+          "#4a3d31",
+          "#5c3c24"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/toro-lantern.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true
+      },
+      "waterworksModels": {
+        "pump": "models/edo-well-cistern.glb",
+        "tower": "models/edo-well-cistern.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
+      ],
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Kaido Trail",
+          "description": "Packed earth post road linking Edo villages and fields.",
+          "icon": "icons/machiya.svg"
+        },
+        "road_street": {
+          "label": "Machiya Street",
+          "description": "Compact stone-and-gravel town street lined with Tōrō lanterns.",
+          "icon": "icons/lantern.svg"
+        },
+        "road_avenue": {
+          "label": "Ōdōri Boulevard",
+          "description": "Broad processional avenue for daimyō retinues and merchant carts.",
+          "icon": "icons/lantern.svg"
+        },
+        "zone_residential": {
+          "label": "Machiya & Yashiki",
+          "description": "Cedar merchant townhouses, artisan nagaya, and walled samurai estates.",
+          "icon": "icons/machiya.svg"
+        },
+        "zone_commercial": {
+          "label": "Shōtengai Quarter",
+          "description": "Bustling wooden shops draped in indigo and crimson noren curtains.",
+          "icon": "icons/lantern.svg"
+        },
+        "zone_industrial": {
+          "label": "Shokunin Workshops",
+          "description": "Pottery kilns, lacquerware studios, weavers, and swordsmiths.",
+          "icon": "icons/machiya.svg"
+        },
+        "zone_agriculture": {
+          "label": "Rice Paddies (Ta)",
+          "description": "Irrigated rice terraces and tea fields feeding the castle town.",
+          "icon": "icons/sakura.svg"
+        },
+        "park": {
+          "label": "Sakura & Bamboo Garden",
+          "description": "Tranquil pond garden with a vermilion drum bridge and blooming cherry trees.",
+          "icon": "icons/sakura.svg"
+        },
+        "art_sculpture_park": {
+          "label": "Chaya Teahouse",
+          "description": "Waterside teahouse serving matcha and sweets beneath cherry blossoms.",
+          "icon": "icons/sakura.svg"
+        },
+        "water_pump_station": {
+          "label": "Tamagawa Water Well",
+          "description": "Stone-lined Jōsui spring well drawing fresh water for the ward.",
+          "icon": "icons/well.svg"
+        },
+        "water_tower": {
+          "label": "Jōsui Cistern",
+          "description": "Covered timber cistern storing clean spring water for the town.",
+          "icon": "icons/well.svg"
+        },
+        "fire_station": {
+          "label": "Hinomi-yagura Watchtower",
+          "description": "Tall timber fire lookout with a bronze alarm bell and Hikeshi brigade.",
+          "icon": "icons/fire-tower.svg"
+        },
+        "fire_hq": {
+          "label": "Machibikeshi Headquarters",
+          "description": "Chief fire brigade watchtower protecting Edo's wooden wards.",
+          "icon": "icons/fire-tower.svg"
+        },
+        "health_hospital": {
+          "label": "Sentō Bathhouse",
+          "description": "Steaming hinoki-wood public bathhouse keeping citizens healthy and clean.",
+          "icon": "icons/well.svg"
+        },
+        "edu_elementary": {
+          "label": "Terakoya School",
+          "description": "Neighborhood temple school teaching reading, writing, and abacus.",
+          "icon": "icons/scroll.svg"
+        },
+        "edu_university": {
+          "label": "Shōheizaka Academy",
+          "description": "Scholarly Confucian academy and samurai dojo.",
+          "icon": "icons/scroll.svg"
+        },
+        "gov_city_hall": {
+          "label": "Edo Castle (Tenshukaku)",
+          "description": "Five-tiered Shogunate keep rising over battered Ishigaki stone walls.",
+          "icon": "icons/castle.svg"
+        },
+        "gov_courthouse": {
+          "label": "Kura Treasury Storehouse",
+          "description": "Fireproof white-plaster storehouse holding rice stipends and ryō.",
+          "icon": "icons/machiya.svg"
+        },
+        "tour_museum": {
+          "label": "Shinto Shrine",
+          "description": "Sacred shrine approached through a vermilion Torii gate.",
+          "icon": "icons/torii.svg"
+        },
+        "tour_landmark": {
+          "label": "Five-Story Pagoda",
+          "description": "Soaring Gojū-no-tō wooden pagoda crowned with a gilded sōrin spire.",
+          "icon": "icons/pagoda.svg"
+        },
+        "tour_stadium": {
+          "label": "Edo Ichiba Market",
+          "description": "Lively covered fish, silk, and rice market beside the canal.",
+          "icon": "icons/machiya.svg"
+        },
+        "art_theater": {
+          "label": "Kabuki-za Theater",
+          "description": "Grand Edo theater topped with a traditional yagura drum tower.",
+          "icon": "icons/torii.svg"
+        },
+        "waterfront_ferry": {
+          "label": "Sumida Boat Landing",
+          "description": "Wooden river jetty for Wasen sampans and coastal Sengokubune.",
+          "icon": "icons/sampan.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Kaidō Roads",
+            "icon": "icons/lantern.svg"
+          },
+          "Zones": {
+            "label": "Wards",
+            "icon": "icons/machiya.svg"
+          },
+          "Parks": {
+            "label": "Gardens",
+            "icon": "icons/sakura.svg"
+          },
+          "Waterfront": {
+            "label": "Riverfront",
+            "icon": "icons/sampan.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "edo-castle-gov",
+            "label": "Shogunate & Shrines",
+            "icon": "icons/castle.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "tour_museum",
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater"
+            ]
+          },
+          {
+            "id": "edo-watch",
+            "label": "Fire & Healing",
+            "icon": "icons/fire-tower.svg",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "health_hospital",
+              "edu_elementary",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "edo-water",
+            "label": "Jōsui Water",
+            "icon": "icons/well.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Jōsui Waterworks"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "machiya-townhouse",
+          "name": "Machiya Townhouse",
+          "description": "Cedar merchant townhouse with lattice shōji and indigo noren.",
+          "file": "models/machiya-townhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "machiya-corner",
+          "name": "Corner Silk Machiya",
+          "description": "L-shaped corner townhouse with crimson noren and courtyard sakura.",
+          "file": "models/machiya-corner.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "samurai-yashiki",
+          "name": "Samurai Yashiki Estate",
+          "description": "Walled samurai residence with nagayamon gatehouse and koi pond.",
+          "file": "models/samurai-yashiki.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "nagaya-rowhouse",
+          "name": "Nagaya Artisan Rowhouse",
+          "description": "Wooden Edo artisans' rowhouses sharing a courtyard well.",
+          "file": "models/nagaya-rowhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "edo-castle",
+          "name": "Edo Castle (Tenshukaku)",
+          "description": "Five-tiered Shogunate keep with battered Ishigaki stone walls and golden shachihoko.",
+          "file": "models/edo-castle.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "torii-shrine",
+          "name": "Shinto Shrine",
+          "description": "Vermilion Torii gate leading to a copper-roofed Haiden hall.",
+          "file": "models/torii-shrine.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "five-story-pagoda",
+          "name": "Five-Story Pagoda",
+          "description": "Vermilion Gojū-no-tō wooden pagoda with gilded sōrin spire.",
+          "file": "models/five-story-pagoda.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "sento-bathhouse",
+          "name": "Sentō Bathhouse",
+          "description": "Traditional hinoki bathhouse with indigo yu noren and boiler chimney.",
+          "file": "models/sento-bathhouse.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "ichiba-market",
+          "name": "Edo Ichiba Market",
+          "description": "Covered timber merchant market with colorful noren awnings and rice bales.",
+          "file": "models/ichiba-market.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "fire-watchtower",
+          "name": "Hinomi-yagura Watchtower",
+          "description": "Tall timber fire watchtower with bronze alarm bell and Hikeshi hall.",
+          "file": "models/fire-watchtower.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "fire-watchtower-hq",
+          "name": "Machibikeshi Watchtower HQ",
+          "description": "Chief fire brigade watchtower overlooking Edo's wooden wards.",
+          "file": "models/fire-watchtower.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "kabuki-theater",
+          "name": "Kabuki-za Theater",
+          "description": "Edo theater crowned with a yagura drum tower and nobori banners.",
+          "file": "models/kabuki-theater.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "chaya-teahouse",
+          "name": "Chaya Teahouse",
+          "description": "Waterside teahouse pavilion beside blooming cherry trees.",
+          "file": "models/chaya-teahouse.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "kura-storehouse",
+          "name": "Kura Storehouse",
+          "description": "Fireproof white-plaster treasury storehouse with iron-bound doors.",
+          "file": "models/kura-storehouse.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "terakoya-school",
+          "name": "Terakoya School",
+          "description": "Wooden neighborhood temple school with veranda and bamboo grove.",
+          "file": "models/terakoya-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "shoheizaka-academy",
+          "name": "Shōheizaka Academy",
+          "description": "Edo scholarly academy and dojo surrounded by bamboo.",
+          "file": "models/terakoya-school.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "sakura-garden",
+          "name": "Sakura & Bamboo Garden",
+          "description": "Koi pond garden with a vermilion drum bridge, bamboo, and cherry blossoms.",
+          "file": "models/sakura-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "kago-palanquin",
+          "name": "Kago Palanquin",
+          "description": "Covered bamboo and lacquer litter carried by two bearers.",
+          "file": "models/kago-palanquin.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.45,
+          "hasLights": false
+        },
+        {
+          "id": "daihachiguruma",
+          "name": "Daihachiguruma Handcart",
+          "description": "Two-wheeled wooden merchant cart stacked with straw rice bales.",
+          "file": "models/daihachiguruma.glb",
+          "lengthMeters": 3.4,
+          "speedFactor": 0.42,
+          "hasLights": false
+        },
+        {
+          "id": "gissha-oxcart",
+          "name": "Gissha Ox Carriage",
+          "description": "Lacquered noble carriage drawn by a dark ox.",
+          "file": "models/gissha-oxcart.glb",
+          "lengthMeters": 5.2,
+          "speedFactor": 0.48,
+          "hasLights": false
+        },
+        {
+          "id": "jinrikisha",
+          "name": "Jinrikisha",
+          "description": "Two-wheeled lacquered passenger rickshaw.",
+          "file": "models/jinrikisha.glb",
+          "lengthMeters": 2.9,
+          "speedFactor": 0.58,
+          "hasLights": false
+        }
+      ],
+      "boats": [
+        {
+          "id": "wasen-sampan",
+          "name": "Wasen River Sampan",
+          "description": "Flat-bottomed cedar riverboat with woven bamboo cabin and bow lantern.",
+          "file": "models/wasen-sampan.glb",
+          "roles": [
+            "ferry",
+            "fishing",
+            "sailboat"
+          ]
+        },
+        {
+          "id": "sengokubune",
+          "name": "Sengokubune Merchant Ship",
+          "description": "Coastal Edo cargo vessel with high stern and ribbed white square sail.",
+          "file": "models/sengokubune.glb",
+          "roles": [
+            "cargo",
+            "yacht",
+            "superyacht"
+          ]
+        }
+      ]
+    }
+  ]
+}
