@@ -419,10 +419,19 @@ export class DLCManager {
               isPackIcon(g.icon) ? { ...g, icon: await resolveIcon(g.icon) } : g
             )))
           : undefined;
+        const nextTools = resolvedToolbar.tools ? { ...resolvedToolbar.tools } : undefined;
+        if (nextTools) {
+          for (const [tool, icon] of Object.entries(nextTools)) {
+            if (isPackIcon(icon)) {
+              nextTools[tool as keyof typeof nextTools] = await resolveIcon(icon);
+            }
+          }
+        }
         resolvedToolbar = {
           ...resolvedToolbar,
           ...(nextCategories ? { categories: nextCategories } : {}),
           ...(nextServices ? { services: nextServices } : {}),
+          ...(nextTools ? { tools: nextTools } : {}),
         };
       }
 

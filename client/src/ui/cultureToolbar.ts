@@ -3,8 +3,10 @@ import {
   type BuildingType, type CultureConfig,
 } from '@cityzen/shared';
 import { ERA_ICONS } from './EraIcons.js';
-import { CATEGORY_ICONS, SERVICE_CATEGORY_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
-import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
+import { CATEGORY_ICONS, SERVICE_CATEGORY_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
+import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
+
+export type CultureToolKey = 'pointer' | 'bulldoze' | 'terrain';
 
 export interface ToolbarGroup {
   id: string;
@@ -63,6 +65,12 @@ export function applyToolbarIcon(btn: HTMLButtonElement, icon: string): void {
 export function getCultureBuildingIcon(type: BuildingType, culture: CultureConfig | null): string | null {
   const modernIcon = usesModernToolbarIcons(culture) ? MODERN_BUILDING_ICONS[type] : undefined;
   return eraIcon(culture?.buildingOverrides?.[type]?.icon, '') || modernIcon || getBuildingSvgIcon(type);
+}
+
+/** The icon of a core build tool (pointer, bulldoze, terrain) in this era. */
+export function getCultureToolIcon(tool: CultureToolKey, culture: CultureConfig | null): string {
+  const fallback = usesModernToolbarIcons(culture) ? MODERN_TOOL_ICONS[tool] : TOOL_ICONS[tool];
+  return eraIcon(culture?.toolbar?.tools?.[tool], fallback);
 }
 
 /** What the main build rail offers besides Services, without what the era lacks. A group may come out empty. */

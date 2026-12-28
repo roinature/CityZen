@@ -16,8 +16,8 @@ registerHooks({
   },
 });
 
-const { buildCategories, getCultureBuildingIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
-const { getBuildingSvgIcon } = await import('../src/ui/ToolbarIcons.ts');
+const { buildCategories, getCultureBuildingIcon, getCultureToolIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
+const { TOOL_ICONS, getBuildingSvgIcon } = await import('../src/ui/ToolbarIcons.ts');
 const { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } = await import('../src/ui/modernToolbarIcons.ts');
 
 const DEFAULTS = [
@@ -113,3 +113,17 @@ for (const packId of ['age-of-pyramids', 'ww2-times']) {
     }
   });
 }
+
+test('getCultureToolIcon resolves custom DLC bulldoze icons and falls back cleanly', () => {
+  const modern: CultureConfig = { id: DEFAULT_CULTURE_ID, name: 'Modern' };
+  assert.equal(getCultureToolIcon('bulldoze', null), MODERN_TOOL_ICONS.bulldoze);
+  assert.equal(getCultureToolIcon('bulldoze', modern), MODERN_TOOL_ICONS.bulldoze);
+
+  const custom: CultureConfig = {
+    id: 'test-era',
+    name: 'Test Era',
+    toolbar: { tools: { bulldoze: 'icons/bulldoze.webp' } },
+  };
+  assert.equal(getCultureToolIcon('bulldoze', custom), 'icons/bulldoze.webp');
+  assert.equal(getCultureToolIcon('pointer', custom), TOOL_ICONS.pointer);
+});

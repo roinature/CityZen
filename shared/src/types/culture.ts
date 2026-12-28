@@ -130,6 +130,8 @@ export interface CultureToolbar {
   services?: Array<CultureToolbarGroup & { id: string }>;
   /** Names of the utility layers. */
   layers?: Partial<Record<'power' | 'water' | 'sewage', string>>;
+  /** Custom icons for the core build tools (pointer, bulldoze, terrain). */
+  tools?: Partial<Record<'pointer' | 'bulldoze' | 'terrain', string>>;
 }
 
 /** Animals an era can keep on its pastures; the game ships their models. */
@@ -734,6 +736,9 @@ export function validateCultureConfig(
   for (const group of culture.toolbar?.services ?? []) {
     if (isIconAssetFile(group.icon)) checkFile(group.icon, `toolbar.services["${group.id}"].icon`);
     for (const bt of group.types ?? []) checkBuildingType(bt, `toolbar.services["${group.id}"]`);
+  }
+  for (const [tool, icon] of Object.entries(culture.toolbar?.tools ?? {})) {
+    if (isIconAssetFile(icon)) checkFile(icon, `toolbar.tools["${tool}"]`);
   }
 
   // Validate historical facts, missions, scenarios, and story events cross-references.

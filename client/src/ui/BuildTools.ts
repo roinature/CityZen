@@ -1,7 +1,5 @@
 import type { CultureConfig } from '@cityzen/shared';
-import { TOOL_ICONS } from './ToolbarIcons.js';
-import { applyToolbarIcon, usesModernToolbarIcons } from './cultureToolbar.js';
-import { MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
+import { applyToolbarIcon, getCultureToolIcon } from './cultureToolbar.js';
 
 export type ToolMode = 'pointer' | 'bulldoze' | 'build' | 'terrain';
 
@@ -77,10 +75,9 @@ export class BuildTools {
   }
 
   setCulture(culture: CultureConfig | null): void {
-    const icons = usesModernToolbarIcons(culture) ? MODERN_TOOL_ICONS : TOOL_ICONS;
-    applyToolbarIcon(this.pointer, icons.pointer);
-    applyToolbarIcon(this.bulldoze, icons.bulldoze);
-    applyToolbarIcon(this.terrain, icons.terrain);
+    applyToolbarIcon(this.pointer, getCultureToolIcon('pointer', culture));
+    applyToolbarIcon(this.bulldoze, getCultureToolIcon('bulldoze', culture));
+    applyToolbarIcon(this.terrain, getCultureToolIcon('terrain', culture));
   }
 
   private syncBrushButtons(): void {

@@ -37,8 +37,8 @@ import { HAPPINESS_BANDS, computeZoneHappiness, happinessColorHex, type ZoneHapp
 import { isTransportType } from '../world/transportView.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
-import { LAYER_ICONS, TOOL_ICONS } from './ToolbarIcons.js';
-import { applyToolbarIcon, getCultureBuildingIcon, isRasterIconUrl } from './cultureToolbar.js';
+import { LAYER_ICONS } from './ToolbarIcons.js';
+import { applyToolbarIcon, getCultureBuildingIcon, getCultureToolIcon, isRasterIconUrl } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
@@ -813,7 +813,7 @@ export class UtilityLayerEditor {
     this.bulldozeBtn = document.createElement('button');
     this.bulldozeBtn.type = 'button';
     this.bulldozeBtn.className = 'tool-round-btn utility-tool-bulldoze';
-    this.bulldozeBtn.innerHTML = TOOL_ICONS.bulldoze;
+    applyToolbarIcon(this.bulldozeBtn, getCultureToolIcon('bulldoze', this.culture));
     this.bulldozeBtn.setAttribute('aria-label', bulldozeLabel);
     this.bulldozeBtn.dataset.tooltipTitle = bulldozeLabel;
     this.bulldozeBtn.dataset.tooltipSub = `Remove ${layer} items (B)`;
