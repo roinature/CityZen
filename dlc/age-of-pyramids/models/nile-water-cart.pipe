@@ -3,7 +3,7 @@
 # This script models the cart and the harness. scripts/build-egypt-carts.mjs adds the painted horse and merges
 # the parts by surface: `npm run dlc:egypt-carts`.
 
-# The game's own farm horse; the build passes it in the walking pose it uses. Only the harness is cut from it.
+# The game's own farm horse, standing. Only the harness is cut from it; the build makes that follow the walk.
 HORSE = "../../../client/public/models/livestock/horse.glb"
 HS = 2.033                 # its scale and place match HORSE_SCALE and this cart's horseX in the build script
 HX = 1.2785

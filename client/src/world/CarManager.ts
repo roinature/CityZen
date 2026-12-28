@@ -3795,6 +3795,7 @@ export class CarManager {
         if (!this.continueService(car)) this.requestRetirement(car);
       }
       this.place(car, dt);
+      advanceVehicleWheels(car.mesh, 0, 0, dt); // a cart's horse settles into a stand
       return true;
     }
     const path = car.path;

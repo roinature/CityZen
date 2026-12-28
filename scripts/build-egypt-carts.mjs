@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Builds the horse-drawn service carts of the Age of Pyramids pack: npm run dlc:egypt-carts (needs Bob, github.com/bndrwe/bob).
-// Bob models each cart and its harness from the .pipe beside the GLB. This adds the game's own farm horse, in one of its
-// baked walking poses and with its painted coat, and merges the parts by surface within each moving section, to keep the
+// Builds the horse-drawn vehicles of the Age of Pyramids pack: npm run dlc:egypt-carts (needs Bob, github.com/bndrwe/bob).
+// Bob models each cart and its harness from the .pipe beside the GLB. This adds the game's own farm horse, with its
+// painted coat and its walk as shape keys, and merges the parts by surface within each moving section, to keep the
 // draw calls few. The sections are the groups of the .pipe: `joint-horse` turns at the hitch and `axle-<n>` rolls (see
 // client/src/world/DLCVehicleJoints.ts); the rest is the cart.
 // Name a cart to build only that one: npm run dlc:egypt-carts -- nile-water-cart
@@ -20,11 +20,22 @@ globalThis.FileReader ??= class {
 
 const MODELS = path.resolve('dlc/age-of-pyramids/models');
 const HORSE = path.resolve('client/public/models/livestock/horse.glb');
-/** The walking pose both horses hold: mid-stride, with two hooves on the ground. */
-const HORSE_POSE = 'walk0';
+/** The frames of its walk, evenly spaced over one stride. */
+const WALK = Array.from({ length: 8 }, (_, i) => `walk${i}`);
+/** Parts strapped to the horse move with its body. The reins do so towards the head only; the shafts stay straight. */
+const STRAPPED = ['cloth_pad', 'girth', 'collar', 'collar_trim', 'noseband', 'browband', 'yoke_saddles'];
+const fitOf = (part, x) => STRAPPED.includes(part) ? 1 : part === 'reins' ? THREE.MathUtils.smoothstep(x, 0.3, 1.2) : 0;
 /** HS and HX in the .pipe files. */
 const HORSE_SCALE = 2.033;
+/** How far each of a pair stands from the middle: PY in the .pipe files. */
+const CHARIOT_PAIR = [-0.42, 0.42], WAGON_PAIR = [-0.43, 0.43];
+/** The second horse of a pair is this many frames ahead, so that the two do not march in step. */
+const PAIR_PHASE = 3;
 const CARTS = [
+  { file: 'egyptian-chariot', name: 'egypt-solar-chariot', horseX: 1.1585, horses: CHARIOT_PAIR },
+  { file: 'medjay-chariot', name: 'egypt-medjay-chariot', horseX: 1.1585, horses: CHARIOT_PAIR, pipe: 'egyptian-chariot', set: 'MEDJAY=1' },
+  { file: 'stone-sledge', name: 'egypt-stone-sledge', horseX: 1.4085, horses: WAGON_PAIR },
+  { file: 'papyrus-cart', name: 'egypt-papyrus-cart', horseX: 1.2785 },
   { file: 'nile-water-cart', name: 'egypt-nile-water-cart', horseX: 1.2785 },
   { file: 'imhotep-litter', name: 'egypt-healer-cart', horseX: 1.3085 },
 ];
@@ -50,25 +61,60 @@ async function save(object, file) {
 
 const triangles = geometry => (geometry.index?.count ?? geometry.attributes.position.count) / 3;
 
-async function posedHorse() {
+/** The farm horse in the cart's space, standing, with its walk as shape keys; a pair is one mesh. */
+async function harnessedHorses({ horseX, horses = [0] }) {
   let source;
   (await load(HORSE)).traverse(node => { if (node.isMesh) source = node; });
-  const frame = source.morphTargetDictionary[HORSE_POSE];
   const { position, normal, color } = source.geometry.attributes;
-  const offsets = source.geometry.morphAttributes.position[frame];
-  const points = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    for (let k = 0; k < 3; k++) points[i * 3 + k] = position.getComponent(i, k) + offsets.getComponent(i, k);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(source.geometry.index);
-  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
-  geometry.setAttribute('normal', normal);
-  geometry.setAttribute('color', color);
-  geometry.computeBoundingBox();
-  geometry.translate(0, -geometry.boundingBox.min.y, 0);
+  const scaled = (attribute, offset = [0, 0, 0]) => {
+    const points = new Float32Array(attribute.count * 3);
+    for (let i = 0; i < attribute.count; i++) {
+      for (let k = 0; k < 3; k++) points[i * 3 + k] = attribute.getComponent(i, k) * HORSE_SCALE + offset[k];
+    }
+    return new THREE.BufferAttribute(points, 3);
+  };
+  const walk = WALK.map(name => scaled(source.geometry.morphAttributes.position[source.morphTargetDictionary[name]]));
+  const geometry = mergeGeometries(horses.map((z, i) => {
+    const horse = new THREE.BufferGeometry();
+    horse.setIndex(source.geometry.index);
+    horse.setAttribute('position', scaled(position, [horseX, 0, z]));
+    horse.setAttribute('normal', normal);
+    horse.setAttribute('color', color);
+    addWalk(horse, WALK.map((_, frame) => walk[(frame + i * PAIR_PHASE) % WALK.length].clone()));
+    return horse;
+  }));
+  addWalk(geometry, geometry.morphAttributes.position);
   const material = new THREE.MeshStandardMaterial({ name: 'horse', roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide });
-  return new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'horse';
+  return mesh;
+}
+
+function addWalk(geometry, frames) {
+  frames.forEach((frame, i) => { frame.name = WALK[i]; });
+  geometry.morphAttributes.position = frames;
+  geometry.morphTargetsRelative = true;
+}
+
+/** Moves the harness with the skin under it: each vertex follows the nearest ones of the horse, as far as its `fit`. */
+function followHorse(geometry, horse) {
+  const { position, fit } = geometry.attributes, skin = horse.attributes.position, walk = horse.morphAttributes.position;
+  const frames = walk.map(() => new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
+  for (let i = 0; i < position.count; i++) {
+    if (!fit.getX(i)) continue;
+    const near = [];
+    for (let j = 0; j < skin.count; j++) {
+      const d = Math.hypot(position.getX(i) - skin.getX(j), position.getY(i) - skin.getY(j), position.getZ(i) - skin.getZ(j));
+      if (near.length < 4 || d < near[3].d) { near.push({ j, d }); near.sort((a, b) => a.d - b.d); near.length = Math.min(4, near.length); }
+    }
+    const total = near.reduce((sum, { d }) => sum + 1 / (d + 0.005), 0);
+    walk.forEach((offsets, f) => {
+      for (let k = 0; k < 3; k++) {
+        frames[f].setComponent(i, k, fit.getX(i) * near.reduce((sum, { j, d }) => sum + offsets.getComponent(j, k) / (d + 0.005), 0) / total);
+      }
+    });
+  }
+  addWalk(geometry, frames);
 }
 
 function painted(mesh) {
@@ -81,7 +127,10 @@ function painted(mesh) {
   const colors = new Uint8Array(source.attributes.position.count * 4);
   for (let i = 0; i < colors.length; i += 4) colors.set([r * 255 + 0.5, g * 255 + 0.5, b * 255 + 0.5, 255], i);
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
-  return geometry.applyMatrix4(mesh.matrixWorld);
+  geometry.applyMatrix4(mesh.matrixWorld);
+  const { position } = geometry.attributes;
+  const fit = Float32Array.from({ length: position.count }, (_, i) => fitOf(mesh.name, position.getX(i)));
+  return geometry.setAttribute('fit', new THREE.BufferAttribute(fit, 1));
 }
 
 /** Unit vectors spread evenly over the sphere. */
@@ -143,14 +192,10 @@ function dropHidden(geometries, horse) {
 const materials = {};
 const work = await mkdtemp(path.join(os.tmpdir(), 'egypt-carts-'));
 try {
-  const horse = await posedHorse();
-  const horseFile = path.join(work, 'horse.glb');
-  await save(horse, horseFile);
   for (const cart of CARTS.filter(({ file }) => !process.argv[2] || file === process.argv[2])) {
     const cartFile = path.join(work, `${cart.file}.glb`);
-    execFileSync('bob', ['eval', '-q', '--scene', '--set', `HORSE=${JSON.stringify(horseFile)}`, '--out', cartFile, path.join(MODELS, `${cart.file}.pipe`)], { stdio: 'inherit' });
-    const drawn = new THREE.Mesh(horse.geometry.clone().scale(HORSE_SCALE, HORSE_SCALE, HORSE_SCALE).translate(cart.horseX, 0, 0), horse.material);
-    drawn.name = 'horse';
+    execFileSync('bob', ['eval', '-q', '--scene', ...(cart.set ? ['--set', cart.set] : []), '--out', cartFile, path.join(MODELS, `${cart.pipe ?? cart.file}.pipe`)], { cwd: MODELS, stdio: 'inherit' });
+    const horse = await harnessedHorses(cart);
     const sections = new Map([['cart', { origin: new THREE.Vector3(), names: [], pieces: [] }]]);
     (await load(cartFile)).traverse(node => {
       if (!node.isMesh) return;
@@ -171,18 +216,21 @@ try {
         group.add(parent);
       }
       // Each section moves against the others, so only its own faces can hide one of its faces.
-      const visible = dropHidden(pieces, key === 'joint-horse' ? drawn.geometry : undefined);
+      const visible = dropHidden(pieces, key === 'joint-horse' ? horse.geometry : undefined);
       for (const [surface, look] of Object.entries(SURFACES)) {
         const geometries = visible.filter((geometry, i) => geometry && names[i] === surface);
         if (!geometries.length) continue;
         materials[surface] ??= new THREE.MeshStandardMaterial({ name: `cart-${surface}`, vertexColors: true, ...look });
-        const mesh = new THREE.Mesh(mergeGeometries(geometries).translate(-origin.x, -origin.y, -origin.z), materials[surface]);
+        const geometry = mergeGeometries(geometries);
+        if (key === 'joint-horse') followHorse(geometry, horse.geometry);
+        geometry.deleteAttribute('fit');
+        const mesh = new THREE.Mesh(geometry.translate(-origin.x, -origin.y, -origin.z), materials[surface]);
         mesh.name = `${key}-${surface}`;
         parent.add(mesh);
       }
       if (key === 'joint-horse') {
-        drawn.geometry.translate(-origin.x, -origin.y, -origin.z);
-        parent.add(drawn);
+        horse.geometry.translate(-origin.x, -origin.y, -origin.z);
+        parent.add(horse);
       }
     }
     const bytes = await save(group, path.join(MODELS, `${cart.file}.glb`));

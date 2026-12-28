@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 registerHooks({ resolve(s, c, n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c); } });
-const { assembleVehicle, MAX_HITCH_ANGLE, prepareVehicleJoints, vehicleJointOf } = await import('../src/world/DLCVehicleJoints.ts');
+const { assembleVehicle, MAX_HITCH_ANGLE, prepareVehicleJoints, vehicleJointOf, walkFramesOf } = await import('../src/world/DLCVehicleJoints.ts');
 const { advanceVehicleWheels } = await import('../src/world/VehicleWheels.ts');
 type Part = import('../src/world/DLCVehicleJoints.ts').VehiclePart;
 
@@ -21,7 +21,7 @@ async function build(file: string) {
     if (!(node instanceof THREE.Mesh)) return;
     const joint = vehicleJointOf(node);
     if (joint) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
-    parts.push({ geometry: node.geometry.clone().applyMatrix4(node.matrixWorld), material: node.material, joint: joint?.name });
+    parts.push({ geometry: node.geometry.clone().applyMatrix4(node.matrixWorld), material: node.material, joint: joint?.name, walk: walkFramesOf(node) });
   });
   const root = new THREE.Group();
   root.scale.setScalar(SCALE);
@@ -30,7 +30,7 @@ async function build(file: string) {
   return { scene, root };
 }
 
-for (const [file, axles] of [['nile-water-cart', 1], ['imhotep-litter', 2]] as const) {
+for (const [file, axles] of [['nile-water-cart', 1], ['imhotep-litter', 2], ['egyptian-chariot', 1], ['medjay-chariot', 1], ['stone-sledge', 2], ['papyrus-cart', 1]] as const) {
   test(`${file} rolls its wheels and bends at the hitch`, async () => {
     const { scene, root } = await build(file);
     const size = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object, true);
@@ -58,6 +58,25 @@ for (const [file, axles] of [['nile-water-cart', 1], ['imhotep-litter', 2]] as c
     assert.ok(Math.abs(horse.rotation.y) < 0.01 && Math.abs(cart.rotation.y) < 0.01, 'it straightens out');
   });
 }
+
+test('the horse walks as it travels, its harness with it, and stands when the cart waits', async () => {
+  const { root } = await build('nile-water-cart');
+  const walkers: THREE.Mesh[] = [];
+  root.getObjectByName('joint-horse')!.traverse(node => { if (node instanceof THREE.Mesh && node.morphTargetInfluences?.length) walkers.push(node); });
+  assert.equal(walkers.length, 3, 'the horse and both surfaces of its harness');
+  const sum = (mesh: THREE.Mesh) => mesh.morphTargetInfluences!.reduce((a, b) => a + b, 0);
+  const seen = new Set<number>();
+  for (let i = 0; i < 240; i++) {
+    advanceVehicleWheels(root, 0.002, 0, 1 / 60);
+    const weights = walkers[0].morphTargetInfluences!;
+    seen.add(weights.indexOf(Math.max(...weights)));
+    for (const mesh of walkers) assert.deepEqual(mesh.morphTargetInfluences, weights, 'the harness keeps step');
+  }
+  assert.equal(seen.size, 8, 'every frame of the walk comes round');
+  assert.ok(Math.abs(sum(walkers[0]) - 1) < 0.01, 'in full stride');
+  for (let i = 0; i < 90; i++) advanceVehicleWheels(root, 0, 0, 1 / 60);
+  assert.equal(sum(walkers[0]), 0, 'standing');
+});
 
 test('a vehicle without joints stays one rigid body', () => {
   const part = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshBasicMaterial() };

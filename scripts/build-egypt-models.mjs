@@ -37,9 +37,6 @@ const MAT = {
   palmTrunk: new THREE.MeshStandardMaterial({ color: 0x7b5838, roughness: 0.92, metalness: 0.0 }),
   palmLeaf: new THREE.MeshStandardMaterial({ color: 0x4c7a38, roughness: 0.86, metalness: 0.0 }),
   archVoid: new THREE.MeshStandardMaterial({ color: 0x362a1f, roughness: 0.95, metalness: 0.0 }),
-  horseBay: new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.82, metalness: 0.02 }),
-  horseCream: new THREE.MeshStandardMaterial({ color: 0xe2d4ba, roughness: 0.82, metalness: 0.02 }),
-  mane: new THREE.MeshStandardMaterial({ color: 0x2c1d12, roughness: 0.9, metalness: 0.0 }),
 };
 
 function addBox(g, w, h, d, mat, x = 0, y = 0, z = 0) {
@@ -370,91 +367,7 @@ function buildPalmOasis() {
 }
 
 /** Spoked Egyptian chariot/cart wheel (XY plane, bottom touching y=0). */
-function addWheel(g, r, x, z, spokes = 6) {
-  const wg = new THREE.Group();
-  wg.position.set(x, r, z);
-  wg.add(new THREE.Mesh(new THREE.TorusGeometry(r - 0.03, 0.04, 8, 18), MAT.timber));
-  wg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateX(Math.PI / 2), MAT.gold));
-  for (let i = 0; i < spokes; i++) {
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.03, (r - 0.04) * 2, 0.03), MAT.timber);
-    sp.rotation.z = (i * Math.PI) / spokes;
-    wg.add(sp);
-  }
-  g.add(wg);
-}
-
-function addHorse(g, x, z, coatMat) {
-  const h = new THREE.Group();
-  h.position.set(x, 0, z);
-  for (const [lx, lz] of [[-0.44, -0.14], [-0.44, 0.14], [0.44, -0.14], [0.44, 0.14]]) {
-    addBox(h, 0.1, 0.82, 0.1, coatMat, lx, 0.06, lz);
-    addBox(h, 0.11, 0.06, 0.11, MAT.mane, lx, 0, lz);
-  }
-  addBox(h, 1.15, 0.45, 0.4, coatMat, 0, 0.82, 0);
-  addBox(h, 0.12, 0.48, 0.44, MAT.gold, 0.42, 0.8, 0);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.22), coatMat);
-  neck.position.set(0.6, 1.36, 0);
-  neck.rotation.z = -0.38;
-  h.add(neck);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.19, 0.19), coatMat);
-  head.position.set(0.84, 1.6, 0);
-  head.rotation.z = -0.22;
-  h.add(head);
-  g.add(h);
-}
-
-/** 17. Pharaoh's Solar Chariot (nose +X). */
-function buildEgyptianChariot(isMedjay = false) {
-  const g = new THREE.Group();
-  g.name = isMedjay ? 'egypt-medjay-chariot' : 'egypt-solar-chariot';
-  addWheel(g, 0.5, -1.1, -0.72, 6);
-  addWheel(g, 0.5, -1.1, 0.72, 6);
-  addBox(g, 1.0, 0.08, 1.1, MAT.timber, -1.02, 0.48, 0);
-  addBox(g, 0.12, 0.86, 1.12, isMedjay ? MAT.lapis : MAT.gold, -0.54, 0.52, 0);
-  addBox(g, 0.82, 0.68, 0.08, isMedjay ? MAT.turquoise : MAT.gold, -0.94, 0.52, -0.52);
-  addBox(g, 0.82, 0.68, 0.08, isMedjay ? MAT.turquoise : MAT.gold, -0.94, 0.52, 0.52);
-  addBox(g, 2.15, 0.06, 0.07, MAT.timber, 0.5, 0.74, 0);
-  addBox(g, 0.09, 0.07, 1.24, MAT.gold, 1.46, 0.94, 0);
-  addHorse(g, 1.1, -0.44, MAT.horseCream);
-  addHorse(g, 1.1, 0.44, MAT.horseBay);
-  return g;
-}
-
-/** 18. Pyramid Limestone Block Wagon (nose +X). */
-function buildStoneSledge() {
-  const g = new THREE.Group();
-  g.name = 'egypt-stone-sledge';
-  addWheel(g, 0.56, -1.45, -0.82, 6);
-  addWheel(g, 0.56, -1.45, 0.82, 6);
-  addWheel(g, 0.46, -0.35, -0.82, 6);
-  addWheel(g, 0.46, -0.35, 0.82, 6);
-  addBox(g, 2.2, 0.14, 1.42, MAT.timber, -0.95, 0.54, 0);
-  // Massive carved golden limestone pyramid block
-  addBox(g, 1.75, 1.15, 1.22, MAT.limestone, -1.0, 0.68, 0);
-  addBox(g, 2.0, 0.07, 0.07, MAT.timber, 0.85, 0.82, -0.36);
-  addBox(g, 2.0, 0.07, 0.07, MAT.timber, 0.85, 0.82, 0.36);
-  addHorse(g, 1.35, -0.42, MAT.horseBay);
-  addHorse(g, 1.35, 0.42, MAT.horseBay);
-  return g;
-}
-
-/** 19. Nile Grain & Papyrus Cart (nose +X). */
-function buildPapyrusCart() {
-  const g = new THREE.Group();
-  g.name = 'egypt-papyrus-cart';
-  addWheel(g, 0.58, -1.1, -0.78, 6);
-  addWheel(g, 0.58, -1.1, 0.78, 6);
-  addBox(g, 1.95, 0.12, 1.32, MAT.timber, -1.1, 0.56, 0);
-  // Bundled golden reed & grain sheaves
-  addBox(g, 1.65, 0.58, 1.12, MAT.reed, -1.1, 0.68, 0);
-  addBox(g, 1.15, 0.42, 0.92, MAT.linen, -1.1, 1.26, 0);
-  addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, -0.34);
-  addBox(g, 1.85, 0.07, 0.07, MAT.timber, 0.75, 0.82, 0.34);
-  addHorse(g, 1.22, 0, MAT.horseCream);
-  return g;
-}
-
-// 20. The Nile Water-Bearer Cart and the Healer's Canopy Cart are built by build-egypt-carts.mjs.
+// 17 to 20. The horse-drawn vehicles are built by build-egypt-carts.mjs.
 
 /** 21. Royal Solar Barque (bow +X, waterline Y=0). */
 function buildSolarBarque() {
@@ -529,10 +442,6 @@ async function main() {
   await exportGlb(buildMedjayFort(), 'medjay-fort.glb');
   await exportGlb(buildNileQuay(), 'nile-quay.glb');
   await exportGlb(buildPalmOasis(), 'palm-oasis.glb');
-  await exportGlb(buildEgyptianChariot(false), 'egyptian-chariot.glb');
-  await exportGlb(buildStoneSledge(), 'stone-sledge.glb');
-  await exportGlb(buildPapyrusCart(), 'papyrus-cart.glb');
-  await exportGlb(buildEgyptianChariot(true), 'medjay-chariot.glb');
   await exportGlb(buildSolarBarque(), 'solar-barque.glb');
   await exportGlb(buildPapyrusFelucca(), 'papyrus-felucca.glb');
 }

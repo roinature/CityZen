@@ -1,0 +1,120 @@
+# CityZen Age of Pyramids DLC: the Nile Grain & Papyrus Cart.
+# Z up here, Y up in the GLB. Nose +X, ground at z=0, X from -2.075 to 2.295 like the first version.
+# This script models the cart and the harness. scripts/build-egypt-carts.mjs adds the painted horse and merges
+# the parts by surface: `npm run dlc:egypt-carts`. The running gear and harness are those of nile-water-cart.pipe.
+
+# The game's own farm horse, standing. Only the harness is cut from it; the build makes that follow the walk.
+HORSE = "../../../client/public/models/livestock/horse.glb"
+HS = 2.033                 # its scale and place match HORSE_SCALE and this vehicle's horseX in the build script
+HX = 1.2785
+
+CEDAR = "#7a5130"
+CEDAR2 = "#6a4427"
+CEDAR3 = "#8a6039"
+DARK = "#4a2f1c"
+LEATHER = "#6b3a22"
+GOLD = "#d9b048"
+TURQ = "#2d9ca8"
+LAPIS = "#1e4e79"
+LINEN = "#f0e7d4"
+REED = "#cab068"
+WATER = "#2496b5"
+
+def wood(p, c) = mat(p, "matte", color=c, metallic=0.0, roughness=0.88)
+def glaze(p, c) = mat(p, "glaze", color=c, metallic=0.05, roughness=0.38)
+def gilt(p) = mat(p, "gilt", color=GOLD, metallic=0.65, roughness=0.32)
+
+# --- Wheels: six tapered spokes, a cedar felloe and a rawhide tyre ---
+WX = -1.08
+WR = 0.60
+WY = 0.745
+def wheels(p) = p | rot(90,0,0) | move(WX,WY,WR) | mirror(y)
+_felloe = revolve([(0.49,-0.034),(0.565,-0.034),(0.565,0.034),(0.49,0.034),(0.49,-0.034)], segs=20) | smooth(35)
+felloe = wheels(_felloe) | wood(CEDAR3)
+_tyre = revolve([(0.555,-0.042),(WR,-0.036),(WR,0.036),(0.555,0.042),(0.555,-0.042)], segs=20) | smooth(35)
+tyre = wheels(_tyre) | wood(DARK)
+_spokes = join([tube([(0.05*cos(radians(a)),0.05*sin(radians(a)),0),(0.51*cos(radians(a)),0.51*sin(radians(a)),0)], [0.038,0.024], segs=4) for a in range(0,360,60)])
+spokes = wheels(_spokes) | wood(CEDAR)
+_hub = revolve([(0,-0.045),(0.092,-0.045),(0.092,0.03),(0.075,0.09),(0,0.09)], segs=10) | smooth(35)
+hub = wheels(_hub) | wood(CEDAR2)
+_cap = revolve([(0,0.04),(0.078,0.04),(0.064,0.08),(0.03,0.095),(0,0.095)], segs=10) | smooth(40)
+cap = join(_cap | rot(90,0,0) | move(WX,-WY,WR), _cap | rot(-90,0,0) | move(WX,WY,WR)) | gilt()
+
+group("axle-1", ["felloe","tyre","spokes","hub","cap"], pivot=(WX,0,WR))   # rolls about its pivot
+
+# --- Bed: axle, two side beams, cross planks in three tones ---
+axle = box(0.10, 1.34, 0.10, at=(WX,0,WR)) | wood(CEDAR2)
+beams = box(1.90, 0.09, 0.11, at=[(-1.06,-0.555,0.655),(-1.06,0.555,0.655)]) | wood(CEDAR2)
+def plank(i) = box(0.205, 1.20, 0.035, at=(-1.905+0.2115*i, 0, 0.725))
+planks_a = join([plank(i) for i in (0,3,6)]) | wood(CEDAR)
+planks_b = join([plank(i) for i in (1,4,7)]) | wood(CEDAR3)
+planks_c = join([plank(i) for i in (2,5,8)]) | wood("#74492a")
+
+# --- Side frames: posts, rails, and crossed laths that leave the jars in view ---
+PX = [-1.96,-1.375,-0.79,-0.205]
+posts = join([box(0.05,0.05,0.44, at=(x,y,0.93)) for x in PX for y in (-0.56,0.56)]) | wood(CEDAR2)
+rails = join([tube([(-2.03,y,1.14),(-0.14,y,1.14)], 0.032, segs=6) for y in (-0.56,0.56)]) | wood(CEDAR3)
+laths = join([tube([(PX[i],y,0.77 if k==0 else 1.11),(PX[i+1],y,1.11 if k==0 else 0.77)], 0.014, segs=3) for i in range(3) for k in range(2) for y in (-0.555,0.555)]) | wood(CEDAR)
+ends = join([tube([(x,-0.56,z),(x,0.56,z)], 0.026, segs=6) for x in (-1.96,-0.205) for z in (0.93,1.14)]) | wood(CEDAR3)
+finials = join([icosphere(0.045, 0, at=(x,y,1.175)) for x in (-1.96,-0.205) for y in (-0.56,0.56)]) | gilt()
+
+# A front board painted with a clump of papyrus.
+board = box(0.03, 1.06, 0.30, at=(-0.175,0,0.93)) | glaze("#3f7a4a")
+def umbel(y, h) = [box(0.02, 0.016, h, at=(-0.155,y,0.81+h/2)), extrude2d([(0,0),(0.055,0.06),(0.03,0.075),(0,0.08),(-0.03,0.075),(-0.055,0.06)], -0.01, 0.01) | rot(90,0,90) | move(-0.155,y,0.80+h)]
+papyrus = join(umbel(0,0.17) + umbel(-0.15,0.12) + umbel(0.15,0.12) + umbel(-0.30,0.07) + umbel(0.30,0.07)) | gilt()
+# The driver's folded linen seat.
+bench = box(0.24, 0.98, 0.04, at=(-0.345,0,0.99)) | wood(CEDAR)
+seat = box(0.22, 0.62, 0.05, at=(-0.345,0,1.03)) | bevel(top_rim, 0.018) | wood(LINEN)
+bench_legs = box(0.05, 0.05, 0.24, at=[(-0.345,-0.42,0.86),(-0.345,0.42,0.86)]) | wood(CEDAR2)
+
+# --- The load: bundles of cut papyrus and reed, tied in three places and flared at the heads ---
+_bundle = revolve([(0,-0.74),(0.175,-0.74),(0.165,-0.50),(0.18,-0.25),(0.165,0),(0.18,0.25),(0.150,0.50),(0.205,0.70),(0.13,0.76),(0,0.74)], segs=9) | smooth(50) | rot(0,-90,0)
+LOW = [(-1.17,y,0.915) for y in (-0.355,0,0.355)]
+HIGH = [(-1.20,y,1.205) for y in (-0.18,0.18)]
+def turned(p, i) = p | rot(0,0,180*(i%2))
+bundles_a = join([turned(_bundle, i) | move(LOW[i][0],LOW[i][1],LOW[i][2]) for i in (0,2)] + [_bundle | move(HIGH[1][0],HIGH[1][1],HIGH[1][2])]) | wood(REED)
+bundles_b = join([turned(_bundle, 1) | move(LOW[1][0],LOW[1][1],LOW[1][2]), turned(_bundle, 1) | move(HIGH[0][0],HIGH[0][1],HIGH[0][2])]) | wood("#a9ad5c")
+bands = join([cyl(0.176, 0.045, axis=x, segs=9, at=(p[0]+d,p[1],p[2])) for p in LOW + HIGH for d in (-0.48,0,0.48)]) | wood(LEATHER)
+# Folded linen on top, and a net of rope over it all.
+bale = box(0.62, 0.52, 0.14, at=(-1.30,0,1.46)) | bevel(all, 0.03) | wood(LINEN)
+bale_top = box(0.56, 0.46, 0.12, at=(-1.29,0,1.585)) | bevel(all, 0.03) | wood("#e4d6b8")
+bale_bands = join(box(0.05, 0.53, 0.15, at=(-1.45,0,1.46)), box(0.05, 0.53, 0.15, at=(-1.15,0,1.46)), box(0.05, 0.47, 0.13, at=(-1.44,0,1.585)), box(0.05, 0.47, 0.13, at=(-1.14,0,1.585))) | glaze(TURQ)
+def over(x) = tube([(x,-0.57,1.12),(x,-0.42,1.235),(x,-0.26,1.415),(x,0.26,1.415),(x,0.42,1.235),(x,0.57,1.12)], 0.014, segs=4)
+net = join(over(-1.72), over(-0.78)) | wood("#e0cf96")
+# Grain sacks behind the seat, and a basket of papyrus scrolls at the tail.
+_sack = revolve([(0,0),(0.12,0),(0.15,0.10),(0.13,0.24),(0.05,0.30),(0.075,0.36),(0,0.35)], segs=9) | smooth(55)
+sacks = join(_sack | move(-0.345,-0.40,1.00), _sack | scale(0.85) | move(-0.345,0.41,1.00)) | wood("#d9c08f")
+basket = revolve([(0,0),(0.075,0),(0.098,0.20),(0.085,0.20),(0.075,0.16),(0,0.16)], segs=10) | smooth(40) | move(-1.977,0,0.86) | wood("#a9834a")
+scrolls = join([cyl(0.022, 0.26, segs=6) | rot(a,b,0) | move(-1.977+dx,dy,1.13) for (dx,dy,a,b) in ((0.03,0.03,8,5),(-0.03,0.03,-6,-8),(0.02,-0.04,10,0),(-0.03,-0.03,0,6))]) | wood(LINEN)
+
+# --- The hitch: a tongue under the bed, and a crossbar that turns on its pin ---
+# The game bends the vehicle here: all of joint-horse turns about the pin, against the rest of the cart.
+HINGE = 0.06
+tongue = join(box(0.56, 0.13, 0.06, at=(-0.17,0,0.592)), box(0.09, 1.04, 0.11, at=(-0.36,0,0.655))) | wood(CEDAR2)
+pin = cyl(0.034, 0.17, segs=8, at=(HINGE,0,0.635)) | gilt()
+
+# --- Shafts, bent up from the bed to the horse's shoulders ---
+SH = spline([(HINGE-0.03,0.365,0.65),(0.20,0.36,0.70),(0.55,0.34,0.82),(1.05,0.315,0.92),(1.62,0.30,0.955)], 2)
+shafts = tube(SH, [0.036-0.012*i/(len(SH)-1) for i in range(len(SH))], segs=6) | smooth(60) | mirror(y) | wood(CEDAR3)
+shaft_tips = icosphere(0.042, 0, at=[(1.63,0.30,0.956),(1.63,-0.30,0.956)]) | gilt()
+crossbar = tube([(HINGE,-0.40,0.65),(HINGE,0.40,0.65)], 0.028, segs=6) | wood(CEDAR2)
+lashings = join([cyl(0.044, 0.07, axis=x, segs=8, at=(HINGE,y,0.652)) for y in (-0.365,0.365)]) | wood(REED)
+
+# --- Harness, cut from the horse's own skin so that it lies on it ---
+_horse = load(HORSE) | scale(HS) | move(HX,0,0)
+_skin = _horse | offset(0.014)
+_skin2 = _horse | offset(0.024)
+def slab(t, h, x, z, a) = box(t, 1, h) | rot(0,a,0) | move(x,0,z)
+cloth_pad = _skin * box(0.30, 1, 0.40, at=(1.22,0,1.10)) | smooth(40) | wood(TURQ)
+girth = _skin2 * box(0.065, 1, 0.80, at=(1.22,0,0.92)) | smooth(40) | wood(LEATHER)
+collar = _skin2 * slab(0.085, 0.80, 1.60, 1.12, -48) | smooth(40) | gilt()
+collar_trim = _skin * slab(0.16, 0.80, 1.60, 1.12, -48) | smooth(40) | wood(LAPIS)
+noseband = _skin * slab(0.035, 0.34, 2.17, 1.41, 35) | smooth(40) | wood(LEATHER)
+browband = _skin * slab(0.035, 0.42, 1.985, 1.50, 15) | smooth(40) | wood(LEATHER)
+tugs = cyl(0.045, 0.06, axis=x, segs=8, at=[(1.22,0.312,0.935),(1.22,-0.312,0.935)]) | wood(LEATHER)
+REIN = [(2.16,0.075,1.385),(1.90,0.125,1.36),(1.62,0.185,1.27),(1.40,0.185,1.22),(1.22,0.15,1.215),(0.60,0.16,1.225),(HINGE,0.045,1.205)]
+reins = tube(REIN, 0.01, segs=3) | mirror(y) | wood(LEATHER)
+# The reins meet in a ring over the hinge, so that they hold together however the cart bends.
+rein_ring = cyl(0.062, 0.03, segs=10, at=(HINGE,0,1.205)) | gilt()
+rein_ends = tube([(HINGE,0.045,1.205),(-0.205,0.20,1.165)], 0.01, segs=3) | mirror(y) | wood(LEATHER)
+group("joint-horse", ["shafts","shaft_tips","crossbar","lashings","cloth_pad","girth","collar","collar_trim","noseband","browband","tugs","reins","rein_ring"], pivot=(HINGE,0,0))

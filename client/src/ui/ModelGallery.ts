@@ -416,7 +416,7 @@ export class ModelGallery {
 
 function measure(object: THREE.Object3D, clips: THREE.AnimationClip[]): ModelStats {
   object.updateMatrixWorld(true);
-  const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+  const size = new THREE.Box3().setFromObject(object, true).getSize(new THREE.Vector3());
   const materials = new Set<string>();
   const nodes = new Set<string>();
   let triangles = 0;

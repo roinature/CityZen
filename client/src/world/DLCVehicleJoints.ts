@@ -5,6 +5,9 @@ import * as THREE from 'three';
  * - `joint-horse`: everything ahead of the hitch. Its origin is the hinge; the rest of the vehicle bends about it too.
  * - `axle-<n>`: a pair of wheels, with its origin at the hub. The hub's height is the radius.
  * A vehicle without such nodes stays one rigid body.
+ *
+ * Meshes of `joint-horse` with the shape keys `walk0` to `walk<n>`, evenly spaced over one stride, walk as they travel.
+ * Their base shape is the standing horse.
  */
 const JOINT_NAME = /^(joint-horse|axle-\d+)$/;
 
@@ -12,13 +15,35 @@ const JOINT_NAME = /^(joint-horse|axle-\d+)$/;
 export const MAX_HITCH_ANGLE = 0.24;
 /** The wheelbase, in world units, for which traffic states its steering angle (see CarManager). */
 const STEER_WHEELBASE = 0.22;
+/** Length of one stride, as a share of the horse and its shafts. */
+const STRIDE = 0.55;
+/** Strides per second at most. Traffic outruns a walk, and faster legs would only blur. */
+const MAX_CADENCE = 2.2;
+/** Speed, in vehicle units per second, from which the horse is in full stride; below it the steps shrink to a stand. */
+const FULL_STRIDE_SPEED = 0.8;
+/** How quickly the steps grow and shrink, per second. */
+const STRIDE_EASE = 7;
 
-export interface VehiclePart { geometry: THREE.BufferGeometry; material: THREE.Material; joint?: string }
+export interface VehiclePart { geometry: THREE.BufferGeometry; material: THREE.Material; joint?: string; walk?: number[] }
 export interface VehicleJoints {
   /** Origin of each joint in the model's normalized space. */
   origins: Map<string, THREE.Vector3>;
   /** Distance from the hitch to the middle of the horse and of the cart. */
   reach: { horse: number; cart: number };
+  /** Distance covered by one cycle of the walk. */
+  stride: number;
+}
+
+/** The size of a mesh at rest. three.js would add the reach of every shape key. */
+export function restBounds(geometry: THREE.BufferGeometry): THREE.Box3 {
+  return new THREE.Box3().setFromBufferAttribute(geometry.getAttribute('position') as THREE.BufferAttribute);
+}
+
+/** The shape keys of a mesh's walk, in order, if it has one. */
+export function walkFramesOf(mesh: THREE.Mesh): number[] | undefined {
+  const frames: number[] = [];
+  for (let i = 0; mesh.morphTargetDictionary?.[`walk${i}`] !== undefined; i++) frames.push(mesh.morphTargetDictionary[`walk${i}`]);
+  return frames.length > 1 ? frames : undefined;
 }
 
 /** The joint that a mesh of the loaded model hangs from, if any. */
@@ -32,16 +57,15 @@ export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map
   if (!origins.size) return undefined;
   const boxes = { horse: new THREE.Box3(), cart: new THREE.Box3() };
   for (const { geometry, joint } of parts) {
-    geometry.computeBoundingBox();
-    boxes[joint === 'joint-horse' ? 'horse' : 'cart'].union(geometry.boundingBox!);
+    boxes[joint === 'joint-horse' ? 'horse' : 'cart'].union(restBounds(geometry));
     const origin = joint && origins.get(joint);
     if (origin) geometry.translate(-origin.x, -origin.y, -origin.z);
-    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    geometry.boundingBox = restBounds(geometry);
   }
   const hinge = origins.get('joint-horse')?.x ?? 0;
   const middle = (box: THREE.Box3) => box.isEmpty() ? 0 : Math.abs((box.min.x + box.max.x) / 2 - hinge);
-  return { origins, reach: { horse: middle(boxes.horse), cart: middle(boxes.cart) } };
+  return { origins, reach: { horse: middle(boxes.horse), cart: middle(boxes.cart) }, stride: STRIDE * (boxes.horse.max.x - boxes.horse.min.x) };
 }
 
 /**
@@ -53,7 +77,9 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.receiveShadow = true;
     parent.add(mesh);
+    if (part.walk) walkers.push({ weights: mesh.morphTargetInfluences!, frames: part.walk });
   };
+  const walkers: Array<{ weights: number[]; frames: number[] }> = [];
   if (!joints) {
     for (const part of parts) add(root, part);
     return;
@@ -82,8 +108,24 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
   const horse = pivots.get('joint-horse');
   const axles = [...pivots].filter(([name]) => name !== 'joint-horse').map(([, pivot]) => pivot);
   const clamp = (angle: number) => Math.max(-MAX_HITCH_ANGLE, Math.min(MAX_HITCH_ANGLE, angle));
-  // Signed travel drives everything: a waiting cart keeps its bend and its wheels still.
-  root.userData.updateVehicleMotion = (distance: number, steer: number) => {
+  let phase = 0, stepping = 0;
+  const walk = (distance: number, dt: number) => {
+    const travelled = Math.abs(distance) / scale;
+    const target = dt > 0 ? Math.min(1, travelled / dt / FULL_STRIDE_SPEED) : stepping;
+    if (!target && !stepping) return;
+    stepping += (target - stepping) * (1 - Math.exp(-STRIDE_EASE * dt));
+    if (stepping < 0.002 && !target) stepping = 0;
+    phase = (phase + Math.sign(distance) * Math.min(travelled / joints.stride, MAX_CADENCE * dt) + 1) % 1;
+    for (const { weights, frames } of walkers) {
+      const at = phase * frames.length, frame = Math.floor(at) % frames.length, blend = at - Math.floor(at);
+      weights.fill(0);
+      weights[frames[frame]] = stepping * (1 - blend);
+      weights[frames[(frame + 1) % frames.length]] = stepping * blend;
+    }
+  };
+  // Signed travel drives everything: a waiting cart keeps its bend and its wheels still, and its horse comes to a stand.
+  root.userData.updateVehicleMotion = (distance: number, steer: number, dt = 1 / 60) => {
+    walk(distance, dt);
     if (!distance) return;
     for (const axle of axles) axle.rotation.z = (axle.rotation.z - distance / (axle.position.y * scale)) % (2 * Math.PI);
     if (!horse) return;

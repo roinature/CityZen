@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
-import { assembleVehicle, prepareVehicleJoints, vehicleJointOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
+import { assembleVehicle, prepareVehicleJoints, restBounds, vehicleJointOf, walkFramesOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
 
 export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
 
@@ -136,13 +136,12 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       gltf.scene.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
         const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
-        geometry.computeBoundingBox();
-        if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+        bounds.union(geometry.boundingBox = restBounds(geometry));
         const mat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (mat) simplifyGlass(mat);
         const joint = vehicleJointOf(child);
         if (joint && !origins.has(joint.name)) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
-        parts.push({ geometry, material: mat, joint: joint?.name });
+        parts.push({ geometry, material: mat, joint: joint?.name, walk: walkFramesOf(child) });
       });
       if (!parts.length || bounds.isEmpty()) return false;
       const size = bounds.getSize(new THREE.Vector3());
