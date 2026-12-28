@@ -1591,6 +1591,9 @@ connect({
     refreshBackToStreet();
     const activeCulture = getActiveCulture();
     applyCultureToCity(city, activeCulture);
+    if (activeCulture.streetTheme && !city.streetNaming) {
+      city.streetNaming = { theme: activeCulture.streetTheme, seed: 1, names: {} };
+    }
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -3018,8 +3021,12 @@ onActiveCultureChanged(active => {
   syncBuildMenus(active);
   syncTownEra(active);
   carManager.clear();
+  boatManager.clear();
   if (cityState) {
     applyCultureToCity(cityState, active);
+    if (active.streetTheme && (!cityState.streetNaming || Object.keys(cityState.streetNaming.names).length === 0)) {
+      cityState.streetNaming = { theme: active.streetTheme, seed: cityState.streetNaming?.seed ?? 1, names: {} };
+    }
     cityRenderer.syncState(cityState);
     resourceBar.update(cityState.resources, cityState);
     // Open panels show prices, which are in the era's money.

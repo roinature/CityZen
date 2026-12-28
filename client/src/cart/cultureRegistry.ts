@@ -3,6 +3,7 @@ import { setActiveCultureResidentialFilter } from '../world/ResidentialModels.js
 import { setActiveCultureBillboardFilter } from '../world/BillboardAds.js';
 import { setActiveCultureBuildingFilter } from '../world/DLCBuildingModels.js';
 import { setActiveCultureVehicleFilter } from '../world/DLCVehicleModels.js';
+import { setActiveCultureBoatFilter } from '../world/DLCBoatModels.js';
 
 export const MODERN_CULTURE: CultureConfig = {
   id: DEFAULT_CULTURE_ID,
@@ -49,6 +50,7 @@ export function setActiveCulture(id: string): CultureConfig {
   setActiveCultureResidentialFilter(scopedId, Boolean(next.exclusiveResidentialModels));
   setActiveCultureBuildingFilter(scopedId);
   setActiveCultureVehicleFilter(scopedId, Boolean(next.exclusiveVehicles));
+  setActiveCultureBoatFilter(scopedId, Boolean(next.exclusiveBoats));
   setActiveCultureBillboardFilter(
     scopedId,
     Boolean(next.exclusiveBillboardAds),
@@ -66,6 +68,7 @@ export function registerCulture(culture: CultureConfig): void {
     setActiveCultureResidentialFilter(culture.id, Boolean(culture.exclusiveResidentialModels));
     setActiveCultureBuildingFilter(culture.id);
     setActiveCultureVehicleFilter(culture.id, Boolean(culture.exclusiveVehicles));
+    setActiveCultureBoatFilter(culture.id, Boolean(culture.exclusiveBoats));
     setActiveCultureBillboardFilter(
       culture.id,
       Boolean(culture.exclusiveBillboardAds),
@@ -83,6 +86,7 @@ export function unregisterCulture(id: string): void {
     setActiveCultureResidentialFilter(undefined, false);
     setActiveCultureBuildingFilter(undefined);
     setActiveCultureVehicleFilter(undefined, false);
+    setActiveCultureBoatFilter(undefined, false);
     setActiveCultureBillboardFilter(undefined, false, true);
     notifyActive();
   }

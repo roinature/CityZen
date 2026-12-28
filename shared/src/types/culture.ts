@@ -102,6 +102,16 @@ export interface CultureVehicleSpec {
   speedFactor?: number;
 }
 
+export interface CultureBoatSpec {
+  id: string;
+  name?: string;
+  description?: string;
+  /** Relative path to a .glb/.gltf inside the DLC cart (bow +X, waterline at Y=0). */
+  file: string;
+  /** Optional vessel roles this boat replaces (e.g. "cargo", "ferry", "sailboat", "yacht", "fishing", "superyacht"). */
+  roles?: Array<'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing' | 'superyacht'>;
+}
+
 /** A billboard ad image entry in a DLC cart: either a relative image path or an explicit spec. */
 export type BillboardAdEntry =
   | string
@@ -155,6 +165,15 @@ export interface CultureConfig {
   exclusiveVehicles?: boolean;
   /** Culture-scoped 3D road vehicle models bundled in the DLC cart. */
   vehicles?: CultureVehicleSpec[];
+  /**
+   * When true, maritime traffic spawns exclusively from this culture's registered boats
+   * rather than built-in modern cargo ships, ferries, yachts, and fishing boats.
+   */
+  exclusiveBoats?: boolean;
+  /** Culture-scoped 3D boat/ship models bundled in the DLC cart. */
+  boats?: CultureBoatSpec[];
+  /** Optional default street naming theme for cities founded in this culture (e.g. "roman"). */
+  streetTheme?: import('../logic/streetNames.js').StreetTheme;
   /**
    * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
    * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.

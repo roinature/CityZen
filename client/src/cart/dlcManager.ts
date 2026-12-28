@@ -18,6 +18,10 @@ import {
   unregisterDLCVehicleModel,
 } from '../world/DLCVehicleModels.js';
 import {
+  registerDLCBoatModel,
+  unregisterDLCBoatModel,
+} from '../world/DLCBoatModels.js';
+import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
@@ -110,6 +114,7 @@ interface MountedRecord {
   residentialIds: string[];
   buildingModelIds: string[];
   vehicleIds: string[];
+  boatIds: string[];
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
@@ -184,6 +189,7 @@ export class DLCManager {
     const residentialIds: string[] = [];
     const buildingModelIds: string[] = [];
     const vehicleIds: string[] = [];
+    const boatIds: string[] = [];
     const billboardAdIds: string[] = [];
     const cultureIds: string[] = [];
     const styleIds: string[] = [];
@@ -290,6 +296,24 @@ export class DLCManager {
         });
       }
 
+      for (const b of rawCulture.boats ?? []) {
+        const fullBoatId = `${fullCultureId}:${b.id}`;
+        const url = resolveDLCUrl(dlc.base, b.file);
+        registerDLCBoatModel(fullBoatId, url, {
+          roles: b.roles,
+          cultureId: fullCultureId,
+        });
+        boatIds.push(fullBoatId);
+        galleryModels.push({
+          id: `dlc/${fullBoatId}`,
+          name: b.name || titleFromFile(b.file),
+          category: 'Vehicles',
+          description: b.description || `${rawCulture.name} (${dlc.title}) vessel.`,
+          url,
+          dlcId: dlc.id,
+        });
+      }
+
       const resolvedCulture: CultureConfig = {
         ...rawCulture,
         id: fullCultureId,
@@ -331,7 +355,7 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, billboardAdIds, cultureIds, styleIds };
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, billboardAdIds, cultureIds, styleIds };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
@@ -403,6 +427,9 @@ export class DLCManager {
     }
     for (const id of record.vehicleIds) {
       unregisterDLCVehicleModel(id);
+    }
+    for (const id of record.boatIds) {
+      unregisterDLCBoatModel(id);
     }
     for (const id of record.billboardAdIds) {
       unregisterDLCBillboardAd(id);

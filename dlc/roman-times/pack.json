@@ -7,6 +7,7 @@
       "eraLabel": "Pax Romana",
       "startYear": 117,
       "currencySymbol": "Æ",
+      "streetTheme": "roman",
       "baseStyle": "mediterranean",
       "palette": {
         "asphalt": "#8e8270",
@@ -390,6 +391,23 @@
           "file": "models/patrician-carriage.glb",
           "lengthMeters": 5.1,
           "speedFactor": 0.58
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "trireme",
+          "name": "Roman Trireme Galley",
+          "description": "Sleek oared Roman war galley with a bronze naval ram and crimson-and-gold square sail.",
+          "file": "models/trireme.glb",
+          "roles": ["ferry", "yacht", "superyacht"]
+        },
+        {
+          "id": "corbita",
+          "name": "Roman Corbita Merchant Ship",
+          "description": "Broad-beamed Mediterranean grain and wine amphora freighter with a square linen sail.",
+          "file": "models/corbita.glb",
+          "roles": ["cargo", "sailboat", "fishing"]
         }
       ]
     }

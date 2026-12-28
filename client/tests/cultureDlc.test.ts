@@ -17,6 +17,7 @@ const {
   DEFAULT_CULTURE_ID,
   evaluateCityUtilities,
   formatCalendarYear,
+  generatedStreetName,
   getCultureBuildingLabel,
   isBuildingAllowedInCulture,
 } = await import('@cityzen/shared');
@@ -38,6 +39,11 @@ const {
   getActiveDLCVehicleSpecs,
   isExclusiveCultureVehicleMode,
 } = await import('../src/world/DLCVehicleModels.ts');
+const {
+  getActiveDLCBoatSpecs,
+  isExclusiveCultureBoatMode,
+  pickDLCBoatSpecForRole,
+} = await import('../src/world/DLCBoatModels.ts');
 const {
   getDLCResidentialModelIds,
   isExclusiveCultureResidentialMode,
@@ -274,8 +280,17 @@ describe('Year & Culture DLC support', () => {
       const glbBytes = await readFile(new URL(`../../dlc/roman-times/${spec.file}`, import.meta.url));
       assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', `${spec.file} should be a valid binary GLB`);
     }
+    assert.equal(rome.exclusiveBoats, true);
+    assert.ok(Array.isArray(rome.boats) && rome.boats.length >= 2);
+    for (const spec of rome.boats) {
+      const glbBytes = await readFile(new URL(`../../dlc/roman-times/${spec.file}`, import.meta.url));
+      assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', `${spec.file} should be a valid binary GLB`);
+    }
+    assert.equal(rome.streetTheme, 'roman');
+    const latinStreet = generatedStreetName('x:4:2', 'roman', 1);
+    assert.match(latinStreet, /^(Via|Decumanus|Vicus) /);
 
-    // Verify culture-scoped BuildingType & Vehicle overrides mount, filter by active culture, and unmount cleanly
+    // Verify culture-scoped BuildingType, Vehicle & Boat overrides mount, filter by active culture, and unmount cleanly
     const manager = new DLCManager({
       fetchFn: (async () => new Response(packRaw, { status: 200 })) as unknown as typeof fetch,
     });
@@ -287,6 +302,7 @@ describe('Year & Culture DLC support', () => {
         'pack.json',
         ...rome.buildings.map((b: { file: string }) => b.file),
         ...rome.vehicles.map((v: { file: string }) => v.file),
+        ...rome.boats.map((b: { file: string }) => b.file),
       ],
     });
     const fullCultureId = 'dev-roman-times:imperial-rome';
@@ -295,6 +311,8 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM), undefined);
     assert.equal(isExclusiveCultureVehicleMode(), false);
     assert.equal(getActiveDLCVehicleSpecs().length, 0);
+    assert.equal(isExclusiveCultureBoatMode(), false);
+    assert.equal(getActiveDLCBoatSpecs().length, 0);
 
     setActiveCulture(fullCultureId);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullCultureId}:colosseum`);
@@ -303,10 +321,16 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getDLCResidentialModelIds().length, 3);
     assert.equal(isExclusiveCultureVehicleMode(), true);
     assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(isExclusiveCultureBoatMode(), true);
+    assert.equal(getActiveDLCBoatSpecs().length, 2);
+    assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullCultureId}:corbita`);
+    assert.equal(pickDLCBoatSpecForRole('ferry')?.id, `${fullCultureId}:trireme`);
 
     await manager.unmount('dev-roman-times');
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM), undefined);
     assert.equal(isExclusiveCultureVehicleMode(), false);
     assert.equal(getActiveDLCVehicleSpecs().length, 0);
+    assert.equal(isExclusiveCultureBoatMode(), false);
+    assert.equal(getActiveDLCBoatSpecs().length, 0);
   });
 });

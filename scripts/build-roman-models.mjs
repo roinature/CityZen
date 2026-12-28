@@ -521,6 +521,93 @@ function buildPatricianCarriage() {
   return g;
 }
 
+/** 10. Roman Trireme Galley (bow +X, waterline Y=0). */
+function buildTrireme() {
+  const g = new THREE.Group();
+  g.name = 'roman-trireme';
+  // Main sleek timber hull + crimson trim
+  addBox(g, 11.2, 1.15, 2.8, MAT.timber, 0, 0, 0);
+  addBox(g, 11.4, 0.24, 2.95, MAT.crimson, 0, 1.0, 0);
+  // Tapered bow & bronze naval ram (rostrum) at +X
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.42, 2.8, 4).rotateY(Math.PI / 4).rotateZ(-Math.PI / 2), MAT.timber);
+  bow.scale.set(1, 0.8, 1);
+  bow.position.set(7.0, 0.65, 0);
+  g.add(bow);
+  const ram = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.8, 6).rotateZ(-Math.PI / 2), MAT.bronze);
+  ram.position.set(8.3, 0.35, 0);
+  g.add(ram);
+  // Tapered stern & curved aplustre ornament at -X
+  const stern = new THREE.Mesh(new THREE.ConeGeometry(1.38, 2.2, 4).rotateY(Math.PI / 4).rotateZ(Math.PI / 2), MAT.timber);
+  stern.scale.set(1, 0.82, 1);
+  stern.position.set(-6.7, 0.72, 0);
+  g.add(stern);
+  addBox(g, 0.45, 1.6, 0.7, MAT.gold, -7.2, 1.1, 0);
+
+  // Stern command canopy
+  addBox(g, 2.0, 1.1, 2.1, MAT.crimson, -4.4, 1.24, 0);
+  addBox(g, 2.15, 0.16, 2.25, MAT.gold, -4.4, 2.3, 0);
+
+  // 10 pairs of banked wooden oars
+  for (let i = 0; i < 10; i++) {
+    const ox = -3.8 + i * 0.85;
+    for (const side of [-1, 1]) {
+      const oar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 3.2), MAT.timber);
+      oar.position.set(ox, 0.52, side * 2.35);
+      oar.rotation.x = side * 0.24;
+      g.add(oar);
+    }
+  }
+
+  // Central mast, yardarm, and billowing imperial crimson-and-gold square sail
+  addCyl(g, 0.14, 0.18, 6.8, MAT.timber, 0.8, 1.15, 0, 8);
+  addBox(g, 0.18, 0.18, 6.2, MAT.timber, 0.95, 6.5, 0);
+  addBox(g, 0.12, 3.8, 5.8, MAT.crimson, 1.12, 2.8, 0);
+  addBox(g, 0.16, 0.55, 5.84, MAT.gold, 1.13, 4.4, 0);
+  return g;
+}
+
+/** 11. Roman Corbita Merchant Ship (broad-beamed grain & amphora ship, bow +X, waterline Y=0). */
+function buildCorbita() {
+  const g = new THREE.Group();
+  g.name = 'roman-corbita';
+  // Broad rounded timber hull
+  addBox(g, 8.6, 1.45, 3.9, MAT.timber, 0, 0, 0);
+  addBox(g, 8.8, 0.24, 4.05, MAT.ochre, 0, 1.25, 0);
+  // Rounded bow (+X) & raised stern (-X)
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.5, 1.45, 8), MAT.timber);
+  bow.position.set(4.3, 0.72, 0);
+  g.add(bow);
+  const stern = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.5, 1.7, 8), MAT.timber);
+  stern.position.set(-4.3, 0.85, 0);
+  g.add(stern);
+
+  // Stern cabin & twin steering oars
+  addBox(g, 2.2, 1.25, 3.1, MAT.plaster, -3.5, 1.45, 0);
+  addBox(g, 2.4, 0.22, 3.3, MAT.terracotta, -3.5, 2.7, 0);
+  for (const side of [-1, 1]) {
+    const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.8, 0.32), MAT.timber);
+    rudder.position.set(-4.8, 0.65, side * 1.85);
+    rudder.rotation.z = 0.38;
+    g.add(rudder);
+  }
+
+  // Deck cargo: terracotta wine amphorae & linen grain sacks
+  for (const ax of [-1.2, -0.4, 0.4, 1.2]) {
+    for (const az of [-1.1, -0.45, 0.45, 1.1]) {
+      addCyl(g, 0.22, 0.16, 0.72, MAT.terracotta, ax, 1.45, az, 8);
+    }
+  }
+  addBox(g, 1.6, 0.55, 2.2, MAT.linen, 2.6, 1.45, 0);
+
+  // Sturdy mast, yardarm, and wide ivory linen square sail with crimson stripe
+  addCyl(g, 0.16, 0.22, 7.2, MAT.timber, 0.4, 1.45, 0, 8);
+  addBox(g, 0.2, 0.2, 6.8, MAT.timber, 0.58, 7.0, 0);
+  addBox(g, 0.14, 4.1, 6.4, MAT.linen, 0.76, 3.0, 0);
+  addBox(g, 0.18, 0.45, 6.44, MAT.crimson, 0.77, 6.3, 0);
+  addBox(g, 0.18, 0.45, 6.44, MAT.crimson, 0.77, 3.3, 0);
+  return g;
+}
+
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -540,6 +627,8 @@ async function main() {
   await exportGlb(buildChariot(), 'chariot.glb');
   await exportGlb(buildAmphoraCart(), 'amphora-cart.glb');
   await exportGlb(buildPatricianCarriage(), 'patrician-carriage.glb');
+  await exportGlb(buildTrireme(), 'trireme.glb');
+  await exportGlb(buildCorbita(), 'corbita.glb');
 }
 
 main().catch(err => {
