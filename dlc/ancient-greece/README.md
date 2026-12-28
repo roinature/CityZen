@@ -15,6 +15,17 @@ A self-contained CityZen culture pack for the Classical Greek city-state.
 - **2 Maritime Vessels:** Greek Trireme (bronze ram, painted bow eyes, banks of oars, owl-emblem sail), Aegean Merchant Galley (round-hulled *holkas* with amphora cargo and ochre-striped sail)
 - **1 Street Furniture:** Greek Tripod Lamp (fluted marble pedestal and bronze Delphic tripod brazier)
 
+## Missions, Facts & Scenarios
+
+The pack bundles Classical Age history for the city history engine (Chronicle panel), following the same schema as Imperial Rome:
+
+- **14 historical facts** on the polis and oikos, fountain houses, the agora, demokratia and the Boule, the Areopagus, the Parthenon, Athena's olive, the Theatre of Dionysus, philosophy and the Academy, Asclepius and Hippocrates, the Olympic Games, hoplites, triremes and Piraeus, and cisterns and fire. Facts unlock at the start, when a related building is placed, or when a mission or story event completes.
+- **6 missions:** Springs for the Polis → Meet Me in the Agora → Rule by the Demos → Glory to Athena / Theatre, Learning & Healing → Laurels, Spears & Triremes. Rewards run from Δ12,000 to Δ40,000.
+- **3 story events:** Founding of the Polis (on start), The Grain Fleet from the Black Sea (year 2, with a choice), and The Great Panathenaia (finale).
+- **2 scenarios:** *The Age of Pericles: Founding a Polis* (story, all 6 missions) and *Apoikia: A Colony Across the Sea* (challenge, first 3 missions).
+
+Every objective uses only building types and zones enabled in `ancient-greece`.
+
 ## Build & Pack
 
 ```bash
