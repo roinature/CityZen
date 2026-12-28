@@ -66,6 +66,12 @@ export interface WorldCityEntry {
   lastSeen?: number;
   /** Creation timestamp (ms), used for deterministic tie-breaking on offline site claims. */
   createdAt?: number;
+  /**
+   * The town's own era/culture id (e.g. "imperial-rome"), so mixed-era worlds can show each
+   * town's era on the World Map and tint its distant preview. Absent for Modern towns and
+   * for towns last heard from before eras were shared.
+   */
+  cultureId?: string;
 }
 
 export interface WorldState {

@@ -1081,7 +1081,8 @@ export class RegionView {
     const town = tile.town!;
     const state = this.getTown(town.entry.cityId);
     if (!state) return;
-    let signature = `${state.buildings.length}:`;
+    // A town that changes era is redrawn in its new era's buildings and distant colours.
+    let signature = `${state.buildings.length}:${state.cultureId ?? ''}:`;
     for (const b of state.buildings) {
       const work = b.construction;
       signature += `${b.developmentLevel ?? 0},${b.density ?? ''},${b.upgradeLevel ?? 0},${b.farm?.use ?? ''}`;
