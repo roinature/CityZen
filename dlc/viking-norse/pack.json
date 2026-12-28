@@ -1,0 +1,656 @@
+{
+  "cultures": [
+    {
+      "id": "viking-norse",
+      "name": "Viking Norse Coast",
+      "description": "Found a Viking Age fjord settlement of turf-roofed timber longhouses, a sweeping jarl's great hall, a tiered stave church, runestone groves, ox carts and sledges, and dragon-prowed longships and knarrs on the fjord.",
+      "eraLabel": "Viking Age",
+      "startYear": 900,
+      "currencySymbol": "kr",
+      "townNames": [
+        "Kattegat",
+        "Hedeby",
+        "Birka",
+        "Kaupang",
+        "Jorvik",
+        "Nidaros",
+        "Skagen",
+        "Ribe",
+        "Tønsberg",
+        "Visby",
+        "Hrafnseyri",
+        "Fjordheim"
+      ],
+      "streetNames": {
+        "roots": [
+          "Langskip",
+          "Thingvellir",
+          "Ravn",
+          "Fjord",
+          "Langhus",
+          "Runestein",
+          "Mjød",
+          "Skjold",
+          "Drage",
+          "Jarl",
+          "Skald",
+          "Huskarl",
+          "Stavkirke",
+          "Havn",
+          "Furu",
+          "Jern",
+          "Brygge",
+          "Ulf",
+          "Bjørn",
+          "Øks"
+        ],
+        "xSuffixes": [
+          "Gate",
+          "Vei",
+          "Sti",
+          "Strand"
+        ],
+        "zSuffixes": [
+          "Gang",
+          "Smug",
+          "Tun",
+          "Bakke"
+        ],
+        "separator": " "
+      },
+      "citizenColors": {
+        "tops": [
+          "#7a4a2a",
+          "#3f5a78",
+          "#8c2f2a",
+          "#c9b58c",
+          "#4d4a45",
+          "#5b6b3a"
+        ],
+        "bottoms": [
+          "#3b3026",
+          "#4a3b2c",
+          "#2f3540",
+          "#5a4a36"
+        ]
+      },
+      "baseStyle": "nordic",
+      "palette": {
+        "asphalt": "#7d7466",
+        "dirt": "#8f7d60",
+        "walk": "#8d8578",
+        "kerb": "#5f5a50",
+        "concrete": "#a39a8a",
+        "lawn": "#5f7a45",
+        "paint": "#cfc4a8",
+        "centreLine": "#8f8674",
+        "downtown": [
+          "#5a4632",
+          "#4a3a2a",
+          "#6b5540"
+        ],
+        "apartments": [
+          "#6e563c",
+          "#5c4832",
+          "#7d6448",
+          "#4f3e2c"
+        ],
+        "shops": [
+          "#6a5138",
+          "#7a5e42",
+          "#58442f"
+        ],
+        "houses": [
+          "#74593c",
+          "#634c34",
+          "#82664a",
+          "#56422e"
+        ],
+        "industry": [
+          "#5a5248",
+          "#4c463e",
+          "#665d52"
+        ],
+        "flatRoof": "#4d5a3a",
+        "houseRoofs": [
+          "#55683c",
+          "#3a2e24",
+          "#46525c",
+          "#4a5a36"
+        ],
+        "leaves": [
+          "#3f5e34",
+          "#4c6b3c",
+          "#34502c"
+        ],
+        "pines": [
+          "#243f2a",
+          "#1d3422"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/norse-brazier-lamp.glb",
+          "hideModernProps": true
+        }
+      },
+      "waterworksModels": {
+        "pump": "models/fjord-water-well.glb",
+        "tower": "models/fjord-water-well.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
+      ],
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Timber Tracks",
+            "icon": "icons/timber-cart.svg"
+          },
+          "Zones": {
+            "label": "Steads & Longhouses",
+            "icon": "icons/longhouse.svg"
+          },
+          "Parks": {
+            "label": "Runestone Groves",
+            "icon": "icons/runestone.svg"
+          },
+          "Waterfront": {
+            "label": "Brygge & Longship Harbor",
+            "icon": "icons/dragon-longship.svg",
+            "types": [
+              "waterfront_dock",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Fjordhold",
+            "icon": "icons/viking-shield.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Wells & Cisterns",
+            "icon": "icons/water-well.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "huskarls",
+            "label": "Huskarl Watch",
+            "icon": "icons/watchtower.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "jarl",
+            "label": "Jarl's Hall & Law Rock",
+            "icon": "icons/mead-hall.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "faith-feast",
+            "label": "Stave Church, Thing & Mead Hall",
+            "icon": "icons/stave-church.svg",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "hearth",
+            "label": "Healers, Brigade & Runes",
+            "icon": "icons/crossed-axes.svg",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "fire_station",
+              "fire_hq",
+              "edu_elementary",
+              "edu_university"
+            ]
+          }
+        ]
+      },
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Fjord Track",
+          "description": "Rutted earth track for ox carts, sledges, and merchant wagons.",
+          "icon": "icons/timber-cart.svg"
+        },
+        "road_street": {
+          "label": "Timber-Planked Street",
+          "description": "Split-log planked lane between longhouses, lit by iron fire braziers.",
+          "icon": "icons/timber-cart.svg"
+        },
+        "road_avenue": {
+          "label": "Jarl's Way",
+          "description": "Broad packed-earth thoroughfare leading to the jarl's great hall.",
+          "icon": "icons/timber-cart.svg"
+        },
+        "zone_residential": {
+          "label": "Longhouse Steads",
+          "description": "Turf cottages, timber longhouses, craftsman halls, and hersir steads.",
+          "icon": "icons/longhouse.svg"
+        },
+        "zone_commercial": {
+          "label": "Trading Tun",
+          "description": "Timber workshops, fur traders, and amber merchants.",
+          "icon": "icons/longhouse.svg"
+        },
+        "zone_industrial": {
+          "label": "Smithy & Boatyard",
+          "description": "Iron smithies, shipwright yards, and tar-boiling pits.",
+          "icon": "icons/crossed-axes.svg"
+        },
+        "park": {
+          "label": "Runestone Grove",
+          "description": "Carved standing runestones, dark pines, and a stone circle.",
+          "icon": "icons/runestone.svg"
+        },
+        "water_tower": {
+          "label": "Covered Fjord Well",
+          "description": "Covered timber well and stone-lined cistern drawing fresh fjord spring water.",
+          "icon": "icons/water-well.svg"
+        },
+        "water_pump_station": {
+          "label": "Timber Wellhead & Cistern",
+          "description": "Timber wellhead with bucket winch feeding the settlement's cistern.",
+          "icon": "icons/water-well.svg"
+        },
+        "gov_city_hall": {
+          "label": "Jarl's Great Hall",
+          "description": "Sweeping curved timber longhall with carved dragon ridge finials and crimson banners.",
+          "icon": "icons/mead-hall.svg"
+        },
+        "gov_courthouse": {
+          "label": "Law Rock Hall",
+          "description": "Timber law hall beside the lawspeaker's rock where the Thing settles disputes.",
+          "icon": "icons/runestone.svg"
+        },
+        "police_station": {
+          "label": "Huskarl Watchtower",
+          "description": "Palisade timber watchtower hung with round painted shields.",
+          "icon": "icons/watchtower.svg"
+        },
+        "police_hq": {
+          "label": "Huskarl Garrison Tower",
+          "description": "Central palisade garrison tower of the jarl's huskarls.",
+          "icon": "icons/watchtower.svg"
+        },
+        "art_theater": {
+          "label": "Mead Hall",
+          "description": "Smoky timber mead hall with long benches, a central hearth, and drinking horns.",
+          "icon": "icons/mead-hall.svg"
+        },
+        "tour_stadium": {
+          "label": "Thing Assembly",
+          "description": "Circular wooden and stone Althing arena ringed with crimson and blue banners.",
+          "icon": "icons/viking-shield.svg"
+        },
+        "tour_landmark": {
+          "label": "Stave Church",
+          "description": "Multi-tiered dark-tarred Norwegian stave church with carved dragon gables.",
+          "icon": "icons/stave-church.svg"
+        },
+        "tour_museum": {
+          "label": "Skald's Lodge",
+          "description": "Timber lodge of poets and saga-tellers hung with carved story panels.",
+          "icon": "icons/runestone.svg"
+        },
+        "health_hospital": {
+          "label": "Healer's Hut",
+          "description": "Turf-roofed healer's hut with drying herbs and a warm hearth.",
+          "icon": "icons/crossed-axes.svg"
+        },
+        "health_clinic": {
+          "label": "Herbalist's Hut",
+          "description": "Small turf hut of the settlement herbalist.",
+          "icon": "icons/crossed-axes.svg"
+        },
+        "fire_station": {
+          "label": "Bucket-Brigade Shed",
+          "description": "Timber shed stacked with leather buckets, water casks, and fire hooks.",
+          "icon": "icons/crossed-axes.svg"
+        },
+        "fire_hq": {
+          "label": "Fireward's Bucket Shed",
+          "description": "Central bucket-brigade shed coordinating the settlement's water-cask wagons.",
+          "icon": "icons/crossed-axes.svg"
+        },
+        "edu_elementary": {
+          "label": "Rune School",
+          "description": "Timber hall where children learn runes, reckoning, and sagas.",
+          "icon": "icons/runestone.svg"
+        },
+        "edu_university": {
+          "label": "Rune Lore Hall",
+          "description": "Hall of rune-masters and law-lore keepers.",
+          "icon": "icons/runestone.svg"
+        },
+        "waterfront_dock": {
+          "label": "Timber Brygge",
+          "description": "Log-and-plank brygge landing for longships and trading knarrs.",
+          "icon": "icons/dragon-longship.svg"
+        },
+        "trans_harbor": {
+          "label": "Longship Harbor",
+          "description": "Sheltered fjord harbor for dragon longships and broad-beamed knarrs.",
+          "icon": "icons/dragon-longship.svg"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "turf-cottage",
+          "name": "Turf Cottage",
+          "description": "Low timber-and-stone cottage under a thick living turf roof.",
+          "file": "models/turf-cottage.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "timber-longhouse",
+          "name": "Timber Longhouse",
+          "description": "Long bowed-wall timber longhouse with a curved turf-and-shingle roof and smoke louvre.",
+          "file": "models/timber-longhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "craftsman-hall",
+          "name": "Craftsman Hall",
+          "description": "Timber workshop hall with a carved porch, tool racks, and shingled roof.",
+          "file": "models/craftsman-hall.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "hersir-stead",
+          "name": "Hersir's Stead",
+          "description": "Prosperous hersir's farmstead with a carved gable, storehouse, and palisade fence.",
+          "file": "models/hersir-stead.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "jarl-great-hall",
+          "name": "Jarl's Great Hall",
+          "description": "Sweeping curved timber longhall with carved dragon ridge finials and crimson banners.",
+          "file": "models/jarl-great-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "stave-church",
+          "name": "Stave Church",
+          "description": "Multi-tiered dark-tarred Norwegian stave church with carved dragon gables.",
+          "file": "models/stave-church.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "mead-hall",
+          "name": "Mead Hall",
+          "description": "Smoky timber mead hall with long benches, central hearth, and ale casks.",
+          "file": "models/mead-hall.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "skald-lodge",
+          "name": "Skald's Lodge",
+          "description": "Timber lodge of skalds with carved saga panels and a rune-carved door.",
+          "file": "models/skald-lodge.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "thing-assembly",
+          "name": "Thing Assembly",
+          "description": "Circular wooden and stone Althing arena ringed with crimson and Nordic blue banners.",
+          "file": "models/thing-assembly.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "law-rock-hall",
+          "name": "Law Rock Hall",
+          "description": "Timber law hall beside the lawspeaker's standing rock.",
+          "file": "models/law-rock-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "huskarl-watchtower",
+          "name": "Huskarl Watchtower",
+          "description": "Palisade timber watchtower hung with round painted shields.",
+          "file": "models/huskarl-watchtower.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "huskarl-watchtower-hq",
+          "name": "Huskarl Garrison Tower",
+          "description": "Central palisade garrison tower of the jarl's huskarls.",
+          "file": "models/huskarl-watchtower.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "bucket-brigade-shed",
+          "name": "Bucket-Brigade Shed",
+          "description": "Timber shed with leather-bucket racks, water casks, and fire hooks.",
+          "file": "models/bucket-brigade-shed.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "bucket-brigade-shed-hq",
+          "name": "Fireward's Bucket Shed",
+          "description": "Central bucket-brigade shed of the settlement fireward.",
+          "file": "models/bucket-brigade-shed.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "healer-hut",
+          "name": "Healer's Hut",
+          "description": "Turf-roofed healer's hut with drying herbs and a warm hearth.",
+          "file": "models/healer-hut.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "healer-hut-clinic",
+          "name": "Herbalist's Hut",
+          "description": "Small turf-roofed herbalist hut.",
+          "file": "models/healer-hut.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "rune-school",
+          "name": "Rune School",
+          "description": "Timber hall where children learn runes, reckoning, and sagas.",
+          "file": "models/rune-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "rune-school-lore",
+          "name": "Rune Lore Hall",
+          "description": "Hall of rune-masters and law-lore keepers.",
+          "file": "models/rune-school.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "runestone-grove",
+          "name": "Runestone Grove",
+          "description": "Carved standing runestones, dark pines, and a stone circle.",
+          "file": "models/runestone-grove.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "norse-ox-cart",
+          "name": "Norse Ox Cart",
+          "description": "Two-wheeled oak ox cart loaded with grain sacks and furs.",
+          "file": "models/norse-ox-cart.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.4,
+          "hasLights": false
+        },
+        {
+          "id": "timber-sledge",
+          "name": "Timber Sledge",
+          "description": "Runner sledge piled with firewood and winter stores.",
+          "file": "models/timber-sledge.glb",
+          "lengthMeters": 3.8,
+          "speedFactor": 0.38,
+          "hasLights": false
+        },
+        {
+          "id": "merchant-wagon",
+          "name": "Merchant Wagon",
+          "description": "Four-wheeled trading wagon carrying barrels, crates, and a rolled sailcloth.",
+          "file": "models/merchant-wagon.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.48,
+          "hasLights": false
+        },
+        {
+          "id": "huskarl-patrol-cart",
+          "name": "Huskarl Patrol Cart",
+          "description": "Timber patrol cart bearing a crimson round shield.",
+          "file": "models/huskarl-patrol-cart.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.66,
+          "serviceRole": "police",
+          "hasLights": false
+        },
+        {
+          "id": "water-cask-wagon",
+          "name": "Water-Cask Wagon",
+          "description": "Bucket-brigade wagon carrying iron-banded water casks.",
+          "file": "models/water-cask-wagon.glb",
+          "lengthMeters": 4.5,
+          "speedFactor": 0.6,
+          "serviceRole": "fire",
+          "hasLights": false
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "viking-longship",
+          "name": "Viking Longship",
+          "description": "Clinker-built drakkar with a carved dragon prow, striped crimson-and-white square sail, and a row of colorful round shields along the gunwales.",
+          "file": "models/viking-longship.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "norse-knarr",
+          "name": "Norse Knarr",
+          "description": "Broad-beamed cargo trading ship loaded with barrels and crates under an ochre sail.",
+          "file": "models/norse-knarr.glb",
+          "roles": [
+            "cargo",
+            "fishing",
+            "sailboat"
+          ]
+        }
+      ]
+    }
+  ]
+}
