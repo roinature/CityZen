@@ -205,11 +205,11 @@
         "categories": {
           "Roads": {
             "label": "Marble Odoi",
-            "icon": "icons/horse-chariot.svg"
+            "icon": "icons/horse-chariot.webp"
           },
           "Zones": {
             "label": "Oikoi & Quarters",
-            "icon": "icons/amphora.svg"
+            "icon": "icons/amphora.webp"
           },
           "Parks": {
             "label": "Olive & Laurel Groves",
@@ -242,7 +242,7 @@
           {
             "id": "hoplites",
             "label": "Hoplite Garrison",
-            "icon": "icons/hoplite-shield.svg",
+            "icon": "icons/hoplite-shield.webp",
             "types": [
               "police_station",
               "police_hq"
@@ -251,7 +251,7 @@
           {
             "id": "boule",
             "label": "Bouleuterion & Areopagus",
-            "icon": "icons/ionic-column.svg",
+            "icon": "icons/ionic-column.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse"
@@ -260,7 +260,7 @@
           {
             "id": "festivals",
             "label": "Temples, Theater & Games",
-            "icon": "icons/amphitheater.svg",
+            "icon": "icons/amphitheater.webp",
             "types": [
               "tour_landmark",
               "tour_stadium",
@@ -287,12 +287,12 @@
         "road_dirt": {
           "label": "Packed Earth Odos",
           "description": "Packed earth road for ox carts, amphora carts, and chariots.",
-          "icon": "icons/horse-chariot.svg"
+          "icon": "icons/horse-chariot.webp"
         },
         "road_street": {
           "label": "Marble-Paved Street",
           "description": "Stone-paved polis street lit by bronze tripod oil lamps.",
-          "icon": "icons/horse-chariot.svg"
+          "icon": "icons/horse-chariot.webp"
         },
         "road_avenue": {
           "label": "Panathenaic Way",
@@ -302,17 +302,17 @@
         "zone_residential": {
           "label": "Attic Houses",
           "description": "Whitewashed Attic cottages, peristyle courtyard oikoi, artisan stoa houses, and archon villas.",
-          "icon": "icons/amphora.svg"
+          "icon": "icons/amphora.webp"
         },
         "zone_commercial": {
           "label": "Agora Market",
           "description": "Potters, olive-oil merchants, and agora stalls.",
-          "icon": "icons/amphora.svg"
+          "icon": "icons/amphora.webp"
         },
         "zone_industrial": {
           "label": "Kerameikos Workshops",
           "description": "Pottery kilns, bronze foundries, and shipwright yards.",
-          "icon": "icons/amphora.svg"
+          "icon": "icons/amphora.webp"
         },
         "park": {
           "label": "Olive & Laurel Grove",
@@ -332,27 +332,27 @@
         "gov_city_hall": {
           "label": "Bouleuterion Hall",
           "description": "Grand Doric-colonnaded council hall of the Five Hundred, crowned by a carved pediment.",
-          "icon": "icons/ionic-column.svg"
+          "icon": "icons/ionic-column.webp"
         },
         "gov_courthouse": {
           "label": "Areopagus Court",
           "description": "Open marble court of the Areopagus council with judges' stone benches.",
-          "icon": "icons/ionic-column.svg"
+          "icon": "icons/ionic-column.webp"
         },
         "police_station": {
           "label": "Hoplite Garrison",
           "description": "Fortified marble barracks and watchtower hung with bronze hoplite shields.",
-          "icon": "icons/hoplite-shield.svg"
+          "icon": "icons/hoplite-shield.webp"
         },
         "police_hq": {
           "label": "Hoplite Command Tower",
           "description": "Central watchtower of the polis hoplite garrison.",
-          "icon": "icons/hoplite-shield.svg"
+          "icon": "icons/hoplite-shield.webp"
         },
         "art_theater": {
           "label": "Epidaurus Amphitheater",
           "description": "Semicircular tiered stone theater with a circular orchestra and skene stage.",
-          "icon": "icons/amphitheater.svg"
+          "icon": "icons/amphitheater.webp"
         },
         "tour_stadium": {
           "label": "Olympic Stadium",
@@ -367,7 +367,7 @@
         "tour_museum": {
           "label": "Agora Stoa",
           "description": "Long Stoa colonnade displaying marble statues and painted vases.",
-          "icon": "icons/amphora.svg"
+          "icon": "icons/amphora.webp"
         },
         "health_hospital": {
           "label": "Asclepeion Sanctuary",
