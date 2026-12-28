@@ -454,4 +454,18 @@ describe('Year & Culture DLC support', () => {
     assert.equal(isExclusiveCultureVehicleMode(), false);
     assert.equal(isExclusiveCultureBoatMode(), false);
   });
+
+  it('enables above-ground Roman stone aqueducts only for Imperial Rome across all DLC packs', async () => {
+    const { readdir } = await import('node:fs/promises');
+    const dlcRoot = new URL('../../dlc/', import.meta.url);
+    const dirs = await readdir(dlcRoot, { withFileTypes: true });
+    const withAqueducts: string[] = [];
+    for (const d of dirs) {
+      if (!d.isDirectory() || d.name.startsWith('.')) continue;
+      const raw = await readFile(new URL(`../../dlc/${d.name}/pack.json`, import.meta.url), 'utf8');
+      const culture = JSON.parse(raw).cultures?.[0];
+      if (culture?.rules?.aqueducts) withAqueducts.push(culture.id);
+    }
+    assert.deepEqual(withAqueducts, ['imperial-rome']);
+  });
 });
