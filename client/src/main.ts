@@ -2833,6 +2833,7 @@ function syncBuildMenus(culture: CultureConfig): void {
   const selected = buildMode.getSelectedType();
   if (selected && !isBuildingAllowedInCulture(selected, culture)) setToolMode('pointer');
   toolbar.setCulture(culture);
+  buildTools.setCulture(culture);
   utilityLayerEditor.setCulture(culture);
 }
 

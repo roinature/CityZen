@@ -165,115 +165,158 @@
       "buildingOverrides": {
         "road_dirt": {
           "label": "Desert Track",
-          "description": "Sun-baked sand and mudbrick path."
+          "description": "Sun-baked sand and mudbrick path.",
+          "icon": "icons/desert-track.webp"
         },
         "road_street": {
           "label": "Limestone Way",
-          "description": "Paved golden limestone street."
+          "description": "Paved golden limestone street.",
+          "icon": "icons/limestone-way.webp"
         },
         "road_avenue": {
           "label": "Royal Causeway",
-          "description": "Ceremonial stone causeway linking temples and pyramids."
+          "description": "Ceremonial stone causeway linking temples and pyramids.",
+          "icon": "icons/royal-causeway.webp"
         },
         "utility_water_pipe": {
           "label": "Nile Canal",
-          "description": "Stone-lined irrigation channel carrying fresh Nile water across the city."
+          "description": "Stone-lined irrigation channel carrying fresh Nile water across the city.",
+          "icon": "icons/nile-canal.webp"
         },
         "water_tower": {
           "label": "Nile Cistern",
-          "description": "Sandstone reservoir tower and shaduf."
+          "description": "Sandstone reservoir tower and shaduf.",
+          "icon": "icons/shaduf-cistern.webp"
         },
         "water_pump_station": {
           "label": "Nile Water Wheel (Sakia)",
-          "description": "Timber water-lifting wheel drawing Nile water into the irrigation canals."
+          "description": "Timber water-lifting wheel drawing Nile water into the irrigation canals.",
+          "icon": "icons/sakia-wheel.webp"
         },
         "water_treatment": {
           "label": "Sacred Settling Pool",
-          "description": "Terraced limestone basins clarifying Nile floodwater."
+          "description": "Terraced limestone basins clarifying Nile floodwater.",
+          "icon": "icons/shaduf-cistern.webp"
         },
         "park": {
           "label": "Nile Palm Oasis",
-          "description": "Shaded turquoise oasis pool ringed by date palms."
+          "description": "Shaded turquoise oasis pool ringed by date palms.",
+          "icon": "icons/palm-oasis.webp"
         },
         "police_station": {
           "label": "Medjay Garrison",
-          "description": "Desert watch fortress keeping Pharaoh's peace."
+          "description": "Desert watch fortress keeping Pharaoh's peace.",
+          "icon": "icons/medjay-garrison.webp"
         },
         "fire_station": {
           "label": "Water-Bearer Post",
-          "description": "Fire watchtower and water reservoir."
+          "description": "Fire watchtower and water reservoir.",
+          "icon": "icons/water-bearer.webp"
         },
         "edu_elementary": {
           "label": "Scribe School",
-          "description": "Colonnaded schoolhouse for young scribes."
+          "description": "Colonnaded schoolhouse for young scribes.",
+          "icon": "icons/scribe-papyrus.webp"
         },
         "edu_library": {
           "label": "House of Life (Per-Ankh)",
-          "description": "Sacred papyrus scroll archive and seat of Egyptian learning."
+          "description": "Sacred papyrus scroll archive and seat of Egyptian learning.",
+          "icon": "icons/scribe-papyrus.webp"
         },
         "gov_city_hall": {
           "label": "Royal Palace of Memphis",
-          "description": "Monumental twin-pylon palace governing the nome."
+          "description": "Monumental twin-pylon palace governing the nome.",
+          "icon": "icons/pharaoh-palace.webp"
         },
         "gov_courthouse": {
           "label": "Hall of Ma'at",
-          "description": "Columned hall of cosmic order and royal magistrates."
+          "description": "Columned hall of cosmic order and royal magistrates.",
+          "icon": "icons/pharaoh-palace.webp"
         },
         "gov_parliament": {
           "label": "Hall of the Vizier",
-          "description": "Grand royal council chamber and treasury."
+          "description": "Grand royal council chamber and treasury.",
+          "icon": "icons/pharaoh-palace.webp"
         },
         "gov_monument": {
           "label": "Great Sphinx & Obelisks",
-          "description": "Monumental sandstone guardian flanked by gilded granite obelisks."
+          "description": "Monumental sandstone guardian flanked by gilded granite obelisks.",
+          "icon": "icons/great-sphinx.webp"
         },
         "tour_landmark": {
           "label": "Great Pyramid of Giza",
-          "description": "Colossal golden limestone pyramid crowned with an electrum pyramidion."
+          "description": "Colossal golden limestone pyramid crowned with an electrum pyramidion.",
+          "icon": "icons/great-pyramid.webp"
         },
         "tour_stadium": {
           "label": "Step Pyramid of Djoser",
-          "description": "Six-tier limestone pyramid complex and royal Sed-festival court."
+          "description": "Six-tier limestone pyramid complex and royal Sed-festival court.",
+          "icon": "icons/step-pyramid.webp"
         },
         "trans_harbor": {
           "label": "Nile Royal Quay",
-          "description": "Stone river quay with mudbrick grain silos and harbor obelisk."
+          "description": "Stone river quay with mudbrick grain silos and harbor obelisk.",
+          "icon": "icons/nile-barque.webp"
         },
         "health_hospital": {
           "label": "Sanctuary of Imhotep",
-          "description": "Sacred limestone healing temple and herbal infirmary."
+          "description": "Sacred limestone healing temple and herbal infirmary.",
+          "icon": "icons/healing-ankh.webp"
         },
         "health_cemetery": {
           "label": "Royal Necropolis",
-          "description": "Sacred desert valley of mastabas and pyramid tombs."
+          "description": "Sacred desert valley of mastabas and pyramid tombs.",
+          "icon": "icons/step-pyramid.webp"
         },
         "art_theater": {
           "label": "Sun Temple of Ra",
-          "description": "Open-air solar sanctuary crowned by a towering golden benben obelisk."
+          "description": "Open-air solar sanctuary crowned by a towering golden benben obelisk.",
+          "icon": "icons/sun-temple.webp"
         },
         "waterfront_dock": {
           "label": "Nile Pier",
-          "description": "Sandstone river quay with linen canopy."
+          "description": "Sandstone river quay with linen canopy.",
+          "icon": "icons/nile-barque.webp"
         },
         "police_hq": {
           "label": "Medjay Citadel",
-          "description": "Fortified Medjay garrison and twin pylons."
+          "description": "Fortified Medjay garrison and twin pylons.",
+          "icon": "icons/medjay-garrison.webp"
         },
         "police_jail": {
           "label": "Holding Vault",
-          "description": "Mudbrick detention compound."
+          "description": "Mudbrick detention compound.",
+          "icon": "icons/medjay-garrison.webp"
         },
         "fire_hq": {
           "label": "Grand Bucket Brigade",
-          "description": "Central fire lookout and twin cisterns."
+          "description": "Central fire lookout and twin cisterns.",
+          "icon": "icons/water-bearer.webp"
         },
         "health_clinic": {
           "label": "House of Herbs",
-          "description": "Limestone apothecary and herbal clinic."
+          "description": "Limestone apothecary and herbal clinic.",
+          "icon": "icons/healing-ankh.webp"
         },
         "art_sculpture_park": {
           "label": "Avenue of Sphinxes",
-          "description": "Processional walkway of sphinxes and obelisks."
+          "description": "Processional walkway of sphinxes and obelisks.",
+          "icon": "icons/great-sphinx.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/stone-roundabout.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/mudbrick-house.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/nile-bazaar.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/pottery-kiln.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/nile-grain.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -661,6 +704,112 @@
           "Walk of"
         ],
         "separator": " "
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "icon": "icons/limestone-way.webp"
+          },
+          "Zones": {
+            "icon": "icons/mudbrick-house.webp"
+          },
+          "Parks": {
+            "icon": "icons/palm-oasis.webp"
+          },
+          "Waterfront": {
+            "icon": "icons/nile-barque.webp"
+          },
+          "Services": {
+            "icon": "icons/pharaoh-palace.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Water",
+            "icon": "icons/shaduf-cistern.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station"
+            ]
+          },
+          {
+            "id": "police",
+            "label": "Police",
+            "icon": "icons/medjay-garrison.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Dept",
+            "icon": "icons/water-bearer.webp",
+            "types": [
+              "fire_station",
+              "fire_hq"
+            ]
+          },
+          {
+            "id": "health",
+            "label": "Health",
+            "icon": "icons/healing-ankh.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "education",
+            "label": "Education",
+            "icon": "icons/scribe-papyrus.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "government",
+            "label": "Government",
+            "icon": "icons/pharaoh-palace.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "tourism",
+            "label": "Tourism",
+            "icon": "icons/great-pyramid.webp",
+            "types": [
+              "tour_landmark",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "transport",
+            "label": "Transport",
+            "icon": "icons/nile-barque.webp",
+            "types": [
+              "trans_harbor"
+            ]
+          },
+          {
+            "id": "art_culture",
+            "label": "Art & Culture",
+            "icon": "icons/sun-temple.webp",
+            "types": [
+              "art_theater",
+              "art_sculpture_park"
+            ]
+          }
+        ]
       }
     }
   ]

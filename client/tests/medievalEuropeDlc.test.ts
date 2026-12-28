@@ -137,7 +137,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-medieval-europe.cart.png with pack.json, GLBs, and SVGs', async () => {
+  it('packs cleanly into cityzen-culture-medieval-europe.cart.png with pack.json, GLBs, and WebPs', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-medieval-europe.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Medieval Europe cart');

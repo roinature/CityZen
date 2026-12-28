@@ -50,6 +50,30 @@ const {
   isExclusiveCultureResidentialMode,
 } = await import('../src/world/ResidentialModels.ts');
 
+async function checkCartToolbarIcons(culture: CultureConfig): Promise<string[]> {
+  const dir = new URL(`../../dlc/${culture.id}/`, import.meta.url);
+  const cart = new Uint8Array(await readFile(new URL(`cityzen-culture-${culture.id}.cart.png`, dir)));
+  const packBytes = await readCartFile(cart, 'pack.json', 1_000_000);
+  assert.ok(packBytes);
+  const packedCulture: CultureConfig = JSON.parse(new TextDecoder().decode(packBytes)).cultures[0];
+  assert.deepEqual(packedCulture.toolbar, culture.toolbar);
+  assert.deepEqual(packedCulture.buildingOverrides, culture.buildingOverrides);
+
+  const icons = [...new Set([
+    ...Object.values(culture.buildingOverrides ?? {}),
+    ...Object.values(culture.toolbar?.categories ?? {}),
+    ...(culture.toolbar?.services ?? []),
+  ].map(entry => entry?.icon).filter((icon): icon is string => Boolean(icon)))];
+  for (const icon of icons) {
+    const bytes = await readFile(new URL(icon, dir));
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', icon);
+    const packedIcon = await readCartFile(cart, icon, 100_000);
+    assert.ok(packedIcon, icon);
+    assert.deepEqual(Buffer.from(packedIcon), bytes, icon);
+  }
+  return icons;
+}
+
 const TINY_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -372,6 +396,7 @@ describe('Year & Culture DLC support', () => {
     assert.equal(egypt?.rules?.requiresWater, true);
     assert.equal(egypt?.streetTheme, 'egyptian');
     assert.match(generatedStreetName('x:3:1', 'egyptian', 1), /^(Causeway of|Way of|Path of) /);
+    const iconFiles = await checkCartToolbarIcons(egypt);
 
     for (const spec of [...egypt.buildings, ...egypt.vehicles, ...egypt.boats]) {
       const glbBytes = await readFile(new URL(`../../dlc/age-of-pyramids/${spec.file}`, import.meta.url));
@@ -390,10 +415,13 @@ describe('Year & Culture DLC support', () => {
         ...egypt.buildings.map((b: { file: string }) => b.file),
         ...egypt.vehicles.map((v: { file: string }) => v.file),
         ...egypt.boats.map((b: { file: string }) => b.file),
+        ...iconFiles,
       ],
     });
     const fullId = 'age-of-pyramids';
     setActiveCulture(fullId);
+    assert.equal(getCulture(fullId)?.buildingOverrides?.[BuildingType.TOUR_LANDMARK]?.icon,
+      '/__dev_dlc/age-of-pyramids/icons/great-pyramid.webp');
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullId}:great-pyramid`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullId}:step-pyramid`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_MONUMENT)?.id, `${fullId}:great-sphinx`);
@@ -423,6 +451,7 @@ describe('Year & Culture DLC support', () => {
     assert.equal(ww2?.streetTheme, 'ww2');
     assert.match(generatedStreetName('x:3:1', 'ww2', 1), / (Road|Street|Lane|Row)$/);
     assert.match(generatedStreetName('z:3:1', 'ww2', 1), / (Avenue|Way|Parade|Terrace)$/);
+    const iconFiles = await checkCartToolbarIcons(ww2);
 
     for (const spec of [...ww2.buildings, ...ww2.vehicles, ...ww2.boats]) {
       const glbBytes = await readFile(new URL(`../../dlc/ww2-times/${spec.file}`, import.meta.url));
@@ -441,10 +470,13 @@ describe('Year & Culture DLC support', () => {
         ...ww2.buildings.map((b: { file: string }) => b.file),
         ...ww2.vehicles.map((v: { file: string }) => v.file),
         ...ww2.boats.map((b: { file: string }) => b.file),
+        ...iconFiles,
       ],
     });
     const fullId = 'ww2-times';
     setActiveCulture(fullId);
+    assert.equal(getCulture(fullId)?.buildingOverrides?.[BuildingType.TOUR_LANDMARK]?.icon,
+      '/__dev_dlc/ww2-times/icons/radar-mast.webp');
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL)?.id, `${fullId}:war-cabinet-hall`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_PARLIAMENT)?.id, `${fullId}:allied-war-room`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullId}:radar-station`);

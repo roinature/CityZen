@@ -193,97 +193,97 @@
         "gov_city_hall": {
           "label": "Megacorp HQ",
           "description": "Towering angled obsidian monolith crowned with neon and a floating holographic beacon.",
-          "icon": "icons/megacorp.svg"
+          "icon": "icons/megacorp.webp"
         },
         "gov_courthouse": {
           "label": "Neural Tribunal",
           "description": "Dark judicial hall fronted by chrome pylons beneath a violet neural halo.",
-          "icon": "icons/megacorp.svg"
+          "icon": "icons/megacorp.webp"
         },
         "tour_landmark": {
           "label": "Holo Nexus Tower",
           "description": "Iconic landmark spire with an observation deck and orbiting holographic rings.",
-          "icon": "icons/holo-spire.svg"
+          "icon": "icons/holo-spire.webp"
         },
         "art_theater": {
           "label": "Cyber Arcade",
           "description": "Neon entertainment plaza with giant holographic signs and a glowing canopy.",
-          "icon": "icons/cyber-arcade.svg"
+          "icon": "icons/cyber-arcade.webp"
         },
         "tour_museum": {
           "label": "Synth Museum",
           "description": "Angular glass-and-gunmetal gallery crowned by a floating holographic sculpture.",
-          "icon": "icons/cyber-arcade.svg"
+          "icon": "icons/cyber-arcade.webp"
         },
         "tour_stadium": {
           "label": "Hover Arena",
           "description": "Futuristic oval stadium with neon ribs and a hovering holographic score ring.",
-          "icon": "icons/hover-arena.svg"
+          "icon": "icons/hover-arena.webp"
         },
         "police_station": {
           "label": "Enforcer Precinct",
           "description": "Armoured enforcer block with blue and red strobes and a rooftop drone pad.",
-          "icon": "icons/enforcer-shield.svg"
+          "icon": "icons/enforcer-shield.webp"
         },
         "police_hq": {
           "label": "Enforcer Command",
           "description": "Central enforcer headquarters dispatching interceptor cruisers across the sectors.",
-          "icon": "icons/enforcer-shield.svg"
+          "icon": "icons/enforcer-shield.webp"
         },
         "fire_station": {
           "label": "Drone Fire Bay",
           "description": "Fire station with drone launch bays, rooftop fire drones, and amber hazard strips.",
-          "icon": "icons/drone-rotor.svg"
+          "icon": "icons/drone-rotor.webp"
         },
         "fire_hq": {
           "label": "Fire Drone Command",
           "description": "Headquarters of the plasma fire-rig and drone response fleet.",
-          "icon": "icons/drone-rotor.svg"
+          "icon": "icons/drone-rotor.webp"
         },
         "health_hospital": {
           "label": "Bio Clinic",
           "description": "White-and-graphite medical block with an emerald cross and glowing bio tanks.",
-          "icon": "icons/recycler-drop.svg"
+          "icon": "icons/recycler-drop.webp"
         },
         "health_clinic": {
           "label": "Street Bio Clinic",
           "description": "Neighbourhood cybernetic and biotech clinic.",
-          "icon": "icons/recycler-drop.svg"
+          "icon": "icons/recycler-drop.webp"
         },
         "edu_elementary": {
           "label": "Cyber Academy",
           "description": "Campus hall with twin data pylons and a holographic globe.",
-          "icon": "icons/holo-spire.svg"
+          "icon": "icons/holo-spire.webp"
         },
         "edu_university": {
           "label": "Neural University",
           "description": "Advanced neural-science campus with data pylons and a holographic globe.",
-          "icon": "icons/holo-spire.svg"
+          "icon": "icons/holo-spire.webp"
         },
         "water_tower": {
           "label": "Atmos Water Recycler",
           "description": "Atmospheric waterworks with glowing filtration tanks and condenser stacks.",
-          "icon": "icons/recycler-drop.svg"
+          "icon": "icons/recycler-drop.webp"
         },
         "water_pump_station": {
           "label": "Recycler Pump Station",
           "description": "Pressurised recycling station feeding the megalopolis water mains.",
-          "icon": "icons/recycler-drop.svg"
+          "icon": "icons/recycler-drop.webp"
         },
         "water_treatment": {
           "label": "Atmos Treatment Plant",
           "description": "Atmospheric water treatment and recycling plant.",
-          "icon": "icons/recycler-drop.svg"
+          "icon": "icons/recycler-drop.webp"
         },
         "park": {
           "label": "Neon Zen Plaza",
           "description": "Tranquil plaza with glowing holo-trees, a reflecting pool, and a neon gate.",
-          "icon": "icons/zen-gate.svg"
+          "icon": "icons/zen-gate.webp"
         },
         "trans_harbor": {
           "label": "Neon Hydro-Harbor",
           "description": "Waterfront terminal serving hydrofoil ferries and stealth yachts.",
-          "icon": "icons/hydrofoil.svg"
+          "icon": "icons/hydrofoil.webp"
         },
         "rail_depot": {
           "label": "Maglev Rail Depot"
@@ -392,23 +392,23 @@
         "categories": {
           "Roads": {
             "label": "Neon Expressways",
-            "icon": "icons/neon-spinner.svg"
+            "icon": "icons/neon-spinner.webp"
           },
           "Rail": {
             "label": "Maglev Lines",
-            "icon": "icons/holo-spire.svg"
+            "icon": "icons/holo-spire.webp"
           },
           "Zones": {
             "label": "Megalopolis Zones",
-            "icon": "icons/megacorp.svg"
+            "icon": "icons/megacorp.webp"
           },
           "Parks": {
             "label": "Zen Plazas",
-            "icon": "icons/zen-gate.svg"
+            "icon": "icons/zen-gate.webp"
           },
           "Waterfront": {
             "label": "Hydrofoil Harbor",
-            "icon": "icons/hydrofoil.svg",
+            "icon": "icons/hydrofoil.webp",
             "types": [
               "waterfront_dock",
               "waterfront_ferry",
@@ -419,14 +419,14 @@
           },
           "Services": {
             "label": "Megalopolis",
-            "icon": "icons/megacorp.svg"
+            "icon": "icons/megacorp.webp"
           }
         },
         "services": [
           {
             "id": "megacorp",
             "label": "Megacorp & Civic",
-            "icon": "icons/megacorp.svg",
+            "icon": "icons/megacorp.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse",
@@ -438,7 +438,7 @@
           {
             "id": "nightlife",
             "label": "Arcades, Museums & Arena",
-            "icon": "icons/cyber-arcade.svg",
+            "icon": "icons/cyber-arcade.webp",
             "types": [
               "art_theater",
               "art_concert_hall",
@@ -450,7 +450,7 @@
           {
             "id": "water",
             "label": "Atmos Waterworks",
-            "icon": "icons/recycler-drop.svg",
+            "icon": "icons/recycler-drop.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",
@@ -464,7 +464,7 @@
           {
             "id": "enforcers",
             "label": "Enforcers & Fire Drones",
-            "icon": "icons/enforcer-shield.svg",
+            "icon": "icons/enforcer-shield.webp",
             "types": [
               "police_station",
               "police_hq",
@@ -476,7 +476,7 @@
           {
             "id": "transit",
             "label": "Auto-Cabs, Shuttles & Skyport",
-            "icon": "icons/neon-spinner.svg",
+            "icon": "icons/neon-spinner.webp",
             "types": [
               "trans_taxi_station",
               "trans_bus_depot",

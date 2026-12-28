@@ -5,7 +5,7 @@ import { buildPascalExterior, disposePascalExterior } from '../world/PascalExter
 import type { PascalBuilding } from '../world/explore/PascalInterior.js';
 import { CART_LAUNCHER_URL, encodeCart, type CartManifest } from './cartFile.js';
 import { toPng } from './cover.js';
-import { drawFrame, type FrameStyle } from './frame.js';
+import { drawFrame, type CartFrame, type FrameStyle } from './frame.js';
 
 const COVER_SIZE = 768;
 

@@ -1,4 +1,7 @@
+import type { CultureConfig } from '@cityzen/shared';
 import { TOOL_ICONS } from './ToolbarIcons.js';
+import { applyToolbarIcon, usesModernToolbarIcons } from './cultureToolbar.js';
+import { MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 
 export type ToolMode = 'pointer' | 'bulldoze' | 'build' | 'terrain';
 
@@ -15,12 +18,12 @@ export class BuildTools {
     onToolChange: (mode: ToolMode) => void,
     onBrushSizeChange: (size: number) => void,
   ) {
-    this.pointer = this.createIconButton('Pointer', 'Select & inspect', TOOL_ICONS.pointer, () => onToolChange('pointer'));
+    this.pointer = this.createIconButton('Pointer', 'Select & inspect', () => onToolChange('pointer'));
 
     const bulldozeRow = document.createElement('div');
     bulldozeRow.className = 'build-tool-anchor';
 
-    this.bulldoze = this.createIconButton('Bulldoze', 'Demolish tiles', TOOL_ICONS.bulldoze, () => onToolChange('bulldoze'));
+    this.bulldoze = this.createIconButton('Bulldoze', 'Demolish tiles', () => onToolChange('bulldoze'));
 
     this.brush = document.createElement('div');
     this.brush.className = 'brush-size-control';
@@ -50,29 +53,34 @@ export class BuildTools {
     this.terrain = this.createIconButton(
       'Terrain',
       'Sculpt hills, basins & trees',
-      TOOL_ICONS.terrain,
       () => onToolChange('terrain'),
     );
 
     parent.append(this.pointer, bulldozeRow, this.terrain);
+    this.setCulture(null);
     this.setActiveMode('pointer');
   }
 
   private createIconButton(
     label: string,
     sub: string,
-    iconSvg: string,
     onClick: () => void,
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-round-btn';
-    btn.innerHTML = iconSvg;
     btn.setAttribute('aria-label', label);
     btn.dataset.tooltipTitle = label;
     btn.dataset.tooltipSub = sub;
     btn.addEventListener('click', onClick);
     return btn;
+  }
+
+  setCulture(culture: CultureConfig | null): void {
+    const icons = usesModernToolbarIcons(culture) ? MODERN_TOOL_ICONS : TOOL_ICONS;
+    applyToolbarIcon(this.pointer, icons.pointer);
+    applyToolbarIcon(this.bulldoze, icons.bulldoze);
+    applyToolbarIcon(this.terrain, icons.terrain);
   }
 
   private syncBrushButtons(): void {

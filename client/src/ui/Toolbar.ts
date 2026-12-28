@@ -10,7 +10,8 @@ import {
   AUTO_STUNT_ICON,
   getDensityIcon,
 } from './ToolbarIcons.js';
-import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, type ToolbarGroup } from './cultureToolbar.js';
+import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, usesModernToolbarIcons, type ToolbarGroup } from './cultureToolbar.js';
+import { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
@@ -272,7 +273,7 @@ export class Toolbar {
     btn.type = 'button';
     btn.className = 'tool-round-btn tool-round-btn-tinted';
     btn.style.setProperty('--btn-accent', '#f2c230');
-    btn.innerHTML = AUTO_STUNT_ICON;
+    applyToolbarIcon(btn, usesModernToolbarIcons(this.culture) ? MODERN_TOOL_ICONS.autoStunt : AUTO_STUNT_ICON);
     btn.addEventListener('click', () => this.onAutoStunt?.());
     this.autoStuntBtn = btn;
     this.syncAutoStuntButton();
@@ -359,6 +360,7 @@ export class Toolbar {
     this.level3Rail.replaceChildren();
     this.densityButtons.clear();
     this.farmButtons.clear();
+    const modern = usesModernToolbarIcons(this.culture);
 
     if (zoneType === BuildingType.ZONE_AGRICULTURE) {
       for (const use of Object.keys(FARM_USES) as FarmUse[]) {
@@ -367,7 +369,8 @@ export class Toolbar {
         btn.type = 'button';
         btn.className = 'tool-round-btn tool-round-btn-tinted';
         btn.style.setProperty('--btn-accent', farm.color);
-        btn.textContent = farm.icon;
+        if (modern) applyToolbarIcon(btn, MODERN_FARM_ICONS[use]);
+        else btn.textContent = farm.icon;
         btn.setAttribute('aria-label', farm.label);
         btn.dataset.tooltipTitle = farm.label;
         btn.dataset.tooltipSub = `${formatMoney(farm.cost)} per tile · min. ${farm.minArea} tiles, ${farm.minSide} per side`;
@@ -390,7 +393,7 @@ export class Toolbar {
       btn.type = 'button';
       btn.className = 'tool-round-btn tool-round-btn-tinted';
       btn.style.setProperty('--btn-accent', getZoneColor(zoneType as ZoneType, density));
-      btn.innerHTML = getDensityIcon(density);
+      applyToolbarIcon(btn, modern ? MODERN_DENSITY_ICONS[density] : getDensityIcon(density));
       const cost = formatMoney(ZONE_DENSITY_COSTS[density]);
       btn.setAttribute('aria-label', `${zoneLabel} — ${label} (${cost})`);
       btn.setAttribute(

@@ -49,7 +49,7 @@ async function loadCulture() {
 }
 
 describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all referenced GLBs, SVGs, and billboard PNGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all referenced GLBs, WebPs, and billboard PNGs on disk', async () => {
     const raw = await loadCulture();
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);
@@ -72,10 +72,10 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
     assert.deepEqual(errors, [], `unexpected validation errors: ${errors.join('; ')}`);
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
-    const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+    const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
     assert.equal(glbs.length, 65, 'expected 65 Cyberpunk GLB models');
-    assert.equal(svgs.length, 10, 'expected 10 custom Cyberpunk SVG icons');
+    assert.equal(icons.length, 10, 'expected 10 custom Cyberpunk WebP icons');
     assert.equal(billboards.length, 7, 'expected 7 neon billboard PNGs');
 
     for (const f of glbs) {
@@ -98,14 +98,13 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
     }
   });
 
-  it('ships 10 crisp geometric SVG icons with viewBox 0 0 24 24 and currentColor strokes', async () => {
-    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+  it('ships 10 valid WebP toolbar icons', async () => {
+    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(files.length, 10);
     for (const f of files) {
-      const svg = await readFile(path.join(PACK_DIR, f), 'utf8');
-      assert.match(svg, /viewBox="0 0 24 24"/, `${f} viewBox`);
-      assert.match(svg, /stroke="currentColor"/, `${f} stroke`);
-      assert.match(svg, /<path /, `${f} has paths`);
+      const bytes = await readFile(path.join(PACK_DIR, f));
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${f} RIFF signature`);
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${f} WebP signature`);
     }
     const raw = await loadCulture();
     assert.equal(raw.cultures[0].toolbar.categories.Services.label, 'Megalopolis');
@@ -225,7 +224,7 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-cyberpunk-2099.cart.png with pack.json, GLBs, SVGs, and billboards', async () => {
+  it('packs cleanly into cityzen-culture-cyberpunk-2099.cart.png with pack.json, GLBs, WebPs, and billboards', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-cyberpunk-2099.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Cyberpunk cart');
@@ -246,9 +245,9 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
       'models/hydrofoil-ferry.glb',
       'models/stealth-yacht.glb',
       'models/neon-holo-lamp.glb',
-      'icons/holo-spire.svg',
-      'icons/megacorp.svg',
-      'icons/hydrofoil.svg',
+      'icons/holo-spire.webp',
+      'icons/megacorp.webp',
+      'icons/hydrofoil.webp',
       'billboards/synthcore-cybernetics.png',
       'billboards/neon-noodle-bar.png',
       'billboards/apex-biotech.png',

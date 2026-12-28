@@ -49,7 +49,7 @@ async function loadCulture() {
 }
 
 describe('Viking Norse Coast (900) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all referenced GLBs and SVGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all referenced GLBs and WebPs on disk', async () => {
     const raw = await loadCulture();
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);
@@ -236,7 +236,7 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-viking-norse.cart.png with pack.json, GLBs, and SVGs', async () => {
+  it('packs cleanly into cityzen-culture-viking-norse.cart.png with pack.json, GLBs, and WebPs', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-viking-norse.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Viking Norse cart');

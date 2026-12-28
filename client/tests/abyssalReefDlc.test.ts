@@ -102,7 +102,7 @@ describe('CultureEnvironmentConfig & Underwater Hook', () => {
 });
 
 describe('Abyssal Reef Colony (2085) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all 54 GLBs and 10 SVGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all 54 GLBs and 10 WebPs on disk', async () => {
     const raw = await loadCulture();
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);

@@ -43,7 +43,7 @@ async function listRelativeFiles(dir: string, prefix = ''): Promise<string[]> {
 }
 
 describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all referenced GLBs, SVGs, and billboard PNGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all referenced GLBs, WebPs, and billboard PNGs on disk', async () => {
     const raw = JSON.parse(await readFile(path.join(PACK_DIR, 'pack.json'), 'utf8'));
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);
@@ -161,7 +161,7 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-art-deco-1920s.cart.png with pack.json, GLBs, SVGs, and billboards', async () => {
+  it('packs cleanly into cityzen-culture-art-deco-1920s.cart.png with pack.json, GLBs, WebPs, and billboards', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-art-deco-1920s.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Art Deco cart');

@@ -161,7 +161,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html}'],
+          globPatterns: ['**/*.{js,css,html}', 'toolbar/modern/*.webp'],
           // The AI mayor's model runtime is large and optional; it is fetched when first used, and
           // needs the network then anyway to download the model.
           globIgnores: ['**/textures/**', '**/pascal/**', '**/assets/web-llm-*.js', '**/assets/llmWorker-*.js'],

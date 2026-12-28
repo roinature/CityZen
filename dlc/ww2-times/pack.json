@@ -139,156 +139,242 @@
       "buildingOverrides": {
         "energy_coal_plant": {
           "label": "Wartime Coal Powerhouse",
-          "description": "Heavy brick coal-fired generating station powering munitions works and home-front districts."
+          "description": "Heavy brick coal-fired generating station powering munitions works and home-front districts.",
+          "icon": "icons/coal-powerhouse.webp"
         },
         "police_station": {
           "label": "Military Police Post",
-          "description": "Sandbagged MP guardhouse and civil defense patrol station."
+          "description": "Sandbagged MP guardhouse and civil defense patrol station.",
+          "icon": "icons/civil-guard.webp"
         },
         "police_hq": {
           "label": "Military Police HQ",
-          "description": "Reinforced concrete headquarters coordinating civil defense and military police."
+          "description": "Reinforced concrete headquarters coordinating civil defense and military police.",
+          "icon": "icons/civil-guard.webp"
         },
         "fire_station": {
           "label": "AFS Fire & Air-Raid Station",
-          "description": "Auxiliary Fire Service depot protecting neighborhoods during air raids."
+          "description": "Auxiliary Fire Service depot protecting neighborhoods during air raids.",
+          "icon": "icons/afs-fire-engine.webp"
         },
         "health_clinic": {
           "label": "First-Aid & ARP Post",
-          "description": "Wartime triage clinic and civil medical supply post."
+          "description": "Wartime triage clinic and civil medical supply post.",
+          "icon": "icons/first-aid-post.webp"
         },
         "health_hospital": {
           "label": "Military Field Hospital",
-          "description": "Red Cross wartime hospital with Quonset triage wards."
+          "description": "Red Cross wartime hospital with Quonset triage wards.",
+          "icon": "icons/first-aid-post.webp"
         },
         "health_cemetery": {
           "label": "War Memorial Cemetery",
-          "description": "Solemn rows of white stone markers honoring the fallen."
+          "description": "Solemn rows of white stone markers honoring the fallen.",
+          "icon": "icons/victory-cenotaph.webp"
         },
         "gov_city_hall": {
           "label": "War Cabinet Hall",
-          "description": "Sandbagged neoclassical civic hall housing the wartime administration."
+          "description": "Sandbagged neoclassical civic hall housing the wartime administration.",
+          "icon": "icons/war-cabinet.webp"
         },
         "gov_courthouse": {
           "label": "Ministry of Information",
-          "description": "Wartime broadcast, civil coordination, and public information hall."
+          "description": "Wartime broadcast, civil coordination, and public information hall.",
+          "icon": "icons/war-cabinet.webp"
         },
         "gov_parliament": {
           "label": "Allied War Room",
-          "description": "Fortified concrete bunker and strategic operations chamber."
+          "description": "Fortified concrete bunker and strategic operations chamber.",
+          "icon": "icons/war-cabinet.webp"
         },
         "gov_monument": {
           "label": "Victory Cenotaph",
-          "description": "Portland stone war memorial flanked by searchlights and flags."
+          "description": "Portland stone war memorial flanked by searchlights and flags.",
+          "icon": "icons/victory-cenotaph.webp"
         },
         "tour_landmark": {
           "label": "Chain Home Radar Station",
-          "description": "Coastal steel lattice radar mast and concrete operations bunker."
+          "description": "Coastal steel lattice radar mast and concrete operations bunker.",
+          "icon": "icons/radar-mast.webp"
         },
         "tour_museum": {
           "label": "Imperial War Museum",
-          "description": "Brick archive displaying reconnaissance charts and wartime relics."
+          "description": "Brick archive displaying reconnaissance charts and wartime relics.",
+          "icon": "icons/victory-cenotaph.webp"
         },
         "tour_stadium": {
           "label": "Parade Ground & Barracks",
-          "description": "Garrison drill square ringed by brick barracks and Nissen huts."
+          "description": "Garrison drill square ringed by brick barracks and Nissen huts.",
+          "icon": "icons/parade-square.webp"
         },
         "art_theater": {
           "label": "USO / ENSA Variety Hall",
-          "description": "1940s Art Deco brick cinema and wartime morale concert hall."
+          "description": "1940s Art Deco brick cinema and wartime morale concert hall.",
+          "icon": "icons/variety-hall.webp"
         },
         "edu_library": {
           "label": "Codebreaking & Cipher Manor",
-          "description": "Brick intelligence manor house with wooden wartime cipher huts."
+          "description": "Brick intelligence manor house with wooden wartime cipher huts.",
+          "icon": "icons/parish-school.webp"
         },
         "park": {
           "label": "Victory Garden & Shelter",
-          "description": "Allotment vegetable plots, Anderson air-raid shelter, and tethered barrage balloon."
+          "description": "Allotment vegetable plots, Anderson air-raid shelter, and tethered barrage balloon.",
+          "icon": "icons/victory-garden.webp"
         },
         "trans_small_airport": {
           "label": "Allied Fighter Airfield",
-          "description": "Wartime tarmac strip for reconnaissance and transport aircraft."
+          "description": "Wartime tarmac strip for reconnaissance and transport aircraft.",
+          "icon": "icons/airfield-hangar.webp"
         },
         "trans_harbor": {
           "label": "Naval Supply Dock",
-          "description": "Reinforced concrete quay with harbor crane, warehouse, and coastal pillbox."
+          "description": "Reinforced concrete quay with harbor crane, warehouse, and coastal pillbox.",
+          "icon": "icons/liberty-ship.webp"
         },
         "trans_train_station": {
           "label": "Wartime Rail Terminus",
-          "description": "Steam railway station moving troops, evacuees, and industrial freight."
+          "description": "Steam railway station moving troops, evacuees, and industrial freight.",
+          "icon": "icons/steam-locomotive.webp"
         },
         "waterfront_dock": {
           "label": "Naval Supply Pier",
-          "description": "Timber-and-steel jetty for patrol corvettes and coastal cargo ships."
+          "description": "Timber-and-steel jetty for patrol corvettes and coastal cargo ships.",
+          "icon": "icons/liberty-ship.webp"
         },
         "rail_depot": {
-          "label": "Wartime Locomotive Depot"
+          "label": "Wartime Locomotive Depot",
+          "icon": "icons/steam-locomotive.webp"
         },
         "rail_freight_yard": {
-          "label": "Supply Rail Yard"
+          "label": "Supply Rail Yard",
+          "icon": "icons/steam-locomotive.webp"
         },
         "parking": {
-          "label": "Allied Motor Pool"
+          "label": "Allied Motor Pool",
+          "icon": "icons/motor-pool.webp"
         },
         "auto_garage": {
-          "label": "Motor Repair Workshop"
+          "label": "Motor Repair Workshop",
+          "icon": "icons/motor-pool.webp"
         },
         "gas_station": {
-          "label": "Petrol Ration Depot"
+          "label": "Petrol Ration Depot",
+          "icon": "icons/motor-pool.webp"
         },
         "energy_substation": {
-          "label": "Bunker Power Substation"
+          "label": "Bunker Power Substation",
+          "icon": "icons/coal-powerhouse.webp"
         },
         "water_tower": {
-          "label": "Camouflaged Water Tower"
+          "label": "Camouflaged Water Tower",
+          "icon": "icons/water-tower.webp"
         },
         "water_pump_station": {
-          "label": "Brick Water Pumping House"
+          "label": "Brick Water Pumping House",
+          "icon": "icons/brick-pumphouse.webp"
         },
         "water_treatment": {
-          "label": "Municipal Filtration Works"
+          "label": "Municipal Filtration Works",
+          "icon": "icons/brick-pumphouse.webp"
         },
         "sewage_pump_station": {
-          "label": "Civil Drainage Pump"
+          "label": "Civil Drainage Pump",
+          "icon": "icons/drainage-works.webp"
         },
         "water_sewage_plant": {
-          "label": "Wartime Sanitation Works"
+          "label": "Wartime Sanitation Works",
+          "icon": "icons/drainage-works.webp"
         },
         "police_jail": {
-          "label": "Stockade & Guardhouse"
+          "label": "Stockade & Guardhouse",
+          "icon": "icons/civil-guard.webp"
         },
         "fire_hq": {
-          "label": "AFS Fire Brigade HQ"
+          "label": "AFS Fire Brigade HQ",
+          "icon": "icons/afs-fire-engine.webp"
         },
         "edu_elementary": {
-          "label": "1940s Parish School"
+          "label": "1940s Parish School",
+          "icon": "icons/parish-school.webp"
         },
         "edu_high_school": {
-          "label": "Grammar & Cadet School"
+          "label": "Grammar & Cadet School",
+          "icon": "icons/parish-school.webp"
         },
         "edu_university": {
-          "label": "Wartime College"
+          "label": "Wartime College",
+          "icon": "icons/parish-school.webp"
         },
         "trans_bus_depot": {
-          "label": "Wartime Omnibus Garage"
+          "label": "Wartime Omnibus Garage",
+          "icon": "icons/motor-pool.webp"
         },
         "trans_taxi_station": {
-          "label": "Black Cab Dispatch"
+          "label": "Black Cab Dispatch",
+          "icon": "icons/motor-pool.webp"
         },
         "health_research_center": {
-          "label": "Bletchley Research Annex"
+          "label": "Bletchley Research Annex",
+          "icon": "icons/first-aid-post.webp"
         },
         "art_gallery": {
-          "label": "Wartime Civic Gallery"
+          "label": "Wartime Civic Gallery",
+          "icon": "icons/variety-hall.webp"
         },
         "art_concert_hall": {
-          "label": "Home-Front Concert Hall"
+          "label": "Home-Front Concert Hall",
+          "icon": "icons/variety-hall.webp"
         },
         "waterfront_ferry": {
-          "label": "Troop Ferry Landing"
+          "label": "Troop Ferry Landing",
+          "icon": "icons/liberty-ship.webp"
         },
         "waterfront_port": {
-          "label": "Convoy Cargo Port"
+          "label": "Convoy Cargo Port",
+          "icon": "icons/liberty-ship.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/country-lane.webp"
+        },
+        "road_street": {
+          "icon": "icons/wartime-road.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/wartime-avenue.webp"
+        },
+        "road_highway": {
+          "icon": "icons/arterial-road.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/traffic-circle.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/brick-terrace.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/ration-shop.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/wartime-works.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/victory-garden.webp"
+        },
+        "rail_track": {
+          "icon": "icons/steam-locomotive.webp"
+        },
+        "rail_crossing": {
+          "icon": "icons/steam-locomotive.webp"
+        },
+        "utility_power_line": {
+          "icon": "icons/coal-powerhouse.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/brick-pumphouse.webp"
+        },
+        "utility_sewage_pipe": {
+          "icon": "icons/drainage-works.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -883,6 +969,152 @@
           "Terrace"
         ],
         "separator": " "
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "icon": "icons/wartime-road.webp"
+          },
+          "Rail": {
+            "icon": "icons/steam-locomotive.webp",
+            "types": [
+              "rail_track",
+              "rail_crossing",
+              "trans_train_station",
+              "rail_depot",
+              "rail_freight_yard"
+            ]
+          },
+          "Zones": {
+            "icon": "icons/brick-terrace.webp"
+          },
+          "Parks": {
+            "icon": "icons/victory-garden.webp"
+          },
+          "Waterfront": {
+            "icon": "icons/liberty-ship.webp"
+          },
+          "Services": {
+            "icon": "icons/war-cabinet.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "energy",
+            "label": "Energy",
+            "icon": "icons/coal-powerhouse.webp",
+            "types": [
+              "utility_power_line",
+              "energy_substation",
+              "energy_coal_plant"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Water",
+            "icon": "icons/water-tower.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "sewage",
+            "label": "Sewage",
+            "icon": "icons/drainage-works.webp",
+            "types": [
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "police",
+            "label": "Police",
+            "icon": "icons/civil-guard.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Dept",
+            "icon": "icons/afs-fire-engine.webp",
+            "types": [
+              "fire_station",
+              "fire_hq"
+            ]
+          },
+          {
+            "id": "health",
+            "label": "Health",
+            "icon": "icons/first-aid-post.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_research_center",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "education",
+            "label": "Education",
+            "icon": "icons/parish-school.webp",
+            "types": [
+              "edu_elementary",
+              "edu_high_school",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "government",
+            "label": "Government",
+            "icon": "icons/war-cabinet.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "tourism",
+            "label": "Tourism",
+            "icon": "icons/radar-mast.webp",
+            "types": [
+              "tour_landmark",
+              "tour_museum",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "transport",
+            "label": "Transport",
+            "icon": "icons/airfield-hangar.webp",
+            "types": [
+              "trans_bus_depot",
+              "trans_taxi_station",
+              "trans_train_station",
+              "trans_small_airport",
+              "trans_harbor"
+            ]
+          },
+          {
+            "id": "art_culture",
+            "label": "Art & Culture",
+            "icon": "icons/variety-hall.webp",
+            "types": [
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall"
+            ]
+          }
+        ]
       }
     }
   ]

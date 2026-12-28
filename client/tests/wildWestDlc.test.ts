@@ -138,14 +138,14 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-wild-west.cart.png with pack.json, GLBs, and SVGs', async () => {
+  it('packs cleanly into cityzen-culture-wild-west.cart.png with pack.json, GLBs, and WebPs', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-wild-west.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Wild West cart');
     const packed = JSON.parse(new TextDecoder().decode(packBytes));
     assert.equal(packed.cultures[0].id, 'wild-west');
 
-    // Spot-check key GLB and SVG assets inside the packed cart
+    // Spot-check key GLB and WebP assets inside the packed cart
     for (const rel of [
       'models/grand-saloon.glb',
       'models/wooden-water-tower.glb',
