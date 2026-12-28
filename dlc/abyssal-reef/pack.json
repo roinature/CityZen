@@ -183,97 +183,97 @@
         "gov_city_hall": {
           "label": "Ocean Command Dome",
           "description": "Central titanium-and-glass colony command dome with sonar spire and glowing habitat rings.",
-          "icon": "icons/biodome.svg"
+          "icon": "icons/biodome.webp"
         },
         "gov_courthouse": {
           "label": "Maritime Tribunal Dome",
           "description": "Deep-sea judicial dome framed by bronze pressure arches and a glowing balance beacon.",
-          "icon": "icons/biodome.svg"
+          "icon": "icons/biodome.webp"
         },
         "tour_landmark": {
           "label": "Abyssal Spire Beacon",
           "description": "Towering deep-sea lighthouse beacon with observation spheres and bioluminescent sonar rings.",
-          "icon": "icons/abyssal-spire.svg"
+          "icon": "icons/abyssal-spire.webp"
         },
         "art_theater": {
           "label": "Aqua Theater Dome",
           "description": "Acoustic glass performance dome glowing with warm gold and magenta coral accents.",
-          "icon": "icons/biodome.svg"
+          "icon": "icons/biodome.webp"
         },
         "tour_museum": {
           "label": "Deep Marine Museum",
           "description": "Curved panoramic aquarium gallery showcasing abyssal specimens beneath a ribbed glass arch.",
-          "icon": "icons/kelp-coral.svg"
+          "icon": "icons/kelp-coral.webp"
         },
         "tour_stadium": {
           "label": "Sub Racing Arena",
           "description": "Circular pressurized arena with illuminated racing rings and viewing domes.",
-          "icon": "icons/mini-sub.svg"
+          "icon": "icons/mini-sub.webp"
         },
         "police_station": {
           "label": "Reef Warden Station",
           "description": "Armoured titanium patrol hub with cyan/amber strobes and submersible launch bays.",
-          "icon": "icons/warden-trident.svg"
+          "icon": "icons/warden-trident.webp"
         },
         "police_hq": {
           "label": "Reef Warden Command",
           "description": "Central deep-sea security headquarters dispatching warden patrol subs.",
-          "icon": "icons/warden-trident.svg"
+          "icon": "icons/warden-trident.webp"
         },
         "fire_station": {
           "label": "Thermal Containment Bay",
           "description": "Emergency pressure-seal and thermal-suppression bay with salvage fire subs.",
-          "icon": "icons/thermal-valve.svg"
+          "icon": "icons/thermal-valve.webp"
         },
         "fire_hq": {
           "label": "Thermal Response HQ",
           "description": "Colony-wide pressure and thermal emergency response headquarters.",
-          "icon": "icons/thermal-valve.svg"
+          "icon": "icons/thermal-valve.webp"
         },
         "health_hospital": {
           "label": "Hyperbaric Medbay",
           "description": "Pressurized medical dome with emerald bioluminescent cross and decompression chambers.",
-          "icon": "icons/medbay-cross.svg"
+          "icon": "icons/medbay-cross.webp"
         },
         "health_clinic": {
           "label": "Decompression Clinic",
           "description": "Neighbourhood hyperbaric and marine medical clinic.",
-          "icon": "icons/medbay-cross.svg"
+          "icon": "icons/medbay-cross.webp"
         },
         "edu_elementary": {
           "label": "Oceanography Academy",
           "description": "Research and education dome topped with an illuminated hydrographic globe.",
-          "icon": "icons/abyssal-spire.svg"
+          "icon": "icons/abyssal-spire.webp"
         },
         "edu_university": {
           "label": "Abyssal Institute",
           "description": "Advanced marine science and deep-sea engineering institute.",
-          "icon": "icons/abyssal-spire.svg"
+          "icon": "icons/abyssal-spire.webp"
         },
         "water_tower": {
           "label": "Desalination Hydro-Core",
           "description": "Pressurized reverse-osmosis and oxygenator core feeding fresh water and air to the colony.",
-          "icon": "icons/hydro-core.svg"
+          "icon": "icons/hydro-core.webp"
         },
         "water_pump_station": {
           "label": "Hydro-Core Intake",
           "description": "Deep-sea intake and desalination station supplying colony water mains.",
-          "icon": "icons/hydro-core.svg"
+          "icon": "icons/hydro-core.webp"
         },
         "water_treatment": {
           "label": "Hydro-Oxygen Plant",
           "description": "Closed-loop colony water reclamation and oxygenation plant.",
-          "icon": "icons/hydro-core.svg"
+          "icon": "icons/hydro-core.webp"
         },
         "park": {
           "label": "Bioluminescent Kelp Garden",
           "description": "Lush seabed reef sanctuary with glowing cyan/emerald kelp fronds, coral outcrops, and sea anemones.",
-          "icon": "icons/kelp-coral.svg"
+          "icon": "icons/kelp-coral.webp"
         },
         "trans_harbor": {
           "label": "Submersible Harbor",
           "description": "Deep-sea docking terminal for research submersibles and heavy cargo subs.",
-          "icon": "icons/sub-harbor.svg"
+          "icon": "icons/sub-harbor.webp"
         },
         "rail_depot": {
           "label": "Mag-Tube Rail Depot"
@@ -352,23 +352,23 @@
         "categories": {
           "Roads": {
             "label": "Seabed Causeways",
-            "icon": "icons/mini-sub.svg"
+            "icon": "icons/mini-sub.webp"
           },
           "Rail": {
             "label": "Hyper-Tubes",
-            "icon": "icons/hyper-tube.svg"
+            "icon": "icons/hyper-tube.webp"
           },
           "Zones": {
             "label": "Biodome Zones",
-            "icon": "icons/biodome.svg"
+            "icon": "icons/biodome.webp"
           },
           "Parks": {
             "label": "Kelp Gardens",
-            "icon": "icons/kelp-coral.svg"
+            "icon": "icons/kelp-coral.webp"
           },
           "Waterfront": {
             "label": "Sub Docks",
-            "icon": "icons/sub-harbor.svg",
+            "icon": "icons/sub-harbor.webp",
             "types": [
               "waterfront_dock",
               "waterfront_ferry",
@@ -378,14 +378,14 @@
           },
           "Services": {
             "label": "Abyssal Colony",
-            "icon": "icons/abyssal-spire.svg"
+            "icon": "icons/abyssal-spire.webp"
           }
         },
         "services": [
           {
             "id": "command",
             "label": "Command & Beacons",
-            "icon": "icons/abyssal-spire.svg",
+            "icon": "icons/abyssal-spire.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse",
@@ -397,7 +397,7 @@
           {
             "id": "culture",
             "label": "Domes, Museum & Arena",
-            "icon": "icons/kelp-coral.svg",
+            "icon": "icons/kelp-coral.webp",
             "types": [
               "art_theater",
               "art_concert_hall",
@@ -409,7 +409,7 @@
           {
             "id": "hydro",
             "label": "Hydro-Oxygen Core",
-            "icon": "icons/hydro-core.svg",
+            "icon": "icons/hydro-core.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",
@@ -423,7 +423,7 @@
           {
             "id": "wardens",
             "label": "Wardens, Thermal & Medbay",
-            "icon": "icons/warden-trident.svg",
+            "icon": "icons/warden-trident.webp",
             "types": [
               "police_station",
               "police_hq",
@@ -439,7 +439,7 @@
           {
             "id": "transit",
             "label": "Mini-Subs & Hyper-Tubes",
-            "icon": "icons/mini-sub.svg",
+            "icon": "icons/mini-sub.webp",
             "types": [
               "trans_taxi_station",
               "trans_bus_depot",

@@ -106,6 +106,9 @@ import { TownCartDialog } from './ui/TownCartDialog.js';
 import { CART_LAUNCHER_URL } from './cart/cartFile.js';
 import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
 import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
+import { getActiveDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
+import { getActiveDLCBoatSpecs, loadDLCBoatModel } from './world/DLCBoatModels.js';
+import { loadAqueductKit } from './world/Aqueduct.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -412,17 +415,42 @@ function beginCityLoad(label: string, keepView = false): void {
 
 /** The framing of a town that arrived behind the loading screen, run as the screen lifts. */
 let pendingFrame: (() => void) | null = null;
-/** Longest the loading screen waits for a town's models before showing it anyway. */
-const MODEL_WAIT_MS = 8000;
+/** Longest the loading screen waits for DLC carts and town models before showing the city anyway. */
+const MODEL_WAIT_MS = 15_000;
+/** Resolves once all startup DLC carts (pngcart + dev manifest) have finished mounting. */
+let cartsReady: Promise<void> = Promise.resolve();
 
 /**
- * Lifts the loading screen once the town's buildings, trees, plants and street furniture have arrived (or after MODEL_WAIT_MS),
- * so the opening zoom never shows stand-in boxes. Does nothing if another town was opened meanwhile.
+ * Preloads the active DLC culture's extra assets (vehicles, boats, aqueduct kit)
+ * so the city never reveals with missing DLC assets.
+ */
+async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> {
+  const culture = resolveTownCulture(cultureId);
+  if (culture.id === DEFAULT_CULTURE_ID) return;
+  const jobs: Promise<unknown>[] = [];
+  for (const spec of getActiveDLCVehicleSpecs(culture.id)) {
+    jobs.push(loadDLCVehicleModel(spec));
+  }
+  for (const spec of getActiveDLCBoatSpecs(culture.id)) {
+    jobs.push(loadDLCBoatModel(spec));
+  }
+  if (culture.aqueductModelUrl) {
+    jobs.push(loadAqueductKit(culture.id));
+  }
+  if (jobs.length) await Promise.allSettled(jobs);
+}
+
+/**
+ * Lifts the blur loading screen once startup DLC carts and the town's buildings, trees, plants,
+ * street furniture, vehicles, and boats have arrived (or after MODEL_WAIT_MS),
+ * so the opening zoom never shows Modern fallbacks or stand-in boxes.
+ * Does nothing if another town was opened meanwhile.
  */
 function revealWhenModelsReady(cityId: string): void {
-  cityLoading.hold('Loading the town…');
+  const pendingDlc = Boolean(cityState?.cultureId && cityState.cultureId !== DEFAULT_CULTURE_ID);
+  cityLoading.hold(pendingDlc ? 'Loading DLC & town assets…' : 'Loading the town…');
   const timeout = new Promise<void>(resolve => setTimeout(resolve, MODEL_WAIT_MS));
-  void Promise.race([townModelsSettled(), timeout]).then(() => {
+  void Promise.race([townModelsSettled(cityId), timeout]).then(() => {
     if (cityState?.id !== cityId || !cityLoading.isVisible()) return;
     const frame = pendingFrame;
     pendingFrame = null;
@@ -435,19 +463,29 @@ function revealWhenModelsReady(cityId: string): void {
 const nextFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
 
 /**
- * Resolves once the town's buildings, trees, plants and street furniture, and the woods around it, have their models.
+ * Resolves once startup DLC carts have mounted and the town's buildings, trees, plants,
+ * street furniture, and DLC vehicle/boat/aqueduct assets are ready.
  * The town is built on the frames after it arrives, and each build may ask for more, so this waits
  * until a pass finds nothing left to fetch.
  */
-async function townModelsSettled(): Promise<void> {
+async function townModelsSettled(cityId: string): Promise<void> {
+  await cartsReady;
+  if (cityState?.id !== cityId) return;
+  const townCulture = resolveTownCulture(cityState.cultureId);
+  if (getActiveCulture().id !== townCulture.id) {
+    optionsPanel.syncCulture(cityState.cultureId ?? DEFAULT_CULTURE_ID);
+    setActiveCulture(townCulture.id);
+  }
+  const dlcExtras = preloadActiveDlcAssets(cityState.cultureId);
   for (;;) {
     await nextFrame();
     await nextFrame();
     const asked = performance.now();
     await Promise.all([cityRenderer.whenModelsReady(), regionView.whenTreesReady()]);
     // Nothing was loading: the wait ended at once.
-    if (performance.now() - asked < 5) return;
+    if (performance.now() - asked < 5) break;
   }
+  await dlcExtras;
 }
 
 function abortCityLoad(message: string): void {
@@ -1733,7 +1771,7 @@ connect({
     endedTripTown = false;
     refreshBackToStreet();
     const townCulture = resolveTownCulture(city.cultureId);
-    optionsPanel.syncCulture(townCulture.id);
+    optionsPanel.syncCulture(city.cultureId ?? DEFAULT_CULTURE_ID);
     if (getActiveCulture().id !== townCulture.id) {
       setActiveCulture(townCulture.id);
     }
@@ -2806,7 +2844,7 @@ function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions(
   if (culture.id === chosenId) gameClient?.setCulture?.(culture, targetCityId);
 }
 
-function applyOptions(options: GameOptions): void {
+function applyOptions(options: GameOptions, reason?: { cultureChanged?: boolean }): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
   messageManager.setToastsEnabled(options.showToasts);
@@ -2815,8 +2853,11 @@ function applyOptions(options: GameOptions): void {
   // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
   const activeCulture = setActiveCulture(options.cultureId);
   const eraRules = cityState?.eraRules ?? activeCulture.rules;
-  // Set default culture for newly founded towns; only update the currently viewed owned town when explicitly changed
-  syncTownEra(activeCulture, options.cultureId);
+  // Set default culture for newly founded towns; also persist onto the currently viewed owned town when explicitly changed.
+  const targetCityId = reason?.cultureChanged && cityState && !isReadOnlyCity && cityState.ownerId === playerId
+    ? cityState.id
+    : undefined;
+  syncTownEra(activeCulture, options.cultureId, targetCityId);
   resourceBar.setCulture(activeCulture);
   syncBuildMenus(activeCulture);
 
@@ -3187,8 +3228,11 @@ if (import.meta.env.DEV) {
     .catch(() => { /* dev DLC middleware unavailable */ }));
 }
 // With every cart in, the active era is the real one, even if the saved one's cart is gone.
-void Promise.allSettled(cartsMounted).then(() => syncTownEra(getActiveCulture(), getActiveCulture().id));
+cartsReady = Promise.allSettled(cartsMounted).then(() => {
+  syncTownEra(getActiveCulture(), getActiveCulture().id);
+});
 onActiveCultureChanged(active => {
+  resourceBar.setCulture(active);
   syncBuildMenus(active);
   syncTownEra(active);
   carManager.clear();
@@ -3200,6 +3244,7 @@ onActiveCultureChanged(active => {
     }
     cityRenderer.syncState(cityState);
     resourceBar.update(cityState.resources, cityState);
+    refreshCityHistory(cityState);
     // Open panels show prices, which are in the era's money.
     if (financePanel.isVisible()) financePanel.update(cityState);
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());

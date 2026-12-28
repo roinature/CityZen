@@ -335,6 +335,7 @@ export class LocalCityHost {
           };
         }
         this.markDirty();
+        void this.flushSave();
         // The world summary carries the town's era, so refresh it for the map and neighbours.
         this.rebuildWorldCities();
         this.sink.onOwnedSummariesChanged(this.getOwnedEntries());

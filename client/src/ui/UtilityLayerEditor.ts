@@ -38,7 +38,7 @@ import { isTransportType } from '../world/transportView.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS, TOOL_ICONS } from './ToolbarIcons.js';
-import { getCultureBuildingIcon } from './cultureToolbar.js';
+import { applyToolbarIcon, getCultureBuildingIcon, isRasterIconUrl } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
@@ -157,11 +157,11 @@ function applyBuildingRoundIcon(btn: HTMLButtonElement, type: BuildingType, cult
   const iconPath = customSvg ? null : BuildingFactory.getBuildingIcon(type);
 
   if (customSvg) {
-    if (isZone(type) || isUtilityConduit(type)) {
+    if (!isRasterIconUrl(customSvg) && (isZone(type) || isUtilityConduit(type))) {
       btn.classList.add('tool-round-btn-tinted');
       btn.style.setProperty('--btn-accent', def.color);
     }
-    btn.innerHTML = customSvg;
+    applyToolbarIcon(btn, customSvg);
   } else if (iconPath) {
     btn.classList.add('tool-round-btn-artifact');
     const thumb = document.createElement('span');

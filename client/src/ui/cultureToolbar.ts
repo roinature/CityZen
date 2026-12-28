@@ -20,11 +20,38 @@ function sanitizeInlineSvg(raw: string): string {
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 }
 
+const RASTER_ICON_RE = /\.(png|webp|jpe?g)(?:[?#].*)?$/i;
+
+export function isRasterIconUrl(icon: string | null | undefined): boolean {
+  if (!icon) return false;
+  const trimmed = icon.trim();
+  return !trimmed.startsWith('<svg') && (
+    RASTER_ICON_RE.test(trimmed) || trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')
+  );
+}
+
 export function eraIcon(nameOrSvg: string | undefined, fallback: string): string {
   if (!nameOrSvg) return fallback;
   const trimmed = nameOrSvg.trim();
   if (trimmed.startsWith('<svg')) return sanitizeInlineSvg(trimmed);
+  if (isRasterIconUrl(trimmed)) return trimmed;
   return (Object.hasOwn(ERA_ICONS, trimmed) && ERA_ICONS[trimmed]) || fallback;
+}
+
+/** Renders either an inline SVG or a full-bleed circular raster image inside a round toolbar button. */
+export function applyToolbarIcon(btn: HTMLButtonElement, icon: string): void {
+  btn.classList.remove('tool-round-btn-artifact');
+  if (isRasterIconUrl(icon)) {
+    btn.replaceChildren();
+    const img = document.createElement('img');
+    img.className = 'tool-btn-img';
+    img.src = icon;
+    img.alt = '';
+    img.draggable = false;
+    btn.appendChild(img);
+    return;
+  }
+  btn.innerHTML = icon;
 }
 
 /** The icon of a building in this era, or null when it has only a picture. */

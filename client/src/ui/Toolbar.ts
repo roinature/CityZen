@@ -10,7 +10,7 @@ import {
   AUTO_STUNT_ICON,
   getDensityIcon,
 } from './ToolbarIcons.js';
-import { buildCategories, getCultureBuildingIcon, serviceCategories, type ToolbarGroup } from './cultureToolbar.js';
+import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, type ToolbarGroup } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
@@ -322,7 +322,7 @@ export class Toolbar {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-round-btn';
-      btn.innerHTML = service.icon;
+      applyToolbarIcon(btn, service.icon);
       btn.setAttribute('aria-label', service.label);
       btn.setAttribute('aria-controls', 'build-catalog-l3');
       btn.setAttribute('aria-expanded', String(this.openServiceId === service.id));
@@ -459,7 +459,7 @@ export class Toolbar {
       const btn = this.categoryButtons.get(category.id);
       if (!btn) continue;
       btn.hidden = this.isEmpty(category);
-      btn.innerHTML = category.icon;
+      applyToolbarIcon(btn, category.icon);
       btn.setAttribute('aria-label', category.label);
       btn.dataset.tooltipTitle = category.label;
     }
@@ -486,11 +486,11 @@ export class Toolbar {
       const iconPath = customSvg ? null : BuildingFactory.getBuildingIcon(type);
 
       if (customSvg) {
-        if (isZone(type) || isUtilityConduit(type)) {
+        if (!isRasterIconUrl(customSvg) && (isZone(type) || isUtilityConduit(type))) {
           btn.classList.add('tool-round-btn-tinted');
           btn.style.setProperty('--btn-accent', def.color);
         }
-        btn.innerHTML = customSvg;
+        applyToolbarIcon(btn, customSvg);
       } else if (iconPath) {
         btn.classList.add('tool-round-btn-artifact');
         const thumb = document.createElement('span');

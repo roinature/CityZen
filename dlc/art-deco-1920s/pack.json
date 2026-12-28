@@ -211,92 +211,92 @@
         "gov_city_hall": {
           "label": "Municipal Building",
           "description": "Monumental stepped limestone Art Deco City Hall with brass pilasters and gilded roof lantern.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "gov_courthouse": {
           "label": "Hall of Justice",
           "description": "Granite Art Deco municipal courthouse with stepped portico and bronze reliefs.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "tour_landmark": {
           "label": "Empire Spire",
           "description": "Soaring crowned Art Deco skyscraper with gleaming brass sunburst arches and needle spire.",
-          "icon": "icons/deco-spire.svg"
+          "icon": "icons/deco-spire.webp"
         },
         "art_theater": {
           "label": "Jazz Palace & Cinema",
           "description": "Dazzling 1920s Art Deco picture palace and swing club with glowing golden marquee.",
-          "icon": "icons/jazz-marquee.svg"
+          "icon": "icons/jazz-marquee.webp"
         },
         "tour_museum": {
           "label": "Fine Arts Museum",
           "description": "Beaux-Arts and Art Deco gallery with grand steps, bronze doors, and verdigris copper roof.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "tour_stadium": {
           "label": "Municipal Ballpark",
           "description": "Double-deck red-brick and green-steel 1920s baseball stadium with manual scoreboard.",
-          "icon": "icons/ballpark.svg"
+          "icon": "icons/ballpark.webp"
         },
         "police_station": {
           "label": "Police Precinct House",
           "description": "Limestone and onyx 1920s precinct with signature emerald entrance globe lamps.",
-          "icon": "icons/brass-badge.svg"
+          "icon": "icons/brass-badge.webp"
         },
         "police_hq": {
           "label": "Metropolitan Police HQ",
           "description": "Central precinct headquarters dispatching 1920s patrol wagons across the city.",
-          "icon": "icons/brass-badge.svg"
+          "icon": "icons/brass-badge.webp"
         },
         "fire_station": {
           "label": "Engine Company Firehouse",
           "description": "Two-bay red-brick and limestone firehouse with arched engine doors and brass hose tower.",
-          "icon": "icons/fire-engine.svg"
+          "icon": "icons/fire-engine.webp"
         },
         "fire_hq": {
           "label": "Fire Department HQ",
           "description": "Metropolitan fire brigade headquarters housing brass hook-and-ladder engines.",
-          "icon": "icons/fire-engine.svg"
+          "icon": "icons/fire-engine.webp"
         },
         "health_hospital": {
           "label": "General Hospital",
           "description": "Cream-and-terracotta Art Deco municipal hospital with stepped wings.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "health_clinic": {
           "label": "Dispensary & Clinic",
           "description": "Neighborhood 1920s medical clinic and pharmacy.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "edu_elementary": {
           "label": "Public Academy",
           "description": "Limestone collegiate schoolhouse with clock tower and arched windows.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "edu_university": {
           "label": "Collegiate Library & Hall",
           "description": "Grand limestone university hall and clock-tower library.",
-          "icon": "icons/city-hall.svg"
+          "icon": "icons/city-hall.webp"
         },
         "water_tower": {
           "label": "Art Deco Water Tower",
           "description": "Ornate octagonal limestone and copper-domed municipal water tower.",
-          "icon": "icons/waterworks.svg"
+          "icon": "icons/waterworks.webp"
         },
         "water_pump_station": {
           "label": "Municipal Pumping House",
           "description": "Art Deco limestone waterworks station supplying pressurized city mains.",
-          "icon": "icons/waterworks.svg"
+          "icon": "icons/waterworks.webp"
         },
         "park": {
           "label": "Deco Fountain Plaza",
           "description": "Geometric sunken plaza with tiered bronze fountain, trimmed hedges, and globe lamps.",
-          "icon": "icons/deco-fountain.svg"
+          "icon": "icons/deco-fountain.webp"
         },
         "trans_harbor": {
           "label": "Ocean Liner Pier",
           "description": "Grand passenger pier welcoming four-funnel ocean liners and mahogany runabouts.",
-          "icon": "icons/ocean-liner.svg"
+          "icon": "icons/ocean-liner.webp"
         },
         "rail_depot": {
           "label": "Art Deco Locomotive Depot"
@@ -384,23 +384,23 @@
         "categories": {
           "Roads": {
             "label": "Avenues & Boulevards",
-            "icon": "icons/vintage-roadster.svg"
+            "icon": "icons/vintage-roadster.webp"
           },
           "Rail": {
             "label": "Grand Rail",
-            "icon": "icons/deco-spire.svg"
+            "icon": "icons/deco-spire.webp"
           },
           "Zones": {
             "label": "Metropolis Zones",
-            "icon": "icons/deco-spire.svg"
+            "icon": "icons/deco-spire.webp"
           },
           "Parks": {
             "label": "Plazas & Fountains",
-            "icon": "icons/deco-fountain.svg"
+            "icon": "icons/deco-fountain.webp"
           },
           "Waterfront": {
             "label": "Transatlantic Harbor",
-            "icon": "icons/ocean-liner.svg",
+            "icon": "icons/ocean-liner.webp",
             "types": [
               "waterfront_dock",
               "waterfront_ferry",
@@ -410,14 +410,14 @@
           },
           "Services": {
             "label": "Metropolis",
-            "icon": "icons/city-hall.svg"
+            "icon": "icons/city-hall.webp"
           }
         },
         "services": [
           {
             "id": "civic",
             "label": "Skyscrapers & Civic",
-            "icon": "icons/deco-spire.svg",
+            "icon": "icons/deco-spire.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse",
@@ -429,7 +429,7 @@
           {
             "id": "culture",
             "label": "Jazz, Arts & Ballpark",
-            "icon": "icons/jazz-marquee.svg",
+            "icon": "icons/jazz-marquee.webp",
             "types": [
               "art_theater",
               "art_concert_hall",
@@ -441,7 +441,7 @@
           {
             "id": "water",
             "label": "Municipal Waterworks",
-            "icon": "icons/waterworks.svg",
+            "icon": "icons/waterworks.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",
@@ -455,7 +455,7 @@
           {
             "id": "law",
             "label": "Precinct & Fire Brigade",
-            "icon": "icons/brass-badge.svg",
+            "icon": "icons/brass-badge.webp",
             "types": [
               "police_station",
               "police_hq",
@@ -467,7 +467,7 @@
           {
             "id": "transit",
             "label": "Cabs, Coaches & Airfield",
-            "icon": "icons/vintage-roadster.svg",
+            "icon": "icons/vintage-roadster.webp",
             "types": [
               "trans_taxi_station",
               "trans_bus_depot",

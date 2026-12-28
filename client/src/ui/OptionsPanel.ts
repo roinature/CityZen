@@ -1,4 +1,4 @@
-import { DEFAULT_CULTURE_ID } from '@cityzen/shared';
+import { DEFAULT_CULTURE_ID, normalizeCultureId } from '@cityzen/shared';
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
 import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/CityStyle.js';
 import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
@@ -84,7 +84,7 @@ function selectOptions(items: Record<string, { label: string }>): string {
   return Object.entries(items).map(([id, { label }]) => `<option value="${id}">${label}</option>`).join('');
 }
 
-export type OptionsChangeCallback = (options: GameOptions) => void;
+export type OptionsChangeCallback = (options: GameOptions, reason?: { cultureChanged?: boolean }) => void;
 
 export class OptionsPanel {
   private overlay: HTMLDivElement;
@@ -238,7 +238,7 @@ export class OptionsPanel {
         this.pendingCityStyle = null;
         this.refreshCultureAndStyleSelects();
         this.syncUI();
-        this.onChange(this.options);
+        this.saveAndNotify();
         return;
       }
       if (!this.pendingCultureId && !getCulture(this.options.cultureId)) {
@@ -255,7 +255,7 @@ export class OptionsPanel {
         this.pendingCityStyle = null;
         this.refreshCultureAndStyleSelects();
         this.syncUI();
-        this.onChange(this.options);
+        this.saveAndNotify();
         return;
       }
       if (!(this.options.cityStyle in CITY_STYLES)) {
@@ -428,7 +428,7 @@ export class OptionsPanel {
   /** Switches the active Year & Culture ruleset and applies its matching city style. */
   setCulture(cultureId: string): void {
     this.syncCulture(cultureId);
-    this.onChange(this.options);
+    this.onChange(this.options, { cultureChanged: true });
   }
 
   /**
@@ -436,9 +436,19 @@ export class OptionsPanel {
    * without triggering `onChange` (so entering a town never overwrites it with a stale option).
    */
   syncCulture(cultureId: string): void {
+    const canonicalId = normalizeCultureId(cultureId);
+    const nextCulture = getCulture(canonicalId);
+    if (!nextCulture && canonicalId !== DEFAULT_CULTURE_ID) {
+      if (this.pendingCultureId !== canonicalId) {
+        this.pendingCityStyle = null;
+      }
+      this.pendingCultureId = canonicalId;
+      this.options.cultureId = canonicalId;
+      this.syncUI();
+      return;
+    }
     this.pendingCultureId = null;
     this.pendingCityStyle = null;
-    const nextCulture = getCulture(cultureId);
     this.options.cultureId = nextCulture ? nextCulture.id : DEFAULT_CULTURE_ID;
     const targetStyle = nextCulture?.styleId ?? nextCulture?.baseStyle;
     if (targetStyle && targetStyle in CITY_STYLES) {
@@ -460,7 +470,8 @@ export class OptionsPanel {
       const raw = localStorage.getItem(OPTIONS_KEY);
       if (!raw) return { ...DEFAULT_OPTIONS };
       const options = { ...DEFAULT_OPTIONS, ...JSON.parse(raw) } as GameOptions;
-      if (options.cultureId && options.cultureId !== DEFAULT_CULTURE_ID && !getCulture(options.cultureId)) {
+      options.cultureId = normalizeCultureId(options.cultureId);
+      if (options.cultureId !== DEFAULT_CULTURE_ID && !getCulture(options.cultureId)) {
         this.pendingCultureId = options.cultureId;
       }
       if (!(options.cityStyle in CITY_STYLES)) {

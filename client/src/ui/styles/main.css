@@ -1837,6 +1837,16 @@ body.in-city {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
+.tool-btn-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
 .tool-round-btn[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.4;
@@ -2463,14 +2473,16 @@ body:not(.in-city) .weather-control {
   display: none !important;
 }
 
-/* --- City loading (covers the city screen until its state arrives) --- */
+/* --- City loading (covers the city screen with a blur loader until state & DLC assets arrive) --- */
 .city-loading {
   position: absolute;
   inset: 0;
   z-index: 250;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 16, 10, 0.35);
+  background: rgba(10, 16, 14, 0.45);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
   cursor: progress;
 }
 

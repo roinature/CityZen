@@ -369,11 +369,18 @@ export class DLCManager {
         buildingModelIds.push(fullModelId);
       }
 
-      // Resolve any pack-relative .svg icon files in buildingOverrides and toolbar
-      const loadSvgIcon = async (icon: string | undefined): Promise<string | undefined> => {
-        if (!icon || !icon.endsWith('.svg')) return icon;
+      // Resolve any pack-relative .svg or raster image icon files in buildingOverrides and toolbar
+      const isRasterIcon = (icon: string | undefined): boolean =>
+        Boolean(icon && /\.(png|webp|jpe?g)$/i.test(icon.trim()));
+      const isPackIcon = (icon: string | undefined): boolean =>
+        Boolean(icon && /\.(svg|png|webp|jpe?g)$/i.test(icon.trim()));
+      const resolveIcon = async (icon: string | undefined): Promise<string | undefined> => {
+        if (!icon) return icon;
+        const trimmed = icon.trim();
+        if (isRasterIcon(trimmed)) return resolveDLCUrl(dlc.base, trimmed);
+        if (!trimmed.endsWith('.svg')) return icon;
         try {
-          const res = await this.fetchFn(resolveDLCUrl(dlc.base, icon));
+          const res = await this.fetchFn(resolveDLCUrl(dlc.base, trimmed));
           if (!res.ok) return icon;
           const text = (await res.text()).trim();
           return text.startsWith('<svg') ? text : icon;
@@ -386,8 +393,8 @@ export class DLCManager {
       if (resolvedOverrides) {
         const nextOverrides: NonNullable<CultureConfig['buildingOverrides']> = { ...resolvedOverrides };
         for (const [bt, ov] of Object.entries(resolvedOverrides)) {
-          if (ov?.icon?.endsWith('.svg')) {
-            nextOverrides[bt as BuildingType] = { ...ov, icon: await loadSvgIcon(ov.icon) };
+          if (isPackIcon(ov?.icon)) {
+            nextOverrides[bt as BuildingType] = { ...ov, icon: await resolveIcon(ov!.icon) };
           }
         }
         resolvedOverrides = nextOverrides;
@@ -398,14 +405,14 @@ export class DLCManager {
         const nextCategories = resolvedToolbar.categories ? { ...resolvedToolbar.categories } : undefined;
         if (nextCategories) {
           for (const [k, g] of Object.entries(nextCategories)) {
-            if (g?.icon?.endsWith('.svg')) {
-              nextCategories[k] = { ...g, icon: await loadSvgIcon(g.icon) };
+            if (isPackIcon(g?.icon)) {
+              nextCategories[k] = { ...g, icon: await resolveIcon(g!.icon) };
             }
           }
         }
         const nextServices = resolvedToolbar.services
           ? await Promise.all(resolvedToolbar.services.map(async g => (
-              g.icon?.endsWith('.svg') ? { ...g, icon: await loadSvgIcon(g.icon) } : g
+              isPackIcon(g.icon) ? { ...g, icon: await resolveIcon(g.icon) } : g
             )))
           : undefined;
         resolvedToolbar = {

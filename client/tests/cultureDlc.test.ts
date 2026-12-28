@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { CityState } from '@cityzen/shared';
+import type { CityState, CultureConfig } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -259,7 +259,7 @@ describe('Year & Culture DLC support', () => {
 
     const packRaw = await readFile(new URL('../../dlc/roman-times/pack.json', import.meta.url), 'utf8');
     const pack = JSON.parse(packRaw);
-    const rome = pack.cultures?.[0];
+    const rome: CultureConfig = pack.cultures?.[0];
     assert.equal(rome?.id, 'imperial-rome');
     assert.equal(rome?.rules?.requiresPower, false);
     assert.equal(rome?.rules?.aqueducts, true);
@@ -296,6 +296,18 @@ describe('Year & Culture DLC support', () => {
     const latinStreet = generatedStreetName('x:4:2', 'roman', 1);
     assert.match(latinStreet, /^(Via|Decumanus|Vicus) /);
 
+    const iconPaths = [...new Set([
+      ...Object.values(rome.buildingOverrides ?? {}).map(override => override?.icon),
+      ...Object.values(rome.toolbar?.categories ?? {}).map(category => category?.icon),
+      ...(rome.toolbar?.services ?? []).map(service => service.icon),
+    ].filter((icon): icon is string => Boolean(icon)))];
+    assert.equal(iconPaths.length, 42);
+    for (const iconPath of iconPaths) {
+      assert.match(iconPath, /^icons\/.*\.webp$/);
+      const bytes = await readFile(new URL(`../../dlc/roman-times/${iconPath}`, import.meta.url));
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', iconPath);
+    }
+
     // Verify culture-scoped BuildingType, Vehicle & Boat overrides mount, filter by active culture, and unmount cleanly
     const manager = new DLCManager({
       fetchFn: (async () => new Response(packRaw, { status: 200 })) as unknown as typeof fetch,
@@ -309,6 +321,7 @@ describe('Year & Culture DLC support', () => {
         ...rome.buildings.map((b: { file: string }) => b.file),
         ...rome.vehicles.map((v: { file: string }) => v.file),
         ...rome.boats.map((b: { file: string }) => b.file),
+        ...iconPaths,
       ],
     });
     const fullCultureId = 'imperial-rome';

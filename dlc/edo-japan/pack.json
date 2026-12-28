@@ -203,117 +203,117 @@
         "road_dirt": {
           "label": "Kaido Trail",
           "description": "Packed earth post road linking Edo villages and fields.",
-          "icon": "icons/machiya.svg"
+          "icon": "icons/machiya.webp"
         },
         "road_street": {
           "label": "Machiya Street",
           "description": "Compact stone-and-gravel town street lined with Tōrō lanterns.",
-          "icon": "icons/lantern.svg"
+          "icon": "icons/lantern.webp"
         },
         "road_avenue": {
           "label": "Ōdōri Boulevard",
           "description": "Broad processional avenue for daimyō retinues and merchant carts.",
-          "icon": "icons/lantern.svg"
+          "icon": "icons/lantern.webp"
         },
         "zone_residential": {
           "label": "Machiya & Yashiki",
           "description": "Cedar merchant townhouses, artisan nagaya, and walled samurai estates.",
-          "icon": "icons/machiya.svg"
+          "icon": "icons/machiya.webp"
         },
         "zone_commercial": {
           "label": "Shōtengai Quarter",
           "description": "Bustling wooden shops draped in indigo and crimson noren curtains.",
-          "icon": "icons/lantern.svg"
+          "icon": "icons/lantern.webp"
         },
         "zone_industrial": {
           "label": "Shokunin Workshops",
           "description": "Pottery kilns, lacquerware studios, weavers, and swordsmiths.",
-          "icon": "icons/machiya.svg"
+          "icon": "icons/machiya.webp"
         },
         "zone_agriculture": {
           "label": "Rice Paddies (Ta)",
           "description": "Irrigated rice terraces and tea fields feeding the castle town.",
-          "icon": "icons/sakura.svg"
+          "icon": "icons/sakura.webp"
         },
         "park": {
           "label": "Sakura & Bamboo Garden",
           "description": "Tranquil pond garden with a vermilion drum bridge and blooming cherry trees.",
-          "icon": "icons/sakura.svg"
+          "icon": "icons/sakura.webp"
         },
         "art_sculpture_park": {
           "label": "Chaya Teahouse",
           "description": "Waterside teahouse serving matcha and sweets beneath cherry blossoms.",
-          "icon": "icons/sakura.svg"
+          "icon": "icons/sakura.webp"
         },
         "water_pump_station": {
           "label": "Tamagawa Water Well",
           "description": "Stone-lined Jōsui spring well drawing fresh water for the ward.",
-          "icon": "icons/well.svg"
+          "icon": "icons/well.webp"
         },
         "water_tower": {
           "label": "Jōsui Cistern",
           "description": "Covered timber cistern storing clean spring water for the town.",
-          "icon": "icons/well.svg"
+          "icon": "icons/well.webp"
         },
         "fire_station": {
           "label": "Hinomi-yagura Watchtower",
           "description": "Tall timber fire lookout with a bronze alarm bell and Hikeshi brigade.",
-          "icon": "icons/fire-tower.svg"
+          "icon": "icons/fire-tower.webp"
         },
         "fire_hq": {
           "label": "Machibikeshi Headquarters",
           "description": "Chief fire brigade watchtower protecting Edo's wooden wards.",
-          "icon": "icons/fire-tower.svg"
+          "icon": "icons/fire-tower.webp"
         },
         "health_hospital": {
           "label": "Sentō Bathhouse",
           "description": "Steaming hinoki-wood public bathhouse keeping citizens healthy and clean.",
-          "icon": "icons/well.svg"
+          "icon": "icons/well.webp"
         },
         "edu_elementary": {
           "label": "Terakoya School",
           "description": "Neighborhood temple school teaching reading, writing, and abacus.",
-          "icon": "icons/scroll.svg"
+          "icon": "icons/scroll.webp"
         },
         "edu_university": {
           "label": "Shōheizaka Academy",
           "description": "Scholarly Confucian academy and samurai dojo.",
-          "icon": "icons/scroll.svg"
+          "icon": "icons/scroll.webp"
         },
         "gov_city_hall": {
           "label": "Edo Castle (Tenshukaku)",
           "description": "Five-tiered Shogunate keep rising over battered Ishigaki stone walls.",
-          "icon": "icons/castle.svg"
+          "icon": "icons/castle.webp"
         },
         "gov_courthouse": {
           "label": "Kura Treasury Storehouse",
           "description": "Fireproof white-plaster storehouse holding rice stipends and ryō.",
-          "icon": "icons/machiya.svg"
+          "icon": "icons/machiya.webp"
         },
         "tour_museum": {
           "label": "Shinto Shrine",
           "description": "Sacred shrine approached through a vermilion Torii gate.",
-          "icon": "icons/torii.svg"
+          "icon": "icons/torii.webp"
         },
         "tour_landmark": {
           "label": "Five-Story Pagoda",
           "description": "Soaring Gojū-no-tō wooden pagoda crowned with a gilded sōrin spire.",
-          "icon": "icons/pagoda.svg"
+          "icon": "icons/pagoda.webp"
         },
         "tour_stadium": {
           "label": "Edo Ichiba Market",
           "description": "Lively covered fish, silk, and rice market beside the canal.",
-          "icon": "icons/machiya.svg"
+          "icon": "icons/machiya.webp"
         },
         "art_theater": {
           "label": "Kabuki-za Theater",
           "description": "Grand Edo theater topped with a traditional yagura drum tower.",
-          "icon": "icons/torii.svg"
+          "icon": "icons/torii.webp"
         },
         "waterfront_ferry": {
           "label": "Sumida Boat Landing",
           "description": "Wooden river jetty for Wasen sampans and coastal Sengokubune.",
-          "icon": "icons/sampan.svg"
+          "icon": "icons/sampan.webp"
         },
         "police_station": {
           "label": "Watchpost",
@@ -364,26 +364,26 @@
         "categories": {
           "Roads": {
             "label": "Kaidō Roads",
-            "icon": "icons/lantern.svg"
+            "icon": "icons/lantern.webp"
           },
           "Zones": {
             "label": "Wards",
-            "icon": "icons/machiya.svg"
+            "icon": "icons/machiya.webp"
           },
           "Parks": {
             "label": "Gardens",
-            "icon": "icons/sakura.svg"
+            "icon": "icons/sakura.webp"
           },
           "Waterfront": {
             "label": "Riverfront",
-            "icon": "icons/sampan.svg"
+            "icon": "icons/sampan.webp"
           }
         },
         "services": [
           {
             "id": "edo-castle-gov",
             "label": "Shogunate & Shrines",
-            "icon": "icons/castle.svg",
+            "icon": "icons/castle.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse",
@@ -396,7 +396,7 @@
           {
             "id": "edo-watch",
             "label": "Fire & Healing",
-            "icon": "icons/fire-tower.svg",
+            "icon": "icons/fire-tower.webp",
             "types": [
               "fire_station",
               "fire_hq",
@@ -408,7 +408,7 @@
           {
             "id": "edo-water",
             "label": "Jōsui Water",
-            "icon": "icons/well.svg",
+            "icon": "icons/well.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",

@@ -1,7 +1,7 @@
 import { registerHooks } from 'node:module';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   BuildingType,
@@ -40,7 +40,7 @@ const EDO: CultureConfig = EDO_PACK.cultures[0];
 const VALID_TYPES = new Set<string>(Object.values(BuildingType));
 
 describe('Edo Japan (1603) DLC Pack', () => {
-  it('validates pack.json cleanly and every referenced GLB and SVG icon exists on disk', () => {
+  it('validates pack.json cleanly and every referenced model and toolbar icon exists on disk', () => {
     assert.equal(EDO.id, 'edo-japan');
     assert.equal(EDO.startYear, 1603);
     assert.equal(EDO.currencySymbol, '両');
@@ -64,13 +64,13 @@ describe('Edo Japan (1603) DLC Pack', () => {
     checkExists(EDO.waterworksModels?.tower);
     checkExists(EDO.waterworksModels?.treatment);
     for (const ov of Object.values(EDO.buildingOverrides ?? {})) {
-      if (ov?.icon?.endsWith('.svg')) checkExists(ov.icon);
+      if (ov?.icon) checkExists(ov.icon);
     }
     for (const g of Object.values(EDO.toolbar?.categories ?? {})) {
-      if (g?.icon?.endsWith('.svg')) checkExists(g.icon);
+      if (g?.icon) checkExists(g.icon);
     }
     for (const g of EDO.toolbar?.services ?? []) {
-      if (g.icon?.endsWith('.svg')) checkExists(g.icon);
+      if (g.icon) checkExists(g.icon);
     }
 
     assert.deepEqual(validateCultureConfig(EDO, VALID_TYPES, files), []);
@@ -116,13 +116,14 @@ describe('Edo Japan (1603) DLC Pack', () => {
     assert.equal(denied.success, false);
   });
 
-  it('mounts cleanly via DLCManager with canonical ID, SVG icons, waterworks, and packed .cart.png', async () => {
+  it('mounts cleanly via DLCManager with canonical ID, toolbar icons, waterworks, and packed .cart.png', async () => {
     const cartPath = path.join(EDO_DIR, 'cityzen-culture-edo-japan.cart.png');
     assert.ok(existsSync(cartPath), 'Packed Edo .cart.png must exist');
     const cartBytes = new Uint8Array(readFileSync(cartPath));
     assert.ok(await readCartFile(cartBytes, 'pack.json', 1_000_000), 'Cart must contain pack.json');
     assert.ok(await readCartFile(cartBytes, 'models/edo-castle.glb', 2_000_000), 'Cart must contain edo-castle.glb');
-    assert.ok(await readCartFile(cartBytes, 'icons/castle.svg', 100_000), 'Cart must contain castle.svg');
+    assert.ok(await readCartFile(cartBytes, 'icons/castle.webp', 100_000), 'Cart must contain castle.webp');
+    assert.ok(await readCartFile(cartBytes, 'icons/fire-tower.webp', 100_000), 'Cart must contain fire-tower.webp');
 
     const fakeFetch = (async (url: string | URL | Request) => {
       const rel = String(url).replace('/__dlc/edo/', '');
@@ -132,11 +133,14 @@ describe('Edo Japan (1603) DLC Pack', () => {
     }) as typeof fetch;
 
     const mgr = new DLCManager({ fetchFn: fakeFetch });
+    const files = readdirSync(EDO_DIR, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => path.relative(EDO_DIR, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
     await mgr.mount({
       id: 'edo',
       title: 'Edo Japan',
       base: '/__dlc/edo/',
-      files: ['pack.json', 'models/edo-castle.glb', 'models/toro-lantern.glb', 'icons/castle.svg'],
+      files,
     });
 
     try {
@@ -150,14 +154,16 @@ describe('Edo Japan (1603) DLC Pack', () => {
       assert.equal(getActiveDLCVehicleSpecs('edo-japan').length, 4);
 
       const castleIcon = getCultureBuildingIcon(BuildingType.GOV_CITY_HALL, mounted);
-      assert.ok(castleIcon?.startsWith('<svg'), 'Pack-relative castle.svg should be resolved to inline SVG');
+      assert.equal(castleIcon, '/__dlc/edo/icons/castle.webp');
 
       const cats = buildCategories([{ label: 'Roads', types: [BuildingType.ROAD_STREET, BuildingType.ROAD_HIGHWAY] }], mounted);
       assert.equal(cats[0].label, 'Kaidō Roads');
       assert.deepEqual(cats[0].types, [BuildingType.ROAD_STREET]);
+      assert.equal(cats[0].icon, '/__dlc/edo/icons/lantern.webp');
 
       const services = serviceCategories(mounted);
-      assert.ok(services.some(s => s.id === 'edo-castle-gov' && s.icon.startsWith('<svg')));
+      assert.equal(services.find(s => s.id === 'edo-castle-gov')?.icon, '/__dlc/edo/icons/castle.webp');
+      assert.equal(services.find(s => s.id === 'edo-watch')?.icon, '/__dlc/edo/icons/fire-tower.webp');
     } finally {
       await mgr.unmount('edo');
       setActiveCulture('modern');

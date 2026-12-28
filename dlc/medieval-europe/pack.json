@@ -207,19 +207,19 @@
         "categories": {
           "Roads": {
             "label": "Cobblestone Ways",
-            "icon": "icons/horse-cart.svg"
+            "icon": "icons/horse-cart.webp"
           },
           "Zones": {
             "label": "Burghs & Guilds",
-            "icon": "icons/guild-market.svg"
+            "icon": "icons/guild-market.webp"
           },
           "Parks": {
             "label": "Tilt-Yards & Greens",
-            "icon": "icons/jousting-banner.svg"
+            "icon": "icons/jousting-banner.webp"
           },
           "Waterfront": {
             "label": "Quay & Cog Port",
-            "icon": "icons/wooden-cog.svg",
+            "icon": "icons/wooden-cog.webp",
             "types": [
               "waterfront_dock",
               "trans_harbor"
@@ -227,14 +227,14 @@
           },
           "Services": {
             "label": "Realm & Crown",
-            "icon": "icons/castle-keep.svg"
+            "icon": "icons/castle-keep.webp"
           }
         },
         "services": [
           {
             "id": "water",
             "label": "Wells & Conduits",
-            "icon": "icons/stone-well.svg",
+            "icon": "icons/stone-well.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",
@@ -244,7 +244,7 @@
           {
             "id": "watch",
             "label": "Town Watch",
-            "icon": "icons/heraldic-shield.svg",
+            "icon": "icons/heraldic-shield.webp",
             "types": [
               "police_station",
               "police_hq",
@@ -254,7 +254,7 @@
           {
             "id": "crown",
             "label": "Castle & Guildhall",
-            "icon": "icons/castle-keep.svg",
+            "icon": "icons/castle-keep.webp",
             "types": [
               "gov_city_hall",
               "gov_courthouse",
@@ -265,7 +265,7 @@
           {
             "id": "faith-trade",
             "label": "Cathedral, Market & Inn",
-            "icon": "icons/gothic-cathedral.svg",
+            "icon": "icons/gothic-cathedral.webp",
             "types": [
               "tour_landmark",
               "tour_stadium",
@@ -276,7 +276,7 @@
           {
             "id": "welfare",
             "label": "Infirmary, Bell & School",
-            "icon": "icons/abbey-cross.svg",
+            "icon": "icons/abbey-cross.webp",
             "types": [
               "health_clinic",
               "health_hospital",
@@ -292,127 +292,127 @@
         "road_dirt": {
           "label": "Cart Track",
           "description": "Rutted country lane for ox carts and hay wagons.",
-          "icon": "icons/horse-cart.svg"
+          "icon": "icons/horse-cart.webp"
         },
         "road_street": {
           "label": "Cobblestone Lane",
           "description": "Winding stone-paved burgh street lined with wrought-iron torch brackets.",
-          "icon": "icons/horse-cart.svg"
+          "icon": "icons/horse-cart.webp"
         },
         "road_avenue": {
           "label": "King's High Road",
           "description": "Broad stone-flagged royal thoroughfare for noble carriages and guild processions.",
-          "icon": "icons/horse-cart.svg"
+          "icon": "icons/horse-cart.webp"
         },
         "zone_residential": {
           "label": "Burgh Cottages",
           "description": "Thatched cottages, half-timbered houses, merchant guildhouses, and stone manors.",
-          "icon": "icons/guild-market.svg"
+          "icon": "icons/guild-market.webp"
         },
         "zone_commercial": {
           "label": "Merchant Quarter",
           "description": "Shuttered craft workshops, chandlers, and guild storefronts.",
-          "icon": "icons/guild-market.svg"
+          "icon": "icons/guild-market.webp"
         },
         "zone_industrial": {
           "label": "Smithy & Tannery",
           "description": "Blacksmith forges, cooperages, and medieval craft yards.",
-          "icon": "icons/guild-market.svg"
+          "icon": "icons/guild-market.webp"
         },
         "park": {
           "label": "Jousting Tilt-Yard & Green",
           "description": "Royal striped pavilion tent, wooden jousting tilt barrier, and festival pennants.",
-          "icon": "icons/jousting-banner.svg"
+          "icon": "icons/jousting-banner.webp"
         },
         "water_tower": {
           "label": "Stone Conduit Tower",
           "description": "Circular stone conduit tower and covered village wellhead supplying fresh water.",
-          "icon": "icons/stone-well.svg"
+          "icon": "icons/stone-well.webp"
         },
         "water_pump_station": {
           "label": "Village Wellhead & Mill",
           "description": "Stone wellhead and timber bucket winch drawing water from the town spring.",
-          "icon": "icons/stone-well.svg"
+          "icon": "icons/stone-well.webp"
         },
         "gov_city_hall": {
           "label": "Stone Keep & Curtain Castle",
           "description": "Crenellated royal stone keep with four corner towers, portcullis gatehouse, and crimson banners.",
-          "icon": "icons/castle-keep.svg"
+          "icon": "icons/castle-keep.webp"
         },
         "gov_courthouse": {
           "label": "Guildhall & Magistrate's Court",
           "description": "Stepped-gable stone guildhall with arched cloister where aldermen dispense justice.",
-          "icon": "icons/castle-keep.svg"
+          "icon": "icons/castle-keep.webp"
         },
         "police_station": {
           "label": "Town Watch Gatehouse",
           "description": "Fortified stone watch barracks and battlement gatehouse displaying heraldic shields.",
-          "icon": "icons/heraldic-shield.svg"
+          "icon": "icons/heraldic-shield.webp"
         },
         "police_hq": {
           "label": "Sheriff's Keep & Garrison",
           "description": "Central stronghold for the royal bailiff and armored Town Watch patrols.",
-          "icon": "icons/heraldic-shield.svg"
+          "icon": "icons/heraldic-shield.webp"
         },
         "art_theater": {
           "label": "Coaching Inn & Tavern",
           "description": "Half-timbered medieval inn with hanging wrought-iron sign, warm hearth windows, and ale casks.",
-          "icon": "icons/guild-market.svg"
+          "icon": "icons/guild-market.webp"
         },
         "tour_stadium": {
           "label": "Guild Market Hall & Cross",
           "description": "Covered timber market hall and stone cross surrounded by colorful cloth merchant stalls.",
-          "icon": "icons/guild-market.svg"
+          "icon": "icons/guild-market.webp"
         },
         "tour_landmark": {
           "label": "Gothic Stone Cathedral",
           "description": "Soaring Gothic cathedral with twin bell towers, rose window facade, flying buttresses, and central spire.",
-          "icon": "icons/gothic-cathedral.svg"
+          "icon": "icons/gothic-cathedral.webp"
         },
         "tour_museum": {
           "label": "Cloistered Abbey & Scriptorium",
           "description": "Stone monastery with bell gable, arched cloisters, illuminated manuscripts, and herb courtyard.",
-          "icon": "icons/abbey-cross.svg"
+          "icon": "icons/abbey-cross.webp"
         },
         "health_hospital": {
           "label": "Abbey Infirmary & Hospitium",
           "description": "Monastic stone hospitium and apothecary tending the sick beneath a red-cross banner.",
-          "icon": "icons/abbey-cross.svg"
+          "icon": "icons/abbey-cross.webp"
         },
         "health_clinic": {
           "label": "Apothecary & Herbalist",
           "description": "Small stone apothecary stocked with medicinal tinctures and abbey herbs.",
-          "icon": "icons/abbey-cross.svg"
+          "icon": "icons/abbey-cross.webp"
         },
         "fire_station": {
           "label": "Bucket-Brigade Bellhouse",
           "description": "Timber fire watchtower with brass alarm bell, leather-bucket rack, and water casks.",
-          "icon": "icons/fire-bell.svg"
+          "icon": "icons/fire-bell.webp"
         },
         "fire_hq": {
           "label": "Master Fireward's Belfry",
           "description": "Central bellhouse coordinating the burgh's bucket brigades and water-barrel carts.",
-          "icon": "icons/fire-bell.svg"
+          "icon": "icons/fire-bell.webp"
         },
         "edu_elementary": {
           "label": "Cathedral Choir School",
           "description": "Stone collegiate hall with arched lancet windows teaching Latin, letters, and reckoning.",
-          "icon": "icons/gothic-cathedral.svg"
+          "icon": "icons/gothic-cathedral.webp"
         },
         "edu_university": {
           "label": "Collegiate Studium & Library",
           "description": "Medieval university hall and chained-book library for scholars and scribes.",
-          "icon": "icons/gothic-cathedral.svg"
+          "icon": "icons/gothic-cathedral.webp"
         },
         "waterfront_dock": {
           "label": "Timber Quay",
           "description": "Medieval timber landing pier and wharf house.",
-          "icon": "icons/wooden-cog.svg"
+          "icon": "icons/wooden-cog.webp"
         },
         "trans_harbor": {
           "label": "Hanseatic Harbor",
           "description": "Merchant warehouse and treadwheel harbor crane.",
-          "icon": "icons/wooden-cog.svg"
+          "icon": "icons/wooden-cog.webp"
         },
         "police_jail": {
           "label": "Dungeon Keep",

@@ -574,18 +574,21 @@ export function validateCultureConfig(
   for (const dt of culture.disabledBuildings ?? []) {
     checkBuildingType(dt, 'disabledBuildings');
   }
+  const isIconAssetFile = (icon: string | undefined): icon is string =>
+    Boolean(icon && /\.(svg|png|webp|jpe?g)$/i.test(icon.trim()));
+
   for (const [bt, ov] of Object.entries(culture.buildingOverrides ?? {})) {
     checkBuildingType(bt, 'buildingOverrides');
-    if (ov?.icon && ov.icon.endsWith('.svg')) {
+    if (isIconAssetFile(ov?.icon)) {
       checkFile(ov.icon, `buildingOverrides["${bt}"].icon`);
     }
   }
   for (const [cat, group] of Object.entries(culture.toolbar?.categories ?? {})) {
-    if (group?.icon && group.icon.endsWith('.svg')) checkFile(group.icon, `toolbar.categories["${cat}"].icon`);
+    if (isIconAssetFile(group?.icon)) checkFile(group.icon, `toolbar.categories["${cat}"].icon`);
     for (const bt of group?.types ?? []) checkBuildingType(bt, `toolbar.categories["${cat}"]`);
   }
   for (const group of culture.toolbar?.services ?? []) {
-    if (group.icon && group.icon.endsWith('.svg')) checkFile(group.icon, `toolbar.services["${group.id}"].icon`);
+    if (isIconAssetFile(group.icon)) checkFile(group.icon, `toolbar.services["${group.id}"].icon`);
     for (const bt of group.types ?? []) checkBuildingType(bt, `toolbar.services["${group.id}"]`);
   }
 
