@@ -3,6 +3,7 @@ import { CELL_SIZE } from '@cityzen/shared';
 import { DX, DZ, isXAxis, rightOf, type Junction } from './RoadNetwork.js';
 import { groundAt } from '../ground.js';
 import { METRES_TO_WORLD } from '../PipeLayout.js';
+import { getActiveCulture, onActiveCultureChanged } from '../../cart/cultureRegistry.js';
 
 export type Light = 'green' | 'yellow' | 'red';
 
@@ -77,11 +78,16 @@ export class TrafficLights {
 
   constructor(private scene: THREE.Object3D) {
     this.group.name = 'traffic-lights';
+    this.group.visible = getActiveCulture().rules?.streetFurniture !== 'roman';
+    onActiveCultureChanged(active => {
+      this.group.visible = active.rules?.streetFurniture !== 'roman';
+    });
     scene.add(this.group);
   }
 
   rebuild(junctions: readonly Junction[]): void {
     this.clear();
+    this.group.visible = getActiveCulture().rules?.streetFurniture !== 'roman';
     this.signals = junctions.filter(j => j.control === 'signal');
     for (const j of this.signals) {
       for (let d = 0; d < 4; d++) {

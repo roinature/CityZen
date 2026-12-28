@@ -8,6 +8,24 @@
       "startYear": 117,
       "currencySymbol": "Æ",
       "streetTheme": "roman",
+      "townNames": [
+        "Roma Nova",
+        "Ostia",
+        "Pompeii",
+        "Aquileia",
+        "Verona",
+        "Florentia",
+        "Neapolis",
+        "Caesarea",
+        "Londinium",
+        "Lutetia",
+        "Tarraco",
+        "Lugdunum",
+        "Syracusae",
+        "Brundisium",
+        "Tibur",
+        "Ravenna"
+      ],
       "citizenColors": {
         "tops": ["#f0e6d2", "#e8dcc4", "#b84a39", "#7b2d4e", "#c99a52", "#dfd3bc"],
         "bottoms": ["#e5d8c0", "#d4c3a4", "#8a5a3c", "#6e4b3a"]
@@ -401,6 +419,102 @@
           "file": "models/thermae.glb",
           "kind": "building",
           "buildingType": "health_hospital"
+        },
+        {
+          "id": "senate-house",
+          "name": "Senate House (Curia Julia)",
+          "description": "Grand marble Senate chamber with gilded doors and an octastyle portico.",
+          "file": "models/senate-house.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "bibliotheca",
+          "name": "Imperial Bibliotheca",
+          "description": "Domed Roman scroll library flanked by colonnaded reading wings.",
+          "file": "models/bibliotheca.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "athenaeum",
+          "name": "Roman Athenaeum",
+          "description": "Colonnaded academy of rhetoric, law, and philosophy around a central statue courtyard.",
+          "file": "models/athenaeum.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "cohortes-barracks",
+          "name": "Cohortes Urbanae Barracks",
+          "description": "Fortified travertine watch barracks with a stone tower and purple vexillum banner.",
+          "file": "models/cohortes-barracks.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "vigiles-station",
+          "name": "Vigiles Watch Station",
+          "description": "Roman fire-brigade barracks with a lookout brazier tower and forecourt water cistern.",
+          "file": "models/vigiles-station.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "portus-romanus",
+          "name": "Portus Romanus",
+          "description": "Stone merchant harbor with vaulted horrea warehouses and a marble Pharos lighthouse.",
+          "file": "models/portus-romanus.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "roman-piazza",
+          "name": "Horti & Piazza",
+          "description": "Travertine courtyard centered on a tiered marble Roman fountain and cypress gardens.",
+          "file": "models/roman-piazza.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "castra-praetoria",
+          "name": "Castra Praetoria",
+          "description": "Fortified Praetorian stone fortress with four corner towers and imperial purple standards.",
+          "file": "models/castra-praetoria.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "vigiles-hq",
+          "name": "Prefecture of the Vigiles",
+          "description": "Grand Roman fire-brigade headquarters with twin watchtowers and a central water basin.",
+          "file": "models/vigiles-hq.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "odeon",
+          "name": "Roman Odeon",
+          "description": "Roofed semicircular marble hall for music and poetry recitals.",
+          "file": "models/odeon.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "tabularium",
+          "name": "Tabularium",
+          "description": "Monumental arched travertine state archive and trophy gallery.",
+          "file": "models/tabularium.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "necropolis",
+          "name": "Roman Necropolis",
+          "description": "Walled cypress memorial grove with a cylindrical marble mausoleum and stone sarcophagi.",
+          "file": "models/necropolis.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
         }
       ],
       "exclusiveVehicles": true,

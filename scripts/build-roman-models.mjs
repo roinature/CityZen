@@ -815,6 +815,306 @@ function buildThermae() {
   return g;
 }
 
+/** 20. Senate House (Curia Julia for GOV_PARLIAMENT). */
+function buildSenateHouse() {
+  const g = new THREE.Group();
+  g.name = 'roman-senate-house';
+  addBox(g, 24.0, 0.5, 22.0, MAT.travertineDark, 0, 0, 0);
+  // Wide marble approach steps (+Z)
+  for (let s = 0; s < 4; s++) {
+    addBox(g, 16.0, 0.4, 1.1, MAT.marble, 0, 0.5 + s * 0.4, 8.6 - s * 0.8);
+  }
+  addBox(g, 18.0, 2.0, 14.0, MAT.travertine, 0, 0.5, -1.5);
+  // Monumental Senate hall
+  addBox(g, 15.6, 10.2, 11.4, MAT.marble, 0, 2.5, -2.5);
+  addBox(g, 3.6, 6.2, 0.3, MAT.bronze, 0, 2.5, 3.3);
+  addBox(g, 4.4, 0.5, 0.5, MAT.gold, 0, 8.7, 3.35);
+  // Octastyle front colonnade
+  for (const cx of [-6.6, -4.4, -2.2, 0, 2.2, 4.4, 6.6]) {
+    addCyl(g, 0.34, 0.4, 8.2, MAT.marble, cx, 2.5, 4.8, 12);
+  }
+  addBox(g, 15.8, 1.0, 2.6, MAT.marble, 0, 10.7, 4.2);
+  addBox(g, 16.0, 0.32, 2.8, MAT.gold, 0, 11.4, 4.2);
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-8.2, 0);
+  gableShape.lineTo(8.2, 0);
+  gableShape.lineTo(0, 3.6);
+  gableShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 15.6, bevelEnabled: false });
+  roofGeo.translate(0, 12.7, -9.2);
+  g.add(new THREE.Mesh(roofGeo, MAT.terracotta));
+  addCypress(g, -9.6, 0.5, 6.8, 1.15);
+  addCypress(g, 9.6, 0.5, 6.8, 1.15);
+  return g;
+}
+
+/** 21. Imperial Bibliotheca (Roman Scroll Library for EDU_LIBRARY). */
+function buildBibliotheca() {
+  const g = new THREE.Group();
+  g.name = 'roman-bibliotheca';
+  addBox(g, 18.0, 0.6, 16.0, MAT.travertine, 0, 0, 0);
+  // Central rotunda reading hall with shallow dome
+  addCyl(g, 4.8, 5.0, 6.4, MAT.marble, 0, 0.6, -0.5, 18);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(4.6, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), MAT.terracotta);
+  dome.position.set(0, 7.0, -0.5);
+  g.add(dome);
+  // Flanking scroll archive wings
+  addBox(g, 5.2, 4.8, 9.6, MAT.plaster, -6.0, 0.6, 0.2);
+  addBox(g, 5.2, 4.8, 9.6, MAT.plaster, 6.0, 0.6, 0.2);
+  addBox(g, 5.8, 0.8, 10.2, MAT.terracottaDark, -6.0, 5.4, 0.2);
+  addBox(g, 5.8, 0.8, 10.2, MAT.terracottaDark, 6.0, 5.4, 0.2);
+  // Front portico
+  for (const cx of [-2.8, -0.95, 0.95, 2.8]) {
+    addCyl(g, 0.24, 0.28, 4.6, MAT.marble, cx, 0.6, 5.2, 10);
+  }
+  addBox(g, 7.0, 0.7, 2.0, MAT.marble, 0, 5.2, 4.8);
+  return g;
+}
+
+/** 22. Roman Athenaeum (Classical Academy for EDU_UNIVERSITY). */
+function buildAthenaeum() {
+  const g = new THREE.Group();
+  g.name = 'roman-athenaeum';
+  addBox(g, 24.0, 0.5, 22.0, MAT.travertineDark, 0, 0, 0);
+  addBox(g, 22.0, 0.12, 20.0, MAT.garden, 0, 0.5, 0);
+  // U-shaped colonnaded lecture halls
+  addBox(g, 20.0, 6.2, 5.4, MAT.marble, 0, 0.5, -6.8);
+  addBox(g, 5.2, 5.2, 12.0, MAT.plaster, -7.4, 0.5, 1.4);
+  addBox(g, 5.2, 5.2, 12.0, MAT.plaster, 7.4, 0.5, 1.4);
+  addBox(g, 20.8, 0.9, 6.0, MAT.terracotta, 0, 6.7, -6.8);
+  addBox(g, 5.8, 0.8, 12.6, MAT.terracottaDark, -7.4, 5.7, 1.4);
+  addBox(g, 5.8, 0.8, 12.6, MAT.terracottaDark, 7.4, 5.7, 1.4);
+  // Inner courtyard colonnade
+  for (const cx of [-3.6, -1.2, 1.2, 3.6]) {
+    addCyl(g, 0.24, 0.28, 4.6, MAT.marble, cx, 0.5, -3.4, 10);
+  }
+  // Central marble statue plinth & pool
+  addBox(g, 4.4, 0.5, 4.4, MAT.marble, 0, 0.6, 2.2);
+  addCyl(g, 0.65, 0.8, 2.4, MAT.marble, 0, 1.1, 2.2, 10);
+  addCyl(g, 0.42, 0.45, 1.4, MAT.bronze, 0, 3.5, 2.2, 10);
+  addCypress(g, -3.4, 0.6, 6.8, 1.0);
+  addCypress(g, 3.4, 0.6, 6.8, 1.0);
+  return g;
+}
+
+/** 23. Cohortes Urbanae Watch Barracks (for POLICE_STATION). */
+function buildCohortesBarracks() {
+  const g = new THREE.Group();
+  g.name = 'roman-cohortes-barracks';
+  addBox(g, 16.0, 0.4, 16.0, MAT.travertineDark, 0, 0, 0);
+  // Fortified travertine barracks block
+  addBox(g, 12.8, 4.8, 8.6, MAT.travertine, -0.8, 0.4, -2.0);
+  addBox(g, 13.4, 0.85, 9.2, MAT.terracotta, -0.8, 5.2, -2.0);
+  // Corner stone watchtower with imperial purple banner
+  addBox(g, 4.2, 8.6, 4.2, MAT.travertine, 4.6, 0.4, -3.6);
+  addBox(g, 4.6, 0.5, 4.6, MAT.travertineDark, 4.6, 9.0, -3.6);
+  const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2.0, 4).rotateY(Math.PI / 4), MAT.terracottaDark);
+  towerRoof.position.set(4.6, 10.5, -3.6);
+  g.add(towerRoof);
+  // Vexillum standard at front gate
+  addCyl(g, 0.08, 0.1, 4.2, MAT.gold, -4.6, 0.4, 5.2, 8);
+  addBox(g, 1.4, 1.1, 0.12, MAT.purple, -4.6, 3.2, 5.2);
+  addBox(g, 3.2, 3.4, 0.3, MAT.timber, -0.8, 0.4, 2.4);
+  return g;
+}
+
+/** 24. Vigiles Watch Station (Roman Fire Brigade for FIRE_STATION). */
+function buildVigilesStation() {
+  const g = new THREE.Group();
+  g.name = 'roman-vigiles-station';
+  addBox(g, 16.0, 0.4, 16.0, MAT.travertineDark, 0, 0, 0);
+  // Brick & travertine Vigiles hall
+  addBox(g, 12.4, 4.6, 8.4, MAT.ochre, 0.6, 0.4, -2.0);
+  addBox(g, 13.0, 0.85, 9.0, MAT.terracotta, 0.6, 5.0, -2.0);
+  // Lookout fire-watch tower with glowing bronze brazier
+  addBox(g, 3.8, 9.0, 3.8, MAT.travertine, -4.8, 0.4, -3.6);
+  addBox(g, 4.3, 0.45, 4.3, MAT.travertineDark, -4.8, 9.4, -3.6);
+  addCyl(g, 0.85, 0.55, 0.7, MAT.bronze, -4.8, 9.85, -3.6, 10);
+  // Forecourt stone water cistern trough for filling buckets & siphons
+  addBox(g, 5.6, 0.9, 2.8, MAT.travertine, 1.2, 0.4, 4.8);
+  addBox(g, 4.8, 0.18, 2.0, MAT.water, 1.2, 1.15, 4.8);
+  return g;
+}
+
+/** 25. Portus Romanus (Roman Harbor with Pharos Lighthouse & Horrea for TRANS_HARBOR). */
+function buildPortusRomanus() {
+  const g = new THREE.Group();
+  g.name = 'roman-portus-romanus';
+  // Stone quay platform
+  addBox(g, 24.0, 1.2, 20.0, MAT.travertineDark, 0, 0, 0);
+  // Twin vaulted Roman horrea (grain & wine warehouses)
+  addBox(g, 11.4, 4.4, 6.2, MAT.ochre, -4.6, 1.2, -4.6);
+  addBox(g, 12.0, 0.9, 6.8, MAT.terracotta, -4.6, 5.6, -4.6);
+  addBox(g, 11.4, 4.4, 6.2, MAT.plaster, -4.6, 1.2, 4.2);
+  addBox(g, 12.0, 0.9, 6.8, MAT.terracottaDark, -4.6, 5.6, 4.2);
+  // Stepped marble Roman Pharos Lighthouse on the harbor headland
+  addBox(g, 5.4, 6.0, 5.4, MAT.marble, 7.6, 1.2, -2.5);
+  addCyl(g, 2.1, 2.4, 5.4, MAT.marble, 7.6, 7.2, -2.5, 8);
+  addCyl(g, 1.5, 1.6, 2.8, MAT.travertine, 7.6, 12.6, -2.5, 8);
+  addCyl(g, 1.2, 0.8, 0.9, MAT.bronze, 7.6, 15.4, -2.5, 10);
+  addCyl(g, 0.75, 0.75, 0.7, MAT.gold, 7.6, 16.2, -2.5, 8);
+  // Quay amphora stacks
+  for (const ax of [3.5, 4.4, 5.3]) {
+    for (const az of [4.2, 5.2, 6.2]) {
+      addCyl(g, 0.25, 0.18, 0.9, MAT.terracotta, ax, 1.2, az, 8);
+    }
+  }
+  return g;
+}
+
+/** 26. Roman Piazza & Fountain (Horti & Piazza for PARK). */
+function buildRomanPiazza() {
+  const g = new THREE.Group();
+  g.name = 'roman-piazza';
+  addBox(g, 11.2, 0.25, 11.2, MAT.travertine, 0, 0, 0);
+  // Four corner garden beds with tall cypresses
+  for (const [cx, cz] of [[-3.6, -3.6], [3.6, -3.6], [-3.6, 3.6], [3.6, 3.6]]) {
+    addBox(g, 2.8, 0.3, 2.8, MAT.travertineDark, cx, 0.25, cz);
+    addBox(g, 2.3, 0.12, 2.3, MAT.garden, cx, 0.5, cz);
+    addCypress(g, cx, 0.55, cz, 0.95);
+  }
+  // Central tiered marble Roman fountain
+  addCyl(g, 2.3, 2.4, 0.65, MAT.marble, 0, 0.25, 0, 16);
+  addCyl(g, 1.95, 1.95, 0.14, MAT.water, 0, 0.78, 0, 16);
+  addCyl(g, 0.35, 0.48, 1.65, MAT.marble, 0, 0.8, 0, 10);
+  addCyl(g, 1.05, 0.55, 0.32, MAT.marble, 0, 2.25, 0, 14);
+  addCyl(g, 0.82, 0.82, 0.1, MAT.water, 0, 2.52, 0, 14);
+  return g;
+}
+
+/** 27. Castra Praetoria (Fortified Praetorian Fortress for POLICE_HQ). */
+function buildCastraPraetoria() {
+  const g = new THREE.Group();
+  g.name = 'roman-castra-praetoria';
+  addBox(g, 24.0, 0.5, 22.0, MAT.travertineDark, 0, 0, 0);
+  // Curtain fortress walls
+  addBox(g, 22.0, 5.2, 2.2, MAT.travertine, 0, 0.5, -9.2);
+  addBox(g, 2.2, 5.2, 18.0, MAT.travertine, -10.0, 0.5, 0);
+  addBox(g, 2.2, 5.2, 18.0, MAT.travertine, 10.0, 0.5, 0);
+  addBox(g, 7.6, 5.2, 2.2, MAT.travertine, -6.8, 0.5, 9.2);
+  addBox(g, 7.6, 5.2, 2.2, MAT.travertine, 6.8, 0.5, 9.2);
+  // 4 corner fortress towers
+  for (const [tx, tz] of [[-10.2, -9.2], [10.2, -9.2], [-10.2, 9.2], [10.2, 9.2]]) {
+    addBox(g, 4.0, 8.6, 4.0, MAT.travertine, tx, 0.5, tz);
+    addBox(g, 4.5, 0.5, 4.5, MAT.travertineDark, tx, 9.1, tz);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.3, 1.9, 4).rotateY(Math.PI / 4), MAT.terracottaDark);
+    roof.position.set(tx, 10.55, tz);
+    g.add(roof);
+  }
+  // Central Principia headquarters hall inside the courtyard
+  addBox(g, 11.4, 6.6, 8.2, MAT.marble, 0, 0.5, -1.8);
+  addBox(g, 12.0, 0.9, 8.8, MAT.terracotta, 0, 7.1, -1.8);
+  // Twin purple Praetorian vexillum banners flanking the main gate
+  for (const sx of [-2.8, 2.8]) {
+    addCyl(g, 0.08, 0.1, 4.6, MAT.gold, sx, 0.5, 10.4, 8);
+    addBox(g, 1.4, 1.15, 0.12, MAT.purple, sx, 3.6, 10.4);
+  }
+  return g;
+}
+
+/** 28. Prefecture of the Vigiles (Roman Fire HQ for FIRE_HQ). */
+function buildVigilesHq() {
+  const g = new THREE.Group();
+  g.name = 'roman-vigiles-hq';
+  addBox(g, 24.0, 0.5, 22.0, MAT.travertineDark, 0, 0, 0);
+  // Grand ochre brick & travertine prefecture wings
+  addBox(g, 19.0, 6.2, 7.4, MAT.ochre, 0, 0.5, -5.2);
+  addBox(g, 19.6, 0.9, 8.0, MAT.terracotta, 0, 6.7, -5.2);
+  addBox(g, 5.2, 4.8, 10.2, MAT.plaster, -7.2, 0.5, 2.2);
+  addBox(g, 5.2, 4.8, 10.2, MAT.plaster, 7.2, 0.5, 2.2);
+  addBox(g, 5.8, 0.8, 10.8, MAT.terracottaDark, -7.2, 5.3, 2.2);
+  addBox(g, 5.8, 0.8, 10.8, MAT.terracottaDark, 7.2, 5.3, 2.2);
+  // Twin fire-watch beacon towers
+  for (const tx of [-8.2, 8.2]) {
+    addBox(g, 4.0, 10.2, 4.0, MAT.travertine, tx, 0.5, -5.2);
+    addBox(g, 4.5, 0.5, 4.5, MAT.travertineDark, tx, 10.7, -5.2);
+    addCyl(g, 0.95, 0.65, 0.75, MAT.bronze, tx, 11.2, -5.2, 10);
+  }
+  // Large central stone water cistern basin
+  addBox(g, 8.2, 1.1, 4.6, MAT.travertine, 0, 0.5, 4.2);
+  addBox(g, 7.2, 0.2, 3.6, MAT.water, 0, 1.45, 4.2);
+  return g;
+}
+
+/** 29. Roman Odeon (Roofed Semicircular Music Hall for ART_CONCERT_HALL). */
+function buildOdeon() {
+  const g = new THREE.Group();
+  g.name = 'roman-odeon';
+  addBox(g, 20.0, 0.5, 18.0, MAT.travertineDark, 0, 0, 0);
+  // Semicircular marble drum & domed terracotta roof
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.8, 7.2, 20, 1, false, Math.PI, Math.PI), MAT.marble);
+  drum.position.set(0, 4.1, 3.2);
+  g.add(drum);
+  const roof = new THREE.Mesh(new THREE.SphereGeometry(7.8, 20, 10, Math.PI, Math.PI, 0, Math.PI / 2), MAT.terracotta);
+  roof.position.set(0, 7.7, 3.2);
+  g.add(roof);
+  // Colonnaded front facade (+Z)
+  addBox(g, 16.0, 7.4, 3.0, MAT.marble, 0, 0.5, 4.6);
+  addBox(g, 16.6, 0.9, 3.6, MAT.terracottaDark, 0, 7.9, 4.6);
+  for (const cx of [-6.0, -3.6, -1.2, 1.2, 3.6, 6.0]) {
+    addCyl(g, 0.28, 0.34, 6.4, MAT.marble, cx, 0.8, 6.8, 10);
+  }
+  addBox(g, 14.8, 0.7, 2.0, MAT.marble, 0, 7.2, 6.4);
+  return g;
+}
+
+/** 30. Tabularium (Monumental Arched Roman State Archive for TOUR_MUSEUM). */
+function buildTabularium() {
+  const g = new THREE.Group();
+  g.name = 'roman-tabularium';
+  // Massive travertine substruction podium
+  addBox(g, 22.0, 4.2, 15.0, MAT.travertineDark, 0, 0, 0);
+  // Upper vaulted gallery hall
+  addBox(g, 21.0, 6.4, 13.8, MAT.travertine, 0, 4.2, 0);
+  // Classical arched bays & engaged Doric columns across front (+Z)
+  for (const cx of [-8.4, -5.6, -2.8, 0, 2.8, 5.6, 8.4]) {
+    addCyl(g, 0.28, 0.34, 5.6, MAT.marble, cx, 4.4, 7.05, 10);
+  }
+  for (const ax of [-7.0, -4.2, -1.4, 1.4, 4.2, 7.0]) {
+    addBox(g, 1.8, 4.2, 0.35, MAT.archVoid, ax, 4.5, 6.95);
+  }
+  addBox(g, 21.6, 0.8, 14.4, MAT.marble, 0, 10.6, 0);
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-7.4, 0);
+  gableShape.lineTo(7.4, 0);
+  gableShape.lineTo(0, 2.6);
+  gableShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 21.8, bevelEnabled: false });
+  roofGeo.rotateY(Math.PI / 2);
+  roofGeo.translate(-10.9, 11.4, 0);
+  g.add(new THREE.Mesh(roofGeo, MAT.terracotta));
+  return g;
+}
+
+/** 31. Roman Necropolis (Roadside Marble Mausoleums & Cypresses for HEALTH_CEMETERY). */
+function buildNecropolis() {
+  const g = new THREE.Group();
+  g.name = 'roman-necropolis';
+  addBox(g, 20.0, 0.3, 20.0, MAT.garden, 0, 0, 0);
+  // Low travertine perimeter walls
+  addBox(g, 20.0, 1.1, 0.6, MAT.travertineDark, 0, 0.3, -9.7);
+  addBox(g, 0.6, 1.1, 19.4, MAT.travertineDark, -9.7, 0.3, 0);
+  addBox(g, 0.6, 1.1, 19.4, MAT.travertineDark, 9.7, 0.3, 0);
+  // Central cylindrical marble Roman mausoleum (inspired by Cecilia Metella)
+  addBox(g, 6.8, 1.4, 6.8, MAT.travertine, 0, 0.3, -2.5);
+  addCyl(g, 2.8, 3.0, 4.8, MAT.marble, 0, 1.7, -2.5, 16);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.6, 16), MAT.terracotta);
+  cap.position.set(0, 7.3, -2.5);
+  g.add(cap);
+  // Travertine central path & flanking carved stone sarcophagi
+  addBox(g, 2.8, 0.14, 13.0, MAT.travertine, 0, 0.3, 3.2);
+  for (const sx of [-5.2, 5.2]) {
+    for (const sz of [1.5, 5.2]) {
+      addBox(g, 2.6, 1.2, 1.5, MAT.marble, sx, 0.3, sz);
+      addBox(g, 2.8, 0.35, 1.7, MAT.travertineDark, sx, 1.5, sz);
+    }
+  }
+  for (const [cx, cz] of [[-7.2, -6.5], [7.2, -6.5], [-7.2, 7.2], [7.2, 7.2], [-3.2, -6.8], [3.2, -6.8]]) {
+    addCypress(g, cx, 0.3, cz, 1.1);
+  }
+  return g;
+}
+
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -844,6 +1144,18 @@ async function main() {
   await exportGlb(buildRomanTheater(), 'roman-theater.glb');
   await exportGlb(buildBasilica(), 'basilica.glb');
   await exportGlb(buildThermae(), 'thermae.glb');
+  await exportGlb(buildSenateHouse(), 'senate-house.glb');
+  await exportGlb(buildBibliotheca(), 'bibliotheca.glb');
+  await exportGlb(buildAthenaeum(), 'athenaeum.glb');
+  await exportGlb(buildCohortesBarracks(), 'cohortes-barracks.glb');
+  await exportGlb(buildVigilesStation(), 'vigiles-station.glb');
+  await exportGlb(buildPortusRomanus(), 'portus-romanus.glb');
+  await exportGlb(buildRomanPiazza(), 'roman-piazza.glb');
+  await exportGlb(buildCastraPraetoria(), 'castra-praetoria.glb');
+  await exportGlb(buildVigilesHq(), 'vigiles-hq.glb');
+  await exportGlb(buildOdeon(), 'odeon.glb');
+  await exportGlb(buildTabularium(), 'tabularium.glb');
+  await exportGlb(buildNecropolis(), 'necropolis.glb');
 }
 
 main().catch(err => {

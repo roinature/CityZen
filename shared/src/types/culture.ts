@@ -178,6 +178,8 @@ export interface CultureConfig {
   boats?: CultureBoatSpec[];
   /** Optional default street naming theme for cities founded in this culture (e.g. "roman"). */
   streetTheme?: import('../logic/streetNames.js').StreetTheme;
+  /** Optional random town name suggestions when founding a city in this culture. */
+  townNames?: string[];
   /** Optional pedestrian clothing color palette (e.g. Roman togas & tunics). */
   citizenColors?: {
     tops?: CultureColorValue[];

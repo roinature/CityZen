@@ -185,7 +185,15 @@ export class WorldMap {
     onCulturesChanged(() => this.refreshCultureSelect());
     this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
-      this.cityName.value = randomTownName([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
+      const taken = new Set([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
+      const cultureNames = getCulture(this.cultureSelect.value)?.townNames;
+      if (cultureNames?.length) {
+        const free = cultureNames.filter(n => !taken.has(n));
+        const pool = free.length ? free : cultureNames;
+        this.cityName.value = pool[Math.floor(Math.random() * pool.length)];
+        return;
+      }
+      this.cityName.value = randomTownName([...taken]);
     };
     (this.claimModal.querySelector('.worldmap-claim-close') as HTMLButtonElement).onclick = () => this.closeClaimModal();
     (this.claimModal.querySelector('.worldmap-cancel-btn') as HTMLButtonElement).onclick = () => this.closeClaimModal();
