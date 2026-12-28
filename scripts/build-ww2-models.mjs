@@ -731,6 +731,123 @@ function buildWartimeBus() {
   return g;
 }
 
+/** 25. 1940s London Black Cab (serviceRole: 'taxi', nose +X). */
+function buildBlackCab() {
+  const g = new THREE.Group();
+  g.name = 'ww2-black-cab';
+  addWheel(g, 0.36, 0.2, -1.26, -0.78);
+  addWheel(g, 0.36, 0.2, -1.26, 0.78);
+  addWheel(g, 0.36, 0.2, 1.26, -0.78);
+  addWheel(g, 0.36, 0.2, 1.26, 0.78);
+  // Classic tall upright Austin FX-style black cab body & running boards
+  addBox(g, 4.15, 0.46, 1.66, MAT.charcoal, 0, 0.34, 0);
+  // Upright hood & chrome radiator grille
+  addBox(g, 1.32, 0.54, 1.18, MAT.charcoal, 1.3, 0.8, 0);
+  addBox(g, 0.12, 0.62, 0.6, MAT.steel, 2.0, 0.66, 0);
+  // Tall upright passenger compartment
+  addBox(g, 2.15, 0.96, 1.54, MAT.charcoal, -0.45, 0.8, 0);
+  addBox(g, 1.82, 0.54, 1.58, MAT.glass, -0.45, 1.12, 0);
+  // Illuminated amber/brass "TAXI" roof sign above windshield
+  addBox(g, 0.24, 0.22, 0.56, MAT.brass, 0.42, 1.76, 0);
+  return g;
+}
+
+/** 26. M4 Sherman Medium Tank (ambient, nose +X). */
+function buildShermanTank() {
+  const g = new THREE.Group();
+  g.name = 'ww2-sherman-tank';
+  // Left & right armored caterpillar track assemblies
+  for (const tz of [-1.05, 1.05]) {
+    addBox(g, 5.2, 0.88, 0.58, MAT.charcoal, 0, 0.02, tz);
+    for (const bx of [-2.0, -1.0, 0, 1.0, 2.0]) {
+      const bogie = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.62, 10).rotateX(Math.PI / 2),
+        MAT.oliveDark,
+      );
+      bogie.position.set(bx, 0.36, tz);
+      g.add(bogie);
+    }
+  }
+  // Tall sloped Sherman armored hull
+  addBox(g, 4.9, 0.98, 2.25, MAT.olive, 0, 0.62, 0);
+  // Sloped front glacis plate (+X)
+  const glacis = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.86, 2.15), MAT.olive);
+  glacis.position.set(2.35, 1.02, 0);
+  glacis.rotation.z = -0.58;
+  g.add(glacis);
+  // Rounded cast turret
+  addCyl(g, 0.95, 1.08, 0.82, MAT.oliveDark, 0.15, 1.6, 0, 12);
+  // Commander cupola hatch
+  addCyl(g, 0.32, 0.34, 0.24, MAT.olive, -0.18, 2.42, -0.25, 10);
+  // White Allied star on turret sides & hull top
+  addBox(g, 0.52, 0.05, 0.52, MAT.white, -1.45, 1.61, 0);
+  addBox(g, 0.44, 0.44, 2.02, MAT.white, 0.15, 1.82, 0);
+  // Gun mantlet & 75mm main barrel pointing +X
+  addBox(g, 0.48, 0.48, 0.82, MAT.olive, 1.15, 1.8, 0);
+  const barrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.12, 2.85, 10).rotateZ(-Math.PI / 2),
+    MAT.oliveDark,
+  );
+  barrel.position.set(2.55, 2.04, 0);
+  g.add(barrel);
+  return g;
+}
+
+/** 27. M3 Military Armored Half-Track (ambient, nose +X). */
+function buildHalfTrack() {
+  const g = new THREE.Group();
+  g.name = 'ww2-half-track';
+  // Front steering wheels
+  addWheel(g, 0.44, 0.26, 2.1, -0.92);
+  addWheel(g, 0.44, 0.26, 2.1, 0.92);
+  // Rear caterpillar track pods
+  for (const tz of [-0.92, 0.92]) {
+    addBox(g, 2.65, 0.78, 0.42, MAT.charcoal, -1.2, 0.02, tz);
+    for (const bx of [-2.1, -1.2, -0.3]) {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.46, 10).rotateX(Math.PI / 2),
+        MAT.oliveDark,
+      );
+      wheel.position.set(bx, 0.34, tz);
+      g.add(wheel);
+    }
+  }
+  // Armored chassis & louvred engine hood
+  addBox(g, 5.75, 0.36, 1.88, MAT.oliveDark, 0, 0.44, 0);
+  addBox(g, 1.75, 0.86, 1.56, MAT.olive, 1.9, 0.8, 0);
+  // Armored cab with slit visor
+  addBox(g, 1.05, 0.96, 1.86, MAT.olive, 0.55, 0.8, 0);
+  addBox(g, 0.14, 0.28, 1.54, MAT.charcoal, 1.08, 1.38, 0);
+  // Open-top armored rear troop compartment & white star
+  addBox(g, 3.1, 0.96, 1.92, MAT.olive, -1.48, 0.8, 0);
+  addBox(g, 2.7, 0.72, 1.56, MAT.oliveDark, -1.48, 1.08, 0);
+  addBox(g, 0.48, 0.48, 1.96, MAT.white, -1.4, 1.06, 0);
+  return g;
+}
+
+/** 28. Allied Command Staff Car (ambient, nose +X). */
+function buildStaffCar() {
+  const g = new THREE.Group();
+  g.name = 'ww2-staff-car';
+  addWheel(g, 0.36, 0.22, -1.42, -0.8);
+  addWheel(g, 0.36, 0.22, -1.42, 0.8);
+  addWheel(g, 0.36, 0.22, 1.42, -0.8);
+  addWheel(g, 0.36, 0.22, 1.42, 0.8);
+  // Long olive-drab 1940s officer touring sedan
+  addBox(g, 4.5, 0.48, 1.72, MAT.olive, 0, 0.35, 0);
+  addBox(g, 1.55, 0.44, 1.32, MAT.olive, 1.38, 0.83, 0);
+  addBox(g, 0.12, 0.54, 0.68, MAT.oliveDark, 2.22, 0.68, 0);
+  // Passenger cabin & windows
+  addBox(g, 2.1, 0.72, 1.54, MAT.olive, -0.25, 0.83, 0);
+  addBox(g, 1.78, 0.42, 1.58, MAT.glass, -0.25, 1.02, 0);
+  addBox(g, 0.95, 0.38, 1.5, MAT.olive, -1.68, 0.83, 0);
+  // White command star on doors & crimson fender command pennant
+  addBox(g, 0.42, 0.42, 1.76, MAT.white, 0.15, 0.56, 0);
+  addCyl(g, 0.02, 0.02, 0.55, MAT.steel, 1.95, 0.85, 0.76, 6);
+  addBox(g, 0.28, 0.18, 0.04, MAT.crimson, 1.82, 1.22, 0.76);
+  return g;
+}
+
 // ---------------------------------------------------------------------------
 // MARITIME VESSELS (2 — bow +X, waterline Y=0)
 // ---------------------------------------------------------------------------
@@ -819,15 +936,19 @@ async function main() {
   await exportGlb(buildCipherManor(), 'cipher-manor.glb');
   await exportGlb(buildVictoryGarden(), 'victory-garden.glb');
   await exportGlb(buildNavalDock(), 'naval-dock.glb');
-  // Vehicles (8)
+  // Vehicles (12)
   await exportGlb(buildWillysJeep(false), 'willys-jeep.glb');
   await exportGlb(buildDeuceTruck(), 'deuce-truck.glb');
   await exportGlb(buildVintageSedan(), 'vintage-sedan.glb');
+  await exportGlb(buildShermanTank(), 'sherman-tank.glb');
+  await exportGlb(buildHalfTrack(), 'half-track.glb');
+  await exportGlb(buildStaffCar(), 'staff-car.glb');
   await exportGlb(buildWillysJeep(true), 'mp-armored-car.glb');
   await exportGlb(buildAfsFireEngine(), 'afs-fire-engine.glb');
   await exportGlb(buildFieldAmbulance(), 'field-ambulance.glb');
   await exportGlb(buildSalvageLorry(), 'salvage-lorry.glb');
   await exportGlb(buildWartimeBus(), 'wartime-bus.glb');
+  await exportGlb(buildBlackCab(), 'black-cab.glb');
   // Boats (2)
   await exportGlb(buildLibertyShip(), 'liberty-ship.glb');
   await exportGlb(buildPatrolCorvette(), 'patrol-corvette.glb');
