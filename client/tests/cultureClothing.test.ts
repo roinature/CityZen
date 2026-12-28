@@ -1,13 +1,25 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, it } from 'node:test';
 import {
   CULTURE_ACCESSORY_IDS,
   DEFAULT_CULTURE_ID,
   validateCultureConfig,
   type CultureConfig,
 } from '@cityzen/shared';
-import {
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) {
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   getShopInfo,
   itemsOf,
   keeperOutfitForCulture,
@@ -15,10 +27,10 @@ import {
   registerCultureClothing,
   setActiveCultureClothing,
   unregisterCultureClothing,
-} from '../src/world/explore/PlayerWallet.js';
-import { createAccessory, disposeWearable } from '../src/world/explore/WearableAccessories.js';
-import { ShopPreviewModel } from '../src/ui/ShopPreviewModel.js';
-import { registerCulture, setActiveCulture, unregisterCulture } from '../src/cart/cultureRegistry.js';
+} = await import('../src/world/explore/PlayerWallet.ts');
+const { createAccessory, disposeWearable } = await import('../src/world/explore/WearableAccessories.ts');
+const { ShopPreviewModel } = await import('../src/ui/ShopPreviewModel.ts');
+const { registerCulture, setActiveCulture, unregisterCulture } = await import('../src/cart/cultureRegistry.ts');
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -41,7 +53,7 @@ describe('Culture- and era-matching clothing & stores', () => {
   it('validates outfits and shopOverrides across all 12 shipped DLC packs', () => {
     const dlcRoot = path.resolve(process.cwd(), 'dlc');
     const dirs = fs.readdirSync(dlcRoot).filter(d => fs.existsSync(path.join(dlcRoot, d, 'pack.json')));
-    expect(dirs.length).toBeGreaterThanOrEqual(12);
+    assert.ok(dirs.length >= 12);
 
     for (const dir of dirs) {
       const pack = JSON.parse(fs.readFileSync(path.join(dlcRoot, dir, 'pack.json'), 'utf8')) as {
@@ -49,11 +61,11 @@ describe('Culture- and era-matching clothing & stores', () => {
       };
       for (const c of pack.cultures ?? []) {
         const errors = validateCultureConfig(c);
-        expect(errors, `Validation errors in dlc/${dir}/pack.json`).toEqual([]);
-        expect(c.outfits?.length ?? 0, `dlc/${dir} should define outfits`).toBeGreaterThanOrEqual(4);
-        expect(c.exclusiveOutfits, `dlc/${dir} should enable exclusiveOutfits`).toBe(true);
-        expect(c.shopOverrides?.clothes?.name, `dlc/${dir} should override clothing store name`).toBeTruthy();
-        expect(c.outfits?.some(o => o.default), `dlc/${dir} should have a default starter outfit`).toBe(true);
+        assert.deepEqual(errors, [], `Validation errors in dlc/${dir}/pack.json`);
+        assert.ok((c.outfits?.length ?? 0) >= 4, `dlc/${dir} should define outfits`);
+        assert.equal(c.exclusiveOutfits, true, `dlc/${dir} should enable exclusiveOutfits`);
+        assert.ok(c.shopOverrides?.clothes?.name, `dlc/${dir} should override clothing store name`);
+        assert.ok(c.outfits?.some(o => o.default), `dlc/${dir} should have a default starter outfit`);
       }
     }
   });
@@ -70,10 +82,10 @@ describe('Culture- and era-matching clothing & stores', () => {
         ['invalid-shop' as never]: { name: 'Oops' },
       },
     });
-    expect(errors.some(e => e.includes('invalid price'))).toBe(true);
-    expect(errors.some(e => e.includes('unknown accessory'))).toBe(true);
-    expect(errors.some(e => e.includes('duplicate outfit id'))).toBe(true);
-    expect(errors.some(e => e.includes('unknown shop kind'))).toBe(true);
+    assert.ok(errors.some(e => e.includes('invalid price')));
+    assert.ok(errors.some(e => e.includes('unknown accessory')));
+    assert.ok(errors.some(e => e.includes('duplicate outfit id')));
+    assert.ok(errors.some(e => e.includes('unknown shop kind')));
   });
 
   it('switches clothing store catalog, shop branding, and shopkeeper outfit with active culture', () => {
@@ -89,22 +101,22 @@ describe('Culture- and era-matching clothing & stores', () => {
     registerCulture({ id: TEST_CULTURE_ID, name: 'Test Rome' });
 
     // Modern before switching
-    expect(getShopInfo('clothes').name).toBe('Clothing store');
-    expect(itemsOf('clothes').some(i => i.id === 'outfit-navy')).toBe(true);
-    expect(keeperOutfitForCulture()).toBeNull();
+    assert.equal(getShopInfo('clothes').name, 'Clothing store');
+    assert.equal(itemsOf('clothes').some(i => i.id === 'outfit-navy'), true);
+    assert.equal(keeperOutfitForCulture(), null);
 
     // Activate culture
     setActiveCulture(TEST_CULTURE_ID);
-    expect(getShopInfo('clothes').name).toBe('Tailor & Fullonica');
-    expect(getShopInfo('clothes').keeper).toBe('tailor');
+    assert.equal(getShopInfo('clothes').name, 'Tailor & Fullonica');
+    assert.equal(getShopInfo('clothes').keeper, 'tailor');
     const clothes = itemsOf('clothes');
-    expect(clothes.map(c => c.id)).toEqual([`${TEST_CULTURE_ID}:tunic`, `${TEST_CULTURE_ID}:senator`]);
-    expect(keeperOutfitForCulture()?.id).toBe(`${TEST_CULTURE_ID}:senator`);
+    assert.deepEqual(clothes.map(c => c.id), [`${TEST_CULTURE_ID}:tunic`, `${TEST_CULTURE_ID}:senator`]);
+    assert.equal(keeperOutfitForCulture()?.id, `${TEST_CULTURE_ID}:senator`);
 
     // Revert to Modern
     setActiveCulture(DEFAULT_CULTURE_ID);
-    expect(getShopInfo('clothes').name).toBe('Clothing store');
-    expect(itemsOf('clothes').some(i => i.id === 'outfit-navy')).toBe(true);
+    assert.equal(getShopInfo('clothes').name, 'Clothing store');
+    assert.equal(itemsOf('clothes').some(i => i.id === 'outfit-navy'), true);
   });
 
   it('auto-dresses player in era starter outfit, keeps per-culture outfits, and preserves DLC purchases across reloads', () => {
@@ -121,28 +133,28 @@ describe('Culture- and era-matching clothing & stores', () => {
     registerCulture({ id: TEST_CULTURE_ID, name: 'Test Rome' });
 
     // Buy a modern outfit first
-    expect(wallet.buy('outfit-navy').ok).toBe(true);
-    expect(wallet.getLook().outfit?.jacket).toBe(0x24365e);
+    assert.equal(wallet.buy('outfit-navy').ok, true);
+    assert.equal(wallet.getLook().outfit?.jacket, 0x24365e);
 
     // Switching to Rome automatically puts on the Roman starter tunic and notifies listeners
     let notified = 0;
     const unsub = wallet.subscribe(() => { notified++; });
     setActiveCulture(TEST_CULTURE_ID);
-    expect(notified).toBeGreaterThan(0);
-    expect(wallet.activeOutfitId()).toBe(`${TEST_CULTURE_ID}:tunic`);
-    expect(wallet.getLook().outfit?.jacket).toBe(0xe5d8c0);
+    assert.ok(notified > 0);
+    assert.equal(wallet.activeOutfitId(), `${TEST_CULTURE_ID}:tunic`);
+    assert.equal(wallet.getLook().outfit?.jacket, 0xe5d8c0);
 
     // Buy the Senatorial Toga
     const res = wallet.buy(`${TEST_CULTURE_ID}:senator`);
-    expect(res.ok).toBe(true);
-    expect(wallet.getLook().accessories).toEqual(['toga-drape', 'laurel']);
-    expect(wallet.getLook().accessoryColor).toBe(0x7b2d4e);
+    assert.equal(res.ok, true);
+    assert.deepEqual(wallet.getLook().accessories, ['toga-drape', 'laurel']);
+    assert.equal(wallet.getLook().accessoryColor, 0x7b2d4e);
 
     // Switching back to Modern restores Navy Blazer
     setActiveCulture(DEFAULT_CULTURE_ID);
-    expect(wallet.activeOutfitId()).toBe('outfit-navy');
-    expect(wallet.getLook().outfit?.jacket).toBe(0x24365e);
-    expect(wallet.getLook().accessories).toBeUndefined();
+    assert.equal(wallet.activeOutfitId(), 'outfit-navy');
+    assert.equal(wallet.getLook().outfit?.jacket, 0x24365e);
+    assert.equal(wallet.getLook().accessories, undefined);
 
     // Simulate reload BEFORE the DLC has mounted
     unsub();
@@ -159,8 +171,8 @@ describe('Culture- and era-matching clothing & stores', () => {
       true,
     );
     setActiveCulture(TEST_CULTURE_ID);
-    expect(reloaded.owns(`${TEST_CULTURE_ID}:senator`)).toBe(true);
-    expect(reloaded.activeOutfitId()).toBe(`${TEST_CULTURE_ID}:senator`);
+    assert.equal(reloaded.owns(`${TEST_CULTURE_ID}:senator`), true);
+    assert.equal(reloaded.activeOutfitId(), `${TEST_CULTURE_ID}:senator`);
     reloaded.dispose();
   });
 
@@ -179,18 +191,18 @@ describe('Culture- and era-matching clothing & stores', () => {
     const wallet = new PlayerWallet('preview-test', memoryStorage());
     const model = new ShopPreviewModel(wallet);
     model.reset('clothes');
-    expect(model.rows().map(r => r.name)).toEqual(['Plebeian Tunic', 'Legionary Kit']);
-    expect(model.select(`${TEST_CULTURE_ID}:legionary`)).toBe(true);
-    expect(model.previewLook().accessories).toEqual(['galea']);
-    expect(model.previewLook().accessoryColor).toBe(0xa82424);
+    assert.deepEqual(model.rows().map(r => r.name), ['Plebeian Tunic', 'Legionary Kit']);
+    assert.equal(model.select(`${TEST_CULTURE_ID}:legionary`), true);
+    assert.deepEqual(model.previewLook().accessories, ['galea']);
+    assert.equal(model.previewLook().accessoryColor, 0xa82424);
     wallet.dispose();
   });
 
   it('builds and disposes every procedural wearable accessory cleanly', () => {
     for (const id of CULTURE_ACCESSORY_IDS) {
       const mount = createAccessory(id, 0xabcdef);
-      expect(mount.bone).toMatch(/^Bip01_/);
-      expect(mount.object.children.length).toBeGreaterThan(0);
+      assert.match(mount.bone, /^Bip01_/);
+      assert.ok(mount.object.children.length > 0);
       disposeWearable(mount.object);
     }
   });
