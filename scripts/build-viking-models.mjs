@@ -957,6 +957,8 @@ function buildNorseOxCart() {
   addBox(g, 1.05, 0.6, 0.65, MAT.fur, -0.95, 0.94, 0.34);
   addBox(g, 1.0, 0.6, 0.65, MAT.linen, 0.15, 0.94, 0.0);
   addBox(g, 0.95, 0.5, 0.7, MAT.fur, -0.45, 1.56, 0.02);
+  // Single ox between the twin shafts, under a timber neck yoke
+  addShaftAnimal(g, { kind: 'ox', x: 3.75, s: 1.0, coat: DRAFT.ox, shaftFrom: 2.45, shaftY: 0.76, spread: 0.42, wood: MAT.pineDark });
   return g;
 }
 

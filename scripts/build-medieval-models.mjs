@@ -867,6 +867,8 @@ function buildOxCart() {
   addBox(g, 1.05, 0.65, 0.65, MAT.plasterWarm, -0.95, 0.94, 0.34);
   addBox(g, 1.0, 0.62, 0.65, MAT.linen, 0.15, 0.94, 0.0);
   addBox(g, 0.95, 0.55, 0.65, MAT.thatch, -0.45, 1.56, 0.02);
+  // Single ox between the twin shafts, under a timber neck yoke
+  addShaftAnimal(g, { kind: 'ox', x: 3.75, s: 1.0, coat: DRAFT.ox, shaftFrom: 2.4, shaftY: 0.76, spread: 0.42, wood: MAT.oakDark });
   return g;
 }
 

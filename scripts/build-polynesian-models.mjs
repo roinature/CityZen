@@ -1329,6 +1329,8 @@ function buildCoconutOxCart() {
   }
   const frond = addBox(g, 2.2, 0.08, 0.6, MAT.palmLeaf, -0.4, 1.95, 0.1);
   frond.rotation.y = 0.2;
+  // Single ox between the bamboo shafts, under a timber neck yoke
+  addShaftAnimal(g, { kind: 'ox', x: 3.75, s: 1.0, coat: DRAFT.ox, shaftFrom: 2.45, shaftY: 0.8, spread: 0.42, wood: MAT.koa });
   return g;
 }
 
