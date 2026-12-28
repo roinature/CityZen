@@ -19,6 +19,7 @@ export const ERA_ICONS: Readonly<Record<string, string>> = {
   garden: svg(`<path d="M7 17c-3-1-2.5-9 0-14 2.5 5 3 13 0 14ZM17 17c-3-1-2.5-9 0-14 2.5 5 3 13 0 14Z" ${F}/><path d="M7 17v4M17 17v4M3 21h18M10.5 21v-3h3v3"/>`),
 
   // Water and drains
+  'side-canal': svg(`<path d="M2 15h20v4H2Z" ${F}/><path d="M2 13h20M2 19h20M4 13v6M12 13v6M20 13v6"/><path d="M3 16c2-1 3.5-1 5.5 0s3.5 1 5.5 0 3.5-1 5.5 0" stroke-width="1.6"/><path d="M8 6v5M6 9l2 2 2-2M16 6v5M14 9l2 2 2-2" stroke-width="1.5"/>`),
   aqueduct: svg(`<path d="M2 5h20v4H2Z" ${F}/><path d="M2 5h20M2 9h20M3.5 20V9M20.5 20V9M12 20v-6"/><path d="M3.5 16a4.25 4.25 0 0 1 8.5 0M12 16a4.25 4.25 0 0 1 8.5 0M3.5 20v-4M20.5 20v-4M12 20v-4"/>`),
   cistern: svg(`<path d="M5 9h14v5H5Z" ${F}/><path d="M4 9l8-5 8 5H4ZM5 9v11M19 9v11M5 14h14M9 20v-2a3 3 0 0 1 6 0v2M3 20h18"/>`),
   'water-wheel': svg(`<circle cx="12" cy="11" r="7" ${F}/><circle cx="12" cy="11" r="1.5"/><path d="M12 2.5v7M12 12.5v7M3.5 11h7M13.5 11h7M6 5l5 5M13 12l5 5M18 5l-5 5M11 12l-5 5" stroke-width="1.4"/><path d="M2 21c2-1.5 3-1.5 5 0s3 1.5 5 0 3-1.5 5 0 3 1.5 5 0"/>`),

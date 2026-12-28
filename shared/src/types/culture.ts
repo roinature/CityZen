@@ -1,4 +1,4 @@
-import type { BuildingType } from './building.js';
+import { BuildingType } from './building.js';
 import type {
   HistoricalFact,
   HistoricalMission,
@@ -470,8 +470,9 @@ export function formatCalendarYear(gameYear: number, startYear?: number): string
 /** Returns whether a BuildingType is enabled under the given culture config. */
 export function isBuildingAllowedInCulture(
   type: BuildingType,
-  culture?: Pick<CultureConfig, 'disabledBuildings' | 'buildingOverrides'> | null,
+  culture?: Pick<CultureConfig, 'disabledBuildings' | 'buildingOverrides' | 'rules'> | null,
 ): boolean {
+  if (type === BuildingType.UTILITY_WATER_CANAL && !culture?.rules?.aqueducts) return false;
   if (!culture) return true;
   if (culture.disabledBuildings?.includes(type)) return false;
   if (culture.buildingOverrides?.[type]?.disabled) return false;
@@ -506,7 +507,8 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 }
 
 /** Whether a town's era has this building. */
-export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings'> | null): boolean {
+export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null): boolean {
+  if (type === BuildingType.UTILITY_WATER_CANAL && !era?.eraRules?.aqueducts) return false;
   return !era?.disabledBuildings?.includes(type);
 }
 

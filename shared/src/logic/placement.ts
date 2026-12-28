@@ -15,6 +15,7 @@ import {
   isRoad,
   isRoundabout,
   isUtilityConduit,
+  isWaterConduit,
   isWaterfront,
   isZone,
   upgradesRoad,
@@ -413,7 +414,7 @@ export const getReplacedRoads = getReplacedBuildings;
 
 function getConduitCellId(cell: GridCell, type: BuildingType): string | null {
   if (type === BuildingType.UTILITY_POWER_LINE) return cell.powerLineId ?? null;
-  if (type === BuildingType.UTILITY_WATER_PIPE) return cell.waterPipeId ?? null;
+  if (isWaterConduit(type)) return cell.waterPipeId ?? null;
   if (type === BuildingType.UTILITY_SEWAGE_PIPE) return cell.sewagePipeId ?? null;
   return cell.buildingId;
 }
@@ -425,7 +426,7 @@ export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
     if (grid[x]?.[z]) grid[x][z].powerLineId = building.id;
     return;
   }
-  if (building.type === BuildingType.UTILITY_WATER_PIPE) {
+  if (isWaterConduit(building.type)) {
     if (grid[x]?.[z]) grid[x][z].waterPipeId = building.id;
     return;
   }
@@ -453,7 +454,7 @@ export function clearGridBuilding(grid: Grid, building: PlacedBuilding): void {
     if (grid[x]?.[z]?.powerLineId === building.id) grid[x][z].powerLineId = null;
     return;
   }
-  if (building.type === BuildingType.UTILITY_WATER_PIPE) {
+  if (isWaterConduit(building.type)) {
     if (grid[x]?.[z]?.waterPipeId === building.id) grid[x][z].waterPipeId = null;
     return;
   }
@@ -761,7 +762,7 @@ export function canPlaceBuilding(
   density?: ZoneDensity,
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
-  era?: Pick<CityEra, 'disabledBuildings'> | null,
+  era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null,
 ): PlacementResult {
   if (era && !isBuildingAllowedInEra(type, era)) {
     return { valid: false, reason: 'Not available in this era' };

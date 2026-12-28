@@ -29,6 +29,7 @@ import {
   isRailTrack,
   isRoad,
   isUtilityConduit,
+  isWaterConduit,
   isZone,
   type PlacedBuilding,
   type RoadOrientation,
@@ -58,6 +59,12 @@ export const POWER_URBAN_HOP_LIMIT = 3;
 
 /** Local pipe / facility delivery & collection radii (Chebyshev tiles). */
 export const WATER_PIPE_RADIUS = 3;
+/** Relaxed delivery radius of an elevated Roman Main Aqueduct trunk in aqueduct eras. */
+export const AQUEDUCT_TRUNK_RADIUS = 4;
+/** Relaxed delivery radius of a ground-level Side Canal feeding housing and civic blocks. */
+export const WATER_CANAL_RADIUS = 6;
+/** Extended irrigation reach of a Side Canal watering surrounding agricultural fields. */
+export const WATER_CANAL_FARM_RADIUS = 9;
 export const WATER_FACILITY_RADIUS = 4;
 export const WATER_TOWER_RADIUS = 5;
 
@@ -683,6 +690,7 @@ function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
   inputs[n++] = state.eraRules?.requiresPower ?? true;
   inputs[n++] = state.eraRules?.requiresWater ?? true;
   inputs[n++] = state.eraRules?.requiresSewage ?? true;
+  inputs[n++] = Boolean(state.eraRules?.aqueducts);
   inputs.length = n;
   return inputs;
 }
@@ -702,6 +710,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const requiresPower = state.eraRules?.requiresPower ?? true;
   const requiresWater = state.eraRules?.requiresWater ?? true;
   const requiresSewage = state.eraRules?.requiresSewage ?? true;
+  const isAqueductEra = Boolean(state.eraRules?.aqueducts);
 
   // Precompute natural water sources across the grid
   if (sameTerrain) {
@@ -743,7 +752,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
       }
     }
 
-    if (b.type === BuildingType.UTILITY_WATER_PIPE || isWaterFacilityBuilding(b.type)) {
+    if (isWaterConduit(b.type) || isWaterFacilityBuilding(b.type)) {
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           const cx = b.position.x + dx, cz = b.position.z + dz;
@@ -1307,6 +1316,9 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
 
   const waterCoverage = new Int16Array(totalCells).fill(-1);
   const allPipeCoverage = new Int16Array(totalCells).fill(-1);
+  // In aqueduct eras, side canals also irrigate agricultural fields across a wider reach.
+  const farmWaterCoverage = isAqueductEra ? new Int16Array(totalCells).fill(-1) : null;
+  const allFarmPipeCoverage = isAqueductEra ? new Int16Array(totalCells).fill(-1) : null;
   const preferMoreWater = (cur: number, inc: number) => waterSubnetSupply[inc] > waterSubnetSupply[cur];
 
   for (let wid = 0; wid < waterComps.compMembers.length; wid++) {
@@ -1319,13 +1331,24 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         ? WATER_TOWER_RADIUS + levelRadiusBonus
         : isWaterFacilityBuilding(b.type)
           ? WATER_FACILITY_RADIUS + levelRadiusBonus
-          : WATER_PIPE_RADIUS;
+          : b.type === BuildingType.UTILITY_WATER_CANAL
+            ? WATER_CANAL_RADIUS
+            : isAqueductEra
+              ? AQUEDUCT_TRUNK_RADIUS
+              : WATER_PIPE_RADIUS;
+      const farmRadius = farmWaterCoverage && b.type === BuildingType.UTILITY_WATER_CANAL ? WATER_CANAL_FARM_RADIUS : 0;
       const { w, d } = effectiveFootprint(b);
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           stampSquare(allPipeCoverage, size, b.position.x + dx, b.position.z + dz, radius, wid);
           if (pressurized) {
             stampSquare(waterCoverage, size, b.position.x + dx, b.position.z + dz, radius, wid, preferMoreWater);
+          }
+          if (farmRadius > 0 && farmWaterCoverage && allFarmPipeCoverage) {
+            stampSquare(allFarmPipeCoverage, size, b.position.x + dx, b.position.z + dz, farmRadius, wid);
+            if (pressurized) {
+              stampSquare(farmWaterCoverage, size, b.position.x + dx, b.position.z + dz, farmRadius, wid, preferMoreWater);
+            }
           }
         }
       }
@@ -1334,6 +1357,20 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
 
   for (let idx = 0; idx < totalCells; idx++) {
     if (!requiresWater || waterCoverage[idx] !== -1) cellFlags[idx] |= CELL_FLAG_WATER;
+  }
+  if (farmWaterCoverage) {
+    for (const b of state.buildings) {
+      if (b.type !== BuildingType.ZONE_AGRICULTURE) continue;
+      const { w, d } = effectiveFootprint(b);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dz = 0; dz < d; dz++) {
+          const cx = b.position.x + dx, cz = b.position.z + dz;
+          if (cx >= 0 && cx < size && cz >= 0 && cz < size && farmWaterCoverage[cx * size + cz] !== -1) {
+            cellFlags[cx * size + cz] |= CELL_FLAG_WATER;
+          }
+        }
+      }
+    }
   }
 
   const waterSubnetConsumers: Array<Array<{ b: PlacedBuilding; profile: UtilityResourceProfile; dist: number }>> =
@@ -1345,15 +1382,24 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     const { w, d } = effectiveFootprint(b);
     let bestSubnet = -1;
     let dryPipeNearby = false;
+    const useFarmReach = farmWaterCoverage !== null && b.type === BuildingType.ZONE_AGRICULTURE;
     for (let dx = 0; dx < w; dx++) {
       for (let dz = 0; dz < d; dz++) {
         const cx = b.position.x + dx, cz = b.position.z + dz;
         if (cx < 0 || cx >= size || cz < 0 || cz >= size) continue;
-        const wid = waterCoverage[cx * size + cz];
+        const cellIdx = cx * size + cz;
+        const wid = waterCoverage[cellIdx];
         if (wid !== -1 && (bestSubnet === -1 || waterSubnetSupply[wid] > waterSubnetSupply[bestSubnet])) {
           bestSubnet = wid;
         }
-        if (allPipeCoverage[cx * size + cz] !== -1) dryPipeNearby = true;
+        if (useFarmReach) {
+          const fWid = farmWaterCoverage![cellIdx];
+          if (fWid !== -1 && (bestSubnet === -1 || waterSubnetSupply[fWid] > waterSubnetSupply[bestSubnet])) {
+            bestSubnet = fWid;
+          }
+          if (allFarmPipeCoverage![cellIdx] !== -1) dryPipeNearby = true;
+        }
+        if (allPipeCoverage[cellIdx] !== -1) dryPipeNearby = true;
       }
     }
     if (bestSubnet !== -1) {

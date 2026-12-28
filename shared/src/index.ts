@@ -5,7 +5,7 @@ export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTr
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
   BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
-  isUtilityConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
+  isUtilityConduit, isWaterConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, isAirport, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
@@ -266,7 +266,10 @@ export {
   WATER_SOURCE_THRESHOLD,
   POWER_MAX_SPAN, POWER_PYLON_STEP,
   POWER_LINE_RADIUS, POWER_GENERATOR_RADIUS, POWER_SUBSTATION_RADIUS, POWER_URBAN_HOP_LIMIT,
-  WATER_PIPE_RADIUS, WATER_FACILITY_RADIUS, WATER_TOWER_RADIUS,
+  WATER_PIPE_RADIUS,
+  AQUEDUCT_TRUNK_RADIUS,
+  WATER_CANAL_RADIUS,
+  WATER_CANAL_FARM_RADIUS, WATER_FACILITY_RADIUS, WATER_TOWER_RADIUS,
   SEWAGE_PIPE_RADIUS, SEWAGE_FACILITY_RADIUS,
   CELL_FLAG_POWER, CELL_FLAG_WATER, CELL_FLAG_SEWAGE, CELL_FLAG_WATER_SOURCE,
   getWaterSourceInfo, hasWaterSourceInFootprint,
