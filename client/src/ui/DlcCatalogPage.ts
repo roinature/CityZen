@@ -6,8 +6,10 @@ import './styles/dlc-catalog.css';
 export interface DlcCatalogCallbacks {
   /** Called when the player selects an installed Era DLC to play on Earth. */
   onSelectCulture(cultureId: string): void;
-  /** Called when the player wants to import a `.cart.png` DLC file. */
+  /** Called when the player wants to import a `.cart.png` DLC file locally. */
   onImportCart?: () => void;
+  /** When set (e.g. on GitHub Pages), import buttons open this Carts Registry URL instead of the local file picker. */
+  importUrl?: string;
   /** Called when the page is closed to return to the world selection screen. */
   onClose?: () => void;
 }
@@ -170,7 +172,14 @@ export class DlcCatalogPage {
     backBtn.onclick = () => this.hide();
 
     const importBtn = this.overlay.querySelector('.dlc-import-btn') as HTMLButtonElement;
-    if (callbacks.onImportCart) {
+    if (callbacks.importUrl) {
+      importBtn.hidden = false;
+      importBtn.textContent = 'Import from Carts Registry ↗';
+      importBtn.title = `Open ${callbacks.importUrl}`;
+      importBtn.onclick = () => {
+        window.open(callbacks.importUrl, '_blank', 'noopener,noreferrer');
+      };
+    } else if (callbacks.onImportCart) {
       importBtn.hidden = false;
       importBtn.onclick = () => callbacks.onImportCart?.();
     }
@@ -283,6 +292,14 @@ export class DlcCatalogPage {
       btn.onclick = () => {
         this.callbacks.onSelectCulture(item.mounted!.id);
         this.hide();
+      };
+    } else if (this.callbacks.importUrl) {
+      const url = this.callbacks.importUrl;
+      btn.className = 'dlc-btn dlc-btn-secondary';
+      btn.textContent = 'Import from Carts Registry ↗';
+      btn.title = `Get ${item.entry.name} from Carts Registry`;
+      btn.onclick = () => {
+        window.open(url, '_blank', 'noopener,noreferrer');
       };
     } else {
       btn.className = 'dlc-btn dlc-btn-secondary';
